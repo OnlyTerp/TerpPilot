@@ -230,8 +230,16 @@ def which():
     ok("with a profile in the title", "other thing" in do("status", window=vscode("app.py - other thing - Work")))
     ok("Cursor's title", "Terp-Pilot" in do("status", window=Bag(title="app.py - Terp-Pilot - Cursor", term=None, app="Cursor")))
     ok("PyCharm's title", "other thing" in do("status", window=Bag(title="other thing – app.py", term=None, app="pycharm64.exe")))
-    prompt = f"PS {one}>" if os.name == "nt" else f"robin@PC MINGW64 {one} (main)"
-    ok("the prompt of the terminal", "Terp-Pilot" in do("status", window=terminal("hello", prompt, "" if os.name != "nt" else prompt)))
+    prompt = [f"PS {one}>"] if os.name == "nt" else [f"robin@PC MINGW64 {one} (main)", "$ "]
+    ok("the prompt of the terminal", "Terp-Pilot" in do("status", window=terminal("hello", *prompt)))
+    do("status", two)
+    left = [*prompt[:-1], prompt[-1] + " wsl"]
+    for now in ("➜  api ", "/app # ", "root@4f27:/app# ", ""):
+        r = do("undo", window=terminal(*left, now))
+        ok(f"a shell inside the one he began in is another place: {now!r}", r.startswith("!") and not host.asked and ("does not say in which folder" in r or "not on this PC" in r), r)
+    r = do("undo", window=terminal(f"PS {one}> wsl", "$ "))
+    ok("a row with a command is no upper half of a prompt", "does not say in which folder" in r, r)
+    ok("a look takes the last one, and says which", "other thing" in do("status", window=terminal(*left, "➜  api ")))
     do("status", two)
     ok("a title that is not known: no other one is taken", "do not know where mystery" in do("status", window=vscode("app.py - mystery")), lambda: do("status", window=vscode("app.py - mystery")))
     r = do("stash", window=vscode("mystery"), yes=True)
@@ -244,7 +252,7 @@ def which():
     git(twin, "init", "-q")
     r = do("status", project="terp pilot")
     ok("two of that name: asks which", r.startswith("!which project") and "Terp-Pilot in work" in r and "Terp-Pilot in code" in r, r)
-    ok("the one in front settles it", "Terp-Pilot" in do("status", project="terp pilot", window=terminal(prompt)) and not do("status", project="terp pilot", window=terminal(prompt)).startswith("!"))
+    ok("the one in front settles it", "Terp-Pilot" in do("status", project="terp pilot", window=terminal(*prompt)) and not do("status", project="terp pilot", window=terminal(*prompt)).startswith("!"))
     away(twin)
     ok("unknown", "know no project called zebra" in do("status", project="zebra"))
     ok("a network folder is never touched", where.native("//evil/share/x") == "" and where.native("\\\\evil\\share") == "")
@@ -311,6 +319,9 @@ def committing():
     r = do("commit", at, message=long)
     ok("a long message is cut honestly", "letters" in host.asked[0] and len(host.asked[0]) <= 200 and "Committed 1" in r and git(at, "log", "-1", "--format=%B").strip() == long.strip(), (r, host.asked))
     put(at, "e.txt", "1")
+    for key in ("sk-" + "svcacct-" + "a1B2" * 9, "postgres" + "://ada:geheim99@db.example.com/shop"):
+        ok("a key in the message: " + key[:9], "key in that message" in do("commit", at, message="uses " + key), key[:9])
+    ok("an example is no key", names.KEYS.search("postgres" + "://ada:<password>@host/shop") is None)
     ok("a key in the message", "key in that message" in do("commit", at, message="uses ghp_" + "a1B2" * 9))
     for n in range(501):
         put(at, f"node_modules/m{n}.js", "")

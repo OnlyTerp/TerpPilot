@@ -342,7 +342,9 @@ show(Pane("C:\\> ", "cmd", id=9), gold("claude_ready", id=1), gold("codex_exec",
 check("several: who waits for him comes first", got.startswith("2 agents. Codex \"shop\" has a question") and "Claude Code \"Fix the login\" is not working" in got, got)
 check("by name", "resizes" not in do(who="codex") and "Would you like to run" in do(who="codex")); fails("there are 2", "read"); check("by a word of its title", "cookie" in do("read", **{"in": "login"}))
 p = Pane(box(), "✳ Shop", "WindowsTerminal.exe", 5, claude); show(Pane("C:\\> ", "cmd", id=9), p); do("tell", text="also add a test")
-check("Windows Terminal is brought up first", host.desktop.fronted == [5] and len(p.keys) == 2)
+check("Windows Terminal behind another window stays there: his next letters belong to what he has in front", not host.desktop.fronted and len(p.keys) == 2)
+p = show(Pane("C:\\> ", "cmd", id=9), p5 := Pane(box("", "● Hello.\n\n✽ Pondering… (1s · esc to interrupt)"), "✳ Shop", "WindowsTerminal.exe", 5, claude)); do("stop"); check("nor for a stop", not host.desktop.fronted and p5.keys == ["esc"], p5.keys)
+show(gold("claude_ready", id=1)); host.desktop.panes[0].title = "Claude"; check("a console that is only called Claude", "I see no" not in do())
 
 
 # ---- a word when it is finished ---------------------------------------------------------------
@@ -355,20 +357,22 @@ def until(what, seconds=5):
     return False
 
 
+busy = lambda: bool(real.watched)
+check("hanging up, or a stop for something else, does not end what he waits for", not hasattr(real, "stop") and not hasattr(real, "busy"))
 work = GOLD["claude_working"][1]
 p = show(Pane(work, "⠂ Shop")); got = do("watch", who="claude code")
-check("watching", "I tell you when Claude Code is finished" in got and a.busy() and "Claude Code" in a.around(), got); check("not twice", "already" in do("watch"))
+check("watching", "I tell you when Claude Code is finished" in got and busy() and "Claude Code" in a.around(), got); check("not twice", "already" in do("watch"))
 time.sleep(.2); check("quiet while it works", not host.aloud)
 p.title, p.body = "✳ Shop", GOLD["claude_ready"][1]; until(lambda: host.aloud); time.sleep(.2)
-check("says it once, and no word of theirs", host.aloud == ["Claude Code is finished. Ask me what it said."] and not a.busy() and not a.around(), host.aloud)
+check("says it once, and no word of theirs", host.aloud == ["Claude Code is finished. Ask me what it said."] and not busy() and not a.around(), host.aloud)
 p = show(Pane(work, "⠂ Shop")); do("watch"); p.body = GOLD["claude_bash"][1]; until(lambda: host.aloud); check("says that it asks", host.aloud and "asking you something" in host.aloud[0] and "npm" not in host.aloud[0] and not p.keys, host.aloud)
-p = show(Pane(work, "⠂ Shop")); do("watch"); a.stop(); p.title, p.body = "✳ Shop", GOLD["claude_ready"][1]; time.sleep(.25); check("stop ends it", not host.aloud and not a.busy())
+p = show(Pane(work, "⠂ Shop")); do("watch"); do("unwatch"); p.title, p.body = "✳ Shop", GOLD["claude_ready"][1]; time.sleep(.25); check("not when he has it end", not host.aloud and not busy())
 p = show(Pane(work, "⠂ Shop")); do("watch"); reads = p.reads; host.desktop.panes = []; until(lambda: host.aloud); check("the window is gone", host.aloud and "not there any more" in host.aloud[0], host.aloud)
 p = show(Pane(work, "⠂ Shop", "WindowsTerminal.exe")); p.tab = 0; do("watch"); p.tab, p.title, p.body = 1, "✳ Shop", GOLD["claude_ready"][1]; time.sleep(.4)
-check("another tab is not mistaken for it", not host.aloud and a.busy()); p.tab = 0; check("and back again", until(lambda: host.aloud))
-real.pause = 5; p = show(Pane(work, "⠂ Shop")); do("watch"); time.sleep(.3); check("it looks seldom", p.reads < 4, p.reads); a.close(); check("close ends it", until(lambda: not a.busy()))
+check("another tab is not mistaken for it", not host.aloud and busy()); p.tab = 0; check("and back again", until(lambda: host.aloud))
+real.pause = 5; p = show(Pane(work, "⠂ Shop")); do("watch"); time.sleep(.3); check("it looks seldom", p.reads < 4, p.reads); a.close(); check("close ends it", until(lambda: not busy()))
 real.pause = .03; real.longest = .1; show(Pane(work, "⠂ Shop")); do("watch"); check("not for ever", until(lambda: host.aloud) and "I stop watching" in host.aloud[0]); real.longest = 9e9
-show(gold("claude_ready")); check("nothing to wait for", "is finished" in do("watch") and not a.busy())
+show(gold("claude_ready")); check("nothing to wait for", "is finished" in do("watch") and not busy())
 
 # ---- a third reader: ordinary screens that were refused, or called finished ----------------------------
 codex = lambda above: f"{above}\n\n\n› ▓Ask Codex to do anything\n\n  GPT-5.6-Sol default · /tmp/project"
@@ -404,7 +408,7 @@ for name, edge in (("claude_bash", L), ("claude_edit", L), ("claude_nested", L),
 real.pause = .02
 p = show(Pane(work, "⠂ Shop")); do("watch"); p.title, p.body = GOLD["claude_lies_close"]; until(lambda: host.aloud); check("not called finished when it may be asking", host.aloud and "finished" not in host.aloud[0] and "looks like a question" in host.aloud[0] and "looks like a question" in do(), host.aloud)
 stream = "\n".join(f"line {n} of a long answer" for n in range(40)) + "\n▓"
-p = show(Pane(GOLD["aider_working"][1], "cmd")); do("watch"); p.body = stream; time.sleep(.2); check("aider writes a long answer: it is not gone", not host.aloud and a.busy(), host.aloud)
+p = show(Pane(GOLD["aider_working"][1], "cmd")); do("watch"); p.body = stream; time.sleep(.2); check("aider writes a long answer: it is not gone", not host.aloud and busy(), host.aloud)
 p.body = GOLD["aider_ready"][1]; until(lambda: host.aloud); check("and finished afterwards", host.aloud == ["aider is finished. Ask me what it said."], host.aloud)
 p = show(Pane(GOLD["aider_working"][1], "cmd")); do("watch"); p.body = "C:\\work> ▓"; until(lambda: host.aloud); check("the shell is back: it is gone", host.aloud and "not there any more" in host.aloud[0], host.aloud)
 p = show(Pane(GOLD["aider_working"][1], "cmd")); do("watch"); p.body = "something else\n▓"; check("and it does not wait for ever for something else", until(lambda: host.aloud) and "not there any more" in host.aloud[0], host.aloud)

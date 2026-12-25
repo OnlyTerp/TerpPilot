@@ -7,8 +7,8 @@ SIGNS = {"forward slash": "/", "slash": "/", "back slash": "/", "backslash": "/"
 SAID = re.compile(rf"\s*\b(?:{'|'.join(sorted(SIGNS, key=len, reverse=True))})\b\s*", re.I)
 ONES = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
-KEYS = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk|pk|rk)[-_](?:live|test|proj|ant|or)[-_][\w-]{16,}|\bsk-[A-Za-z0-9]{32,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b"
-                  r"|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|\b(?:hf|npm)_[A-Za-z0-9]{30,}|\beyJ[\w-]{15,}\.eyJ[\w-]{10,}\.[\w-]+")
+KEYS = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk|pk|rk)[-_](?:live|test|proj|ant|or|svcacct|admin|service)[-_][\w-]{16,}|\bsk-[A-Za-z0-9]{32,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b"
+                  r"|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|\b(?:hf|npm)_[A-Za-z0-9]{30,}|\beyJ[\w-]{15,}\.eyJ[\w-]{10,}\.[\w-]+|\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?|mssql|ftp|sftp|smtps?)(?:\+\w+)?://[^/\s:@\"']*:(?!(?:xxx+|\*+|\.+|<[^>]*>|\$[{(\w][^@\s]*|\{[^@\s]*)@)[^/\s@\"']+@")
 ALIKE = set("асеорхуіјѕһԁԛԝАВЕКМНОРСТХІЈЅοναρυΑΒΕΖΗΙΚΜΝΟΡΤΥΧ")       # Russian and Greek letters that look like ours
 LOGIN = re.compile(r"(?<=://)[^/\s]+@")
 

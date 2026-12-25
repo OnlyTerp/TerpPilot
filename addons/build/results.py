@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]{0,2000}(?:\x07|\x1b\\)|\x1b[@-Z\\^_=>]")
 WIDE, MOST = 1000, 60                   # letters of a line that are looked at, and errors that are kept
 KEYS = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----.*?(?:-----END [\w ]*-----|\Z)|\b(?:sk|pk|rk)[-_][\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b|"
-                  r"\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?|\b(?:hf|npm)_\w{20,}|(?<=bearer )[\w.~+/=-]{12,}|(?<=://)[^/\s:@]{1,200}:[^/\s@]{1,200}(?=@)", re.I | re.S)
+                  r"\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?|\b(?:hf|npm)_\w{20,}|(?<=bearer )[\w.~+/=-]{12,}|(?<=authorization: basic )[\w+/=-]{4,}|(?<=authorization: token )[\w.~+/=-]{4,}|(?<=://)[^/\s:@]{1,200}:[^/\s@]{1,200}(?=@)", re.I | re.S)
 SETS = re.compile(r"(?i)((?:secret|token|passw(?:or)?d|api_?key|access_?key|private_?key)\w{0,30}[\"']?\s?[=:]\s?[\"']?)[^\s\"',;]{6,}")
 
 

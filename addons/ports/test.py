@@ -73,8 +73,8 @@ class PC:
             self.conns = [c for c in self.conns if c.pid != pid]
 
     def net_connections(self, kind):
-        assert kind == "tcp"
-        return list(self.conns)
+        assert kind in ("tcp", "udp")
+        return [NS(pid=c.pid, status="NONE", laddr=c.laddr) if kind == "udp" else c for c in self.conns if (c.status == "UDP") == (kind == "udp")]
 
     def Process(self, pid=None):
         pid = self.me if pid is None else pid
@@ -136,6 +136,7 @@ def fresh(yes=False, during=None):
     m.psutil = PC()
     shown.clear(), shut.clear(), went.clear(), host.asked.clear()
     host.items = []
+    a.real.asked.clear()
     m.GENTLE = .2
 
     def approve(what, item="", who=""):
@@ -320,13 +321,22 @@ pc = shop(fresh(yes=True))
 shown[53], old = [77], m.shut
 m.shut = lambda h: (shut.append(h), pc.gone(53))
 do("free", port=57621)
-ok("one with a window is asked to close first", shut == [77] and not pc.killed and "5 seconds" not in host.asked[-1] and "seconds to close, then it is ended by force" in host.asked[-1], host.asked)
+ok("one with a window is asked to close first", shut == [77] and not pc.killed and "asked to close, and nothing is forced" in host.asked[-1], host.asked)
 m.shut = old
 pc = shop(fresh(yes=True))
 shown[53] = [77]
 t = time.monotonic()
+why = fails("free", port=57621)
+ok("not by force when it does not: it may ask him about saving", "still open" in why and "about saving" in why and shut == [77] and not pc.killed and time.monotonic() - t > .2, why)
 do("free", port=57621)
-ok("and by force when it does not", shut == [77] and pc.killed == [53] and time.monotonic() - t > .2)
+ok("only after a second yes", shut == [77] and pc.killed == [53] and len(host.asked) == 2 and "now ended by force" in host.asked[-1] and "unsaved work is lost" in host.asked[-1] and len(host.asked[-1]) <= 200, host.asked)
+pc = shop(fresh(yes=True))
+pc.add(88, "node.exe", args=["game.js"])
+pc.listen(88, 9999, "0.0.0.0", "UDP")
+ok("who holds it over UDP", "over UDP" in do("who", port=9999) and "port 9999" in do("who", port=9999), told[-1])
+do("free", port=9999)
+ok("and it is freed", pc.killed == [88] and "9999 (UDP)" in host.asked[-1], host.asked)
+ok("one that neither holds", do("free", port=9998) == "Port 9998 is free already." and do("who", port=9998).startswith("Nothing"))
 pc = shop(fresh(yes=True))
 shown[53], m.GENTLE = [77], 5
 m.shut = lambda h: a.stop()

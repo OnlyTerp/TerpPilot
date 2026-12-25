@@ -7,7 +7,7 @@ import re
 import unicodedata
 
 EXT = {**dict.fromkeys("py pyw pyi".split(), "python"), **dict.fromkeys("js jsx mjs cjs vue svelte".split(), "js"), **dict.fromkeys("ts tsx mts cts".split(), "ts"), "cs": "cs", "java": "java", "go": "go", "rs": "rust",
-       "sql": "sql", **dict.fromkeys("sh bash zsh ps1 psm1 bat cmd".split(), "shell"), **dict.fromkeys("c h cpp cc cxx hpp".split(), "c")}
+       "sql": "sql", **dict.fromkeys("sh bash zsh ps1 psm1 bat cmd".split(), "shell"), **dict.fromkeys("c h cpp cc cxx hpp".split(), "c"), **dict.fromkeys("css scss less".split(), "css")}
 SAID = {**{x: x for x in EXT.values()}, "py": "python", "javascript": "js", "java script": "js", "jsx": "js", "node": "js", "typescript": "ts", "type script": "ts", "tsx": "ts", "c#": "cs", "c sharp": "cs", "csharp": "cs",
         "golang": "go", "rs": "rust", "postgres": "sql", "mysql": "sql", "sqlite": "sql", "bash": "shell", "sh": "shell", "zsh": "shell", "powershell": "shell", "terminal": "shell", "cmd": "shell", "c++": "c", "cpp": "c"}
 FILE = re.compile(r"[\w)-]\.(" + "|".join(EXT) + r")\b(?![\\/.\w])", re.I)
@@ -112,12 +112,13 @@ SQL = ("left join|right join|inner join|outer join|full outer join|cross join|le
        "select|distinct|from|join|on|where|and|or|not|having|limit|offset|insert|into|values|update|set|delete|create|drop|alter|as|in|is|like|between|exists|union|case|when|then|else|end|null|true|false|default|desc|asc|returning|references|unique|with|begin|commit|rollback|using")
 SQL = sorted((tuple(x.split()) for x in SQL.split("|")), key=len, reverse=True)
 MEMBER = {"cs": "pascal", "go": "pascal"}              # Go: what another package may use begins with a capital
-USUAL = {**dict.fromkeys(("js", "ts", "cs", "java", "go"), "camel"), **dict.fromkeys(("python", "rust", "sql", "c", "", "shell"), "snake")}
+USUAL = {**dict.fromkeys(("js", "ts", "cs", "java", "go"), "camel"), **dict.fromkeys(("python", "rust", "sql", "c", "", "shell"), "snake"), "css": "kebab"}
 TYPES = {"class", "struct", "enum", "interface", "trait", "impl", "extends", "implements", "new", "record", "raise", "except", "throw", "type"}         # a name behind these begins with a capital
 DECLARES = {"const", "let", "var", "static", "if", "elif", "while", "type", "public", "private", "protected", "readonly", "mut", "pub", "export", "final", "int", "char", "bool", "unsigned", "assert", "else", "and", "or", "string", "double", "float", "long", "decimal", "object"}        # "let x equals" has the word in front, "return code equals" is a name
 ASKS = {"if", "elif", "while", "assert", "return", "until"}     # "equals" behind these compares
 HEADS = {"if", "for", "foreach", "while", "switch", "catch"}
 TIGHT = {"func", "fn", "super"}
+SIZES = {**{x: x for x in "px em rem vh vw fr deg ms ch pt".split()}, "pixel": "px", "pixels": "px", "percent": "%", "degrees": "deg", "seconds": "s", "second": "s", "milliseconds": "ms"}
 ONLY = dict(python=dict(true="True", false="False", none="None"), cs=dict(string="string"))
 SIMPLE = {"string", "String", "int", "bool", "boolean", "double", "float", "long", "char", "byte", "object"}      # types with a small letter: int[] and not int []
 KNOWN = dict(python={"is instance": "isinstance", "is subclass": "issubclass", "get attr": "getattr", "set attr": "setattr", "has attr": "hasattr", "data class": "dataclass", "static method": "staticmethod", "class method": "classmethod", "default dict": "defaultdict"},
@@ -379,6 +380,7 @@ class Line:
             return True
         if w == "dunder" and rest:
             parts = self.gather(self.i + 1)
+            self.i += self.words[self.i:self.i + 1] == ["dunder"]          # "dunder init dunder": the second one is its end
             self.put(f"__{''.join(parts)}__", "word", self.kind != "under")
             return True
         if w in ("zero", "0") and rest[:1] == ["x"] and (got := spelled(self.words, self.i + 2))[1]:
@@ -404,7 +406,7 @@ class Line:
             w = self.words[j]
             if j > first:
                 m = self.meant(j, True, said)
-                if w in ("newline", "underscore") or quoted(self.words, j) or cue(self.words, j, False) or m or not said and self.between(j):
+                if w in ("newline", "underscore", "dunder") or quoted(self.words, j) or cue(self.words, j, False) or m or not said and self.between(j):
                     break
             if j > first and self.lang == "sql" and not said and len(w) == 1 and w.isalpha() and len(self.words[j - 1]) > 1 and len((self.words[j + 1:j + 2] or ["me"])[0]) > 1:
                 break                           # "from users u"
@@ -649,12 +651,20 @@ class Line:
         return True
 
     def value(self):
+        if self.words[self.i] == "point" and not self.full and self.kind not in ("", "line", "dot") and (n := number(self.words, self.i + 1)) and re.fullmatch(r"\d+", n[0]):          # "x equals point five"
+            self.put("0." + n[0], "num")
+            self.i += 1 + n[1]
+            return True
         prefix = self.words[self.i] == "negative" and self.i + 1 < len(self.words)
         n = number(self.words, self.i + prefix)
         if not n:
             return False
         end = self.i + prefix + n[1]
-        if not prefix and "." not in n[0] and end < len(self.words) and not self.stops(end) and self.words[end] not in self.keys():
+        if self.lang == "css" and self.words[end:end + 1] and self.words[end] in SIZES and self.kind != "word":
+            self.put("-" * prefix + n[0] + SIZES[self.words[end]], "num", self.kind != "sign")
+            self.i = end + 1
+            return True
+        if not prefix and "." not in n[0] and end < len(self.words) and not self.stops(end) and self.words[end] not in self.keys() and not (self.lang == "css" and self.kind != "word"):
             return False                        # "two factor" is a name
         self.put("-" * prefix + n[0], "num", self.kind != "under")
         self.i = end
@@ -770,6 +780,8 @@ def shell(pairs):
 def convert(text, lang="", case=""):
     """What was said, as code. lang: python, js, ts, cs, java, go, rust, c, sql, shell or nothing. case: write all of it as one name in this way."""
     pairs = heard(text if case else written(str(text), lang))
+    if lang == "css":                           # a dash between two words is part of the name: margin-top
+        pairs = [x for n, x in enumerate(pairs) if not (x[0] in ("dash", "hyphen") and 0 < n < len(pairs) - 1 and all(y.isalpha() and y not in ("dash", "hyphen") and y not in ONES and y not in TENS and not mark([y], 0) for y in (pairs[n - 1][0], pairs[n + 1][0])))]
     words = [w for w, _ in pairs]
     if case:
         case = " ".join(str(case).casefold().replace("-", " ").replace("_", " ").split()).removesuffix(" case").removesuffix("case")

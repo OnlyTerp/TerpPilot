@@ -111,7 +111,10 @@ class Addon:
         if act is None:
             return dict(do="trace", act="open") if self.found and time.monotonic() - self.at < FRESH / 4 and THERE.fullmatch(text) else None
         shown = "\n".join(term.lines[-120:]) if term else str(getattr(window, "text", "") or "")[-12000:]
-        return dict(do="trace", act=act) if SIGNS.search(shown) else None
+        if not SIGNS.search(shown):
+            return None
+        there = read.newest([x[:400] for x in re.split(r"\r\n|\r|\n", shown)], bool(term))         # the word alone can stand in a commit message, and then he means TerpPilot
+        return dict(do="trace", act=act) if there else None
 
     def told(self, step):
         return dict(where="Looked where it crashed", read="Read the error", open="Went to the line of the error").get(step.get("act"), "Looked at the error")

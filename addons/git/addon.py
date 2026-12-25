@@ -168,6 +168,8 @@ class Addon:
             self.lost = f"I do not know where {tidy(value[0], 40)} lies, which your editor shows"
             if easy and kind == "name":
                 raise RuntimeError(self.lost + ". Say its folder once")
+        elif getattr(window, "term", None):
+            self.lost = "the terminal in front does not say in which folder it is"
         return None
 
     def take(self, path, no="that folder is in no Git project any more"):

@@ -32,11 +32,11 @@ Open a project of your own in VS Code, and switch on the add-on that stands behi
 | `build` | "Run the tests." | runs the project's own tests, build, lint or type check in the background and tells you what failed |
 | `git` | "What did I change?" "Which branch am I on?" | also commits, makes and switches branches, stashes, pulls, pushes, merges, and undoes the last commit while it is not pushed |
 | `review` | "Walk me through my changes." Then "next change" | tells you a change at a time, and what is worth a look |
-| `hub` | "Are there any pull requests waiting for me?" | GitHub: pull requests, checks and why they failed, reviews, comments, issues |
-| `pair` | "What is Claude Code doing in the terminal?" | reads Claude Code, Codex, Gemini, Copilot, opencode and aider in a terminal, types a message to them, and tells you when one is finished |
+| `hub` | "Are there any pull requests waiting for me?" | GitHub: pull requests, what is assigned to you, checks and why they failed, reviews, comments, issues |
+| `pair` | "What is Claude Code doing in the terminal?" | reads Claude Code, Codex, Gemini, Copilot, opencode and aider in a terminal, types a message to them, and tells you when one is finished, also after you hang up. It never brings a window to the front |
 | `ports` | "What is on port three thousand?" | says which servers run on this PC and who can reach them, opens the local site, frees a port |
 
-They go by the window in front: your editor or terminal says which project, file and language is meant. `git`, `build`, `codefind` and `review` also take a project by its name. With a web page in front, some of these sentences mean the page instead.
+They go by the window in front: your editor or terminal says which project, file and language is meant. In a terminal only the prompt that waits now counts: if it names no folder, such as after `wsl`, you are asked which project. `git`, `build`, `codefind` and `review` also take a project by its name. With a web page in front, some of these sentences mean the page instead.
 
 **What they need.** `git` needs Git 2.36 or newer, and `review` needs Git. `hub` needs [GitHub's own program gh](https://cli.github.com), signed in once with `gh auth login`. It never asks for a token.
 
@@ -47,7 +47,7 @@ They go by the window in front: your editor or terminal says which project, file
 - **`git`:** everything but looking, also fetching. Taking a file back to the last commit puts a copy into the stash. The question says when hooks or other programs of the project run along, or can come with what is fetched.
 - **`hub`:** comments, issues, new pull requests, approving, merging, and running checks again. For a comment, an issue or a new pull request the question says whether the repository is public.
 - **`pair`:** each message to an agent, and once more before it is sent. Also stopping one.
-- **`ports`:** ending a program. One with a window gets five seconds to close. Otherwise it is ended by force, and what it had not saved is lost.
+- **`ports`:** ending a program. One with a window is asked to close, so that it can ask you about saving, and is ended by force only after a second yes. One without a window is ended by force at once, and what it had not saved is lost.
 - **`editor`:** starting and stopping the debugger, renaming to a name you said, and anything it has to choose from the editor's list of commands.
 - **`snippets`:** replacing text you have marked, replacing or deleting a saved snippet, and pasting more than one line when it cannot see where the cursor is, because in a terminal each line would run. VS Code and its relatives show it, most other editors do not.
 - **`code`:** text with a new line in it.

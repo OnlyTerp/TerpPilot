@@ -235,8 +235,20 @@ def thing(text, lang, what="that"):
 
 
 # ---- conditions -------------------------------------------------------------------
+IS, NOT = r"(?:is|are)", r"(?:is not|isn't|are not|aren't)"
 SAYS = [(re.compile(rf"(.+?) (?:{p}) (.+)"), op) for p, op in ((r"(?:is )?(?:greater|bigger|more|larger) than or equal to|is at least", ">="), (r"(?:is )?(?:less|smaller|fewer) than or equal to|is at most", "<="),
         (r"(?:is )?(?:greater|bigger|more|larger) than|is (?:above|over)", ">"), (r"(?:is )?(?:less|smaller|fewer) than|is (?:below|under)", "<"), (r"is not equal to|does not equal|doesn't equal|isn't|is not|not equals?", "!="), (r"is equal to|equals?(?: to)?|is", "=="))]
+WITHIN = re.compile(rf"(.+?) (?:(?P<no>{NOT}|not)|{IS}) between (.+?) and (.+)")
+HOLDS = [(re.compile(rf"(.+?) (?:{yes}|(?P<no>{no}))(?: (.+))?"), what) for what, yes, no in (
+    ("empty", rf"{IS} empty", rf"{NOT} empty"), ("contains", "contains?|includes?", "(?:does not|doesn't|do not|don't) (?:contain|include)"), ("starts", "starts? with|begins? with", "(?:does not|doesn't) (?:start|begin) with"),
+    ("ends", "ends? with", "(?:does not|doesn't) end with"), ("in", rf"{IS} in|in", rf"{NOT} in|not in"))]
+HOW = dict(         # with {a} and {b}. What a language has no one sure way for is not here
+    empty=dict(python="not {a}", javascript="{a}.length === 0", typescript="{a}.length === 0", java="{a}.isEmpty()", csharp="!{a}.Any()", go="len({a}) == 0", rust="{a}.is_empty()", cpp="{a}.empty()", powershell="-not {a}", sql="{a} = ''", bash='-z "{a}"'),
+    full=dict(python="{a}", javascript="{a}.length > 0", typescript="{a}.length > 0", java="!{a}.isEmpty()", csharp="{a}.Any()", go="len({a}) > 0", rust="!{a}.is_empty()", cpp="!{a}.empty()", powershell="{a}", sql="{a} <> ''", bash='-n "{a}"'),
+    contains=dict(python="{b} in {a}", javascript="{a}.includes({b})", typescript="{a}.includes({b})", java="{a}.contains({b})", csharp="{a}.Contains({b})", rust="{a}.contains(&{b})", powershell="{a} -contains {b}"),
+    starts=dict(python="{a}.startswith({b})", javascript="{a}.startsWith({b})", typescript="{a}.startsWith({b})", java="{a}.startsWith({b})", csharp="{a}.StartsWith({b})", go="strings.HasPrefix({a}, {b})", powershell="{a}.StartsWith({b})"),
+    ends=dict(python="{a}.endswith({b})", javascript="{a}.endsWith({b})", typescript="{a}.endsWith({b})", java="{a}.endsWith({b})", csharp="{a}.EndsWith({b})", go="strings.HasSuffix({a}, {b})", powershell="{a}.EndsWith({b})"))
+UNSURE = re.compile(r"\b(?:between|contains?|includes?|empty|than|equals?|starts?|begins?|ends?|with|match(?:es)?|either|neither|nor|least|most|divisible|multiple|exists?)\b|(?<=\w )in(?= )|(?<=\w )(?:is|are|isn't|aren't|not|doesn't|don't)\b|\b(?:isn't|aren't|not|doesn't|don't)(?= )")
 OPS = dict(powershell={"==": "-eq", "!=": "-ne", ">": "-gt", "<": "-lt", ">=": "-ge", "<=": "-le"}, sql={"==": "=", "!=": "<>"}, javascript={"==": "===", "!=": "!=="}, typescript={"==": "===", "!=": "!=="})
 BASH = {">": "-gt", "<": "-lt", ">=": "-ge", "<=": "-le"}
 JOIN = dict(python=("and", "or", "not "), sql=("AND", "OR", "NOT "), powershell=("-and", "-or", "-not "))
@@ -250,15 +262,62 @@ def condition(text, lang):
     if re.search(r"[^\w\s.']", text):
         return f"[[ {text} ]]" if lang == "bash" and not re.match(r"[\[(!]|test\b", text) else text
     both, either, no = JOIN.get(lang, ("&&", "||", "!"))
-    ors = [[one(x, lang, no) for x in re.split(r"\s+and\s+", y)] for y in re.split(r"\s+or\s+", text)]
+    # comparisons with an "or" or an "and" in them come first, or the text would be cut in the middle of one
+    text = re.sub(r"\bis (greater|bigger|more|larger|less|smaller|fewer) or equal(?: to| than)?\b", r"is \1 than or equal to", text)
+    text = re.sub(r"(?:\bis )?\b(greater|bigger|more|larger|less|smaller|fewer) than or equals?(?: to)?\b", lambda m: "is at least" if m[1] in ("greater", "bigger", "more", "larger") else "is at most", text)
+    text = re.sub(r"\bbetween (.+?) and\b", "between \\1 \0", text)
+    ors = [re.split(r"\s+and\s+", y) for y in re.split(r"\s+or\s+", text)]
+    if any(plain_kind(x)[0] != "str" and not isinstance(plain_kind(x)[1], bool) for y in ors for x in y if len(ors) + len(y) > 2):          # "x is 5 or 6"
+        raise RuntimeError("say what each value is compared with, such as x is 5 or x is 6")
+    ors = [[one(x.replace("\0", "and"), lang, no) for x in y] for y in ors]
     out = f" {either} ".join(f" {both} ".join(x) for x in ors)
     return f"[[ {out} ]]" if lang == "bash" else out
 
 
+def side(text, lang):
+    """What stands on one side of a comparison. A name with a word in it that compares was not understood, and code of it would run and be wrong."""
+    text = re.sub(r"^(?:the|my) (?=\w)", "", text)
+    if " " in text and UNSURE.search(text) or text in ("even", "odd", "positive", "negative"):
+        raise RuntimeError(f'I do not know how to write "{text[:60]}" as a condition. Say it with is, is at least, is less than, or as code')
+    return thing(text, lang)
+
+
+def compare(left, op, right, lang):
+    if lang == "bash":
+        return f'"{left}" {BASH.get(op, op)} {right if right[0] == chr(34) or right[0].isdigit() else chr(34) + right + chr(34)}'
+    return f"{left} {OPS.get(lang, {}).get(op, op)} {right}"
+
+
 def one(text, lang, no):
+    if m := re.fullmatch(r"not (.+)", text):
+        rest = one(m[1], lang, no)
+        if lang == "bash" and rest.startswith("-n ") and rest.count(" ") == 1:
+            return "-z" + rest[2:]
+        return f"! ( {rest} )" if lang == "bash" else no + (rest if re.fullmatch(r"[\w.$]+", rest) else f"({rest})")
+    if m := WITHIN.fullmatch(text):
+        value, low, high = side(m[1], lang), side(m[3], lang), side(m[4], lang)
+        if lang in ("python", "sql"):
+            out = f"{low} <= {value} <= {high}" if lang == "python" else f"{value} {'NOT ' * bool(m['no'])}BETWEEN {low} AND {high}"
+            return f"not {out}" if m["no"] and lang == "python" else out
+        both, either, _ = JOIN.get(lang, ("&&", "||", "!"))
+        return f"({compare(value, '<', low, lang)} {either} {compare(value, '>', high, lang)})" if m["no"] else f"({compare(value, '>=', low, lang)} {both} {compare(value, '<=', high, lang)})"
+    for rule, what in HOLDS:
+        if (m := rule.fullmatch(text)) and bool(m[3]) == (what != "empty"):
+            a, b = side(m[1], lang), side(m[3], lang) if m[3] else ""
+            if what == "in" and lang == "sql":
+                return f"{a} {'NOT ' * bool(m['no'])}IN ({b})"
+            if what == "in":
+                what, a, b = "contains", b, a
+            how = HOW["full" if what == "empty" and m["no"] else what].get(lang)
+            if not how:
+                raise RuntimeError(f"{SPOKEN[lang]} has more than one way to write that, and it depends on what {a} is. Say it as code")
+            out = how.format(a=a, b=b)
+            if not m["no"] or what == "empty":
+                return out
+            return f"{b} not in {a}" if lang == "python" and what == "contains" else f"{a} -notcontains {b}" if lang == "powershell" and what == "contains" else f"{no}{out}"
     for rule, op in SAYS:
         if m := rule.fullmatch(text):
-            left, right = thing(m[1], lang), thing(m[2], lang)
+            left, right = side(m[1], lang), side(m[2], lang)
             if plain_kind(m[2])[0] == "none" and op in ("==", "!="):
                 if lang == "bash":
                     return f'{"-z" if op == "==" else "-n"} "{left}"'
@@ -266,12 +325,8 @@ def one(text, lang, no):
                     return f"{left} {('is' if op == '==' else 'is not') if lang == 'python' else 'IS' if op == '==' else 'IS NOT'} {right}"
                 if lang == "rust":
                     return f"{left}.is_{'none' if op == '==' else 'some'}()"
-            if lang == "bash":
-                return f'"{left}" {BASH.get(op, op)} {right if right[0] == chr(34) or right[0].isdigit() else chr(34) + right + chr(34)}'
-            return f"{left} {OPS.get(lang, {}).get(op, op)} {right}"
-    if m := re.fullmatch(r"not (.+)", text):
-        return (f'-z "{thing(m[1], lang)}"') if lang == "bash" else no + thing(m[1], lang)
-    return f'-n "{thing(text, lang)}"' if lang == "bash" else thing(text, lang)
+            return compare(left, op, right, lang)
+    return f'-n "{side(text, lang)}"' if lang == "bash" else side(text, lang)
 
 
 # ---- types ------------------------------------------------------------------------

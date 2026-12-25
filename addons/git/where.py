@@ -11,6 +11,7 @@ JETS = re.compile(r"(?i)pycharm|intellij|\bidea|webstorm|phpstorm|rider|goland|c
 FAR = re.compile(r"\[(?:WSL|SSH|Dev Container|Container|Codespaces|Tunnel)\b[^\]]*\]", re.I)
 PROMPTS = [re.compile(x) for x in (r"^(?:\([^)]*\) ?)*PS (?P<p>(?:[A-Za-z]:\\|~)[^<>|\"?*]*)>", r"^(?:\([^)]*\) ?)*(?P<p>[A-Za-z]:\\[^<>|\"?*:]*)>", r"^\S+@\S+ (?:MINGW|UCRT|CLANG|MSYS)\w* (?P<p>[~/].*?)(?: \([^()]*\))?\s*$")]
 REMOTE = re.compile(r"^(?:\([^)]*\) ?)*[\w.-]+@[\w.-]+:[~/][^$#]*[$#]")
+SIGN = re.compile(r"\s*(?:[$❯λ%>](?: |$)|$)")               # the lower half of a prompt of two rows. "➜  api" is none: that names a folder nobody can find
 LIKELY = "source/repos repos projects code dev src git work workspace Documents/GitHub Documents/projects Documents Desktop".split() + [""]
 STORES = "Code", "Code - Insiders", "Cursor", "Windsurf", "VSCodium"
 
@@ -21,6 +22,18 @@ def prompt(line):
         if m := rule.match(line):
             return m["p"].strip()
     return "" if REMOTE.match(line) else None
+
+
+def here(term):
+    """The folder in the prompt that waits for him now, as prompt() gives it. What stands further up may be of a shell that he has left behind: after "wsl" the last prompt that can be read is still the one of Windows."""
+    rows = list(map(str, term.lines[:getattr(term, "at", len(term.lines)) + 1]))
+    now = str(getattr(term, "before", "") or "") or (rows[-1] if rows else "")
+    if (path := prompt(now)) is not None or not SIGN.match(now) or not now.strip():
+        return path
+    for row in reversed(rows[-3:-1]):           # the upper half of a prompt has no command behind it
+        if (path := prompt(row)) is not None:
+            return None if re.search(r"[>$#]\s*\S", row) else path
+    return None
 
 
 def native(path):
@@ -119,12 +132,8 @@ class Places:
         """What the window in front says: (kind, value). "path" a folder, "name" the names it may have, "far" for one that is not on this PC, None for nothing."""
         title, term = str(getattr(window, "title", "") or ""), getattr(window, "term", None)
         if term:
-            lines = [str(getattr(term, "before", "") or ""), *map(str, reversed(term.lines[:getattr(term, "at", len(term.lines)) + 1]))]
-            for line in lines:
-                path = prompt(line)
-                if path is not None:
-                    return ("path", native(path)) if native(path) else ("far", "")
-            return ("path", native(title)) if native(title) else None
+            path = here(term)
+            return None if path is None else ("path", native(path)) if native(path) else ("far", "")
         if m := EDITOR.match(title):
             if FAR.search(m["rest"]):
                 return "far", ""

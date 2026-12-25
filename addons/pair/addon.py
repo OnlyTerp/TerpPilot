@@ -84,7 +84,7 @@ class Addon:
             app, title = str(x.get("app_name")).casefold(), str(x.get("title") or "")
             if app in DARK and re.search(r"(?i)claude code|codex|gemini cli|opencode|aider|copilot cli", title):
                 dark.append(title)
-            if app not in CONSOLES or title.casefold() in ("claude", "codex", "chatgpt") or len(found) > 11:       # the desktop apps have the same names
+            if app not in CONSOLES or app in ("claude.exe", "codex.exe") and title.casefold() in ("claude", "codex", "chatgpt") or len(found) > 11:       # the desktop apps. A console may have the same title
                 continue
             if (got := self.read(x)) and got[2]:
                 found.append(dict(x=x, app=app, front=n == 0, title=title, window=got[0], term=got[1], seen=got[2]))
@@ -231,13 +231,6 @@ class Addon:
             raise RuntimeError(f"{f['seen'].name} is not in that window any more, so I did nothing more there")
         return dict(f, window=got[0], term=got[1], seen=got[2])
 
-    def forward(self, f):
-        """Windows Terminal takes keys only while it is in front."""
-        if f["app"] in TABS and not f["front"]:
-            self.host.desktop.front_of(f["x"])
-            return dict(self.again(f), front=True)
-        return self.again(f)
-
     @staticmethod
     def typed(f):
         """What stands between the beginning of the box and the cursor: his words. Behind the cursor it can be the pale hint."""
@@ -261,7 +254,7 @@ class Addon:
         name, text = f["seen"].name, self.words(step.get("text"), f["seen"].who, self.asked(f["seen"]))
         if why := self.shut(f):
             raise RuntimeError(why)
-        f = self.forward(f)
+        f = self.again(f)
         if why := self.shut(f):
             raise RuntimeError(why)
         if self.typed(f):
@@ -290,7 +283,7 @@ class Addon:
             return f"{seen.name} is not working, so there is nothing to stop."
         if seen.who in ("copilot", "opencode", "aider"):
             raise RuntimeError(f"{seen.name} stops with {'Ctrl and C' if seen.who == 'aider' else 'Escape twice, quickly'}, and I have to ask you before each key. Press it there yourself")
-        f = self.forward(f)
+        f = self.again(f)
         if f["seen"].state != "working":
             return f"{seen.name} is not working any more, so there was nothing to stop."
         if why := self.shut(f, "press"):
@@ -406,12 +399,6 @@ class Addon:
     def around(self):
         names = sorted({x.name for x in list(self.watched.values())})
         return f"Watching in the terminal until finished: {', '.join(names)}" if names else ""
-
-    def busy(self):
-        return bool(self.watched)
-
-    def stop(self):
-        self.unwatch()
 
     def close(self):
         self.unwatch()

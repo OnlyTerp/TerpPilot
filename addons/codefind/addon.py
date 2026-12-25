@@ -38,6 +38,7 @@ THERE = [(re.compile(p), step) for p, step in (
     (r"(?:what's|what is|what files are|what do we have|show me what's|show me what is|list the files|list what's) (?:in|inside) (?:the )?(?P<name>.+?) (?:folder|directory)", dict(act="list")),
     (r"where (?:is|are|do (?:we|i)) (?:the )?(?P<name>.+?) (?:used|called|imported|referenced)|(?:who|what) (?:calls|uses|imports) (?:the )?(?P<name2>.+)|where do (?:we|i) (?:use|call|import) (?:the )?(?P<name3>.+)", dict(act="uses")),
     (rf"where(?:'s| is) the (?P<kind>{KIND}) (?P<name>.+)|where(?:'s| is) the (?P<name2>.+?) (?P<kind2>{KIND}|file)", dict(act="find")))]
+NEARLY = set("open show me take go to the number first second third fourth fifth sixth seventh eighth one two three four five six seven eight please and uh um".split())       # words of "the second one", while he still speaks
 VAGUE = set("the a my your our this next previous last first second third new same other another current recent right left wrong parent whole entire old empty calling enclosing surrounding saved open opened recent pdf zip excel".split())       # alone these are no name: "go to the next function"
 NTH = re.compile(rf"(?:open|show me|go to|jump to|take me to|pick|take)(?: up)?(?: the)?(?: number| result| match)? (?P<n>{'|'.join(FIRST)})(?: (?:one|result|match|file|hit))?|(?:the )?(?P<m>first|second|third|fourth|fifth)(?: one)?|number (?P<k>{'|'.join(FIRST)})")
 
@@ -464,6 +465,8 @@ class Addon:
             return None
         coding = places.edits(window)
         m = NTH.fullmatch(text)
+        if not m and not NEARLY.issuperset(text.split()):
+            self.when = min(self.when, time.monotonic() - 120)          # he went on to something else, and "the second one" can answer a question about that. The planner still knows the list
         if m:
             n = FIRST[m["n"] or m["m"] or m["k"]]
             here = window is None or coding or places.types(window) and m["n"]          # "number two" alone, in a terminal, can answer what a program there asks

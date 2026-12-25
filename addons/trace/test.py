@@ -165,6 +165,8 @@ for node in ast.parse((KIT.parent / "src" / "reader.py").read_text("utf-8")).bod
         exec(compile(ast.Module([node], []), "reader.py", "exec"), {"re": re, **theirs}, theirs)
 twice = [said for _, said in taken for rule in ("ERROR", "SUM", "ABOUT") if theirs[rule].fullmatch(said)]
 ok("nothing that reader.py takes", not twice, twice)
+said_ = term("$ git log --oneline\n1a2b3c4 fix error in cart\n9f8e7d6 handle TypeError in the form\n$ ")
+ok("quick leaves the word error in a commit message", a.quick("what went wrong", said_) is None and a.quick("what went wrong", page("fix error in cart")) is None)
 ok("quick in an editor", a.quick("what went wrong", page(bug.text)) == dict(do="trace", act="explain") and a.quick("what went wrong", page("all good")) is None)
 LEFT = """what is this error|what's the error|what does the error say|explain the exception|explain this crash|explain this error|what does this error mean|how do i fix this error|what does this error say|take me home|take me to school|go to line 40|go to line forty|go to the end|go to the top|open the file|which line is longer|what went wrong with my order|what went wrong in the second world war|why did he stop
 why did it stop raining|why did the build take so long|run it again|run the tests|read me the news|read me the last message|read the error log from yesterday and send it to sam|where is the terminal|where is my phone|open the terminal|clear the terminal|commit this|get status|what changed in this file|what is a stack trace|what is the time

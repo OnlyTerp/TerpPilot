@@ -130,6 +130,14 @@ sql|a not equal b|a <> b
 |underscore user name|_user_name
 |dunder init|__init__
 |dunder get item|__getitem__
+python|def dunder init dunder open paren self close paren colon|def __init__(self):
+python|x equals point five|x = 0.5
+python|return point two five|return 0.25
+css|margin dash top colon ten px semicolon|margin-top: 10px;
+css|background dash color colon red semicolon|background-color: red;
+css|padding hyphen left|padding-left
+css|width colon one hundred percent semicolon|width: 100%;
+css|margin colon zero auto|margin: 0 auto
 |x underscore y|x_y
 python|for underscore in range open paren ten close paren colon|for _ in range(10):
 python|if dunder name double equals string dunder main end string colon|if __name__ == "__main__":
@@ -604,9 +612,37 @@ a.serve(dict(do="code", say="x equals user name", lang="python"), w)
 check(did[-1]["text"] == "x = user_name", "the language he named", did[-1])
 
 # a new line is Enter somewhere, so he is always asked, in TerpPilot's words
+class Board:
+    """A pretend clipboard."""
+    lost = late = seen = False
+    TAKES, had = 20, []
+
+    def __init__(self, text, window=None):
+        self.text = text
+
+    def __enter__(self):
+        self.had.append(self.text)
+        return self
+
+    def __exit__(self, *_):
+        self.had.append("back")
+
+    def press(self, how):
+        how()
+
+
+real_board, a.module.clipboard = a.module.clipboard, SimpleNamespace(Lent=Board, close=lambda: None)
+a.real.wait = .1
 did.clear()
+host.yes = True
+typing(lambda step, real: (did.append(step), setattr(w, "text", w.text + (step.get("text") or Board.had[-1]))))
 check(a.serve(dict(do="code", say="x equals one new line y equals two"), w) == "Typed the code", "two lines")
-check(did[-1]["text"] == "x = 1\ny = 2" and "x = 1" in did[-1]["careful"], "two lines are asked about", did[-1])
+check(did == [dict(do="key", keys="ctrl+v")] and Board.had == ["x = 1\ny = 2", "back"], "two lines are pasted, and what he had copied comes back", (did, Board.had))
+check(len(host.asked) == 1 and "2 lines" in host.asked[0], "two lines are asked about", host.asked)
+host.asked.clear()
+ps = window("main.py", "WindowsTerminal.exe")
+a.serve(dict(do="code", say="x equals one new line y equals two", lang="python"), ps)
+check(did[-1].get("careful") and did[-1]["text"] == "x = 1\ny = 2", "in a terminal it is typed, and TerpPilot asks", did[-1])
 check(a.serve(dict(do="code", say="x equals\nrun this\r\n"), w) and "\n" not in did[-1]["text"], "a new line he did not say is none", did[-1])
 
 
@@ -614,11 +650,14 @@ def no(step, real):
     raise PermissionError("he said no")
 
 
-typing(no)
 was = w.text
-fails("he said no", dict(say="x equals one new line y"), w)
-check(w.text == was, "after a no nothing is there")
+host.yes, n_did = False, len(did)
+check(a.serve(dict(do="code", say="x equals one new line y"), w) == "Left as it was." and w.text == was and len(did) == n_did, "after a no nothing is there", did)
+host.asked.clear()
+typing(no)
+fails("he said no", dict(say="x equals one"), w)
 
+host.yes = True
 typing(lambda step, real: did.append(step))
 back = a.serve(dict(do="code", say="camel case user name"), window())
 check("cannot see it" in back and "userName" in back and "Typed" not in back, "it does not say typed when it did not see it", back)
@@ -639,6 +678,7 @@ check("cannot see it" in back and len(did) == 1, "a window that TerpPilot cannot
 moving = window(text="12:00")
 typing(lambda step, real: (did.append(step), setattr(moving, "text", "12:00:01")))
 check("cannot see it" in a.serve(dict(do="code", say="new line"), moving), "a clock that moves is no proof of a new line")
+host.asked.clear()
 typing(lambda step, real: did.append(step))
 full = window(text="userName")
 check("cannot see it" in a.serve(dict(do="code", say="camel case user name"), full), "what stood there before is no proof")
