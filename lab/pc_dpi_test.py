@@ -74,7 +74,7 @@ at(1); rows, alike = orders(1); check("  what is further away than that at 100% 
 # a tick box drawn by the page, 24 points, over the real one, which is 1 point large
 def ticked(k, side=24):
     at(k); box = types.SimpleNamespace(left=600, top=600, right=600 + round(k), bottom=600 + round(k)); over = (600, 600, 600 + round(side * k), 600 + round(side * k))
-    p = page.Page.__new__(page.Page); p.at, p.tabs, p.body, p.url, p.docs, p.felt = dict(pid=1, window_id=5), [], [], "", [False], None
+    p = page.Page.__new__(page.Page); p.at, p.tabs, p.body, p.url, p.docs, p.hits, p.felt = dict(pid=1, window_id=5), [], [], "", [False], [], None
     p.first_line, p.point, p.loading, p.hover, p.lying, p.doc = lambda r: None, lambda r: (600, 600), lambda: 0, lambda x, y: None, lambda over: "", types.SimpleNamespace(CurrentBoundingRectangle=types.SimpleNamespace(left=0, top=0, right=3000, bottom=2000))
     p.lands = lambda box, x, y: [over]
     try: return p.reach(dict(web=True, label="Remember me", role="CheckBox", el=types.SimpleNamespace(CurrentBoundingRectangle=box)), False)

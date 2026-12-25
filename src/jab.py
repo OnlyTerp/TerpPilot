@@ -376,7 +376,7 @@ class Bridge:
                 continue
             if one.held & 256:
                 return "+".join(held + [f"f{ord(one.letter)}"])
-            last = HELD.get(one.letter) if one.held & 512 or one.letter in "\n\x1b\u0209" else one.letter.casefold() if re.fullmatch(r"[A-Z0-9,./;=\[\]\\-]", one.letter) else chr(ord(one.letter) + 96) if "\x01" <= one.letter <= "\x1a" else ""       # "a" is no letter but the 1 of the number pad
+            last = HELD.get(one.letter) if one.held & 512 or one.letter in "\n\x1b\u0209" else one.letter.casefold() if re.fullmatch(r"[A-Z0-9,./;=()\[\]\\-]", one.letter) else chr(ord(one.letter) + 96) if "\x01" <= one.letter <= "\x1a" else ""       # "a" is no letter but the 1 of the number pad
             if last and (one.held & 512 and held or "ctrl" in held):
                 return "+".join(held + [last])
         return ""
