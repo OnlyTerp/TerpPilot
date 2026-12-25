@@ -89,7 +89,7 @@ def reason(log):
 class Addon:
     DO = {"hub"}
     PROMPT = """
-    GitHub, by the user's own sign-in. Not for commits, branches or pushing.
+    GitHub, by the user's own sign-in. Not for commits, branches, pushing, or tests and builds on this PC.
     {"do":"hub","act":"waiting"}                 pull requests that wait for the user. "mine": their open ones. "list": open ones here, "kind":"issue" for issues
     {"do":"hub","act":"show","n":42}             what is new in it. Also reviews (reads the comments), checks (green?), why (why they failed), rerun (failed ones), approve, merge ("how": squash, merge, rebase), open (in the browser)
     {"do":"hub","act":"comment","n":42,"text":"..."}
