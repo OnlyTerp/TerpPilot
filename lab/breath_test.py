@@ -82,6 +82,29 @@ r = room((.4, .1), (1.3, .045), (.2, .08), (1.3, .045)); check("one loud word fi
 r = room((.4, .1), (4, .055)); check("a shout, and then he talks on far softer: that may become two, but nothing of it is lost", len(r) < 3 and sum(r) > 4.4, r)
 r = room((1.5, .1), late=8); check("he is noticed late, and his first sound is there", len(r) == 1 and r[0] > 1.6, r)
 
+def odd_mic(*parts, vad=None, offset=0.0, piece=512, tail=b""):
+    """What a strange microphone delivers. parts: seconds and loudness. When each phrase began and ended after the first sample, by the clock of this PC, and how loud it was."""
+    seen, clock, real, rng = [], [0.0], ears.time, np.random.default_rng(4); ears.voices, ears.read = lambda: vad, lambda model, sound, likely=None: "Open it"
+    ears.time = Fake(perf_counter=lambda: clock[0], sleep=time.sleep)
+    try:
+        e = ears.Ears(lambda text, began, ended: seen.append((round(began, 2), round(ended, 2), round(e.level, 4))), Fake(), whole=True); e.up.wait(5); a = np.concatenate([rng.normal(0, 1, int(s * 16000)) * loud for s, loud in parts]) + offset
+        a = (a * 32767).clip(-32768, 32767).astype(np.int16)
+        for i in range(0, len(a), piece): clock[0] = min(i + piece, len(a)) / 16000; e.feed(a[i:i + piece].tobytes() + tail)
+        e.sound.put(None); end = time.time() + 5
+        while not e.sound.empty() and time.time() < end: time.sleep(.01)
+        time.sleep(.2); return seen
+    finally: ears.time = real
+near = lambda r, *want: len(r) == len(want) and all(abs(x - y) < .07 for got, (b, e) in zip(r, want) for x, y in ((got[0], b), (got[1], e)))
+SAYS = (1, .0005), (1.5, .08), (1, .0005)
+plain = odd_mic(*SAYS); check("a plain microphone: from his first sound to his last", near(plain, (1, 2.5)), plain)
+r = odd_mic(*SAYS, offset=.1); check("a microphone with a constant offset: heard the same, and as loud", near(r, (1, 2.5)) and abs(r[0][2] - plain[0][2]) < .002, r)
+r = odd_mic(*SAYS, piece=8000); check("half a second arrives in one piece: he said it no later", near(r, (1, 2.5)), r)
+r = odd_mic(*SAYS, tail=b"\0"); check("half a number at the end of each piece: heard all the same", near(r, (1, 2.5)), r)
+voice = lambda frame: float(frame.std() > .0006)
+r = odd_mic((1, .0001), (.6, .004), (.6, .0012), (.4, .004), (.6, .0012), (1, .0001), vad=voice); check("a very quiet microphone: his soft words belong to it, and it stays one", near(r, (1, 3.2)), r)
+r = odd_mic((1, .0001), (2, .0012), (1, .0001), vad=voice); check("only something as faint as that: nobody speaks to it", not r, r)
+r = odd_mic((1, .0001), (1.5, .08), (2, .0012), vad=voice); check("something faint behind a normal voice does not hold it up", near(r, (1, 2.5)), r)
+
 c = call(think=.05); c.s.ears.sure = .1; at = says(c, "The total looks wrong."); time.sleep(.9); check("the sound says that more is coming", not c.closed(), c.log); c.s.state = "over"
 
 print(f"{sum(good)} of {len(good)}", "breath: all good" if all(good) else "good"); sys.stdout.flush(); __import__("os")._exit(not all(good))

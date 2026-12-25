@@ -300,8 +300,8 @@ class Ears:
         threading.Thread(target=self.listen, daemon=True).start()
 
     def feed(self, data):
-        if self.model:
-            self.sound.put((time.perf_counter(), np.frombuffer(data, np.int16).astype(np.float32) / 32768))
+        if self.model:                          # half a number at the end says nothing, and must not stop the rest
+            self.sound.put((time.perf_counter(), np.frombuffer(data, np.int16, len(data) // 2).astype(np.float32) / 32768))
 
     @staticmethod
     def timed(model, text, start, length, quiet):
@@ -384,15 +384,16 @@ class Ears:
                         self.far = None
                     self.model = model = None
                 return
-            at, new = got
+            came, new = got
             rest = np.concatenate((rest, new))
             while len(rest) >= FRAME:
                 frame, rest = rest[:FRAME], rest[FRAME:]
-                level = float(np.sqrt(np.mean(frame * frame)))
+                at = came - len(rest) / RATE    # a late, big piece holds many frames, and he did not say them all at its end
+                level = float(frame.std())      # not from zero: some microphones have a constant offset, and that is no loudness
                 lately.append(level)
                 near, held = sum(list(lately)[-3:]) / 3, min(list(lately)[-4:])     # held: loud for an eighth of a second, as a voice is and a bump on the desk is not
-                if talks:                       # far behind the voice of this phrase somebody else goes on, or a television: that does not keep it open. Nor does a nearer one for long
-                    talking = talks(frame) > (.35 if phrase else .5) and level > max(.002, .25 * top if phrase else 0) and behind < BEHIND
+                if talks:                       # far behind the voice of this phrase somebody else goes on, or a television: that does not keep it open. Nor does a nearer one for long. With a very quiet microphone his own soft endings are below what a phrase has to begin with
+                    talking = talks(frame) > (.35 if phrase else .5) and level > (max(.0007, .25 * top) if phrase else .002) and behind < BEHIND
                     behind = behind + 1 if phrase and near < .6 * top else 0
                 else:
                     floor = sorted(lately)[len(lately) // 8]    # even while somebody talks there are gaps, so this is the room
@@ -463,7 +464,7 @@ class Ears:
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
                     if text and self.when and (POINTS.search(text) or tongue.has("points", text)):
                         length = len(phrase) * FRAME / RATE
-                        start = at - len(rest) / RATE - length
+                        start = at - length
                         by_it = not self.best and text == mine or not self.best and mine is None              # the model on this PC wrote this down itself, so it knows when each word was said
                         tell(self.when, self.timed(model, text, start, length, quiet * FRAME / RATE) if by_it else spread(text, start + min(.2, length / 4), start + length - quiet * FRAME / RATE))
                     if text and burst and quiet == READ and len(phrase) - burst < 48:     # a short "stop" right on top of its own voice: read by itself as well
