@@ -2327,8 +2327,7 @@ class Session:
 
     def followed(self):
         """The video he follows step by step, if there is one."""
-        a = getattr(self.host, "addons", {}).get("follow")
-        return a and a.going()
+        return door.ask(self.host, "follow", "going", right=lambda v: v is None or hasattr(v, "halt"))         # a stop asks this, so a broken part must not keep it
 
     def at_work(self):
         """Is there anything that a typed stop, or Escape twice, could end?"""
