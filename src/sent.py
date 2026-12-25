@@ -10,6 +10,7 @@ import re
 import threading
 import time
 
+import fault
 import native
 import parts
 import privacy
@@ -159,11 +160,13 @@ class Book:
 
     def note(self, kind, f):
         """A line of the call log that belongs on the page as well."""
-        if kind not in ("step", "hold", "answer", "away"):
+        if kind not in ("step", "hold", "answer", "away", "fault"):
             return
+        if kind == "fault":                             # for the report. Only the code is kept, and it is made here, so that nothing else can get in
+            f = dict(code=fault.code(f.get("error")))
         with self.lock:
             r = self.list[-1] if self.list else None
-            if r and (not r.over or time.perf_counter() - r.over < LATER) and len(r.marks) < CALLS:
+            if r and (not r.over or time.perf_counter() - r.over < LATER) and len(r.marks) < CALLS + 10 * (kind == "fault"):          # why it ended is at the end, also of a long request
                 r.marks.append((time.perf_counter(), kind, dict(f), None))
 
     def agent(self, job, kind, text, of=""):
@@ -537,6 +540,14 @@ def tally(words):
     return ", ".join(f"{n} {x}" for x, n in sorted(counts.items(), key=lambda x: (-x[1], x[0])))
 
 
+def release():
+    """Which TerpPilot this is, if the file reads like one."""
+    try:
+        return v if re.fullmatch(r"\d[\d.]{0,15}", v := parts.version()) else "of an unknown version"
+    except (OSError, ValueError):
+        return "of an unknown version"
+
+
 def report(r, calls, marks):
     """The same request for somebody who has to find the fault. Every word in it is written here or comes from the lists at the top: nothing of his can be left in by mistake."""
     s, at = parts.shown(), lambda t: f"{t - r.at:+7.2f} s  "
@@ -557,10 +568,10 @@ def report(r, calls, marks):
         rows.append((c.end or time.perf_counter(), "no answer yet" if not c.end else wrong(c.wrong).lower() if c.wrong else f"its answer is complete, {len(answer)} characters" + (", cut off" if c.dropped else "")
                      + (": " + ", ".join(f"{do}" if (do := str(x.get("do"))) in known else "a step that cannot be read" if do.startswith("unreadable") else "another step" for x in steps[:30]) if steps else ": no step in it" if c.what["role"] == "plan" else "")))
     for t, kind, f, _ in marks:
-        rows.append((t, dict(step=f"step: {(kind_of(f.get('text')) or 'another kind').lower()}, {'worked' if f.get('ok') else 'did not work'}, {int(f.get('ms') or 0)} ms", hold="waits for a yes", answer="yes" if f.get("yes") else "no", away="the model cannot be reached", voice="the voice was told something")[kind]))
+        rows.append((t, dict(step=f"step: {(kind_of(f.get('text')) or 'another kind').lower()}, {'worked' if f.get('ok') else 'did not work'}, {int(f.get('ms') or 0)} ms", hold="waits for a yes", answer="yes" if f.get("yes") else "no", away="the model cannot be reached", voice="the voice was told something", fault=f"why: {f.get('code')}")[kind]))
     if r.over:
         rows.append((r.over, "ended: " + (r.status if r.status in ENDS else "another way")))
-    return "\n".join(["What I asked for (please write it here): ", "What went wrong (please write it here): ", "", "TerpPilot, one request. No names, addresses or typed text in here.",
+    return "\n".join(["What I asked for (please write it here): ", "What went wrong (please write it here): ", "", f"TerpPilot {release()}, one request. No names, addresses or typed text in here.",
                       f"Planning: {model(s['brain'])}. Hard questions: {model(s['thinker'])}. Voice: {s['voice']['use']}. Ears: {s['ears']['use']}.",
                       f"{len(r.goal.split())} words{', from another program' if r.who else ''}. App: {app if app in APPS else 'another one' if app else 'none'}."
                       + ("" if calls else " No model was asked."), *(at(t) + text for t, text in sorted(rows, key=lambda x: x[0]))])

@@ -86,6 +86,7 @@ ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 TESTS.append("meter_test.py")
+TESTS.append("fault_test.py"); STRICT.add("fault")          # where it went wrong, and never a word of what it was about
 TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("saves_test.py")
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
