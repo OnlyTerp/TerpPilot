@@ -66,7 +66,13 @@ for kind in ("blocked", "bad"):
     h = start(kind); before = time.perf_counter(); r = [h.call("click", **at, x=1, y=2) for _ in range(5)]
     check(f"{kind}: every press has failed, and it is not started again for each", h.missing and all(map(failed, r)) and len(tries) == 1 and time.perf_counter() - before < 2 and not did(), (tries, r))
     how[0] = "good"; check(f"{kind}: not before its time", failed(h.call("list_windows")) and len(tries) == 1)
-    h.started -= hands.AGAIN; r = h.call("click", **at, x=1, y=2); check(f"{kind}: later it is tried again, and works", r["ok"] and len(tries) == 2 and did() == ["click"], (tries, r))
+    gaps = []
+    if kind == "bad":
+        how[0] = kind; waits, h.tell = time.monotonic, said.clear() or said.append; now = [waits()]; hands.time = Fake(monotonic=lambda: now[0], perf_counter=time.perf_counter, sleep=time.sleep)
+        for second in range(100):
+            now[0] += 1; n = len(tries); h.call("list_windows"); len(tries) > n and gaps.append(second + 1)
+        hands.time = time; how[0] = "good"; h.started = time.monotonic(); check("bad: it is tried after one second, then ever more seldom, and he is told once", gaps == [1, 3, 7, 15, 31, 61, 91] and said == [h.missing], (gaps, said))
+    tries[:] = tries[:1]; h.started -= hands.AGAIN; r = h.call("click", **at, x=1, y=2); check(f"{kind}: later it is tried again, and works", r["ok"] and len(tries) == 2 and did() == ["click"], (tries, r))
 h = start("weak"); r = h.call("list_windows"); check("one that ends at every question is a failure too, not an error of the program", failed(r), r)
 
 # ---- it goes while TerpPilot runs

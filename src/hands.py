@@ -23,7 +23,7 @@ LOOKS = {"list_windows", "list_apps", "get_window_state", "set_agent_cursor_enab
 GONE = re.compile(r"no reviewed risk classification|unknown tool|tool not found", re.I)            # it says so before anything has happened
 NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_click=lambda a: ("click", dict(a, count=2)), set_agent_cursor_enabled=lambda a: ("set_agent_cursor", a),
            hotkey=lambda a: ("press_key", dict({k: v for k, v in a.items() if k != "keys"}, key=a["keys"][-1], modifiers=list(a["keys"][:-1]))))        # Cua Driver 0.86 has dropped these four and does them this way
-AGAIN = 30              # seconds between two tries to start a driver that is there and does not start. Security software that stops it may show something each time
+AGAIN = 30              # seconds at most between two tries to start a driver that does not start. It begins with one second, for a crash is over soon, and doubles, for security software that stops it may show something each time
 STUCK = 60              # seconds after which it is not slow any more but stuck. The longest real call takes ten
 DRIVER = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Cua/cua-driver/bin/cua-driver.exe"
 
@@ -38,7 +38,7 @@ class Hands:
     def __init__(self, session="terppilot", driver=DRIVER):
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
         self.begun, self.closed, self.started, self.cursor = None, False, 0.0, None        # begun: since when a call is running
-        self.absent, self.told = False, False           # was the file itself gone at the last try; was he told
+        self.absent, self.told, self.failed = False, False, 0           # was the file itself gone at the last try; was he told; how many tries in a row were in vain
         threading.Thread(target=self.watch, daemon=True).start()        # first, because it can also hang while it starts
         with self.lock, contextlib.suppress(Missing):           # without it there is still talking, timers and questions, and it is tried again
             self.up()
@@ -50,13 +50,15 @@ class Hands:
             if self.cursor:
                 with contextlib.suppress(RuntimeError):         # it runs, and only does not know this one
                     self.trade("tools/call", self.cursor)
-            self.missing = ""
+            self.missing, self.failed = "", 0
         except (EOFError, OSError, RuntimeError, ValueError, KeyError) as e:
             self.end()
+            self.failed += 1
             self.started, self.why, self.absent = time.monotonic(), repr(e)[:200], not os.path.isfile(self.driver)
             self.missing = ("Cua Driver, which clicks and types for me, is not on this PC. Run install.cmd -Keep in the TerpPilot folder to put it back" if self.absent else
                             "Cua Driver, which clicks and types for me, does not start. Run install.cmd -Keep in the TerpPilot folder, and if that does not help, cua-driver doctor")
-            self.say()
+            if self.absent or self.failed > 1:              # one crash is no news yet
+                self.say()
             raise Missing(self.missing)
 
     def end(self):
@@ -100,7 +102,7 @@ class Hands:
         if self.closed:
             raise RuntimeError("driver exited")
         if self.missing:                        # one that was put back is taken at once, one that will not start is left alone for a while
-            if not (self.absent and os.path.isfile(self.driver)) and time.monotonic() < self.started + AGAIN:
+            if not (self.absent and os.path.isfile(self.driver)) and time.monotonic() < self.started + min(AGAIN, 2 ** min(self.failed - 1, 9)):
                 raise Missing(self.missing)
         else:
             time.sleep(max(0, self.started + 1 - time.monotonic()))
