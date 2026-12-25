@@ -130,6 +130,8 @@ print("     his own clipboard was not touched by this:", before == u.GetClipboar
 now = dt.datetime(2026, 12, 22, 4, 40); T = lambda *a: dt.datetime(2026, 12, *a).timestamp(); inside = lambda when, *a, at=now: (lambda s: s[0] <= T(*a) <= s[1])(system.span(when, at))
 check("times, at 4:40 in the morning", lambda: inside("last night", 22, 2) and inside("today", 21, 22) and inside("yesterday", 21, 15) and not inside("last night", 21, 9) and inside("sunday", 20, 12) and inside("2 days ago", 20, 9) and inside("last week", 16, 1))
 check("times, in the afternoon", lambda: (lambda n: inside("last night", 21, 23, at=n) and not inside("last night", 22, 13, at=n) and not inside("today", 21, 23, at=n) and inside("last 3 hours", 22, 14, at=n))(dt.datetime(2026, 12, 22, 16)))
+check("February 29 is the last one there was, also in a year without one", lambda: [dt.datetime.fromtimestamp(system.span(t, dt.datetime(y, 7, 1, 12))[0]).strftime("%Y-%m-%d") for y, t in ((2026, "february 29"), (2027, "last february 29"), (2028, "29 feb"))] == ["2024-02-29", "2024-02-29", "2028-02-29"])
+check("and there is no February 31, nor a 29th in 2023", lambda: refuses(system.span, "february 31") and refuses(system.span, "february 29 2023"))
 check("a time nobody understands", lambda: refuses(system.span, "the before times"))
 
 D = ROOT / "files"; shutil.rmtree(D, True)

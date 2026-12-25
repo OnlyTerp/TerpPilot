@@ -3,6 +3,7 @@
 Direct Windows calls, each read back. What touches hardware or the shared clipboard sits in a small class of its own (Clip, Sound, Power),
 so a test can put a stand-in there and never change anything he would notice.
 """
+import calendar
 import collections
 import contextlib
 import ctypes as c
@@ -581,7 +582,8 @@ def season(said, now):
     if year:
         return in_(year)
     over = 1 if which in ("last", "past") else 0
-    return next((x for y in range(now.year, now.year - 9, -1) if (x := in_(y))[over] <= now), None)
+    leap = (month, day and int(day["n"] or day["m"])) == (2, 29)         # only the years that have one
+    return next((x for y in range(now.year, now.year - 9, -1) if (not leap or calendar.isleap(y)) and (x := in_(y))[over] <= now), None)
 
 
 def span(text, now=None):
