@@ -295,10 +295,10 @@ def visits(url, loads=(), after=None, title_after=None):
     def key(k):
         if k == "enter": bar.text = "en.wiki.example/wiki/Cat"; after and p.__dict__.update(url=after, title=title_after)
     p.key, p.steady = key, lambda: p
-    kept, pages.client = pages.client, lambda: NS(edit=1, tab=2, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindFirst=lambda *a: None, FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
+    (kept, pages.client), (rows, pages.tabs) = (pages.client, lambda: NS(edit=1, tab=2, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar)))), (pages.tabs, lambda window_id: []); t = time.perf_counter()
     try: how = "the same" if p.visit(url) else "there"
     except pages.Stop as e: how = str(e)
-    finally: pages.client = kept
+    finally: pages.client, pages.tabs = kept, rows
     return how, time.perf_counter() - t
 again = "https://en.wiki.example/w/index.php?search=cat"
 how, took = visits(again, [False, True, True]); check("a search that leads to the page he is on: done as soon as it has loaded", how == "the same" and took < 1, (how, took))
