@@ -124,7 +124,11 @@ telling = lambda text: len(re.sub(r"[\W\d_]+", "", text)) > 2           # a cloc
 def relined(old, a, new, b):
     """Does this place belong to another line of a list by now, because one came or went above it? Then words stand beside it that stood on another line before, or the other way round.
     That they only say something else, as the month between two arrows does, is no other line. old, new: [(words, box)]; a, b: where the thing was and is."""
-    split = lambda all_, box: [{t for t, x in all_ if level_with(x, box) == on} for on in (True, False)]
+    def split(all_, box):
+        top, end, mid, on, off = box[1], box[3], box[1] + box[3], set(), set()
+        for t, (_, y0, _, y1) in all_:          # level_with, but for hundreds of words and many things
+            (on if 2 * top < y0 + y1 < 2 * end or 2 * y0 < mid < 2 * y1 else off).add(t)
+        return on, off
     (had, off), (has, away) = split(old, a), split(new, b)
     return bool((has - had) & off - away or (had - has) & away - off)
 
