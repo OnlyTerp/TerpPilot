@@ -9,7 +9,7 @@ import copy
 import re
 import threading
 import time
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
 import disguise
 import effects
@@ -179,7 +179,8 @@ PREVIOUS = strong(rf"(?:go to |to |zur |aller \u00e0 la |ir a la |ir para a |vai
 NEXT_WORD = strong(r"next|more|weiter|n\u00e4chste[rs]?|vor|suivante?s?|siguientes?|successiv[oaie]|avanti|prossim[oa]|pr\u00f3xim[oa]s?|seguintes?|seguente|arrow ?right|chevron ?right|keyboard arrow right|navigate next|arrow forward")
 PREVIOUS_WORD = strong(r"prev|previous|back|zur\u00fcck|vorherige[rs]?|pr\u00e9c\u00e9dente?s?|anterior(?:es)?|precedente|indietro|arrow ?left|chevron ?left|keyboard arrow left|navigate before|arrow back")
 NEXT_SIGN, PREVIOUS_SIGN = set("\u203a>\u2192\u276f\u00bb\u25b6\u25ba\u25b8"), set("\u2039<\u2190\u276e\u00ab\u25c0\u25c4\u25c2")
-NUMBERED = re.compile(r"(?i)(?:(?:go to |current |to |zur |zu |aller \u00e0 la |ir a la |ir para a |vai (?:alla|a) )?(?:page|seite|p\u00e1gina|pagina)(?: number)?,? ?)?(\d{1,5})(?P<now>(?:,| \(|:| -)? ?(?:current(?: page)?|you'?re on this page|is your current page|aktuelle seite|page (?:actuelle|courante)|p\u00e1gina a(?:c)?tual|pagina (?:corrente|attuale))\)?)?")
+NUMBERED = re.compile(r"(?i)(?P<here>current(?:ly on)?(?: page)?,? (?=page))?(?:(?:go to |current |to |zur |zu |aller \u00e0 la |ir a la |ir para a |vai (?:alla|a) )?(?:page|results? page|seite|p\u00e1gina|pagina)(?: number)?,? ?)?(?P<n>\d{1,5})(?P<now>(?:,| \(|:| -)? ?(?:current(?: page)?|you'?re on this page|is your current page|aktuelle seite|page (?:actuelle|courante)|p\u00e1gina a(?:c)?tual|pagina (?:corrente|attuale)|currently viewing page \d+ of \d+)\)?)?")
+PER_PAGE = re.compile(r"(?i)\b(?:(?:items|results|products)? ?per page|pro seite|par page|por p\u00e1gina|per pagina)\b")
 OF = re.compile(r"(?i)\b(?:page|seite|p\u00e1gina|pagina) (\d{1,5}) ?(?:of|von|sur|de|di|/) ?([\d.,]{1,7})\b")
 RANGE = re.compile(r"(?i)\b\d[\d.,]* ?(?:-|\u2013|to|bis|\u00e0|a) ?\d[\d.,]* (?:of|von|sur|de|di)(?: (?:over|about))? [\d.,]+")
 DOTS = re.compile(r"\s*(?:\u2026|\.{2,3}|\u22ef)\s*")
@@ -219,23 +220,31 @@ real = lambda r: r["at"][2] - r["at"][0] > 2 and r["at"][3] - r["at"][1] > 2
 level = lambda r, y: abs(middle(r) - y) <= 16
 
 
+def far(line):
+    """Is the last number only there to say how many there are, "1 2 3 ... 20", and nothing to press?"""
+    ns = sorted(line)
+    return len(ns) > 2 and ns[-1] - ns[-2] > 1 and line[ns[-1]][0]["role"] not in PRESS and not line[ns[-1]][1]
+
+
 def lines(rows, here):
     """Every line of page numbers, the most certain one first: rising from left to right, close together, and most of them can be pressed."""
-    found = []
+    found, sizes = [], [r for r in rows if r["role"] == "Text" and len(r["label"]) < 30 and PER_PAGE.search(r["label"])]
     for r in rows:
+        if any(level(r, middle(x)) and 0 <= r["at"][0] - x["at"][2] < 300 for x in sizes):
+            continue                            # "Items per page: 60 120 240" behind the pages
         m = NUMBERED.fullmatch(" ".join(r["label"].split())) if len(r["label"]) < 60 and r["role"] in (*PRESS, "Text", "ListItem") else None
-        if m and int(m[1]):
+        if m and int(m["n"]):
             pile = next((p for p in found if level(r, p[0])), None) or found.append((middle(r), {})) or found[-1]
-            old = pile[1].get(int(m[1]))
+            old = pile[1].get(int(m["n"]))
             if not old or r["role"] in PRESS and old[0]["role"] not in PRESS:
-                pile[1][int(m[1])] = r, bool(m["now"]) or r.get("selected") is True
+                pile[1][int(m["n"])] = r, bool(m["now"] or m["here"]) or r.get("selected") is True
     out = []
     for y, line in found:
         ns = sorted(line)
         spots = [line[n][0]["at"] for n in ns]
         links = {n: line[n][0]["value"] for n in ns if line[n][0]["role"] == "Hyperlink" and opens(line[n][0]["value"])}
         pressed = [n for n in ns if line[n][0]["role"] in PRESS]
-        if len(ns) < 2 or not pressed or len(ns) - len(pressed) > 1 or any(a[2] > b[0] + 4 or b[0] - a[2] > 160 for a, b in zip(spots, spots[1:])) or not any(b - a == 1 for a, b in zip(ns, ns[1:])):
+        if len(ns) < 2 or not pressed or len(ns) - len(pressed) > 1 + far(line) or any(a[2] > b[0] + 4 or b[0] - a[2] > 160 for a, b in zip(spots, spots[1:])) or not any(b - a == 1 for a, b in zip(ns, ns[1:])):
             continue
         # a month is numbers as well, but in lines that go on below each other
         if any(p is not line and len(p) > 2 and abs(z - y) < 90 and (min(p) == max(line) + 1 or max(p) == min(line) - 1) for z, p in found):
@@ -268,7 +277,7 @@ def pager(rows, here):
             continue
         p.numbers, p.make = {n: r for n, (r, _) in line.items()}, make
         said = [n for n, (r, now) in line.items() if now]
-        plain = [n for n, (r, _) in line.items() if r["role"] not in PRESS or r["enabled"] is False]
+        plain = [n for n, (r, _) in line.items() if (r["role"] not in PRESS or r["enabled"] is False) and not (far(line) and n == max(line))]
         mine = [n for n, url in links.items() if same_place(url) == same_place(here)]
         from_url = next((n for n in line for u in [make and make(n)] if u and same_place(u) == same_place(here)), None)
         p.now = next((x[0] for x in (said, plain, mine) if len(x) == 1), from_url)
@@ -285,6 +294,8 @@ def pager(rows, here):
                 setattr(p, way, near[0])
             elif near:
                 p.off.add(way)
+        if not p.now and 1 in line and "previous" in p.off and p.next:
+            p.now = 1                           # there is no way back from here
         if p.now:
             p.next, p.previous = p.next or p.numbers.get(p.now + 1), p.previous or p.numbers.get(p.now - 1)
         # an icon that nobody gave a name, right behind the last number
@@ -361,7 +372,7 @@ def loads(rows, items=(), here=""):
 
 
 # ---- a list of results ----------------------------------------------------------
-SPONSOR = strong(r"ads?|sponsored(?: (?:results?|products?|items?))?|promoted|advertisement|anzeigen?|gesponsert|werbung|annonces?|sponsoris\u00e9e?s?|commandit\u00e9|patrocinad[oa]s?|an\u00fancios?|anuncios?|publicidad|sponsorizzat[oaie]|annunci?o?")
+SPONSOR = strong(r"ads?|(?:ad|advert(?:isement)?) (?:by|from) .+|sponsored(?: (?:results?|products?|items?))?|promoted|advertisement|anzeigen?|gesponsert|werbung|annonces?|sponsoris\u00e9e?s?|commandit\u00e9|patrocinad[oa]s?|an\u00fancios?|anuncios?|publicidad|sponsorizzat[oaie]|annunci?o?")
 
 
 def shape(url, here):
@@ -380,11 +391,13 @@ def shape(url, here):
 def results(rows, here):
     """The list of results on this page: one link for each, in the order they stand there and without adverts. Nothing when it is not certain which links are the list."""
     rows = [r for r in rows if real(r)]
-    links, mine = {}, same_place(here)
+    links, mine, asked = {}, same_place(here), set(parse_qsl(urlsplit(here or "").query))
+    # the same search with something added is a filter, an order or a page of this list
+    more = lambda url: asked and same_place(url)[:2] == mine[:2] and asked <= set(parse_qsl(urlsplit(url).query))
     site = next((item for home, item in reflex.ITEMS if home.search(here or "")), None)
     for n, r in enumerate(rows):
         url = r.get("value") or ""
-        if r["role"] != "Hyperlink" or not opens(url) or same_place(url)[:3] == mine[:3] and same_place(url)[3] == mine[3] or site and not site.search(url):
+        if r["role"] != "Hyperlink" or not opens(url) or same_place(url)[:3] == mine[:3] and same_place(url)[3] == mine[3] or not site and more(url) or site and not site.search(url):
             continue
         key = site.search(url)[1] if site else same_place(url)
         old = links.get(key)
@@ -397,7 +410,9 @@ def results(rows, here):
         return clean_of_adverts(found, rows) if len(found) > 1 else []
     kinds = {}
     for r in found:
-        kinds.setdefault(shape(r["value"], here), []).append(r)
+        # an advert among them shows where they stand, by the address it leads on to
+        to = next((v for _, v in parse_qsl(urlsplit(r["value"]).query) if re.match(r"https?://|/\w", v)), "") if r["ad"] else ""
+        kinds.setdefault(shape(urljoin(here or "", to) if to else r["value"], here), []).append(r)
     ranked = sorted(((worth(k), k) for k in map(even, kinds.values()) if k), key=lambda x: -x[0])
     if not ranked or len(ranked) > 1 and ranked[0][0] < 1.4 * ranked[1][0]:
         return []
@@ -405,7 +420,9 @@ def results(rows, here):
     # one of another kind in the same column, such as a result on the site itself, is a result as well
     lefts, tall = {r["at"][0] for r in best}, sorted(r["at"][3] - r["at"][1] for r in best)[len(best) // 2]
     if max(lefts) - min(lefts) <= 8:
-        have = {id(r) for r in best}
+        have, tops = {id(r) for r in best}, sorted(r["at"][1] for r in best)
+        gap = sorted(b - a for a, b in zip(tops, tops[1:]))[len(tops) // 2 - 1]         # it takes a place of its own, and is not the seller under a name
+        found = [r for r in found if all(abs(r["at"][1] - y) >= .6 * gap for y in tops)]
         best += [r for r in found if id(r) not in have and min(abs(r["at"][0] - x) for x in lefts) <= 4 and best[0]["order"] < r["order"] < max(b["order"] for b in best) and
                  r["at"][3] - r["at"][1] >= .85 * tall and not re.fullmatch(r"\d[\d.,k]* \w+", r["label"])]
     return clean_of_adverts(sorted(best, key=lambda r: r["order"]), rows)
@@ -414,7 +431,7 @@ def results(rows, here):
 def reads(row):
     """Is this a name, and not a price, a number or a word such as Share?"""
     text = row["label"]
-    return len(re.findall(r"[^\W\d_]", text)) >= 5 and not re.match(r"\W*(?:[$\u20ac\u00a3]|\d+[.,]\d\d|\d[.,]\d (?:out of|of|von|sur|de|su) \d)", text) and not re.fullmatch(r"[\d.,k]+ \w+(?: ago)?", text.strip())
+    return len(re.findall(r"[^\W\d_]", text)) >= 5 and not re.match(r"\W*(?:[$\u20ac\u00a3]|\d+[.,]\d\d|\d[.,]\d (?:out of|of|von|sur|de|su) \d)", text) and not re.fullmatch(r"[\d.,k]+ \w+(?: ago)?", text.strip()) and not re.match(r"(?i)(?:(?:user|customer|average) )?rating,? \d|price, product page|[+] ?\d", text)
 
 
 def even(group):
@@ -445,11 +462,16 @@ def worth(group):
 
 def clean_of_adverts(items, rows):
     """An advert is one by its address, or by the word that stands in it or right over it."""
-    paid = {id(i) for i in items if i["ad"]}
+    paid, boxes = {id(i) for i in items if i["ad"]}, [r for r in rows if r["role"] in ("ListItem", "DataItem", "Group")]
     for r in rows:
-        if len(r["label"]) > 24 or not SPONSOR.fullmatch(r["label"].strip(" \u00b7:.")):
+        if len(r["label"]) > 60 or not SPONSOR.fullmatch(r["label"].strip(" \u00b7:.")):
             continue
         x, y = r["at"][0], middle(r)
+        # the box of one of them that holds the word says it best: many put it at its lower end
+        held = [min(((b["at"][3] - b["at"][1], n) for n, i in enumerate(items) if pages.inside(i["at"], b["at"])), default=None) for b in boxes if pages.inside(r["at"], b["at"]) and sum(pages.inside(i["at"], b["at"]) for i in items) == 1]
+        if held:
+            paid.add(id(items[min(held)[1]]))
+            continue
         near = [(abs(middle(i) - y) + abs(i["at"][0] - x) / 2 + (0 if i["at"][1] >= y - 12 else 60), n) for n, i in enumerate(items) if i["at"][0] - 60 <= x <= i["at"][2] + 60 and abs(middle(i) - y) < 130]
         if near:
             paid.add(id(items[min(near)[1]]))

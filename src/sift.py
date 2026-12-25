@@ -100,9 +100,10 @@ COLOURS = "blue|red|green|black|white|gr[ae]y|yellow|brown|pink|purple|orange|be
 FACTS = r"free (?:delivery|shipping|postage)|(?:things |items |ones )?(?:that are )?(?:in stock|on sale|on offer)|discounted(?: items)?|(?:next|same) day delivery"
 COUNTED = re.compile(r"\s*[(\[]\s*([\d.,\u202f\xa0 ]+)\+?\s*[)\]]\s*$")
 FILTERS = re.compile(r"\b(?:filters?|refine|narrow(?: by| down| your)|filtern?|filtrer|filtres?|affiner|filtrar|filtros?|filtra|filtri|affina|filteren|verfijn(?:en)?)\b")
-THINGS = r"results?|products?|items?|articles?|matches|listings?|ergebnisse?|treffer|artikel[ns]?|produkte?|angebote|résultats?|produits?|resultados?|productos?|artículos?|risultat[oi]|prodott[oi]|articol[oi]|resulta(?:at|ten)|product(?:en)?"
-FOUND = re.compile(rf"(?:.*\b(?:of|von|sur|de|di|van|out of)\b )?(?:over |more than |about |über |plus de |más de |oltre |ruim )?(\d+)\+? (?:{THINGS})(?: (?:found|shown|gefunden|trouvés?|encontrados?|trovati|gevonden|match\w*\b.*|(?:for|für|pour|para|per|voor|in|im) (?!your|the (?:cart|basket|bag|trolley)|warenkorb|votre|su |il ).+))?")
-NOTHING = re.compile(rf"(?:sorry )?(?:(?:there are |we found )?(?:no|0) (?:{THINGS})|nothing (?:found|matches)|keine? (?:{THINGS})|aucune? (?:{THINGS})|sin (?:{THINGS})|nessun (?:{THINGS})|geen (?:{THINGS}))\b.*")
+THINGS = r"results?|products?|items?|properties|homes|jobs|hotels|stays|articles?|matches|listings?|ergebnisse?|treffer|artikel[ns]?|produkte?|angebote|résultats?|produits?|resultados?|productos?|artículos?|risultat[oi]|prodott[oi]|articol[oi]|resulta(?:at|ten)|product(?:en)?"
+BASKET = r"(?:cart|basket|bag|trolley|warenkorb|panier|cesta|carrito|carrello|carrinho|winkelwagen)\b"
+FOUND = re.compile(rf"(?:.*\b(?:of|von|sur|de|di|van|out of)\b )?(?:over |more than |about |über |plus de |más de |oltre |ruim )?(\d+)\+? (?:{THINGS})(?: (?:found|shown|gefunden|trouvés?|encontrados?|trovati|gevonden|match\w*\b.*|(?:for|für|pour|para|per|voor|in|im) (?!your|(?:the )?{BASKET}|votre|su |il ).+))?")
+NOTHING = re.compile(rf"(?:sorry )?(?:(?:there are |we found )?(?:no|0) (?:{THINGS})|nothing (?:found|matches)|keine? (?:{THINGS})|aucune? (?:{THINGS})|sin (?:{THINGS})|nessun (?:{THINGS})|geen (?:{THINGS}))\b(?! (?:in|im|dans|en|nel|no) (?:(?:your|the|my|den|votre|le|tu|el|tuo|je) )?{BASKET}).*")
 APPLY = re.compile(rf"apply(?: (?:filters?|selection|changes))?|update(?: results)?|(?:show|see|view)(?: all)?(?: \d+)? (?:{THINGS})|(?:auswahl |filter )?(?:übernehmen|anwenden)|(?:\d+ )?(?:{THINGS}) (?:an)?zeigen|appliquer(?: les filtres)?|(?:voir|afficher)(?: les)?(?: \d+)? (?:{THINGS})|"
                    rf"aplicar(?: filtros)?|(?:ver|mostrar)(?: los)?(?: \d+)? (?:{THINGS})|applica(?: filtri)?|(?:mostra|vedi)(?: i)?(?: \d+)? (?:{THINGS})|toepassen|(?:toon|bekijk)(?: de)?(?: \d+)? (?:{THINGS})")
 GO = re.compile(r"go|ok|okay|done|fertig|los|ir|vai|ga")
@@ -322,6 +323,8 @@ def sorters(rows):
     for n, r in enumerate(rows):
         if r["role"] in ("ComboBox", "Button", "SplitButton", "Hyperlink") and r.get("enabled") is not False and len(r["label"]) < 80:
             text, before = flat(r["label"]), rows[n - 1] if n else None
+            if before and n > 1 and rows[n - 2]["role"] in PRESS and before["label"] in rows[n - 2]["label"]:
+                before = None                   # "Sort by: Best match" on the button before this one is not about this one
             word = before and before["role"] == "Text" and len(before["label"]) < 30 and LEAD.match(flat(before["label"]))
             if LEAD.match(text) or re.search(r"\b(?:and|und|et|y|e|en) (?:sort|sortieren|trier|ordenar|ordina|sorteren)$", text) or (r["role"] == "ComboBox" or word) and (order(r["label"]) or order(r.get("value")) or word):
                 out.append(r)
