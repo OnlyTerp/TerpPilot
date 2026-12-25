@@ -213,6 +213,13 @@ def gate():
     for what, *moves in (("in a folder that is there", ("2024/IMG_1.jpg", pics / "all"), ("2025/img_1.JPG", pics / "all")), ("in a new one", ("2024/IMG_1.jpg", pics / "new/IMG_1.jpg"), ("2025/img_1.JPG", pics / "New/img_1.JPG")),
                          ("the name of a folder that is not there", ("2024/IMG_1.jpg", pics / "new"), ("2025/b.jpg", pics / "new"))):
         said = moved(*moves); check(f"two files would get the same name, {what}: none is moved, none is lost, and it hears why", "both become" in said and "Nothing was moved" in said and seen() == before, (said, seen()))
+    rename, unlink = os.rename, os.unlink       # b.jpg is open in another program that lets others read it: Windows neither renames nor deletes it
+    def held(real): return lambda p, *a, **k: (_ for _ in ()).throw(PermissionError(13, "in use")) if os.path.basename(p) == "b.jpg" and Path(p).parent.name == "2025" else real(p, *a, **k)
+    os.rename, os.unlink = held(rename), held(unlink)
+    try: said = moved(("2025/b.jpg", far / "b.jpg"))
+    except OSError as e: said = repr(e)
+    finally: os.rename, os.unlink = rename, unlink
+    check("a file that is open in another program stays where it is, and no second copy is left", "in use" in said and not (far / "b.jpg").exists() and seen() == before, (said, os.listdir(far), seen()))
     w.ask_him = lambda *a, **k: (far / "b.jpg").write_text("his own")           # while he thinks about it a file of that name lands there
     said = moved(("2024/IMG_1.jpg", far / "a.jpg"), ("2025/b.jpg", far / "b.jpg")); del w.ask_him
     check("one that is there by the time he said yes is not written over", "Moved before that: 1 of 2" in said and (far / "b.jpg").read_text() == "his own" and (pics / "2025/b.jpg").exists() and (far / "a.jpg").read_text() == before["2024/IMG_1.jpg"], (said, seen()))

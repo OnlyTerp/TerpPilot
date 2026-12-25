@@ -1092,10 +1092,10 @@ class Worker:
                 raise pc.Trouble(NO)
         try:
             for a, b in plan:
-                if b.exists():                          # by now: he can have been asked for minutes, and shutil.move writes over it
+                if b.exists():                          # by now: he can have been asked for minutes, and a move to another drive writes over it
                     raise pc.Trouble(f"{b} is there by now, so {a} was not moved, nor what comes after it. Moved before that: {len(done)} of {len(plan)}.")
                 b.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(a, b)
+                undo.carry(a, b)                        # shutil.move copies a file that he has open and then cannot take the first one away
                 done.append((a, b))
         finally:                                        # enough to put everything back
             with open(self.own / "moved.jsonl", "a", encoding="utf-8") as f:
