@@ -154,7 +154,7 @@ if ($busy) {
     if ($does) { Stop-Here 'TerpPilot is running. Right-click its icon next to the clock, choose Quit, then run this again.' }
     Stop-Here 'Another app, such as Claude or Codex, is using TerpPilot at the moment. Close that app, then run this again.'
 }
-if ($env:OneDrive -and $Root.StartsWith("$env:OneDrive\", 'OrdinalIgnoreCase')) { Warn "OneDrive copies everything in this folder to the cloud, and thousands of files are coming. $User\TerpPilot is a better place for it." }
+if (@($env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer | Where-Object { $_ -and $Root.StartsWith("$_\", 'OrdinalIgnoreCase') })) { Warn "OneDrive copies everything in this folder to the cloud, and thousands of files are coming. $User\TerpPilot is a better place for it." }
 if (-not (Test-Path -LiteralPath $Venv)) {
     foreach ($d in @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Where-Object { $_ -notlike '\\*' } | Select-Object -Unique)) {
         $free = (New-Object IO.DriveInfo $d).AvailableFreeSpace / 1GB
