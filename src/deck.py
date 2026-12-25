@@ -16,6 +16,7 @@ import pc
 
 SKIP = {"next": "ytp-next-button", "previous": "ytp-prev-button"}
 VIDEO = re.compile(r"youtube\.com/(?:watch|shorts/|live/)")
+FILM = re.compile(r"youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/)([\w-]+)")
 TITLE = listen.TUBE                                     # while a page is drawn anew its address can be missing
 PLAIN = re.compile(r"(?i)(play|pause)(?: video| \(k\)| \(space\))?")       # a site's own button, when it has just the one
 WINDOWS = "windows"
@@ -167,8 +168,9 @@ def focus(button):
 
 def skip(d, act):
     """The next video, seen to have come. YouTube often has no button for it, but always the key."""
-    title = lambda: native.title(d.window.at["window_id"])
-    was = title()
+    title = lambda: re.sub(r"^\(\d+\+?\) ", "", native.title(d.window.at["window_id"]))         # YouTube counts his messages in front of it
+    which = lambda: (m := FILM.search(where(d))) and m[1]        # the address is there before the title is
+    was, film = title(), which()
     if act in d.skips:
         if not listen.invoke(d.skips[act]):
             return False
@@ -185,12 +187,12 @@ def skip(d, act):
             return False
     else:
         return False
-    end = time.perf_counter() + 4
+    end = time.perf_counter() + 8               # a slow line
     while time.perf_counter() < end:
-        if title() != was:
+        if title() != was or film and which() not in (film, None):
             return True
         time.sleep(.05)
-    raise pc.Trouble(f"I pressed {act}, and the video did not change")       # not a second time some other way: that would skip two
+    raise pc.Sent(f"I pressed {act}, and the video did not change")       # not a second time some other way: that would skip two
 
 
 def where(d):

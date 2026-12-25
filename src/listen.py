@@ -350,13 +350,20 @@ class Player:
                 return False
             if self.playing == play:
                 return not again
-            invoke(self.button)                 # or it was drawn anew in this moment
-            end = time.perf_counter() + 1
-            while time.perf_counter() < end:
+            was, took = self.button, invoke(self.button)        # or it was drawn anew in this moment
+            begun = time.perf_counter()
+            while (waited := time.perf_counter() - begun) < 1 or waited < 3 and took and self.unchanged(was):       # a slow PC says it late, and a second press on that button would undo the first
                 if self.look(False) and self.playing == play:
                     return True
                 time.sleep(.03)
         return False
+
+    def unchanged(self, button):
+        """Is it still that one? Pages make new ones now and then, and what was pressed on the old one may be lost."""
+        try:
+            return bool(self.button and page.client().CompareElements(self.button, button))
+        except comtypes.COMError:
+            return False
 
 
 # ---- the page -------------------------------------------------------------

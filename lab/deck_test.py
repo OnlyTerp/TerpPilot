@@ -148,6 +148,59 @@ def begun():
     finally: listen.Player = kept
 
 
+def pressed_once():
+    """A slow PC: the button says only after a while what it did. A second press would undo the first."""
+    import page
+    kept, clock = (listen.invoke, listen.time, page.client), listen.time
+    class Clock:
+        now = 0.0
+        def perf_counter(s): return s.now
+        def sleep(s, t): s.now += t
+        def __getattr__(s, n): return getattr(clock, n)
+    class Slow(listen.Player):
+        """late: how long it takes to say so. deaf: how many presses are lost. drawn: when the page makes a new button of it."""
+        def __init__(self, late, deaf=0, drawn=None): super().__init__(None); self.late, self.deaf, self.drawn, self.on, self.due, self.hits = late, deaf, drawn, True, [], 0
+        def look(self, fully=True):
+            while self.due and self.due[0] <= listen.time.now: self.due.pop(0); self.on = not self.on
+            self.button = "new" if self.drawn is not None and listen.time.now > self.drawn else "old"; self.playing = self.on; return self
+    def hit(b):
+        v.hits += 1
+        if v.deaf: v.deaf -= 1
+        else: v.due.append(listen.time.now + v.late)
+        return True
+    try:
+        listen.invoke = hit; page.client = lambda: type("Client", (), dict(CompareElements=lambda s, a, b: a == b))()
+        for name, v, hits in (("at once", Slow(.05), 1), ("after 1.4 seconds", Slow(1.4), 1), ("after 2 seconds", Slow(2), 1), ("the first press is lost", Slow(.1, 1), 2), ("the page made a new button of it, and the press is lost", Slow(.1, 1, .3), 2)):
+            listen.time = Clock(); done = v.press(False); took = listen.time.now; listen.time.now += 9; v.look()
+            check(f"stopped, and it says so {name}: pressed {hits} time{'s' * (hits > 1)}, and it stands", done and v.hits == hits and not v.playing and (v.drawn is None or took < 1.5), (done, v.hits, v.playing, took))
+    finally: listen.invoke, listen.time, page.client = kept
+
+
+def next_seen():
+    """The next video has come when the page has another title, or the address names another video. What is only a new number of messages is none."""
+    kept = listen.invoke, deck.native.title, deck.where, deck.time; clock = deck.time
+    class Clock:
+        now = 0.0
+        def perf_counter(s): return s.now
+        def sleep(s, t): s.now += t
+        def __getattr__(s, n): return getattr(clock, n)
+    d = type("Seen", (), dict(skips=dict(next="its button"), window=type("Window", (), dict(at=dict(window_id=7), url=""))()))(); hits = []
+    listen.invoke = lambda b: hits.append(b) or True
+    first = ["https://www.youtube.com/watch?v=one"]
+    def come(titles, urls=first):
+        hits.clear(); deck.time = t = Clock(); at = lambda rows: rows[min(int(t.now), len(rows) - 1)]
+        deck.native.title, deck.where = lambda h: at(titles), lambda d: at(urls)
+        try: return real[2](d, "next")
+        except pc.Trouble as e: return e
+    try:
+        check("the next video comes", come(["One - YouTube"] + ["Two - YouTube"]) is True and len(hits) == 1)
+        check("it takes six seconds to load: still seen", come(["One - YouTube"] * 6 + ["Two - YouTube"]) is True and len(hits) == 1)
+        check("its title is not there yet, its address is", come(["One - YouTube"], first + ["https://www.youtube.com/watch?v=two"]) is True)
+        check("only the number of messages in the title changes: that is no next video, and it is not pressed again", isinstance(come(["One - YouTube", "(1) One - YouTube", "(2) One - YouTube"]), pc.Sent) and len(hits) == 1)
+        check("the same video with another ending to its address is no next one", isinstance(come(["One - YouTube"], first + ["", "https://www.youtube.com/watch?v=one&t=3s"]), pc.Sent))
+    finally: listen.invoke, deck.native.title, deck.where, deck.time = kept
+
+
 def gives_way():
     """He asks for another video that is open in another tab. Two at once are none: the one he came from is paused, but only when the new one is seen to play."""
     import comtypes, time
@@ -248,7 +301,7 @@ def on_a_page():
         lc.stop(); hands.close(); server.shutdown(); time.sleep(1); shutil.rmtree(lc.HOME, ignore_errors=True)
 
 
-plain(); adverts(); begun(); gives_way()
+plain(); adverts(); begun(); pressed_once(); next_seen(); gives_way()
 if "plain" not in sys.argv and os.environ.get("TERPPILOT_LAB"): on_a_page()
 elif "plain" not in sys.argv: print("The rest needs: python lab/aside.py lab/deck_test.py")
 print(f"{sum(good)} of {len(good)}" + ("" if all(good) else ", NOT GOOD")); sys.stdout.flush(); os._exit(not all(good))
