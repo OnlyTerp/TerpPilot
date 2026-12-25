@@ -42,6 +42,14 @@ DATE = re.compile(r"\d[\d:.TZ+ -]*|now|today|yesterday")
 WHERE = re.compile(r"(?i)\w+://|\bwww\.|\b(?:mailto|data|javascript|file):|^[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?::\d+)?/")
 PATH = re.compile(r"(?i)^[a-z]:|^[\\/~]|\.\.|%\w+%|\$\w|\.ssh|\.env\b|\.aws|\.git\b|id_rsa|id_ed25519|appdata|user data|login data|\bcookies?\b|passw|credential|secrets?\b|\.pem\b|\.key\b|wallet|keychain|agents\.key")
 CODE = re.compile(r"(?i)^\s*(?:-|/\*|\(|\{|\[|<)|^\s*(?:with|select|insert|update|delete|drop|alter|create|truncate|replace|merge|grant|revoke|exec|execute|call|attach|pragma|copy|mutation|explain|begin)\b|[`;|>]|&&|\$\(")
+# While a game is in front. Only plain work on one of these goes on there, and only where nothing is said of keys or buttons, or of starting something that could press them.
+PAPERS = set("issue issues note notes mail mails email emails message messages comment comments task tasks todo todos page pages doc docs document documents event events calendar contact contacts label labels ticket tickets invoice invoices "
+             "row rows record records branch pull repo repository release".split())
+STARTS = set("run exec execute trigger invoke launch open start perform activate action actions command commands script shell macro".split())
+PRESSES = re.compile(r"(?i)\b(?:press\w*|buttons?|click\w*|tap(?:s|ped|ping)?|key ?(?:board|stroke|press|down|up|code)s?|hot ?keys?|(?:hold|send|hit|simulat|push|emulat)\w*(?: \w+){0,2} (?:keys?|inputs?)|shortcuts?|mouse|macros?|auto ?hot ?key|ahk|stream ?deck|"
+                     r"game ?pads?|joy ?sticks?|controllers?|scroll\w*|drag\w*)\b")
+# The description of a tool with a harmless name says that it does so itself: "Presses a key and returns it", not "the button that was pressed"
+ITSELF = re.compile(r"(?i)(?:^|[.;:,!] ?|\b(?:and|then|or|it|will|also|to) )(?:press|click|tap|hold|hit|push|type|trigger|execute|run|simulate|emulate|perform|send)(?:e?s)?\b(?! (?:of|in|on|by|from)\b)")
 LONG = 400                      # letters. Nobody looks something up with more
 
 
@@ -133,6 +141,19 @@ def why(tool, args, own=()):
     about = " ".join(str(x or "") for x in (tool.get("title"), hints.get("title"), tool.get("description")))
     boxes = " ".join(str(b.get("description") or "") for n, b in (schema.get("properties") or {}).items() if n in args and isinstance(b, dict))
     return called(tool["name"], {"api", "mcp", *own}) or told(about) or told(boxes) or filled(args) or left(schema, args)
+
+
+def presses(tool, args, own=()):
+    """Could this press a key or a button in the program in front? What cannot be told counts as yes: an anti-cheat does not ask who it was."""
+    said, about, hints = parts(tool["name"]), words.plain(tool.get("description")), tool.get("annotations") or {}
+    if not called(tool["name"], {"api", "mcp", *own}) and not filled(args) and hints.get("destructiveHint") is not True and hints.get("readOnlyHint") is not False:
+        return bool(ITSELF.search(about))       # it lists the buttons, and that is looking
+    if not about.strip() or not set(said) & PAPERS or set(said) & STARTS:
+        return True
+    boxes = (tool.get("inputSchema") or {}).get("properties") or {}
+    does = [v for n, v in args.items() if set(parts(n)) & ACT and isinstance(v, str)]
+    told = [tool.get("title"), hints.get("title"), about, *(b.get("description") for b in boxes.values() if isinstance(b, dict))]
+    return any(PRESSES.search(x) for x in [" ".join(own), *(" ".join(parts(x)) for x in (tool["name"], *boxes, *does)), *(words.plain(x) for x in told if x)])
 
 
 def does(tool, args):
