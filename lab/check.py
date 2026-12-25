@@ -181,6 +181,7 @@ def scripts(path, text):
 
 
 TESTS.append("digits_test.py")
+TESTS.append("ramble_test.py")          # no rule may take long, whatever he says
 
 
 def javascript(job):

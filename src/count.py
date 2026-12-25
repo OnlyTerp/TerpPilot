@@ -362,7 +362,7 @@ def told(value):
 def told_text(text, marks=".,"):
     """What stands in a cell: a number as it is said back, anything else as it is."""
     n, *more = reads(text, marks) or [None]
-    return told(int(n)) if n is not None and not more and n >= 0 and n == int(n) else words.shown(text)[:60]
+    return told(int(n)) if n is not None and not more and 0 <= n < float("inf") and n == int(n) else words.shown(text)[:60]
 
 
 def written(value, marks="."):

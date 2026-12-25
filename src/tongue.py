@@ -131,7 +131,7 @@ class Words:
         no, before = either(d["no"]), either(d.get("before", []))
         self.back_out = re.compile(rf"(?:\S+ ){{0,2}}(?:{no})(?: |$)|.* (?:{no})$")             # "mach das nicht", but not "sag Anna, dass ich nicht komme"
         self.sooner = re.compile(rf"(?:.* )?(?!(?:{either(d['the'])}) )\S+ (?:{before})(?: |$)|(?:{before})(?: |$)")          # "leggi prima", but not "leggi la prima"
-        self.also = re.compile(rf"(?:(?:{either(d['and'])}) )+")
+        self.also = re.compile(rf"(?:(?:{row(d['and'])}) )+")
         self.instead = re.compile(rf"(?:{either(d.get('instead', []))})(?: |$)")
         self.hail = re.compile(rf"^(?:(?:{polite}) )*?(?P<hey>(?:{either(CALLS)}) )?(?P<name>{NAME})(?: |$)")
         self.between = re.compile(rf"(?: (?:{row(d['please'] + d.get('amid', []))}))+(?= )")
@@ -143,7 +143,7 @@ class Words:
         self.more = re.compile(rf"(?:^| )(?:{either(d['more'])})$")
         self.nothing = re.compile("|".join(re.escape(plain(x)) + (".*" if x.endswith("*") else "") for x in d["nothing"]))
         # what only stands around a command and never belongs to a yes: "könnten Sie", "euh", and behind it "stp", "pra mim"
-        self.opens, self.closes = re.compile(rf"(?:(?:{either(d['please'] + d.get('openers', []))}) )+(?=\S)"), re.compile(rf"(?: (?:{either(d['please'] + d.get('closers', []))}))+$")
+        self.opens, self.closes = re.compile(rf"(?:(?:{row(d['please'] + d.get('openers', []))}) )+(?=\S)"), re.compile(rf"(?: (?:{row(d['please'] + d.get('closers', []))}))+$")
         self.forms = {plain(k): v for k, v in d.get("forms", {}).items()}         # "abrí" is "abre", "öffnen Sie" is "öffne"
         self.formed = re.compile(rf"({either(self.forms)}) (?=\S)")
         self.unsought = re.compile("|".join((".* " if x.startswith("...") else "") + re.escape(plain(x)) + (r"(?: |$)" if x.endswith("...") else r"$" if x[0] in ".=" else "" if x.endswith("'") else r"(?: |$)") for x in d.get("unsought", [])) or "(?!)")
@@ -153,7 +153,7 @@ class Words:
         self.then = re.compile(rf" (?:{either(d['and'])}) (?=(?:(?:{polite}) )*(?:{either(d['orders'] + d['asks'])})(?: |$))")
         self.join = re.compile(rf"\b(?:{either(d['and'])})\b")
         self.numbers = {plain(w): n for n, w in enumerate(d["numbers"]["words"])} | {plain(w): n for w, n in d["numbers"]["more"].items()}
-        self.breaks = [(re.compile(rf"[ ,.]*\b(?:{'|'.join(re.escape(x) for x in d[k])})\b[,.]? *", re.I), mark) for k, mark in (("paragraph", "\n\n"), ("line", "\n"))]
+        self.breaks = [(re.compile(rf"[ ,.]*+\b(?:{'|'.join(re.escape(x) for x in d[k])})\b[,.]? *", re.I), mark) for k, mark in (("paragraph", "\n\n"), ("line", "\n"))]
         self.many = re.compile(rf"\b(?:\d+|{either(w for w, n in self.numbers.items() if n != 1)})\b")             # without "un" and "ein": "für die Nudeln und ein Ei" is one timer
         self.does = re.compile(rf"(?:{either(d['orders'])})(?:me|mi|te|le|les|lo|la|los|las|li|nos|gli)?(?: |$)")          # "mándale" as well
         self.clock = Clock(d["when"], self.numbers) if "when" in d else None
@@ -361,8 +361,9 @@ class Clock:
                        for plus, p in sorted(((k, p) for k, ps in d["clock"].items() for p in ps), key=lambda x: -len(x[1]))]
 
         one = "|".join([either([*self.days, *self.part]), *(re.sub(r"\(\?P<\w>", "(?:", rule.pattern.removesuffix("(?: |$)")) for rule, _ in self.clocks), *(re.escape(x) for x in sorted(some(d["at"]), key=len, reverse=True))])
-        self.words = rf"(?:{one})(?:(?: |(?<='))(?:{one}))*"          # as many of these as stand there: "mañana a las siete y media llamar a Ana"
-        self.whole = re.compile(rf"(?:{self.words})(?= |$)")
+        several = rf"(?:{one})(?:(?: |(?<='))(?:{one}))"                  # as many of these as stand there: "mañana a las siete y media llamar a Ana"
+        self.words = several + "{0,9}"              # "zero uno" is one time or two, so a long number said in digits doubled the work with every pair. Of more than ten, whole says that it is none
+        self.whole = re.compile(rf"(?:{several}*)(?= |$)")
         # what still belongs to the time, though it stands among the words behind it: "de amanhã ...", "... 15 de marzo ...", "... demain", "... le 15"
         self.left = re.compile(rf"(?:{either([*self.days, *d.get('left', [])])})(?: |$)|(?:.*\d (?:\w+ )?)?(?:{either(d.get('months', []))})\b|.* (?:{either([*self.days, *self.part])}|\d\d?)$")
 
@@ -610,7 +611,7 @@ BESIDE = re.compile(r"(?i)(?:dir|mir|mal|bitte|doch|das|es|te|esto|eso|lo|bien|p
 LEAD = re.compile(r"(?i)(?:^|[,.;:!?–-]|\b(?:und|dann|also|auch|bitte|doch|mal|jetzt|dir|du|das|kannst|könntest|et|puis|alors|aussi|s'il (?:te|vous) plaît|(?:peux|pourrais|veux)(?:[- ]tu)?|(?:pouvez|pourriez|voulez)(?:[- ]vous)?|y|luego|también|por favor|puedes?|podrías?|quieres|e|ed|poi|anche|per favore|puoi|può|potresti|potrebbe|vuoi|depois|também|podes?|podias|poderias?|queres|terp ?pilot))\s*$")
 MINE = re.compile(r"(?i)\b(?:(?:muss|soll|sollte|will|möchte|kann|darf) (?:ich|man)|(?:ich|man) (?:muss|soll|sollte|will|möchte|kann|darf)|(?:wir|sie) (?:müssen|sollen|wollen|können)|(?:je|on|il|elle|nous|ils|elles) (?:ne )?(?:doi[st]|doivent|devons|veux|veut|peux|peut|vais|va|faut)|(?:tengo|tiene|tenemos|tienen|hay|tenho|tem|temos|têm) (?:que|de)|deb[oe]|debemos|quiero|quiere|puedo|voy a|dev[oe]|devemos|dobbiamo|bisogna|voglio|vuole|posso|preciso|precisa|quero|vou)\b")
 NEVER = re.compile(r"(?i)\bverg[ei]ss\w*(?: [\w'’]+){0,4} nicht\b(?! mehr)|\boubli\w+(?: [\w'’]+){0,2} (?:pas|jamais)\b|\b(?:pas|jamais) oubli\w+|\bno (?:te |se |me )?olvid\w+|\b(?:não|nunca) (?:te |se )?esque\w+|\bnon (?:ti )?(?:scord|dimentic)\w+")
-JOINS = re.compile(r"(?i)[\s,]+(?:und|also|y|et|e|ed)$")
+JOINS = re.compile(r"(?i)[\s,]++(?:und|also|y|et|e|ed)$")
 
 
 @functools.lru_cache(None)
@@ -635,6 +636,8 @@ def rid(text):
 def told(text):
     """What he wants kept, out of one sentence of his in the language in force, without the words that ask for it: "Bevor ich es vergesse, merk dir, dass ..." and "Mein Code ist 4711, merk dir das".
     "Je dois garder les reçus" and "Sam garde les reçus" tell something with the same verb. Where that is not certain nothing comes back, and he is asked."""
+    if code == "en" or not wanting(code, "keep").search(plain(text)):
+        return ""                               # looked for once in all of it, before every beginning of it is tried
     said, at = text.split(), 0
     while end := next((n for n in range(at + 1, len(said) + 1) if wants("keep", " ".join(said[at:n]))), 0):
         start = next(n for n in reversed(range(at, end)) if wants("keep", " ".join(said[n:end])))

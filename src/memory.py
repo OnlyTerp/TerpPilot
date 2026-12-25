@@ -23,7 +23,7 @@ from pilot import place, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
 
 WAYS, MEANT = 300, 100          # how many are kept; the ones not used for longest go first
-KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*$", re.I | re.S)
+KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*+$", re.I | re.S)
 ASKS = re.compile(r"(?i)\b(?:can|could|will|would) you\b")
 ASKING = re.compile(r"(?i)[\s¿¡]*(?:wer|wen|wem|was|wie|wo|wann|warum|wieso|welche\w*|quién|qué|cómo|dónde|cuándo|cuál\w*|cuánt\w*|qui|quoi|où|quand|comment|pourquoi|combien|quel\w*|chi|cosa|come|dove|quando|perché|qual\w*|quant\w*|quem|onde|por que|o que)\b")
 FACT = re.compile(r"\b(?:is|are|am|was|were|has|have|had|can|can't|don't|doesn't|never|always|like|likes|love|loves|hate|hates|prefer|prefers|want|wants|need|needs|live|lives|work|works|use|uses|go|goes|play|plays|mean|means|call|speak|drive|own|\w+'(?:s|m|re|ve))\b", re.I)

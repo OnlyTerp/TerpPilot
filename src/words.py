@@ -66,7 +66,7 @@ NAMES = [(re.compile(p, re.I), n) for p, n in (
 def names(text):
     for wrong, right in NAMES:
         text = wrong.sub(right, text)
-    return re.sub(r"\s+([.,!?])(?=[A-Z\s]|$)\s*", r"\1 ", re.sub(r"^[\s.,;:!?\u2014-]+(?!\d)", "", text)).rstrip(" ")      # the voice service writes ". And then .So": the marks go where they belong
+    return re.sub(r"\s++([.,!?])(?=[A-Z\s]|$)\s*", r"\1 ", re.sub(r"^[\s.,;:!?\u2014-]+(?!\d)", "", text)).rstrip(" ")      # the voice service writes ". And then .So": the marks go where they belong
 
 
 # What people say in front of a stop without thinking, and behind it. "Yeah, stop" is one, "yeah, cancel it" can be the answer to a question
@@ -130,7 +130,7 @@ def is_scrap(text):
     return len(said) == 1 and said[0] in SCRAPS
 
 
-THEN = re.compile(r"(?:\b(?:and|then)\b|,)(?: (?:and|then|also|please|just|there|in it|(?:can|could|would|will) you|now|after that|afterwards|finally|go ahead and|i (?:want|need) you to|uh|um|uhm)\b,?){0,5} (draw|sketch|paint|write|type|put|add|make|create|set|start|play|pause|search|find|look|go|open|close|click|press|scroll|read|tell|show|send|save|copy|paste|fill|turn|move|change|rename|delete|remove|pick|select|calculate|check|give|summarize|explain|(?:summarise|describe|print|download|email|translate|share|reply|refresh|reload|mute|unmute|unpause|resume|skip|follow|(?<!, )like|buy|submit|export|drag|switch|maximize|minimize|archive|star|bookmark|upload|attach|highlight)"
+THEN = re.compile(r"(?:\b(?:and|then)\b|,)(?: (?:and|then|also|please|just|there|in it|(?:can|could|would|will) you|now|after that|afterwards|finally|go ahead and|i (?:want|need) you to|uh|um|uhm)\b,?){0,5}+ (draw|sketch|paint|write|type|put|add|make|create|set|start|play|pause|search|find|look|go|open|close|click|press|scroll|read|tell|show|send|save|copy|paste|fill|turn|move|change|rename|delete|remove|pick|select|calculate|check|give|summarize|explain|(?:summarise|describe|print|download|email|translate|share|reply|refresh|reload|mute|unmute|unpause|resume|skip|follow|(?<!, )like|buy|submit|export|drag|switch|maximize|minimize|archive|star|bookmark|upload|attach|highlight)"
                   r"(?= (?:it|that|this|these|those|them|the|my|me|a|an|to|all|every|everyone)\b))\b", re.I)          # "open the invoice and print it": only opened is not done
 
 
@@ -787,7 +787,7 @@ def tail(text, n):
 
 
 # "Sure, why not", "yeah, no problem": there is a no in it, and it is none
-AGREES = re.compile(r"(?i)(?:^|[\s,.!]+)(?:why not|no (?:problem|worries)(?: at all)?)(?:[\s,]+(?:man|bro|dude|terp ?pilot|terp|thanks|thank you))?[\s.!?]*$")
+AGREES = re.compile(r"(?i)(?:^|[\s,.!]++)(?:why not|no (?:problem|worries)(?: at all)?)(?:[\s,]+(?:man|bro|dude|terp ?pilot|terp|thanks|thank you))?[\s.!?]*$")
 DOUBTS = re.compile(r"^(?:(?:um|uh|er|oh|hey|wait|what|well|okay|ok|so|and) )*(?:are )?you(?:'re)? (?:sure|send|delete|confirm)\b")       # "you sure?", and the word service leaves out the mark
 
 # Every word of these may stand in a yes, and together they are none, or a yes to something else. The question stays open, and he only has to say it again
@@ -838,7 +838,7 @@ def verdict(text):
     if theirs is not None:
         return theirs
     if DOUBTS.match(" ".join(clean(text))):
-        rest = re.split(r"[.,;:!?\u2026\u2014]+\s+", text, maxsplit=1)[1:]
+        rest = re.split(r"[.,;:!?\u2026\u2014]++\s+", text, maxsplit=1)[1:]
         return False if rest and verdict(rest[0]) is False else None          # "You sure? No!"
     text = AGREES.sub("", tongue.spared(text))
     said = [w for w in clean(text) if w not in FILLER]
@@ -1017,7 +1017,7 @@ BESIDES = re.compile(rf"^(?:(?:please|now|{ANYWAY})(?: |$))+$")
 SPARES = re.compile(rf"^{EVEN_SO}*(?:don't|quit|freeze|cut it out|stop there|stop and wait)(?: (?:don't|quit|freeze|cut it out|no(?! don't)|please|now|{ANYWAY}))*$")
 FORGETS = re.compile(rf"^(?:{HEDGE})*(?:never ?mind|forget|drop) (?:about )?(?:the|that|this|my) ((?:\S+ ?){{1,4}})$")
 WRITES = r"(?:type|write|say|tell|send|message|text|email|reply|answer|post|tweet|ask|note|remember|remind|dictate)\b"        # an "instead" behind these may be part of what is written
-RATHER = re.compile(rf"^((?:{HEDGE})*(?:no|nah|nope|wait|actually) (?:{HEDGE})*)(?!{WRITES}|(?:make|change|set|put|call|do) (?:it|that|them|this|those)\b).+ instead$")
+RATHER = re.compile(rf"^(?=.* instead$)((?:{HEDGE})*(?:no|nah|nope|wait|actually) (?:{HEDGE})*)(?!{WRITES}|(?:make|change|set|put|call|do) (?:it|that|them|this|those)\b).+ instead$")
 PIECE = re.compile(r"(?!(?:this|that|these|those) (?:is|was|are|were|isn't|wasn't|aren't|looks|does|doesn't|did|didn't|won't|can't)\b|the wrong\b|(?:the|that) other one\b)(?:the|an?|my|your|this|that|these|those|all|\w+ing)\b(?!')")
 # "Uh, hold on" stops a job. It is no stop for everybody else: while he counts aloud it is only a pause
 HOLDS = re.compile(rf"^{EVEN_SO}*(?:hold|hang) on$")
@@ -1082,8 +1082,13 @@ def called_off(text, doing="", asked=False, amiss=False):
     if HOLDS.match(whole) or WRONG_STOP.match(whole) or not asked and (MOMENT.match(whole) and (tongue.code == "en" or WAITS.match(tongue.plain(text))) or PANIC.match(whole) or "?" not in text and SPARES.match(whole) or "?" not in text[:-1] and same_work(whole, doing)):
         return ""
     joint = r"and|then" if tongue.code == "en" else tongue.known(tongue.code).join.pattern
+    looked = 0
     for m in re.finditer(rf"[.!?,;:\u2026\u2014]+\s+|\s+(?:{joint})\s+|$", text, re.I):
-        front, rest, joined = clean(text[:m.start()]), text[m.end():], m[0].strip().isalpha()
+        joined = m[0].strip().isalpha()
+        new, looked = joined or clean(text[looked:m.start()]), looked if joined else m.end()
+        if not new:
+            continue                            # ". . . ." says nothing new, and every look takes all the words again
+        front, rest = clean(text[:m.start()]), text[m.end():]
         said = " ".join(front)
         if len(front) > 10:
             break
@@ -1100,13 +1105,13 @@ def called_off(text, doing="", asked=False, amiss=False):
             again = called_off(rest, doing, asked, amiss) if len(rest) < 200 else None        # "stop, stop, stop"
             if again is not None:
                 return again
-            return rest if re.search(rf"(?i)\b{WRITES}", rest) else re.sub(r"(?i)[\s,]+instead(?=\W*$)", "", rest)
+            return rest if re.search(rf"(?i)\b{WRITES}", rest) else re.sub(r"(?i)[\s,]++instead(?=\W*$)", "", rest)
     *front, end = [x for x in re.split(r"(?<=[.!?\u2026])\s+", text.strip()) if clean(x)] if whole else [""]
     before = " ".join(front)
     if front and len(clean(before)) <= 10 and is_stop(end) and not has_order(before, PLAINEST) and not re.search(rf"(?i)\b{WRITES}", before) and not STORY.match(" ".join(clean(front[-1]))) and not any(trails(x, True) for x in front):
         return ""                               # "I don't like this at all. Stop!"
     m = not asked and len(text) < 500 and RATHER.match(" ".join(clean(text)))
-    rest = re.sub(r"(?i)[\s,]+instead(?=\W*$)", "", tail(text, len(clean(text)) - len(m[1].split()))) if m else ""
+    rest = re.sub(r"(?i)[\s,]++instead(?=\W*$)", "", tail(text, len(clean(text)) - len(m[1].split()))) if m else ""
     return rest if has_order(rest) else None
 
 
