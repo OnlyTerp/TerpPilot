@@ -344,13 +344,17 @@ def main():
     fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and no NVIDIA card was found"
     brain = a.brain or (choose("Who should do the thinking?", [("claude", "Your Claude plan. Best tested, fastest"), ("chatgpt", "Your ChatGPT plan"),
                                ("local", f"A model on your own PC or network. {fits}"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes) if asked else source)
-    if more and not a.brain and had:                        # the same service, with something else about it
+    rest = {}
+    if more and not a.brain and had:                        # the same service, with something else about it. What he did not name stays
+        if source == "api" and not (a.address or a.maker):              # and so does the model, which another service may not have
+            a.model, a.maker = a.model or was.get("model", ""), parts.read()["brain"]["maker"]
         a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
+        rest = {k: v for k, v in was.items() if k in ("effort", "sees", "context", "rules", "extra") and (brain, k, v) != ("local", "effort", "none")}         # that one was measured, for the model he had
     voices = [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"), ("none", "Typing only")]
     voice = a.voice or (spoke if had and not a.brain and not asked else
                         choose("How do you want to talk to it?", voices, a.yes, 1 if brain == "local" else [v for v, _ in voices].index(spoke)))
     same = had and not a.brain and not more and not asked                  # only the voice is new
-    table = dict(was) if same else local(a) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
+    table = dict(was) if same else rest | (local(a) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {})))
     hears = had.get("ears") or (dict(use="small") if voice == "local" else {})
     if voice == "local" and hears.get("use") == "off":
         hears = dict(hears, use="small")
