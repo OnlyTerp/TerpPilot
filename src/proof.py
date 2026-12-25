@@ -471,6 +471,15 @@ class Press:
         plain = lambda x: re.sub(r"\d+", "", repr((x[0], sorted(x[1].items()), sorted(x[2]))))
         return now == last or plain(now) != plain((self.place, self.was, self.words))
 
+    def stays(self, window):
+        """Is the form of a normal window still there as it was filled in, with the button that was to send it, and nothing else shows what was filled in?"""
+        if hasattr(window, "tap") or self.step["do"] != "click" or not self.typed or not COMMITS.search(self.name):
+            return False
+        had, now, boxes = self.rows.get(self.step.get("id")), self.now(self.step.get("id"), window), ("Edit", "ComboBox", "Document", "Spinner")
+        filled = lambda rows: sorted((flat(r.get("label")), flat(r.get("value"))) for r in rows.values() if r["role"] in boxes)
+        named = lambda rows: sum(any(within(t, flat(r.get("label"))) for t in self.typed) for r in rows.values() if r["role"] not in boxes)
+        return bool(had and now) and (now.get("label"), now.get("enabled")) == (had.get("label"), had.get("enabled")) and filled(window.rows) == filled(self.rows) and named(window.rows) <= named(self.rows)
+
     def complaint(self, window, how=""):
         """What came up after the press and reads like a no, word for word. Each is given once. With "few" only what is most likely an answer to the press,
         with "loud" only what the page itself reports as a message: for when no brain has a look at it before he hears it."""

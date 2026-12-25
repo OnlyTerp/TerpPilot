@@ -1633,6 +1633,7 @@ class TerpPilot:
             self.check()
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
+            then = window.rows
             time.sleep(.12 if page else 0)      # a page tells of a change a moment late, and what changed just before his yes counts too
             now, there = shown(), True
             if was:
@@ -1655,6 +1656,8 @@ class TerpPilot:
                     raise Stop(why)
                 if not row or was and there:
                     raise Changed(why, step)
+                if len(same) > 1 and not page and then.get(step["id"]) and (at := line_mate(then, window.rows, step["id"])) not in (None, False):       # one on every line, and it is certain which one it was: he is asked about that again
+                    raise Changed(why, dict(step, id=at))
                 raise Changed(why, dict(step, id=same[0])) if len(same) == 1 else Stop(why)
             self.agreed |= {(place(window), x) for x in told.get("names", ())}
             row = window.rows.get(step.get("id")) or (row if painted else None)
@@ -1791,7 +1794,8 @@ class TerpPilot:
             closing = do == "menu" and step["path"] and small.CLOSE.fullmatch(str(step["path"][-1])) and not page and small.SHUT.match(self.goal)
             raise Stop(r["text"][:240] + (f". The whole window is closed with {json.dumps(dict(do='pc', act='close'))}" if closing else ""))
         self.draft = None
-        self.pressed = press or (self.pressed if do in ("scroll", "click") else None)        # something new was filled in: then the same button is a new press
+        same = do == "set" and row and not step.get("add") and not painted and row["role"] in ("Edit", "ComboBox") and proof.flat(row.get("value")) == proof.flat(step["value"])        # what stood there already
+        self.pressed = press or (self.pressed if do in ("scroll", "click") or same else None)        # something new was filled in: then the same button is a new press
         if do == "menu" and step.get("id") is None and len(step["path"]) > 1 and (had := press.ticks.get(knobs.flat(step["path"][-1]), getattr(window, "had", None))) is not None:
             self.switches.chosen(window, step["path"], had)
             press.switches = self.switches
@@ -2193,6 +2197,8 @@ class TerpPilot:
             except Stop:            # it closed. Then what was asked for in it just before is gone too, but a line of a list may be alive and well behind it
                 shut = not page and press and not native.u.IsWindow(press.window)
                 missing, lost = [x for x in expect if not (shut and isinstance(x, dict) and "gone" in x and not press.held(x) and not press.listed(x["gone"]))], True
+                if press and not native.u.IsWindowVisible(press.window):
+                    press.idle = False          # a look a moment ago may have found nothing new, but this is
                 if not native.u.IsWindowVisible(window.at["window_id"]):       # it will not show anything any more
                     return missing
             now = time.perf_counter()
@@ -2206,7 +2212,7 @@ class TerpPilot:
                 missing, press.right = [x for x in missing if x not in right], bool(right)
                 if right and not missing:
                     return missing
-            if not missing and not (press and press.old and (press.idle or busy)):
+            if not missing and not (press and press.old and (press.idle or busy or press.stays(window))):
                 return missing
             self.check()
             if busy:
@@ -2880,6 +2886,9 @@ class TerpPilot:
                 press, no = (self.pressed, self.no) if expect and self.window else (None, "")
                 idle = bool(press and press.idle and not no and (press.old or missing and press.alone))
                 right = bool(press and press.right)
+                stays = bool(press and press.old and not right and not no and press.window == self.window.at["window_id"] and press.stays(self.window))
+                if stays:
+                    fresh = []                  # "Rome" stands in the box where it was typed, and Create is still waiting. That something else moved meanwhile makes no proof of it
                 if expect and not missing and (fresh or right or len(self.steps) == len(self.ahead)) and not no and (right or not idle):
                     return finish("done", ending.get("say", ""), proof=expect)
                 if self.steps and not missing and unproven and not no:      # asked once already; do not pretend
@@ -2894,11 +2903,11 @@ class TerpPilot:
                 tick = press and press.tick()
                 if self.steps and not no and truth.shown(goal, self):         # another check than the brain's, and it holds
                     return finish("done", ending.get("say", ""), proof=["shown"])
-                after = f"after {press.name!r} was pressed this came up: {json.dumps(no, ensure_ascii=False)}{self.form.before_that()}" if no else f"nothing in the window changed after {press.name!r} was pressed" if idle else closed or (
+                after = f"after {press.name!r} was pressed this came up: {json.dumps(no, ensure_ascii=False)}{self.form.before_that()}" if no else f"nothing in the window changed after {press.name!r} was pressed" if idle else f"{press.name!r} was pressed, and the form still stands there as it was filled in" if stays else closed or (
                     f"in the menu {press.name!r} {'has a tick now' if tick[0] else 'has lost its tick'}" + "".join(f", {k[-1]!r} {'has one' if on else 'has lost its tick'} too" for k, on in self.switches.turned().items() if k != proof.Switches.key(press.step["path"])) if tick else "")
                 trouble = ("these checks do not hold: " + json.dumps(missing, ensure_ascii=False) + (", and " + after if after else "") if missing else
                            after + ". If that means it did not work, put it right, or ask or fail and say what it says. If it did work, end the same way again" if no else
-                           after + ", and your checks held before that already. It may still be at work, or have worked unseen: do not say that it failed. Look for the result somewhere else, try another way, or say that you cannot tell" if idle else
+                           after + ", and your checks held before that already. It may still be at work, or have worked unseen: do not say that it failed. Look for the result somewhere else, try another way, or say that you cannot tell" if idle or stays else
                            closed + ". If that is all there is to see of it, end the same way again" if closed else
                            (after + ". If that is what he wanted, repeat the same ending. Besides, " if tick else "") + "your checks already held before you started, so they prove nothing. Compare the window with the goal. "
                            "If something is still missing, do that now. If all of it is there, give a check that shows the change, or repeat the same ending if the window shows none")
