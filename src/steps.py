@@ -186,10 +186,10 @@ def proper(step):
         number(step, "id")
         number(step, "window")
     if do in ("done", "ask", "fail", "answer", "tab", "window", "go", "open") and "say" in step and not isinstance(say := step["say"], str):
-        if say is None or isinstance(say, bool):            # nothing to say
+        if say is None:                                     # nothing to say
             del step["say"]
-        else:
-            step["say"] = " ".join(map(str, say)) if isinstance(say, list) else str(say)
+        else:                                               # true stays true, as he would write it: "is seven a prime number"
+            step["say"] = " ".join(map(str, say)) if isinstance(say, list) else json.dumps(say, ensure_ascii=False)
     if do == "done" and "expect" in step:
         expect = step["expect"]
         step["expect"] = [x for x in (expect if isinstance(expect, list) else [expect]) if isinstance(x, (str, dict))]

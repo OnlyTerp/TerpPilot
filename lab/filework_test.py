@@ -4,6 +4,7 @@
 """
 from here import LAB, ROOT, SCRATCH
 import os, shutil, sys, threading, time, types, zipfile
+from unittest import mock
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import media, pc
@@ -86,13 +87,13 @@ check("no ffmpeg on this PC: it says so", lambda: "needs ffmpeg" in says(lambda:
 left, now = RUN / "obs" / ".terp-media-abcd1234", RUN / "obs" / ".terp-media-efgh5678"
 for d in (left, now): d.mkdir(); (d / "joined.mp4").write_bytes(b"x" * 99)
 os.utime(left, (time.time() - 2 * 86400,) * 2); some = [RUN / "obs" / f"{n}.mp4" for n in ("Интервью", "Größe")]; inside = []
-with mock.patch.object(media, "probe", lambda p: dict(seconds=5, sound=True)), mock.patch.object(m, "right", lambda *a: dict(seconds=10)), mock.patch.object(m, "plan", lambda *a: ()), \
+with mock.patch.object(media, "probe", lambda p: dict(seconds=5, sound=True, video=True)), mock.patch.object(m, "right", lambda *a: dict(seconds=10)), mock.patch.object(m, "plan", lambda *a: ()), \
      mock.patch.object(m, "join", lambda *a: None), mock.patch.object(m, "make", lambda job, e, i, source, tmp: (inside.append((tmp.parent, tmp.is_dir())), ("Ready.", []))[1]):
     m.edit(types.SimpleNamespace(after=None), dict(speed=2), some)
 check("the next video takes away what a crash left in his folder, and nothing that is in use or his", lambda: inside == [(RUN / "obs", True)] and not left.exists() and (now / "joined.mp4").exists() and all(p.exists() for p in some) and [p.name for p in (RUN / "obs").glob(".terp*")] == [now.name] or [p.name for p in (RUN / "obs").iterdir()])
+
 # ---- "stop" in the moment in which Windows starts a program for it
 import subprocess, workers
-from unittest import mock
 started, box = [], []
 def starts(line, **more): started.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)); started[-1]._handle = started[-1].pid; m.jobs[-1].stop(); return started[-1]
 with mock.patch.object(workers, "bundle", lambda: box), mock.patch.object(workers, "end", lambda b: [p.kill() for p in b]), \

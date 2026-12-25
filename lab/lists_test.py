@@ -102,7 +102,7 @@ def files():
     was, pc.OLD = pc.OLD, "cp1251"              # his Windows is a Russian one, and so was the Notepad that wrote it
     try:
         r = Room(shopping="Молоко\r\n".encode("cp1251")); r.k.save("shopping", lambda x, e: [*x, "Хлеб" + e]); check("a list from an old editor on a Russian PC is read right and saved right", r.file("shopping").read_bytes().decode("cp1251") == "Молоко\r\nХлеб\r\n", r.file("shopping").read_bytes())
-        file = HOME / "russian memory.md"; file.write_bytes("- Моя сестра Анна\r\n".encode("cp1251")); pc.Notes(file).add("tea without sugar"); check("and so is what it remembers", file.read_text("utf-8") == "- Моя сестра Анна\n- tea without sugar\n", file.read_bytes())
+        file = HOME / "russian memory.md"; file.write_bytes("- Моя сестра Анна\r\n".encode("cp1251")); pc.Notes(file).add("tea without sugar"); check("and so is what it remembers", file.read_text("utf-8") == "- Моя сестра Анна\n- tea without sugar\n", file.read_bytes()); file.unlink()
         pc.OLD = "cp1250"; r = Room(shopping="chuť\r\n".encode("cp1250")); r.says("add milk to my shopping list"); check("no letter of a Czech one is lost", r.file("shopping").read_bytes() == "chuť\r\nmilk\r\n".encode("cp1250"), r.file("shopping").read_bytes())
     finally: pc.OLD = was
 
