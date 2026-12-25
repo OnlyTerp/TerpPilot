@@ -99,6 +99,8 @@ def rules():
     said = tell(c, "Done."); check("done says what is still empty", said == ["6 are in. Screws 8 mm is still empty."] and s.mode == "" and not c.on, said)
     s.terppilot.past.jobs()[0][0].back(); check("undo that: all of it", col(c) == {}, col(c))
 
+    boxes = count.Rows([(i, x, []) for i, x in enumerate(("Box 1", "Packing Tape", "Flour"))]); got = {t: [(" ".join(x.name).lower(), x.value) for x in count.heard_as(t, boxes)] for t in ("Box 1 0.75", "Flour 1 3/4")}
+    check("the number of a box is no part of its count", got == {"Box 1 0.75": [("box 1", .75)], "Flour 1 3/4": [("flour", 1.75)]}, got)
     rows = stock(); rows[1][2] = "8"; c, s = counting(rows); before = [list(r) for r in rows]
     said = tell(c, "Garden hoses, twelve", "Screws, seven", "Red mugs, fifteen", "Blue mugs, nine hundred", "Napkins 14, 6"); check("nothing that is in doubt is written, and nothing is asked in between", rows == before and all(x.endswith("later.") for x in said) and not c.asking, (rows, said))
     said = tell(c, "Okay, done"); check("the first question", "5 questions. Garden hoses, twelve: that is not in the list. Which row is it?" in said[0], said)

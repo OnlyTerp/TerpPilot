@@ -239,10 +239,10 @@ def heard_as(text, rows, waiting=False):
                 continue
             if got[0] == 3 and then == "quarters" and "quarter" not in rows.words:
                 got = .75, got[1] + 1
-            if w.isdecimal() and then[:2] == "0." and not rows.numbered([], then, unit((t[got[1] + 1:got[1] + 2] or [""])[0])) and not rows.numbered([w], then, None):
-                got = got[0] + float(then), got[1] + 1      # "1 1/2"
-            raw = "".join(t[i:got[1]]) if w[0].isdecimal() else str(got[0])
             name = [x for _, x in seq[next((k + 1 for k in range(len(seq) - 1, -1, -1) if seq[k][0] != "w"), 0):]]
+            if w.isdecimal() and then[:2] == "0." and not (name and rows.numbered(name, w, None)) and not rows.numbered([], then, unit((t[got[1] + 1:got[1] + 2] or [""])[0])) and not rows.numbered([w], then, None):
+                got = got[0] + float(then), got[1] + 1      # "1 1/2". In "box 1 0.75" the one is the box
+            raw = "".join(t[i:got[1]]) if w[0].isdecimal() else str(got[0])
             after = unit(t[got[1]]) if got[1] < len(t) else None
             word = "" if got[1] > i + 1 else SAID.get(got[0], "") if w[0].isdecimal() else w         # the list can write it in letters
             fresh = not name or t[i - 1] in ",.;" and not (seq[0][0] == "n" and not waiting and not ends)         # no other name is open. In "five mugs, three pans" the number comes first

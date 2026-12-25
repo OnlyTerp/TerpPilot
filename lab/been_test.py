@@ -154,7 +154,7 @@ for mode, all_ in dict(hush=("Um, be quiet please.", "Turn on quiet mode.", "Shu
                        hold=("Hold on.", "Sorry, one second.", "Hold on, he's calling me.", "Hang on, let me grab a coffee.", "Hold on bro, I gotta answer this.", "Give me a couple of minutes.", "I'll be right back.", "Stop listening for a minute."),
                        dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.")).items():
     for said in all_: check(f"{mode}: {said}", turned(said) == mode, turned(said))
-for said in ("Be quiet if you can.", "Be quiet in here."): check(f"hush: {said}", turned(said) == "hush", turned(said))
+for said in ("Be quiet if you can.", "Be quiet in here.", "Be, um, quiet.", "Be quiet. When I need you, I will call you."): check(f"hush: {said}", turned(said) == "hush", turned(said))
 for said in ("Hold on, my game crashed.", "Give me a sec, I'm healing."): check(f"hold: {said}", turned(said) == "hold", turned(said))
 for said in ("Hold on, this is the wrong file.", "Hold on, I want you to click the blue button.", "Wait a second, this isn't the page I asked for.", "Hold on, just open Spotify.", "Hold on, my file is gone.", "Hold on, the phone number is wrong.", "Hang on, let me rephrase that, open the other folder.",
              "Stop talking so fast.", "Stop talking in Spanish.", "Don't say anything to Marlo about the party.", "Be quiet when I'm on a call.", "Shut up, no way!", "Silent mode on my phone is broken.", "Hush money trial news, open that.",
