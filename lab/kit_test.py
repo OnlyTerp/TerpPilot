@@ -62,6 +62,7 @@ for name, body in [("alias", "(lambda w: w.tap(1))(window)"), ("spelled", "getat
 x = extras.load(H, put("looks", "window.rows[1]['label'] + str(len(window.read().rows))", '"windows"'), ()); check("and looking still works", x.serve(dict(do="looks"), W()) == "Send1")
 got = []; x = extras.load(H, put("blind"), ()); x.real.serve = lambda s, w: got.append(w); x.serve(dict(do="blind"), "his window"); check("without windows it does not see one", got == [None], got)
 x = extras.load(H, put("slow"), ()); n = []; x.real.quick = lambda t, w: n.append(1) or time.sleep(.01); [x.quick("a", None) for _ in range(20)]; check("a slow quick is not asked for long", len(n) == 4, len(n))
+n = []; x.late = 0; x.real.quick = lambda t, w: n.append(1) or time.sleep(.01 * (len(n) % 5 == 0)); [x.quick("a", None) for _ in range(40)]; check("a quick that a busy PC held up now and then goes on being asked", len(n) == 40, len(n))
 x.late = 0; x.real.quick = lambda t, w: dict(do="click", id=1); check("quick cannot hand in somebody else's step", x.quick("a", None) is None)
 # mistakes say where they are, and what to write instead
 def also(name, file, text): (HOME / name / file).write_text(text, "utf-8"); return name
