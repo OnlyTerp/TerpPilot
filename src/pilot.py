@@ -729,6 +729,41 @@ def twins(window, row):
     return [i for i, r in window.rows.items() if (r["role"], r.get("label")) == (row["role"], row.get("label"))]
 
 
+def line_mate(then, now, id):
+    """The same button stands on every line, and in a normal window its number is only its place: after a line came or went, that is the button of another line.
+    then, now: the rows as the brain saw them, and as they are. Gives the number of the one that stands with the same things as then, nothing if that does not tell them apart, and False if the one that was meant is certainly not there."""
+    key = lambda r: (r["role"], r.get("label"))
+    was, same = [i for i, r in then.items() if key(r) == key(then[id])], [i for i, r in now.items() if key(r) == key(then[id])]
+    if len(was) < 2 and len(same) < 2:
+        return None
+
+    def stands(rows, some):
+        """What each is a part of, and what else is in that."""
+        parts, out = {}, {}
+        for i, r in rows.items():
+            parts.setdefault(r.get("parent_index"), []).append((i, key(r)))
+        for i in some:
+            up, up_, chain = rows[i].get("parent_index"), set(), []
+            while up in rows and up not in up_:
+                up_.add(up)
+                chain += [key(rows[up])] * (rows[up]["role"] != "Window")       # its title changes with what is done in it
+                up = rows[up].get("parent_index")
+            mates = parts[rows[i].get("parent_index")]
+            out[i] = tuple(chain), tuple(k for j, k in mates if j != i) if len(mates) < 40 else ()      # with more it is no line but the whole list
+        return out
+    had, has = stands(then, was), stands(now, same)
+    mine, others = had[id], {had[i] for i in was if i != id}
+    if mine not in others:                      # else the lines look alike, or there are none
+        hits = [i for i in same if has[i] == mine]
+        if len(hits) == 1:
+            return hits[0]
+        if id in same and has[id] in others or not hits and same and all(has[i] in others for i in same):
+            return False
+    if len(was) != len(same) and any(key(now[i]) != key(r) for i, r in then.items() if i < id and i in now):
+        return False                            # one more or one less, and what is above it moved
+    return None
+
+
 def as_it_was(window):
     """A normal window, to see after his yes whether it is still the same one: all that has to stay, and the lines of its lists, where one more may come."""
     listed, stays, rows = lambda e: e and (e["role"] in ("ListItem", "DataItem", "TreeItem") or listed(window.rows.get(e.get("parent_index")))), [], Counter()
@@ -1264,9 +1299,9 @@ class TerpPilot:
             door.ask(self.host, "draw", "touch", row["at"], named=how, wait=.5)         # looks only: a press never fails on it
 
     # ---- hands ------------------------------------------------------------
-    def still(self, step, window, meant):
+    def still(self, step, window, meant, then=None):
         """In a normal window all numbers move when a row is added, and after a click the Next of an installer says Install.
-        Gives the step with the number its control has now, or stops if that one does not say the same any more. meant: role and name of what the brain saw."""
+        Gives the step with the number its control has now, or stops if that one does not say the same any more. meant: role and name of what the brain saw. then: all rows as it saw them."""
         name = lambda role, label: (role, re.sub(r"\d+", "", label or ""))
         row = window.rows.get(step["id"])
         meant = meant or row and (row["role"], row.get("label"))
@@ -1274,15 +1309,38 @@ class TerpPilot:
             return step
         if getattr(window, "old", False) and step["do"] == "click":
             (window.look if getattr(window, "painted", None) else window.read)()
-        now = {i: name(r["role"], r.get("label")) for i, r in window.rows.items()}
-        same = [i for i, n in now.items() if n == name(*meant)]
+        now, meant = {i: (r["role"], r.get("label")) for i, r in window.rows.items()}, tuple(meant)
+        same = [i for i, n in now.items() if n == meant]
+        if not same:                            # a count may go on, but "Invoice 1002" that was on the next line is not "Invoice 1001"
+            known = set(self.saw[1].values()) if self.saw[0] == window.at["window_id"] else ()
+            loose = [i for i, n in now.items() if name(*n) == name(*meant)]
+            same = [i for i in loose if now[i] not in known and (i == step["id"] or not any(now[j] in known for j in loose))]
         if step["id"] in same:
             if len(same) > 1 and self.names and self.names.mixed(window, meant, step):
                 raise Stop(f"the dialog that came up has a {meant[1]!r} too, so it is not certain which one that number means")
+        if then and step["id"] in then and same and now[same[0]] == meant == (then[step["id"]]["role"], then[step["id"]].get("label")):
+            at = line_mate(then, window.rows, step["id"])
+            if at is False:
+                raise Stop(f"the lines moved, and it is not certain any more which {meant[1]!r} that number means")
+            if at is not None:
+                return dict(step, id=at)
+        if step["id"] in same:
             return step
         if len(same) != 1:
             raise Stop(f"that control now says {now[step['id']][1]!r}" if step["id"] in now else "that control is gone")
         return dict(step, id=same[0])
+
+    def ready(self, step, window, meant, then=None, wait=.8):
+        """The same, and a control that is off gets a moment to light up: "Create" does so after the name is typed, and what was read before that still says it is off."""
+        now, end = self.still(step, window, meant, then), time.perf_counter() + wait
+        while (window.rows.get(now["id"]) or {}).get("enabled") is False and time.perf_counter() < end:
+            self.check()
+            row = window.rows[now["id"]]
+            window.read()
+            now = self.still(step, window, meant or (row["role"], row.get("label")), then)
+            if (window.rows.get(now["id"]) or {}).get("enabled") is False:
+                time.sleep(.04)
+        return now
 
     def again(self, id, window, row, was):
         """He said yes, and the page may have moved meanwhile. The number of the control it was for, or nothing if that is not certain."""
@@ -1355,7 +1413,7 @@ class TerpPilot:
                 raise Stop("in a terminal, write the text itself with type, so that he sees what would run")
             return self.serve(dict(do="sys", act="paste"), window)      # there he is shown what is on the clipboard, and that is what gets typed
         if do in ("click", "set") and not hasattr(window, "tap") and not (window.rows.get(step.get("id")) or {}).get("seen"):
-            step = self.still(step, window, meant)
+            step = self.ready(step, window, meant, self.names.rows if meant and not anew and "called" not in step and self.names and self.names.at == window.at["window_id"] else None)
         flow = step.get(dict(set="value", type="text").get(do))         # a long text that is still being written
         if isinstance(flow, Flow):
             if not self.pours(step, window):
