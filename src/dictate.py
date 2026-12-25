@@ -15,6 +15,7 @@ import queue
 import re
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -222,15 +223,41 @@ def lines(m):
     return mark + ("\n\n" if "paragraph" in what else "\n")
 
 
+slips = set()                               # rules that broke, for the log: see Dictation.tripped()
+
+
+def slip(e):
+    """What the log gets of an exception. Some of them carry the text they were about, and what is dictated or marked is in no log: of those only the kind and the place."""
+    if not isinstance(e, (ValueError, LookupError, TypeError, AssertionError, AttributeError, re.error)):          # a UnicodeEncodeError is a ValueError, and has all of the text in it
+        return repr(e)[:200]
+    at = e.__traceback__
+    while at and at.tb_next:
+        at = at.tb_next
+    return type(e).__name__ + (f", {Path(at.tb_frame.f_code.co_filename).name} {at.tb_lineno}" if at else "")
+
+
+def safely(rule, text, *more, instead=None):
+    """A rule that breaks costs its own work and not the words: then the text stays as it was before it. instead: what a rule that gives no text gives then."""
+    try:
+        return rule(text, *more)
+    except Exception as e:
+        slips.add(slip(e))
+        return text if instead is None else instead
+
+
 def written(text, own=(), ordinary=lambda word: False):
     """What was heard, as it should be written."""
+    return safely(by_rules, text, own, ordinary)
+
+
+def by_rules(text, own, ordinary):
     text = re.sub(r"\n{9,}", "\n" * 8, text)      # nobody wants more, and the rules below take long over hundreds
     text = outline.kept(text) + words.names(text[len(outline.kept(text)):])          # it takes stray marks from the beginning, and that of a list is none
     if tongue.code != "en":                     # the rules below are English: elsewhere "um" is a word, and "a a" as well
         text = tongue.breaks(mended(text, own, ordinary))
         return re.sub(r" *\n", "\n", re.sub(r"(\n)([^\W\d_])", lambda m: m[1] + m[2].upper(), text)).strip(" ")
-    text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), restart.um(text))
-    text = restart.smooth(TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "", text)))
+    text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), safely(restart.um, text))
+    text = safely(restart.smooth, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "", text)))
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         was, head = head, cut_last(head) if head else ""
@@ -241,7 +268,8 @@ def written(text, own=(), ordinary=lambda word: False):
         if item and gone[len(item):].strip(" .,") and not outline.opens(rest) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
             head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = mended(figures.settled(signs.put(text), lambda t: restart.mind(corrected(signs.put(t))), [x for pair in own for x in pair] + [*styles.kept.texts]), own, ordinary)
+    text = safely(figures.settled, safely(signs.put, text), lambda t: restart.mind(corrected(signs.put(t))), [x for pair in own for x in pair] + [*styles.kept.texts])
+    text = safely(mended, text, own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
         text = rule.sub(lambda m: ' "' + m[1].strip(" ,") + '"', text)
@@ -251,7 +279,7 @@ def written(text, own=(), ordinary=lambda word: False):
     for rule, mark in MARKS:
         text = rule.sub(lambda m: m[0] if meant.noun(m) else m.expand(mark) + "\0" * (mark in (".", "?", "!")), text)
     text = re.sub(r"\0( [a-z])?", lambda m: (m[1] or "").upper(), text)          # a capital only behind a mark that was said: "Yahoo! mail" was heard that way
-    text = outline.made(LINE.sub(lines, text))
+    text = safely(outline.made, LINE.sub(lines, text))
     text = re.sub(r"(\n\n|^)([a-z])", lambda m: m[1] + m[2].upper(), text) if "\n" in text else text
     return re.sub(r" *\n", "\n", re.sub(r"[ \t]{2,}", " ", text)).strip(" ")
 
@@ -543,33 +571,36 @@ class Box:
             self.wait_for_last()
             had, then = self.beside()
             line = joins.last_line(had)
-            self.lead = joins.lead(had, text)
+            self.lead = safely(joins.lead, had, text, instead=" " * had[-1:].isalnum())
             if self.lead and Box.open_end and Box.open_end[0] == self.window.at["window_id"] and had.endswith(Box.open_end[1]):      # the full stop that was left out comes back, now that more follows
                 self.lead = ". "
                 line += "."
-            self.small = not joins.begins(line, len(line) > 190)
+            self.small = not safely(joins.begins, line, len(line) > 190, instead=True)
             self.first, self.fresh, self.stood, self.then, self.line = not had.rstrip(" "), False, had, then or "", line
             if self.style == "code" and self.reads and (rest := styles.fields.remark(self.before(300))) is not None:       # a comment in code is for sentences
                 self.style, self.small = "plain", self.small and bool(rest.strip())
-        if held is None:
+        said, reaches = held is None, "That formula can reach outside the sheet. Paste it, and I ask you first"
+        if said:
             text, held = styles.kept.marked(text, self.had, whole)
-            if any(styles.outward(self.brain, x, self.window, self.row) for x in held + [text] * bool(re.search(r"[=|(]", text))):          # a formula can be said as well
-                raise NoBox("That formula can reach outside the sheet. Paste it, and I ask you first")
-        lead, text = outline.laid(text, self.lead, self.line, self.many, self.sort)
+            if any(styles.outward(self.brain, x, self.window, self.row) for x in held):
+                raise NoBox(reaches)
+        lead, text = safely(outline.laid, text, self.lead, self.line, self.many, self.sort, instead=(self.lead, text))
         first = re.match(r"[A-Za-z']+", text)
-        self.inner = bool(self.then) and joins.inner(self.line, self.then, self.small, text, STARTS)
+        self.inner = bool(self.then) and safely(joins.inner, self.line, self.then, self.small, text, STARTS, instead=False)
         if self.small and lead == self.lead and first and (first[0].casefold() in STARTS or self.inner and self.loose(first[0])) and (len(first[0]) < 2 or first[0][1:].islower()) and not re.match(r"i\b", first[0], re.I):      # "IT" is no "it"
             text = text[0].lower() + text[1:]
         if self.many or self.style != "mail":
-            text = styles.shape(text, self.style, self.own, self.first)
+            text = safely(styles.shape, text, self.style, self.own, self.first)
         if not self.many:
             text = " ".join(text.split())
             if self.page and len(re.findall(r"[.!?](?=\s|$)", text)) == 1 and text.endswith("."):
                 text = text[:-1]
         if self.inner:
-            text = joins.unstopped(text, self.then)
+            text = safely(joins.unstopped, text, self.then)
         text = styles.back(text, held, self.style in styles.ONE_LINE or self.page and not self.many).translate(joins.BITS) if text else ""
-        self.trail = joins.trail(self.line, self.then, text) if whole and self.style != "code" else ""          # while he speaks it would only go in and out again
+        if said and re.search(r"[=|(]", text) and any(styles.outward(self.brain, x, self.window, self.row) for x in (text, self.line.lstrip() + text)):          # a formula can be said as well. Looked at as it goes in: a mark that nobody sees, and that is gone by now, would hide it
+            raise NoBox(reaches)
+        self.trail = safely(joins.trail, self.line, self.then, text, instead="") if whole and self.style != "code" else ""          # while he speaks it would only go in and out again
         self.led = lead
         return lead + text + self.trail if text else ""
 
@@ -820,6 +851,7 @@ class Dictation:
         self.heard, self.earlier, self.shy = "", [], False          # the last sentences as they were heard while he still speaks; what went into boxes before this one; it was meant for a password box, and is never kept
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
+        self.noted, self.unkept = set(), False      # rules that broke, see tripped(); "forget everything" was said meanwhile, so this one is not kept either
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
     def start(self, key=False, settings=None, model=None, after=None):
@@ -866,18 +898,19 @@ class Dictation:
                     self.tell("Listening", "Say what to change")
                 threading.Thread(target=self.ready, daemon=True).start()
         except Exception as e:
-            self.s.log("note", text=f"marked: {e!r}"[:200])
+            self.s.log("note", text=f"marked: {slip(e)}")
 
     def ready(self):
         try:
             self.s.host.brain("fast").warm()
         except Exception as e:                      # then the order itself will say so
-            self.s.log("note", text=f"rewrite: {e!r}"[:200])
+            self.s.log("note", text=f"rewrite: {slip(e)}")
 
     def order(self, text):
         """Is this an order about what is marked, and not words to type?"""
         import rewrite
         import onward
+        text = signs.bare(text or "")
         return bool(text and (self.mark and (rewrite.order(text, self.mark.text) or onward.step(self.s, self.mark, text)) or not self.mark and self.onto and self.onto.order(text)))
 
     def front(self):
@@ -939,6 +972,13 @@ class Dictation:
         gap = " " if self.old and raw and not self.old.endswith("\n") else ""
         return self.old[:at] + written(self.old[at:] + gap + raw, self.own, self.ordinary)
 
+    def tripped(self):
+        """Rules that broke are in the log, each once: what kind of mistake and where, and nothing of what was said."""
+        while slips:
+            if (what := slips.pop()) not in self.noted:
+                self.noted.add(what)
+                self.s.log("note", text=f"dictate: a rule broke, {what}")
+
     def ordinary(self, word):
         """Is it an everyday word? The listener knows those as one piece and spells the others out."""
         if word not in self.simple:
@@ -960,6 +1000,7 @@ class Dictation:
         self.text = self.old = self.all(self.raw)
         self.raw, self.cur, self.heard = "", [], ""
         self.show(self.text, True)
+        self.tripped()
 
     def command(self, text):
         """Words said on their own, between two pauses, that are meant for the dictation and not for the box."""
@@ -1055,7 +1096,7 @@ class Dictation:
             why = str(e) if isinstance(e, NoBox) else "Could not type there. Click into the box"
             self.shy = self.shy or private(why)
             if not isinstance(e, NoBox):
-                self.s.log("note", text=f"dictate: {e!r}"[:200])
+                self.s.log("note", text=f"dictate: {slip(e)}")
             if why != self.wrong:
                 self.wrong = why
                 self.tell(why)
@@ -1069,11 +1110,11 @@ class Dictation:
         try:
             if self.heard:
                 self.text = self.all(self.heard)
-            if self.shy or not self.box and not self.earlier and self.secret():
+            if self.shy or self.unkept or not self.box and not self.earlier and self.secret():
                 return False
             return lastsaid.keep(" ".join(filter(None, (*(x.strip(" ") for x in self.earlier), self.text))), lost)
         except Exception as e:
-            self.s.log("note", text=f"dictate: {e!r}"[:200])
+            self.s.log("note", text=f"dictate: {slip(e)}")
             return False
 
     def secret(self):
@@ -1098,9 +1139,12 @@ class Dictation:
                 self.looked.join(2)
             self.asked = self.asked or self.text * self.order(self.text)
         if self.asked:
+            import onward
             import rewrite
-            said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark or self.onto, self.text)) or ("", "")
+            said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark or self.onto, signs.bare(self.text))) or ("", "")
             if self.on:
+                if said[0] == onward.LOST:      # perhaps it was no order at all, so "paste what I said" still has it
+                    self.remember(True)
                 self.on = False
                 self.s.dictated(*said)
             return
@@ -1137,7 +1181,7 @@ class Dictation:
                 self.s.host.system.clip.text(styles.kept.filled(signs.bare(outline.plain(self.rest())), {}))
                 why += ". The rest is copied" if self.box and self.box.whole else ". It is copied"
         except Exception as e:                  # another program holds the clipboard
-            self.s.log("note", text=f"dictate: {e!r}"[:200])
+            self.s.log("note", text=f"dictate: {slip(e)}")
             why += ". Say: paste what I said" if kept else ""
         return why
 
@@ -1150,7 +1194,7 @@ class Dictation:
         try:
             neat = self.s.host.brain("fast").ask(TIDY % text)["final"].strip()
         except Exception as e:
-            self.s.log("note", text=f"tidy: {e!r}"[:200])
+            self.s.log("note", text=f"tidy: {slip(e)}")
             return "Could not tidy it up. It is as you said it"
         try:
             if self.on and same_meaning(text, neat) and self.box.here(self.s) and self.box.show(self.box.fit(neat)):
@@ -1166,7 +1210,7 @@ class Dictation:
         try:
             self.follow()
         except Exception as e:
-            self.s.log("note", text=f"dictate: {e!r}"[:300])
+            self.s.log("note", text=f"dictate: {slip(e)}")
             if self.on:
                 try:                                # also what he was saying right then
                     self.text = self.all(self.heard or self.raw) or self.text

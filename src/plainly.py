@@ -10,7 +10,7 @@ THIS = r"(?:(?:all of |all )?(?:this|that|it|these|those|them|everything)(?: (?:
 SET = rf"(?:(?:make|put|write|turn|change|convert|set|switch) {THIS} (?:all )?(?:(?:in|into|to) )?(?:all )?)?"
 LINES = r"(?:the |these |those |my |all |all the |them |this |it )*(?:lines?|list|items|points|rows|entries|names|words)?"
 OUT = r"(?:remove|delete|drop|cut|take out|get rid of|strip|strip out|lose|clear|clear out|kill|no|without)(?: (?:the|all|any|all the|all of the|these|those|every))*"
-LINK = re.compile(r"(?:https?://|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<!\w)[@#]\w[\w.-]*")
+LINK = re.compile(r"(?:https?://|www\.)\S+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<!\w)[@#]\w[\w.-]*")
 SMALL = set("a an the and but or nor for so yet as at by in of off on per to up via vs with from into onto over".split())
 EMOJI = re.compile("(?:[0-9#*]\ufe0f?\u20e3|[\U0001f1e6-\U0001f1ff]{2}|[\U0001f000-\U0001faff\u2600-\u26ff\u2700-\u2712\u2716\u271d\u2721-\u27bf\u2b1b\u2b1c\u2b50\u2b55\u231a\u231b\u23e9-\u23f3\u23f8-\u23fa\u3030\u303d]"
                    "[\ufe0f\ufe0e\U0001f3fb-\U0001f3ff\U000e0020-\U000e007f]*(?:\u200d[\U0001f000-\U0001faff\u2600-\u27bf\u2b1b][\ufe0f\U0001f3fb-\U0001f3ff]*)*|[\xa9\xae\u2122\u203c\u2049\u2139\u2194-\u21aa\u2934\u2935\u2b05-\u2b07\u25aa-\u25fe]\ufe0f)")

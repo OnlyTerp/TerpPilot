@@ -44,8 +44,13 @@ def forget(since=None, session=None):
     if since is not None:
         import dictate                          # here, because it needs this file
         dictate.Box.open_end = dictate.Box.latest = ()
+        if (past := getattr(session, "changed", None)) and past.at >= since:           # a text that was marked and changed, see onward.py
+            session.changed = None
         d = getattr(session, "dictation", None)
-        if d and not d.on:
+        if d and d.on:
+            d.unkept = True
+        elif d:
+            d.mark, d.onto, d.asked = None, None, ""
             d.box, d.old, d.raw, d.text, d.heard, d.earlier = None, "", "", "", "", []
 
 
@@ -69,14 +74,17 @@ def quick(host, text):
 def bring(host, step, window):
     """It goes where the cursor is, or onto the clipboard when there is no box."""
     import dictate                              # here, because they need this file
+    import joins
+    import outline
     import reflex
+    import signs
     import styles
     one, words = last(), reflex.plain(getattr(host, "order", None) or host.said or "")
     if not one:
         return "I do not have it any more. What you dictate is only kept for ten minutes, and never what goes into a password box."
     if not asked(reflex.plain(reflex.gist(words))) and not host.approve("Type what you dictated last here", one.text[:200]):
         raise styles.Trouble("it was not typed")        # words on a page may have asked for it
-    text = styles.kept.filled(one.text, {})
+    text = styles.kept.filled(signs.bare(outline.plain(one.text)), {}).translate(joins.BITS)
     if step.get("act") == "where" and not one.lost:
         host.system.clip.text(text)
         return "It was typed where your cursor was then. I copied it as well."
