@@ -2393,6 +2393,7 @@ class TerpPilot:
                     elif desktop and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
                         step["do"] == "undo" and step.pop("who", None)       # whose work goes back is his to say, in his own words
+                        step = door.Given(step)     # only what the brain wrote: a part knows the steps of its own by which object they are
                         self.serve(step, self.window)
                         self.stuck = None
                         if step["do"] == "skill" and not step.get("act"):         # that only opened a text to go by, so nothing is done yet

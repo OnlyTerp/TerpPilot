@@ -1,6 +1,6 @@
 """One part of the program is broken, and everything else goes on. Each part is broken on purpose, one after the other, in every way there is. No model, no window, no sound.
 
-    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | held_layouts | held_calendar | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
+    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | left_out | held_layouts | held_calendar | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
 import importlib.util, json, os, sys, threading, time
 from pathlib import Path
@@ -253,6 +253,14 @@ def half_emoji():
     check("half an emoji in what was just done: that did not fail over its line in the log", r is None and "Plan ?" in book, (r, book[-200:]))
 
 
+def left_out():
+    """The brain forgot a word of a step. The part has no fault then, and he must not be told that it has; the brain hears which word."""
+    s = session(); parts.NOW["addons"]["use"] = []; h = host.Host(s); h.load(["meter"]); s.host = s.terppilot.host = h; seen.clear(); Planner.asked.clear()
+    Planner.answers[:] = [dict(do="meter", act="show"), dict(do="fail", say="enough")]; r = within(20, ask, s, "do that one"); Planner.answers.clear(); news = [m["text"] for m in seen if m["t"] == "note"]
+    check("a step with a word left out: nobody calls the part broken", r == ("fail", "enough") and "meter" in h.addons and not any("fault" in x for x in news), (r, news))
+    check("and the brain hears which word", 'the step needs "page"' in Planner.asked[-1].replace("\\", ""), Planner.asked[-1][:300])
+
+
 def held_layouts():
     """The same with the window layouts he saved."""
     import system
@@ -306,7 +314,7 @@ def speed():
     mid = [sorted(x)[3] for x in zip(*rows)]; print("7 rounds of 400, middle one, ms: 45 parts asked directly %.3f, through the door %.3f, busy %.3f, one part %.3f" % tuple(mid)); check("a round of all parts costs less than 5 ms", mid[1] < 5, mid); return s
 
 
-ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, half_emoji=half_emoji, held_layouts=held_layouts, held_calendar=held_calendar, full_disk=full_disk, doctor=doctor, speed=speed)
+ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, half_emoji=half_emoji, left_out=left_out, held_layouts=held_layouts, held_calendar=held_calendar, full_disk=full_disk, doctor=doctor, speed=speed)
 if __name__ == "__main__":
     args = sys.argv[1:]; mine, ways = [a for a in args if a in REAL], [a for a in args if a in WAYS]
     if mine or ways or not args or "every" in args: every(mine or list(REAL) if "every" in args or mine else [n for i, n in enumerate(REAL) if i % 6 == 0], ways or WAYS)
