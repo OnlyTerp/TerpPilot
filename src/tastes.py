@@ -169,7 +169,7 @@ def topic(note):
     got = told(note)
     if got and got[0] == "name":
         return ("kind", KINDS[got[1]]) if got[1] in KINDS else got[:2]          # "when I say my browser I mean Brave"
-    return got[:2] if got and re.search(r"(?i)\b(?:my|user's)\b.+\bis\b|\bis\b.+\bmy\b", note) and any(f" {x} " in f" {phrase(note)} " for x in APP) else None
+    return got[:2] if got and re.search(r"(?i)\b(?:my|user's)\b.+\bis\b|\bis\b.+\bmy\b", note) and any(f" {x} " in f" {phrase(note)} " for x in (*APP, "messenger")) else None
 
 
 # "No, I meant OBS": only an app, and only behind something that he wanted opened.
@@ -297,7 +297,7 @@ def hit(goal, found, page, look, desktop, memory):
     want = flat(r.value if r.kind == "app" else r.value[0] or "" if r.kind in ("app on", "move") else "")
     if want:                                    # "Connection" opens Remote Desktop Connection: what comes up counts, not what he wrote
         apps, ends = getattr(desktop, "apps", None) or (), lambda x: x == want or x.startswith(want + " ") or x.endswith(" " + want)
-        if any(lets_in(x) for x in apps if ends(x)) and want not in apps or any(lets_in(x["app_name"]) or lets_in(x["title"]) for x in desktop.windows() if ends(flat(x["title"]))):
+        if any(lets_in(x) for x in apps if ends(x)) and want not in apps or any(lets_in(x["app_name"]) or lets_in(re.split(r" [-\u2013\u2014|] ", x["title"])[-1]) for x in desktop.windows() if ends(flat(x["title"]))):
             return None
     if r.kind == "close" and not (flat(app) in flat(r.value["app_name"]) or re.search(rf"(?:^|[-\u2013\u2014|] ){re.escape(app)}$", r.value["title"], re.I)):
         return None                             # a document whose title only ends with that word
