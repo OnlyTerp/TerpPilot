@@ -162,6 +162,8 @@ if (-not (Test-Path -LiteralPath $Venv)) {
     }
 }
 
+if ([int][Net.ServicePointManager]::SecurityProtocol) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 }       # some PCs still start with TLS 1.0, which nobody answers. 0 is: as Windows does it
+
 # ---- a company's proxy stands in Windows' settings, where the programs below do not look ----
 try {
     [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials
