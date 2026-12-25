@@ -142,10 +142,12 @@ enum Front {
             if let pid, o != pid { throw Trouble("another window lies over that place") }
             let b = NSRunningApplication(processIdentifier: o)?.bundleIdentifier ?? ""
             if MacDesktop.never.contains(b) || AXScreen.vaults.contains(b) || o == getpid() { throw Trouble("I don't press anything there") }
+            if pid == nil, let no = Trust.why(NSRunningApplication(processIdentifier: o)?.localizedName ?? "", b) { throw Trouble(no) }          // it would go nowhere, and nothing would say so
             if !closed.isEmpty || AXScreen.browsers.contains(b) && p == t.places.first, closed.lies(at: p) { throw Closed.no }
         }
         if case .hold(let keys, _) = t, pid != getpid() {
             guard let f = NSWorkspace.shared.frontmostApplication, !MacDesktop.never.contains(f.bundleIdentifier ?? ""), !AXScreen.vaults.contains(f.bundleIdentifier ?? "") else { throw Trouble("I don't press anything there") }
+            if pid == nil, let no = Trust.why(f.localizedName ?? "", f.bundleIdentifier ?? "") { throw Trouble(no) }
             if case let a = AXUIElementCreateApplication(f.processIdentifier), closed.covers(AX.element(a, kAXFocusedWindowAttribute) ?? a, f.processIdentifier) { throw Closed.no }
             if keys.contains(where: { $0 != "escape" && $0 != "tab" && Fingers.held[$0] == nil }), let e = AX.element(AXUIElementCreateApplication(f.processIdentifier), kAXFocusedUIElementAttribute), AXScreen.secret(e) { throw Trouble("that is a password field, and I never type in those") }
         }

@@ -2,7 +2,7 @@
 
     python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | left_out | held_layouts | held_calendar | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
-import importlib.util, json, os, sys, threading, time
+import contextlib, importlib.util, json, os, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
@@ -322,5 +322,6 @@ if __name__ == "__main__":
         try: print("==", name, flush=True); ALL[name]()
         except Exception as e: import traceback; traceback.print_exc(); check(f"{name} ran", False, repr(e))
     print("FAILED: " + str(len(soak.failed)) if soak.failed else "broken: all good", flush=True)
-    for p in soak.psutil.Process().children(recursive=True): p.kill()
+    for p in soak.psutil.Process().children(recursive=True):
+        with contextlib.suppress(soak.psutil.NoSuchProcess): p.kill()          # it ended by itself just now
     os._exit(bool(soak.failed))

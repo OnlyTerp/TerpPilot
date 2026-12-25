@@ -187,7 +187,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
         do { try check() } catch { rows = []; elements = [:]; dialog = nil; throw error }
         guard let top = node(window) else {
             rows = []; elements = [:]           // nothing old may be pressed
-            throw Trouble(AXIsProcessTrusted() || pid == getpid() ? "the window in front does not answer" : "Terp needs Accessibility access to see your windows")
+            throw Trouble((pid == getpid() ? nil : Trust.why(app, bundle)) ?? "the window in front does not answer")
         }
         heading = top.title; frame = top.frame ?? .zero
         var out: [Row] = [], found: [Int: AXUIElement] = [:], address = "", visits = 0, barred = false, asking = top.role == "AXSheet" || ["AXDialog", "AXSystemDialog"].contains(top.sub), short = false

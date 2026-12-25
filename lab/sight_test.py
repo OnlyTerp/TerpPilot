@@ -62,6 +62,11 @@ def rules():
     check("a harmless name does not hide what is written there", ask(do="point", id=1, target="the second button"))
     w.painted[4]["value"] = "Delete this conversation"
     check("nor does a wide button that looks like a box", ask(do="click", id=4) and ask(do="point", id=4, target="the wide one"))
+    for says in ("Permanently delete this project and all files", "De1ete all of your photos and albums", "Alle Dateien in diesem Projekt endgültig löschen", "Send this message to all 240 members"):
+        w.painted[4]["value"] = says
+        check(f"however long its words are: {says}", ask(do="click", id=4) and ask(do="point", id=4, target="the wide one"))
+    w.painted[4]["value"] = "The garden opens at ten and the tea is ready"
+    check("a box he wrote a sentence in is pressed at once", not ask(do="click", id=4) and not ask(do="point", id=4, target="the wide one"))
     class Gone(sight.Sight):                        # its window changes once and then gives no picture any more, though it is still there
         size, n = 1.0, 0
         def shot(self, window):

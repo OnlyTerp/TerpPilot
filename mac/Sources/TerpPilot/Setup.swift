@@ -145,13 +145,14 @@ final class Shortcut {
 /// What macOS has to allow, and how to ask for it.
 @MainActor @Observable final class Permits {
     var hands = AXIsProcessTrusted()
+    var reach = Trust.reach                      // `hands` is on as soon as it is one app
     var mic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
     var picture = CGPreflightScreenCaptureAccess()
     var askedHands = false
     private var askedPicture = false
     func look() {
-        let h = AXIsProcessTrusted(), m = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, p = CGPreflightScreenCaptureAccess()
-        if h != hands { hands = h }; if m != mic { mic = m }; if p != picture { picture = p }
+        let h = AXIsProcessTrusted(), r = Trust.reach, m = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, p = CGPreflightScreenCaptureAccess()
+        if h != hands { hands = h }; if r != reach { reach = r }; if m != mic { mic = m }; if p != picture { picture = p }
     }
     var enough: Bool { hands && mic }
     var isAppBundle: Bool { Bundle.main.bundleURL.pathExtension == "app" }
@@ -171,16 +172,17 @@ final class Shortcut {
     /// On the first click for a bundled build, clear the stale entry once, then prompt and open the page for it in System Settings, see HandsPane
     /// (because macOS suppresses the system prompt on repeat attempts or unbundled source builds).
     func askHands() {
-        guard !AXIsProcessTrusted() else { return look() }
+        guard !AXIsProcessTrusted() else { look(); if reach == .some { Self.open("Accessibility") }; return }          // what the user has chosen there stays
         let first = !askedHands
         askedHands = true
         let id = first && isAppBundle ? Bundle.main.bundleIdentifier : nil
         Task.detached {
-            if let id {
-                let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil"); p.arguments = ["reset", "Accessibility", id]
+            // The second one keeps the chosen apps since 27.3. An older macOS does not know it, and nothing happens.
+            if let id { for what in ["Accessibility", "AccessibilityPerTarget"] {
+                let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil"); p.arguments = ["reset", what, id]
                 p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
                 if (try? p.run()) != nil { p.waitUntilExit() }
-            }
+            } }
             await MainActor.run {
                 let trusted = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
                 self.look()

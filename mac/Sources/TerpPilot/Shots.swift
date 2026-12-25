@@ -149,7 +149,7 @@ import TerpCore
                     Record(at: day - 93000, goal: "Click subscribe", say: "I could not confirm that it worked. Please check the window.", status: .unproven, steps: ["Pressed Subscribe"], ms: 6100, usedModel: true, app: "Safari")]
         let rs = [Routine(name: "stream mode", goals: ["open OBS", "mute the sound", "turn on dark mode"]), Routine(name: "good morning", goals: ["open Mail", "go to news.ycombinator.com", "tell me the top story"])]
         func window(_ ready: Bool, _ page: Nav.Place, _ f: (Assistant) -> Void = { _ in }) -> NSWindow {
-            let t = Assistant(store: store()), n = Nav(); t.prefs.ready = ready; n.at = page; f(t); if t.phase != .asleep { t.permits.hands = true; t.permits.mic = true }
+            let t = Assistant(store: store()), n = Nav(); t.prefs.ready = ready; n.at = page; f(t); if t.phase != .asleep { t.permits.hands = true; t.permits.reach = .all; t.permits.mic = true }
             let w = Delegate.window(MainView(terp: t, nav: n)); w.orderFront(nil); return w
         }
         func welcome(_ s: Int, _ f: (Assistant) -> Void = { _ in }) -> NSWindow { let t = Assistant(store: store()); f(t); let w = Delegate.window(Welcome(terp: t, step: s).background(Look.deep).ignoresSafeArea().foregroundStyle(Look.ink).tint(Look.lime).preferredColorScheme(.dark)); w.orderFront(nil); return w }

@@ -200,7 +200,7 @@ def files(top=TOP):
 TESTS.append("byname_test.py"); STRICT.add("byname")
 TESTS.append("addon_share_test.py")
 TESTS.append("addon_words_test.py"); STRICT.add("addon_words")          # those without Python
-TESTS.append("bullets_test.py words")          # without "words" it types lists into a Chrome
+TESTS.append("bullets_test.py words"); ELSEWHERE["bullets"] = "Chrome and a hidden desktop"          # without "words" it types lists into a Chrome
 TESTS.append("lesson_test.py"); STRICT.add("lesson")          # its page, desk and whole parts need Chrome and a hidden desktop
 TESTS.append("icsdeep_test.py")
 
@@ -275,23 +275,28 @@ def loaded(src):
     """The parts (add-ons) that the program loads. Every name that host.py calls on all of them has to be a function there that takes what it is given, or not be there: door.CALLS has the list.
     One kept a lock under the name busy, and that took everything down in the middle of a request."""
     spec = importlib.util.spec_from_file_location("door", src / "door.py"); door = importlib.util.module_from_spec(spec); spec.loader.exec_module(door)
-    here, names, bad = src / "host.py", {}, []
+    here, names, bad, read = src / "host.py", {}, [], {}
+    def of(p):                                  # the classes of a file, and what its names mean: {name: (file, class)}
+        if p not in read and p.is_file():
+            tree = ast.parse(p.read_text("utf-8")).body; read[p] = {x.name: (p, x) for x in tree if isinstance(x, ast.ClassDef)}
+            for x in tree:
+                if isinstance(x, ast.ImportFrom) and not x.level and x.module: read[p].update({n.asname or n.name: hit for n in x.names if (hit := of(src / f"{x.module}.py").get(n.name))})
+        return read.get(p, {})
     for x in ast.parse(here.read_text("utf-8")).body:
         to = x.targets[0] if isinstance(x, ast.Assign) else None
         if getattr(getattr(to, "value", to), "id", "") == "ADDONS": exec(compile(ast.Module([x], []), str(here), "exec"), names)
     for name, cls in names["ADDONS"].items():
         at = src / f"{name}.py"
         if not at.is_file(): bad.append((here, 0, f"the part {name} has no file")); continue
-        classes = {x.name: x for x in ast.parse(at.read_text("utf-8")).body if isinstance(x, ast.ClassDef)}
-        if cls not in classes: bad.append((at, 0, f"has no class {cls}, and host.py loads that")); continue
-        has, line, queue = {}, classes[cls].lineno, [classes[cls]]
-        while queue:
-            c = queue.pop(0); queue += [classes[b.id] for b in c.bases if getattr(b, "id", "") in classes]
+        if cls not in of(at): bad.append((at, 0, f"has no class {cls}, and host.py loads that")); continue
+        has, line, queue = {}, of(at)[cls][1].lineno, [of(at)[cls]]
+        while queue:                            # half of a part can be in a file of its own: class Habits(runs.Runs)
+            its, c = queue.pop(0); queue += [hit for b in c.bases if (hit := of(its).get(b.id) if isinstance(b, ast.Name) else of(src / f"{getattr(b.value, 'id', '')}.py").get(b.attr) if isinstance(b, ast.Attribute) else None)]
             for x in c.body:
                 for n in [x.name] if isinstance(x, ast.FunctionDef) else [n.id for t in getattr(x, "targets", ()) for n in ast.walk(t) if isinstance(n, ast.Name)]: has.setdefault(n, x if isinstance(x, ast.FunctionDef) else x.value)
             for x in ast.walk(c):
                 if isinstance(x, ast.Attribute) and isinstance(x.ctx, ast.Store) and getattr(x.value, "id", "") == "self":
-                    if x.attr in door.CALLS: bad.append((at, x.lineno, f"self.{x.attr} is a value, and host.py calls {x.attr}() on every part. Give it another name"))
+                    if x.attr in door.CALLS: bad.append((its, x.lineno, f"self.{x.attr} is a value, and host.py calls {x.attr}() on every part. Give it another name"))
                     has.setdefault(x.attr, None)
         bad += [(at, line, f"{cls} has no {n}") for n in door.MUST if n not in has]
         for n, takes in door.CALLS.items():

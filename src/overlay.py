@@ -35,9 +35,29 @@ def puzzle(rows):
         any(r["role"] in ("Text", "Image") and len(r["label"]) < 200 and PUZZLE.search(r["label"]) for r in rows)
 
 
+# "Reject and subscribe", "Ablehnen (werbefrei für 3,99 EUR)" and "Refuser et devenir membre" begin like a no and lead to a price. No list of such words is ever complete, so it is the other way round: these are the
+# words of a no that costs nothing, and one with any other word in it, or a number, is not pressed by itself. "Without ads" is what the paid ones promise, so that is not among them.
+FREE = set("""i reject rejecting decline refuse deny disagree opt out no thanks thank you do not don't accept accepting allow agree agreeing consent consenting sell share my personal information info data or and continue without proceed with use keep using
+    only the strictly technically necessary essential required needed functional cookies cookie all any optional non nonessential unnecessary additional other to these this everything except rest similar sale tracking analytics marketing close dismiss hide exit leave save go on them it of for now site website
+    alle alles ablehnen nur notwendige notwendigen erforderliche erforderlichen essenzielle essenziellen essentielle essentiellen technisch technische technischen funktionale akzeptieren zulassen erlauben verwenden nutzen und schließen weiter
+    fortfahren speichern optionale optionalen nicht die diese zusätzliche ohne zustimmung einwilligung
+    tout tous toutes refuser refuse continuer poursuivre sans accepter les des le la de et fermer uniquement seulement nécessaires essentiels facultatifs optionnels consentement consentir je ces
+    rechazar rechazarlas todas todos todo las los solo sólo necesarias necesarios esenciales opcionales adicionales técnicas estrictamente y continuar cerrar aceptar permitir usar sin
+    rifiuta rifiutare rifiuto tutti tutto tutte gli cookies necessari essenziali tecnici facoltativi opzionali e continua continuare chiudi accettare senza non
+    weiger weigeren afwijzen alleen noodzakelijke functionele optionele en doorgaan sluiten niet ik het zonder accepteren
+    rejeitar recusar todos tudo os as o a não opcionais necessários essenciais fechar apenas somente sem aceitar
+    odrzuć odrzucam wszystkie wszystko pliki plików opcjonalne kontynuuj zamknij przejdź dalej bez zgody""".casefold().split())
+
+
+def free(label):
+    """Is this a no and nothing else?"""
+    return not re.search(r"[\d\u20ac\u00a3$\u00a5]", label) and all(x in FREE for x in re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", label.casefold()))
+
+
 def kind(label):
     label = " ".join((label or "").replace("\u2019", "'").split())
-    return next((k for k, rule in KINDS if rule.match(label)), None) if len(label) <= 60 else None
+    k = next((k for k, rule in KINDS if rule.match(label)), None) if len(label) <= 60 else None
+    return None if k == "no" and not free(label) else k
 
 
 def notice(rows):

@@ -85,15 +85,16 @@ w = fails(lambda: extras.load(H, "nobody", ())); check("one that is not there", 
 w = fails(lambda: extras.load(H, "MINE", ())); check("the same name in capitals is not a second add-on", w, w)
 
 # ---- the files beside it --------------------------------------------------------------
-x = extras.load(H, "mine", ()); was = dict(x.prints)
+put("mine", **{"a.py": "", "sub/b.py": ""}); x = extras.load(H, "mine", ()); was = dict(x.prints)
 put("mine", **{"__pycache__/a.cpython-311.pyc": b"x", ".git/config": "x", "sub/__pycache__/b.cpython-311.pyc": b"y"})
 check("what Python and git leave there is no change", extras.prints(OWN / "mine") == was and x.serve({}, None) == "ok")
+put("mine", **{"__pycache__/gone.cpython-311.pyc": b"x"}); check("a compiled file of which there is no source is not from Python, and counts", set(extras.prints(OWN / "mine")) - set(was) == {"__pycache__/gone.cpython-311.pyc"}); (OWN / "mine" / "__pycache__" / "gone.cpython-311.pyc").unlink()
 for file, text in (("notes.txt", "x"), ("sub/tool.exe", b"MZ"), ("addon.toml", head("mine", version="2"))):
-    old = (OWN / "mine" / file).read_bytes() if (OWN / "mine" / file).exists() else None
+    x = extras.load(H, "mine", ()); old = (OWN / "mine" / file).read_bytes() if (OWN / "mine" / file).exists() else None
     put("mine", **{"addon.toml": head("mine"), file: text}); w = fails(lambda: x.serve({}, None), RuntimeError)
     check(f"{file} is another one while it is on: it does nothing any more", "changed while it was on" in w and set(extras.prints(OWN / "mine").items()) != set(was.items()), w)
     (OWN / "mine" / file).unlink() if old is None else (OWN / "mine" / file).write_bytes(old)
-check("all as before: it works again", x.serve({}, None) == "ok")
+w = fails(lambda: x.serve({}, None), RuntimeError); check("all as before: it stays off until he switches it on again, and then it works", "Switch it on again" in w and extras.load(H, "mine", ()).serve({}, None) == "ok", w)
 one = {"addon.py": "1", "addon.toml": "2"}; LIST = DATA / "addons-read.json"
 def since(now, kept=None):
     if kept is not None: LIST.write_text(kept if isinstance(kept, str) else json.dumps(kept), "utf-8")
@@ -152,10 +153,10 @@ for given, wanted in ((None, None), ("work", None), ([], None), ({}, None), (dic
 def stuck(*_): raise ValueError("no")
 x.real.around = lambda: None; a = x.around(); x.real.around = lambda: "x" * 999; check("around: nothing, or not more than 300 letters", a == "" and len(x.around()) == 300)
 x.real.told = lambda s: "y" * 999; check("told: not more than 120", len(x.told({})) == 120); x.real.busy = x.real.there = stuck; check("one that cannot say whether it is busy is not", x.busy() is False and x.there() is False)
-lent = extras.Lent(H, extras.manifest(put("lent", toml=head("lent", may=["show", "words"]))), OWN / "lent")
+lent = extras.Lent(H, extras.manifest(put("lent", toml=head("lent", may=["show", "words"]))), OWN / "lent", {})
 check("it gets what it asked for", lent.said == "his words" and lent.talk() == [] and lent.here == str(OWN / "lent"))
-wrong = {k: w for k in {g for _, got in extras.MAY.values() for g in got} - {"said", "talk", "push", "shell", "draw", "say", "know", "step"} if f"lent did not ask for {k}" != (w := fails(lambda: getattr(lent, k)))}; check("and nothing else, each by its name", not wrong, wrong)
-wrong = {k: w for k, f in dict(say=lambda: lent.say("x"), know=lambda: lent.know("x"), step=lambda: lent.step({}, None)).items() if "lent did not ask for" not in (w := fails(f))}; check("nor by calling it", not wrong, wrong)
+wrong = {k: w for k in {g for _, got in extras.MAY.values() for g in got} - {"said", "talk", "push", "shell", "draw", "say", "know", "step", "fetch", "brain"} if f"lent did not ask for {k}" != (w := fails(lambda: getattr(lent, k)))}; check("and nothing else, each by its name", not wrong, wrong)
+wrong = {k: w for k, f in dict(say=lambda: lent.say("x"), know=lambda: lent.know("x"), step=lambda: lent.step({}, None), fetch=lambda: lent.fetch("https://example.com/"), brain=lambda: lent.brain("ask")).items() if "lent did not ask for" not in (w := fails(f))}; check("nor by calling it", not wrong, wrong)
 did.clear(); w = [fails(lambda: lent.push(t=t)) for t in ("ask", "Lent", "", None)] + [fails(lambda: lent.push(text="x"))]; lent.push(t="lent", n=1); check("only messages of its own name reach the bar", all("for its own messages" in x for x in w) and did == [dict(t="lent", n=1)], (w, did))
 check("nothing of the host can be changed", all("tried to change" in fails(lambda: setattr(lent, k, 1)) for k in ("said", "name", "approve", "new")) and lent.name == "lent")
 did.clear(); lent.approve("Delete\n\n  a.txt\t?", "a.txt"); lent.approve("z" * 201); lent.approve("z" * 200)
