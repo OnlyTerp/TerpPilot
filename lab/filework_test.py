@@ -45,4 +45,15 @@ check("\"1:20 min\" is not twenty minutes", lambda: [media.clock(x) for x in ("1
 check("what it says itself it understands", lambda: [media.clock(media.spoken(x)) for x in (45, 80, 600, 7500)] == [45, 80, 600, 7500])
 check("and all the others as before", lambda: [media.clock(x, 600) for x in (80, "80", "1:20", "1m20s", "2 minutes", "-30", "-1:20", "-1 minute 30", "end", "2 minutes and 5 seconds", ".5s")] == [80, 80, 80, 80, 120, 570, 520, 510, 600, 125, .5])
 
+# ---- two of the same name in one zip
+for x in "ab": (RUN / x / "notes").mkdir(parents=True); (RUN / x / "report.pdf").write_text(x); (RUN / x / "notes" / "one.txt").write_text(x)
+def packed(*files):
+    host.system.found = [str(RUN / f) for f in files]; m.serve(dict(act="zip", file="all", name="both")); j = done(); shutil.rmtree(RUN / "out", ignore_errors=True)
+    with zipfile.ZipFile(j.files[0]) as z: z.extractall(RUN / "out")
+    j.files[0].unlink()
+    return {p.relative_to(RUN / "out").as_posix(): p.read_text() for p in (RUN / "out").rglob("*") if p.is_file()}
+check("two files of the same name from two folders are both there after unpacking", lambda: (lambda x: x == {"report.pdf": "a", "report 2.pdf": "b"} or x)(packed("a/report.pdf", "b/report.pdf")))
+check("two folders of the same name as well", lambda: (lambda x: x == {"notes/one.txt": "a", "notes 2/one.txt": "b"} or x)(packed("a/notes", "b/notes")))
+check("one folder is as it was", lambda: (lambda x: x == {"a/report.pdf": "a", "a/notes/one.txt": "a"} or x)(packed("a")))
+
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))

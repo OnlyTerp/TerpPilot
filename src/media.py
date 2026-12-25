@@ -1226,7 +1226,13 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         files = files or ([folder] if folder else [])
         if not files or files[0].parent == files[0]:
             raise trouble("which folder or files?")
-        todo = [(f, f.name) for f in files if f.is_file()] + [(Path(d, n), str(Path(d, n).relative_to(top.parent))) for top in files if top.is_dir() for d, _, names in os.walk(top) for n in names]
+        todo, taken = [], set()
+        for top in dict.fromkeys(files):        # two of the same name from different folders: in the zip the second gets a number, or unpacking leaves only one of them
+            as_, n = top.name, 2
+            while as_.casefold() in taken:
+                as_, n = f"{top.stem} {n}{top.suffix}", n + 1
+            taken.add(as_.casefold())
+            todo += [(top, as_)] if top.is_file() else [(Path(d, x), str(Path(as_, Path(d, x).relative_to(top)))) for d, _, names in os.walk(top) for x in names]
         if not todo:
             raise trouble("there is nothing in it")
         size, path = sum(p.stat().st_size for p, _ in todo), self.path(files[0], dict(name=e.get("name") or (files[0].name if files[0].is_dir() else files[0].stem)), "", ".zip")
