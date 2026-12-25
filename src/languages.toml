@@ -757,6 +757,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Press {}, where the mouse rested" = "Pulsar {}, donde se paró el ratón"
+"Press what the mouse rested on, in a private window" = "Pulsar lo que hay donde se paró el ratón, en una ventana privada"
 "Start a lesson of {} steps from a file" = "Empezar una lección de {} pasos desde un archivo"
 "Save a lesson of {} steps as a file" = "Guardar una lección de {} pasos como archivo"
 "Listen to what this PC plays, {}" = "Escuchar lo que suena en este PC, {}"
@@ -1556,6 +1558,8 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Press {}, where the mouse rested" = "{} drücken, wo die Maus ruhte"
+"Press what the mouse rested on, in a private window" = "In einem privaten Fenster drücken, worauf die Maus ruhte"
 "Start a lesson of {} steps from a file" = "Eine Lektion mit {} Schritten aus einer Datei starten"
 "Save a lesson of {} steps as a file" = "Eine Lektion mit {} Schritten als Datei speichern"
 "Listen to what this PC plays, {}" = "Mithören, was dieser PC abspielt, {}"
@@ -2354,6 +2358,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Press {}, where the mouse rested" = "Appuyer sur {}, là où la souris s'est arrêtée"
+"Press what the mouse rested on, in a private window" = "Appuyer sur ce qui se trouve là où la souris s'est arrêtée, dans une fenêtre privée"
 "Start a lesson of {} steps from a file" = "Lancer une leçon de {} étapes depuis un fichier"
 "Save a lesson of {} steps as a file" = "Enregistrer une leçon de {} étapes dans un fichier"
 "Listen to what this PC plays, {}" = "Écouter ce que joue ce PC, {}"
@@ -3154,6 +3160,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Press {}, where the mouse rested" = "Apertar {}, onde o mouse parou"
+"Press what the mouse rested on, in a private window" = "Apertar o que está onde o mouse parou, em uma janela privada"
 "Start a lesson of {} steps from a file" = "Começar uma lição de {} passos de um arquivo"
 "Save a lesson of {} steps as a file" = "Salvar uma lição de {} passos como arquivo"
 "Listen to what this PC plays, {}" = "Ouvir o que toca neste PC, {}"
@@ -3952,6 +3960,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Press {}, where the mouse rested" = "Premere {}, dove il mouse si è fermato"
+"Press what the mouse rested on, in a private window" = "Premere ciò su cui il mouse si è fermato, in una finestra privata"
 "Start a lesson of {} steps from a file" = "Avviare una lezione di {} passi da un file"
 "Save a lesson of {} steps as a file" = "Salvare una lezione di {} passi come file"
 "Listen to what this PC plays, {}" = "Ascoltare quello che suona su questo PC, {}"

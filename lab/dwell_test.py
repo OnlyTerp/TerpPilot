@@ -154,7 +154,7 @@ def part():
     d, asked = risky(["Send"]); check("a button that sends asks first, and a yes presses it", d.hand.done == ["left"] and len(asked) == 1 and "Send" in asked[0], (d.hand.done, asked)); d.go(3); check("  once", d.hand.done == ["left"] and len(asked) == 1)
     d, asked = risky(["icon", "Delete account"], yes=False); check("  a no presses nothing", not d.hand.done and "Delete account" in asked[0], (d.hand.done, asked)); d.go(4); check("  and it does not ask again before the pointer has left", len(asked) == 1 and not d.hand.done, asked)
     d, asked = risky(["Send"], meanwhile=lambda d: setattr(d.hand, "at", (900, 900))); check("  the pointer went to the card for his yes: back to where he rested", d.hand.done == ["left"] and d.hand.at == (300, 300), d.hand.done)
-    d, asked = risky(["Send"], meanwhile=lambda d: setattr(d.hand, "there", button("Pay now"))); check("  something else is there after the yes: nothing", not d.hand.done and "changed" in d.sent[-1].get("text", ""), (d.hand.done, d.sent[-1]))
+    d, asked = risky(["Send"], meanwhile=lambda d: setattr(d.hand, "there", button("Pay now"))); check("  something else is there after the yes: nothing", not d.hand.done and any("changed" in x.get("text", "") for x in d.sent), (d.hand.done, d.sent[-1]))
     d, asked = risky(["Send"], meanwhile=lambda d: d.stop()); check("  a stop while it asks: nothing", not d.hand.done, d.hand.done)
     d, asked = risky(["Delete"], kind="next one is a double click"); check("  a double click asks too", d.hand.done == ["double"] and len(asked) == 1, (d.hand.done, asked))
     d, asked = risky(["Delete"], kind="next one is a right click"); check("  a right click only brings up a menu", d.hand.done == ["right"] and not asked, (d.hand.done, asked))

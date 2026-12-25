@@ -768,11 +768,12 @@ GAP = r"(?:-|\u2013|\u2014|\.{2,}|\u2026)[\s,]*"
 LETTER = r"[^\W\d_]"
 CHOPPED = re.compile(rf"(?<![\w'\u2019-])({LETTER}{{1,3}})(?P<more>(?:{GAP}\1)*){GAP}(?=\1{LETTER})", re.I)          # "s-s-scroll", "op... open"
 LONE = re.compile(rf"(?<![\w'\u2019-])({LETTER})(?:[\s,.]+\1){{1,20}}[\s,.]+(?=\1(?!(?:rive|isk)\b){LETTER})|^\W*(?![aix]\b)({LETTER})[\s,.]+(?=\2(?!(?:rive|isk|ompiler)\b){LETTER})", re.I)      # "S. S. Scroll down". Not "D drive"
+A_LETTER = re.compile(r"[a-z]-(?:tests?|day|clamps?|class|corps?|cups?|cells?|dimers?|boys?|balls?|girls?|hour)\b", re.I)          # "t-test", "D-Day", "C-clamp": one word with a letter in front, not a stutter
 WHOLE_WORD = {"re", "co", "de", "pre", "un", "non", "no", "ex", "be", "by", "bi"}          # "re-release", "no-nonsense"
 SEVERAL = r"(?:[\s,.\u2026\u2013\u2014-]+\1(?![\w'\u2019]|-\w)){1,20}(?=[\s,.\u2026\u2013\u2014-]+(?!\1\b)\w)"          # and then something else has to follow: "go go" and "no no" stay
 DOES = "open|close|go|click|press|tap|hit|scroll|switch|turn|pause|resume|show|hide|move|drag|put|bring|take|make|set|start|read|refresh|reload|select|pick|choose|copy|paste|delete|remove|skip|launch|minimize|maximize|can|could|would|please"
 BETWEEN = "the|an?|to|of|and|my|your|for|with|in|on|at|from|this|you|me"
-TWICE = re.compile(rf"(?<![\w'\u2019-])(?!a a \w\b)({DOES}|{BETWEEN}){SEVERAL}", re.I)
+TWICE = re.compile(rf"(?<![\w'\u2019-])(?!a a \w\b|to to[ -]do\b)({DOES}|{BETWEEN}){SEVERAL}", re.I)
 JOINT = re.compile(BETWEEN, re.I)
 FALTERS = re.compile(rf"(?<![\w'\u2019])([^\W\d_]+)(?:[\s,.\u2026\u2013\u2014-]+)\1", re.I)          # a look at all of it that costs next to nothing
 # Behind these come words of his own: not one of them is touched. A title or a name may be a double as well, "Duran Duran", "The The"
@@ -788,13 +789,13 @@ def steadied(text):
     if len(text) > 600 or not FALTERS.search(text) or re.search(r'["\u201c\u201d]', text):
         return text
     if tongue.code != "en":                     # "nous nous levons", "die die kommen", "a a direita": there a double may well be meant, and "e era" is no stutter. Only "s-s-schließ" is one everywhere
-        return CHOPPED.sub(lambda m: "" if m["more"] or m[1].islower() and m[1] not in "aeiouyàáâãéêèíìóôòúù" and "-" in m[0] else m[0], text)
+        return CHOPPED.sub(lambda m: "" if m["more"] or not A_LETTER.match(m.string, m.start()) and m[1].islower() and m[1] not in "aeiouyàáâãéêèíìóôòúù" and "-" in m[0] else m[0], text)
     own = HIS_OWN.search(text)
     said, kept = (text[:own.end()], text[own.end():]) if own else (text, "")
     before = None
     while before != said:                       # "s-sc-scroll"
         before = said
-        said = LONE.sub("", CHOPPED.sub(lambda m: m[0] if not m["more"] and (m[1].casefold() in WHOLE_WORD or "." in m[0] and m[1].casefold() in SMALL | {"go", "so", "he", "you", "the", "and", "how"}) else "", said))
+        said = LONE.sub("", CHOPPED.sub(lambda m: m[0] if not m["more"] and (A_LETTER.match(m.string, m.start()) or m[1].casefold() in WHOLE_WORD or "." in m[0] and m[1].casefold() in SMALL | {"go", "so", "he", "you", "the", "and", "how"}) else "", said))
     title, place = A_TITLE.search(said), A_PLACE.search(said)
     end = title.end() if title else len(said)
     if title:                                   # "play play play the next song"

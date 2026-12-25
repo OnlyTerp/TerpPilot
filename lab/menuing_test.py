@@ -220,6 +220,7 @@ if __name__ == "__main__":
     def put(window, row, value): window.did.append(("set", row["label"], value)); window.open[row["label"]] = value == "open"; return True
     knobs.menu, knobs.put, knobs.commands, knobs.tops, knobs.java, knobs.opener = bar, put, lambda hwnd, most=60: [[x] for x in ("File", "Edit")], lambda pid: [], lambda hwnd: None, lambda el: el and Fake(CurrentExpandCollapseState=int(el.unfolded))
     chords.looks = lambda hwnd: 0 if stage.window.dull else len(stage.window.did); native.press = lambda *a: None
+    pilot.handover.above = lambda pid: False              # no program is behind these windows, and Windows takes a number like 7 for its own System
     pilot.TerpPilot.honest = lambda self: ""
     for f in (small, understood, classic, right, lists, tree, page): f()
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

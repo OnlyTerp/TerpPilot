@@ -78,7 +78,7 @@ class Dictating:
 def ended(text):
     d = Dictating()
     d.looked = d.key = None
-    d.s, d.old, d.raw = Fake(pending=None), "", ""
+    d.s, d.old, d.raw, d.speller = Fake(pending=None), "", "", Fake(take=lambda text: False)
     dictate.Dictation.command(d, text)
     return d.did == "finish"
 

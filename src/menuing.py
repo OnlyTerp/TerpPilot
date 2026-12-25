@@ -739,7 +739,7 @@ class Menuing:
             time.sleep(.05)
         return f"I pressed {row['label'][:60]}, but the window does not say that it is selected."
 
-    def heard(self, step, now):
+    def which(self, step, now):
         """Which line he means. "The third one" is the third of what was read out to him, also when a line has come or gone since, or when only a part of a tree was read."""
         old = self.now
         if step.get("n") is None or not old or old.kind != "rows" or not old.heard or old.heard == now.names:
@@ -752,7 +752,7 @@ class Menuing:
 
     def do_select(self, step, window):
         now, some, on = self.rows_now(window)
-        k = self.heard(step, now)
+        k = self.which(step, now)
         if on == [k]:
             self.now, now.at = now, k
             return f"{now.names[k][:80]} is selected."
@@ -761,7 +761,7 @@ class Menuing:
     def do_some(self, step, window):
         """Several at once, the way a hand does it."""
         now, some, _ = self.rows_now(window)
-        a, b = sorted(self.heard(dict(n=x), now) for x in (step["a"], step["b"]))
+        a, b = sorted(self.which(dict(n=x), now) for x in (step["a"], step["b"]))
         if b - a >= 60:
             raise Trouble("I can select up to 60 at once. Say select all for everything")
         return self.pick(window, now, some, range(a, b + 1), "")
@@ -774,7 +774,7 @@ class Menuing:
             if k is None:
                 raise Trouble("that is in another list")
         else:
-            k = self.heard(step, now)
+            k = self.which(step, now)
         if (k in on) == want:
             self.now = now
             return f"{now.names[k][:80]} {'is selected already' if want else 'was not selected'}."
@@ -801,7 +801,7 @@ class Menuing:
     def enter(self, step, window):
         """Opens the line he is on, or the third one."""
         now, some, _ = self.rows_now(window)
-        k = self.heard(step, now)
+        k = self.which(step, now)
         id, row = some[k]
         name, was, had = row["label"][:60], self.state(window), self.tops(window)
         if row["role"] == "TreeItem" and self.is_open(window, row) is not None:
