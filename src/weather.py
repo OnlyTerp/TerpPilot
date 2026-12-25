@@ -80,7 +80,7 @@ def fold(text):
 
 def ask(url, **what):
     """One request, with nothing in it but this."""
-    with urllib.request.urlopen(urllib.request.Request(url + "?" + urlencode(what), headers={"User-Agent": "TerpPilot"}), timeout=WAIT) as r:
+    with urllib.request.build_opener(parts.through()).open(urllib.request.Request(url + "?" + urlencode(what), headers={"User-Agent": "TerpPilot"}), timeout=WAIT) as r:
         return json.loads(r.read(2_000_000))
 
 
@@ -442,7 +442,7 @@ class Weather:
         except (OSError, ValueError, http.client.HTTPException) as e:      # no internet, too slow, or an answer that is none
             self.silent = time.time()
             self.host.log("note", text=f"weather: {e!r}"[:200])
-            raise Trouble("the weather service does not answer")
+            raise Trouble(parts.unsealed(e, "the weather service").rstrip(".") or "the weather service does not answer")
 
     def find(self, name):
         """The town of that name. The service knows names only, so what stands behind one is compared here: "London, Ontario", "Portland Maine"."""

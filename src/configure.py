@@ -33,12 +33,12 @@ SERVICES = dict(OPENROUTER="https://openrouter.ai/api/v1", GROQ="https://api.gro
                 DEEPSEEK="https://api.deepseek.com/v1", GEMINI="https://generativelanguage.googleapis.com/v1beta/openai", AIMLAPI="https://api.aimlapi.com/v1")      # by the name of the key
 WEIGHT = {"distil-large-v3": "1.5 GB", "small.en": "480 MB", "base.en": "145 MB", "tiny.en": "75 MB",
           "large-v3-turbo": "1.6 GB", "small": "480 MB", "tiny": "75 MB"}
-DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself, nor a server at home
 
 
 def get(url, send=None, wait=2):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
-    with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
+    with DIRECT.open(ask, timeout=wait) as r:           # only a model server of his own is asked here, and later on its brain goes past every proxy as well
         return json.loads(r.read() or b"{}")
 
 
@@ -271,7 +271,7 @@ def ears(device, said, languages=False):
         names = []
     elif languages:
         names.append(dict(small="small", tiny="tiny").get(want) or ("large-v3-turbo" if device == "gpu" else "small"))
-    os.environ.update(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1")
+    os.environ.update(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", **parts.way_out("huggingface.co"))
     try:
         from faster_whisper import download_model
         for n in names:
@@ -299,7 +299,7 @@ def speaker(which, yes):
     if not yes and input("    Download and install it? y or n [n]: ").strip().lower() not in ("y", "yes"):
         stop("Nothing was downloaded.")
     own = parts.HERE.parent / ".venv/Scripts/python.exe"        # TerpPilot's own Python, whichever one runs this
-    if subprocess.run([str(own) if own.is_file() else sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", package]).returncode:
+    if subprocess.run([str(own) if own.is_file() else sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", package], env=os.environ | parts.way_out("pypi.org")).returncode:
         stop(f"{package} could not be installed. The lines above say why.")
     room.mkdir(parents=True, exist_ok=True)
     for f in files:
@@ -307,7 +307,7 @@ def speaker(which, yes):
             print(f"    {f}", end=" ", flush=True)
             part = room / (f + ".part")         # half a file never looks like a whole one
             try:
-                with urllib.request.urlopen(place + f, timeout=60) as r, open(part, "wb") as out:
+                with urllib.request.build_opener(parts.through()).open(place + f, timeout=60) as r, open(part, "wb") as out:
                     shutil.copyfileobj(r, out, 1 << 20)
                     if out.tell() != int(r.headers.get("Content-Length") or out.tell()):
                         raise OSError("it broke off")

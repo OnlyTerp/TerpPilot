@@ -202,6 +202,68 @@ def elevenlabs():
     straight.close()
 
 
+class Office:
+    """A company's network: only its proxy leads out, and only the script in Windows' settings names it. The proxy answers everything itself, with the same words."""
+    def __init__(self, says=b"{}", kind="application/json"):
+        import http.server
+        asked = self.asked = []
+        class Proxy(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):
+                asked.append(self.path); self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(200); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(says))); self.end_headers(); self.wfile.write(says)
+            do_POST = do_GET
+            def do_CONNECT(self): asked.append("CONNECT " + self.path); self.send_error(403)
+        self.web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy); threading.Thread(target=self.web.serve_forever, daemon=True).start()
+        self.way = f"http://127.0.0.1:{self.web.server_port}"
+    def close(self): self.web.shutdown(); self.web.server_close()
+
+
+def others():
+    """All that goes out besides the brain, on a company's PC: the weather, captions, lists of models, downloads, calendars, releases, and what is started."""
+    import json, ssl, subprocess, urllib.error, urllib.request
+    import agenda, chatgpt, configure, listen, renew, weather
+    office = Office(json.dumps(dict(data=[dict(id="gpt-x")], events=[dict(tStartMs=0, segs=[dict(utf8="Hello there")])])).encode()); os.environ["PC_NET_KEY"] = "none"; asked = office.asked
+    def got(do):
+        asked.clear()
+        try: do()
+        except (Exception, SystemExit) as e: return repr(e), asked
+        return list(asked)
+    with swapped(parts, scripted=lambda host, port=443: office.way):
+        seen = got(lambda: weather.ask("http://sky.example/v1", q=1)); check("the weather is asked for through the proxy that the script names", seen == ["http://sky.example/v1?q=1"], seen)
+        seen = got(lambda: weather.ask("https://sky.example/v1")); check("  and so is every https address", asked == ["CONNECT sky.example:443"], seen)
+        seen = got(lambda: choices.get("http://models.example/v1/models", key="PC_NET_KEY")); check("the models behind a key are listed through it", seen == ["http://models.example/v1/models"], seen)
+        feed = agenda.Feed("http://calendar.example/a.ics", None, None); seen = got(feed.read); check("a calendar comes through it", seen == ["http://calendar.example/a.ics"], seen)
+        seen = got(lambda: renew.get("http://releases.example/x")); check("and what a new version is", seen == ["http://releases.example/x"], seen)
+        with swapped(urllib.request, urlopen=lambda *a, **k: 1 / 0), swapped(subprocess, run=lambda *a, **k: ran.append(k.get("env") or {}) or Fake(returncode=0)), \
+             swapped(configure, SPEAKERS=dict(x=("a-package", "", "", "http://voices.example/", "", {"a.onnx": 1})), pc=Fake(patient=lambda *_: None)), swapped(parts, HERE=Path(SCRATCH) / "pc-net" / "src", read=lambda *a: dict(voice=dict(use="local"))):
+            ran = []; seen = got(lambda: configure.speaker("x", True)); check("a better voice is downloaded through it, and pip is told", seen == ["http://voices.example/a.onnx"] and ran and ran[0].get("HTTPS_PROXY") == office.way, (seen, ran and ran[0].get("HTTPS_PROXY")))
+        import faster_whisper
+        told, real = [], dict(os.environ)
+        with swapped(faster_whisper, download_model=lambda n: told.append(os.environ.get("HTTPS_PROXY"))), swapped(configure, before=lambda: {}), swapped(parts, read=lambda *a: dict(ears=dict(use="tiny"))):
+            configure.ears("cpu", False)
+        os.environ.clear(); os.environ.update(real); check("Hugging Face's own downloader is told, before the speech model is fetched", told == [office.way], told)
+        ran = []
+        def starts(*a, **k): ran.append(k.get("env") or {}); return Fake(communicate=lambda timeout=0: (b"{}",), kill=lambda: None)
+        with swapped(subprocess, Popen=starts), swapped(chatgpt.accounts, program=lambda who: "codex.exe"), swapped(chatgpt, servers=lambda: []): chatgpt.app_server()
+        check("Codex is told that proxy when it starts", ran and ran[0].get("HTTPS_PROXY") == office.way, ran and ran[0].get("HTTPS_PROXY")); ran.clear()
+        reader = Fake(refused=0, halted=False, fetching=None); fetch = next(c.fetch for c in vars(listen).values() if isinstance(c, type) and hasattr(c, "fetch"))
+        with swapped(subprocess, Popen=starts), swapped(listen, track=lambda d: "https://www.youtube.com/api/timedtext?v=x"): seen = got(lambda: fetch(reader, "x"))
+        check("captions: the program that looks for them is told, and they come through it", ran and ran[0].get("HTTPS_PROXY") == office.way and asked == ["CONNECT www.youtube.com:443"], (ran and ran[0].get("HTTPS_PROXY"), asked))
+        asked.clear(); home = "127.0.0.1", "localhost", "::1", "192.168.1.20", "10.0.0.7", "100.101.1.2", "nas", "Gaming-PC.local"
+        check("this PC and one at home are never asked for there", not any(parts.proxy(h, 11434) for h in home) and parts.proxy("8.8.8.8") == parts.proxy("example.com") == office.way, [(h, parts.proxy(h, 80)) for h in home])
+    with swapped(urllib.request, getproxies=lambda: dict(http=office.way, https=office.way)), swapped(configure, urllib=Fake(request=Fake(Request=urllib.request.Request, urlopen=lambda ask, timeout=0: asked.append(ask.full_url) or 1 / 0))):
+        seen = got(lambda: configure.get("http://192.0.2.1:9/v1/models", wait=.3)); check("setup asks a model server at home directly, also where Windows names a proxy", not asked, seen)
+    class Host: log = lambda *a, **k: None; terppilot = None
+    def distrusts(*a, **k): raise urllib.error.URLError(ssl.SSLCertVerificationError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate is not yet valid (_ssl.c:1006)"))
+    with swapped(weather, ask=distrusts):
+        try: weather.Weather.get(Fake(silent=0, host=Host()), "x"); said = ""
+        except weather.Trouble as e: said = str(e)
+    check("the weather with a wrong clock: he hears what it is", "date or time" in said and "_ssl" not in said, said)
+    office.close()
+
+
 if __name__ == "__main__":
     for part in (localhost, script, signed, certificates, given_up, elevenlabs): part()
+    for part in (localhost, script, signed, certificates, elevenlabs, others): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

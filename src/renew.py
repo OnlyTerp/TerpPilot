@@ -79,7 +79,7 @@ def get(url, most=1_000_000, going=lambda: None):
     """The bytes at this address, or None if there is nothing. No more is sent than the request itself."""
     end = time.time() + LONG
     try:
-        with urllib.request.build_opener(Straight).open(urllib.request.Request(url, headers={"User-Agent": "TerpPilot"}), timeout=20) as r:
+        with urllib.request.build_opener(Straight, parts.through()).open(urllib.request.Request(url, headers={"User-Agent": "TerpPilot"}), timeout=20) as r:
             some = bytearray()
             while more := r.read(65536):
                 going()

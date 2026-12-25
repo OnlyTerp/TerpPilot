@@ -204,6 +204,16 @@ def at_home(m):
     return here(urlsplit(m.get("address", "")).hostname or "")
 
 
+def near(host):
+    """Is it this PC, or one in his own network, by its number or its name? No proxy is asked for such a one: a company's cannot reach it, and it is nobody's business there."""
+    import ipaddress
+    host = (host or "").lower().rstrip(".")
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." not in host or host.endswith((".local", ".lan", ".home.arpa"))
+
+
 def stays(setup=None):
     """Is every part on this PC? Then nothing it does may reach out."""
     s = setup or now()
@@ -379,15 +389,36 @@ def by_script(script, url):
         on and http.WinHttpCloseHandle(on)
 
 
-def proxy(host, port=443):
+def anew():
+    """Nobody got through: the scripts are asked again, however short ago that was. The laptop may be in another network by now."""
+    for ask, (said, _) in list(KEPT.items()):
+        KEPT[ask] = said, 0
+
+
+def proxy(host, port=443, kind=""):
     """The proxy on the way to this host, as an address, or "" when it goes straight there: from the variables, from Windows' settings, or from the script that stands in them."""
     import urllib.request
-    if here(host):
+    if near(host):
         return ""
-    way = urllib.request.getproxies().get("https" if port == 443 else "http", "")
+    way = urllib.request.getproxies().get(kind or ("https" if port == 443 else "http"), "")
     if way:
         return "" if urllib.request.proxy_bypass(host) else way if "://" in way else "http://" + way
     return scripted(host, port)
+
+
+def through():
+    """For urllib's build_opener: every request goes the way that proxy() says, also after it was sent on to another host. By itself urllib does not know the script."""
+    import urllib.request
+
+    class Through(urllib.request.ProxyHandler):
+        def __init__(self):
+            super().__init__(dict(http="", https=""))
+
+        def proxy_open(self, req, _, kind):
+            u = urlsplit(req.full_url)
+            way = proxy(u.hostname, u.port or (443 if u.scheme == "https" else 80), u.scheme)
+            return super().proxy_open(req, way, kind) if way else None
+    return Through()
 
 
 def door(host, port):
@@ -396,15 +427,16 @@ def door(host, port):
     return (u.hostname, u.port or 80) if u.hostname else (host, port)
 
 
-def way_out():
-    """The proxy that stands in Windows' settings, as the variables Claude Code goes by: it does not look into those settings, and behind a company's proxy or a VPN program it would reach
-    nobody. Nothing where he set the variables himself, or when that proxy does not answer: a VPN that was closed leaves its address behind."""
+def way_out(host="api.anthropic.com"):
+    """The proxy that stands in Windows' settings, or that a script names there for this host, as the variables that Claude Code, Codex and others go by. Claude Code does not look into those
+    settings, and behind a company's proxy or a VPN program it would reach nobody. The others know the settings, but not the script. Nothing where he set the variables himself, or when that
+    proxy does not answer: a VPN that was closed leaves its address behind."""
     import socket, urllib.request
     if os.environ.get("HTTPS_PROXY") or os.environ.get("ALL_PROXY"):
         return {}
-    way = urllib.request.getproxies_registry().get("https", "") or scripted("api.anthropic.com")
+    way = urllib.request.getproxies_registry().get("https", "") or scripted(host)
     u = urlsplit(way)
-    if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry("api.anthropic.com"):
+    if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry(host):
         return {}
     try:
         socket.create_connection((u.hostname, u.port or 80), 1).close()

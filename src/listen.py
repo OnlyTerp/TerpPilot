@@ -591,12 +591,12 @@ More: jump in the video, read on or from a part.'''
         self.fetching = p = subprocess.Popen(
             [sys.executable.replace("pythonw", "python"), "-m", "yt_dlp", "--ignore-config", "--no-cookies", "--no-cookies-from-browser", "--no-cache-dir", "--skip-download", "--no-playlist",
              "--ignore-no-formats-error", "--no-warnings", "--socket-timeout", "8", "-J", "https://www.youtube.com/watch?v=" + key],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=0x08000000)
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, env=os.environ | parts.way_out("www.youtube.com"), creationflags=0x08000000)
         try:
             url = track(json.loads(p.communicate(timeout=20)[0]))
             if not url or not re.match(r"https://(?:[\w-]+\.)*(?:youtube|google)\.com/", url):
                 return []
-            with urllib.request.urlopen(url, timeout=8) as r:
+            with urllib.request.build_opener(parts.through()).open(url, timeout=8) as r:
                 events = json.loads(r.read(20_000_000)).get("events") or []
             return lines([(e.get("tStartMs", 0) / 1000, "".join(x.get("utf8", "") for x in e.get("segs") or [])) for e in events], 0)
         except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as e:
