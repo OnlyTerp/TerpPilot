@@ -622,6 +622,12 @@ def starting():
     check("  Y: it is repaired with the settings as they are, and starts", r.returncode == 0 and asked() == "args: -Keep no question" and end.exists(), (asked(), r.stdout + r.stderr))
     end.unlink(missing_ok=True)
     (root / "src/fails").write_text("")
+    odd = tree("100% ^ off", first)
+    (odd / "data").mkdir(exist_ok=True)
+    for f in "src/install.ps1", "src/fails", "data/setup.toml":
+        shutil.copyfile(root / f, odd / f)
+    r = cmd(odd / "start.cmd", "-Repair")
+    check("  also in a folder with a % and a ^ in its name", (odd / "src/asked").exists(), r.stdout + r.stderr)
     r = cmd(root / "start.cmd", "-Repair")
     check("  the box's Yes runs it without asking again. One that fails stays open and starts nothing", r.returncode == 1 and "Run it now" not in r.stdout and asked() == "args: -Keep no question" and not end.exists(), r.stdout + r.stderr)
     r = subprocess.run(f'"{SYSTEM}\\cmd.exe" /d /s /c "call "{root / "start.cmd"}" -Repair & set TERPPILOT_"', input="", **HIDDEN)
@@ -712,9 +718,9 @@ def getting():
     to.with_name("TerpPilot.part").mkdir(parents=True)
     said, code, called = get(me)
     check("the newest release, into the user folder, then the installer", text(to / "README.md") == "one" and "-Shortcut" in called and str(to) in called, said + called)
-    check("  it says which one, before and after", "Getting TerpPilot 1.2.0 into" in said and "It is TerpPilot 1.2.0, in" in said, said)
+    check("  it says which one, before and after", "Getting TerpPilot 1.2.0 into" in said and "TerpPilot 1.2.0 is in " in said, said)
     check("  no leftovers", not to.with_name("TerpPilot.part").exists() and not list((HOME / me / "AppData/Local/Temp").glob("terppilot-*")))
-    check("  a setup that failed ends as failed", code == 1, said)
+    check("  a setup that failed ends as failed, and the last line says what to run", code == 1 and "did not finish" in said and "run install.cmd in there" in said, said)
     check("a broken push to main reaches nobody", "main.zip" not in called and "a bad push" not in text(to / "README.md"), called)
     mood[:] = [503, None, "cut"]
     said, code, called = get("a bad line")
@@ -799,6 +805,15 @@ def getting():
         msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
         said, code, called = get(me, to / "get.ps1", TERPPILOT_VERSION="1.2.0")
     check("  the files before it go back too, so all of the old version is there and nothing of the new one", text(to / "README.md") == "as it was" and not (to / "LICENSE").exists() and "Wings" in text(to / "CHANGELOG.md") and "version from before" in said, said)
+    # the power goes while the files are put in place: the program ends in the middle, and nothing of it can tidy up
+    cut = "$global:n = 0\nfunction global:Copy-Item { if ($args -contains '-Destination' -and ++$global:n -gt 5) { [Diagnostics.Process]::GetCurrentProcess().Kill() }; Microsoft.PowerShell.Management\\Copy-Item @args }"
+    get(me, to / "get.ps1", more=cut, TERPPILOT_VERSION="1.2.0")
+    check("the power goes while the files are put in place: start.py can see that", (to / ".update/half").is_file() and text(to / "VERSION") == "1.3.0\n")
+    said, code, called = get(me, to / "get.ps1", STAND_OFFLINE="1")
+    check("  update.cmd without internet: it stays known", code == 1 and (to / ".update/half").is_file(), said)
+    (to / "VERSION").write_text("2.0.0\n")
+    said, code, called = get(me, to / "get.ps1")
+    check("  update.cmd puts all of the release there, also where the number is a higher one", text(to / "VERSION") == "1.3.0\n" and text(to / "README.md") == "three" and not (to / ".update").exists() and "install.ps1" in called, said + called)
     # from here on setup goes well, and somebody sits there who answers with Enter
     (to / ".venv").mkdir(exist_ok=True)
     works, there = 'function global:powershell { Log "powershell $args [starts: $env:TERPPILOT_STARTS]"; $global:LASTEXITCODE = 0 }', HOME / "line/there.ps1"
@@ -807,6 +822,8 @@ def getting():
     at = dict(more=sits, TERPPILOT_HOME=str(to))
     said, code, called = get(me, there, **at, TERPPILOT_VERSION="1.2.0")
     check("an update that went well offers to start it, and Enter does", code == 0 and called.count("asked   Start TerpPilot now?") == 1 and "[starts: 1]" in called and "pythonw.exe -E" in called and "did not finish" not in said, said + called)
+    said, code, called = get("goes well", more=works)
+    check("a new one that went well: its last line only says where it is, and not again how to start it", code == 0 and said.rstrip().endswith("remove.cmd takes it away.") and "start.cmd in there" not in said, said)
     said, code, called = get(me, there, **at)
     check("  the next one", text(to / "VERSION") == "1.3.0\n" and "-Keep" in called, said + called)
     said, code, called = get(me, there, **at)
@@ -904,6 +921,9 @@ def removing():
     said, code, _ = run(root / "src/remove.ps1", home="goer")
     check("nobody there to say yes: nothing is removed", (root / "src/app.py").is_file() and "Nothing was removed" in said, said)
     notes(root / "src/terppilot.ico")
+    with open(root / "README.md", "rb"):
+        said, code, called = run(root / "src/remove.ps1", home="goer", answers="y\nn\nn\n")
+        check("remove: another program holds a file. It says so, and can be run again", code == 1 and "README.md could not be deleted" in said and (root / "src/remove.ps1").is_file() and (root / "remove.cmd").is_file(), said)
     said, code, called = run(root / "src/remove.ps1", home="goer", answers="y\nn\ny\n", OneDrive=str(me / "OneDrive"))
     check("remove: the program is gone", not any((root / n).exists() for n in (".venv", "src", "install.cmd")), said)
     check("  what is yours stays when you say no", (root / "data/calls").is_dir() and (root / "addons/dice").is_dir() and (root / "holiday.jpg").is_file(), said)

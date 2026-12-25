@@ -22,19 +22,24 @@ rem nobody there to answer is a no. By its full name: cmd looks in the folder so
 if not "%errorlevel%"=="1" goto failed
 :repair
 rem without settings it was never set up to the end, and then it has to ask what to run on. It starts TerpPilot by itself after that
-if not exist "%~dp0data\setup.toml" (
-  call "%~dp0install.cmd"
-  goto end
-)
+if not exist "%~dp0data\setup.toml" goto setup
 rem it is started from here after that, so setup does not ask about it. And start.py does not offer the same repair again
 set "TERPPILOT_STARTS=1"
 set "TERPPILOT_REPAIRED=1"
-call "%~dp0install.cmd" -Keep
-if not errorlevel 1 goto start
+rem from inside the folder: "call" reads a % or a ^ in the folder's own name a second time, and then does not find it
+pushd "%~dp0"
+call .\install.cmd -Keep
+set "code=%errorlevel%"
+popd
+if "%code%"=="0" goto start
 :failed
 set "TERPPILOT_STARTS="
 echo.
 pause
 exit /b 1
-:end
-exit /b %errorlevel%
+:setup
+pushd "%~dp0"
+call .\install.cmd
+set "code=%errorlevel%"
+popd
+exit /b %code%

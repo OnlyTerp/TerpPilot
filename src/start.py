@@ -19,15 +19,20 @@ def box(text, sign, ask=0):
     return ctypes.windll.user32.MessageBoxW(None, text, "TerpPilot", sign | ask)
 
 
-def sorry(text, repair=True):
-    """Says why it did not start, and repairs it right there if he says yes: in a window of its own, where he sees what is done and is asked before anything new comes."""
-    if repair and REPAIRED:                     # just now. The same once more would bring him here again
+def sorry(text, repair=True, torn=False):
+    """Says why it did not start, and repairs it right there if he says yes: in a window of its own, where he sees what is done and is asked before anything new comes.
+    torn: an update broke off, so some files are of one version and some of another. install.cmd only brings the parts around them; update.cmd brings the files. get.ps1 leaves "half" while it copies them."""
+    how = [r".\start.cmd", "-Repair"]
+    if repair and (torn or (HERE.parent / ".update/half").exists()):
+        text += f"\n\nAn update of TerpPilot broke off half way. Finish it now? That runs update.cmd in {HERE.parent}. It needs the internet and keeps your settings."
+        how = [r".\update.cmd"]
+    elif repair and REPAIRED:                     # just now. The same once more would bring him here again
         text, repair = text + f"\n\nThe repair did not help. To see what is wrong and what to do, open a terminal in {HERE.parent} and run: .venv\\Scripts\\python src\\doctor.py", False
-    if repair:
+    elif repair:
         text += f"\n\nRepair it now? That runs install.cmd in {HERE.parent}. It puts back what is missing, keeps your settings and starts TerpPilot again."
     if box(text, 0x10, 4 if repair else 0) == 6 and repair:
         # by its bare name: a folder can have an & or a % in its own, and cmd reads those its own way
-        subprocess.Popen([os.environ.get("COMSPEC") or "cmd.exe", "/d", "/c", r".\start.cmd", "-Repair"], cwd=HERE.parent, creationflags=0x10)
+        subprocess.Popen([os.environ.get("COMSPEC") or "cmd.exe", "/d", "/c", *how], cwd=HERE.parent, creationflags=0x10)
         os._exit(1)                             # at once: the repair does not begin while this one still runs
 
 
@@ -37,8 +42,11 @@ if __name__ == "__main__":
     sys.modules["start"] = sys.modules[__name__]        # app.py takes sorry() from there, and it has to be this one, which knows about the repair
     os.chdir(HERE.parent)                       # as the icon does. start.cmd may be called from a folder full of downloads, and Python looks there first for claude, codex or winget
     plan = HERE.parent / ".update/plan.json"    # a new version was being put in place. If that was cut off, all files go back first, see swap.py
+    torn = plan.exists()
     try:
-        if not plan.exists() or runpy.run_path(str(plan.with_name("swap.py")))["settle"](plan.parent):
+        goes = not torn or runpy.run_path(str(plan.with_name("swap.py")))["settle"](plan.parent)
+        torn = False
+        if goes:
             runpy.run_path(str(HERE / "app.py"), run_name="__main__")
     except Exception as e:                      # a part is missing or broken. Later trouble the app shows by itself
         if os.environ.get("TERPPILOT_TRYING"):  # and a new version that does not start is taken back
@@ -46,4 +54,4 @@ if __name__ == "__main__":
         if type(e).__name__ == "Held":
             box(f"An update of TerpPilot was cut off, and {e}. Close that program, or restart the PC, and start TerpPilot again. Then all is as it was before the update.", 0x30)
             sys.exit(1)
-        sorry(f"TerpPilot could not start: {str(e)[:300]}")
+        sorry(f"TerpPilot could not start: {str(e)[:300]}", torn=torn)

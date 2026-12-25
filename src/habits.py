@@ -680,6 +680,8 @@ After these, end with done and no expect.'''
         said = key(name)
         if not said or len(said.split()) > most or words.is_stop(said) or words.is_goodbye(said) or words.verdict(said) is not None:
             raise Trouble("that cannot be a name for a routine")
+        if said not in self.names and (words.mode(said) in ("hush", "loud") or silent.wish(said, live=False) is not None):          # his voice switch comes before any routine
+            raise Trouble(f"\u201c{short(name, 40)}\u201d already switches my voice off or on, so the routine would never start. Give it another name")
         if not 0 < len(steps) <= 25:
             raise Trouble("a routine needs between 1 and 25 steps")
         if any(key(x) in (said, "start " + said, "run " + said) for x in steps):
