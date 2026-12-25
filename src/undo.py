@@ -849,7 +849,7 @@ def known(host, moved, folders):
         s.files.dirty |= set(folders)
 
 
-def carry_home(b, a):
+def carry(b, a):
     """Move it back. While a program has it open, shutil.move makes a copy and then cannot delete the first one: there would be two of it."""
     try:
         os.rename(b, a)
@@ -888,7 +888,7 @@ def files(host, pairs, said, ask=None, **more):
             else:
                 try:
                     os.makedirs(os.path.dirname(a), exist_ok=True)
-                    carry_home(b, a)
+                    carry(b, a)
                     moved[os.path.normcase(b)] = a
                 except OSError as e:
                     bad.append(f"{name(b)} stays in {place(b)}: " + ("it is open in another program." if getattr(e, "winerror", 0) == 32 else f"Windows said no, {e.strerror or e}."))

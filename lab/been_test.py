@@ -295,7 +295,7 @@ def visits(url, loads=(), after=None, title_after=None):
     def key(k):
         if k == "enter": bar.text = "en.wiki.example/wiki/Cat"; after and p.__dict__.update(url=after, title=title_after)
     p.key, p.steady = key, lambda: p
-    kept, pages.client = pages.client, lambda: NS(edit=1, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
+    kept, pages.client = pages.client, lambda: NS(edit=1, tab=2, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindFirst=lambda *a: None, FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
     try: how = "the same" if p.visit(url) else "there"
     except pages.Stop as e: how = str(e)
     finally: pages.client = kept

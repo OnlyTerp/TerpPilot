@@ -159,7 +159,7 @@ def still_open(far):
     P, was, to, rename, unlink = S.terppilot.past, D / "Downloads/song.mp3", D / "Documents/song.mp3", os.rename, os.unlink; P.begin(); os.rename(was, to); undo.files(S.host, [(was, to)], "1 file that Codex moved", "Put it back")
     def shut(real):
         def do(path, *a, **k):
-            if real is rename and far and os.path.normcase(path) == os.path.normcase(to): raise OSError(18, "another drive")
+            if real is rename and far and os.path.normcase(path) == os.path.normcase(to) != os.path.normcase(a[0]): raise OSError(18, "another drive")
             if os.path.normcase(path) == os.path.normcase(to): e = PermissionError(13, "in use"); e.winerror = 32; raise e
             return real(path, *a, **k)
         return do
