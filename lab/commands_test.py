@@ -156,7 +156,21 @@ as_long = lambda t: (reflex.clock(reflex.plain(t)) or [None])[0]
 bad += [(t, f(t), "should be", w) for f, rows in ((as_loud, HOW_LOUD), (lambda t: reflex.moves(reflex.plain(t)), HOW_FAR), (as_long, HOW_LONG)) for t, w in rows.items() if f(t) != w]
 ONE_REQUEST = {("click twenty-five", "Click 25."): True, ("send 1,000 dollars", "send 1000 dollars"): True, ("send 1,200", "send 200"): False, ("set it to fifteen", "set it to fifty"): False, ("set it to 1.5", "set it to 15"): False, ("click twenty-five", "don't click 25"): False}
 bad += [(t, words.same_request(*t), "should be", w) for t, w in ONE_REQUEST.items() if words.same_request(*t) != w]
+# an app without tabs goes back with a button of its own, when it has just one that is called that
+def goes_back(text, *rows, tabs=(), app="Some app.exe"):
+    page = Page(); page.tabs, page.body, page.app = list(tabs), list(rows), app; r = reflex.find(text, page, desktop=Desktop()); return r and (r.kind, r.value["id"] if isinstance(r.value, dict) else r.value)
+BACK, FORTH = row(1, "Button", "Go back"), row(2, "Button", "Go forward")
+OWN_WAY = [(("Go back.", BACK, FORTH), ("click", 1)), (("go forward", BACK, FORTH), ("click", 2)), (("Can you go back please?", row(3, "Button", "Back"), row(4, "Button", "Forward")), ("click", 3)), (("navigate back", row(3, "Button", "Navigate back")), ("click", 3)), (("go forward", row(3, "Button", "Go forward")), ("click", 3)), (("go back a page", BACK), ("click", 1)),
+           (("go back", BACK, row(5, "Button", "Back")), None), (("go back", dict(BACK, enabled=False), FORTH), None), (("go back", row(6, "Button", "Back up now"), row(7, "Text", "Back"), row(8, "Button", "Feedback")), None), (("go back",), None),
+           (("go back to the login page", BACK), None), (("go back ten seconds", BACK), None),
+           # in a mail program that button sends the mail on to somebody
+           (("go forward", row(1, "Button", "Reply"), row(2, "Button", "Reply all"), row(3, "Button", "Forward")), None), (("forward", row(3, "SplitButton", "Forward")), None), (("go forward a page", row(1, "Button", "Back"), row(2, "Button", "Forward"), row(3, "Button", "Reply")), None),
+           (("go forward", row(1, "Button", "Back"), *(row(i, "Button", f"Message {i}") for i in range(2, 9)), row(9, "Button", "Forward")), None), (("go forward", row(1, "Button", "Back"), row(2, "Button", "Forward"), row(3, "Button", "Up")), None)]
+bad += [(t[0], [r["label"] for r in t[1:]], goes_back(*t), "should be", w) for t, w in OWN_WAY if (got := goes_back(*t)) != w and not (w is None and got and got[0] != "click")]
+bad += [("go forward", "in Explorer is its button Forward")] if goes_back("go forward", row(1, "Button", "Back"), row(2, "Button", "Forward"), app="explorer.exe") != ("click", 2) else []
+bad += [("go back", "in a browser is the page before, whatever is called that on it")] if goes_back("go back", BACK, tabs=[tab(20, "Home / X", True)]) != ("page", "back") else []
+bad += [("go back", "in a browser window without tabs a button of the page is no way back")] if any((goes_back("go back", BACK, FORTH, app=x) or [""])[0] == "click" for x in ("chrome.exe", "Firefox.exe", "DuckDuckGo.exe")) else []
 for b in bad:
     print("WRONG", *b)
-n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED, MEANT_AS_ORDER, ONLY_TALK, *(some for both in KINDS.values() for some in both), ONLY_COMPLAINS, STILL_ASKS, REMARKS, NO_REMARKS, ALIKE, HOW_LOUD, HOW_FAR, HOW_LONG, ONE_REQUEST, SPLITS, LEFT)))
+n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED, MEANT_AS_ORDER, ONLY_TALK, *(some for both in KINDS.values() for some in both), ONLY_COMPLAINS, STILL_ASKS, REMARKS, NO_REMARKS, ALIKE, HOW_LOUD, HOW_FAR, HOW_LONG, ONE_REQUEST, SPLITS, LEFT, OWN_WAY)))
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))
