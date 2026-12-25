@@ -193,6 +193,7 @@ def scripts(path, text):
 TESTS.append("connect_test.py")
 TESTS.append("digits_test.py")
 TESTS.append("order_test.py")
+TESTS.append("dwell_test.py")
 
 
 def javascript(job):

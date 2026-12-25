@@ -52,6 +52,7 @@ ADDONS["java"] = "Java"
 ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"
+ADDONS["dwell"] = "Dwell"
 
 
 ADDONS["gamefeed"] = "Gamefeed"
