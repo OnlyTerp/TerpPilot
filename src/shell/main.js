@@ -285,7 +285,7 @@ let bye = null, stood = '', wide = false
 async function spare() {
   const was = panel
   if (!was || was.isVisible()) return
-  const at = await was.webContents.executeJavaScript(`[...typed].some(([k, v]) => v && !/^(voice|way)$/.test(k)) || q || writing || C?.doing || document.activeElement?.matches('input,textarea') ? null : page`).catch(() => null)
+  const at = await was.webContents.executeJavaScript(`[...typed.keys()].some(k => !/^(voice|way)$/.test(k)) || q || writing || C?.doing || document.activeElement?.matches('input,textarea') ? null : page`).catch(() => null)
   if (was.isDestroyed() || was !== panel || was.isVisible()) return
   if (typeof at !== 'string') { clearTimeout(bye); bye = setTimeout(spare, SPARE); return }       // not now, so later
   stood = at; wide = was.isMaximized(); was.destroy(); up()
