@@ -365,7 +365,7 @@ ALOUD = re.compile(r"(?i)^(.*\w)\W+(?:what(?:'s| is| was) (?:(?:his|her|its|the|
 
 # The same last words, and it is all of it: "tell me what it says", "what does my day look like", "how do you spell because?". Not "what to do if it says", and with dots behind it he is still thinking.
 OPENS = r"(?:(?!(?:if|when|to|do|does|did|about|happens?|that|which|who|where|and|or|but|because|in|on|at|from|with|inside|a|an|as)\b)[\w']+ )"
-ALL_SAID = re.compile(rf"(?i)(?:\bwhat(?:'s| is| are| was| were)? {OPENS}{{1,4}}(?:says|saying|called|named|titled)|\bwhat (?:(?:does|do|did|will|would|should) )?{OPENS}{{1,4}}(?:looks?|sounds?|feels?|tastes?|smells?) like|"
+ALL_SAID = re.compile(rf"(?i)(?:\bwhat(?:(?:'s| is| are| was| were)(?: that| those)?)? {OPENS}{{1,4}}(?:says|saying|called|named|titled)|\bwhat (?:(?:does|do|did|will|would|should) )?{OPENS}{{1,4}}(?:looks?|sounds?|feels?|tastes?|smells?) like|"
                    r"\bwhat(?:'s| is| was| are| were) (?:it|this|that|he|she|they) like|\bwhat (?:this|that|it|these|those)(?: \w+)? (?:is|are|was) for|\bwhat(?:'s| is| are| was) (?:this|that|it|these|those)(?: \w+)? for|"
                    r"\bhow (?:do|would|should) (?:you|i|we) (?:spell|pronounce) (?!(?:the|a|an|my|your|um|uh|uhm)\W?$)[\w']+)[.!?]?$")
 

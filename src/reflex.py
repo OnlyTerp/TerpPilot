@@ -643,8 +643,12 @@ def loudness(said):
     if m := BY.fullmatch(said):
         way, n = [g for g in m.groups() if g]
         up, n = way.endswith("up") or way in ("raise", "increase"), None if n in ("half", "halfway") else number(n)
+        if n and 30 < n < 100 and " by " not in said:
+            return None                         # "volume up seventy": up to seventy, or that much more? The second would be very loud
         if n:
             return dict(act="volume", to=100, **whole) if n == 100 and up else dict(act="louder" if up else "quieter", by=n, **whole)
+    if re.search(r" (?:up|down) at \w+$", said):
+        return None                             # "turn the volume up at eight" can be a time
     m = LEVEL.fullmatch(said)
     n = number(next(g for g in m.groups() if g)) if m else None
     return None if n is None else dict(act="volume", to=n, **whole)

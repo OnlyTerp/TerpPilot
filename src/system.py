@@ -2602,7 +2602,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             by, to = reflex.number(m["by"] or ""), reflex.number(exact) if exact else way
             if to is not None and (by or not m["by"]):
                 return dict(do="sys", act="brightness", to=to, **(dict(by=by) if by else {}))
-        if (m := BRIGHTER.fullmatch(t)) and (by := reflex.number(m["by"])) and m["by"] not in ("half", "halfway"):
+        if (m := BRIGHTER.fullmatch(t)) and (by := reflex.number(m["by"])) and m["by"] not in ("half", "halfway") and (by <= 30 or " by " in t):       # "down seventy" would be nearly black
             return dict(do="sys", act="brightness", to=m["way"], by=by)
         if (m := SETTING.fullmatch(t)) and (name := next((x for x in (m[2], m[2].removesuffix("s")) if x in PAGES), None)) and (m[1] or name in PLAIN):
             return dict(do="sys", act="settings", to=m[2])
