@@ -348,8 +348,7 @@ class Eye:
                 raise Trouble("that window is private")
             said = self.words(doc) if doc else ""
             if self.web and len(said) < 40:             # some apps stack several pages, and the first can be an empty one
-                docs = root.FindAll(4, a.document)
-                said = max([said] + [self.words(docs.GetElement(i)) for i in range(min(docs.Length, 12))], key=len)
+                said = max([said] + [self.words(x) for x in page.pages_in(root, self.hwnd)], key=len)
             if not self.web:
                 if not said and (el := root.FindFirst(4, a.CreatePropertyCondition(30040, True))):      # a terminal
                     said = self.words(el)
@@ -364,7 +363,7 @@ class Eye:
     @staticmethod
     def words(el):
         try:
-            return el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange.GetText(300_000).replace("\ufffc", "\n")
+            return page.paragraphs(el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange, 300_000).replace("\ufffc", "\n")
         except (comtypes.COMError, ValueError, AttributeError):
             return ""
 
@@ -374,8 +373,11 @@ class Eye:
             a = page.client()
             only = a.CreateCacheRequest()
             only.AddProperty(page.NAME)
-            found = self.root.FindAllBuildCache(4, a.CreateAndCondition(a.kinds, a.CreateNotCondition(a.CreatePropertyCondition(page.KIND, 50020))), only)
-            self.names = {flat(found.GetElement(i).CachedName or "") for i in range(min(found.Length, 3000))}
+            fox = page.fox(self.hwnd)       # that keeps the pages of all its tabs in the window
+            root = page.in_front(self.root, self.hwnd)[0] if fox else self.root
+            found = root and root.FindAllBuildCache(4, a.CreateAndCondition(a.kinds, a.CreateNotCondition(a.CreatePropertyCondition(page.KIND, 50020))), only)
+            self.names = {flat(found.GetElement(i).CachedName or "") for i in range(min(found.Length, 3000))} if found else set()
+            self.names |= {flat(t["label"]) for t in page.tabs(self.hwnd)} if fox else set()
         return flat(label) in self.names
 
     def has(self, text, whole=False):
@@ -688,7 +690,7 @@ After these, end with done and no expect.'''
     def noted(self, request, result):
         """The host tells every finished request here, so "remember what I just did" has something to remember."""
         mine, self.touched = self.touched, False
-        if request not in self.errands:         # what a schedule or a watcher does is no step of a lesson, and no word of his
+        if request not in self.errands and not self.remote():         # what a schedule or a watcher does is no step of a lesson, and no word of his. What a phone asks for is no step of one either
             self.lesson_noted(request, result, sent.BOOK.here())
         self.own = False
         if not mine and not self.running and (result or {}).get("status") == "done" and not sent.BOOK.here():
@@ -795,7 +797,7 @@ After these, end with done and no expect.'''
         old, hit = self.steps(name), self.which_step(name, step.get("step"))
         if len(old) == 1:
             raise Trouble("that is its only step; delete the routine instead")
-        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Take this out of {name}", hit):
+        if self.remote() and not self.host.approve(f"Take this out of {name}", hit):
             raise Declined("he said no, so it stays as it is")
         return self.store(name, [x for x in old if x is not hit])
 
@@ -816,7 +818,7 @@ After these, end with done and no expect.'''
     def keep(self, step, _):
         """What he did last, up to the last long pause, becomes a routine."""
         name = one(step.get("name"))
-        self.his("routine", f"Save {name}", *([] if getattr(self.host, "by_phone", False) else [name]))
+        self.his("routine", f"Save {name}", *([] if self.remote() else [name]))
         got, last = [], time.time()
         for at, text, counted in reversed(self.recent):
             if last - at > 300:
@@ -827,7 +829,7 @@ After these, end with done and no expect.'''
         got = [x for n, x in enumerate(got) if not n or key(x) != key(got[n - 1])][-int(step.get("last") or 25):]
         if not got:
             raise Trouble("there is nothing recent to remember")
-        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Save {name}", "; ".join(got)):         # only now it is known what it would be
+        if self.remote() and not self.host.approve(f"Save {name}", "; ".join(got)):         # only now it is known what it would be
             raise Declined("he said no, so nothing was saved")
         self.replaces(name, got)
         return self.store(name, got)
@@ -1319,7 +1321,14 @@ After these, end with done and no expect.'''
         a, code = page.client(), next((n for n, r in page.ROLES.items() if r == is_[0]), None)
         try:
             by = a.CreatePropertyCondition(page.AUTO, is_[2]) if is_[2] else a.CreatePropertyCondition(page.NAME, is_[1])
-            return a.ElementFromHandle(eye.hwnd).FindFirst(4, a.CreateAndCondition(by, a.CreatePropertyCondition(page.KIND, code)) if code else by) or None
+            root, rule = a.ElementFromHandle(eye.hwnd), a.CreateAndCondition(by, a.CreatePropertyCondition(page.KIND, code)) if code else by
+            if not page.fox(eye.hwnd):
+                return root.FindFirst(4, rule) or None
+            top = page.in_front(root, eye.hwnd)[0]
+            if hit := top and top.FindFirst(4, rule):
+                return hit
+            found = root.FindAll(4, rule)       # no page: a button of Firefox itself
+            return next((e for e in map(found.GetElement, range(found.Length)) if not e.CurrentIsOffscreen and not page.behind(e)), None)
         except (comtypes.COMError, ValueError):
             return None
 
@@ -1447,7 +1456,7 @@ After these, end with done and no expect.'''
     def arm(self, eye):
         """Ask Windows to say when something in this window changes. Once is enough: then it is read, and asked again."""
         if not eye.hooks:
-            eye.others, eye.hooks = 0, [hook(lo, hi, None, self.call, owner(eye.hwnd), 0, 0) for lo, hi in ((0x8000, 0x800A), (0x800C, 0x8019))]      # not 800B: something moved
+            eye.others, eye.hooks = 0, [hook(lo, hi, None, self.call, owner(eye.hwnd), 0, 0) for lo, hi in ((0x8000, 0x800A), (0x800C, 0x8019), (0x11E, 0x11F))]      # not 800B: something moved. 11E and 11F: words came or went, for which Firefox may say nothing else
             self.hooked.update(dict.fromkeys(eye.hooks, eye))
 
     def disarm(self, eye):

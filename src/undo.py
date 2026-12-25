@@ -167,11 +167,16 @@ class Past:
             self.count += 1
             deed.n = self.count
             self.done = self.done[-499:] + [deed]
+        self.expire()
+        return deed
+
+    def expire(self):
+        """Lets go of what jobs() gives no more: the way back holds whole windows, documents and pictures. Asked now and then too, because he may do nothing more for hours."""
+        with self.lock:
             for d in () if self.busy else self.done:        # not while some of it is being put back
-                if d.kind != "files" and deed.at - d.at > AGE:      # jobs() gives it no more, and the way back holds whole windows, documents and pictures
+                if d.kind != "files" and time.time() - d.at > AGE:
                     d.back = d.settle = d.was = None
                     d.waits = bool          # no longer
-        return deed
 
     def drop(self, deed):
         with self.lock:
@@ -629,7 +634,7 @@ def full(window, row):
     if row.get("plain"):
         import page
         try:
-            return page.clean(row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange.GetText(-1))
+            return page.clean(page.paragraphs(row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange))
         except (page.comtypes.COMError, ValueError, AttributeError):
             pass
     return window.value_of(row) if hasattr(window, "tap") else str(row.get("value") or "")
@@ -807,12 +812,17 @@ def swap(window, row, part, instead, want, gap, left):
             window.put(row, want)
         if not until(shows, 1.5):
             raise pc.Trouble("the box does not show it")
-    if fox and page.u.GetForegroundWindow() != window.at["window_id"]:          # behind other windows it takes nothing that is typed
+    if fox and not page.gecko.wake(window.at["window_id"]):         # he is in another window of it, and that one gets everything that is typed
         if part is not None and window.mixed(row):
-            raise Held("Behind other windows I can only replace all of that text in Firefox, and its links and pictures would be lost. Go to Firefox and say it again.")
+            raise Held("While you are in another window of Firefox I can only replace all of that text, and its links and pictures would be lost. Go to the one with the text and say it again.")
         return anew()
-    window.tap(*window.point(row))
-    time.sleep(.06)
+    if fox and not (mine := window.aim(row, window.point(row))):              # the press was lost, and the cursor is still where he was writing
+        if part is not None and window.mixed(row):
+            raise Held(f"{short(row['label']) or 'The box'} did not take the cursor, so I left it as it is. Say it again.")
+        return anew()
+    if not fox:
+        window.tap(*window.point(row))
+        time.sleep(.06)
     try:
         doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
         mark = doc
@@ -838,7 +848,10 @@ def swap(window, row, part, instead, want, gap, left):
         if part is not None:
             raise Left(f"I cannot take just my part out of {short(row['label']) or 'the box'}, so I left it.")
         return anew() if fox else window.set(row, instead)
-    window.write(instead, window.lines(row) or fox and "\n" in instead) if instead else window.key("backspace")          # a text with line breaks can only have stood in a box that has lines
+    many, there = window.lines(row) or fox and "\n" in instead, lambda: not fox or window.cursor_in(row, mine)          # a text with line breaks can only have stood in a box that has lines
+    if not there():
+        raise Held(f"You went to another box meanwhile, so I left {short(row['label']) or 'that one'} as it is. Say it again.")
+    window.write(instead, many, **dict(still=there) if fox else {}) if instead else window.key("backspace")
     if not until(shows, 1.5 + len(instead) / 500):
         raise pc.Trouble("the words are back, but not the line breaks between them" if "".join(full(window, row).split()) == "".join(want.split()) else "the box does not show it")
 
@@ -977,8 +990,10 @@ def folder(host, path):
     def back():
         try:
             os.rmdir(path)
-        except OSError:                 # what was put into it can still go back later, when he said no to that just now: then the folder waits for it
-            e = Held if os.path.isdir(path) and any(d.job == deed.job and d.n > deed.n and d.kind == "files" and d.back for d in past(host).done) else Gone()
+        except OSError:
+            if os.path.isdir(path) and any(d.job == deed.job and d.n > deed.n and d.kind == "files" and d.back for d in past(host).done):
+                raise Held          # what was put into it can still go back later, when he said no to that just now: then the folder waits for it
+            e = Gone()
             e.alone = "The folder I made is gone or has something in it, so I left it."
             raise e
     deed = note(host, "files", "", back)

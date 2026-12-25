@@ -1043,6 +1043,7 @@ class Session:
                 self.limits()
                 meter.book.save(30)
                 self.wake and self.wake.look()
+                self.terppilot.past.expire()
                 self.follow_account()           # last: whatever goes wrong there, a call that nobody uses has ended
             except Exception as e:
                 self.survive("watch_idle", e)
@@ -3427,6 +3428,8 @@ class Session:
 
 class Server:
     """The page and its one private connection. Local only, and only for a page that knows this run's key."""
+    phones = desk = None            # his phone as a remote control, see phones.py and phonedesk.py. Nothing of it is there while the switch is off
+    unphoned = ""                   # why it could not be opened, for the panel
 
     def __init__(self, port=PORT, only=None, clips=None, logs=DATA / "calls", test=True):
         self.port, self.key, self.clips = port, secrets.token_urlsafe(24), clips
@@ -3444,9 +3447,8 @@ class Server:
         self.halted = False                     # does the bar say what it waits for, or why it did not start
         self.first = {}                         # what the start has to know before it goes on, asked ahead: the question -> its answer on the way
         self.early = None                       # reminders that came while the session was still being made
-        self.phones, self.desk, self.phoning = None, None, asyncio.Lock()              # his phone as a remote control, see phones.py and phonedesk.py. Nothing of it is there while the switch is off
+        self.phoning = asyncio.Lock()           # the door for his phone is opened and closed one at a time
         self.unpaired = False                   # it was switched off since the last look, also if it is on again by now: that forgets the phones
-        self.unphoned = ""                      # why it could not be opened, for the panel
         self.data = Path(logs).parent
         self.fails, self.retry = 0, threading.Lock()         # how many starts in a row failed because of the connection
         self.choices, self.stuck = choices.Choices(self), None       # stuck: starts over, when the start did not work out

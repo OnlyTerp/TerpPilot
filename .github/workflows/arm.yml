@@ -81,6 +81,16 @@ jobs:
           .venv\Scripts\python -X faulthandler -c "import sys; sys.path.insert(0, 'before'); import speech; print(speech.Engine().title)"
           "it ended with $LASTEXITCODE"
           exit 0
+      - name: Windows' own first page, which nobody has answered there
+        shell: powershell
+        run: |
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle -AutoSize
+          $null = New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE
+          Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE DisablePrivacyExperience 1
+          Stop-Process -Name WWAHost, UserOOBEBroker -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle -AutoSize
+          exit 0
       - name: Use it
         shell: powershell
         timeout-minutes: 15

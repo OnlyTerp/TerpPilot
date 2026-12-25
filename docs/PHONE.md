@@ -43,7 +43,7 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 - While the PC is locked, it takes no request and no sound from a phone, and gives it no picture. A request that already runs goes on, and the phone still shows its steps and can stop it.
 - Its page does not show your settings, your history, the steps of what you ask for on the PC, or questions of other programs. It can still **ask** about much of that: see below.
 - It cannot end a call, change how TerpPilot listens, or tell it that you have done your part. Those words belong to the PC.
-- What it wants done **later**, on a schedule, when something happens or as a routine, needs your yes on the PC. Reminders and timers do not. It cannot show TerpPilot something by hand either.
+- What it wants done **later**, on a schedule, when something happens or as a routine, needs your yes on the PC. Reminders and timers do not. So does changing a routine, and going on with one that stopped. It cannot show TerpPilot something by hand either.
 - It sends nothing to your other AI apps by itself: you see the message on the PC first and say yes there.
 - It cannot change the limits for calls and agents, whether every step is said, or which notifications are never read.
 - It cannot give TerpPilot the private address of a calendar.

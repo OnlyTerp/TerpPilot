@@ -72,7 +72,7 @@ These are matched against what is really on your screen, so they work the moment
 | Timers | "Set a timer for ten minutes for the pasta." "Remind me in half an hour to call Sam." |
 | Alarms | "Wake me at half past six." "Set an alarm for every weekday at 6:45." |
 
-A site that is already open is shown, not opened a second time. In Firefox it cannot keep a page scrolling by itself: say "scroll down" as often as you like. [What else is different there](APPS.md#which-browser-is-tried-how). Two buttons with the same name? Ask it to click the second one, or the one next to a name in the same row. If that is not clear, the brain decides, or asks. You can put its name in front of anything, and an uh in the middle does no harm: "Hey TerpPilot, uh, next song."
+A site that is already open is shown, not opened a second time. A few things are different in Firefox. [Which ones](APPS.md#which-browser-is-tried-how). Two buttons with the same name? Ask it to click the second one, or the one next to a name in the same row. If that is not clear, the brain decides, or asks. You can put its name in front of anything, and an uh in the middle does no harm: "Hey TerpPilot, uh, next song."
 
 In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much health do I have?" "What's the score?" "Tell me when I respawn." [How that works](GAMES.md#your-numbers-from-the-game-itself).
 

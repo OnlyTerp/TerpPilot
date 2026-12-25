@@ -27,9 +27,12 @@ class Box(page.Page):
     def reach(self, r): return 1, 1
     def lines(self, r): return False
     def pictures(self, r): return 0
-    def mark(self, r, had, again=False): pass
+    def mark(self, r, had, mine, again=False): pass
     def elsewhere(self, r, wait=1): return False
-    def gone_from(self, box): return False
+    def got_it(self, r): return True
+    def waits(self, r, had): return False
+    def so_far(self, r, had): return ""
+    def mixed(self, r): return False
     adding = False
 
 

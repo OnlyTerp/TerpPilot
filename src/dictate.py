@@ -511,6 +511,8 @@ class Box:
     stood, trail, inner, sealed = "", "", False, False          # what stood before the cursor, the space behind his words, is it the middle of a sentence, is the box only to be read
     vague = None                    # the window that did not show what was typed as it was typed. Nobody waits for that a second time
     dots = False                    # does the program turn "..." into one letter
+    barred = False                  # it is the address bar
+    left = staticmethod(lambda: False)          # in Firefox: has he gone to another tab since?
 
     def __init__(self, session, where=None):
         """where: the window he is in. Another one may have come up a moment ago."""
@@ -533,7 +535,10 @@ class Box:
             if not self.row or self.row["role"] not in ("Edit", "ComboBox", "Spinner", "Document"):
                 raise NoPlace("Click into the box first")
             self.el, secret = self.row.get("el"), self.row.get("is_password")
-            self.many = not bar and window.lines(self.row)
+            self.many, self.barred = not bar and window.lines(self.row), bool(bar)
+            if getattr(window, "fox", False):
+                import page
+                self.left = page.turned(window.at["window_id"], window.tabs, window.doc)
         else:
             secret = self.native(window.at["window_id"])
         if secret:
@@ -555,7 +560,7 @@ class Box:
             return None
         try:
             if hwnd not in cls.bars:
-                found = page.field(hwnd, getattr(window, "fox", False))
+                found = page.field(hwnd)
                 if not found:
                     return None
                 cls.bars[hwnd] = found
@@ -614,7 +619,7 @@ class Box:
             r.MoveEndpointByUnit(0, 0, -2 * n)           # a new line counts as two in some
             if r.CompareEndpoints(0, words.DocumentRange, 0) < 0:
                 r.MoveEndpointByRange(0, words.DocumentRange, 0)
-            return r.GetText(-1).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")[-n:]
+            return page.paragraphs(r).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")[-n:]
         except Exception:
             return None
 
@@ -880,8 +885,20 @@ class Box:
         text = c.create_unicode_buffer(new.replace("\n", "\r\n" if self.many else " "))
         native.send(self.hwnd, 0xC2, 1, c.addressof(text))
 
+    def holds(self):
+        """For write(), in Firefox: how to ask before each piece whether the cursor is still in this box, and not in the address bar by now, or the other way round."""
+        el, w = self.el, self.window
+        if not self.page or not el or not getattr(w, "fox", False):
+            return {}
+        if self.barred:
+            return dict(still=lambda: not self.left() and w.holds_cursor(dict(el=el)), bar=True)
+        return dict(still=lambda: not self.left() and self.bar(w) is None and w.cursor_in(dict(el=el), el))
+
     def erase(self, n):
+        still = self.holds().get("still")
         for i in range(n):
+            if still and not still():
+                raise NoBox("Click into the box first")
             if self.page:
                 self.window.key("backspace")
             elif self.hwnd:
@@ -894,7 +911,7 @@ class Box:
 
     def put(self, text):
         if self.page:
-            return self.window.write(text, self.many)
+            return self.window.write(text, self.many, **self.holds())
         if self.at_once:
             return self.swap("", text)
         if not self.hwnd:                               # enter may send there, so a new line is only a space
