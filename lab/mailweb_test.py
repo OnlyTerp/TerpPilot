@@ -172,10 +172,10 @@ def words(_=None):
     class Listed:
         """A list of mails in Gmail. The search finds those with the first word of the sender, and what is ticked can be deleted."""
         at, doc, tap, url, title = dict(window_id=0), 1, None, "https://mail.google.com/mail/u/0/#inbox", "Inbox - me@x.com - Gmail"
-        def __init__(s, *labels): s.all, s.on = list(enumerate(labels, 1)), set()
+        def __init__(s, *labels): s.all, s.on, s.asked = list(enumerate(labels, 1)), set(), set()
         read = steady = lambda s: s; loading = lambda s: False
-        body = property(lambda s: [line(1, "Button", "Delete")] + [r for n, x in s.all for r in (line(2 * n, "DataItem", x), dict(line(2 * n + 1, "CheckBox"), selected=n in s.on))])
-        def visit(s, url): s.url = url
+        body = property(lambda s: [line(1, "Button", "Delete")] + [r for n, x in s.all if not s.asked or s.asked & set(mailweb.words.clean(x)) for r in (line(2 * n, "DataItem", x), dict(line(2 * n + 1, "CheckBox"), selected=n in s.on))])
+        def visit(s, url): s.url = url; s.asked = set(mailweb.words.clean(mailweb.unquote_plus(url.partition("#search/")[2]))) - {"from"}
         def click(s, r):
             if r["label"] == "Delete": s.all, s.on = [x for x in s.all if x[0] not in s.on], set()
             else: s.on ^= {r["id"] // 2}

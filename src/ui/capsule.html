@@ -708,7 +708,7 @@ const known=async()=>{if(!mic)return;hear();mic.getAudioTracks()[0].onended=chan
 /* A Bluetooth headset that was only just switched on can take seconds to begin, so it is tried again for a while. Until then the one before it goes on, if it is still there. */
 function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||mic.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using)return;const me=pc;
  try{const s=await mike(),t=s.getAudioTracks()[0];if(me!==pc||!mic)return t.stop();t.enabled=!muted&&!A.shut;     // from here on nothing is waited for: he may hang up or turn Silent on meanwhile, and this one would stay open
-  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;voiced();near=tap(s);known();if(waiting)return;ear=meter(s);if(live())listen();pass('Using the other microphone');if(mood==='listening')listen()}
+  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;voiced();near=tap(s);known();if(waiting)return;ear=meter(s);if(live()||mood==='listening')listen();pass('Using the other microphone')}
  catch(e){if(me!==pc||!mic)return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
   if(over&&!waiting)pass(gone?afar||'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}
 /* Is there one at all? Only asked, nothing is opened. Without one the bar offers to type, and Talk is back as soon as he plugs one in; call() asks once more, in case Windows did not tell. */

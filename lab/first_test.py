@@ -328,7 +328,7 @@ def other_plan():
 def names():
     """The bar knows the keys before anything waits: they are the way to the sign-in for somebody without a mouse."""
     s, seen, *_ = rig([], {}, {}); s.run = s.ahead = lambda: None; s.pressed = lambda: None; s.socket = object(); window = Fake(pid=0, poll=lambda: None)
-    s.prepare = lambda pid: (s.push(t="broken", why="I start by myself when it is back", waiting=True), s.closed.set())
+    s.prepare = lambda pid: (s.push(t="broken", why="Your key is missing", waiting=True), s.closed.set())
     had = app.shell, app.film, app.access.Watch, app.native.ahead, app.pc.player.glance, app.subprocess.run, os._exit
     app.shell, app.film, app.access.Watch, app.native.ahead, app.pc.player.glance, app.subprocess.run, os._exit = lambda *a, **k: window, lambda now: now, lambda *a: Fake(start=lambda: None), lambda: None, lambda *a: None, lambda *a, **k: None, lambda code: None
     try: app.main(s, Path(tempfile.mkdtemp()))

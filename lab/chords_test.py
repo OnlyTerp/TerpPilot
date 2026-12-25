@@ -110,7 +110,7 @@ def names():
         out, state = [], {}
         def get(buf): buf[17] = buf[0xA2] = 0x80; return 1          # ctrl hangs there from when he left the window
         page.u = keyboard(DE, GetKeyboardState=get, SetKeyboardState=lambda buf: state.update(ctrl=buf[17], left=buf[0xA2], shift=buf[16]), SendMessageTimeoutW=lambda h, m, a, *_: out.append((m, a, dict(state))) or 1)
-        P = Fake(at=dict(window_id=5), stir=lambda: None, fox=False, aimed=lambda: None, hears=lambda again=False: True, let_go=lambda *a: None, url="", body=[], loading=lambda: False, writes_in=lambda: False, chars=lambda text, sure=False: out.append(text)); P.chord = lambda keys: page.Page.chord(P, keys); P.held = lambda keys=(): page.Page.held(P, keys); P.stroke = lambda *a: page.Page.stroke(P, *a)
+        P = Fake(at=dict(window_id=5), stir=lambda: None, fox=False, aimed=lambda: None, hears=lambda again=False: True, let_go=lambda *a: None, url="", body=[], loading=lambda: False, writes_in=lambda: False, chars=lambda text, sure=False, stay=None: out.append(text)); P.chord = lambda keys, **k: page.Page.chord(P, keys, **k); P.held = lambda *a, **k: page.Page.held(P, *a, **k); P.stroke = lambda *a, **k: page.Page.stroke(P, *a, **k)
         def on_page(do, keys):
             out.clear()
             try: getattr(page.Page, do)(P, keys)

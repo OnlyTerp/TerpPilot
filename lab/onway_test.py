@@ -88,12 +88,12 @@ def visited(url, plot, at="https://www.example.com/", title="Example", doc=1, qu
     plot = list(plot); P.steady = lambda: [(vars(P).update(plot.pop(0)[1])) for _ in range(len(plot)) if went and now.t - went[0] >= plot[0][0]] and P or P
     P.which, P.loading = lambda: P.no, lambda: P.busy
     P.tap = P.chord = lambda *a, **k: None; P.chars = lambda text, sure=False: box.__setitem__(0, text)
-    P.key = lambda k: k == "enter" and (went.append(now.t), box.__setitem__(0, at.split("//")[-1]))
+    P.key = lambda k, *_, **__: k == "enter" and (went.append(now.t), box.__setitem__(0, at.split("//")[-1]))
     if quit: P.quit = lambda: bool(went) and now.t - went[0] > quit
-    was = page.time, page.field; page.time, page.field = now, lambda *_: Fake(CurrentBoundingRectangle=Fake(left=0, right=9, top=0, bottom=9), GetCurrentPropertyValue=lambda _: box[0])
+    was, had = (page.time, page.field), page.tabs; page.tabs = lambda *a, **k: []; page.time, page.field = now, lambda *_: Fake(CurrentBoundingRectangle=Fake(left=0, right=9, top=0, bottom=9), GetCurrentPropertyValue=lambda _: box[0])
     fox, page.Page.fox = page.Page.fox, False
     try: got = said(lambda: P.visit(url)); return got, round(now.t - went[0], 1), P
-    finally: (page.time, page.field), page.Page.fox = was, fox
+    finally: (page.time, page.field), page.Page.fox, page.tabs = was, fox, had
 
 
 def addresses():
@@ -134,7 +134,7 @@ class Desk(desktop.Desktop):
 
 
 def went(to="https://news.example/a", current=None, stay=True, **how):
-    now = Clock(); d = Desk(now, **how); was = page.tabs, page.address, page.modern, desktop.time, page.time
+    now = Clock(); d = Desk(now, **how); d.quit = lambda: False; was = page.tabs, page.address, page.modern, desktop.time, page.time
     page.tabs, page.address, page.modern, desktop.time, page.time = d.tabs, lambda _: d.url, lambda _: True, now, now
     try: got = said(lambda: d.go(to, stay, current)); return got, round(now.t - 1000, 1), d
     finally: page.tabs, page.address, page.modern, desktop.time, page.time = was

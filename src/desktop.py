@@ -411,6 +411,7 @@ class Desktop:
         """Open an address in the user's own browser and wait for the page. A new tab, unless this site is the one in front. From a private window it stays in private ones."""
         try:
             parts = urlsplit(web_address(url))
+            parts.port                          # "view-source:https://..." with our https:// before it has a port that is no number
         except ValueError:                      # half a number in brackets
             raise Stop("that is not a web address I can open") from None
         if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or re.search(r"[\s\"<>|^`]", parts.geturl()) or "\\" in parts.netloc:

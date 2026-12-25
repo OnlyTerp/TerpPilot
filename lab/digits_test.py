@@ -233,7 +233,12 @@ def windows_too(only):
 
     def go(goal, g):
         asked.clear(); desk.front = g.at["window_id"]; t = clock(); r = L.run(goal, g, 3, desk, quick=True) or dict(status="to the brain", say="", quick=None); r["ms"] = round(1000 * (clock() - t)); return r
-    see = lambda r, more="": f"{r['status']} in {r['ms']} ms: {r['say'][:120]} {more}"
+    why = []
+    class Told(digits.Trouble):                 # where it gave up, and over what
+        def __init__(self, *a):
+            at = sys._getframe(1); why[:] = [f"{at.f_code.co_name} {at.f_lineno}", repr(sys.exc_info()[1])[:160]] + [repr(x)[:90] for k in ("then", "now") if (x := at.f_locals.get(k))]; super().__init__(*a)
+    digits.Trouble = Told
+    see = lambda r, more="": f"{r['status']} in {r['ms']} ms: {r['say'][:120]} {more}" + f" {why}" * (r["status"] == "fail")
     def on_glass():
         time.sleep(.03); return {n if n == "+" else int(n): (x, y) for n, x, y in there(lambda: stand.page.evaluate("() => [...document.querySelectorAll('#digits text')].map(t => [t.textContent, +t.getAttribute('x'), +t.getAttribute('y')])"))}
     def wait(test, most=2.5):

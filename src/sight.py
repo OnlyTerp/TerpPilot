@@ -730,6 +730,11 @@ class Sight:
         """A brain without eyes got these: a number has to look as it did then, or what was said about it is about another icon."""
         self.meant = {i: self.part(self.read, r["box"]) for i, r in rows.items()}
 
+    def whole(self, rows):
+        """A place is about to be named in the picture as it is, by somebody who sees the screen itself: all of it stands where it stands now."""
+        self.told(rows)
+        self.given, self.sent, self.stood = self.read, 1.0, {i: r["box"] for i, r in rows.items()}
+
     def drawn(self, rows):
         """The picture for a brain that sees, with a number beside everything that words do not tell apart. Base64."""
         self.given = given = self.read

@@ -761,7 +761,7 @@ class Digits:
         look = window.sight if window.painted else None
         if not look:
             raise Trouble("there is nothing there that I can press")
-        look.given, look.sent = look.read, 1.0
+        look.whole(window.painted)
         step = dict(do="point", target="that spot", at=[(x - look.corner[0]) / look.k, (y - look.corner[1]) / look.k])
         try:
             row = look.spot(step, window.painted)

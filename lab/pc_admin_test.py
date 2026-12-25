@@ -133,7 +133,7 @@ def ruled_out(home):
     # the hands, and the health check
     real, hands.subprocess = hands.subprocess, NS(Popen=lambda *a, **k: raised_(program), PIPE=-1, DEVNULL=-3)
     try:
-        h = object.__new__(hands.Hands); h.closed, h.started, h.cursor, h.session, h.driver = False, -9e9, None, "x", "x"
+        h = object.__new__(hands.Hands); h.closed, h.started, h.life, h.cursor, h.session, h.driver = False, -9e9, 0, None, "x", "x"
         check("the driver is refused later on: the same words", str(raised(h.again)) == stage.refusal(program), raised(h.again))
         doctor.rows.clear(); doctor.SHORT, driver, hands.DRIVER = True, hands.DRIVER, Path(__file__); doctor.hands(); hands.DRIVER = driver
         check("the health check names the rule as well", doctor.rows[-1]["fix"] == stage.refusal(program), doctor.rows)

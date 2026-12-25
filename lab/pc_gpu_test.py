@@ -28,7 +28,7 @@ def attempt(do):
 class Whisper:
     """As CTranslate2 does it on a card: a kind of number that it cannot count in is refused, and so is a model that does not fit."""
     can, made, full = {"float32", "float16", "int8_float16", "int8_float32"}, [], False
-    def __init__(self, name, device, compute_type, cpu_threads=0):
+    def __init__(self, name, device, compute_type, cpu_threads=0, local_files_only=False):
         Whisper.made.append((name, device, compute_type)); Whisper.path = os.environ["PATH"]; self.model = Fake(device=device)
         if device == "cuda" and compute_type not in Whisper.can: raise ValueError(f"Requested {compute_type} compute type, but the target device or backend do not support efficient {compute_type} computation.")
     def transcribe(self, sound, **k): return iter(()), None

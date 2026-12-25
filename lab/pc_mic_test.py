@@ -142,7 +142,7 @@ def bar():
     check("a Bluetooth headset that takes three seconds: the other microphone goes on meanwhile, and nothing is said to be gone", a == "A live" and "gone" not in said, out["slow"])
     check("  then the call has it", b == "B live" and "other microphone" in then, out["slow"])
     check("one that never opens: the old one stays, without a word", out["never"][0] == "A live" and "gone" not in out["never"][1], out["never"])
-    check("  and with no other one he is told that it did not open, not that there is none", "Waiting for" in out["held"][1] and "did not open" in out["held"][2], out["held"])
+    check("  and with no other one he is told that it did not open, not that there is none", "Waiting for" in out["held"][1] and "Another program holds the microphone" in out["held"][2], out["held"])
     check("the only one unplugged: told at once, and the next one is taken", "microphone is gone" in out["gone"] and out["back"] == "C live", (out["gone"], out["back"]))
     check("it waits for the start phrase, and such a headset comes: it goes on waiting, then with that one", out["waits"] == [True, "C live", True, "C live", True, "D live"], out["waits"])
     check("he hangs up, or Silent begins, while the call changes over to another microphone: none stays open", (out["hung"], out["silent"]) == (0, 0), (out["hung"], out["silent"]))
@@ -150,7 +150,7 @@ def bar():
     check("after another microphone the program still hears when he begins and stops talking", out["talks"] == [True, False], out["talks"])
     check("over Remote Desktop with no microphone: all of where to let it through, not to plug one in", "Plug one in" in out["here"] and out["far"][:3] == [True, True, "it"], (out["here"], out["far"]))
     check("  it stands over the text box too, until he has read it once; back at the PC itself it is as before", out["far"][3:] == [True, False, True], out["far"])
-    check("one that did not begin gets a sentence, not Chromium's own words", all("did not open" in x and len(x) < 140 for x in out["why"]), out["why"])
+    check("one that did not begin gets a sentence, not Chromium's own words", all("Another program holds the microphone" in x and len(x) < 140 for x in out["why"]), out["why"])
 
 
 if __name__ == "__main__":

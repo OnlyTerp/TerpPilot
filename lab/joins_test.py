@@ -44,6 +44,7 @@ class Page:
         p.row = dict(dict(id=1, role="Edit", el=p.el), **row)
     def read(p): return p
     def cursor(p): return p.row
+    def hears(p, again=False): return True
     def lines(p, box): return p.many
     def value_of(p, row): return p.text
     def mark(p, a, b): p.a, p.b = a, b

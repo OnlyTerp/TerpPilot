@@ -112,7 +112,7 @@ $Root = $env:ROOT; $User = $env:ME; $Venv = $env:VENV
 
 def cards():
     """The question about hearing with the NVIDIA card, with a stand-in for nvidia-smi."""
-    ask = piece("src/install.ps1", "function Ask-Card", "function Get-Why").replace("$seconds = 20", "$seconds = 5"); part = piece("src/install.ps1", "    elseif ($Gpu -eq 'auto' -and -not $Keep", "    if (-not (Test-Path \"$env:SystemRoot").replace("    elseif", "if", 1)
+    ask = piece("src/install.ps1", "function Ask-Card", "function Get-Why").replace("$seconds = 20", "$seconds = 5"); part = piece("src/install.ps1", "    elseif ($Gpu -eq 'auto' -and -not $Keep", "}\nif (-not (Test-Path \"$env:SystemRoot").replace("    elseif", "if", 1)
     stand = """function Say($t) {}
 function Note($t) { "NOTE $t" }
 function Ask-Yes($t) { Write-Host "ASK $t" }

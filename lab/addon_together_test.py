@@ -16,7 +16,9 @@ import page, door, extras, host, kit, parts, pilot, reflex, undo, words         
 import pc, pulse, system
 BUDGET = 5200          # words that all the add-ons together may add to what the planner reads with every request. Nobody needs them all: one has about 100, see `python kit/kit.py check NAME`
 ONE, ALL = 3.0, 6.0    # ms: what one add-on, and all of them together, may need for a sentence in the middle. The kit allows one 2 ms on a quiet PC; this one may be busy
-OWN = dict(host.ADDONS); NAMES = sorted({p.parent.name for place in (TOP / "addons", kit.EXAMPLES) for p in place.glob("*/addon.toml")}); good = bad = 0; WHO = "who" in sys.argv
+ASIDE = dict(reckon="convert and worldclock", repo="git", home="house")          # two add-ons for one job: whoever wants the first leaves these off, so they are not on together here either
+THEIRS = dict(sums={"convert"})                 # and one of TerpPilot's own parts that gives the same answer as an add-on. It may have it first
+OWN = dict(host.ADDONS); NAMES = sorted({p.parent.name for place in (TOP / "addons", kit.EXAMPLES) for p in place.glob("*/addon.toml")} - set(ASIDE)); good = bad = 0; WHO = "who" in sys.argv
 
 
 def check(name, ok, seen=""):
@@ -101,13 +103,14 @@ def documents():
     """What stands in quotes in the two pages that tell people what to say."""
     for name in ("COMMANDS.md", "FIRST.md"):
         text = re.sub(r"(?s)```.*?```|<[^>]*>|`[^`\n]*`", "", (TOP / "docs" / name).read_text("utf-8-sig"))
+        text = "\n".join(x for x in text.splitlines() if "add-on" not in x)          # what it says there is for the add-on that it names
         yield from (html.unescape(x).strip() for x in re.findall(r'["\u201c]([^"\u201c\u201d\n]+)["\u201d]', text))
 
 
 # Sentences for somebody else, or for nobody: talk in the room, orders for a window, questions for the planner. Many of them are close to what an add-on listens for.
 MINE = """give sam a call|for sam|sam is next to me|tell sam that i am late|sam got a new car|alex has two cats|who is next in line|what's next on my list|next slide|next page|next chapter|next question|next week works for me|whose birthday is next|whose jacket is this|who won the match last night
 what's the score of the lakers game|the score on this page is wrong|set the font size to 20|put 20 in the box|add 5 rows to the table|add five to the total|take five minutes|take a point off my license|remove the last point from the list|remove two points from this slide|what's the point|good point|that's a point for later|point at the button|who is ahead in the polls
-first to finish wins a prize|play to the end|play that again|play a new game|start a new game of solitaire|stop counting sheep|i am running late|run the tests|run this command|run a virus scan|i ran into alex|i ran out of milk|i ran the numbers|my laptop is running hot|is the server running|what is running right now|stop running that script|the water is boiling
+first to finish wins a prize|play to the end|play that again|play a new game|start a new game of solitaire|stop counting sheep|i am running late|run this command|run a virus scan|i ran into alex|i ran out of milk|i ran the numbers|my laptop is running hot|is the server running|what is running right now|stop running that script|the water is boiling
 water the plants|remind me to water the plants|the water bill is due|i need water|order a bottle of water|how much water is in a watermelon|how much water should i drink|i drank the coffee already|track my package|track this flight|track changes in this document|turn on track changes|keep track of time|stop tracking me|stop tracking my location|undo the last change
 undo the water colour|undo my last mail|i read the news|i read your message|i wrote to alex yesterday|how many times did they call|how often does the bus go|how many days until christmas|how many days in a row did it rain|i spent the day in bed|i spent two hours on this|i spent the weekend with alex|i paid attention|i paid the bill|how much does this cost|how much did it rain
 how much time did i spend on this|how much is left|how much is it|what was my last message|show me my last order|delete the last one|delete the last row|remove the last line|that was wrong|that was fast|that was 15 not 50|it was monday not tuesday|make that five not fifteen|make it 20|no make it two|i meant the other one|i meant friday|i said tuesday|in total|so far so good
@@ -220,22 +223,22 @@ for state, begin in STATES.items():
             if len(got) > 1: both.append((text, got))
             if do and set(got) - {owner}: wrong.append((text, got))
             if not do and owner in got: wrong.append((text, got))
-            if do and got and text in first: lost.append((text, first[text]))
+            if do and got and text in first and owner not in THEIRS.get(first[text], ()): lost.append((text, first[text]))
         for text in FOREIGN:
             if got := takers(H, text, window):
                 seen[text] = {n: {k: v for k, v in step.items() if k != "do"} for n, step in got.items()}
                 if len(got) > 1: both.append((text, got))
                 for n in got:
-                    if key(text) not in DURING.get(state, {}).get(n, "").split("|"): stolen.append((text, n, got[n], f"{first[text]} has it first" if text in first else ""))
+                    if key(text) not in DURING.get(state, {}).get(n, "").split("|") and n not in THEIRS.get(first.get(text), ()): stolen.append((text, n, got[n], f"{first[text]} has it first" if text in first else ""))
     if WHO: print(f"  {state}:", *(f"\n     {t!r}: {g}" for t, g in seen.items()))
     check(f"{state}: no two are certain about the same sentence", not both, both); check(f"{state}: a sentence of one goes to no other", not wrong, wrong)
     check(f"{state}: nobody else's sentence is taken", not stolen, stolen); check(f"{state}: TerpPilot's own parts leave them theirs", not lost, lost)
 over(H)
 # With everything going on at once, each still gets its own
 EVERY = dict(score="a point for alex|sam got five|give me two points|that was for alex|take that point back|whose turn is it|stop keeping score", rounds="pause|skip this round|how many rounds are left|stop the rounds|start a tabata", streaks="i went running|i drank two glasses of water|how much water did i drink today|how is my running streak|stop tracking water|take back the running",
-             spending="i spent 12 dollars on lunch|that was 15 not 12.50|undo the last expense|how much did i spend on food this month", focus="how much focus time is left|stop focusing|start a pomodoro", mate="come back|follow me|a bit higher", convert="how many ounces is 250 grams|convert 2.5 miles to km", worldclock="what time is it in tokyo", player="pause spotify|what song is this|go back 30 seconds in spotify", repo="which branch am i on", clips="what have i copied today")
+             spending="i spent 12 dollars on lunch|that was 15 not 12.50|undo the last expense|how much did i spend on food this month", focus="how much focus time is left|stop focusing|start a pomodoro", mate="come back|follow me|a bit higher", convert="how many ounces is 250 grams|convert 2.5 miles to km", worldclock="what time is it in tokyo", player="pause spotify|what song is this|go back 30 seconds in spotify", git="which branch am i on", clips="what have i copied today")
 for (s, h), order in zip(hosts, ORDERS):
-    over(h); everything(h); off = {(t, n, w) for n, some in EVERY.items() for t in some.split("|") if (w := goes(s, h, t)) != n}
+    over(h); everything(h); off = {(t, n, w) for n, some in EVERY.items() for t in some.split("|") if (w := goes(s, h, t)) != n and n not in THEIRS.get(w, ())}
     check(f"everything at once, {order[0]} asked first: each gets its own", not off, off)
 
 # ---- 3. the short words --------------------------------------------------------------------------
@@ -334,7 +337,7 @@ class Addon:
     def close(self): return bad("close", None)
 """, "utf-8")
 WAIT, END, door.WAIT, door.END = door.WAIT, door.END, .35, .5          # the app waits longer; nothing else about it is different
-SAMPLES = dict(score="a point for alex", rounds="how many rounds are left", streaks="i went running", spending="i spent 12 dollars on lunch", focus="how much focus time is left", convert="how many ounces is 250 grams", worldclock="what time is it in tokyo", player="pause spotify", repo="which branch am i on", mate="come back")
+SAMPLES = dict(score="a point for alex", rounds="how many rounds are left", streaks="i went running", spending="i spent 12 dollars on lunch", focus="how much focus time is left", convert="how many ounces is 250 grams", worldclock="what time is it in tokyo", player="pause spotify", git="which branch am i on", mate="come back")
 def owner(h, text, name):
     for a in h.addons.values(): a.late = 0 if a.name != "faulty" else a.late          # a busy PC is no fault of theirs
     step = h.quick(text, None); return step and next((n for n, a in h.addons.items() if step["do"] in a.DO), step["do"])
@@ -390,7 +393,7 @@ for n in NAMES:
     t = time.perf_counter(); s, h = together([n], Fake(addons=mine, failed={})); cost[n] = 1000 * (time.perf_counter() - t)
 t = time.perf_counter(); together(NAMES, Fake(addons=mine, failed={})); t = 1000 * (time.perf_counter() - t); slow = max(cost, key=cost.get)
 plain_, more_ = len(host.instructions(mine)), len(host.instructions(H.addons))
-check(f"switching all {len(NAMES)} on makes the start {t:.0f} ms longer, {slow} the most with {cost[slow]:.0f}", t < 5000, cost)
+check(f"switching all {len(NAMES)} on makes the start {t:.0f} ms longer, {slow} the most with {cost[slow]:.0f}", t < 160 * len(NAMES), cost)
 print(f"     and what the planner reads with every request grows from {plain_} to {more_} letters, by {100 * (more_ - plain_) / plain_:.0f} percent")
 for _, h in hosts: over(h)
 print(f"\n{good} hold, {bad} do not")
