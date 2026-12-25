@@ -19,6 +19,7 @@ UNITS = dict(ms="millisecond", sec="second", secs="second", min="minute", mins="
              kg="kilogram", km="kilometer", cm="centimeter", mm="millimeter", mph="mile per hour", fps="frame per second")
 WORDS = {"e.g.": "for example", "i.e.": "that is", "vs.": "versus", "vs": "versus", "approx.": "about", "w/o": "without", "w/": "with", "&": "and", "≈": "about", "≥": "at least", "≤": "at most", "≠": "is not"}
 SHORT = re.compile(r"(?:\b(?:Dr|Mr|Mrs|Ms|Prof|St|Jr|Sr|No|Nr|vs|approx|e\.g|i\.e|Inc|Ltd)|\b[A-Z]|^\d{1,2})\.$")       # a full stop that ends no sentence
+LETTERS = 20                                    # a second, said fast: no voice here is quicker
 NUM = r"\d+(?:,\d{3})*(?:\.\d+)?"
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u25A0-\u25FF\uFE0F\u200D\u20E3]+")
 
@@ -101,6 +102,16 @@ def pieces(text, most=170, least=0, whole=False):
             else:
                 out.append(s)
     return out
+
+
+def opening(line, pace, least=0):
+    """A voice that is slow to make its sound says the beginning of a long sentence while it makes the rest: [beginning, rest], or [line] as it is.
+    pace: the seconds it needs for a letter. It is only cut where one breathes anyway, where that is worth it, and where the rest is there before the beginning is over."""
+    for m in re.finditer(r"(?<=[^\W\d])[,;:\u2014\u2013](?= [^\W\d])", line):       # not in "December 6, 2026"
+        first, rest = line[:m.end()], line[m.end():].strip()
+        if min(len(first), len(rest)) >= max(25, least) and pace * len(rest) > .12 and 1.3 * pace * len(rest) < len(first) / LETTERS:
+            return [first, rest]
+    return [line]
 
 
 # ---- how it is said -------------------------------------------------------
