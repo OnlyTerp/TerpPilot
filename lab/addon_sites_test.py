@@ -192,7 +192,7 @@ extras.load(H, "shy", ()).real.host.fetch("https://api.plain.example/"); check("
 
 import host
 s = Fake(push=None, log=H.log, approve=approve, hands=None, desktop=None, data=H.data); real = host.Host(s); real.addons["pretend"] = lambda *a: (200, "", b"mine")
-lent = extras.Lent(real, x.about, HOME / "shop"); hits.clear(); w = lent.fetch("https://api.plain.example/").text; check("an add-on called pretend does not become the internet of the others", w == '{"n": 1}' and hits, w)
+lent = extras.Lent(real, x.about, HOME / "shop", {}); hits.clear(); w = lent.fetch("https://api.plain.example/").text; check("an add-on called pretend does not become the internet of the others", w == '{"n": 1}' and hits, w)
 
 # ---- the kit ----
 import kit

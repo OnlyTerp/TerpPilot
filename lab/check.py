@@ -77,6 +77,7 @@ TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", 
 TESTS.append("gamefeed_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.insert(12, "oddpcs_test.py")
+TESTS.insert(12, "addon_escape_test.py"); STRICT.add("addon_escape")
 TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
 ELSEWHERE["card"] = ELSEWHERE["ordinary"] = "Chrome and a hidden desktop"
 ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short` takes five minutes, the whole day an hour"
@@ -97,6 +98,7 @@ TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in
 TESTS.append("asked_test.py")
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say
 TESTS.insert(21, "monitors_test.py")
+TESTS.insert(12, "addon_sites_test.py"); STRICT.add("addon_sites")
 
 
 TESTS.append("far_test.py")
@@ -111,6 +113,7 @@ TESTS.insert(20, "onair_test.py words")
 
 
 TESTS.append("ways_test.py")
+TESTS.append("addon_options_test.py")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
 TESTS.insert(8, "silence_test.py"); STRICT.add("silence")          # with "window" the whole way by keys, on a hidden desktop
 
@@ -126,6 +129,7 @@ def files(top=TOP):
 
 
 TESTS.append("byname_test.py"); STRICT.add("byname")
+TESTS.append("addon_share_test.py")
 TESTS.append("lesson_test.py"); STRICT.add("lesson")          # its page, desk and whole parts need Chrome and a hidden desktop
 
 
