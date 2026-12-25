@@ -4335,6 +4335,7 @@ class Server:
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
         self.fails = 0
+        threading.Thread(target=lambda: line.sees(parts.reaches()), daemon=True).start()
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
         self.push(t="ready", shut=bool(native.locked()), voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
         self.waits_for()

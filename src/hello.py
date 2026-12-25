@@ -348,9 +348,9 @@ class Hello:
     def theirs(self, text, window):
         """"Start the tour" or "skip the intro", where the page or the film in front has one: then that is meant. Not read yet, it is ours only for somebody new."""
         word = OWN.search(text)
-        if window is None or not word or BACK.search(text):
+        if window is None or not word or re.search(r"\byour(?:self)?\b", text):
             return False
-        return bool(re.search(rf"\b{word[0]}\b", window.text.casefold())) if getattr(window, "snapshot", None) else not self.teaching
+        return bool(re.search(rf"\b{word[0]}\b", window.text.casefold())) if getattr(window, "snapshot", None) else not self.teaching and not BACK.search(text)
 
     def at(self, window):
         """How a sentence about this window begins: "On YouTube, try", "In Word, try", or just "Try"."""
