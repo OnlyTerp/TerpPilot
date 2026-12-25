@@ -12,8 +12,8 @@ from urllib.parse import quote, urlsplit
 
 EMPTY = dict(address="", key="HOME_ASSISTANT_TOKEN")
 WHERE = "home.json in data/addons-data/home"
-# Without https the token goes over the line as it is, so that is only for the user's own network.
-NEAR = re.compile(r"localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|::1|f[cd][0-9a-f]{2}:.*|fe80:.*|[\w-]+|[\w.-]+\.(?:local|lan|home|internal|home\.arpa)", re.I)
+# Without https the token goes over the line as it is, so that is only for the user's own network. A bare number is an address in disguise, and can be anywhere.
+NEAR = re.compile(r"localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|::1|f[cd][0-9a-f]{2}:.*|fe80:.*|(?!\d+$|0x)[\w-]+|[\w.-]+\.(?:local|lan|home|internal|home\.arpa)", re.I)
 # The rooms are not among the states, but a template can list them. Only an administrator's token may do that.
 ROOMS = "{% set ns = namespace(all=[]) %}{% for a in areas() %}{% set ns.all = ns.all + [[area_name(a), area_entities(a)]] %}{% endfor %}{{ ns.all | to_json }}"
 
@@ -86,6 +86,8 @@ class House:
             raise Refused("Home Assistant does not take the token, or it may not do that")
         if 300 <= code < 400:
             raise Refused("that address sends me somewhere else, and I do not take your token there. Write down the address it ends at")
+        if code >= 500:                         # a device that did not answer, or a proxy that did not wait: the rest may be done
+            raise Slow(f"Home Assistant ran into error {code}")
         raise Refused(f"Home Assistant refused that, with error {code}")
 
     def read(self, path, kind):
