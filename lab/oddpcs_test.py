@@ -124,6 +124,31 @@ def rules():
             says.clear(); check("nothing moved: as before, and not named twice", system.places()["screenshots"] == [plain / "TerpPilot", plain / "Screenshots"], system.places()["screenshots"])
         finally: winreg.OpenKey, winreg.QueryValueEx = real; Path.home = path_home
 
+        # Windows in another alphabet: names without one of our letters were all the same name, or none
+        import desktop, native, pickers, undo
+        S = system.System.__new__(system.System); S.windows = lambda: [(1, 1, "notepad.exe", "Безымянный — Блокнот"), (2, 2, "CalculatorApp.exe", "Калькулятор"), (3, 3, "chrome.exe", "天気 - Google Chrome")]
+        got = [(S.match(n) or [None])[0] for n in ("Блокнот", "калькулятор", "天気", "chrome", "Музыка")]; check("another alphabet: a window is found by its name", got == [1, 2, None, 3, None], got)
+        used, setting, undo.setting = [], undo.setting, lambda *a, **k: None; S.host = Fake(); S.sound = Fake(all=lambda flow=0: [("a", "Динамики (Realtek Audio)", not used), ("b", "Наушники (Arctis)", bool(used))], use=used.append)
+        try: S.do_output(dict(to="Наушники"), None)
+        finally: undo.setting = setting
+        check("  the sound goes to the headphones he named", used == ["b"], used)
+        for n in ("новый отчёт.docx", "отчёт 2023.docx", "отчёт.docx"): (home / n).write_text("x")
+        def chosen(*names):
+            class P(pickers.Pickers): files = Fake(found=[]); __init__ = lambda s: None; newest = lambda s, *a: [str(home / n) for n in names]
+            p = P(); p.host = Fake(said="attach отчёт")
+            try: return [Path(x).name for x in p.which(dict(words="отчёт"))]
+            except system.Trouble: return "asks"
+        check("  of two files that only have his word in their names none is taken: he is asked", chosen("новый отчёт.docx", "отчёт 2023.docx") == "asks", chosen("новый отчёт.docx", "отчёт 2023.docx"))
+        check("  the one that is called just that is", chosen("новый отчёт.docx", "отчёт 2023.docx", "отчёт.docx") == ["отчёт.docx"], chosen("новый отчёт.docx", "отчёт 2023.docx", "отчёт.docx"))
+        D, titles, native.titles = desktop.Desktop.__new__(desktop.Desktop), native.titles, lambda: []; D.apps, D.front, D.front_of = None, None, lambda x: x["title"]
+        D.hands = Fake(call=lambda *a: dict(ok=True, data=dict(apps=[dict(name=n, launch_path=n) for n in ("Калькулятор", "Блокнот", "メモ帳", "Paint")])))
+        def begin(name):
+            D.windows = lambda: []; D.start = lambda path: setattr(D, "windows", lambda: [dict(window_id=5, app_name="x.exe", title="Без имени — " + path)])
+            try: return D.open(name)
+            except desktop.Stop as e: return str(e)
+        try: got = [begin(n) for n in ("Блокнот", "калькулятор", "メモ帳", "paint", "Музыка")]; check("  an app with such a name is started, and only the one he named", [x.rpartition(" ")[2] for x in got[:4]] == ["Блокнот", "Калькулятор", "メモ帳", "Paint"] and "no installed app" in got[4] and D.has("Блокнот") and not D.has("Музыка"), got)
+        finally: native.titles = titles
+
         # the mouse
         pressed, mouse = [], strokes.u
         for swapped in 0, 1:

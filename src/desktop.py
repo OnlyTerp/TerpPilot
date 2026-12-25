@@ -33,7 +33,8 @@ HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "sea
 
 def plain(name):
     """Notepad++ is not Notepad, and "notepad plus plus" is what he says for it."""
-    return re.sub(r"[^a-z0-9]+", " ", words.pluses(re.sub(r"\.exe$", "", name.casefold()))).strip()
+    text = words.pluses(re.sub(r"\.exe$", "", name.casefold()))
+    return re.sub(r"[^a-z0-9]+", " ", text).strip() if text.isascii() else " ".join(" ".join(words.clean(text)).replace("'", " ").split())          # with Windows in Russian or Japanese the names of its own programs have none of our letters
 
 
 def looked(window):
