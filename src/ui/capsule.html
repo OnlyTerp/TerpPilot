@@ -263,7 +263,7 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
  ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=false;fix=cure='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 function on(m){switch(m.t){
- case'warming':mood='warming';say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
+ case'warming':mood='warming';fix=cure='';say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';mood='idle';rest();arm();break;
  case'silent':silence(m);break;
  case'key':keyName=m.name||'';writeKey=m.write||'';$('main').title=keyName;$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;

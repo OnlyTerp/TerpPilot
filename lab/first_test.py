@@ -5,6 +5,7 @@
 import os
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -152,16 +153,22 @@ def voice():
     check("what plans comes first, and he hears that the voice wants one too", until(lambda: last("broken").get("fix") == "claude") and last("broken")["why"].endswith("ChatGPT is next, for the voice"), last("broken"))
     s.sign_in("claude"); check("a click: it says where to look", until(lambda: "browser" in last("broken")["why"], 2), last("broken"))
     windows[0].code = 1; check("he closed that window: it says so at once", until(lambda: last("broken")["why"].startswith("It was not finished"), 2), last("broken"))
-    s.signing["claude"] -= 5; s.sign_in("claude"); check("  and the button works again", until(lambda: len(windows) == 2, 2), windows)
+    s.sign_in("claude"); check("  and the button works again, at once", until(lambda: len(windows) == 2, 2), windows)
     until(lambda: "browser" in last("broken")["why"], 2); now["claude"] = "in"; t = time.time(); windows[1].code = 0
     check("done: it goes on at once, without ChatGPT", until(lambda: bool(last("ready")), 2), (time.time() - t, seen[-2:]))
     check("  he can type, and the button for the voice is there", until(lambda: last("failed").get("fix") == "chatgpt", 2) and "type" in last("failed")["why"] and seen.index(last("ready")) < seen.index(last("failed")) and len(last("failed")["why"]) <= 140, last("failed"))
     s.sign_in("chatgpt"); until(lambda: len(windows) == 3); time.sleep(.5); now["chatgpt"] = "in"; windows[2].code = 0
     check("  signed in for the voice: it says so", until(lambda: last("signed in").get("who") == "ChatGPT", 2), last("signed in"))
+    now["chatgpt"] = "out"
     for how, getter in (("missing", None), ("missing", "npm"), ("key", None)):
         accounts.getter = lambda who: getter; seen.clear(); s.voiceless(how)
         check(f"  {how}, {getter or 'nothing to fetch it'}: a button only where it does something, and short enough", bool(last("failed").get("fix")) == bool(getter or how == "key") and len(last("failed")["why"]) <= 140, last("failed"))
     seen.clear(); accounts.state = lambda who: "in"; s.voiceless("out", .01); check("  nothing, if he signed in while something else was being read", not seen, seen)
+    accounts.state = lambda who: "out"
+    import silent
+    for name, on, setup in (("silent", True, {}), ("another voice", False, dict(voice=dict(use="none")))):
+        silent.on, parts.NOW = on, parts.read(said=setup); seen.clear(); s.voiceless("out"); check(f"  nothing about a voice either, if he chose {name} while the rest was starting", not seen, seen)
+    silent.on = False
     now = dict(chatgpt="out"); s, seen, last, windows = rig(["chatgpt"], now, dict(brain=dict(use="chatgpt")))
     threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken")); time.sleep(.3); accounts.used = lambda s=None: []; parts.NOW = parts.read(said={}); t = time.time()
     check("he chooses something else instead: it goes on at once", until(lambda: bool(last("ready")), 1.5), (time.time() - t, seen))
@@ -181,8 +188,41 @@ def refused():
     begin(); check("signed out after all: the button for it", last("broken").get("fix") == "claude" and last("broken")["head"] == "Sign in to Claude", last("broken"))
     s.sign_in("claude"); until(lambda: windows); time.sleep(1); check("it still looks signed in: that alone starts nothing", len(tries) == 1 and not last("ready"), tries)
     windows[0].code = 0; check("once that window is done it starts again by itself", until(lambda: bool(last("ready")), 3) and len(tries) == 2, (tries, seen[-2:]))
+    check("  the bar says that it wakes up, and has no button to sign in once more", [m["t"] for m in seen if m["t"] in ("warming", "ready")][-2:] == ["warming", "ready"], seen[-3:])
     s.failed(RuntimeError("The brain took too long to start."), begin); check("other trouble keeps its words, and no button that does not help", "fix" not in last("broken") and last("broken")["why"].startswith("The brain took"), last("broken"))
     accounts.start = lambda who: (_ for _ in ()).throw(OSError("blocked")); s.signing.clear(); s.sign_in("claude"); check("it cannot be opened: he is told", until(lambda: "did not open" in last("broken")["why"], 2), last("broken"))
+    n = len(seen); s.sign_in("claude"); check("  and another click tries again at once", until(lambda: len(seen) > n, 2), seen[n:])
+
+
+def crossed():
+    """The start and the sign-in window do not wait for each other."""
+    now, tries, hold = dict(claude="out"), [], threading.Event()
+    def begins(*a):
+        tries.append(1)
+        if len(tries) == 1: hold.wait(5); raise RuntimeError("Claude is signed out on this PC. Sign in to Claude Code, then ask me again.")
+        return Fake(own=set(), host=Fake(addons={}), wake=Fake(use=lambda *a: None))
+    s, seen, last, windows = rig(["claude"], now, dict(voice=dict(use="none")), begins)
+    def begin():
+        try: s.prepare()
+        except Exception as e: s.failed(e, begin)
+    threading.Thread(target=begin, daemon=True).start(); until(lambda: last("broken")); s.sign_in("claude"); until(lambda: windows); now["claude"] = "in"
+    check("signed in: while the rest is starting the button is gone", until(lambda: tries, 5) and seen[-1]["t"] == "warming", seen[-2:])
+    hold.set()
+    check("that start failed while the window was still open: he is signed in, so it starts again", until(lambda: bool(last("ready")), 3) and len(tries) == 2, (tries, seen[-2:]))
+    s.stuck, windows[:] = begin, []; s.signing.clear(); now["claude"] = "out"; s.session = None; s.sign_in("claude"); until(lambda: windows); windows[0].code = 0
+    check("the window ends well and nobody is signed in: he can go on from there", until(lambda: last("broken")["why"].startswith("It was not finished"), 3), last("broken"))
+    s, seen, last, windows = rig(["claude"], now, dict(voice=dict(use="none"))); hold.clear()
+    app.Session = lambda *a: hold.wait(5) and Fake(own=set(), host=Fake(addons={}), wake=Fake(use=lambda *a: None))
+    threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken")); s.sign_in("claude"); until(lambda: windows); now["claude"] = "in"; until(lambda: last("warming"), 5)
+    windows[0].code = 1; time.sleep(.6); check("signed in, and he closed that window himself: nothing says that it was not finished", not s.under["claude"], s.under); hold.set()
+
+
+def other_plan():
+    """What was asked ahead was about the brain he had chosen before."""
+    now, key = dict(claude="out"), parts.key; s, seen, last, windows = rig([], now, dict(brain=dict(use="api"), voice=dict(use="none")))
+    accounts.used = lambda s=None: [x for x in [parts.now()["brain"]["use"]] if x in accounts.NAMES]; parts.key = lambda *a, **k: ""; s.ahead(); [f.result() for f in s.first.values()]
+    threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken")); parts.NOW = parts.read(said=dict(voice=dict(use="none")))
+    check("no key, so he takes his plan instead: that sign-in is asked for", until(lambda: last("broken").get("fix") == "claude" or last("ready"), 4) and not last("ready"), seen[-2:]); s.closed.set(); parts.key = key
 
 
 says()
@@ -190,5 +230,7 @@ billed()
 server()
 voice()
 refused()
+crossed()
+other_plan()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))

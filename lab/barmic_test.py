@@ -68,7 +68,8 @@ def waiting(chrome):
     b = Bar(chrome); why = dict(t="broken", head="Sign in to Claude", why="Once, in its own window. Then I start", waiting=True, fix="claude"); b.js("window.READ=0;new MutationObserver(()=>READ++).observe($('aloud'),{childList:true});1")
     for _ in range(3): b.say(**why); b.p.wait_for_timeout(1700)
     check("the program says every few seconds what it waits for: a screen reader reads it once", b.js("READ") == 1 and "Sign in to Claude" in b.js("$('aloud').textContent"), b.js("READ")); check("and the button is there", b.seen() == ["Sign in to Claude", "Once, in its own window. Then I start", "Sign in"], b.seen())
-    b.say(**dict(why, head="Sign in to ChatGPT", fix="chatgpt")); b.p.wait_for_timeout(500); check("something else is read, and shown", b.js("READ") == 2 and b.seen()[0] == "Sign in to ChatGPT", b.seen()); b.p.close()
+    b.say(**dict(why, head="Sign in to ChatGPT", fix="chatgpt")); b.p.wait_for_timeout(500); check("something else is read, and shown", b.js("READ") == 2 and b.seen()[0] == "Sign in to ChatGPT", b.seen())
+    b.say(t="warming"); b.p.wait_for_timeout(200); check("signed in, and the rest starts: no button to sign in once more", b.seen()[0] == "Waking up" and b.seen()[2] != "Sign in" and b.js("!fix"), b.seen()); b.p.close()
 
 
 def early(chrome):
