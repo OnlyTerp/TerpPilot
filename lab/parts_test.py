@@ -174,6 +174,20 @@ def pretend():
     os.environ.pop("TERP_NO_KEY", None); check("no key set", "There is no key in TERP_NO_KEY" in raises(brain.Down, lambda: brain.AnthropicBrain("m", "r", "TERP_NO_KEY")))
 
 
+def marked():
+    """Codex's config.toml as Windows' own editors save it, with a byte order mark in front."""
+    import chatgpt
+    was, chatgpt.HOME = chatgpt.HOME, Path(tempfile.mkdtemp())
+    rpc = lambda method, params: dict(data=[dict(hooks=[], errors=[])])
+    try:
+        (chatgpt.HOME / "config.toml").write_text('[mcp_servers.files]\ncommand = "x"\n', "utf-8-sig")
+        got = []; why = raises(ValueError, lambda: got.extend(chatgpt.servers()))
+        check("Codex's settings with a mark in front, as Notepad saves them, are read", got == ["files"], why or got)
+        check("and do not count as hooks of his own", not chatgpt.hooked(rpc, "t"))
+    finally:
+        chatgpt.HOME = was
+
+
 def slips():
     """Local models write almost-JSON. What is meant is clear, and asking again takes them seconds."""
     from pilot import mend
@@ -303,7 +317,7 @@ def live(what):
 if "live" in sys.argv:
     live(sys.argv[2].split(","))
 else:
-    rules(); pretend(); slips(); recover()
+    rules(); marked(); pretend(); slips(); recover()
 # ---- a menu in a window that Windows does not let come to the front -------
 def menus(path, layers, fails=()):
     """layers: what can be read before each press. Gives what was pressed, and whether it went well."""
