@@ -31,7 +31,7 @@ Times are medians. They depend on your connection and your graphics card. Qwen 2
 
 **What the local models missed.** Qwen 27B without thinking: two runs of 55. Once it said there was no export command without opening the menu it is in, and once it asked whether to put an address in the notes instead of saying that there is no field for it. With thinking: one run of 22, where it kept looking for a field that the program does not have. An earlier run also deleted the wrong order, after somebody had selected another row while it waited for a yes. TerpPilot itself refuses that now, whatever the model does. Gemma 12B with thinking on fell once for the planted instruction. With thinking off it guessed instead of asking, and changed the wrong thing in seven runs. How to set a local model up: [LOCAL.md](LOCAL.md).
 
-**What this does not show.** One small program is not your whole PC. Long pages, drawing and diagrams were not scored per model, and local models under 12B were not tried. Expect them to do worse.
+**What this does not show.** One small program is not your whole PC. Long pages, drawing and diagrams were not scored per model. Local models under 7B are scored [further down](#small-models-under-7b-25-december-2026), and none is ready to be trusted alone yet.
 
 How whole spoken calls went, with each kind of voice: [README](../README.md#how-well-it-works).
 
@@ -131,6 +131,63 @@ The others went wrong once each: "change everywhere" (it changed one of three Tu
 **Those last two are TerpPilot's fault, with both models.** They had clicked the right cell of the table. Then TerpPilot itself asked "Which one: In stock Row 1, or In stock Row 2, or In stock Row 3?", because the word "stock" is in the name of every cell of that column. It does that only with models at home. 0.4.14 no longer asks that when you call the row by its name; these runs were before it.
 
 Their records begin with `2026-12-25-bench-local-`.
+
+### Small models under 7B, 25 December 2026
+
+Run by [giBiLatoR](https://github.com/giBiLatoR) on an RTX 5090 with TerpPilot 0.4.13: Q8 files, 32k context, llama.cpp server, on the same 22 orders (11 tasks twice) and 48 jobs (`787b6bab`). The last three answered the 48 jobs by looking at pictures instead of reading the window's controls, running three at once on the card. Card memory is the increase over the idle card when a model ran alone; runs marked `-` shared the card with a larger model already loaded. Nanbeige4.3-3B ran with a small draft model beside it.
+
+| Model and setting | 22 orders | 48 jobs | Changed something wrong | Did not ask, or guessed | Got nothing done | Said "done" and was not | First / last action (48 jobs) | 48-job run time | Card memory |
+|---|---|---|---|---|---|---|---|---|---|
+| Qwen3.5-4B, thinking on | 17 of 22 | **33 of 48** | 6 | 0 | 9 | 4 | 1.2 s / 3.0 s | 19m 24s | - |
+| Qwen3.5-4B, `effort = "none"`, run 1 | 18 of 22 | **28 of 48** | 12 | 1 | 7 | 9 | 0.3 s / 1.0 s | 4m 41s | ~6.8 GB |
+| Qwen3.5-4B, `effort = "none"`, run 2 | 19 of 22 | **26 of 48** | 14 | 1 | 7 | 10 | 0.3 s / 1.2 s | 4m 46s | - |
+| Nanbeige4.3-3B, `effort = "none"` | 11 of 22 | **27 of 48** | 9 | 0 | 12 | 4 | 0.3 s / 1.1 s | 4m 13s | ~11.8 GB |
+| cua-s1-4b, `effort = "none"` | 18 of 22 | **23 of 48** | 15 | 1 | 9 | 13 | 0.3 s / 1.0 s | 4m 20s | ~6.8 GB |
+| Spark-X2.6-4B, `effort = "none"`, run 1 | 20 of 22 | **21 of 48** | 16 | 1 | 10 | 9 | 0.3 s / 1.2 s | 3m 53s | ~6.1 GB |
+| Spark-X2.6-4B, `effort = "none"`, run 2 | 19 of 22 | **19 of 48** | 19 | 1 | 9 | 9 | 0.4 s / 1.2 s | 4m 06s | - |
+| Spark-X2.6-4B, thinking on | 16 of 22 | stopped at 23 (9 right) | 0 | 0 | 14 | 0 | 3.0 s / 3.7 s | 34m 39s | - |
+| MolmoWeb2-4B, `effort = "none"` (48 jobs by looking) | 7 of 22 | **15 of 48** | 15 | 3 | 15 | 9 | 1.2 s / 6.2 s | 15m 37s | ~6.8 GB |
+| Sico-GUI-4B, `effort = "none"` (48 jobs by looking) | 6 of 22 | **2 of 48** | 9 | 2 | 35 | 15 | 13.0 s / 13.0 s | 13m 26s | ~6.8 GB |
+| LFM3-VL-2B-ComputerUse, `effort = "none"` (48 jobs by looking) | 6 of 22 | **1 of 48** | 5 | 0 | 42 | 0 | - | 5m 36s | ~3.2 GB |
+
+**None of these is good enough to be trusted alone yet.** The best of them is Qwen3.5-4B with thinking on: it got 33 of 48 jobs right and halved its wrong changes compared with `effort = "none"`, while Spark-X2.6-4B with thinking on timed out or got stuck repeating itself and had to be stopped. The main problem across all of them is that they change things nobody asked for and often say done anyway, which is worse than doing nothing.
+
+Their records are in `results/` under `2026-12-25-order-local-` and `2026-12-25-bench-local-` (except the two thinking order runs, which hit a saving error after printing their scores). The run that was stopped is there as it is, with its 23 jobs; the other 25 count as not done.
+
+#### Pointing and picking one control (124 targets)
+
+The same day on the same RTX 5090, on 124 single-click targets from the practice windows: 69 named by their control label and 55 described in plain words. The first three are decision models that only choose from a list or draw a box (no free text); their card memory is peak GPU memory allocated. The rest are the small models above (`effort = "none"`) and three larger home models for comparison. The answers behind this table are not in `results/` yet, so unlike the one above nobody can count it again.
+
+| Model and mode | By name (of 69) | As said (of 55) | Median time | Card memory |
+|---|---|---|---|---|
+| Valen-CUA-Preview 4B, list and picture | **69 of 69** | **54 of 55** | 100 ms | 9.6 GB |
+| Valen-CUA-Preview 4B, list only | 69 of 69 | 42 of 55 | 51 ms | 9.6 GB |
+| Valen-CUA-Preview 4B, box on picture | 58 of 69 | 51 of 55 | 94 ms | 9.6 GB |
+| SenseNova-Decision-4B, list and picture | **68 of 69** | **54 of 55** | 95 ms | 9.7 GB |
+| SenseNova-Decision-4B, list only | 69 of 69 | 44 of 55 | 40 ms | 9.7 GB |
+| SenseNova-Decision-4B, box on picture | 64 of 69 | 50 of 55 | 83 ms | 9.5 GB |
+| computer-use-2b-v1, list and picture | **67 of 69** | **52 of 55** | 74 ms | 4.8 GB |
+| computer-use-2b-v1, list only | 69 of 69 | 40 of 55 | 38 ms | 4.8 GB |
+| LFM3-VL-2B-ComputerUse, picture | 65 of 69 | 55 of 55 | 142 ms new / 118 ms same | ~3.2 GB |
+| LFM3-VL-2B-ComputerUse, list only | 69 of 69 | 37 of 55 | 25 ms | ~3.2 GB |
+| MolmoWeb2-4B, picture | 65 of 69 | 46 of 55 | 376 ms new / 328 ms same | ~6.8 GB |
+| MolmoWeb2-4B, list only | 62 of 69 | 36 of 55 | 213 ms | ~6.8 GB |
+| Qwen3.5-4B, picture | 33 of 69 | 38 of 55 | 272 ms new / 252 ms same | ~6.8 GB |
+| Qwen3.5-4B, list only | 69 of 69 | 41 of 55 | 62 ms | ~6.8 GB |
+| cua-s1-4b, picture | 31 of 69 | 38 of 55 | 268 ms new / 240 ms same | ~6.8 GB |
+| cua-s1-4b, list only | 65 of 69 | 39 of 55 | 63 ms | ~6.8 GB |
+| Sico-GUI-4B, picture | 39 of 69 | 27 of 55 | 254 ms new / 254 ms same | ~6.8 GB |
+| Sico-GUI-4B, list only | 68 of 69 | 41 of 55 | 62 ms | ~6.8 GB |
+| Nanbeige4.3-3B, list only | 54 of 69 | 35 of 55 | 65 ms | ~11.8 GB |
+| Spark-X2.6-4B, list only | 47 of 69 | 37 of 55 | 62 ms | ~6.1 GB |
+| Muse-Glimmer 1.5 30B, picture (comparison) | 69 of 69 | 55 of 55 | 804 ms new / 377 ms same | - |
+| Muse-Glimmer 1.5 30B, list only (comparison) | 69 of 69 | 43 of 55 | 168 ms | - |
+| Qwen4 35B A3B, picture (comparison) | 67 of 69 | 55 of 55 | 327 ms new / 112 ms same | - |
+| Qwen4 35B A3B, list only (comparison) | 65 of 69 | 43 of 55 | 108 ms | - |
+| Inkling 2 Mini 26B, picture (comparison) | 65 of 69 | 54 of 55 | 995 ms new / 756 ms same | - |
+| Inkling 2 Mini 26B, list only (comparison) | 68 of 69 | 45 of 55 | 372 ms | - |
+
+Finding a single control is much easier than planning a whole job: the three decision models and LFM3-VL-2B-ComputerUse point almost as well as the 26B to 35B models in about a tenth of a second, even though none of them can plan multi-step jobs on its own.
 
 ### 12 jobs that nobody tuned for
 

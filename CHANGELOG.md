@@ -4,7 +4,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.0
 
-The biggest step so far. It understands what you point at, speaks five more languages at once, works in Firefox and in your terminals, puts captions on whatever plays, and tells you more often what it saw instead of what it hoped.
+The biggest step so far. It understands what you point at, speaks five more languages at once, works in Firefox and in your terminals, puts captions on whatever plays, and tells you more often what it saw instead of what it hoped. There are also scores for ten small local models under 7B in [docs/MODELS.md](docs/MODELS.md): none is ready to plan alone yet.
 
 ### New
 
@@ -67,6 +67,10 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - A change of mind is noticed between steps, not in the middle of a long one such as a drawing.
 - It cannot change the brightness of a laptop's own screen, only of a screen on a cable that allows it. It tells you so when you ask.
 - Missed plans and long sleeps were tried with a made-up clock and Windows' own messages, not with a PC that really slept.
+
+### Thanks
+
+- [giBiLatoR](https://github.com/giBiLatoR) for measuring ten small local models, and for publishing the bad results as well.
 
 ## 0.4.17
 

@@ -161,5 +161,5 @@ check("the 48 jobs are the ones the published results were made with", bench.VER
 second, version = bench.jobs("second"); check("a second set of 12, packed, none of them in the first", len(second) == 12 and not {t["goal"] for t in second} & {t["goal"] for t in TASKS} and not any(t["goal"] in (bench.HERE / "second.txt").read_text("utf-8") for t in second) and version == "787b6bab+caed533c", version)
 folder = next((p for p in (bench.HERE.parent / "results", bench.HERE.parent / "release/public/results") if list(p.glob("*-bench-*.json"))), None)
 if folder:
-    all_ = {f.name: bench.check(f) for f in sorted(folder.glob("*-bench-*.json"))}; check("nothing in the published results is wrong, as far as they can be checked", not any(b for b, _ in all_.values()), all_)
+    all_ = {f.name: bench.check(f) for f in sorted(folder.glob("*-bench-*.json"))}; wrong = {n: b for n, (bad, _) in all_.items() if (b := [x for x in bad if not x.startswith("it stopped after")])}; check("nothing in the published results is wrong, as far as they can be checked. One that was stopped says so, and what is missing counts as not done", not wrong, wrong)
 print(f"{good}/{good + bad}"); sys.exit(bool(bad))
