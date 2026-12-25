@@ -16,7 +16,7 @@ This is new, and nobody has tried it with a real iPhone or Android phone yet, no
 6. To be sure that the page is really your PC's, press **More** below the switch in the settings. It shows the SHA-256 fingerprint of the certificate. The phone's browser shows one in its certificate details, and the two have to be the same.
 7. Give the phone a name and press **Pair**. It then shows three digits, and the bar on the PC asks you with a number too. Press **Allow** only if both numbers are the same, otherwise **Don't allow**. A spoken yes does not count here. Without an answer it is a no, after five minutes, or after about one during a call.
 
-You can pair up to five phones. To take one out, press **Remove** beside it in the settings. It is out at that moment, and a request of it that still runs ends. Timers, schedules and background agents that it started go on: end those on the PC. A phone that has not been used for 30 days has to be paired again.
+You can pair up to five phones. To take one out, press **Remove** beside it in the settings. It is out at that moment, and a request of it that still runs ends. Timers, schedules, routines and background agents that it started go on: end those on the PC. A phone that has not been used for 30 days has to be paired again.
 
 ## What Windows' firewall asks
 
@@ -32,7 +32,7 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 
 - **Ask for something**, as if you had typed it on the PC. It gets in line behind what you are doing there, and waits while you dictate. One request from a phone runs at a time.
 - **Talk**, up to 30 seconds at a time, when this PC has a speech model of its own. Hold the button while you talk, or tap it to begin and again to send. The sound goes to the PC and is written down there. It never goes to a speech service or to a speech server that you chose for yourself. Without such a model, use the microphone on the phone's keyboard. That one belongs to the phone, and its maker decides where the sound goes.
-- **See its own steps, questions and results.** Passwords, keys and card numbers that are recognized as such are left out. In the menu of the page you can have results read aloud, with the voice of the phone's browser.
+- **See its own steps, questions and results.** Of a question it gets the main lines. All of it is on the PC, together with the name of the phone that asked. Passwords, keys and card numbers that are recognized as such are left out. In the menu of the page you can have results read aloud, with the voice of the phone's browser.
 - **Stop what it asked for.** What you started on the PC goes on.
 - **Say no** to a question that its own request brought up, with **No, leave it**.
 - **Get a picture of the window in front**, once, each time somebody presses **Show the window**. It is not stored on the PC, but whoever holds the phone can take a screenshot of it. Password managers, everything on your [private list](PRIVACY.md#apps-and-sites-it-leaves-alone) and TerpPilot's own windows are not shown.
@@ -63,8 +63,8 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 - **The page does not open.** Is TerpPilot running, and the switch on? Are both on the same network? Phones like to go back to mobile data, so look for the Wi-Fi sign.
 - **Same Wi-Fi, still nothing.** Guest networks, and some routers, keep devices apart from each other. Use the normal network. Then look at [the firewall](#what-windows-firewall-asks).
 - **Android 17 or newer** may ask whether the browser can find devices nearby. Allow it: **Settings**, **Apps**, your browser, **Permissions**, **Nearby devices**.
-- **It worked last week, and now the PC does not answer.** Load the page again. Chrome forgets after about a week that you accepted the certificate, and asks once more.
-- **A VPN** on the phone or on the PC may lead past your home network. Switch it off for a moment, or let it allow the local network.
+- **It worked last week, and now the PC does not answer.** Load the page again. Chrome forgets after about a week that you accepted the certificate, and asks once more. Before you go on, compare the fingerprint with the one in TerpPilot's settings, under **More**. If it differs, stop, and remove the phone.
+- **A VPN** on the phone or on the PC may lead past your home network. Switch it off for a moment, or let it allow the local network. With a VPN on the PC, look at the address in the settings: if it is not one of your home network, switch the phone off here while the VPN is on, because others in that VPN could open the page.
 - **This PC is not in a home network right now** in the settings: it only listens at an address of a private network, such as 192.168.x.x. It looks again every ten seconds.
 - **Windows treats this network as public** in the settings: there it stays closed. If it is your home network, change that in Windows: **Settings**, **Network & internet**, your network, **Private network**. It then opens by itself within about ten seconds. Never do that in a café or a hotel.
 - **Another program has port 47625:** close that program. TerpPilot tries again by itself.

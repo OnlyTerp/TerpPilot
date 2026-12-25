@@ -41,7 +41,8 @@ HOLD, SLOW, IDLE, LOOK = 20, 15, 35, 10          # seconds: a long poll, a body 
 LINES, EACH, POLLS = 64, 12, 3          # connections in all and from one address; long polls of one phone
 RENEW = 7 * 86400                       # a certificate with less time left is made anew
 HOME = [ipaddress.ip_network(x) for x in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
-VIRTUAL = re.compile(r"vethernet|hyper-?v|wsl|virtualbox|vbox|vmware|vmnet|docker|virbr|^br-|^veth|vpn|tailscale|zerotier|wireguard|^wg\d|nordlynx|proton|hamachi|radmin|wintun|\b(?:tap|tun|ppp)|bluetooth", re.I)
+TUNNEL = re.compile(r"vpn|tailscale|zerotier|wireguard|^wg\d|nordlynx|proton|hamachi|radmin|wintun|\b(?:tap|tun|ppp)", re.I)          # leads to other people's networks: never
+VIRTUAL = re.compile(r"vethernet|hyper-?v|wsl|virtualbox|vbox|vmware|vmnet|docker|virbr|^br-|^veth|bluetooth", re.I)          # only if there is no other: with Hyper-V the home network itself can be behind one
 HEAD = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Cross-Origin-Resource-Policy": "same-origin", "Server": "TerpPilot"}
 CLOSED = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "__Host-phone"
@@ -170,7 +171,7 @@ def where():
     try:
         import psutil
         up = {name for name, s in psutil.net_if_stats().items() if s.isup}
-        found = [(name, a.address, a.netmask) for name, all in psutil.net_if_addrs().items() if name in up for a in all if a.family == socket.AF_INET]
+        found = [(name, a.address, a.netmask) for name, all in psutil.net_if_addrs().items() if name in up for a in all if a.family == socket.AF_INET and not TUNNEL.search(name)]
     except (ImportError, OSError):
         found = [("", usual, None)] if usual else []
     found = [(name, ip, mask or "255.255.255.0") for name, ip, mask in found if at_home(ip)]

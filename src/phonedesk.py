@@ -91,7 +91,7 @@ class Desk:
             if self.closed or self.back:
                 return dict(status="busy", say="Another request from a phone still runs")
             back = self.back = s.Errand()
-            back.phone = True
+            back.phone = called(name)
             self.text, self.shown, self.turned = text, "", ""
         try:
             self.waits(s, back)

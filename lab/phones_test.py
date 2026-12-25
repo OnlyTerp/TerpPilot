@@ -313,6 +313,7 @@ def address():
         psutil.net_if_addrs = lambda: {k: [Fake(family=socket.AF_INET, address=v, netmask="255.255.255.0")] for k, v in nets.items()}; psutil.net_if_stats = lambda: {k: Fake(isup=k != up) for k in nets}
         return (where() or [None])[0]
     got = on(vEthernet_WSL="172.20.0.1", VMware_Network_Adapter_VMnet8="192.168.88.1", Tailscale="10.1.1.1", Ethernet="192.168.1.5"); check("not a virtual one, if there is another", got == "192.168.1.5", got)
+    got = on(OpenVPN_TAP_Windows6="10.8.0.6", Wifi="93.184.216.34"); check("never a tunnel, also if there is nothing else", got is None, got)
     got = on(Loopback="127.0.0.1", Wifi="169.254.3.3", Ethernet="93.184.216.34", Shared="100.64.0.2", Other="172.32.0.1"); check("never loopback, link-local or public", got is None, got)
     got = on(up="Ethernet", Ethernet="192.168.1.5", Wifi="10.0.0.7"); check("not one that is down", got == "10.0.0.7", got)
     for kind, name in (1, "private"), (2, "a domain"), (None, "unknown"):

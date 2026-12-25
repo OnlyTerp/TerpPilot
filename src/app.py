@@ -2512,6 +2512,9 @@ class Session:
         if (self.mode == "hush" or reads) and not aside:    # it asks with the card alone, so a spoken yes counts from now on
             p["put"] = p["at"]
         by = lent and lent["by"] or self.behind(who, own)
+        if p["job"] and (phone := self.from_phone()):          # he may be in the middle of something of his own, and would take it for that
+            p["question"] = question = f"{tongue.say('This comes from your phone.')} {question}"
+            by = "\n".join(filter(None, (tongue.say(f"Asked from the phone {phone}."), by)))
         if tongue.code != "en" and "head" not in card and not who:
             names = names | {k: tongue.say(x) for k, x in dict(yes="Yes, do it", no="No, leave it").items()}
         p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told else item, who=who, what=told or what, of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
@@ -2843,8 +2846,8 @@ class Session:
         return dict(status="error", late=True, say="That took too long. It does nothing more, but what it was doing has not ended yet.")
 
     def from_phone(self):
-        """Is what runs right now a request from his phone? Asked on the work thread, where a step is about to count as his own word."""
-        return bool(getattr(self, "job", None) and getattr(self.job[3], "phone", False))
+        """Is what runs right now a request from his phone? Then what that phone is called. Asked on the work thread, where a step is about to count as his own word."""
+        return getattr(self, "job", None) and getattr(self.job[3], "phone", False) or ""
 
     def call_off(self, back):
         """Ends this one request, wherever it is: in line, at work, or waiting for his part. All else goes on, above all what he asked for himself, so this is not stop()."""

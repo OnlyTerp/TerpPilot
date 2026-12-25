@@ -176,6 +176,7 @@ def lets_in():
 def sees():
     s = made(); d = s.desk; s.push(t="working", text="his"); s.push(t="step", text="Opened his bank", ok=True); s.errand("open his diary"); check("what he does himself is not told", not s.got, s.got)
     t, out = begin(d.ask, "send this to Ada", "Pixel"); until(lambda: s.pending); of = s.pending["card"]["of"]; kinds = [m["t"] for m in s.got]
+    check("the card and the question say which phone asked", s.pending["card"].get("by") == "Asked from the phone Pixel." and s.pending["question"].startswith("This comes from your phone. "), (s.pending["card"], s.pending["question"]))
     check("its own request, its steps and its question are", kinds == ["working", "step", "hold"] and s.got[0]["text"] == "send this to Ada" and s.got[1]["text"] == "Opened Mail" and s.got[2]["of"] == of, s.got)
     check("without a secret, and without what only the card shows", "hunter2" not in json.dumps(s.got) and set(s.got[2]) == {"t", "what", "item", "of"}, s.got[2])
     s.push(t="hold", what="Run this", item="x", of="another", who="Codex"); check("somebody else's question is not its own", len(s.got) == 3, s.got[3:])
@@ -183,6 +184,13 @@ def sees():
     until(lambda: s.got[-1]["t"] == "held"); check("and it hears that the question is gone", s.got[-1] == dict(t="held"), s.got[-1]); n = len(s.got); s.errand("open his diary"); check("afterwards it hears nothing more", len(s.got) == n, s.got[n:])
     s.terppilot.run = lambda *a, **k: dict(status="answer", say="The password is hunter2hunter, and it is 4 o'clock", steps=[]); r = d.ask("what does the note say?", "Pixel"); check("the answer goes without a secret too", r["status"] == "answer" and "hunter2" not in r["say"], r)
     check("an answer it can refer to later", s.recent[-1][0] == "assistant" and s.recent[-2] == ("user", "what does the note say?"), s.recent[-2:])
+
+
+def named():
+    """A question of his own does not say so, and a step of a routine that a phone started does."""
+    s = made(); t, out = begin(s.errand, "send this to Ada"); until(lambda: s.pending); own = s.pending; s.answer(False, "click", own); t.join(3)
+    t, out = begin(lambda: s.errand("send this to Ada", phone="Pixel")); until(lambda: s.pending and s.pending is not own); got = s.pending; s.answer(False, "click", got); t.join(3)
+    check("his own question names no phone", "by" not in own["card"] and "phone" not in own["question"], own["question"]); check("one that came of a phone does", "Pixel" in got["card"].get("by", ""), got["card"])
 
 
 def looks():
@@ -288,4 +296,4 @@ def switch():
 
 if __name__ == "__main__":
     check("nothing of it runs on somebody's own setup", parts and words)
-    yes(); stops(); lets_in(); sees(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    yes(); stops(); lets_in(); sees(); named(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

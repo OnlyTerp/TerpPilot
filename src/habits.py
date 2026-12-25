@@ -799,7 +799,7 @@ After these, end with done and no expect.'''
                     self.host.push(t="habit", do="run", name=name, step=n, of=len(asks), text=ask)
                     if seen:                    # one he showed by hand: teach.py does exactly that
                         self.host.teach.armed, self.host.teach.rest = (ask, seen), [x for _, x in asks[n:]]
-                    r = self.host.do(ask, **(dict(phone=True) if phone else {})) or {}
+                    r = self.host.do(ask, **(dict(phone=phone) if phone else {})) or {}
                 if self.turn != turn or self.closed or r.get("status") == "stopped":
                     return self.host.push(t="habit", do="ran", name=name, ok=False, text=f"{'I' if shown else cap(name)} stopped at step {n} of {len(asks)}.")
                 if r.get("status") not in ("done", "answer", "unproven"):

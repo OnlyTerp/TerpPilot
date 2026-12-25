@@ -153,7 +153,7 @@ async function news(my){let pause=1000;
   if(r&&r.code===401)return lost();
   if(r&&r.ok&&typeof r.data.n==='number'){pause=1000;if(down)tell('Your PC answers again');down='';wait=0;tried=0;n=r.data.n;take(r.data);if(n===since&&Date.now()-began<900)await sleep(1000);continue}
   if(!down)tell('Your PC does not answer');
-  down=r?why(r,'It answered, but not in a way this page understands. Is TerpPilot up to date?'):'Check that the PC is awake, TerpPilot is running, and this phone is on the same Wi-Fi. Still nothing? Press Try now twice. If your browser then shows a warning, it is about your PC\u2019s certificate.';n=-1;
+  down=r?why(r,'It answered, but not in a way this page understands. Is TerpPilot up to date?'):'Check that the PC is awake, TerpPilot is running, and this phone is on the same Wi-Fi. Still nothing? Press Try now twice. If your browser then shows a warning, it is about your PC\u2019s certificate. Go on only if the fingerprint is the one in TerpPilot\u2019s settings, under More.';n=-1;
   for(let left=Math.round(pause/1000);left>0;left--){wait=left;draw();await sleep(1000);if(my!==round)return}
   wait=0;draw();pause=Math.min(pause*2,30000)}}
 function take(s){const old=S;S=s;if(view!=='main'){keep('paired','1');go('main');if(code){code='';say('This phone is paired already.',true)}}
