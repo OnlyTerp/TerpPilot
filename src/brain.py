@@ -16,7 +16,9 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import chatgpt
 import line
@@ -565,6 +567,12 @@ class Web(Warm):
         return value
 
 
+def outward(lib, address):
+    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there."""
+    u = urlsplit(address)
+    return lib.DefaultHttpxClient(proxy=not urllib.request.getproxies() and parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80)) or None)
+
+
 class AnthropicBrain(Web):
     """Claude with an API key, through Anthropic's own library."""
     long, hurry, keeps = LONG, HURRY, False # half an answer cannot stay in its conversation, so the question goes as well
@@ -573,7 +581,7 @@ class AnthropicBrain(Web):
         system = wording(system, self.short)
         import anthropic
         self.lib, self.name, self.effort, self.talk = anthropic, model, effort, []
-        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1), system
+        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1, http_client=outward(anthropic, os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com")), system
         self.system = [dict(type="text", text=system, cache_control=dict(type="ephemeral", ttl="1h"))]        # long, and the same all day
         self.tools = dict(tools=[dict(type="web_search_20260318", name="web_search", max_uses=2)]) if web else {}
 
@@ -649,7 +657,7 @@ class OpenBrain(Web):
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
-                                              **({} if key and not parts.at_home(dict(use="api", address=address or "")) else dict(http_client=openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))))      # a model at home: past every proxy, and nowhere else
+                                              http_client=outward(openai, address or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com") if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
         self.guess = bool(key and effort)       # not every service knows that word: see ask
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, not key, 0

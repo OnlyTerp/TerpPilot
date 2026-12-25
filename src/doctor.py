@@ -84,7 +84,7 @@ def the_way(s):
     if parts.stays(s):
         return
     his, uses = os.environ.get("HTTPS_PROXY"), "claude" in (s["brain"]["use"], s["thinker"]["use"])
-    way = his or urllib.request.getproxies_registry().get("https", "")
+    way = his or urllib.request.getproxies_registry().get("https", "") or uses and parts.scripted("api.anthropic.com")
     if way:
         u, port = urllib.parse.urlsplit(way if "://" in way else "http://" + way), ""
         try:
@@ -103,7 +103,7 @@ def the_way(s):
         try:
             script and socket.create_connection(("api.anthropic.com", 443), 3).close()
         except OSError:
-            row("The proxy on the way to the internet", False, "Windows gets it from a script", "Claude Code does not read that script. If it cannot connect, ask whoever manages this PC for the proxy's address and set the variable HTTPS_PROXY to it", needed=False)
+            row("The proxy on the way to the internet", False, "Windows gets it from a script", "The script names no proxy for Claude, or it did not answer. If Claude cannot connect, ask whoever manages this PC for the proxy's address and set the variable HTTPS_PROXY to it", needed=False)
 
 
 def rights():

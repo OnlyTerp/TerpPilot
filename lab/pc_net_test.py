@@ -53,6 +53,38 @@ def localhost():
     check("every other address stays as it is, and nobody knocks there", got == ["http://nas:8080/v1", "https://localhost:8443/v1", "http://127.0.0.1:1/v1"] and not tried, (got, tried))
 
 
+def script():
+    """A company's PC: Windows has no proxy of its own, only the address of a script that names one. Windows itself fetches and runs it here."""
+    import http.server, winreg
+    slow, asked = [0], []
+    class Pac(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            asked.append(self.path); time.sleep(slow[0])
+            d = ('function FindProxyForURL(url, host) { return host == "straight.example" ? "DIRECT" : "PROXY 127.0.0.1:%d; PROXY second.example:81; DIRECT"; }' % at).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/x-ns-proxy-autoconfig"); self.send_header("Content-Length", str(len(d))); self.end_headers(); self.wfile.write(d)
+    gate = socket.create_server(("127.0.0.1", 0)); at = gate.getsockname()[1]
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pac); threading.Thread(target=web.serve_forever, daemon=True).start()
+    says = dict(ProxyEnable=0, AutoConfigURL=f"http://127.0.0.1:{web.server_port}/proxy.pac")
+    def value(key, name):
+        if name not in says: raise FileNotFoundError(name)
+        return says[name], 1
+    os.environ["PC_NET_KEY"] = "none"
+    with swapped(winreg, OpenKey=lambda *a, **k: Fake(Close=lambda: None), QueryValueEx=value):
+        way = f"http://127.0.0.1:{at}"
+        check("the script names a proxy: Claude Code is told that one", parts.way_out().get("HTTPS_PROXY") == way, parts.way_out())
+        check("  whether Claude is there is asked at that proxy, so the start goes on", parts.door("api.anthropic.com", 443) == ("127.0.0.1", at) and line.reaches("api.anthropic.com", 443, 1), parts.door("api.anthropic.com", 443))
+        for b in (brain.AnthropicBrain("claude-x", "You plan.", "PC_NET_KEY"), brain.OpenBrain("x", "You plan.", "https://openrouter.ai/api/v1", "PC_NET_KEY")):
+            got = [t._pool._proxy_url for t in b.client._client._mounts.values() if t]; check(f"  and {b.where if hasattr(b, 'where') else 'Anthropic'} with a key goes through it", got and got[0].port == at, got); b.kill()
+        n = len(asked); parts.door("api.anthropic.com", 443); check("  the script is not run for every look", len(asked) == n, asked)
+        check("a host it lets through goes straight there, and so does this PC", parts.door("straight.example", 443) == ("straight.example", 443) and parts.proxy("127.0.0.1", 80) == "", parts.door("straight.example", 443))
+        parts.KEPT.clear(); slow[0] = 5; says["AutoConfigURL"] += "?home"
+        with swapped(parts, RUN=.5): t = time.time(); got = parts.door("api.anthropic.com", 443); check("the script cannot be reached: straight there, and nobody waits long", got == ("api.anthropic.com", 443) and time.time() - t < 2, (got, time.time() - t))
+        parts.KEPT.clear(); slow[0] = 0; gate.close(); check("the proxy it names is gone: Claude Code is not told", parts.way_out() == {}, parts.way_out())
+        says.clear(); parts.KEPT.clear(); check("no script: nothing of all this", parts.way_out() == {} and parts.door("x.example", 443) == ("x.example", 443))
+    web.shutdown()
+
+
 if __name__ == "__main__":
-    for part in (localhost,): part()
+    for part in (localhost, script): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

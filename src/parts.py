@@ -284,14 +284,75 @@ def nearest(address):
     return u._replace(netloc=(f"[{at}]" if ":" in at else at) + (f":{u.port}" if u.port else "")).geturl()
 
 
+SCRIPT, KEPT, RUN = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings", {}, 3         # KEPT: what a script said, for a minute; RUN: seconds it gets
+
+
+def scripted(host, port=443):
+    """The proxy for this host on a PC where a script says which one (a PAC file, as many companies have it), or "". Windows fetches and runs the script itself, as it does for a browser.
+    At home the company's script cannot be reached, and finding that out takes long, so nobody waits for more than a moment."""
+    import threading, time, winreg
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, SCRIPT)
+        try:
+            script = str(winreg.QueryValueEx(key, "AutoConfigURL")[0] or "")
+        finally:
+            key.Close()
+    except OSError:
+        return ""
+    if not script.lower().startswith(("http://", "https://")):
+        return ""
+    ask = script, host, port
+    said, at = KEPT.get(ask, ("", 0))
+    if time.monotonic() - at > 60 or not at:
+        def run():
+            KEPT[ask] = by_script(script, f"{'https' if port == 443 else 'http'}://{host}{'' if port in (80, 443) else f':{port}'}/"), time.monotonic()
+        KEPT[ask] = said, time.monotonic()         # whoever asks meanwhile takes the last answer
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        t.join(RUN)
+    return KEPT[ask][0]
+
+
+def by_script(script, url):
+    """Asks Windows (WinHttpGetProxyForUrl). Of several proxies the first one counts."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Options(ctypes.Structure):
+        _fields_ = [("flags", w.DWORD), ("detect", w.DWORD), ("script", w.LPCWSTR), ("kept", ctypes.c_void_p), ("zero", w.DWORD), ("logon", w.BOOL)]
+
+    class Info(ctypes.Structure):
+        _fields_ = [("kind", w.DWORD), ("proxy", ctypes.c_void_p), ("bypass", ctypes.c_void_p)]
+    http, k = ctypes.WinDLL("winhttp"), ctypes.WinDLL("kernel32")
+    http.WinHttpOpen.restype, http.WinHttpOpen.argtypes = ctypes.c_void_p, [w.LPCWSTR, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD]
+    http.WinHttpGetProxyForUrl.argtypes = [ctypes.c_void_p, w.LPCWSTR, ctypes.POINTER(Options), ctypes.POINTER(Info)]
+    http.WinHttpCloseHandle.argtypes = k.GlobalFree.argtypes = [ctypes.c_void_p]
+    on, got = http.WinHttpOpen("TerpPilot", 1, None, None, 0), Info()          # 1: straight there, for the script itself
+    try:
+        if not on or not http.WinHttpGetProxyForUrl(on, url, Options(2, 0, script, None, 0, False), got):          # 2: the script at this address. False: his Windows password is offered to nobody
+            return ""
+        first = re.split(r"[;\s]+", ctypes.wstring_at(got.proxy).strip())[0] if got.kind == 3 and got.proxy else ""       # 3: there is a proxy. 1: straight there
+        return first and (first if "://" in first else "http://" + first)
+    finally:
+        [k.GlobalFree(p) for p in (got.proxy, got.bypass) if p]
+        on and http.WinHttpCloseHandle(on)
+
+
+def proxy(host, port=443):
+    """The proxy on the way to this host, as an address, or "" when it goes straight there: from the variables, from Windows' settings, or from the script that stands in them."""
+    import urllib.request
+    if at_home(dict(address=f"//{host}")):
+        return ""
+    way = urllib.request.getproxies().get("https" if port == 443 else "http", "")
+    if way:
+        return "" if urllib.request.proxy_bypass(host) else way if "://" in way else "http://" + way
+    return scripted(host, port)
+
+
 def door(host, port):
     """Where to knock to see whether it is there: at the address itself, or at the proxy that everything has to go through on a company's PC."""
-    import urllib.request
-    way = "" if at_home(dict(address=f"//{host}")) else urllib.request.getproxies().get("https" if port == 443 else "http", "")
-    if not way or urllib.request.proxy_bypass(host):
-        return host, port
-    u = urlsplit(way if "://" in way else "http://" + way)
-    return u.hostname, u.port or 80
+    u = urlsplit(proxy(host, port))
+    return (u.hostname, u.port or 80) if u.hostname else (host, port)
 
 
 def way_out():
@@ -300,7 +361,7 @@ def way_out():
     import socket, urllib.request
     if os.environ.get("HTTPS_PROXY") or os.environ.get("ALL_PROXY"):
         return {}
-    way = urllib.request.getproxies_registry().get("https", "")
+    way = urllib.request.getproxies_registry().get("https", "") or scripted("api.anthropic.com")
     u = urlsplit(way)
     if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry("api.anthropic.com"):
         return {}
