@@ -1,5 +1,5 @@
 name = "rounds"
-about = "An interval timer that talks: rounds of work and rest, or paced breathing. It says each start, halfway and a short countdown, and ends when you say stop. An open call, with its microphone, stays open while it runs."
+about = "An interval timer that talks: rounds of work and rest, or paced breathing. It says each start, in longer parts also halfway and a short countdown, and ends when you say stop. An open call, with its microphone, stays open while it runs."
 author = "TerpPilot"
 version = "1.0"
 
