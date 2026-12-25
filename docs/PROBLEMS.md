@@ -37,7 +37,21 @@ It was built and measured on Windows 11. Setup accepts 64-bit Windows 10 from ve
 Setup brings the Python made for Intel and AMD, which Windows 11 translates. Nobody has measured how well or how quickly TerpPilot works there. Windows 10 on such a PC cannot translate it.
 
 **Does it run on Windows in S mode, LTSC or Server?**
-Not in S mode: that only runs apps from the Microsoft Store. You can [leave S mode](https://support.microsoft.com/help/4023898) without charge, but there is no way back into it. LTSC and Server come without the Store and mostly without winget, so "install VLC" does not work there until you add winget as [Microsoft describes](https://learn.microsoft.com/windows/iot/iot-enterprise/deployment/install-winget-windows-iot). Nobody has measured TerpPilot on them.
+Not in S mode: that only runs apps from the Microsoft Store. You can [leave S mode](https://support.microsoft.com/help/4023898) without charge, but there is no way back into it. LTSC and Server come without the Store and mostly without winget, so "install VLC" does not work there until you add winget as [Microsoft describes](https://learn.microsoft.com/windows/iot/iot-enterprise/deployment/install-winget-windows-iot). Our automatic tests at GitHub run on Windows Server, but we know of nobody who works with TerpPilot on it, or on LTSC.
+
+**Does it run on my kind of PC?**
+It was made on one PC: Windows 11, an NVIDIA card, a screen at 150%. For the PCs below, the code was tested with stand-ins, which pretend to be such a PC. Unless a line says more, we know of nobody who has used it on a real one. [Tell us](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) how it goes on yours.
+
+| Your PC | What to expect |
+|---|---|
+| ARM processor (Snapdragon) | Needs Windows 11, which translates programs made for Intel and AMD; Windows 10 on ARM cannot do that for 64-bit ones. Setup gets the Python for Intel and AMD on purpose. Only a drawing test in Paint runs on such a machine, at GitHub |
+| AMD or Intel graphics, or none | With a plan or a key you need no card. This PC then hears on the processor, with a smaller speech model, as on GitHub's machines, where setup is tested. For a model of your own, see [LOCAL.md](LOCAL.md#1-pick-a-model) |
+| Small screen, large text, or scaling up to 300% | The bar and the settings shrink to fit, and long answers scroll |
+| Several monitors | Windows and marks go to the one you name. If one is unplugged, the settings window comes back to one that is there. Monitors with different scaling were only tried with stand-ins |
+| Another keyboard layout | The keys for a call and for typing move away from letters that you write with AltGr. [The dictation key does not](COMMANDS.md#the-keys) |
+| No administrator password | Setup needs none for TerpPilot itself. Microsoft's Visual C++ runtime does, if it is missing, and hearing on this PC does not load without it: ask whoever manages the PC |
+| A company's PC | A proxy in Windows' settings is used, also one that a script names. Where PowerShell scripts are not allowed, setup says so and stops |
+| A virtual PC, or yours over Remote Desktop | Windows gives no picture while the Remote Desktop window is minimized, so keep it open. For the microphone, see [It does not hear me](#talking-to-it) |
 
 **Which plan do I need?**
 Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card that holds a good model. A Claude plan with the local voice was the quickest one measured. Background agents need Claude.
@@ -79,7 +93,7 @@ Give it a moment after the start: the first time, models have to load. If anothe
 In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer.
 
 **My Bluetooth headphones sound like a telephone.**
-Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over for the length of a call, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under Windows Settings, System, Sound, Input. The headphones then stay as they are.
+Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over while you are in a call or dictate, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under Windows Settings, System, Sound, Input. The headphones then stay as they are.
 
 **It mishears me.**
 With an NVIDIA card (GTX 10 series or newer), run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Or write `use = "large"` under `[ears]` in `data/setup.toml`. If it is mostly names, two things help: write them in `data/words.txt`, one to a line, or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.

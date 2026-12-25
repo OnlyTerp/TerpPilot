@@ -26,6 +26,8 @@ On an NVIDIA card, leave room for speech recognition: about 2.5 GB, or use `-Gpu
 
 **Help for smaller models.** TerpPilot looks at each step of a local model before it runs. It mends small slips, and asks which one you mean when two things fit. A model under 20 billion parameters also gets shorter rules. `rules = "full"` or `rules = "short"` under `[brain]` decides that yourself.
 
+**The card need not be NVIDIA's.** TerpPilot only talks to your model server, so an AMD or Intel card is fine for the model if the server can use it. Hearing on the card is for NVIDIA only; with another one the processor does it, with a smaller speech model. None of our scores comes from an AMD or Intel card, so [yours would help](#add-your-model-to-the-table).
+
 ## 2. Start your server
 
 ### Ollama

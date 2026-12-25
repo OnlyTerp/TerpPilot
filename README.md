@@ -25,7 +25,7 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 | **Setup takes** | 1 to 4 minutes with a plan, 7 to 13 with speech and voice on your PC, [timed on new Windows machines](results/2026-12-23-setup-github.json) with a fast connection. About 3 GB of disk. A model for your own card is another 17 GB or so |
 | **What leaves your PC** | With a Claude plan and the local voice: your requests, the text and at times a picture of the window they are about, and which windows and tabs are open, to Anthropic. With the ChatGPT voice: your voice as well, to OpenAI. With your own model and the local voice: nothing you say, and nothing on your screen. TerpPilot has no server and collects nothing. [All of it, line by line](docs/PRIVACY.md) |
 | **It asks first** | Sending, posting, buying, installing and deleting wait for your yes |
-| **It is early** | Measured on one PC and on new Windows machines, mostly with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something |
+| **It is early** | Measured on one PC and on new Windows machines, mostly with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something. Windows 10, an ARM processor, no NVIDIA card? [What is known about PCs like yours](docs/PROBLEMS.md#setting-it-up) |
 
 ## Set it up
 

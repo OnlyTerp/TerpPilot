@@ -14,6 +14,7 @@ You don't have to learn these. Say it your way, and say more than one thing at o
 | **Escape twice** | Stops everything, anywhere |
 
 If another program has one of these already, or your keyboard writes a letter of your language with it (AltGr+L is ł in Poland), TerpPilot takes the next: Ctrl+Alt+J for a call, Ctrl+Alt+H to type, Ctrl+Alt+G to dictate. Settings shows which ones it has. The dictation key can be changed there.
+If another program has one of these already, TerpPilot takes the next: Ctrl+Alt+J for a call, Ctrl+Alt+H to type, Ctrl+Alt+G to dictate. For the first two it also does that when your keyboard writes a letter with the key (AltGr+L is ł in Poland). For dictation it does not look: if AltGr+D writes a letter on yours, choose another key in Settings, which also shows the keys it has.
 
 You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
 
