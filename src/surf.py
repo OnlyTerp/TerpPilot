@@ -346,8 +346,8 @@ class Surf:
         """The browser says how far it is zoomed, beside the address, as soon as that is not the usual size."""
         a = pages.client()
         e = a.ElementFromHandle(page.at["window_id"]).FindFirst(4, a.CreateAndCondition(a.CreatePropertyConditionEx(pages.NAME, "%", 2), a.CreatePropertyCondition(pages.CLASS, "PageActionView")))
-        m = e and re.search(r"(\d+) ?%", e.CurrentName or "")
-        return int(m[1]) if m else None
+        m = e and re.search(r"(\d+)\s?%|%\s?(\d+)", e.CurrentName or "")           # in German, French and Spanish a space that does not break stands between, and in Turkish the sign comes first
+        return int(m[1] or m[2]) if m else None
 
     def notch(self, page, way):
         """One turn of the wheel with ctrl held, over the middle of the page, for this window only."""

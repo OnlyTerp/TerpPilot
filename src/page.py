@@ -243,10 +243,27 @@ def labels(window_id, most=700, inside=False):
     return [x for x in out if x]
 
 
+SIZE = r"\d[\d.,]*\s?[KMGT][Bo]"
+DOING = re.compile(r" [-\u2013] (?:(?:High m|M)emory usage(?: - .*)?|Audio (?:playing|muted)|(?:Camera|Microphone|Camera and microphone|Screen|Tab|Desktop)[\w ]* (?:recording|sharing|shared)|Inactive tab|" + SIZE + " freed up|"
+                   r"Pinned|Permission requested.*|Part of (?:unnamed )?(?:group|tab group).*|(?:Bluetooth|USB|HID|Serial) \w+ connected|Video playing in picture-in-picture mode|Picture-in-picture\w*)$")
+# The same in the other languages this program speaks, as Chromium's own translations put it (chrome/app/resources/generated_resources_*.xtb, read on 25 December 2026). Some take a colon, and spaces that do not break
+SOUND = "audio playing|audiowiedergabe|reproducción de audio|lecture audio|riproduzione audio in corso|reprodução de áudio|áudio em reprodução"
+ABROAD = re.compile(r"(?i)\s?(?:\s[-\u2013]|:)\s(?:" + "|".join((
+    SOUND, "stummgeschaltet|audio silenciado|son coupé|audio disattivato|áudio desativado",
+    "angepinnt|fijad[oa]|épinglée|fissata|fixado", "inaktiver tab|pestaña inactiva|onglet inactif|scheda non attiva|separador inativo",
+    "teil (?:der|einer unbenannten) gruppe.*|parte del? (?:un )?grupo .*|fait partie (?:du|d'un) groupe .*|parte (?:del|di un) gruppo .*|parte d[eo] (?:um )?grupo .*",
+    "video wird im bild-im-bild-modus abgespielt|reproduciendo vídeo en modo imagen en imagen|el video se reproduce en modo de pantalla en pantalla|vidéo diffusée en mode\\spip|video riprodotto in modalità picture in picture|vídeo reproduzido em picture-in-picture|vídeo em reprodução no modo ecrã no ecrã\\.?",
+    "(?:tab|desktop)inhalte geteilt|(?:se compart(?:ió|e) el )?contenido (?:de la pestaña|del ordenador|del escritorio)(?: compartido)?|contenu (?:de l'onglet|du bureau) partagé|contenuti (?:delle schede|del desktop) condivisi|conteúdo d[ao] [\\w ]+ (?:com)?partilhad?o\\.?|conteúdo da [\\w ]+ compartilhado",
+    "(?:berechtigung|permiso|se solicitó un permiso|autorisation|autorizzazione|permissão|autorização)\\b.*\\bF6\\b.*",
+    "(?:(?:hohe )?arbeitsspeichernutzung|uso (?:elevado )?de memoria|utilisation (?:élevée )?de la mémoire|memoria utilizzata(?: elevata)?|utilização (?:elevada )?de memória)\\W+" + SIZE,
+    SIZE + "\\s(?:freigegeben|liberados|libérés|di spazio liberato|libertados)", "memoria liberada: " + SIZE)) + r")$|\s\(fixada\)$")
+AHEAD = re.compile(r"(?i)^(?:pestaña inactiva: |guia inativa em )(.+)$|^(?:uso de memoria (?:elevado )?de|uso (?:elevado )?da memória em) (.+): " + SIZE + "$")       # Spanish and Brazilian say some of it first
+SOUNDS = re.compile(rf"(?i)(?:\s[-\u2013]|:)\s(?:{SOUND})(?=$|\s[-\u2013(]|:)")
+
+
 def tab_name(name):
     """Chrome writes what a tab is doing behind its title: "Song - YouTube - Audio playing"."""
-    while (cut := re.sub(r" [-\u2013] (?:(?:High m|M)emory usage(?: - .*)?|Audio (?:playing|muted)|(?:Camera|Microphone|Camera and microphone|Screen|Tab)[\w ]* (?:recording|sharing|shared)|"
-                         r"Pinned|Permission requested.*|Part of (?:unnamed )?(?:group|tab group).*|(?:Bluetooth|USB|HID|Serial) \w+ connected|Picture-in-picture\w*)$", "", name)) != name:
+    while (cut := AHEAD.sub(lambda m: m[1] or m[2], ABROAD.sub("", DOING.sub("", name)))) != name:
         name = cut
     return name
 
@@ -344,7 +361,7 @@ def address(window_id):
 
 
 def makes_sound(name):
-    return " - Audio playing" in name
+    return bool(SOUNDS.search(name))
 
 
 def drawn(el, root):
@@ -1397,9 +1414,9 @@ class Page(Window):
             raise Stop("it is the only tab, so closing it closes the window; use close for that")
         found = now["el"].FindAll(4, a.CreatePropertyCondition(KIND, 50000))
         inside_ = [found.GetElement(i) for i in range(found.Length)]        # a tab that plays has a button for its sound as well, and in Firefox that is the first one
-        x = next((e for e in inside_ if "close" in (e.CurrentClassName or "").casefold()), inside_[0] if len(inside_) == 1 else None)
-        if not x and self.vivaldi:
-            self.chord("ctrl+w")                # Vivaldi has the button only while a pointer is over the tab
+        x = next((e for e in inside_ if "close" in (e.CurrentClassName or "").casefold()), inside_[0] if len(inside_) == 1 and "alert" not in (inside_[0].CurrentClassName or "").casefold() else None)       # of a pinned tab that plays only the one for its sound is there
+        if not x and not self.fox:
+            self.chord("ctrl+w")                # a pinned tab has no such button, nor one that is only as wide as its picture, and Vivaldi has it only while a pointer is over the tab
         elif not x:
             raise Stop("this tab has no close button")
         elif (r := x.CurrentBoundingRectangle).right > r.left:                    # a plain click; asking through accessibility would pull the window to the front

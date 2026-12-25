@@ -132,7 +132,47 @@ def trees():
     check("an app window without tabs has none, whatever the page calls its own", ask(El(50032, "News", [news3]), tabs_of) is None)
 
 
+def says():
+    """What a browser writes behind the name of a tab, in the languages this program speaks. The words are those of Chromium's own translations."""
+    b = "\u00a0"; song = "Mi canción: uno - YouTube"
+    loud = [song + x for x in (" - Audio playing", " – Audiowiedergabe", ": reproducción de audio", f"{b}–{b}Lecture audio", " - Riproduzione audio in corso", " - Reprodução de áudio", " – áudio em reprodução", f" – Audiowiedergabe{b}– Teil der Gruppe Musik")]
+    still = [song + x for x in ("", " – stummgeschaltet", ": audio silenciado", f"{b}–{b}Son coupé", " - Audio disattivato", " - Áudio desativado", f"{b}– Teil der Gruppe Musik", ": parte del grupo Música", " – Fait partie du groupe Musique", " - Parte del gruppo Musica", ": parte do grupo Música", f"{b}– angepinnt", ": fijado", " - Épinglée", " (fixada)",
+             " - Video playing in picture-in-picture mode", f" – Vidéo diffusée en mode{b}PIP", " - Inactive tab", f" - Inactive tab - 135{b}MB freed up", f"{b}– Inaktiver Tab{b}– 84{b}MB freigegeben", f"{b}– Hohe Arbeitsspeichernutzung{b}– 1,2{b}GB", " - Desktop content shared", f"{b}: autorisation demandée, appuyez sur F6 pour répondre")]
+    got = [x for x in loud + still if page.tab_name(x) != song] + [x for x in ("Guia inativa em " + song, f"Uso de memoria de {song}: 90{b}MB") if page.tab_name(x) != song]; check("a tab is called what its page is called, whatever the browser adds in his language", not got, got)
+    got = [x for x in loud if not page.makes_sound(x)], [x for x in still if page.makes_sound(x)]; check("  and which one makes sound is known in each of them", got == ([], []), got)
+    got = [x for x in ("Android: uso de memoria en apps - Google", "Kurs: Audiowiedergabe in Python - YouTube", "News: Audio", "Contenido compartido: reglas del grupo", "Mein Teil: Gruppe", "") if page.tab_name(x) != x or page.makes_sound(x)]; check("  a page that only talks of such things keeps its name", not got, got)
+    import surf
+    def level(name): return surf.Surf.level(None, Fake(at=dict(window_id=5)))
+    was = page.client; got = {}
+    try:
+        for name in ("Zoom: 110%", f"Zoom: 110{b}%", "Zoom : 110\u202f%", "Yakınlaştırma: %110", ""):
+            page.client = lambda: Fake(ElementFromHandle=lambda _: Fake(FindFirst=lambda *_: name and Fake(CurrentName=name)), CreateAndCondition=lambda *_: 0, CreatePropertyConditionEx=lambda *_: 0, CreatePropertyCondition=lambda *_: 0); got[name] = level(name)
+    finally: page.client = was
+    check("how far a page is zoomed is read however his language writes percent", list(got.values()) == [110, 110, 110, 110, None], got)
+
+
+def shuts():
+    """Closing a tab that has no button for it."""
+    def close(*buttons, fox=False, stays=False):
+        P, did = page.Page.__new__(page.Page), []; P.at, P.tabs = dict(window_id=5), []
+        rows = [dict(id=1, label="Mail", selected=True, el=El(50019, "Mail", buttons, cls="Tab")), dict(id=2, label="News", selected=False, el=El(50019, "News", cls="Tab"))]
+        P.__class__ = type("Shown", (page.Page,), dict(fox=fox)); P.chord, P.tap = lambda k: did.append(k), lambda x, y: did.append((x, y))
+        was = page.client, page.tabs; page.client = lambda: Fake(CreatePropertyCondition=lambda *_: lambda e: e.CurrentControlType == 50000); page.tabs = lambda _: rows if stays or not did else rows[1:]
+        try: P.close_tab(); return did, None
+        except pilot.Stop as e: return did, str(e)
+        finally: page.client, page.tabs = was
+    x = El(50000, "Close", cls="TabCloseButton"); x.CurrentBoundingRectangle = Fake(left=10, top=10, right=20, bottom=20)
+    got = close(x); check("a tab is closed with its own button", got == ([(15, 15)], None), got)
+    got = close(); check("a pinned tab has none: it is closed the way a keyboard does it", got == (["ctrl+w"], None), got)
+    loud = El(50000, "Mute tab", cls="AlertIndicatorButton"); loud.CurrentBoundingRectangle = x.CurrentBoundingRectangle
+    got = close(loud); check("  and if it plays, the button for its sound is not taken for that", got == (["ctrl+w"], None), got)
+    got = close(stays=True); check("  once, and nobody says that it is closed while it is still there", got[0] == ["ctrl+w"] and "still open" in str(got[1]), got)
+    got = close(fox=True); check("  a Firefox behind others does not take that", got[0] == [] and got[1], got)
+
+
 patience()
 trees()
+says()
+shuts()
 print(f"browsers: {bad or 'all good'}")
 sys.exit(bool(bad))
