@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -610,14 +611,15 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             if Path(text).exists():
                 return Path(text)
             raise trouble(f"{Path(text).name} is not there")
-        want = [w for w in re.findall(r"[^\W_]+", re.sub(r"\.[a-z0-9]{2,4}$", "", text.casefold())) if w not in ("the", "my", "that", "a", "last", "latest", "newest", "new", "original", "video", "clip", "file")]
+        bare = lambda x: unicodedata.normalize("NFC", x.casefold())         # a file from a Mac has é as two signs, an e and its accent
+        want = [w for w in re.findall(r"[^\W_]+", re.sub(r"\.[a-z0-9]{2,4}$", "", bare(text))) if w not in ("the", "my", "that", "a", "last", "latest", "newest", "new", "original", "video", "clip", "file")]
         mine = self.recordings()
         if want in ([], ["recording"]) and mine:
             return mine[0]
-        flat = lambda p: re.sub(r"[\W_]+", "", Path(p).name.casefold())             # letters of every alphabet: else a Russian name is no name at all, and he gets the newest recording
+        flat = lambda p: re.sub(r"[\W_]+", "", bare(Path(p).name))             # letters of every alphabet: else a Russian name is no name at all, and he gets the newest recording
         here = [Path(p) for p in [*self.found, *reversed(self.kept["made"]), *mine] if all(w in flat(p) for w in want) and Path(p).exists()]
         if here:                            # "demo" is demo.mp4 before it is demo - vertical.mp4
-            return min(here, key=lambda p: re.sub(r"[\W_]+", "", p.stem.casefold()) != "".join(want))
+            return min(here, key=lambda p: re.sub(r"[\W_]+", "", bare(p.stem)) != "".join(want))
         for kind in ("video", "audio", "") if self.system else ():
             if (hits := self.system.files.find(" ".join(want), kind)[0]) and not self.system.files.how:          # by its name; a guess is not cut
                 return Path(hits[0][0])

@@ -141,11 +141,11 @@ def carried(tmp):
 
 def alphabets(tmp):
     import media
-    names = [tmp / x for x in ("отпуск.mp4", "Übung.mp4", "newest.mp4")]
+    names = [tmp / x for x in ("отпуск.mp4", "Übung.mp4", "newest.mp4", "cafe\u0301 tour.mp4")]
     for p in names:
         p.write_bytes(b"x")
-    me = types.SimpleNamespace(found=[], kept=dict(made=[]), recordings=lambda: names[::-1], system=None)
-    for said, want in (("отпуск", names[0]), ("the Übung video", names[1]), ("the last video", names[2])):
+    me = types.SimpleNamespace(found=[], kept=dict(made=[]), recordings=lambda: names[2::-1] + names[3:], system=None)
+    for said, want in (("отпуск", names[0]), ("the Übung video", names[1]), ("the last video", names[2]), ("the caf\u00e9 video", names[3])):
         got = media.Media.named(me, said)
         check(f"{ascii(said)} is the right video", got == want, ascii(got.name))
 
