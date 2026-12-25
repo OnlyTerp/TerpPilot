@@ -305,8 +305,14 @@ assert host.asked[-1] == "Take running off Thursday, all 2", host.asked
 file.write_text('{"habits": {"Running": {"days": {"2026-12-23": 0, "2026-12-24": 1}}, "Push-ups": {"days": {}}}}')        # by hand: capitals, a 0, and no "since"
 assert do("show", name="running").startswith("Running: 1 day in a row") and "once this month." in do("show", name="running", span="month")
 assert say("I did push ups")["name"] == "Push-ups" and "already" in do("start", name="running") and "Counted Running" in do("done", name="running")
+do("done", name="push ups")
+assert "Push-ups stands at 0" in do("undo", name="push ups")
+file.write_text(file.read_text().replace('"Push-ups": {', '"Yoga": {"days": {"2026-12-20": 0}}, "Push-ups": {'))
+asked = len(host.asked)
+assert do("drop", name="yoga") == "Stopped tracking Yoga." and len(host.asked) == asked, "a 0 is no day that can be lost"
 assert say("undo my running") and not any("damaged" in x.name for x in folder.iterdir())
-a.real.past[-1]["at"] -= 3600
+for x in a.real.past:
+    x["at"] -= 3600
 assert say("undo my running") is None, "with nothing counted lately this is about something else"
 
 # ---- sentences ----------------------------------------------------------------
