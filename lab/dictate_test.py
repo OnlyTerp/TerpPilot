@@ -111,6 +111,8 @@ def rules():
         check("no small word beside his own is swallowed: " + heard, written(heard, dictate.word_list(word)), want)
     for text in ("I take vitamin A, a good one.", "He got an A, a very good mark.", "Plan A a day later."): check("the letter A is no word said twice: " + text, written(text), text)
     for heard, want in (("It is a, a cat.", "It is a cat."), ("A, a cat sat there.", "A cat sat there."), ("Yes. A a cat.", "Yes. A cat."), ("Vitamin A, a a good one.", "Vitamin A, a good one.")): check("but a word said twice still is: " + heard, written(heard), want)
+    for text in ("Use .NET for it.", ".NET is what I use.", "Save it as a .PDF file."): check("the dot stays with its word: " + text, (written(text), dictate.words.names(text)), (text, text))
+    check("and a mark that slipped still goes where it belongs", [dictate.words.names(t) for t in (". And then .So we go", "Hi , Bob", "And .Network is down")], ["And then. So we go", "Hi, Bob", "And. Network is down"])
     check("a word spelled out", [dictate.new_word(t) for t in ("Add Y-A-V-U-Z to my words.", "add Terp Pilot to my word list", "Add milk to the list.")], ["Yavuz", "Terp Pilot", None])
     said, same = "so i think we should not pay the 40 dollars because the lamp is broken", dictate.same_meaning
     check("tidying may mend", same("so i think we we should not pay the 40 dollars because the lamp is broke", "I think we should not pay the 40 dollars because the lamp is broken."))

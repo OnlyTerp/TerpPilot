@@ -28,10 +28,14 @@ NAMES = [(re.compile(p, re.I), n) for p, n in (
     (r"(?<=play )(?:some )?(?:x+ ?x+ ?|x )(?:extension|tentacion|tentation)\b|\bx+ ?tentac?t?ion\b", "XXXTentacion"), (r"\bskydrive\b(?= (?:can|does|is|did|has))", "Skydive"), (r"\bo ?b ?s\b", "OBS"))]
 
 
+# A mark that belongs to the word behind it: .NET, and the end of a file's name
+DOTTED = r"\.(?:NET|Net|PDF|DOCX?|XLSX?|PPTX?|TXT|CSV|JSON|XML|HTML|CSS|EXE|ZIP|PNG|JPE?G|GIF|SVG|MP[34]|WAV|ENV)\b"
+
+
 def names(text):
     for wrong, right in NAMES:
         text = wrong.sub(right, text)
-    return re.sub(r"\s+([.,!?])(?=[A-Z\s]|$)\s*", r"\1 ", re.sub(r"^[\s.,;:!?\u2014-]+(?!\d)", "", text)).rstrip(" ")      # the voice service writes ". And then .So": the marks go where they belong
+    return re.sub(rf"\s+(?!{DOTTED})([.,!?])(?=[A-Z\s]|$)\s*", r"\1 ", re.sub(rf"^(?:(?!{DOTTED})[\s.,;:!?\u2014-])+(?!\d)", "", text)).rstrip(" ")      # the voice service writes ". And then .So": the marks go where they belong
 
 
 # What people say in front of a stop without thinking, and behind it. "Yeah, stop" is one, "yeah, cancel it" can be the answer to a question
