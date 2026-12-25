@@ -6,7 +6,7 @@ and WinMouseScrollHandler.cpp in github.com/mozilla-firefox/firefox, read on 23 
 - every part tells the id it has in Firefox's own page, so the row of tabs and the stack of pages are found by name, in any language
 - pages of tabs behind are all there, and say that they are off screen
 - it has no pattern for scrolling. A turn of the wheel that is sent to it does scroll, and every part can be asked to come into view
-- where the cursor was before anybody asked for the first time, it never says
+- where the cursor was before anybody asked for the first time, it does not say by itself. See recall()
 - each key goes to the page that had the cursor last, in whichever of its windows and tabs that is, and not to the window it was sent to. See wake()
 For an older one Windows answers in its place, by the old interface, and calls that "Gecko" as well. That one, or one that does not describe itself like this, is worked
 as any other program, through the driver. lab/gecko_test.py has the stand-in, and lab/lab_firefox.py lets the other tests of the lab run in a real one.
@@ -193,6 +193,38 @@ def why(hwnd):
     """What he is told when wake() says no."""
     return ("he is in another window of Firefox, and that one gets everything that is typed. Nothing more was typed here" if elsewhere(hwnd) else
             "Firefox does not take keys behind other windows right now, so nothing more was typed here") + ". Bring this window to the front first"
+
+
+told = set()                                            # processes that have said where their cursor is, or were made to
+
+
+def recall(page):
+    """Its pages only begin to note where the cursor is when somebody asks for the first time. So one that was already in a box by then, in a chat he had open for instance, is in no box for
+    whoever asks, not even after a press on that very box: for the page nothing has changed. The page as a whole has it then, as when he really is in none. It is over as soon as he comes back to the
+    window from somewhere else. So the first time, if nothing on the page he is in says that it has the cursor, Firefox is told that he left and is back. Nothing is taken from him: his keys go where they went. Yes: it was, so whoever asks has to look again."""
+    hwnd, pid = page.at["window_id"], w.DWORD()
+    native.u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
+    if not pid.value or pid.value in told or not page.doc or not active(hwnd):
+        return False
+    from page import comtypes                           # here, because page.py needs this file
+    there = lambda: (e := page.has_it()) and e.CurrentControlType != 50030
+    with door:
+        if pid.value in told:
+            return False
+        try:
+            if there():
+                told.add(pid.value)
+                return False
+        except comtypes.COMError:                       # that page is just going: asked again later
+            return False
+        told.add(pid.value)
+        for message, way in ((0x6, 0), (0x8, 0), (0x6, 1), (0x7, 0)):               # not the active window, no keyboard; and both again
+            native.u.SendNotifyMessageW(w.HWND(hwnd), message, w.WPARAM(way), w.LPARAM(0))          # these wait for nothing, and none gets lost: it would stay in between
+        end = time.monotonic() + .4
+        with contextlib.suppress(comtypes.COMError):
+            while not there() and time.monotonic() < end:
+                time.sleep(.01)
+        return True
 
 
 def rest(hwnd):

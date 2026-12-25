@@ -298,7 +298,11 @@ class Onair:
             if not undo.until(lambda: showing().get("id", was) not in had, 2):
                 raise Trouble("your browser did not open another tab")
             new = side.mine = showing()["id"]
-            side.visit(url)
+            try:
+                side.visit(url)
+            except Stop:
+                self.check()                    # he said stop while the address was typed: then that is all
+                raise
             yield side
         except comtypes.COMError:
             raise Trouble("your browser does not answer")

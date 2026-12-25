@@ -49,7 +49,7 @@ RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, OFF, VALUE, PICKED, T
     30000, 30001, 30003, 30005, 30008, 30010, 30011, 30019, 30022, 30045, 30079, 30086
 SCROLLS, UNFOLDED, READONLY, CLASS, ABOUT, DEEP, SHARE, LISTS = 30058, 30070, 30046, 30012, 30159, 30055, 30056, 30104
 ERRORS = ("chrome-error", "about:neterror", "about:certerror")          # where a browser is when a page did not load
-CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, VALID, HASTEXT = 30036, 30031, 30149, 30009, 30103, 30040
+CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, VALID, HASTEXT, CANUNFOLD = 30036, 30031, 30149, 30009, 30103, 30040, 30028
 BITS = re.compile(r"[^\n@]{1,32}|\B@[\w.-]{0,31}|@|\n")        # what is typed at once, before it is looked whether the cursor is still there: a name is not cut in two
 LOOSE = {50020, 50026, 50029}           # what a box for writing may be called if the page only made it one and did not say so
 WANTED = (RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, VALUE, PICKED, TOGGLE, CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, UNFOLDED, VALID, READONLY)
@@ -1370,7 +1370,7 @@ class Page(Window):
 
     def cursor(self):
         """The control the keyboard would go to in this window, or nothing."""
-        if self.fox and not gecko.active(self.at["window_id"]) and gecko.wake(self.at["window_id"]):
+        if self.fox and (not gecko.active(self.at["window_id"]) and gecko.wake(self.at["window_id"]) or gecko.recall(self)):
             self.steady()                       # only an active window says it, and what a key would do is asked about before it is pressed
         return next((r for r in self.body if r["focused"]), None)
 
@@ -2317,7 +2317,7 @@ class Page(Window):
     def begins(self, line="", mine=None, had_it=False):
         """A text of its own begins here. line: what the last line of the box has in it already. mine: the part of it that has the cursor, from aim().
         signs: the one that its editor has just put there; unsigned: which kinds of list are left to him to go on with. had_it: did the box have the cursor when it was pressed?"""
-        self.line, self.mine, self.signs, self.unsigned, self.as_typed, self.dots, self.was_in, self.further = line, mine, None, set(), True, set(), had_it, None
+        self.line, self.writes_at, self.signs, self.unsigned, self.as_typed, self.dots, self.was_in, self.further = line, mine, None, set(), True, set(), had_it, None
 
     def write(self, text, many, more=False, box=None, line="", still=None, bar=False, had_it=False):
         """Type. A new line is shift+enter where the box has lines, because a bare enter sends in many chats; elsewhere it is a space.
@@ -2413,7 +2413,7 @@ class Page(Window):
         el, end = box["el"], time.perf_counter() + .3
         while True:
             try:
-                away = self.up_there() or not self.cursor_in(box, self.mine) if self.fox else self.up_there() or not el.CurrentHasKeyboardFocus and (not (e := self.focused()) or not self.kin(el, e))
+                away = self.up_there() or not self.cursor_in(box, self.writes_at) if self.fox else self.up_there() or not el.CurrentHasKeyboardFocus and (not (e := self.focused()) or not self.kin(el, e))
             except comtypes.COMError:           # the page has taken it away
                 away = True
             if not away or time.perf_counter() > end:
@@ -2491,8 +2491,10 @@ class Page(Window):
         except (AttributeError, ValueError):
             its = None
         if not (its and its.Length):
-            up = a.RawViewWalker.GetParentElement(e)
-            if not up or not re.search("expanded=true" if e.CurrentIsKeyboardFocusable else r"expanded=true|haspopup=(?!false)", el.CurrentAriaProperties or ""):
+            up, says = a.RawViewWalker.GetParentElement(e), el.CurrentAriaProperties or ""
+            if el.CurrentFrameworkId == "Gecko":        # there it shows in what can be done with the box
+                says = "expanded=true" if el.GetCurrentPropertyValue(UNFOLDED) == 1 else "haspopup=true" if el.GetCurrentPropertyValue(CANUNFOLD) else ""
+            if not up or not re.search("expanded=true" if e.CurrentIsKeyboardFocusable else r"expanded=true|haspopup=(?!false)", says):
                 return False
             b, r = el.CurrentBoundingRectangle, up.CurrentBoundingRectangle
             return r.left < b.right and r.right > b.left and min(abs(r.top - b.bottom), abs(b.top - r.bottom)) < b.bottom - b.top + 60
@@ -2571,9 +2573,10 @@ class Page(Window):
         """The last line of a box with the spaces in it, if it says those."""
         with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
             text = box["el"].GetCurrentPropertyValue(VALUE)
-            if self.fox and box.get("plain"):   # of an editor Firefox gives only the beginning, and that without its lines
-                text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(-1)
-                text = written(box["el"], -1) + text[len(text.rstrip()):].replace("\n", "")
+            if self.fox and (box.get("plain") or box["role"] == "Edit" and box.get("web")) and (its := box["el"].GetCurrentPattern(10014)):
+                full, lines = its.QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(-1), written(box["el"], -1)
+                if box.get("plain") or lines.count("\n") > (text or "").count("\n"):             # of an editor Firefox gives only the beginning, and that without its lines
+                    text = lines + full[len(full.rstrip()):].replace("\n", "")
             return re.sub("[\u200b\ufeff\r]", "", text or "").rpartition("\n")[2]
         return ""
 
@@ -2923,6 +2926,7 @@ class Page(Window):
         if self.fox and not gecko.active(self.at["window_id"]):
             return None
         try:
+            self.fox and gecko.recall(self)
             e = self.doc and self.doc.FindFirst(4, client().CreatePropertyCondition(FOCUS, True))
             if not e:
                 return False if self.doc else None
@@ -2933,12 +2937,17 @@ class Page(Window):
     def with_cursor(self):
         """Firefox: what has the cursor in this window, a box or not, on the page or around it. Quick while the window is in front. Nothing: nobody knows."""
         hwnd = self.at["window_id"]
+        gecko.recall(self)
         if gecko.front() == hwnd:
             e, pid = client().GetFocusedElement(), w.DWORD()
             u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
             if e and e.CurrentProcessId == pid.value and gecko.front() == hwnd:           # else that is a part of the program he just went to
                 return e
-        return ask_field(hwnd, lambda e: e.CurrentHasKeyboardFocus and e) or self.doc and (
+        return self.has_it()
+
+    def has_it(self):
+        """What says that it has the cursor: the address field, the page itself, or something on it. Nothing: none of them does."""
+        return ask_field(self.at["window_id"], lambda e: e.CurrentHasKeyboardFocus and e) or self.doc and (
             self.doc.CurrentHasKeyboardFocus and self.doc or self.doc.FindFirst(4, client().CreatePropertyCondition(FOCUS, True))) or None
 
     def wanders(self, moves):
@@ -3006,7 +3015,8 @@ class Page(Window):
             if self.fox and not self.cursor_in(r, mine):
                 raise ValueError("the cursor went on to another box")
             return self.chord("ctrl+a")
-        r["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.Select()
+        text = r["el"].GetCurrentPattern(10014) or self.fox and mine.GetCurrentPattern(10014)       # Firefox: only the part of a box that is written in has it
+        text.QueryInterface(U.IUIAutomationTextPattern).DocumentRange.Select()
 
     def set(self, r, value):
         """Type into a box the way a person would, so the page notices. Replaces what was there."""
@@ -3375,7 +3385,7 @@ class Page(Window):
             on = not self.fox or self.has_cursor(bars[0], 0)
             if self.quit() and not over:
                 on and self.key("escape")
-                raise Stop("he said stop before the address was opened")
+                raise Moved("he said stop before the address was opened")            # so nobody tries it in another way
             return on
         for again in (self.fox, False):         # Firefox can still be busy with the page before, and then the first press is lost
             stays()

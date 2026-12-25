@@ -281,6 +281,7 @@ For a question about the text use page."""
                 time.sleep(.04)
             return found
         except (Stop, comtypes.COMError) as e:
+            check()                             # he said stop while the address was typed: then that is all
             raise Trouble(str(e) if isinstance(e, Stop) else "the browser does not answer")
         finally:
             if late := new or next((t["id"] for t in page.tabs(hwnd) if t["id"] not in had and t["selected"]), None):

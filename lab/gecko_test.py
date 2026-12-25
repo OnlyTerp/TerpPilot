@@ -432,6 +432,36 @@ def covered():
     finally: page.fields, page.field = was, field
 
 
+def early():
+    """Firefox does not say where the cursor was before it was asked for the first time."""
+    box, whole = Fake(CurrentControlType=50004), Fake(CurrentControlType=50030); was, sent, on = (gecko.active, native.u.GetWindowThreadProcessId, native.u.SendNotifyMessageW, set(gecko.told)), [], [True]; known = [None]
+    class Window: at, doc = dict(window_id=5), 1; has_it = lambda s: known[0]
+    def tells(h, m, way, more): sent.append((m.value if hasattr(m, "value") else m, way.value)); known[0] = box if len(sent) == 4 else known[0]
+    gecko.active, native.u.GetWindowThreadProcessId, native.u.SendNotifyMessageW = lambda _: on[0], lambda h, p: setattr(p._obj, "value", 77) or 1, tells; gecko.told.clear()
+    try:
+        on[0] = False; check("a window that is behind is told nothing: it hears of it when it is woken", not gecko.recall(Window()) and not sent and not gecko.told); on[0] = True
+        known[0] = box; check("nor one that says where its cursor is", not gecko.recall(Window()) and not sent); known[0] = None; check("  and it is not asked again", not gecko.recall(Window()) and not sent); gecko.told.clear()
+        check("one that says nothing hears that he left and is back, in that order", gecko.recall(Window()) and sent == [(6, 0), (8, 0), (6, 1), (7, 0)] and known[0] is box, sent)
+        known[0] = None; check("  only once: from then on it notes by itself where the cursor is", not gecko.recall(Window()) and len(sent) == 4, sent)
+        gecko.told.clear(); sent.clear(); known[0] = whole; check("the page as a whole has it: that can be a box as well, so it hears it, too", gecko.recall(Window()) and len(sent) == 4 and known[0] is box, sent)
+        gecko.told.clear(); going = Window(); going.has_it = lambda: (_ for _ in ()).throw(page.comtypes.COMError(0, "", None)); check("a page that is just going: nothing is sent, and it is asked again later", not gecko.recall(going) and len(sent) == 4 and not gecko.told, sent)
+    finally: gecko.active, native.u.GetWindowThreadProcessId, native.u.SendNotifyMessageW = was[:3]; gecko.told.clear(); gecko.told.update(was[3])
+
+
+def lets_go():
+    """He lets go of shift, or takes ctrl, while a press waits for Firefox. What is put back is what he holds then."""
+    names, sets = ("AttachThreadInput", "GetKeyboardState", "SetKeyboardState", "GetAsyncKeyState", "SendMessageTimeoutW", "GetWindowThreadProcessId"), []; was = {(x, n): getattr(x, n) for x in (page.u, native.u) for n in names}
+    P = page.Page.__new__(page.Page); P.at, P.ripe = dict(window_id=5), lambda: None
+    try:
+        for what, before, after in (("he lets go of shift", {16}, set()), ("he takes ctrl", set(), {17}), ("he goes on holding alt", {18}, {18})):
+            down = set(before); sets.clear()
+            def takes(*_): down.clear(); down.update(after); return 1
+            fakes = dict(AttachThreadInput=lambda *_: 1, GetKeyboardState=lambda s: [s.__setitem__(k, 0x80) for k in down] and 1, SetKeyboardState=lambda s: sets.append(bytes(s)) or 1, GetAsyncKeyState=lambda k: 0x8000 if k in down else 0, SendMessageTimeoutW=takes, GetWindowThreadProcessId=lambda *_: 1)
+            for x in (page.u, native.u): [setattr(x, n, f) for n, f in fakes.items()]
+            P.tell(5, 0x201, 1, 0); held = [{k for k in native.HANDS if s[k]} for s in sets]; check(f"a press waits for Firefox, and {what}: the press has none of his keys, and he has what he holds by then", held == [set(), after], held)
+    finally: [setattr(x, n, f) for (x, n), f in was.items()]
+
+
 def sleeping():
     """Other windows cover all of it, and the page sleeps: it is woken, for as long as it is worked on."""
     kept, idle, lights, slow = native.lit, gecko.AWAKE, [], [0]; import contextlib, time
@@ -879,5 +909,5 @@ def window():
 
 
 if "window" in sys.argv: window()
-else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); another(); leaves(); covered(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
+else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); another(); leaves(); covered(); early(); lets_go(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
 print(f"{len(bad)} wrong: {bad}" if bad else "gecko: all good"); sys.stdout.flush(); os._exit(bool(bad))

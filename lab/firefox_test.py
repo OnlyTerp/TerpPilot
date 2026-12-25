@@ -22,7 +22,7 @@ def check(name, ok, more=""):
 
 
 PAGE = """<!doctype html><title>NAME</title><input id=a aria-label=Name><textarea id=b aria-label=Message></textarea><div id=e contenteditable role=textbox aria-label=Note style="border:1px solid;height:60px"></div>
-<select id=s aria-label=Colour><option>red<option>green<option>blue</select><button id=go onclick="n=(window.n||0)+1;document.title='Pressed '+n">Go</button><form onsubmit="sent=1;return false"><input id=f aria-label=Order></form><input id=g aria-label=Find onfocus="if(!window.q){q=document.body.insertBefore(document.createElement('input'),document.body.firstChild);q.setAttribute('aria-label','Find on this site');q.focus()}"><table><tr><td contenteditable id=c>x</td></tr></table>""" + "".join(f"<p>line {i}</p>" for i in range(150))
+<select id=s aria-label=Colour><option>red<option>green<option>blue</select><button id=go onclick="n=(window.n||0)+1;document.title='Pressed '+n">Go</button><form onsubmit="sent=1;return false"><input id=f aria-label=Order></form><input id=g aria-label=Find onfocus="if(!window.q){q=document.body.insertBefore(document.createElement('input'),document.body.firstChild);q.setAttribute('aria-label','Find on this site');q.focus()}"><table><tr><td contenteditable id=c>x</td></tr></table>""" + "".join(f"<p>line {i}</p>" for i in range(150)) + "<script>typed=0;a.oninput=()=>typed++;document.title=='Mine'&&a.focus()</script>"
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -45,6 +45,11 @@ def windows():
     u.EnumWindows(native.PROC(look), 0); return out
 
 
+# his cursor was in a box before anybody asked this Firefox about its page: it does not say by itself where that is, see gecko.recall()
+time.sleep(1); T, P = tab("mine"), page.Page(hands, proc.pid, mine, None); P.read(); knew, name = bool(P.has_it()), next(r for r in P.body if r["label"] == "Name")
+check("the page put the cursor into a box before anybody asked" + (", and Firefox said it at once this time" if knew else ": Firefox does not say so"), T.js("document.activeElement.id") == "a")
+held = P.cursor(); check("  now it is told where the cursor is, and it has not moved", held and held["label"] == "Name" and T.js("document.activeElement.id") == "a", held and held["label"])
+P.set(name, "Ada"); check("  and what is typed there arrives letter by letter", T.js("a.value+typed") == "Ada3", T.js("a.value+' '+typed"))
 lc.window(base + "his"); end = time.time() + 15
 while time.time() < end and not (len(windows()) == 2 and any(x["url"].endswith("/his") for x in lc.pages())): time.sleep(.1)
 his = next(x for x in windows() if x != mine); time.sleep(1); T, H = tab("mine"), tab("his")

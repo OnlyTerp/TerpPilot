@@ -82,7 +82,7 @@ def boxes():
         # a list has opened under the box, and the page says that the cursor is on an entry of it
         tab.js("notes.insertAdjacentHTML('afterend','<div id=people role=listbox><div id=ada role=option>Ada Lovelace</div></div>')")
         for how, names in (("which it names", "notes.setAttribute('aria-controls','people')"), ("which it names, and says that it is open", "notes.ariaExpanded='true'"), ("which it does not name, and says that it offers one", "notes.removeAttribute('aria-controls');notes.setAttribute('aria-haspopup','listbox')")):
-            tab.js(f"notes.setAttribute('aria-activedescendant','ada');{names}"); why = said(lambda: P.set(box("Notes"), "- milk\n- eggs\n\nThanks")); check(f"a list is open under the box, {how}: it goes on", not why and shows("Notes") == "• milk\n• eggs\n\nThanks", (why, shows("Notes")))
+            tab.js(f"notes.setAttribute('aria-activedescendant','ada');{names}"); why = said(lambda: P.set(box("Notes"), "- milk\n- eggs\n\nThanks")); check(f"a list is open under the box, {how}: it goes on" + (", or he is told: Firefox does not say whether the entry could have the cursor itself" if P.fox and "offers" in how else ""), not why and shows("Notes") == "• milk\n• eggs\n\nThanks" or why and P.fox and "offers" in how, (why, shows("Notes")))
         tab.js("notes.removeAttribute('aria-activedescendant');notes.setAttribute('aria-controls','people');notes.ariaExpanded='true'")
         for id_, what, at_ in (("letter", "a letter that does not say it is a box", "letter.innerText"), ("mail", "a mail in a list", "mail.gone")):          # there a backspace would take a letter, or the mail
             for where in ("mark", "signed"):
@@ -175,7 +175,7 @@ def more(P, tab, box, shows, flow, said):
     for moment in ("further_up", "chord"):
         for spot in (12, 24, 27):
             for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
-                tab.js("readme.value='Dear Ada, my own words\\n'"); real, left = getattr(P, moment), [1]
+                tab.js("readme.value='Dear Ada, my own words\\n'"); time.sleep(.2); real, left = getattr(P, moment), [1]
                 def goes(*a):
                     got = real(*a)
                     if left and (moment != "chord" or a[0] == "shift+home"): left.pop(); tab.js(f"readme.focus();readme.setSelectionRange({spot},{spot})"); time.sleep(.08)
@@ -185,7 +185,7 @@ def more(P, tab, box, shows, flow, said):
                 finally: delattr(P, moment)
                 now = tab.js("readme.value"); check(f"Readme, {how}: he clicks at letter {spot} of the same box {'before' if moment != 'chord' else 'after'} the sign is marked: not a letter is taken away, and he is told", not left and now.startswith("Dear Ada, my own words") and "\n1. milk\n2. eggs\n" in now and "another line" in why, (left, now, why))
     # he clicks beside the box, in a dialog that can have the cursor itself, or on a button of the editor
-    tab.js("window.ask=document.createElement('div');ask.setAttribute('role','dialog');ask.tabIndex=-1;ask.got=[];notes.before(ask);ask.append(notes);const b=document.createElement('button');b.id='bold';b.textContent='Bold';ask.append(b);ask.addEventListener('keydown',e=>{if(e.target!=notes)ask.got.push(e.key)});ask.addEventListener('keypress',e=>{if(e.target!=notes)ask.got.push(e.key)});show()")
+    tab.js("window.ask=document.createElement('div');ask.setAttribute('role','dialog');ask.tabIndex=-1;ask.got=[];notes.before(ask);ask.append(notes);const b=document.createElement('button');b.id='bold';b.textContent='Bold';ask.append(b);ask.addEventListener('keydown',e=>{if(e.target!=notes)ask.got.push(e.key)});ask.addEventListener('keypress',e=>{if(e.target!=notes)ask.got.push(e.key)});show()"); time.sleep(.6)
     for where in ("ask", "bold"):
         for how, put in ways:
             tab.js("lines=[''];show();ask.got.length=0"); real, n = P.chord, [0]
