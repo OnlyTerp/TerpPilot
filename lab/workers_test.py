@@ -321,6 +321,9 @@ def apart():
     # two that wait for their place at the same time, with names that say nothing to a file name: none of them has made its folder yet
     host.yes, t = True, Pretend(host); them = [t.add(n, "look into it") for n in ("\u0446\u0435\u043d\u044b", "\u043e\u0442\u0447\u0451\u0442", "C++", "C")]; boss = t.add("trip", "plan it", lead=True); them += [t.add(n, "look into it", boss=boss) for n in ("\u6771\u4eac", "\u5927\u962a")]
     check("each agent has a folder of its own, whatever it is called", len({x.own for x in them}) == len(them) and all(x.own.parent == (boss.own / "parts" if x.boss else W.WORK) for x in them), [x.own.name for x in them]); t.close()
+    # Claude Code ended while its agent was done and kept awake for a follow-up
+    t = Pretend(host); x = begun(t, name="menu", ask="write a menu"); gone = x.claude; x.do_finish("It is ready."); awake = x.claude is gone; gone.dies(); x.tell("make it shorter")
+    check("more for one whose Claude Code has ended meanwhile: a new one gets it", awake and until(lambda: x.claude not in (None, gone) and x.claude.orders, 3) and "make it shorter" in x.claude.orders[0] and "It is ready" in x.claude.orders[0], (x.state, gone.orders)); t.close()
 
 
 def results():

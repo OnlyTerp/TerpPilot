@@ -761,8 +761,16 @@ class Worker:
                 self.claude.tell("End the job with the finish tool.")
             else:
                 self.close_with("done", aloud(self.result) or "It is done.")
-        elif kind == "gone" and self.state in BUSY and not self.killed:
-            self.revive(e) or self.fail(sorry(""))
+        elif kind == "gone" and not self.killed:
+            with self.lock:                             # it was done and only kept awake for a follow-up: that one goes to a new one, or it would wait for an answer of this one
+                idle = self.state not in BUSY and e is self.claude
+                if idle:
+                    self.claude = e.worker = None
+            if idle:
+                self.team.let_go(e)
+                self.save()
+            elif self.state in BUSY:
+                self.revive(e) or self.fail(sorry(""))
 
     @meter.odd
     def count(self, event):
