@@ -39,16 +39,16 @@ def piece(name, begin, end):
 
 def rules():
     """install.cmd asks before it starts the installer."""
-    line = re.search(r'^powershell -NoProfile -Command "(.*)"$', text("install.cmd"), re.M)[1]
+    line = re.search(r'^"%ps%" -NoProfile -Command "(.*)"$', text("install.cmd"), re.M)[1]
     stand = """function Get-ExecutionPolicy { param($Scope) if ($Scope -eq $env:WHO) { $env:RULE } else { 'Undefined' } }
 function Get-Content { param($LiteralPath, $Stream) if ($env:MARK -and $LiteralPath -eq 'the script' -and $Stream -eq 'Zone.Identifier') { '[ZoneTransfer]', "ZoneId=$env:MARK" } }
 """
-    ask = lambda rule, mark="", who="MachinePolicy": ps(stand + line + "\nexit 0", RULE=rule, MARK=mark, WHO=who, TERPPILOT_FILE="the script")[1]
+    ask = lambda rule, mark="", who="MachinePolicy": ps(stand + line + "\nexit 0", RULE=rule, MARK=mark, WHO=who, TERPPILOT_SCRIPT="the script")[1]
     check("a company that allows no scripts, or only signed ones", [ask("Restricted"), ask("AllSigned", who="UserPolicy")] == [9, 9])
-    check("a company whose rule is RemoteSigned, and files out of a downloaded ZIP: said before it fails", [ask("RemoteSigned", "3"), ask("RemoteSigned", "3", "UserPolicy")] == [9, 9])
+    check("a company whose rule is RemoteSigned, and files out of a downloaded ZIP: said before it fails", [ask("RemoteSigned", "3"), ask("RemoteSigned", "3", "UserPolicy")] == [8, 8])
     check("  the same rule, and files that came another way: goes on", [ask("RemoteSigned"), ask("RemoteSigned", "1")] == [0, 0])
     check("  no rule: goes on, marked or not", [ask("Undefined", "3"), ask("Unrestricted")] == [0, 0])
-    check("  it looks at the file that it starts", 'set "TERPPILOT_FILE=%~dp0src\\install.ps1"' in text("install.cmd"))
+    check("  it looks at the file that it starts", 'set "TERPPILOT_SCRIPT=%~dp0src\\install.ps1"' in text("install.cmd"))
 
 
 def pasted():

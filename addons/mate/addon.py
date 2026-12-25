@@ -51,7 +51,7 @@ SAYS = [(re.compile(HEAD + f"(?:{said})" + TAIL), act) for act, said in (
 
 N = r"(?:(?P<n>a|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}) (?:more )?(?:(?:blocks?|steps?) )?|(?:a (?:bit|little) |even |much |some )*(?:more )?)?"
 STEER = [(re.compile(HEAD + r"(?:no |wait |but )*" + said + TAIL), how) for said, how in (
-    (rf"(?:(?:make|build) (?:it|that) )?{N}(?P<how>higher|taller|lower|wider|broader|narrower|longer|shorter)", ""), (rf"(?!(?:left|right)(?: please| now)?$)(?:(?:move|put|build) (?:it|that) )?{N}(?:further )?(?:to (?:the|your) )?(?P<how>left|right)", ""), (rf"(?:(?:move|put) (?:it|that) )?{N}(?P<how>closer|nearer|further away|farther away|further back|back a bit)", ""),
+    (rf"(?!even \w+$)(?:(?:make|build) (?:it|that) )?{N}(?P<how>higher|taller|lower|wider|broader|narrower|longer|shorter)", ""), (rf"(?!(?:left|right)(?: please| now)?$)(?:(?:move|put|build) (?:it|that) )?{N}(?:further )?(?:to (?:the|your) )?(?P<how>left|right)", ""), (rf"(?:(?:move|put) (?:it|that) )?{N}(?P<how>closer|nearer|further away|farther away|further back|back a bit)", ""),
     (r"(?:not (?:there|here)|(?:that is|that's) the wrong place|(?:the )?wrong place|somewhere else)", "not there"), (r"(?:(?:put|build|move) (?:it|that) )?(?:right |over |rather )+there", "there"), (r"(?:(?:put|build|move) (?:it|that) )(?:right |over )?(?:here|there)", ""))]
 SAME = dict(taller="higher", broader="wider", nearer="closer")
 

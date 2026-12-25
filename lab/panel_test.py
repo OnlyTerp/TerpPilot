@@ -175,7 +175,7 @@ def opening():
 
     async def go(hears, early=False):
         s, known, asked = object.__new__(app.Server), threading.Event(), []; s.others, s.session, s.settings = {}, None, dict(language="en", talk=True); s.latest = {("settings", None): dict(t="settings", language="de")}
-        s.saw, s.asks = lambda d: None, asked.append
+        s.saw, s.asks, s.program = lambda d: None, asked.append, None
         def other_ears():
             known.wait(5)
             if isinstance(hears, Exception): raise hears
