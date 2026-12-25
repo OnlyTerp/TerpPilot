@@ -48,6 +48,10 @@ require(main)
   panel().setBounds({ x: 300, y: 200, width: 1040, height: 720 }); await monitors(area(1, 0, 0, 1920, 1080), area(2, 1920, 0, 1920, 1080)); await open(); out.stays = panel().getBounds()
   panel().setBounds({ x: 1913, y: 0, width: 974, height: 1047 }); await open(); out.side = panel().getBounds()
   panel().setBounds({ x: 2400, y: 200, width: 1040, height: 720 }); await monitors(area(1, 0, 0, 1920, 1080)); await open(); out.gone = panel().getBounds()
+  const two = [area(1, 0, 0, 1920, 1080), area(2, 0, 1080, 1920, 1080)]
+  await monitors(...two); panel().setBounds({ x: 300, y: 900, width: 1040, height: 720 }); await monitors(...two); await open(); out.stacked = panel().getBounds()
+  const row = [area(1, 0, 0, 1920, 1080), area(2, 1920, 0, 1920, 1080)]
+  await monitors(...row); panel().setBounds({ x: 900, y: 100, width: 2200, height: 800 }); await monitors(...row); await open(); out.across = panel().getBounds()
   await monitors(area(1, 0, 0, 910, 512)); out.enlarged = panel().getBounds()
   panel().big = true; panel().b = { x: -8, y: -8, width: 926, height: 488 }; await monitors(area(1, 0, 0, 800, 450)); out.maximised = panel().getBounds()
   console.log(JSON.stringify(out)); process.exit(0)
@@ -67,6 +71,8 @@ def panel():
     check("where it fits it stays where he put it", d["stays"] == b(300, 200, 1040, 720), d["stays"])
     check("and so does a window that fills half a screen, with its hidden edges", d["side"] == b(1913, 0, 974, 1047), d["side"])
     check("its monitor is unplugged while it is hidden: it opens on the one that is left", d["gone"] == b(880, 200, 1040, 720), d["gone"])
+    check("two monitors above each other, and most of it on the lower one: its title is on the upper one, so it stays", d["stacked"] == b(300, 900, 1040, 720), d["stacked"])
+    check("he pulled it wide across two monitors: it stays like that", d["across"] == b(900, 100, 2200, 800), d["across"])
     check("a larger scale while it is open: it shrinks into the screen", d["enlarged"] == b(0, 0, 910, 472), d["enlarged"])
     check("a maximised one is left to Windows", d["maximised"] == b(-8, -8, 926, 488), d["maximised"])
 

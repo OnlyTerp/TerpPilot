@@ -274,8 +274,9 @@ function up() {
    its title bar with the way to close it is always somewhere he can reach. The 16 are for the edges Windows hides on a window that fills a side of the screen. */
 const least = a => [Math.min(720, a.width), Math.min(480, a.height)]
 function reach(b) {
-  const a = screen.getDisplayMatching(b).workArea
-  if (b.width <= a.width + 16 && b.height <= a.height + 16 && hits({ x: b.x + 60, y: b.y, w: b.width - 120, h: 40 }, { x: a.x, y: a.y, w: a.width, h: a.height })) return b
+  const a = screen.getDisplayMatching(b).workArea, on = r => screen.getAllDisplays().map(d => d.workArea).filter(q => hits(r, { x: q.x, y: q.y, w: q.width, h: q.height })).length
+  const title = { x: b.x + 60, y: b.y, w: b.width - 120, h: 40 }, wide = on(title) > 1 && on({ x: b.x + b.width - 60, y: b.y, w: 44, h: 40 })       // pulled across two monitors on purpose: that is his, as long as its X is on one of them
+  if (on(title) && (b.width <= a.width + 16 || wide) && b.height <= a.height + 16) return b
   const width = Math.min(b.width, a.width), height = Math.min(b.height, a.height)
   return { x: clamp(b.x, a.x, a.x + a.width - width), y: clamp(b.y, a.y, a.y + a.height - height), width, height }
 }
