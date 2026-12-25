@@ -175,6 +175,31 @@ def brief(step):
     return json.dumps(step, ensure_ascii=False, separators=(",", ":"))
 
 
+def proper(step):
+    """JSON lets a model write 42 where a sentence belongs, [3] for 3, and one check without the list around it. Put right in place, because everything after this counts on it.
+    A check that says nothing, like true, is left out: then it proves nothing."""
+    def number(of, k):                                      # the window writes its numbers as [3]
+        if isinstance(v := of.get(k), (list, dict)):
+            of[k] = v[0] if isinstance(v, list) and len(v) == 1 and not isinstance(v[0], (list, dict)) else json.dumps(v, ensure_ascii=False)
+    do = step.get("do")
+    if do in ("click", "set", "menu", "point", "scroll", "tab", "window"):
+        number(step, "id")
+        number(step, "window")
+    if do in ("done", "ask", "fail", "answer", "tab", "window", "go", "open") and "say" in step and not isinstance(say := step["say"], str):
+        if say is None or isinstance(say, bool):            # nothing to say
+            del step["say"]
+        else:
+            step["say"] = " ".join(map(str, say)) if isinstance(say, list) else str(say)
+    if do == "done" and "expect" in step:
+        expect = step["expect"]
+        step["expect"] = [x for x in (expect if isinstance(expect, list) else [expect]) if isinstance(x, (str, dict))]
+        for x in step["expect"]:
+            if isinstance(x, dict):
+                number(x, "id")
+                number(x, "changed")
+    return step
+
+
 def wording(text, brief):
     """The instructions hold both ways to write a step: ⟦as JSON¦short⟧. Takes one of them."""
     return re.sub(r"⟦(.*?)¦(.*?)⟧", lambda m: m[2 if brief else 1], text, flags=re.S)
