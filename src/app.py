@@ -4128,13 +4128,15 @@ def main(server=None, data=DATA, more=(), ready=None):
     if server is None:
         argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     server, test = server or Server(test=False), server is not None
-    try:                                    # it may be running at another port than the usual one, which is free again by now
-        noted = int((data / "port").read_text("utf-8"))
-        if noted in SPARE and (hwnd := find_window()) and another(noted):
-            native.u.SetForegroundWindow(hwnd)
-            return
-    except (OSError, ValueError):
-        pass
+
+    def shown():
+        """It may be running at another port than the usual one, which is free again by now. Then that one is shown."""
+        with contextlib.suppress(OSError, ValueError):
+            if int((data / "port").read_text("utf-8")) in SPARE and (hwnd := find_window()) and another(int((data / "port").read_text("utf-8"))):
+                native.u.SetForegroundWindow(hwnd)
+                return True
+    if shown():
+        return
     end, spare = time.time() + 12, list(SPARE)
     while True:
         try:
@@ -4160,7 +4162,13 @@ def main(server=None, data=DATA, more=(), ready=None):
                 time.sleep(.25)
                 continue
             server.port, end = spare.pop(0), time.time() + 12
-    taken(data)                             # from here on others see that this folder is in use
+    end = time.time() + 12
+    while taken(data):                      # from here on others see that this folder is in use. A free port says nothing about it: somebody else may work with it at a spare one, or his own is just closing
+        if shown():
+            return
+        if time.time() > end:
+            raise Settled(SHARED)
+        time.sleep(.25)
     native.ahead()
     server.ahead()
     data.mkdir(parents=True, exist_ok=True)
@@ -4186,7 +4194,7 @@ def main(server=None, data=DATA, more=(), ready=None):
         return p
     window = server.program = up()
     server.shelled = window is not None
-    window = window or edge(server.url, data / "window")
+    window, starting = window or edge(server.url, data / "window"), None
     try:
         end, hwnd = time.time() + 60, None      # the first time after the PC was switched on it comes from a hard disk, past a virus scanner. One that ended is not waited for
         if server.shelled:
@@ -4224,8 +4232,9 @@ def main(server=None, data=DATA, more=(), ready=None):
         if server.holds:
             server.settings["hold"] = server.holds.name         # another one if that was taken
 
-        afar = doctor.far()
+        afar, wrong = doctor.far(), {}
         def begin():
+            nonlocal wrong
             try:
                 server.prepare(window.pid)
                 pc.player.glance(0)             # it takes a second to wake up, so now and not with his first request
@@ -4234,8 +4243,10 @@ def main(server=None, data=DATA, more=(), ready=None):
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
                 server.stuck = begin            # tried again once he has chosen something else
-                server.push(t="broken", **unstarted(e))
-        begin()
+                wrong = unstarted(e)
+                server.push(t="broken", **wrong)
+        starting = threading.Thread(target=begin, daemon=True)          # beside, because it can wait for hours until he signs in, and windows that crash meanwhile have to come back
+        starting.start()
         full, due = None, 0
         while (window.poll() is None or server.shelled and fell(window) and not server.left) and not server.closed.is_set():
             if window.poll() is not None:
@@ -4244,6 +4255,8 @@ def main(server=None, data=DATA, more=(), ready=None):
                 due, full = 0, None
                 server.push(t="shell", do="reader", on=bool(access.mode()))
                 server.push(t="note", text="The bar crashed and is back. It draws without the graphics card now. If you were in a call, press Talk to go on")
+                if server.stuck:                # said once, to the one that is gone
+                    server.push(t="broken", **wrong)
             elif due and time.time() > due:
                 raise Gone("Its window crashed and did not come back. Restart the PC, and if that does not help, run install.cmd in its folder: it repairs what is missing.")
             if server.session and server.shelled and server.session.shell_pid != window.pid:
@@ -4260,6 +4273,8 @@ def main(server=None, data=DATA, more=(), ready=None):
             if hwnd:
                 stay_on_top(hwnd)
     finally:
+        if starting:                            # what is only half built would stay behind
+            starting.join(2 if sys.exc_info()[0] else 60)
         if server.session:
             server.session.close()
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(window.pid)], capture_output=True, creationflags=0x08000000)

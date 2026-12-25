@@ -54,6 +54,9 @@ def two_people(home):
         both = home / "both"; both.mkdir(); p = subprocess.Popen([sys.executable, "-c", HOLDS, str(both)], stdin=subprocess.PIPE, stdout=subprocess.PIPE); p.stdout.readline()
         app.SPARE = (free(),); r = raised(lambda: app.main(app.Server(port=hers.port, logs=both / "calls"), both))
         check("both start it from one folder: it says so, and mixes nothing up", isinstance(r, app.Settled) and "same folder" in str(r) and not (both / "port").exists(), r)
+        app.time, now = NS(**{n: getattr(time, n) for n in dir(time) if not n.startswith("__")}), [time.time()]; app.time.time, app.time.sleep = lambda: now[0], lambda s: now.__setitem__(0, now[0] + s)
+        (both / "port").write_text("1"); r = raised(lambda: app.main(app.Server(port=free(), logs=both / "calls"), both)); app.time = time
+        check("  also when the usual port is free by then, and her note stays", isinstance(r, app.Settled) and "same folder" in str(r) and (both / "port").read_text() == "1", r); (both / "port").unlink()
         p.stdin.close(); p.wait(); check("she has closed hers: the folder is his", not app.taken(both)); check("  and his own is no reason against it", not app.taken(both))
         app.SPARE = (); r = raised(lambda: app.main(app.Server(port=hers.port, logs=home / "third/calls"), home / "third"))
         check("no port is left: that is said, and not that another program has it", isinstance(r, app.Settled) and "too many people" in str(r), r)
