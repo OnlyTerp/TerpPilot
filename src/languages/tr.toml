@@ -3,6 +3,8 @@
 # "{words} ara" alone is not here on purpose: "annemi ara" is a call and not a search.
 
 [tr]
+ordinary = ["para", "alt", "dost", "başta"]
+before = ["önce", "öncesinde"]
 name = "Türkçe"
 english = "Turkish"
 windows = 0x1F

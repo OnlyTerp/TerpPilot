@@ -2,6 +2,7 @@
 # Dutch parts its verbs, "zet het geluid uit", "doe Discord dicht", "zoek ... op": so many patterns have an end behind the {x}. "maar", "even" and "eens" can stand in the middle of nearly everything.
 
 [nl]
+before = ["eerst", "vooraf", "van tevoren"]
 name = "Nederlands"
 english = "Dutch"
 windows = 0x13

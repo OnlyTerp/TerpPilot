@@ -22,6 +22,7 @@ schedule = ["{n} (ledna|února|března|dubna|května|června|července|srpna|zá
 not = ["(dobré|dnes|dneska|včera) ráno", "(dobrý|včera) večer", "(dobré|včera|dnes|dneska) (dopoledne|odpoledne) (jsem|jsme|byl|byla|bylo)", "včera (ráno|dopoledne|odpoledne|večer|v noci)"]
 
 [cs]
+before = ["nejdřív", "nejprve", "předtím", "napřed"]
 name = "Čeština"
 english = "Czech"
 windows = 0x05
@@ -102,7 +103,7 @@ say_block = ["(zablokuj|zablokujte|zablokovat|blokni|bloknout|blokuj|zablokován
 say_leave = ["(opusť|opusťte|opustit) [tu |ten |tuhle |tenhle |tuto |tento ]", "(odejdi|odejděte|odejít|vystup|vystoupit|odpoj se|odhlas mě|vyskoč) (z|ze)"]
 say_unfriend = ["(zruš|zrušte|zrušit|ukonči|ukončit) (přátelství|kamarádství)", "(odeber|odeberte|odebrat|odstraň|odstraňte|odstranit|vyhoď|smaž) [ho |ji |je |si |mi ][z |ze ](přátel|přítele|přítelkyni)"]
 writes = ["(napiš|napište|napsat|piš|řekni|řekněte|vyhledej|vyhledejte|vyhledat|hledej|najdi|přečti|přečtěte|odpověz|odpovězte|vysvětli|zadej|pošli zprávu)"]
-never = ["(neblokuj|neblokujte|neruš|nerušte|neodhlašuj|neopouštěj|neopouštějte|neodcházej|neodebírej|neodstraňuj|ne|nikdy|nechci|nic|bez|jak|proč|co|kdo|kdy|jestli|zda|pokud|kdyby|není|nikdo|nikoho|aby ne)"]
+never = ["nesmíš", "nesmíte", "(neblokuj|neblokujte|neruš|nerušte|neodhlašuj|neopouštěj|neopouštějte|neodcházej|neodebírej|neodstraňuj|ne|nikdy|nechci|nic|bez|jak|proč|co|kdo|kdy|jestli|zda|pokud|kdyby|není|nikdo|nikoho|aby ne)"]
 
 [cs.do]
 "go to {site}" = ["(hledej|vyhledej) na {site}"]

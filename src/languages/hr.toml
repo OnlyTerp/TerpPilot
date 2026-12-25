@@ -1,4 +1,6 @@
 [hr]
+ordinary = ["para"]
+before = ["prvo", "najprije", "prije toga"]
 name = "Hrvatski"
 english = "Croatian"
 windows = 0x1A
@@ -17,7 +19,7 @@ instead = ["mislio sam", "mislila sam", "mislim na", "htio sam", "htjela sam", "
     "gornju", "donji", "donju", "lijevi", "lijevu", "desni", "desnu", "crveni", "plavi", "zeleni", "novi", "novu", "stari", "staru", "veliki", "mali", "u drugi", "u drugu", "na drugi", "na drugu", "za drugi", "za drugu", "u onu", "u onaj", "na onaj", "na onu", "za onu", "za onaj", "s onim", "s onom", "bez onog", "bez one",
     "samo onaj", "samo onu", "samo prvi", "samo prvu", "samo taj", "samo tu", "samo zadnji", "samo zadnju", "samo otvori", "samo zatvori", "samo pošalji", "samo spremi", "samo pokaži", "samo kopiraj", "samo napiši", "samo pročitaj", "oba", "obje"]
 go = ["smijem li"]
-risky = ["pošalji", "pošaljite", "poslati", "proslijedi", "izbriši", "izbrišite", "izbrisati", "obriši", "obrišite", "obrisati", "briši", "pobriši", "ukloni", "uklonite", "ukloniti", "odbaci", "odbacite", "odbaci promjene", "ne spremaj", "nemoj spremiti", "nemoj spremati", "ne spremi", "bez spremanja", "deinstaliraj",
+risky = ["uvijek dopusti", "pošalji", "pošaljite", "poslati", "proslijedi", "izbriši", "izbrišite", "izbrisati", "obriši", "obrišite", "obrisati", "briši", "pobriši", "ukloni", "uklonite", "ukloniti", "odbaci", "odbacite", "odbaci promjene", "ne spremaj", "nemoj spremiti", "nemoj spremati", "ne spremi", "bez spremanja", "deinstaliraj",
     "deinstalirajte", "premjesti u smeće", "premjesti u koš", "premjesti u otpad", "očisti povijest", "očisti sve", "očisti podatke", "formatiraj disk", "formatiraj pogon", "formatiraj particiju", "formatiraj karticu", "formatiraj uređaj", "tvorničke postavke", "ponovno postavi ovo računalo",
     "ponovno postavi računalo", "ponovno postavi uređaj", "resetiraj računalo", "resetiraj uređaj", "objavi", "objavite", "objaviti", "kupi", "kupite", "kupiti", "kupujem", "plati", "platite", "platiti", "naruči", "naručite", "naručiti", "naručujem", "uz obvezu plaćanja", "na blagajnu", "uplati", "uplatite", "isplati",
     "isplatite", "prebaci novac", "prenesi novac", "pošalji novac", "podigni novac", "nadoplati", "nadopuni račun", "dopuni račun", "rezerviraj odmah", "rezerviraj sada", "rezerviraj i plati", "licitiraj", "daj ponudu", "daj ponudu odmah", "prodaj", "prodajte", "potpiši", "potpišite", "autoriziraj", "autorizirajte", "odobri",

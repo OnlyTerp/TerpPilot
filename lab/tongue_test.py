@@ -162,7 +162,7 @@ for c, (yes, unclear, no) in SHORT.items():
     ok(f"{c}: an English yes", words.verdict("Yes, do it.") is True and words.verdict("no") is False)
     for other, (theirs, *_) in SHORT.items():                               # a yes of another language is nobody's yes
         if other != c: ok(f"{c}: the yes of {other} counts", all(words.verdict(t) is not True for t in theirs[:1]))
-    for t in tongue.STOPS: ok(f"{c}: {t!r} does not stop", words.is_stop(t))
+    for t in tongue.halts(c): ok(f"{c}: {t!r} does not stop", words.is_stop(t))
 tongue.use("es")
 for text, want in {"abre el": 1.8, "¿Qué hora es?": .5, "Tengo una reunión mañana": 1.4, "Abre la puerta de casa": .45}.items(): ok(f"waits {words.settles(text)} s after {text!r}", words.settles(text) == want)
 ok("an order", words.has_order("Oye, escribe a Ana que llego tarde") and not words.has_order("Ayer fui a casa de Ana"))

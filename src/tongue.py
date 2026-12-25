@@ -47,6 +47,18 @@ ENDS = re.compile(rf"(?<=[.!?\u2026])(?:\s+|(?=[{PACKED}]))")
 NAME = r"terp?[ -]?pilot|terp"          # its own name, however the ears write it
 
 
+class Late:
+    """A pattern that is made when it is first used: the words of all languages take a second to prepare, and most of it is for windows that are not open yet."""
+
+    def __init__(self, pattern, flags=0):
+        self.pattern, self.flags = pattern, flags
+
+    def __getattr__(self, name):            # asked for only until it is made
+        made = re.compile(self.pattern, self.flags)
+        self.__dict__.update({k: getattr(made, k) for k in ("search", "match", "fullmatch", "sub", "split", "findall", "finditer")})
+        return getattr(made, name)
+
+
 def use(choice):
     """His choice on the settings page. Anything unknown is English."""
     global code, pick
@@ -496,20 +508,31 @@ STOPS = {plain(x) for d in ALL.values() for x in d["stop"]}
 CALLS = {plain(x) for d in ALL.values() for x in d.get("calls", [])}
 
 
+@functools.lru_cache(None)
+def halts(of):
+    """The stops of all languages that are one in this one: "seis" is six in Spanish, and stop in Finnish. Its own always count."""
+    d = ALL.get(of)
+    if not d:
+        return STOPS
+    known(of)
+    usual = [*d["numbers"].get("words", ()), *d["numbers"].get("more", ()), *d.get("ordinary", ())]           # ordinary: words of it that are a stop somewhere else
+    return STOPS - ({plain(p) for x in usual for p in spread(x)} - {plain(x) for x in d["stop"]})
+
+
 def stops(text):
     """The stop of every language works in every language, with its name in front or behind as well."""
     cut = re.sub(rf"(?i){OUTER}(?:{NAME}){INNER}", " , ", text)           # as good as a mark: "Hey TerpPilot stopp", "Não TerpPilot, para"
     said = plain(cut)
-    if said in STOPS or code == "en" and cut == text:
-        return said in STOPS
+    if said in halts(code) or code == "en" and cut == text:
+        return said in halts(code)
     *front, last = [plain(p) for p in re.split(r"[,.;:!\u2026\u2014]+", tidy(cut)) if plain(p)] or [""]        # "Nein, stopp!". Without a mark "não para" is "don't stop"
     if code == "en":
         return last in STOPS and CALLS.issuperset(front)
-    w = known(code)
+    w, some = known(code), halts(code)
     if w.fixed.get(said) == "hold on a second":         # "warte halt kurz" is no "halt"
         return False
     once = lambda x: re.sub(r"^(\S.*?)(?: \1)+$", r"\1", x)             # "para para para"
-    ends = lambda x: not STOPS.isdisjoint(map(once, (w.peel(x)[0], w.peel(w.between.sub("", x))[0])))         # "hör bitte auf"
+    ends = lambda x: not some.isdisjoint(map(once, (w.peel(x)[0], w.peel(w.between.sub("", x))[0])))         # "hör bitte auf"
     if len(said) > 90:
         return False
     said, last = w.lead.sub("", said), w.lead.sub("", last)         # "äh stopp", and "nein stopp", "mais arrête" where that cannot be "don't stop"
@@ -809,8 +832,8 @@ class Risky:
         rules += [rf"\b(?:{either(lists['link'])})\b"] if "link" in kinds else []
         rules += [rf"\b(?:{either(p for x in lists['wrong'] for p in spread(x))})\b"] if "wrong" in kinds else []
         rules += [rf"(?:{either(x for x in lists['first'] if x[0] != '=')})\b|(?:{either(x for x in lists['first'] if x[0] == '=')})$"] if "first" in kinds else []
-        self.start = re.compile("|".join(rules))
-        self.anywhere = re.compile(("^(?:%s)" if kinds == ("first",) else "%s") % "|".join(rules))
+        self.start = Late("|".join(rules))
+        self.anywhere = Late(("^(?:%s)" if kinds == ("first",) else "%s") % "|".join(rules))
 
     def search(self, name):
         name = spare(name)

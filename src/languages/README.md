@@ -12,6 +12,8 @@ One file here is one language: `nl.toml` is Dutch, called by the letters Whisper
 - **yes** has only words that can mean nothing else. No "ok", "good", "right", "sure" and nothing said while listening. A wrong yes sends or deletes something.
 - **no** has every short word that turns an answer around, "wait", "but" and "not yet" too. It counts anywhere in a short answer.
 - **stop** works in every language at once, but only as all that was said. So no word that is an everyday answer in another language, and never one of this language's own commands.
+- **before** (optional) holds "first", "before that": "close Word, but save first" is not carried out from the front. **ordinary** (optional) holds everyday words that are a stop in another language, such as "alt" (everything) in Danish: here they stop nothing. The numbers never do.
+- In **yes** and **no** the plainest word stands first.
 - **risky**, **first** and **link** hold buttons in every language at once. Forms as they stand on real buttons: infinitive, imperative, and nouns where programs use them. What must not be held (menus, "payment methods", "my orders") goes into `ordinary` of the test.
 - **says**: short, friendly, informal where that is usual towards a program, and without saying whether TerpPilot is a he or a she. Each `{}` stays, in the same order. Every question ends with the words of `go`, and those stand at the end as a sentence of their own.
 

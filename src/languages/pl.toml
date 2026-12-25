@@ -1,6 +1,8 @@
 # Polish. The comment at the top of ../languages.toml explains every list, README.md here the rest.
 
 [pl]
+ordinary = ["para", "parę"]
+before = ["najpierw", "przedtem", "wcześniej"]
 name = "Polski"
 english = "Polish"
 windows = 0x15
@@ -41,7 +43,7 @@ instead = ["chodziło mi o", "chodzi mi o", "miałem na myśli", "miałam na my�
     "inne", "inną", "innego", "innej", "tylko ten", "tylko ta", "tylko te", "tylko tę", "tylko pierwszy", "tylko pierwszą", "do", "dla", "na tym drugim", "na tej drugiej", "w tym drugim", "w tej drugiej",
     "oba", "obie", "oboje"]
 go = ["czy mam to zrobić"]
-risky = ["wyślij", "wyślij teraz", "usuń", "skasuj", "usuwam", "opublikuj", "publikuj", "kup", "kupuję", "kupuj", "zapłać", "płacę", "zapłacę", "zamów", "zamawiam", "sprzedaj", "wystaw na sprzedaż", "przelej",
+risky = ["zawsze zezwalaj", "wyślij", "wyślij teraz", "usuń", "skasuj", "usuwam", "opublikuj", "publikuj", "kup", "kupuję", "kupuj", "zapłać", "płacę", "zapłacę", "zamów", "zamawiam", "sprzedaj", "wystaw na sprzedaż", "przelej",
     "wypłać", "wpłać", "opłać", "doładuj", "dopłać", "postaw zakład", "odinstaluj", "nadpisz", "zastąp", "zamień wszystko", "zamień wszystkie", "porzuć", "opróżnij", "wyloguj", "wyloguj się",
     "zamknij system", "wyłącz komputer", "uruchom ponownie", "uruchom mimo to", "uruchom jako administrator", "dezaktywuj", "autoryzuj", "upoważnij", "unieważnij", "cofnij dostęp", "odbierz dostęp",
     "wycofaj zgodę", "przenieś do kosza", "do kosza", "wyczyść dane", "wyczyść dane przeglądania", "wyczyść czat", "wyczyść rozmowę", "wyczyść pamięć", "wyczyść kosz", "wyczyść schowek",
