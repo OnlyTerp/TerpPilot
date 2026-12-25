@@ -51,6 +51,7 @@ import terminal
 import tongue
 import truth
 import undo
+import webstate
 import when
 import words
 from fresh import Fresh, owner
@@ -2232,6 +2233,9 @@ class TerpPilot:
             total = time.perf_counter() - start - self.waited
             self.lap("proof")
             undo.finished(self)
+            if status == "done" and (wrong := self.astray(first_look)):
+                status, say = "fail", wrong
+                extra.pop("proof", None)
             if self.report and status in ("done", "unproven", "stopped", "declined"):
                 after = status == "done" and self.steps and not self.host.owner(self.steps[-1]["do"])      # something else came after it
                 say, extra["report"] = f"{self.report} {say}" if after else self.report, True
@@ -2547,7 +2551,7 @@ class TerpPilot:
                     self.served += 1            # the host itself saw it come up
                     self.emit("step", step=ending, ok=True, ms=round(1000 * (time.perf_counter() - t)), name=name)
                     self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
-                    if ending.get("say") and not onward and not self.unseen:        # the host itself saw the tab, page or window come up
+                    if ending.get("say") and not onward and not self.unseen and not (kind == "go" and webstate.wrong(self.window)):        # the host itself saw the tab, page or window come up
                         return finish("done", ending["say"], proof=[kind])
                 except Halt:
                     return finish("stopped", "")
@@ -2716,6 +2720,13 @@ class TerpPilot:
         self.landed()
         steps, served, _ = self.sound
         return len(self.steps) > steps and self.served - served + self.opened == len(self.steps) - steps
+
+    def astray(self, first):
+        """Did the last step lead to a page that is only an error? Then nothing is done, whatever the brain says. What to tell him instead, or nothing."""
+        last, page = self.steps[-1]["do"] if self.steps else "", self.window
+        if last not in ("go", "click", "key") or not hasattr(page, "tap") or webstate.ABOUT.search(self.goal or ""):
+            return ""
+        return webstate.wrong(page, None if last == "go" else first.get(page.at["window_id"]), last != "go")
 
     def there(self, goal):
         """"Go to Wikipedia and look up black holes", and that article was open in a tab already: nothing was left to press, and no change shows that it worked. What he wants to see has to stand in the address or the title."""
@@ -3026,6 +3037,8 @@ class TerpPilot:
             return end("done", told if told.startswith("Okay") else f"Okay, {name[:110]}. {told}".strip(), quick=False, proof=["set"])
         if step.get("aloud"):
             return end("done", {"maximize": "It is full size already.", "minimize": "It is minimized already.", "restore": "It has its normal size already."}.get(step.get("act"), "It was so already."), quick=True, proof=["seen"])
+        if hit.kind == "go" and (wrong := webstate.wrong(self.window)):
+            return end("fail", wrong, quick=False)
         return end("done", f"Done: {hit.name[:60]}.", quick=True, proof=["seen"])
 
     def retrace(self, goal, page, end, desktop=None):

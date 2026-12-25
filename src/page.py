@@ -32,6 +32,7 @@ import overlay                                                          # noqa: 
 import pc
 import privacy                                                          # noqa: E402
 import reflex                                                           # noqa: E402
+import webstate                                                         # noqa: E402
 import words                                                            # noqa: E402
 from fresh import Kept, changes, frame_of                               # noqa: E402
 from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, risky, wording        # noqa: E402
@@ -1027,6 +1028,8 @@ class Page(Window):
             lines += [f"[{t['id']}] tab {q(t['label'], 90)}" + (" (showing)" if t["selected"] else "") for t in self.tabs]
         if self.url:
             lines.append(f"Address: {q(self.url, 200)}")
+        if state := webstate.note(self):        # "This page says it does not exist (404)." To a model an error page looks like any other
+            lines.append(state)
         lines.append("Visible part, top to bottom:")
         body, words = [], []
         for r in self.body + [dict(role="end")]:
@@ -2083,7 +2086,7 @@ class Page(Window):
             if self.url.startswith("http") and ((self.url, self.title) != was or self.another(old)):       # asked for the address that is showing already, or one that leads back to it, only the page itself is another one
                 return
             if self.url.startswith(ERRORS):
-                raise Stop("the page did not load")
+                raise Stop(f"the page did not load. {webstate.wrong(self)}".strip())
             on = self.loading()
             came = came or on
             try:
