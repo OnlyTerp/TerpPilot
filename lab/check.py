@@ -329,6 +329,7 @@ def whole():
 # ---- the tests ---------------------------------------------------------------------
 GOING = set()
 TESTS.append("oneword_test.py")
+TESTS.append("signs_test.py")
 TESTS += ["launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
 TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]

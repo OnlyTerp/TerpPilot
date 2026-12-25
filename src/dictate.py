@@ -21,6 +21,7 @@ import numpy as np
 import gaming
 import native
 import privacy
+import signs
 import styles
 import tongue
 import undo
@@ -204,7 +205,7 @@ def written(text, own=(), ordinary=lambda word: False):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         head = cut_last(head) if head else ""
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = mended(corrected(text), own, ordinary)
+    text = mended(corrected(signs.put(text)), own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
         text = rule.sub(lambda m: ' "' + m[1].strip(" ,") + '"', text)
@@ -450,10 +451,11 @@ class Box:
     def fit(self, text, held=None, whole=True):
         """What he says as it goes into this box: behind "I think we" it begins with a space and a small letter, a name in a one-line box has no full stop, and
         each kind of program has a style of its own. held: saved texts that have their signs in the text already. whole: he has come to a rest."""
+        text = signs.bare(text)
         if self.fresh:
             had = (self.before(40) or "") if self.reads else ""
             line = had.rstrip(" ")
-            self.lead = " " if had and not had[-1].isspace() and had[-1] not in "([{\"'“‘/@#" and text[:1] not in ",.;:!?)" else ""
+            self.lead = " " if had and not had[-1].isspace() and had[-1] not in "([{\"'“‘/@#" and text[:1] not in ",.;:!?)]}%\u2026\u2122" else ""
             if self.lead and Box.open_end and Box.open_end[0] == self.window.at["window_id"] and had.endswith(Box.open_end[1]):      # the full stop that was left out comes back, now that more follows
                 self.lead = ". "
                 line += "."
@@ -461,7 +463,7 @@ class Box:
             self.first, self.fresh = not line, False
         if held is None:
             text, held = styles.kept.marked(text, self.had, whole)
-            if any(styles.outward(self.brain, x, self.window, self.row) for x in held):
+            if any(styles.outward(self.brain, x, self.window, self.row) for x in held + [text] * bool(re.search(r"[=|(]", text))):          # a formula can be said as well
                 raise NoBox("That formula can reach outside the sheet. Paste it, and I ask you first")
         first = re.match(r"[A-Za-z']+", text)
         if self.small and first and first[0].casefold() in STARTS and not re.match(r"i\b", first[0], re.I):
@@ -811,7 +813,7 @@ class Dictation:
 
     def tell(self, text, sub=None):
         if self.on and not self.shut:           # stopped in the middle of a reading, or the call is gone: this would open the microphone again
-            self.s.push(t="mode", to="dictate", text=text, sub=("Let go to type it" if self.key else "Say \"done\" to end") if sub is None else sub)
+            self.s.push(t="mode", to="dictate", text=signs.bare(text), sub=("Let go to type it" if self.key else "Say \"done\" to end") if sub is None else sub)
 
     # ---- the box ----------------------------------------------------------
     def show(self, text, whole=False, back=False):
@@ -914,7 +916,7 @@ class Dictation:
         """What could not be typed is on the clipboard then, but a password has no business there."""
         try:
             if "password" not in why:
-                self.s.host.system.clip.text(styles.kept.filled(self.rest(), {}))
+                self.s.host.system.clip.text(styles.kept.filled(signs.bare(self.rest()), {}))
                 why += ". The rest is copied" if self.box and self.box.whole else ". It is copied"
         except Exception as e:
             self.s.log("note", text=f"dictate: {e!r}"[:200])
@@ -922,7 +924,7 @@ class Dictation:
 
     def tidy(self):
         """A model mends the wording. What it gives is only used when the program itself finds the same facts in it. Says what came of it."""
-        text = self.text
+        text = signs.bare(self.text)
         if not (self.box and self.box.reads) or len(text.split()) < 4:
             return ""
         self.tell("Tidying up", "")
