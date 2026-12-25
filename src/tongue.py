@@ -532,7 +532,7 @@ PUSHES = re.compile(r"\b(?:puls|presion|apret|toc|drück|druck|klick|appuy|cliqu
 def backs_out(said, what):
     """Is this about the button that leads back, while another one waits? "Cancel the order" is also how a voice says "delete the order", so for that it has to be about pressing."""
     its = set(plain(what).split())
-    return any(BACK & set(plain(p).split()) - its and (PUSHES.search(plain(p)) or not DROPS.search(plain(what))) for p in ENDS.split(said))
+    return any(BACK & set(p.split()) - its and (PUSHES.search(p) or len(p.split()) < 4 and not DROPS.search(plain(what))) for p in map(plain, ENDS.split(said)))
 
 
 def puts(said, label, need, own="", question=""):
