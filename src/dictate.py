@@ -103,7 +103,7 @@ def unit(text, name=False):
 def last_of(kind, head):
     """Where the last thing of that kind stands in the last two sentences."""
     ends = [m.end() for m in re.finditer(r"[.!?]\s+|\n", head)]
-    since = ends[-2] if len(ends) > 1 else 0
+    since = max(ends[-2] if len(ends) > 1 else 0, len(head) - 1000)          # without a full stop anywhere it would read all of it again for each "no"
     if kind != "name":
         found = [m.span() for m in KINDS[kind].finditer(head, since)]
     else:
@@ -196,7 +196,7 @@ def corrected(text):
             middle, after = "", more.rstrip() + left + after[len(more.rstrip()):] if left else after
         if kind == "name" and m[1] == "." and "mean" in cue and len(middle.split()) > 4:
             continue                                    # "Only Owen ever saw it, and he was a real whaleman. I mean the captain" explains, it does not mend
-        if kind in (0, 1, 2) and pieced(kind, head[:spot[0]], head[slice(*spot)], middle, rest[:size], after):
+        if kind in (0, 1, 2) and pieced(kind, head[max(0, spot[0] - 1000):spot[0]], head[slice(*spot)], middle, rest[:size], after):
             continue
         if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole else after or "." * rest[:size].endswith("."), kind == 2):
             continue

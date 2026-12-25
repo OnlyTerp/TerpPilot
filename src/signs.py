@@ -65,7 +65,7 @@ NAMES = [(re.compile(p, re.I), kind, sign, sure) for p, kind, sign, sure in (   
 NAME = re.compile(rf"([,.]?)([ \t]*)(?:(?<![\w'\u2019-])|(?=[^\w\s]))({'|'.join(f'(?:{p.pattern})' for p, *_ in NAMES)})(?![\w'\u2019]|-\w)([,.]?)", re.I)
 ANY = re.compile(rf"(?:a |an |the )?(?:{'|'.join(p.pattern for p, kind, *_ in NAMES if kind != 'emoji')}|quotes?|commas?|colons?|slash|dash|period)(?!\w)", re.I)
 PAIRED = re.compile(rf"(?:{'|'.join(p.pattern for p, kind, *_ in NAMES if kind != 'emoji')}|quotes?|comma|colon|slash|dash|period) (?:and|or)$", re.I)
-SITE = re.compile(r"((?:[\w-]+\.)+[a-z]{2,}|[\w-]+(?: dot [\w-]+)* dot (?:com|org|net|edu|gov|io|dev|app|ai|eu|uk|test|example))(?!\w)", re.I)
+SITE = re.compile(r"((?:[\w-]+\.)+[a-z]{2,}|[\w-]+(?: dot [\w-]+){0,8} dot (?:com|org|net|edu|gov|io|dev|app|ai|eu|uk|test|example))(?!\w)", re.I)
 AT = re.compile(r"\b(?:look|wave|arrive|stop|point|star|stare|smile|laugh|shout|yell|shoot|glance|aim|good|bad|great)(?:s|p?ed|p?ing|d|ing)?$|\b(?:staring|arriving|waving|smiling|glancing|shot)$", re.I)          # "he looked at sign 4"
 SPACED = split("home work school noon lunch the my our your a an night midnight least")          # "me @ home". Anything else behind an at sign is somebody: "thanks @jane"
 
@@ -162,11 +162,12 @@ def named(text):
         name = " ".join(m[3].split())
         kind, mark, sure = next((kind, mark, sure) for p, kind, mark, sure in NAMES if p.fullmatch(name))
         head, tail = text[:m.start()].rstrip(" ") if m.start() else "", text[m.end():]
-        got = sign(kind, mark, sure, name, head, tail, m[1], m[4])
+        far = 0 if kind == "star" else max(0, len(head) - 200)          # only the words right before it decide. Reading all of a long text again for each name took seconds
+        got = sign(kind, mark, sure, name, head[far:], tail, m[1], m[4])
         if not got:
             at = m.start(3) + 1
             continue
-        head, left, mark, right = got
+        head, left, mark, right = head[:far] + got[0], *got[1:]
         rest = tail.lstrip(" ")
         if "." in (m[1], m[4]) and left != ". " and kind not in ("emoji", "stops", "tag", "before") and first(rest) in SMALL:
             rest = rest[:1].lower() + rest[1:]

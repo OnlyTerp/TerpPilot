@@ -179,6 +179,7 @@ GOES_ON = PREP | {"and", "or", "please", "instead", "if", "because", "so", "but"
 
 def swap(old, new, sure):
     """How many words of the end of the old sentence give way, and what comes instead. Or nothing."""
+    old = old[-40:]                             # never more than a dozen give way
     a, b = [flat(w) for w in old], [flat(w) for w in new]
     comma = max((i + 1 for i, w in enumerate(old[:-1]) if w[-1] in ",;:"), default=0)
     for group in SERIES:                        # "in north London, I mean south London", "the red one, no, blue"
@@ -211,7 +212,7 @@ def swapped(text):
     at = 0
     while m := SWAP.search(text, at):
         at, head, cue = m.start() + 1, text[:m.start()], re.sub(r"[, ]+", " ", m[2]).casefold().strip()
-        old, new, strong = last(head).split(), m[3].split(), re.fullmatch(SURE.replace(",?", ""), re.sub(r"^(?:oh|uh|well) ", "", cue))
+        old, new, strong = last(head[-1000:]).split(), m[3].split(), re.fullmatch(SURE.replace(",?", ""), re.sub(r"^(?:oh|uh|well) ", "", cue))
         if not old or m[1] == "." and not strong or quoted(text, m.start()) or NEVER.search(" ".join(old)) or NEVER.search(m[3]) or head[-1:] in ".!?":
             continue
         found = swap(old, new, "mean" not in cue)
@@ -229,7 +230,7 @@ def swapped(text):
 
 
 NAME = r"[A-Z][\w'’-]+"
-NOT_IT = [re.compile(rf"[,.]\s+(?i:(?:(?:no|sorry|wait|oh|i mean),? )*not) ({k})[,.]\s+({k})(?![\w-])(?=([,.!?;]|\s+[\w'’]+))", 0 if k == NAME else re.I) for k in (DAY, MONTH, COUNT, NAME)]
+NOT_IT = [re.compile(rf"[,.]\s+(?i:(?:(?:no|sorry|wait|oh|i mean),? ){{0,6}}not) ({k})[,.]\s+({k})(?![\w-])(?=([,.!?;]|\s+[\w'’]+))", 0 if k == NAME else re.I) for k in (DAY, MONTH, COUNT, NAME)]
 
 
 def not_it(text):

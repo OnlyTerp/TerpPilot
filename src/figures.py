@@ -21,7 +21,7 @@ SCALE = "(?:" + "|".join(SCALES) + ")"
 TWO = rf"(?:{TEN}(?:[- ]{ONE}\b)?|{TEEN}|{ONE})"                                     # one to ninety-nine
 ANY = rf"(?:{TEN}|{TEEN}|{ONE}|zero|hundred|{SCALE})"
 # Any row of number words. Whether it is one number is for value() to say: "twenty five fifteen" is none, and stays.
-CARD = rf"(?:(?:a(?= (?:hundred|{SCALE})\b)|{TEN}|{TEEN}|{ONE}|zero)\b(?:[- ](?:(?:(?<=hundred )|(?<=thousand )|(?<=llion ))and )?{ANY}\b)*)"
+CARD = rf"(?:(?:a(?= (?:hundred|{SCALE})\b)|{TEN}|{TEEN}|{ONE}|zero)\b(?:[- ](?:(?:(?<=hundred )|(?<=thousand )|(?<=llion ))and )?{ANY}\b){{0,24}})"
 D = rf"(?:{ONE}|zero|oh)"
 TAIL = rf"(?:{D}\b(?: {D}\b)*|{TWO}\b)"                                              # what follows "point": "one four" and "twenty five"
 QTY = rf"(?:{CARD}(?: point {TAIL}| and (?:a|one) half\b| and (?:a|one) quarter\b| and three quarters\b)?(?: {SCALE}\b)?)"
@@ -158,8 +158,8 @@ SURE = "com|org|edu|gov|io|dev|app|ai|uk|de|fr|es|pt|nl|eu|ca|au|info|biz|tv|tes
 RISKY = "net|it|me|us|no|be|in|at|to|so"                         # these are words too, so they need a sign that an address is meant: "put a dot in"
 FILES = "py|js|ts|html|css|json|txt|md|pdf|docx|xlsx|pptx|csv|png|jpg|jpeg|svg|exe|zip|toml|yaml"
 LINK = r"(?:dash|hyphen|underscore|dot|plus)"
-HOST = rf"[a-z\d]+(?:-[a-z\d]+)*(?: (?:dash|hyphen) [a-z\d]+)*(?:(?: dot |\.)[a-z\d-]+(?: (?:dash|hyphen) [a-z\d-]+)*)*?(?: dot |\.)(?:{SURE}|{RISKY})\b(?:(?: dot |\.)(?:uk|au|br|nz|jp)\b)?"
-MAIL = rule(rf"(?<![\w@.])(?P<me>[a-z\d]+(?:[._+-][a-z\d]+)*(?: (?:dash|hyphen|underscore|dot|plus) [a-z\d]+)*(?P<n>(?: (?:{TWO}|zero|oh)\b)+)?) (?P<at>at|at[- ]sign) (?P<host>{HOST})(?![\w@])")
+HOST = rf"[a-z\d]+(?:-[a-z\d]+)*(?: (?:dash|hyphen) [a-z\d]+)*(?:(?: dot |\.)[a-z\d-]+(?: (?:dash|hyphen) [a-z\d-]+)*){{0,8}}?(?: dot |\.)(?:{SURE}|{RISKY})\b(?:(?: dot |\.)(?:uk|au|br|nz|jp)\b)?"
+MAIL = rule(rf"(?<![\w@.])(?P<me>[a-z\d]+(?:[._+-][a-z\d]+)*(?: (?:dash|hyphen|underscore|dot|plus) [a-z\d]+){{0,8}}(?P<n>(?>(?: (?:{TWO}|zero|oh)\b){{1,24}}))?) (?P<at>at|at[- ]sign) (?P<host>{HOST})(?![\w@])")
 MAIL_CUE = re.compile(r"\b(?:e-?mail(?: address)?|mail|address|write|cc|bcc|contact|reach|send(?: (?:it|this|that|them))?|forward(?: (?:it|this|that|them))?|invite|account|log ?in)(?: (?:is|was|to|at|as|with|address|me|him|her|us|them))*[:,]? $|\bto $", re.I)
 NOBODY = re.compile(r"(?:me|us|him|her|it|them|you|this|that|these|those|here|there|is|are|was|were|be|look|looks|shop|meet|buy|bought|work|works|read|see|saw|find|found|visit|check|sign|up|in|out|on|log|order|watch|listen|start|apply|register|join|book|stay|go|live|stop|online|store|site|website|page|more|info|details|free|help|support team|people|and|or|not|now|today|one|sale|time|stuff|things|job|account|\w+(?:ing|ed|able|ly))$", re.I)
 WEB = rule(rf"(?<![\w@.,-])(?P<pre>(?:https?(?: colon |:)(?:(?: ?(?:forward )?slash){{2}} |//))?(?:(?:www|w w w)(?: dot |\.))?)(?P<host>{HOST})(?P<path>(?: (?:forward )?slash(?: (?!(?:and|or|slash|forward)\b)[a-z\d]+(?: {LINK} [a-z\d]+)*)?|/[\w./-]*)*)(?![\w@])")
