@@ -103,7 +103,7 @@ That needs [ffmpeg](https://ffmpeg.org) on this PC.
 
 ## Everything else
 
-**How do I update it?** Say "update yourself" (from 0.5.0 on). It shows one card, gets the release, checks it, tries it beside the old one and starts again. If the new one does not come up within a few minutes, the old one comes back by itself. If you changed files of TerpPilot, yours are kept in `data/changed`. Or close it, using Quit from the icon next to the clock, and run `update.cmd`: that is also the way when a version needs new parts from other makers, or when your copy is a git clone with changes of your own. Settings and history stay either way.
+**How do I update it?** Say "update yourself" (from 0.5.0 on). It shows one card, gets the release, checks it, tries it beside the old one and starts again. If the new one does not come up within a few minutes, the old one comes back by itself. If you changed files of TerpPilot, yours are kept in `data/changed`. Or run `update.cmd`, which waits until you have closed TerpPilot with Quit from the icon next to the clock and then goes on by itself: that is also the way when a version needs new parts from other makers, or when your copy is a git clone with changes of your own. Settings and history stay either way.
 
 **How do I change what it runs on?** On the settings page: it looks for what you have, tries your choice, and switches while it runs. Or run `install.cmd` again, or edit `data/setup.toml`.
 

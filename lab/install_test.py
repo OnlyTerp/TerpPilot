@@ -618,6 +618,18 @@ def getting():
     check("  one that does not exist: says where all of them are", code == 1 and "There is no release 9.9.9" in said and text(to / "VERSION") == "1.2.0\n", said)
     said, code, called = get(me, to / "get.ps1", TERPPILOT_VERSION="../../x")
     check("  something that is no version: nothing is asked for", code == 1 and "It has to be a release" in said and "web" not in called, said + called)
+    if not (to / ".venv/Scripts/python.exe").is_file():
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(to / ".venv")], check=True, **HIDDEN)
+    for name, words, want in ("the app", [], "choose Quit"), ("an agent's connection", ["terppilot.py", "mcp"], "Close that app"), ("a setup", [r"src\configure.py"], "in another window"):
+        p = subprocess.Popen([str(to / ".venv/Scripts/python.exe"), "-c", "import time; time.sleep(12)", *words], creationflags=0x08000000)
+        said, code, called = get(me, to / "get.ps1", TERPPILOT_VERSION="1.2.0")
+        check(f"{name} is open: it says what to close, waits, and goes on by itself", want in said and p.poll() == 0 and "install.ps1" in called, (p.poll(), said, called))
+    p = subprocess.Popen([str(to / ".venv/Scripts/python.exe"), "-c", "import time; time.sleep(120)"], creationflags=0x08000000)
+    try:
+        said, code, called = get(me, to / "get.ps1", TERPPILOT_VERSION="1.2.0")
+        check("  it stays open: nothing is closed and nothing changed, and a script does not hang", code == 1 and "still open" in said and p.poll() is None and "powershell" not in called and "zip" not in called, (p.poll(), said, called))
+    finally:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], **HIDDEN)
     (to / "VERSION").write_text("2.0.0\n")
     said, code, called = get(me, to / "get.ps1")
     check("a copy that is newer than the newest release: not taken back", text(to / "VERSION") == "2.0.0\n" and "It stays as it is" in said and ".zip" not in called, said + called)

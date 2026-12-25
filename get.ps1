@@ -24,6 +24,19 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
             throw [ApplicationException]$offline
         }
     }
+    function Wait-Closed {                  # nothing is ever closed for him: it says what is open, and goes on by itself once that is gone. True: all is closed
+        $until, $told = (Get-Date).AddSeconds($(if ($alone) { 15 } else { 1800 })), ''
+        while ($open = @(Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object { "$($_.Path)".StartsWith((Join-Path $to '.venv\'), 'OrdinalIgnoreCase') })) {
+            $does = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" -ErrorAction SilentlyContinue | Where-Object { $open.Id -contains $_.ProcessId })
+            $text = if ($does.CommandLine -match ' -m (pip|venv) |src\\(configure|doctor|accounts)\.py') { 'Setup is running in another window. Let it finish there.' }
+            elseif ($does -and -not ($does.CommandLine -notmatch 'terppilot\.py')) { 'Another app, such as Claude or Codex, is using TerpPilot. Close that app.' }
+            else { 'TerpPilot is open. Right-click its icon next to the clock and choose Quit.' }
+            if ($text -ne $told) { Write-Host ''; Write-Host "  $text" -ForegroundColor Yellow; Write-Host '    This waits, and goes on by itself after that.' -ForegroundColor DarkGray; $told = $text }
+            if ((Get-Date) -gt $until) { return $false }
+            Start-Sleep 1
+        }
+        return $true
+    }
     function Get-Version($folder) {         # '' for a copy from before there were versions
         [regex]::Match("$(Get-Content -LiteralPath (Join-Path $folder 'VERSION') -ErrorAction SilentlyContinue)", '\d+(\.\d+)+').Value
     }
@@ -65,6 +78,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     }
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { return Stop-Here 'Whoever manages this PC has limited PowerShell, and this cannot work with that. Ask them to allow it, or use another PC.' }
 
+    $alone = [Console]::IsInputRedirected -or $env:TERPPILOT_INSTALL            # a script or an agent runs this: nobody to wait for long, or to ask
     $want = "$env:TERPPILOT_VERSION".Trim().TrimStart('v')
     if ($want -notmatch '^(main|\d+(\.\d+)+)?$') { return Stop-Here "TERPPILOT_VERSION is '$want'. It has to be a release such as 0.2.0, or main." }
     $new = -not ($Here -and (Test-Path -LiteralPath (Join-Path $Here 'src\app.py')))
@@ -74,8 +88,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     if ($new -and (Test-Path -LiteralPath $to) -and (Get-ChildItem -LiteralPath $to -Force | Select-Object -First 1)) {
         return Stop-Here "$to is there already and is not a whole TerpPilot. Rename or delete that folder, or choose another place, for example: `$env:TERPPILOT_HOME = '$to-2'. Then run this again."
     }
-    $running = Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object { "$($_.Path)".StartsWith((Join-Path $to '.venv\'), 'OrdinalIgnoreCase') }
-    if ($running) { return Stop-Here 'TerpPilot is running, or another app such as Claude or Codex is using it. Right-click its icon next to the clock and choose Quit, or close that app, then run this again.' }
+    if (-not $new -and -not (Wait-Closed)) { return Stop-Here 'It is still open, so nothing was changed. Close it, then run this again.' }
     try { [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials } catch {}        # a company's proxy often wants the Windows sign-in
 
     $update = Join-Path $to '.update'               # it was updating itself, and that was cut off: first all files go back to where they were
