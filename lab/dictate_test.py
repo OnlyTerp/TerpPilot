@@ -270,6 +270,17 @@ def emoji():
         for looks in (True, False): check(f"a saved text with emoji is taken back, and nothing of his: {name}, {'a box that can be read' if looks else 'one that cannot'}", scratched("Best " + x, looks), (True, his))
 
 
+def halfway():
+    """The browser stops answering between two lines. What is there already is not typed again when it goes on."""
+    s, d, p = pad(); p.text, reads, write, broke = "Mine. ", dictate.Box.before, p.write, []; dictate.Box.before = lambda b, k: p.text[-k:] if k else ""
+    def once(text, many):
+        if "\n" in text and not broke: broke.append(1); write(text.split("\n")[0], many); raise RuntimeError("the browser did not keep up")
+        write(text, many)
+    p.write = once
+    try: d.add("Dear Ada. New line. The lamp is here."); half = p.text; d.add("Call me."); check("the browser stops in the middle of a text and goes on: nothing stands there twice, and nothing is missing", (half, p.text), ("Mine. Dear Ada.", "Mine. Dear Ada.\nThe lamp is here. Call me."))
+    finally: dictate.Box.before = reads; d.drop()
+
+
 def streams():
     """A long text goes into a usual window while it is still being written, and he may click somewhere else in that window meanwhile."""
     import pilot, steps
@@ -465,7 +476,7 @@ def main():
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); go(); windows(); emoji(); streams(); pages()
+    else: rules(); go(); windows(); emoji(); halfway(); streams(); pages()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 

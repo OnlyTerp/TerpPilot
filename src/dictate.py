@@ -548,9 +548,18 @@ class Box:
         if len(text) > same:
             if self.at_once:
                 return self.at_a_stroke(text, same)
-            self.put(text[same:])
+            try:
+                self.put(text[same:])
+            except Exception:
+                self.typed = text[:same + self.arrived(text, same)]         # it is tried again with the next words, and what stands there already must not come twice
+                raise
         self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
         return True
+
+    def arrived(self, text, same):
+        """How many letters of this text behind `same` stand before the cursor, after the typing broke off."""
+        had = self.reads and self.before(len(text) - same + 8) or ""
+        return next((n for n in range(len(text) - same, 0, -1) if had.endswith(text[max(0, same - 8):same + n])), 0)
 
     def at_a_stroke(self, text, same):
         """For edit boxes: what stands there is the beginning of this text already, as far as `same`. A box that is full takes in only a part, and says nothing."""
