@@ -458,9 +458,17 @@ def costs(row, rows, title="", url="", name=""):
         if not (pays_with(rows) or paid or last_step(rows, title) or finish):
             return None
     sums = list(dict.fromkeys(sums + comes_back(text)))
-    sums = [x for x in sums if not any(y.startswith(x + " ") or y.startswith(x + "/") for y in sums)][:4]
+    sums = [x for x in sums if not any(y.startswith(x + " ") or y.startswith(x + "/") for y in sums)]
+    if len(sums) > 4:                           # a page full of small sums must not push the big one off the question
+        sums = sums[:3] + [max(sums[3:], key=lambda x: amount(x) or 0)]
     why = " or ".join(f"the total is {x}" for x in sums) if sums else "the page says that this press agrees to pay, so it may be about to place an order" if sure else "the page asks for a card, so this may be about to place an order"
-    return f"Press {name or label}: {why}"
+    return f"Press {quoted(name or label)}: {why}"
+
+
+def quoted(text):
+    """Words of the page beside words of ours. If they are more than a plain name, "Continue: the total is $0.00", quotation marks show whose they are."""
+    text = " ".join(str(text).split())
+    return '"' + re.sub('["\u201c\u201d\u201e]', "'", text) + '"' if re.search(r"(?i)\btotal\b|[:;\"\u201c\u201d\u201e]|[.!?]\W*\w", text) else text
 
 
 def names_it(text, label):
@@ -477,7 +485,7 @@ def notes(window):
     """For the card before the last press: what deserves a second look, as lines. The total stands in its headline already."""
     try:
         o = order(list(getattr(window, "body", ()) or ()), str(getattr(window, "title", "") or ""), str(getattr(window, "url", "") or ""))
-        return [f"Look twice: {x}" for x in points(o)[:6]]
+        return [f"Look twice: {x if not (m := re.match('(Ticked|Also ticked|Added to it): (.*)', x)) else f'{m[1]}: {quoted(m[2])}'}" for x in points(o)[:6]]
     except Exception:                           # a page that is written in some odd way must not cost him the rest of the card
         return []
 

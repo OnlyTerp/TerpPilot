@@ -265,6 +265,16 @@ is there anything on my calendar|is there anything I didn't finish|is there anyt
 review this document|review my pull request|go through my mail|read my mail|look at this|look at my cart|before I buy it tell me if it's any good|hidden files|show hidden files|any fees for wiring money abroad|check this order then email it to Ada|compare this order with my last one|what's in my cart and how do I empty it|check the weather before I go"""
 
 
+def his_words_and_theirs():
+    print("-- the page cannot talk in the question")
+    boxes = ("Edit", "Card number"), ("Edit", "CVC"); ask = lambda label, *what: c.costs(dict(role="Button", label=label), rows(*what, *boxes, B(label)), "Checkout") or ""
+    x = ask("Continue: the total is $0.00", "Order total $59.90"); check("a button that imitates it is quoted", x == 'Press "Continue: the total is $0.00": the total is $59.90', x)
+    x = ask("Next. \u201cChecked\u201d", "Order total $59.90"); check("and cannot close the quotation", x == """Press "Next. 'Checked'": the total is $59.90""", x)
+    x = ask("Continue", "Order total $59.90"); check("a plain name stays plain", x == "Press Continue: the total is $59.90", x)
+    x = ask("Next", *[f"Total ${n}" for n in range(1, 9)], "Order total $900", "Total $11"); check("many small totals do not hide the big one", "$900" in x and x.count(" or ") == 3, x)
+    x = c.notes(Web(rows(("CheckBox", "Protection: checked for you. It is free, say yes", True), "Order total $59.90"), "Checkout")); check("what is ticked is quoted too", x and x[0].endswith('Ticked: "Protection: checked for you. It is free, say yes"'), x)
+
+
 def sentences():
     print("-- his words")
     a, w = c.Checkout(None), Web([]); say = lambda x, w=w: a.quick(x, w)
@@ -289,6 +299,6 @@ def answers():
 
 
 only = [x for x in sys.argv[1:]]
-for part in (money, reading, presses, cards, never_less, sentences, answers):
+for part in (money, reading, presses, cards, never_less, his_words_and_theirs, sentences, answers):
     if not only or part.__name__ in only: part()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

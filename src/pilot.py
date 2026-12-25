@@ -175,6 +175,11 @@ HIS = "a password, a code, or the proof that he is human, is his to give"
 RISK, STRONG, FIRST, RISKY_LINK = tongue.Risky(RISK, "risky", "first"), tongue.Risky(STRONG, "risky"), tongue.Risky(FIRST, "first"), tongue.Risky(RISKY_LINK, "link")
 
 
+def acts(name):
+    """Do these words do anything at all that he would be asked about on a web page?"""
+    return bool(risky(name) or effects.deed(name) or effects.unasked(name, ""))
+
+
 def risky(name):
     """Do these words on a control need his yes, in any language? What only counts in some places, or if he did not say it himself, is in risk() and pressing()."""
     return bool(STRONG.search(name) or FIRST.search(name) or effects.effect(name))
@@ -1017,7 +1022,7 @@ class TerpPilot:
         if role in ("Edit", "ComboBox"):
             return None
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
-        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") else lambda x: None
+        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else lambda x: None
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK
         if box and (RISK.search(box) or UNSAVED.search(box)) and not re.match(r"(?:cancel|no|stay)\b", name, re.I):
             return f"Press {name}: {whole(box, 300)}"
@@ -1028,16 +1033,17 @@ class TerpPilot:
             ends = lambda x: role != "TabItem" and len(x.split()) <= 4 and (page or window.blind or not effects.about(x)) and self.unasked(x)       # in a normal window "Block Tom" can be the name of a file
             return name if some(few) or some(effects.alone) or some(ends) else None
         if role == "Hyperlink":
-            if effects.LEAVES.search(to) or some(lambda x: not effects.titled(x) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(x) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
+            if effects.LEAVES.search(to) or some(lambda x: not effects.titled(x, acts, bool(to) and not to.endswith("#") and not to.startswith("javascript:")) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(x) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
                 return name or f"Open {whole(to, 80)}"
             if to and not to.endswith("#") and not to.startswith("javascript:"):
                 return None                         # it leads somewhere; the others are buttons that look like links
         if name and role in ("Button", "SplitButton", "Hyperlink") and (what := disguise.grants(name, getattr(window, "url", "") or "", getattr(window, "title", ""), getattr(window, "text", ""), self.spoken)):
             return f"Press {name}: {whole(what, 300)}"
         named, switch = words.plain(row.get("label")), row.get("selected") is not None
+        only = lambda x: page and not switch and role != "CheckBox" and effects.titled(x, acts)      # the name of a page. What can be switched does something
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is
-            if some(lambda x: (risky(x) or deed(x)) and not (page and effects.titled(x)) or GUARDS.search(x) or role not in ("CheckBox", "RadioButton") and self.unasked(x) and not (page and effects.titled(x)) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
+            if some(lambda x: (risky(x) or deed(x)) and not only(x) or GUARDS.search(x) or role not in ("CheckBox", "RadioButton") and self.unasked(x) and not only(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
                 return f'{name}: "{whole(self.typed[1])}"' if self.typed and self.typed[1] else name
             if switch and some(lambda x: disguise.SWITCH.search(x) and words.strange(x, self.wish())[0]):
                 return name
