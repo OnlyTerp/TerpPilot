@@ -1,0 +1,26 @@
+# Only the library window. The viewer for reading books is another program with other keys, and most keys here are single letters or alt+shift, which the engine does not take.
+name = "calibre"
+exe = ["calibre.exe"]
+tried = false
+sources = ["https://raw.githubusercontent.com/kovidgoyal/calibre/master/manual/gui.rst"]
+note = "In the list of books single letters act at once: d sends to a device, m merges books, c converts, s saves to disk. So click into the search bar before typing. A search takes title:, author:, tag:, series:, format:, rating:>=4, and quotes around several words: tag:\"=science fiction\"; = means exactly this. An old search keeps the list short: if a book is missing, look whether the search bar is empty. Text inside books is found only once the full text index is switched on."
+
+[[do]]
+say = ["search my library", "search my books", "go to the search bar"]
+keys = "ctrl+f"
+told = "Went to the search bar"
+
+[[do]]
+say = ["open the advanced search", "show the advanced search"]
+keys = "ctrl+shift+f"
+told = "Opened the advanced search"
+
+[[do]]
+say = ["search inside my books", "search the full text", "search the text of all books"]
+keys = "ctrl+alt+f"
+told = "Opened the search inside all books"
+
+[[do]]
+say = ["go to the book list", "jump to the book list"]
+keys = "shift+escape"
+told = "Went to the book list"

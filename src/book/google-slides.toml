@@ -35,7 +35,7 @@ keys = "ctrl+alt+m"
 told = "Opened a new comment"
 
 [[do]]
-say = ["open the comments", "show all comments", "open the comment history"]
+say = ["open the comments", "open the comment history"]
 keys = "ctrl+alt+shift+a"
 told = "Opened the comments"
 

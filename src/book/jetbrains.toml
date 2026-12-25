@@ -10,6 +10,11 @@ keys = "ctrl+n"
 told = "Opened Go to Class"
 
 [[do]]
+say = ["go to a file", "find a file by name", "jump to a file"]
+keys = "ctrl+shift+n"
+told = "Opened Go to File"
+
+[[do]]
 say = ["find an action", "search the actions", "open find action"]
 keys = "ctrl+shift+a"
 told = "Opened Find Action"

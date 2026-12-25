@@ -1,0 +1,58 @@
+name = "Google Translate"
+says = ["google translate"]
+site = ["translate.google.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+  "https://github.com/EliteDevSolution/Translate-web-page-chrome-extension/blob/d73b839c3738c4b8bc2674ea032eaf1e88148ee0/popup/popup-translate-document.js",
+  "https://github.com/Tiarait/playwright-image-translator/blob/82aa662f30df97f227d7d05e3c987195a4eb7a2b/README.en.md",
+  "https://github.com/denkspuren/consize/blob/0c202887277cc566583a57bbb8521f2a1138b8c0/README.md",
+  "https://github.com/AmirBasuti/Estar/blob/eb56fd0773d61b9c7d378cc7b8788c6fa4d5d57e/public/index.html",
+  "https://github.com/Abdalrahman-Amr-Dev/google-translate-history-exporter/blob/73ae693cfb37dbc2588beb02040de928cea472b7/README.md",
+]
+note = "A go step to /?sl=auto&tl=CODE&op=translate&text=WORDS translates at once: sl is the language it comes from (auto finds it), tl the one it goes to, as a code: en, es, fr, de, it, ja, ko, zh-CN. The search without a language goes into English. A whole page, document or picture has its own tab: ?op=websites, ?op=docs, ?op=images."
+
+[[place]]
+say = ["documents", "document translation"]
+url = "https://translate.google.com/?op=docs"
+
+[[place]]
+say = ["images", "pictures", "image translation"]
+url = "https://translate.google.com/?op=images"
+
+[[place]]
+say = ["websites", "website translation"]
+url = "https://translate.google.com/?op=websites"
+
+[[place]]
+say = ["history", "translation history"]
+url = "https://translate.google.com/history"
+
+[[place]]
+say = ["saved translations", "saved words", "phrasebook"]
+url = "https://translate.google.com/saved"
+
+[[find]]
+say = ["english", "to english"]
+main = true
+url = "https://translate.google.com/?sl=auto&tl=en&op=translate&text={}"
+
+[[find]]
+say = ["spanish", "to spanish"]
+url = "https://translate.google.com/?sl=auto&tl=es&op=translate&text={}"
+
+[[find]]
+say = ["french", "to french"]
+url = "https://translate.google.com/?sl=auto&tl=fr&op=translate&text={}"
+
+[[find]]
+say = ["german", "to german"]
+url = "https://translate.google.com/?sl=auto&tl=de&op=translate&text={}"
+
+[[find]]
+say = ["italian", "to italian"]
+url = "https://translate.google.com/?sl=auto&tl=it&op=translate&text={}"
+
+[[find]]
+say = ["japanese", "to japanese"]
+url = "https://translate.google.com/?sl=auto&tl=ja&op=translate&text={}"

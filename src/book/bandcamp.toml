@@ -1,0 +1,27 @@
+name = "Bandcamp"
+says = ["bandcamp"]
+site = ["bandcamp.com"]
+tried = false
+sources = ["https://github.com/kagisearch/bangs/blob/main/data/bangs.json", "https://github.com/web-scrobbler/web-scrobbler/blob/master/src/connectors/bandcamp.ts", "https://github.com/DIYgod/RSSHub/blob/master/lib/routes/bandcamp/tag.tsx", "https://github.com/DIYgod/RSSHub/blob/master/lib/routes/bandcamp/live.tsx", "https://github.com/DIYgod/RSSHub/blob/master/lib/routes/bandcamp/daily.ts"]
+note = "Every artist or label has a site of its own: NAME.bandcamp.com, with all releases at /music. A genre has a fixed address: bandcamp.com/discover/GENRE, and ?s=new shows the newest first."
+
+[[place]]
+say = ["collection", "purchases", "music collection"]
+url = "https://bandcamp.com/mycollection"
+
+[[place]]
+say = ["discover", "discover page"]
+url = "https://bandcamp.com/discover"
+
+[[place]]
+say = ["live shows", "live streams"]
+url = "https://bandcamp.com/live"
+
+[[place]]
+say = ["daily", "articles"]
+url = "https://daily.bandcamp.com/latest"
+
+[[find]]
+say = ["music", "artists", "albums", "tracks", "songs", "labels"]
+main = true
+url = "https://bandcamp.com/search?q={}"

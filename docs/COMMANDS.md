@@ -47,6 +47,17 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 - "Mute me." "Camera off." "Leave the call." In Zoom, Teams, Meet, Discord or Slack, whatever window is in front.
 - "Say that again." "Go on." "What did you just do?" "What time is it?"
 
+## Pages and searches by name
+
+For some apps and sites it knows the pages, the searches and the shortcuts, so these need no model either. [All it knows by name](KNOWN.md).
+
+- "Open my GitHub pull requests." "Show me my eBay watchlist."
+- "Search GitHub issues for memory leak." "Search Google Drive for budget."
+- "Walking directions to the airport."
+- "Next unread channel." While Discord is in front.
+
+These files have not been tried in the real apps yet.
+
 ## It plans the steps
 
 More about this: [Working in your apps](APPS.md).

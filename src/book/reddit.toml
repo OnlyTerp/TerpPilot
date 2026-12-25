@@ -2,7 +2,7 @@ name = "Reddit"
 says = ["reddit"]
 site = ["www.reddit.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/tom-james-watson/old-reddit-redirect/master/rules.json", "https://github.com/jackwener/OpenCLI/blob/main/docs/adapters/browser/reddit.md", "https://raw.githubusercontent.com/jackwener/OpenCLI/main/clis/reddit/subreddit.js", "https://github.com/browser-use/browser-harness/blob/main/agent-workspace/domain-skills/reddit/scraping.md", "https://gist.github.com/luckycdev/4f31fab5c215e83e24bb1f333b6d138f"]
+sources = ["https://raw.githubusercontent.com/tom-james-watson/old-reddit-redirect/master/rules.json", "https://raw.githubusercontent.com/dividedby/reddit-redirect/HEAD/test/redditRedirect.test.js", "https://raw.githubusercontent.com/SysAdminDoc/Reddit-Enhancement-Continued/HEAD/RedditEnhancementContinued.user.js", "https://raw.githubusercontent.com/jackwener/OpenCLI/main/clis/reddit/subreddit.js", "https://raw.githubusercontent.com/yushui2022/Moltskin-Browser/HEAD/moltskin/site_adapters/urls.py", "https://raw.githubusercontent.com/nonbili/Nora/HEAD/lib/search.ts"]
 note = "A community has the fixed address /r/NAME, without spaces, and a person /user/NAME. Its best posts of a week are at /r/NAME/top/?t=week (or day, month, year), its newest at /r/NAME/new/. A go step there is quicker than the search. A long thread shows only its first comments: scroll down for more before you say that something is not there."
 
 [[place]]
@@ -16,10 +16,6 @@ url = "https://www.reddit.com/notifications"
 [[place]]
 say = ["settings", "account settings"]
 url = "https://www.reddit.com/settings"
-
-[[place]]
-say = ["answers"]
-url = "https://www.reddit.com/answers"
 
 [[find]]
 say = ["posts", "threads"]

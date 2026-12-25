@@ -49,8 +49,3 @@ told = "Went to the next bookmark"
 say = ["previous bookmark", "go to the previous bookmark"]
 keys = "shift+f2"
 told = "Went to the previous bookmark"
-
-[[do]]
-say = ["duplicate this line", "duplicate the line"]
-keys = "ctrl+shift+d"
-told = "Duplicated the line"

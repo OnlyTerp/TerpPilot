@@ -1,0 +1,10 @@
+name = "Tidal"
+says = ["tidal"]
+site = ["tidal.com"]
+tried = false
+sources = ["https://github.com/kagisearch/bangs/blob/main/data/bangs.json"]
+
+[[find]]
+say = ["music", "songs", "tracks", "albums", "artists", "playlists"]
+main = true
+url = "https://tidal.com/search/?q={}"

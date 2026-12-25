@@ -1,0 +1,33 @@
+name = "Google Tasks"
+says = ["google tasks"]
+site = ["tasks.google.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/jamalmazrui/AppHelpGuides/HEAD/GoogleTasks.htm",
+  "https://github.com/brahmdev/extension-examples/blob/465f782596e0f633fc1562a074b755cfa832ecfe/newTab/js/google-apps.js",
+]
+note = "Outside a text box Space marks the selected task as complete and bare letters are shortcuts: click the field before typing. Enter creates a task or finishes editing one. ctrl+z takes the last change back. ctrl+alt+enter adds a task below the selected one as its part. Moving works on the selected task: select it first."
+
+[[place]]
+say = ["tasks", "task list", "lists"]
+url = "https://tasks.google.com/tasks/"
+
+[[do]]
+say = ["move this task to the top", "move the task to the top"]
+keys = "ctrl+shift+up"
+told = "Moved the task to the top"
+
+[[do]]
+say = ["move this task to the bottom", "move the task to the bottom"]
+keys = "ctrl+shift+down"
+told = "Moved the task to the bottom"
+
+[[do]]
+say = ["move this task up", "move the task up"]
+keys = "ctrl+up"
+told = "Moved the task up"
+
+[[do]]
+say = ["move this task down", "move the task down"]
+keys = "ctrl+down"
+told = "Moved the task down"

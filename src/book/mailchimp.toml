@@ -1,0 +1,29 @@
+name = "Mailchimp"
+says = ["mailchimp", "mail chimp"]
+site = ["admin.mailchimp.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/mailchimp/mc-woocommerce/master/admin/v2/templates/confirmation/tabs/overview.php",
+  "https://raw.githubusercontent.com/ibericode/mailchimp-top-bar/main/views/settings-page.php",
+  "https://raw.githubusercontent.com/ibericode/mailchimp-for-wordpress/main/includes/views/parts/lists-overview.php",
+  "https://raw.githubusercontent.com/mailchimp/mailchimp-marketing-typescript-sdk/main/src/api/types/Campaign.ts",
+  "https://raw.githubusercontent.com/p-ai-org/p-web/main/webscraping-o/htmlfiles/mailchimp.txt",
+  "https://raw.githubusercontent.com/AshwinAmbal/DarkWeb-Crawling-Indexing/master/Dataset/Sample_Crawled_Files/torlinkbgs6aabns/mailchimp.html",
+]
+note = "The account lives on a server of its own, such as us7.admin.mailchimp.com; keep that part when you change an address. One campaign is /campaigns/show/?id=ID, and the contacts of one audience are /audience/contacts/?id=ID. These are the numbers from the page's address, not the ids that the API and the audience settings show."
+
+[[place]]
+say = ["campaigns", "campaign list"]
+url = "https://admin.mailchimp.com/campaigns/"
+
+[[place]]
+say = ["audience", "audience dashboard"]
+url = "https://admin.mailchimp.com/audience/"
+
+[[place]]
+say = ["reports", "campaign reports"]
+url = "https://admin.mailchimp.com/reports/"
+
+[[place]]
+say = ["signup forms", "forms"]
+url = "https://admin.mailchimp.com/audience/forms/dashboard"

@@ -1,0 +1,62 @@
+# The same in 2021.01, the last stable version, and in the development version.
+name = "OpenSCAD"
+exe = ["openscad.exe"]
+tried = false
+sources = ["https://raw.githubusercontent.com/openscad/openscad/openscad-2021.01/src/MainWindow.ui", "https://raw.githubusercontent.com/openscad/openscad/master/src/gui/MainWindow.ui", "https://raw.githubusercontent.com/openscad/openscad/openscad-2021.01/src/mainwin.cc"]
+note = "The model is only what the code says: change the code, then f5 for a quick preview or f6 for the full render, which can take long. An export needs a finished f6 after the last change. Errors stand in the console, not in the picture. Other keys than usual: ctrl+d comments lines out, ctrl+e puts the selection into the search, ctrl+g finds the next one, ctrl+r reloads the file from the disk, ctrl+shift+v fits the whole model in the view."
+
+[[do]]
+say = ["reload and preview", "reload the file and preview"]
+keys = "f4"
+told = "Reloaded the file and started the preview"
+
+[[do]]
+say = ["render the model", "do a full render", "start the full render"]
+keys = "f6"
+told = "Started the full render"
+
+[[do]]
+say = ["view from the top", "show the top view"]
+keys = "ctrl+4"
+told = "Switched to the top view"
+
+[[do]]
+say = ["view from the bottom", "show the bottom view"]
+keys = "ctrl+5"
+told = "Switched to the bottom view"
+
+[[do]]
+say = ["view from the left", "show the left view"]
+keys = "ctrl+6"
+told = "Switched to the left view"
+
+[[do]]
+say = ["view from the right", "show the right view"]
+keys = "ctrl+7"
+told = "Switched to the right view"
+
+[[do]]
+say = ["view from the front", "show the front view"]
+keys = "ctrl+8"
+told = "Switched to the front view"
+
+[[do]]
+say = ["view from the back", "show the back view"]
+keys = "ctrl+9"
+told = "Switched to the back view"
+
+[[do]]
+say = ["show the diagonal view", "view it diagonally"]
+keys = "ctrl+0"
+told = "Switched to the diagonal view"
+
+[[do]]
+say = ["jump to the next error", "go to the next error"]
+keys = "ctrl+alt+e"
+told = "Jumped to the next error"
+
+[[do]]
+say = ["toggle the axes", "switch the axes"]
+keys = "ctrl+2"
+told = "Switched the axes"
+toggle = true

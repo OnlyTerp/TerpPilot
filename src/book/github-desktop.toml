@@ -1,0 +1,64 @@
+name = "GitHub Desktop"
+exe = ["githubdesktop.exe"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/github/docs/main/content/desktop/overview/github-desktop-keyboard-shortcuts.md",
+  "https://raw.githubusercontent.com/desktop/desktop/development/app/src/main-process/menu/build-default-menu.ts",
+]
+note = "Look at the current repository and the current branch at the top before anything else: every button works on those two. In the summary or description field ctrl+enter commits at once. Ctrl+p pushes and ctrl+shift+p pulls: neither is a search or a command box here."
+
+[[do]]
+say = ["show the repository list", "show my repositories", "switch to another repository"]
+keys = "ctrl+t"
+told = "Opened the list of repositories"
+
+[[do]]
+say = ["show the branches", "show all branches", "show the branch list", "switch to another branch"]
+keys = "ctrl+b"
+told = "Opened the list of branches"
+
+[[do]]
+say = ["show my changes", "show the changes", "go to the changes"]
+keys = "ctrl+1"
+told = "Showed the changes"
+
+[[do]]
+say = ["show the history", "show the commit history", "go to the history"]
+keys = "ctrl+2"
+told = "Showed the history"
+
+[[do]]
+say = ["go to the commit message", "write a commit message", "go to the commit summary"]
+keys = "ctrl+g"
+told = "Went to the commit summary"
+
+[[do]]
+say = ["create a new branch", "make a new branch"]
+keys = "ctrl+shift+n"
+told = "Opened the box for a new branch"
+
+[[do]]
+say = ["compare to a branch", "compare to another branch", "compare branches"]
+keys = "ctrl+shift+b"
+told = "Opened the list to compare with a branch"
+
+[[do]]
+say = ["clone a repository", "clone a repo"]
+keys = "ctrl+shift+o"
+told = "Opened the box to clone a repository"
+
+[[do]]
+say = ["add a local repository", "add a local repo"]
+keys = "ctrl+o"
+told = "Opened the box to add a local repository"
+
+[[do]]
+say = ["create a new repository", "make a new repository"]
+keys = "ctrl+n"
+told = "Opened the box for a new repository"
+
+[[do]]
+say = ["toggle the stashed changes"]
+keys = "ctrl+h"
+told = "Toggled the stashed changes"
+toggle = true

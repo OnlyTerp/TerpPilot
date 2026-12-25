@@ -2,15 +2,15 @@ name = "Facebook"
 says = ["facebook"]
 site = ["facebook.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/ahnafnafee/impulse-social/HEAD/src/browser.rs", "https://raw.githubusercontent.com/Useful-Scripts-Extension/useful-script/HEAD/popup/recommend.js", "https://raw.githubusercontent.com/keon/browser-control/HEAD/skills/domain-skills/facebook/groups.md", "https://raw.githubusercontent.com/jackwener/OpenCLI/HEAD/clis/facebook/marketplace-listings.js", "https://raw.githubusercontent.com/sss97133/nuke/HEAD/scripts/fb-scrape-saved.ts", "https://raw.githubusercontent.com/hieu-lee/facebook-cli/HEAD/src/ops.rs", "https://raw.githubusercontent.com/derberg/leszy.run/HEAD/.claude/skills/auditing-event-data/SKILL.md"]
-note = "A group has fixed addresses: /groups/NAME, and with ?sorting_setting=CHRONOLOGICAL the newest posts come first; without it Facebook picks the order. Lists load while scrolling and posts that scrolled away leave the page, so read as you go. Long posts are cut until See more is pressed. Saved Marketplace listings have their own page, /marketplace/you/saved."
+sources = ["https://raw.githubusercontent.com/ahnafnafee/impulse-social/HEAD/src/browser.rs", "https://raw.githubusercontent.com/Useful-Scripts-Extension/useful-script/HEAD/popup/recommend.js", "https://raw.githubusercontent.com/keon/browser-control/HEAD/skills/domain-skills/facebook/groups.md", "https://raw.githubusercontent.com/jackwener/OpenCLI/HEAD/clis/facebook/marketplace-listings.js", "https://raw.githubusercontent.com/sss97133/nuke/HEAD/scripts/fb-scrape-saved.ts", "https://raw.githubusercontent.com/CALEBPOTZ/FBM-app/HEAD/app/src/main/assets/js/side-nav.js", "https://raw.githubusercontent.com/hieu-lee/facebook-cli/HEAD/src/ops.rs", "https://raw.githubusercontent.com/yushui2022/Moltskin-Browser/HEAD/moltskin/site_adapters/urls.py", "https://raw.githubusercontent.com/mobeigi/fb2cal/HEAD/README.md", "https://raw.githubusercontent.com/bouiboui/facebook-saved/HEAD/manifest.json", "https://raw.githubusercontent.com/derberg/leszy.run/HEAD/.claude/skills/auditing-event-data/SKILL.md"]
+note = "A group has a fixed address, /groups/NAME; with ?sorting_setting=CHRONOLOGICAL the newest posts come first, without it Facebook picks the order. Lists load while scrolling and posts that scrolled away leave the page, so read as you go. Long posts are cut until See more is pressed."
 
 [[place]]
 say = ["marketplace"]
 url = "https://www.facebook.com/marketplace/"
 
 [[place]]
-say = ["marketplace listings", "selling page"]
+say = ["selling page", "marketplace selling page"]
 url = "https://www.facebook.com/marketplace/you/selling/"
 
 [[place]]
@@ -44,10 +44,6 @@ url = "https://www.facebook.com/saved"
 [[place]]
 say = ["notifications"]
 url = "https://www.facebook.com/notifications/"
-
-[[place]]
-say = ["messages", "inbox", "chats"]
-url = "https://www.facebook.com/messages/"
 
 [[find]]
 say = ["marketplace"]

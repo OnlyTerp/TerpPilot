@@ -50,12 +50,6 @@ keys = "ctrl+shift+e"
 told = "Opened the Explorer"
 
 [[do]]
-say = ["toggle the sidebar", "toggle the side bar"]
-keys = "ctrl+b"
-told = "Toggled the sidebar"
-toggle = true
-
-[[do]]
 say = ["toggle the panel", "toggle the bottom panel"]
 keys = "ctrl+j"
 told = "Toggled the bottom panel"

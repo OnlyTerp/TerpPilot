@@ -1,0 +1,61 @@
+name = "DBeaver"
+exe = ["dbeaver.exe"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/wiki/dbeaver/dbeaver/Shortcuts.md",
+  "https://raw.githubusercontent.com/dbeaver/dbeaver/devel/plugins/org.jkiss.dbeaver.ui.editors.sql/plugin.xml",
+  "https://raw.githubusercontent.com/dbeaver/dbeaver/devel/plugins/org.jkiss.dbeaver.ui.navigator/plugin.xml",
+]
+note = "In the SQL editor ctrl+enter executes the statement at the cursor and alt+x the whole script, on the real database: check the connection of this editor first. Ctrl+d there deletes a line. In the data grid enter starts editing a cell, escape puts its old value back, ctrl+s applies the changes and ctrl+r rejects them. ctrl+shift+f formats the SQL; it does not search."
+
+[[do]]
+say = ["add a new connection", "create a new connection", "connect to a database"]
+keys = "ctrl+shift+n"
+told = "Opened the window for a new connection"
+
+[[do]]
+say = ["open an sql script", "open a script", "show my sql scripts"]
+keys = "f3"
+told = "Opened the choice of SQL scripts"
+
+[[do]]
+say = ["choose the connection", "switch the connection", "change the connection"]
+keys = "ctrl+9"
+told = "Opened the choice of connection"
+
+[[do]]
+say = ["choose the schema", "switch the schema", "change the schema"]
+keys = "ctrl+0"
+told = "Opened the choice of schema"
+
+[[do]]
+say = ["find a database object", "find a table by name", "go to a table"]
+keys = "ctrl+shift+d"
+told = "Opened the box to find a database object"
+
+[[do]]
+say = ["find an action", "find a command"]
+keys = "ctrl+3"
+told = "Opened the box to find an action"
+
+[[do]]
+say = ["open the search window", "search the database"]
+keys = "ctrl+h"
+told = "Opened the search window"
+
+[[do]]
+say = ["show the open editors", "show all open editors", "list the open editors"]
+keys = "ctrl+e"
+told = "Opened the list of editors"
+
+[[do]]
+say = ["toggle the results panel", "toggle the result panel"]
+keys = "ctrl+t"
+told = "Toggled the results panel"
+toggle = true
+
+[[do]]
+say = ["toggle the maximized editor", "toggle the editor size"]
+keys = "ctrl+m"
+told = "Toggled the size of the active editor or view"
+toggle = true

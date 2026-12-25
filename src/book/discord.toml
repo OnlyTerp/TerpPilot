@@ -16,11 +16,6 @@ keys = "ctrl+f"
 told = "Opened the search for this channel"
 
 [[do]]
-say = ["search all channels", "search in all channels"]
-keys = "ctrl+shift+f"
-told = "Opened the search for all channels"
-
-[[do]]
 say = ["next unread channel", "go to the next unread channel", "jump to the next unread channel"]
 keys = "alt+shift+down"
 told = "Went to the next unread channel"
@@ -48,9 +43,10 @@ told = "Switched the pinned messages"
 toggle = true
 
 [[do]]
-say = ["open the gif picker", "show the gif picker"]
+say = ["toggle the gif picker", "switch the gif picker"]
 keys = "ctrl+g"
-told = "Opened the GIF picker"
+told = "Switched the GIF picker"
+toggle = true
 
 [[do]]
 say = ["toggle deafen", "toggle my deafen"]

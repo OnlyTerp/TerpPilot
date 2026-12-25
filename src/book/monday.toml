@@ -1,0 +1,11 @@
+# No says: "monday" is a day first. Every account has a site of its own, NAME.monday.com, so no page has a fixed address.
+name = "monday.com"
+site = ["monday.com/boards", "monday.com/docs", "monday.com/workspaces", "monday.com/teams"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/mondaycom/mcp/HEAD/packages/agent-toolkit/src/core/tools/platform-api-tools/read-docs-tool/read-docs-tool.ts",
+  "https://raw.githubusercontent.com/mondaycom/mcp/HEAD/packages/agent-toolkit/src/core/tools/platform-api-tools/list-users-and-teams-tool/list-users-and-teams-tool.ts",
+  "https://raw.githubusercontent.com/mondaycom/mcp/HEAD/packages/agent-toolkit/src/core/tools/platform-api-tools/utils/account-slug.utils.ts",
+  "https://raw.githubusercontent.com/raycast/extensions/main/extensions/monday/src/addItem.tsx",
+]
+note = "Keep the NAME.monday.com of the page in front. In addresses an item is called a pulse: /boards/BOARD/pulses/ITEM opens one item, /boards/BOARD/views/VIEW one view of a board, /workspaces/NUMBER a workspace, /teams/all the people and teams. A doc can be a view of a board, so look among the board's views too."

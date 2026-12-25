@@ -1,0 +1,39 @@
+name = "Letterboxd"
+says = ["letterboxd", "letterboxed", "letter boxd"]
+site = ["letterboxd.com"]
+tried = false
+sources = ["https://github.com/kagisearch/bangs/blob/main/data/bangs.json", "https://letterboxd.com/welcome/", "https://github.com/nmcassa/letterboxdpy/blob/main/tests/test_url_normalization.py"]
+note = "Fixed addresses: /film/TITLE-WITH-HYPHENS/ is a film, /NAME/films/ what a member has watched, /NAME/watchlist/ their watchlist. NAME is the user name in the address of a profile, so read it from the page first."
+
+[[place]]
+say = ["popular films", "popular movies"]
+url = "https://letterboxd.com/films/popular/"
+
+[[place]]
+say = ["upcoming films", "upcoming movies", "most anticipated films"]
+url = "https://letterboxd.com/films/upcoming/"
+
+[[place]]
+say = ["top 500", "top 500 films", "top films"]
+url = "https://letterboxd.com/official/list/letterboxds-top-500-films/"
+
+[[place]]
+say = ["lists", "popular lists"]
+url = "https://letterboxd.com/lists/"
+
+[[place]]
+say = ["journal", "news"]
+url = "https://letterboxd.com/journal/"
+
+[[place]]
+say = ["members", "members page"]
+url = "https://letterboxd.com/members/"
+
+[[place]]
+say = ["settings", "profile settings"]
+url = "https://letterboxd.com/settings/"
+
+[[find]]
+say = ["films", "movies"]
+main = true
+url = "https://letterboxd.com/search/{}"

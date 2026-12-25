@@ -4,7 +4,6 @@ site = ["github.com"]
 tried = false
 sources = [
   "https://docs.github.com/en/get-started/accessibility/keyboard-shortcuts",
-  "https://docs.github.com/en/get-started/accessibility/github-command-palette",
   "https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests",
   "https://docs.github.com/en/search-github/searching-on-github/searching-for-repositories",
   "https://docs.github.com/en/search-github/searching-on-github/searching-discussions",
@@ -17,7 +16,7 @@ sources = [
   "https://raw.githubusercontent.com/github/docs/main/data/variables/explore.yml",
   "https://raw.githubusercontent.com/github/docs/main/data/variables/gists.yml",
 ]
-note = "Every repository has fixed addresses: /OWNER/REPO/issues, /pulls, /actions, /releases, /settings. A go step there is quicker than the tabs. /issues/new?title=...&body=... opens a new issue already filled in. In a comment box ctrl+k makes a link instead of opening the palette, and ctrl+enter submits the comment. Code search sees only the default branch."
+note = "Every repository has fixed addresses: /OWNER/REPO/issues, /pulls, /actions, /releases, /settings. A go step there is quicker than the tabs. /issues/new?title=...&body=... opens a new issue already filled in. In a comment box ctrl+k makes a link and ctrl+enter submits the comment. Code search sees only the default branch."
 
 [[place]]
 say = ["pull requests", "prs", "pull request list"]
@@ -78,8 +77,3 @@ url = "https://github.com/search?type=users&q={}"
 [[find]]
 say = ["gists"]
 url = "https://gist.github.com/search?q={}"
-
-[[do]]
-say = ["open the command palette", "show the command palette"]
-keys = "ctrl+k"
-told = "Opened the command palette"

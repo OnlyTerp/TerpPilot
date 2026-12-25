@@ -171,6 +171,7 @@ def scripts(path, text):
 
 TESTS.append("digits_test.py")
 TESTS.append("appbook_test.py")
+ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
 
 
 def javascript(job):

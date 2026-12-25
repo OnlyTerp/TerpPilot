@@ -1,0 +1,23 @@
+name = "OneDrive"
+says = ["onedrive", "one drive"]
+site = ["onedrive.live.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/jamalmazrui/AppHelpGuides/HEAD/OneDrive.htm",
+  "https://support.microsoft.com/en-US/accessibility/onedrive/keyboard-shortcuts-for-onedrive-for-work-or-school",
+  "https://github.com/adsamcik/Space-Maid/blob/c755a762ba7bd6d71ef58b33650ce8da02fa09b1/src/SpaceMaid.Extensions.Cloud/CloudDiscovery.cs",
+  "https://github.com/10yung/Repo_analysis/blob/49fac45d46096b66faefd47c5e3f6ea83b14f3db/github_data_collector/src/data/issue_comment/google_data-transfer-project.txt",
+]
+note = "These addresses are for a personal account. A work or school OneDrive lives on the company's own sharepoint.com address: go there by its own link. In the file list ctrl+a selects all files and Delete deletes the selected ones: click a text box before typing. A bare s there opens sharing. The recycle bin still counts towards the storage."
+
+[[place]]
+say = ["recycle bin", "trash", "deleted files"]
+url = "https://onedrive.live.com/?id=root&qt=recyclebin"
+
+[[place]]
+say = ["storage", "storage settings", "storage page"]
+url = "https://onedrive.live.com/?v=managestorage"
+
+[[place]]
+say = ["photos", "pictures"]
+url = "https://onedrive.live.com/?v=photos"

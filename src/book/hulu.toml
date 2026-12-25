@@ -1,0 +1,10 @@
+name = "Hulu"
+says = ["hulu"]
+site = ["www.hulu.com"]
+tried = false
+sources = ["https://github.com/kagisearch/bangs/blob/main/data/bangs.json"]
+
+[[find]]
+say = ["titles", "shows", "movies", "series"]
+main = true
+url = "https://www.hulu.com/search?query={}"

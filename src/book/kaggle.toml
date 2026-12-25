@@ -1,0 +1,36 @@
+name = "Kaggle"
+says = ["kaggle"]
+site = ["kaggle.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/Kaggle/kaggle-api/main/README.md",
+  "https://raw.githubusercontent.com/Kaggle/kaggle-api/main/docs/README.md",
+  "https://raw.githubusercontent.com/Kaggle/kaggle-api/main/docs/tutorials.md",
+  "https://raw.githubusercontent.com/Kaggle/kaggle-api/main/docs/simulation_competitions.md",
+  "https://raw.githubusercontent.com/Kaggle/kaggle-api/main/docs/models_metadata.md",
+]
+note = "Fixed addresses: a competition is /competitions/NAME, a model /models/OWNER/NAME. What the user made is under Your Work, /work, with a tab each for datasets, code and models. Making a new API token is a button on the API settings page."
+
+[[place]]
+say = ["competitions"]
+url = "https://www.kaggle.com/competitions"
+
+[[place]]
+say = ["work", "own work"]
+url = "https://www.kaggle.com/work"
+
+[[place]]
+say = ["own datasets"]
+url = "https://www.kaggle.com/work/datasets"
+
+[[place]]
+say = ["own notebooks", "own code"]
+url = "https://www.kaggle.com/work/code"
+
+[[place]]
+say = ["own models"]
+url = "https://www.kaggle.com/work/models"
+
+[[place]]
+say = ["api settings", "api tokens"]
+url = "https://www.kaggle.com/settings/api"

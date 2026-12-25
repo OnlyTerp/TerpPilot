@@ -1,0 +1,38 @@
+name = "PyPI"
+says = ["pypi", "pie pie"]
+site = ["pypi.org"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+  "https://raw.githubusercontent.com/pypi/warehouse/main/warehouse/routes.py",
+]
+note = "A project has a fixed address: /project/NAME/, and one version /project/NAME/VERSION/. With an exact name a go step there is quicker than the search. The user's own projects are under /manage/projects/, and one of them is /manage/project/NAME/releases/."
+
+[[place]]
+say = ["projects", "own projects"]
+url = "https://pypi.org/manage/projects/"
+
+[[place]]
+say = ["account settings"]
+url = "https://pypi.org/manage/account/"
+
+[[place]]
+say = ["organizations"]
+url = "https://pypi.org/manage/organizations/"
+
+[[place]]
+say = ["trusted publishers", "publishing settings"]
+url = "https://pypi.org/manage/account/publishing/"
+
+[[place]]
+say = ["statistics", "stats"]
+url = "https://pypi.org/stats/"
+
+[[place]]
+say = ["classifiers"]
+url = "https://pypi.org/classifiers/"
+
+[[find]]
+main = true
+say = ["packages", "projects"]
+url = "https://pypi.org/search/?q={}"

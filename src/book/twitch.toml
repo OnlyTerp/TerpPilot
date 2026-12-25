@@ -1,0 +1,26 @@
+name = "Twitch"
+says = ["twitch"]
+site = ["www.twitch.tv"]
+tried = false
+sources = ["https://github.com/FrankerFaceZ/FrankerFaceZ/blob/master/src/sites/twitch-twilight/index.js", "https://github.com/DevilXD/TwitchDropsMiner/blob/master/README.md", "https://github.com/kagisearch/bangs/blob/main/data/bangs.json"]
+note = "A channel has fixed addresses: /NAME, /NAME/videos for past streams, /NAME/clips, /NAME/schedule and /NAME/about. A category is /directory/category/GAME. A search is /search?term=WORDS. Drops campaigns lists what can be earned, the drops inventory shows the user's own progress."
+
+[[place]]
+say = ["following", "following list", "followed channels"]
+url = "https://www.twitch.tv/directory/following"
+
+[[place]]
+say = ["categories", "directory", "browse page"]
+url = "https://www.twitch.tv/directory"
+
+[[place]]
+say = ["live channels", "all live channels"]
+url = "https://www.twitch.tv/directory/all"
+
+[[place]]
+say = ["drops inventory", "drops", "drop inventory"]
+url = "https://www.twitch.tv/drops/inventory"
+
+[[place]]
+say = ["drops campaigns", "drop campaigns"]
+url = "https://www.twitch.tv/drops/campaigns"

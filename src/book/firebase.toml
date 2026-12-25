@@ -1,0 +1,61 @@
+name = "Firebase"
+says = ["firebase", "firebase console"]
+site = ["console.firebase.google.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/auth/federated-auth.md",
+  "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/database/start.md",
+  "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/storage/start.md",
+  "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/cloud-messaging/client.md",
+  "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/perf-mon/get-started.md",
+  "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/app-check/default-providers.md",
+  "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/analytics/_get-started.md",
+  "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/crashlytics/_get-started.md",
+  "https://raw.githubusercontent.com/firebase/firebase-tools/master/src/commands/open.ts",
+  "https://raw.githubusercontent.com/firebase/firebase-tools/master/src/utils.ts",
+]
+note = "_ in an address stands for a project that is still to be chosen. When the project is known, put its ID there and go straight to the page: /project/ID/overview, /firestore/data, /firestore/rules, /authentication/users, /functions/list, /hosting/sites, /config. Data edited in the database pages is the live data of the app, and published rules apply to its users."
+
+[[place]]
+say = ["projects", "project list"]
+url = "https://console.firebase.google.com/"
+
+[[place]]
+say = ["project settings", "settings"]
+url = "https://console.firebase.google.com/project/_/settings/general/"
+
+[[place]]
+say = ["sign in providers", "authentication", "authentication providers"]
+url = "https://console.firebase.google.com/project/_/authentication/providers"
+
+[[place]]
+say = ["realtime database", "database"]
+url = "https://console.firebase.google.com/project/_/database"
+
+[[place]]
+say = ["storage", "storage files"]
+url = "https://console.firebase.google.com/project/_/storage/"
+
+[[place]]
+say = ["usage", "usage and billing"]
+url = "https://console.firebase.google.com/project/_/usage"
+
+[[place]]
+say = ["cloud messaging settings"]
+url = "https://console.firebase.google.com/project/_/settings/cloudmessaging/"
+
+[[place]]
+say = ["crashlytics", "crash reports"]
+url = "https://console.firebase.google.com/project/_/crashlytics"
+
+[[place]]
+say = ["analytics"]
+url = "https://console.firebase.google.com/project/_/analytics/"
+
+[[place]]
+say = ["performance", "performance dashboard"]
+url = "https://console.firebase.google.com/project/_/performance"
+
+[[place]]
+say = ["app check"]
+url = "https://console.firebase.google.com/project/_/appcheck"

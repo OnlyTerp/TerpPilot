@@ -1,0 +1,46 @@
+name = "Google Photos"
+says = ["google photos"]
+site = ["photos.google.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+  "https://github.com/GoogleChromeLabs/photospurge/blob/187f4ee009e2b8262056d0ec4e957c5304cab191/manifest.json",
+  "https://github.com/vierisid/jarvis/blob/dbd21f6c92c1da313b547d6997e587f44504d440/webapp-templates/gphotos.yaml",
+  "https://github.com/germanilia/joint-bob/blob/c7c013fe7f44cf735f4cd3875ae7991a6519bb02/scripts/bob-master/flows/apps/google-photos.md",
+  "https://github.com/AaronCWacker/AI-UI-UX-JS/blob/698f5cac5654e1929d931d8fd0c8d4ba3ea00d27/README-old0418.md",
+  "https://github.com/KamarajuKusumanchi/public/blob/f4eeb63a687274fb26297918424ab4b668f869e2/notes/dokuwiki/data/pages/google_notes.txt",
+]
+note = "Search by address is quicker than scrolling: /search/WORDS, %20 for a space. It takes things, places, dates, kinds (screenshots, videos) and people who were given a name, also together: beach 2024. The page holds only the photos near the visible part. The select mark on a photo shows only when the mouse is over it. Taking a photo out of an album keeps it in the library; deleting it moves it to the trash."
+
+[[place]]
+say = ["albums", "album list"]
+url = "https://photos.google.com/albums"
+
+[[place]]
+say = ["favorites", "favourites", "favorite photos", "favourite photos"]
+url = "https://photos.google.com/favorites"
+
+[[place]]
+say = ["people", "faces"]
+url = "https://photos.google.com/people"
+
+[[place]]
+say = ["shared albums", "shared photos", "sharing"]
+url = "https://photos.google.com/sharing"
+
+[[place]]
+say = ["archive", "archived photos"]
+url = "https://photos.google.com/archive"
+
+[[place]]
+say = ["trash", "bin", "deleted photos"]
+url = "https://photos.google.com/trash"
+
+[[place]]
+say = ["storage", "storage manager"]
+url = "https://photos.google.com/quotamanagement"
+
+[[find]]
+say = ["photos", "pictures", "library"]
+main = true
+url = "https://photos.google.com/search/{}"

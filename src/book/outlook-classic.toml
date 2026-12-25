@@ -10,11 +10,6 @@ keys = "ctrl+shift+i"
 told = "Went to the inbox"
 
 [[do]]
-say = ["go to my calendar", "switch to the calendar", "open the calendar", "show my calendar"]
-keys = "ctrl+2"
-told = "Went to the calendar"
-
-[[do]]
 say = ["go to my contacts", "switch to contacts", "show my contacts"]
 keys = "ctrl+3"
 told = "Went to the contacts"

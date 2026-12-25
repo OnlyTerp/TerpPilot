@@ -1,0 +1,15 @@
+name = "npm"
+says = ["npm"]
+site = ["npmjs.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+  "https://raw.githubusercontent.com/npm/documentation/main/content/packages-and-modules/getting-packages-from-the-registry/searching-for-and-choosing-packages-to-download.mdx",
+  "https://raw.githubusercontent.com/npm/documentation/main/content/integrations/integrating-npm-with-external-services/creating-and-viewing-access-tokens.mdx",
+]
+note = "A package has a fixed address: /package/NAME, or /package/@SCOPE/NAME. When the exact name is known, a go step there beats the search: a new package can take up to two weeks to show up in the search, and deprecated ones never do. Access tokens are behind the profile picture."
+
+[[find]]
+main = true
+say = ["packages", "modules"]
+url = "https://www.npmjs.com/search?q={}"

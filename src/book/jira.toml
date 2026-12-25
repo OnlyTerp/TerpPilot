@@ -1,0 +1,11 @@
+# Every company has a site of its own, NAME.atlassian.net, so no page has a fixed address. Not all of that site: /wiki is Confluence.
+name = "Jira"
+site = ["atlassian.net/browse", "atlassian.net/issues", "atlassian.net/jira"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/atlassian/atlassian-mcp-server/HEAD/skills/catch-up/example.json",
+  "https://raw.githubusercontent.com/atlassian/atlassian-mcp-server/HEAD/skills/triage-issue/SKILL.md",
+  "https://raw.githubusercontent.com/atlassian/atlassian-mcp-server/HEAD/skills/triage-issue/references/search-patterns.md",
+  "https://raw.githubusercontent.com/raycast/extensions/main/extensions/jira-search/src/filter.ts",
+]
+note = 'Keep the NAME.atlassian.net of the page in front. There /browse/KEY-123 opens one work item. /issues/?jql=... opens a search, and a go step there is quicker than the filter menus: the JQL is percent-encoded, such as project = "KEY" AND text ~ "words" AND status != Done ORDER BY updated DESC. /issues/?filter=NUMBER opens a saved filter.'

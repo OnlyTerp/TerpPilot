@@ -1,0 +1,30 @@
+# Contacts, deals and tickets have no address without an account number that could be proven, so they are left to the planner.
+name = "HubSpot"
+says = ["hubspot", "hub spot"]
+site = ["app.hubspot.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/HubSpot/cms-custom-objects-example/master/README.md",
+  "https://raw.githubusercontent.com/hubspotdev/crm-customization-dev-bootcamp/main/data/README.md",
+  "https://raw.githubusercontent.com/HubSpot/ui-extensions-examples/main/README.md",
+  "https://raw.githubusercontent.com/HubSpot/sample-apps-manage-crm-objects/main/node/src/commands/auth.js",
+  "https://raw.githubusercontent.com/hubspotdev/devslackarchive/main/channel_general/2018/07/2018-07-31.json",
+  "https://raw.githubusercontent.com/hubspotdev/devslackarchive/main/channel_crm-development-beta/2023/05/2023-05-15.json",
+]
+note = "Addresses hold the number of the account: a contact is /contacts/ACCOUNT/record/0-1/ID. Take that number from the address in front, never make one up. app.hubspot.com/l/PAGE needs no number, but it opens the account that was used last, which can be another one than the one in front."
+
+[[place]]
+say = ["forms"]
+url = "https://app.hubspot.com/l/forms"
+
+[[place]]
+say = ["website pages"]
+url = "https://app.hubspot.com/l/website"
+
+[[place]]
+say = ["import page", "imports"]
+url = "https://app.hubspot.com/l/import/"
+
+[[place]]
+say = ["private apps"]
+url = "https://app.hubspot.com/l/private-apps"

@@ -2,10 +2,14 @@ name = "Best Buy"
 says = ["best buy", "bestbuy"]
 site = ["bestbuy.com"]
 tried = false
-sources = ["https://www.bestbuy.com/site/help-topics/view-order-history/pcmcat204400050029.c?id=pcmcat204400050029", "https://www.bestbuy.com/site/customer/lists/manage/saveditems"]
+sources = ["https://www.bestbuy.com/site/help-topics/view-order-history/pcmcat204400050029.c?id=pcmcat204400050029", "https://www.bestbuy.com/site/customer/lists/manage/saveditems", "https://github.com/rheeloaded/paperpull/blob/HEAD/apps/bestbuy/bestbuy_site.py", "https://github.com/SnickerdoodleLabs/protocol/blob/HEAD/documentation/ai-scraper/order-history-page-identification.md"]
 
 [[place]]
-say = ["orders", "order status", "order history"]
+say = ["orders", "order history", "purchase history", "purchases"]
+url = "https://www.bestbuy.com/purchasehistory/purchases"
+
+[[place]]
+say = ["order status"]
 url = "https://www.bestbuy.com/profile/ss/orderlookup"
 
 [[place]]

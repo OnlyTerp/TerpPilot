@@ -1,0 +1,17 @@
+name = "Wolfram Alpha"
+says = ["wolfram alpha", "wolframalpha"]
+site = ["wolframalpha.com"]
+tried = false
+sources = [
+  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+]
+note = "A question can go straight into the address: /input/?i=WORDS. A plus sign in a formula has to be written %2B there, because + means a space."
+
+[[find]]
+say = ["answers"]
+url = "https://www.wolframalpha.com/input/?i={}"
+main = true
+
+[[find]]
+say = ["integrals"]
+url = "https://www.wolframalpha.com/input/?i=integral+{}"

@@ -1,5 +1,10 @@
 name = "Pinterest"
+says = ["pinterest"]
 site = ["pinterest.com"]
 tried = false
-sources = ["https://help.pinterest.com/en/article/search-for-ideas-on-pinterest", "https://help.pinterest.com/en/article/edit-notification-settings", "https://help.pinterest.com/en/article/tune-your-home-feed", "https://help.pinterest.com/en/article/your-privacy-and-data-settings"]
-note = "Enter in the search bar searches. To find only boards, profiles, videos or products, use the filter icon on the left under the search bar; the suggested words there start a new search instead. Settings and Refine your recommendations are behind the more options icon at the bottom left. Changes to notifications and privacy count only after Save; Reset there brings back the default settings."
+sources = ["https://help.pinterest.com/en/article/search-for-ideas-on-pinterest", "https://help.pinterest.com/en/article/edit-notification-settings", "https://help.pinterest.com/en/article/tune-your-home-feed", "https://help.pinterest.com/en/article/your-privacy-and-data-settings", "https://raw.githubusercontent.com/nonbili/Nora/HEAD/lib/search.ts", "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
+note = "Enter in the search bar searches. To find only boards, profiles, videos or products, use the filter icon on the left under the search bar; the suggested words there add a word and search again. Settings and Refine your recommendations are behind the more options icon at the bottom left. Changes to notifications and privacy count only after Save; Reset there brings back the default settings."
+
+[[find]]
+say = ["pins", "ideas"]
+url = "https://www.pinterest.com/search/pins/?q={}"

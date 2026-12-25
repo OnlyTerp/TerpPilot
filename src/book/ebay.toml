@@ -2,7 +2,7 @@ name = "eBay"
 says = ["ebay"]
 site = ["ebay.com"]
 tried = false
-sources = ["https://www.ebay.com/help/account/using-ebay/using-ebay?id=5185", "https://www.ebay.com/help/buying/search-tips/watchlist?id=4046"]
+sources = ["https://www.ebay.com/help/account/using-ebay/using-ebay?id=5185", "https://www.ebay.com/help/buying/search-tips/watchlist?id=4046", "https://github.com/kagisearch/bangs/blob/main/data/bangs.json", "https://raw.githubusercontent.com/R74nCom/R74n-Main/HEAD/sitesearch/search_engines.js"]
 
 [[place]]
 say = ["watchlist", "watch list", "watched items"]
@@ -43,3 +43,8 @@ url = "https://www.ebay.com/deals"
 [[place]]
 say = ["cart", "basket"]
 url = "https://cart.ebay.com"
+
+[[find]]
+say = ["products", "items", "listings"]
+main = true
+url = "https://www.ebay.com/sch/i.html?_nkw={}"

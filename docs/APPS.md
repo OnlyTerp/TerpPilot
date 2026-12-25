@@ -23,6 +23,7 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 | Modern apps, such as Discord, Claude and ChatGPT | The same way as websites |
 | Ordinary Windows programs | By the names of their buttons, fields and menus |
 | Spreadsheets and documents | LibreOffice Calc and Writer: cells, totals, sorting, bold, headings. The same is built for Excel and Word, but nobody has tried it in the real programs yet |
+| Certain apps and sites, such as GitHub, Gmail and Discord | It also knows their pages, searches and shortcuts by name: [which ones, and what to say](KNOWN.md). Not tried in the real apps yet |
 | Windows and pages that paint themselves | It reads their picture: words, buttons and icons. It presses in the background and looks whether the picture changed |
 
 ### Which browser is tried how

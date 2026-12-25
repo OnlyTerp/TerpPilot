@@ -15,52 +15,17 @@ keys = "alt+f2"
 told = "Switched to gallery view"
 
 [[do]]
-say = ["next gallery page", "next page of participants", "show the next page of people"]
+say = ["next gallery page", "go to the next gallery page"]
 keys = "pagedown"
 told = "Went to the next gallery page"
 
 [[do]]
-say = ["previous gallery page", "previous page of participants", "show the previous page of people"]
+say = ["previous gallery page", "go to the previous gallery page"]
 keys = "pageup"
 told = "Went to the previous gallery page"
-
-[[do]]
-say = ["open the reactions", "open the reactions panel", "show the reactions panel"]
-keys = "ctrl+shift+y"
-told = "Opened the reactions panel"
 
 [[do]]
 say = ["toggle the floating meeting controls", "toggle the floating controls"]
 keys = "ctrl+alt+shift+h"
 told = "Switched the floating meeting controls"
 toggle = true
-
-[[do]]
-say = ["open the ai chat panel", "open the ai chat", "show the ai chat panel"]
-keys = "ctrl+shift+o"
-told = "Opened the AI chat panel"
-
-[[do]]
-say = ["open the calendar panel", "show the calendar panel"]
-keys = "ctrl+shift+j"
-told = "Opened the calendar panel"
-
-[[do]]
-say = ["search in zoom", "open the zoom search", "open the search"]
-keys = "ctrl+f"
-told = "Opened the search"
-
-[[do]]
-say = ["go to the next chat", "open the next chat", "next chat"]
-keys = "ctrl+down"
-told = "Went to the next chat"
-
-[[do]]
-say = ["go to the previous chat", "open the previous chat", "previous chat"]
-keys = "ctrl+up"
-told = "Went to the previous chat"
-
-[[do]]
-say = ["go back in chat history", "back to the last chat"]
-keys = "alt+left"
-told = "Went back in the chat history"
