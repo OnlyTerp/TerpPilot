@@ -27,14 +27,17 @@ SAID = ["Let's meet on Friday.", "Hi Tom, thanks for the call. I will send it at
 MAIL = "Hi Tom,\n\nThanks for the call. I will send it at 3 p.m. on Monday.\n\nBest regards,\nAnna"
 AS_SAID = ["Let's meet on Friday.", SAID[1], "Weather in Berlin tomorrow.", "The USB cable is here. Can you pick it up?", "Buy milk\nbuy eggs.", "Loop over the orders."]
 CHAT = ["Let's meet on Friday", SAID[1][:-1], "Weather in Berlin tomorrow", AS_SAID[3], "Buy milk\nbuy eggs", "Loop over the orders"]
-CASUAL = ["let's meet on friday", "hi tom, thanks for the call. i will send it at 3 p.m. on monday. best regards, anna", "weather in berlin tomorrow", "the USB cable is here. can you pick it up?", "buy milk\nbuy eggs", "loop over the orders"]
+CASUAL = ["let's meet on Friday", "hi Tom, thanks for the call. I will send it at 3 p.m. on Monday. best regards, Anna", "weather in Berlin tomorrow", "the USB cable is here. can you pick it up?", "buy milk\nbuy eggs", "loop over the orders"]
 SEARCH = ["let's meet on Friday", "hi" + SAID[1][2:-1], "weather in Berlin tomorrow", "the USB cable is here. Can you pick it up?", "buy milk buy eggs", "loop over the orders"]
 CODE = SEARCH[:4] + ["buy milk\nbuy eggs", "loop over the orders"]
+CELL = CHAT[:4] + ["Buy milk buy eggs", CHAT[5]]
 POST = [AS_SAID[0], MAIL, *AS_SAID[2:]]
 # program, address, title, what the box is called, his own choice -> as it should stand there
 APPS = [(("Discord.exe", "https://discord.com/channels/1", "general", "Message #general", {}), CHAT), (("Slack.exe", "", "Slack", "Message to Ada", {"slack": "casual"}), CASUAL),
         (("chrome.exe", "https://mail.google.com/mail/u/0", "Inbox - Gmail - Google Chrome", "Message Body", {}), POST), (("OUTLOOK.EXE", "", "Untitled - Message (HTML)", "Page 1 content", {}), POST),
         (("chrome.exe", "https://www.google.com/", "Google - Google Chrome", "Search", {}), SEARCH), (("Code.exe", "", "app.py - shop - Visual Studio Code", "app.py, Editor Group 1", {}), CODE),
+        (("EXCEL.EXE", "", "Book1 - Excel", "", {}), CELL), (("chrome.exe", "https://docs.google.com/spreadsheets/d/1/edit", "Plan - Google Sheets - Google Chrome", "", {}), CELL), (("chrome.exe", "https://docs.google.com/document/d/1/edit", "Plan - Google Docs - Google Chrome", "Document content", {}), AS_SAID),
+        (("chrome.exe", "https://claude.ai/new", "Claude - Google Chrome", "Write your prompt to Claude", {}), AS_SAID), (("chrome.exe", "https://x.com/messages/1", "X - Google Chrome", "Start a new message", {}), CHAT), (("chrome.exe", "https://x.com/home", "X - Google Chrome", "Post text", {}), AS_SAID),
         (("notepad.exe", "", "Untitled - Notepad", "Text editor", {}), AS_SAID), (("chrome.exe", "https://www.notion.so/x", "Plan - Google Chrome", "Text", {"notion": "mail"}), POST)]
 
 
@@ -54,12 +57,12 @@ def dictation(page, **settings):
 
 
 def table(before=False):
-    """Eight programs, six sentences each."""
+    """Fourteen places, six sentences each."""
     good, look = 0, dictate.Box.before
     dictate.Box.before = lambda b, k: b.window.text[-k:]
     for (app, url, title, label, own), want in APPS:
         kept.path = HOME / "table.toml"; kept.path.unlink(missing_ok=True); own and kept.write(programs=own); kept.look()
-        if before: kept.write(programs=dict(chat="plain", mail="plain", search="plain", code="plain"))
+        if before: kept.write(programs=dict(chat="plain", mail="plain", search="plain", code="plain", cell="plain", field="plain"))
         for said, right in zip(SAID, want):
             p = Page(app, url, title, label); s, d = dictation(p); d.add(said); good += p.text == right
             if not before: check(f"{app} {url} {label}: {said}", p.text, right); d.add("Done."); check("nothing was pressed", p.keys, [])
@@ -76,10 +79,10 @@ def rules():
     check("and boxes that only sound like one", [of("notepad.exe", label=x) for x in ("Research notes", "Message", "Findings", "Searching is fun, tell us why", "")], ["plain"] * 5)
     check("a channel that is called search is a chat", [of("Discord.exe", label=x) for x in ("Message #job-search", "Message #search", "Message @Bob Search", "Nachricht an #suche", "Search messages")], ["chat"] * 4 + ["search"])
     check("a box that says so itself", of("chrome.exe", "https://a.example", label="Qu\u00eate", search=True), "search")
-    check("the chat box of a code editor is for sentences", [of("Cursor.exe", label=x) for x in ("Ask anything", "app.py", "Message (Ctrl+Enter to commit)")], ["plain", "code", "plain"])
+    check("the chat box of a code editor is for sentences", [of("Cursor.exe", label=x) for x in ("Ask anything", "app.py", "Message (Ctrl+Enter to commit)")], ["plain", "code", "commit"])
     S = styles.shape
     check("a full stop that belongs to the word stays", [S(x, "chat") for x in ("At 3 p.m.", "Tea, milk, etc.", "Wait...", "It is 3.5.", "See example.com.", "Really?", "\u4eca\u65e5\u306f\u3002")], ["At 3 p.m.", "Tea, milk, etc.", "Wait...", "It is 3.5", "See example.com", "Really?", "\u4eca\u65e5\u306f"])
-    check("small letters leave what is written that way", S("I think TerpPilot and Yavuz like USB at Example.com/Path. A lot.", "casual", ("Yavuz",)), "i think TerpPilot and Yavuz like USB at example.com/Path. a lot")
+    check("small letters leave what is written that way", S("I think TerpPilot and Yavuz like USB at Example.com/Path. A lot.", "casual", ("Yavuz",)), "I think TerpPilot and Yavuz like USB at Example.com/Path. a lot")
     check("a search keeps names it was told", [S(x, "search", ("Yavuz",)) for x in ("Yavuz birthday.", "I am legend.", "NASA launch.", "A new lamp.")], ["Yavuz birthday", "I am legend", "NASA launch", "a new lamp"])
     for said, want in {"Dear Dr. Smith, the lamp is here.": "Dear Dr. Smith,\n\nThe lamp is here.", "Good morning everyone. The lamp is here.": "Good morning everyone,\n\nThe lamp is here.", "Hi, this is Anna.": "Hi,\n\nThis is Anna.", "Hi Tom! See you.": "Hi Tom!\n\nSee you.",
                        "Hello world is a program.": "Hello world is a program.", "Hey guess what, I won.": "Hey guess what, I won.", "Hi Tom, can you send it? Thanks, Anna.": "Hi Tom,\n\nCan you send it?\n\nThanks,\nAnna", "Hi Tom, can you send it? Thanks, Tom.": "Hi Tom,\n\nCan you send it? Thanks, Tom.",
@@ -94,6 +97,64 @@ def rules():
     letters = lambda t: "".join(x for x in t.casefold() if x.isalnum())
     lost = [(k, t) for k in styles.KINDS for t in [dictate_test.PROSE, *dictate_test.WRITTEN.values(), *SAID] if letters(S(t, k)) != letters(t)]
     check("no style ever adds or loses a letter", lost, [])
+
+
+def places():
+    """Which place is it, by the program or the site. Counter-examples stand beside each."""
+    kept.path = HOME / "places.toml"; kept.path.unlink(missing_ok=True); kept.look()
+    app = lambda x, title="", label="": kept.style(Page(x, "", title), label); web = lambda x, label="": kept.style(Page("chrome.exe", "https://" + x), label); name = lambda p: (kept.place(p)[2] or ("", ""))[1]
+    for want, sites in dict(chat="www.facebook.com/messages/t/1 instagram.com/direct/inbox x.com/i/chat/1 www.linkedin.com/messaging/thread/1 chat.reddit.com/room messages.google.com/web/conversations web.groupme.com/chats",
+                            mail="www.icloud.com/mail/ mail.zoho.eu/zm app.hey.com/x app.tuta.com/mail mail.aol.com/d", cell="docs.google.com/spreadsheets/d/1/edit#gid=0 excel.cloud.microsoft/open",
+                            plain="www.facebook.com/ facebook.com/messagesfromspace instagram.com/p/1 x.com/home linkedin.com/feed docs.google.com/document/d/1 docs.google.com/spreadsheetsnot/1 docs.google.com/ icloud.com/photos chatgpt.com/c/1 gemini.google.com/app github.com/a/b/issues/1 team.atlassian.net/browse/A-1 acme.zendesk.com/agent calendar.google.com/calendar www.reddit.com/r/a notx.com/messages x.com.evil.example/messages docs.google.com.evil.example/spreadsheets/d/1").items():
+        for x in sites.split(): check(f"site: {x}", web(x), want)
+    for want, apps in dict(chat="Weixin.exe Viber.exe LINE.exe KakaoTalk.exe Beeper.exe CiscoCollabHost.exe", mail="MailClient.exe Mailbird.exe", cell="EXCEL.EXE", code="datagrip64.exe Positron.exe", plain="WINWORD.EXE POWERPNT.EXE Obsidian.exe Notion.exe claude.exe ChatGPT.exe Linear.exe liner.exe online.exe").items():
+        for x in apps.split(): check(f"program: {x}", app(x), want)
+    check("LibreOffice is one program: its title says which part", [app("soffice.bin", t) for t in ("Plan.ods \u2014 LibreOffice Calc", "Letter.odt \u2014 LibreOffice Writer", "LibreOffice Calc.odt \u2014 LibreOffice Writer")] + [app("notepad.exe", "LibreOffice Calc")], ["cell", "plain", "plain", "plain"])
+    check("what it is called", [name(Page("chrome.exe", "https://" + x)) for x in ("docs.google.com/spreadsheets/d/1", "docs.google.com/document/d/1", "a.atlassian.net/wiki/x", "a.atlassian.net/browse/x", "x.com/i/grok", "docs.google.com/forms/d/1")], ["google sheets", "google docs", "confluence", "jira", "grok", ""])
+    check("a note in a sheet is for sentences", [app("EXCEL.EXE", "", x) for x in ("Comment", "Reply", "A1")], ["plain", "plain", "cell"])
+    check("a code editor also opens files for sentences", [app("Code.exe", t, l) for t, l in (("\u25cf notes.md - shop - Visual Studio Code", ""), ("app.py - shop - Visual Studio Code", "todo.txt, Editor Group 1"), ("app.py - notes.md - Visual Studio Code", "app.py"), ("README.md.py - shop - Visual Studio Code", ""))], ["plain", "plain", "code", "code"])
+    check("a box with a name of its own, in any place", [web("mail.google.com/mail", "Subject"), web("mail.google.com/mail", "To recipients"), web("discord.com/x", "Message #title"), web("github.com/a", "Add a title"), web("a.example", "Email"), app("OUTLOOK.EXE", "", "Subject")], ["title", "people", "chat", "title", "email", "title"])
+    check("and the search box comes first", web("a.example", "Search by name"), "search")
+    kept.write(programs={"field": "plain", "social posts": "casual", "ai chats": "chat"}); check("boxes by their names, switched off", (web("a.example", "Email"), web("mail.google.com", "Subject")), ("plain", "mail")); check("a group of its own way", (web("bsky.app"), web("claude.ai/new"), web("github.com")), ("casual", "chat", "plain"))
+    kept.write(programs={"news.example.com": "plain", "github": "casual", "a.example": "field"}); check("as they say it, in one place: its boxes too", (web("news.example.com", "Email"), web("github.com/x"), web("github.com/x", "Title"), web("a.example"), web("a.example", "Email")), ("plain", "casual", "title", "plain", "email"))
+    kept.path.write_text('[programs]\nchat = "casual"\nslack = "plain"\nnotion = "mail"\n"x.com" = "chat"\n"docs.google.com" = "casual"\n"cell" = "mail"\n', "utf-8"); kept.look()
+    check("a file from before works as it did", (app("Discord.exe"), app("Slack.exe"), app("Notion.exe"), web("www.notion.so/x"), web("x.com/home"), web("docs.google.com/document/d/1"), "cell" in kept.wrong), ("casual", "plain", "mail", "mail", "chat", "casual", True))
+    h = host(); (HOME / "host").mkdir(exist_ok=True); A = styles.Styles(h); A.show(); m = h.pushed[-1]; check("the settings page: every group with its way, each of them one it can name", ([g[0] for g in m["groups"]], all(g[2] in m["kinds"] and set(g[3]) <= set(m["kinds"]) for g in m["groups"])), (list(styles.GROUPS), True))
+    html = Path(ROOT, "ui", "panel.html").read_text("utf-8"); ways = html.split("const WAYS={")[1].split("}")[0]; check("and the page has a word for each", [k for k in styles.KINDS if f"{k}:'" not in ways], [])
+    A.clicked(dict(t="styles", do="style", name="social posts", way="casual")); check("a group, clicked", (kept.look().programs, web("bsky.app"), dict((g[0], g[2]) for g in h.pushed[-1]["groups"])["social posts"]), ({"social posts": "casual"}, "casual", "casual"))
+    for said, want in {"use the casual style in ai chats": {"in": "ai chats", "way": "casual"}, "use the chat style in social media": {"in": "social posts", "way": "chat"}, "use the plain style in spreadsheets": {"in": "cell", "way": "plain"}, "use the mail style in spreadsheets": None}.items():
+        got = A.quick(said, Page("notepad.exe")); check("said: " + said, got and {k: got[k] for k in ("in", "way")}, want)
+    page = Page("chrome.exe", "https://a.example", label="Email"); check("how it is in a box with a name", A.how({}, page), "This box is for an e-mail address: an e-mail address in one piece, in small letters.")
+    kept.path = HOME / "places.toml"; kept.path.unlink(missing_ok=True); kept.look()
+
+
+def talk():
+    """Chats, small letters and cells: the marks are theirs."""
+    S = styles.shape
+    for said, chat, casual in (("Yes.", "Yes", "yes"), ("Yes!", "Yes!", "yes!"), ("No.", "No", "no"), ("Really?", "Really?", "really?"), ("Wow!!!", "Wow!!!", "wow!!!"), ("I am here.", "I am here", "I am here"), ("I'm late.", "I'm late", "I'm late"), ("OK.", "OK", "OK"), ("Well... I do not know.", "Well... I do not know", "well... I do not know"),
+                               ("The lamp is here. Can you get it? I can not.", "The lamp is here. Can you get it? I can not", "the lamp is here. can you get it? I can not"), ("Ask Anna. She knows.", "Ask Anna. She knows", "ask Anna. she knows"), ("Anna knows. Ask Anna.", "Anna knows. Ask Anna", "Anna knows. ask Anna"),
+                               ("See you on Monday in Berlin!", "See you on Monday in Berlin!", "see you on Monday in Berlin!"), ("NASA called.", "NASA called", "NASA called"), ("Dr. Smith is in.", "Dr. Smith is in", "dr. Smith is in"), ("Milk\nEggs.", "Milk\nEggs", "milk\neggs"), ("iPhone or Mac?", "iPhone or Mac?", "iPhone or Mac?"), ("It costs $5. Fine.", "It costs $5. Fine", "it costs $5. fine"),
+                               ("Look at Example.com.", "Look at Example.com", "look at Example.com"), ("Acme Inc.", "Acme Inc.", "acme Inc.")):
+        check("chat: " + said, S(said, "chat"), chat); check("casual: " + said, S(said, "casual"), casual)
+    check("their own words keep their capitals", S("Lumen is here. Lumen works.", "casual", ("Lumen",)), "Lumen is here. Lumen works")
+    for said, want in {"Lamp.": "Lamp", "1,200.": "1200", "$1,200.50.": "$1200.50", "Twenty five.": "25", "Twenty percent.": "20%", "12%": "12%", "Minus five.": "-5", "1.5 million.": "1500000", "Two lamps.": "Two lamps", "Five or six.": "Five or six", "May 5.": "May 5", "3 p.m.": "3 p.m.", "12 Oak Street.": "12 Oak Street", "5/12/2026.": "5/12/2026", "Nineteen ninety nine.": "Nineteen ninety nine",
+                       "555 1234.": "555 1234", "It is late. We go.": "It is late. We go", "Is it here?": "Is it here?", "One\ntwo": "One two", "Second.": "Second", "=A1+A2": "=A1+A2"}.items():
+        check("cell: " + said, S(said, "cell"), want); check("cell, twice: " + said, S(want, "cell"), want)
+    check("behind other words in a cell a number stays a word", S("Five.", "cell", start=False), "Five")
+
+
+def mails():
+    S = lambda t: styles.shape(t, "mail"); HI = "Hi Tom,\n\nIt is here."
+    for said, want in {"Hi Tom, it is here. Thanks.": HI + "\n\nThanks", "Hi Tom, it is here. Thank you so much.": HI + "\n\nThank you so much", "Hi Tom, it is here. Cheers!": HI + "\n\nCheers", "Hi Tom, it is here. With kind regards.": HI + "\n\nWith kind regards", "Hi Tom, it is here. Thanks and best regards, Anna Bell.": HI + "\n\nThanks and best regards,\nAnna Bell",
+                       "Hi Tom, it is here. Thanks again, Anna.": HI + "\n\nThanks again,\nAnna", "Hi Tom, it is here. Love, Anna.": HI + "\n\nLove,\nAnna", "Hi Tom, it is here. Take care, Anna.": HI + "\n\nTake care,\nAnna", "Hi Tom, it is here, best regards, Anna.": HI + "\n\nBest regards,\nAnna", "Hi Tom, it is here. Kindest regards, Anna.": HI + "\n\nKindest regards,\nAnna",
+                       "Good day, it is here.": "Good day,\n\nIt is here.", "Hi guys, it is here.": "Hi guys,\n\nIt is here.", "Dear colleagues, it is here.": "Dear colleagues,\n\nIt is here.", "Dear Hiring Manager, it is here.": "Dear Hiring Manager,\n\nIt is here.", "Greetings, it is here.": "Greetings,\n\nIt is here.",
+                       "Hi Tom, it is here. Best regards, Anna. P.S. the lamp is blue.": HI + "\n\nBest regards,\nAnna\n\nP.S. The lamp is blue.", "Hi Tom, it is here. Best regards, Anna P.S. the lamp is blue.": HI + "\n\nBest regards,\nAnna\n\nP.S. The lamp is blue.", "It is here. PS, bring the lamp.": "It is here.\n\nP.S. Bring the lamp.", "It is here. P.S. one. P.P.S. two.": "It is here.\n\nP.S. One.\n\nP.P.S. Two.",
+                       "Hi Tom,\n\nit is here.\n\nBest regards, Anna.": "Hi Tom,\n\nit is here.\n\nBest regards,\nAnna", "It is done. Best regards,\nAnna.": "It is done.\n\nBest regards,\nAnna"}.items():
+        check("mail: " + said, S(said), want); check("mail, twice: " + said, S(want), want)
+    for t in ("Thanks for the call. It is done.", "It is here. Thanks.", "Greetings from Berlin. It is warm.", "I added a P.S. to the letter.", "I play on my PS. It is old.", "He has a PS5. It is new.", "It is here. PS 5 is old.", "Love is all you need. Bye.", "It is done. Take care of the lamp.", "Good day to be alive. Really.", "It is done. Regards from Anna and Tom are in the box.", "He sent his best wishes. They came late.", "Many thanks to all who came. It was good."):
+        check("no mail in it: " + t, S(t), t)
+    for t in ("I was there. Love Berlin.", "It is here. Thanks for the lamp.", "It is here. Thanks, Monday works.", "It is here. See you soon, Monday.", "He sends his best regards, Anna.", "It is here. Take care of it.", "It is here. Cheers to that!", "Let us meet. Thanks, Tom.", "She said thanks. Best to call her.", "It is here. Thanks"):
+        check("no closing: " + t, S("Hi Tom, " + t[0].lower() * (t[:2] != "I ") + t[0] * (t[:2] == "I ") + t[1:]), "Hi Tom,\n\n" + t)
 
 
 TEXTS = {"my address": "12 Oak Street\nBerlin", "sign off": "Best regards,\nAnna Bell", "meeting link": "https://meet.example/abc", "thanks": "Thank you so much for your time", "bug report template": "Steps:\nExpected:\nSeen:", "it's fine": "No problem at all"}
@@ -184,9 +245,9 @@ def spoken():
     h.clip = "https://meet.example/new"; h.cards.clear(); say("save the clipboard as snippet meeting link"); check("another text under that name: asked first", (len(h.cards), kept.look().texts["meeting link"]), (1, "https://meet.example/new"))
     h.approve = lambda what, item="": False; check("deleting asks", (say("delete the snippet meeting link"), "meeting link" in kept.look().texts), ("! it stays", True)); h.approve = lambda what, item="": True; check("and does it", (say("delete my meeting link snippet"), "meeting link" in kept.look().texts), ("Deleted meeting link.", False))
     check("list", say("what snippets do I have?"), "Your saved texts: my address."); check("the planner hears the names, never the texts", ("my address" in A.around(), "Oak" in A.around()), (True, False)); check("no such text", say("insert snippet unicorn"), "! there is no saved text called unicorn. There is my address")
-    check("a style for the program in front", (say("Use the casual style here."), kept.look().programs), ("Okay. When you dictate in discord, I write it with small letters, no full stop at the end.", {"discord": "casual"}))
+    check("a style for the program in front", (say("Use the casual style here."), kept.look().programs), ("Okay. When you dictate in discord, I write it with small letters where a sentence begins, no full stop at the end.", {"discord": "casual"}))
     say("dictate plainly in Slack"); say("use mail style in Notion"); say("set my dictation in chats to casual"); check("for one that he names, and for all of a kind", kept.look().programs, {"discord": "casual", "slack": "plain", "notion": "mail", "chat": "casual"})
-    say("use the chat style in news.example.com"); check("for a site", kept.look().programs.get("news.example.com"), "chat"); check("how it is here", say("what style do you use here"), "The casual style: small letters, no full stop at the end.")
+    say("use the chat style in news.example.com"); check("for a site", kept.look().programs.get("news.example.com"), "chat"); check("how it is here", say("what style do you use here"), "The casual style: small letters where a sentence begins, no full stop at the end.")
     check("a new tab is no site", say("use the chat style here", Page("chrome.exe", "chrome://newtab/")), "! there is no site in this tab")
     for t in ("write a mail to Tom", "type thanks", "insert a row", "save this as budget", "save the file", "delete the last paragraph", "write code in Python", "use the code style in this paragraph", "make it casual", "paste it here", "insert a picture of a cat", "search for my address", "what is my address", "use mail style in chats", "delete my address", "remember my address",
               "write a Python snippet", "insert the code snippet here", "delete the code snippet", "create a snippet that sorts the list", "paste the snippet from the docs", "dictate mail here"):
@@ -312,7 +373,7 @@ def main():
     if "before" in sys.argv: table(True)
     elif "desk" in sys.argv: desk()
     elif "panel" in sys.argv: panel()
-    else: table(); rules(); texts(); file(); spoken()
+    else: table(); rules(); places(); talk(); mails(); texts(); file(); spoken()
     shutil.rmtree(HOME, ignore_errors=True)
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
