@@ -294,6 +294,7 @@ def wake():
     started, here = [], http.server.ThreadingHTTPServer(("127.0.0.1", 0), type("H", (http.server.BaseHTTPRequestHandler,), dict(do_GET=lambda s: (s.send_response(200), s.end_headers()), log_message=lambda *a: None))); threading.Thread(target=here.serve_forever, daemon=True).start()
     check("TerpPilot runs already: nothing is started and nothing comes to the front", scheduler.wake(here.server_port, lambda *a, **k: started.append(a)) is False and not started); port = here.server_port; here.shutdown(); here.server_close()
     check("it does not run: it is started, once", scheduler.wake(port, lambda *a, **k: started.append(a[0])) is True and len(started) == 1 and started[0][1].endswith(("app.py", "start.py")), started)
+    half, was = put(OUT / "half/.venv/unfinished"), scheduler.HERE; scheduler.HERE = OUT / "half/src"; check("its packages are being replaced: it is not started in the middle of that", scheduler.wake(port, lambda *a, **k: started.append(a[0])) is False and len(started) == 1, started); half.unlink(); check("and afterwards it is", scheduler.wake(port, lambda *a, **k: started.append(a[0])) is True and len(started) == 2, started); scheduler.HERE = was
 
 
 if __name__ == "__main__":
