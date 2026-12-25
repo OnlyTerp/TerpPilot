@@ -16,7 +16,6 @@ import comtypes
 import effects
 import pilot
 import page
-import proof
 import tongue
 import undo
 from pc import Trouble
@@ -51,8 +50,9 @@ flat = lambda text: " ".join(str(text or "").split()).casefold()
 
 def rewritten(value, got):
     """Is that what was typed, only written the form's own way? 1200 as 1,200.00, but not 2.000, which can be two thousand, as 2.00. And a long number with brackets and dashes in it."""
-    bare = lambda x: re.sub(r"[\s()/+-]", "", x)
-    return proof.same_value(value, got) or bool(PHONE.fullmatch(value) and PHONE.fullmatch(got)) and len(bare(value)) > 5 and bare(value) == bare(got) and not re.fullmatch(r"\(\d+\)", got)
+    from across import alike            # that one is built on this file's neighbours, and starts slower
+    bare, either = lambda x: re.sub(r"[\s()/+-]", "", x), lambda x: re.fullmatch(r"-?[1-9]\d{0,2}\.\d{3}", re.sub(r"[\s$€£]", "", x))        # two, or two thousand
+    return alike(value, got) and not either(value) and not either(got) or bool(PHONE.fullmatch(value) and PHONE.fullmatch(got)) and len(bare(value)) > 5 and bare(value) == bare(got) and not re.fullmatch(r"\(\d+\)", got)
 
 
 class Bulk:

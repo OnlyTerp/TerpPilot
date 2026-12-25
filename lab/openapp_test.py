@@ -125,6 +125,7 @@ def stopped(pc, at):
     pc.D.quit = lambda: pc.now >= at
     fronts, front = [], pc.D.front_of; pc.D.front_of = lambda x: fronts.append(x) or front(x); return pc.says("Photoshop"), fronts
 pc = PC(shop, then=[(1, 6, splash), (10, 99, win(7, "Photoshop.exe", "Adobe Photoshop 2025"))]); got, fronts = stopped(pc, 3); check("he says stop while it starts: that is heard at once, and its window does not come to the front", str(got).startswith("he said stop ") and pc.now < 3.5 and not fronts, (got, pc.now, fronts))
+pc = PC(shop, then=[(1, 99, win(7, "Photoshop.exe", "Adobe Photoshop 2025"))]); real = pc.call; pc.D.hands = NS(call=lambda tool: (pc.sleep(2), real(tool))[1]); got, fronts = stopped(pc, 1); check("  and while the list of apps is still on its way: nothing is started", str(got).startswith("he said stop ") and not pc.started and not fronts, (got, pc.started))
 pc = PC(shop, then=[(5, 99, win(7, "Photoshop.exe", "Adobe Photoshop 2025"))]); got, _ = stopped(pc, 0); check("  a stop from before is not about this", got == 7, got)
 pc = PC(shop, then=[(1, 99, win(5, "Other.exe", "A note"))]); got = pc.says("Photoshop"); check("somebody else's window is not taken for it", "its window did not appear" in str(got), got)
 pc = PC([DISCORD], then=[(1, 99, updater)]); got = pc.says("Discord"); check("still updating: it says so", got == "Discord is still starting", got)

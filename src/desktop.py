@@ -423,7 +423,7 @@ class Desktop:
             return {name}.union(*map(system.shown_as, system.places().get(name, [])))
         return {name}
 
-    def folder(self, name):
+    def folder(self, name, go_on=lambda: None):
         before, front = {x["window_id"]: x["title"] for x in self.windows()}, native.u.GetForegroundWindow()
         self.start(FOLDERS[name])
         began, names = time.perf_counter(), [{name}]
@@ -432,7 +432,9 @@ class Desktop:
         t.join(.2)
         while time.perf_counter() < began + 6:
             up = native.u.GetForegroundWindow()
-            for x in self.windows():
+            some = self.windows()
+            go_on()
+            for x in some:
                 new = x["window_id"] not in before or x["window_id"] == up and (up != front or x["title"] != before[up])        # a window, another one that shows it already, or a new tab in this one
                 if x["app_name"].casefold() == "explorer.exe" and (new or x["window_id"] == up and (any(n in x["title"].casefold() for n in names[-1]) or time.perf_counter() > began + 3)):       # the folder he was in is not the answer while the other one may still come
                     return self.front_of(x)
@@ -530,15 +532,21 @@ class Desktop:
         return bool(want) and (want in apps or any(want in OWN.get(program_of(a), "").split("|") for a in apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in apps) == 1)
 
     def open(self, name):
+        over = self.quit()                      # a stop from before is not about this
+
+        def go_on():
+            if self.quit() and not over:        # what was started may still come up, but nothing brings it to the front
+                raise Stop(f"he said stop while {name} was being opened")
         want, own = plain(name), self.titled(name)
         if not (want or own) or re.search(r"[\\/:]", name):
             raise Stop("that is not the name of an app")
         if want.removeprefix("my ").removesuffix(" folder") in FOLDERS:
-            return self.folder(want.removeprefix("my ").removesuffix(" folder"))
+            return self.folder(want.removeprefix("my ").removesuffix(" folder"), go_on)
         if own:
             return self.front_of(own)
         running = [x for x in self.windows() if want in (plain(x["app_name"]), plain(x["title"])) or
                    plain(x["title"]).endswith(" " + want)]
+        go_on()
         if running := [x for x in running if not native.LATE.search(x["title"]) or native.LATE.search(want)]:          # Discord Updater is not Discord yet
             return self.front_of(running[0])
         apps = self.installed()
@@ -552,9 +560,10 @@ class Desktop:
                 raise Stop(f"no installed app is called {name!r}")
             app = apps[near]
         there, starts = self.windows(), self.starts(near, app, apps)
+        go_on()                                 # the list of apps can take seconds
         if up := [x for x in there if self.of_app(x, near, app, starts) and (not native.LATE.search(x["title"]) or native.LATE.search(near))]:       # open under another name than his: "VS Code", or Calculator where Windows calls it Rechner
             return self.front_of(up[0])
-        before, over = {x["window_id"] for x in there}, self.quit()          # over: a stop from before is not about this
+        before = {x["window_id"] for x in there}
         try:
             self.start(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
         except OSError:                         # an update may have moved it since the list was made
@@ -566,8 +575,7 @@ class Desktop:
         begun, splash = time.perf_counter(), 0.0
         while (now := time.perf_counter()) < begun + 20 or now < splash + 3 and now < begun + 45:           # while it shows that it is starting, it gets longer
             some = self.windows()
-            if self.quit() and not over:        # it may still come up, but nothing brings it to the front
-                raise Stop(f"he said stop while {app['name']} was starting")
+            go_on()
             for x in some:
                 if x["window_id"] in before or not self.shows(x, want, near, app, starts):
                     continue
