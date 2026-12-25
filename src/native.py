@@ -134,15 +134,16 @@ def table(hwnd):
 
 
 u.GetDpiForWindow.argtypes = [w.HWND]
+u.GetWindowDpiAwarenessContext.restype, u.GetAwarenessFromDpiAwarenessContext.argtypes = c.c_void_p, [c.c_void_p]
 u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [w.HWND, w.DWORD], w.HMONITOR
 
 
 def stretch(hwnd):
-    """How much Windows enlarges an app that ignores display scaling. 1.0 for apps that handle it themselves."""
+    """How much Windows enlarges an app that ignores display scaling, or that only knows the scaling of the main monitor and is on a larger one. 1.0 for apps that handle it themselves."""
     x, y = w.UINT(), w.UINT()
     c.windll.shcore.GetDpiForMonitor(w.HMONITOR(u.MonitorFromWindow(hwnd, 2)), 0, c.byref(x), c.byref(y))
     own = u.GetDpiForWindow(hwnd)               # nothing for a window that is gone
-    return max(1.0, x.value / own) if own == 96 else 1.0
+    return max(1.0, x.value / own) if own == 96 or own and u.GetAwarenessFromDpiAwarenessContext(u.GetWindowDpiAwarenessContext(w.HWND(hwnd))) == 1 else 1.0
 
 
 def zoom(hwnd):
@@ -171,7 +172,9 @@ def inside(hwnd):
     r, p = w.RECT(), w.POINT(0, 0)
     u.GetClientRect(w.HWND(hwnd), c.byref(r))
     u.ClientToScreen(w.HWND(hwnd), c.byref(p))
-    return p.x, p.y, p.x + r.right, p.y + r.bottom
+    q = w.POINT(r.right, r.bottom)              # in Arabic and Hebrew many windows are mirrored: they count from their right edge to the left
+    u.ClientToScreen(w.HWND(hwnd), c.byref(q))
+    return min(p.x, q.x), p.y, max(p.x, q.x), q.y
 
 
 def untouched():

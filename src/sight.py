@@ -103,6 +103,16 @@ cross = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 roomy = lambda b, s: (b[0] + 5 * s, b[1] + 2.5 * s, b[2] - 5 * s, b[3] - 2.5 * s)
 middle = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
 holds = lambda b, p: b[0] <= p[0] < b[2] and b[1] <= p[1] < b[3]
+level_with = lambda a, b: a[1] < middle(b)[1] < a[3] or b[1] < middle(a)[1] < b[3]
+telling = lambda text: len(re.sub(r"[\W\d_]+", "", text)) > 2           # a clock or a counter says nothing about which line it is
+
+
+def relined(old, a, new, b):
+    """Does this place belong to another line of a list by now, because one came or went above it? Then words stand beside it that stood on another line before, or the other way round.
+    That they only say something else, as the month between two arrows does, is no other line. old, new: [(words, box)]; a, b: where the thing was and is."""
+    split = lambda all_, box: [{t for t, x in all_ if level_with(x, box) == on} for on in (True, False)]
+    (had, off), (has, away) = split(old, a), split(new, b)
+    return bool((has - had) & off - away or (had - has) & away - off)
 
 
 def things(image, words, s, sure=()):
@@ -224,12 +234,14 @@ def lines_in(image, reader, size):
 class Sight:
     """What is known about one window from its pictures: the last one, what is in it, and which number each thing has."""
     windows, count = {}, itertools.count(1)     # numbers are never used twice, so an old one can only miss
+    window_corner = 0, 0
 
     def __init__(self):
         self.image = self.read = self.given = None      # the last picture, the one that was read, and the one the brain got
         self.rows, self.words, self.lock, self.sent = {}, "", threading.RLock(), 1.0
         self.reads = 0                          # how many different pictures were read
         self.cursor = None                      # where it stood in the picture of a Git Bash that was read
+        self.frame = 0, 0, 1.0                  # where the window was when it was read, and how large everything in it
 
     @classmethod
     def of(cls, window):
@@ -279,14 +291,23 @@ class Sight:
                 lines = []
             old, had = self.rows, self.read
             self.words = "\n".join(" ".join(t[0] for t in line) for line in (level(lines, cursor) if shell else lines))
-            self.rows, left, near = {}, dict(old), 14 * self.size * self.k
+            self.rows, left, was_in, self.frame = {}, dict(old), self.frame, (*self.window_corner, self.size * self.k)
+            place = lambda b, f: tuple((v - f[i]) / f[2] for i, v in enumerate(middle(b)))          # in the window, however that was moved, also to a monitor with another scaling
+            were = {i: place(r["at"], was_in) for i, r in old.items()}
             other = differ(had, now) if left and had is not None and had.shape == now.shape else None          # once for all things: on a wide screen it takes 14 ms
-            for role, label, value, box in things(now, pieces(lines), self.size, [tuple(round((v - self.corner[i % 2]) / self.k) for i, v in enumerate(b)) for b in tk.boxes(window.at["window_id"])]):
+            found = things(now, pieces(lines), self.size, [tuple(round((v - self.corner[i % 2]) / self.k) for i, v in enumerate(b)) for b in tk.boxes(window.at["window_id"])])
+            names, once = [t[:2] for t in found], [(r["role"], r["label"]) for r in old.values()]
+            before, after = ([(loose(t), b) for t, b in all_ if telling(t)] for all_ in ([(r["label"] or r["value"], r["box"]) for r in old.values()], [(label or value, b) for _, label, value, b in found]))
+            for role, label, value, box in found:
                 at = self.outer(box)
-                mid = middle(at)
+                mid = place(at, self.frame)
+                far = lambda i: max(abs(were[i][0] - mid[0]), abs(were[i][1] - mid[1]))
+                alone = bool(label) and names.count((role, label)) == 1 == once.count((role, label))
                 same = [i for i, r in left.items() if r["role"] == role and r["label"] == label]
-                close = [i for i in same if abs(middle(left[i]["at"])[0] - mid[0]) < near and abs(middle(left[i]["at"])[1] - mid[1]) < near]
-                n = close[0] if close else same[0] if len(same) == 1 and label else None       # it stayed, or the only one of that name moved
+                close = sorted((i for i in same if far(i) < 14), key=far)
+                n = close[0] if close else same[0] if same and alone else None       # it stayed, or the only one of that name moved
+                if close and not alone and (other is None or other[max(0, box[1]):box[3]].any()) and relined(before, left[n]["box"], after, box):
+                    n = None                    # the same bin, but on the line of something else
                 row = dict(id=n, role=role, label=label, value=value, at=at, seen=True, enabled=True, is_password=False, focused=False, selected=None, web=True, hint="", plain=False, look=0, box=box, read=self.reads + 1)
                 if n is None:
                     row["id"] = n = window.number(next(self.count))
@@ -340,6 +361,9 @@ class Sight:
         if at is None and eyes is not None:
             at = eyes.find(said, self.read)     # nothing where that model is not installed
             if at is None:
+                fits = [r for r in rows.values() if loose(said) and loose(r["label"]) == loose(said)]
+                if len(fits) == 1:              # these very words stand there, once
+                    return dict(fits[0], called=said)
                 raise ValueError(f"nothing on screen matches {json.dumps(said)}; give its number, or its place in the picture")
         elif at is not None:
             if not (isinstance(at, (list, tuple)) and len(at) == 2):
@@ -353,7 +377,10 @@ class Sight:
         if at is None or not (0 <= at[0] < self.read.shape[1] and 0 <= at[1] < self.read.shape[0]):
             raise ValueError("that place is outside the picture")
         near = lambda r: max(r["box"][0] - at[0], at[0] - r["box"][2], r["box"][1] - at[1], at[1] - r["box"][3])
-        hit = min((r for r in rows.values() if near(r) < 5 * self.size), key=lambda r: (r["box"][2] - r["box"][0]) * (r["box"][3] - r["box"][1]), default=None)
+        area = lambda r: (r["box"][2] - r["box"][0]) * (r["box"][3] - r["box"][1])
+        hits = sorted((r for r in rows.values() if near(r) < 5 * self.size), key=area)
+        under = next((r["box"] for r in hits if near(r) <= 0), None)          # it lies in this one, so a smaller one right beside it is not meant, only one that is in there as well
+        hit = next((r for r in hits if not under or near(r) <= 0 or inside(r["box"], under, 2)), None)
         if hit:                                 # a little beside a small icon still means the icon
             return dict(hit, called=said)
         e = 12 * self.size
@@ -364,6 +391,8 @@ class Sight:
     def scene(self, step, window):
         """What a yes covers: the thing itself, how it looks, and all the words around it. Numbers may run on."""
         row = window.painted.get(step.get("id"))
+        if row is None and step.get("id") is not None:
+            raise ValueError("what was there has changed since; look again")
         spot = [row["role"], row["label"], row["look"]] if row else self.part(self.read, self.spot(step, window.painted)["box"]).tobytes()
         return spot, getattr(window, "url", ""), [(r["label"], r["value"]) for r in getattr(window, "body", ()) if r["role"] == "Edit"], self.around(window)
 
@@ -375,8 +404,11 @@ class Sight:
     def ready(self, window, row=None):
         """Right before a step: is the thing still there, and what moves by itself? Gives the thing, and (picture, mask of what moves)."""
         now = self.shot(window)
-        other = self.part(differ(self.read, now), row["box"]).mean() if row and now.shape == self.read.shape and row["read"] == self.reads else 1.0
-        if row and other > .005:
+        new = differ(self.read, now) if row and now.shape == self.read.shape and row["read"] == self.reads else None
+        other = self.part(new, row["box"]).mean() if new is not None else 1.0
+        # One of many that look the same, or without words: when others have come to stand beside it, it can be the bin of another line.
+        many = other <= .005 and row and row["id"] is not None and (not row["label"] or sum((r["role"], r["label"]) == (row["role"], row["label"]) for r in self.rows.values()) > 1)
+        if row and (other > .005 or many and any(self.part(new, r["box"]).mean() > .005 for r in self.rows.values() if level_with(r["box"], row["box"]) and telling(r["label"] or r["value"]))):
             window.look()
             row = window.painted.get(row["id"])
             if row is None or not row["label"] and other > .12:     # words are read again; a thing without any has to look the same

@@ -84,6 +84,75 @@ def rules():
     out = []; w.at = dict(window_id=ctypes.windll.user32.GetDesktopWindow())
     t = threading.Thread(target=lambda: out.append(Gone().after(w, (np.zeros((90, 90, 3), np.uint8), np.zeros((90, 90), bool)), wait=.3)), daemon=True); t.start(); t.join(5)
     check("a window that gives no picture any more is not waited for without end", out == ["elsewhere"], out)
+    places(w)
+
+
+def places(w):
+    """Which thing a number, a place and a name mean, when windows move, lists get longer and monitors differ. Nothing here opens a window."""
+    class U:                                        # one window: where its inside is, whether it is mirrored, what it knows about scaling
+        x, y, wide, high, mirror, own, aware = -1900, -300, 800, 600, False, 96, 2
+        def __getattr__(self, name): return getattr(real, name)
+        def GetClientRect(self, h, r): r._obj.right, r._obj.bottom = self.wide, self.high; return 1
+        def ClientToScreen(self, h, p): p._obj.x, p._obj.y = self.x + self.wide - p._obj.x if self.mirror else self.x + p._obj.x, self.y + p._obj.y; return 1
+        def MonitorFromWindow(self, h, how): return 1
+        def GetDpiForWindow(self, h): return self.own
+        def GetWindowDpiAwarenessContext(self, h): return 7
+        def GetAwarenessFromDpiAwarenessContext(self, x): return self.aware
+    class C:                                        # a monitor at 150 %
+        def __getattr__(self, name): return getattr(ctypes, name)
+        windll = Fake(shcore=Fake(GetDpiForMonitor=lambda m, kind, x, y: setattr(x._obj, "value", 144) or 0))
+    real, was = native.u, (native.u, native.c); native.u, native.c = U(), C()
+    try:
+        plain = native.inside(5); native.u.mirror = True
+        check("the inside of a window left of and above the main monitor, also of a mirrored one in Arabic", plain == native.inside(5) == (-1900, -300, -1100, 300), (plain, native.inside(5)))
+        grown = []
+        for native.u.own, native.u.aware in ((96, 0), (120, 1), (144, 2), (120, 2), (0, 0)): grown.append(native.stretch(5))
+        check("a program that only knows the scaling of the main monitor (125 %) is enlarged on one at 150 %, one that knows each is not", grown == [1.5, 1.2, 1.0, 1.0, 1.0], grown)
+    finally: native.u, native.c = was
+    class Page(sight.Sight):                        # a list with a mark for each line, or whatever stands in "drawn": (words or "", x, y)
+        size, k, corner, window_corner, drawn = 1.3, 1.0, (50, 90), (50, 60), []
+        def shot(self, window):
+            page = np.full((400, 600, 3), 255, np.uint8)
+            for t, x, y in self.drawn:
+                if t: cv2.putText(page, t[:8], (x, y + 11), cv2.FONT_HERSHEY_SIMPLEX, .4, (0, 0, 0), 1)
+                else: cv2.circle(page, (x + 7, y + 6), 7, (40, 40, 200), -1)
+            return page
+        def look(self, window, reader=None):
+            super().look(window, Fake(words=lambda png: [[(t, x, y, 60, 12)] for t, x, y in self.drawn if t])); window.painted = window.rows = dict(self.rows); return self
+        def number(self, x, y): return next((i for i, r in self.rows.items() if abs(r["box"][0] - x) < 5 and abs(r["box"][1] - y) < 5 and not r["label"]), None)
+        def move(self, x, y): self.corner, self.window_corner = (self.corner[0] + x, self.corner[1] + y), (self.window_corner[0] + x, self.window_corner[1] + y)
+    was = w.at, w.painted, w.rows, getattr(w, "look", None); w.at = dict(window_id=0)
+    def begin(*drawn):
+        s = Page(); s.drawn = list(drawn); s.look(w); w.look = lambda: s.look(w); return s
+    def ready(s, n):
+        try: return s.ready(w, w.painted[n])[0]
+        except ValueError as e: return str(e)
+    try:
+        bar = [("", 100 + 28 * i, 40) for i in range(5)]; s = begin(*bar); had = [s.number(x, y) for _, x, y in bar]; s.move(28, 0); s.drawn.append(("Saved", 300, 300)); s.look(w)
+        check("a window that he moved by one button keeps the numbers of its buttons", None not in had and [s.number(x, y) for _, x, y in bar] == had, (had, [s.number(x, y) for _, x, y in bar]))
+        lines = lambda *names: [z for i, n in enumerate(names) for z in ((n, 60, 60 + 40 * i), ("", 300, 60 + 40 * i))]
+        s = begin(*lines("Ada", "Theo", "Maya")); theo = s.number(300, 100); s.drawn = lines("Priya", "Ada", "Theo", "Maya"); r = ready(s, theo)
+        check("the bin of a line is not pressed when another line has come to stand there", isinstance(r, str) and "changed" in r, r)
+        s = begin(*lines("Ada", "Theo", "Maya")); theo = s.number(300, 100); s.drawn = lines("Ada", "Maya"); r = ready(s, theo)
+        check("nor when its line is gone and the next one has moved up", isinstance(r, str) and "changed" in r, r)
+        links = lambda *names: [z for i, n in enumerate(names) for z in ((n, 60, 60 + 40 * i), ("Edit", 300, 60 + 40 * i))]
+        s = begin(*links("Ada", "Theo", "Maya")); theo = next(i for i, r in s.rows.items() if r["label"] == "Edit" and r["box"][1] == 100); s.drawn = links("Priya", "Ada", "Theo", "Maya"); r = ready(s, theo)
+        check("the same for words that stand on every line", isinstance(r, str) and "changed" in r, r)
+        s = begin(*lines("Ada", "Theo", "Maya")); n = s.number(300, 100); s.drawn = lines("Ada", "Theo", "Maya") + [("Online", 450, 20)]; r = ready(s, n)
+        check("news elsewhere in the window does not stop it", isinstance(r, dict) and r["id"] == n, r)
+        s = begin(("June 2026", 60, 60), ("", 160, 60), ("", 30, 60)); n = s.number(160, 60); s.drawn[0] = ("July 2026", 60, 60); r = ready(s, n)
+        check("an arrow beside a month can be pressed again when the month has changed", isinstance(r, dict) and r["id"] == n, r)
+        box = lambda n, role, label, *b: (n, dict(id=n, role=role, label=label, value="", box=b, at=b, look=0, read=1))
+        s = begin(("Ada", 60, 60)); s.given = s.read; rows = dict([box(1, "Button", "Cancel all", 100, 100, 200, 130), box(2, "Button", "Pay", 203, 100, 240, 130), box(3, "Edit", "Search", 100, 200, 300, 230), box(4, "Icon", "", 280, 208, 294, 222)])
+        at = lambda *p: s.spot(dict(target="that", at=p), rows)["id"]
+        check("a place in one button is not the smaller one beside it", (at(198, 115), at(202, 115), at(238, 115)) == (1, 2, 2), (at(198, 115), at(202, 115), at(238, 115)))
+        check("a little beside a small icon in a box still means the icon", at(277, 215) == 4 and at(150, 215) == 3, (at(277, 215), at(150, 215)))
+        def named(what, **more):
+            try: return s.spot(dict(target=what), dict(rows, **more), Fake(find=lambda *a: None))["id"]
+            except ValueError as e: return str(e)
+        check("words that stand there once need no number and no pointing model", named("cancel All") == 1 and named("+") != 4, (named("cancel All"), named("+")))
+        check("words that stand there twice do", "nothing on screen" in str(named("Pay", other=rows[2])), named("Pay", other=rows[2]))
+    finally: w.at, w.painted, w.rows, w.look = was
 
 
 def main():
