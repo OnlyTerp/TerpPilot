@@ -194,7 +194,7 @@ THERE = re.compile(r"(?:\W*(?:okay|ok|hey|so|now|please|can you|could you|would 
 OPENS_ONE = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|nah|no|actually|please|can you|could you|would you|just|go to \w+ and|open \w+ and|pull up \w+ and)\b\W*)*(?:open|play|put on|start|watch|click|throw on)\b(?!.*\b(?:search|results?|find|look)\b)", re.I)
 # He wants to be somewhere, or to have something opened, played or looked up: whether that came can be told by the address. For "follow him" or "turn on dark mode" it cannot
 GOES = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|nah|no|then|and|actually|please|can you|could you|would you|will you|just|go ahead and|i want to|i'd like to|let's|let me)\b\W*)*(?:open|go|show|switch|bring|take me|pull up|jump|return|back|play|put on|throw on|start(?! \w+ing\b)|watch|click|pick|choose|select|scroll|search|look up|find)\b", re.I)
-SEES = re.compile(r"(?i)\W*(?:(?:and|then|please|just) )*(?:look up|search for|find|open|pull up|show me)\s+(.+?)(?:\s+(?:on|in) \w+)?\W*")
+SEES = re.compile(r"(?i)\W*(?:(?:and|then|please|just) )*(?:look up|search for|find|open|pull up|show me)\s+(.+?)\W*")
 # He wanted a tab gone, and one is gone
 SHUTS = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|then|and|please|can you|could you|just)\b\W*)*(?:close|shut|get rid of) (?:that|this|it|(?:that|this|the) (?:tab|page|site))\W*", re.I)
 shuts = lambda step: step.get("do") == "pc" and str(step.get("act")).replace("_", " ") == "close tab"
@@ -2729,7 +2729,7 @@ class TerpPilot:
         has = bare(urllib.parse.unquote(str(page.url or "")).split("?")[0] + " " + str(page.title or ""))
         for part in left:
             m = SEES.fullmatch(tongue.en(part))
-            wants = bare(m[1]) - {"the", "a", "an", "page", "article", "about"} if m else set()
+            wants = bare(m[1]) - {"the", "a", "an", "page", "article", "about", "on", "in"} if m else set()
             if not wants or not wants <= has:
                 return False
         return True
