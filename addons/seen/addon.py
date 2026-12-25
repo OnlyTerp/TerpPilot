@@ -7,7 +7,7 @@ import time
 from . import history
 from .private import List, flat, host, unquote
 
-SHOWN, KEEP = 3, 600                            # so many are named; so long "open the second one" knows which one that is
+SHOWN, KEEP, LONG = 3, 600, 4000                # so many are named; so long "open the second one" knows which one that is; no longer address goes to a model
 FILLER = set("a an the my me i you of for to in on at from about that this it its and or with was were is are did do some article articles page pages site website websites web post story blog read saw seen".split())
 RESULTS = re.compile(r"//(?:[\w-]+\.)*(?:google\.[\w.]+|bing\.com|duckduckgo\.com|search\.brave\.com|ecosia\.org|startpage\.com|search\.yahoo\.com)/(?:.*[?&]q=|search)", re.I)       # he searched for it there, he did not see it there
 KEYS = re.compile(r"(?i)(?<=[?&#])(?:access_token|token|id_token|key|api_?key|secret|password|pwd|code|sig|signature|auth|session)=[^&#]*&?")
@@ -75,7 +75,7 @@ class Addon:
     """
 
     def __init__(self, host):
-        self.host, self.found, self.at, self.now = host, [], 0, dt.datetime.now        # now: a test sets the clock
+        self.host, self.found, self.at, self.list, self.now = host, [], 0, b"", dt.datetime.now        # list: his private list as it was then. now: a test sets the clock
         history.sweep(host.data)
 
     def serve(self, step, window):
@@ -84,6 +84,10 @@ class Addon:
             raise RuntimeError(f"seen cannot {act}")
         return getattr(self, act)(step)
 
+    def shy(self):
+        """An add-on does not get the list itself. It lies beside the folder that holds what add-ons keep."""
+        return List(self.host.data.parent.parent / "private.txt")
+
     def look(self, step):
         """Fills self.found with what fits, the best first. Gives what else has to be said."""
         self.found, now = [], self.now()
@@ -91,8 +95,8 @@ class Addon:
         if not words:
             raise RuntimeError("I need a word from the title or the address of that page")
         since, until = (x.timestamp() for x in span(step["when"], now)) if step.get("when") else (0, now.timestamp() + 60)
-        # An add-on does not get the list itself. It lies beside the folder that holds what add-ons keep
-        shy = List(self.host.data.parent.parent / "private.txt")
+        shy = self.shy()
+        self.list = shy.raw
         there = [(name, path) for name, path in history.files() if not shy.browser(name)]
         if not there:
             raise RuntimeError("I found no history of Chrome, Edge, Brave or Firefox that I may read")
@@ -151,11 +155,19 @@ class Addon:
             n = 0
         if not 1 <= n <= len(self.found):
             raise RuntimeError("I do not have that one any more. Say again what the page was about" if not self.found else f"there is no number {step.get('n')} in what I found")
+        if len(self.found[n - 1][3]) > LONG:
+            raise RuntimeError("the address of that page is too long for me to open")
         return "\n".join([*more, f"Not open yet: {self.line(self.found[n - 1])}. Its address: {self.found[n - 1][3]}"])
 
     def fresh(self):
-        if time.time() - self.at > KEEP:
+        try:
+            if self.found and (time.time() - self.at > KEEP or self.shy().raw != self.list):       # he may just have said "never look at that site"
+                self.found = []
+        except RuntimeError:
             self.found = []
+
+    def forget(self, since):
+        self.found = []
 
     def around(self):
         self.fresh()                            # it is asked with every request, so nothing stays in memory for long

@@ -126,6 +126,34 @@ assert a.real.days["2026-03-06"]["apps"]["excel"] == kept["apps"]["excel"]
 a.forget(clock.now - 7200)
 assert not a.real.days and a.real.on, a.real.days
 
+# hours of going to and fro are more than it knows to the minute. What it no longer knows goes with the day, also at the second "forget"
+start = clock.now
+for n in range(2300):
+    at(("excel", "chrome")[n % 2], 1 / 6)
+a.forget(clock.now - 600)
+a.forget(start - 10)
+assert not a.real.days, a.real.days
+
+# "forget" while a look is still asking about the window: the seconds before it do not come back
+at("excel", 1)
+host.desktop = SimpleNamespace(shy=lambda hwnd: a.forget(0) and False)
+at("excel", 1 / 6)
+assert not a.real.days, a.real.days
+host.desktop = SimpleNamespace(shy=lambda hwnd: shy[0])
+
+# over midnight, and a clock that is set back
+was, clock.now = clock.now, real_time.mktime((2026, 3, 6, 23, 59, 45, 0, 0, -1))
+a.forget(0)
+a.real.look()
+at("excel", 40)
+has(do(), "Excel 40 minutes. Counted from 00:00 to 00:39.")
+clock.now -= 1200
+a.real.look()
+at("excel", 5)
+has(do(), "Excel 45 minutes. Counted from 00:00 to 00:39.")
+a.forget(0)
+clock.now = was
+
 # other days, and never more than 30
 for _ in range(35):
     at("excel", 2)

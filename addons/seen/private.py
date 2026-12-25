@@ -40,6 +40,7 @@ class List:
             text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
         except UnicodeDecodeError:
             text = raw.decode("cp1252", "replace")
+        self.raw = raw
         names = [x.strip() for x in text.splitlines()]
         self.names = [self.known(x) for x in names if x and not x.startswith("#") and not x.casefold().startswith("not ")]
 
