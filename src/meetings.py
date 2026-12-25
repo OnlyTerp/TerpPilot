@@ -504,9 +504,9 @@ class Meetings:
         return self.waiting and any(x is item for x in self.kept)
 
     def untold(self):
-        """What there still is to tell him. Not that an agent needs his yes, when he has stopped it meanwhile."""
+        """What there still is to tell him. Not that an agent needs his yes, when he has stopped it meanwhile, and no answer that he has asked for and heard, or that his next call began with."""
         with self.lock:
-            self.kept = [x for x in self.kept if not x[3] or x[3]()]
+            self.kept = [x for x in self.kept if (not x[3] or x[3]()) and not (x[2] and x[2].get("heard"))]
             return self.kept[:]
 
     def hold(self, text, exact=False, of=None, still=None):
