@@ -263,7 +263,7 @@ def mended(text, own, ordinary):
             if like and not (n > 1 and near(i + 1, n - 1) >= like):         # nor is one before it
                 a, b = parts[i].start(), parts[i + n - 1].end()
                 out += [text[last:a], right]
-                last, i = a + len(re.sub(r"['’]s$", "", text[a:b])), i + n - 1
+                last, i = a + (len(right) if text.startswith(right, a) else len(re.sub(r"['’]s$", "", text[a:b]))), i + n - 1        # "C++" is there already: its "C" alone would get two more with every sentence
             i += 1
         text = "".join(out) + text[last:]
     return text
