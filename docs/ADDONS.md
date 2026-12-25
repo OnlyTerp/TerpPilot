@@ -1,22 +1,27 @@
-# Add-ons that others wrote
+# Add-ons
 
-How to look at one, get it, switch it on and get rid of it again, and what protects you while you do.
+An add-on teaches TerpPilot something new, such as converting units or keeping score. Some come with TerpPilot. Others are written by people you may not know, and those are worth a look before you use them.
 
-An add-on is a folder with a little Python in it that teaches TerpPilot something new, such as finding what you copied this morning. It runs inside TerpPilot, on your PC, under your Windows account. So the question is always the same: do you trust who wrote it?
+[Try one now](#try-one-now) · [Get one from somebody else](#get-one-from-somebody-else) · [Set it up, update it, remove it](#set-it-up-update-it-remove-it) · [What protects you](#what-the-permissions-hold-back-and-what-not) · [Those that come with TerpPilot](#those-that-come-with-terppilot) · [Hand out your own](#hand-out-your-own)
 
-Everything below is typed into a terminal in the TerpPilot folder. To open one: go to that folder in Explorer, click the address bar at the top, type `cmd` and press Enter. Replace what is in CAPITALS, and keep the quotes: some links and folder names do not work without them.
+## Try one now
 
-## Find one
+1. Click TerpPilot's icon next to the clock, then **Open**, and go to the settings. Or say *open your settings*.
+2. Under **Add-ons**, find `convert` and flip its switch. It says what the add-on may do: this one needs access to nothing.
+3. Click **Switch on**.
+4. Say *How many ounces is 250 grams?* You hear 8.82 ounces.
 
-There is no shop and no list that somebody checked. An add-on comes from a person: as a repository on GitHub, a zip or a folder. [Some come with TerpPilot](#those-that-come-with-terppilot), and [three examples](../kit/GUIDE.md#which-example-to-look-at) are in `kit/examples`.
+The same switch turns it off again. [Here are the others](#those-that-come-with-terppilot).
 
-```
-.venv\Scripts\python kit\share.py list
-```
+Only you should press that switch, never an AI agent for you.
 
-shows those you have, which are on, and what each may do.
+## Get one from somebody else
 
-## Read it first
+There is no shop, and nobody has checked these for you. An add-on is a folder with a little Python in it: a link to GitHub, a zip, or a folder somebody gave you. It runs on your PC with your rights. So the question is always: **do you trust who wrote it?**
+
+**1. Open a terminal in the TerpPilot folder.** Go to that folder in Explorer, click the address bar at the top, type `cmd` and press Enter.
+
+**2. Look at it.** Take the line that fits, put in your own link or file, and keep the quotes:
 
 ```
 .venv\Scripts\python kit\share.py read "https://github.com/OWNER/REPO"
@@ -25,141 +30,126 @@ shows those you have, which are on, and what each may do.
 .venv\Scripts\python kit\share.py read "C:\Users\YOU\Downloads\NAME-1.0.zip"
 ```
 
-Take the one line that fits: a repository on GitHub, a folder in one, a link to a zip, or a file on your PC. This changes nothing and runs nothing. It shows
+This runs nothing of it and changes nothing. Look for these:
 
-- who says they wrote it, and which version it is. Anybody can write any name there
-- **what is WRONG with it**, if anything is. Then TerpPilot does not take it, and you can stop reading
-- what it may do, in plain words, with what can do the most harm first, and the first place in its code that uses each permission. If it only uses certain sites, they are named, with the key of yours that each one gets
-- **what was not read.** Only its Python is. A program or script beside it is listed under a line in capitals, also when it is called a picture: look at it yourself, or leave the add-on alone
-- what you can set for it, and what that is until you do
-- from GitHub, the exact commit, with a link to read just that one there
-- for a zip, its sha256. If the author told you that number somewhere else, compare the two
+- **WRONG** means that TerpPilot does not take it, and you can stop here. The reason stands there, such as code that does more than its list says.
+- **When it is on, it may** lists what it asks for, the most powerful first. Some of it reaches further than it sounds: [see below](#what-the-permissions-hold-back-and-what-not).
+- **PROGRAMS OR SCRIPTS** and **Not read either** are files that nobody checked. Look at them yourself, or leave the add-on alone.
+- The author's name is only what the add-on says. Anybody can write any name there.
+- For GitHub there is a link to exactly the version you are getting. For a zip there is a long number, its sha256: if the author told you that number somewhere else, compare the two.
 
-When nothing is wrong, the last line says what to type to get it.
+*Nothing wrong was found* means that a simple reader saw nothing, and no more. Read the files, or ask somebody you trust to. If you cannot, leave it.
 
-Then look at [what each permission lets it do](#what-the-permissions-hold-back-and-what-not). Some are much wider than they sound.
-
-## Get it
+**3. Get it**, with the same link or file:
 
 ```
 .venv\Scripts\python kit\share.py get "LINK"
 ```
 
-with the same link, folder or file shows the same, asks, and puts it in `data/addons/NAME` when you type `yes`. **It stays off.** Getting one never switches it on. The last lines say how you do that.
+It shows the same once more. Type `yes`, and it is in `data/addons/NAME`. **It is still off.**
 
-What `read` calls WRONG is not taken, also not with `--yes`: code that does more than its list says, names that would land outside the folder, links, archives inside the zip, a zip that swells up, a Python file whose name looks like that of another one, the name of a part TerpPilot has already.
+**4. Switch it on** in the settings, as above. It says once more what the add-on may do.
 
-A download has to begin with `https://`, and so does every address it leads on to. Addresses on your PC or in your own network are never asked.
+## Set it up, update it, remove it
 
-## Switch it on and off
+**What do I have?** This lists all of them, and which are on:
 
-In TerpPilot's settings, under **Add-ons**. It says once more what the add-on may do, with the names of its sites, and asks you to confirm. The same switch turns it off. Only you should press it, never an AI agent for you.
+```
+.venv\Scripts\python kit\share.py list
+```
 
-Its name under `extra` in `data/setup.toml` switches it on as well, from the next start and without that question. So look at that file if somebody else, or an agent, worked on it.
-
-## Set it up
-
-Some add-ons have options, such as a currency. The settings show them under the add-on, with what each one is now. You change them in `data/setup.toml`:
+**Options.** Some add-ons let you choose something, such as a currency. The settings show each one with what it is now. You change it in the file `data/setup.toml`:
 
 ```toml
 [options.NAME]
 currency = "USD"
 ```
 
-It counts from the next start, or once you switch the add-on off and on again. If you write something that cannot be, the add-on stays out, and TerpPilot says why.
+Then switch the add-on off and on, or start TerpPilot again. If what you wrote cannot be, the add-on stays out and TerpPilot says why.
 
-A key or a password never goes there. An add-on that needs a key for a site names a Windows variable, and you put the key into that. TerpPilot sends it to that site only, and the add-on's code is not handed the key, unless it may also use `files` or `programs`: with those it can read your Windows variables itself.
+**Keys and passwords** never go into that file. An add-on that needs a key for a site names a Windows variable, and you put the key there. TerpPilot sends it to that site only and does not hand it to the add-on. One that may also use `files` or `programs` can read your Windows variables by itself.
 
-## Update it
+**Update:** `get` the new version the same way. It says which files changed, whether it wants to do or reach more than before, and whether another author is named. The old one goes to `data/addons-removed`. The new one is off until you switch it on. That holds after every change to its files, whoever made it.
 
-`get` the new version the same way. It shows both versions, which files differ, whether it wants to do more or use other sites than before, and whether somebody else wrote it. The old one moves to `data/addons-removed`.
-
-After an update it is off until you switch it on again in the settings. That holds for every change to its files, whoever made it.
-
-## Remove it
-
-Switch it off in the settings, then
+**Remove:** switch it off in the settings, then
 
 ```
 .venv\Scripts\python kit\share.py remove NAME
 ```
 
-It asks, moves the folder to `data/addons-removed`, and says how to get it back. Delete the folder there when you are sure.
+The folder goes to `data/addons-removed`, and it says how to get it back. Delete it there when you are sure. What the add-on kept for itself stays in `data/addons-data/NAME`, and one of the same name that you get later finds it. Files it wrote elsewhere stay as well.
 
-What the add-on kept for itself stays in `data/addons-data/NAME`. An add-on of the same name that you get later finds it there, and `get` tells you so. Files it wrote elsewhere stay where they are.
+**No longer trust one?** Switch it off and close TerpPilot. That ends the add-on, but not what it may have started or changed elsewhere.
 
 ## What the permissions hold back, and what not
 
-**They hold back carelessness, not bad intentions.** TerpPilot reads the add-on's Python before it loads it, refuses what is plainly not on its list, and hands it only what it asked for. That stops mistakes and simple tricks. It is not a cage: the add-on runs inside TerpPilot, with your rights, and somebody who means harm can write code that does more than its list says. So a short list is a promise by the author, not a lock.
+**They stop carelessness, not bad intentions.** TerpPilot reads an add-on's Python before it loads it, refuses what is plainly not on its list, and hands it only what it asked for. That catches mistakes and simple tricks. It is not a cage. Somebody who means harm can write code that does more than its list says, even with an empty list. The list is the author's promise, not a lock.
 
-If the author is honest, this is what each one means:
+**What does hold:**
+
+- Nothing runs because you downloaded it or read it with the lines above.
+- TerpPilot starts only what is switched on, and only while its files are the ones you switched on. That notices a change. It does not stop another program on your PC that wants to get around it.
+- When an add-on asks you something through TerpPilot, the question names it and says that somebody else wrote it.
+
+**If the author is honest,** this is what each permission means:
 
 | It asks for | What it can do then | What TerpPilot still asks you |
 |---|---|---|
 | nothing | Answer you, ask you things, keep files in a folder of its own | |
-| `windows`: read the window in front and work in it | Read that window and the others you have open, at any time | Its clicks and typing ask where TerpPilot's own would. Many clicks need no yes. Reading never asks |
+| `windows`: read the window in front and work in it | Read that window and the others you have open, at any time | Its clicks and typing ask where TerpPilot's own would, and many need no yes. Reading never asks |
 | `words`: know what you said | Read what you and TerpPilot said lately | Nothing |
-| `speak`, `show` | Say things out loud, draw on the screen | Nothing. What it says or draws is not TerpPilot speaking |
-| `brain`: ask your AI models | Send them any text, on your plan. Its conversations are its own | Nothing |
+| `speak`, `show` | Say things out loud, draw on the screen. That is then not TerpPilot speaking | Nothing |
+| `brain`: ask your AI models | Send them any text, on your plan | Nothing |
 | `sites`: only the sites it names | Look things up there. What it looks up is in the address, so that leaves your PC | Before it sends something: you see all of it. Looking up never asks |
-| `network`: use the internet | Reach any site and send there whatever it knows | Nothing |
+| `network`: use the internet | Reach any site, and send there whatever it knows | Nothing |
 | `files`: read and write files | Read, change and delete every file you can, and read your Windows variables, where keys may stand | Nothing |
-| `programs`: start programs and use Windows directly | Everything you can do on this PC, **also what the other rows say**, whether it asked for that or not | Nothing |
+| `programs`: start programs and use Windows directly | Everything you can do on this PC, **also what the other rows say** | Nothing |
 | `private` | Not a power: what it finds stays out of TerpPilot's logs. What it keeps or sends itself is not covered | |
 
-Where it says *nothing*, a good add-on still asks you before it deletes or sends something, but only its author's care makes it do so.
+Where it says *nothing*, a good add-on still asks before it deletes or sends something. Only its author's care makes it do so. One by a stranger that wants `programs`, `files` or `network` deserves the most doubt.
 
-**What does hold:**
+**Whatever its list says,** an add-on's instructions and its answers go to your AI model while it is on, and so to the service you chose: see [PRIVACY.md](PRIVACY.md).
 
-- Nothing runs because you downloaded or read it.
-- TerpPilot starts an add-on only when it is switched on, and only while its files are the ones you switched on. After a change it takes no more requests until you switch it on again. That notices a change. It is no lock against another program on your PC.
-- When an add-on asks you something through TerpPilot, the question carries its name and says that somebody else wrote it.
+**Two things to be careful with:**
 
-**Whatever its list says,** an add-on's own instructions go to your AI model with your requests while it is on, and so does what it answers. That goes to the service you chose, like everything else the model reads: see [PRIVACY.md](PRIVACY.md).
-
-*Nothing wrong was found* means that this simple reader saw nothing, and no more. So read the add-on, or let somebody you trust read it. When you cannot, leave it off. One by a stranger that wants `programs`, `files` or `network` deserves the most doubt.
-
-If you switched on one that you no longer trust, switch it off and close TerpPilot. That ends the add-on, but not what it may have started or changed elsewhere.
-
-`.venv\Scripts\python kit\kit.py check NAME` is meant for authors, and it runs the add-on and its test: do not use it on one you have not read.
+- `extra` in `data/setup.toml` switches an add-on on at the next start, without a question. Look at that file if somebody else, or an agent, worked on it.
+- `kit\kit.py check` and `kit\kit.py try` are for authors. They run the add-on, so do not use them on one you have not read.
 
 [SAFETY.md](SAFETY.md) says what TerpPilot itself asks before it does it.
 
 ## Those that come with TerpPilot
 
-They are in `addons/` and off until you switch them on. The settings treat them like any other, so they ask you to confirm as well. The Minecraft teammate `mate` has [a page of its own](MINECRAFT.md). These are new. [GALLERY.md](GALLERY.md) has all of them with what each may do.
+They are off until you switch them on. [GALLERY.md](GALLERY.md) has all of them, with what each may do. The Minecraft teammate `mate` has [a page of its own](MINECRAFT.md).
 
 | | Say | Good to know |
 |---|---|---|
-| `convert` | *How many ounces is 250 grams?* | Works units out exactly, and says which cup, gallon or ton it took. No currencies |
-| `worldclock` | *What time is it in Tokyo?* *Is it too late to call Sam in Sydney?* | About 220 cities, from a table of November 2026: a later change of the clocks is not in it. *Sam lives in Sydney* keeps that. The names you keep go to your AI model with each request |
-| `score` | *Keep score for Sam and Alex.* *Two points for Sam.* *Undo that.* | Up to 12 players. The call, and so the microphone, stays open for up to 20 minutes between points |
-| `rounds` | *Start a tabata.* *Do box breathing with me for three minutes.* | Says each start and end out loud, so open a call first. *Stop the rounds* ends it. Nothing is kept |
+| `convert` | *How many ounces is 250 grams?* | Exact, and it says which cup, gallon or ton it took. No currencies |
+| `worldclock` | *What time is it in Tokyo?* *Is it too late to call Sam in Sydney?* | About 220 cities, from a table of November 2026: a later change of the clocks is not in it. *Sam lives in Sydney* keeps that, and the names you keep go to your AI model with each request |
+| `score` | *Keep score for Sam and Alex.* *Two points for Sam.* *Undo that.* | Up to 12 players. An open call, and so the microphone, stays open for up to 20 minutes between points |
+| `rounds` | *Start a tabata.* *Do box breathing with me for three minutes.* | Open a call first, or you see the starts and ends and may not hear them. *Stop the rounds* ends it |
 | `spending` | *I spent 12.50 on lunch.* *How much did I spend on food this month?* | A plain table, `spending.csv`, that Excel opens. Close it there before you add something. Asks before it changes or removes a line. Never adds different currencies together |
-| `streaks` | *Track running for me as a habit.* *How is my running streak going?* | A new day begins at four in the morning. Asks before it takes a day off or deletes a habit |
+| `streaks` | *Track running as a habit.* *How is my running streak going?* | A new day begins at four in the morning. Asks before it takes a day off or deletes a habit |
 | `tally` | *Add up the prices on this page.* *Which one here is the cheapest?* | Counts only what shows in the window now, and says what it left out. Not for spreadsheets. It never clicks, though its permission would allow that |
 | `repo` | *My projects are in C:\code.* *What did I commit yesterday?* | Needs Git 2.35.2 or newer. Looks only in the folders you name, on this PC. Never commits, pushes or fetches, so *not pushed* means as far as this PC knows |
-| `money` | *How much is 40 dollars in euros?* | The European Central Bank's rate of the day, once a day, for 30 currencies. A bank or card takes another one. The amount stays on this PC |
-| `define` | *What does ephemeral mean?* | Meanings from Wiktionary. Only the word goes out |
+| `money` | *How much is 40 dollars in euros?* | The European Central Bank's rate of the day, for 30 currencies. A bank or card takes another one. That site gets no amount |
+| `define` | *What does ephemeral mean?* | Meanings from Wiktionary. That site gets only the word |
 | `headlines` | *What is in the news?* | Reads the feeds of the publishers you chose, and says who wrote what |
-| `house` | *Are any lights on?* *Turn off the kitchen light.* | Your own Home Assistant. Asks before each change, and leaves locks, garages and alarms alone |
+| `house` | *Are any lights on?* *Turn off the kitchen light.* | Your own Home Assistant. Asks before each change, and only reads locks, garages and alarms |
 | `phone` | *Send this address to my phone.* | Through ntfy. You see all of it first. Needs a topic that only your account may read |
 | `hub` | *Which pull requests wait for me?* | GitHub, reading only, with a key of yours that can only read |
 
-The last six were tested with made-up answers, and not yet with the real sites.
-
 What they keep is in `data/addons-data/NAME`, not encrypted. *Delete everything you have on me* removes it too.
 
-They were checked by their own tests, with stand-ins for the windows, the clock and the voice. Nobody has reported on them from a real call yet, so check what matters.
+Their own tests pass, with stand-ins for the windows, the clock and the voice. The last six had made-up answers instead of the real sites. Nobody has reported on any of them from a real call yet, so check what matters.
 
 ## Hand out your own
 
-[kit/GUIDE.md](../kit/GUIDE.md) takes you, or your coding agent, from an idea to a tested add-on. Then
+[kit/GUIDE.md](../kit/GUIDE.md) starts with your first add-on in five minutes. When yours is ready:
 
 ```
 .venv\Scripts\python kit\share.py pack NAME
 ```
 
-makes `NAME-VERSION.zip` in the folder you are in, without `data`, `.git` and what Python left behind. It lists every file, so look for anything that is only yours. The same files always give the same zip, so the sha256 it shows is worth telling people, somewhere else than beside the zip.
+This makes `NAME-VERSION.zip` in the folder you are in and lists every file in it. Look for anything that is only yours. The same files always give the same zip, so tell people the sha256 it shows, somewhere else than beside the zip.
 
-A public repository on GitHub works as well, with `addon.toml` at the top or in a folder of its own.
+A public repository on GitHub works as well, with `addon.toml` at the top or in a folder of its own. To have yours come with TerpPilot, see [CONTRIBUTING.md](../CONTRIBUTING.md#hand-in-an-add-on).

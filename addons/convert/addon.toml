@@ -1,5 +1,5 @@
 name = "convert"
-about = "Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies."
+about = "Converts units exactly: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies."
 author = "TerpPilot"
 version = "1.0"
 

@@ -3,7 +3,7 @@
 
 What each one does, two things to say to it, and what it may do on your PC. All of this is what the add-on says about itself.
 
-They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md) says how to get one from somebody else, and what protects you. To make one, see [kit/GUIDE.md](../kit/GUIDE.md); to hand it in, [CONTRIBUTING.md](../CONTRIBUTING.md#hand-in-an-add-on).
+They are all off until you switch them on. [ADDONS.md](ADDONS.md) shows how, how to get one from somebody else, and what protects you. To make one, see [kit/GUIDE.md](../kit/GUIDE.md); to hand it in, [CONTRIBUTING.md](../CONTRIBUTING.md#hand-in-an-add-on).
 
 ## Come with TerpPilot
 
@@ -11,7 +11,7 @@ Switch them on in TerpPilot's settings, under **Add-ons**.
 
 ### convert
 
-Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
+Converts units exactly: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
 
 - **Say:** *How many ounces is 250 grams?* *The oven wants 350 Fahrenheit, what do I set on my Celsius one?*
 - **It may:** nothing but keep things in a folder of its own
@@ -19,7 +19,7 @@ Converts units exactly, without a model: lengths, weights, temperatures, cooking
 
 ### define
 
-Says what a word means, gives words that mean the same, and spells it, from Wiktionary (en.wiktionary.org). Only the word itself leaves this PC, four words at most: never a sentence, and nothing from the screen. It says the first two or three meanings that Wiktionary lists, shortened, which are not always the commonest. The texts are by Wiktionary's authors, under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0).
+Says what a word means, gives words that mean the same, and spells it, from Wiktionary (en.wiktionary.org). That site gets only the word itself, four words at most: never a sentence. It says up to three of the meanings that Wiktionary lists, shortened, and they are not always the commonest. The texts are by Wiktionary's authors, under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0).
 
 - **Say:** *What does ephemeral mean?* *I need a better word than happy, what else could I say?*
 - **It may:** use the internet, only en.wiktionary.org
@@ -59,7 +59,7 @@ A Minecraft teammate you talk to: it gets wood, stone and iron, follows, smelts,
 
 ### money
 
-Converts between 30 currencies with the reference rates of the European Central Bank, and says which day's rate it took. It asks api.frankfurter.dev for all rates at once, so no amount leaves this PC. A bank or card has a rate of its own. No rates of the past, no crypto, no advice.
+Converts between 30 currencies with the reference rates of the European Central Bank, and says which day's rate it took. It asks api.frankfurter.dev for all rates at once, so that site never gets the amount. A bank or card has a rate of its own. No rates of the past, no crypto, no advice.
 
 - **Say:** *How much is 40 dollars in euros?* *Convert 1,200 yen to pounds.*
 - **It may:** use the internet, only api.frankfurter.dev
@@ -83,7 +83,7 @@ Tells you about your git repositories: what is changed and not committed, which 
 
 ### rounds
 
-An interval timer that talks: rounds of work and rest, or paced breathing. It says each start, halfway and a short countdown, and ends when you say stop. An open call, with its microphone, stays open while it runs.
+An interval timer that talks: rounds of work and rest, or paced breathing. It says each start, in longer parts also halfway and a short countdown, and ends when you say stop. An open call, with its microphone, stays open while it runs.
 
 - **Say:** *Eight rounds of forty seconds work and twenty rest.* *Start a tabata.*
 - **It may:** say things out loud
@@ -131,11 +131,11 @@ Tells the time in about 220 cities, turns a time there into yours, says whether 
 
 ## Examples to learn from
 
-They work, and each shows how something is done. `python kit/kit.py new NAME` puts a copy into `data/addons`. Then it is in the settings with the others.
+They work, and each shows how something is done. In a terminal in the TerpPilot folder, `.venv\Scripts\python kit\kit.py new NAME` puts a copy of the one with that name into `data/addons`. Then it is in the settings with the others.
 
 ### clips
 
-Finds what you copied earlier today by what it was, and keeps texts under a name for good. The history is only in memory; kept texts lie in a plain file on this PC. Passwords from a password manager are never read.
+Finds what you copied earlier today by what it was, and keeps texts under a name for good. The history is only in memory; kept texts lie in a plain file on this PC. What a password manager marks as private is never read.
 
 - **Say:** *Get me back the link I copied this morning.* *What have I copied today?*
 - **It may:** start programs and use Windows directly; keep what it finds out of TerpPilot's own logs

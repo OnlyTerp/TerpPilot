@@ -1,5 +1,5 @@
 name = "money"
-about = "Converts between 30 currencies with the reference rates of the European Central Bank, and says which day's rate it took. It asks api.frankfurter.dev for all rates at once, so no amount leaves this PC. A bank or card has a rate of its own. No rates of the past, no crypto, no advice."
+about = "Converts between 30 currencies with the reference rates of the European Central Bank, and says which day's rate it took. It asks api.frankfurter.dev for all rates at once, so that site never gets the amount. A bank or card has a rate of its own. No rates of the past, no crypto, no advice."
 author = "TerpPilot"
 version = "0.1"
 

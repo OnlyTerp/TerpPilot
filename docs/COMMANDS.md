@@ -159,7 +159,7 @@ These come with TerpPilot and are off until you switch them on, in Settings unde
 - *Add up the prices on this page.* (`tally`)
 - *Do I have anything not pushed?* (`repo`, needs Git)
 
-Those that [somebody else wrote](ADDONS.md) are worth reading first.
+[How to switch one on](ADDONS.md#try-one-now). Those that [somebody else wrote](ADDONS.md#get-one-from-somebody-else) are worth reading first.
 
 ## When something is wrong with the PC
 
