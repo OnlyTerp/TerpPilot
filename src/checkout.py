@@ -331,7 +331,8 @@ def trial(text):
     first = [said[n] for n in here]
     day = next((m[0] for s in first + near for m in [DATE.search(s)] if m), "")
     span = next((m[0] for s in first for m in [SPAN.search(s)] if m), "")
-    return prices[0], f"on {day}" if day else f"after {re.sub('-', ' ', span)}{'s' * (not span.endswith('s') and not re.match('(?i)(?:1|one)\\b', span))}" if span else ""
+    several = bool(span) and not span.endswith("s") and not re.match(r"(?:1|one)\b", span, re.I)          # outside of the words: Python 3.11 takes no backslash in there
+    return prices[0], f"on {day}" if day else f"after {re.sub('-', ' ', span)}{'s' * several}" if span else ""
 
 
 def points(o):
