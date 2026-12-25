@@ -1,6 +1,6 @@
 """A question for the thinker is put to it as soon as the planner's step is there, not when the planner's whole answer is over. No model, no window.    python lab/handedon_test.py [slow]"""
 from here import ROOT
-import json, sys, threading, time; sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
+import json, sys, time; sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 from types import SimpleNamespace as Fake
 import pilot
 
