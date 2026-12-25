@@ -244,6 +244,12 @@ SPAWNERS = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".lnk", ".reg
 SCRIPTS = SPAWNERS | {".mjs", ".cjs", ".ts", ".sh", ".wsf"}         # what an agent can write and then run with a command
 
 
+def copied(a, b):
+    """A read-only file gives a copy that can be written: else the next fresh copy could not go over it, and it would stay when the folder is emptied."""
+    shutil.copy2(a, b)
+    os.chmod(b, 0o600)
+
+
 def real(path):
     text = str(path).replace("/", "\\")
     if text.startswith("\\\\") or not re.match(r"[A-Za-z]:\\", text) or ":" in text[2:]:
@@ -1049,7 +1055,7 @@ class Worker:
             shutil.rmtree(to, ignore_errors=True)
             to.parent.mkdir(exist_ok=True)
             if path.is_file():
-                shutil.copy2(path, to)
+                copied(path, to)
                 continue
             for at, dirs, files in os.walk(path):
                 dirs[:] = [d for d in dirs if d not in SKIP and not SECRET.match(d) and inside(os.path.realpath(os.path.join(at, d)), path)]
@@ -1061,7 +1067,7 @@ class Worker:
                     room -= source.stat().st_size
                     if room < 0:
                         raise pc.Trouble("Too big to copy, over 500 MB. Name only the files the command needs.")
-                    shutil.copy2(source, to / os.path.relpath(at, path) / f)
+                    copied(source, to / os.path.relpath(at, path) / f)
 
     def do_move(self, moves):
         plan, done, taken = [], [], {}

@@ -332,6 +332,8 @@ def apart():
     except pc.Trouble as e: said = str(e)
     check("two files of one name for the box: it is told, instead of getting one of them for both", "both be" in said and not (x.own / "in").exists(), (said, [p.read_text() for p in (x.own / "in").glob("*")]))
     x.fetch([str(two[0]), str(two[0])]); two[0].write_text("newer"); x.fetch([str(two[0])]); check("the same one again is a fresh copy", (x.own / "in/sales.csv").read_text() == "newer")
+    # a file that he protected against writing
+    os.chmod(two[0], 0o444); x.fetch([str(two[0])]); os.chmod(two[0], 0o666); check("the copy of a read-only file is not read-only: the next fresh copy goes over it", (x.own / "in/sales.csv").stat().st_mode & 0o200)
     [shutil.rmtree(p.parent) for p in two]; W.real, host.yes = real, False
 
 
