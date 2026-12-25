@@ -58,6 +58,14 @@ for what, version, a, b, says in [("no known gaps", "1.2.0", "### Known gaps\n\n
     check(f"refused: {what}", any(says in x for x in seen), seen)
 check("a number with a link is fine", release.problems("1.2.0", SMALL.replace("It hears", "It hears [9 of 10 words](docs/MODELS.md)")) == [])
 
+# ---- what it runs on: an update leaves alone what still fits, so the oldest version that fits has to be a sound one ----
+packages_ask = dict(re.findall(r"(?m)^([\w.-]+)[>=]=([\d.]+)", (PUBLIC / "requirements.txt").read_text("utf-8")))
+number = lambda v: (*map(int, v.split(".")), 0, 0)[:3]
+SOUND = dict(aiohttp="3.14.4", anthropic="0.87", anyio="4.14.2", mcp="1.30", pillow="13", pypdf="7.2", certifi="2026.10.18", cryptography="50", filelock="4.3", fsspec="2026.6", httpcore2="2.10", httpx2="2.12", idna="3.15", multidict="6.9.1", protobuf="6.33.5", PyJWT="2.15", starlette="1.3.1",
+             **{"pydantic-settings": "2.14.2", "python-dotenv": "1.2.2", "python-multipart": "0.0.31"})         # from here on without a published hole in what is used here, on 2026-12-25
+old_ones = {n: packages_ask.get(n) for n, v in SOUND.items() if number(packages_ask.get(n, "0")) < number(v)}
+check("requirements.txt lets no package stay that is older than its last security correction", not old_ones, old_ones)
+
 # ---- the ZIP ----
 top, out = HOME / "tree", HOME / "out"
 for n in release.WHOLE | {".github/workflows/release.yml"}:
