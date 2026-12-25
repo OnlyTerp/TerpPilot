@@ -26,6 +26,7 @@ import brain as brains
 import byname
 import disguise
 import door
+import checkout
 import chords
 import deaf
 import handover
@@ -879,14 +880,15 @@ class TerpPilot:
             if do == "set" and at and (at["role"] in ("Slider", "CheckBox") and any(map(effects.effect, words.readings(at.get("label")))) or effects.WORDS["post"].search(typed) and step["id"] in window.options):
                 return f"Set {box or 'this'} to {whole(typed, 80)}"
         if do == "click":
-            return self.pressing(step["id"], window) or self.beyond(window, window.rows[step["id"]])
+            row = window.rows[step["id"]]
+            return self.pressing(step["id"], window) or self.beyond(window, row) or checkout.asks(window, row, whole(called(row), 160))
         if do == "point":
             from sight import RISKY
             name, text, there = str(step["target"]), self.waiting(), read_as((getattr(window, "painted", None) or {}).get(step.get("id")) or {})
             if (self.guest or STRONG.search(there) or FIRST.search(there) or effects.effect(there) or
                     any(RISK.search(x) or RISKY.search(x) or GUARDS.search(x) or effects.icon(x) or self.unasked(x, True) or text and re.search(r"(?i)arrow|\btick\b|check ?mark", x) for x in words.readings(name))):
                 return whole(words.plain(name), 160) + (f' ("{there}")' if there and there.casefold() not in name.casefold() else "") + (f': "{whole(text)}"' if text else "")
-            return self.beyond(window, dict(role="Button", label=name))
+            return self.beyond(window, row := dict(role="Button", label=name)) or checkout.asks(window, row, whole(words.plain(name), 160))
         if do == "menu":                        # with one space between words and without the & that menus mark letters with, as they are compared later
             path = [step["path"]] if isinstance(step["path"], str) else [str(x) for x in step["path"]]
             said, row = [knobs.flat(p) for p in path], window.rows.get(step.get("id"))
@@ -1690,6 +1692,8 @@ class TerpPilot:
             count = f"{count[1]} items" * (count[1] != "1") if count else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
             card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
+            if card.get("does") == effects.DOES["buy"] and hasattr(window, "tap"):
+                card["lines"] = checkout.notes(window) + card["lines"]
             return dict(card, **self.news(card, window, row))
         except Exception as e:                      # it only explains; the question itself never waits for it
             self.emit("note", text=f"card: {e!r}"[:200])
