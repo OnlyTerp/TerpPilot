@@ -37,7 +37,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
-FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
+FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 
 # ---- secrets --------------------------------------------------------------
 BOX = re.compile(r"(?i)pass ?(?:word|code|phrase)|\bpin\b|\bcv[vc]2?\b|security code|card (?:number|no)|\botp\b|one[- ]time|verification code|(?:2fa|two[- ]factor|authenticat\w+|auth) code|"
