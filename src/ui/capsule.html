@@ -319,8 +319,8 @@ function folders(){const s=$('sub'),all=s.textContent.split(/(?<=[\\/])(?=[^\\/\
 /* The question as the program told it, word for word; only the weight differs. parts: those that count, in the order in which they stand there. Nothing is judged from the words */
 let parts=[],whom='';
 function weigh(){const s=$('sub'),all=text[1],out=[];let at=0;for(const[as,t]of parts){const i=t?all.indexOf(t,at):-1;if(i<0)continue;const b=document.createElement(as==='place'||as==='by'?'span':'b');b.className=as;b.textContent=t;out.push(all.slice(at,i),b);at=i+t.length}s.replaceChildren(...out,all.slice(at))}
-/* no room beside the rest: where it is goes to a line of its own, and the dot between them goes */
-function undot(){const p=$('sub').querySelector('.place'),d=p&&p.previousSibling,e=p&&p.previousElementSibling;if(e&&d.nodeType===3&&d.data===' \u00b7 '&&p.offsetTop>=e.offsetTop+e.offsetHeight-4)d.data='\n'}
+/* no room beside the rest: where it is goes to a line of its own, and the dot between them is not seen */
+function undot(){const p=$('sub').querySelector('.place'),d=p&&p.previousSibling,e=p&&p.previousElementSibling;if(!e||d.nodeType!==3||d.data!==' \u00b7 '||p.offsetTop<e.offsetTop+e.offsetHeight-4)return;const s=document.createElement('span');s.style.visibility='hidden';s.textContent=d.data;d.replaceWith(s)}
 function byWhom(){const l=$('line'),n=(l.firstElementChild&&!l.className?l.firstElementChild:l).firstChild;if(!whom||!n||n.nodeType!==3||!n.data.startsWith(whom))return;const e=document.createElement('span');e.className='who';e.textContent=whom;n.data=n.data.slice(whom.length);n.before(e)}
 function unread(){const i=$('item'),left=i.scrollHeight-i.clientHeight-i.scrollTop,n=Math.max(1,Math.ceil((left-12)/parseFloat(getComputedStyle(i).lineHeight)));$('rest').hidden=!i.classList.contains('more');$('rest').textContent=n+' more line'+(n>1?'s':'')}
 function more(){for(const b of[$('line'),$('item')])b.classList.toggle('more',b.scrollHeight-b.clientHeight-b.scrollTop>4&&(b.id==='item'||b.className.includes('all')));unread()}
