@@ -1,0 +1,44 @@
+name = "ports"
+about = "Names the program that uses a port, or that has a file open so that you cannot delete it. When you ask for it, it closes that program after your yes. Forcing it takes another yes."
+author = "TerpPilot"
+version = "0.1"
+
+# programs: Windows itself is asked which program it is (windows.py). It starts nothing. files: it looks for the file you name in Desktop, Documents and Downloads,
+# and changes none. private: the names of your files and programs stay out of the logs.
+may = ["programs", "files", "private"]
+
+[[try]]
+say = "What's running on port 3000?"
+do = "ports"
+
+[[try]]
+say = "Why can't I delete report.docx?"
+do = "ports"
+
+[[try]]
+say = "It says invoice.xlsx is open in another program. Which one?"
+do = "ports"
+
+[[try]]
+say = "Something is blocking port 8080, get rid of it."
+do = "ports"
+
+[[try]]
+say = "Close whatever is holding budget.xlsx."
+do = "ports"
+
+[[try]]
+say = "Delete report.docx."
+do = ""
+
+[[try]]
+say = "Open localhost port 3000."
+do = ""
+
+[[try]]
+say = "Why can't I delete this message?"
+do = ""
+
+[[try]]
+say = "Close Word."
+do = ""

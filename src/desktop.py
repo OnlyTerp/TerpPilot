@@ -180,6 +180,10 @@ class Desktop:
         url = page.address(hwnd) if page.modern(hwnd) else None
         return url == "" or bool(privacy.names.shut(hwnd, url))
 
+    def shy(self, hwnd):
+        """Is this a window that nothing may be noted about: one he keeps private, or a private window of a browser?"""
+        return bool(sent.BOOK.shut(hwnd)) or self.private(hwnd)
+
     def inside(self, front):
         """Only what the page or the window in front shows itself: for ears that are not on this PC, see scribe.py."""
         return page.labels(front, inside=True) if front else []
