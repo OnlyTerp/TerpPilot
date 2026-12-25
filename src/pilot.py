@@ -625,9 +625,9 @@ class Window(Fresh):
 
 def reshaped(want, now):
     """Does a box hold what was typed, only written its own way? "5551234567" becomes "(555) 123-4567", "1250" becomes "1,250" and "sw1a1aa" becomes "SW1A 1AA".
-    Another value never counts: 1250 is not 12.50, 12.50 is not 1250, and -5 is not 5."""
+    Another value never counts: 1250 is not 12.50, 12.50 is not 1250, -5 is not 5, and 5 is not .5."""
     want, now = (re.sub("[\u2010-\u2015\u2212]", "-", " ".join(str(x or "").split()).casefold()) for x in (want, now))
-    if not re.search(r"\d", want) or want == now or re.match(r"\D*-|\D?\([\d.,]+\)\D?$", now) or want[0] == "-" or "+" in want and "+" not in now:
+    if not re.search(r"\d", want) or want == now or re.match(r"\D*-|\D?\([\d.,]+\)\D?$", now) or re.match(r"\D*[.,]\d", now) and want[0] not in ".," or want[0] == "-" or "+" in want and "+" not in now:
         return want == now != ""
     if re.search(r"[^\W\d]", want):             # a post code, an account number: only blanks and hyphens come in
         return len(want) < 40 and bool(re.fullmatch(r"[\s-]*".join("[\\s-]" if x == " " else re.escape(x) for x in want), now))
@@ -636,6 +636,8 @@ def reshaped(want, now):
         return False
     if figures(want) != figures(now):
         now = re.sub(r"(?<=\d)[.,]0{1,2}(?=\D*$)", "", now)          # "50" is "50.00"
+        if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", want) and want == re.sub(r"[^\d.,]", "", now):       # and "1.500" is "1.500,00"
+            return True
         if re.search(r"[.,]", want) or figures(want) != figures(now):
             return False
     marks = lambda t: {len(figures(t[:m.start()])): m[0] for m in re.finditer(r"(?<=\d)\D+(?=\d)", t)}

@@ -34,15 +34,18 @@ def loose(text):
     return re.sub(r"[\W_]+", "", str(text).casefold().translate(LOOSE).replace("1", "l"))
 
 
+UNSPACED = re.compile("[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff]")
+
+
 def stands_in(text, page):
-    """Do these words stand in what was read? Spaces may have been lost or have come in, but "the others" does not say "Theo"."""
+    """Do these words stand in what was read? Spaces may have been lost or have come in, but "the others" does not say "Theo". Japanese, Chinese and Thai have none to begin with."""
     want, words, at = loose(text), [x for t in page.split() if (x := loose(t))], [0]
     for x in words:
         at.append(at[-1] + len(x))
     whole, most, n = "".join(words), len([t for t in str(text).split() if loose(t)]), -1
     while want and (n := whole.find(want, n + 1)) >= 0:
         first, last = bisect.bisect_right(at, n) - 1, bisect.bisect_left(at, n + len(want))
-        if last - first <= most or at[first] == n and at[last] == n + len(want):
+        if last - first <= most or UNSPACED.search(want) or at[first] == n and at[last] == n + len(want):
             return True
     return False
 

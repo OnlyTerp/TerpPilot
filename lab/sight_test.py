@@ -94,6 +94,8 @@ def shown():
     yes, no = lambda t: w.holds(dict(shows=t)), lambda t: w.holds(dict(gone=t))
     check("words are found although spaces were lost or came in, and 0 was read as O", all(map(yes, ("Porch is on", "invoice 21", "10 min", "with maya", "conversation with may", "left Porch is"))), [t for t in ("Porch is on", "invoice 21", "10 min", "with maya", "conversation with may", "left Porch is") if not yes(t)])
     check("a word that only comes together from the ends of two others does not stand there", not yes("Theo") and not yes("sent") and no("Theo") and no("sent"), (yes("Theo"), yes("sent")))
+    w.ocr = "\u8a2d\u5b9a\u3092\u4fdd \u5b58\u3057\u307e \u3057\u305f\u3002"
+    check("Japanese has no spaces between its words, so where the reading puts them says nothing", yes("\u4fdd\u5b58\u3057\u307e\u3057\u305f") and not no("\u4fdd\u5b58\u3057\u307e\u3057\u305f") and not yes("\u524a\u9664\u3057\u307e\u3057\u305f"))
 
 
 def places(w):

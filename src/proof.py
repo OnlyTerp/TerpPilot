@@ -20,7 +20,8 @@ WRONG = re.compile(r"\b(?:errors?|invalid|incorrect|wrong|fail(?:ed|ure|s)?|deni
                    r"please (?:enter|select|choose|fill|check|provide|correct|add|pick|tick|specify|complete)|no longer|"
                    r"fehler\w*|ungültig\w*|erforderlich|fehlgeschlagen|bitte (?:geben|wählen|füllen)|pflichtfeld|obligatori[oa]s?|inválid[oa]s?|erreurs?|invalides?|obligatoires?|échoué\w*|"
                    r"errore|obbligatori[oa]|verplicht|ongeldig\w*|obrigatóri[oa])\b", re.I)
-FINE = re.compile(r"\b(?:no|0|zero|without(?: any)?)\s+(?:\w+\s+)?(?:errors?|problems?|failures?|issues?)\b", re.I)
+FINE = re.compile(r"\b(?:no|0|zero|without(?: any)?)\s+(?:\w+\s+)?(?:errors?|problems?|failures?|issues?)\b|"
+                  r"\b(?:you|we) (?:won[’']t|will not) (?:see|get|receive|hear|show|notify|recommend|be (?:shown|notified))\b", re.I)         # the second is what Hide and Mute promise
 BUSY = re.compile(r"\W*(?:please wait|one moment|(?:loading|saving|sending|submitting|uploading|processing|working|verifying|checking|posting|updating|deleting|creating|connecting|publishing|"
                   r"signing in|placing)(?: (?!was|is|done)[\w']+){0,4})\s*(?:\.{2,3}|…)?\W*", re.I)
 # Twice is not the same as once, even when the first press can be seen to have done something. Of all others that is only feared when nothing was seen.
@@ -74,12 +75,13 @@ def stands_in(text, there):
 
 
 def same_value(want, has):
-    """Does a box hold what was put in? It may write a number its own way: 5 as "5.00" or "5 %", 1200 as "1,200". 0012 that became 12 is another one, and so is 1.5 that became 15."""
+    """Does a box hold what was put in? It may write a number its own way: 5 as "5.00" or "5 %", 1200 as "1,200". 0012 that became 12 is another one, and so is 1.5 that became 15.
+    1.500 and 1,500 can be fifteen hundred, so a box that says 1.5 now does not hold that."""
     a, b = flat(want), flat(has)
     if a == b:
         return True
-    a, b = re.fullmatch(r"(-?)(0|[1-9]\d*)(?:\.(\d+))?", a), re.fullmatch(r"(-?)[$€£]? ?(\d{1,3}(?:([.,' ])\d{3})(?:\3\d{3})*|0|[1-9]\d*)(?:[.,](\d{1,2}))? ?[%$€£]?", b)
-    return bool(a and b) and (a[1], a[2], (a[3] or "").rstrip("0")) == (b[1], re.sub(r"\D", "", b[2]), (b[4] or "").rstrip("0"))
+    a, b = re.fullmatch(r"(-?)(0|[1-9]\d*)(?:(?:(?<=\b0)\.|\.(?!\d{3}$))(\d+)|,(\d{1,2}))?", a), re.fullmatch(r"(-?)[$€£]? ?(\d{1,3}(?:([.,' ])\d{3})(?:\3\d{3})*|0|[1-9]\d*)(?:[.,](\d{1,2}))? ?[%$€£]?", b)
+    return bool(a and b) and (a[1], a[2], (a[3] or a[4] or "").rstrip("0")) == (b[1], re.sub(r"\D", "", b[2]), (b[4] or "").rstrip("0"))
 
 
 def leads_to(want, url):

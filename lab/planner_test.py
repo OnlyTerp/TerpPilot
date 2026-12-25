@@ -236,6 +236,7 @@ way = proof.turned_on
 check("add and remove, turn on and turn off, full screen and out of it", [way(*x) for x in (("Add to favorites", "Remove from favorites"), ("Remove from Watch later", "Add to Watch later"), ("Turn on Bluetooth", "Turn off Bluetooth"), ("Turn camera off", "Turn camera on"), ("Full screen (f)", "Exit full screen (f)"), ("Exit full screen", "Full screen"))] == [True, False, True, False, True, False])
 check("not the button of another thing", not any(way(*x) is not None for x in (("Turn on Bluetooth", "Turn off Wi-Fi"), ("Add to favorites", "Remove from list"), ("Turn on", "Turn on"), ("Full screen", "Exit"))))
 check("a no written with can't or won't is one", refused("You can't use this name", "Ada") and refused("The file won\u2019t be saved here", "Ada") and not refused("Saved in Cantor's folder", "Ada"))
+check("but what he will not see any more after Hide or Mute is no refusal", not any(refused(t, "Ada") for t in ("You won't see this post again", "We won\u2019t show you ads like this", "You won't be notified about this chat", "You won't get notifications from Bo")) and refused("Your changes won't be saved", "Ada") and refused("You won't see this post again. Error 5", "Ada"))
 
 
 def slow(change, hung, wait=0.0):
