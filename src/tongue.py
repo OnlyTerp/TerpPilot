@@ -120,7 +120,7 @@ class Words:
         self.because = re.compile(rf"(?:{either(d.get('because', []))}) \S")
         self.agrees = re.compile(rf"(?:^| )(?:{either(d.get('agrees', []))})$")
         self.yea = re.compile(rf"\b(?:{yes})\b")
-        self.opens = re.compile(rf"(?:^| )(?:{either(d.get('opens', []))})(?: (?:{polite}))*$")
+        self.halfway = re.compile(rf"(?:^| )(?:{either(d.get('opens', []))})(?: (?:{polite}))*$")
         self.unsure = re.compile(rf"(?:^| )(?:{either(d.get('unsure', []))})(?: |$)")
         self.nope = re.compile(rf"(?:{re.escape(plain(d['no'][0]))} )+")
         no, before = either(d["no"]), either(d.get("before", []))
@@ -483,7 +483,7 @@ def verdict(text):
     said = plain(text)
     if w.no.search(said) or w.no.search(plain(re.sub(r"([^\W\d_])\1{2,}", r"\1", tidy(text).casefold()))):          # "Neeein", "nãããão"
         return False
-    if w.opens.search(said) or w.unsure.search(whole):          # "ja, kannst du kurz" goes on, and "mach's gut" is a goodbye
+    if w.halfway.search(said) or w.unsure.search(whole):          # "ja, kannst du kurz" goes on, and "mach's gut" is a goodbye
         return None
     return True if w.yes.fullmatch(said) and not w.join.fullmatch(said.split()[-1]) and "?" not in text else None      # "¿Sí?" is a question, and "sí, y" is not over
 

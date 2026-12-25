@@ -365,7 +365,7 @@ ALOUD = re.compile(r"(?i)^(.*\w)\W+(?:what(?:'s| is| was) (?:(?:his|her|its|the|
 
 # The same last words, and it is all of it: "tell me what it says", "what does my day look like", "how do you spell because?". Not "what to do if it says", and with dots behind it he is still thinking.
 OPENS = r"(?:(?!(?:if|when|to|do|does|did|about|happens?|that|which|who|where|and|or|but|because|in|on|at|from|with|inside|a|an|as)\b)[\w']+ )"
-WHOLE = re.compile(rf"(?i)(?:\bwhat(?:'s| is| are| was| were)? {OPENS}{{1,4}}(?:says|saying|called|named|titled)|\bwhat (?:(?:does|do|did|will|would|should) )?{OPENS}{{1,4}}(?:looks?|sounds?|feels?|tastes?|smells?) like|"
+ALL_SAID = re.compile(rf"(?i)(?:\bwhat(?:'s| is| are| was| were)? {OPENS}{{1,4}}(?:says|saying|called|named|titled)|\bwhat (?:(?:does|do|did|will|would|should) )?{OPENS}{{1,4}}(?:looks?|sounds?|feels?|tastes?|smells?) like|"
                    r"\bwhat(?:'s| is| was| are| were) (?:it|this|that|he|she|they) like|\bwhat (?:this|that|it|these|those)(?: \w+)? (?:is|are|was) for|\bwhat(?:'s| is| are| was) (?:this|that|it|these|those)(?: \w+)? for|"
                    r"\bhow (?:do|would|should) (?:you|i|we) (?:spell|pronounce) (?!(?:the|a|an|my|your|um|uh|uhm)\W?$)[\w']+)[.!?]?$")
 
@@ -376,7 +376,7 @@ def trails(text):
         return False                            # "mach den Tab zu" ends there
     if re.match(r"(?i)\W*(?:what|who|where|which)\b.* (?:for|like|with|of|to|called|named)\?$", re.split(r"(?<=[.!?])\s+", text.strip())[-1]):
         return False                            # "what is this for?" is all of it
-    if WHOLE.search(text.strip()):
+    if ALL_SAID.search(text.strip()):
         return False
     return bool(TRAILS.search(text.strip()) or TOWARDS.search(text.strip()) or tongue.has("more", text))
 
@@ -863,7 +863,7 @@ def corrects(text):
     return bool(no) and (not has_order(text) or bool(re.search(r"\b(?:it|that|them|those|these|ones?)\b", said)))
 
 
-AGAIN = re.compile(r"\b(\w[\w']*(?: [\w']+){0,2})(?: \1\b)+")
+DOUBLED = re.compile(r"\b(\w[\w']*(?: [\w']+){0,2})(?: \1\b)+")
 
 
 def is_stop(text):
@@ -871,5 +871,5 @@ def is_stop(text):
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):
         return True
-    once = AGAIN.sub(r"\1", said) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort")) else said       # "never mind never mind", "can you can you stop"
+    once = DOUBLED.sub(r"\1", said) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort")) else said       # "never mind never mind", "can you can you stop"
     return once != said and bool(STOP.match(once))
