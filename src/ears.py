@@ -164,7 +164,7 @@ def clean(said):
 
 
 # "This week" as well: that costs two milliseconds, and pointat.py knows better.
-POINTS = re.compile(r"(?i)\b(?:this|that|these|those|here|there|next to it)\b")
+POINTS = re.compile(r"(?i)\b(?:this|that|these|those|here|there|next to it|(?:my|the) (?:mouse|pointer|cursor)|pointing (?:at|to)|hovering)\b")
 
 
 def spread(text, start, end):
