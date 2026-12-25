@@ -281,12 +281,13 @@ def hit(goal, found, page, look, desktop, memory):
         return found
     if not found and (reflex.called(own, look()) or desktop.has(own) and exact(desktop, own)):       # two buttons of that name, or an app that is not open: he may well mean those
         return None
-    if envelope.launches(app, goal):            # he said "the box", and it is a program that lets others in: that is asked, and not from here
+    lets_in = lambda name: bool(envelope.REMOTE.search(name)) or envelope.launches(name, goal)
+    if lets_in(app):                            # he said "the box", and it is a program that lets others in: that is asked, and not from here
         return None
     r = reflex.find(text, page, look, desktop)
     if not r and text.startswith("open "):      # "OBS" is "OBS Studio" in the start menu
         near = [x for x in getattr(desktop, "apps", None) or () if x.startswith(flat(app) + " ")]
-        r = reflex.Reflex("app", near[0], app) if len(near) == 1 and text == f"open {app}" and not envelope.launches(near[0], goal) else None
+        r = reflex.Reflex("app", near[0], app) if len(near) == 1 and text == f"open {app}" and not lets_in(near[0]) else None
     return r if r and r.kind in GOES else None
 
 

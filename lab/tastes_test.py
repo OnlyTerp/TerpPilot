@@ -157,6 +157,7 @@ def quick():
     for said in ("tell the den I'm late", "send the studio a message", "call the den", "delete the studio", "type the den"): got = r.does(said); check(f"left alone: {said}", got == (None, [], []), got)
     # an app that lets others in: his note is no order
     got = r.does("open the box"); check("remote control is not opened by a name put in for his", got == (None, [], []) and not r.cards, got)
+    had = r.m.notes.all(); r.m.notes.save([*had, "The remote is what I call TeamViewer"]); got = r.does("open the remote"); check("nor when what he calls it says remote", got == (None, [], []), got); r.m.notes.save(had)
     opened.clear(); r.l.brain.answers = ['{"do":"open","app":"TeamViewer","say":"Opening it."}']; x = r.l.run("open the box", PAGE, 5, Desk()); check("the brain gets it, and then he is asked", r.cards == ["Open TeamViewer"] and not opened and x["status"] == "declined", (r.cards, opened, x))
     check("and it was told what the box is", '"box" is his name for "TeamViewer"' in r.l.brain.asked[0], r.l.brain.asked[0][-600:])
     r.does("open the den"); check("what was put in is not taken for his words, and no way is learned", "discord" not in f"{r.l.spoken} {r.l.order} {r.l.goal}".casefold() and not r.l.trail and not r.m.ways, (r.l.spoken, r.l.order, r.l.trail))
