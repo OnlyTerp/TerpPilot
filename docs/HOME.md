@@ -24,7 +24,7 @@ Start TerpPilot again. An address outside your own network has to start with `ht
 ## What it does and does not
 
 - **It reads back.** After a change it looks again, and says so when a device did not do it, is still moving, or does not report back.
-- **It asks first** before it unlocks, opens or closes a door, garage or gate, before it changes an alarm, and before it runs a scene or a script. Also before it works a switch or a plug, because nobody knows what hangs on it, and any kind of device it does not know. Lights, fans, a set temperature, blinds, stopping something that moves, and locking a lock need no yes.
+- **It asks first** before it unlocks, opens or closes a door, garage or gate, before it changes an alarm, and before it runs a scene or a script. Also before it works a switch or a plug, because nobody knows what hangs on it, and any kind of device it does not know. Lights, fans, a set temperature, blinds, stopping something that moves, and locking a lock need no yes. A blind that is named like a door or a garage, or stands in a room named like one, does: many a garage door calls itself a shutter. So does a group with anything in it that has to be asked about, and the question names it.
 - **It does not guess.** When two things could be meant, it asks which one. After that, or after your no, it leaves them alone until you say something new.
 - It knows which room things are in only with an administrator's token. With another one, only their names count.
 - It takes no codes. A lock or an alarm that wants one is for Home Assistant itself.

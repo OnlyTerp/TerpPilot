@@ -22,6 +22,8 @@ WORK = dict(
 ORDER = dict(on="Turn on", off="Turn off", dim="Dim", temperature="Set the temperature of", position="Move", open="Open", close="Close", halt="Stop", lock="Lock", unlock="Unlock", run="Run", disarm="Disarm", arm_home="Arm for home", arm_away="Arm for away")
 # Nobody is asked about these. A switch is not among them: nobody knows what hangs on it. A cover only when it says it hangs in front of a window.
 HANGS = {"blind", "curtain", "shade", "shutter", "awning"}
+# Many a garage door calls itself a shutter, so one that is named like a door is asked about whatever it says it is.
+DOORS = re.compile(r"garage|door|gate|puerta|porte|portail|porton|cancell|cochera|(?:tor|tur|tuer)e?$")
 FREE = {(d, act) for d, acts in dict(light="on off dim", fan="on off", climate="temperature", lock="lock", cover="halt").items() for act in acts.split()}
 
 # The words for a kind of thing, which need not stand in its name.
@@ -51,11 +53,17 @@ def several(words):
     return any(one(w) != w and one(w) in KIND for w in words)
 
 
+def clean(text):
+    """A name from there, with nothing in it that could pass for the question around it."""
+    return " ".join(re.sub(r"[^\w\s'.,&+()-]", " ", str(text)).split())[:50]
+
+
 class Thing:
     def __init__(self, s, room=""):
         self.id, self.state, self.has = s["entity_id"], str(s.get("state")), s["attributes"]
-        self.domain, self.shape, self.room = self.id.split(".")[0], str(self.has.get("device_class") or ""), room
-        self.name = " ".join(re.sub(r"[^\w\s'.,&+()-]", " ", str(self.has.get("friendly_name") or self.id.split(".")[1].replace("_", " "))).split())[:50]
+        self.domain, self.shape, self.room = self.id.split(".")[0], clean(self.has.get("device_class") or ""), clean(room)
+        self.name = clean(self.has.get("friendly_name") or "") or self.id.split(".")[1].replace("_", " ")
+        self.parts = []                         # of a group: what is in it. None is one that nothing is known about
         self.raw = raw(self.name)
         self.words, self.kind = {one(w) for w in self.raw}, KINDS.get(self.domain, set()) | SHAPES.get(self.shape, set())
         self.place = {one(w) for w in raw(room)}
@@ -64,6 +72,11 @@ class Thing:
         return self.name + (f" in {self.room}" if self.room and not self.place <= self.words else "")
 
     def free(self, act):
+        return self.alone(act) and all(p and p.alone(act) for p in self.parts)
+
+    def alone(self, act):
+        if self.domain == "cover" and act != "halt" and any(DOORS.search(w) for w in (*self.raw, *raw(self.room), *raw(self.id.split(".")[1]))):
+            return False
         return (self.domain, act) in FREE or self.domain == "cover" and self.shape in HANGS and act in ("open", "close", "position")
 
     def says(self):
@@ -152,6 +165,8 @@ def reached(was, now, act, to):
         return "moving" if x in ("opening", "closing") else None
     if act == "halt":
         return "there" if x not in ("opening", "closing", *GONE) else None
+    if act == "open" and x == "open" and isinstance(p := h.get("current_position"), (int, float)) and p < 95:      # "open" is said from the first gap on
+        return "moving" if isinstance(q := was.has.get("current_position"), (int, float)) and p > q else None
     if act == "on":
         return "there" if x not in ("off", *GONE) else None
     good, going = dict(off=("off", ""), open=("open", "opening"), close=("closed", "closing"), lock=("locked", "locking"), unlock=("unlocked open", "unlocking opening"), disarm=("disarmed", "disarming"),
@@ -180,7 +195,23 @@ class Addon:
     def things(self):
         rooms = self.house.rooms()
         self.known = [Thing(s, rooms.get(s["entity_id"], "")) for s in self.house.states()]
+        there = {t.id: t for t in self.known}
+        for t in self.known:
+            t.parts = self.inside(t, there)
         return self.known
+
+    def inside(self, t, there):
+        """What a group works in the end, also through groups in it."""
+        got, seen, left = [], {t.id}, [t]
+        while left:
+            ids = left.pop().has.get("entity_id")
+            for id in ids if isinstance(ids, list) else []:
+                if str(id) not in seen:
+                    seen.add(str(id))
+                    p = there.get(str(id))
+                    got.append(p)
+                    left += [p] if p else []
+        return got
 
     def meant(self, act, name, all):
         there, work = self.things(), WORK[act]
@@ -264,14 +295,18 @@ class Addon:
                 raise RuntimeError(f"{t.name} can only be set from {number(low)} to {number(high)} degrees")
 
     def agreed(self, those, act, to):
-        what = f"{ORDER[act]} {', '.join(self.card(t) for t in those)}" + (f" to {to:g}{' degrees' if act == 'temperature' else ' percent'}" if to is not None else "") + ", in Home Assistant"
+        what = f"{ORDER[act]} {', '.join(self.card(t, act) for t in those)}" + (f" to {to:g}{' degrees' if act == 'temperature' else ' percent'}" if to is not None else "") + ", in Home Assistant"
         if len(what) > 200:
             raise RuntimeError(f"those are {len(those)} at once, too many to ask about in one question. Name fewer")
         return self.host.approve(what, those[0].name)
 
-    def card(self, t):
+    def card(self, t, act):
         """Its name was given by somebody, so what it is stands beside it."""
-        return f'"{t.full()}" ({(t.shape or t.domain).replace("_", " ")})'
+        return f'"{t.full()}" ({(t.shape or t.domain).replace("_", " ")}{self.group(t, act)})'
+
+    def group(self, t, act):
+        parts = sorted(t.parts, key=lambda p: bool(p and p.alone(act)))        # what the question is about comes first
+        return " group with " + listed([p.name if p else "something unknown" for p in parts], 4, "and") if parts else ""
 
     def order(self, those, act, to):
         off = act == "dim" and to < 1
@@ -289,7 +324,11 @@ class Addon:
         end, left, out = time.monotonic() + self.patience, list(those), {}
         while left:
             for was in list(left):
-                now = Thing({**(s := self.house.state(was.id)), "entity_id": was.id, "attributes": s.get("attributes") or {}}, was.room)
+                try:
+                    s = self.house.state(was.id)
+                except RuntimeError as e:
+                    raise RuntimeError(f"the order went out, but how {was.name} is now could not be read: {e}") from None
+                now = Thing({**s, "entity_id": was.id, "attributes": s.get("attributes") or {}}, was.room)
                 out[was.id] = now, reached(was, now, act, to)
                 if out[was.id][1] == "there":
                     left.remove(was)

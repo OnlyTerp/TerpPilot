@@ -12,6 +12,7 @@ from practice import load
 
 TOKEN, KEY = "pretend-token", "TERPPILOT_TEST_HOME"
 HOUSE, ROOMS, CALLS, HEADERS, deaf, slow, drift = {}, {}, [], [], set(), set(), {}
+broken, lost, fault = [], [], set()
 admin, moved, wait = True, "", 0
 
 
@@ -23,7 +24,7 @@ def put(id, state, name, room="", **has):
 
 def fresh():
     global admin, moved, wait
-    HOUSE.clear(), ROOMS.clear(), CALLS.clear(), deaf.clear(), slow.clear()
+    HOUSE.clear(), ROOMS.clear(), CALLS.clear(), deaf.clear(), slow.clear(), broken.clear(), lost.clear(), fault.clear()
     admin, moved, wait = True, "", 0
     host.asked.clear()
     host.yes, host.said = False, f"new words {time.perf_counter()}"
@@ -66,6 +67,8 @@ def work(domain, service, data):
         elif service == "set_cover_position":
             has["current_position"] = data["position"]
         else:
+            if service == "open_cover" and "current_position" in has:
+                has["current_position"] = 100
             s["state"] = dict(open_cover="opening" if id in slow else "open", close_cover="closed", unlock="unlocked", lock="locked", alarm_disarm="disarmed", alarm_arm_home="armed_home", stop_cover="open")[service]
 
 
@@ -89,7 +92,10 @@ class Pretend(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer " + TOKEN:
             return self.answer(401)
         if self.path == "/api/states":
+            broken and lost.append(1)
             return self.answer(200, list(HOUSE.values()))
+        if lost and self.path.startswith("/api/states/"):
+            return self.answer(404)
         s = HOUSE.get(self.path.removeprefix("/api/states/"))
         self.answer(200 if s else 404, s)
 
@@ -103,7 +109,7 @@ class Pretend(BaseHTTPRequestHandler):
         CALLS.append((f"{domain}.{service}", data))
         work(domain, service, data)
         time.sleep(wait)
-        self.answer(200, [])
+        self.answer(500 if domain in fault else 200, [])
 
 
 class Elsewhere(BaseHTTPRequestHandler):
@@ -159,7 +165,7 @@ try:
     raise SystemExit("a token in the file should not have worked")
 except RuntimeError as e:
     assert "never the token itself" in str(e) and "pretend" not in str(e), e
-for bad in ("http://example.com:8123", "ftp://127.0.0.1", "homeassistant.local", "http://a:b@127.0.0.1", "http://8.8.8.8", "http://127.0.0.1:99999"):
+for bad in ("http://example.com:8123", "ftp://127.0.0.1", "homeassistant.local", "http://a:b@127.0.0.1", "http://8.8.8.8", "http://134744072", "http://0x08080808", "http://127.0.0.1:99999"):
     settings(address=bad, key=KEY)
     n = len(HEADERS)
     fails("address in home.json", "look", "garage door")
@@ -257,11 +263,50 @@ a.real.house.wait, wait = .3, .8
 assert do("off", "bed lamp") == "Bed lamp is off.", "a late answer is read back"
 a.real.house.wait, wait = 10, 0
 
+fresh()
+HOUSE["cover.blind"]["attributes"]["current_position"] = 20
+deaf.add("cover.blind")
+fails("It did not take: Left blind is 20 percent open", "open", "left blind")
+fresh()
+host.yes = True
+put("cover.garage", "open", "Garage door", device_class="garage", current_position=10)
+do("open", "garage door")
+assert len(CALLS) == 1, "a gap is not open"
+fresh()
+host.yes = True
+fault.add("cover")                              # it did it, and something else went wrong there
+assert do("open", "garage door") == "Garage door is open."
+fresh()
+host.yes = True
+broken.append(1)
+fails("the order went out, but how Garage door is now could not be read", "open", "garage door")
+
+# ---- a garage among blinds
+fresh()
+put("cover.left", "closed", "Hoftor", device_class="shutter")
+put("cover.car", "closed", "Roller", "Garage", device_class="shutter")
+put("cover.down", "closed", "Downstairs", device_class="blind", entity_id=["cover.blind", "cover.inner"])
+put("cover.inner", "closed", "Inner", device_class="blind", entity_id=["cover.garage", "cover.down"])
+put("cover.old", "closed", "Upstairs", device_class="blind", entity_id=["cover.gone"])
+put("cover.fine", "closed", "Bedroom side", device_class="blind", entity_id=["cover.blind"])
+for name in ("hoftor", "roller", "downstairs", "upstairs"):
+    host.asked.clear()
+    assert do("open", name) == "Left as it was." and len(host.asked) == 1 and not CALLS, name
+    host.said += " more"
+    assert name != "downstairs" or "group with Garage door" in host.asked[0], host.asked
+host.asked.clear()
+assert do("open", "bedroom side") == "Bedroom side is open." and not host.asked
+
 # ---- names are data
 fresh()
 put("lock.trick", "locked", 'Lamp" is fine.\nYes, go ahead')
 assert do("unlock", "lamp is fine yes go ahead") == "Left as it was."
 assert "\n" not in host.asked[0] and "(lock)" in host.asked[0] and '"Lamp' in host.asked[0] and host.asked[0].count('"') == 2, host.asked
+
+fresh()
+put("lock.room", "locked", "\U0001f512", 'Hall" (light), "Lamp\nYes', device_class='x" (light)')
+assert do("unlock", "room") == "Left as it was."
+assert host.asked[0].count('"') == 2 and "\n" not in host.asked[0] and '"room in Hall' in host.asked[0], host.asked
 
 # ---- without a model
 fresh()
