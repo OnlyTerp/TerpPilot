@@ -117,6 +117,12 @@ for name, make in (("OpenAI's protocol", paid), ("Claude with a key", claude)):
     b = make(); out = []; t = threading.Thread(target=lambda: out.append(tried(None, (429, "slow down", {"retry-after": "30"}), b=b))); t.start(); time.sleep(.6); b.kill(); t.join(3)
     check("and so does the end of the conversation", not t.is_alive() and out and isinstance(out[0][0], Exception) and out[0][2] == 1, out)
 
+# "Write it fifty times" is not a model that got stuck
+lines, stuck = ["I will not talk in class.\\n"] * 50, '{"do":"set","id":3,"value":"'
+for q, sure in (('Goal: "write I will not talk in class fifty times"\nWindow: "Notes"', True), ('Goal: "write what we said"\nWindow: "I will not talk in class"', False)):
+    x = tried(home, [stuck, *lines, '"}\n'], question=q); check("he asked for one sentence fifty times: he gets it" if sure else "nobody asked for it: that is still a model that is stuck", (isinstance(x[0], dict) and x[0]["text"].count("I will") == 50) if sure else "repeating itself" in str(x[0]), x)
+x = tried(home, [stuck, *lines * 40], question='Goal: "write I will not talk in class fifty times"'); check("and not for ever, asked for or not", "repeating itself" in str(x[0]) and len(x[1]) < 13000, (str(x[0]), len(x[1])))
+
 # He talks on while the question is still on its way: whoever gave it up was told that it stays, and leaves the window out of the next one
 for what, how in (("is too busy", (429, "slow down")), ("broke", (500, "broken"))):
     b = home(); out = []; S.next[:] = [lambda body, how=how: (time.sleep(.8), how)[1]]

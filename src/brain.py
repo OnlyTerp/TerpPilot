@@ -745,6 +745,14 @@ def circles(text):
     return bool(m) and len(m[0]) >= 240 and len(set(re.findall(r"\w", m[1]))) > 1
 
 
+def wanted(text, question):
+    """Did he ask for just that, as in "write I will not be late fifty times"? Only what he said counts, which is the first line, and not the window behind it."""
+    m = re.search(r"(.{3,200}?)\1{7,}$", text[-2400:], re.S)
+    words = lambda x: re.findall(r"\w+", re.sub(r"\\[nrt]", " ", x).lower())
+    again = set(words(m[1] * 3)[1:-1]) if m else ()         # it can begin in the middle of a word
+    return bool(again) and again <= set(words(question.partition("\n")[0]))
+
+
 class OpenBrain(Web):
     """Anything that speaks OpenAI's chat protocol: OpenAI and OpenRouter with a key, or Ollama, LM Studio, llama.cpp and vLLM without one."""
     keeps, short = True, False
@@ -873,6 +881,8 @@ class OpenBrain(Web):
 
     def read(self, t):
         sent, used, why, hidden = sum(map(self.size, self.talk)), None, None, Hidden(t.add)
+        said = self.talk[-1]["content"]
+        said = said if isinstance(said, str) else said[-1]["text"]
         wrote, looked, mused, start = "", 0, False, time.perf_counter()      # everything it writes, its thoughts as well
         self.stream = self.client.chat.completions.create(model=self.name, messages=self.talk, stream=True, **(dict(stream_options=dict(include_usage=True)) if self.counts else {}), **self.more, **(dict(response_format=self.form) if self.form else {}))
         for chunk in self.stream:
@@ -890,7 +900,7 @@ class OpenBrain(Web):
                 why = c.finish_reason or why
             if len(wrote) - looked > 300:
                 looked = len(wrote)
-                if circles(wrote):
+                if circles(wrote) and not (len(wrote) < 12000 and wanted(wrote, said)):
                     self.stream.close()
                     if self.plans and (m := ENDING.search("".join(t.out))):       # it wrote its ending and then again and again: up to the first one it is a good answer, and nothing runs after that
                         t.out[:] = [m.string[:m.end()]]
