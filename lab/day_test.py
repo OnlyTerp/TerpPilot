@@ -8,7 +8,7 @@ import functools, http.server, json, os, re, shutil, sys, threading, time
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if not os.environ.get("TERPPILOT_LAB"): sys.exit("run this through lab/aside.py")
-import app, brain as brains, lab_chrome as lc, pickers, speech, system
+import accounts, app, brain as brains, lab_chrome as lc, pickers, speech, system
 from desk import Desk
 ROOT, good, V = Path(SCRATCH + "/day"), [], "-v" in sys.argv; shutil.rmtree(ROOT, True)
 ROUNDS = next((int(a) for a in sys.argv[1:] if a.isdigit()), 2)
@@ -65,6 +65,7 @@ def main():
     brains.make = lambda role, system, web=False, setup=None: Script(system)
     for m in list(sys.modules.values()):            # those who took the name along when they were loaded
         if getattr(m, "__file__", "") and "make" in vars(m) and getattr(m.make, "__module__", "") == "brain": m.make = brains.make
+    app.missing = accounts.wanting = lambda: []           # nobody is signed in on a PC of GitHub, and here nobody has to be
     speech.make = lambda on_event, push, want=None: speech.Silent()
     system.Clip = Clip; system.places = lambda: {k: [ROOT / k.capitalize()] for k in ("documents", "desktop", "downloads", "pictures")} | dict(screenshots=[ROOT / "Pictures"])
     quiet = type("Quiet", (http.server.SimpleHTTPRequestHandler,), dict(log_message=lambda *a: None))

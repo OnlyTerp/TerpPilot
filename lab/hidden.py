@@ -41,14 +41,15 @@ def about():
 def once(name):
     """(is it good, the lines that say what is not, seconds)"""
     start = time.time()
-    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), str(check.LAB / f"{name}_test.py")], cwd=check.TOP, env=dict(os.environ, TERPPILOT_LAB="hidden", TEMP=TEMP, TMP=TEMP, PYTHONUNBUFFERED="1"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), str(check.LAB / f"{name}_test.py")], cwd=check.TOP, env=dict(os.environ, TERPPILOT_LAB="hidden", TEMP=TEMP, TMP=TEMP, PYTHONUNBUFFERED="1", LAB_STUCK="240"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     try:
         said, good = p.communicate(timeout=LIMIT)[0], p.returncode == 0
     except subprocess.TimeoutExpired:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True); said, good = p.communicate()[0] + f"\nFAIL it was not over after {LIMIT} seconds", False
     lines = [x for x in said.splitlines() if x.strip()]
     bad = [x for x in lines if x.lstrip().startswith(("FAIL", "WRONG", "Traceback")) or "Error: " in x]
-    return good, [] if good else (bad[:12] or []) + ["..."] + lines[-6:], round(time.time() - start)
+    stuck = [x for x in lines if x.startswith("  File ") and str(check.TOP.name) in x][-12:] if any("most recent call first" in x for x in lines) else []           # after four minutes: where it stood then
+    return good, [] if good else bad[:12] + stuck + ["..."] + lines[-6:], round(time.time() - start)
 
 
 def main(words):

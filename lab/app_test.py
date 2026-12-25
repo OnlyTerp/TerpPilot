@@ -43,7 +43,7 @@ def ready(server):
             import calls
             browser = calls.Browser(server, calls.WEB.get(os.environ["PAGE"], os.environ["PAGE"])); time.sleep(2)
             print("page", server.session.desktop.current().read().title[:60])
-        asks = [a for a in sys.argv[1:]] or ["what is two plus two"]
+        asks = sys.argv[1:] or ["what is two plus two"] * (not NOBODY); NOBODY and print("no brain is signed in here, so nothing is asked")
         for i, ask in enumerate(asks):
             ask, _, rest = ask.partition("|"); t = time.perf_counter()
             r = server.session.errand(ask, 90); took = time.perf_counter() - t
@@ -61,7 +61,9 @@ def ready(server):
 
 
 if __name__ == "__main__":
-    import shutil; shutil.rmtree(OUT / "data", ignore_errors=True)
+    import accounts, shutil; shutil.rmtree(OUT / "data", ignore_errors=True)
+    NOBODY = bool(app.missing() or accounts.wanting())
+    if NOBODY: app.missing = accounts.wanting = lambda: []           # else it would wait for that, as it should
     server = app.Server(port=port(47640), only=lambda *_: True if False else None, logs=OUT / "data" / "calls") if False else app.Server(port=port(47640), logs=OUT / "data" / "calls")
     app.os._exit = lambda code: sys.exit(getattr(server, "result", 1))
     app.main(server, OUT / "data", ("--test",), ready)

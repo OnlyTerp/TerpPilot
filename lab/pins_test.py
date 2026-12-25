@@ -101,6 +101,13 @@ def his():
     why = refused(r.says, "Whenever Chase comes up, remind me my password is Hunter2hunter"); check("no password on a note", why and "password" in why and len(r.p.pins) == 1, why)
     check("the planner hears what is waiting", "Bob" in (setattr(r.l, "goal", "Take the thing on Bob off"), r.p.around())[1] and r.l.host.owner("pin") is r.p); r.l.goal = "What does this page say?"; check("but not with every request", not r.p.around())
     why = refused(r.says, "What does this page say?", dict(do="pin", on="Bob")); check("a page cannot take one off", why and len(r.p.pins) == 1, why)
+    import tongue
+    try:
+        for c, no, yes in (("de", "Jeden Montag um neun lies mir meine Notizen vor|Wenn Bob auftaucht, zeig mir die Notiz|Vergiss nicht die Notiz zu Bob", "Nimm die Notiz zu Bob weg"), ("es", "Cada lunes a las nueve léeme mis notas|No olvides la nota de Bob", "Quita la nota de Bob"),
+                           ("fr", "Tous les lundis à neuf heures lis-moi mes notes|N'oublie pas la note sur Bob|Ne pas oublier la note sur Bob", "Enlève la note sur Bob"), ("fr", "Lis mes notes", "Supprimer la note sur Bob"), ("it", "Ogni lunedì alle nove leggimi le note", "Togli la nota su Bob"), ("it", "Non dimenticare la nota su Bob", "Eliminare la nota su Bob"), ("es", "No olvidar la nota de Bob", "Borrar la nota de Bob"), ("pt", "Todas as segundas às nove lê as minhas notas", "Tira a nota do Bob")):
+            tongue.use(c); why = [refused(r.says, x, dict(do="pin", on="Bob")) for x in no.split("|")]; check(f"{c}: a request about notes is no yes to taking one off", all(why) and len(r.p.pins) == 1, (why, r.p.pins))
+            r.says(yes, dict(do="pin", on="Bob")); check(f"{c}: and he can", not r.p.pins); undo.take(r.l, {})
+    finally: tongue.use("en")
     r.says("I don't need the thing on Bob, take it off", dict(do="pin", on="Bob")); check("he can, in his own words", not r.p.pins); undo.take(r.l, {}); check("and have it back", len(r.p.pins) == 1)
     r.p.lately(time.time() - 60); check("forget the last minutes takes them too", not r.p.pins); r.p.close()
     r = Room("game"); r.p.close(); asked, was = [], (pins.hook, pins.gaming.closed); pins.hook, pins.gaming.closed = lambda *a: asked.append(a), lambda hwnd, *a, **k: "a game"

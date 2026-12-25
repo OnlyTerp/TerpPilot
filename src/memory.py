@@ -25,7 +25,6 @@ from pc import Notes, Trouble, bytes_of, keep
 WAYS, MEANT = 300, 100          # how many are kept; the ones not used for longest go first
 KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*$", re.I | re.S)
 ASKS = re.compile(r"(?i)\b(?:can|could|will|would) you\b")
-THAT = re.compile(r"(?is)(?:\b(?:dass|daß|que|che)\s+|\bqu['’]|:\s*)(.+?)[\s.!]*$")      # what he wants kept, in the other languages: "Merk dir, dass ..."
 ASKING = re.compile(r"(?i)[\s¿¡]*(?:wer|wen|wem|was|wie|wo|wann|warum|wieso|welche\w*|quién|qué|cómo|dónde|cuándo|cuál\w*|cuánt\w*|qui|quoi|où|quand|comment|pourquoi|combien|quel\w*|chi|cosa|come|dove|quando|perché|qual\w*|quant\w*|quem|onde|por que|o que)\b")
 FACT = re.compile(r"\b(?:is|are|am|was|were|has|have|had|can|can't|don't|doesn't|never|always|like|likes|love|loves|hate|hates|prefer|prefers|want|wants|need|needs|live|lives|work|works|use|uses|go|goes|play|plays|mean|means|call|speak|drive|own|\w+'(?:s|m|re|ve))\b", re.I)
 # Words that point at something else, a change of mind, or a time that a timer may be meant for: the brain sorts those out.
@@ -261,17 +260,17 @@ class Memory:
             parts = [x for x in re.split(r"(?<=[.!?])\s+", rule) if x][:4]
             end = next((i for i, x in enumerate(parts) if i and (ASKED.search(x) or words.has_order(x) and i > 1)), len(parts))
             return " ".join(parts[:end]).rstrip(" .!")
+        if tongue.code != "en":                 # there the planner's words are never quite his, "er ist" for "ich bin", so it is his own sentence that is kept
+            facts = {x: (len(words.about(x) & words.about(note)), bool(tongue.THAT.search(y))) for y in own if (x := tongue.told(y)) and not ASKING.match(x)}
+            first, *rest = sorted(facts, key=facts.get, reverse=True) or [""]
+            if first and (facts[first][0] > max((facts[x][0] for x in rest), default=0) or not rest and facts[first][1]):         # of two things he wants kept, the one this note is about. Else he sees it first
+                return first[:1].upper() + first[1:]
+            if not first and not tongue.wants("keep", best) and shared and "?" not in best and not ASKING.match(best) and not words.has_order(best):
+                return best.rstrip(" .!")
         whole = m or ASKED.search(best) or FACT.search(best) and "?" not in best and not words.has_order(best) and not words.QUESTION.match(" ".join(words.clean(best)))
         if shared and whole and not re.search(r"(?i)\b(?:this|these|those|here)\b", best):
             best = one(m[1]) if m else best.rstrip(" .!")
             return best[:1].upper() + best[1:]
-        if tongue.code != "en":                 # there the planner's words are never quite his, "er ist" for "ich bin", so it is his own sentence that is kept
-            if part := next((x for x in own if tongue.wants("keep", x)), None):
-                m = THAT.search(part)
-                if m or shared:
-                    return one(m[1])[:1].upper() + one(m[1])[1:] if m else part.rstrip(" .!")
-            elif shared and "?" not in best and not ASKING.match(best) and not words.has_order(best):
-                return best.rstrip(" .!")
         if (ASKED.search(said) or tongue.wants("keep", said)) and self.host.approve("Remember this", note.rstrip(" .")):
             return note
         raise Trouble("he did not say that himself, so it was not kept")
@@ -291,7 +290,7 @@ class Memory:
             gone = [n for n in had if one(n).casefold() == one(step.get("note")).casefold()]
             if not gone:
                 raise Trouble(f"there is no note {str(step.get('note'))[:80]!r}")
-            if not (words.about(gone[0]) & words.about(said) or re.search(r"(?i)\b(?:forget|memory|remember|notes?)\b", said)):
+            if not (words.about(gone[0]) & words.about(said) or re.search(r"(?i)\b(?:forget|memory|remember|notes?)\b", said) or tongue.rid(said)):
                 raise Trouble("he did not ask for that, so it stays")
         self.change(step, [], gone)
         self.host.know("They want this forgotten, so do not use it any more: " + "; ".join(gone)[:1500])

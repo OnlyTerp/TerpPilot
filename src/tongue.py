@@ -487,6 +487,11 @@ def brings(name, text):
     m = rule and rule.search(plain(text))
     return len(m[0]) if m else 0
 
+THAT = re.compile(r"(?is)(?:^|\s)(?:(?:dass|daß|que|che)\s+|qu['’])(.+)$")
+BESIDE = re.compile(r"(?i)(?:dir|mir|mal|bitte|doch|das|es|te|esto|eso|lo|bien|por favor|moi|ça|cela|le|s'il te plaît|ti|questo|isto|isso|aí|per favore)\b(?=[\s,:.!]|$)[\s,:.!]*")
+NEVER = re.compile(r"(?i)\bverg[ei]ss\w*(?: [\w'’]+){0,4} nicht\b(?! mehr)|\boubli\w+(?: [\w'’]+){0,2} (?:pas|jamais)\b|\b(?:pas|jamais) oubli\w+|\bno (?:te |se |me )?olvid\w+|\b(?:não|nunca) (?:te |se )?esque\w+|\bnon (?:ti )?(?:scord|dimentic)\w+")
+JOINS = re.compile(r"(?i)[\s,]+(?:und|also|y|et|e|ed)$")
+
 
 @functools.lru_cache(None)
 def wanting(of, kind):
@@ -500,6 +505,25 @@ def wanting(of, kind):
 def wants(kind, text):
     """Did he ask for a routine, a watcher or a schedule in the language in force? ASKED in habits.py is the English of it."""
     return code != "en" and bool(wanting(code, kind).search(wanting(code, "not").sub(" ", plain(text))))
+
+
+def rid(text):
+    """Does he want a note gone, in the language in force? "Vergiss nicht" is the opposite."""
+    return wants("drop", NEVER.sub(" ", text))
+
+
+def told(text):
+    """What he wants kept, out of one sentence of his in the language in force, without the words that ask for it: "Bevor ich es vergesse, merk dir, dass ..." and "Mein Code ist 4711, merk dir das"."""
+    said = text.split()
+    end = next((n for n in range(1, len(said) + 1) if wants("keep", " ".join(said[:n]))), 0)
+    if not end:
+        return ""
+    if m := THAT.search(rest := " ".join(said[end:]).strip(" ,.:!")):
+        return m[1].strip(" ,.:!")
+    while m := BESIDE.match(rest):
+        rest = rest[m.end():]
+    start = next(n for n in reversed(range(end)) if wants("keep", " ".join(said[n:end])))
+    return rest or JOINS.sub("", " ".join(said[:start]).strip(" ,.:!"))
 
 
 def only_told(text):

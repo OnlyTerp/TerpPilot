@@ -297,7 +297,7 @@ class Pins:
         with self.lock:
             hit = [x for x in self.pins if key(x["on"]) == key(on)] or self.meant(on)
             order = self.host.order or ""
-            if not (TAKE.search(order) or tongue.wants("routine", order) or tongue.wants("schedule", order)) or not re.search(r"(?i)\bnot(?:e|a|iz)|\bzettel", order) and hit and not words.about(hit[0]["on"]) & words.about(self.host.said):         # a page may say it too
+            if not (TAKE.search(order) or tongue.rid(order)) or not re.search(r"(?i)\bnot(?:e|a|iz)|\bzettel", order) and hit and not words.about(hit[0]["on"]) & words.about(self.host.said):         # a page may say it too
                 raise Trouble("he did not ask to take that note off")
             if len(set(map(of, hit))) != 1:
                 raise Trouble("say which one: " + "; ".join(dict.fromkeys(x["on"] for x in hit)) if hit else "there is no note on that")
