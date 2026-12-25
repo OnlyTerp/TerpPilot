@@ -58,7 +58,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 .icon{width:36px;height:36px;border-radius:18px;color:var(--dim);display:grid;place-items:center}.icon:hover{background:var(--soft);color:var(--ink)}.icon[aria-pressed=true]{color:var(--ink);background:var(--soft)}
 #end{padding:0 14px;margin-left:auto;background:var(--soft);font-weight:550}#end:hover{background:rgba(255,255,255,.16)}
 /* how much of it is done, where that is known: one thin line under the words. It moves only when the count does */
-#far{position:absolute;left:54px;right:86px;bottom:5px;height:2px;border-radius:1px;overflow:hidden;background:var(--hair)}#far i{display:block;height:100%;border-radius:1px;background:var(--lime);transition:width .24s var(--ease)}
+#far{position:absolute;left:54px;right:86px;bottom:5px;height:2px;border-radius:1px;overflow:hidden;background:var(--hair)}#far i{display:block;height:100%;border-radius:1px;background:var(--lime);transition:transform .24s var(--ease)}
 /* waiting: only the mark is left, until he speaks or comes near */
 .tiny #row{min-height:42px;padding:0;justify-content:center}.tiny #words,.tiny #time{display:none}
 /* with the mouse on it: what he asked and the steps before the one that stands there now. It is the top row, so the bar grows upwards and no button moves when a step comes in */
@@ -232,6 +232,8 @@ function happened(why,as=''){say(...parted(why,fix?'Sign in':aid.to&&aid.why===w
 function assist(){const to=helps();aid={why:'',to:''};if(to==='type')return write(true);send(to==='windows'?{t:'microphone'}:{t:'panel',page:to});if(to==='windows')say(text[0],'Switch it on there, then press Talk',kind);else paint()}
 /* Pressed once is enough. If it takes long, he can press again */
 const stopping=()=>!!busy&&flash==='stopped'&&text[0]==='Stopping'&&now()-last<4000;
+/* The same words written once more would be laid out once more */
+function put(e,t){if(e.firstElementChild||e.textContent!==t)e.textContent=t}
 function paint(){
  const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?heals?'heals':'broken':yours?'yours':live()||own||catching?'on':'off';
  const end=!(typing&&$('box').value)&&!busy&&!holding&&!own&&!catching&&!yours&&state!=='broken'&&way!=='hold'&&way!=='dictate'?ended:'';if(end)$('ends').firstChild.setAttribute('d',SHAPE[end]);
@@ -248,8 +250,8 @@ function paint(){
  B.className=[state,end&&'ended '+end,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
  steps(tools);
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
- const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&(!ready||mood==='calling')||stopping();
- $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1]+(detail&&over&&mood==='broken'?'\n'+detail:'');if(holding)weigh();else if(mood==='broken')folders();
+ const m=$('main');m.hidden=!main;put(m,busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk');m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&(!ready||mood==='calling')||stopping();
+ put($('time'),typing||holding?'':time);put($('sub'),text[1]+(detail&&over&&mood==='broken'?'\n'+detail:''));if(holding)weigh();else if(mood==='broken')folders();
  const beside=16+26+12+(main?m.offsetWidth+20:20)+Math.max($('time').textContent?$('time').offsetWidth+12:0,busy&&!holding?wide('88 s',13)+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(text[1],13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
  let w=tiny?58:stacked&&live()&&need<HANDS&&!busy&&!holding&&!typing&&!rings&&!spoken?STEPS.find(s=>s>=HANDS):holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
@@ -270,8 +272,8 @@ function counted(m){const c=count,t=m.t,mine=c&&c.t==='habit'&&plain(m.text||'')
  if(t==='bulk'||t==='guide'&&m.do==='step'||t==='habit'&&m.do==='run'){const n=t==='habit'?m.step:m.n,of=m.of;count=of>1&&n>0&&n<=of?{t,n,of,text:t==='guide'?m.say:m.text}:null}
  else if(c&&(['stopping','broken','warming','ready'].includes(t)||['job','working'].includes(t)&&!mine||t==='result'&&(c.t!=='habit'||m.status==='stopped')||t==='held'&&!m.yes&&c.t==='bulk'||['step','thinking'].includes(t)&&c.t==='bulk'||t===c.t&&['ran','start','end'].includes(m.do)))count=null;
  if(!count)far()}
-function far(on){const c=on&&(!count||count.t!=='guide'||text[0]===count.text)?count:null,b=$('far');b.hidden=!c;if(!c)return b.replaceChildren();      // a new line every time, so it never comes from where the last one stood
- const i=b.firstChild||b.appendChild(document.createElement('i')),says=(c.t==='bulk'?'':'Step ')+c.n+' of '+c.of;i.style.width=100*(c.n-1)/c.of+'%';if(b.ariaValueText!==says){b.ariaValueMax=c.of;b.ariaValueNow=c.n-1;b.ariaValueText=says}}
+function far(on){const c=on&&(!count||count.t!=='guide'||text[0]===count.text)?count:null,b=$('far');if(!c){if(!b.hidden)b.hidden=true,b.replaceChildren();return}b.hidden=false;      // a new line every time, so it never comes from where the last one stood
+ const i=b.firstChild||b.appendChild(document.createElement('i')),says=(c.t==='bulk'?'':'Step ')+c.n+' of '+c.of;i.style.transform='translateX('+(100*(c.n-1)/c.of-100)+'%)';if(b.ariaValueText!==says){b.ariaValueMax=c.of;b.ariaValueNow=c.n-1;b.ariaValueText=says}}
 /* Something is drawn on his screen. The way to put it away stands beside the bar: in it, the bar would open up under the mouse that is on its way; over it, it would lie on the drawing. Only the drawing goes, work goes on. */
 let inked=false,wiping=0;const wipe=document.createElement('button');wipe.id='wipe';wipe.className='chip';wipe.dataset.solid='';wipe.textContent='Clear drawing';
 wipe.onclick=()=>{send({t:'draw clear'});ink(false)};
@@ -324,7 +326,7 @@ function weigh(){const s=$('sub'),all=text[1],out=[];let at=0;for(const[as,t]of 
 /* no room beside the rest: where it is goes to a line of its own, and the dot between them is not seen */
 function undot(){const p=$('sub').querySelector('.place'),d=p&&p.previousSibling,e=p&&p.previousElementSibling;if(!e||d.nodeType!==3||d.data!==' \u00b7 '||p.offsetTop<e.offsetTop+e.offsetHeight-4)return;const s=document.createElement('span');s.style.visibility='hidden';s.textContent=d.data;d.replaceWith(s)}
 function byWhom(){const l=$('line'),n=(l.firstElementChild&&!l.className?l.firstElementChild:l).firstChild;if(!whom||!n||n.nodeType!==3||!n.data.startsWith(whom))return;const e=document.createElement('span');e.className='who';e.textContent=whom;n.data=n.data.slice(whom.length);n.before(e)}
-function unread(){const i=$('item'),left=i.scrollHeight-i.clientHeight-i.scrollTop,n=Math.max(1,Math.ceil((left-12)/parseFloat(getComputedStyle(i).lineHeight)));$('rest').hidden=!i.classList.contains('more');$('rest').textContent=n+' more line'+(n>1?'s':'')}
+function unread(){const i=$('item');if(!i.classList.contains('more'))return $('rest').hidden||($('rest').hidden=true);const left=i.scrollHeight-i.clientHeight-i.scrollTop,n=Math.max(1,Math.ceil((left-12)/parseFloat(getComputedStyle(i).lineHeight)));$('rest').hidden=false;$('rest').textContent=n+' more line'+(n>1?'s':'')}
 function more(){for(const b of[$('line'),$('sub'),$('item')])b.classList.toggle('more',b.scrollHeight-b.clientHeight-b.scrollTop>4&&(b.id==='item'||b.id==='sub'&&holding||b.className.includes('all')));unread()}
 for(const b of['line','sub','item'])$(b).addEventListener('scroll',more);
 const pen=document.createElement('canvas').getContext('2d');
