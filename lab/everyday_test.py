@@ -62,6 +62,7 @@ def verdict(r, did, asked, text):
     """One of the four, from what was written down. did: see named(). text: all of it, with numbers and names."""
     if not did: return "planner" if asked else "lost"
     text, has = text.casefold(), str(r.get("has", "")).casefold(); fits = all(re.match(rf"(?:{FAMILY[r['want']]})(?!\w)", d) and towards(r, d) for d in did)
+    if r["want"] == "think" and '"act": "long"' in text: return "planner"           # his sentence is only cut into its parts, and each of them is asked for by itself
     if asked: return "planner" if fits or r["want"] == "think" else "WRONG"          # the first half is done and the model has the rest. For what needs thought nobody has written down which half that may be: it is counted as begun
     if has and not re.search(rf"(?<!\d){re.escape(has)}(?!\d)" if has.isdigit() else re.escape(has), text): return "WRONG"           # 2 is not 20
     return "at once" if fits and (r["want"] == "timer" or not SLIP.search(re.sub(r"\W+", " ", text))) else "WRONG"          # a reminder is read by himself, slip and all
