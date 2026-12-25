@@ -509,7 +509,8 @@ class Privacy:
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
-        import agentlog, sent                   # here, because they need this file
+        import agentlog, lastsaid, sent         # here, because they need this file
+        lastsaid.forget(since, s)
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
         if s.file:                              # Windows does not let go of a file that is open

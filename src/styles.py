@@ -453,6 +453,9 @@ class Styles:
 
     # ---- his words
     def quick(self, text, window=None):
+        import lastsaid                         # here, because it needs what this file needs
+        if again := lastsaid.quick(self.host, text):
+            return again
         for rule in SET:
             if m := rule.fullmatch(text):
                 app = (m["app"] or "").strip()
@@ -483,6 +486,9 @@ class Styles:
 
     def serve(self, step, window):
         kept.look()
+        if step.get("act") in ("again", "where"):
+            import lastsaid
+            return lastsaid.bring(self.host, step, window)
         do = dict(put=self.put, keep=self.keep, drop=self.drop, list=self.list, style=self.style, how=self.how).get(str(step.get("act") or "put"))
         if do is None:
             raise Trouble(f"{step.get('act')!r} is not something I can do here")
@@ -626,7 +632,7 @@ class Styles:
         return f'Saved texts, typed at the cursor by {{"do":"saved","name":"..."}}: {names}' if names else ""
 
     def told(self, step):
-        return dict(keep="Saved it", drop="Deleted it", list="Your saved texts", style="Changed how dictation writes there", how="How dictation writes here").get(str(step.get("act")), f"Typed {step.get('name')}")
+        return dict(keep="Saved it", drop="Deleted it", list="Your saved texts", style="Changed how dictation writes there", how="How dictation writes here", again="Typed what you dictated", where="Looked for your text").get(str(step.get("act")), f"Typed {step.get('name')}")
 
     def stop(self):
         pass

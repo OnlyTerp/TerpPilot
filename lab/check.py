@@ -336,6 +336,7 @@ TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("plaintalk_test.py")
 TESTS.append("fields_test.py")
+TESTS.append("joins_test.py")
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
 TESTS.append("restart_test.py")
 TESTS.append("onward_test.py"); STRICT.add("onward")
