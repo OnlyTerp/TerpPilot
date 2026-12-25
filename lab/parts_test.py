@@ -256,6 +256,17 @@ def short_ones(Steps):
     for wrong in ('set 8 "a" "b"', 'done "a" "b"', "done and", "click 3, click 7", "click 3 and 4.", "menu [5]"):
         got = read(wrong + "\nclick 7\n"); check(f"still no step, and said so: {wrong}", str(got[0].get("do")).startswith("unreadable"), got)
     got = read('click 3\n{"do":"click","id":1'); check("an answer that broke off in a number: nobody knows whether it was 1 or 12", got[0] == press and len(got) == 2 and str(got[1]["do"]).startswith("unreadable"), got)
+    for text, wrote in [("- add milk\n- look at the sea\nopen the door", 'set 8 "- add milk\n- look at the sea\nopen the door"'), (many + "\n- add milk\nlook at the sea\nend", f'set 8 "{many}\n- add milk\nlook at the sea\nend"'), (many + '\n\n"Hi" is all', f'set 8 "{many}\\n\\n"Hi" is all"'),
+                        (r"\bmat\b\d+", r'set 8 "\bmat\b\d+"'), (r"\frac{a}{b} \beta", r'{"do":"set","id":8,"value":"\frac{a}{b} \\beta"}'), ("D" ":\nNext", 'set 8 "D' r':\nNext"'), ("\\\\" + "n", r'set 8 "\\\\n"')]:
+        got = read(wrote + "\nclick 3\n"); got = [dict(x, value=str(x["value"])) if "value" in x else x for x in got] if isinstance(got[0], dict) else got; check(f"nothing in a text is taken for a step or a sign: {wrote[-44:]!r}", got == [put(text), press], got)
+    from steps import Flow
+    for wrote in (f'set 8 "{many}a 6" pipe"', '{"do":"set","id":8,"value":"' + many + 'a 6" pipe"}'):
+        s = Steps(); got = s.add(wrote[:-12]); flow = got[0]["value"]; s.add(wrote[-12:]); s.add("\nclick 3\n"); s.end()
+        check(f"a text that stops at a quote in the middle is not passed off as all of it: {wrote[-12:]}", isinstance(flow, Flow) and "stopped at a quote" in raises(ValueError, flow.whole), got)
+    for name, wrote in (("spread out", dict(indent=1)), ("half spread out", None)):
+        want = dict(do="done", expect=[dict(shows="Ada"), dict(gone="Bo")], say="ok"); wrote = json.dumps(want, **wrote) if wrote else '{"do":"done","expect":[\n {"shows":"Ada"},\n {"gone":"Bo"}\n],"say":"ok"}'
+        got = read(wrote + "\nclick 3\n"); check(f"every check of a step counts that is {name} over lines", got == [want, press], got)
+    got = read('{\n"do":"click",\n"id":3\n{\n"do":"click",\n"id":7\n}'); check("a bracket that is missing there costs no step", got == [press, dict(do="click", id=7)], got)
     s = Steps(); check("half a number is not a number yet", s.add("click 1") == [] and s.add("2\n") == [dict(do="click", id=12)])
     s = Steps(); check("a whole object runs before the line is over", s.add('{"do":"click","id":3}') == [a] and s.add("\n") + s.end() == [])
     b = brain.OpenBrain("m", "rules", "http://127.0.0.1:9/v1"); b.talk += [dict(role="user", content="q"), dict(role="assistant", content='Sure! {"do":"click", "id":3}')]; b.wrote("click 3")

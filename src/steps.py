@@ -16,18 +16,20 @@ KEY = re.compile(r"(?i)(?:(?:ctrl|control|alt|shift|win|cmd)\+)*(?:enter|return|
 LINE = re.compile(rf"^[ \t`>*-]*({FORMS})(?:\b(?!\s*[:,.'’]?\s*$|['’-])(?=\s)|:(?=[ \t]*[\"“\[\d]))|^[ \t`>*-]*(look|done)[ \t`.]*$", re.M)
 
 
-DRIVE = re.compile(r'(?i)[c-h]:\\[^\\"]')               # a path whose backslashes were not doubled. Nobody begins a text with "C:" and a new line
+DRIVE = re.compile(r'[c-hC-H]:\\(?![nrt](?:[^a-z\d]|$))[^\\"]')               # a path whose backslashes were not doubled. A capital behind \n makes it a line break after all
+RUNG = re.compile(r"(?<!\\)((?:\\\\)*)\\(?=[bf])")         # \bword\b, \frac: nobody wants a backspace or a new page in a text, and typed, the first one takes letters away
+OPENS = re.compile(r"(?:[ (\n]|(?<!\\)(?:\\\\)*\\[nt])$")      # what stands in front of a quote that opens a word
 
 
 def quoted(raw):
     """What stands behind an opening quote: where it ends, if it does, and the text. Models forget the backslash before quotes inside it, "He said "hi" to me":
-    one with a space before it and a letter behind it opens a word inside."""
+    one with a space or a new line before it and a letter behind it opens a word inside."""
     out, at, within = "", 0, False
     for m in re.finditer(r'\\.|"', raw, re.S):
         n = m.start()
         if m[0] != '"':
             continue
-        if not within and not (n and raw[n - 1] in " (" and re.match(r"\w", raw[n + 1:])):
+        if not within and not (re.match(r"\w", raw[n + 1:n + 2]) and OPENS.search(raw[max(0, n - 9):n])):
             return n, out + raw[at:n]
         within, out, at = not within, out + raw[at:n] + '\\"', n + 1
     return None, out + raw[at:]
@@ -38,6 +40,7 @@ def spelled(body):
     every = lambda: JSON.decode('"' + re.sub(r'\\(?!")', r"\\\\", body) + '"')
     if DRIVE.match(body):
         return every()
+    body = RUNG.sub(r"\1\\\\", body)
     try:
         return JSON.decode('"' + body + '"')
     except ValueError:
@@ -248,6 +251,14 @@ def wording(text, brief):
     return re.sub(r"⟦(.*?)¦(.*?)⟧", lambda m: m[2 if brief else 1], text, flags=re.S)
 
 
+def is_step(line):
+    """Can this line of a text be a step, because the quote before it was forgotten? "- add milk" and "look at the sea" are only text."""
+    try:
+        return bool(LINE.search(line) and short(line.strip(" \t`>*-")))
+    except (ValueError, AttributeError, IndexError, TypeError):
+        return False
+
+
 class Flow:
     """A long text that is still being written. It can be typed while it comes in, instead of a silence and then all of it at once."""
     LONG = 50                               # letters; anything shorter is finished before the box is ready for it
@@ -297,14 +308,14 @@ class Flow:
 def inside(raw, last=False):
     """The text behind an opening quote, as far as it can be read already, and where it ends, if it does."""
     end = quoted(raw)[0]
-    if end is not None and end == len(raw) - 1 and not last and re.search(r'[ (]"$', raw):
+    if end is not None and end == len(raw) - 1 and not last and OPENS.search(raw[-10:-1]):
         raw, end = raw[:-1], None                           # it can also open a word inside: the next letter tells
     body, end = raw[:end], None if end is None else end + 1
     lines = body.split("\n")                                # a forgotten quote: the text is over where the next step begins
     for n in range(1, len(lines)):
         if n == len(lines) - 1 and end is None and not last:
             body = "\n".join(lines[:n])                     # the line is not whole yet, so nobody knows what it is
-        elif LINE.search(lines[n]) or re.match(r'\{\s*"\w+"\s*:', lines[n].strip()) or n == len(lines) - 1 and (lines[n].strip() == "{" or re.search(r"\w\s+$", lines[n]) and LINE.search(lines[n] + '"x"')):
+        elif is_step(lines[n]) or re.match(r'\{\s*"\w+"\s*:', lines[n].strip()) or n == len(lines) - 1 and (lines[n].strip() == "{" or re.search(r"\w\s+$", lines[n]) and is_step(lines[n] + '"x"')):
             body = "\n".join(lines[:n])
             end = len(body)
             break
@@ -318,7 +329,7 @@ def inside(raw, last=False):
 def whole_object(text):
     """The JSON that text begins with, and how long it is."""
     step, size = JSON.raw_decode(text)
-    return JSON.decode(proper(text[:size])) if DRIVE.search(text[:size]) else step, size
+    return JSON.decode(proper(text[:size])) if DRIVE.search(text[:size]) or RUNG.search(text[:size]) else step, size
 
 
 def mend(line):
@@ -407,15 +418,17 @@ class Steps:
         if end is None and not last:
             return False
         rest = self.text[end:] if end is not None else ""
-        whole = self.late and end is not None and self.text[end - 1:end] == '"'
-        if whole and "}" not in rest and not last:
+        shut = end is not None and self.text[end - 1:end] == '"'
+        whole = self.late and shut
+        if shut and ("}" if whole else "\n") not in rest and not last:
             return False
+        more = shut and not re.match(r"\s*(?:[,}\]]|$)" if whole else r"[ \t`.,;]*(?:\n|$)", rest)      # a 6" pipe: that quote was not the end, and half a text must not be sent as if it were all of it
         if whole:
             tail, _, rest = rest.partition("}")
             if re.search(r'"add"\s*:\s*true', tail):
                 self.flow["add"] = True
         self.flow.pop("late", None)
-        flow.end()
+        flow.end("the text stopped at a quote in the middle of it. Look at how far it came, and write \\\" for a quote inside a text" if more else "")
         self.flow[key], self.flow = text, None
         self.text = rest
         self.rest = not whole and not rest.startswith("\n")
@@ -441,6 +454,12 @@ class Steps:
         for ch in text:
             inside, skip = inside ^ (ch == '"' and not skip), inside and ch == "\\" and not skip
         return inside or text.rstrip()[-1:] in ("{", "[", ",", ":")
+
+    @staticmethod
+    def depth(text):
+        """How many brackets are still open."""
+        bare = re.sub(r'"(?:[^"\\]|\\.)*"', "", text, flags=re.S)
+        return sum(map(bare.count, "[{")) - sum(map(bare.count, "]}"))
 
     def take(self, last):
         out = []
@@ -488,6 +507,12 @@ class Steps:
                     self.text = self.text[m.start():]
                     self.all += out
                     return out
+                if not last and self.goes_on(body[:size].rstrip("\n")):          # one over several lines is over at its bracket, not where a line happens to be whole: what comes behind belongs to it
+                    size = next((m.start() + 1 for m in re.finditer(r'\n[ \t]*\{\s*"do"\s*:', body) if self.depth(body[:m.start()]) == 1), 0)
+                    if not size:
+                        self.text = self.text[m.start():]
+                        self.all += out
+                        return out
                 size = size if not self.goes_on(body[:size]) else len(body)
                 raw, step = body[:size].strip().strip("`").strip(), None
                 cut = last and size == len(body) and re.search(r":\s*\d+$", raw)         # it broke off in a number: that was 1, or 12
