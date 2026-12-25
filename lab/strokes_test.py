@@ -339,6 +339,32 @@ def farhands():
     moves, ends, why = farhand(lifts=True, stop=True); check("  what did come along goes back to where it was", ends == [(100, 100)] and "stop" in why, (ends, why))
 
 
+def escapes():
+    """The app's own carrying is given up with one escape. A second one is for an app that missed it, not for one that hangs: there all of them would arrive later."""
+    import strokes; carry = strokes.carry; from types import SimpleNamespace as N
+    def given(hangs=0, misses=0):
+        """hangs: so many seconds it answers nobody. misses: so many escapes it does not hear. Gives how many the page itself gets to hear in the end, and whether the carrying is over."""
+        now, waits, page, on, missed = [0.0], [], [], [True], [misses]
+        def work():
+            while waits and now[0] >= hangs:
+                waits.pop(0)
+                if missed[0]: missed[0] -= 1
+                elif on[0]: on[0] = False
+                else: page.append(27)
+        def pump(until, wait):
+            end = now[0] + wait
+            while not until():
+                if now[0] > end: return False
+                now[0] += .05; work()
+            return True
+        t, kept = object.__new__(carry.Trip), (carry.u, carry.carried); t.hwnd, t.came, t.follow, t.pump = 5, 0, lambda: None, pump
+        carry.u, carry.carried = N(PostMessageW=lambda h, m, a, b: waits.append(a) if m == 0x100 else None, SendMessageTimeoutW=lambda *a: int(now[0] >= hangs)), lambda h: on[0]
+        try: t.release()
+        finally: carry.u, carry.carried = kept
+        now[0] += 99; work(); return len(page), on[0]
+    for what, r in (("an app that listens", given()), ("one that hangs for four seconds", given(4)), ("one that hangs for longer than anybody waits", given(60)), ("one that misses the first", given(0, 1)), ("one that hangs and then misses it", given(2, 1))): check(f"giving up a carrying, {what}: the page hears no escape", r == (0, False), r)
+
+
 def rules():
     """What needs no window: his own mouse, faked; what is said; and the layout."""
     import numpy as np
@@ -469,7 +495,7 @@ if __name__ == "__main__":
         except BaseException: __import__("traceback").print_exc(); bad.append("it broke")
         os._exit(bool(bad))
     part = sys.argv[1:] or ["rules", "desktop", "drawings"]
-    if "rules" in part: rules(), sliders(), longlist(), farhands()
+    if "rules" in part: rules(), sliders(), longlist(), farhands(), escapes()
     if "desktop" in part: desktop()
     if "drawings" in part and apart(): bad.append("drawings")
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))
