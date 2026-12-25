@@ -193,8 +193,10 @@ CLOCK = [re.compile(x) for x in (
 # "Cancel the timer for ten minutes", "change the timer to fifteen", "set a set a timer": these are no names of a new one
 NO_NAME = re.compile(r"\b(?:\w|the|my|an|this|that|your|no|not|don't|never|cancel|delete|remove|stop|end|kill|clear|drop|disable|enable|dismiss|silence|mute|skip|forget|move|push|shift|missed|miss|check|pause|resume|unpause|snooze|change|adjust|edit|reset|restart|extend|"
                      r"lengthen|shorten|increase|decrease|reduce|update|switch|turn|on|off|set|start|make|put|add|create|give|keep|use|find|open|show|is|was|were|did|does|do|has|have|had|what|when|why|how|which|old|other|existing|current|running)\b")
+# ... but these are: "set a push up timer", "a check in timer for ten minutes"
+COMPOUND = re.compile(r"\b(?:check ?(?:in|up|out)|start up|make ?up|push ?ups?|stop motion|show ?time|open house|take ?off)\b")
 # He takes it back or says it again in the same breath: "to call mom, no, at six", "for the pasta, make that twelve", "never mind". "To say no to the raffle", "for the no knead bread" and "I mean it" are what it is about
-TURNED = re.compile(r"\b(?:never ?mind|scratch that|on second thought|i meant|i mean(?! it\b)|actually|no don't|or rather|make (?:it|that)(?= (?:\d|at\b|for\b|in\b|a (?:quarter|half)\b|half\b|quarter\b|" + "|".join([*NUMBERS, *TENS]) + r"\b)))\b|\b(?:forget|cancel) (?:it|that|about it)$|"
+TURNED = re.compile(r"\b(?:(?<!\bto )(?<!\bsay )never ?mind|scratch that|on second thought|i meant|i mean(?! it\b)|(?<!\bto )(?<!\bthe )actually|no don't|or rather|make (?:it|that)(?= (?:\d|at\b|for\b|in\b|a (?:quarter|half)\b|half\b|quarter\b|" + "|".join([*NUMBERS, *TENS]) + r"\b)))\b|\b(?<!\bto )(?:forget|cancel) (?:it|that|about it)$|"
                     r"(?<!\bsay)(?<!\bsays)(?<!\bsaid)(?<!\bsaying)(?<!\bthe)(?<!\ba)(?<!'s)(?<!\bis)(?<!\bare)(?<!\bhas)(?<!\bhave)(?<!\bwith)(?<!\bmy)(?<!\bi'm)(?<!\bam)(?<!\bso)(?<!\bfeel) (?:no|nope|sorry|oops)\b|(?<!\bto)(?<!\bthe)(?<!\ba)(?<!'t)(?<!\bi)(?<!'ll)(?<!\bwill)(?<!\bcan)(?<!\bshould) (?:wait|hold on)(?! (?:for|in|at|on|by|until|till|with|here|there|times?|list)\b)\b|"
                     r"\b(?:to to|the the|a a)\b|\b(?:or|not) at (?=\d|(?:" + "|".join(NUMBERS) + r")\b)")
 # A second one without its unit: "for the soup, twelve for the rice", "to pick up Emma, at five to pick up Liam"
@@ -220,12 +222,12 @@ def seconds(span):
         amount = re.sub(r"^and ", "", amount)
         if unit == "hour" and amount.endswith(" of an"):        # "a quarter of an hour"
             amount, more = "a", -.25 if amount.startswith("three") else -.75
-        half = more or amount == "half an"
+        half = more or amount in ("half an", "a half", "half")
         size = dict(h=3600, m=60, s=1)[unit[0]]
         if size >= last:
             return None
         last = 0 if half else size               # nor are "half an hour. Thirty minutes."
-        n = .5 if amount == "half an" else 1 if amount in ("a", "an") else float(amount.replace("point", ".")) if re.fullmatch(r"\d+(?:(?:\.|point)\d+)?", amount) else number(amount)
+        n = .5 if amount in ("half an", "a half", "half") else int(amount[0]) + .5 if unit[0] == "h" and re.fullmatch(r"[1-9] 5", amount) else 1 if amount in ("a", "an") else float(amount.replace("point", ".")) if re.fullmatch(r"\d+(?:(?:\.|point)\d+)?", amount) else number(amount)
         if n is None:
             return None
         total += (n + more) * size
@@ -260,9 +262,9 @@ def clock(said):
     if total is None:
         return None
     label = (m.groupdict().get("a") or m.groupdict().get("b") or "").strip()
-    if m.groupdict().get("b") and NO_NAME.search(label) or re.match(r"make (?:the|my) timer\b", said) or m.re is CLOCK[3] and WANTS.search(label):
+    if m.groupdict().get("b") and NO_NAME.search(COMPOUND.sub("", label)) or re.match(r"make (?:the|my) timer\b", said) or m.re is CLOCK[3] and WANTS.search(label):
         return None                             # "cancel the timer for ten minutes"; "to ask Ken if he is home in an hour"
-    if not 1 <= total <= 86400 or unclear(label) or re.search(rf"\b(?:timer|{SPAN})\b", label):
+    if not 1 <= total <= 86400 or unclear("to " * (" to " + label in said) + label) or re.search(rf"\b(?:timer|{SPAN})\b", label):
         return None                             # two of them, or something else as well: that is for the brain
     if label and said.startswith("remind me") and " to " + label in said:
         label = "to " + label                   # it rings with "Time to call mom"
