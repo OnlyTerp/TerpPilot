@@ -93,6 +93,7 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 
 - "No cookies." It declines the cookie notice.
 - "Find refund policy on this page." "Zoom in." "Go to the tab with the invoice."
+- "Close the duplicate tabs." "Close all the YouTube tabs." One card lists them, one yes closes them, "undo that" opens them again. It works in the browser window in front. The tab you are in stays open, and so does one that is pinned, plays sound or has text typed in it, as far as the browser shows that. To compare addresses it shows tabs with the same name for a moment. So far tried only with a stand-in for the browser.
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
 - "What is this error and how do I fix it?"
 - "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).

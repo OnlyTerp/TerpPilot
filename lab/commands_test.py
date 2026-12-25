@@ -67,6 +67,9 @@ GOODBYE = ["hang up", "okay goodbye", "thanks, that's all, bye"]
 NO_GOODBYE = ["turn it off", "say goodbye to Sam for me", "shut down the PC", "thank you", "that's it"]
 
 
+FOR_THE_BRAIN += ["close the duplicate tabs", "close all the YouTube tabs", "close all tabs but this one"]          # manytabs.py takes the first two
+
+
 def does(text):
     r = reflex.find(text, Page(), desktop=Desktop())
     v = r and r.value

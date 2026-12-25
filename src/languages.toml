@@ -298,6 +298,8 @@ more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 4
 "exit full screen" = ["(sal|salir) de [la ]pantalla completa", "quita la pantalla completa"]
 "undo" = ["(deshaz|deshacer) [eso|esto]", "deshazlo", "vuelve a dejarlo como estaba"]
 "close this tab" = ["(cierra|cierre|cerrar) (esta|la) pestaña", "cierra pestaña"]
+"close the duplicate tabs" = ["(cierra|cierre|cerrar) [todas ]las pestañas (duplicadas|repetidas)"]
+"close all the {x} tabs" = ["(cierra|cierre|cerrar) todas las pestañas de {x}"]
 "next tab" = ["[la ]siguiente pestaña", "pestaña siguiente", "(ve|pasa|cambia) a la siguiente pestaña", "[la ]próxima pestaña", "(ve|pasa|cambia) a la próxima pestaña"]
 "previous tab" = ["[la ]pestaña anterior", "(ve|vuelve|pasa|cambia) a la pestaña anterior"]
 "play the first one" = ["(pon|reproduce|abre|ponme) (el primero|la primera|el primer video)"]
@@ -703,6 +705,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Close this tab" = "Cerrar esta pestaña"
+"Close these {} tabs" = "Cerrar estas {} pestañas"
 "Start a lesson of {} steps from a file" = "Empezar una lección de {} pasos desde un archivo"
 "Save a lesson of {} steps as a file" = "Guardar una lección de {} pasos como archivo"
 "Listen to what this PC plays, {}" = "Escuchar lo que suena en este PC, {}"
@@ -1050,6 +1054,8 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "exit full screen" = ["(vollbild|vollbildmodus) (beenden|verlassen|aus)", "(beende|verlass|verlasse) [den |das ](vollbild|vollbildmodus)"]
 "undo" = ["(mach|mache) das rückgängig", "rückgängig [machen]"]
 "close this tab" = ["(schließ|schließe) (den|diesen) tab", "mach (den|diesen) tab zu", "[den |diesen ]tab (schließen|zumachen)", "(den|diesen) tab (schließen|zumachen)"]
+"close the duplicate tabs" = ["(schließ|schließe) [alle |die ](doppelten|duplizierten) tabs", "mach [alle |die ]doppelten tabs zu"]
+"close all the {x} tabs" = ["(schließ|schließe) alle {x} tabs", "mach alle {x} tabs zu"]
 "next tab" = ["[(geh|wechsle|wechsel) zum ]nächsten tab", "nächster tab"]
 "previous tab" = ["[(geh|wechsle|wechsel) zum ](vorherigen|letzten) tab", "vorheriger tab"]
 "play the first one" = ["(spiel|spiele|öffne|nimm) (das erste|das erste video|den ersten|die erste)"]
@@ -1454,6 +1460,8 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Close this tab" = "Diesen Tab schließen"
+"Close these {} tabs" = "Diese {} Tabs schließen"
 "Start a lesson of {} steps from a file" = "Eine Lektion mit {} Schritten aus einer Datei starten"
 "Save a lesson of {} steps as a file" = "Eine Lektion mit {} Schritten als Datei speichern"
 "Listen to what this PC plays, {}" = "Mithören, was dieser PC abspielt, {}"
@@ -1801,6 +1809,8 @@ more = { "une" = 1, "vingt-cinq" = 25, "trente" = 30, "quarante" = 40, "cinquant
 "exit full screen" = ["(quitte|quitter|enlève) le [mode ]plein écran", "sors du [mode ]plein écran"]
 "undo" = ["(défais|annuler) ça", "annule la dernière action", "remets [ça ]comme avant"]
 "close this tab" = ["(ferme|fermez|fermer) (cet onglet|l'onglet)"]
+"close the duplicate tabs" = ["(ferme|fermez|fermer) [tous ]les onglets en double"]
+"close all the {x} tabs" = ["(ferme|fermez|fermer) tous les onglets {x}"]
 "next tab" = ["[(va|passe) à l']onglet suivant", "(va|passe) à l'onglet suivant", "l'onglet suivant"]
 "previous tab" = ["[(va|passe|reviens|retourne) à l']onglet précédent"]
 "play the first one" = ["(mets|ouvre|lance|joue) (le premier|la première|la première vidéo)"]
@@ -2206,6 +2216,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Close this tab" = "Fermer cet onglet"
+"Close these {} tabs" = "Fermer ces {} onglets"
 "Start a lesson of {} steps from a file" = "Lancer une leçon de {} étapes depuis un fichier"
 "Save a lesson of {} steps as a file" = "Enregistrer une leçon de {} étapes dans un fichier"
 "Listen to what this PC plays, {}" = "Écouter ce que joue ce PC, {}"
@@ -2553,6 +2565,8 @@ more = { "uma" = 1, "duas" = 2, "catorze" = 14, "dezasseis" = 16, "dezassete" = 
 "exit full screen" = ["(sai|saia|sair|tira) da tela cheia", "sair do ecrã inteiro"]
 "undo" = ["(desfaz|desfaça|desfazer) [isso|isto]", "deixa como estava"]
 "close this tab" = ["(fecha|feche|fechar) (esta|essa|a) (aba|guia)", "(fecha|feche|fechar) (este|o) separador"]
+"close the duplicate tabs" = ["(fecha|feche|fechar) [todas ]as (abas|guias) (duplicadas|repetidas)"]
+"close all the {x} tabs" = ["(fecha|feche|fechar) todas as (abas|guias) do {x}"]
 "next tab" = ["[a ]próxima (aba|guia)", "(vai|vá) para a próxima (aba|guia)", "[o ]próximo separador", "(vai|vá|passa) para o próximo separador", "(passa|muda) para a próxima (aba|guia)"]
 "previous tab" = ["[a ](aba|guia) anterior", "(vai|vá|volta) para a (aba|guia) anterior", "[o ]separador anterior", "(vai|vá|volta) para o separador anterior"]
 "play the first one" = ["(toca|coloca|abre|abra) (o primeiro|a primeira|o primeiro vídeo)"]
@@ -2958,6 +2972,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Close this tab" = "Fechar esta aba"
+"Close these {} tabs" = "Fechar estas {} abas"
 "Start a lesson of {} steps from a file" = "Começar uma lição de {} passos de um arquivo"
 "Save a lesson of {} steps as a file" = "Salvar uma lição de {} passos como arquivo"
 "Listen to what this PC plays, {}" = "Ouvir o que toca neste PC, {}"
@@ -3305,6 +3321,8 @@ more = { "un" = 1, "una" = 1, "venticinque" = 25, "trenta" = 30, "quaranta" = 40
 "exit full screen" = ["(esci|uscire) (dallo|da) schermo intero", "togli lo schermo intero"]
 "undo" = ["annulla (questo|quello|l'ultima azione)", "(rimetti|rimettilo) com'era"]
 "close this tab" = ["(chiudi|chiudere) (questa|la) scheda"]
+"close the duplicate tabs" = ["(chiudi|chiudere) [tutte ]le schede (duplicate|doppie)"]
+"close all the {x} tabs" = ["(chiudi|chiudere) tutte le schede di {x}"]
 "next tab" = ["[la ](prossima scheda|scheda successiva)", "(vai|passa) alla (prossima scheda|scheda successiva)"]
 "previous tab" = ["[la ]scheda precedente", "(vai|torna|passa) alla scheda precedente"]
 "play the first one" = ["(metti|apri|riproduci) (il primo|la prima|il primo video)"]
@@ -3710,6 +3728,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Close this tab" = "Chiudere questa scheda"
+"Close these {} tabs" = "Chiudere queste {} schede"
 "Start a lesson of {} steps from a file" = "Avviare una lezione di {} passi da un file"
 "Save a lesson of {} steps as a file" = "Salvare una lezione di {} passi come file"
 "Listen to what this PC plays, {}" = "Ascoltare quello che suona su questo PC, {}"
