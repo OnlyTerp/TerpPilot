@@ -37,6 +37,7 @@ HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|close)(?:
 PRESS = re.compile(r"(click|press|tap|hit|push|open|select|choose|pick|go to|check|tick|untick|uncheck)(?: on)?(?: the)? " + N)
 FILLS = re.compile(r"(?:type|write|enter|put|choose|pick|select|set|change|fill)\b")
 TYPE = re.compile(r"(?i)\b(?:type|write|enter|put|choose|pick|select)\s+(.+?)\s+(?:in|into|from)\s+(?:the )?" + N + r"\W*(?:please\W*)?$")
+LATER = re.compile(rf"(?i)\b(?:back|there|here|you|home|ready|done|over|finished|born|starts?|ends?|leav(?:e|ing)|again|call you|meet)\s+in\s+(?!(?:the )?(?:number|box|button|link|field)\b){N}\W*(?:please\W*)?$")       # "type I'll be back in five"
 SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)\W*$")
 IN = re.compile(r"(?:(?:number|square) )?((?:[1-9] ?)+)")
 HERE = re.compile(r"(?:click|press|tap)(?: (?:it|here|there|that|on it))?(?: (?:(?:number|square) )?((?:[1-9] ?)+))?")
@@ -170,10 +171,14 @@ class Digits:
             if m := HERE.fullmatch(" ".join(words.numbers(t))):
                 return dict(do="numbers", act="press", way=(m[1] or "").replace(" ", ""), more=True)
             return dict(do="numbers", act="back") if BACK.fullmatch(t) else None
+        if re.fullmatch(r"(?:pick|choose) one", t):
+            return None                             # "pick one for me" is no number
         if (m := PRESS.fullmatch(t)) and (n := number(m[2])) is not None:
             return dict(do="numbers", act="press", n=n, verb=m[1], **self.more(n))
         if not FILLS.match(t):
             return None
+        if LATER.search(text):
+            return None                             # is it a box, or are these his words?
         if (m := TYPE.search(text)) and (n := number(m[2])) is not None:
             return dict(do="numbers", act="fill", n=n, value=m[1].strip(' "\u201c\u201d'), **self.more(n))
         if (m := SET.search(text)) and (n := number(m[1])) is not None:

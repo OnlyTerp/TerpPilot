@@ -214,6 +214,18 @@ def smooth(text):
     return re.sub(r"(?i)(?<=\w)(?<!\bsay)(?<!\bsays)(?<!\bsaying),? (?:uh|um|uhm|erm),?(?= (?!huh|oh\b|60)\w)", "", text) if tongue.code == "en" else text
 
 
+HIS_WORDS = re.compile(r"(?i)[\"\u201c]|\b(?:search|google|look up|find|type|write|dictate|say|spell|play|call(?:ed)?|named?|rename|note|remember|remind|tell|ask|text|message|send|post|reply|add|put)\b")
+BROKEN = re.compile(rf"(?i)(?<![\w-])([a-z])-(?:\1-)*(?=(?:{VERB[3:-1]}|mute|unmute|skip|next|stop|resume|volume|set|start|youtube|gmail|google|spotify|discord|twitter|reddit)\b)(?=\1)|(?<![\w-])([a-z])-(?:\2-)+(?=\2)")
+
+
+def once(text):
+    """What came out twice, said once: "open y-youtube", "p-p-pause", "volume to to thirty", "set a set a timer". Not in what is to be written, found or played: "t-test", "The The"."""
+    if tongue.code != "en" or HIS_WORDS.search(text):
+        return text
+    text = re.sub(r"(?i)\b((?:set|start|make|create) (?:a|an|the|my)),? (?=\1\b)", "", BROKEN.sub("", text))
+    return re.sub(r"(?i)\b(the|a|an|my|to|of),? (?:\1,? )*(?=\1\b(?! do\b))", "", text)
+
+
 def thanked(text):
     """Without the "please" or "thanks" at its end, for what keeps his words as they are. "She always says please" and "the magic word is please" keep it."""
     return re.sub(r"(?i)(?<!\bsay)(?<!\bsays)(?<!\bsaid)(?<!\bsaying)(?<!\bis)(?<!\bwrite)(?<!\bto)(?<!\bwith)(?<!\band)(?<!\bor)(?<!\ba)(?:,? (?:please|thanks|thank you))+[\s.!]*$", "", text)
@@ -221,7 +233,7 @@ def thanked(text):
 
 def plain(text):
     """The command without the politeness around it, and without a false start."""
-    text = re.sub(r"\bvolume (?:but|too|two) (?=\w)", "volume to ", " ".join(words.clean(words.pluses(smooth(text)))))        # how "volume to 30" is often misheard
+    text = re.sub(r"\bvolume (?:but|too|two) (?=\w)", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard
     text = START.sub("", ASKED.sub("", text) + " ").strip()
     while AGAIN.match(text):
         text = text[AGAIN.match(text).end():]
