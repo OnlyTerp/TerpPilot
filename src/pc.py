@@ -382,7 +382,8 @@ class Notes:
             out.append(n)
         return [notes[n] for n in sorted(out)]
 
-    def save(self, notes):
+    def save(self, notes, bare=False):
+        """bare: only these, and nothing else that he wrote in the file."""
         import privacy                          # here, because it needs this file
         lines = self.lines(True)
         old = [x for x in map(self.note, lines) if x]
@@ -390,7 +391,7 @@ class Notes:
         if any(map(privacy.secret, fresh)):
             raise Trouble("that looks like a password, a key or a card number, and I never keep those")
         left, out = list(notes), []
-        for line in lines:                      # his headings, empty lines and own way of writing stay as they are, also when the last note goes
+        for line in () if bare else lines:      # his headings, empty lines and own way of writing stay as they are, also when the last note goes
             if not (x := self.note(line)):
                 out.append(line)
             elif left and (left[0] == x or left[0] not in old):

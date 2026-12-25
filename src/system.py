@@ -842,6 +842,28 @@ class Files:
             k.CancelIoEx(int(h), None)
 
 
+def round_and_round(top, to):
+    """For copying a folder: which links in it to leave out, because they lead back to a folder they lie in, or into the copy, and there would be no end."""
+    real = lambda p: os.path.normcase(os.path.realpath(p))
+    ways = {top: (real(top), frozenset((real(top), real(to))))}
+
+    def leave(folder, names):
+        (here, above), out = ways.pop(folder), []
+        for name in names:
+            path = os.path.join(folder, name)
+            try:
+                kind = os.lstat(path).st_file_attributes
+            except OSError:
+                continue
+            at = real(path) if kind & 0x400 else os.path.join(here, os.path.normcase(name))          # only a link can lead anywhere else
+            if at in above:
+                out.append(name)
+            elif kind & 0x410:
+                ways[path] = at, above | {at}
+        return out
+    return leave
+
+
 def bin_folder(drive):
     """His part of the Recycle Bin on that drive."""
     import win32api
@@ -2041,18 +2063,18 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 os.rename(a, b)
             elif os.path.isdir(a):
                 ours = not os.path.lexists(b)
-                shutil.copytree(a, b)
+                shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=self.bring)
             else:
                 with open(a, "rb") as x, open(b, "xb") as y:
                     ours = True
-                    while piece := x.read(1 << 23):
-                        if self.halt:
-                            raise Trouble("stopped; the original is untouched")
-                        y.write(piece)
+                    self.pour(x, y)
                 shutil.copystat(a, b)
         except (OSError, Trouble) as e:
             if ours and not isinstance(e, FileExistsError):         # only the half copy that was begun here goes away again, never what was there before
                 shutil.rmtree(b, True) if os.path.isdir(b) else os.path.exists(b) and os.remove(b)
+            if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
+                bad = [os.path.basename(x[0]) for x in e.args[0]]
+                raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + ", so I took the half copy away again")
             raise e if isinstance(e, Trouble) else Trouble("another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}")
         if not os.path.exists(b) or os.path.isfile(b) and os.path.getsize(b) != size_ or move and not far and not same and os.path.exists(a):
             raise Trouble("it did not arrive as it should")
@@ -2069,6 +2091,27 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         else:
             undo.made(self.host, b, "the copy")
         self.files.dirty |= {os.path.dirname(a), os.path.dirname(b)}
+
+    def pour(self, x, y):
+        """What is in one open file into another. He can say stop while it runs."""
+        while piece := x.read(1 << 23):
+            if self.halt:
+                raise Trouble("stopped; the original is untouched")
+            y.write(piece)
+
+    def bring(self, a, b):
+        """One file of a folder that is being copied."""
+        if self.halt:
+            raise Trouble("stopped; the original is untouched")
+        try:
+            if os.path.getsize(a) < 1 << 26:
+                return shutil.copy2(a, b)       # Windows' own way, twice as fast for small ones
+            with open(a, "rb") as x, open(b, "xb") as y:
+                self.pour(x, y)
+            shutil.copystat(a, b)
+        except OSError as e:                    # the next file would not fit, either
+            raise Trouble("there is not enough room for it there") if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else e
+        return b
 
     def show(self, path):
         """Its folder, with the file picked out."""

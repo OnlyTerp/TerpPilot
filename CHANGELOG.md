@@ -82,7 +82,8 @@ Presses in small tools made with Python no longer get lost, a form is never sent
 - **"Go to Wikipedia and look up black holes" when that article is open already.** Nothing was left to press, so TerpPilot ended with "The window does not show it, though". Now it looks whether the address or the title says what you asked for.
 - **"Remember that my favorite restaurant is closed on Mondays"** took the place of which one it is. How something is just now is a fact of its own now.
 - **Copying a folder into one of its own folders** copied the copy as well, on and on. Now TerpPilot says that it would end up inside itself, and does nothing. And a folder "Harbor" that lies in another "Harbor" can no longer replace the one it lies in.
-- **Headings you wrote yourself in `memory.md`** went away together with the last note. They stay now. "Delete everything you know about me" still removes the whole file.
+- **"Stop" while a whole folder is being copied** ends it at the next file, and the half copy goes away again. Before, only single files listened for it. If one file in the folder cannot be copied, you hear which one, not a long technical list. A link in the folder that leads back into it is left out.
+- **Headings you wrote yourself in `memory.md`** went away together with the last note. They stay now. "Forget everything you know about me" takes them along, after a yes.
 - "Forget the last ten minutes" while another program holds one of your lists: saying it again now does the rest. Before, that list was no longer known to have anything new in it.
 - "Oh là, stop !" stops in French, as "Oh non, stop !" did.
 - `doctor.py` ended with an error if the address of a proxy had no number for its port. Now it says what is wrong with it, without showing a password in it.

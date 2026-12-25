@@ -212,13 +212,13 @@ class Memory:
     def serve(self, step, window=None):
         return dict(remember=self.keep, forget=self.drop, recall=self.tell)[step["do"]](step)
 
-    def change(self, step, add, drop, since=None):
-        """One change of the notes, kept so that "undo" can put it back. since: how old those are that come back."""
+    def change(self, step, add, drop, since=None, bare=False):
+        """One change of the notes, kept so that "undo" can put it back. since: how old those are that come back. bare: his headings go as well."""
         with self.lock:
             had = self.notes.all(True)
             add = [n for n in add if n.casefold() not in [x.casefold() for x in had if x not in drop]]
             old = {n: self.notes.new.get(n) for n in drop}
-            self.notes.save([n for n in had if n not in drop] + add)
+            self.notes.save([n for n in had if n not in drop] + add, bare)
             self.notes.new = {n: at for n, at in {**self.notes.new, **{n: since[n] for n in add if n in (since or ())}}.items() if at}
             self.changed.append((add, drop, time.time(), old))
             mark = step["mark"] = len(self.changed) - 1
@@ -282,9 +282,9 @@ class Memory:
             return
         had, said = self.notes.all(True), self.host.said or ""
         if step.get("all"):
-            if not had and not self.ways and not self.meant:
+            if not self.ways and not self.meant and not "".join(self.notes.lines(True)).strip():
                 return "There was nothing in my memory about you."
-            if not self.host.approve("Forget everything I know about you", "; ".join(had) or "the ways and corrections I learned"):
+            if not self.host.approve("Forget everything I know about you", "; ".join(had) or "the ways and corrections I learned, and what else is in memory.md"):
                 return "Okay, I kept all of it."
             gone, self.ways, self.meant = had, {}, []
             self.save()
@@ -294,7 +294,7 @@ class Memory:
                 raise Trouble(f"there is no note {str(step.get('note'))[:80]!r}")
             if not (words.about(gone[0]) & words.about(said) or re.search(r"(?i)\b(?:forget|memory|remember|notes?)\b", said) or tongue.rid(said)):
                 raise Trouble("he did not ask for that, so it stays")
-        self.change(step, [], gone)
+        self.change(step, [], gone, bare=bool(step.get("all")))
         self.host.know("They want this forgotten, so do not use it any more: " + "; ".join(gone)[:1500])
 
     def tell(self, step=None):
