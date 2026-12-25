@@ -2161,6 +2161,7 @@ class Session:
                 self.terppilot.clear.set()
             if final:
                 self.settled(raw, self.began)
+                self.terppilot.clear.set()
             else:
                 self.quiet = threading.Timer(.35 if stop else .7, self.pause, (raw, self.began, len(turn)))
                 self.quiet.daemon = True
@@ -2179,6 +2180,8 @@ class Session:
         self.settled(phrase, began)
         if len(self.turn) == end:
             self.phrase, self.began = end, None
+        if len(self.turn) in (0, end):          # nothing newer, or the turn closed
+            self.terppilot.clear.set()          # decided. The job may have ended by itself meanwhile, or a video said that "stop", and the next steps would wait three seconds each
 
     def unsaid(self):
         """The user's latest words, as written, that no request has covered yet."""
