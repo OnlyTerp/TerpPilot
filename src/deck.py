@@ -77,6 +77,62 @@ def deck(window):
         time.sleep(.05)
 
 
+left, over = [], [None, []]                             # the videos that played in the tabs this request has gone away from; where it then started another one, and which of them that one takes the place of
+
+
+def place(window):
+    """The tab that is showing, as one that keeps its number."""
+    return window.at["window_id"], next((t["id"] for t in page.tabs(window.at["window_id"]) if t["selected"]), None)
+
+
+def leave(window):
+    """This request goes to another tab. If a video plays here, it is remembered: only that, he may well want to go on hearing it."""
+    try:
+        if window is None or not hasattr(window, "steady") or not (TITLE.search(native.title(window.at["window_id"])) or window.sounding()):
+            return
+        window.steady()
+        d, at = Deck(window).look(), place(window)
+        if d and d.playing and at not in [x for x, _ in left]:
+            left.append((at, d))
+    except (page.Stop, comtypes.COMError, OSError, AttributeError):
+        pass
+
+
+def begun(window):
+    """This request started a video here, so those it came from have to give way."""
+    try:
+        if left:
+            at = place(window)
+            over[:] = [window, at], over[1] + [x for x in left if x[0] != at]
+            left.clear()
+    except (page.Stop, comtypes.COMError, OSError, AttributeError):
+        pass
+
+
+def alone(stop=False):
+    """The request is over. Two videos at once are none: the older one is paused where it is, once the new one is seen to play. Pressed only once: in a tab that is not showing, the button says a second later what it does.
+    stop: he called it off, so nothing is pressed any more."""
+    new, old = over
+    left.clear()
+    over[:] = None, []
+    if not old or stop:
+        return
+    try:
+        end = time.perf_counter() + 2.5
+        while place(new[0]) == new[1] and not ((d := deck(new[0])) and d.playing):      # he may have wanted to be back somewhere else by now
+            if time.perf_counter() > end:
+                return
+            time.sleep(.05)
+    except (page.Stop, comtypes.COMError, OSError, AttributeError):
+        return
+    for at, d in old:
+        try:
+            if at != new[1] and d.runs(d.button.CurrentName or ""):        # this very button, or none: looked for anew, it would be the one of the video that plays now
+                listen.invoke(d.button)
+        except (comtypes.COMError, OSError):
+            pass
+
+
 def others(window):
     """The videos in the other browser windows, as far as they show."""
     for hwnd, _, _ in [] if TEST else native.titles():
@@ -152,6 +208,8 @@ def press(videos, play, far=False):
         settled(d)
     if done:
         last = "play" if play else "pause", [(d, where(d)) for d in done], far
+        if play:
+            begun(done[0].window)
     return len(done) == len(videos) > 0
 
 

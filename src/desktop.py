@@ -265,6 +265,9 @@ class Desktop:
         hit = next((t for t in page.tabs(x["window_id"]) if t["id"] == id), None)
         if hit is None:
             raise Stop(f"window {number} has no tab {id}")
+        import deck
+        if current is not None and current.at["window_id"] != x["window_id"]:
+            deck.leave(current)
         made = self.at(x) if behind else self.front_of(x)
         made.click(hit)
         end = time.perf_counter() + 3
@@ -290,6 +293,8 @@ class Desktop:
         before, tells = {(x["window_id"], t["id"]) for x, ts in open_ for t in ts}, {x["app_name"] for x, ts in open_ if ts}
         shows = lambda x: (x["title"], page.address(x["window_id"]) if page.modern(x["window_id"]) else None)
         mute = {x["window_id"]: shows(x) for x, ts in open_ if not ts}       # some do not tell their tabs: Vivaldi draws them itself, an older Firefox. Where the others of a program do, it is a site opened as an app
+        import deck
+        deck.leave(current)
         self.opener(parts.geturl())
         end = time.perf_counter() + 12
         while time.perf_counter() < end:
@@ -312,6 +317,8 @@ class Desktop:
                     except Stop:
                         pass
                     if made.url.startswith("http") and (len(made.body) > 1 or not stay):
+                        if page.A_VIDEO.match(made.url):
+                            deck.begun(made)
                         return made.settle(1.2) if stay else made
                     if made.url.startswith(page.ERRORS):
                         raise Stop(f"{parts.hostname} did not load")

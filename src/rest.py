@@ -725,6 +725,7 @@ class Rest:
             raise Trouble("the form is not there any more, and I did not see what opens it. Open it and say it again")
         typed = [(r, f.said) for r, f in zip(there, fields) if r and f.said and f.d["role"] == "Edit"]
         stays = not first and bool(typed) and all(flat(filler.held(r)) == said for r, said in typed)
+        kept = {n for n, f in enumerate(fields) if f.way and f.d["role"] in CHOSEN and f.said and (r := filler.now(dict(role=f.d["role"], d=f.d, want=f.said), rows)) and filler.holds(r, f.said)}        # it empties its boxes, and what he chose stays chosen
         if stays and self.warned != len(steps):
             self.warned = len(steps)        # typing over it could change the one he just saved. If he says it again and pressed nothing, that form is like that
             raise Trouble("the form still shows the one you saved. If a button starts a new one, press it. Then say it again")
@@ -736,7 +737,7 @@ class Rest:
         out, doubt = [], []
         for n, row in enumerate(above + rest):
             cells = [f.way.make(row) if f.way else f.said for f in fields]
-            why = self.unfit(row, fields, cells, stays) or in_it(taken(row)) and "is in the form's own list already"
+            why = self.unfit(row, fields, cells, range(len(fields)) if stays else kept) or in_it(taken(row)) and "is in the form's own list already"
             if not any(x for f, x in zip(fields, cells) if f.way):
                 continue
             if why:
@@ -752,12 +753,12 @@ class Rest:
         return plan
 
     @staticmethod
-    def unfit(row, fields, cells, stays):
-        """Why this row cannot go in the way his did, or nothing."""
-        for f, x in zip(fields, cells):
+    def unfit(row, fields, cells, kept):
+        """Why this row cannot go in the way his did, or nothing. kept: the fields that still show the row before, by their number."""
+        for n, (f, x) in enumerate(zip(fields, cells)):
             if x is None:
                 return f"({quoted(', '.join(row[c] for c in f.way.cols))} does not fit {f.name})"
-            if not x and f.way and f.d["role"] in CHOSEN and stays:
+            if not x and f.way and f.d["role"] in CHOSEN and n in kept:
                 return f"(nothing for {f.name})"
         if TOTAL.match(next(filter(None, row), "")) and any(not x and f.way and f.used for f, x in zip(fields, cells)):
             return "is no row of its own"

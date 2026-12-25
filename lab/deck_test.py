@@ -138,6 +138,33 @@ def begun():
     finally: listen.Player = kept
 
 
+def gives_way():
+    """He asks for another video that is open in another tab. Two at once are none: the one he came from is paused, but only when the new one is seen to play."""
+    import comtypes
+    pressed, at, kept = [], [1], (deck.place, deck.deck, listen.invoke, deck.native.title)
+    class Button:
+        def __init__(self, name, gone=False): self.name, self.gone = name, gone
+        @property
+        def CurrentName(self):
+            if self.gone: raise comtypes.COMError(-2147220991, "gone", None)
+            return self.name
+    class Seen(deck.Deck):
+        def look(self, fully=True): self.button, self.frame = tabs[at[0]], None; self.playing = bool(self.button) and self.runs(self.button.name); return self if self.button else None
+    window = type("Window", (), dict(at=dict(window_id=7), url="", steady=lambda s: s, sounding=lambda s: True))()
+    real_deck, deck.Deck = deck.Deck, Seen
+    deck.place, deck.deck, deck.native.title = lambda w: (7, at[0]), lambda w: Seen(w).look(), lambda h: "One - YouTube"
+    listen.invoke = lambda b: pressed.append(b) or setattr(b, "name", "Play (k)" if b.name.startswith("Pause") else "Pause (k)") or True
+    try:
+        for name, old, new, do, wanted in (("another video is started in another tab: the first one is paused, once", "Pause (k)", "Pause (k)", "begun", 1), ("he only looks at another tab: it goes on", "Pause (k)", "Pause (k)", "", 0),
+                                           ("the new one does not start: it goes on", "Pause (k)", "Play (k)", "begun", 0), ("he said stop: nothing is pressed any more", "Pause (k)", "Pause (k)", "stop", 0),
+                                           ("the first one stood still: nothing is pressed", "Play (k)", "Pause (k)", "begun", 0), ("its button is gone: the new video is not paused in its place", "gone", "Pause (k)", "begun", 0)):
+            tabs = {1: Button("Pause (k)" if old == "gone" else old), 2: Button(new)}; at[0] = 1; pressed.clear(); deck.leave(window); at[0] = 2; tabs[1].gone = old == "gone"
+            if do: deck.begun(window)
+            deck.alone(do == "stop"); check(name, pressed == [tabs[1]] * wanted and not deck.left and deck.over == [None, []], [b is tabs[1] for b in pressed])
+        tabs = {1: Button("Pause (k)")}; at[0] = 1; pressed.clear(); deck.leave(window); deck.begun(window); deck.alone(); check("the same tab: it is not paused by itself", not pressed)
+    finally: deck.place, deck.deck, listen.invoke, deck.native.title = kept; deck.Deck = real_deck
+
+
 PAGE = """<!doctype html><meta charset=utf-8><title>One - YouTube</title><input aria-label=Search><div id=p class="html5-video-player playing-mode"></div><p>text</p>
 <script>const $=i=>document.getElementById(i);let n=1,plays=true,ads=false;window.S={log:[],keys:0};
 function draw(){$('p').innerHTML='<button id=play class="ytp-play-button ytp-button"></button>'+(location.search.includes('list')?'<a href="#n" id=next class="ytp-next-button ytp-button" aria-label="Next (SHIFT+n)">n</a>':'');name()}
@@ -185,13 +212,25 @@ def on_a_page():
         page.privacy.names = names
         new(); why, note = do("pause", None); check("another window in front: found and stopped", not why and js("S.plays()") is False, note)
         why, note = do("play", None); check("and it goes on", not why and js("S.plays()") is True, note)
+        # the video he asks for is open in another tab of the same window, and stands still there
+        import re; from desktop import Desktop
+        web.go(base + "/watch?v=one", 1); other = lc.tab(base + "/watch?v=two"); time.sleep(1.5); two = lc.Tab(next(t for t in lc.pages() if t["id"] == other)["webSocketDebuggerUrl"]); two.js("S.set(false);document.title='Two - YouTube'"); time.sleep(.5)
+        of, page.OF_YOUTUBE = page.OF_YOUTUBE, re.compile(r"(?:https?://)?127\.0\.0\.1:\d+/")
+        desk = Desktop(hands, only={web.pid}); desk.watching = False; desk.front_of = desk.at
+        def over_to(label, play):
+            w = desk.at(desk.windows()[0]); w.read(); t = next(t for t in page.tabs(web.hwnd) if label in t["label"]); w = desk.tab(None, t["id"], w)
+            if play: w.press(next(r for r in w.body if r["role"] == "Button" and r["label"].startswith("Play")))
+            deck.alone(); time.sleep(1.2); return f"{js('S.plays()')} {js('S.log')} | {two.js('S.plays()')} {two.js('S.log')}"
+        js("S.log.length=0"); note = over_to("Two", False); check("only over to the other tab: the video goes on", js("S.plays()") is True and two.js("S.plays()") is False, note)
+        over_to("One", False); note = over_to("Two", True); check("over to the other tab and play it: the first video is paused there, once", js("S.plays()") is False and js("S.log").count("pause") == 1 and two.js("S.plays()") is True, note)
+        page.OF_YOUTUBE = of; two.close()
     except Exception:
         import traceback; traceback.print_exc(); check("ran to the end", False)
     finally:
         lc.stop(); hands.close(); server.shutdown(); time.sleep(1); shutil.rmtree(lc.HOME, ignore_errors=True)
 
 
-plain(); adverts(); begun()
+plain(); adverts(); begun(); gives_way()
 if "plain" not in sys.argv and os.environ.get("TERPPILOT_LAB"): on_a_page()
 elif "plain" not in sys.argv: print("The rest needs: python lab/aside.py lab/deck_test.py")
 print(f"{sum(good)} of {len(good)}" + ("" if all(good) else ", NOT GOOD")); sys.stdout.flush(); os._exit(not all(good))

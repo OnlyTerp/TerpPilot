@@ -22,6 +22,26 @@ u.GetWindow.argtypes, u.GetWindow.restype = [w.HWND, w.UINT], w.HWND
 u.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
 
 
+looks = {}              # the thread of a window: when Tk will look where the mouse really is
+
+
+def awake(hwnd):
+    """A quarter of a second after it was told of a mouse Tk looks where that is, finds it somewhere else, and forgets a press that is just going on. It can be late with that, and then
+    the press itself wakes it up. So that moment is waited for, and Tk is woken with nothing before it is pressed."""
+    them, now = u.GetWindowThreadProcessId(hwnd, None), time.perf_counter()
+    due = looks.get(them, 0)
+    if now < due - .02:
+        return                              # long enough before it
+    if now < due + 2:
+        time.sleep(max(0, due - now) + .002)
+        for _ in range(3):
+            tell(hwnd, 0)
+            time.sleep(.004)
+    for t in [t for t, at in looks.items() if at < now - 60]:
+        del looks[t]
+    looks[them] = time.perf_counter() + .25
+
+
 def boxes(hwnd):
     """Where the fields and other parts of such a window are, on the screen. Each is a window of its own, but which of them is a field Windows does not know."""
     parts = [r for h, _, r in native.parts(hwnd) if native.kind(h) == "TkChild"] if native.kind(hwnd) == KIND else []
@@ -81,6 +101,7 @@ def press(hwnd, x, y):
         if time.perf_counter() > end:
             raise ValueError("he holds a key or a mouse button down in that window right now, so nothing was pressed")
         time.sleep(.02)
+    awake(hwnd)
     if native.kind(part).upper() == "BUTTON":
         with bared(hwnd, (x, y)):
             return held(hwnd, part, spot)

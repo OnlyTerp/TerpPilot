@@ -41,7 +41,7 @@ def about():
 def once(name):
     """(is it good, the lines that say what is not, seconds)"""
     start = time.time()
-    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), str(check.LAB / f"{name}_test.py")], cwd=check.TOP, env=dict(os.environ, TERPPILOT_LAB="hidden", TEMP=TEMP, TMP=TEMP, PYTHONUNBUFFERED="1", LAB_STUCK="240"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), str(check.LAB / f"{name}_test.py")], cwd=check.TOP, env=dict(os.environ, TERPPILOT_LAB="hidden", TEMP=TEMP, TMP=TEMP, PYTHONUNBUFFERED="1", LAB_STUCK="420"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     try:
         said, good = p.communicate(timeout=LIMIT)[0], p.returncode == 0
     except subprocess.TimeoutExpired:

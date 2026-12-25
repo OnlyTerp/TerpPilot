@@ -1,10 +1,11 @@
 <!doctype html><meta charset=utf-8><title></title>
 <style>body{font:15px Segoe UI,sans-serif;margin:20px;max-width:1000px}table{border-collapse:collapse;margin-top:14px}td,th{border:1px solid #bbb;padding:3px 9px;text-align:left}label{display:block;margin:5px 0}input,select{font:inherit}label input:not([type=checkbox]){width:260px}</style><body><script>
 // Practice for "I do the first one, you do the rest". rest.html#list is a list of 40 orders, rest.html#form a form to put them into. What the form has taken is in saved(), and no page shows that to the program.
-// The form can be other kinds: ?way=new (a button opens it and it closes after each save), twin (the same, and both buttons are called the same), enter (no button), keep (it does not empty itself), page (every save leads to another page), slow (it takes a while), odd (it refuses one row).
+// The form can be other kinds: ?way=new (a button opens it and it closes after each save), twin (the same, and both buttons are called the same), enter (no button), keep (it does not empty itself), choice (it empties its boxes, and what was chosen stays), page (every save leads to another page), slow (it takes a while), odd (it refuses one row).
 const q=new URLSearchParams(location.search),way=q.get('way')||'',shut=way=='new'||way=='twin',save=way=='twin'?'New shipment':'Save shipment',kind=location.hash.slice(1),box='saved'+(q.get('n')||''),$=h=>{const d=document.createElement('div');d.innerHTML=h;document.body.append(d);return d};
 const who=['Maya Ortiz','Theo Lindqvist','Priya Nair','Ada Moreau','Sam Oduya','Lena Fischer','Kofi Mensah','Ines Duarte','Yuki Tanaka','Ludwig van Beek'],town=['Berlin','Lyon','Porto','Leeds','Turin','Graz','Ghent'];
 const rows=[...Array(+q.get('rows')||40)].map((_,i)=>[`TP-${40817+i*37}`,who[i%10],town[i%7],q.get('same')&&!i?town[0]:town[(i*3+2)%7],`2026-${String(1+i%12).padStart(2,0)}-${String(1+(i*5)%28).padStart(2,0)}`,String(1+(i*7)%9),`$${(1042.5+i*97.35).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`,['Normal','High','Low'][i%3]]);
+if(q.get('gap')){rows[0][7]='High';rows[3][7]=''}
 const saved=()=>JSON.parse(sessionStorage[box]||'[]'),names=['Order','First name','Last name','City','Date','Quantity','Total','Notes'];
 if(kind=='list'){document.title='Orders - Northwind Shop';$(`<h1>Orders</h1><button>Refresh</button><table><tr>${['Order','Customer','Billing city','Shipping city','Date','Quantity','Total','Priority'].map(h=>`<th>${h}`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}`).join('')}`).join('')}</table>`)}
 if(kind=='form'){document.title='New shipment - Parcel Desk';
@@ -14,6 +15,6 @@ if(kind=='form'){document.title='New shipment - Parcel Desk';
   const f=document.forms[0];if(shut)document.querySelector('#new').onclick=()=>draw(true);
   if(f&&way=='enter')f.onkeydown=e=>{if(e.key=='Enter')f.requestSubmit()};
   if(f)f.onsubmit=e=>{e.preventDefault();const r=Object.fromEntries(names.concat('Priority').map(n=>[n,f[n].value]));r.Insured=f.Insured.checked;if(way=='odd'&&saved().length==3&&!sessionStorage[box+'no']){sessionStorage[box+'no']=1;return document.querySelector('#say').textContent='Something went wrong: Order is not valid'}
-   const go=()=>{sessionStorage[box]=JSON.stringify([...saved(),r]);if(way=='page')return location.search=`?way=page&n=${q.get('n')||''}&id=${saved().length}`;if(way=='keep')return;draw(!shut,'')};way=='slow'?setTimeout(go,900):go()}};
+   const go=()=>{sessionStorage[box]=JSON.stringify([...saved(),r]);if(way=='page')return location.search=`?way=page&n=${q.get('n')||''}&id=${saved().length}`;if(way=='keep')return;draw(!shut,'');if(way=='choice')document.forms[0].Priority.value=r.Priority};way=='slow'?setTimeout(go,900):go()}};
  if(way=='page'&&q.get('id')){$(`<h1>Shipment ${q.get('id')}</h1><p>It was saved.</p><a href="?way=page&n=${q.get('n')||''}#form">Add another</a>`)}else draw(!shut)}
 </script>

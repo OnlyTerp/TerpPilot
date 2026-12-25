@@ -1540,6 +1540,9 @@ class Page(Window):
 
     def click(self, r):
         if not r["web"] and r["role"] == "TabItem":
+            if not r.get("selected"):
+                import deck
+                deck.leave(self)
             b = r["el"].CurrentBoundingRectangle
             if not self.fox and b.right - b.left > 24 and not u.IsIconic(w.HWND(self.at["window_id"])) and not r["el"].CurrentIsOffscreen:
                 return self.tap((b.left + b.right) // 2 - 8, (b.top + b.bottom) // 2, pause=0)      # left of its close button. No pause: if his mouse moved in it, Vivaldi took the press for a drag and tore the tab off into a window of its own
@@ -1571,6 +1574,8 @@ class Page(Window):
                 return False
             self.stir()
             r["el"].GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+            import deck
+            deck.begun(self)
             return True
         except (comtypes.COMError, ValueError, AttributeError):
             return False
@@ -2048,6 +2053,9 @@ class Page(Window):
         if self.fox and u.GetForegroundWindow() != self.at["window_id"]:
             raise NoBar("Firefox takes an address only while it is in front")          # behind other windows it does not say whether the letters would go there or to the page
         b, was, old = bars[0].CurrentBoundingRectangle, (self.url, self.title), self.which()
+        if A_VIDEO.match(url):
+            import deck
+            deck.begun(self)
         self.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2)
         time.sleep(.08)
         if self.fox and not self.has_cursor(bars[0]):

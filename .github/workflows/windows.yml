@@ -12,6 +12,10 @@ on:
         description: The tests to run, with spaces between them. Empty for all of them. With "newest" the newest Cua Driver
         required: false
         default: ''
+      region:
+        description: Where this PC stands, such as en-GB, where the day is written before the month. Empty for the United States
+        required: false
+        default: ''
 permissions:
   contents: read
 env:
@@ -81,6 +85,12 @@ jobs:
         shell: powershell
         continue-on-error: true
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force; Get-DisplayResolution
+      - name: Dates and numbers as they are written elsewhere
+        if: ${{ inputs.region }}
+        shell: powershell
+        env:
+          REGION: ${{ inputs.region }}
+        run: Set-Culture $env:REGION; powershell -NoProfile -Command "Get-Date -Format d; Get-Culture"
       - name: ${{ matrix.tests }}
         shell: powershell
         env:

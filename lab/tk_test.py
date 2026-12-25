@@ -91,6 +91,15 @@ def main():
             for _ in range(5): s = time.perf_counter(); tk.press(t.hwnd, *at); took.append(1000 * (time.perf_counter() - s))
             print(f"{name}a press takes {sorted(took)[2]:.1f} ms (middle of 5)")
         finally: t.close()
+    t = Tool(title="Mixer Tool", of="tool.py"); t.leave(); time.sleep(.5); taken = []            # Tk looks for the real mouse a quarter of a second after a press, and a press at that very moment was lost
+    try:
+        r = min((r for h, _, r in native.parts(t.hwnd) if native.kind(h).upper() == "BUTTON"), key=lambda r: (r[1], r[0])); at, loud = (r[0] + 20, r[1] + 12), lambda: json.loads(t.file.read_text("utf-8"))["volume"]
+        for k in range(20):
+            was, first = loud(), time.perf_counter() + .3; time.sleep(.3); tk.press(t.hwnd, *at)
+            while time.perf_counter() < first + .25 + k % 5 * .001: pass
+            tk.press(t.hwnd, *at); until(lambda: loud() == was + 2, .3); taken.append(loud() - was)
+    finally: t.close()
+    check("a second press a quarter of a second after the first is not lost", taken == [2] * 20, taken)
     for n in (1, 2):                            # and one with nothing but painted buttons and a field
         t = Tool(title="Mixer Tool", of="tool.py")
         try:
