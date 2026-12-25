@@ -756,7 +756,9 @@ class OpenBrain(Web):
                 if time.perf_counter() - t.start > self.most:
                     self.stream.close()
                     raise Down(whynot.of_service("late", self.called, self.name, home=self.near))
-        except o.APIError as e:
+        except Exception as e:
+            if not isinstance(e, o.APIError) and not type(e).__module__.startswith("httpx"):        # the second one: the line broke in the middle of an answer, and the library lets that through as it is
+                raise
             if self.dead:
                 raise RuntimeError("stopped") from e
             if self.form and self.stream is None and isinstance(e, o.APIStatusError) and e.status_code not in (401, 404, 429):         # asked again without it. Nothing has come in yet. Some say 400 to a form they cannot use, some 500

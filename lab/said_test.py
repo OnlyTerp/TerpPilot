@@ -25,7 +25,7 @@ keys = lambda t: [key(x) for x in t.split("|")]
 
 # ---- what stands in quotes and is not for saying to it --------------------------
 QUOTES = {
-    "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again",
+    "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Download",
     "what the app shows, or its name": "TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|" +
         "is signed out on this PC|plan is used up for now|has no credit left|There is no credit left for this key|did not accept the key|does not have the model I use|has no model called|that is too much right now|is overloaded right now|has a problem of its own right now|That was too much at once|cannot be reached|does not answer. Is it running?|" +
         "is still loading|There is not enough memory|cannot use the chat template|does not trust the connection|Your network wants you to sign in first|is missing on this PC|is too old|stopped by itself|took too long to answer|broke off in the middle|does not take what I send it|this plan's voice is used up for now|The voice did not start|" +

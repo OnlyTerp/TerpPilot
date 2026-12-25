@@ -58,10 +58,10 @@ def unseen():
     """What a call or the start would trip over later."""
     d.SHORT = True
     room = lambda gb: Swap(d.shutil, disk_usage=lambda at: types.SimpleNamespace(free=gb * 2 ** 30))
-    with room(.1): r = rows(d.disk)
-    with room(1): r += rows(d.disk)
+    with room(.1): full = rows(d.disk)          # one line for each drive: his files may lie on another one than Windows
+    with room(1): little = rows(d.disk)
     with room(50): some = rows(d.disk)
-    check("a full disk stops it, little room is advice, plenty is not worth a line", [x["needed"] for x in r] == [True, False] and not some and "0.1 GB" in r[0]["seen"], (r, some))
+    check("a full disk stops it, little room is advice, plenty is not worth a line", full and len(full) == len(little) and all(x["needed"] and "0.1 GB" in x["seen"] for x in full) and not any(x["needed"] for x in little) and not some, (full, little, some))
     check("Claude Code from before it had a sign-in to ask for", [d.too_old(x) for x in ("2.1.40 (Claude Code)", "1.0.120 (Claude Code)", "2.1.41 (Claude Code)", "2.2.0", "3.0.1 (Claude Code)", "", "error: x", None)] == ["2.1.40", "1.0.120"] + [""] * 6)
     import accounts
     for said, want in ("2.0.30 (Claude Code)", ["Claude Code"]), ("2.1.358 (Claude Code)", ["Claude Code", "Signed in to Claude"]):

@@ -182,7 +182,7 @@ check("voice: what the service says about a failed call is not read out", MARK n
 own_ = "This PC's own ears could not start. Type to me instead."; check("voice: our own words pass", voice.plainly(RuntimeError(own_)) == own_)
 
 # ---- the guide answers what he really hears, word for word -------------------------------
-source = "".join((Path(__file__).resolve().parents[1] / "src" / n).read_text("utf-8") for n in ("whynot.py", "brain.py", "line.py", "voice.py", "chatgpt.py"))
+source = "".join((Path(__file__).resolve().parents[1] / "src" / n).read_text("utf-8") for n in ("whynot.py", "brain.py", "line.py", "voice.py", "chatgpt.py", "app.py", "start.py", "ui/capsule.html"))
 heard = [x for k in {k for k, _ in whynot.KINDS} | {*whynot.BY.values(), "off", ""} for x in (*(whynot.of_plan(k, w) for w in whynot.PROGRAM), *(whynot.of_service(k, w, "m", key, home) for w, key, home in (("OpenAI", "K", False), ("Ollama", "", True))))]
 page = (Path(__file__).resolve().parents[1] / "docs/PROBLEMS.md").read_text("utf-8").split("## When it says why", 1)[1].split("\n## ", 1)[0]
 quoted = [q for row in page.splitlines() if row.startswith('| "') for q in re.findall(r'"([^"]+)"', row.split(" | ")[0])]

@@ -162,7 +162,7 @@ def rules():
         try: app.main(server, data)
         except Opened as e: check("Windows keeps the port: it takes the next one, without a wait", e.args == (spare,) and server.port == spare and time.time() - t < 6, (e.args, spare, time.time() - t))
         os.environ.pop("TERPPILOT_PORT", None); terppilot.DATA = data; check("  and other programs find it there", terppilot.port() == spare, terppilot.port())
-        seen, find, real_u = [], app.find_window, app.native.u; app.find_window = lambda pid=None: 77; app.native.u = Fake(SetForegroundWindow=seen.append)
+        seen, find, real_u = [], app.find_window, app.native.u; app.find_window = lambda pid=None: 77; app.native.u = Fake(SetForegroundWindow=lambda h: seen.append(h.value), GetWindowLongW=lambda *a: 0)
         try: app.main(app.Server(port=free(), logs=data / "calls"), data); check("started again meanwhile: the one that runs is shown, and there is no second", seen == [77], seen)
         except Opened as e: check("started again meanwhile: the one that runs is shown, and there is no second", False, e.args)
         finally: app.find_window, app.native.u = find, real_u

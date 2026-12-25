@@ -489,11 +489,11 @@ CALLED = {"claude": "ANTHROPIC", "chatgpt": "OPENAI", "gpt": "OPENAI", "google":
 NAME = r"[A-Za-z_][A-Za-z0-9_]{2,60}"
 
 
-def keyish(text):
-    """Is this a key itself, put where a name belongs? A name that is set in Windows is a name, whatever it looks like. Many copy the whole line: NAME=key, or Bearer and the key."""
+def keyish(text, new=False):
+    """Is this a key itself, put where a name belongs? A name that is set in Windows is a name, whatever it looks like, but not a new one: he may have mixed up the two boxes there. Many copy the whole line: NAME=key, or Bearer and the key."""
     if "://" not in text and len(words := re.split(r"[\s=]+", text.strip("\"'; "))) > 1:
-        return keyish(words[-1].strip("\"'"))
-    return bool(text.startswith(("sk-", "sk_")) or parts.SHAPE.match(text) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", text)) and not (re.fullmatch(NAME, text) and parts.key(text))
+        return keyish(words[-1].strip("\"'"), new)
+    return bool(text.startswith(("sk-", "sk_")) or parts.SHAPE.match(text) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", text)) and (new or not (re.fullmatch(NAME, text) and parts.key(text)))
 
 
 def wipe(question, said):
@@ -583,6 +583,11 @@ def named(address, question):
     return name
 
 
+def short(said):
+    """A word alone is no address: Windows would look for a PC of that name, and whichever answers would get the key."""
+    return not re.search(r"[.:]|^localhost\b", placed(said))
+
+
 def placed(said):
     """Where a service that he calls by its name lives. Anything else is an address already."""
     word = CALLED.get(said.lower(), said).lower()
@@ -611,7 +616,7 @@ def whose(was=None):
                 return now
             return rows[int(said) - 1][1], SERVICES.get(rows[int(said) - 1][0], "")
         if said == str(len(rows) + 1):
-            while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")) or re.fullmatch(rf"{YES}|{NO[4:]}|\d+", address):
+            while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")) or short(address):
                 print("    It needs the address that the service gives for its API. Ctrl+C stops, and nothing is changed")
             address = placed(address)
             return named(address, "\n    A name for the variable that holds your key"), address
@@ -646,7 +651,7 @@ def given(key, again=False):
             if there():
                 print(f"    {key} is there")
                 return key
-            if any(map(keyish, new)):
+            if any(keyish(n, True) for n in new):
                 print("    The key went into the box for the name. Delete that new line there, and put the key under Value")
             elif len(new) == 1 and re.fullmatch(NAME, new[0]) and parts.key(new[0]):
                 print(f"    You called it {new[0]}. That is fine, I use that name")
@@ -754,13 +759,13 @@ def api(a, was=None):
     elif not key:
         key, address = ("ANTHROPIC_API_KEY", address) if a.yes else whose(was)
     mine = bool(was) and not a.key and (key, address) == (was["key"], was.get("address", ""))            # he has just chosen what he has now
-    if a.yes and not address and not a.maker and not belongs(key):
+    if a.yes and not address and a.maker != "anthropic" and not belongs(key):
         stop(f"Say which service {key} is for, with -Address, such as https://api.openai.com/v1. Otherwise it could go to the wrong one.")
     maker = a.maker or (was["maker"] if mine else "openai" if address or belongs(key) != "ANTHROPIC" else "anthropic")
     out = dict(use="api", maker=maker, key=key)
     address = address or (SERVICES.get(belongs(key), "") if maker == "openai" else "")
-    if not address and maker == "openai" and belongs(key) != "OPENAI" and not a.yes and not mine and not a.maker:
-        while re.fullmatch(rf"{YES}|{NO[4:]}|\d+", address := typed("    Address of the service [https://api.openai.com/v1]: ")) and address:
+    if not address and maker == "openai" and belongs(key) != "OPENAI" and not a.yes and not mine:
+        while (address := typed("    Address of the service [https://api.openai.com/v1]: ")) and short(address):
             print("    An address, please. Enter alone takes the one in brackets")
         address = placed(address)
     if address:
@@ -769,7 +774,8 @@ def api(a, was=None):
         print(f"    {key} is not set on this PC yet. " + (set_it(key) if a.yes else "It is the name under which Windows keeps your key. TerpPilot writes down only that name"))
         if not a.yes:
             key = out["key"] = given(key)
-    have = settled(a, out) if parts.key(key) else None
+    bare = a.yes and out.get("address", "").startswith("http://") and outside(out["address"])          # nobody has said yes to a key that others can read
+    have = settled(a, out) if parts.key(key) and not bare else None
     if a.model:
         out["model"] = a.model
         if have and a.model not in have:
@@ -799,7 +805,9 @@ def settled(a, out):
         said = typed("    Type the address again, press Enter to try once more, or type n to go on: ")
         if re.fullmatch(NO, said):
             return None
-        if said and not re.fullmatch(YES, said):
+        if said and not re.fullmatch(YES, said) and short(said):
+            print("    That is not a whole address. It looks like https://api.example.com/v1")
+        elif said and not re.fullmatch(YES, said):
             out["address"] = locked(placed(said), a.yes)
 
 

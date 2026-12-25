@@ -127,6 +127,9 @@ def setting_up():
     HIS.clear()
     r, said, n, _ = go(answer=["OPENROUTER_API_KEY", "", "", "maker/one"], window=[put(RIGHT, "x"), put("OPENROUTER_API_KEY", RIGHT)])
     check("he puts the key into the box for the name: said without showing it, and he tries again", isinstance(r, dict) and n == 2 and "into the box for the name" in said, (r, said))
+    HIS.clear(); mixed = "Zq8Rt2Lm9Xc4Vb7Nn1Kd5Fg3Hj6Pw0Sy"          # made up, of the form that has no beginning to know it by
+    r, said, n, _ = go(answer=["OPENROUTER_API_KEY", "", "", "maker/one"], window=[put(mixed, "OPENROUTER_API_KEY"), put("OPENROUTER_API_KEY", RIGHT)])
+    check("  also when the name went into the box for the value", isinstance(r, dict) and r["key"] == "OPENROUTER_API_KEY" and n == 2 and "into the box for the name" in said and mixed not in said, (isinstance(r, dict), n)); os.environ.pop(mixed, None)
     HIS.clear()
     r, said, n, _ = go(answer=["OPENROUTER_API_KEY", "", "n", "maker/one"], window=[lambda: None])
     check("he closes it and goes on without: the setup is written all the same", isinstance(r, dict) and r["key"] == "OPENROUTER_API_KEY" and "not there yet" in said, (r, said))
@@ -203,7 +206,11 @@ def together():
     # ---- without a lock ----
     r, said, to = run("--brain", "api", "--key", "GROQ_API_KEY", "--address", groq.replace("https", "http"), "--model", "m1", "--yes"); check("http to a known service becomes https", r["address"] == groq and all(u.startswith("https://") for u, _ in sent), (r, sent))
     r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "http://api.example.com/v1", "--model", "m1", answer=[""]); check("  to another one out there: Enter locks it", r["address"] == "https://api.example.com/v1" and all(u.startswith("https://") for u, _ in sent), (r, sent))
-    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "http://api.example.com/v1", "--model", "m1", "--yes"); check("  with --yes it is said, and nothing asked", isinstance(r, dict) and "without a lock" in said, (r, said))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "http://api.example.com/v1", "--model", "m1", "--yes"); check("  with --yes it is said, and nothing asked", isinstance(r, dict) and "without a lock" in said, (r, said)); check("  and setup itself does not send the key there", not to, to)
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--model", "m1", "--maker", "openai", "--yes"); check("a key that nobody knows, with -Maker openai: not to OpenAI either", isinstance(r, SystemExit) and not to and "-Address" in said, (r, to))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--model", "m1", answer=["banana", "https://api.example.com/v1"]); check("a stray word is no address", to == {("api.example.com", "WORK_KEY")}, (r, said, to))
+    configure.fetched = lambda url, key, maker: sent.append((url, key)) or (_ for _ in ()).throw(OSError("nobody"))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://api.example.com/v1", "--model", "m1", answer=["banana", "n"]); check("  nor where it is asked for again", to == {("api.example.com", "WORK_KEY")} and "not a whole address" in said, (r, said, to))
     check("  in his own network it stays", [configure.outside(x) for x in ("http://192.168.1.5:4000/v1", "http://pc:1/v1", "http://127.0.0.1/v1", "http://nas.local/v1", "http://[::1]/v1", "http://8.8.8.8/v1", "http://api.example.com/v1")] == [False] * 5 + [True] * 2)
     r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://me:hidden1@api.example.com/v1/chat/completions?key=hidden2", "--model", "m1", "--yes"); check("a key inside the address is not kept", r["address"] == "https://api.example.com/v1" and "hidden" not in said + parts.FILE.read_text("utf-8"), (r, said))
     r, said, to = run("--brain", "local", "--address", RIGHT, "--yes"); check("a key where the address of a model on his PC belongs: not looked up, not shown", isinstance(r, SystemExit) and RIGHT not in said, r)
