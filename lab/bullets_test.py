@@ -144,6 +144,16 @@ def more(P, tab, box, shows, flow, said):
                 finally: del P.chord
                 got = tab.js("[send.sent,send.got.join(),inbox.got.join()].join('|')"); whole = shows(name) == (begins + "\n" + text).strip().replace("- ", "• " if name == "Notes" else "- ")
                 check(f"{name}{', behind what is there' if begins else ''}: he goes to {where} in the middle, {how}: no key goes there, and it is all in its box or he is told", got == "0||" and (why or whole), (got, why, shows(name)))
+    for name, begins, text in (("Notes", "Buy:", "line 1\nline 2"), ("Notes", "", "line 1\nline 2\nline 3"), ("Message", "Buy:", "line 1\nline 2"), ("Message", "", "line 1\nline 2\nline 3")):
+        for how, put in (("at once", (lambda r, t: P.add(r, t)) if begins else ways[0][1]), ("while it is written", (lambda r, t: flow(r, t, True)) if begins else flow)):
+            tab.js("lines=['Hello'];show();plain.value='Hello';send.got.length=send.sent=0"); begins and P.set(box(name), begins); real, left = (P.chord, "chord") if begins else (P.mark, "mark"), [1]
+            def leaves(*a):
+                real[0](*a)
+                if left and (real[1] == "mark" or a[0] == "ctrl+end"): left.pop(); tab.js("send.focus()"); time.sleep(.15)
+            setattr(P, real[1], leaves)
+            try: why = said(lambda: put(box(name), text))
+            finally: delattr(P, real[1])
+            got = tab.js("[send.sent,send.got.join()].join('|')"); check(f"{name}, {how}: he clicks on a button before the first letter of {(begins + ' ...').strip()!r}: it is not pressed", got == "0|" and not left and (why or shows(name) == (begins + "\n" + text).strip()), (got, why, shows(name)))
     tab.js("send.remove();inbox.remove();notes.removeAttribute('aria-haspopup')")
     # a sign that waits, and more than one line for it
     for name, js in (("Notes", "lines=['• milk','• '];show();notes.focus()"), ("Readme", "readme.value='- milk\\n- '")):
@@ -151,9 +161,12 @@ def more(P, tab, box, shows, flow, said):
             for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
                 tab.js(js); time.sleep(.2); why = said(lambda: put(box(name), text)); now = shows(name).replace("- ", "• ") if name == "Readme" else shows(name)
                 check(f"{name}, {how}: {text!r} behind a sign that waits", not why and now == want, (why, now))
+    for text, want in (("- [x] eggs", "- milk\n- [x] eggs"), ("- [ ] eggs", "- milk\n- [ ] eggs"), ("1. step", "- milk\n1. step"), ("\nHi", "- milk\nHi")):
+        for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
+            tab.js("readme.value='- milk\\n- [ ] '"); time.sleep(.2); why = said(lambda: put(box("Readme"), text)); check(f"Readme, {how}: {text!r} behind a box to tick that waits", not why and shows("Readme") == want, (why, shows("Readme")))
     # dots that are drawn, and texts that themselves begin with something like a sign
     for how, put in ways:
-        for text in ("- *important*\n- eggs", "- -5 degrees\n- -7 degrees\n- 3 degrees", "- [ ] milk\n- [ ] eggs\n- [x] tea", "- milk\n1. step"):
+        for text in ("- *important*\n- eggs", "- -5 degrees\n- -7 degrees\n- 3 degrees", "- [ ] milk\n- [ ] eggs\n- [x] tea", "- milk\n1. step", "- milk\n1. step\n2. next\n3. last", "1. step\n2. next\n- milk\n- eggs"):
             tab.js("drawn=1;lines=[''];show()"); why = said(lambda: put(box("Notes"), text)); check(f"dots that are drawn, {how}: {text!r} arrives", not why and shows("Notes") == "\n".join("• " + x[2:] if x[0] == "-" else x for x in text.split("\n")), (why, shows("Notes")))
     tab.js("drawn=0;lines=[''];show()")
     tab.js("notes.insertAdjacentHTML('afterend','<div id=folk role=listbox><div id=bob role=option>Bob</div></div>');notes.setAttribute('aria-controls','folk');notes.ariaExpanded='true';lines=[''];show();notes.setAttribute('aria-activedescendant','bob')")

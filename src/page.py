@@ -842,7 +842,7 @@ class Page(Window):
     home = None                 # a browser window belongs to no other, see onward() in pilot.py
     loudness = None             # what the video's sound was before it was changed, for undo
     spaced, lists = False, True             # did the app put a space behind the name it filled in; does it offer names at all
-    line, signs, as_typed, dots, was_in = "", None, True, False, False       # what was typed into this line so far; did the editor begin it with the sign of a list by itself; does the box show what was typed as it was typed; are its dots only drawn; was the cursor seen in it
+    line, signs, as_typed, dots, was_in = "", None, True, frozenset(), False       # what was typed into this line so far; did the editor begin it with the sign of a list by itself; does the box show what was typed as it was typed; which kinds of list are only drawn; was the cursor seen in it
     topbar = False              # its address field. False: not looked for yet
     quit = staticmethod(lambda: False)      # did he say stop? Then a slow page is not waited for any longer
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
@@ -1670,7 +1670,7 @@ class Page(Window):
         more: this goes on where the last piece ended. box: this is typed at the end of that one, so it can be read what its editor puts there by itself. line: what its last line has in it already."""
         self.spaced = more and self.spaced
         if not more:
-            self.line, self.signs, self.unsigned, self.as_typed, self.dots, self.was_in = line, None, set(), True, False, False         # signs: the one that its editor has just put there; unsigned: which kinds of list are left to him to go on with
+            self.line, self.signs, self.unsigned, self.as_typed, self.dots, self.was_in = line, None, set(), True, set(), False         # signs: the one that its editor has just put there; unsigned: which kinds of list are left to him to go on with
         parts = text.replace("\r", "").split("\n")
         if not many:
             return self.chars(" ".join(parts))
@@ -1692,11 +1692,11 @@ class Page(Window):
                 time.sleep(.05)
                 self.chord("shift+enter")
                 time.sleep(.03)
-                if asks and (self.dots or not (sign := self.signed(box, before))):
+                if asks and (kind in self.dots or not (sign := self.signed(box, before))):
                     end, sign = before.rpartition("\n")[2].strip().casefold(), ""
-                    self.dots = end > "" and end in (last[listed.end():].strip().casefold(), last[listed.start(2):].strip().casefold())
-                    if self.dots:               # it took the sign for itself and draws a dot that is no letter. The next line has one, too
-                        sign = last[:listed.start(2)] + (listed[2] if not end.startswith("[") else "")
+                    if end and end in (last[listed.end():].strip().casefold(), last[listed.start(2):].strip().casefold()):       # it took the sign for itself and draws a dot that is no letter, or a number. The next line has one, too
+                        self.dots.add(kind)
+                        sign = re.sub(r"\d+", lambda m: str(int(m[0]) + 1), last[:listed.start(2)]) + (listed[2] if not end.startswith("[") else "")
                     else:
                         self.unsigned.add(kind)
                 self.signs = asks and sign and (sign, listed[1]) or None
@@ -1706,8 +1706,9 @@ class Page(Window):
                 if sign and numbered(sign[0]) == numbered(there[0]) and there[1] in (sign[1], None) and number(sign[0]) in (number(there[0]), 1) and (not box_ or sign[2] and ("[ ]" in sign[2]) == ("[ ]" in there[0])):
                     part = part[sign.end():] if box_ or not sign[2] else part[sign.start(2):].lstrip(" \t")
                     self.line = sign[0] if box_ or not sign[2] else part[:0] + sign[0][:sign.start(2)] + " "
-                elif self.signs:
+                elif box and (self.signs or sign):          # another kind of list begins, or none
                     self.unsign(box)
+                    self.line = ""
                 self.signs = None
             if box and part and self.gone_from(box):
                 raise Astray("the cursor went to another box while I was typing, so I stopped there")
@@ -1763,10 +1764,13 @@ class Page(Window):
                 self.was_in = True
                 return False
             e = self.writes_in()
-            if e is False and self.was_in:      # in no box at all: on a button, the next new line would press it. Unless the page says that he goes through a list, that is about what is typed
+            if e is False:                      # in no box at all: on a button, the next new line would press it. Unless the page says that he goes through a list, that is about what is typed
                 e = self.focused()
-                return (not e or bool(e.CurrentIsKeyboardFocusable)) and self.astray(box)
-            return bool(e) and not self.kin(box["el"], e) and self.astray(box)
+                return (bool(e.CurrentIsKeyboardFocusable) if e else self.was_in) and self.astray(box)
+            if e and self.kin(box["el"], e):
+                self.was_in = True
+                return False
+            return bool(e) and self.astray(box)
         except comtypes.COMError:
             return False
 
@@ -1801,7 +1805,7 @@ class Page(Window):
     @staticmethod
     def under(el, e):
         """Is this an entry of the list that has opened under this box? While he goes through one with the arrows, the page says that the cursor is on the entry, and it is in the box all the same.
-        The box names its list. If it does not, then it says that one is open, and the entry is one that cannot have the cursor itself."""
+        The box names its list. If it does not, then it says that one is open, or that it offers one and the entry is one that cannot have the cursor itself."""
         a = client()
         try:
             its = el.GetCurrentPropertyValue(LISTS).QueryInterface(U.IUIAutomationElementArray)
@@ -1809,7 +1813,7 @@ class Page(Window):
             its = None
         if not (its and its.Length):
             up = a.RawViewWalker.GetParentElement(e)
-            if e.CurrentIsKeyboardFocusable or not up or not re.search(r"expanded=true|haspopup=(?!false)", el.CurrentAriaProperties or ""):
+            if not up or not re.search("expanded=true" if e.CurrentIsKeyboardFocusable else r"expanded=true|haspopup=(?!false)", el.CurrentAriaProperties or ""):
                 return False
             b, r = el.CurrentBoundingRectangle, up.CurrentBoundingRectangle
             return r.left < b.right and r.right > b.left and min(abs(r.top - b.bottom), abs(b.top - r.bottom)) < b.bottom - b.top + 60
@@ -1943,12 +1947,13 @@ class Page(Window):
             self.chord("ctrl+end")
             time.sleep(.15)
             value = ("" if had[-1:].isspace() or value[:1] in "\n ,.;:!?" or self.waits(r, had) else "\n" if many else " ") + value         # a sign with nothing behind it waits for this
+        old = " ".join((had.rpartition("\n")[0] if self.waits(r, had) else had).split())        # a sign that waits can go
         self.write(value, many, box=r, line=self.so_far(r, had))
         end = time.perf_counter() + 1.2 + len(value) / 1000
         while time.perf_counter() < end:
             time.sleep(.03)
             now = " ".join(self.value_of(r).split())
-            if self.took(r, value, new := beyond(had, now), True if new == now else "start") and len(now) >= len(" ".join(had.split())):
+            if self.took(r, value, new := beyond(had, now), True if new == now else "start") and len(now) >= len(old):
                 return
         raise Stop(f"the box shows {now[-80:]!r} at its end, not what was typed")
 
@@ -1974,7 +1979,7 @@ class Page(Window):
                 except (comtypes.COMError, ValueError, AttributeError):
                     return self.set(r, flow.whole(check))
         gap = "" if here or not add or not had or had[-1:].isspace() or self.waits(r, had) else "\n" if many else " "
-        lost, last, held, self.spaced, self.line, self.signs, self.unsigned, self.as_typed, self.dots, self.was_in = False, 0.0, "", False, "" if here or not add else self.so_far(r, had), None, set(), True, False, False
+        lost, last, held, self.spaced, self.line, self.signs, self.unsigned, self.as_typed, self.dots, self.was_in = False, 0.0, "", False, "" if here or not add else self.so_far(r, had), None, set(), True, set(), False
         try:
             if had and not here and not add:
                 self.wipe(r, had)
