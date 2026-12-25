@@ -24,7 +24,7 @@ What each one is, as its maker's own pages described it on 25 December 2026. Som
 
 ## Take another one when
 
-- **you cannot use your hands** and want every single step under your own control: Windows voice access was made for that. You can also [sign in to the PC with it][login], drag, hold keys, spell, and correct a word it got wrong. TerpPilot does not listen while the PC is locked.
+- **you cannot use your hands** and want every single step under your own control: Windows voice access was made for that. You can also [sign in to the PC with it][login], drag, hold keys, spell, and correct a word it got wrong. TerpPilot cannot be called by voice while the PC is locked.
 - **the work is mostly picture**, such as video editing or 3D: Skydive watches the screen as live video, while TerpPilot looks at single pictures. Figma has not been tried with TerpPilot.
 - **it should go on while your PC is off**, or you want to follow it from your phone: Claude Cowork [does both][cowork], though not for work in the apps on your PC. TerpPilot's routines need it open, and to your phone it can only [send a note](PHONE.md), after a yes on the PC.
 - **you want to find and open things by typing**: Raycast.
