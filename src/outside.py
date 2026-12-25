@@ -465,7 +465,7 @@ class Outside:
         if job.verb in ("act", "task"):         # the program is told what to do next, he only what happened
             sent.BOOK.over(job.text, r["status"], r["say"], took)
             ran = f"{r.get('ran', 0)} step{'s' * (r.get('ran', 0) != 1)} done"
-            s.push(t="result", status=r["status"], text=f"{job.who}: {dict(done=ran if job.verb == 'act' else '', stopped='stopped').get(r['status']) or r['say'] or 'done'}"[:300], ms=took)
+            s.push(t="result", status=r["status"], text=f"{job.who}: {dict(done=ran if job.verb == 'act' else '', stopped='stopped').get(r['status']) or r['say'] or 'done'}"[:300], ms=took, **(dict(ran=True) if job.verb == "act" and r["status"] == "done" else {}))       # ran: the steps did, nobody looked what came of it
         self.note(job, r, took)
         job.put(r)
 

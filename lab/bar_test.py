@@ -242,6 +242,12 @@ def main():
         push(t="held", yes=False); check("and what happened meanwhile is shown after it", js("$('line').textContent") == "Tea is ready", js("$('line').textContent"))
         js("pc={close(){}};1"); push(t="hold", what="Post", item="Hi", who=""); push(t="ended", why="The connection dropped"); push(t="held", yes=False); check("a call that drops in the middle of a question says so", js("$('line').textContent") == "The connection dropped", js("$('line').textContent")); js("pc={};mood='listening';say('','','quiet');1")
         push(t="job", text="Stop me"); push(t="stopping"); check("stopping is grey at once", js("document.body.classList.contains('stopped')")); push(t="result", status="stopped", text="Stopped.", ms=10)
+        # how it ended: a shape, and a check only for what was seen to be done
+        ends = {}
+        for st in ("done", "unproven", "unverified", "fail", "error", "stopped", "declined", "answer", "ask", "a new word"): push(t="job", text="Try it"); push(t="result", status=st, text="Something came of it.", ms=10); ends[st] = js("['did','unsure','failed','halted'].filter(x=>document.body.classList.contains(x)).join()")
+        check("each ending has its shape, and only done has the check", ends == {"done": "did", "unproven": "unsure", "unverified": "unsure", "fail": "failed", "error": "failed", "stopped": "halted", "declined": "halted", "answer": "", "ask": "", "a new word": "unsure"}, ends)
+        push(t="result", status="done", text="Claude: 3 steps done", ms=10, ran=True); check("steps that only ran get none", not js("document.body.classList.contains('ended')"))
+        push(t="result", status="done", text="Done: Saved it.", ms=10); push(t="job", text="And close it"); check("new work takes it away", not js("document.body.classList.contains('ended')")); push(t="result", status="stopped", text="Stopped.", ms=10)
         push(t="mode", to="dictate", text="and the second point is that we really need all of the numbers before Friday"); check("typing along: the newest words", js("$('line').textContent").endswith("before Friday"), js("$('line').textContent")); push(t="mode", to="")
         # Talk stays under the mouse that is on its way to it
         mid = "(()=>{const r=$('main').getBoundingClientRect();return Math.round(r.x+r.width/2)})()"

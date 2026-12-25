@@ -76,6 +76,11 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("broken-odd", 0, 0, [dict(t="broken", why="Something in me broke. If it stays, quit me and run install.cmd", more="PermissionError: [Errno 13] Permission denied", again=True)], ""), ("broken-odd-near", 0, 1, [], ""),
     ("broken-slow", 0, 0, [dict(t="broken", why="The model took too long", again=True)], ""), ("broken-out", 0, 0, [dict(t="broken", head="Claude is signed out", why="Sign in once, then try again", fix="claude", again=True)], ""), ("broken-out-after", 0, 0, [], "$('main').click();1"),
     ("broken-limit", 0, 0, [dict(t="broken", why="You've hit your limit \u00b7 resets 3pm.")], ""), ("broken-server", 0, 0, [dict(t="broken", head="Waiting for your model", why="Hard questions need the one at 192.168.178.120:8080", waiting=True, page="settings/thinker")], ""),
+    # how it ended, in a call and without one
+    ("_", 0, 0, [dict(t="job", text="Save it"), dict(t="step", text="Clicked Save", ok=True)], "close();way='';muted=false;1"), ("end-unsure", 1, 0, [dict(t="job", text="Save it"), dict(t="step", text="Clicked Save", ok=True), dict(t="result", status="unproven", text="I pressed Save, but nothing shows that it is saved.", ms=4210)], ""),
+    ("end-failed", 1, 0, [dict(t="job", text="Save it"), dict(t="result", status="fail", text="There is no Save here.", ms=2100), dict(t="said", text="There is no Save button in this window.")], ""), ("end-stopped", 1, 0, [dict(t="job", text="Save it"), dict(t="result", status="stopped", text="Stopped before I changed anything.", ms=900)], ""),
+    ("end-done-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="done", text="Done: Saved report.docx.", ms=2100)], ""), ("end-unsure-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="unverified", text="I pressed Save, but nothing shows that it is saved.", ms=4210)], ""),
+    ("end-failed-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="error", text="Something broke on the way. Nothing was changed.", ms=2100)], ""), ("end-stopped-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="stopped", text="Stopped. 2 steps had already run.", ms=900)], ""),
 ]
 
 
