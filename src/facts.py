@@ -13,10 +13,10 @@ WORD = r"[^\W\d_]+(?:['\u2019][^\W\d_]+)?"
 NOT = r"(?:not|never|cannot|no longer|(?:can|won|don|didn|doesn|isn|aren|wasn|weren|haven|hasn|hadn|couldn|wouldn|shouldn|mustn|ain)['\u2019]?t)"
 # Words that say no in some way. In a sentence with one of them nobody can tell by rules that a "not" was dropped
 SOFT = re.compile(rf"(?i)\b(?:{NOT}|no|none|nothing|nobody|nowhere|neither|nor|without|unable|unavailable|impossible|unlikely|fail\w*|refus\w+|declin\w+|den(?:y|ied|ies)|reject\w*|miss(?:es|ed|ing)?|lack\w*|avoid\w*|stop\w*|skip\w*|hardly|barely|rather than|instead|out of|except|unless|until|only|yet|"
-                  r"still|pending|waiting|await\w*|too|regret\w*|unfortunately|sorry|afraid|cancel\w*|free of|absent|hold off|pass on|rule out|against|leave out|keep \w+ from|refrain\w*|prevent\w*|un(?!der|it|ion|til|ique|iver|cle)[a-z]{4,}|in(?:correct|complete|valid|sufficient|accura|ability|capable|access|active|adequate|appropriate|convenien|consisten|eligible|visible|secure)\w*|im(?:proper|perfect|practical|mature|polite)\w*|dis(?:agree|like|allow|able|approve|connect|appoint|continu|satisf|courag|honest)\w*|ir(?:regular|relevant|responsible)\w*|illegal\w*|non-?\w{4,}|wrong|bad|poor|weak|broken|closed|empty|off|low|hard|difficult|worse|false|short of)\b")
+                  r"still|pending|waiting|await\w*|too|regret\w*|unfortunately|sorry|afraid|cancel\w*|free of|absent|hold off|pass on|away|busy|gone|elsewhere|abroad|rule out|against|leave out|keep \w+ from|refrain\w*|prevent\w*|un(?!der|it|ion|til|ique|iver|cle)[a-z]{4,}|in(?:correct|complete|valid|sufficient|accura|ability|capable|access|active|adequate|appropriate|convenien|consisten|eligible|visible|secure)\w*|im(?:proper|perfect|practical|mature|polite)\w*|dis(?:agree|like|allow|able|approve|connect|appoint|continu|satisf|courag|honest)\w*|ir(?:regular|relevant|responsible)\w*|illegal\w*|non-?\w{4,}|wrong|bad|poor|weak|broken|closed|empty|off|low|hard|difficult|worse|false|short of)\b")
 # A "not" that says something else, or that a good rewrite may say without one
 NO = re.compile(rf"(?i)\b(?:{NOT}|no|none|nobody|nothing|never)\b")
-IDLE = re.compile(r"(?i)\b(?:(?:don['\u2019]?t|do not|please don['\u2019]?t) (?:hesitate|forget|worry|mind)|(?:can['\u2019]?t|cannot) (?:wait|thank|help but|agree more|stress)|couldn['\u2019]?t (?:agree|be happier|be more)|not (?:only|just|to mention|bad|a problem|an issue|at all)|(?:why|if|whether|or) (?:(?:you|we|i|they|it) )?(?:not|don['\u2019]?t)|"
+IDLE = re.compile(r"(?i)\b(?:(?:don['\u2019]?t|do not|please don['\u2019]?t) (?:hesitate|forget|worry|mind)|(?:can['\u2019]?t|cannot) (?:wait|thank|help but|agree more|stress)|couldn['\u2019]?t (?:agree|be happier|be more)|(?:can['\u2019]?t|cannot) \w+ (?:\w+ ){0,2}?enough|not (?:only|just|to mention|bad|a problem|an issue|at all)|(?:why|if|whether|or) (?:(?:you|we|i|they|it) )?(?:not|don['\u2019]?t)|"
                   r"(?:is|are|do|does|did|was|were|has|have|can|could|would|won|don|should)n?['\u2019]?t (?:it|you|we|they|he|she|i)\b(?=[^.!]*\?)|(?:no|not) (?:later|more|less|fewer|earlier|sooner) than|not (?:until|before|after)|(?:don['\u2019]?t|do not) (?:you )?(?:think|believe|suppose|see why))")
 STEP = set("""be been being is are was were am have has had do does did can could will would shall should may might must able to really actually quite very yet even also just currently now ever always at all going get got gets the a an any my your our his her their its this that these those it them him us me you we i he she they in on of for with by from
     so as and or but if when what who which there here feel feels felt seem seems think believe want wants need sure know like much many more most good great""".split())
@@ -35,7 +35,13 @@ ZONES = dict(eastern="EST EDT ET Eastern", central="CST CDT CT Central", mountai
 ZONE = {token: (zone, token) for zone, all_ in ZONES.items() for token in all_.split()}
 LOW, HIGH = r"(?:at least|no less than|not less than|a minimum of|minimum|more than|over|above|upwards of)", r"(?:at most|up to|no more than|not more than|a maximum of|maximum|max|less than|under|below|fewer than)"
 SOON, LATER = r"(?:before|by|no later than|not later than|until|till)", r"(?:after|later than|following|from|starting|since)"
-KEY = r"(?:the )?(\d[\d:.,]*|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:january|february|march|april|june|july|august|september|october|november|december)(?: \d+)?|noon|midnight|lunch|christmas|" + dictate.NUMBER + r")(?!\w)"
+ORDINAL = r"(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last)"
+SOME, ALL = r"(?:some|most|many|several|a few|half|part)", r"(?:all|every|each)"
+OWNED = r"(?: of)?(?: (?:the|our|my|your|their|these|those))?"
+ONLY = re.compile(r"(?i)\b(?:only|just|solely|exclusively|alone|nobody|no one|none|nothing|unless|must|need\w*|limited|reserved|restricted|requir\w+|except|but|without)\b")
+FORMER = re.compile(r"(?i)\b(?:former\w*|ex|previous\w*|old|used to|was|were|past|once|at the time|back then|no longer)\b")
+ALMOST = re.compile(r"(?i)\b(?:almost|nearly|close to|about|practically|virtually|not quite|soon|as good as|like|barely|mostly|nearing|around|roughly|approximately|shortly|essentially|basically|hardly|few|little)\b")
+KEY = r"(?:the )?(\d[\d:.,]*|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:january|february|march|april|june|july|august|september|october|november|december)(?: \d+)?|may \d+|noon|midnight|lunch|christmas|" + dictate.NUMBER + r")(?!\w)"
 IF = re.compile(r"(?i)\b(?:(?:only |but only )?if|unless|provided(?: that)?|providing|as long as|on (?:the )?condition(?: that)?|assuming|except(?: if| when)?|only when|subject to)\b(?P<rest>[^.!?;\n]*)")
 IFS = re.compile(r"(?i)\b(?:if|unless|provided|providing|as long as|condition\w*|assuming|except\w*|when|whenever|once|until|without|otherwise|or|depend\w*|subject to|should (?:you|we|i|they|it|the)|in case|in that case|whether|only|but|requir\w+|must|need\w*|first|pending|cancel|before|after|then|to avoid|any(?:one|body)? (?:who|that))\b")
 POLITE = re.compile(r"(?i)^\s*(?:(?:you|that|it|this)(?:['\u2019](?:d|s|re|ve))? ?(?:is |are |would |could |can |do(?:n['\u2019]t)? |have |will )*(?:mind|please|like|any (?:further |more |other )?(?:questions?|concerns?)|works?|suits?|okay|ok|fine|need anything|be so kind|help|wish|want|get (?:a|the) chance|have (?:a|the) (?:time|minute|moment|chance|second))|possible|not|so|any|anything|needed|necessary|applicable|only)\b")
@@ -79,13 +85,21 @@ def denied(sentence):
     return out
 
 
+def stem(word):
+    """"mix", "mixed" and "mixing" are one word."""
+    word = re.sub(r"(?<=\w{3})(?:ing|ed|es|s|e)$", "", word)
+    return word[:-1] if len(word) > 3 and word[-1] == word[-2] else word
+
+
 def same(a, b):
-    return dictate.alike(a, b) or len(a) > 3 and a[:4] == b[:4] and dictate.alike(a.rstrip("e"), b.rstrip("e"))
+    return stem(a) == stem(b) or dictate.alike(a, b) or len(a) > 3 and a[:4] == b[:4] and dictate.alike(a.rstrip("e"), b.rstrip("e"))
 
 
 def flips(old, new):
     """Words that have a "not" in one of the texts and none in the other, though the other says them too."""
-    if re.search(r"(?i)\b(?:after|from|starting|once|as of|when)\b", new):        # "not before Monday" is "from Monday"
+    if re.search(r"(?i)\b(?:before|by|until|till)\b", new):                       # and "not after 9" is "before 9"
+        old = re.sub(rf"(?i)\b{NOT}\b(?=[^.!?\n]{{0,60}}\b(?:after|later than)\b)", " ", old)
+    if re.search(r"(?i)\b(?:after|from|starting|once|as of|when|at \d+)\b", new):        # "not before Monday" is "from Monday"
         old = re.sub(rf"(?i)\b{NOT}\b(?=[^.!?\n]{{0,60}}\b(?:before|until|till)\b)", " ", old)
 
     def plainly(word, text):
@@ -99,7 +113,9 @@ def flips(old, new):
 
 
 PAIRS = [(re.compile(rf"(?i)\b(?:{a})\b"), re.compile(rf"(?i)\b(?:{b})\b")) for a, b in (("agree[sd]?", "disagree[sd]?"), ("safe(?:ly)?", "unsafe|dangerous"), ("includ(?:e[sd]?|ing)", "exclud(?:e[sd]?|ing)"), ("able", "unable"), ("accept(?:s|ed)?", "reject(?:s|ed)?|refus(?:e[sd]?)"), ("possible", "impossible"), ("available", "unavailable"),
-                                                                                                         ("allowed", "forbidden|prohibited|disallowed"), ("open", "closed"), ("won", "lost"), ("increas\\w+|rose|went up|risen", "decreas\\w+|fell|went down|dropped|fallen"), ("valid", "invalid"), ("legal", "illegal"), ("likely", "unlikely"), ("always", "never"), ("optional", "mandatory|required"), ("buy(?:s|ing)?|bought", "sell(?:s|ing)?|sold"))]
+                                                                                                         ("allowed", "forbidden|prohibited|disallowed"), ("open", "closed"), ("won", "lost"), ("increas\\w+|rose|went up|risen", "decreas\\w+|fell|went down|dropped|fallen"), ("valid", "invalid"), ("legal", "illegal"), ("likely", "unlikely"), ("always", "never"), ("optional", "mandatory|required"), ("buy(?:s|ing)?|bought", "sell(?:s|ing)?|sold"),
+         (r"(?:on|to|turn) (?:the |your |my )?left", r"(?:on|to|turn) (?:the |your |my )?right(?! (?:away|now|person|people|place|time))"), ("starts|begins|started|began", "ends|ended|finish(?:es|ed)|stops|stopped"), ("opens|open (?:on|at)", "closes|close (?:on|at)"), ("positive", "negative"), ("best", "worst"),
+         (r"(?:(?:is|are|was|were|be)|(?<='s)|(?<='re)) right", "wrong|mistaken"), ("approve[sd]?", "reject(?:s|ed)?|disapprove[sd]?|declined?"), ("cheap(?:er|est)?", "expensive"), ("higher|highest", "lower|lowest"), ("north(?:ern)?", "south(?:ern)?"), ("upstairs", "downstairs"), ("(?<!good )morning", "evening|afternoon"), ("hire[sd]?", "fire[sd]?"))]
 
 
 def opposite(old, new):
@@ -160,13 +176,42 @@ def zones(old, new):
 def limits(old, new):
     """"At least 5" that became "up to 5", and "before Friday" that became "after Friday"."""
     old, new, out = clean(old), clean(new), []
-    for one, other in ((LOW, HIGH), (HIGH, LOW), (SOON, LATER), (LATER, SOON)):
+    state = rf"(?i)\b(?:{NOT}|no|unavailable|only|closed|open|un\w+)\b"
+    for one, other in ((LOW, HIGH), (HIGH, LOW), (SOON, LATER), (LATER, SOON), ("within", r"(?:after|more than|over)")):
         for m in re.finditer(rf"(?i)\b{one} {KEY}", old):
             key = re.escape(m[1].rstrip(".,"))
             here, there = [rf"(?i)\b{x} (?:the )?{key}(?!\w)" for x in (one, other)]
             hit = re.search(there, new)
-            if hit and not re.search(here, new) and not re.search(there, old) and not re.search(rf"(?i)\b(?:{NOT}|no|unavailable|only|closed|open|un\w+)\b", old[max(0, m.start() - 50):m.start()] + " " + new[max(0, hit.start() - 50):hit.start()]):
+            if hit and not re.search(here, new) and not re.search(there, old) and len({frozenset(x.casefold() for x in re.findall(state, y)) for y in (old[max(0, m.start() - 50):m.start()], new[max(0, hit.start() - 50):hit.start()])}) == 1:          # "closed until Monday" is "open from Monday", and not "closed from Monday"
                 out.append(m[0])
+    if not NO.search(old + " " + new):          # "before Ben left"
+        for one, other in (("before", "after"), ("after", "before")):
+            out += [m[0] for m in re.finditer(rf"(?i)\b{one} ((?!the\b|a\b)[a-z']+ [a-z']+)", old) if re.search(rf"(?i)\b{other} {re.escape(m[1])}\b", new) and not re.search(rf"(?i)\b{one}\b", new)]
+    return out
+
+
+def less(old, new):
+    """A small word that went, or became another one: "some rooms" and "all rooms", "only members", "my former boss", "almost done", "the first floor" and "the second floor"."""
+    old, new, out = clean(old), clean(new), []
+    for one, other in ((SOME, ALL), (ALL, SOME)):
+        for m in re.finditer(rf"(?i)\b{one}{OWNED} (\w{{3,}})", old):
+            word = rf"{OWNED} {re.escape(m[1].rstrip('s'))}s?\b"
+            if re.search(rf"(?i)\b{other}{word}", new) and not re.search(rf"(?i)\b{one}\b", new) and not re.search(rf"(?i)\b{other}{word}", old) and not NO.search(old + " " + new):
+                out.append(m[0])
+    for m in re.finditer(rf"(?i)\b{ORDINAL} (\w{{3,}})", old):
+        if (x := re.search(rf"(?i)\b{ORDINAL} {re.escape(m[2])}\b", new)) and not re.search(rf"(?i)\b{m[1]}\b", new) and not re.search(rf"(?i)\b{x[1]}\b", old):
+            out.append(m[0])
+    if (m := re.search(r"(?i)\bonly (?!if|when|because|on\b|\d|(?:" + "|".join(TENS) + r")\b)[\w ]{3,30}? (?:can|may|are allowed|is allowed|should|will|get|gets|have|has)\b", old)) and not ONLY.search(new):
+        out.append(m[0])
+    if re.search(r"(?i)\bi (?:really |highly |seriously )?doubt\b", old) and not SOFT.search(new) and not MAYBE.search(new) and not re.search(r"(?i)\b(?:doubt\w*|scept\w+|skept\w+|question\w*)\b|\?", new):
+        out.append("the doubt")
+    for rule, still in ((r"(?i)\b(?:former|ex)[ -](\w{3,})", FORMER), (r"(?i)\b(?:almost|nearly|as good as) (?!all|every|no|always|never)([a-z]{3,})", ALMOST)):
+        out += [m[0] for m in re.finditer(rule, old) if m[1].casefold() not in TENS and re.search(rf"(?i)\b{re.escape(m[1])}\b", new) and not still.search(new) and not NO.search(new)]
+    # "Tom will not be there" has no word that flips() goes by
+    for m in re.finditer(r"(?i)\b(\w+)(?: (?:will|can|is|are|do|does|did|was|were|has|have|would|could|should))?(?:(?<=\w)n't| not| cannot| can't| won't)((?: \w+)+)", old):
+        said = m[2].split()[:3]
+        if all(x.casefold() in STEP for x in said) and len(said) > 1 and re.search(rf"(?i)\b{re.escape(m[1])}(?:'\w+| \w+) {' '.join(map(re.escape, said))}\b", new) and not SOFT.search(new):
+            out.append(m[0])
     return out
 
 
@@ -232,7 +277,7 @@ def promised(old, new, said):
     if not WILL.search(old) and not OURS.search(old) and (m := WILL.search(new)):
         out.append(" ".join(new[m.start():].split()[:5]).rstrip(".,!"))
     for word, rule in PROMISE.items():
-        if (m := rule.search(new)) and not rule.search(old) and not rule.search(said) and not (word == "immediately" and (HURRY.search(old) or SAID["rush"].search(said))):
+        if (m := rule.search(new)) and not rule.search(old) and not rule.search(said) and not (word == "guarantee" and re.search(r"(?i)\b(?:said|told|agreed)\b[^.!?]*\b(?:would|will|to)\b", old)) and not (word == "immediately" and (HURRY.search(old) or SAID["rush"].search(said))):
             out.append(m[0])
     return out
 
@@ -270,7 +315,7 @@ def turned(old, new, said="", other=False):
     if not SAID["free"].search(said):
         a, b = flips(old, new)
         must, extra = must + a, extra + b
-        must += limits(old, new) + opposite(old, new)
+        must += limits(old, new) + opposite(old, new) + less(old, new)
         extra += promised(old, new, said)
         must += surer(old, new, said)
     if not SAID["person"].search(said):
