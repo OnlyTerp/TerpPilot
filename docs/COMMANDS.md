@@ -137,7 +137,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Make a lesson out of that." After you showed it something: a small file for somebody else, whose TerpPilot then points at each step. What you typed is not in it.
 - "Watch me do this: send the weekly report to Sam." Do it once, say "done". Later: "Send the weekly report to Priya."
 - "Make a skill out of what we just did, and call it weekly report." You see it before it is saved. Claude Code and Codex can use it too. TerpPilot uses the skills they have, also those of your plugins and of the project you have open, after a yes for each new one.
-- "Count my hours." Then "How long was I in Excel today?" or "Where did my time go today?" An add-on that is off until you put `extra = ["hours"]` under `[addons]` in `data/setup.toml`, and it counts only after your yes. [What it keeps](PRIVACY.md#what-is-on-your-disk). "Forget my hours" deletes it.
+- "Count my hours." Then "How long was I in Excel today?" or "Where did my time go today?" With the add-on **hours**, off until you switch it on in the settings, and it counts only after your yes. [What it keeps](PRIVACY.md#what-is-on-your-disk). "Forget my hours" deletes it.
 - "Remember that my dog is called Biscuit." "What do you know about me?"
 
 ## Your day and your papers

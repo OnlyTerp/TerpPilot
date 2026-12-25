@@ -12,7 +12,7 @@ TerpPilot leaves a game alone. What it never does there:
 
 So it cannot play for you, and that is meant to stay so: an anti-cheat takes a program that presses keys for a cheat, whatever it was for.
 
-**Servers you connected** (MCP, such as the one of a Stream Deck) can press keys too. While a game is in front, TerpPilot uses none of their tools that could: it looks at the moment of the call, also after your yes, and says that it left it. What only looks something up works, and so does plain work on notes, mails, issues and the like: try "make an issue of this in GitHub". It goes by what a tool says about itself, so one that hides what it does is not found out. This was tried with stand-ins, not with a real Stream Deck.
+**Servers you connected** (MCP, such as the one of a Stream Deck) can press keys too. While a game is in front, TerpPilot uses none of their tools that could: it looks at the moment of the call, also after your yes, and says that it left it. What only looks something up works, and so does plain work on notes, mails, issues and the like: try "make an issue of this error in GitHub". It goes by what a tool says about itself, so one that hides what it does is not found out. This was tried with stand-ins, not with a real Stream Deck.
 
 A web page is not the window of a game: there it can play 2048, or press something the moment it appears, when you ask for it. If the page says that other people are playing, it does not.
 
@@ -40,7 +40,7 @@ When OBS goes live, Windows' pop-ups go off, and when the stream ends they come 
 
 It knows from the log OBS writes for itself (`%APPDATA%\obs-studio\logs`). It looks there for two lines, "Streaming Start" and "Streaming Stop", and keeps nothing of it. Other streaming programs are not known to it.
 
-**Say it to OBS.** Connect it once in the settings, under OBS. In OBS: Tools, WebSocket Server Settings, tick Enable WebSocket server; Show Connect Info has the password. Then these work at once, also while OBS is minimised:
+**Say it to OBS.** Connect it once in the settings, under OBS. In OBS: Tools, WebSocket Server Settings, tick Enable WebSocket server; Show Connect Info has the password. Then these work, also while OBS is minimised:
 
 - "Switch to the BRB scene." "Go back to the previous scene." "What scenes do I have in OBS?"
 - "Hide my webcam on stream." "Show the chat overlay in OBS." "Mute my mic in OBS." "Mute the music on stream."
