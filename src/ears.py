@@ -113,7 +113,7 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
         if device == "gpu":
             raise
         why = str(e)
-        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=6)
+        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=min(6, os.cpu_count() or 4))         # more than the PC has get in each other's way: with 6 on two cores a phrase took half as long again
         model.many, model.why = other, why                  # for the health check
     try:
         model.judge = Judge(model)
@@ -389,7 +389,7 @@ class Ears:
                     self.level = usual(levels)
                 if talking and loud == SURE:
                     tell(self.begins)
-                if talking and loud in SO_FAR and self.watch() and not getattr(model, "slow", False):
+                if talking and loud in SO_FAR and self.watch() and not getattr(model, "slow", False) and time.perf_counter() - at < .4:      # on a slow PC the last look took longer than he needed to go on talking: another would only make the whole sentence later
                     tell(self.partly, words_in(np.concatenate(phrase)))
                 full = self.whole and len(phrase) * FRAME > self.longest        # he talks and talks: what there is goes on its way, and the rest follows
                 if full or quiet == READ:       # too long for a short command: nothing, and not just its first half
