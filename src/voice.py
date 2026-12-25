@@ -125,6 +125,8 @@ def plainly(e):
         return "Codex is signed in with a key, so calls would be billed. Sign in with ChatGPT, then press Talk."
     if re.search(r"(?i)\b429\b|usage.?limit|rate.?limit", text):
         return "ChatGPT says this plan's voice is used up for now."
+    if why := parts.unsealed(text):
+        return why
     return "The voice did not start. Press Talk to try again." if "http" in text or len(text) > 110 else text
 
 

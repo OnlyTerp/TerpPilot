@@ -79,7 +79,7 @@ With the local voice, a whole sentence ends after a third to half a second of qu
 If the connection drops, it calls back within two minutes when it can. After sleep, press the keys again.
 
 **It says that something else answers in place of Claude, or that the secure connection fails.**
-In a hotel, a train or a café, open any page in your browser and sign in to the Wi-Fi first. If the date or time is wrong, put it right in Windows Settings, Time and language. On a company PC, ask whoever manages it whether the filter's certificate is in Windows. TerpPilot tries again by itself.
+In a hotel, a train or a café, open any page in your browser and sign in to the Wi-Fi first. If the date or time is wrong, put it right in Windows Settings, Time and language. On a company PC, ask whoever manages it whether the filter's certificate is in Windows. With a virus scanner that looks into encrypted connections, its own help can tell you why its certificate is not there. TerpPilot goes by the certificates that Windows trusts, never skips that check, and tries again by itself.
 
 **It gets a name wrong.**
 Put it into Settings, "Your words", one to a line.

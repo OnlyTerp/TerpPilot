@@ -38,6 +38,32 @@ def stopped(e):
     return getattr(e, "winerror", None) in codes or isinstance(e, ImportError) and any(len(x) > 20 and x.rstrip(" .") in str(e) for x in map(ctypes.FormatError, codes))
 
 
+def trusted():
+    """What a connection to the internet is checked against. The libraries behind a key trust only a list of their own. Virus scanners and companies that look into connections sign them anew,
+    with a certificate that they put into Windows: what Windows trusts counts as well, as in every browser. Each certificate is checked as strictly as before."""
+    import httpx
+    trust = httpx.create_ssl_context()
+    try:
+        trust.load_default_certs()
+    except (OSError, ValueError):               # one that is broken in there spoils all of them. Then it is their own list, as before
+        pass
+    return trust
+
+
+def unsealed(e, name="the service", own=False):
+    """Something answers, but not as `name` would: what to do about that, or "" when it was something else. The words are those of Claude Code, Codex and Python. own: a server of his, with no Wi-Fi page or filter before it."""
+    said, seen = "" if isinstance(e, BaseException) else str(e), set()
+    while isinstance(e, BaseException) and id(e) not in seen:           # the libraries wrap it several times
+        seen.add(id(e))
+        said, e = f"{said} {e}", e.__cause__ or e.__context__
+    if re.search(r"(?i)certificate:? (?:certificate )?(?:is )?(?:not yet valid|not valid yet|NotValidYet|(?:has )?expired)|CERT_(?:NOT_YET_VALID|HAS_EXPIRED)", said):
+        return f"The secure connection to {name} fails. The date or time of this PC may be wrong: look in Windows Settings, Time and language."
+    if re.search(r"(?i)self[- ]signed certificate|CERTIFICATE_VERIFY_FAILED|certificate verif|invalid peer certificate|SELF_SIGNED_CERT|UNABLE_TO_(?:GET_ISSUER|VERIFY)|unable to (?:get local issuer|verify the first) certificate|does not match certificate's altnames|hostname mismatch|sign in to network or proxy", said):
+        return f"This PC does not trust the certificate of {name}." if own else \
+            f"Something else answers in place of {name}. If this Wi-Fi has a sign-in page, sign in there first. If not, Windows does not trust a filter or virus scanner on the way."
+    return ""
+
+
 class Wrong(RuntimeError):
     """The file says something that cannot be. The text is for him."""
 

@@ -279,6 +279,8 @@ def ears(device, said, languages=False):
             download_model(n)
             print("is here")
     except Exception as e:                      # a library, the network or the disk: he can do the same about all of them
+        if why := parts.unsealed(e):
+            stop(f"That did not work: {why}\n    Then run install.cmd -Keep. It goes on where it stopped.")
         stop(f"That did not work: {str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__}\n    Check the internet connection and run install.cmd -Keep. It goes on where it stopped.")
 
 
@@ -311,7 +313,7 @@ def speaker(which, yes):
                         raise OSError("it broke off")
             except OSError as e:
                 part.unlink(missing_ok=True)
-                stop(f"could not be downloaded: {str(e)[:120]}. Run this again.")
+                stop(f"could not be downloaded: {parts.unsealed(e) or str(e)[:120] + '.'} Run this again.")
             pc.patient(lambda: os.replace(part, room / f), 30)          # a hundred megabytes, and a virus scanner reads all of it first
             print("is here")
     print("    Start TerpPilot again, and it talks with it" + ("" if parts.read()["voice"]["use"] == "local" else ' once [voice] in data/setup.toml says use = "local"'))

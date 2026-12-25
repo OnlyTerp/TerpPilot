@@ -55,6 +55,8 @@ def plainly(e):
         return "Claude is signed out on this PC. Sign in to Claude Code, then ask me again."
     if chatgpt.signed_out(e):
         return chatgpt.OUT
+    if why := parts.unsealed(e):
+        return why
     limit = re.search(r"(?i)(?:you've (?:hit|reached)|you have hit|(?:you're|your org is) out of|(?:your )?credit balance|usage limit|limit reached)[^\n]{0,90}", text)
     return limit[0].strip().rstrip(".") + "." if limit else "My brain stopped working on that. Ask me once more."
 
@@ -568,15 +570,9 @@ class Web(Warm):
 
 
 def outward(lib, address):
-    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there.
-    And they trust only a list of their own. Virus scanners and companies that look into connections sign them anew, with a certificate that they put into Windows: what Windows trusts counts as well."""
-    import httpx
-    u, trust = urlsplit(address), httpx.create_ssl_context()
-    try:
-        trust.load_default_certs()
-    except (OSError, ValueError):               # one that is broken in there spoils all of them. Then it is their own list, as before
-        pass
-    return lib.DefaultHttpxClient(verify=trust, proxy=not urllib.request.getproxies() and parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80)) or None)
+    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there."""
+    u = urlsplit(address)
+    return lib.DefaultHttpxClient(verify=parts.trusted(), proxy=not urllib.request.getproxies() and parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80)) or None)
 
 
 class AnthropicBrain(Web):
@@ -640,7 +636,7 @@ class AnthropicBrain(Web):
         except a.APIStatusError:
             return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({e.status_code}).")
         except a.APIConnectionError:
-            return Down(line.mistrust(e, "Anthropic") or "Anthropic cannot be reached.")
+            return Down(parts.unsealed(e, "Anthropic") or "Anthropic cannot be reached.")
         except Exception:
             return e
 
@@ -663,7 +659,7 @@ class OpenBrain(Web):
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
-                                              http_client=outward(openai, address or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com") if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
+                                              http_client=outward(openai, address or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com") if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(verify=(address or "").startswith("http://") or parts.trusted(), trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
         self.guess = bool(key and effort)       # not every service knows that word: see ask
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, not key, 0
@@ -783,7 +779,7 @@ class OpenBrain(Web):
         except o.APIConnectionError as e:
             if self.dead:
                 raise RuntimeError("stopped") from e
-            raise Down(line.mistrust(e, self.where) or f"Nothing answers at {self.where}. Is it running?") from e
+            raise Down(parts.unsealed(e, self.where, own=self.slow) or f"Nothing answers at {self.where}. Is it running?") from e
         finally:
             self.stream = None
         if self.dead:

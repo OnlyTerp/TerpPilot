@@ -2,13 +2,13 @@
 
     python lab/pc_av_test.py        no model, no network, no window. Nothing on the PC is changed, and nobody is ever told to switch protection off
 """
-import ctypes, json, os, re, ssl, subprocess, sys, tempfile, threading, time, types
+import base64, ctypes, os, re, ssl, sys, tempfile, threading, time, types
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src")); sys.stdout.reconfigure(encoding="utf-8")
-import brain, chores, configure, doctor, fixit, hands, media, parts, pc, pdfform, pilot, plain, stage, system, tidy             # noqa: E401
+import brain, chores, configure, doctor, fixit, hands, media, parts, pc, pilot, plain, stage, tidy, voice             # noqa: E401
 good, total, ROOT = 0, 0, Path(tempfile.mkdtemp(prefix="av-"))
-KEPT = []
+KEPT, KEPT_SAID = [], []
 
 
 def check(name, ok, seen=""):
@@ -61,6 +61,11 @@ def held():
     said = failed(lambda: pilot.Window.keep_paths(w, [["File", "Open"]])); free(); check("what a menu holds cannot be written down: the step goes on", said is None, said)
 
 
+ROOT_OF_SCANNER = ( # a certificate made for this test, whose key is gone
+        "MIIBqzCCAVGgAwIBAgIUcGunX/ZdK5jZIXWbrHkRo4AOwRswCgYIKoZIzj0EAwIwIjEgMB4GA1UEAwwXU2Nhbm5lciBSb290IGZvciBhIHRlc3QwIBcNMjYxMjI1MDYxNjQwWhgPMjEyNjEyMDEwNj"
+        "E2NDBaMCIxIDAeBgNVBAMMF1NjYW5uZXIgUm9vdCBmb3IgYSB0ZXN0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcOoFAtzTX9Ds15PzCoyfXtxmcdeeFEpXwE4s/iMLRDrgU3UzUSAZ8QSS1A42"
+        "UONHYQ+j2WAq/9XzFz27ETAeR6NjMGEwHQYDVR0OBBYEFFCQRsvzhSZ+NnwQL8YO3q9DF0pwMB8GA1UdIwQYMBaAFFCQRsvzhSZ+NnwQL8YO3q9DF0pwMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQ"
+        "H/BAQDAgIEMAoGCCqGSM49BAMCA0gAMEUCIEkgm9oJ8xsdd8oPguVBtqbvZ3z+hqerJp3a8aPpFcTMAiEA5BgKkyzKeGkvS7e+rzSMB2O+fm6Fn60mcoN13BhluN8=")
 GUARD = "Controlled folder access"
 WEAKER = re.compile(r"(?i)exclu|white ?list|allow ?list|\ballow\b|exception|(?:switch|turn)(?:ed)? (?:it |them |this )?off|disable|anyway")
 
@@ -130,8 +135,32 @@ def taken():
             got = rows(doctor.room)[0]; check("TerpPilot itself lies in a guarded folder: settings would be lost, so that is a fault", got["needed"] and GUARD in got["seen"] and "Move the whole TerpPilot folder" in got["fix"], got)
 
 
+def sealed():
+    der, real = base64.b64decode(ROOT_OF_SCANNER), ssl.enum_certificates
+    knows = lambda b: {x[0][1] for c in b.client._client._transport._pool._ssl_context.get_ca_certs() for x in c["subject"] if x[0][0] == "commonName"}
+    with mock.patch.object(ssl, "enum_certificates", lambda store: [(der, "x509_asn", True)] * (store == "ROOT") + list(real(store))), mock.patch.dict(os.environ, A_KEY="x"):
+        for name, b in ("OpenAI's", brain.OpenBrain("m", "r", None, "A_KEY")), ("a server's nearby", brain.OpenBrain("m", "r", "https://models.lan/v1")), ("Anthropic's", brain.AnthropicBrain("m", "r", "A_KEY")):
+            way = b.client._client._transport._pool._ssl_context; had = knows(b)
+            check(f"{name} connection goes by what Windows trusts, and by the usual list", "Scanner Root for a test" in had and len(had) > 90, len(had))
+            check("  and is checked as strictly as before", way.verify_mode == ssl.CERT_REQUIRED and way.check_hostname)
+    def wrapped(text):
+        try:
+            try: raise ssl.SSLCertVerificationError(1, text)
+            except ssl.SSLError as e: raise RuntimeError("Connection error.") from e
+        except RuntimeError as e: return e
+    unknown = wrapped("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1006)")
+    for name, e in ("an API key", unknown), ("Claude Code", RuntimeError("API Error: Unable to connect to API: Self-signed certificate detected")), ("Claude Code again", RuntimeError("Unable to connect to API (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)")):
+        said = brain.plainly(e); check(f"{name}, and a scanner in between: said what it is", "Something else answers" in said and not WEAKER.search(said) and "Ask me once more" not in said, said)
+    said = voice.plainly(RuntimeError("error sending request for url (https://chatgpt.com/x): invalid peer certificate: UnknownIssuer")); check("the voice says it as well", "Something else answers" in said, said)
+    said = parts.unsealed(wrapped("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate is not yet valid (_ssl.c:1006)")); check("the clock of the PC is wrong: he is sent to the clock", "date or time" in said, said)
+    said = parts.unsealed(unknown, "models.lan", own=True); check("a server of his own is named", said == "This PC does not trust the certificate of models.lan.", said)
+    check("other trouble is not blamed on it", not any(parts.unsealed(x) for x in (RuntimeError("Connection error."), TimeoutError(), "the certificate of attendance is attached")))
+    with mock.patch.object(brain.parts, "read", lambda *a: dict(ears=dict(use="small"))), mock.patch.dict(sys.modules, faster_whisper=types.SimpleNamespace(download_model=mock.Mock(side_effect=unknown))), mock.patch.object(configure, "before", dict), mock.patch.object(configure, "stop", lambda t: KEPT_SAID.append(t)):
+        configure.ears("cpu", False); check("a speech model cannot be fetched because of it: said, and not that the internet is gone", "Something else answers" in KEPT_SAID[0] and "run install.cmd -Keep" in KEPT_SAID[0], KEPT_SAID)
+
+
 if __name__ == "__main__":
-    for part in [held, guarded, advice, taken]:
+    for part in [held, guarded, advice, taken, sealed]:
         try: part()
         except Exception as e: check(f"{part.__name__} runs to its end", False, repr(e))
     [t.join() for t in KEPT]
