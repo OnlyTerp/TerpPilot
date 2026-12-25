@@ -131,7 +131,7 @@ class Addon:
         self.at = self.end = 0                  # the part that was said last, in sentences
         self.began = None                       # when, or None when nothing is being said
         self.warm, self.places, self.trouble = 0.0, None, ""
-        self.hinted = self.warned = False
+        self.hinted = self.warned = self.gone = False
         self.turn = 0                           # goes up with every stop, so what is still being opened then is not read out
         try:
             self.known()
@@ -337,6 +337,7 @@ class Addon:
         if not make:
             raise RuntimeError(f"bookmark cannot do {shown(act)[:30]}")
         with self.lock:
+            self.gone = False
             return make(step, act)
 
     def read(self, step, act):
@@ -437,7 +438,7 @@ class Addon:
         if not self.host.approve(f"Forget your place in {v['name']}", f"You are {self.far(0, v)}. The file itself stays as it is."):
             return "Then it stays."
         self.host.keep(PLACES, json.dumps({k: x for k, x in self.places.items() if k != key}, ensure_ascii=False, indent=1))
-        self.places = None
+        self.places, self.gone = None, True
         if key in self.known():
             raise RuntimeError("I could not take it out of my list")
         if self.text and self.text.key == key:
@@ -466,6 +467,10 @@ class Addon:
             (key, v), = self.match(m["name"]).items()
             return do("where" if m["how"].startswith(("where", "how")) else "read", file=v["name"])
         return None
+
+    def way_back(self, step):
+        """Only a place that was forgotten is gone. After all else "undo that" is about what was done before it."""
+        return None if self.gone else {}
 
     def told(self, step):
         name = f" in {shown(str(step['file']))}" if step.get("file") else ""

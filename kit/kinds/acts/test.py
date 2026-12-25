@@ -37,5 +37,5 @@ host.trouble = None
 two = Window(*[dict(role="CheckBox", label="On", selected=False)] * 2)
 for wrong in (("Save", "on"), ("Light mode", "on"), ("On", "on", two), ("Sync", "maybe"), (None, "on"), ("Sync", None), ("Sync", "off", None)):
     assert turn(*wrong).startswith("went wrong"), wrong
-assert len(host.steps) == 3 and not hasattr(a.real, "way_back"), "TerpPilot takes back presses itself"
+assert len(host.steps) == 3 and a.way_back(dict(do="acts")) == {}, "TerpPilot takes back presses itself"
 print("ok")

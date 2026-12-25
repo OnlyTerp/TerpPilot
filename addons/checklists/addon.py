@@ -75,7 +75,7 @@ class Addon:
     def __init__(self, host):
         self.host, self.lock = host, threading.RLock()
         self.names, self.open, self.now, self.seen = frozenset(), (), "", 0.0      # what quick needs, so that it never reads a file. now: the list that is being gone through; seen: the last word about it
-        self.marks, self.did, self.past = 0, None, []           # each change: (number, the list, what it was, what it became, which one was open)
+        self.marks, self.did, self.gone, self.past = 0, None, False, []           # each change: (number, the list, what it was, what it became, which one was open)
         self.store = Store(host, "checklists", {"about": "Checklists of TerpPilot's add-on checklists. Things can be added or taken out here by hand.", "lists": {}}, sound)
         try:
             self.load()
@@ -107,7 +107,7 @@ class Addon:
             data["lists"][name] = new
         self.store.write(data, forget)
         if forget:                              # what is deleted for good is not kept for an undo either
-            self.past = [p for p in self.past if p[1] != name]
+            self.past, self.gone = [p for p in self.past if p[1] != name], True
         else:
             self.marks += 1
             self.did = self.marks
@@ -165,9 +165,10 @@ class Addon:
         if act == "drop":
             return self.do_drop(step)           # it waits for the user, so not with the lock
         with self.lock:
-            self.did = None
-            data = self.load()
+            self.did, self.gone = None, False
+            data, open_ = self.load(), self.now
             told = getattr(self, "do_" + act)(data, step)
+            self.gone = self.gone or not self.did and self.now != open_        # begun or put aside: that is no change of a list, and not nothing either
             self.seen = time.monotonic()
             if note := data.get("tell the user"):
                 clean_data = self.store.read()[0]
@@ -339,7 +340,7 @@ class Addon:
 
     def do_drop(self, step):
         with self.lock:
-            self.did = None
+            self.did, self.gone = None, False
             data = self.load()
             if not step.get("name"):
                 raise RuntimeError("say which checklist to delete")
@@ -374,8 +375,9 @@ class Addon:
         return f"The {name} checklist is gone again." if old is None else f"The {name} checklist is as it was, {len(self.todo(old))} of {len(old['items'])} open."
 
     def way_back(self, step):
-        did, self.did = self.did, None
-        return dict(do="checklists", act="undo", mark=did) if did and step.get("act") != "undo" else None
+        """The change this one made, None when it was for good or only began or ended one, and {} when nothing changed, so that "undo that" goes to what was done before it."""
+        did, gone, self.did, self.gone = self.did, self.gone, None, False
+        return None if gone or step.get("act") == "undo" else dict(do="checklists", act="undo", mark=did) if did else {}
 
     # ---- what TerpPilot asks ------------------------------------------------------------
     def near(self, most):

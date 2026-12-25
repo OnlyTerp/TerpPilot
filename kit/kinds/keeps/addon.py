@@ -57,8 +57,8 @@ class Addon:
         raise RuntimeError("I can add to a count or show it")
 
     def way_back(self, step):
-        """For "undo that", asked right after each serve: the step that takes back what this one did, or None when it changed nothing."""
-        return dict(do="keeps", act="undo", mark=self.last) if self.last else None
+        """For "undo that", asked right after each serve: the step that takes back what this one did, {} when it changed nothing, or None for a change that cannot be taken back."""
+        return dict(do="keeps", act="undo", mark=self.last) if self.last else None if step.get("act") == "undo" else {}
 
     def quick(self, text, window):
         m = re.fullmatch(r"count one more (\w{2,20})", text)

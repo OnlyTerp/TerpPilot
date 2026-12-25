@@ -110,5 +110,6 @@ for say, step in {"What's the air quality?": dict(what="air", when="today"), "Ho
 for say in ("Do I need an umbrella tomorrow?", "What's the air quality in winter?", "What's the air quality in January?", "What's the air quality in my room?", "What's the air quality in Paris on Friday?",
             "What's the UV index and the temperature?", "How is the air?", "What is the UV index in Excel called", "Open the air quality page", "What's the air quality in", "Do I need sunscreen in"):
     assert a.quick(say, None) is None, f"it took: {say} {a.quick(say, None)}"
+assert a.way_back(dict(do="air")) == {}, "it only looks, so undo goes to what was done before"
 assert not host.asked and not host.aloud
 print("ok")

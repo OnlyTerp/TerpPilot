@@ -315,6 +315,10 @@ class Addon:
             return dict(do="hub", act=act, name=name if len(known) > 1 else known[0]) if known else None
         return None if act == "issues" else dict(do="hub", act=act, more=True)          # "in terppilot" may still come
 
+    def way_back(self, step):
+        """It only looks, so "undo that" is about what was done before it."""
+        return {}
+
     def told(self, step):
         return dict(reviews="Looked for reviews on GitHub", checks="Looked at the checks on GitHub", issues="Looked for issues on GitHub", assigned="Looked what is assigned on GitHub").get(str(step.get("act")), "Looked on GitHub")
 

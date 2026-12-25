@@ -22,7 +22,7 @@ def fails(act, says, **more):
 
 assert a.quick("count one more coffee", None) == dict(do="keeps", act="add", what="coffee")
 assert a.quick("count the words in this", None) is None, "it took a sentence that is not its own"
-assert do("show") == "Nothing is counted yet." and a.way_back(dict(act="show")) is None
+assert do("show") == "Nothing is counted yet." and a.way_back(dict(act="show")) == {}         # it only looked, so "undo that" goes to what was done before
 assert do("add", what="Coffee") == "coffee: 1." and do("add", what="coffee", n=2) == "coffee: 3."
 
 # "undo that" takes back the last one, and only as long as nothing else has changed it

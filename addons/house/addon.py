@@ -34,7 +34,7 @@ class Addon:
     """
 
     def __init__(self, host):
-        self.host, self.halt, self.known = host, threading.Event(), {}
+        self.host, self.halt, self.known, self.sent = host, threading.Event(), {}, False
 
     # ---- Home Assistant ---------------------------------------------------
     def ask(self, path, send=None):
@@ -173,6 +173,7 @@ class Addon:
         body = {"entity_id": ids[0] if len(ids) == 1 else ids} | ({"brightness_pct": to} if act == "dim" else {})
         if self.halt.is_set():
             raise RuntimeError("Stopped. Nothing was sent")
+        self.sent = True
         self.ask(f"services/{todo[0].domain}/turn_{'off' if act == 'off' else 'on'}", body)
         now = self.after(ids, act, to)
         blind = [x for x in now if x.guessed and not x.lost]
@@ -204,6 +205,7 @@ class Addon:
     # ---- TerpPilot --------------------------------------------------------
     def serve(self, step, window):
         self.halt.clear()
+        self.sent = False
         act = str(step.get("act") or "read").strip().casefold()
         if act == "read":
             return self.read(step)
@@ -228,6 +230,10 @@ class Addon:
             name = bare(m[1])
             return dict(do="house", act="dim", name=m[1], to=int(m[2])) if not name & {"screen", "monitor", "display"} and self.known.get(frozenset(name)) == ["light"] and 1 <= int(m[2]) <= 100 else None
         return None
+
+    def way_back(self, step):
+        """What was sent cannot be taken back from here. When nothing was, "undo that" is about what was done before it."""
+        return None if self.sent else {}
 
     def told(self, step):                       # no names: this is on the screen, and it is not known here whether it worked
         return "Looked at your home" if step.get("act", "read") == "read" else "Asked Home Assistant"

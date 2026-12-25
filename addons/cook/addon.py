@@ -333,7 +333,8 @@ class Addon:
         return self.on() and self.running and time.monotonic() - self.used < OPEN
 
     def way_back(self, step):
-        return dict(do="cook", act="undo", mark=self.did) if self.did else None
+        """The change this one made. {} when it made none, so that "undo that" goes to what was done before it."""
+        return dict(do="cook", act="undo", mark=self.did) if self.did else None if step.get("act") == "undo" else {}
 
     def quick(self, text, window):
         """Only while a recipe is open and was spoken of. "Next step" without one belongs to a guide or a video."""

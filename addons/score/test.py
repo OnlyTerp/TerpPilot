@@ -120,9 +120,9 @@ do("start", players=["Sam", "Alex"])
 one, two = back("add", who="Sam", n=2), back("add", who="Alex", n=3)
 assert one and two and one != two and not back("show") and not back("sort")
 fails("since", "undo", mark=one["mark"])
-assert a.serve(two, None) == "Took back 3 points for Alex. Sam 2, Alex 0." and not a.way_back(two)
+assert a.serve(two, None) == "Took back 3 points for Alex. Sam 2, Alex 0." and a.way_back(two) is None
 fails("since", "undo", mark=two["mark"])
-assert "Who do you mean" in do("add", n=3) and not a.way_back({}), "a question has changed nothing"
+assert "Who do you mean" in do("add", n=3) and a.way_back({}) == {}, "a question has changed nothing"
 assert a.serve(one, None) == "Took back 2 points for Sam. Sam 0, Alex 0.", "it was for the points, not for the question"
 one = back("add", who="Sam", n=2)
 restart()

@@ -110,7 +110,7 @@ back = a.way_back(dict(do="care", act="done"))
 do("done", name="test the smoke alarm")
 fails("something else", **{k: v for k, v in back.items() if k != "do"})
 do("show")
-assert a.way_back(dict(do="care", act="show")) is None
+assert a.way_back(dict(do="care", act="show")) == {}
 fails("keep nothing about boiler", "show", name="boiler")
 do("start", name="change the water filter"), do("start", name="change the furnace filter", every=3, unit="months")
 fails("more than one fits", "done", name="filter")

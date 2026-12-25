@@ -15,7 +15,7 @@ SHORT = {"tbsp", "tbsps", "tbs", "tsp", "tsps", "oz", "lb", "lbs", "fl oz"}
 THINGS = {x: x + "s" for x in "egg onion carrot lemon lime orange apple banana shallot leek courgette zucchini cucumber avocado pepper yolk".split()} | {"egg white": "egg whites", "potato": "potatoes", "tomato": "tomatoes", "egg yolk": "egg yolks"}
 MEASURED = METRIC | LARGE | SHORT | {"cup", "cups", "tablespoon", "tablespoons", "teaspoon", "teaspoons", "ounce", "ounces", "pound", "pounds", "pint", "pints", "quart", "quarts"}
 UNITS = MEASURED | set(ONES) | set(ONES.values())
-CONTAINER = r"(?:cans?|tins?|jars?|packets?|packages?|packs?|bags?|box(?:es)?|bottles?|cartons?|tubs?|blocks?|sticks?|containers?|sachets?|envelopes?)"
+CONTAINER = r"(?:cans?|tins?|jars?|packets?|packages?|packs?|bags?|box(?:es)?|bottles?|cartons?|tubs?|blocks?|containers?|sachets?|envelopes?)"
 
 _N = r"(?:\d{1,4} \d{1,2}/\d{1,2}|\d{1,3}/\d{1,2}|\d{1,3}(?:,\d{3})+(?!\d)|\d{1,6}(?:[.,]\d{1,3})?)(?![\d/])"
 _U = r"(?:fl\.? oz|" + "|".join(sorted(UNITS - {"fl oz"}, key=len, reverse=True)) + r")(?![a-z])\.?"
@@ -24,7 +24,7 @@ FRONT = re.compile(rf"(?i)(?P<pre>(?:(?:the |finely |freshly |grated |squeezed )
 SAME = re.compile(rf"(?i)(?P<pre> ?(?:/|=) ?| ?\((?:about |approx\.? |around |or )?){RANGE}(?P<gap> ?)(?P<unit>{_U})(?P<end> ?\)?)")
 PLUS = re.compile(rf"(?i)(?P<pre>(?: plus|,? \+|,? and| \+)(?: another| an extra| a further)? ){RANGE}(?P<gap> ?)(?P<unit>{_U})")
 NO_AMOUNT = re.compile(r"(?i) ?(?:%|percent\b|-? ?(?:inch(?:es)?|cm|mm|centimet|millimet|degrees?|minutes?|mins?|hours?|days?)\b|[\"″”°]|in\.? (?:piece|knob|stick))")
-EACH = re.compile(rf"(?i)(?: ?[x×] ?\d| ?\(?\d[\d.,/ ]*[ -]?(?:{_U})\)? ?(?:[a-z]+ ){{0,2}}{CONTAINER}\b)")
+EACH = re.compile(rf"(?i)(?: ?[x×] ?\d| ?\(?\d[\d.,/ ]*[ -]?(?:{_U})\)? ?(?:[a-z]+ ){{0,2}}(?:{CONTAINER}|sticks?)\b)")
 
 
 def plain(line):
@@ -107,7 +107,8 @@ def scaled(line, by):
     if front is None:
         return line, "all"
     rest, out = m["rest"], m["pre"] + (front.removeprefix("about ") if re.search(r"(?i)(?:about|approx|around|roughly|ca)", m["pre"]) else front)
-    if m["unit"] and m["unit"].casefold().rstrip(".") in MEASURED:       # "1 cup (240 ml)" and "200g/7oz" say the same twice
+    unit = (m["unit"] or "").casefold().rstrip(".")
+    if unit in MEASURED or unit in ("stick", "sticks") and not re.match(r"(?i) ?\([^)]*\beach\b", rest):       # "1 cup (240 ml)", "200g/7oz" and "2 sticks (1 cup)" say the same twice
         while (same := SAME.match(rest)) and (more := piece(same, by)):
             out, rest = out + same["pre"] + more + same["end"], rest[same.end():]
     elif EACH.match(rest) or re.fullmatch(CONTAINER, m["unit"] or "", re.I) and not re.search(r"\d", re.sub(r"^ ?\([^)]*\)", "", rest)):                      # "2 (14 oz) cans", "2 x 400g tins": more of them, and each as large as before

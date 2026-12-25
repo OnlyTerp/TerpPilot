@@ -219,5 +219,6 @@ for text in ("Any new issues in TerpPilot. Close them.", "what is assigned to me
              "do i have anything not pushed", "which branch am i on", "what did i change in terppilot", "did the checks pass on my last pull request and merge it", "which pull requests wait for sam"):
     assert a.quick(text, None) is None, f"it took {text!r}"
 assert "octocat" not in a.told(dict(do="hub", act="issues", name="octocat/TerpPilot"))
+assert a.way_back(dict(do="hub", act="checks")) == {}, "it only looks, so undo goes to what was done before"
 assert not host.logged and not host.aloud and not host.shown and not list(host.data.iterdir()), "nothing is written down"
 print("ok")

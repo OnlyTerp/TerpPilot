@@ -55,7 +55,7 @@ def restart():
 
 
 # ---- nothing is there yet ------------------------------------------------------------
-RUNNING = """done|Done.|that's done|check|packed|it's packed|tick it off|skip it|later|leave that one for later|untick that|the last one wasn't done|what's left|what is still missing|start the checklist over|stop the checklist|passport is packed|tick off the passport|done with the socks""".split("|")
+RUNNING = """done|Done.|that's done|check|packed|it's packed|tick it off|skip this item|later|leave that one for later|untick that|the last one wasn't done|what's left|what is still missing|start the checklist over|stop the checklist|passport is packed|tick off the passport|done with the socks""".split("|")
 assert not any(ask(x) for x in RUNNING) and a.around() == "" and not a.there()
 assert "no checklist yet" in say("Which checklists do I have?") and not file.exists(), "looking wrote a file"
 for act in ("start", "done", "skip", "back", "left", "over", "end", "add", "remove", "drop"):
@@ -70,7 +70,7 @@ assert not any(ask(x) for x in RUNNING), "it only exists, nobody goes through it
 assert say("Start my packing list") == say("Okay, go through the packing checklist with me, please.") == "Packing, 4 things. First: passport."
 assert a.there() and 'the one read out: "passport"' in a.around()
 assert say("Done.") == "Passport, ticked. Next: phone charger."
-assert say("skip it") == "Phone charger comes again at the end. Next: socks."
+assert say("skip this item") == "Phone charger comes again at the end. Next: socks."
 assert say("What's left?") == "3 of 4 left on the packing checklist: socks, toothbrush and phone charger."
 assert say("Toothbrush is packed") == "Toothbrush, ticked. Next: socks."
 assert say("untick that") == "Toothbrush is open again. 3 left." and "toothbrush" not in lists()["packing"]["ticked"]
@@ -121,9 +121,9 @@ try:
     raise SystemExit("an old undo took the gloves away")
 except RuntimeError as e:
     assert "changed since" in str(e)
-assert a.way_back(dict(do="checklists", act="left")) is None
+assert a.way_back(dict(do="checklists", act="left")) == {}
 do("left")
-assert a.way_back(dict(do="checklists", act="left")) is None, "looking has nothing to take back"
+assert a.way_back(dict(do="checklists", act="left")) == {}, "looking has nothing to take back"
 do("make", name="chargers", items=["phone charger", "laptop charger"])
 fails("which one: phone charger or laptop charger?", "done", name="chargers", item="charger")
 fails("nothing would be left", "remove", name="chargers", items=["phone charger", "laptop charger"])
@@ -212,7 +212,7 @@ for text, step in {
     assert ask(text) == step, (text, ask(text))
 OTHERS = """make a checklist|make a checklist for packing|make a checklist for this page|make a checklist called packing with everything on this page|make a packing checklist with the usual things|make a checklist for the trip with passport charger socks toothbrush hat gloves
 make a checklist from this email|make a packing list with socks and hats|add milk to my shopping list|what's on my shopping list|start my shopping list|start the video|start my computer|do my homework list|go through my mail|go through the list of files|run the tests|resume the playlist
-next|skip|skip this song|got it|I'm done|I am done|we're done here|yes|no|okay|stop|never mind|undo that|next one|go on|how many are left|how much time is left|what's left on my to-do list|what's left on my battery|what is left of the budget|the download is done|is it done|are you done|check my mail|check the weather
+next|skip|skip this|skip that|skip it|skip that one|skip this song|got it|I'm done|I am done|we're done here|yes|no|okay|stop|never mind|undo that|next one|go on|how many are left|how much time is left|what's left on my to-do list|what's left on my battery|what is left of the budget|the download is done|is it done|are you done|check my mail|check the weather
 check this out|check that box|when that's done, open youtube|dinner is done|tell me when it's done|the last one|start over|start it again|finish it|leave it alone|leave this page|close the window|close it|that's enough|what is missing in this sentence|tick the box|done with work for today|lights off|turn off the lights|lights""".replace("\n", "|").split("|")
 for state in ("quiet", "going through one"):
     for text in OTHERS:

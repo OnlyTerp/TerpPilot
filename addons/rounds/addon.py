@@ -246,6 +246,10 @@ class Addon:
             return dict(do="rounds", act="start", rounds=int(n), work=work, rest=rest, **({} if m["rest"] else dict(more=True)))
         return None
 
+    def way_back(self, step):
+        """What only looks leaves "undo that" to what was done before it."""
+        return {} if step.get("act") == "left" else None
+
     def told(self, step):
         return dict(breathe="Breathing", pause="Paused the rounds", go="Going on with the rounds", skip="Skipped this round", left="Looked at the rounds", end="Ended the rounds").get(step.get("act"), "Rounds")
 

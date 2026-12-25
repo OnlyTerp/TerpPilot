@@ -33,7 +33,7 @@ assert do(w, to="on") == ("Nothing to do: all that I may change are ticked alrea
 assert do(w, to="off", but=["tuesday"]) == ("Cleared 2 boxes.", 2) and state(w) == dict(Monday=False, Tuesday=True, Wednesday=False)
 assert do(w, to=True, **{"with": "Monday"}) == ("Ticked 1 box.", 1) and not state(w)["Wednesday"]
 assert all(s["do"] == "click" for s in host.steps) and not host.asked, "TerpPilot asks where it is needed, not the add-on"
-assert not hasattr(a.real, "way_back"), "TerpPilot takes back presses itself, and both together would turn them twice"
+assert a.way_back(dict(do="boxes")) == {}, "TerpPilot takes back presses itself, and both together would turn them twice"
 
 # a name that is not there, or a step that makes no sense, changes nothing
 w = Window(box("Marketing", True), box("Necessary", True), box("Mon", True))
