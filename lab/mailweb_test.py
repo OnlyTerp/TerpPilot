@@ -169,6 +169,20 @@ def words(_=None):
         got = answered(*begun, **who); check(f"an answer to Katrin does not go into the empty mail to Bob: {name}", got[0] == [""] and "begun there already" in got[1], got)
     for name, begun, who in (("she is found, and Reply is pressed", (), {"from": "Katrin"}), ("into the empty answer he has begun", (line(8, "Edit", "Message Body", 85),), {}), ("the same with a line for the subject", bob("Re: Dinner"), {})):
         got = answered(*begun, **who); check(f"an answer to Katrin is written: {name}", got[0] == ["Thursday works"] and "not sent" in got[1], got)
+    class Listed:
+        """A list of mails in Gmail. The search finds those with the first word of the sender, and what is ticked can be deleted."""
+        at, doc, tap, url, title = dict(window_id=0), 1, None, "https://mail.google.com/mail/u/0/#inbox", "Inbox - me@x.com - Gmail"
+        def __init__(s, *labels): s.all, s.on = list(enumerate(labels, 1)), set()
+        read = steady = lambda s: s; loading = lambda s: False
+        body = property(lambda s: [line(1, "Button", "Delete")] + [r for n, x in s.all for r in (line(2 * n, "DataItem", x), dict(line(2 * n + 1, "CheckBox"), selected=n in s.on))])
+        def visit(s, url): s.url = url
+        def click(s, r):
+            if r["label"] == "Delete": s.all, s.on = [x for x in s.all if x[0] not in s.on], set()
+            else: s.on ^= {r["id"] // 2}
+    H.approve = lambda what, item="", many=(), **k: (asked.append((what, list(many))), True)[1]; m.marked = lambda w: [mailweb.clean(x) for n, x in w.all if n in w.on]
+    def binned(who, *labels): w = Listed(*labels); said = m.serve(dict(do="mail", act="delete", **{"from": who}), w); return [x for _, x in w.all], said
+    receipt = "Uber , Your receipt, Dec 3, Thanks for riding"; got = binned(["Uber"], receipt, "Uber , Your trip, Dec 2, Hello", receipt, "Theo , Rent, Dec 1, About Uber")
+    check("two mails that look exactly the same are deleted together with the others", got == (["Theo , Rent, Dec 1, About Uber"], "3 emails are in the trash."), got)
     check("nobody to be read above the box is no fault", m.to(Fake(fox=False, body=[line(1, "Text", "bob@x.com"), line(5, "Edit", "Message Body", 85)], lines=lambda r: r["id"] == 5)) == "")
     box = lambda fox, *b: (m.editor(Fake(fox=fox, at=dict(window_id=0), body=list(b), lines=lambda r: not fox and r["id"] == 5)) or {}).get("id")
     got = box(True, line(1, "Edit", high=48), line(5, "Edit", high=85)), box(True, line(1, "Edit", high=92)), box(True, line(1, "ComboBox"), line(4, "Edit", "Subject"), line(5, "Edit", high=85), line(6, "ComboBox", high=92)), box(False, line(1, "Edit", high=92), line(5, "Edit", high=30))
