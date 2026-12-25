@@ -163,6 +163,27 @@ for text in ("delete dis", "erase dat", "clear dis", "send dis", "send dat messa
     check("nothing that erases, sends or answers is mended: " + text, not any(at_once(text, Elsewhere)) and reflex.plain(text).split()[-1] != "this" and words.verdict(text) == words.verdict(reflex.plain(text)), reflex.plain(text))
 check("more may come after it: mute dis(cord)", reflex.half("mute dis") and reflex.half("refresh dat"))
 
+# ---- everyday words for sound, songs and pages, and scrolling by itself -----------------------------
+EVERYDAY = {
+    ("scroll", "down"): ["Scroll down slightly.", "scroll downwards a bit", "scroll down just a touch"], ("scroll", "bottom"): ["Go to the end of the page", "Go all the way to the bottom of the page."],
+    ("page", "back"): ["Go back again.", "go one page back", "back to the page before"], ("page", "reload"): ["refresh the web page"],
+    ("pc", "pause"): ["Just pause it for now.", "turn the music off", "would you mind turning that song off"], ("pc", "play"): ["Un-pause it.", "press play again", "resume playback"],
+    ("pc", "next"): ["skip the current song", "Move on to the next track"], ("pc", "previous"): ["go back to the last song", "play the previous track"],
+    ("pc", "mute"): ["Turn the sound off.", "mute this video", "put it on mute"], ("pc", "unmute"): ["Un-mute it.", "take it off mute"],
+    ("pc", "louder"): ["Could you make it a little louder, please?", "turn it up a notch", "raise the volume a bit", "turn it back up", "crank it up"], ("pc", "quieter"): ["A bit quieter.", "lower the volume", "turn that down a touch", "turn it down slightly"],
+    ("full", "full screen"): ["enter full screen", "make this video full screen"], ("unfull", "normal size"): ["come out of full screen", "take it out of full screen"],
+    ("roll", "until you say stop"): ["Keep scrolling until I tell you to stop", "start scrolling through my feed slowly", "Keep scrolling, I'm not there yet", "scroll down slowly while I read", "auto scroll please"]}
+for want, texts in EVERYDAY.items():
+    for text in texts: check("everyday words: " + text, at_once(text) == [want], at_once(text)); check("known as finished: " + text, reflex.shaped(text), reflex.plain(text))
+for text in ("Go back to the drawing board.", "Turn it up to the editor.", "Pause for a second, I'm thinking.", "Go back again to the pricing table", "Go down the list and tell me the names", "Go to the end of the document", "Make it louder than the vocals", "A bit louder than yesterday",
+             "Lower the volume of emails", "Raise the price a bit", "Bring it up", "Lower it", "Turn the sound off for notifications", "Turn the lights off", "Turn the video off", "Mute the group chat", "Take it back", "Take it off", "Play the last song on the list", "Skip the current step", "Skip the intro",
+             "Don't make it louder", "Don't turn the music off", "Is it a bit louder?", "Scroll slightly", "scroll down a couple of times", "Hit the back button", "Enter full name", "Exit the meeting",
+             "Keep in mind that scrolling is broken", "Keep the scroll position", "Continue without scrolling", "Go stop the auto scroll", "Keep the page from scrolling", "Start a note about slow scrolling", "Continue working on the scroll feature", "Scroll wheel is slowly dying", "Continue to stop scrolling",
+             "Keep the header fixed while scrolling", "Keep scrolling to the pricing part"):
+    check("only sounds like it: " + text, not any(at_once(text)), at_once(text))
+now = time.perf_counter(); [f((x * 3000)[:3000] + "zz") for f in (reflex.plain, reflex.rolls) for x in ("scroll down a bit ", "turn it up a bit ", "keep scrolling through ", "until i ", "a")]
+check("long talk is looked at quickly", time.perf_counter() - now < 2, time.perf_counter() - now)
+
 # ---- talk that ends in the name of a button ----------------------------------------------------
 class Buttons(Page): body = [row(n, "Button", x) for n, x in enumerate("Like Follow Share Subscribe Save Post Reply Delete Home".split(), 1)]
 for text in ("Do you like it?", "do you like", "do you follow", "maybe like", "you should follow", "you can share", "can we post", "you could subscribe", "maybe delete", "like or whatever", "why don't you reply", "feel free to share", "do you close Discord", "do you pause"):

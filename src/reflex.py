@@ -21,7 +21,7 @@ Reflex = namedtuple("Reflex", "kind value name")
 START = re.compile(r"^(?:(?:hey|hi|okay|ok|alright|all right|cool|perfect|nice|great|now|and|then|so|yo|please|terp ?pilot|terp|just|also|here|man|bro|dude|actually|uh|um|uhm|er|hmm|oh|well|"
                    r"thanks|thank you|gotcha|got it|sorry|my bad|like(?= (?:can|could|just|uh|um|go|open|close|click|play|search|scroll|refresh|reload|pause|start|keep|turn|show)\b)|"
                    r"no(?! (?:cookies?|alarms?|reminders?|timers?)\b)|yeah|yep|yes|can you|could you|would you|will you|i want you to|i need you to|i want to|let's|lets|go ahead and|try to|try and) )+")
-END = re.compile(r"(?: (?:it's a (?:web ?)?site|the (?:web ?)?site|please|(?<=please )(?:my )?dear|(?<=thank you )dear|too|as well|for me|now|right now|real quick|quickly|thanks|thank you|bro|man|dude|terp ?pilot|terp|on (?:the|this|that) (?:page|screen|site|website)|"
+END = re.compile(r"(?: (?:it's a (?:web ?)?site|the (?:web ?)?site|please|(?<=please )(?:my )?dear|(?<=thank you )dear|too|as well|for me|for now|now|right now|real quick|quickly|thanks|thank you|bro|man|dude|terp ?pilot|terp|on (?:the|this|that) (?:page|screen|site|website)|"
                  r"if you (?:can|could|don't mind|would)|if possible|(?:thank you|thanks) (?:so much|a lot)|(?:please|thank you|thanks) (?:dear|love|honey)|(?:can|could|will|would) you|real fast|mate|buddy|"
                  r"(?:in|on) (?:the|my|that) (?:\w+ )?tab|(?:it's|its|that's|thats) (?:already )?open|there(?:'s| is) already (?:a|one) (?:tab )?open|there(?:'s| is) already a tab(?: open)?|(?:in|on|from|using|with) (?:google )?chrome|(?:in|on|from|using) (?:the|my) browser|on here|right there|over there|there|up there))+$")
 NUMBERS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
@@ -71,7 +71,7 @@ SEEK = re.compile(rf"(skip|go|jump|move|seek|fast forward|forward|rewind)(?: me)
 BIT = re.compile(rf"(skip|jump|fast forward|rewind)(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:a (?:little|bit)|a little bit))?|(go) (back|forward|ahead) (?:a (?:little|bit)|a little bit)")
 AGO = re.compile(rf"(?:(back|ahead|forwards?) {MUCH}|{MUCH} (back|ahead|forwards?))")          # "back ten seconds", "ten seconds back"
 SEEK_TO = re.compile(r"(?:skip|go|jump|take me|move|seek|fast forward|rewind)(?: (?:the video|it|this|that))?(?: (?:ahead|forward|back))? to (?:the )?(\d{1,2}(?:[: ]\d\d){1,2}|\d{1,3} (?:minutes?|mins?)(?: mark)?)")
-OVER_AGAIN = re.compile(rf"(?:start|play|run)(?: (?:the|this|that) (?:video|song|clip)| it| this| that)? (?:over|again from the (?:start|beginning|top)|from the (?:very )?(?:start|beginning|top))|restart (?:(?:the|this|that) (?:video|song|clip)|it|this|that)|"
+OVER_AGAIN = re.compile(rf"(?:start|play|run)(?: (?:the|this|that) (?:video|song|clip)| it| this| that)? (?:over(?: again)?(?: from the (?:start|beginning|top))?|again from the (?:start|beginning|top)|from the (?:very )?(?:start|beginning|top))|restart (?:(?:the|this|that) (?:video|song|clip)|it|this|that)|"
                         r"(?:go |take me |skip |rewind )?(?:it )?(?:back )?to the (?:start|beginning)(?: of (?:the|this) (?:video|song|clip))?")
 PLAY_IT = re.compile(r"(?:play|start|continue)(?: (?:it|this|that|the (?:video|song|clip)))?|(?:play|start) again|(?:press|hit) play")        # not "play it again": from here, or from its start? That is for the model
 NEXT_ONE = re.compile(r"(?:(?:play|go to|skip to|put on) )?(?:the )?next (?:video|one|song)|skip(?: (?:this|that|the))?(?: (?:video|one|song))?|skip it")
@@ -85,6 +85,11 @@ FEED = re.compile(r"(?:(?:start|begin|go|keep|continue|do|some|a bit of|let's|le
                   r"(?: (?:slowly|fast|quickly|down|up))?(?: (?:(?:through|down|on|in|along) )?(?:(?:my|the|this|that) )?(?P<where>[a-z0-9 .]+?))??"
                   r"(?: (?:for me|for (?:a|me a) (?:bit|while|little|little bit|minute)|a bit|a while|until (?:i|you hear)\b.*|by itself|on your own|slowly|please))*")
 HERE = {"feed", "page", "timeline", "home feed", "homepage", "home page", "here", "it", "this", "that", "site", "website", "tab", "list", "whole page", "whole thing", "comments", "replies", "results"}
+# Every word of it has to be about that: "keep the scroll position" and "go stop the auto scroll" have the same words in them. What he scrolls through may have any name, and why or how long may be said in any words
+ROLL_WORDS = set("scroll scrolling autoscroll auto up down upward upwards downward downwards on the this that page screen website site feed timeline list comments posts tweets results article thing it me to go going keep continue resume carry start begin automatically continuous continuously constantly "
+                 "slow slowly slower fast faster quickly smoothly gently nicely nice really very super nonstop forever by itself its your own please just like a an at bit little more again my for of all whole through kinda kind sort steady pace speed terp okay".split())
+ROLL_THROUGH = re.compile(r"(\bscroll(?:ing)?(?: (?:up|down|slowly|automatically|continuously|on))*) through(?: (?!without\b|until\b|till\b)[\w']+){1,4}")
+ROLL_TAIL = re.compile(r" (?:(?:until|till|while|because|cause|so|so that) (?:i|i'm|i've|we|you hear)|i|i'm|i'll|i've|it's|we're|there's)\b.*$")
 PACE = re.compile(r"(?:(?:go|scroll|make it(?: go)?|keep going) )?(?:a (?:little|bit|little bit) |much |way |even )?(faster|slower|quicker)(?: (?:a (?:little|bit)|a little bit))?|(speed|slow)(?: (?:it|this|that))? (?:up|down)(?: (?:a (?:little|bit)|a little bit))?|slow it down")
 AIM = re.compile(r"(?:(click|press|tap|hit|push)(?: on)?|(?:go|take me|bring me|get me|get)(?: back)?(?: over)? (?:to|on)|(?:go)|open(?: up)?|launch|show(?: me)?|switch(?: back| over)? to|check|pull up|bring up|select) "
                  r"(?:(?:the|my|that|this|a) )?(.+)")
@@ -409,40 +414,52 @@ def eased(said):
 
 # Loose ways to say what needs no thought. Only when every word of it is understood: "scroll through the reasons why" is something else.
 AMOUNT = r"(?: (?:(?:just )?(?:a |one )?(?:little|tiny|tad|bit|wee bit|page|notch|(?:little|tiny) bit)(?: (?:more|further|farther))?|some(?: more)?|more|further|farther|again|once more|one more time))*"
-LOOSE_SCROLL = set("scroll the this that for page screen website site thing it me a one just little tiny tad bit wee some more further farther again once time slightly kinda kind sort of like please back here to very all way down up lower higher top bottom end start beginning".split())
+LOOSE_SCROLL = set("scroll the this that for page screen website site thing it me a one just little tiny tad bit wee some more further farther again once time slightly touch downward downwards upward upwards kinda kind sort of like please back here to very all way down up lower higher top bottom end start beginning".split())
 TUNE = r"music|song|track|tune|podcast"
 PLAYING = rf"(?:it|this|that|(?:(?:the|this|that|my) )?(?:{TUNE}|video|vid|movie|film|show|episode|clip|stream|audio|playback|playing|thing)|(?:the )?(?:whatever|what)(?:'s| is) (?:playing|on))"
+VOLUME = r"(?:the |my )?(?:volume|sound)"
+HOW = r"(?: (?:just )?(?:(?:a|one) (?:(?:little|tiny|wee) )?(?:bit|little|tad|touch|notch)(?: more)?|some(?: more)?|more|again|slightly))?"        # "a lot" is not among them: one step is not a lot
 LOOSE = [(re.compile(p), says) for p, says in (
     (r"(?:go|scroll|take me|bring me|get me|head|jump)(?: right| straight)?(?: back)? all the way(?: back)? down", "scroll to the bottom"),
     (r"(?:go|scroll|take me|bring me|get me|head|jump)(?: right| straight)?(?: back)? all the way(?: back)? up", "scroll to the top"),
-    (r"(?:go|scroll|take me|bring me|get me|head|jump)(?: (?:right|straight|all the way))?(?: back)?(?: down)? to the (?:very )?bottom(?: of (?:the|this) page)?", "scroll to the bottom"),
+    (r"(?:go|scroll|take me|bring me|get me|head|jump)(?: (?:right|straight|all the way))?(?: back)?(?: down)? (?:to the (?:very )?bottom(?: of (?:the|this) page)?|to the (?:very )?end of (?:the|this) page)", "scroll to the bottom"),
     (r"(?:go|scroll|take me|bring me|get me|head|jump)(?: (?:right|straight|all the way))?(?: back)?(?: up)? to the (?:very )?top(?: of (?:the|this) page)?", "scroll to the top"),
     (rf"(?:go|slide|head|take me|bring me|get me|move (?:the |this )?(?:page|screen))(?: (?:the |this )?(?:page|screen))?(?: back)?(?: (?:a (?:little|bit|little bit) )?(?:further|farther))? (?:down|lower){AMOUNT}|(?:a (?:little|bit|little bit) )?(?:further|farther|lower) down", "scroll down"),
     (rf"(?:go|slide|head|take me|bring me|get me|move (?:the |this )?(?:page|screen))(?: (?:the |this )?(?:page|screen))?(?: back)? (?:up|higher){AMOUNT}|(?:a (?:little|bit|little bit) )?(?:further|farther|higher) up", "scroll up"),
     (r"(?:give|do|hit|press)(?: (?:it|this|that|(?:the|this|my) (?:page|tab|site|website)))?(?: (?:a|the))?(?: quick)?(?: page)? (?:refresh|reload|f5)(?: button)?(?: on (?:it|this|that|(?:the|this|my) (?:page|tab|site|website)))?|page refresh", "refresh"),
-    (r"(?:refresh|reload)(?: (?:it|this|that|(?:(?:the|this|that|my) )?(?:whole )?(?:page|tab|site|website|browser|screen|thing|one)))?(?: (?:again|once more|one more time))?", "refresh"),
-    (rf"(?:hit|press) pause(?: on {PLAYING})?|put {PLAYING} on pause|pause(?: {PLAYING})?(?: (?:for|just) (?:a|one) (?:sec|second|minute|min|moment|bit))?|stop playing(?: {PLAYING})?|"
+    (r"(?:refresh|reload)(?: (?:it|this|that|(?:(?:the|this|that|my) )?(?:whole )?(?:page|web ?page|tab|site|website|browser|screen|thing|one)))?(?: (?:again|once more|one more time))?", "refresh"),
+    (rf"(?:hit|press) pause(?: on {PLAYING})?|put {PLAYING} on pause|pause(?: {PLAYING})?(?: (?:for )?(?:just )?(?:a|one) (?:sec|second|minute|min|moment|bit))?|stop playing(?: {PLAYING})?|"
      rf"(?:stop|hold|halt|freeze) (?:(?:the|this|that) (?:{TUNE}|video|movie|film|episode)|my (?:{TUNE}|movie|film|episode))|"           # "stop my video" is his camera in a call, see meetings.py
      rf"(?:kill|cut|cut off|turn off|shut off|switch off) (?:the|this|that|my) (?:{TUNE})|(?:turn|switch|shut) (?:the|this|that|my) (?:{TUNE}) off|music off", "pause"),
-    (rf"(?:keep|continue|resume|carry on|go on) playing(?: {PLAYING})?|(?:continue|carry on with) (?:the|this|that|my) (?:{TUNE}|video|movie|episode)", "resume"))]
-DOING = dict(scrolling="scroll", pausing="pause", refreshing="refresh", reloading="reload", going="go", moving="move", stopping="stop", clearing="clear", closing="close", opening="open", taking="take", getting="get")
+    (rf"(?:keep|continue|resume|carry on|go on) playing(?: {PLAYING})?|(?:continue|carry on with) (?:the|this|that|my) (?:{TUNE}|video|movie|episode)|(?:un ?pause|resume)(?: {PLAYING})?|(?:press|hit) play (?:again|on (?:it|this|that))|start playing again", "resume"),
+    (r"go (?:a|one) page back|(?:go )?back to the page before|go back (?:again|once more|one more time)", "go back"), (r"go forward (?:again|once more|one more time)", "go forward"),
+    (r"(?:play|put on|(?:go|skip|move|move on|on|onto)(?: to)?) the next (?:song|track)|skip (?:the|this|that) current (?:song|track)", "next song"),        # "the last song" is the one before only behind "back": alone it can be the last of the list
+    (r"(?:go back to|put on) the previous (?:song|track)|go back (?:to the last|one) (?:song|track)", "previous song"),
+    (rf"mute (?:(?:the|this|that|my) (?:{TUNE}|audio|movie|film|show|tv show|episode|clip)|(?:the|this|that) video)|put (?:it|this|that|the (?:video|sound)) on mute|mute (?:it|this|that) for (?:a|one) (?:sec|second|minute|min|moment|bit)", "mute"),
+    (r"unmute (?:the|this|that|my) (?:music|song|audio|video|movie|film|show|episode|clip)|take (?:it|this|that|the (?:video|sound)) off mute", "unmute"),
+    (r"mute (?:my (?:pc|computer|laptop)|the laptop)", "mute the pc"), (r"unmute (?:my (?:pc|computer|laptop)|the laptop)", "unmute the pc"),
+    (rf"turn {PITCH} (?:back )?up{HOW}|(?:raise|increase|crank up|bump up) {VOLUME}{HOW}|(?:(?:put|bring|push|bump|crank) {VOLUME}|crank (?:it|that|this|the music)) (?:back )?up{HOW}", "louder"),
+    (rf"turn {PITCH} (?:back )?down{HOW}|(?:decrease|reduce|lower) {VOLUME}{HOW}|(?:put|bring|push) {VOLUME} (?:back )?down{HOW}", "quieter"),
+    (r"(?:go to|go into|enter|switch to|turn on) full ?screen(?: mode)?|(?:make|put) (?:it|this|that|(?:the|this|that) video) (?:in |on |into |to )?full ?screen(?: mode)?(?: again)?", "full screen"),
+    (r"(?:come out of|go out of|(?:get|take) (?:it|this|that|the video) (?:out of|off)|turn off) full ?screen(?: mode)?", "exit full screen"))]
+DOING = dict(scrolling="scroll", turning="turn", muting="mute", skipping="skip", pausing="pause", refreshing="refresh", reloading="reload", going="go", moving="move", stopping="stop", clearing="clear", closing="close", opening="open", taking="take", getting="get")
 
 
 def casual(said):
     """"Scroll it down for me just a tiny bit" is "scroll down". Anything that is not all understood stays as it was said, and so does half a sentence."""
     first, _, rest = said.partition(" ")
     said = f"{DOING[first]} {rest}".strip() if first in DOING else said             # "would you mind pausing that"
-    if not said or said.split()[-1] in UNFINISHED - {"this", "that"} | {"just", "kind", "kinda", "sort", "slightly", "very"}:
+    if not said or said.split()[-1] in UNFINISHED - {"this", "that"} | {"just", "kind", "kinda", "sort", "very"} | (set() if re.match(r"scroll\b.* (?:up|down)\b", said) else {"slightly"}):        # "scroll down slightly" is all of it, "scroll slightly" is not
         return said
     has = set(said.split())
     if said.startswith("scroll ") and has <= LOOSE_SCROLL:
-        down, up, top, end = has & {"down", "lower"}, has & {"up", "higher"}, has & {"top", "start", "beginning"}, has & {"bottom", "end"}
+        down, up, top, end = has & {"down", "lower", "downward", "downwards"}, has & {"up", "higher", "upward", "upwards"}, has & {"top", "start", "beginning"}, has & {"bottom", "end"}
         if top or end:
             return said if top and end or "to" not in has else "scroll to the top" if top else "scroll to the bottom"
         if "way" in has:
             return said if "all" not in has or bool(down) == bool(up) else "scroll to the bottom" if down else "scroll to the top"
         return said if down and up or "back" in has and not (down or up) or has & {"to", "all"} else "scroll up" if up else "scroll down"
-    return said if any(rule.fullmatch(said) for rule, *_ in FIXED) else next((says for rule, says in LOOSE if rule.fullmatch(said)), said)
+    return said if len(said.split()) < 10 and any(rule.fullmatch(said) for rule, *_ in FIXED) else next((says for rule, says in LOOSE if rule.fullmatch(said)), said)
 
 
 def site_alone(said):
@@ -750,7 +767,10 @@ def shaped(text):
 
 def rolls(said):
     """Does he want the page to keep moving by itself? Not when he only talks about it, or wants something else done meanwhile."""
-    said = re.sub(r"\b(until|till) i (?:tell|say to) you(?: to stop)?$", r"\1 i say stop", said)
+    does = ROLL_THROUGH.sub(r"\1", ROLL_TAIL.sub("", said)).replace("non stop", "nonstop")
+    if not set(does.split()) <= ROLL_WORDS or re.search(r"\b(?:the|this|that|my|a) scroll\b|\bkeep scroll\b|\bnot\b", does) or not re.search(r"\bscroll|\bautoscroll", does):
+        return False
+    said = re.sub(r"\b(until|till) i (?:tell|say to) you(?: to stop| otherwise| not to)?$", r"\1 i say stop", said)
     return bool(ROLL.match(said)) and len(said.split()) <= 18 and said.split()[-1] not in UNFINISHED and not re.search(r"\b(?:and|then|but|find|see|look|tell|don't)\b", said)
 
 
