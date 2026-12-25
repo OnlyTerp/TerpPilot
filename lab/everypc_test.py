@@ -295,4 +295,20 @@ def switched(to, *names):
 check("an output with a Japanese name is taken by it", lambda: switched("\u30d8\u30c3\u30c9\u30db\u30f3", "\u30b9\u30d4\u30fc\u30ab\u30fc (Realtek)", "\u30d8\u30c3\u30c9\u30db\u30f3 (Arctis)") == (None, 1))
 check("  a German one too, and an English one as before", lambda: switched("Kopfh\u00f6rer", "Lautsprecher (Realtek)", "Kopfh\u00f6rer (Arctis)") == (None, 1) and switched("headphones", "Speakers (Realtek)", "Headphones (Arctis)") == (None, 1))
 
+# ---- a whole drive as his Documents ------------------------------------------------------------------
+import ntpath, papers, privacy
+D = chr(68) + ":\\"
+def whole_drive():
+    """He pointed Documents at the drive itself. That is all of the drive, folders too."""
+    f = object.__new__(system.Files); at, row = time.time(), lambda name, ext: (name, ext, 5, time.time(), time.time())
+    f.__dict__.update(places=dict(documents=[Fake(__str__=0)]), roots=[D], dirs={D: [row("Taxes", "folder"), row("a.pdf", "pdf")], D + "Taxes": [row("lease.pdf", "pdf")]}, ready={D: Fake(wait=lambda s: True)}, lock=contextlib.nullcontext(),
+                      hurry=Fake(set=lambda: None), rest={}, used=Fake(all=dict, leads=lambda p: None), days={}, dirty=set(), blind={}, ask=lambda q: [], stopped=False)
+    f.where = lambda name: [D]
+    return [os.path.basename(p.replace("\\", "/")) for p, *_ in f.find("lease", "pdf")[0] + f.find("lease", "pdf", "documents")[0]]
+check("Documents are a whole drive: what lies in its folders is found", lambda: whole_drive() == ["lease.pdf"] * 2)
+def kept_out(path):
+    s = Fake(host=Fake(system=Fake(files=Fake(roots=[D]))))
+    with instead((privacy, "names", Fake(all=lambda: [])), (papers, "os", Fake(path=ntpath))): return bool(papers.Papers.secret(s, D + path))
+check("  and a folder called after passwords is left alone there too, however deep", lambda: kept_out("Passwords\\old\\bank\\x.pdf") and not kept_out("Taxes\\old\\bank\\x.pdf"))
+
 print(f"{sum(good)}/{len(good)}"); shutil.rmtree(HOME, True); sys.stdout.flush(); os._exit(0 if all(good) else 1)
