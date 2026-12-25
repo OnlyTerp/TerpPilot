@@ -122,7 +122,8 @@ class Book:
         with self.lock:
             new, last = Request(goal, who), self.list[-1] if self.list else None
             if last and not last.over and not last.goal and new.at - last.at < 60:      # it read ahead while he began to speak, and this is what he said
-                new.calls = self.list.pop().calls
+                last = self.list.pop()
+                new.calls, new.marks = last.calls, last.marks       # marks: the first part of it was done already, see begun.py
             elif last and not (last.over or last.calls or last.marks):      # a short command that was tried here and turned out to be none
                 self.list.pop()
             elif last:

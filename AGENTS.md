@@ -75,6 +75,7 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
+| `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
 | `src/tastes.py` | the user's own names for things and the apps they prefer, read out of their notes |
 | `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
 | `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |

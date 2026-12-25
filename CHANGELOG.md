@@ -26,6 +26,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Silent.** The microphone stays shut, nothing makes a sound, and you type. Alarms then only show on the bar, so they cannot wake you. Try this: "Be silent from now on."
 - **Backups on a schedule.** Also while TerpPilot is closed. It never deletes a file in the backup, and it tells you when one failed. Try this: "Back up my documents to the external drive every Sunday at 8 pm."
 - **Update by voice.** After your yes it gets the release, checks its checksum, tries it beside the old one and switches. If the new one does not start, the old one comes back by itself. Try this: "Update yourself."
+- **It begins while you are still talking.** In a longer request, the first parts that only open something, go to a tab or scroll are done while you say the rest. That works with ChatGPT's live voice, and nothing else begins early. Try this: "Open Notepad, open Spotify, and then write my shopping list."
 - **Change your mind in the middle.** The old steps are dropped, and it goes on with what you meant. Try this: "No, the other one."
 - **Cover the words and test me.** On a web page the key words go under small covers. Each one goes when you say it, and what you missed comes back later. Try this: "Cover the important words and test me."
 - **What you missed, once.** Your PC slept, TerpPilot was closed or a question stood open: it asks about everything that was due in one question, instead of doing it late in silence or forgetting it. Try this: "What's waiting?"
