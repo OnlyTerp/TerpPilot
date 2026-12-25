@@ -47,6 +47,7 @@ TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden des
 TESTS.append("quiz_test.py")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("pointat_test.py")
+TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
 TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py plain"); STRICT.add("ownwords")

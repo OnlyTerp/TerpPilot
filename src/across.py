@@ -2,9 +2,10 @@
 
     beside()   when his words name another open window, it is read along with the one in front, so one answer of the brain can work in both
     peek       another window or tab is read while this one stays. A tab has to show for a moment to be read; then the old one is back
+    lift       "copy this table" where the window is only a picture: tablepic.py finds its rows and columns, and they are copied like any text, ready for a sheet
     fill       whole columns go from one table into another. The values never pass through the model, so none is mistyped, and each is read back
 
-Nothing comes to the front, the clipboard is not used, and only empty cells are written. What the steps look like is told to the brain in beside(),
+Nothing comes to the front, only lift uses the clipboard, and only empty cells are written. What the steps look like is told to the brain in beside(),
 so a request about one window costs nothing.
 """
 import json
@@ -37,6 +38,8 @@ PLAIN = set("this that these those with from into onto then them they have what 
             "number numbers name names first last next line text form list file".split())
 
 
+NTH = "first second third fourth fifth sixth".split()
+LIFT = re.compile(rf"(?:please )?(?:copy|grab) (?:(?:this|that|the) (?:(?P<nth>{'|'.join(NTH)}|last|only) )?table|(?:this|that|the) table (?:from|in|on) (?:this|the|that) (?:picture|image|photo|video|screen|window|pdf))(?: (?:to|onto|on|into) (?:the |my )?clipboard)?(?: please)?", re.I)
 FORMULA = re.compile(r"=|[+@-].*[A-Za-z]\(")             # a sheet would work this out, and some of them fetch or send something over the net
 SOME, MANY = 1500, 6000                                     # cells. Each takes about half a millisecond to read
 
@@ -200,20 +203,24 @@ def everything(window):
 
 
 class Across:
-    DO = {"peek", "fill"}
+    DO = {"peek", "fill", "lift"}
     PROMPT = ""                         # said in beside(), and only when it matters
 
     def __init__(self, host):
         self.host, self.tables, self.count, self.back = host, {}, 0, []
 
     def quick(self, text, window):
-        return None
+        """Only where the window is a picture. In every other one its text can be copied as it is, and the brain knows how."""
+        m = LIFT.fullmatch(" ".join(text.split()).strip(" .!?"))
+        if not m or window is None or not (getattr(window, "canvas", None) or getattr(window, "blind", False)):
+            return None
+        return dict(do="lift", **({"nth": m["nth"].casefold()} if m["nth"] else {}))
 
     def around(self):
         return ""
 
     def told(self, step):
-        return "Read the other one" if step["do"] == "peek" else "Filled in the table"
+        return {"peek": "Read the other one", "lift": "Copied the table"}.get(step["do"], "Filled in the table")
 
     def stop(self):                     # the job itself is over then, and each cell asks for that first
         pass
@@ -224,7 +231,31 @@ class Across:
     def serve(self, step, window):
         if step["do"] == "peek":
             return self.peek(step, window)
-        return self.fill(step, window)
+        return self.lift(step, window) if step["do"] == "lift" else self.fill(step, window)
+
+    # ---- a table that is only a picture ---------------------------------------
+    def lift(self, step, window):
+        """Onto the clipboard, with tabs between the cells. Nothing is put right on the way: what may have been read wrong is named to him."""
+        import tablepic
+        sight = getattr(window.look(), "sight", None) if window is not None else None
+        if sight is None or not (window.canvas or window.blind):
+            raise Trouble("there is no picture of a table in this window")
+        with sight.lock:                        # the words and the picture of one moment
+            lines, image, size = sight.lines, sight.read, sight.size
+        found, nth = tablepic.find(lines, image, size), step.get("nth")
+        if not found:
+            raise Trouble("I see no table in this picture, so nothing was copied")
+        n = 0 if nth in (None, "only") else len(found) - 1 if nth == "last" else NTH.index(nth)
+        if len(found) > 1 and nth in (None, "only"):
+            return f"I see {len(found)} tables, and nothing was copied yet. Say \"copy the first table\", or the {' or the '.join(NTH[1:len(found)][:3])}."
+        if n >= len(found):
+            raise Trouble(f"I see only {len(found)} table{'s' * (len(found) > 1)} here, so nothing was copied")
+        table = found[n]
+        sums = [t for r in table.rows for t in r if FORMULA.match(t) or effects.reaches(t)]        # a sheet would run it as soon as he pastes
+        if sums and not self.host.approve(f'Copy a table with the formula "{sums[0][:200]}" in it', "; ".join(sums)):
+            raise Declined("the user said no, so nothing was copied")
+        self.host.system.copied(table.text())
+        return tablepic.report(table)
 
     # ---- reading --------------------------------------------------------------
     def more(self, window, where="this window", visible=True, most=5000, still=False):

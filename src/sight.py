@@ -618,6 +618,7 @@ class Sight:
     def __init__(self):
         self.image = self.read = self.given = None      # the last picture, the one that was read, and the one the brain got
         self.rows, self.words, self.lock, self.sent = {}, "", threading.RLock(), 1.0
+        self.lines = []                         # the words as they were read, with their places, for tablepic.py
         self.meant, self.stood = {}, {}         # what was in the picture that the brain got: how each number looked there, and where it was
         self.reads = 0                          # how many different pictures were read
         self.cursor = None                      # where it stood in the picture of a Git Bash that was read
@@ -670,6 +671,7 @@ class Sight:
             except (ImportError, RuntimeError):         # no text recognition for his language: boxes, icons and the picture are left
                 lines = []
             old, had, was_at = self.rows, self.read, self.place
+            self.lines = lines
             self.words = "\n".join(wording(line) for line in (level(lines, cursor) if shell else lines))
             found = things(now, pieces(lines), self.size, [tuple(round((v - self.corner[i % 2]) / self.k) for i, v in enumerate(b)) for b in tk.boxes(window.at["window_id"])])
             other = differ(had, now) if old and had is not None and had.shape == now.shape else None          # once for all things: on a wide screen it takes 14 ms
