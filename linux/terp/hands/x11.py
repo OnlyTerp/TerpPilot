@@ -217,10 +217,18 @@ class X11Hands:
         self._note(f"-m{code}")
 
     def _give_back(self) -> None:
-        for code, sym in list(self._lent.items()):
-            if _is(self._d, code, sym):
-                self._d.change_keyboard_mapping(code, [[0] * self._wide])
-            self._forget(code)
+        runs: list[list[int]] = []                          # in as few messages as can be: Openbox needs a tenth of a second after each, and shows no new window meanwhile
+        for code, sym in sorted(self._lent.items()):
+            if not _is(self._d, code, sym):
+                self._forget(code)
+            elif runs and runs[-1][-1] == code - 1:
+                runs[-1].append(code)
+            else:
+                runs.append([code])
+        for run in runs:
+            self._d.change_keyboard_mapping(run[0], [[0] * self._wide] * len(run))
+            for code in run:
+                self._forget(code)
         self._d.sync()
 
     def _later(self) -> None:

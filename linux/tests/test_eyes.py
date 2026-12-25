@@ -278,3 +278,78 @@ def test_which_controls_get_a_number():
             Row(9, "checkbox", "Tea", frame=f(280, 255, 20, 20)), Row(10, "button", "Below", frame=f(10, 5000)), Row(11, "link", "gone"), Row(12, "tab", "x", frame=f(0, 0, 0, 0))]
     assert [r.id for r in numbers.choose(rows, Rect(0, 0, 800, 600))] == [5, 3, 2, 7, 8, 9]
     assert len(numbers.choose([Row(i, "button", str(i), frame=f(0, 30 * i)) for i in range(200)])) == numbers.MOST
+
+
+@reads
+def test_a_word_in_a_low_text_box_with_the_cursor_behind_it():
+    im = Image.new("RGB", (600, 300), (236, 236, 236))
+    d, f = ImageDraw.Draw(im), font(16)
+    d.rectangle((60, 100, 394, 125), outline="black", fill="white")
+    d.text((64, 103), "hello", font=f, fill="black")
+    x = 64 + round(f.getlength("hello"))
+    d.line((x, 102, x, 122), fill="black", width=2)
+    assert [l.text for l in Sight(im, Rect(0, 0, 600, 300), READER).lines] == ["hello"]
+
+
+class Drawn(Win):
+    blind = True
+    whole = staticmethod(lambda r: r.value)
+    selection = staticmethod(lambda: "")
+    focused = staticmethod(lambda: None)
+    menu_commands = staticmethod(lambda: [])
+    partial, dialog = False, None
+    def read_all(self): pass
+    def type(self, text): self.done.append(text)
+
+
+def paint(*texts):
+    im = Image.new("RGB", (900, 600), (240, 240, 240))
+    d, f = ImageDraw.Draw(im), font(15)
+    for n, t in enumerate(texts):
+        if t:
+            d.rectangle((100, 100 + 60 * n, 320, 134 + 60 * n), outline=(90, 90, 90), fill="white")
+            d.text((210, 117 + 60 * n), t, font=f, fill="black", anchor="mm")
+    return im
+
+
+def pilot_of(desk, approve):
+    from terp.pilot import Pilot
+    asked = []
+    p = Pilot(desk, None, lambda: None, lambda web: None, sight=Eyes(desk).sight, approve=lambda q: (asked.append(q), approve())[1])
+    return p, asked
+
+
+@reads
+def test_the_pilot_works_in_a_window_that_tells_nothing():
+    w = Drawn()
+    desk = Desk(paint("Export", "Delete all", "Total 20.00"), front=w)
+    desk.until = lambda f: None
+    p, asked = pilot_of(desk, lambda: True)
+    assert p.run("click export", quick=True).status == "done" and [round(a["y"], -1) for a in w.done] == [170] and not asked
+    assert p.run("click delete all", quick=True).status == "done" and len(w.done) == 2 and "Delete all" in asked[0]
+    p, asked = pilot_of(desk, lambda: False)
+    assert p.run("click delete all", quick=True).status == "declined" and len(w.done) == 2
+    p, asked = pilot_of(desk, lambda: desk.shots.__setitem__(0, paint("Export", "Delete all", "Total 90.00")) or True)
+    assert p.run("click delete all", quick=True).status == "fail" and len(w.done) == 2         # the sum is another one now, so the yes does not count
+    assert p.run("show numbers", quick=True).status == "ask" and p.run("one", quick=True).status == "done" and len(w.done) == 3
+
+
+@reads
+def test_under_the_own_bar_nothing_is_pressed():
+    w = Drawn()
+    desk = Desk(paint("Export", "Bucket"), front=w)
+    desk.until, desk.own_frames = lambda f: None, lambda: [Rect(180, 140, 100, 50)]
+    p, _ = pilot_of(desk, lambda: True)
+    assert p.run("click export", quick=True) is None and not w.done and p.run("click bucket", quick=True).status == "done"
+
+
+@reads
+def test_no_password_is_typed_where_nobody_tells_what_a_box_is():
+    w = Drawn()
+    p = Painted(w, Eyes(Desk(paint("Password", "Log in"), paint("Notes", "Pin chat"))))
+    p.read()
+    with pytest.raises(Trouble):
+        p.type("hello")
+    p.read()
+    p.type("hello")
+    assert w.done == ["hello"]

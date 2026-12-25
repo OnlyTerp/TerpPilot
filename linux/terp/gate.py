@@ -186,7 +186,7 @@ def _acts(name: str, most: int = 4) -> bool:
 
 
 # What protects, and who can see or get in. A switch or a choice does it at once, so it is asked there however it is worded.
-_GUARDS = re.compile(r"\b(?:firewall|selinux|apparmor|secure boot|disk encryption|lockdown mode|(?:remote|ssh|secure shell) (?:login|management|access|desktop|control)|secure shell|(?:screen|file|media|internet|content|printer|location|desktop|folder|hotspot)[- ]sharing|two[- ]?(?:factor|step)|2fa|mfa|multi-?factor|passkeys?|security keys?|guest (?:user|session)|automatic(?:ally)? log ?in|"
+_GUARDS = re.compile(r"\b(?:firewall|share (?:my |the |your |this )?(?:screen|desktop|location)|selinux|apparmor|secure boot|disk encryption|lockdown mode|(?:remote|ssh|secure shell) (?:login|management|access|desktop|control)|secure shell|(?:screen|file|media|internet|content|printer|location|desktop|folder|hotspot)[- ]sharing|two[- ]?(?:factor|step)|2fa|mfa|multi-?factor|passkeys?|security keys?|guest (?:user|session)|automatic(?:ally)? log ?in|"
                      r"developer mode|private (?:account|profile|repository)|location services|unknown sources|(?:third[- ]party|unverified) (?:software|repositories|sources)|administrator|screen lock|lock screen|automatic screen lock|fernzugriff|bildschirmfreigabe|dateifreigabe|automatische anmeldung|partage (?:d['’]écran|de fichiers|de bureau)|accès à distance|connexion automatique|"
                      r"compartir (?:pantalla|archivos|escritorio)|compartición de (?:pantalla|archivos)|acceso remoto|inicio de sesión automático|compartilhamento de (?:tela|arquivos)|partilha de (?:ecrã|ficheiros)|acesso remoto|login automático|condivisione (?:schermo|file|del desktop)|accesso remoto|accesso automatico|zwei-?faktor\S*|bestätigung in zwei schritten|double authentification|dos (?:factores|pasos)|due (?:fattori|passaggi)|duas etapas|dois fatores)\b|"
                      r"^\W*(?:(?:make|set) )?(?:(?:it|this|my \w+) )?(?:to )?public(?! (?:holiday|transport|transit))\b|^\W*(?:every ?(?:one|body)|any(?:one|body))\b|^\W*(?:öffentlich|jeder(?: mit)?|alle(?:, die)?(?: mit)? den link|tout le monde|publique?|público|todos|qualquer pessoa|cualquiera|chiunque|pubblic[oa]|tutti)\W*(?:$|mit|avec|con|com)", I)
@@ -596,6 +596,7 @@ def _app(s: Screen) -> str:
 
 _YOUTUBE = re.compile(r"^(?:https?://)?(?:www\.|m\.)?youtube\.com/(?:watch\?|live/)")
 _PASTES = re.compile(r"\b(?:paste|insert|run|execute|einfügen|ausführen|coller|insérer|exécuter|pegar|insertar|ejecutar|colar|inserir|executar|incolla|inserisci|esegui|plakken|invoegen|uitvoeren|wklej|wstaw|uruchom|klistra in|infoga|indsæt|lim inn|liitä|vložit|vložiť|beillesztés|lipiți|inserează|yapıştır|επικόλληση|вставить|вставити|dán|tempel|הדבק\w*)\b|貼り付け|ペースト|粘贴|貼上|붙여|لصق", I)
+_TO = re.compile(r"(?:to|recipients?|an|à|para|a|do|aan|till|til)\b", I)
 _SENDS = re.compile(r"\b(send|submit|post|publish|share|reply|tweet|toot|repost|senden|absenden|abschicken|veröffentlichen|teilen|antworten|envoyer|publier|partager|répondre|soumettre|enviar|publicar|compartir|responder|compartilhar|partilhar|postar|invia|pubblica|condividi|rispondi)\b", I)
 _PROGRAM = re.compile(r"\.(?:sh|bash|run|bin|appimage|desktop|deb|rpm|flatpak(?:ref|repo)?|snap|exe|msi|bat|jar|py|pl|rb|js|out|apk|elf|command)\W*$", I)
 # What is typed after one of these is a password or a code. It stands in front of the cursor in a terminal.
@@ -794,6 +795,8 @@ def _drawn_risk(name: str, s: Screen, box: bool) -> str | None:
     said, words = shown(name), shown(name).split()
     if label(name) or _guards(name) or not box and len(words) <= 8 and any(_FIRST.match(" ".join(words[i:])) for i in range(len(words))):
         return _name(name)
+    if 1 < len(words) <= 3 and min(map(len, words)) < 3 and len(said) < 14 and label("".join(words)) or any(5 < len(w) and any(len(f) > 5 and _near(w.casefold(), f) for f in _FEARED.values()) for w in words[:8] if w.casefold() != "remote" and len(words) <= 8):
+        return f"{_name(name)} (read in a picture, so I am not sure of the words)"         # "S end", "Dclete"
     if len(words) <= 8:
         for w in map(_blur, words):
             if w in _FEARED and w or len(w) > 5 and w not in ("remote", "summlt") and any(len(f) > 5 and _near(w, f) for f in _FEARED):
@@ -827,8 +830,9 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
                 return f"Type “{whole(what.replace(chr(13), chr(10)).replace(chr(10), ' ⏎ '))}” in {app}, where a new line can send it"
         if act != "set" or box is None:
             return None
-        if box.kind == "checkbox":
-            on = str(what).strip().lower() in ("true", "on", "1", "yes", "checked")
+        if box.kind in ("checkbox", "radio"):       # the words are those of atspi.py. Another one is no reason not to ask
+            word = str(what).strip().lower()
+            on = True if word in ("true", "on", "1", "yes", "checked", "ticked") else False if word in ("", "false", "off", "0", "no", "unchecked", "unticked") else None
             return press(box, typed) or (None if box.selected == on else _opens(box, s))
         if box.kind == "popup":
             return _opens(box, s, what) or (f"Choose “{whole(what, 100)}” in {_name(box.name, 60)}" if label(what) else None)
@@ -864,6 +868,8 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
             goes, chosen = bool(_SENDS.search(what) or _SENDS.search(plain(what))), _selected(s)
             if not goes and chosen:
                 what += ": " + chosen
+            elif goes and chosen and not any(_TO.match(shown(x.label)) for x in written):
+                what += f" (chosen in the list: {chosen})"      # who gets it stands nowhere else in many a chat
             if goes or typed and typed[1] or "no name" in what:
                 if len(written) == 1:
                     what += f": “{whole(_all(s, written[0]), 2000)}”"

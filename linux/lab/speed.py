@@ -9,7 +9,7 @@ Each desktop takes about a quarter of a minute. It prints a table and one line o
 Times are only worth something on a PC with nothing else to do: "how busy" is its load, which should be below the number of its processors.
 
     python lab/speed.py soak [x11|sway|kwin] [seconds=300] [seed=1]
-windows that open and close, jobs, stops, corrections and questions at random. It counts what hangs, what stays behind and what breaks.
+windows that open, close and freeze, jobs, stops, corrections and questions at random. It counts what hangs, what stays behind and what breaks.
 Nothing of the user's own is touched.
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ import json
 import os
 import random
 import re
+import signal
 import statistics
 import subprocess
 import sys
@@ -149,6 +150,7 @@ class Lab:
     def shut(self, n: int = 0) -> None:
         p, _ = self.windows.pop(n)
         p.terminate()
+        p.send_signal(signal.SIGCONT)
         p.wait(5)
 
     def start(self) -> dict[str, float]:
@@ -313,7 +315,7 @@ def soak(desk: str, seconds: float, seed: int) -> dict:
         if not a["ok"] and cmd not in ("question",):
             bad.append(f"{cmd}: {a['error']}")
     does = {"click apple": 8, "click banana": 6, "click gift wrap": 6, "type hello": 3, "scroll down": 2, "undo that": 3, "click delete all": 4, "press both fruits please": 6, "write for ever": 4, "how many apples are there": 4, "click cherry slowly please": 4,
-            "no, click banana": 4, "actually, press both fruits": 3, "do something nobody knows": 1, "which windows are open": 1, "+window": 4, "-window": 4, "stop": 8, "yes": 4, "no": 3, "status": 4, "talk": 1, "type": 1, "show": 1}
+            "no, click banana": 4, "actually, press both fruits": 3, "do something nobody knows": 1, "which windows are open": 1, "+window": 4, "-window": 4, "frozen window": 2, "stop": 8, "yes": 4, "no": 3, "status": 4, "talk": 1, "type": 1, "show": 1}
     try:
         while time.monotonic() < end and len(bad) < 20:
             what = dice.choices(list(does), list(does.values()))[0]
@@ -323,6 +325,12 @@ def soak(desk: str, seconds: float, seed: int) -> dict:
                     lab.window()
                 elif what == "-window" and len(lab.windows) > 1:
                     lab.shut(dice.randrange(len(lab.windows)))
+                elif what == "frozen window":               # an app that gives no answer for a while
+                    p = dice.choice(lab.windows)[0]
+                    p.send_signal(signal.SIGSTOP)
+                    late = threading.Timer(dice.choice((.3, 1, 4)), p.send_signal, (signal.SIGCONT,))
+                    late.daemon = True
+                    late.start()
                 elif what in ("stop", "talk", "type", "show", "status"):
                     quick(what)
                 elif what in ("yes", "no"):                 # counts only where it asks

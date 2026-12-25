@@ -1290,3 +1290,45 @@ def test_typed_words_can_be_taken_back():
         s.swap(1, value="Dear hello there, Ada")            # the user went on
         p.run(said)
         assert s.row(1).value == "Dear hello there, Ada"
+
+
+@needs_gate
+def test_its_own_settings_are_not_pressed():
+    s = FakeScreen(frame=Rect(0, 0, 300, 300))
+    d, now = FakeDesktop(s), [False]
+    d.hands = HANDS()
+    for opens in (0, 1):                                            # open before, or while it works
+        now[0] = not opens
+        p, b = make(d, {"do": "see", "of": "screen"}, {"do": "point", "x": 500, "y": 500, "on": "a switch"}, gate=real)
+        p.mine = lambda: now[0]
+        p.sight = lambda w: now.__setitem__(0, True) or FakeSight([("Pictures of windows", 500, 500)], Rect(0, 0, 1920, 1080))
+        p.run("tidy up")
+        assert not d.hands.did and "only the user presses there" in "".join(b.asked)
+
+
+@needs_gate
+def test_the_brain_has_seen_the_dialog_it_works_in():
+    """A dialog that is a window of its own was shown with the last look, so the press in it is not held up by the news that it came up."""
+    ask = FakeScreen([row(1, "text", "New name"), row(2, "field", "Name"), row(3, "button", "OK")], title="Rename", key=2, frame=Rect(100, 100, 300, 200))
+    ask.dialog = ["New name"]
+    s = FakeScreen([row(1, "row", "Trip"), row(2, "button", "Rename...")])
+    d = FakeDesktop(s, ask=ask)
+    s.on_press = lambda s, r: setattr(d, "front", ask)
+    p, b = make(d, lines(CLICK(2), {"do": "look"}), lines(SET(2, "Lisbon"), CLICK(3), DONE(CHANGED)), lines(DONE(CHANGED)), lines(DONE(CHANGED)))
+    p.run("rename it to Lisbon")
+    assert "press OK" in ask.did and not any("Deal with that first" in q for q in b.asked)
+
+
+@needs_gate
+def test_closing_a_window_that_asks_first():
+    """The question comes in a window of its own, and that is the one to go on in."""
+    ask = FakeScreen([row(1, "text", "Save the changes?"), row(2, "button", "Cancel")], title="Draft", key=2)
+    d = FakeDesktop(FakeScreen(), ask=ask)
+
+    class Closes(FakeServices):
+        def serve(self, step, screen):
+            d.front = ask
+            return ""
+    p, b = make(d, lines({"do": "pc", "act": "close"}, {"do": "look"}), lines(CLICK(2), DONE(CHANGED)), lines(DONE(CHANGED)), services=Closes())
+    p.run("put this text away for good")
+    assert ask.did == ["press Cancel"] and "Save the changes?" in b.asked[1]

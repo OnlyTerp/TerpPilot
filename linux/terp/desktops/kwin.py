@@ -366,7 +366,8 @@ class KWin:
                 if not self._ready(2):
                     raise Trouble("the script of TerpPilot does not run in KWin")
         except E as e:
-            raise Trouble(f"KWin takes no scripts: {_why(e)}")
+            busy = e.matches(self.bus.Gio.io_error_quark(), self.bus.Gio.IOErrorEnum.TIMED_OUT) or "NoReply" in str(e)
+            raise Trouble("KWin does not answer" if busy else f"KWin takes no scripts: {_why(e)}") from None
         self._loaded = True
 
     def _ready(self, wait: float) -> bool:

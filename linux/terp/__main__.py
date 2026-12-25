@@ -17,6 +17,7 @@ terppilot type | settings         the box to type in, the settings
 terppilot show PAGE               home, history, routines, memory, private, health ...
 terppilot undo | mute | quit
 terppilot status [--json]
+terppilot setup                   speech, a brain, what is missing. It asks before each download, and --help shows its options
 terppilot doctor [--json]         is everything there that it needs?
 terppilot bind                    how to bind a key by hand
 terppilot mcp                     tools for other agents. Off until you allow it in the settings

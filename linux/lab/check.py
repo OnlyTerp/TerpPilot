@@ -3,7 +3,7 @@
     python3 lab/check.py                all of it, in about a minute
     python3 lab/check.py quick          only reads the files: a few seconds
     python3 lab/check.py steps gate     only the tests with these names
-    python3 lab/check.py live           on virtual desktops of its own as well, those that are installed here: Xvfb, sway, KWin
+    python3 lab/check.py live           on virtual desktops of its own as well, those that are installed here: Xvfb, sway, KWin, GNOME Shell
 
 Your settings, history and windows are left alone. Needs pytest, and for reading pyflakes and shellcheck (both come with every distribution; without them that part is left out and said).
 """
@@ -28,7 +28,7 @@ from pathlib import Path
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
 CI = bool(os.environ.get("GITHUB_ACTIONS"))
-STRICT = {"gate", "closed", "pilot", "ipc", "store", "hands", "commands", "gate_shell", "mcp", "install", "doctor"}      # who may do what, and what needs a yes: these get no second try
+STRICT = {"gate", "closed", "pilot", "ipc", "store", "hands", "commands", "gate_shell", "mcp", "guests", "install", "doctor"}      # who may do what, and what needs a yes: these get no second try
 LIMIT = 240
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 SKIP = {"__pycache__", ".git", ".venv", "node_modules", "data", ".pytest_cache", ".ruff_cache"}
@@ -38,8 +38,10 @@ PRIVATE = {"a key": r"\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|githu
 LIVE = {        # name: (what it needs, how it is started). Each starts a desktop of its own that nobody sees, and takes it down again
     "x11 openbox": (("Xvfb", "openbox", "xprop"), ["lab/desks/x11.sh", "openbox", "--", sys.executable, "lab/x11_live.py"]),
     "x11 xfwm4": (("Xvfb", "xfwm4", "xprop"), ["lab/desks/x11.sh", "xfwm4", "--", sys.executable, "lab/x11_live.py"]),
+    "agents": (("Xvfb", "openbox", "xprop"), [sys.executable, "lab/agents_live.py"]),
     "sway": (("sway",), ["lab/desks/sway.sh", sys.executable, "lab/wlr_live.py"]),
     "kwin": (("kwin_wayland", "kcalc", "kate"), [sys.executable, "lab/kwin_live.py"]),
+    "gnome": (("gnome-shell", "gnome-calculator", "gnome-text-editor", "gedit"), ["lab/desks/gnome.sh", sys.executable, "lab/gnome_live.py"]),
 }
 
 

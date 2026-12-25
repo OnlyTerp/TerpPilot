@@ -169,6 +169,20 @@ def test_a_very_long_one_is_whole(hearing):
     assert len(final) == 1 and len(final[0][0].split()) == 2
 
 
+def test_fewer_threads_on_a_busy_pc(monkeypatch):
+    load = [0.0]
+    monkeypatch.setattr(ears.os, "getloadavg", lambda: (load[0],) * 3)
+    monkeypatch.setattr(ears.os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(ears.os, "sched_getaffinity", lambda pid: range(4))
+    m = ears.Local.__new__(ears.Local)
+    loaded = []
+    monkeypatch.setattr(ears.Local, "_load", lambda self: (setattr(self, "threads", ears.threads()), loaded.append(self.threads)))
+    m._load()
+    for load[0], m.slow in ((12, False), (12, True), (12, True), (4, False), (1, False), (1, False)):
+        m.settle()
+    assert loaded == [3, 1, 3]
+
+
 def test_nobody_to_ask(monkeypatch, tmp_path):
     monkeypatch.setenv("TERPPILOT_MODELS", str(tmp_path))
     with pytest.raises(core.Down, match="no speech model"):
@@ -366,6 +380,17 @@ def test_stop_over_the_voice(talking, own, still, stops):
     t.close()
 
 
+@pytest.mark.parametrize("own, said, counts", [("I looked through your mail.", "Later?", False), ("I looked through your mail.", "Next.", True), ("I looked through your mail.", "Open Firefox.", True), ("Which city?", "Berlin.", True), ("I looked through your mail.", "Mister Miller called again.", True)])
+def test_a_rest_of_echo_is_nobody(talking, own, said, counts):
+    heard = []
+    t = talk.Talk(dict(ears="off", echo="off"), heard=lambda text, final: heard.append(text))
+    t.say(own)
+    assert until(lambda: t.speaking)
+    t._heard(said, True)
+    assert until(lambda: heard, 1 if counts else .2) == ([said] if counts else [])
+    t.close()
+
+
 # ---- trouble is told in plain words ----
 
 @pytest.mark.parametrize("broken", [tongue.subprocess.TimeoutExpired(["spd-say", "-C"], 2), FileNotFoundError(2, "No such file", "/x/y.onnx"), RuntimeError("ORT_FAIL 0x3"), OSError(5, "Input/output error")])
@@ -430,6 +455,24 @@ def test_no_tool(monkeypatch):
     m = mic.Mic(lambda f: None, lambda *a: told.append(a))
     m.start()
     assert until(lambda: told) and told[0][0] == "none" and until(lambda: not m.open)
+
+
+def test_plugged_in_again(monkeypatch):
+    """The sentence right after it was missed: up to two seconds passed until it was looked for again."""
+    monkeypatch.setattr(mic, "tool", lambda: "arecord")
+    back, opened = time.monotonic() + 1.6, []
+
+    def program(self, end, how, device):
+        if time.monotonic() < back:
+            return "gone", mic.GONE
+        opened.append(time.monotonic())
+        end.wait(5)
+        return "gone", mic.GONE
+    monkeypatch.setattr(mic.Mic, "_program", program)
+    m = mic.Mic(lambda f: None)
+    m.start()
+    assert until(lambda: opened) and opened[0] - back < .8
+    m.stop()
 
 
 def test_frames_and_silence(monkeypatch):

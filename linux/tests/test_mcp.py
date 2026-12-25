@@ -140,7 +140,7 @@ def test_an_answer_after_the_input_has_ended(tmp_path, monkeypatch):
     """`echo ... | terppilot mcp`: whoever closes the input still reads what comes back."""
     monkeypatch.setenv("TERPPILOT_HOME", str(tmp_path))
     app = App()
-    app.request = lambda text, source="you", told=None, done=None: threading.Timer(.7, lambda: done(Outcome("done", "Late", [], 5))).start()
+    app.request = lambda text, source="you", told=None, done=None, **more: threading.Timer(.7, lambda: done(Outcome("done", "Late", [], 5))).start()
     server = ipc.Server(Desk(app).handle)
     c = Client(tmp_path)
     n = c.send("tools/call", name="do", arguments=dict(request="open Files"))

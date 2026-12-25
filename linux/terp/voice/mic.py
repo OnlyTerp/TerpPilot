@@ -20,7 +20,7 @@ from typing import Callable
 
 RATE, FRAME = 16000, 320                # 20 ms
 BYTES = FRAME * 2
-AGAIN = .1, .4, 1.0, 2.0                # headphones in or out, a sound server that restarts: it is opened again after so many seconds
+AGAIN = (.1, .3) + (.5,) * 8            # headphones in or out, a sound server that restarts: it is opened again after so many seconds
 STUCK, SILENT = 2.0, 2.5                # seconds without any sound data, and with nothing but zeros in it
 
 GONE = "The microphone went away. Plug it in, then start again."
@@ -181,7 +181,7 @@ class Mic:
                 if end.is_set():
                     return
                 tries = 0 if time.monotonic() - began > 10 else tries
-                if tries >= len(AGAIN) or why[0] == "taken" and tries > 1:
+                if tries >= len(AGAIN) or why[0] == "taken" and tries > 3:
                     return self._tell(*why)
                 end.wait(AGAIN[tries])
                 tries += 1

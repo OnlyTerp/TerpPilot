@@ -353,38 +353,73 @@ def calc(desk, url: str) -> None:
 
 
 def qt6(desk, url: str) -> None:
-    at = Path(os.environ["HOME"]) / "six.py"
-    at.write_text((HERE / "practice_qt.py").read_text().replace("PyQt5", "PyQt6"))
+    """The practice window of this folder, with PyQt6."""
     if subprocess.run([sys.executable, "-c", "import PyQt6.QtWidgets"], capture_output=True, timeout=20).returncode:
-        print("  skipped: no PyQt6")
-    elif shutil.which("featherpad"):
-        s = tried("open it", lambda: desk.open("featherpad"))
-        if s:
-            tried("type", lambda: s.type("Written here\nand there") or shows(s, "and there"))
-            box = tried("the text box", lambda: next(r for r in s.rows if r.kind == "area"))
-            tried("set it", lambda: s.set(box, "Second try ü") or s.whole(box) == "Second try ü")
-            tried("menu commands", lambda: len(s.menu_commands()) > 20)
-            tried("select all", lambda: s.menu(["Edit", "Select All"]) or s.selection() == "Second try ü" or Trouble_(repr(s.selection())))
-            if "--rows" in sys.argv:
-                print("\n".join(lines(s)))
-            tried("quit asks", lambda: refuses(lambda: desk.quit("featherpad")))
+        return print("  skipped: no PyQt6")
+    at = Path(os.environ["HOME"]) / "six.py"
+    at.write_text("""import sys
+from PyQt6 import QtWidgets as Q, QtGui
+a=Q.QApplication(sys.argv);w=Q.QMainWindow();w.setWindowTitle('Six');c=Q.QWidget();w.setCentralWidget(c);f=Q.QFormLayout(c)
+n=Q.QLineEdit();p=Q.QLineEdit('hunter2');p.setEchoMode(Q.QLineEdit.EchoMode.Password);t=Q.QTextEdit();b=Q.QComboBox();b.addItems(['Germany','France','Spain']);g=Q.QCheckBox('Gift wrap');s=Q.QSpinBox();s.setMaximum(50);l=Q.QListWidget();l.addItems(['Red','Green','Blue'])
+tabs=Q.QTabWidget();tabs.addTab(Q.QLabel('page one'),'First');tabs.addTab(Q.QLabel('page two'),'Second');o=Q.QLabel('Nothing sent');k=Q.QPushButton('Send');k.clicked.connect(lambda:o.setText('|'.join([n.text(),t.toPlainText(),b.currentText(),str(g.isChecked()),str(s.value()),''.join(x.text() for x in l.selectedItems())])))
+for x,y in (('Name',n),('Password',p),('Notes',t),('Country',b),('',g),('Amount',s),('Colours',l),('',tabs),('',k),('',o)): f.addRow(x,y)
+m=w.menuBar().addMenu('File');q=m.addAction('Export');q.setShortcut('Ctrl+E');q.triggered.connect(lambda:o.setText('exported'));w.resize(700,800);w.show();a.exec()""")
+    entry("Practice Six", f"{sys.executable} {at}", id_="practice-six")
+    desk.apps.refresh(True)
+    s = tried("open it", lambda: desk.open("practice six"))
+    if not s:
+        return
+    if "--rows" in sys.argv:
+        print("\n".join(lines(s)))
+    for label, value in (("Name", "Emil Ünal"), ("Notes", "One\nTwo"), ("Country", "France"), ("Amount", "7")):
+        tried(f"set {label}", lambda: s.set(row(s, label), value) or row(s, label).value == value or Trouble_(row(s, label).line()))
+    tried("tick", lambda: s.set(row(s, "Gift wrap", "checkbox"), "on") or row(s, "Gift wrap").selected)
+    tried("choose in the list", lambda: s.press(row(s, "Green", "row")) or bool(row(s, "Green").selected))
+    tried("the other tab", lambda: s.press(row(s, "Second", "tab")) or shows(s, "page two"))
+    tried("the password is secret", lambda: row(s, "Password").secret and refuses(lambda: s.set(row(s, "Password"), "x")) and secrets_kept(s, "hunter2"))
+    tried("send", lambda: s.press(row(s, "Send", "button")) or shows(s, "|France|True|7|Green") or Trouble_(str(lines(s)[-12:])))
+    tried("a menu command and its shortcut", lambda: s.menu(["File", "Export"]) or shows(s, "exported") and s.shortcut(["File", "Export"]) == "ctrl+e")
+    tried("quit", lambda: desk.quit("practice six") or True)
 
 
 def thunderbird(desk, url: str) -> None:
     program = os.environ.get("TERP_THUNDERBIRD") or shutil.which("thunderbird")
     if not program:
         return print("  skipped: no Thunderbird")
-    entry("Thunderbird", f"{program} %u", "Categories=Network;Email;\nMimeType=x-scheme-handler/mailto;\nStartupWMClass=thunderbird\n")
+    at = Path(os.environ["HOME"]) / "bird"
+    at.mkdir()
+    prefs = {"mail.accountmanager.accounts": "account1,account2", "mail.accountmanager.defaultaccount": "account1", "mail.accountmanager.localfoldersserver": "server2", "mail.account.account1.identities": "id1", "mail.account.account1.server": "server1", "mail.account.account2.server": "server2",
+             "mail.identity.id1.fullName": "Emil", "mail.identity.id1.useremail": "emil@example.org", "mail.identity.id1.smtpServer": "smtp1", "mail.identity.id1.valid": True, "mail.server.server1.type": "pop3", "mail.server.server1.hostname": "127.0.0.1", "mail.server.server1.port": 9, "mail.server.server1.userName": "emil",
+             "mail.server.server1.name": "Work", "mail.server.server1.login_at_startup": False, "mail.server.server1.check_new_mail": False, "mail.server.server2.type": "none", "mail.server.server2.hostname": "Local Folders", "mail.server.server2.name": "Local Folders", "mail.server.server2.userName": "nobody",
+             "mail.smtpservers": "smtp1", "mail.smtpserver.smtp1.hostname": "127.0.0.1", "mail.smtpserver.smtp1.port": 9, "mail.provider.suppress_dialog_on_startup": True, "mail.spotlight.firstRunDone": True, "mail.shell.checkDefaultClient": False, "mail.rights.version": 1, "mailnews.start_page.enabled": False,
+             "app.donation.eoy.version.viewed": 999, "datareporting.policy.dataSubmissionEnabled": False, "network.proxy.type": 0}
+    (at / "user.js").write_text("".join(f'user_pref("{k}", {str(v).lower() if isinstance(v, (bool, int)) else chr(34) + v + chr(34)});\n' for k, v in prefs.items()))
+    entry("Thunderbird", f"{program} --profile {at} %u", "Categories=Network;Email;\nMimeType=x-scheme-handler/mailto;\nStartupWMClass=thunderbird\n")
     desk.apps.refresh(True)
     s = tried("open it", lambda: desk.open("thunderbird"))
-    if not s:
+    if not s or not tried("its folders are there", lambda: shows(s, "Local Folders"), 15):
+        return print("\n".join(lines(s)) if s else "")
+    if "--rows" in sys.argv:
+        print("\n".join(lines(s)))
+    tried("press a folder", lambda: s.press(row(s, "Local Folders", "row")) or bool(row(s, "Local Folders", "row").selected))
+    tried("write a message", lambda: s.press(row(s, "New Message", "button")) or True)
+
+    def letter():
+        w = desk.current()
+        if w is None:
+            return None
+        w.read()
+        return w if "Write" in w.title and len(w.rows) > 10 else None
+    w = tried("its window", letter, 10)
+    if not w:
         return
-    time.sleep(6)
-    for w in desk.windows():
-        x = desk.view(w.number)
-        x.read()
-        print(w.title, x.is_browser, x.url)
-        print("\n".join(lines(x)[:60]))
+    tried("whom", lambda: w.set(row(w, "To", "field"), "maya@example.org") or True)
+    tried("subject", lambda: w.set(row(w, "Subject", "field"), "Friday") or row(w, "Subject", "field").value == "Friday")
+    tried("text", lambda: w.set(next(r for r in w.rows if r.kind == "area"), "See you at 8.\nEmil") or shows(w, "See you at 8."))
+    if "--rows" in sys.argv:
+        w.read()
+        print("\n".join(lines(w)))
+    tried("the button that sends is there", lambda: row(w, "Send", "button").enabled)
 
 
 def main() -> None:
@@ -397,7 +432,7 @@ def main() -> None:
     desk = desktops.pick()
     print(f"desktop: {desk.name}, hands: {getattr(desk.hands, 'name', None)}")
     if os.environ.get("SWAYSOCK"):
-        subprocess.run(["swaymsg", "for_window [title=\".*\"] floating disable"], capture_output=True, timeout=5)
+        subprocess.run(["swaymsg", "output * resolution 1600x1200"], capture_output=True, timeout=5)
     known = dict(firefox=firefox, electron=electron, writer=writer, calc=calc, qt6=qt6, thunderbird=thunderbird)
     for name in [a for a in sys.argv[1:] if a in known] or known:
         print(name)

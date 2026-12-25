@@ -359,6 +359,14 @@ def test_what_is_written_down(pc, tmp_path):
     assert not pc.app.talk_
 
 
+def test_a_goal_of_a_program_names_no_private_window(pc):
+    p = pc.app.parts.pilot
+    p.guest = False
+    assert "Diary" in p._places()
+    p.guest = True
+    assert "Diary" not in p._places() and "KeePass" not in p._places() and "Orders" in p._places()
+
+
 def test_a_guest_has_no_word_of_the_user(pc):
     pc.in_()
     pc.app.talk_ = ["user: my name is Ada"]

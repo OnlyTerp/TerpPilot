@@ -409,3 +409,146 @@ def test_a_tab_never_leaves_the_box_that_is_written_in():
         m.setattr("terp.atspi.ask_all", lambda *a, **k: [None])
         AtspiScreen.set(s, Row(1, "area", "Text", web=True), "a\t b")
     assert s._typed.call_args[0][0] == "a     b"
+
+
+def test_one_that_hangs_does_not_silence_the_others(monkeypatch):
+    """On a real bus: the answer of the second was there all the time, while the first was waited for."""
+    import os
+    import shutil
+    import signal
+    import subprocess
+    import time
+    pytest.importorskip("dbus")
+    if not shutil.which("dbus-daemon"):
+        pytest.skip("no dbus-daemon")
+    serve = "import sys, dbus, dbus.bus, dbus.lowlevel as L\nfrom gi.repository import GLib\nfrom dbus.mainloop.glib import DBusGMainLoop\nDBusGMainLoop(set_as_default=True)\nc = dbus.bus.BusConnection(sys.argv[1])\n" \
+        "c.add_message_filter(lambda c, m: (c.send_message(L.MethodReturnMessage(m)), 0)[1] if m.get_type() == 1 else 1)\nprint(c.get_unique_name(), flush=True)\nGLib.MainLoop().run()"
+    bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--nopidfile", "--print-address=1"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    apps = []
+    try:
+        at = bus.stdout.readline().strip()
+        for _ in range(3):
+            apps.append(subprocess.Popen([sys.executable, "-c", serve, at], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True))
+        names = [p.stdout.readline().strip() for p in apps]
+        monkeypatch.setattr(S, "_where", lambda: at)
+        monkeypatch.setattr(S, "_lines", [])
+        os.kill(apps[0].pid, signal.SIGSTOP)
+        t = time.monotonic()
+        got = S.ask_all([(S.Acc(n, "/x"), "a.b", "Hello", "") for n in names for _ in range(50)], .4)
+        assert time.monotonic() - t < 1.2
+        assert all(isinstance(v, S.No) and v.late for v in got[:50]) and not any(isinstance(v, S.No) for v in got[50:])
+        for line in S._lines:
+            line.close()
+    finally:
+        for p in [*apps, bus]:
+            p.kill()
+            p.wait()
+
+
+def firefox(monkeypatch, *in_page, more=()):
+    """Firefox gives its shortcuts where the names of actions belong, and no text at all to whoever asks for more letters than there are."""
+    page = Thing(95, "Shop", (0, 40, 800, 500), in_page)
+    w = window(*more, page, title="Shop — Mozilla Firefox")
+    bus = Bus(monkeypatch, w, kit="Gecko", version="162.0", name="Firefox")
+    usual = bus.answer
+
+    def answer(a, iface, method, sig="", *args):
+        t = bus.all.get(a)
+        if t and method == "GetActions":
+            return [(";;", ";;", ";;")]
+        if t and method == "GetName" and iface == S.ACT:
+            return t.acts[args[0]] if t.acts else ""
+        if t and method == "GetText" and t.text is not None and args[1] > len(t.text):
+            return ""
+        return usual(a, iface, method, sig, *args)
+    bus.answer = answer
+    return S.AtspiScreen(w.acc), bus
+
+
+def test_firefox_page(monkeypatch):
+    link = Thing(88, "second page", (0, 50, 100, 20), acts=["jump"], states=ON | S.FOCUSABLE)
+    box = Thing(61, "Name", (0, 50, 100, 20), text="Ann", states=ON | S.EDITABLE | S.FOCUSABLE)
+    shown = Thing(61, "Password", (0, 50, 100, 20), text="hunter2", states=ON | S.EDITABLE | S.FOCUSABLE)
+    tick = Thing(7, "Gift", (0, 50, 100, 20), acts=["check"])
+    popup = Thing(11, "Country", (0, 50, 100, 20), rel=Thing(29, "Country Germany"), attrs={"valuetext": "Germany"}, acts=["open"])
+    day = Thing(12, "Day", (0, 50, 100, 20), text="Month/Year", states=ON | S.EDITABLE | S.MULTI_LINE, kids=[Thing(52, "Month", (0, 50, 100, 20), attrs={"valuetext": "05"}), Thing(52, "Year", (0, 50, 100, 20), attrs={"valuetext": "2031"})])
+    s, bus = firefox(monkeypatch, Thing(73, "", (0, 50, 100, 20), text=f"Read the {S.HOLE} first.", kids=[link]), Thing(54, "", (0, 50, 100, 20), text="Nothing sent"), box, shown, tick, popup, popup.rel, day)
+    s.read()
+    said = [r.label for r in s.rows if r.kind == "text"]
+    assert "Read the second page first." in said and "Nothing sent" in said
+    got = {(r.label, r.kind): r for r in s.rows}
+    assert got["Name", "field"].value == "Ann" and got["Country", "popup"].value == "Germany" and got["Day", "field"].value == "05/2031"
+    assert got["Password", "field"].secret and "hunter2" not in repr(s.rows)
+    s.press(got["second page", "link"])
+    s.set(got["Gift", "checkbox"], "on")
+    assert link.pressed == 1 and tick.pressed == 1
+
+
+def test_firefox_menu(monkeypatch):
+    new, off = Thing(35, "New Tab", acts=["click"]), Thing(35, "Share", acts=["click"], states=S.SHOWING | S.VISIBLE)
+    file = Thing(33, "File", acts=["click"], kids=[new, off], states=S.VISIBLE | S.SENSITIVE)
+    s, bus = firefox(monkeypatch, more=[Thing(64, "", kids=[Thing(34, "", kids=[file], states=S.VISIBLE)])])
+    s.menu(["File", "New Tab"])
+    assert file.pressed == 1 and new.pressed == 1
+    with pytest.raises(Trouble, match="greyed"):
+        s.menu(["File", "Share"])
+    with pytest.raises(Trouble, match="no menu command"):
+        s.menu(["File", "Nothing"])
+
+
+def test_spreadsheet(monkeypatch):
+    """A sheet has more than a thousand million cells. Only those in sight are asked for, and nobody looks through all of them for the cursor."""
+    cells = {(y, x): Thing(56, f"{'ABCDEF'[x]}{y + 1}", (x * 50, 100 + y * 20, 50, 20), text="") for y in range(10) for x in range(6)}
+    cells[1, 2].text = "Lamp"
+    table = Thing(55, "Sheet1", (0, 100, 300, 200), states=ON | S.EDITABLE | S.MANAGES)
+    w = window(table, title="Prices — LibreOffice Calc")
+    bus = Bus(monkeypatch, w, name="soffice")
+    for c in cells.values():
+        c.up = table
+        bus.note(c)
+    usual = bus.answer
+
+    def answer(a, iface, method, sig="", *args):
+        if bus.all.get(a) is table:
+            if method == "Get" and args[1] == "ChildCount":
+                return 2 ** 31 - 1
+            if method == "GetAccessibleAt":
+                return cells[args].acc
+            if method == "GetAccessibleAtPoint":
+                return cells[min(9, (args[1] - 100) // 20), min(5, args[0] // 50)].acc
+            assert method not in ("GetChildren", "GetMatches")
+        return usual(a, iface, method, sig, *args)
+    bus.answer = answer
+    s = S.AtspiScreen(w.acc)
+    s.bundle = "soffice.bin"
+    s.read()
+    got = {r.label: r for r in s.rows}
+    assert got["C2"].kind == "field" and got["C2"].value == "Lamp" and got["A1"].value == ""
+    assert "F9" not in got and len(got) < 40
+    s._focus = None
+    assert s._never_secret() is None and not any(m == "GetMatches" for _, _, m in bus.asked)
+    with pytest.raises(Trouble, match="real keys"):
+        s.set(got["A1"], "5")
+
+
+def test_a_program_that_terp_started_is_not_terp_itself(monkeypatch):
+    """Both run in Python then, and one is the parent of the other."""
+    import os
+    mine = S.Acc(":1.1", "/bar")
+    monkeypatch.setattr(S, "windows", lambda wait=.6: [(mine, os.getpid(), "TerpPilot", "TerpPilot marks", False)])
+    monkeypatch.setattr(S, "_relatives", lambda pid: {os.getpid()})
+    assert S.find(999, "Practice paint", "Python") is None and S.find(os.getpid(), "TerpPilot marks") == mine
+
+
+def test_a_form_that_is_still_changing(monkeypatch):
+    """After a press on another entry of a list the box shows the old choice for a moment. That it is the wanted one already means nothing yet."""
+    w, asked = window(Thing(7, "Gift wrap", acts=["click"])), []
+    Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    s.read()
+    row = next(r for r in s.rows if r.kind == "checkbox")
+    answers = iter([S.CHECKED | ON] * 2 + [ON] * 3)
+    monkeypatch.setattr(s, "_state", lambda a: next(answers, S.CHECKED | ON))
+    monkeypatch.setattr(s, "press", lambda r: asked.append(r.label))
+    s.set(row, "on")
+    assert asked == ["Gift wrap"]

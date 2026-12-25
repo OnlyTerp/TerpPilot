@@ -260,7 +260,7 @@ def _seek(text: str) -> tuple[str, bool] | None:
     if (w := _on_page(text)) and not _AT_EDGE.search(w) and not _IDEA.search(w) and not _joined_order(w) and not w.startswith(("my ", "me ")) and len(w.split()) < 9:
         return w, False
     if (m := _SCROLL_TO.fullmatch(bare)) and not _AT_EDGE.search(m[1]) and not _IDEA.search(m[1]) and m[1] not in _ITSELF and not re.match(r"(?:left|right|side|next|previous)\b", m[1]) and not _joined_order(m[1]) and not _open_ended(m[1]):
-        return m[1], "scroll up" in bare
+        return re.sub(r" (?:button|link|checkbox)$", "", m[1]), "scroll up" in bare           # the button does not say that it is one
     return None
 
 
@@ -547,6 +547,8 @@ _TAIL = r"(?:,? (?:again|any ?more|ever|please|from now on|thanks|thank you))*[.
 _KEEPS = re.compile(rf"(?i)^{_POL}(?:remember|keep in mind|don['’]t forget|make a note|(?:when|whenever|every time|if) i say)\b")
 _NOTE = re.compile(rf"(?i){_POL}(?:remember|keep in mind|don['’]t forget|make a note|note)(?: that|:|,)? (?!to\b|me\b|when\b|how\b|what\b|where\b|who\b|why\b|this\b|it\b|the time\b)(.+?)[.!]*")
 _JOT = re.compile(rf"(?i){_POL}(?:take a note|make a note|note to self|note)(?: that|:|,) *(.+?)[.!]*")
+# "Forget it" ends something, "forget the milk" is anything, and an alarm is no note. Which note is meant, services/notes.py finds, and says if there is none.
+_DROP = re.compile(rf"(?i){_POL}(?:forget|stop remembering|don['’]t remember) (?:that(?= (?:i|i['’]\w+|my|we|our|he|she|they|his|her|their|it|the|there)\b| \w+ (?:is|are|was|has|likes|lives|works|wants)\b)|the (?:note|fact) (?:that|about)|what (?:i|you) (?:said|told you|know) about) (?!(?:one|bit|part|last|thing|timer|alarm|reminder)\b)(.+?)(?: any ?more)?[.!]*")
 _PHRASE = re.compile(rf"(?i){_POL}(?:when|whenever|every time|if) i say [\"“'‘]?([^,\"”“:]{{2,40}}?)[\"”'’]?[,:][\"”]? *(?:then |please |you should |i want you to |do this:? )*(.+?)[.!]*")
 _ORDERS = r"(?:open|go|close|click|press|play|pause|search|scroll|switch|set|turn|mute|unmute|show|start|stop|quit|tell|read|write|type|find|take|lock|make|put|check|bring|minimi[sz]e|maximi[sz]e|enable|disable|launch|resume|refresh|give|remind)"
 _BETWEEN = re.compile(rf"(?i)[,;]? (?:and then|then|and) (?={_ORDERS}\b)|[,;] *(?={_ORDERS}\b)")
@@ -595,6 +597,8 @@ def kept(text: str) -> Step | None:
             return None
         goals = [g for g in (x.strip() for x in _BETWEEN.split(m[2])) if g]
         return Step(do="routine", name=name, goals=goals) if goals else None
+    if "?" not in t and len(_pieces(t)) == 1 and (m := _DROP.fullmatch(t)) and not _TRAILS.search(t) and len(clean(m[1])) > 2 and not re.match(r"(?:(?:i|we) (?:just |ever )?(?:said|asked|told|mentioned|wrote|did|talked)|(?:it|this) (?:ever )?happened)\b", clean(m[1])):
+        return Step(do="forget", note=m[1][0].upper() + m[1][1:])
     if "?" not in t and len(_pieces(t)) == 1 and (m := _JOT.fullmatch(t) or _NOTE.fullmatch(t)) and not _TRAILS.search(t) and len(clean(m[1])) > 2 and clean(m[1]) not in ("this", "that", "these", "those", "him", "her", "them", "forget"):
         return Step(do="remember", note=m[1][0].upper() + m[1][1:])
     return None
@@ -676,7 +680,8 @@ def _keys(said: str) -> list[dict] | None:
 
 _CANCEL = re.compile(r"(?:cancel|stop|delete|remove|clear|kill|turn off|end|drop|forget)(?: (?:the|my|that|this))?(?: (.+?))? (timer|alarm|reminder)(?: (?:for|to|about) (?:the |my )?(.+))?|(?:cancel|stop|delete|remove|clear|turn off) (?:all|all of|every one of)(?: (?:the|my))? (timers|alarms|reminders)")
 _SNOOZE = re.compile(rf"snooze(?: (?:it|that|this|the (?:alarm|timer|reminder)))?(?: for {SPANS})?")
-_LEFT = re.compile(r"how (?:long|much time|much)(?: longer)?(?: is| do i have| have i got|'s)?(?: left| remaining)?(?: (?:on|for|in) (?:the |my )?(?:\w+ )?timers?)|(?:what|which) (?:timers?|alarms?|reminders?) (?:do i have|are (?:there|running|set|on))|(?:show|list|read)(?: me)? (?:the |my |all )*(?:timers|alarms|reminders)|(?:when does|when will) (?:the|my) timer (?:go off|end|ring)")
+_LEFT = re.compile(r"how (?:long|much time|much)(?: longer)?(?: is| do i have| have i got|'s)?(?: left| remaining)?(?: (?:on|for|in) (?:the |my )?(?:\w+ )?timers?)|(?:what|which) (?:timers?|alarms?|reminders?) (?:do i have|are (?:there|running|set|on))|(?:show|list|read)(?: me)? (?:the |my |all )*(?:timers|alarms|reminders)|(?:when does|when will) (?:the|my) timer (?:go off|end|ring)|"
+                   r"how (?:long|much time|much longer) (?:is|do i have|have i got|(?:is )?there) left|how much time (?:left|remains|is remaining|is there left)|how many minutes (?:are|do i have|have i got) left|time left")
 
 
 def _timer(said: str, text: str, now: dt.datetime, full: bool) -> dict | None:
@@ -1036,6 +1041,9 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
     for r in ctx.get("routines") or ():
         if clean(r) and (clean(r) == said or clean(r) == name or clean(r) == re.sub(r" routine$", "", name)):
             return [{"do": "run routine", "name": r}]
+    # "Switch to budget": the one window with this in its title. What can be pressed in the window in front goes first, and so does an app of that name.
+    if (m := _WINDOW.fullmatch(said)) and desktop is not None and (name := m[1] or m[2]) not in _ITSELF and name not in words.LOCAL and not at.has(name) and name not in HOMES and not rows_named(name, at.rows()) and (hit := _window(name, desktop)):
+        return [dict(do="window", window=hit)]
     m = _AIM.fullmatch(said)
     if not m:                                       # just "notifications", or "no, the home button", or a menu command by its name
         alone = _KIND_WORD.sub("", re.sub(r"^(?:the|my) ", "", said))
@@ -1095,6 +1103,9 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
         return which
     got = at.in_menu(said) or at.in_menu(want)
     return [got] if got else which
+
+
+_WINDOW = re.compile(r"(?:switch(?: back| over)?|jump) to (?:the |my )?(.+?)(?: window)?|(?:show|bring up|raise|focus)(?: me)? (?:the |my )?(.+) window")
 
 
 def _window(name: str, desktop) -> int | None:

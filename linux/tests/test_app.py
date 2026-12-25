@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fake import FakeDesktop, FakeScreen, row  # noqa: E402
 from terp.app import Assistant, corrects  # noqa: E402
-from terp.core import Outcome, Trouble  # noqa: E402
+from terp.core import Halt, Outcome, Trouble  # noqa: E402
 from terp.services import LinuxServices  # noqa: E402
 from terp.wiring import Parts  # noqa: E402
 
@@ -217,6 +217,22 @@ def test_terp_hears_itself(terp):
     terp.heard("yes", True)
     time.sleep(.1)
     assert terp.state()["phase"] == "holding"
+
+
+def test_terp_hears_itself_and_the_words_come_late(terp):
+    """What was heard while it read the question out can take a second to be written down."""
+    call(terp)
+    held(terp, q="Send “yes” to Ada")
+    terp.voice_is("speaking")
+    terp.heard("yes", False)                                                # its own voice
+    time.sleep(.05)
+    terp.voice_is("listening")
+    time.sleep(.5)
+    terp.heard("yes", True)
+    time.sleep(.1)
+    assert terp.state()["phase"] == "holding"
+    say(terp, "yes")
+    assert idle(terp) and terp.state()["line"] == "Sent"
 
 
 def test_yes_to_something_else(terp):
@@ -782,3 +798,36 @@ def test_only_one_brain_stays_when_two_ask_for_it():
     all_ = [threading.Thread(target=lambda: got.append(b.planner())) for _ in range(2)]
     [t.start() for t in all_], [t.join(5) for t in all_]
     assert got[0] is got[1] and sorted(m.closed for m in made) == [False, True] and not got[0].closed
+
+
+def test_the_brain_from_a_file_can_write_slowly(tmp_path):
+    """lab/speed.py measures with it whether the first step runs before the others are written."""
+    from terp.wiring import FakeBrain as Written
+    (tmp_path / "brain.json").write_text('{"answers": [{"if": "x", "say": "one\\ntwo\\nthree", "each": 5}]}')
+    b, got = Written(str(tmp_path / "brain.json")), []
+
+    def on(line):
+        got.append(line)
+        b.stop()
+    with pytest.raises(Halt):
+        b.ask("x", on_text=on)
+    assert got == ["one\n"]
+
+
+def test_stop_also_ends_a_correction_that_waits(terp):
+    """Whoever asked for it is told. Before, they waited for ever."""
+    got = []
+    stubborn = threading.Event()
+
+    def slow(p, goal):
+        stubborn.wait(3)                                                   # a job that takes a moment to end
+        return Outcome("stopped", "Stopped")
+    terp.pilot.does["paint it red"] = slow
+    terp.said("paint it red")
+    assert until(lambda: terp.pilot.ran)
+    terp.request("no, make it blue", done=got.append)
+    assert until(lambda: terp.amend)
+    terp.stop()
+    assert until(lambda: got, 1) and got[0].status == "stopped"
+    stubborn.set()
+    assert idle(terp) and terp.pilot.ran == ["paint it red"]

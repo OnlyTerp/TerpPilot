@@ -25,6 +25,9 @@ BOMB = "it starts itself again and again until the PC stands still"
 SECRETS = "it reads passwords or private keys, and those stay unread"
 SESSION = "it lists everything your session knows, and keys are often among it"
 OPEN = "it cannot be read: a quote or a bracket is not closed"
+ANSWERS = "it would answer my own questions, and only you do that"
+# `terppilot yes`, wherever it stands: behind a pause, in another terminal, or put together from pieces.
+_YES = re.compile(r"(?:\bterppilot|-m\s*terp)(?![\w/.-])[^\n]{0,200}?(?:\byes\b|[$`\\{])|\byes\b[^\n]{0,200}\|\s*(?:\S*/)?(?:xargs\b.*)?terppilot\b")
 LIST = "what is private is changed in Settings, or by saying it"
 
 MARK = "\ue000"         # stands for a value that is only known when it runs
@@ -702,10 +705,12 @@ def _all(command: str, admin: bool) -> str | None:
 
 def refuse(command: str) -> str | None:
     """Why this command never runs, as it follows "I don't run that, because", or None. None is no yes: gate.grave() asks for that."""
-    return _all(command, True)
+    return ANSWERS if _YES.search(command) else _all(command, True)
 
 
 def wrecks(command: str) -> str | None:
     """The same for a line that is typed into the user's own terminal. There sudo asks them, and only what destroys everything is left out."""
+    if _YES.search(command):
+        return ANSWERS
     why = _all(command, False)
     return why if why in (WRECK, DISK, BOMB, HIDDEN) else None

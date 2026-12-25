@@ -227,8 +227,12 @@ def test_borrowed_keys_are_given_back(h):
     before = keys()
     h.type("漢é")
     assert 0x01006f22 in keys()
+    h.type("漢字かな")
+    sent, change, codes = [], h._d.change_keyboard_mapping, sorted(h._lent)
+    h._d.change_keyboard_mapping = lambda first, rows: (sent.append(len(rows)), change(first, rows))
     h._give_back()
     assert keys() == before and not h._lent
+    assert sum(sent) == len(codes) and len(sent) == 1 + sum(b != a + 1 for a, b in zip(codes, codes[1:]))      # neighbours together: window managers read everything again after each
 
 
 def test_hotkey_that_is_taken(server):

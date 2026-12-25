@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent.parent           # linux/
-AGAIN = "Run ./install.sh --keep in TerpPilot's folder linux/"
+AGAIN = "Run terppilot setup --keep" if str(HERE).startswith("/usr/") else "Run ./install.sh --keep in TerpPilot's folder linux/"          # from a package, or from a copy of the repository
 DESKS = {"x11": "X11", "sway": "Sway", "hyprland": "Hyprland", "kwin": "KDE Plasma", "gnome": "GNOME", "wlr": "another Wayland desktop", "plain": "only what the apps tell about themselves"}
 
 

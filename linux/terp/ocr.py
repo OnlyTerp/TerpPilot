@@ -200,7 +200,15 @@ def edges(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def lines_of(gray: np.ndarray, high: int = 46) -> list[tuple[int, int, int, int]]:
     """Boxes around what looks like a line of text, up to `high` pixels tall. Words far apart are lines of their own."""
     lie, stand = edges(gray)
-    mask = (lie & ~_long(lie, high, 1)) | (stand & ~_long(stand, high, 0))
+    flat, stand_ = _long(lie, high, 1), stand & ~_long(stand, high, 0)
+    # The sides of a text box are lower than that, and its first letter can touch them. They go from one long line to another.
+    ends = np.zeros((flat.shape[0] + 6, flat.shape[1]), bool)
+    for d in range(5):
+        ends[d + 1:d + 1 + flat.shape[0]] |= flat
+    for x0, y0, x1, y1, _ in _blobs(_long(stand_, 12, 0), 0).tolist():
+        if ends[y0 + 3, max(0, x0 - 2):x1 + 2].any() and ends[y1 + 2, max(0, x0 - 2):x1 + 2].any():
+            stand_[y0:y1, x0:x1] = False
+    mask = (lie & ~flat) | stand_
     b = _blobs(mask, 3)
     w, h = b[:, 2] - b[:, 0], b[:, 3] - b[:, 1]
     b = b[(h <= high * 1.3) & (h >= 2) & (w >= 2) & (b[:, 4] >= 5) & ~((h >= 15) & (h >= 6.5 * w))]           # the last one: a side of a box, thinner than any letter of that height
@@ -270,6 +278,19 @@ def ready(gray: np.ndarray, box: tuple[int, int, int, int], tall: int = 32) -> t
     top = np.percentile(far[far > 12], 92) if (far > 12).sum() > 4 else 0
     if top < 24:
         return None
+    full = (far > .3 * top).mean(1) > .85         # the lines above and below the words in a text box
+    for n in np.flatnonzero(full):
+        if n < y0 - a:
+            far[:n + 1] = 0
+        elif n >= y1 - a:
+            far[n:] = 0
+    # The text cursor behind the last letter: a thin line that is higher and goes lower than all of the letters.
+    dark = far[y0 - a:y1 - a] > .3 * top
+    tall_ = np.flatnonzero(dark.mean(0) > .95)
+    if tall_.size and dark.shape[1] - tall_[-1] < 5 and (at := next((x for x in range(int(tall_[-1]), max(-1, int(tall_[-1]) - 4), -1) if x not in tall_), -1)) > 0:
+        rest = np.flatnonzero(dark[:, :at].any(1))
+        if rest.size and rest[0] > 0 and rest[-1] < dark.shape[0] - 1:
+            far[:, at + 1:] = 0
     ink = (255 - np.minimum(far * (255 / top), 255)).astype(np.uint8)
     f = tall / ink.shape[0]
     pic = Image.fromarray(ink)

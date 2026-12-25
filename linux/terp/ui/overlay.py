@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import math
+import os
+import threading
 import time
 
 from ..core import Rect
@@ -27,10 +29,14 @@ class Overlay:
             self._close()
             self.key, self.plan = key, self._measure()
             self.panes = [(self._pane(m, g), g) for m, g in zip(ms, geo)]
+        fresh = False
         for w, _ in self.panes:
             if not w.get_visible():
                 w.show()
                 self._through(w)
+                fresh = True
+        if fresh and look.KIND == "wayland":
+            threading.Thread(target=self._find, args=(self.panes,), daemon=True, name="terp-marks").start()
 
     def _pane(self, m, g):
         G = look.Gtk
@@ -61,6 +67,7 @@ class Overlay:
         a = w.get_accessible()
         if a:
             a.set_name("TerpPilot marks")
+        w.off = (0, 0)
         w.connect("draw", self._draw, g)
         w.connect("realize", lambda *_: self._through(w))
         return w
@@ -71,6 +78,27 @@ class Overlay:
         if gw:
             gw.input_shape_combine_region(look.cairo.Region(), 0, 0)
             gw.set_pass_through(True)
+
+    def _find(self, panes: list) -> None:
+        """A normal Wayland window does not know where it stands, and GNOME puts it below its panel. TerpPilot's extension tells."""
+        try:
+            from ..desktops.gnome import door
+            for _ in range(20):
+                at = [w["frame"] for w in door.json("List") if w["pid"] == os.getpid() and w["title"] == "TerpPilot marks" and w["frame"][2] > 1]
+                if len(at) >= len(panes):
+                    break
+                time.sleep(.03)
+        except Exception:                               # another desktop, or without the extension: then as well as it can be
+            return
+
+        def put() -> bool:
+            for w, g in panes:
+                near = [f for f in at if g.x <= f[0] + f[2] / 2 < g.x + g.width and g.y <= f[1] + f[3] / 2 < g.y + g.height]
+                if near:
+                    w.off = (near[0][0] - g.x, near[0][1] - g.y)
+                    w.queue_draw()
+            return False
+        look.GLib.idle_add(put)
 
     def _close(self) -> None:
         for w, _ in self.panes:
@@ -243,6 +271,7 @@ class Overlay:
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
         cr.set_operator(look.cairo.OPERATOR_OVER)
+        cr.translate(-w.off[0], -w.off[1])
         self._paint(cr, g, not w.glass)
         return True
 

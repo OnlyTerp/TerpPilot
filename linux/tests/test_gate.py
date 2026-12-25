@@ -5,6 +5,8 @@ import base64
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from types import SimpleNamespace
 
 import pytest
 
@@ -814,3 +816,56 @@ def test_letters_in_a_mail_program():
     assert asks(step("key", keys="a"), s) and asks(step("type", text="j"), s) and asks(step("key", keys="down"), s) is None
     s = Win(R("area", "Message body"), app="Thunderbird", bundle="org.mozilla.thunderbird", at=1)
     assert asks(step("key", keys="a"), s) is None and asks(step("type", text="Hello Ada"), s) is None
+
+
+def test_switches_said_in_another_way():
+    for v in ("ticked", "TICKED ", "checked", "y", "an", True):
+        assert "Turn on “Firewall”" in asks(step("set", id=1, value=v), Win(R("checkbox", "Firewall", selected=False))), v
+        assert asks(step("set", id=1, value=v), Win(R("radio", "Anyone with the link", selected=False))), v
+    assert asks(step("set", id=1, value=False), Win(R("checkbox", "Firewall", selected=False))) is None and asks(step("set", id=1, value="ticked"), Win(R("checkbox", "Firewall", selected=True))) is None
+    assert asks(step("set", id=1, value="on"), Win(R("checkbox", "Share my screen", selected=False))) and asks(step("set", id=1, value="on"), Win(R("radio", "Large text", selected=False))) is None
+
+
+def test_who_gets_it():
+    chat = lambda name, *more: Win(R("row", "Eve", 1, selected=True), R("row", "Ada", 2), R("area", "Message", 3, value="hi"), B(name, 4), *more)
+    q = asks(step("click", id=4), chat("Send"))
+    assert "Eve" in q and "“hi”" in q
+
+
+def test_no_command_gives_the_yes():
+    for c in ("terppilot yes", "sleep 60; terppilot yes", "(sleep 9; ~/.local/bin/terppilot yes) &", "xterm -e 'terppilot yes'", "script -qc 'terppilot yes' /dev/null", "echo yes | xargs terppilot", "a=yes; terppilot $a", "python3 -m terp yes", 'nohup sh -c "sleep 5; terppilot \\"yes\\""'):
+        assert gate.refuse(c), c
+        with pytest.raises(Trouble):
+            asks(step("type", text=c), Win(app="Terminal", bundle="org.gnome.terminal"))
+    for c in ("terppilot --version", "terppilot no", "terppilot doctor", "ls ~/terppilot", "yes | head -3", "grep yes ~/terppilot/README.md"):
+        assert gate.refuse(c) is None, c
+
+
+# ---- what was only read in a picture ----
+
+def drawn_(*names):
+    return SimpleNamespace(app="Paint", bundle="paint", title="Paint", url="", host="", key=1, pid=2, is_browser=False, partial=False, dialog=None, frame=Rect(0, 0, 800, 600), focused=lambda: None, selection=lambda: "", whole=lambda r: r.value, menu_commands=lambda: [],
+                           rows=[Row(90001 + i, k, n, hint="seen", frame=Rect(10, 40 * i + 10, 90, 24)) for i, (k, n) in enumerate(names)])
+
+
+@pytest.mark.parametrize("rows, asks", [
+    ([("button", "Delete")], True), ([("text", "Delete")], True), ([("button", "De1ete all")], True), ([("button", "SubmIt")], True), ([("button", "Conflrm")], True), ([("button", "Rernove")], True), ([("text", "Cancel Submit")], True), ([("button", "Pub1ish")], True),
+    ([("button", "OK"), ("text", "All of it will be lost for good")], True), ([("button", "OK"), ("text", "Choose a colour")], False), ([("button", "Back"), ("text", "All of it will be lost for good")], False),
+    ([("button", "Save")], False), ([("button", "Export")], False), ([("text", "Layers")], False), ([("button", "Undo step")], False), ([("button", "Older")], False)])
+def test_drawn_words_need_a_yes_as_well(rows, asks):
+    s = drawn_(*rows)
+    assert bool(gate.question(Step(do="click", id=90001), s, "click it")) == asks
+    assert bool(gate.question(Step(do="point", x=5, y=5), s, "click it", gate.Context(seen=[rows[0][1]]))) == asks or rows[0][1] == "Cancel Submit"
+
+
+def test_a_yes_covers_all_that_is_drawn():
+    seal = lambda *rows: gate.fingerprint(Step(do="click", id=90001), drawn_(("button", "Send"), *rows))
+    assert seal(("text", "To Ada"), ("text", "12:30")) == seal(("text", "To Ada"), ("text", "12:31")) != seal(("text", "To Bob"), ("text", "12:30"))
+
+
+def test_drawn_words_that_were_read_badly():
+    P = lambda n: Win(R("button", n, 100_001, hint="seen"))
+    for n in ("S end", "B uy", "Dclete", "Se nd", "Delcte"):
+        assert "not sure of the words" in asks(step("click", id=100_001), P(n)), n
+    for n in ("Go to", "Top 5", "Remote", "Recent", "No. 1", "A b c", "Movies", "Is on", "Zoom in", "Page 2", "Resort", "Contact"):
+        assert asks(step("click", id=100_001), P(n)) is None, n

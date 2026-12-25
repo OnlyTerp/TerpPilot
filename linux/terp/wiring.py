@@ -206,12 +206,13 @@ class Parts:
         threading.Thread(target=self._part, args=("voice", self._voice), name="start-voice", daemon=True).start()
         from . import words
         self.later(words.warm)
-        if not self.tests:
+        if self.fake or not self.tests:
             try:
                 from .away import Away
                 self.away = Away(self.app.away)
             except Exception as e:
                 log.error("away: %s", type(e).__name__)
+        if not self.tests:
             self.later(self.brains.warm)
         self.later(self._ready)
         if not self.tests:
@@ -274,7 +275,7 @@ class Parts:
         if not self.desktop:
             raise Trouble(self.why("desktop"))
         p = Pilot(self.desktop, self.services, self.brains.planner, self.brains.thinker, sight=self._sight, approve=self.app.approve, emit=self.app.tell)
-        p.room = self.app.room
+        p.room, p.mine = self.app.room, lambda: bool(getattr(self.app, "settings_open", lambda: False)())
         p.lang = lambda: voice_settings(self.settings)["language"].lower()
         p.routines = lambda: [r.name for r in self.services.routines.all()] if self.services and self.app.job and self.app.job.of is None else []      # one that starts another could go round for ever
         sv = self.services

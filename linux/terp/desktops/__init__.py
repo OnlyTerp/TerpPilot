@@ -828,6 +828,9 @@ def _spoken(kind: type) -> type:
             except Trouble as e:
                 self.lost = str(e) == "that window is gone"
                 raise
+            if not self.rows and self._place() is None:             # it closed while it was read: that is not an empty window
+                self._gone()
+                raise Trouble("that window is gone")
 
         @property
         def title(self) -> str:

@@ -70,6 +70,7 @@ What exactly the short commands do is in [REFLEX.md](REFLEX.md).
 | `terppilot do "open Files"` | A request. `--wait` waits until it is done, `--json` gives the whole answer |
 | `terppilot stop` | Ends what it is doing |
 | `terppilot yes`, `terppilot no` | Answers an open question. Only typed by hand in a terminal, so that no script or agent can agree for you |
+| `terppilot look`, `act`, `check`, `mcp` | For other agents, such as Claude Code. Off until you allow it: [AGENTS.md](AGENTS.md) |
 | `terppilot bind` | The line for your desktop's settings |
 | `terppilot doctor` | What is missing, and how to mend it |
 
@@ -149,28 +150,35 @@ a password prompt, which Wayland was made to prevent. The installer says so and 
 
 <!-- RESULTS START: only what was measured or tried on the version in VERSION, with the machine and the date. Leave out what was not -->
 
-**Not filled in yet.** So far this page only says how it is tested:
-
-- `lab/check.py` runs the unit tests, without a desktop.
-- `lab/check.py live` starts desktops of its own that nobody sees, opens practice windows and real programs in them, and works them with real keys and the mouse: Xvfb with openbox and xfwm4, Sway and KWin.
-- GitHub does the same for each change, and installs all system packages on Ubuntu 22.04 and 24.04, Debian 12 and 13, Fedora, Arch and openSUSE.
+Measured on 25 December 2026, on the version before its first release, on virtual desktops only. "GitHub" is a clean Ubuntu 24.04 there. "The server" has 4 cores, and many other tests ran on it at the same time, so its times are rather too long.
 
 | | |
 |---|---|
-| Unit tests | (to be filled in) |
-| On virtual desktops | (to be filled in) |
-| Short commands | (to be filled in) |
-| Longer requests | (to be filled in) |
-| Speech | (to be filled in) |
+| Unit tests | About 3,200, without a desktop. GitHub also installs all system packages and runs the installer and remove.sh on Ubuntu 22.04 and 24.04, Debian 12 and 13, Fedora, Arch and openSUSE Tumbleweed |
+| X11 (GitHub), Openbox and Xfwm4 | Listing all windows 2 ms, switching 6 ms at most, a picture of the whole screen 30 ms, a click 64 ms, Ctrl+S 14 ms. 136 letters of many scripts in 59 to 206 ms on the keyboards of 7 countries, 3,150 letters in 1.4 s. GTK 3, GTK 4, Qt and Chrome |
+| KDE Plasma (GitHub), KWin 5.27 | Listing, moving and closing windows, keys, mouse, pictures and the key to talk, with KCalc, Kate and a GTK window, also with two screens at 150 % |
+| GNOME (the server), Shell 46 without a screen | Listing 2 ms, switching 39 ms, moving 30 to 820 ms, typing in Calculator, Text Editor and gedit in several languages and keyboards, and the key to talk. All through the extension |
+| Practice jobs (the server) | @KEY@, with ready answers in place of a brain: forms, tables, pages in Chromium, and questions before sending and deleting. It shows that hands and checks work, not how good a model is |
+| Hearing (the server) | Parakeet: 5 of 113 words wrong, spoken by a computer voice. The three short sentences with a mistake were "Stop" as "Jump", "Undo that" as "And do that", "tomorrow" as "to morrow" |
+| Speaking (the server) | The first sound after 0.1 s with espeak-ng and 1 s with a Piper voice. Silent 11 ms after it is told to stop, at worst |
+| Talking over it (the server) | With the loudspeaker right in the microphone, "stop" ended its voice after 0.3 s. In one run on the busy server it also took its own voice for words and stopped by itself. Headphones avoid that |
+
+How to repeat it:
+
+- `lab/check.py` runs the unit tests, without a desktop.
+- `lab/check.py live` starts desktops of its own that nobody sees, opens practice windows and real programs in them, and works them with real keys and the mouse: Xvfb with Openbox and Xfwm4, Sway, KWin and GNOME Shell, as far as they are installed.
+- `lab/bench.py key` does the practice jobs with ready answers. `lab/bench.py claude`, `chatgpt`, `local` or `api` asks a real brain.
 
 <!-- RESULTS END -->
+
+**Not measured yet:** any real brain in real jobs, and so how often it gets a longer request right.
 
 **Not tried yet:**
 
 - a real PC: a screen, a graphics card, a keyboard, a mouse, a microphone, headphones
 - the whole session of any desktop, with its own panel, lock screen and sign-in
 - a real voice
-- Hyprland, niri, COSMIC and Wayfire themselves
+- Plasma 6, Hyprland, niri, COSMIC and Wayfire themselves
 - NixOS, SteamOS, the immutable systems and Alpine
 - signing in to Claude Code and to Codex, to the end
 - restarting, sleeping and signing out by voice
@@ -189,6 +197,8 @@ because other programs may use them by now, and it tells you which ones came wit
     python3 lab/check.py             reads all files and runs the tests
     python3 lab/check.py NAME        one of them, such as steps or gate
     python3 lab/check.py live        on virtual desktops
+    python3 lab/speed.py             how quick it is and what it costs: start, idle, memory, presses, on x11, sway and kwin
+    python3 lab/speed.py soak x11    five minutes of windows, jobs, stops and corrections at random: does anything hang or stay behind?
     ./install.sh --list              every system package that it may ask for here
 
 Read `terp/core.py` first: it is what the parts agree on. Say what you change to `packages.txt` in all five columns. Never test on your own windows or accounts, and never open the microphone in a test.

@@ -745,3 +745,22 @@ def test_a_box_by_its_name_without_the_word_box():
     s = Screen(rows(("field", "Name"), ("area", "Notes")), cursor=1)
     step = reflex.match("type eggs and milk in notes", s, Desk())[0]
     assert (step["do"], step.get("id"), step.get("value")) == ("set", 2, "eggs and milk")
+
+
+@pytest.mark.parametrize("said, want", [
+    ("switch to budget 2027", [dict(do="window", window=2)]), ("switch to receipts", [dict(do="window", window=3)]), ("show me the receipts window", [dict(do="window", window=3)]), ("switch to firefox", [dict(do="open", app="firefox")]),
+    ("switch to home", [dict(do="click", id=5)]), ("switch to a better plan", None), ("switch to the other window", None), ("switch to dark mode", [dict(do="pc", act="dark mode")]), ("go to sleep", None),
+    ("how much time is left", [dict(do="timer", list=True)]), ("how much time do I have left", [dict(do="timer", list=True)]), ("how much time is left in the movie", None), ("how long is left on the download", None),
+    ("forget that I like tea", [dict(do="forget", note="I like tea")]), ("forget that my sister lives in Bonn.", [dict(do="forget", note="My sister lives in Bonn")]), ("forget what I said about coffee", [dict(do="forget", note="Coffee")]),
+    ("forget that", None), ("forget it", None), ("forget that meeting", None), ("forget the milk", None), ("forget that I said anything", None), ("forget that I like tea and open Firefox", None),
+    ("scroll to the order button", [dict(do="seek", words="order", up=False)])])
+def test_what_went_to_a_model_for_nothing(said, want):
+    got = reflex.match(said, form(), Desk(), dict(now=NOW))
+    assert (got and [dict(s) for s in got]) == want
+
+
+def test_words_in_a_picture_are_pressed_only_when_they_are_exactly_that():
+    seen = [Row(90001, "text", "Layers", hint="seen", frame=Rect(5, 5, 60, 20)), Row(90002, "text", "Price 20.00 EUR", hint="seen", frame=Rect(5, 50, 60, 20)), Row(90003, "text", "Canvas", hint="seen", frame=Rect(5, 80, 60, 20)), Row(90004, "text", "Canvas", hint="seen", frame=Rect(5, 120, 60, 20))]
+    say = lambda t, **m: reflex.match(t, Screen(seen, **m), Desk(), {})
+    assert say("click layers") == [dict(do="click", id=90001)] and say("click price") is None and say("click canvas") is None and say("layers") is None
+    assert say("click layers", app="xterm", bundle="xterm") is None

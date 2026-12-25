@@ -184,7 +184,7 @@ def inside(pictures: Path) -> int:
         tried("Esc in the agent ends it", lambda: until(lambda: status()["phase"] == "asleep", 6))
         switch(pictures=True, agents=True)
         time.sleep(4)
-        tried("a picture, if the user allows them", lambda: a.tool("look", window="Practice", picture=True) and a.pictures[0][:4] == b"\x89PNG" and (pictures / "given.png").write_bytes(a.pictures[0]))
+        tried("a picture, if the user allows them", lambda: a.tool("look", window="Practice", picture=True) and a.pictures[0][:2] == b"\xff\xd8" and (pictures / "given.jpg").write_bytes(a.pictures[0]))
         hide = subprocess.run([sys.executable, "-c", "from terp.closed import Closed; from terp.core import folder; print(Closed(folder() / 'private.json').add('My diary'))"], cwd=LINUX, capture_output=True, text=True)
         tried("the diary is private", lambda: hide.returncode == 0 and hide.stdout.strip() or print(hide.stderr))
         tried("a private window is not even named", lambda: "diary" not in a.tool("look", window="Practice")[0].lower() and (r := a.tool("look", window="diary"))[1] and r[0])

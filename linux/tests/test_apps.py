@@ -242,6 +242,23 @@ def test_chromium_is_told_to_speak(full, pc, monkeypatch):
     assert got == [["google-chrome", "--force-renderer-accessibility", "https://a.b"], ["firefox", "https://a.b"]]
 
 
+def test_electron_is_known_by_its_files(pc, monkeypatch):
+    """Whatever its name is. And the switch stands before the folder of the app: what comes after that is for the app."""
+    pc("notes", "Name=Notes", "Exec=notes /opt/notes %U")
+    pc("plain", "Name=Plain", "Exec=plain %U")
+    got = []
+    monkeypatch.setattr(A, "_spawn", lambda argv, app, token="": got.append(argv))
+    home = pc.bin / "elsewhere"
+    home.mkdir()
+    (pc.bin / "notes").rename(home / "notes")
+    (pc.bin / "notes").symlink_to(home / "notes")
+    (home / "chrome_100_percent.pak").write_text("")
+    a = Apps()
+    a.start(a.get("notes"))
+    a.start(a.get("plain"))
+    assert got == [["notes", "--force-renderer-accessibility", "/opt/notes"], ["plain"]]
+
+
 def test_in_a_terminal(full, pc, monkeypatch):
     got = []
     monkeypatch.setattr(A, "_spawn", lambda argv, app, token="": got.append(argv))

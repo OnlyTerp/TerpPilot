@@ -54,6 +54,11 @@ def not_own(heard: str, saying: str) -> str:
     return rest if len(left) > 3 or len(left) > 1 and ears_.ORDER.match(" ".join(left)) else ""
 
 
+def asks_something(said: str) -> bool:
+    """What is left of the voice after echo cancelling is read as a word or two that nobody said: "Later". Over the voice so few words count only if they are an order, a question or an answer."""
+    return len(said.split()) > 2 or any(p.match(said) for p in (ears_.ORDER, ears_.ASKS)) or bool(ears_.SHORT.fullmatch(said))
+
+
 class Echo:
     """Does the microphone hear the voice, or somebody else? The voice gets louder and softer in the microphone just as it does in the loudspeaker, a little later."""
 
@@ -463,6 +468,8 @@ class Talk:
         said = " ".join(words(left))
         stop = bool(STOP.fullmatch(said))
         if during and said and not stop and (not self.settings["barge"] or NOD.fullmatch(said) and "?" not in own):
+            left = ""
+        elif own and "?" not in own and not stop and not asks_something(said):
             left = ""
         if not left:
             if final or during and own and self.paused:

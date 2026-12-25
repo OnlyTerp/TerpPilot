@@ -125,6 +125,7 @@ class Assistant:
         self._quits: list[Callable[[], None]] = []
         self._levels: list[Callable[[float], None]] = []
         self.unseen: Callable[[], bool] = lambda: False     # is there no bar, or may it stand behind another window? Then a notification says what matters
+        self.settings_open: Callable[[], bool] = lambda: False      # is the window with TerpPilot's own switches on the screen? A job never presses there
         self.over = threading.Event()
         self._state: dict[str, Any] = {}
         self._snap()
@@ -637,7 +638,7 @@ class Assistant:
         if self.phase == "holding":
             v = words.verdict(t, self.question)
             late = at and at < self.asked_at + (CLICK if typed else 0)          # it was begun before the question was there
-            if v == "yes" and (late or not typed and self._echo(t)):
+            if v == "yes" and (late or not typed and self._echo(t, at)):
                 self.sub = "Say yes or no"
                 return
             if v is None:
@@ -677,11 +678,11 @@ class Assistant:
             return self._put("Dictating", "Say “done” to end")
         self._request(Next(t))
 
-    def _echo(self, t: str) -> bool:
+    def _echo(self, t: str, at: float = 0.0) -> bool:
         """Terp may hear itself read the question out. A yes that stands in the question counts only once it is quiet."""
         from . import words
         ours = set(words.clean(self.question).split())
-        return (self.speaking or time.time() - self.quiet_since < .4) and set(words.clean(t).split()) <= ours
+        return (self.speaking or time.time() - self.quiet_since < .4 or 0 < at < self.quiet_since) and set(words.clean(t).split()) <= ours
 
     def _request(self, n: Next) -> None:
         from . import words
@@ -983,7 +984,10 @@ class Assistant:
 
     def _stop(self) -> None:
         self._forget()
-        self.amend, self.instead, self.chain, self.dictating, self.written, self.held_final = None, False, None, False, [], None
+        a, self.amend = self.amend, None
+        if a:
+            a.over(Outcome("stopped", "Stopped"))                               # or whoever asked for the correction waits for ever
+        self.instead, self.chain, self.dictating, self.written, self.held_final = False, None, False, [], None
         self.partial = self.tried = ""
         self.begun = None
         self.sheet += 1

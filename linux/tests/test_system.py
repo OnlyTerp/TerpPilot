@@ -712,6 +712,7 @@ def test_nothing_piles_up(pc, bus):
     from terp.services.bus import Bus
     have = lambda: (len(os.listdir("/proc/self/fd")), sum(t.name == "terp-bus" for t in threading.enumerate()))
     bell = timers.Bell(lambda: False)
+    pytest.importorskip("dbusmock")
     bus("-m", "dbusmock", "--session", "--template", "notification_daemon", wait="-org.freedesktop.Notifications")
 
     def once():

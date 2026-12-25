@@ -152,7 +152,7 @@ class Server:
         except Exception as e:
             text, bad, shot = f"That did not work ({type(e).__name__}).", True, []
         self.calls.pop(id_, None)
-        self.send(dict(id=id_, result=dict(content=[dict(type="text", text=text)] + [dict(type="image", data=x, mimeType="image/png") for x in shot], isError=bad)))
+        self.send(dict(id=id_, result=dict(content=[dict(type="text", text=text)] + [dict(type="image", data=x, mimeType="image/jpeg" if x.startswith("/9j/") else "image/png") for x in shot], isError=bad)))
 
     def run(self, id_: Any, name: str, args: dict, token: Any) -> tuple:
         who = dict(source=self.client, agent=True, client=self.me)

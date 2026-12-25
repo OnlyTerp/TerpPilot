@@ -336,6 +336,7 @@ class Pilot:
         self.routines: Callable[[], list[str]] = lambda: []         # the names of those that can be started now
         self.guest, self._guests = False, set()                     # this job belongs to another program; the numbers of all such jobs
         self.room: Callable[[Watch], bool] = lambda w: True         # is there room for one more thing to wait for?
+        self.mine: Callable[[], bool] = lambda: False               # are TerpPilot's own settings open? Nobody but the user presses there
         self.lock = threading.RLock()                               # whoever is told something under it may answer with "stop" at once
         self._halted = threading.Event()
         self._asking: Brain | None = None
@@ -1584,6 +1585,8 @@ class Pilot:
                 if now is None or there(now) != seen or not seen and (g is None or now.differs(g)):
                     raise Trouble("the window changed while waiting for the yes, so the yes was dropped")
         self._check()
+        if isinstance(s, Whole):
+            self._not_mine()
         t = time.monotonic()
         if places:
             self.emit("touch", frame=Rect(places[-1][0] - 13, places[-1][1] - 13, 26, 26), amber=False)
@@ -1748,6 +1751,8 @@ class Pilot:
     def _places(self) -> str:
         lines = []
         for w in self.desktop.windows()[:24]:
+            if self.guest and self._off(w):                         # another program is not told that it is there
+                continue
             lines.append(f"{w.number}. {quote(w.app)} {quote(PRIVATE if self._off(w) else cut(w.title, 90))}" + (" (current)" if w.current else ""))
         try:
             facts = self.services.facts() if self.services else ""
@@ -2002,7 +2007,12 @@ class Pilot:
         f = self._dialog_of(s)
         return f" The window says: “{cut(p.no, 160)}”" if p.complaint(s) == p.no or f and p.complaint(f) == p.no else ""
 
+    def _not_mine(self) -> None:
+        if self.mine():
+            raise Trouble("TerpPilot's own settings are open, and only the user presses there, so I don't use the mouse on the whole screen")
+
     def _whole_screen(self) -> Whole:
+        self._not_mine()
         if any(not w.minimized and self._off(w) for w in self.desktop.windows()):
             raise Trouble("a window is open that the user keeps to themselves, so there is no picture of the whole screen")
         try:

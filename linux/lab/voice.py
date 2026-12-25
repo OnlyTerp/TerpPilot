@@ -310,8 +310,9 @@ def trouble():
         t.start()
         time.sleep(1)
     raw, rate = other_voice("lessac" if "lessac" in here else "espeak-ng").sound("Play the next song.", 1)
+    got.new.clear()
     room.says(raw, rate)
-    time.sleep(1.5)
+    got.new.wait(10)                                    # a PC with much to do takes its time
     print("  plugged in again:", t.shown, got.finals[n:])
     # push to talk, outside a call: only while the key is down
     t.stop()
@@ -324,8 +325,10 @@ def trouble():
     time.sleep(.15)
     room.says(raw, rate)
     during = listening()
+    got.new.clear()
     t.release()
-    time.sleep(1.2)
+    got.new.wait(10)
+    time.sleep(.5)
     print("  key held:", got.finals[n:], "| microphone open while held:", during, "afterwards:", listening(), t.shown)
     for _ in range(6):                                  # quick double taps
         t.start()

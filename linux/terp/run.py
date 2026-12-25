@@ -188,8 +188,9 @@ class Desk:
                     w.check(window, m.get("shows"), m.get("gone"), m.get("name"), guests.seconds(m.get("seconds")))
             finally:
                 at.append(getattr(p.screen, "app", ""))
-        where = f" in {cut(flat(str(window)), 40)}" if isinstance(window, str) and not window.isdigit() else ""
-        o = self.follow(dict(look="looks at a window", check="checks a window").get(cmd, f"{len(steps)} step{'s' * (len(steps) > 1)}") + where, who, tell, enter=self.guests.enter(who, program), work=work)
+        where = f"“{cut(flat(window), 40)}”" if isinstance(window, str) and window.strip() and not window.isdigit() else "a window"
+        does = f"looks at {where}" if cmd == "look" else f"checks {where}" if cmd == "check" else f"{len(steps)} step{'s' * (len(steps) > 1)} in {where}"
+        o = self.follow(does, who, tell, enter=self.guests.enter(who, program), work=work)
         guests.note(who, program, cmd, o, at[0] if at else "", [s.act for s in steps])
         return dict(ok=o.status in ("done", "answer"), **guests.answer(o))
 
@@ -214,6 +215,7 @@ def run(window: bool = True, quiet: bool = False, fake: str = "") -> int:
     app = Assistant(Parts(fake=fake))
     box["desk"] = Desk(app, lambda: face is not None and face.up)
     app.unseen = lambda: face is None or not face.up or getattr(face.ui, "kind", "") == "wayland"       # GNOME lets no window stay on top
+    app.settings_open = lambda: face is not None and bool(getattr(face.ui, "settings_open", False))
     log.info("start %s window=%s", __version__, window)
     for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(s, lambda *_: app.quit())

@@ -196,24 +196,24 @@ TerpPilot has no server, no account and no statistics. `terppilot doctor --repor
 
 ## How well it works
 
-**Not filled in yet.** Nothing here has been measured for this page so far. Each line gets its numbers, the machine and the date once the tests have run.
+Measured on 25 December 2026, on the version before its first release. Everything ran on virtual desktops, on two kinds of machine: GitHub's Ubuntu 24.04, and a shared server with 4 cores that was very busy, so its times are rather too long.
 
-<!-- RESULTS START: only numbers that were measured on the version in VERSION. Say on what machine -->
+<!-- RESULTS START: only numbers that were measured. Say on what machine -->
 
 | | |
 |---|---|
-| Unit tests | (to be filled in) |
-| X11: windows, keys, mouse, real programs | (to be filled in) |
-| Sway, without a screen | (to be filled in) |
-| KDE Plasma, KWin without a screen | (to be filled in) |
-| GNOME | (to be filled in) |
-| Short commands: how many right, and how long a press takes | (to be filled in) |
-| Longer requests, by brain | (to be filled in) |
-| Spoken files | (to be filled in) |
+| Unit tests | About 3,200. GitHub runs them on Ubuntu 22.04 and 24.04, Debian 12 and 13, Fedora, Arch and openSUSE for each change |
+| X11, with Openbox and Xfwm4 (GitHub) | Umlauts, Russian, Chinese and emoji arrive whole, on the keyboards of 7 countries. A click takes 64 ms, Ctrl+S 14 ms, 3,150 letters 1.4 s |
+| KDE Plasma (KWin 5.27, GitHub) | Windows, keys, mouse, pictures and the key to talk, also with two screens at 150 % |
+| GNOME (Shell 46 without a screen, the server) | The same with the extension: moving a window takes 30 to 820 ms, with GNOME's own animation in it |
+| Practice jobs with ready answers in place of a brain (the server) | @KEY@. This shows that hands and checks work. It says nothing about how good a model is |
+| Hearing (the server) | 5 of 113 words wrong with Parakeet, spoken by a computer voice, not by a person |
 
 <!-- RESULTS END -->
 
-**Not tried yet:** a real PC with a real screen, a live microphone and a real voice, more than one screen, a graphics card of any maker, real websites with somebody signed in, NixOS, and games.
+**Not measured yet:** any real brain in real jobs, and so how often it gets a longer request right.
+
+**Not tried yet:** a real PC with a real screen, a live microphone and a real voice, a graphics card of any maker, real websites with somebody signed in, Plasma 6, NixOS, and games.
 The [manual](docs/MANUAL.md#what-was-tested) has the full list.
 
 ## Work on it

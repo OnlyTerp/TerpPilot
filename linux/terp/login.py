@@ -8,6 +8,7 @@ from pathlib import Path
 from .core import Trouble
 
 NAME = "org.onlyterp.TerpPilot.desktop"
+PACKAGED = Path("/usr/share/applications")            # where a .deb or .rpm puts it, for everybody
 
 
 def _at(var: str, or_: str) -> Path:
@@ -15,7 +16,8 @@ def _at(var: str, or_: str) -> Path:
 
 
 def menu() -> Path:
-    return _at("XDG_DATA_HOME", ".local/share") / "applications" / NAME
+    own, all_ = _at("XDG_DATA_HOME", ".local/share") / "applications" / NAME, PACKAGED / NAME
+    return all_ if all_.is_file() and not own.exists() else own
 
 
 def file() -> Path:

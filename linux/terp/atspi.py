@@ -196,14 +196,17 @@ def ask_all(asks: Iterable[Ask], wait: float = 1.0) -> list[Any]:
                 if sig:
                     m.append(*args, signature=sig)
                 part.append(c.send_message_with_reply(m, took(k), max(.02, end - time.monotonic()), require_main_loop=False))
-            given_up = False
-            for p in part:
-                if given_up:
+            over: set[str] = set()                  # who is not waited for any longer. The others may have answered long ago: one that hangs must not make them look the same
+            for k, p in enumerate(part, at):
+                if asks[k][0].bus in over:
                     p.cancel()
-                else:
-                    p.block()
-                    given_up = time.monotonic() > end
-            if given_up:
+                    continue
+                began = time.monotonic()
+                p.block()
+                now = time.monotonic()
+                if now > end and now - began > .005:
+                    over.add(asks[k][0].bus)
+            if time.monotonic() > end:
                 break
     return [late if v is None else v for v in out]
 
@@ -926,7 +929,7 @@ class AtspiScreen:
         k = getattr(i, "scale", None)
         if t.w and any(abs(r.w - t.w) <= 2 for r in spots):
             k = 1.0                                                     # it counts in real pixels already, as some X11 programs do
-        elif t.w and k is None:
+        elif t.w and t.h and k is None and round(spots[-1].w / t.w) == round(spots[-1].h / t.h):
             k = max(1.0, float(round(spots[-1].w / t.w)))
         k = k or 1.0
         at = min(spots, key=lambda r: abs(r.w - t.w * k)) if t.w else place
@@ -1024,7 +1027,7 @@ class AtspiScreen:
             if self.gecko and kind == "popup" and n.states & EDITABLE and not n.kids:       # the address bar
                 kind = "field"
             if self.gecko and n.web and kind in ("para", "text", "other") and n.role != 29 and (n.text or "").replace(HOLE, "").strip() and not n.states & EDITABLE:
-                parts = iter(n.kids)
+                parts = iter(n.kids if n.text.count(HOLE) == len(n.kids) else ())      # one of them may be out of sight
                 line = flat(re.sub(HOLE, lambda _: f" {flat(k.name)} " if (k := next(parts, None)) and k.role == 88 else " ", n.text))
                 if line and not inside:
                     add(n, "text", line)
@@ -1149,7 +1152,7 @@ class AtspiScreen:
             if kind == "button" and self.gtk4:         # a menu button holds the button that really works
                 inner = next((k for k in n.kids if k.role in (43, 62) and (flat(k.name) == name or not k.name)), None)
                 if inner:
-                    n.act, n.states = inner.acc, n.states | inner.states & (PRESSED | SENSITIVE | ENABLED)
+                    n.act, n.states = inner.acc, n.states | inner.states & (PRESSED | SENSITIVE | ENABLED | HAS_POPUP)            # since GTK 4.2x only the inner one says that it has a menu
             if n.states & HAS_POPUP and kind == "button":
                 openers.append(n)
             if not label:
@@ -1318,11 +1321,18 @@ class AtspiScreen:
 
     # ---- hands ----
 
+    def _ahead(self) -> bool:
+        """Is this window in front? On Wayland, Firefox and LibreOffice never say so themselves, but the window manager knows."""
+        if self._state(self.acc) & ACTIVE:
+            return True
+        self._place()
+        return bool(getattr(self._info, "current", False)) and not any(w[4] and w[0].bus == self.acc.bus for w in windows(.4))        # else it is a dialog of the same program
+
     def _front(self, why: str = "") -> Any:
         """Brings this window up, for keys and the mouse: they go to whatever is in front. Without hands there is nothing to bring it up for."""
         if not self.hands:
             raise Trouble(why or "this window does not take keys from me, and there is no way to send real ones on this desktop")
-        if self._state(self.acc) & ACTIVE:
+        if self._ahead():
             return self.hands
         if self.kit == "chromium":                  # it never says that it is in front. But whoever brings it up does, and any other window that is in front
             if self.activate:
@@ -1336,7 +1346,7 @@ class AtspiScreen:
             ask_all([(self.acc, COMP, "GrabFocus", "")], .3)
         end = time.monotonic() + 1.2
         while time.monotonic() < end:
-            if self._state(self.acc) & ACTIVE:
+            if self._ahead():
                 return self.hands
             time.sleep(.02)
         raise Trouble(f"I could not bring the window of {self.app} to the front")
@@ -1528,7 +1538,7 @@ class AtspiScreen:
         if self._soon(lambda: self._state(a) & FOCUSED or self._state(n.acc) & FOCUSED, .25) or self._holds(n):
             self._focus = a
             return
-        if self.activate and not self._state(self.acc) & ACTIVE:         # some only take it while their window is in front
+        if self.activate and not self._ahead():         # some only take it while their window is in front
             self.activate()
             ask_all([(a, COMP, "GrabFocus", "")], .8)
             if self._soon(lambda: self._state(a) & FOCUSED, .5) or self._holds(n):
@@ -1626,6 +1636,10 @@ class AtspiScreen:
         else:
             hands.key("ctrl+end")
         self._typed((gap + value if add else value).replace("\t", "    "), row.kind == "area")        # a tab would leave the box, and a space behind it would press what comes next
+        if self.kit == "chromium" and not add and value and not shows(1.2):         # the first letters can get lost while it learns another keyboard. All of it is typed anew
+            self._never_secret()
+            hands.key("ctrl+a")
+            self._typed(value.replace("\t", "    "), row.kind == "area")
         if shows(1.5) or written():
             return
         raise Trouble(f"{quote(row.name)} does not show the text that was written")
@@ -1664,7 +1678,11 @@ class AtspiScreen:
         digits = [want.get(id(k), m[3].zfill(2)) for k in parts]
         hands = self._front()
         ask_all([(parts[0].acc, COMP, "GrabFocus", "")], .5)
-        if not self._soon(lambda: self._state(parts[0].acc) & FOCUSED, .5):
+        there = self._soon(lambda: self._state(parts[0].acc) & FOCUSED, .4)
+        if not there and parts[0].frame and self.frame:
+            hands.click(*self._real(parts[0].frame).middle)
+            there = self._soon(lambda: self._state(parts[0].acc) & FOCUSED, .5)
+        if not there:
             raise Trouble(f"{quote(row.name)} does not take the cursor")
         for d in digits:
             hands.type(d)
@@ -1726,6 +1744,10 @@ class AtspiScreen:
             while not offers and time.monotonic() < end:
                 time.sleep(.03)
                 offers = self._open_items(n)
+
+        if not offers and self.gecko and n.web and self.hands and row.frame and self.frame:         # on Wayland the list only opens for a real click
+            self._click(row, n)
+            self._soon(lambda: offers.extend(self._open_items(n)) or offers, 1.2)
 
         def close() -> None:
             if opened or self._state(n.acc) & EXPANDED:
@@ -2325,7 +2347,7 @@ class AtspiScreen:
     def _lazy_menu(self, path: list[str]) -> bool:
         """Firefox and Thunderbird have a menu bar also when it is hidden, but they only fill a menu when it opens. Electron opens each one in a window of its own."""
         level, bar = [self.acc], None
-        for _ in range(4):
+        for _ in range(8):
             got = ask_all([q for a in level for q in ((a, ACC, "GetRole", ""), (a, ACC, "GetChildren", ""))], .6)
             bar = next((a for a, r in zip(level, got[::2]) if r == MENU_BAR), None)
             if bar:
@@ -2343,11 +2365,16 @@ class AtspiScreen:
             return next((x for x in zip(kids, names) if x[1] == name), None) or next((x for x in zip(kids, names) if _joined(x[1]) == _joined(name) != ""), None)
 
         def close() -> None:
-            for _ in range(opened if self.hands and self._state(self.acc) & ACTIVE else 0):
+            for _ in range(opened if self.hands and self._ahead() else 0):
                 self.hands.key("escape")
         for i, name in enumerate(path if at else ()):
             hit: list = []
             self._soon(lambda: hit.extend(x for x in [named(at, name)] if x) or hit, .8 if i else 0)
+            if not hit and i == 1 and self.kit == "chromium" and self.hands and not any(n.role in MENUS for n in self._nodes.values()):        # on Wayland a menu only opens for a real click
+                f = _or(ask_all([(at, COMP, "GetExtents", "u", 0)], .5)[0], None)
+                if f and self.frame:
+                    self._front().click(*self._real(Rect(*f)).middle)
+                    self._soon(lambda: hit.extend(x for x in [named(at, name)] if x) or hit, 1.0)
             if not hit:
                 close()
                 if i:

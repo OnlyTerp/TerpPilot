@@ -26,7 +26,7 @@ from .. import core
 from . import models
 
 RATE, WINDOW = 16000, 512               # the model that tells voices looks at 32 ms at a time
-READ = 5                                # quiet windows until the model starts reading
+EARLY, READ = 2, 5                      # quiet windows until the model starts reading, and until it counts as quiet. One sentence in five has a gap that is longer than the first, and is read again
 STOPS = 16, 40                          # loud windows in a phrase that is nothing but "stop", and in one that may be, if the model for sentences cannot read it either
 SURE = 7                                # loud windows until it is somebody talking and not a click
 BEFORE = 12                             # windows kept from before it was loud: soft beginnings
@@ -165,7 +165,18 @@ def mend(text: str, names: list[str]) -> str:
 
 # ---- who reads ----
 
+def busy() -> float:
+    """How many programs want each core."""
+    try:
+        return os.getloadavg()[0] / (os.cpu_count() or 1)
+    except OSError:
+        return 0.0
+
+
 def threads() -> int:
+    """On a busy PC only one: several wait for each other all the time then, and it took four times as long."""
+    if busy() > 1.5:
+        return 1
     try:
         n = len(os.sched_getaffinity(0))
     except AttributeError:
@@ -178,20 +189,32 @@ class Local:
     near = True
 
     def __init__(self, what: str):
-        import sherpa_onnx as so
-        kind, f = models.CATALOG[what].kind, lambda *p: models.find(what, *p)
         self.name, self.boosts = what, False
+        self._load()
+
+    def _load(self) -> None:
+        import sherpa_onnx as so
+        what, self.threads = self.name, threads()
+        kind, f = models.CATALOG[what].kind, lambda *p: models.find(what, *p)
         if kind == "nemo":
-            common = dict(encoder=f("encoder*.onnx"), decoder=f("decoder*.onnx"), joiner=f("joiner*.onnx"), tokens=f("tokens.txt"), num_threads=threads(), model_type="nemo_transducer")
+            common = dict(encoder=f("encoder*.onnx"), decoder=f("decoder*.onnx"), joiner=f("joiner*.onnx"), tokens=f("tokens.txt"), num_threads=self.threads, model_type="nemo_transducer")
             self.model = so.OfflineRecognizer.from_transducer(**common)
         else:
-            self.model = so.OfflineRecognizer.from_moonshine(preprocessor=f("preprocess*.onnx"), encoder=f("encode.int8.onnx"), uncached_decoder=f("uncached*.onnx"), cached_decoder=f("cached*.onnx"), tokens=f("tokens.txt"), num_threads=threads())
+            self.model = so.OfflineRecognizer.from_moonshine(preprocessor=f("preprocess*.onnx"), encoder=f("encode.int8.onnx"), uncached_decoder=f("uncached*.onnx"), cached_decoder=f("cached*.onnx"), tokens=f("tokens.txt"), num_threads=self.threads)
 
     def read(self, sound, language: str = "") -> str:
         s = self.model.create_stream()
         s.accept_waveform(RATE, np.concatenate((sound, np.zeros(RATE // 5, np.float32))))      # a word that ends with the sound loses its end
+        start = time.monotonic()
         self.model.decode_stream(s)
+        self.slow = time.monotonic() - start > .8
         return s.result.text
+
+    def settle(self) -> None:
+        """Between two sentences: the PC became busy, or calm again, so it is loaded anew with as many threads as suit that."""
+        n = threads()
+        if n < self.threads and self.slow or n > self.threads and busy() < .5:
+            self._load()
 
     def close(self) -> None:
         self.model = None
@@ -478,6 +501,8 @@ class Ears:
             sound, done = job
             try:
                 done(self._words(sound) if not self.failed else "")
+                if self.jobs.empty and not self.talking and hasattr(self.model, "settle"):
+                    self.model.settle()
             except core.Down as e:      # the server is away and there is no model here
                 self.note(str(e) + ".")
                 done("")
@@ -533,11 +558,8 @@ class Ears:
                     if held is None:                    # the key was let go: that was all of it
                         held = False
                         over(text)
-                    else:
-                        if stop and not kept and loud <= STOPS[1] and len(words(said)) < 3 and "stop" not in words(said):
-                            text = said = "Stop."
-                        if said:
-                            tell(self.heard, core.flat(kept + " " + said), False)
+                    elif said:
+                        tell(self.heard, core.flat(kept + " " + said), False)
                 continue
             if isinstance(got, str):
                 if got == "hold":
@@ -592,7 +614,7 @@ class Ears:
                     over("Stop.")
                     continue
                 gap = max(12, int(3 * self.took / .032))        # as often as the PC can take
-                if loud >= SURE and quiet < 2 and len(phrase) - max(asked, BEFORE) >= gap and jobs.idle and self.ready.is_set():
+                if loud >= SURE and not quiet and len(phrase) - max(asked, BEFORE) >= gap and jobs.idle and self.ready.is_set():
                     ask(False, list(phrase))
                 if len(phrase) * WINDOW > LONGEST:              # cut where it is quietest
                     n = len(phrase)
@@ -601,13 +623,15 @@ class Ears:
                     jobs.put((np.concatenate(head), lambda words_, mine=mine: self._put((time.monotonic(), ("read", mine, -1, words_)))), "keep")
                 if held:
                     continue
-                if quiet == READ and read_at < 0:
-                    if loud < 3:                                # a click
-                        over("")
-                        continue
+                if quiet == READ and loud < 3:                  # a click
+                    over("")
+                    continue
+                if quiet >= EARLY and loud > 2 and read_at < 0:
                     read_at = len(phrase)
                     tell(self.reading)
                     ask(True, list(phrase))
+                if stop and text is not None and not kept and loud <= STOPS[1] and len(words(text)) < 3 and "stop" not in words(text):
+                    text = "Stop."                              # it wrote "Dump"
                 if text is not None and quiet * .032 >= patience(kept + " " + text):
                     over(text)
 
@@ -627,6 +651,10 @@ class Latest:
     @property
     def idle(self) -> bool:
         return not self.busy and not self.jobs
+
+    @property
+    def empty(self) -> bool:
+        return not self.jobs
 
     def put(self, job, final: bool | str = True) -> None:
         with self.cond:

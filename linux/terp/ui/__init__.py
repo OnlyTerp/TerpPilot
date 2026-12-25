@@ -55,6 +55,11 @@ class Ui:
         self._soon(self._bar.show, "hidden", True)
 
     @property
+    def settings_open(self) -> bool:
+        w = self._window
+        return w is not None and bool(w.win.get_visible())
+
+    @property
     def shown(self) -> str:
         """hidden, idle, listening, working, asking, done, trouble or typing."""
         return self._bar.state

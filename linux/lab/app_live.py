@@ -144,9 +144,9 @@ def inside(pictures: Path) -> int:
         print("          ", {k: v for k, v in status()["state"].items() if k in ("phase", "open", "voice", "voice_note", "failed")})
         tried("the status in words", lambda: terp("status").stdout.replace("\n", " | "))
         if os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY") and shutil.which("i3lock"):
-            lock = subprocess.Popen(["i3lock", "-n"])
+            lock = subprocess.Popen(["i3lock", "-n"], stderr=log)
             time.sleep(.5)
-            tried("nothing runs behind i3lock, which tells nobody", lambda: "locked" in outcome("click refresh")["say"])
+            tried("nothing runs behind i3lock, which tells nobody", lambda: "locked" in (o := outcome("click refresh"))["say"] or print("          ", o, lock.poll()))
             tried("and it is noticed by itself", lambda: until(lambda: status()["state"]["locked"], 4))
             lock.terminate()
             lock.wait(5)
