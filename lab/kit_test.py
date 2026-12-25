@@ -107,6 +107,16 @@ r, w = run(kit.attempt, "coin", ["Flip", "a", "coin,", "please."]); check("try: 
 r, w = run(kit.attempt, "coin", ["sides=20", "n=3"]); check("try: a step", "together" in w and r, w); r, w = run(kit.attempt, "coin", ["sides=5000"]); check("  and what goes wrong", "went wrong  that is not a roll" in w and not r, w); r, w = run(kit.attempt, "coin", ["open", "the", "door"]); check("  and what it leaves alone", "the planner decides" in w, w)
 p = NEW / "coin" / "addon.py"; p.write_text(p.read_text("utf-8").replace('"n":2}', '"n":2,}'), "utf-8"); r, w = run(kit.check, "coin", False, 1); check("a comma too many in the PROMPT is shown", not r and "is not JSON" in w and '"n":2,}' in w, w)
 run(kit.new, "pomo", "focus"); r, w = run(kit.check, "pomo", False, 1); check("new --like: the example under another name", r and '"do":"pomo"' in (NEW / "pomo" / "addon.py").read_text("utf-8"), w)
+run(kit.new, "busy"); (NEW / "busy" / "test.py").write_text("raise SystemExit(75)\n", "utf-8"); r, w = run(kit.check, "busy", False, 1); check("a test that could not run has not passed", not r and "| its own test | **not tried** |" in w and "FAIL" not in w and "[addons]" not in w, w)
+def told():
+    """What the planner is told while an add-on is scored, with a stand-in for the planner."""
+    import brain
+    from types import SimpleNamespace as Fake
+    seen, make = [], brain.make
+    brain.make = lambda role, system: seen.append(system) or Fake(warm=lambda text: Fake(ask=lambda text: dict(text='{"do":"coin2"}'), kill=lambda: None))
+    try: x = extras.load(kit.practice.Host(), "coin2", ()); return kit.score(x, kit.taken()[1], [dict(say="flip a coin", do="coin2")], 1), seen[0]
+    finally: brain.make = make
+r, w = told(); check("it is scored with all that the planner is told in the program", r[1] and all("- " + line in w for need, line in host.FITS if need in host.ADDONS) and "coin2" in w, (r, w[-600:]))
 for name in ("player", "clips", "focus"): r, w = run(kit.check, name, False, 1); check(f"the example {name} holds", r, w[-1500:])
 
 shutil.rmtree(NEW, True); extras.PLACES = (HOME,)
