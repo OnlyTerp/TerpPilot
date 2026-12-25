@@ -321,7 +321,7 @@ def visits(url, loads=(), after=None, title_after=None):
     """loads: is it loading, look after look. Gives how it ended and how long it took."""
     bar, left = Bar(), list(loads); p = pages.Page.__new__(pages.Page); p.__dict__.update(at=dict(window_id=1), url="https://en.wiki.example/wiki/Cat", title="Cat", asks="", tap=lambda *a, **k: None, chord=lambda *a: None, quit=lambda: False, fox=False, which=lambda: None)
     p.chars = lambda t, *a: setattr(bar, "text", t); p.loading = lambda: left.pop(0) if left else False
-    def key(k):
+    def key(k, stay=None):
         if k == "enter": bar.text = "en.wiki.example/wiki/Cat"; after and p.__dict__.update(url=after, title=title_after)
     p.key, p.steady = key, lambda: p
     kept, pages.tabs = (pages.client, pages.tabs), lambda hwnd: []; pages.client = lambda: NS(edit=1, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()

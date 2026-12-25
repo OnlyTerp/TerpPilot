@@ -44,7 +44,7 @@ for says in (ORDER + " Do you want me to delete it? Should I do it?", "Yes, that
 
 # ---- two listeners: one word is another, and it is the one that matters -----------------------------------------------------------------------------
 for pair in ("turn the lights off|turn the lights on", "scroll down|scroll up", "zoom out|zoom in", "mute the tab|unmute the tab", "unlock the door|lock the door", "install the update|uninstall the update", "move it to Tuesday|move it to Thursday", "open the fourth one|open the fourteenth one",
-             "play the 4th one|play the 14th one", "copy the left one|copy the right one", "tell him we could do it|tell him we couldn't do it", "write that I can come|write that I can't come", "set a timer for 15 minutes|set a timer for 50 minutes"):
+             "play the 4th one|play the 14th one", "copy the left one|copy the right one", "tell him we could do it|tell him we couldn't do it", "write that I can come|write that I can't come", "set a timer for 15 minutes|set a timer for 50 minutes", "move the file to Work|move the file from Work", "send it to Mara|send it from Mara", "fade in the clip|fade out the clip"):
     a, b = pair.split("|"); check(f"not the same: {pair}", not words.same_request(a, b) and not words.same_request(b, a))
 for pair in ("play lofi|Play lo-fi.", "click 14|Click fourteen.", "turn on the lamp|turn the lamp on", "read it in English|Read it in English, please.", "put it into the basket|put it in the basket", "search for Kubek|search for Kubeck", "back up the folder|back the folder up"):
     a, b = pair.split("|"); check(f"the same: {pair}", words.same_request(a, b))
