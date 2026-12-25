@@ -442,7 +442,7 @@ For a question about the text use page."""
         name, bar = self.boxes(window)
         if not key or not name or not bar:
             raise Trouble("the cells cannot be reached. The bar with the formula may be hidden, or a box may lie over the sheet")
-        return dict(key=key, name=name, bar=bar, cells=None, title=title_of(window), was=says(name))
+        return dict(key=key, name=name, bar=bar, cells=None, title=title_of(window), was=says(name), late=.008)          # until it has been seen: some 15 ms on a quick PC
 
     def stay(self, window, on):
         """Is it still the same sheet that shows? If not, not one more key: in a mail or a chat every letter can be a command."""
@@ -479,6 +479,7 @@ For a question about the text use page."""
         Across.letters(window.at["window_id"], ref)
         if not undo.until(lambda: says(name) == ref, 1):        # any other name would be given to the cells instead
             back("the box with the cell's name did not take it")
+        on["before"], on["left"] = says(on["bar"]), time.perf_counter()         # leaving the last cell can have led to one beside it, and then the bar has that one's text up to now
         window.chord("enter")
         if not undo.until(arrived, 1.5):
             back(f"there is no cell {ref} of its own in this sheet")
@@ -505,7 +506,6 @@ For a question about the text use page."""
                 if last:
                     away(last, key or "tab")
                 if not key or not undo.until(lambda: there(at), .5):
-                    on["before"], on["left"] = says(on["bar"]) if last is None else on["before"], time.perf_counter()
                     self.go(window, on, named(at))
                 on["took"], last = min(.1, time.perf_counter() - on["left"]), at
                 out[at] = do(on, at)
