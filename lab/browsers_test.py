@@ -114,6 +114,17 @@ def trees():
     field = lambda *more: doc("News", page.VIVALDI + "window.html", El(50021, "", [El(50026, "", [at], cls="UrlField"), *more], cls="toolbar toolbar-mainbar")); badge = El(50026, cls="UrlBar-PrivateWindowIndicator")
     check("Vivaldi: the badge beside its address field", shut("vivaldi.exe", field()) is False and shut("vivaldi.exe", field(badge)) is True); check("  no field to be seen: it counts as private", shut("vivaldi.exe", doc("News", page.VIVALDI + "window.html")) is True)
     check("  a badge on a page he reads says nothing", shut("vivaldi.exe", field(), El(50032, "", [doc("News", "https://news.test/", El(50026, cls="UrlBar-PrivateWindowIndicator"))])) is False)
+    # Firefox says it in the title, as Mozilla's own translations put it. The Czech one is there for a Firefox and for a browser made from it
+    def fox(title):
+        was = native.title; native.title = lambda _: title; sent.BOOK.veiled[5] = False            # a window that had another title when it was new
+        def look(_): native.kind = lambda _: "MozillaWindowClass"; return sent.veiled(5), sent.BOOK.shut(5)
+        real, native.u.GetWindowThreadProcessId = native.u.GetWindowThreadProcessId, lambda *_: 1
+        try: return ask(El(50032, title), look)
+        finally: native.title, native.u.GetWindowThreadProcessId = was, real; sent.BOOK.veiled.pop(5, None)
+    says = ("Navegação privada do Mozilla Firefox", "Mozilla Firefox — navegação privativa", "Mozilla Firefox Navegación privada", "Navigation privée de Mozilla Firefox", "Mozilla Firefox Privater Modus", "Mozilla Firefox Navigazione anonima", "Mozilla Firefox — tryb prywatny", "Приватный просмотр Mozilla Firefox",
+            "Приватний перегляд Firefox Developer Edition", "Mozilla Firefox — Yksityinen selaus", "Ιδιωτική περιήγηση Mozilla Firefox", "Anonymní prohlížení Mozilly Firefox", "Anonymní prohlížení — LibreWolf", "Meramban Privat Zen Browser", "Mozilla Firefox - приватно прегледање", "Mozilla Firefox プライベートブラウジング")
+    got = [t for x in says for t in (x, "News — " + x) if fox(t) != (True, True)]; check("Firefox: a private window is one in every language", not got, got)
+    got = [x for x in ("News — Mozilla Firefox", "Mozilla Firefox", "Download Mozilla Firefox — free — Mozilla Firefox", "How to browse with Firefox - a guide — Firefox Nightly", "News — Zen Browser", "News — Ablaze Floorp", "News — LibreWolf", "Mozilla Firefox - Mozilla Thunderbird", "Library") if fox(x) != (False, False)]; check("  and a usual one is none", not got, got)
     # a tab strip behind the page, as with tabs on the side, and a page with tabs of its own
     side = El(50019, "News", cls="EdgeTab"); pane = El(50018, "", [side]); news2 = doc("News", "https://news.test/", El(50019, "Prices", cls="MuiTab-root Tab"))
     check("tabs on the side: the browser's own are found behind the page", ask(El(50032, "News - Brave", [news2, pane]), tabs_of) is pane)
