@@ -326,7 +326,8 @@ class Backup:
         if not step.get("to") and not at and (same := [p for p in self.plans.values() if set(folders) <= {f for f, _ in p["from"]}]):
             return self.go(same[0])             # "back up my documents": as it is set up
         root, drive, where = self.target(step.get("to"))
-        below = f"Backup of {platform.node() or 'this PC'}" if Path(root).parent == Path(root) or root.startswith("\\\\") else ""        # two PCs can share a drive, and a folder in the network
+        who = os.environ.get("USERNAME")
+        below = f"Backup of {platform.node() or 'this PC'}" + (f" ({who})" if who else "") if Path(root).parent == Path(root) or root.startswith("\\\\") else ""        # two PCs can share a drive and a folder in the network, and so can two people on one PC
         base, names, pairs = os.path.join(root, below) if below else root, {copies.EARLIER.casefold()}, []
         try:
             ever = json.loads((self.dir / "names").read_text("utf-8"))          # {folder: what its copy is called}, also of backups that are over: their copies are still there

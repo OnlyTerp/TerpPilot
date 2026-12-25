@@ -3,6 +3,7 @@
 Everything here is done and then read back by this program, so "done" is a fact and not a guess.
 """
 import concurrent.futures
+import contextlib
 import ctypes
 import itertools
 import json
@@ -53,6 +54,8 @@ def keep(path, text):
                     raise
                 time.sleep(.03)
     except OSError as e:
+        with contextlib.suppress(OSError):
+            new.unlink()                        # half of it, or all of it under a name that nobody looks for
         raise Trouble("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
 
 

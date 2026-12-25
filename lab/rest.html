@@ -8,9 +8,10 @@ const rows=[...Array(+q.get('rows')||40)].map((_,i)=>[`TP-${40817+i*37}`,who[i%1
 if(q.get('gap')){if(q.get('gap')==1)rows[0][7]='High';rows[3][7]=''}
 const saved=()=>JSON.parse(sessionStorage[box]||'[]'),names=['Order','First name','Last name','City','Date','Quantity','Total','Notes'];
 if(kind=='list'){document.title='Orders - Northwind Shop';$(`<h1>Orders</h1><button>Refresh</button><table><tr>${['Order','Customer','Billing city','Shipping city','Date','Quantity','Total','Priority'].map(h=>`<th>${h}`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}`).join('')}`).join('')}</table>`)}
-if(kind=='form'){document.title='New shipment - Parcel Desk';
+if(kind=='form'&&q.get('filter'))$('<h1>Orders to send</h1><label>Priority <select><option>Normal<option selected>High<option>Low</select></label>');
+else if(kind=='form'){document.title='New shipment - Parcel Desk';
  const form=()=>`<form>${names.map(n=>`<label>${n} <input name="${n}" autocomplete=off></label>`).join('')}<label>Priority <select name=Priority><option>Normal<option>High<option>Low</select></label><label><input type=checkbox name=Insured> Insured</label>${way=='enter'?'':`<button>${save}</button>`} <button type=button onclick="for(const e of this.form)e.value=''">Clear</button></form>`;
- const list=()=>`<p id=say role=status></p><table><tr><th>Order<th>Name<th>City</tr>${saved().reverse().map(r=>`<tr><td>${r.Order}<td>${r['First name']} ${r['Last name']}<td>${r.City}`).join('')}</table>`;
+ const list=()=>`<p id=say role=status></p><table><tr><th>Order<th>Name<th>City${q.get('shows')?'<th>Priority':''}</tr>${saved().reverse().map(r=>`<tr><td>${r.Order}<td>${r['First name']} ${r['Last name']}<td>${r.City}${q.get('shows')?'<td>'+r.Priority:''}`).join('')}</table>`;
  const draw=(open,say)=>{document.body.querySelectorAll('div').forEach(d=>d.remove());$(`<h1>Shipments</h1>`+(shut?'<button id=new>New shipment</button>':'')+(open?form():'')+list());document.querySelector('#say').textContent=say||'';
   const f=document.forms[0];if(shut)document.querySelector('#new').onclick=()=>draw(true);
   if(f&&way=='enter')f.onkeydown=e=>{if(e.key=='Enter')f.requestSubmit()};

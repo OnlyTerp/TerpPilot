@@ -165,6 +165,9 @@ def plans():
     for here in (False, True): b.is_there = lambda: here; b.over.clear(); b.loop()
     check("what Windows' list has to tell waits for him, too", asked == [False, True], asked)
     h, b, top = rig("network", start=False); nas = r"\\nas\home\backup"; b.target = lambda to: (nas, [1, ""], nas); h.ask("back up my documents", what="documents", to=nas, days="daily"); check("a folder in the network: each PC has one of its own in it", b.plans["1"]["below"].startswith("Backup of ") and "Backup of " in h.cards[-1][1], h.cards[-1])
+    mine, was = b.plans["1"]["below"], os.environ.get("USERNAME"); os.environ["USERNAME"] = "Mara"
+    h, b, top = rig("network2", start=False); b.target = lambda to: (nas, [1, ""], nas); h.ask("back up my documents", what="documents", to=nas, days="daily"); os.environ.pop("USERNAME"); os.environ.update({"USERNAME": was} if was else {})
+    check("and so has each person on one PC: their Documents do not end up in one", b.plans["1"]["below"] != mine and "(Mara)" in b.plans["1"]["below"], (mine, b.plans["1"]["below"]))
 
 
 def kept():

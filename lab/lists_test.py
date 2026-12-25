@@ -114,7 +114,7 @@ def files():
     r = Room(shopping="milk\r\n"); real, Path.replace = Path.replace, lambda self, to: (_ for _ in ()).throw(PermissionError(13, "in use"))
     try: said = r.says("add tea to my shopping list")
     finally: Path.replace = real
-    check("another program holds the file: it says so, and the list is as it was", r.r["status"] == "fail" and "cannot be written" in said and r.k.items("shopping") == ["milk"], r.r)
+    check("another program holds the file: it says so, and the list is as it was", r.r["status"] == "fail" and "cannot be written" in said and r.k.items("shopping") == ["milk"], r.r); check("and no second file is left behind", not list(r.file("shopping").parent.glob("*.new")), [x.name for x in r.file("shopping").parent.iterdir()])
     r = Room(); check("a password is not written down", "never keep those" in r.says("take a note: the password is hunter2 for the router") and not r.file("notes").exists(), r.r)
     r = Room(shopping="milk\r\n"); r.k.new = {}; r.says("add tea to my shopping list"); r.k.lately(time.time() - 60); check("forget the last ten minutes: what came on in them goes, the rest stays", r.k.items("shopping") == ["milk"] and not r.k.recent(), r.k.items("shopping"))
     r = Room(); r.k.clicked(dict(t="lists", do="add", name="shopping", item="milk, tea and jam")); r.k.clicked(dict(t="lists", do="remove", name="shopping", item="tea")); check("the panel: add and remove", r.pushed[-1]["lists"] == [dict(name="shopping", title="Shopping", items=["milk", "jam"])] and not r.asked, r.pushed[-1:])
