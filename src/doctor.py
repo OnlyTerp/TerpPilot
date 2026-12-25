@@ -253,7 +253,8 @@ def microphone(s):
         except OSError:
             pass
     if row("Programs may use the microphone", not off, "", "Windows Settings, Privacy and security, Microphone: switch on 'Microphone access' and 'Let desktop apps access your microphone'"):
-        row("Microphone", ctypes.windll.winmm.waveInGetNumDevs() > 0, "", "Windows sees none. Plug one in, or a headset, and start the call again", needed=False)
+        row("Microphone", ctypes.windll.winmm.waveInGetNumDevs() > 0, "", "Remote Desktop leaves your microphone on the PC you sit at. Close the connection. In Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer, and connect again"
+            if ctypes.windll.user32.GetSystemMetrics(0x1000) else "Windows sees none. Plug one in, or a headset, and start the call again", needed=False)
 
 
 def voice():

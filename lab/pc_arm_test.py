@@ -51,8 +51,23 @@ def report():
     check("  an ordinary Surface is neither, and its model stays out", "ARM" not in plain and "irtual" not in plain and "Surface" not in plain, plain)
 
 
+def microphone():
+    import winreg
+    real, opened = doctor.ctypes.windll, winreg.OpenKey
+    def nowhere(*a, **k): raise FileNotFoundError
+    winreg.OpenKey = nowhere
+    try:
+        def pc(mikes, remote):
+            doctor.ctypes.windll = Fake(winmm=Fake(waveInGetNumDevs=lambda: mikes), user32=Fake(GetSystemMetrics=lambda n: int(remote and n == 0x1000)))
+            return told(lambda: doctor.microphone(dict(voice=dict(use="local"))))[-1]
+        far, near, there = pc(0, True), pc(0, False), pc(1, True)
+    finally: doctor.ctypes.windll, winreg.OpenKey = real, opened
+    check("no microphone over Remote Desktop: it says where to let it through, not to plug one in", not far["ok"] and "Record from this computer" in far["fix"] and "Plug" not in far["fix"], far)
+    check("  at the PC itself: plug one in; and one that came through is fine", "Plug one in" in near["fix"] and there["ok"], (near, there))
+
+
 if __name__ == "__main__":
-    for part in python, report:
+    for part in python, report, microphone:
         try: part()
         except Exception as e: check(part.__name__, False, repr(e))
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
