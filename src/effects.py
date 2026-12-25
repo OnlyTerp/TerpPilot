@@ -146,7 +146,7 @@ SAYS = {k: tongue.Late(rf"(?<!\w)(?:{v}{abroad('say_' + k)})(?!\w)|{ANYWHERE[k].
 PLAIN = tongue.Late(rf"(?<!\w)(?:button|icon|link|entry|option|{'|'.join(NOUNS.values())})(?!\w)", re.I)        # says nothing about whom
 CALLS = re.compile(r"(?<!\w)(?:call|meeting|anruf|besprechung|llamada|reunión|appel|réunion|chamada|reunião|chiamata|riunione)(?!\w)", re.I)       # to leave one is nothing, to leave the server it is on is another thing
 CLAUSE = re.compile(r"[.,;:!?\u2026\u3002\uff01\uff1f\uff0c\n]+|(?<!\w)(?:but|aber|sondern|pero|mais|mas|ma)(?!\w)", re.I)
-NEVER = re.compile(r"(?<!\w)(?:don['\u2019]?t|do not|never|not|no|without|nobody|how|why|what|whether|if|did|does|should|nicht|kein\w*|nie|niemals|ohne|wie|warum|ob|ne|pas|jamais|sans|comment|pourquoi|nunca|sin|cómo|não|nem|sem|como|non|mai|senza|come|perché|niet|nooit|nie|не)(?!\w)|(?<!\w)n['\u2019](?=\w)|n['\u2019]t(?!\w)", re.I)
+NEVER = re.compile(r"(?<!\w)(?:don['\u2019]?t|do not|never|not|avoid|forbidden|nada de|evita|evitar|evite|évite|éviter|vermeide\w*|no|without|nobody|how|why|what|whether|if|did|does|should|nicht|kein\w*|nie|niemals|ohne|wie|warum|ob|ne|pas|jamais|sans|comment|pourquoi|nunca|sin|cómo|não|nem|sem|como|non|mai|senza|come|perché|niet|nooit|nie|не)(?!\w)|(?<!\w)n['\u2019](?=\w)|n['\u2019]t(?!\w)", re.I)
 AND = re.compile(r"(?<!\w)(?:and|then|und|dann|y|et|puis|e|poi|en)(?!\w)", re.I)
 QUOTED = re.compile(r"[\"\u201c\u201e][^\"\u201d\u201c]*[\"\u201d\u201c]")
 TELLS = re.compile(r"(?<!\w)(?:write|type|say|tell|message|reply|search|google|look up|read|explain|schreib\w*|sag\w*|such\w*|lies|escrib\w*|di|busca\w*|écri\w*|dis|cherch\w*|escrev\w*|diz|procur\w*|scriv\w*|cerc\w*)(?!\w)", re.I)

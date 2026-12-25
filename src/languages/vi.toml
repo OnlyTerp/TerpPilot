@@ -93,7 +93,7 @@ say_block = ["chặn"]
 say_leave = ["rời", "rời khỏi", "ra khỏi", "thoát khỏi", "thoát (nhóm|kênh|máy chủ|cộng đồng|cuộc trò chuyện)", "out (nhóm|group)"]
 say_unfriend = ["(hủy|huỷ|bỏ) (kết bạn|bạn bè)", "(xóa|xoá) (bạn|kết bạn|bạn bè)"]
 writes = ["viết", "gõ", "nhập", "ghi", "nói", "bảo", "nhắn", "nhắn tin", "trả lời", "tìm", "tìm kiếm", "tra", "đọc", "giải thích", "kể", "dịch"]
-never = ["khỏi (rời|thoát|chặn|hủy|huỷ|cần|phải)", "không", "đừng", "chớ", "chưa", "chẳng", "không cần", "làm sao", "làm thế nào", "thế nào", "cách", "tại sao", "vì sao", "nếu", "liệu", "có nên", "khi nào", "ai đã", "đã"]
+never = ["khỏi (rời|thoát|chặn|hủy|huỷ|cần|phải)", "không", "đừng", "chớ", "chưa", "chẳng", "không cần", "làm sao", "làm thế nào", "thế nào", "cách", "tại sao", "vì sao", "nếu", "liệu", "có nên", "khi nào", "ai đã", "đã", "(cấm|tránh|nghiêm cấm|không được)"]
 
 [vi.numbers]
 words = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười", "mười một", "mười hai", "mười ba", "mười bốn", "mười lăm", "mười sáu", "mười bảy", "mười tám", "mười chín", "hai mươi"]

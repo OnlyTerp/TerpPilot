@@ -758,7 +758,17 @@ def wants(kind, text):
 
 def rid(text):
     """Does he want a note gone, in the language in force? "Vergiss nicht" is the opposite."""
-    return code != "en" and wants("drop", wanting(code, "never").sub(" ", plain(NEVER.sub(" ", text))))
+    return code != "en" and wants("drop", wanting(code, "never").sub(" ", plain(NEVER.sub(" ", text)))) and not kept(text)
+
+
+# Before the word for it or right behind it, or at the end: "Slet ikke noten", "Verwijder de notitie niet". Further away it belongs to what the note says
+NOTS = dict(de="nicht nie niemals", es="no nunca", fr="pas jamais", pt="não nunca", it="non mai", nl="niet nooit", da="ikke aldrig", sv="inte aldrig", no="ikke ikkje aldri", fi="älä älkää et ei", pl="nie", cs="nesmíš nesmíte není ne", sk="nesmieš nesmiete nie", hr="ne nemoj nemojte", bg="не недей недейте",
+            ru="не нельзя", uk="не можна", ro="nu", hu="ne nem tilos", el="μη μην δεν", ca="no mai", id="jangan nggak tidak gak dilarang", vi="đừng chớ không cấm", he="אל לא אין אסור", ar="لا ما ممنوع", hi="मत न ना नहीं", th="อย่า ห้าม ไม่", zh="勿 不要 不必 别 別 禁止 无需 無需", ko="금지 마 말고", ja="禁止")
+def kept(text):
+    """Is every word for "delete" in it one that he says no to?"""
+    nots = rf"(?:{'|'.join(re.escape(plain(w)) for w in NOTS.get(code, '').split()) or '(?!)'})"
+    said = [(x, m) for x in map(plain, re.split(r"[.,;:!?\u3001\u3002\uff0c\uff01\uff1f\u060c\u0964]+", text)) for m in wanting(code, "drop").finditer(x)]
+    return bool(said) and all(re.search(rf"\b{nots}(?: \S+){{0,2}} $", x[:m.start()]) or re.match(rf" {nots}(?= |$)", x[m.end():]) or re.search(rf" {nots}$", x[m.end():]) for x, m in said)
 
 
 def told(text):

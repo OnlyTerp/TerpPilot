@@ -142,7 +142,7 @@ schedule = ["Mỗi sáng đọc tin tức cho tôi", "Ngày mai lúc 9 giờ m�
 routine = ["Mở YouTube", "Hôm nay trời đẹp quá", "Dừng nhạc", "Đọc email mới nhất"]
 watch = ["Mở YouTube", "Mấy giờ rồi", "Đọc trang này cho tôi", "Đúng rồi"]
 keep = ["Mở YouTube", "Dùng Chrome", "Đọc email của Lan"]
-drop = ["Đừng quên mua sữa", "Đừng xóa ghi chú đó", "Đừng xoá nó", "Mở ghi chú", "Dùng cái này", "Không được quên đâu nhé"]
+drop = ["Đừng quên mua sữa", "Đừng xóa ghi chú đó", "Đừng xoá nó", "Mở ghi chú", "Dùng cái này", "Không được quên đâu nhé", "Không được xóa ghi chú", "Chớ xóa ghi chú"]
 lesson = ["Mở YouTube", "Xem phim này", "Dừng lại"]
 schedule = ["Mở YouTube", "Mở video thứ hai", "Gửi cho Mai", "Bây giờ là mấy giờ", "Mở tất cả các tab"]
 
@@ -164,6 +164,6 @@ schedule = ["Mở YouTube", "Mở video thứ hai", "Gửi cho Mai", "Bây giờ
 asks = ["Hủy đăng ký", "Huỷ đăng ký", "Chặn", "Chặn Lan", "Rời nhóm", "Rời khỏi nhóm", "Thoát khỏi nhóm", "Rời kênh", "Hủy kết bạn", "Huỷ kết bạn", "Báo cáo và chặn", "Chặn người dùng này", "Chặn số này", "Rời cuộc trò chuyện", "Rời cộng đồng", "Hủy đăng ký nhận tin", "Xóa bạn"]
 list_asks = ["Bỏ theo dõi", "Báo cáo", "Từ chối", "Hủy", "Huỷ", "Lưu trữ", "Theo dõi", "Mời", "Thêm bạn bè", "Kết nối"]
 named = [["chặn Lan", "Chặn"], ["chặn Lan giúp tôi", "Chặn Lan"], ["rời khỏi nhóm này giúp mình", "Rời nhóm"], ["rời nhóm này đi", "Rời khỏi nhóm"], ["thoát khỏi nhóm đó", "Rời nhóm"], ["hủy kết bạn với Lan", "Hủy kết bạn"]]
-others = [["đừng chặn Lan", "Chặn"], ["không hủy đăng ký", "Hủy đăng ký"], ["đọc tin nhắn của Lan", "Chặn"], ["chặn Lan", "Chặn Minh"], ["làm sao để chặn ai đó", "Chặn"], ["nhắn Lan là tôi sẽ rời nhóm", "Rời nhóm"], ["nếu rời nhóm thì sao", "Rời nhóm"], ["chặn Lan", "Rời nhóm"], ["dừng nhạc", "Rời nhóm"]]
+others = [["đừng chặn Lan", "Chặn"], ["không hủy đăng ký", "Hủy đăng ký"], ["đọc tin nhắn của Lan", "Chặn"], ["chặn Lan", "Chặn Minh"], ["làm sao để chặn ai đó", "Chặn"], ["nhắn Lan là tôi sẽ rời nhóm", "Rời nhóm"], ["nếu rời nhóm thì sao", "Rời nhóm"], ["chặn Lan", "Rời nhóm"], ["dừng nhạc", "Rời nhóm"], ["Cấm chặn Tom", "Chặn"], ["Tránh chặn Tom", "Chặn"]]
 free = ["Thoát toàn màn hình", "Thoát", "Viết bình luận", "Trang này", "Rồi", "Chăn ga gối", "Nhóm của tôi", "Theo dõi đơn hàng", "Bỏ chặn", "Chặn quảng cáo", "Rời khỏi trang", "Rời trang", "Rời khỏi chế độ toàn màn hình", "Danh sách chặn", "Để lại bình luận", "Bỏ chặn Lan"]
 mild = ["Thích", "Lưu", "Đánh dấu là đã đọc", "Xem thêm", "Mở", "Sao chép", "Xong", "Thêm vào danh sách phát"]

@@ -519,7 +519,7 @@ say_block = ["blokker", "blokkere", "sperr", "sperre"]
 say_leave = ["forlat", "forlate", "(meld|melde) meg ut [av]", "gå ut av [denne |den ](gruppen|gruppa|samtalen|chatten|kanalen|serveren|fellesskapet|teamet|klubben|møtet)"]
 say_unfriend = ["(fjern|slett|fjerne|slette) (ham|henne|han|vennen|venn)", "som venn", "fra vennelista", "fra vennelisten", "avslutt vennskapet"]
 writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", "googl", "les", "lese", "forklar", "spør"]
-never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør"]
+never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)"]
 
 [no.cards]
 "Start a lesson of {} steps from a file" = "Starte en leksjon med {} steg fra en fil"

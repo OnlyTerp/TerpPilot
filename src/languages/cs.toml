@@ -103,7 +103,7 @@ say_block = ["(zablokuj|zablokujte|zablokovat|blokni|bloknout|blokuj|zablokován
 say_leave = ["(opusť|opusťte|opustit) [tu |ten |tuhle |tenhle |tuto |tento ]", "(odejdi|odejděte|odejít|vystup|vystoupit|odpoj se|odhlas mě|vyskoč) (z|ze)"]
 say_unfriend = ["(zruš|zrušte|zrušit|ukonči|ukončit) (přátelství|kamarádství)", "(odeber|odeberte|odebrat|odstraň|odstraňte|odstranit|vyhoď|smaž) [ho |ji |je |si |mi ][z |ze ](přátel|přítele|přítelkyni)"]
 writes = ["(napiš|napište|napsat|piš|řekni|řekněte|vyhledej|vyhledejte|vyhledat|hledej|najdi|přečti|přečtěte|odpověz|odpovězte|vysvětli|zadej|pošli zprávu)"]
-never = ["nesmíš", "nesmíte", "(neblokuj|neblokujte|neruš|nerušte|neodhlašuj|neopouštěj|neopouštějte|neodcházej|neodebírej|neodstraňuj|ne|nikdy|nechci|nic|bez|jak|proč|co|kdo|kdy|jestli|zda|pokud|kdyby|není|nikdo|nikoho|aby ne)"]
+never = ["nesmíš", "nesmíte", "(neblokuj|neblokujte|neruš|nerušte|neodhlašuj|neopouštěj|neopouštějte|neodcházej|neodebírej|neodstraňuj|ne|nikdy|nechci|nic|bez|jak|proč|co|kdo|kdy|jestli|zda|pokud|kdyby|není|nikdo|nikoho|aby ne)", "(nesmí|nesmí se|nesmíme|nesmějí|zakázáno|zákaz|zakazuji|vyhni se|vyhněte se|netřeba|nemá se)"]
 
 [cs.do]
 "go to {site}" = ["(hledej|vyhledej) na {site}"]

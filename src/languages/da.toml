@@ -87,7 +87,7 @@ say_leave = ["(forlad|forlade)", "(meld|melde) mig ud [af]", "(gå|træd|træde)
 say_unfriend = ["(fjern|fjerne|slet|slette) (som ven|fra mine venner|fra vennelisten)", "(afslut|afslutte|ophæv|ophæve) venskabet"]
 spares = ["(mine|tidligere|seneste) køb", "køb og salg", "køb/salg", "køb i (app|appen|apps)", "forlad (siden|side|denne side|fuld skærm|fuldskærm)", "læg en kommentar", "skriv en kommentar", "(formatér|formater) (celler|celle|som tabel|tekst|teksten|skrifttype|afsnit)", "(fjern|ophæv) (blokering|blokeringen)", "(bloker|blokér) (annoncer|reklamer|pop op-vinduer|cookies)", "fjern (fastgørelse|fastgørelsen|markering|markeringen|formatering|formateringen|filter|filteret|filtre|alle filtre)", "fjern fra favoritter", "(åbn|vis) (papirkurv|papirkurven)", "send- og modtagelsesgrupper", "(slettet|slettede|sendt|sendte) (post|elementer|beskeder|mails)", "senest (slettet|slettede)", "indkøbsliste", "betalingsmetoder", "ordrehistorik"]
 writes = ["(skriv|skrive|skriver|sig|sige|fortæl|fortælle|svar|svare|søg|søge|google|læs|læse|forklar|forklare|find ud af|oversæt|spørg|spørge)"]
-never = ["(ikke|ikk|ik|lad være|lad vær|lade være|undgå|i stedet for|kan jeg|kan man|skal jeg|må jeg|aldrig|uden|hvordan|hvorfor|hvornår|hvis|hvad|ingen|om|nej|undlad)"]
+never = ["(ikke|ikk|ik|lad være|lad vær|lade være|undgå|i stedet for|kan jeg|kan man|skal jeg|må jeg|aldrig|uden|hvordan|hvorfor|hvornår|hvis|hvad|ingen|om|nej|undlad)", "(forbudt|forbud mod|slip for|afstå fra)"]
 
 [da.do]
 "go to {site}" = ["søg på {site}"]

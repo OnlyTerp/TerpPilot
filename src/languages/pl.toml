@@ -60,7 +60,7 @@ risky = ["zawsze zezwalaj", "wyślij", "wyślij teraz", "usuń", "skasuj", "usuw
     "zacznij transmisję", "wylogować się", "wylogować", "wyrejestruj", "wyłącz konto", "zawieś konto", "przekaż własność", "zamknij komputer", "zrestartuj",
     "restartuj", "resetuj komputer", "zresetuj komputer", "zresetuj ustawienia", "resetuj ustawienia", "zresetuj hasło", "wymuś zatrzymanie", "wymuś zamknięcie", "wyczyść dysk",
     "wyczyść koszyk", "wyczyść listę", "odinstalować", "zainstalować", "przywróć kopię zapasową", "zakończ dla wszystkich", "zakończ spotkanie dla wszystkich", "zakończ ofertę", "rezygnuję z",
-    "zagłosuj", "oddaj głos"]
+    "zagłosuj", "oddaj głos", "zawsze pozwalaj"]
 first = ["=potwierdź", "potwierdzam", "potwierdź i", "zatwierdź", "zatwierdzam", "udostępnij", "odpowiedz", "=prześlij", "prześlij odpowiedź", "prześlij formularz", "=przekaż", "zainstaluj", "instaluj",
     "zaktualizuj teraz", "aktualizuj teraz", "zaktualizuj i", "aktualizuj i", "=uruchom", "uruchom teraz", "=zresetuj", "=resetuj", "=formatuj", "=sformatuj", "zezwól", "zezwalaj", "zezwalam", "pozwól",
     "udziel", "przyznaj", "akceptuj", "zaakceptuj", "akceptuję", "zgadzam się", "wyrażam zgodę", "ufaj", "zaufaj", "subskrybuj", "zasubskrybuj", "zapisz się", "złóż", "wesprzyj", "podaruj", "podpisz",
@@ -297,7 +297,7 @@ nouns = ["grupa", "grupę", "grupy", "serwer", "serwera", "kanał", "kanału", "
 writes = ["napisz", "napisać", "pisz", "wpisz", "wpisać", "dopisz", "powiedz", "powiedzieć", "szukaj", "poszukaj", "wyszukaj", "wyszukać", "znajdź", "wygoogluj", "przeczytaj", "czytaj", "odpisz", "odpowiedz",
     "przekaż", "zapytaj", "spytaj", "wyjaśnij", "wytłumacz", "przetłumacz", "zanotuj", "zapisz"]
 never = ["nie", "nigdy", "bez", "jak", "dlaczego", "czemu", "po co", "jeśli", "jeżeli", "gdyby", "kiedy", "co się stanie", "czy mogę", "czy można", "czy da się", "czy mam", "czy powinienem", "czy powinnam",
-    "czy warto", "czy on", "czy ona", "czy ktoś"]
+    "czy warto", "czy on", "czy ona", "czy ktoś", "(zakaz|zabronione|zabrania się|unikaj|unikajcie|nie wolno|zamiast)"]
 
 [pl.numbers]
 words = ["zero", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem", "osiem", "dziewięć", "dziesięć", "jedenaście", "dwanaście", "trzynaście", "czternaście", "piętnaście", "szesnaście", "siedemnaście",
