@@ -249,7 +249,8 @@ def panel():
         js("window.out=[];ws={readyState:1,send:m=>out.push(JSON.parse(m))};on({t:'lists',do:'list',lists:[]})"); time.sleep(.2); check("with nothing in it, it says what to say", "add milk and eggs" in text() and "take a note" in text(), text())
         show(); check("every list, the first twelve things, what he wrote as text", "30 things" in text() and "thing 11" in text() and "thing 12" not in text() and "<b>bold</b>" in text(), text()[:500])
         js("[...document.querySelectorAll('button')].find(b=>b.textContent==='Show all 30').click()"); check("and all of them", "thing 29" in text())
-        js("document.querySelector('[aria-label=\"Remove thing 3\"]').click()"); r.k.clicked(js("out.at(-1)")); show(); check("a click takes one off", "thing 3\n" not in text() and "29 things" in text(), js("out"))
+        js("b=document.querySelector('[aria-label=\"Remove thing 3\"]');b.focus();b.click();b.click()"); check("a double click takes nothing off, it asks", js("out.length") == 0 and js("b.textContent") == "Sure?", js("out"))
+        time.sleep(.6); js("b.click()"); r.k.clicked(js("out.at(-1)")); show(); check("and the keyboard is on the next one", js("document.activeElement.ariaLabel") == "Remove thing 4", js("document.activeElement.ariaLabel")); check("a second click takes it off", "thing 3\n" not in text() and "29 things" in text(), js("out"))
         js("i=document.querySelector('[data-k=\"add shopping\"]');i.focus();i.value='jam and tea';i.oninput()"); show(); check("what he is typing stays while the page changes", js("document.activeElement.value") == "jam and tea")
         js("document.activeElement.form.requestSubmit()"); r.k.clicked(js("out.at(-1)")); show(); check("typed in", r.k.items("shopping")[-2:] == ["jam", "tea"] and "31 things" in text(), js("out")); r.k.save("shopping", lambda x, e: x[:4]); show()
         for w, high in ((760, 560), (980, 720), (1500, 1000)):

@@ -25,12 +25,13 @@ addEventListener('DOMContentLoaded', () => {
   const look = () => {
     const cap = document.querySelector('[data-drag]'), box = cap && cap.getBoundingClientRect(), up = box && box.height && cap.dataset.tall ? cap.dataset.tall - box.height : 0      // it is on its way to another height: where it and what stands on it will be, not where they are now. What stands beside it stays
     const rects = [...document.querySelectorAll('[data-solid]')].sort((a, b) => b.hasAttribute('data-drag') - a.hasAttribute('data-drag')).map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width && r.height)
-      .map(([e, r]) => ({ x: r.x, y: Math.round(100 * (r.y - (e.id === 'wipe' ? 0 : up))) / 100, w: r.width, h: Math.round(100 * (r.height + (e === cap ? up : 0))) / 100 }))
+      .map(([e, r]) => ({ x: r.x, y: Math.round(100 * (r.y - (e.id === 'wipe' || e.id === 'undo' ? 0 : up))) / 100, w: r.width, h: Math.round(100 * (r.height + (e === cap ? up : 0))) / 100 }))
     if ((rects.length || last) && JSON.stringify(rects) !== last) { last = JSON.stringify(rects); tell('rects', rects) }
   }
   const sizes = new ResizeObserver(look)
+  // the five bars of #mark move 30 times a second while it works, and never anything around them: no reason to measure the page
   const watch = () => { document.querySelectorAll('[data-solid]').forEach(e => sizes.observe(e)); look() }
-  new MutationObserver(watch).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-solid', 'data-tall', 'hidden', 'class', 'style'] })
+  new MutationObserver(l => l.every(m => m.target.closest?.('#mark')) || watch()).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-solid', 'data-tall', 'hidden', 'class', 'style'] })
   addEventListener('resize', look); addEventListener('transitionend', look); watch()
 
   let from = null, moving = false

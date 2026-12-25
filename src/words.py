@@ -326,7 +326,7 @@ POLITE = (r"(?<= if) (?:you (?:can|could|please|would|like|don't mind|wouldn't m
 MEANWHILE = rf" please| now| today| tonight| this evening| for me| for (?:[\w']+ ){{0,5}}?(?:hours?|minutes?|mins?|seconds?|secs?|while|bit|moment|now)| if{POLITE}"
 # He wants it to work on without talking.
 HUSH = re.compile(BEGINS + r"(?:(?:be|stay|keep) (?:quiet|silent)|(?:stop|quit|no more) talking|shut (?:up|the (?:fuck|hell) up)|hush|(?:(?:turn on|go (?:in)?to|switch to|enter|start) )?(?:the )?(?:quiet|silent) mode|don't (?:talk|say anything)|mute yourself|talk less)\b"
-                  rf"(?!(?:{MEANWHILE}){{0,6}} (?:about|when(?:ever)?|if|as soon as|as (?:[\w']+ ){{1,4}}(?:starts?|begins?)|once|after|before|at (?!me|us|all)|every|each|unless|tomorrow|later|in (?:[\w']+ ){{1,3}}?(?:hours?|minutes?|mins?|seconds?|secs?|moment|bit|while))\b(?!{POLITE}))")          # "when I'm in a game" is for later
+                  rf"(?!(?:{MEANWHILE}){{0,6}} (?:about|when(?:ever)?|if|as soon as|as (?:[\w']+ ){{1,4}}(?:starts?|begins?)(?! (?:in|at|soon|shortly|now|right|any|tomorrow|tonight|today|early)\b)|once|after|before|at (?!me|us|all)|every|each|unless|tomorrow|later|in (?:[\w']+ ){{1,3}}?(?:hours?|minutes?|mins?|seconds?|secs?|moment|bit|while))\b(?!{POLITE}))")          # "when I'm in a game" is for later
 LOUD = re.compile(BEGINS + r"(?:(?:you (?:can|may)|start) (?:talk|speak|talking|speaking)(?: again)?|(?:talk|speak) again|unmute yourself|talk to me(?: again)?|(?:the )?(?:quiet|silent) mode off|(?:turn|switch) (?:the )?(?:quiet|silent) mode off|"
                   r"(?:turn off|switch off|end|stop|leave|exit|quit|disable|get out of|no more) (?:the )?(?:quiet|silent) mode|stop being (?:quiet|silent)|you don't (?:have|need) to be (?:quiet|silent)|you can unmute)\b")
 # He turns to somebody else for a moment.
@@ -429,11 +429,15 @@ def not_own(heard, saying, close=False, half=False):
 CALLS = re.compile(r"\b(?:talk|talking) (?:in|during) (?:my )?(?:calls|meetings)$")       # a wish about all of his video calls, for meetings.py. "Don't talk during this meeting" means now
 
 
+# "Be quiet. After the meeting.": a piece that is no sentence of its own belongs to the one before it.
+LEFTOVER = re.compile(r"(?:(?:after|before|at|in|on)(?: (?!(?:i|we|you|he|she|they|it|let's)\b|\w+'(?:ll|m|re|ve)\b)[\w']+){1,4}|(?:once|when(?:ever)?|if)(?: [\w']+){2,4}|(?:not now|later|tomorrow|tonight)(?: (?:morning|afternoon|evening|night|at [\w ]+))?)")
+
 def hushed(text):
     """The part of it that asks for quiet, or nothing. All of it, else what stands before a new sentence: "Be quiet. When I need you, I'll call you" is for now, and "be quiet when I'm in a game" is not."""
+    pieces = lambda n: LEFTOVER.fullmatch(" ".join(clean(re.split(r"[.!?\u2026]", said[n:].lstrip(".!?\u2026\"')\u201d "))[0])))
     said = tongue.en(text)
     ends = [m.start() for m in re.finditer(r"[.!?\u2026]+[\"')\u201d]*\s+(?=[\"'(\u201c]*(\w))", said) if m[1].isupper()]
-    return next((x for x in (said, *(said[:n] for n in reversed(ends))) if HUSH.match(" ".join(clean(x)))), "")
+    return next((x for x in (said, *(said[:n] for n in reversed(ends) if not pieces(n))) if HUSH.match(" ".join(clean(x)))), "")
 
 
 def mode(text):
