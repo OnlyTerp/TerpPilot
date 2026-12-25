@@ -166,6 +166,7 @@ class Head:
         self.until, self.known = 0.0, False     # with a voice service: how long to wait for its word, and whether the words came from it
         self.idle = self.early = False          # nobody is talking yet: the brain only uses the pause to read the window; he began to talk while it did
         self.ended = self.hold = 0.0            # when his last word was over; it stopped in the middle of a sentence, so wait until then for the rest
+        self.stirred = False                    # there is news of its first step, so whoever waits looks again now
         self.begun, self.again = False, (0.0, 0.0)      # is something done for it already; from when to when he was heard talking after it
 
     def over(self, text):
@@ -185,9 +186,16 @@ class Head:
                 self.lock.notify_all()
             return self.waits
 
+    def stir(self):
+        """The brain has written another step. It may be the one that wait() is there for."""
+        with self.lock:
+            self.stirred = True
+            self.lock.notify_all()
+
     def wait(self, known, halted, meanwhile=lambda: None):
-        """Gives his words as soon as there are more than those, or it is certain that they are all, and which of the two it is."""
-        until = time.perf_counter() + 60
+        """Gives his words as soon as there are more than those, or it is certain that they are all, and which of the two it is.
+        meanwhile: looked at 20 times a second, whenever a step is there, and at the moment that it names itself."""
+        until, due = time.perf_counter() + 60, None
         while True:
             with self.lock:
                 if not self.waits or self.text != known:
@@ -195,8 +203,10 @@ class Head:
                 if halted() or time.perf_counter() > until:
                     self.text, self.waits = None, False
                     return None, True
-                self.lock.wait(.05)
-            meanwhile()
+                if not self.stirred:
+                    self.lock.wait(.05 if due is None else min(.05, max(.001, due - time.perf_counter())))
+                self.stirred = False
+            due = meanwhile()
 
 
 def too_long(n):
@@ -1571,7 +1581,8 @@ class Session:
 
     def rested(self, head):
         """It has read the window and nobody said anything, or there is something else to do. Or he has said something, and its first step is there:
-        now every moment of waiting is one too many, so a whole sentence is closed after a third of a second. Until then closing it would win nothing, and he may go on."""
+        now every moment of waiting is one too many, so a whole sentence is closed after a third of a second. Until then closing it would win nothing, and he may go on.
+        Gives the moment when it will be closed, if only that is still to come."""
         if head.early and self.terppilot.has_read():
             head.early, old = False, self.stale()
             with self.lane:
@@ -1587,8 +1598,10 @@ class Session:
         if step and step.get("do") != "ask":        # it asks back when something is missing, and that may be on its way
             own, sure = self.slowly(), getattr(self.ears, "sure", None); wait = words.patience(text, sure)
             told = sure is None and wait == 1.4 and not own and not words.lacks(text)       # "the total looks wrong" could be the start of a story, but the brain knows what to do about it
-            if time.perf_counter() - ended > .25 + (.7 if told and self.acts() else max(own, wait)):
-                self.turn_over(text, ended, self.epoch)
+            due = ended + .25 + (.7 if told and self.acts() else max(own, wait))
+            if time.perf_counter() <= due:
+                return due
+            self.turn_over(text, ended, self.epoch)
 
     def stale(self):
         """Does the window in front say something else by now than what the brain was given?"""
@@ -1784,6 +1797,7 @@ class Session:
             head.over(None)
 
     def all_said(self, head, known, slow):
+        self.terppilot.arrived = head.stir
         text, sure = head.wait(known, lambda: self.terppilot.halted, lambda: self.rested(head) if self.alone else self.mine(head))
         if text and sure:
             self.active, self.last, self.hush = text, None, False
