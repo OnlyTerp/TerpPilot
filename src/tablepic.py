@@ -67,6 +67,12 @@ def foot(w, tall):
     return w[2] + w[4] * (1 if not down else .78 if up else .71)
 
 
+def size(words):
+    """How high a capital letter would be in these words. "cartridge" is higher than "Glue" in the same letters."""
+    up, down = (lambda t: re.search(r"[A-Z0-9bdfhklt]", t)), (lambda t: re.search(r"[gjpqy]", t))
+    return float(np.median([w[4] * (.78 if up(w[0]) and down(w[0]) else 1 if up(w[0]) or down(w[0]) else 1.4) for w in words]))
+
+
 def stand(words):
     """Words in lines, from top to bottom, each from left to right."""
     tall, out = float(np.median([w[4] for w in words])) if words else 0, []
@@ -164,13 +170,14 @@ def loose(words, flat, s):
         return []
     out = []
     # A table goes on as long as its lines are about as far apart as before. One line with a single piece may be the rest of a cell above.
-    blocks, now = [], [many[0]]
+    blocks, now, plain = [], [many[0]], size(words)
     for a, b in zip(many, many[1:]):
         pitch = [y[q] - y[p] for p, q in zip(now, now[1:])]
         most = 1.45 * float(np.median(pitch)) if len(pitch) > 1 else 5.2 * tall
         alone = [q for q in range(a + 1, b)]                    # lines between the two with only one piece
         steps = [y[q + 1] - y[q] for q in range(a, b)]
-        if max(steps) > max(most, 2.6 * tall) or len(alone) > 5:
+        title = any(size(lines[q][0]) > 1.2 * plain and y[q] - y[q - 1] > 2 * tall for q in alone)         # larger letters with air above: the next table begins
+        if title or max(steps) > max(most, 2.6 * tall) or len(alone) > 5:
             blocks.append(now)
             now = []
         now.append(b)
