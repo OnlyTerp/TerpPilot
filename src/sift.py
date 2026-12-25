@@ -402,6 +402,9 @@ LABELS = re.compile(r"(?P<g>size|colou?r|brand|material)s? (?P<x>.+)|(?P<y>.+) (
 ELSE = re.compile(r"\b(?:unread|read|starred|flagged|important|e ?mails?|mails?|messages?|chats?|dms?|inbox|notes?|files?|folders?|photos?|pictures?|videos?|songs?|tabs?|windows?|apps?|desktop|screens?|pages?|rows?|columns?|cells?|tables?|today|tomorrow|yesterday|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
                   r"what|where|when|who|why|how|which|if|because|i|i'm|you|your|my|mine|me|us|we|he|she|they|it|its|this|that|these|those|his|her|him|them|first|second|third|last|next|previous|top|bottom|left|right|one|summary|answers?|time|not|no|don't|without|except|kidding|joking|checking|asking|looking|thinking|a|an|"
                   r"comments?|headlines?|titles?|links?|text|images?|lyrics|subtitles|captions|minutes?|seconds?|hours?|days?|bit|little|more|less|for|to|of|or)\b")
+# "Only open the new ones", "only delete the red ones": to be done by the planner, no words of a filter. "Open box" and "like new" are
+DOES = re.compile(r"(?:open|click|press|tap|hit|buy|order|get|delete|remove|erase|like|unlike|follow|unfollow|take|pick|choose|select|deselect|keep|leave|skip|ignore|play|watch|hear|tick|check|uncheck|untick|mark|highlight|circle|underline|download|upload|save|copy|paste|cut|move|drag|drop|"
+                  r"count|translate|change|edit|rename|replace|fix|repair|use|run|test|try|send|post|share|reply|write|type|say|add|put|insert|include|accept|approve|decline|reject|merge|close|start|stop|want|need|bring|go|look|find|search|fill|print|archive|block|mute|cancel|do|make|draw|turn|switch|let|see|call|book|pay|pin|explain|compare)\b(?! (?:box|new\b(?! ones)))")
 SUMS = {**{w: n for w, n in reflex.NUMBERS.items()}, **reflex.TENS, "a": 1}
 
 
@@ -481,7 +484,9 @@ def wants(text):
     if g := LABELS.fullmatch(x):
         group, x = (g["g"] or g["h"]).replace("color", "colour"), g["x"] or g["y"]
     known = group or re.fullmatch(rf"{COLOURS}|{FACTS}", x)
-    if ELSE.search(x) and not known or len(x.split()) > 4 or not re.search(r"\w", x) or x in ("size", "colour", "color", "brand", "price", "rating", "date") or re.match(r"[\d.]+(?: |$)", x) and not group:
+    if ELSE.search(x) and not known or len(x.split()) > 4 or not re.search(r"\w", x) or x in ("size", "colour", "color", "brand", "price", "rating", "date") or (re.match(r"[\d.]+(?: |$)", x) or amount(x) is not None) and not group:
+        return None
+    if verb in ("only", "just") and not known and DOES.match(x):
         return None
     if verb in ("only", "just") and not (m["ones"] or known) or verb == "just" and not m["ones"]:
         return None
@@ -529,8 +534,8 @@ class Sift:
         if not (window is not None and hasattr(window, "tap") and str(window.app).casefold() in reflex.BROWSERS) or self.foreign(window):
             return None
         ask = wants(said)
-        # more to come, perhaps: "only show size 42 ... in blue", "sort by price ... high to low"
-        return ask and dict(do="sift", **ask, **({} if ask["act"] in ("off", "clear") or ask.get("down") is not None else dict(more=True)))
+        # more to come, perhaps: "only show size 42 ... in blue", "sort by price ... high to low", "clear all filters ... except the size"
+        return ask and dict(do="sift", **ask, **({} if ask.get("down") is not None else dict(more=True)))
 
     def foreign(self, window):
         return bool(ELSEWHERE.search(urlsplit(getattr(window, "url", "") or "").netloc))

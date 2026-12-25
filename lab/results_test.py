@@ -152,7 +152,7 @@ def words_alone():
     for said, want in AT_ONCE.items():
         got = {k: v for k, v in (r.quick(said, web) or {}).items() if k not in ("do", "more")}; check(said, got == want, got)
     for said in NOT: check(f"left alone: {said}", r.quick(said, web) is None, r.quick(said, web))
-    check("more may come behind it", r.quick("open the cheapest one", web).get("more") and not r.quick("open the cheapest one under 50", web).get("more"))
+    check("more may come behind it", r.quick("open the cheapest one", web).get("more") and r.quick("open the cheapest one under twenty", web).get("more") and r.quick("compare the first three", web).get("more"))
     check("only in a browser", r.quick("what's the cheapest one", None) is None and r.quick("what's the cheapest one", types.SimpleNamespace(tap=1, app="Discord.exe")) is None and r.quick("what's the cheapest one", types.SimpleNamespace(app="chrome.exe")) is None)
     t = clock()
     for _ in range(20):

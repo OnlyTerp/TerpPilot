@@ -49,7 +49,7 @@ THIS = re.compile(r"(?:this|the current|that)(?: one| tab)?|(?:the )?(?:one|tab)
 # Which ones that is, a title does not say. The planner can tell, or ask him
 VAGUE = set("first last old older oldest new newer newest recent next previous unused useless unneeded inactive active idle extra unnecessary necessary needed important unimportant other others rest same current open closed one two three four five six seven eight nine ten few some "
             "loading loud noisy playing music muted silent pinned grouped group sleeping frozen private incognito background random stupid annoying boring dumb damn fucking shopping work news social media school study research video videos game games gaming ad ads spam "
-            "right left top bottom middle this that these those it them everything anything all both every any each side sides behind visible hidden more most less wrong bad good big heavy slow broken dead empty blank tab tabs window windows page pages site sites website websites "
+            "right left top bottom middle this that these those it them everything anything all both every any each side sides behind visible hidden more most less wrong bad good big heavy slow broken dead empty blank tab tabs window windows browser chrome edge page pages site sites website websites "
             "excel notepad terminal explorer i you we he she they don't doesn't not never no isn't aren't except but besides without or if when until after before than unless instead using use need want were was have had from with about to of in".split())
 EMPTY = re.compile(r"(?i)new (?:private |inprivate |incognito )?tab|new incognito tab|about:blank|neuer tab|nouvel onglet|nueva pesta\u00f1a|nuova scheda|nova guia|nieuw tabblad|nowa karta")
 DOES = re.compile(r"(?:go|open|close|click|play|search|scroll|switch|show|tell|read|find|write|send|start|stop|pause|refresh|reload|mute|make|put|take|give|check|look|see|keep|save|bookmark|move)\b")
@@ -107,7 +107,8 @@ def asked(text):
         return shut("duplicates")               # in every window he has: only within each, so it is not offered
     if m := SIDE.fullmatch(said):
         way = m["a"] or m["b"]
-        return None if wide or m["b"] and not m["of"] else shut("left" if way in ("left", "above", "before") else "right")
+        one = re.search(r" tab\b", re.split(r" (?:to|on|right|left|below|above|under|after|before)\b", m[0])[0]) and not re.search(r"\b(?:all|any|every|each|both)\b", m[0])       # "close the tab on the right" with three there: which one?
+        return None if wide or m["b"] and not m["of"] else shut("left" if way in ("left", "above", "before") else "right", **(dict(one=True) if one else {}))
     m = OTHERS.fullmatch(said) or BUT.fullmatch(said)
     if m:
         rest = m["but"] or m.re is BUT and m["not"]
@@ -420,7 +421,8 @@ class Tabkeeper:
         if not whole.close:
             return report([], [(short(t), why) for t, why in whole.stay], whole.private) if whole.stay or whole.private else "There is no other tab to close." if which in ("others", "all but") else f"There is no tab to the {which}." if which in ("right", "left") else "There is nothing to close."
         if step.get("one") and len(whole.close) > 1:
-            raise Trouble(f"There are {len(whole.close)} other tabs. Say which one, or say all the other tabs")
+            kind = f"tabs to the {which}" if which in ("right", "left") else "other tabs"
+            raise Trouble(f"There are {len(whole.close)} {kind}. Say which one, or say all the {kind}")
         if len(whole.close) > 1 or not whole.sure or step.get("ask"):
             self.ask(*card(whole, double))
         return self.run([(pages_[n], f.close) for n, f in found.items() if f.close], whole, not isinstance(which, str))

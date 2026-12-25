@@ -846,9 +846,7 @@ def meant(said):
             return None                         # "what's the fastest": way to the airport?
         n = int(figure(got["n"])) if got.get("n") else None
         step = dict(do="results", act=act, **(dict(by=by) if by else {}), **(dict(n=n) if n else {}), **want)
-        if act in ("best", "open", "list") and not want:
-            step["more"] = True                 # "with free delivery" may still come
-        return step
+        return step | dict(more=True)           # "with free delivery" may still come, and "open the cheapest under twenty" may go on with "five"
     return None
 
 

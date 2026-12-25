@@ -88,6 +88,7 @@ TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 TESTS.append("meter_test.py")
 TESTS.append("formcheck_test.py"); TESTS.append("webstate_test.py")
+TESTS.append("webparts_test.py"); STRICT.add("webparts")          # who of them gets which sentence
 TESTS.append("saves_test.py")
 TESTS.append("tabkeeper_test.py"); STRICT.add("tabkeeper")
 ELSEWHERE |= dict.fromkeys(("results", "trail", "sitesearch", "sift", "tabkeeper", "formcheck", "webstate"), "Chrome and a hidden desktop")          # the part with a browser

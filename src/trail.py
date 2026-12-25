@@ -464,7 +464,7 @@ class Trail:
 
     def __init__(self, host):
         self.host, self.lists, self.outcome = host, {}, ""
-        self.busy = threading.Lock()
+        self.looking = threading.Lock()
 
     def check(self):
         self.host.terppilot.check()
@@ -660,7 +660,7 @@ class Trail:
 
     def look(self, page, clicked=""):
         try:
-            with self.busy:
+            with self.looking:
                 page.steady()
                 self.follow(page, self.whole(page), clicked)
         except Exception:                       # private, closed, or on its way to somewhere else: then nothing is remembered
