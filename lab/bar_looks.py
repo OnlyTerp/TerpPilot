@@ -56,6 +56,10 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("agents-many", 1, 0, [dict(t="ready", learned=9)] + [dict(t="agent", app=a, id=n, name=n, do="answer", text="Done.", ok=True, why="") for a, n in (("Codex", "Fix the flaky upload test on Windows"), ("Claude Code", "Release notes"), ("Grok Bot", "Research"), ("Codex", "Docs"))], CALL),
     ("card-tabs", 1, 0, [], "card('Codex/Docs');1"), ("card-work", 1, 0, [dict(t="work", do="card", id="w1", name="Microphones under 200 dollars", state="working", step="Reading three reviews", result="", files=[])], "close();card('work/w1');1"),
     ("card-failed", 1, 0, [dict(t="agent", app="Codex", id="Docs", name="Docs", do="sent", ok=False, why="Codex is not open", text="Is it done?")], "close();card('Codex/Docs');1"),
+    # with the mouse on it while it works: what he asked, and the steps before this one
+    ("trail-first", 1, 1, [dict(t="held", yes=False), dict(t="result", status="done", text="Done: x", ms=100), dict(t="job", text="Find the cheapest train from Utrecht to Berlin on Friday morning and put it in my calendar"), dict(t="step", text="Opened Trainline", ok=True)], "close();write(false);1"),
+    ("trail", 1, 1, [dict(t="step", text="Set From to Utrecht Centraal", ok=True), dict(t="step", text="Clicked Search", ok=False), dict(t="step", text="Scrolled down", ok=True), dict(t="step", text="Scrolled down", ok=True), dict(t="step", text="Clicked Friday 8 January, 08:04, Utrecht Centraal to Berlin Hbf, one change", ok=True), dict(t="step", text="Opening Calendar", ok=True, doing="open")], ""),
+    ("trail-away", 1, 0, [], ""), ("trail-ask", 1, 1, [dict(t="hold", what="Save the appointment", item="", who="")], ""), ("trail-done", 1, 1, [dict(t="held", yes=True), dict(t="result", status="done", text="Done: Put it in your calendar.", ms=14210)], ""), ("trail-next", 1, 1, [dict(t="job", text="Open YouTube")], ""),
 ]
 
 
