@@ -212,6 +212,9 @@ const ENDS={done:'did',unproven:'unsure',unverified:'unsure',fail:'failed',error
  SHAPE={did:'M3.2 9.6l3.8 3.8 7.8-8.6',unsure:'M6 6.4a3 3 0 1 1 4.5 2.6C9.5 9.6 9 10.1 9 11.2M9 14.6h.01',failed:'M4.4 4.4l9.2 9.2M13.6 4.4l-9.2 9.2',halted:'M5 5h8v8H5z'},SAYS={did:'done',unsure:'not sure it worked',failed:'did not work',halted:'stopped'};
 let ended='',endedAt=0,ending=0,loud=0;
 function outcome(m){clearTimeout(ending);loud=0;ended=holding||m.ran?'':ENDS[m.status]??'unsure';endedAt=now();if(ended&&live())ending=setTimeout(unmark,ended==='did'||ended==='halted'?3200:5000);paint()}
+/* It did not work, or nobody knows: in a call the last step ("Clicked Save") does not stay there until the voice says so. What he wanted stands there, and that. Without a time it is news about something older, and says itself what about.
+   Its voice says it, so a screen reader need not */
+const doubts=m=>{const as=m.ran?'':ENDS[m.status]??'unsure';return as==='unsure'||as==='failed'?cap(SAYS[as]):''};
 function unmark(){if(ended){ended='';paint()}}
 $('box').addEventListener('input',unmark);         // a check beside words that are not sent yet would be about those
 const talks=v=>{loud=v>.06?loud+1:0;if(ended&&loud>3&&live()&&now()-endedAt>600)unmark()};
@@ -416,7 +419,7 @@ function on(m){counted(m);switch(m.t){
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
  case'result':trail.over=true;busy='';from=turn;answer={ask:wanted,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
-  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else{time=s;last=now();paint()}}outcome(m);endCue(m);offers(m);if(eyes)watch();break;
+  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}outcome(m);endCue(m);offers(m);if(eyes)watch();break;
  case'ended':if(m.why)hang(m.why,m.kept);break;
  case'work':if(m.do==='card')worker(m);break;
  case'agent':agent(m);break;
