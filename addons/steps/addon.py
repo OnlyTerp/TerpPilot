@@ -1,7 +1,7 @@
 """Small steps for somebody who finds it hard to begin: a few of them, one at a time, at his own pace.
 
 It never speaks first and never asks how it is going. The list is only in memory: it goes with the last step, with "stop the steps",
-two hours after his last word about it, when TerpPilot closes, and when he has everything deleted."""
+two hours after his last word about it, with "forget the last ten minutes" if it is from then, when TerpPilot closes, and when he has everything deleted."""
 import re
 import time
 
@@ -51,7 +51,7 @@ class Addon:
     """
 
     def __init__(self, host):
-        self.host, self.plan, self.at = host, None, 0.0       # plan: (what, the steps still to do). Replaced as a whole, never changed
+        self.host, self.plan, self.at, self.made = host, None, 0.0, 0.0       # plan: (what, the steps still to do). Replaced as a whole, never changed. made: when the newest of them were written
         self.mark = host.data / "open"          # an empty file, there only while a list is open. "Delete everything" takes it away, and with it goes the list
         self.mark.unlink(missing_ok=True)
 
@@ -111,6 +111,7 @@ class Addon:
             return no[1].strip()[:200]
         if not todo:
             raise RuntimeError("I got no steps for that. Say it once more in other words")
+        self.made = time.time()
         self.put((what, todo))
         return ("The steps from before are put away. " if old else "") + f"Just this one: {ended(todo[0])} Then say done, smaller or skip."
 
@@ -120,6 +121,7 @@ class Addon:
         self.at = time.monotonic()
         if len(less) < 2:
             return f"I cannot make this one any smaller: {ended(todo[0])} Skip it if you like."
+        self.made = time.time()
         self.put((what, less + todo[1:]))
         return f"Only this: {ended(less[0])}"
 
@@ -138,6 +140,10 @@ class Addon:
         return "Small steps are open (steps: done, smaller, skip, now, stop)" if self.open() else ""
 
     # There is no stop() on purpose. "Stop" is for what goes on in front of him, and this list waits quietly until he wants it or puts it away.
+
+    def forget(self, since):
+        if self.made >= since:
+            self.put(None)
 
     def close(self):
         self.put(None)

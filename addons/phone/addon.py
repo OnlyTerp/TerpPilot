@@ -3,6 +3,7 @@
 phone.json in this add-on's own data folder says where to. It holds the NAMES of environment variables, never what is in them:
     {"server": "https://ntfy.sh", "topic": "NTFY_TOPIC"}        and "token": "NTFY_TOKEN" for a server that wants one
 The topic is as good as a password: who knows it can read along. So it is in no message, no question and no log of ours."""
+import http.client
 import json
 import os
 import re
@@ -23,7 +24,7 @@ HEAD = r"(?i)\s*(?:(?:hey|ok|okay|please|terp ?pilot|can you|could you)[, ]+)*"
 COLON = re.compile(HEAD + r"(?:send (?:(?:this|this note|this text|a note|a text|a message) )?to my phone(?: saying| that says)?|(?:tell|text) my phone)\s*:\s*(?P<text>\S.*)", re.S)
 TELL = re.compile(HEAD + r"(?:tell|text) my phone,? (?:that )?(?P<text>\S.*)", re.S)
 # "Tell my phone when ...", "to ring", "about it", "the link": there somebody has to think first
-ELSE = re.compile(r"(?i)(?:to|about|what|which|how|who|where|why|it|this|these|those|them|everything|something|again|later|please|and|or|but|then|now)\b|the (?:link|address|page|text|picture|file)\W*$")
+ELSE = re.compile(r"(?i)(?:to|about|what|which|how|who|where|why|it|this|these|those|them|everything|something|again|later|please|and|or|but|then|now|at|on|today|tonight|tomorrow|(?:number|company|provider|carrier|contract|plan|bill|shop|store|repair|case|guy|app)s?)\b|the (?:link|address|page|text|picture|file)\W*$")
 LATER = re.compile(r"(?i)\b(?:when|whenever|if|once|until|till|unless|after|before|every|each|as soon as|in (?:\w+ ){1,2}(?:seconds?|minutes?|hours?|days?))\b")
 MORE = re.compile(r"(?i)(?:\band|,|\.) then\b")
 
@@ -42,7 +43,8 @@ def tidy(text):
 
 
 def same(text):
-    return " ".join(re.findall(r"[\w%.,:+-]*\w%?", text.casefold()))
+    """The same words, whatever its commas and capitals. A sign counts as well: 5$ is not 5\u20ac."""
+    return " ".join(re.findall(r"[\w%.,:+-]*\w%?|[^\w\s.,:;!?'\"()\u2018-\u201e-]", text.casefold()))
 
 
 class Addon:
@@ -54,7 +56,7 @@ class Addon:
     """
 
     def __init__(self, host):
-        self.host, self.lock, self.held = host, threading.Lock(), {}         # held: what he said yes to beforehand, {(where, text): until when}. Only in memory
+        self.host, self.lock, self.held = host, threading.Lock(), {}         # held: what he said yes to beforehand, {(where, text): (until when, the text, since when)}. Only in memory
 
     def serve(self, step, window):
         act, text = str(step.get("act") or "send"), tidy(step.get("text"))
@@ -74,7 +76,7 @@ class Addon:
         if act == "send":
             return self.send(where, text)
         with self.lock:
-            self.held[where, same(text)] = time.monotonic() + HELD, text
+            self.held[where, same(text)] = time.monotonic() + HELD, text, time.time()
         return "That text may go to your phone once. Nothing is sent yet."
 
     def take(self, where, text):
@@ -83,6 +85,11 @@ class Addon:
             now = time.monotonic()
             self.held = {k: v for k, v in self.held.items() if v[0] > now}
             return self.held.pop((where, same(text)), (0, ""))[1]
+
+    def forget(self, since):
+        """ "Forget the last ten minutes": a yes given beforehand holds his text, so it goes too, and he is asked again."""
+        with self.lock:
+            self.held = {k: v for k, v in self.held.items() if v[2] < since}
 
     def where(self):
         """(server, topic, token). What is wrong is said without what stands there: it may be the topic itself."""
@@ -95,7 +102,7 @@ class Addon:
             raise RuntimeError(f"phone.json, which says how to reach your phone, cannot be read. {HOW}") from None
         try:
             u = urllib.parse.urlsplit(server)
-            good = u.hostname and len(u.hostname) <= 80 and u.hostname.isascii() and (u.scheme == "https" or u.scheme == "http" and u.hostname in HERE) and not (u.username or u.password or u.query or u.fragment) and (u.port or 1)
+            good = re.fullmatch(r"[!-~]+", server) and u.hostname and len(u.hostname) <= 80 and u.hostname.isascii() and (u.scheme == "https" or u.scheme == "http" and u.hostname in HERE) and not (u.username or u.password or u.query or u.fragment) and (u.port or 1)
         except ValueError:
             good = False
         if not good:
@@ -112,9 +119,9 @@ class Addon:
 
     def send(self, where, text):
         server, topic, token = where
-        ask = urllib.request.Request(server + "/", json.dumps(dict(topic=topic, message=text)).encode(), {"Content-Type": "application/json", "User-Agent": "TerpPilot", **({"Authorization": f"Bearer {token}"} if token else {})})
+        ask = urllib.request.Request(server + "/", json.dumps(dict(topic=topic, message=text), ensure_ascii=False).encode(), {"Content-Type": "application/json", "User-Agent": "TerpPilot", **({"Authorization": f"Bearer {token}"} if token else {})})
         unsure = "I do not know whether your phone got it. Look there before you send it again"
-        try:
+        try:                                                    # ensure_ascii: ntfy takes 8192 bytes of JSON, and a smiley written as \u... has twelve
             with urllib.request.build_opener(Stay).open(ask, timeout=WAIT) as r:
                 got = json.loads(r.read(65536))
         except urllib.error.HTTPError as e:
@@ -125,7 +132,7 @@ class Addon:
             raise RuntimeError(f"not sent: {why.get(e.code, 'the server sent me elsewhere, and I do not follow' if e.code < 400 else f'the server refused it ({e.code})')}") from None
         except urllib.error.URLError as e:                      # it never got there, except when the time ran out
             raise RuntimeError(unsure if isinstance(e.reason, TimeoutError) else "not sent: the server for your phone cannot be reached") from None
-        except (OSError, ValueError):                           # it went out, and then no answer, or one that makes no sense
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):       # it went out, and then no answer, or one that makes no sense
             raise RuntimeError(unsure) from None
         if not (isinstance(got, dict) and got.get("event") == "message" and got.get("id") and got.get("topic") == topic and got.get("message") == text):
             raise RuntimeError(unsure)

@@ -4,7 +4,7 @@ author = "TerpPilot"
 version = "0.1"
 
 # network: one request to the server you named, nothing else. files: it reads phone.json in its own data folder, and the variables of this PC that phone.json names. It writes none.
-# private: what you send stays out of TerpPilot's own logs.
+# private: what a model writes for you to send stays out of TerpPilot's own logs. Your own sentence is in there like any other one.
 may = ["network", "files", "private"]
 
 [[try]]
