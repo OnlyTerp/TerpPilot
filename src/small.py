@@ -223,7 +223,7 @@ def flags(step, names=FLAGS):
 
 
 def sane(step, owner=None):
-    """For every model: a number that came as text is that number, and "File > Export" is a way through the menus. Nothing else is read into a step here."""
+    """For every model: a number that came as text is that number, "File > Export" is a way through the menus, ["ctrl","s"] are keys held together, and one check needs no list. Nothing else is read into a step here."""
     do = step.get("do")
     if not isinstance(do, str) or owner and owner(do):
         return step
@@ -233,8 +233,10 @@ def sane(step, owner=None):
             step[k] = whole(step[k])
     if do == "menu" and isinstance(step.get("path"), str):
         step["path"] = [p for p in re.split(r"\s*[>\u2192]\s*", step["path"].strip()) if p]
-    elif do == "done" and isinstance(step.get("expect"), list):
-        step["expect"] = [{k: whole(v) if k in ("id", "changed") else v for k, v in c.items()} if isinstance(c, dict) else c for c in step["expect"]]
+    elif do == "key" and isinstance(step.get("keys"), list):
+        step["keys"] = "+".join(map(str, step["keys"]))
+    elif do == "done" and isinstance(step.get("expect"), (list, dict, str)):
+        step["expect"] = [{k: whole(v) if k in ("id", "changed") else v for k, v in c.items()} if isinstance(c, dict) else c for c in (step["expect"] if isinstance(step["expect"], list) else [step["expect"]])]
     return step
 
 

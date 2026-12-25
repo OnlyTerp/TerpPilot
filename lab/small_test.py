@@ -125,7 +125,7 @@ def nearly():
         ('{"do":"menu","path":"File > Export orders"}', dict(do="menu", path=["File", "Export orders"])), ('{"do":"done","expect":{"shows":"Ada"},"message":"ok"}', dict(do="done", expect=[dict(shows="Ada")], say="ok")),
         ('{"do":"done","expect":["Ada",{"id":"3","selected":true}],"say":"ok"}', dict(do="done", expect=[dict(shows="Ada"), dict(id=3, selected=True)], say="ok")), ('{"do":"finish","say":"ok"}', dict(do="done", say="ok")),
         ('{"do":"select","id":11,"value":"High"}', dict(do="set", id=11, value="High")), ('{"do":"select","id":3}', dict(do="click", id=3)), ('{"do":"set","id":8,"value":"a, id: 3 or {b}"}', dict(do="set", id=8, value="a, id: 3 or {b}")),
-        ("{'do':'set','id':8,'value':'note: true, id: 3'}", dict(do="set", id=8, value="note: true, id: 3"))]:
+        ('{"do":"scroll","to":"release-notes"}', dict(do="scroll", to="release-notes")), ('{"do":"scroll","direction":"up"}', dict(do="scroll", way="up")), ("{'do':'set','id':8,'value':'note: true, id: 3'}", dict(do="set", id=8, value="note: true, id: 3"))]:
         for size in (1, 7, 1000):
             s = Steps(); got = [small.tidy(x) for i in range(0, len(wrote), size) for x in s.add(wrote[i:i + size])] + [small.tidy(x) for x in s.end()]
             if got != [want]: break
@@ -309,6 +309,8 @@ def whole_run():
     r = pilot.TerpPilot(h, Model('{"do":"press","name":"Delete order","id":"15"}'), lambda what, chosen: asked.append(what) or False).run("Delete the mat", W())
     check("the button that was meant is a risky one: he is asked, and a no is a no", asked == ["Delete order"] and r["status"] == "declined" and not [d for d in h.did if d[0] == "click"], (asked, r, h.did))
     m = Model("I would save it.", '{"do":"ask","say":"Which?"}'); m.careful = False; r = pilot.TerpPilot(Hands(), m, lambda *a: False).run("save", W()); check("the big models are left alone", "no step in your answer" not in m.asked[1], m.asked[1:])
+    m = Model('{"do":"key","keys":["ctrl","alt","banana"]}', '{"do":"done","expect":{"shows":"Ada"},"say":"ok"}', '{"do":"ask","say":"Which?"}'); m.careful = False; r = pilot.TerpPilot(Hands(), m, lambda *a: False).run("save", W())
+    check("but their keys in a list are keys, and one check without a list is a check", "no key 'ctrl+alt+banana'" in m.asked[1] and '[{"shows": "Ada"}]' in m.asked[2], m.asked[1:])
 
 
 # ---- the recorded mistakes, once more, in the practice program -------------

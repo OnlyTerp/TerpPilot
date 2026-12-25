@@ -232,6 +232,25 @@ def short_ones(Steps):
     for wrong in ("click the row", 'set 8 "Ada', "set the name to Ada", "key all of them", "done and dusted", 'click 3 and 4'):
         s = Steps(); got = s.add(wrong + "\n" + "click 7\n") + s.end()
         check(f"not a step, and said so: {wrong}", got and str(got[0]["do"]).startswith("unreadable"), got)
+    def read(wrote):
+        """What is understood, if it is the same in pieces of every size."""
+        every = []
+        for size in (1000, 1, 2, 7):
+            s = Steps(); every.append([x for i in range(0, len(wrote), size) for x in s.add(wrote[i:i + size])] + s.end())
+        return every[0] if every.count(every[0]) == 4 else every
+    put, press, many = lambda t: dict(do="set", id=8, value=t), dict(do="click", id=3), "word " * 14
+    for wrote, want in [("click 3.", press), ('set 8 "Ada";', put("Ada")), ("look.", dict(do="look")), ("done.", dict(do="done", expect=[])), ('done shows "Ada",', dict(do="done", expect=[dict(shows="Ada")])), ("look\r", dict(do="look")),
+                        ('answer: "It is three."', dict(do="answer", say="It is three.")), ('set: 8 "Ada"', put("Ada")), ('set 8, "Ada"', put("Ada")), ('set "City", "Rome"', dict(do="set", name="City", value="Rome")), ("set 8 'it's me'", put("it's me")), ("set 8 „Ada“", put("Ada")),
+                        ("menu File → Save as...", dict(do="menu", path=["File", "Save as..."])), ('menu ["File","Save"]', dict(do="menu", path=["File", "Save"])), ("key ctrl + s", dict(do="key", keys="ctrl+s")), ("key ctrl+.", dict(do="key", keys="ctrl+.")),
+                        ("scroll to bottom", dict(do="scroll", way="bottom")), ('think "web"', dict(do="think", needs="web")), ("go to https://a.com/b", dict(do="go", url="https://a.com/b")), ('go https://a.com "Here."', dict(do="go", url="https://a.com", say="Here.")),
+                        ('done "Saved." shows "Ada"', dict(do="done", expect=[dict(shows="Ada")], say="Saved.")), ('done 8 = 5 "ok"', dict(do="done", expect=[dict(id=8, value="5")], say="ok"))]:
+        got = read("click 7\n" + wrote + "\nclick 9\n"); check(f"almost the short form: {wrote!r}", got == [dict(do="click", id=7), want, dict(do="click", id=9)], got)
+    for text, wrote in [('He said "hi" to me', 'set 8 "He said "hi" to me"'), (many + 'he said "hi" and (see "notes") left', f'set 8 "{many}he said "hi" and (see "notes") left"'), (many + 'he said "hi" now', '{"do":"set","id":8,"value":"' + many + 'he said "hi" now"}'),
+                        (r"C:\new\test\bob.txt", r'set 8 "C:\new\test\bob.txt"'), (r"C:\new\test\bob.txt", r'{"do":"set","id":8,"value":"C:\new\test\bob.txt"}'), (r"C:\new\test", r'set 8 "C:\\new\\test"'), (r"C:\Work\bob", r'{"do":"set","id":8,"value":"C:\Work\bob"}'),
+                        (r"\\server\share\new", r'set 8 "\\server\share\new"'), ("C:\\Work\\bob\\new" + "\\test" * 12, 'set 8 "C:\\Work\\bob\\new' + "\\test" * 12 + '"'), ("Q" ":\nWho? \\d", 'set 8 "Q' r':\nWho? \d"'), (many + "a ", f'set 8 "{many}a "')]:
+        got = read(wrote + "\nclick 3\n"); got = [dict(x, value=str(x["value"])) if "value" in x else x for x in got]; check(f"the whole text, as it was meant: {wrote[-44:]!r}", got == [put(text), press], got)
+    for wrong in ('set 8 "a" "b"', 'done "a" "b"', "done and", "click 3, click 7", "click 3 and 4.", "menu [5]"):
+        got = read(wrong + "\nclick 7\n"); check(f"still no step, and said so: {wrong}", str(got[0].get("do")).startswith("unreadable"), got)
     s = Steps(); check("half a number is not a number yet", s.add("click 1") == [] and s.add("2\n") == [dict(do="click", id=12)])
     s = Steps(); check("a whole object runs before the line is over", s.add('{"do":"click","id":3}') == [a] and s.add("\n") + s.end() == [])
     b = brain.OpenBrain("m", "rules", "http://127.0.0.1:9/v1"); b.talk += [dict(role="user", content="q"), dict(role="assistant", content='Sure! {"do":"click", "id":3}')]; b.wrote("click 3")
