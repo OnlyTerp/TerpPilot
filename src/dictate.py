@@ -20,6 +20,7 @@ import numpy as np
 
 import gaming
 import native
+import outline
 import privacy
 import styles
 import tongue
@@ -42,7 +43,7 @@ MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+[,.]?(?=\s|$)", re.I)
 TWICE = re.compile(r"\b(the|a|an|to|of|and|i|we|my|your|for|with)(?:,? \1\b)+", re.I)
 TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
-LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
+LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
 GREETS = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|sincerely|love)\b[^\n,.!?]{0,40}$", re.I)
 MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
@@ -57,7 +58,7 @@ CAPS = [(re.compile(r"(?<!\bin )\ball caps on\b[,.]?\s*(.+?)(?:[,.]?\s*\ball cap
         (re.compile(r"(?<!\bin )\ball caps,? (?!(?:and|or|is|are|was|but|with|for|in|on|off|to|text|letters|please|lock)\b)([\w'’-]+)", re.I), 1)]
 
 # "Tuesday, no, make that Thursday". A day replaces a day, a number a number, a name a name; anything else only when it is plain which words are meant.
-CUE = re.compile(r"([,.;!\u2014-]|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather)[,.]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
+CUE = re.compile(r"([,.;!\u2014]|(?<![\n\t])-|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather)[,.]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
 NUMBER = r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?)"
 KINDS = [re.compile(p + r"(?![\w-])", re.I) for p in (
     r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|yesterday)",
@@ -74,7 +75,7 @@ VERBS = {"is", "are", "was", "were", "will", "would", "can", "could", "should", 
 def cut_last(text):
     """Without its last sentence."""
     text = text.rstrip()
-    found = list(re.finditer(r"(?<=[.!?])\s+|\n", text))
+    found = [m for m in re.finditer(r"(?<=[.!?])\s+|\n", text) if not outline.marker(text, m)]
     return text[:found[-1].end()].rstrip(" ") if found else ""
 
 
@@ -186,15 +187,15 @@ def corrected(text):
 
 
 def lines(m):
-    """A new line, a new paragraph or a point in a list. The comma that Whisper puts before the command stays only behind a greeting."""
+    """A new line or a new paragraph. The comma that Whisper puts before the command stays only behind a greeting."""
     before, what = m.string[:m.start()], m[2].casefold()
     mark = m[1] if m[1] == "." or m[1] and GREETS.search(before) else ""
-    return mark + ("\n\n" if "paragraph" in what else ("\n" if before.strip() else "") + "- " if "bullet" in what else "\n")
+    return mark + ("\n\n" if "paragraph" in what else "\n")
 
 
 def written(text, own=(), ordinary=lambda word: False):
     """What was heard, as it should be written."""
-    text = words.names(text)
+    text = outline.kept(text) + words.names(text[len(outline.kept(text)):])          # it takes stray marks from the beginning, and that of a list is none
     if tongue.code != "en":                     # the rules below are English: elsewhere "um" is a word, and "a a" as well
         text = tongue.breaks(mended(text, own, ordinary))
         return re.sub(r" *\n", "\n", re.sub(r"(\n)([^\W\d_])", lambda m: m[1] + m[2].upper(), text)).strip(" ")
@@ -213,8 +214,8 @@ def written(text, own=(), ordinary=lambda word: False):
         text = rule.sub(lambda m: m[n].upper(), text)
     for rule, mark in MARKS:
         text = rule.sub(mark, text)
-    text = LINE.sub(lines, text)
-    text = re.sub(r"(\n\n|- |^)([a-z])", lambda m: m[1] + m[2].upper(), text) if "\n" in text else text
+    text = outline.made(LINE.sub(lines, text))
+    text = re.sub(r"(\n\n|^)([a-z])", lambda m: m[1] + m[2].upper(), text) if "\n" in text else text
     text = re.sub(r"([?!]) ([a-z])", lambda m: f"{m[1]} {m[2].upper()}", text)
     return re.sub(r" *\n", "\n", re.sub(r"[ \t]{2,}", " ", text)).strip(" ")
 
@@ -363,6 +364,7 @@ class Box:
         self.typed, self.whole, self.fresh, self.wrote = "", "", True, 0        # what stands in it, what that was written from, and when
         self.due = None                         # letters were taken back, and the page has not shown it yet: see caught_up()
         self.style, self.had, self.lead, self.small, self.first = styles.kept.style(window, *self.called()), {}, "", False, True
+        self.line, self.sort = "", outline.place(*styles.kept.place(window))         # what stood before the cursor on its line, and how lists are written here
 
     @classmethod
     def bar(cls, window):
@@ -458,13 +460,14 @@ class Box:
                 self.lead = ". "
                 line += "."
             self.small = bool(line) and line[-1] not in ".!?\n:\"”" and line.strip() != "-"
-            self.first, self.fresh = not line, False
+            self.first, self.fresh, self.line = not line, False, had.rsplit("\n", 1)[-1]
         if held is None:
             text, held = styles.kept.marked(text, self.had, whole)
             if any(styles.outward(self.brain, x, self.window, self.row) for x in held):
                 raise NoBox("That formula can reach outside the sheet. Paste it, and I ask you first")
+        lead, text = outline.laid(text, self.lead, self.line, self.many, self.sort)
         first = re.match(r"[A-Za-z']+", text)
-        if self.small and first and first[0].casefold() in STARTS and not re.match(r"i\b", first[0], re.I):
+        if self.small and lead == self.lead and first and first[0].casefold() in STARTS and not re.match(r"i\b", first[0], re.I):
             text = text[0].lower() + text[1:]
         if self.many or self.style != "mail":
             text = styles.shape(text, self.style, self.own, self.first)
@@ -472,7 +475,7 @@ class Box:
             text = " ".join(text.split())
             if len(re.findall(r"[.!?](?=\s|$)", text)) == 1 and text.endswith("."):
                 text = text[:-1]
-        return self.lead + styles.back(text, held, self.style == "search" or self.page and not self.many) if text else ""
+        return lead + styles.back(text, held, self.style == "search" or self.page and not self.many) if text else ""
 
     def owns(self, n):
         """Are the last n letters before the cursor the ones that were typed here? Pages take a moment to show them."""
@@ -542,7 +545,7 @@ class Box:
             elif not self.take_back(back):
                 return False
         if len(text) > same:
-            self.put(text[same:])
+            self.put((outline.quiet(text) if self.sort == "forms" else text)[same:])
         self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
         return True
 
@@ -589,7 +592,7 @@ class Box:
 
 
 # ---- listening --------------------------------------------------------------------
-WAITS = {"new", "next", "scratch", "strike", "no", "make", "open", "quote", "question", "exclamation", "full", "all", "in", "close", "end", "um", "uh", "wait", "sorry", "actually", "bullet", "caps", "quotes", "i", "semi", "or", "change", "well", "oh"}
+WAITS = {"new", "next", "scratch", "strike", "no", "make", "open", "quote", "question", "exclamation", "full", "all", "in", "close", "end", "um", "uh", "wait", "sorry", "actually", "bullet", "caps", "quotes", "i", "semi", "or", "change", "well", "oh"} | outline.WAITS
 
 
 def agreed(first, then):
@@ -754,6 +757,7 @@ class Dictation:
         far = max(0, len(self.old) - 400)
         at = self.old.rfind("\n", 0, far) + 1 or self.old.rfind(". ", 0, far) + 2
         at = 0 if at < 2 else at
+        raw = raw if self.old else re.sub(r"^\s*-+\s+", "", raw)       # the listener begins with a dash now and then. A list begins only with the words for it
         gap = " " if self.old and raw and not self.old.endswith("\n") else ""
         return self.old[:at] + written(self.old[at:] + gap + raw, self.own, self.ordinary)
 
@@ -914,7 +918,7 @@ class Dictation:
         """What could not be typed is on the clipboard then, but a password has no business there."""
         try:
             if "password" not in why:
-                self.s.host.system.clip.text(styles.kept.filled(self.rest(), {}))
+                self.s.host.system.clip.text(styles.kept.filled(outline.plain(self.rest()), {}))
                 why += ". The rest is copied" if self.box and self.box.whole else ". It is copied"
         except Exception as e:
             self.s.log("note", text=f"dictate: {e!r}"[:200])

@@ -105,13 +105,13 @@ def letter(text):
         rest = text[hello.end():]
         text = hello[1] + (" " + who if who else "") + (hello[3] if hello[3] in "!:" else ",") + "\n\n" + (rest if code in ("de", "pt", "it") else rest[0].upper() + rest[1:])
     name = rf"(?P<who>(?!(?:and|or) )(?:{WHO}){{1,3}})"
-    end = re.search(rf"(?:(?<=[.!?\u2026]) +|(?<=[\ue000-\uf8ff])\s+)(?P<bye>(?i:{CLOSE[code]}))(?:[,.]? {name})?(?:[.!,]? *$|[.!] +(?=\S))", text)
+    end = re.search(rf"(?:(?<=[.!?\u2026]) +|(?<=\n\n)|(?<=[\ue000-\uf8ff])\s+)(?P<bye>(?i:{CLOSE[code]}))(?:[,.]? {name})?(?:[.!,]? *$|[.!] +(?=\S))", text)
     if not end and hello and code == "en":
         end = re.search(rf"(?<=[.!?\u2026]) +(?P<bye>(?i:{WEAK})),? {name}[.!]? *$", text)
         end = end if end and end["who"].strip(" ,").casefold() != who.casefold() else None           # "Hi Tom, ... Thanks, Tom" thanks him
     if end:
         by, rest = (end["who"] or "").strip(" ,"), text[end.end():]
-        text = text[:end.start()] + "\n\n" + end["bye"] + (("" if code == "de" else ",") + "\n" + by if by else "") + ("\n\n" + rest if rest else "")
+        text = text[:end.start()].rstrip("\n") + "\n\n" + end["bye"] + (("" if code == "de" else ",") + "\n" + by if by else "") + ("\n\n" + rest if rest else "")
     return text
 
 
