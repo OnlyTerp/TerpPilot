@@ -259,6 +259,8 @@ class Addon:
         lead = LEAD.match(said)
         first = lead[1].casefold() if lead else ""
         said = said[lead.end():] if lead else said
+        if re.match(r"(?i)cd (?:in ?to|to|back|home|up)\b", said):
+            return None                         # "cd into source" is no line yet: the planner knows which folder that is
         if re.match(r"(?i)(?:what|how|why|who|when|where|which|should|is|are|did|does|do|don't)\b", said) or "?" in said:
             return None
         try:
