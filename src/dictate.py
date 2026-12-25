@@ -409,7 +409,13 @@ def ends(hwnd):
     return a.value, b.value
 
 
-AT_ONCE = re.compile(r"\n|[^\n]{1,40}")
+def at_once(text):
+    """What goes between two looks at the page. A page that jumps to the next box or shuts this one does so at the first letter, so that one goes alone. After it, more and more at a time."""
+    most = 1, 40, 120
+    while text:
+        size = 1 if text[0] == "\n" else len(text[:most[0]].split("\n")[0])
+        yield text[:size]
+        text, most = text[size:], most[1:] or most
 
 
 def same_place(one, two):
@@ -916,7 +922,7 @@ class Box:
     def writer(self, target, left):
         """One verified selection for this whole edit. A new piece, even the start
         of another line, must continue exactly where the previous one arrived.
-        A look at the page takes as long as the page takes to draw itself, so there is one for a few words and not for each letter: sixty words would take five seconds."""
+        A look at the page takes as long as the page takes to draw itself, so there is one after the first letter and then one for a few words: with one for each letter sixty words took five seconds."""
         window, check = self.window, self.guard()
         cursor, old = target or self.initial or (self.caret, "")
         pattern, now = self.selection()
@@ -970,7 +976,7 @@ class Box:
         def after():
             # The browser may still be taking the previous letter. One fresh read
             # confirms it and checks the cursor for the next key, just before it goes.
-            here = undo.until(arrived, .6, .001)
+            here = undo.until(arrived, 1.5, .001)
             if not here:
                 raise NoBox(SLOW)
             check()
@@ -982,7 +988,7 @@ class Box:
                 return
             window.aimed()
             ready = first
-            for piece in AT_ONCE.findall(text):
+            for piece in at_once(text):
                 if piece == "\n":
                     window.chord("shift+enter", stay=ready)
                 else:

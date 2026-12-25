@@ -2954,7 +2954,7 @@ class Page(Window):
             return False
 
     def chars(self, text, sure=False, stay=None, few=1):
-        """sure: whoever calls has just seen the cursor in the right box. stay: looks before each letter whether it is still there, or before every so many of them: few.
+        """sure: whoever calls has just seen the cursor in the right box. stay: looks before each letter whether it is still there, or before every so many of them: few. At most 20 go without a look at whether he said stop.
         Every letter is taken before the next one goes. Left in the window's queue, they would come after the enter that is handed over behind them.
         With ctrl, alt or the Windows key down a letter is none: one that he holds, one that hangs in the browser, or the one of a shortcut that another part of the app presses there at this moment."""
         sure or self.aimed()
