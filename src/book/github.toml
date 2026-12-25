@@ -1,0 +1,31 @@
+name = "GitHub"
+says = ["github"]
+site = ["github.com"]
+tried = false
+sources = ["https://docs.github.com/en/get-started/accessibility/keyboard-shortcuts", "https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests"]
+note = "Every repository has fixed addresses: /OWNER/REPO/issues, /pulls, /actions, /releases, /settings. A go step there is quicker than the tabs."
+
+[[place]]
+say = ["pull requests", "prs", "pull request list"]
+url = "https://github.com/pulls"
+
+[[place]]
+say = ["issues", "issue list"]
+url = "https://github.com/issues"
+
+[[place]]
+say = ["notifications", "inbox"]
+url = "https://github.com/notifications"
+
+[[find]]
+say = ["issues"]
+url = "https://github.com/search?type=issues&q={}"
+
+[[find]]
+say = ["code"]
+url = "https://github.com/search?type=code&q={}"
+
+[[do]]
+say = ["open the command palette", "show the command palette"]
+keys = "ctrl+k"
+told = "Opened the command palette"

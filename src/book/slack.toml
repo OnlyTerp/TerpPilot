@@ -1,0 +1,17 @@
+name = "Slack"
+says = ["slack"]
+exe = ["slack.exe"]
+site = ["app.slack.com"]
+tried = false
+sources = ["https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts"]
+note = "To reach a channel or a person that is not in the list: ctrl+k, then type the name, look, and click the right result. Enter in the message box sends."
+
+[[do]]
+say = ["jump to a channel", "jump to a conversation", "open the quick switcher"]
+keys = "ctrl+k"
+told = "Opened the jump box"
+
+[[do]]
+say = ["open my threads", "show my threads", "go to threads"]
+keys = "ctrl+shift+t"
+told = "Opened your threads"
