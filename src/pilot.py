@@ -1189,7 +1189,7 @@ class TerpPilot:
             ends = lambda x: role != "TabItem" and len(x.split()) <= 4 and (page or window.blind or not effects.about(x)) and self.unasked(x)       # in a normal window "Block Tom" can be the name of a file
             return name if some(few) or some(effects.alone) or some(ends) else None
         if role == "Hyperlink":
-            if effects.LEAVES.search(to) or some(lambda x: not (to and not to.endswith("#") and not to.startswith("javascript:") and effects.titled(x, acts)) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(x) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
+            if effects.LEAVES.search(to) or some(lambda x: not (re.match(r"(?i)https?://[^#]+$", to) and effects.titled(x, acts)) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(x) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
                 return name or f"Open {whole(to, 80)}"
             if to and not to.endswith("#") and not to.startswith("javascript:"):
                 return None                         # it leads somewhere; the others are buttons that look like links

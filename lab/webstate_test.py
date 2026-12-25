@@ -163,6 +163,9 @@ def planner():
     def shown(title, words, links): return Fake(title=title, url="https://hall.example/a", tabs=[1], tap=1, body=[row("Text", title, 300, 100, 700, 150, n=1), row("Text", words, n=5), *(row("Hyperlink", f"Part {n}", n=n) for n in range(6, 6 + links))])
     lifts, down = shown("Scheduled maintenance", "The lifts in the east hall rest on Sunday.", 12), shown("Scheduled maintenance", "We will be back soon.", 0)
     check("a page about upkeep, with a menu of its own, is no failure", not webstate.wrong(lifts) and "end with fail" not in webstate.note(lifts), webstate.wrong(lifts) + webstate.note(lifts))
+    small = shown("Scheduled maintenance", "The lifts in building B are out of service on Tuesday from 8 to 12.", 0); check("nor is it with no menu", not webstate.wrong(small), webstate.wrong(small))
+    for title, says in (("Access denied", "You do not have permission to view this page."), ("Scheduled maintenance", "This site is down for maintenance. Please check back later.")):
+        check(f"a page that says it of itself is a failure, menu or not: {title}", webstate.wrong(shown(title, says, 12)))
     check("and one that is down is", webstate.wrong(down) and "end with fail" in webstate.note(down))
     check("what he had deleted is gone", not astray("Get rid of my review", dict(do="click", id=3), "Button", "Delete") and not astray("delete my review", dict(do="click", id=3), "Button", "Yes") and not astray("lösch das", dict(do="click", id=3), "Button", "Löschen"))
 

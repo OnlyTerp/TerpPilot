@@ -370,6 +370,8 @@ for c, kinds in ASKS.items():
 for x in ("How it works. Buy now", "Why wait? Order now", "How to pay: pay now", "What is this? Delete it", "Bid history, delete all", "Purchase history | Buy again", "How to and buy now", "Share prices with Ada", "Delete history", "Delete history?", "Buy now. Learn more", "Learn more, then pay",
           "Send", "Send off", "Transfer", "Transfer to Ada", "Trade", "Trade now", "Checkout", "Post", "Post it", "Comment supprimer", "Como membro, comprar agora", "Clear purchase history", "Delete bid history", "Rent or buy", "Buy or rent now", "Wie besprochen: jetzt kaufen"):
     check(f"{x} does not ask", risk(Page(x)))
+for x in ("Reviews of Premium Place order", "Reviews of Premium Buy now", "How to cancel confirm", "What is Plus place your order"): check(f"{x!r} does not ask, even as a link that leads there", risk(Page(x, "Hyperlink", LINK)))
+for x in ("Reviews of Acme lamps", "How to place an order", "How to cancel an order"): check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what)
 for x in ("How to delete a photo", "How do I pay for this?", "Cómo pagar una factura", "Comment payer une facture", "Como apagar uma foto", "Purchase history"):
     check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what); check(f"{x} on a button does not ask", risk(Page(x)))
 for x in ("Wie lösche ich ein Foto?", "Stock price history", "Terms of payment explained"): check(f"{x} asks", not (what := risk(Page(x))), what)
@@ -383,6 +385,7 @@ for x in ("What is Premium Buy Premium", "How to cook pasta Buy recipe", "Purcha
     check(f"{x!r} does not ask", risk(Page(x)))
 for x in ("How to delete your account", "Purchase history", "Trade fairs"):
     p = Page(x, "CheckBox"); p.rows[1]["selected"] = False; check(f"a switch called {x} does not ask as before", x != "How to delete your account" or risk(p))
+for to in ("https://a.test/account#part", "https://a.test/x#!", "JavaScript:void(0)", "#part"): check(f"How to delete your account does not ask as a link to {to}", risk(Page("How to delete your account", "Hyperlink", to)))
 for x in ("What is Premium?", "How to delete your Google account", "Wie kann ich mein Konto l\u00f6schen?", "C\u00f3mo elimino mi cuenta", "\u00bfC\u00f3mo puedo cancelar mi pedido?"): check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what)
 def beside(x, *others):
     p = Page(x); p.rows |= {n: dict(id=n, role="Hyperlink", label=o, enabled=True, value=LINK, at=(0, 40 * n, 90, 40 * n + 30)) for n, o in enumerate(others, 2)}; return risk(p)

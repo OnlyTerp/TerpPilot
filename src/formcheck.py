@@ -500,6 +500,7 @@ SURE = [re.compile(x) for x in (                # these can only be about a form
     rf"(?:is|are|have i|did i|has) (?:everything|all(?: the)?(?: required)?(?: fields| boxes)?|all of it)(?: (?:been|is))? {FILL}(?: in| out)?(?: (?:in|on) {FORM})?", rf"(?:have i|did i) (?:filled|fill) (?:in |out )?(?:everything|all(?: of)?(?: the)?(?: required)?(?: fields| boxes)?)(?: in| out)?(?: (?:in|on) {FORM})?",
     rf"did i (?:miss|forget|skip|leave out)(?: (?:anything|something|any|a|any fields?|a field|any boxes|a box))+ (?:in|on) {FORM}", r"did i (?:miss|forget|skip|leave out) (?:any|a)(?: required)? (?:fields?|box(?:es)?)",
     rf"what (?:do|did) i(?: still| also)? (?:(?:have|need) to fill (?:in|out)|do wrong|miss|forget)(?: (?:in|on|with) {FORM})(?: still)?", r"what do i still (?:have|need) to fill (?:in|out)", rf"what's wrong (?:with|in) {FORM}", rf"check {FORM}(?: for (?:mistakes|errors|me|missing fields))?")]
+ABOUT = re.compile(r"\b(?:fill\w*|fields?|box(?:es)?|form|registration|sign ?up|checkout)\b")            # "is everything complete?" can be about an order as well
 MAYBE = [re.compile(x) for x in (               # these too, as long as there is a form that has something wrong
     rf"why is {BUTTON}(?: still)? {GREY}", rf"why (?:can't|cannot) i (?:click|press|push) {BUTTON}", r"why (?:can't|cannot) i submit (?:this|it)", r"why (?:won't|doesn't) (?:this|it) (?:submit|go through)", r"why is this (?:field|box) (?:red|marked(?: red| wrong)?)")]
 HERE = [re.compile(x) for x in (r"what did i do wrong (?:here|on this page|on the page)", r"(?:what|what's|what is|what else is) (?:is )?(?:still )?missing (?:here|on this page|on the page)")]            # as he said it, because "here" is what makes it a question about the page
@@ -527,7 +528,7 @@ class Formcheck:
                 return None
             return dict(do="formcheck", act="next" if following else "first", loose=True)
         if any(rule.fullmatch(text) or rule.fullmatch(whole) for rule in SURE):
-            return dict(do="formcheck")
+            return dict(do="formcheck") if ABOUT.search(text) else dict(do="formcheck", loose=True)
         if any(rule.fullmatch(text) for rule in MAYBE) or any(rule.fullmatch(re.sub(r" please$", "", whole)) for rule in HERE):
             return dict(do="formcheck", loose=True)
         return None

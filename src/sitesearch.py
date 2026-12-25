@@ -38,8 +38,8 @@ PRICED = re.compile(r"\b(?:under|below|over|above|between|less than|more than|ch
 ELSEWHERE = re.compile(rf"(?:(?:the )?(?:web|internet|net|bing|duckduckgo|wikipedia|{reflex.WHERE})|(?:my|the|this|that|all) [\w ]*?(?:tabs?|mails?|inbox|history|files?|folders?|page|chat|screen|bookmarks|downloads|window)) for\b", re.I)
 MINE = re.compile(r"\b(?:my|mine|our|ours|someone|somebody)\b|\bi(?:'m| |$)", re.I)
 # "Find the checkout button", "find the cheapest one", "look up the phone number": to be pressed, weighed or answered, not typed into a search box
-WORK = re.compile(r"\b(?:button|link|icon|page|section|menu|tab|settings?|option|form|cart|basket|checkout|log ?in|sign ?(?:in|up|out)|log ?out|search(?: (?:box|bar|field))?|field|box|footer|header|phone number|number|e-?mail(?: address)?|address|contacts?|(?:opening |business )?hours|"
-                  r"price|cost|owner|author|cheapest|best|nearest|closest|latest|newest|biggest|most|least|cheaper|better|bugs?|errors?|typos?|mistakes?|problems?|issues?|vulnerabilit\w+|info|information|details?|anything|something|everything|nothing|stuff|out|ways?|answers?|"
+WORK = re.compile(r"\b(?:buttons?|links?|icons?|pages?|sections?|menus?|tabs?|settings?|options?|forms?|carts?|baskets?|checkouts?|log ?ins?|sign ?(?:in|up|out)|log ?out|search(?: (?:box|bar|field))?|fields?|box(?:es)?|footers?|headers?|phone numbers?|numbers?|e-?mails?(?: address(?:es)?)?|address(?:es)?|contacts?|(?:opening |business )?hours|"
+                  r"prices?|costs?|owners?|authors?|cheapest|best|nearest|closest|latest|newest|biggest|most|least|cheaper|better|bugs?|errors?|typos?|mistakes?|problems?|issues?|vulnerabilit\w+|info|information|details?|anything|something|everything|nothing|stuff|out|ways?|answers?|"
                   r"new|first|second|third|last|next|previous|one|ones|that|which|who|where|whether|if)\b", re.I)
 ARTICLE = re.compile(r"(?:a|an|the|some|any|their|its) (?=[^\W_]{2})(?-i:(?![A-Z]))")        # "The Beatles" keeps it
 

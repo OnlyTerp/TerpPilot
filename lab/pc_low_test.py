@@ -96,6 +96,7 @@ def disk():
     clock, had, launch, tabs, listed = Clock(), desktop.time, desktop.native.launch, desktop.page.tabs, desktop.psutil.process_iter
     d = desktop.Desktop.__new__(desktop.Desktop); d.apps, d.front, d.numbers, d.only, d.mine, d.seen, state = {"libreoffice writer": dict(name="LibreOffice Writer", launch_path="x")}, None, {}, None, lambda pid: pid == 1, {}, {}
     class Shown:
+        failed = False
         url, body, title, app = "https://example.com/", (1, 2), "", "chrome.exe"
         def read(self): return self
         def settle(self, *a): return self

@@ -309,6 +309,7 @@ COOKIE = re.compile(r"\b(?:cookies?|kakor|ciastecz\w+|track\w*|traceurs|suivi|se
 WEB = re.compile(r"\b(?:\w*sites?|web\w*|seite|sito|strona|witryn\w+|browser|browsing|navigat\w+|navega\w+|navigazione|experiences?|devices?|gerat\w*|appareils?|dispositivo|apparaat|urzadzeni\w+|enhet|partner\w*|partenaires|socios|parceiros|privacy|gdpr|dsgvo|consent\w*|einwilligung|zustimmung|ads|advertis\w+|anzeigen|werbung|"
                  r"publicites?|publicidad\w*|annunci|anuncios|reklam\w*|annonser\w*|analy\w+|traffic|visit|similar technolog\w+|technolog\w+|servi[cz]\w+|preferences|data|marketing)\b")
 # "by closing this you agree": then a cross is a yes. In Italy the same words often say that he goes on without
+ONLY_THESE = re.compile(rf"\b{_any(COOKIES)}\b")          # a lone "Save" may stand under his own settings, which speak of personal data as well
 BY_CLOSING = re.compile(r"\b(?:by|if you|on) (?:clos\w+|dismiss\w+)|\bclosing (?:this|the|it)\b|\b(?:durch|mit) (?:das |dem )?schliessen|\ben fermant\b|\bal cerrar\b|\bchiudendo\b|\bao fechar\b|\bdoor (?:\w+ ){0,4}te sluiten")
 BUT = re.compile(r"\b(?:without|reject\w*|declin\w*|refus\w*|ohne|ablehn\w*|sans|sin|senza|sem|rifiut\w*|rechaz\w*|zonder)\b")
 INTEREST = re.compile(r"\blegitimate interests?\b|\bberechtigte[sn]? interessen?\b|\binterets? legitimes?\b|\binteres(?:es)? legitimos?\b|\binteress[ei] legittim[oi]\b|\blegittim[oi] interess[ei]\b|\binteresses? legitimos?\b|\bgerechtvaardigde? belang\w*\b|\buzasadnion\w+ interes\w*\b|\bberattigat intresse\b")
@@ -427,7 +428,7 @@ def _known(rows, url):
                 continue                        # one "Disagree" for each purpose turns down one of them, and "by closing this you agree" makes the cross a yes
             found.setdefault(here[i], rows[i])
         # who is asked can say yes. Where he can only reject something, or save it, it is his work or his own settings, unless it is all about cookies
-        if "yes" in found or n in soft or "no" in found and ("more" in found or "save" in found) or "save" in found and COOKIE.search(words):
+        if "yes" in found or n in soft or "no" in found and ("more" in found or "save" in found) or "save" in found and ONLY_THESE.search(words):
             return found
     return None
 

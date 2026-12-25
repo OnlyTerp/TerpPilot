@@ -393,7 +393,7 @@ def pressing():
     """What surf does with them, on pages that only pretend."""
     asked, yes = [], [True]
     def approve(what): asked.append(what); return yes[0]
-    web = surf.Surf(types.SimpleNamespace(approve=approve, terppilot=types.SimpleNamespace(check=lambda: None, risk=lambda step, page: page.rows[step["id"]]["label"] if pilot.risky(page.rows[step["id"]]["label"]) else None)))
+    web = surf.Surf(types.SimpleNamespace(approve=approve, terppilot=types.SimpleNamespace(check=lambda: None, risk=lambda step, page: page.rows[step["id"]]["label"] if pilot.risky(page.rows[step["id"]]["label"]) or pilot.GUARDS.search(page.rows[step["id"]]["label"]) else None)))
     web.whole = lambda page: page.read().body
     def go(says, goes, act="no cookies"):
         page, asked[:] = Pretend(says, goes), []
@@ -412,6 +412,11 @@ def pressing():
     did, says = go(dict(first=first + "B Accept and continue | B Reject and subscribe", gone=gone), {}); check("accept or pay", did == [] and "accept or pay" in says, (did, says))
     did, says = go(dict(first=first + "B Got it | L Cookie settings=/cookie-settings | L Reject=/how-to-reject", gone=gone), {}); check("links that lead away are left", did == [] and "only lets you accept" in says, (did, says))
     did, says = go(dict(first=first + "B Accept all | B Reject all", gone=gone), {}); check("one that stays is not called done", "still there" in says, (did, says))
+    own = "T Choose how we use your personal data on this site | C+ Private account | C+ Two-factor authentication | B Save settings"
+    for act in ("close popup", "no cookies"): did, says = go(dict(first=own, gone=gone), {"Save settings": "gone"}, act); check(f"his own account settings are left alone: {act}", did == [], (did, says))
+    lone = first + "C+ Marketing | C+ Two-factor authentication | B Save settings"
+    did, says = go(dict(first=lone, gone=gone), {"Save settings": "gone"}, "close popup"); check("closing a popup switches nothing off", did == [], (did, says))
+    yes[0] = False; did, says = go(dict(first=lone, gone=gone), {"Save settings": "gone"}); yes[0] = True; check("a switch that keeps him safe is asked about", "Two-factor authentication" not in did and any("Two-factor" in x for x in asked), (did, asked, says))
     did, says = go(dict(first="T Cookies need butter. | B Save | B OK", gone=gone), {}); check("a recipe", did == [] and "no cookie notice" in says, (did, says))
 
 

@@ -383,8 +383,16 @@ def of(page, loading=False):
 
 
 def maybe(page, it):
-    """Can these words be the subject of an ordinary page? "Scheduled maintenance" of the lifts, or "Access denied" over a log: without the number of an error, and with a menu or a text of its own."""
-    return it.kind in ("upkeep", "forbidden") and not it.code and (sum(r["role"] in overlay.PRESS for r in page.body) > 7 or sum(len(str(r.get("label") or "").split()) for r in page.body if r["role"] == "Text") > 80)
+    """Can these words be the subject of an ordinary page? "Scheduled maintenance" of the lifts, or "Access denied" over a log: without the number of an error, and with a menu or a text of its own.
+    A sentence that says it of this very page settles it, whatever else is there."""
+    if it.kind not in ("upkeep", "forbidden") or it.code:
+        return False
+    says = [x["words"] for x in lines_of(page.body[:400]) if x["role"] != "Hyperlink" and len(x["words"].split()) > 4]
+    if any(DOWN_FOR.match(x) or SAYS["forbidden"].search(x) for x in says):
+        return False
+    if any(len(x.split()) > 8 for x in says) and not any(SAYS[k].search(x) for x in says for k in ("upkeep", "server")):
+        return True
+    return sum(r["role"] in overlay.PRESS for r in page.body) > 7 or sum(len(str(r.get("label") or "").split()) for r in page.body if r["role"] == "Text") > 80
 
 
 def note(page):

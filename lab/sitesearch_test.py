@@ -27,7 +27,7 @@ NOT = ["search for red shoes", "search the web for red shoes", "find red shoes o
        "search for the best pizza place near here", "look here for a second", "go to this site for red shoes", "I already searched this site for red shoes", "don't search this site for shoes", "he said to search this site for shoes", "look for a job in this town", "find milk at the store", "look up when the store closes",
        "look for bugs on this site", "search for restaurants near here", "search this site for what they charge for shipping", "build a site for red shoes", "find a file on my desktop here", "search this chat for the shop address", "search youtube for shop tours", "look for typos on this website",
        "search this site for red shoes. Then tell me the price", "write a blog post for the shop", "search this folder for the site map", "look up the weather here", "find the login on this site", "find the newest arrivals on this site", "search my tabs for the shop", "search reddit for this website", "who made this website",
-       "search the store for milk", "find what this blog says about tea", "search for this website", "look for the store on this street", "find out", "search", "here", "search this site for my order number"]
+       "search the store for milk", "find what this blog says about tea", "search for this website", "look for the store on this street", "find out", "search", "here", "search this site for my order number", "find broken links on this website", "find the settings pages on this site", "look for the email addresses on this website"]
 
 
 def words_alone():

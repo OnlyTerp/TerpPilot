@@ -285,6 +285,8 @@ class Surf:
         page.read()
         self.kept, notice = False, lambda: overlay.notice(page.body, page.url) or {}
         found = notice()
+        if not cookies and not found.get("yes") and not found.get("no"):
+            found = {}                          # only something to save: that can be his own settings, and "close this" is no word for switching them off
         if not found:
             pressed = page.clear_way() if not cookies else None
             if pressed:
@@ -326,7 +328,8 @@ class Surf:
         raise Trouble("the cookie notice is still there")
 
     def pressed(self, page, row, more=""):
-        what = self.host.terppilot.risk(dict(do="click", id=row["id"]), page) if row["id"] in page.rows else None
+        page.rows.setdefault(row["id"], row)    # a switch further down than one sees is asked about like any other
+        what = self.host.terppilot.risk(dict(do="click", id=row["id"]), page)
         if what and not self.host.approve(what + more):
             raise Trouble("I left the cookie notice as it is")
         self.check()
@@ -351,8 +354,7 @@ class Surf:
             on = self.still_on(page, save)
             if not on:
                 return page.steady().rows.get(save["id"]) or save
-            self.check()
-            page.click(on[0])
+            self.pressed(page, on[0])
             end = time.perf_counter() + .8
             while (still := any(r["id"] == on[0]["id"] for r in self.still_on(page, save))) and time.perf_counter() < end:
                 time.sleep(.04)

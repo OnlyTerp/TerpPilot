@@ -272,12 +272,22 @@ def titled(label, risky):
     rest = plain[m.end():]
     if re.search(r"(?<!\w)(?:and|or|then|now|with|to all|und|oder|jetzt|y|ahora|et|ou|maintenant|e|agora)(?!\w)", rest, re.I):
         return False
-    if not re.match(r"(?:how|what|why|where|when|wie|was|warum|wo|como|comment|pourquoi)\b", plain, re.I):       # "Purchase history", and behind it nothing that does something.
-        return not (risky(raw[m.end():].strip(" -?")) and not re.match("(?i)review", plain))
+    if not re.match(r"(?:how|what|why|where|when|wie|was|warum|wo|como|comment|pourquoi)\b", plain, re.I):       # "Purchase history", and behind it nothing that does something. What a review is of can have any name, but no button in it
+        return not (adds(rest, risky) or any(leads_with(rest[n.end():], risky) for n in re.finditer(r"(?<=\w)[ ]+(?=[A-Z])", rest)) if re.match("(?i)review", plain) else risky(raw[m.end():].strip(" -?")))
     if re.match(r"(?:why|warum|pourquoi) (?:not|wait\w*|nicht|noch|warten|zogern|pas|attendre|no|esperar)\b|como (?!\w*[aei]r(?:se|l[aeo]s?)?\b|(?:se|puedo|puede|puedes|podemos|posso|pode|podes|hago|faco|funciona\w*|cancelo|elimino|excluo|apago|borro|compro|pago|devuelvo|devolvo)\b)", plain, re.I):
         return False                            # "Warum warten kaufen", and "Como socio pagar" is "Pay as a member"
     german = re.match(r"(?:wie|was|warum|wo)\b", plain, re.I)      # there every noun has a capital
+    behind = rest.split(None, 1)[1:]            # the first word is what the page tells how to do
+    if not german and behind and adds(behind[0], risky):
+        return False
     return not any(risky(x.split()[0] if german else x) for n in re.finditer(r"(?<=\w)[ -]+(?=[A-Z])", rest) if n.start() for x in [raw[m.end() + n.end():]] if leads_with(x, risky))
+
+
+def adds(text, risky):
+    """Is there a button in these words: one that takes several to say, wherever it stands, or a last word that is nothing else?"""
+    each = text.strip(" -?").split()
+    return bool(each) and bool(re.fullmatch(r"(?i)confirm|submit|proceed|accept|agree|checkout", each[-1])) or \
+        any(risky(" ".join(some)) and not risky(some[0]) and (some[0].casefold() == "place" or not risky(" ".join(some[1:]))) for n in range(len(each)) for k in (2, 3, 4) if len(some := each[n:n + k]) == k)
 
 
 def leads_with(text, risky):

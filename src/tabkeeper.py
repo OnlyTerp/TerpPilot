@@ -537,7 +537,7 @@ class Tabkeeper:
         """Its close button. One that plays sound can have a button for that as well."""
         found = tab["el"].FindAll(4, pages.client().CreatePropertyCondition(pages.KIND, 50000))
         all_ = [found.GetElement(i) for i in range(found.Length)]
-        return next((x for x in all_ if "close" in f"{x.CurrentClassName} {x.CurrentName}".casefold()), all_[0] if len(all_) == 1 else None)
+        return next((x for x in all_ if "close" in f"{x.CurrentClassName} {x.CurrentName}".casefold()), all_[0] if len(all_) == 1 and not re.search(r"(?i)alert|audio|mute|sound|speaker", f"{all_[0].CurrentClassName} {all_[0].CurrentName}") else None)
 
     def press(self, page, x):
         """A plain click, once the row of tabs stands still: they slide together when one goes, and another one's button could lie there."""

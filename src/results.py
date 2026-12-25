@@ -49,6 +49,7 @@ class Item:
     post: float = None              # what delivery costs
     ad: bool = False                # the page calls it sponsored
     sold: bool = False              # sold out
+    bid: bool = False               # an auction that goes on: its price is only what is bid so far
     minutes: int = None             # how long it takes: flights, trains
     stops: int = None               # how often one has to change
     when: str = ""                  # "6:15 AM - 10:20 AM"
@@ -65,7 +66,7 @@ class Item:
 
 # ---- what is written on one ---------------------------------------------------------------
 SIGN = r"(?:(?:US|CA|AU|NZ|HK|MX|[CASR]) ?\$|[$€£¥₹₩₽₺₴₪฿]|\b(?:USD|EUR|GBP|CHF|CAD|AUD|JPY|INR|SEK|NOK|DKK|PLN|CZK)\b|zł|Kč|\bkr\b\.?|\bFr\.)"
-FIGURE = r"\d{1,2}(?:,\d{2})+,\d{3}(?!\d)(?:\.\d{1,2}(?!\d))?|\d{1,3}(?:[ \u00a0\u202f.,'’]\d{3})+(?!\d)(?:[.,]\d{1,2}(?!\d))?|\d+(?:[.,]\d{1,2}(?!\d))?"
+FIGURE = r"\d{1,2}(?:,\d{2})+,\d{3}(?!\d)(?:\.\d{1,2}(?!\d))?|\d{1,3}(?:(?:[\u00a0\u202f.,'’]|(?<![$£]\d)(?<![$£]\d\d)(?<![$£]\d{3})(?<![$£] \d)(?<![$£] \d\d)(?<![$£] \d{3}) (?!\d{3} ?(?:k?g|mg|gr|ml|cl|l|oz|lbs?|[cm]m|pcs?|st)\b))\d{3})+(?!\d)(?:[.,]\d{1,2}(?!\d))?|\d+(?:[.,]\d{1,2}(?!\d))?"
 BIG = r"[kKM]\b(?![²2])|m\b(?![²2])| ?(?:million|mill?\.|Mio\b\.?)"         # "$45K", "$1.25M"
 MONEY = re.compile(rf"(?P<s>{SIGN})[ \u00a0]?(?P<n>{FIGURE})(?:[.,][-–—]+)?(?P<k>{BIG})?|(?<![\d.,])(?P<n2>{FIGURE})(?:[.,][-–—]+)?(?P<k2>{BIG})?[ \u00a0\u202f]?(?P<s2>{SIGN})(?!\d)")
 SAME = {"US$": "$", "USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "INR": "₹", "CA$": "C$", "CAD": "C$", "AU$": "A$", "AUD": "A$", "PLN": "zł", "CZK": "Kč", "SEK": "kr", "NOK": "kr", "DKK": "kr", "kr.": "kr", "Fr.": "CHF"}
@@ -94,7 +95,7 @@ FOR_POST = re.compile(r"(?:delivery|shipping|postage|versand(?:kosten)?|lieferun
 FROM = re.compile(r"(?:\bfrom|\bab|\bstarting (?:at|from)|\bdès|\bà partir de|\bdesde|\bda|\bvon)\s*:?\s*$", re.I)
 TO = re.compile(r"\s*(?:-|–|—|to|bis|à|a)\s*", re.I)
 FREE = re.compile(r"\bfree (?:\w+[ -]){0,2}?(?:delivery|shipping|postage|p&p)\b|\bships? (?:for )?free|\b(?:delivery|shipping|postage)\s*:?\s*free\b|(?:kostenlose[rn]?|gratis|gratuite?s?)[ -]?(?:versand|lieferung|envío|livraison|verzending)|versandkostenfrei|(?:livraison|envío|spedizione|verzending) (?:gratuite?|gratis)|portofrei|\b(?:frete|envio|entrega) gr[áa]tis", re.I)
-CONDITION = re.compile(r"\b(?:over|above|spend|if you|with (?:a |your )?(?:\w+ )?(?:member\w*|subscription|plus|prime|code)|members|first order|eligible|orders? (?:of|from)|ab \d|dès)\b|\bon (?:US ?)?[$€£] ?\d|\bacima de\b", re.I)
+CONDITION = re.compile(r"\b(?:with|customers?|(?<!all )(?<!every )(?:orders?|items?)|over|above|spend|if you|with (?:a |your )?(?:\w+ )?(?:member\w*|subscription|plus|prime|code)|members|first order|eligible|orders? (?:of|from)|ab \d|dès)\b|\bon (?:US ?)?[$€£] ?\d|\bacima de\b", re.I)
 SOLD = re.compile(r"\b(?:sold ?out|out of stock|(?:currently |temporarily )?unavailable|no longer available|not available|fully booked|ausverkauft|nicht (?:mehr )?(?:verfügbar|lieferbar)|vergriffen|épuisé|indisponible|rupture de stock|agotado|esgotado|esaurito|uitverkocht|notify me when)\b", re.I)
 AD = re.compile(r"\W*(?:sponsored(?: (?:ad|result|listing|product))?|ads?|advert(?:isement)?|promoted|gesponsert|anzeige|sponsorisé|annonce|patrocinado|sponsorizzato|gesponsord|publicité|publicidad|(?:ad|advert(?:isement)?) (?:by|from) [^\n]{1,50})\W*", re.I)
 RATED = [re.compile(x, re.I) for x in (
@@ -135,6 +136,8 @@ def amount(text):
     text = re.sub(r"[ \u00a0\u202f'’]", "", text)
     if re.match(r"\d{1,2}(?:,\d{2})+,\d{3}", text):         # "1,24,999" in India
         text = text.replace(",", "")
+    if re.match(r"0[.,]\d{3}", text):
+        return float(text.replace(",", "."))    # "$0.125"
     m = re.fullmatch(r"(.*?)(?:[.,](\d{1,2}))?", text)
     return float(re.sub(r"\D", "", m[1]) + "." + (m[2] or "0"))
 
@@ -199,7 +202,7 @@ def prices(text, spots=()):
         near = front.rsplit("\n", 2 if front.endswith("\n") else 1)[-2 if front.endswith("\n") and front.count("\n") > 1 else -1] if front.strip() else ""
         near = near.rstrip("( ") + " "
         alike = next((name for name, rule in AFTER if rule.match(back)), "")
-        p = dict(value=value, money=sign, per=alike, at=where(m.start()), span=m.span(), start=False, upto=None, text=m[0], odd=strange(text, m, spots), apart=bool(out) and worded(text[out[-1]["span"][1]:m.start()]))
+        p = dict(value=value, money=sign, per=alike, at=where(m.start()), span=m.span(), start=False, upto=None, text=m[0], odd=strange(text, m, spots), vague=sign in ("$", "£") and bool(re.fullmatch(r"[1-9]\.\d{3}", m["n"] or m["n2"])), apart=bool(out) and worded(text[out[-1]["span"][1]:m.start()]))
         between = text[out[-1]["span"][1]:m.start()] if out else ""
         if out and out[-1]["per"]:              # "$38K/yr - $45K/yr"
             between = SPANS[out[-1]["per"]].sub("", between, count=1)
@@ -285,11 +288,11 @@ def costs(found):
         plain = [p for p in plain if p["per"] == plain[0]["per"]]           # "£920 a month, £212 a week"
     if len(plain) == 1:
         old = max((o for o in olds if o["money"] == plain[0]["money"] and o["value"] > plain[0]["value"]), key=lambda o: o["value"], default=None)
-        return plain[0], old, True
+        return plain[0], old, not plain[0].get("vague")        # "$3.499" is three and a half dollars at a petrol station, and thousands in Buenos Aires
     if len(plain) == 2 and not olds and plain[0]["money"] == plain[1]["money"] and beside(*plain) and not plain[1]["apart"] and (not plain[0]["odd"] or plain[0]["at"] == plain[1]["at"]):
         less, more = sorted(plain, key=lambda p: p["value"])
         if more["value"] <= 10 * less["value"] and not less["start"] and not less["upto"] and not more["upto"]:
-            return less, more, True
+            return less, more, not (less.get("vague") or more.get("vague"))
     return plain[0], olds[0] if olds else None, False
 
 
@@ -399,6 +402,10 @@ def named(rows, title):
     return "", None
 
 
+BIDS = re.compile(r"\b\d[\d.,]* (?:bids?|gebote?|enchères?|pujas?|lances?)\b|\b(?:current|starting) bid\b|\baktuelles gebot\b", re.I)
+AT_ONCE = re.compile(r"\bbuy it now\b|\bbuy now\b|\bsofort.?kaufen\b|\bachat immédiat\b|¡?\bcómpralo ya\b|\bcompralo subito\b", re.I)
+
+
 def read_card(rows, title=None, edge=None):
     """One thing from its rows. Gives the item and whether all of it was clear."""
     parts = pieces(rows)
@@ -421,7 +428,7 @@ def read_card(rows, title=None, edge=None):
         more = re.match(r"(?:\n[^\n]{0,24})?\n(?:on|over|for|ab|with) [^\n]*", text[m.start() + len(line):])
         line += more[0].replace("\n", " ") if more and MONEY.search(more[0]) else ""        # "FREE delivery", "Thu, Dec 31" and "on $35 of items" stand below each other
         limit = next(iter(prices(line)), None)
-        free = True if not CONDITION.search(line) else (True if limit and price and limit["money"] == price["money"] and price["value"] >= limit["value"] else None)
+        free = True if not CONDITION.search(line) and not limit else (True if limit and price and limit["money"] == price["money"] and price["value"] >= limit["value"] else None)
     elif post is not None:
         free = post == 0
     timed = bool(clocks or stops)
@@ -432,7 +439,7 @@ def read_card(rows, title=None, edge=None):
     address = str(link.get("value") or "") if link is not None and leads(link) else next((r["value"] for r in rows if leads(r)), "")
     around = box([r["at"] for r in rows])
     item = Item(home(address) if address else "", name, address, at=edge or around, row=link,
-                rating=stars, scale=scale, reviews=votes, free=free, post=post, ad=bool(ADVERT.search(address)) or any(AD.fullmatch(x) or re.match(r"(?:Sponsored|Promoted|Ad|Anzeige)\s*[·•|:]", x) for x, _ in parts), sold=bool(SOLD.search(text)),
+                rating=stars, scale=scale, reviews=votes, free=free, post=post, ad=bool(ADVERT.search(address)) or any(AD.fullmatch(x) or re.match(r"(?:Sponsored|Promoted|Ad|Anzeige)\s*[·•|:]", x) for x, _ in parts), sold=bool(SOLD.search(text)), bid=bool(BIDS.search(text) and not AT_ONCE.search(text)),
                 minutes=int(takes[1]) * 60 + int(takes[2] or 0) if takes and timed else None, stops=(0 if stops[1] else int(stops[2])) if stops else None, when=" ".join(clocks[0].split()) if clocks else "",
                 unit=next((p["text"] for p in found if p["kind"] == "unit"), ""))
     if price:
@@ -736,7 +743,7 @@ def merge(*lists):
             continue
         first, second = (i, old) if old.cut and not i.cut or old.price is None and i.price is not None else (old, i)
         gaps = {k: getattr(second, k) for k in ("rating", "scale", "reviews", "free", "post", "minutes", "stops") if getattr(first, "rating" if k in ("scale", "reviews") else k) is None}
-        out[i.key] = replace(first, ad=old.ad or i.ad, sold=old.sold or i.sold, cut=old.cut and i.cut, **gaps)
+        out[i.key] = replace(first, ad=old.ad or i.ad, sold=old.sold or i.sold, bid=old.bid or i.bid, cut=old.cut and i.cut, **gaps)
     return [replace(i, place=n) for n, i in enumerate(out.values(), 1)]
 
 
@@ -812,7 +819,7 @@ def tell(i, more=True):
     if i.price is not None and torn(i):
         out.append(f"several prices, the lowest {money_of(min(i.low, i.price), i.money)}")
     elif i.price is not None:
-        out.append(("from " if i.start or i.upto else "") + money_of(i.price, i.money) + (f" a {i.per}" if i.per and i.per != "hour" else " an hour" if i.per else "") + (f", down from {money_of(i.old, i.money)}" if i.old and more else ""))
+        out.append(("from " if i.start or i.upto else "") + money_of(i.price, i.money) + (f" a {i.per}" if i.per and i.per != "hour" else " an hour" if i.per else "") + " bid so far" * i.bid + (f", down from {money_of(i.old, i.money)}" if i.old and more else ""))
     elif not i.sold:
         out.append("no price shown")
     if i.rating is not None:
@@ -901,6 +908,8 @@ def answer(items, want, whole=False):
         more.append(f"{len(same)} more {'is' if len(same) == 1 else 'are'} the same there.")
     if best.ad and (real := pick([i for i in some if not i.ad], by)):
         more.append(f"The {BY[by]} that is not an advert is {tell(real[0], False)}.")
+    if best.bid and by == "price" and (real := pick([i for i in some if not i.bid], by)):
+        more.append(f"The {BY[by]} with a fixed price is {tell(real[0], False)}.")
     blank = sum(value(i, by) is None and not i.sold for i in some)
     if blank:
         more.append(f"{blank} {'shows' if blank == 1 else 'show'} no {dict(time='duration', rating='rating', reviews='reviews').get(by, 'price')}.")
