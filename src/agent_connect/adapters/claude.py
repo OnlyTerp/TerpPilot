@@ -202,13 +202,13 @@ class ClaudeAdapter(Adapter):
 
     # ------------------------------------------------------------------ read / status
 
-    def read(self, conv: dict, last: int = 20, full: bool = False) -> List[dict]:
+    def read(self, conv: dict, last: int = 20, full: bool = False, tail: int = _TAIL_BYTES) -> List[dict]:
         reg = self._reg(conv)
         path = self._transcript_path(reg)
         if not os.path.isfile(path):
             raise ConnectError(f"claude: transcript missing: {path}")
         out: List[dict] = []
-        for line in _tail_lines(path):
+        for line in _tail_lines(path, tail):
             try:
                 d = json.loads(line)
             except ValueError:
@@ -261,6 +261,21 @@ class ClaudeAdapter(Adapter):
                             "sender": None})
         return out[-last:]
 
+    def _mine(self, conv: dict, receipt: dict, msgs: Optional[List[dict]] = None):
+        """The pictures and long outputs of its work can push our message out of the part that is read. Once it is through, all is read that came since we sent it."""
+        pos, msgs = super()._mine(conv, receipt, msgs)
+        if pos < 0 and receipt.get("size") is not None and not self.busy(conv):
+            more = self._size(conv) - receipt["size"] + 1       # with the line end before it, because the first line is dropped
+            if more > _TAIL_BYTES:
+                return super()._mine(conv, receipt, self.read(conv, last=1_000_000, full=True, tail=more))
+        return pos, msgs
+
+    def _size(self, conv: dict) -> int:
+        try:
+            return os.path.getsize(self._transcript_path(self._reg(conv)))
+        except OSError:
+            return 0
+
     def marker(self, conv: dict):
         reg = self._reg(conv)
         path = self._transcript_path(reg)
@@ -299,7 +314,7 @@ class ClaudeAdapter(Adapter):
         # gives only its name. It asserts no permission mode either, because it has none.
         name = re.sub(r'["<>\r\n]+', "", sender or "agent-connect")
         body = (frame_text(text, name, note) if note else text).replace("</cross-session-message", "<\\/cross-session-message")
-        receipt = receipt_for(text, id=str(uuid.uuid4()))
+        receipt = receipt_for(text, id=str(uuid.uuid4()), size=self._size(conv))
         frames = [
             json.dumps({"type": "auth", "token": token}),
             json.dumps({"msgV": 1, "msg_id": receipt["id"], "type": "user", "priority": "next",

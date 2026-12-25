@@ -26,6 +26,11 @@ def chat():
     for c in "\u2028\u2029\x85":                            # from a web page or a PDF; JSON may hold them as they are
         r = receipt_for(f"what is the price{ord(c)}"); put("user", r["text"]); put("assistant", f"Ten dollars.{c}Two for eighteen."); a = ad.answer(conv, r)
         check(f"an answer with the line break U+{ord(c):04X} in it is found", a["done"] and "Two for eighteen" in a["text"], a)
+    r = receipt_for("test it all", id="m1", size=file.stat().st_size); mine = dict(origin=dict(kind="peer", msg_id="m1", body=r["text"])); put("user", r["text"], **mine)
+    check("the message is there", ad.landed(conv, r) == "landed")
+    for _ in range(4): put("user", "", toolUseResult="x" * 500_000)          # pictures and long outputs of its tools
+    put("assistant", "All 212 passed."); a = ad.answer(conv, r)
+    check("an answer after two megabytes of work is found", a["done"] and a["text"] == "All 212 passed.", a)
 
 
 if __name__ == "__main__":
