@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from pathlib import Path
 from types import SimpleNamespace as Bag
 
@@ -42,9 +43,31 @@ if not GIT:
     print("PASS  nothing tried: there is no Git here")
     sys.exit(0)
 
-a, host = load(__file__)
-real, tool, names, where = a.real, a.module.Git, sys.modules["addon_git.names"], sys.modules["addon_git.where"]
-real.places.home, real.places.apps, real.places.roots = str(ROOT / "home"), str(ROOT / "apps"), []
+mine, one = threading.local(), threading.RLock()
+
+
+class Mine:
+    """Each thread works with an add-on and a pretend TerpPilot of its own, so the long parts can run side by side."""
+
+    def __init__(self, get):
+        object.__setattr__(self, "get", get)
+
+    def __getattr__(self, key):
+        return getattr(self.get(), key)
+
+    def __setattr__(self, key, value):
+        setattr(self.get(), key, value)
+
+
+def fresh_one():
+    with one:
+        mine.a, mine.host = load(__file__)
+    mine.a.real.places.home, mine.a.real.places.apps, mine.a.real.places.roots = str(ROOT / "home"), str(ROOT / "apps"), []
+
+
+fresh_one()
+a, host, real = Mine(lambda: mine.a), Mine(lambda: mine.host), Mine(lambda: mine.a.real)
+names, where = sys.modules["addon_git.names"], sys.modules["addon_git.where"]
 WORK = ROOT / "work"
 WORK.mkdir()
 passed, failed = 0, 0
@@ -52,8 +75,10 @@ passed, failed = 0, 0
 
 def ok(what, good, more=""):
     global passed, failed
-    passed, failed = passed + bool(good), failed + (not good)
-    print("PASS " if good else "FAIL ", what, "" if good else f"| {more() if callable(more) else more}")
+    line = f"PASS  {what}\n" if good else f"FAIL  {what} | {more() if callable(more) else more}\n"
+    with one:
+        passed, failed = passed + bool(good), failed + (not good)
+        sys.stdout.write(line)
 
 
 def git(at, *args, feed=None):
@@ -73,19 +98,23 @@ def put(at, name, text):
 def make(name, server=True):
     """A project with one commit, and a bare one beside it that plays the server. Made once and then copied: on Windows it takes long to start Git a thousand times."""
     at, first, far = WORK / name, ROOT / "first" / str(server), ROOT / "server" / f"{name}.git"
-    if not first.exists():
-        git(ROOT, "init", "-q", str(first))
-        put(first, "src/app.py", "one\ntwo\nthree\n"), put(first, "readme.md", "hello\n")
-        git(first, "add", "."), git(first, "commit", "-qm", "First things")
-        if server:
-            git(ROOT, "init", "-q", "--bare", str(ROOT / "server" / "first.git"))
-            git(first, "remote", "add", "origin", (ROOT / "server" / "first.git").as_posix()), git(first, "push", "-qu", "origin", "main")
+    with one:
+        first.exists() or begin(first, server)
     shutil.copytree(first, at)
     if server:
         shutil.copytree(ROOT / "server" / "first.git", far)
         config = at / ".git" / "config"
         config.write_text(config.read_text("utf-8").replace("/first.git", f"/{name}.git"), "utf-8")
     return at
+
+
+def begin(first, server):
+        git(ROOT, "init", "-q", str(first))
+        put(first, "src/app.py", "one\ntwo\nthree\n"), put(first, "readme.md", "hello\n")
+        git(first, "add", "."), git(first, "commit", "-qm", "First things")
+        if server:
+            git(ROOT, "init", "-q", "--bare", str(ROOT / "server" / "first.git"))
+            git(first, "remote", "add", "origin", (ROOT / "server" / "first.git").as_posix()), git(first, "push", "-qu", "origin", "main")
 
 
 def do(act, at=None, window=None, yes=None, **step):
@@ -111,10 +140,20 @@ def meanwhile(what):
 
 
 def as_before():
-    host.__dict__.pop("approve", None)
+    mine.host.__dict__.pop("approve", None)
 
 
-head = lambda at: git(at, "rev-parse", "HEAD")
+def head(at, ref=""):
+    """The last commit, read from the files: Git would take longer to start than to say it."""
+    at = at / ".git" if (at / ".git").exists() else at
+    ref = ref or (at / "HEAD").read_text().strip()
+    if not ref.startswith("ref: "):
+        return ref
+    if (at / ref[5:]).is_file():
+        return (at / ref[5:]).read_text().strip()
+    return next(x.split()[0] for x in (at / "packed-refs").read_text().splitlines() if x.endswith(" " + ref[5:]))
+
+
 now = lambda at: git(at, "status", "--porcelain")
 vscode = lambda title: Bag(title=title + " - Visual Studio Code", term=None, app="Code", rows={})
 
@@ -268,10 +307,6 @@ def committing():
     ok("a long message is cut honestly", "letters" in host.asked[0] and len(host.asked[0]) <= 200 and "Committed 1" in r and git(at, "log", "-1", "--format=%B").strip() == long.strip(), (r, host.asked))
     put(at, "e.txt", "1")
     ok("a key in the message", "key in that message" in do("commit", at, message="uses ghp_" + "a1B2" * 9))
-    SET.write_text(BASE, "utf-8")
-    ok("without a name nobody makes one up", "does not know your name" in do("commit", at, message="e") and not host.asked)
-    ok("stash works without one", (r := do("stash", at, new=True)).startswith("Stashed 1") and (r := do("pop", at)).startswith("It is back"), r)
-    SET.write_text(WHO + BASE, "utf-8")
     for n in range(501):
         put(at, f"node_modules/m{n}.js", "")
     ok("a folder that belongs into .gitignore", "501 new files would go in" in do("commit", at, message="e").replace("502", "501") and "node_modules" in do("commit", at, message="e"))
@@ -279,6 +314,15 @@ def committing():
     fresh = WORK / "fresh"
     git(WORK, "init", "-q", str(fresh)), put(fresh, "a.txt", "1")
     ok("the very first commit", "Committed 1 file" in do("commit", fresh, message="Begin") and "very first commit" in do("undo", fresh))
+
+
+def nameless():
+    at = make("nameless", server=False)
+    put(at, "e.txt", "1")
+    SET.write_text(BASE, "utf-8")
+    ok("without a name nobody makes one up", "does not know your name" in do("commit", at, message="e", yes=True) and not host.asked)
+    ok("stash works without one", (r := do("stash", at, new=True)).startswith("Stashed 1") and (r := do("pop", at)).startswith("It is back"), r)
+    SET.write_text(WHO + BASE, "utf-8")
 
 
 def hook(at, name, text):
@@ -415,7 +459,7 @@ def server():
     at, mate = make("team"), WORK / "mate"
     git(WORK, "clone", "-q", str(ROOT / "server" / "team.git"), str(mate))
     put(at, "a.txt", "1"), git(at, "add", "."), git(at, "commit", "-qm", "Mine to push")
-    there = lambda: git(ROOT / "server" / "team.git", "rev-parse", "main")
+    there = lambda: head(ROOT / "server" / "team.git", "ref: refs/heads/main")
     was = there()
     r = do("push", at, yes=False)
     ok("push: no is no", r == "Nothing was pushed." and there() == was)
@@ -506,12 +550,12 @@ def slow():
     mark = ROOT / "begun"
     hook(at, "pre-commit", f"echo x > '{mark.as_posix()}'; sleep 30")
     put(at, "a.txt", "1")
-    was, begun = (head(at), now(at)), time.monotonic()
+    was, begun, stop = (head(at), now(at)), time.monotonic(), a.stop
 
     def halt():
         while not mark.exists() and time.monotonic() - begun < 20:
             time.sleep(.02)
-        a.stop()
+        stop()
     threading.Thread(target=halt).start()
     r = do("commit", at, message="x", yes=True)
     ok("stop ends a hook", r == "!stopped, and nothing was committed" and time.monotonic() - begun < 20 and head(at) == was[0], r)
@@ -648,6 +692,12 @@ def attacks():
     put(at, ".git/info/exclude", "conf.txt\n")
     r = do("discard", at, file="conf.txt", yes=True)
     ok("nor when it is ignored", (at / "conf.txt").read_text() == "precious\n", (r, host.asked))
+
+
+def outside():
+    """The same, for what comes from elsewhere: keys, projects inside, programs in the settings, servers."""
+    mark = ROOT / "mark4"
+    ran = f"echo ran > '{mark.as_posix()}'"
     # keys
     at = make("keys")
     key = "ghp_" + "a1B2" * 9
@@ -700,9 +750,23 @@ def attacks():
     ok("an address that is swapped is told", "evil.example" in str(host.asked), host.asked)
 
 
-for part in (names_, looking, which, committing, hooks, branches, stashing, undoing, server, merging, never, attacks, slow, words):
-    host.yes = False
-    print(f"---- {part.__name__.strip('_')}")
-    part()
+def run(*parts):
+    """These, one after the other. One that breaks off says so, and the others go on."""
+    hasattr(mine, "a") or fresh_one()
+    for part in parts:
+        host.yes = False
+        try:
+            part()
+        except (Exception, SystemExit) as e:
+            ok(f"{part.__name__.strip('_')} breaks off", False, traceback.format_exc()[-1500:].replace("\n", " / ") if isinstance(e, Exception) else e)
+
+
+# side by side what does not get in each other's way. The last ones change settings, folders and times that count for all
+at_once = [threading.Thread(target=run, args=x) for x in ((names_, looking, which, hooks, branches), (stashing, undoing, merging, never), (server,), (attacks,), (outside,), (committing,))]
+for t in at_once:
+    t.start()
+for t in at_once:
+    t.join()
+run(nameless, slow, words)
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
