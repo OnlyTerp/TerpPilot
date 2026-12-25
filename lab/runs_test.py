@@ -203,13 +203,31 @@ ok("ask me first inside an if: a no pauses it", not host.did and h.state["course
 ok("and go on is the answer to it", host.did == ["open Twitch"], (host.did, h.state["course"])); h.close()
 host, h = begin("other_window", stream_mode=["wait until it says Ready", "type hello", "open Twitch"]); h.window, at, inner, told = "Loading", [7], host.do, []
 h.front = lambda: at[0]; host.do = lambda text, **more: (told.append(more), inner(text, **more))[1]; say(h, "stream mode"); time.sleep(.2); at[0] = 9; h.window = "Ready"; over(h)
-ok("after a wait the next step is for the window he waited for, and only that one", [x.get("window") for x in told] == [7, None], told); h.close()
+ok("after a wait the steps are for the window he waited for", [x.get("window") for x in told] == [7, 7], told); h.close()
+def waits(name, *steps, does=None, moves=None):
+    """Which window each step is told, when he goes to window 9 while it waits. moves: what a step does to (the one in front, those there are)."""
+    host, h = begin(name, stream_mode=["wait until it says Ready", *steps]); h.window, at, inner, told = "Loading", [7, {7, 9}], host.do, []
+    h.front, h.standing, h.kin = lambda: at[0], lambda: set(at[1]), lambda a, b: a // 10 == b // 10
+    host.answers.update(does or {})
+    def do(text, **more):
+        told.append(more.get("window")); r = inner(text, **more)
+        if moves and text in moves: at[0], at[1] = moves[text]
+        return r
+    host.do = do; say(h, "stream mode"); time.sleep(.2); at[0] = 9; h.window = "Ready"; over(h); h.close(); return told
+ok("also the ones after the next", waits("keeps", "type hello", "press Enter", "type bye") == [7, 7, 7])
+ok("and behind a short wait", waits("keeps_wait", "type hello", "wait 1 second", "press Enter") == [7, 7])
+ok("until one goes somewhere", waits("goes_on", "type hello", "open Twitch", "press Enter", does={"open Twitch": dict(status="done", steps=[dict(do="open")])}) == [7, 7, None])
+ok("a window that a step opened takes its place", waits("opens", "press save", "press Enter", moves={"press save": (12, {7, 9, 12})}) == [7, None])
+ok("and that one is kept when he goes away again", waits("opens_away", "press save", "type a", "type b", moves={"press save": (12, {7, 9, 12}), "type a": (9, {7, 9, 12})}) == [7, None, 12])
+ok("a window that is closed is let go", waits("shuts", "press close", "press Enter", moves={"press close": (9, {9})}) == [7, None])
 for words_ in ("stop everything", "exit", "cancel everything", "don't continue"):
     host, h = begin("ends", stream_mode=[f"if it says Offline, {words_}", "open Twitch"]); h.window = "Offline"; say(h, "stream mode"); over(h)
     ok(f"if ..., {words_}: it ends there", not host.did and h.state["course"]["how"] == "finished", (host.did, h.state["course"])); h.close()
 host, h = begin("old", stream_mode=FOUR); host.answers["open Twitch"] = [FAIL]; say(h, "open OBS, then open Twitch, then mute Discord"); over(h); h.close()
 kept = json.loads((host.data / "habits.json").read_text("utf-8")); kept["course"]["when"] -= 13 * 3600; (host.data / "habits.json").write_text(json.dumps(kept), "utf-8"); g = Mine(host)
 ok("a run of yesterday is not kept", kept["course"].get("steps") and not g.state["course"], g.state["course"]); g.close()
+host, h = begin("old_file", stream_mode=FOUR); host.answers["open Twitch"] = [FAIL]; say(h, "stream mode"); over(h); there = json.loads((host.data / "habits.json").read_text("utf-8"))["course"]
+h.state["course"]["when"] -= 13 * 3600; h.save(); ok("nor written down once more", there.get("steps") and not json.loads((host.data / "habits.json").read_text("utf-8"))["course"], there); h.close()
 host, h = begin("two_questions", stream_mode=["ask me before you go on", "open OBS", "ask me if the scene is ready", "open Twitch"]); host.pause = .3; say(h, "stream mode"); time.sleep(.15); say(h, "pause the routine"); over(h)
 ok("paused before a second question", host.did == ["open OBS"] and len(host.asked) == 1 and h.state["course"]["how"] == "paused", (host.did, host.asked, h.state["course"])); say(h, "go on"); over(h)
 ok("a yes to the first question is none to the second", len(host.asked) == 2 and host.did == ["open OBS", "open Twitch"], (host.did, host.asked)); h.close()
@@ -218,6 +236,10 @@ def planner(how):
     try: h.serve(dict(do="habit", act="course", how=how)); return ""
     except (Trouble, Declined) as e: return str(e)
 planner("over"); ok("start over after a change: he is shown the steps that would be done", host.asked == [("Start the last run over", "open Paint; mute Discord")] and not host.did, host.asked)
+for how, step, left, did in (("resume", None, "", []), ("skip", None, "Left out: ask me if the scene is ready", ["open Twitch"]), ("from", 1, "Left out: ask me if the scene is ready", ["open Twitch"])):
+    g_, g = begin("card_" + how, stream_mode=["ask me if the scene is ready", "open Twitch"]); g_.yes = False; say(g, "stream mode"); over(g); g_.asked.clear(); g_.said = "read me this page"
+    answers = [True, False]; g_.approve = lambda *a: (g_.asked.append(a), answers.pop(0))[1]; g.serve(dict(do="habit", act="course", how=how, **(dict(step=step) if step else {}))); over(g)
+    ok(f"{how}, not in his words: the card names what is left out, and an open question is asked again", left in g_.asked[0][1] and ("Left out" in g_.asked[0][1]) == bool(left) and g_.did == did and len(g_.asked) == 1 + (how == "resume"), (g_.asked, g_.did)); g.close()
 approve = host.approve; host.approve = lambda *a: (h.store("tea", ["open Spotify"]), True)[1]; bad = planner("over"); time.sleep(.1)
 ok("and a routine that is changed behind the question is not run", "changed meanwhile" in bad and not host.did, (bad, host.did)); host.approve = approve; h.close()
 host, h = begin("rename_inner", audio_setup=["mute Discord"], stream_mode=["run audio setup", "repeat 2 times: audio setup", "if it says Offline, run the audio setup routine, otherwise open OBS", "write about audio setup"]); was = h.steps("stream mode")

@@ -306,6 +306,7 @@ def test_going():
     run = at("", (D, D, N, N, N), 2, why="")
     want(run, """
         pause: pause the routine | pause stream mode | stop the routine | hold the routine for a moment | stop after this step | pause after this step | pause stream mode after this step | forget the rest | cancel the rest of the routine
+        pause: end the routine | cancel the routine | quit the routine | abort the routine | please end stream mode now | stop stream mode | cancel stream mode | quit | end it
         pause: hold on, pause stream mode for a sec | can you pause the routine there please | pause the routine for a bit | wait, hold the routine there | wait after this step | I'll do the rest myself
         where: where is this | x""".replace("where: where is this | x", "where: which step are you on | what step is this | what's left | how far are you | how far is stream mode | how many steps are left | is the routine done | which step is running right now | which step is it on") + """
         skip 3: skip this step

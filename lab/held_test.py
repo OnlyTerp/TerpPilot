@@ -110,9 +110,10 @@ def corners(S, b, hold):
                 strokes.kind, strokes.carry.shows = lambda h: "CabinetWClass", lambda h, name: ("", real); got = S.opens(win, row("setup")); check(f"in search results, on what is {os.path.basename(real[0]) if real else 'not certain'}: {want or 'nothing to ask'}", got == want, got)
         finally: strokes.kind, strokes.carry.shows = kind, folders
     from app import Session
-    ends = lambda text, **s: Session.ends(Fake(**{**dict(terppilot=Fake(roll=Fake(on=False)), pending=None, active=None, his_part=lambda: ""), **s}), text)
+    ends = lambda text, **s: Session.ends(Fake(**{**dict(terppilot=Fake(roll=Fake(on=False)), pending=None, active=None, his_part=lambda: "", routine=lambda: False), **s}), text)
     check("nothing held: these words are not spent", not ends("stop")); hold()
     check("held, nothing else going on: stop and enough let go", ends("stop") and ends("that's enough")); check("held in the middle of a job: stop ends the job as well", not ends("stop", active="a job") and ends("that's enough", active="a job"))
+    check("a page scrolls by itself: stop ends that, and with a routine beside it all of it", ends("stop", terppilot=Fake(roll=Fake(on=True))) and not ends("stop", terppilot=Fake(roll=Fake(on=True)), routine=lambda: True) and ends("that's enough", terppilot=Fake(roll=Fake(on=True)), routine=lambda: True))
     check("held while a question is open: his word is the answer", not ends("good", pending=dict(yes=None)) and not ends("stop", pending=dict(yes=None))); held.let_go()
 
 

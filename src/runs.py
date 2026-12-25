@@ -29,6 +29,7 @@ import tongue
 import tutor
 import words
 from pc import Declined, Trouble, news
+from pilot import MOVES
 
 LOOK, BLIND = .5, 4             # seconds between two looks at a window he waits for, and how often it may be unreadable in a row
 ANSWER = 60                     # seconds "which one?" stays open
@@ -99,6 +100,7 @@ def asking(cue):
 
 class Runs:
     sign, which = "", None      # until begun: then none of this is on
+    known = frozenset()         # the windows there were then
     watched = None              # the window that a "wait until" looked at: what comes next is meant for that one
 
     def begun(self):
@@ -367,11 +369,26 @@ class Runs:
 
     def ask(self, text, phone=False):
         """One step, as a request of its own."""
-        self.doing, hwnd, self.watched = " ".join(words.clean(text)), self.watched, None
+        self.doing, hwnd = " ".join(words.clean(text)), self.follow()
+        before = self.standing() if hwnd else set()
         try:                                    # he may be in another window by now, and "type hello" is not for that one
-            return self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}), **(dict(phone=True) if phone else {}))
+            r = self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}), **(dict(phone=True) if phone else {}))
         finally:
             self.doing = ""
+        if hwnd:
+            now, front = self.standing(), self.front()
+            if any(isinstance(x, dict) and x.get("do") in MOVES for x in (r or {}).get("steps") or ()) or now and hwnd not in now:
+                self.watched = None             # it went somewhere, or closed that window: from here on it is the one in front again
+            elif before and front and front not in before:
+                self.watched = front            # what this step opened, such as "Save as"
+        return r
+
+    def follow(self):
+        """The window that the steps after a "wait until" are for, or None for the one in front. A dialog that it opened since takes its place."""
+        hwnd, front = self.watched, self.front() if self.watched else None
+        if front and front != hwnd and self.known and front not in self.known and self.kin(front, hwnd):
+            self.watched = front
+        return self.watched
 
     def cue(self, cue, on, phone=False):
         """A step that is no request. Gives what host.do gives."""
@@ -395,7 +412,7 @@ class Runs:
         if kind == "if":
             try:                                # did: which side, and how much of it is done. What was sent there is not sent again when he says "try again"
                 if not (did := cue.get("did")):
-                    text = "" if cue.get("open") else self.shown()
+                    text = "" if cue.get("open") else self.shown(self.follow())
                     if not cue.get("open") and not text.strip():
                         raise Trouble("I can't read anything in that window")
                     did = "then" if cues.holds(cue, text, self.programs() if cue.get("open") else ()) else "other", 0
@@ -421,14 +438,14 @@ class Runs:
         return dict(status="failed", say=f"I do not know the step {kind!r}")
 
     def until(self, cue, on):
-        end, blind, hwnd = time.monotonic() + cue["most"], 0, self.front()
+        end, blind, hwnd = time.monotonic() + cue["most"], 0, self.follow() or self.front()
         while on():
             if self.pausing:
                 return dict(status="paused")
             began = time.monotonic()
             try:
                 if cues.holds(cue, self.shown(hwnd)):
-                    self.watched = hwnd
+                    self.watched, self.known = hwnd, self.standing()
                     return dict(status="done")
                 blind = 0
             except Trouble as e:
@@ -466,12 +483,15 @@ class Runs:
                     will = list(r["steps"]) if r.get("taught") else [ask for ask, _ in self.prepare(r["steps"], s["what"], plain, [n for n in self.state["routines"] if n not in plain])]
                 except ValueError as e:
                     raise trouble(e)
-            if not self.host.approve(what, "; ".join(will) or course.tell(run, self.on_way())):
+            out = [x for i, (x, how_) in enumerate(zip(s["steps"], s["state"])) if how_ in course.OPEN and i not in todo] if how not in ("over", "pause", "forget") else []
+            will = "; ".join(will) + (". " * bool(will) + "Left out: " + "; ".join(out) if out else "")
+            if not self.host.approve(what, will or course.tell(run, self.on_way())):
                 raise Declined("he said no")
             if self.state["course"] is not run:
                 raise Trouble("another routine ran meanwhile, so I left it")
             if json.dumps(self.state["routines"]) != was:
                 raise Trouble("a routine was changed meanwhile, so I left it")
+            run.pop("asked", None)              # that yes was for going on. The question he left open is asked again
         return self.pick_up(how, at)
 
     def same(self, r, s):
