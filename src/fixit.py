@@ -13,6 +13,7 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 import winreg
@@ -87,6 +88,13 @@ def knock(host, port, wait):
         return True
     except OSError:
         return False
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    """Being sent on is all there is to know: the sign-in page it leads to can have a certificate that nobody trusts, or not open for a program."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class Pc:
@@ -174,8 +182,10 @@ class Pc:
         if self.stays():
             return "ok" if self.home() else "none"
         try:
-            with urllib.request.urlopen("http://www.msftconnecttest.com/connecttest.txt", timeout=4) as r:
+            with urllib.request.build_opener(Stay).open("http://www.msftconnecttest.com/connecttest.txt", timeout=4) as r:
                 return "ok" if r.read(60).startswith(b"Microsoft Connect Test") else "login"
+        except urllib.error.HTTPError as e:         # Microsoft never says no to this, so somebody on the way did. 511 even means "sign in first"; these others are a proxy that gets no further
+            return "none" if e.code in (407, 500, 502, 503, 504) else "login"
         except OSError:
             return "none"
 
