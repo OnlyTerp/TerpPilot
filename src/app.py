@@ -2497,9 +2497,9 @@ class Session:
             self.lastly = self.saying = tongue.say(question)
             self.voice.know(f"The user is being asked on the screen: {question} Say nothing about it.")
         elif not aside:
-            self.speak(question)
+            self.put_aloud(question, p)
         if not p["done"].wait(14) and not p["put"] and not aside and not (self.alone and self.speaking):
-            self.speak(question)
+            self.put_aloud(question, p)
         end = time.perf_counter() + access.PATIENCE * access.slow()
         while time.perf_counter() < end and not (self.state == "live" and native.locked()) and not p["done"].wait(1):      # whoever hears the card, or answers with one key, is not hurried
             pass
@@ -2519,6 +2519,15 @@ class Session:
         agentlog.answered(what, item, p["yes"], p["how"], bool(lent) and not lent["once"])
         self.unanswered = p["how"] in ("", "too late")        # nobody answered. That is a no as well, but not his
         return p["yes"]
+
+    def put_aloud(self, question, p):
+        """The question is said. A voice service in trouble takes up to 25 s to take it, and his answer to the card must not wait for that."""
+        if self.alone:
+            return self.speak(question)
+        t = threading.Thread(target=self.speak, args=(question,), daemon=True)
+        t.start()
+        while t.is_alive() and not p["done"].wait(.02):
+            pass
 
     def clicked(self, yes, of=None):
         """His answer to the card, with the mouse or the keys. of: the number of the card it was given to, because another one can have come up while the click was on its way. A yes that came sooner than anybody can read it was meant for something else, or is a habit:

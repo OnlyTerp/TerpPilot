@@ -64,6 +64,9 @@ try:
     until(lambda: s.pending["asked"] > 1); down.append(1); time.sleep(.15); down.append(1); check("Escape twice stops it while the voice service does not answer", until(lambda: s.terppilot.halted, 1.5))
 finally: gate.set(); time.sleep(.1); native.u = was
 
+gate = threading.Event(); s = session(alone=False, say=lambda t: gate.wait(6)); out = []; threading.Thread(target=lambda: out.append(s.approve("Send the report")), daemon=True).start()
+until(lambda: any(m["t"] == "hold" for m in s.pushed)); time.sleep(.1); s.stop(); check("a question that the voice cannot say is over at once when the card is answered", until(lambda: out, 1) == [False] and not s.pending, out); gate.set()
+
 # ---- an answer belongs to the question it was given to ----------------------------------------------------------------------------------------------
 s = session(); t, out = asks(s, "Send the report"); old = s.pending["card"]["of"]; s.answer(False, "stop"); t.join(2); s.told.clear(); t, out = asks(s, "Delete the mats")
 s.clicked(True, old); time.sleep(.1); check("a click that was still on its way from the card before is no yes to this one", not out and s.pending, out)
