@@ -20,3 +20,16 @@ import Testing
         #expect(Gate.risk(Step(["do": "key", "keys": "return"]), box("Name", "~/Desktop/a.txt"), typed: nil, spoken: "save it") == nil)
     }
 }
+
+@Suite struct SaveWindowWithoutItsButton {
+    private func sheet(_ extra: [String] = [], texts: [String] = ["—", "Untitled", "Save As:"]) -> Fake {
+        var rows = [Row(id: 1, kind: .field, label: "Save As:", value: "a.txt")]
+        rows += (["Eject", "back", "New Folder", "Cancel"] + extra).enumerated().map { Row(id: 2 + $0.offset, kind: .button, label: $0.element) }
+        let s = Fake(rows); s.dialog = texts; s.at = 1; s.app = "TextEdit"; return s
+    }
+    private func ret(_ s: Fake) -> String? { Gate.risk(Step(["do": "key", "keys": "return"]), s, typed: nil, spoken: "save it as a.txt") }
+    @Test func returnSaves() { #expect(ret(sheet()) == nil) }
+    @Test func notBesideAButtonThatSendsOrReplaces() { #expect(ret(sheet(["Post"])) != nil); #expect(ret(sheet(["Replace"])) != nil) }
+    @Test func notWhenItSaysSomethingIsLost() { #expect(ret(sheet(texts: ["“a.txt” already exists. Do you want to replace it?"])) != nil) }
+    @Test func notWithoutNewFolder() { let s = sheet(); s.rows.removeAll { $0.label == "New Folder" }; #expect(ret(s) != nil) }
+}

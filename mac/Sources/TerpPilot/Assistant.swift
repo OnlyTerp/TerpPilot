@@ -524,7 +524,7 @@ import TerpCore
         switch e {
         case .began: if trial?.began == nil { trial?.began = Date() }
         case .thinking: if phase == .working { sub = "Thinking" }
-        case .step(let what, let ok, _): if ok { line = what; sub = ""; yours = false; shownAt = Date(); took = "" }
+        case .step(let what, let ok, let ms): note((ok ? "step: " : "step FAILED: ") + what + " (\(ms) ms)"); if ok { line = what; sub = ""; yours = false; shownAt = Date(); took = "" }
         case .touch(let r, let amber): overlay.touch(r, amber: amber)
         case .mark(let r, let name): overlay.mark(r, name)
         case .unmark: overlay.unmark()
@@ -535,8 +535,15 @@ import TerpCore
         case .watch(let w): watches.removeAll { $0.same(as: w) }; watches.append(w)
         case .unwatch: watches = []
         case .released: overlay.release()
-        case .hold, .repair: break
+        case .repair(let why): note("sent back: " + why)
+        case .hold(let what): note("asked: " + what)
         }
+    }
+    /// What happened in the jobs, with why a step was sent back: `trace.log` beside the settings, for whoever looks into a job that stopped. Starts again past 256 KB.
+    private func note(_ s: String) {
+        let f = store.folder.appendingPathComponent("trace.log"), line = Data((ISO8601DateFormatter().string(from: Date()) + " " + s.prefix(600) + "\n").utf8)
+        if let size = try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 256_000, let h = try? FileHandle(forWritingTo: f) { h.seekToEndOfFile(); h.write(line); try? h.close() }
+        else { FileManager.default.createFile(atPath: f.path, contents: line, attributes: [.posixPermissions: 0o600]) }
     }
 
     // MARK: asking

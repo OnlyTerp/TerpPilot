@@ -272,6 +272,11 @@ public enum Gate {
         if c.key == "return", c.mods.isEmpty, let r = at, r.kind.holdsText, r.kind != .area, !r.web, let b = filePanel(s), fileName.full(r.name) != nil || isPath(text) && !written.has(r.name) {
             return s.dialog.flatMap { dialog(b.name, $0) } ?? press(b, typed)
         }
+        // The window of macOS itself does not always show its Save button to others (TextEdit, macOS 26). Its box is called "Save As:" and "New Folder" is beside Cancel.
+        if c.key == "return", c.mods.isEmpty, let r = at, r.kind == .field, !r.web, !s.isBrowser, let said = s.dialog, fileName.full(r.name) != nil {
+            let buttons = s.rows.filter { $0.kind == .button && !$0.web }
+            if buttons.contains(where: { $0.label == "Cancel" }), buttons.contains(where: { $0.label == "New Folder" }), !buttons.contains(where: { label($0.name) || sends.has($0.name) }) { return dialog("Save", said) }
+        }
         if c.key == "return" {
             // A new line. In a page a box of one line has none: there every return sends the form.
             if at.map({ $0.kind.holdsText && (!$0.web || $0.kind == .area) }) ?? !s.isBrowser, c.mods == [.alt] || c.mods == [.shift] && at?.web == true { return nil }
