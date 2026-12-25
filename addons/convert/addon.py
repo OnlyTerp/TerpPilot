@@ -258,5 +258,9 @@ class Addon:
         ends = last if tokens[:2] == ["how", "many"] else (99, want[-1])           # what was said last may go on: "5 foot" with "11", "a mile" with "and a half", "in feet" with "and inches"
         return dict(step, more=True) if next(iter(ends[1][0].values())) in PARTS or ends[0] < 13 or not rows else step
 
+    def way_back(self, step):
+        """It only looks, so "undo that" is about what was done before it."""
+        return {}
+
     def told(self, step):
         return f"Converted {step.get('what', '')} to {step.get('to', '')}"

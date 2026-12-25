@@ -330,11 +330,13 @@ def by_addon(me, step, window, do, act):
         add("other", flat(said).rstrip(".") if said else f"I did that ({do})", part=me.host and me.host.owner(do))
 
 
-def way_back(me, part, step, window):
+def way_back(me, part, step, window, job=None):
     """For an add-on that somebody else wrote: writes down how it takes this back, and gives whether it can. It names a step of its own for that, right after the one that
-    it is about, and that one runs like any other step of it, with the same questions."""
+    it is about, and that one runs like any other step of it, with the same questions. {}: it only looked at something, so "undo that" is about what was done before it."""
     from pilot import Halt
     back = door.ask(me.host, part.name, "way_back", step, part=part)
+    if back == {}:
+        return True
     if not back:
         return False
     past, what = me.past, f"what the add-on {part.name} did"
@@ -357,8 +359,16 @@ def way_back(me, part, step, window):
         said, me.told[told:] = flat(" ".join(me.told[told:])), []
         if said:
             deed.said = said[:300].rstrip(".!?") + "."          # in its words: it knows best how things are now
-    deed = past.add("addon", what, go, part=part)
+    deed = past.add("addon", what, go, job, part=part)
     return True
+
+
+def beside(me, part, step):
+    """An add-on did this while a job runs on the PC: a point for Alex. That is a request of its own, and a later one than the job: "undo that" must not take the job for it."""
+    with me.past.lock:
+        me.past.last += 1
+        job = me.past.last
+    way_back(me, part, step, None, job)
 
 
 def on_pc(me, act, window, was):

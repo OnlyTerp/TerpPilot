@@ -69,7 +69,7 @@ Whole add-ons, each with its test. The first three are in `kit/examples`: `pytho
 | `quick(text, window)` | the user's words. A step when you are certain, else `None`. See [below](#quick) |
 | `WHOLE = True` | `quick` gets the words as they were said |
 | `told(step)` | what the bar shows: "Rolled the dice" |
-| `way_back(step)` | optional, for "undo that": asked right after each `serve`. Gives a step of your own that takes back what `step` just did, such as `{"do":"NAME","act":"undo","mark":7}`, or `None` when it changed nothing or cannot. It comes to `serve` like any other; a planner cannot set `mark`, so use it to say which change is meant. Raise an error when something else has changed since |
+| `way_back(step)` | optional, for "undo that": asked right after each `serve`. Gives a step of your own that takes back what `step` just did, such as `{"do":"NAME","act":"undo","mark":7}`, `{}` when it only looked at something, so that "undo that" goes to what was done before it, or `None` when it cannot or you are not sure. It comes to `serve` like any other; a planner cannot set `mark`, so use it to say which change is meant. Raise an error when something else has changed since |
 | `around()` | one line the planner should know right now, or `""`. It comes with every request, so keep it empty unless it matters |
 | `stop()` | the user said stop, to you or to anything else that is going on. End what happens in front of them. Something they started for later, such as a timer, goes on: then leave `stop` out |
 | `busy()` | is it working on something by itself, long after `serve` came back? Then "stop" ends that when nothing else is going on. With a job on the PC running, "stop" ends the job and leaves this alone; "stop, everybody" ends both |

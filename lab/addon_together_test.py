@@ -122,7 +122,9 @@ SHORT = ["stop", "undo that", "yes", "no", "never mind", "pause", "next"]
 
 manifests = {n: extras.manifest(extras.find(n)) for n in NAMES}
 TRIES = [(n, t["say"], t["do"]) for n, m in manifests.items() for t in m["try"]]
-FORDOC = list(dict.fromkeys(documents())); FOREIGN = list(dict.fromkeys(FORDOC + kit.ORDINARY + MINE))
+FORDOC = list(dict.fromkeys(documents())); sys.path[:0] = [str(TOP / "lab" / x) for x in ("practice", "practice2")]; import tasks, tasks2
+JOBS = [x for t in [*tasks.TASKS, *tasks2.TASKS] for x in (t["goal"], *t.get("then", ()))]          # what is said in the jobs of bench.py
+FOREIGN = list(dict.fromkeys(FORDOC + kit.ORDINARY + JOBS + MINE))
 
 # ---- 1. do they fit together --------------------------------------------------------
 began = time.perf_counter(); S, H = together(NAMES); mine = {n: a for n, a in H.addons.items() if not isinstance(a, extras.Extra)}; OWNER = {n: a for n, a in H.addons.items() if isinstance(a, extras.Extra)}
@@ -200,7 +202,7 @@ def goes(s, h, text):
 
 
 # ---- 2. whose sentence is it -----------------------------------------------------------------
-print(f"\n{len(TRIES)} sentences of their own, {len(FORDOC)} from the documents, {len(kit.ORDINARY)} of the kit and {len(MINE)} more")
+print(f"\n{len(TRIES)} sentences of their own, {len(FORDOC)} from the documents, {len(kit.ORDINARY)} of the kit, {len(JOBS)} from the {len(tasks.TASKS) + len(tasks2.TASKS)} jobs of bench.py and {len(MINE)} more")
 first = {}          # which part of TerpPilot's own is certain about it. That does not depend on what an add-on is doing
 broken = set()
 for text in dict.fromkeys(FOREIGN + [t for _, t, _ in TRIES] + SHORT):
@@ -267,9 +269,40 @@ for (s, h), order in zip(hosts, ORDERS):
 
 # "Take that back": the last habit and the last point both answer to it, when TerpPilot's own list is empty
 def back(h): return set(takers(h, "take that back"))
-over(H); everything(H); print("LEFT a point and a habit that were both counted within two minutes: \"take that back\" goes to the one that stands first in the settings. It says what it took back" if back(H) == {"score", "streaks"} else f"\"take that back\" goes to {back(H)}")
+over(H); everything(H); print("LEFT when TerpPilot's own list is empty, a point and a habit that were both counted within two minutes: \"take that back\" goes to the one that stands first in the settings. It says what it took back" if back(H) == {"score", "streaks"} else f"\"take that back\" goes to {back(H)}")
 real(H, "streaks").past[-1]["at"] -= 180; check("a habit counted three minutes ago leaves \"take that back\" to the game", back(H) == {"score"}, back(H))
 over(H); everything(H); real(H, "score").changed -= 180; check("and a point of three minutes ago leaves it to the habit", back(H) == {"streaks"}, back(H)); over(H)
+
+# "Undo that" when several did something one after the other: here their steps are really done, on files of their own
+def talk(*lines):
+    """Says these, one request each, with a yes to every question. Gives what is told, and the rest of the list."""
+    s, h = together(NAMES, Fake(addons=mine, failed={})); L = s.terppilot; L.window, h.approve = None, lambda *a, **k: True; out = []
+    for x in lines:
+        L.past.begin(); L.told, L.steps, L.halted, L.first = [], [], False, 0; L.goal = L.spoken = L.order = x if isinstance(x, str) else ""
+        if isinstance(x, dict): L.serve(x, None); out.append(" ".join(L.told)); continue
+        r = L.reflex(x, time.perf_counter(), h.desktop); out.append((r or {}).get("say") or "")
+    [a.close() for n, a in h.addons.items() if n in ("rounds", "focus")]; return out, L.past.done
+
+
+GAME = dict(do="score", act="start", players=["Sam", "Alex"])
+w, _ = talk(dict(GAME), "a point for alex", dict(do="streaks", act="start", name="running"), "i went running", "i spent 12 dollars on lunch", "take that back", "undo that", "undo that", "undo that")
+check("four of them one after the other: they go back the newest first, whoever did them", "0 expenses" in w[5] and "Running stands at 0" in w[6] and "do not track running" in w[7] and "Alex 0" in w[8], w)
+w, _ = talk(dict(GAME), "a point for alex", "i spent 12 dollars on lunch", "a point for sam", "undo the last two"); check("the last two, of two add-ons, go back together, and the one before stays", "Sam 0, Alex 1" in w[4] and "0 expenses" in w[4], w)
+w, _ = talk(dict(GAME), "a point for alex", "i spent 12 dollars on lunch", "undo the last expense", "undo that"); check("one that was taken back by its own name comes back", "Removed" in w[3] and "1 expense is noted" in w[4], w)
+LOOKS = ["how many ounces is 250 grams", "what time is it in tokyo", "what's the score", "how much have i spent today", dict(do="streaks", act="show")]
+w, done_ = talk(dict(GAME), "a point for alex", *LOOKS, "undo that"); check(f"{len(LOOKS)} of them only looked at something since: \"undo that\" is still about the point", all(w[2:-1]) and "Alex 0" in w[-1], w)
+w, _ = talk(dict(GAME), "a point for alex", dict(do="worldclock", act="keep", who="Sam", there="Sydney"), "undo that"); check("but one that wrote something down and cannot take it back says so, and the point stays", "cannot be taken back" in w[-1], w)
+
+def meanwhile():
+    """A job on the PC, and a point given while it runs, the way app.py does that."""
+    s, h = together(NAMES, Fake(addons=mine, failed={})); L = s.terppilot; L.window, L.halted, L.first, L.told, L.steps, went = None, False, 0, [], [], []; L.serve(dict(GAME), None)
+    L.past.begin(); L.past.add("sound", "the volume", back=lambda: went.append("the volume")); step = dict(do="score", act="add", who="Alex", n=1); h.addons["score"].serve(step, None); undo.beside(L, h.addons["score"], step)
+    L.past.add("sound", "the brightness", back=lambda: went.append("the brightness"))
+    for _ in range(2): L.past.begin(); L.told = []; L.serve(dict(do="undo"), None); went.append(L.past.report[1])
+    return went
+
+
+w = meanwhile(); check("a point given while a job runs is what \"undo that\" is about first, and then the whole job", "Alex 0" in w[0] and w[1:3] == ["the brightness", "the volume"], w)
 
 # ---- 4. one that is broken --------------------------------------------------------------------------------
 print()
@@ -306,7 +339,7 @@ def owner(h, text, name):
     for a in h.addons.values(): a.late = 0 if a.name != "faulty" else a.late          # a busy PC is no fault of theirs
     step = h.quick(text, None); return step and next((n for n, a in h.addons.items() if step["do"] in a.DO), step["do"])
 s, h = together(["faulty", *NAMES], Fake(addons={}, failed={})); LINK[id(h)] = real(h, "mate").link; check("a broken one stands before all others", list(h.addons) == ["faulty", *NAMES], h.failed); f = h.addons["faulty"]; G = vars(f.module) if hasattr(f, "module") else sys.modules[type(f.real).__module__].__dict__
-sound, direct = h.prompt(), []
+sound = h.prompt()
 for way in ("raises", "fails", "ends", "nonsense", "number", "slow", "hangs"):
     for a in h.addons.values(): isinstance(a, extras.Extra) and extras.off(a.lent, 0)         # "close" below ended them all. Here they begin again
     off, f.late = [], 0; vars(h).pop("out", None); vars(h).pop("slips", None); G.update(WAY="", AT=""); over(h); everything(h); halts.clear(); real(h, "mate").link.send = lambda what, *a, **k: halts.append(what)
@@ -315,12 +348,9 @@ for way in ("raises", "fails", "ends", "nonsense", "number", "slow", "hangs"):
         f.late = 0; G.update(WAY=way, AT=at); t = time.perf_counter()
         if at == "quick": off += [(at, n, got) for n, text in SAMPLES.items() if (got := owner(h, text, n)) != n]
         if at == "around": off += [(at, line) for line in fine.splitlines() if line[:10] not in h.around()]
-        if at in ("busy", "there"):          # extras.those asks without door.py
-            began_ = time.perf_counter()
-            try: got = {a.name for a in extras.those(h, at)}
-            except SystemExit: got = None
-            if got is None or time.perf_counter() - began_ > .5: direct.append(f"{at}() that {'ends the program' if got is None else 'does not come back'}")
-            elif not {"rounds", "mate"} <= got: off.append((at, got))
+        if at in ("busy", "there"):          # what the app asks at every stop
+            began_ = time.perf_counter(); got = {a.name for a in extras.those(h, at)}
+            if time.perf_counter() - began_ > .8 or got - {"faulty"} != ({"rounds", "mate"} if at == "busy" else {a.name for a in h.addons.values() if a is not f and a.there()}): off.append((at, got, time.perf_counter() - began_))
         if at == "busy": off += [(at, "not busy")] * (not h.busy())
         if at == "told": off += [(at, n) for n in NAMES if door.told(h, dict(do=n)) != told_[n]]; door.told(h, dict(do="faulty"))
         if at == "serve":
@@ -332,7 +362,9 @@ for way in ("raises", "fails", "ends", "nonsense", "number", "slow", "hangs"):
         if time.perf_counter() - t > 8: off.append((at, "took", round(time.perf_counter() - t, 1)))
         off += [(at, "was never asked")] * (at not in G["ASKED"]); G["ASKED"].clear()
     check(f"one that {dict(nonsense='answers for somebody else', number='gives a number everywhere', slow='takes 20 ms', hangs='does not come back in time', ends='tries to end the program').get(way, way)} disturbs no other, in any of the 8 things it is asked", not off and h.prompt() == sound, off)
-if direct: print("LEFT extras.those asks each add-on without the limits of door.py, and the app asks it at every \"stop\". Nothing holds back a", ", a ".join(direct))
+vars(h).pop("out", None); G.update(WAY="hangs", AT="stop"); twin = extras.Extra.__new__(extras.Extra); vars(twin).update(vars(f)); h.addons["twin"] = twin; t = time.perf_counter(); h.stop(); t = time.perf_counter() - t; del h.addons["twin"]
+G["ASKED"].clear()
+check(f"two whose stop does not come back hold his stop up for less than a second: {t:.2f}", t < 1, t)
 G.update(WAY="slow", AT="quick"); f.late = 0
 for _ in range(9): h.quick("hello there", None)
 check("one that is slow every time is not asked any more, and the others are", len(G["ASKED"]) == 4 and owner(h, SAMPLES["convert"], "convert") == "convert", len(G["ASKED"]))
@@ -353,6 +385,13 @@ check(f"and all {len(NAMES)} together not more than {ALL:g} ms: {statistics.medi
 took = []
 for text in FOREIGN[::10]: H.asked = ""; t = time.perf_counter(); H.quick(text, None); took.append(1000 * (time.perf_counter() - t))
 check(f"with all {len(H.addons)} parts and the way through door.py: {statistics.median(took):.1f} ms in the middle", statistics.median(took) < 60, max(took))
+cost = {}
+for n in NAMES:
+    t = time.perf_counter(); s, h = together([n], Fake(addons=mine, failed={})); cost[n] = 1000 * (time.perf_counter() - t)
+t = time.perf_counter(); together(NAMES, Fake(addons=mine, failed={})); t = 1000 * (time.perf_counter() - t); slow = max(cost, key=cost.get)
+plain_, more_ = len(host.instructions(mine)), len(host.instructions(H.addons))
+check(f"switching all {len(NAMES)} on makes the start {t:.0f} ms longer, {slow} the most with {cost[slow]:.0f}", t < 5000, cost)
+print(f"     and what the planner reads with every request grows from {plain_} to {more_} letters, by {100 * (more_ - plain_) / plain_:.0f} percent")
 for _, h in hosts: over(h)
 print(f"\n{good} hold, {bad} do not")
 

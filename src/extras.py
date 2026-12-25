@@ -627,9 +627,9 @@ class Extra:
             return self.name
 
     def way_back(self, step):
-        """The step of its own that takes back what this one just did, or None, see undo.py."""
+        """The step of its own that takes back what this one just did, {} when it only looked at something, or None, see undo.py."""
         back = fence.flat(self.real.way_back(dict(step))) if hasattr(self.real, "way_back") else None
-        if back is not None and not (isinstance(back, dict) and back.get("do") in self.DO):
+        if back not in (None, {}) and not (isinstance(back, dict) and back.get("do") in self.DO):
             raise TypeError(f"way_back gave {back!r}"[:80])
         return back
 
@@ -675,8 +675,12 @@ def find(name):
 
 
 def those(host, what):
-    """The add-ons that say so of themselves. "busy": at work without a job on the PC. "there": somebody he talks to is still there."""
-    return [a for a in list(getattr(host, "addons", {}).values()) if isinstance(a, Extra) and getattr(a, what)()]
+    """The add-ons that say so of themselves. "busy": at work without a job on the PC. "there": somebody he talks to is still there.
+    Every stop asks this, so one that does not come back is not waited for, and counts as one that says no."""
+    if not any(isinstance(a, Extra) for a in list(getattr(host, "addons", {}).values())):
+        return []
+    yes = {name for name, x in door.each(host, what, wait=.3, also=lambda _, a: isinstance(a, Extra) and hasattr(getattr(a, "real", a), what)) if x}
+    return [a for name, a in list(host.addons.items()) if name in yes]
 
 
 def load(host, name, taken, parts=(), said=None):

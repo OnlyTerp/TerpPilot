@@ -401,5 +401,9 @@ class Addon:
     def around(self):
         return f"The world clock knows the city of: {', '.join(list(self.people)[:20])}" if self.people else ""
 
+    def way_back(self, step):
+        """What only looks leaves "undo that" to what was done before it."""
+        return None if step.get("act") in ("keep", "drop") else {}
+
     def told(self, step):
         return dict(when="Turned the time into another place's", call="Looked how late it is there", meet="Looked for a time that suits all", keep="Wrote down who is where", drop="Looked who is where", who="Looked who is where").get(step.get("act"), "Looked at the clock there")

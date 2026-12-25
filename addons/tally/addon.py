@@ -538,5 +538,9 @@ class Addon:
                 return {"do": "tally", "want": "count", "of": "prices", key: float(n) if n % 1 else int(n), "in": code}
         return None
 
+    def way_back(self, step):
+        """It only looks, so "undo that" is about what was done before it."""
+        return {}
+
     def told(self, step):
         return dict(sum="Added up what shows", average="Worked out the average", min="Looked for the lowest", max="Looked for the highest", count="Counted what shows").get(step.get("want") or "sum", "Looked at the numbers")

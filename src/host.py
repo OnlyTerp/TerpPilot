@@ -420,13 +420,15 @@ class Host:
 
     def stop(self, only=None, spare=()):
         """only: just this one, if it is one that "stop" ends. spare: these go on."""
-        door.each(self, "stop", wait=1, also=lambda name, a: name not in KEEPS and only in (None, a) and a not in spare)       # one that does each thing at once has nothing to stop
+        for wait, others in ((1, False), (.3, True)):          # those from others last and not for long: with some that hang, his stop took a second for each
+            door.each(self, "stop", wait=wait, also=lambda name, a: isinstance(a, extras.Extra) is others and name not in KEEPS and only in (None, a) and a not in spare)       # one that does each thing at once has nothing to stop
         for key, mind in getattr(self, "minds", {}).items():
             who, real = getattr(mind, "who", None), getattr(mind, "real", None)
             if (key == "fast" or isinstance(key, tuple)) and who and real and who is getattr(self.s, "worker", None):         # a step of his request waits for that answer. What others ask it goes on
                 real.drop()
 
     def close(self):
-        door.each(self, "close", wait=door.END)
+        for wait, others in ((door.END, False), (min(3, door.END), True)):          # two add-ons that hang kept it open for half a minute
+            door.each(self, "close", wait=wait, also=lambda _, a: isinstance(a, extras.Extra) is others)
         for m in self.minds.values():
             m.close()

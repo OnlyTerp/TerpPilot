@@ -320,6 +320,10 @@ class Addon:
             return dict(do="repo", act="changes")
         return None
 
+    def way_back(self, step):
+        """What only looks leaves "undo that" to what was done before it."""
+        return None if step.get("act") in ("add", "forget") else {}
+
     def told(self, step):
         return dict(add="Noted where your projects are", forget="Forgot a project folder", places="Told where I look", branch="Looked which branch", unpushed="Looked for what is not pushed",
                     commits="Looked at your commits").get(step.get("act"), "Looked at what you changed")

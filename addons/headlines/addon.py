@@ -219,6 +219,10 @@ class Addon:
             return dict(go, since="morning" if m["morning"] else "last")
         return None
 
+    def way_back(self, step):
+        """It only looks, so "undo that" is about what was done before it."""
+        return {}
+
     def told(self, step):
         if step.get("n"):
             return "Looked up more about a headline"

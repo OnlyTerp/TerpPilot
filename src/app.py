@@ -1865,17 +1865,19 @@ class Session:
             self.log("beside", text=text)
             threading.Thread(target=self.sounded, args=(step,), daemon=True).start()
             return True
-        if not extras.those(self.host, "there"):
+        there = extras.those(self.host, "there")
+        if not there:
             return False
         step = self.host.quick(reflex.gist(text), self.desktop.current())
         mate = step and self.host.owner(step["do"])
-        if not isinstance(mate, extras.Extra) or not mate.there() or "windows" in mate.about["may"]:
+        if not isinstance(mate, extras.Extra) or mate not in there or "windows" in mate.about["may"]:
             return False
         self.log("beside", text=text)
 
         def go():
             try:
                 back = mate.serve(step, None)
+                undo.beside(self.terppilot, mate, step)
                 if asks and asks["who"] == f"The add-on {mate.name}":
                     self.answer(False, "later", asks)
             except Exception as e:
