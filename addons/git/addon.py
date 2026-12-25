@@ -370,11 +370,9 @@ class Addon:
             raise RuntimeError(STALE)
 
     def alike(self, repo):
-        """Would the same hooks and programs run as when he was asked?"""
-        new = self.git.open(repo.top)
-        if not new or (new.dir, new.runs) != (repo.dir, repo.runs):
+        """Would the same hooks and programs run, and the same server be asked, as when he was asked?"""
+        if not self.git.alike(repo):
             raise RuntimeError(STALE)
-        repo.config = new.config
 
     def on(self, s):
         if not s.branch:
@@ -482,7 +480,7 @@ class Addon:
             err = r.err or r.text
         except RuntimeError as e:
             err = e
-        now = self.git.run(repo, "rev-parse", "--verify", "--quiet", "HEAD", after=True).text
+        now, before, *_ = *self.git.run(repo, "rev-list", "--parents", "-n1", "HEAD", "--", after=True).text.split(), "", ""       # with the one before it
         if now == s.head:
             if was:
                 self.git.run(repo, "read-tree", "--reset", was, after=True)
@@ -491,11 +489,10 @@ class Addon:
                 raise RuntimeError("stopped, and nothing was committed" if isinstance(err, Halted) else f"nothing was committed: {err}") from None
             raise RuntimeError(f"nothing was committed: {why(err, next(iter(sorted(repo.hooks & {'pre-commit', 'commit-msg', 'prepare-commit-msg'})), ''))}")
         went = self.git.run(repo, *(["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", s.head, now] if s.head else ["ls-tree", "-r", "--name-only", "-z", now]), after=True).parts()
-        before = self.git.run(repo, "rev-parse", "--verify", "--quiet", now + "^", after=True).text
         if before != s.head:
             raise RuntimeError("there is a new commit, but it does not stand where I expected it. Look at the last commits")
         other = [x for x in went if x not in allowed]
-        return f'Committed {count(len(went), "file")} to {s.branch} in {repo.name}: "{tidy(message)}".' + (f" Left out {some(left)}." if left else "") + (f" The project's hook also put in {some(other)}." if other and not s.doing else "") + (" It is not pushed." if s.upstream or self.remotes(repo, after=True) else "")
+        return f'Committed {count(len(went), "file")} to {s.branch} in {repo.name}: "{tidy(message)}".' + (f" Left out {some(left)}." if left else "") + (f" The project's hook also put in {some(other)}." if other and not s.doing else "") + (" It is not pushed." if s.upstream or self.remotes(repo) else "")
 
     def named_branch(self, repo, step, what):
         said = str(step.get("branch") or step.get("name") or "").strip()
@@ -583,7 +580,7 @@ class Addon:
         if not self.ask(f'Put the stash "{tidy(what, 60)}" from {tidy(when, 30)} back into {repo.name} on {s.branch or "a single commit"}' + (f", beside the {count(len(s.files), 'file')} changed now" if s.files else "") + code(repo, "stash")):
             return "It stays in the stash."
         self.still(repo, s)
-        if self.stash_list(repo) != all_ and [x[0] for x in self.stash_list(repo)] != [x[0] for x in all_]:
+        if [x[0] for x in self.stash_list(repo)] != [x[0] for x in all_]:
             raise RuntimeError(STALE)
         r = self.git.run(repo, "stash", "pop", "--quiet", f"stash@{{{n - 1}}}", look=False, wait=CHANGE)
         now, gone = self.state(repo), sha not in [x[0] for x in self.stash_list(repo)]
@@ -661,15 +658,15 @@ class Addon:
         return f'Undone: "{what}". Its {count(len(files), "file is", "files are")} staged, nothing is lost.'
 
     # ---- with a server --------------------------------------------------------------
-    def remotes(self, repo, after=False):
-        return [x for x in self.git.run(repo, "remote", after=after).text.splitlines() if re.fullmatch(r"\w[\w./-]*", x)]
+    def remotes(self, repo):
+        return sorted({m[1] for k in repo.config if (m := re.fullmatch(r"remote\.(\w[\w./-]*)\.(?:push)?url", k))})
 
     def setting(self, repo, key):
         begin, _, last = key.rpartition(".")
         return repo.config.get(f"{begin}.{last.casefold()}", "").strip()
 
     def remote(self, repo, on, push=False):
-        """(its name, its addresses, how he knows it)."""
+        """(its name, how he knows it)."""
         all_ = self.remotes(repo)
         if not all_:
             raise RuntimeError(f"{repo.name} has no server set up")
@@ -681,16 +678,14 @@ class Addon:
         if not urls or any(re.match(r"[\w+.-]+::", u) for u in urls):
             raise RuntimeError("its server is reached through a program of its own. Do this one in your terminal")
         there = " and ".join(dict.fromkeys(map(place, urls)))
-        return wish, urls, there + (" (careful: reached in a way that this project sets)" if repo.detour and " on " in there else "")
+        return wish, there + (" (careful: reached in a way that this project sets)" if repo.detour and " on " in there else "")
 
     def fetch(self, repo, step, window):
         s = self.state(repo)
-        name, urls, where = self.remote(repo, s.branch or "HEAD")
+        name, where = self.remote(repo, s.branch or "HEAD")
         if not self.ask(f"Ask {where} what is new for {repo.name}. Your files stay as they are{code(repo, 'fetch')}"):
             return "I did not ask the server."
-        self.alike(repo)
-        if self.remote(repo, s.branch or "HEAD")[1] != urls:
-            raise RuntimeError(STALE)
+        self.alike(repo)                    # its address stands in the settings, so that is the same as well
         self.get(repo, name, f"+refs/heads/*:refs/remotes/{name}/*")
         return "Asked. " + self.branch(repo, step, window).replace(" Say fetch to ask the server now.", "")
 
@@ -705,13 +700,11 @@ class Addon:
         there, ref = self.setting(repo, f"branch.{on}.merge"), self.look(repo, "for-each-ref", "--format=%(upstream)", f"refs/heads/{on}").text.split("\n")[0]
         if not there.startswith("refs/heads/") or not ref.startswith("refs/remotes/") or not honest(there):
             raise RuntimeError(f"{on} follows no branch on a server, so there is nothing to pull")
-        name, urls, where = self.remote(repo, on)
+        name, where = self.remote(repo, on)
         far = "" if there[11:] == on else f" from its branch {there[11:]}"
         if not self.ask(f"Pull what is new on {where}{far} into {on} of {repo.name}, only if nothing has to be merged{code(repo, 'merge')}"):
             return "Nothing was pulled."
         self.still(repo, s)
-        if self.remote(repo, on)[1] != urls:
-            raise RuntimeError(STALE)
         self.get(repo, name, f"+{there}:{ref}")
         now = self.state(repo)
         if now.stamp != s.stamp:
@@ -737,7 +730,7 @@ class Addon:
             raise RuntimeError("there is no commit yet, so there is nothing to push")
         if not honest(on):
             raise RuntimeError("the branch has characters in its name that cannot be seen. I leave it alone")
-        name, urls, where = self.remote(repo, on, push=True)
+        name, where = self.remote(repo, on, push=True)
         old = self.git.run(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/{name}/{on}").text
         spans = [["HEAD", "--not", f"--remotes={name}"]] if not old else [[f"{old}..HEAD"], [f"HEAD..{old}"]]
         n, *behind = (int(self.look(repo, "rev-list", "--count", *x, "--").text) for x in spans)
@@ -751,7 +744,7 @@ class Addon:
             return "Nothing was pushed."
         self.alike(repo)
         now = self.state(repo)
-        if (now.head, now.branch, self.remote(repo, on, push=True)[:2]) != (s.head, s.branch, (name, urls)):
+        if (now.head, now.branch) != (s.head, s.branch):
             raise RuntimeError(STALE)
         try:
             r = self.git.run(repo, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", name, f"{s.head}:refs/heads/{on}", look=False, wait=LONG)

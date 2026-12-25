@@ -39,6 +39,8 @@ class Repo:
     detour: bool = False                    # do its own settings change how a server is reached?
     config: dict = field(default_factory=dict)      # all settings that count here, his own too. Each start of Git takes a moment on Windows, so they are read once
     runs: set = field(default_factory=set)          # the same hooks and programs exactly, to see whether one came or changed while he was asked
+    lies: str = ""                          # the folder with the hooks
+    link: tuple = ()                        # what .git is, to see whether it still is the same one
 
     @property
     def name(self):
@@ -183,15 +185,29 @@ class Git:
         rows = r.raw.decode("utf-8", "surrogateescape").replace("\r\n", "\n").rstrip("\n").split("\n")
         if len(rows) != 3:
             raise RuntimeError("that folder has a line break in its name. I leave it alone")
-        repo = Repo(os.path.normpath(rows[0]), os.path.normpath(rows[1]))
+        repo = Repo(os.path.normpath(rows[0]), os.path.normpath(rows[1]), lies=os.path.join(folder, rows[2]))
         try:
             real = os.path.normcase(os.path.realpath(repo.top))
             if os.path.commonpath([os.path.normcase(os.path.realpath(folder)), real]) != real or not os.path.exists(os.path.join(repo.top, ".git")):
                 raise ValueError
         except ValueError:                  # its settings lead somewhere else on the disk
             raise RuntimeError("that repository says its files are in another folder. I leave it alone") from None
+        return self.learn(repo)
+
+    def alike(self, repo):
+        """Is it still the same project with the same settings, hooks and programs as when he was asked?"""
         try:
-            with os.scandir(os.path.join(folder, rows[2])) as all_:
+            new = self.learn(Repo(repo.top, repo.dir, lies=repo.lies))
+        except OSError:
+            return False
+        return (new.link, new.config, new.runs) == (repo.link, repo.config, repo.runs)
+
+    def learn(self, repo):
+        """What it would start by itself, and all its settings."""
+        at = os.lstat(os.path.join(repo.top, ".git"))
+        repo.link = at.st_dev, at.st_ino, at.st_mode, at.st_mode & 0o170000 != 0o040000 and at.st_mtime_ns        # a folder changes all the time, a file that names one does not
+        try:
+            with os.scandir(repo.lies) as all_:
                 for e in all_:
                     if not e.name.endswith(".sample") and e.is_file() and (os.name == "nt" or os.access(e.path, os.X_OK)):
                         repo.hooks.add(re.sub(r"\.(?:exe|EXE)$", "", e.name))
