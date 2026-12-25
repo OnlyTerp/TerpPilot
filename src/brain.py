@@ -599,8 +599,8 @@ class AnthropicBrain(Web):
                     self.spent(u.input_tokens + new + old, old, u.output_tokens)
                 if m.stop_reason == "refusal":
                     raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
-                kept = [b for b in m.content if b.type != "text" or b.text]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it
-                self.talk.append(dict(role="assistant", content=kept or [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
+                kept = [b for b in m.content if b.type != "text" or b.text.strip()]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it, or with one that ends in a thought
+                self.talk.append(dict(role="assistant", content=kept if kept and "thinking" not in kept[-1].type else kept + [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
                 if m.stop_reason != "pause_turn":
                     break
             at = max((i for i, b in enumerate(m.content) if b.type.endswith("tool_result")), default=-1)      # what it says after its last search

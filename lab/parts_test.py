@@ -108,6 +108,12 @@ class Pretend(BaseHTTPRequestHandler):
         put(dict(type="content_block_start", index=0, content_block=dict(type="thinking", thinking="", signature="")), "content_block_start")
         put(dict(type="content_block_delta", index=0, delta=dict(type="signature_delta", signature="sig")), "content_block_delta")
         put(dict(type="content_block_stop", index=0), "content_block_stop")
+        if "blank" in plan:                     # it thought, and then said nothing
+            put(dict(type="content_block_start", index=1, content_block=dict(type="text", text="")), "content_block_start")
+            put(dict(type="content_block_delta", index=1, delta=dict(type="text_delta", text=plan["blank"])), "content_block_delta")
+            put(dict(type="content_block_stop", index=1), "content_block_stop")
+            put(dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)), "message_delta")
+            return put(dict(type="message_stop"), "message_stop")
         put(dict(type="content_block_start", index=1, content_block=dict(type="text", text="")), "content_block_start")
         for w in words:
             put(dict(type="content_block_delta", index=1, delta=dict(type="text_delta", text=w)), "content_block_delta")
@@ -175,6 +181,9 @@ def pretend():
     check("low effort, and the rules are kept ready", sent["output_config"] == dict(effort="low") and sent["system"][0]["cache_control"]["ttl"] == "1h" and "thinking" not in sent and "tools" not in sent, sent)
     P.plan.update(nothing=True); r = a.ask("Hi"); P.plan.clear(); a.ask("Again"); sent = P.got[-1][2]["messages"]
     check("Claude ends without a word: no empty answer goes back, which the service would refuse from then on", r["final"] == "" and all(m["content"] and all(c.get("text", "x") for c in m["content"]) for m in sent), sent)
+    for blank in ("", "\n\n"):
+        P.plan.update(blank=blank); a.ask("Hi"); P.plan.clear(); a.ask("Again"); back = P.got[-1][2]["messages"][-2]["content"]
+        check(f"Claude thinks and then says {blank!r}: the thought goes back with a word behind it, else the service refuses", [c["type"] for c in back] == ["thinking", "text"] and back[0]["signature"] == "sig" and back[1]["text"].strip(), back)
     P.plan.update(end="refusal"); n = len(a.talk); check("Claude refuses", raises(brain.Refused, lambda: a.ask("Hi")) == "Claude turned that one down" and len(a.talk) == n, len(a.talk) - n)
     P.plan.clear(); P.plan.update(status=401, kind="authentication_error"); check("a wrong Claude key", "did not accept the key" in raises(brain.Down, lambda: a.ask("Hi")))
     P.plan.update(status=400, kind="invalid_request_error", why="Your credit balance is too low"); check("no credit left", "no credit left" in raises(brain.Down, lambda: a.ask("Hi"))); P.plan.clear()
