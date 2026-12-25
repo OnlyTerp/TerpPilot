@@ -279,6 +279,7 @@ class Session:
         self.moved = time.time()
         self.goes_on, self.opened, self.tick, self.full_at, self.odd = False, 0.0, None, 0.0, {}     # goes_on: the call dropped, but what he asked for goes on
         self.ringing = False                # a call that dropped is about to come back by itself
+        self.fell = 0.0                     # when the last call ended
         self.hands = Hands("terppilot-live")
         handless = ""
         try:
@@ -809,7 +810,7 @@ class Session:
             return self.open(sdp, voice)
 
     def open(self, sdp, voice):
-        again = self.goes_on                    # one that dropped and comes back is still the same call
+        again = self.goes_on and time.time() - self.fell < LATE         # one that dropped and comes back is still the same call. One that he opens an hour later is not, and goes_on alone would say so for ever if none came back
         if not again:
             meter.book.begin()
         self.moved = time.time()
@@ -866,6 +867,7 @@ class Session:
         if self.state != "live":
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
+        self.fell = time.time()
         if count := getattr(self.host, "count", None):          # also when he dictates in the middle of it
             count.stop()
         p = self.pending
