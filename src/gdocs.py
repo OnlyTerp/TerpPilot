@@ -478,9 +478,10 @@ For a question about the text use page."""
 
     @staticmethod
     def astray(on, at):
-        """What is in the cell that he clicked on meanwhile, so soon after it that he cannot have written it: letters that were on their way already."""
+        """What is in the cell that he clicked on meanwhile, so soon after it that he cannot have written it: letters that were on their way already. A busy browser says that a moment later."""
         if on.get("stray") is None:
-            time.sleep(.05)
+            undo.until(lambda: str(at.GetCurrentPropertyValue(page.VALUE) or "").strip(), .08, .01)
+            time.sleep(.02)
             on["stray"] = str(at.GetCurrentPropertyValue(page.VALUE) or "").strip()
         return on["stray"]
 
@@ -501,6 +502,8 @@ For a question about the text use page."""
         def there():
             self.stay(window, on)
             self.at_it(on, at)
+            on["sent"] = text[:len(on["sent"]) + 1]          # one more goes out now
+        on["sent"] = ""
         if not text:
             return
         was = shown()
@@ -512,15 +515,17 @@ For a question about the text use page."""
         if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()) or not self.that_cell(on, at), .3, .003) or not self.that_cell(on, at):
             there()                             # the browser says it late when he clicks on another cell: that one has the rest of it then
 
-    def drop(self, window, on, text):
+    def drop(self, window, on):
         """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there. But if he clicked on another cell,
-        letters that were on their way already went into that one. If it has the end of this text in it now and nothing else, then they are taken back there. Anything else in it is his."""
-        at = on["cells"]
+        letters that were on their way already went into that one. If it has the end of what was typed so far in it now and nothing else, then they are taken back there. Anything else in it is his."""
+        at, value, sent = on["cells"], lambda: str(on["cells"].GetCurrentPropertyValue(page.VALUE) or "").strip(), on["sent"].strip()
         try:
             self.stay(window, on)
             if at.CurrentHasKeyboardFocus and not self.that_cell(on, at):
-                strange = self.astray(on, at)
-                if strange and text.strip().endswith(strange) and str(at.GetCurrentPropertyValue(page.VALUE) or "").strip() == strange and at.CurrentHasKeyboardFocus:
+                stray = self.astray(on, at)
+                undo.until(lambda: sent.endswith(value()), .1, .01)                 # the last of them may still be on its way
+                now = value()                   # one letter could be his by now, but not two or more that are just the end of this
+                if now and sent.endswith(now) and (now == stray or len(now) > 1) and at.CurrentHasKeyboardFocus:
                     window.chord("escape")
                 return False
             self.hit(window, on, "escape", at)
@@ -651,7 +656,7 @@ For a question about the text use page."""
                 raise Trouble(f"{named(at)} has {seen[:60]!r} in it now, so it ends there")
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
-            kept[at] = undo.Begun(want[at])
+            kept[at], on["sent"] = undo.Begun(want[at]), ""
             try:
                 if not want[at]:
                     self.hit(window, on, "delete", on["cells"])
@@ -663,7 +668,7 @@ For a question about the text use page."""
                     time.sleep(.15)
                     self.hit(window, on, "delete", on["cells"])
             except (Trouble, Stop) as e:           # to go on to another cell would keep the half of it that is there
-                if self.drop(window, on, raw(want[at]) if want[at] else ""):
+                if self.drop(window, on):
                     raise
                 on["half"] = True
                 raise type(e)(f"{e}. A part of it can be in {named(at)} now") from None

@@ -9,7 +9,7 @@ from pathlib import Path
 R = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(R / "src"), str(R / "lab")]
 import lab_chrome as lc
 if os.environ.get("TERPPILOT_BROWSER") != "firefox": print("only for Firefox: set TERPPILOT_BROWSER=firefox"); sys.exit()
-import gecko, habits, native, page, privacy, reader
+import gecko, habits, native, page, privacy, reader, undo
 from across import Across, Trouble
 from ctypes import wintypes as w
 from types import SimpleNamespace as Fake
@@ -48,7 +48,7 @@ def windows():
 # his cursor was in a box before anybody asked this Firefox about its page: it does not say by itself where that is, see gecko.recall()
 time.sleep(1); T, P = tab("mine"), page.Page(hands, proc.pid, mine, None); T.js("window.heard=0;a.blur();a.addEventListener('blur',()=>heard++);1"); time.sleep(.3); P_ = lambda e: bool(e) and e.CurrentControlType != 50030
 class Quiet: at, doc, has_it = dict(window_id=mine), 1, staticmethod(lambda: None)
-check("he is in no box: the page hears nothing, or it could close a menu", not gecko.recall(Quiet()) and not gecko.told and not T.js("heard")); T.js("a.focus()"); time.sleep(.3)
+check("he is in no box: the page hears nothing, or it could close a menu", not gecko.recall(Quiet()) and not gecko.told and not T.js("heard")); T.js("a.focus()"); undo.until(lambda: gecko.state(mine).caret, 3)
 check("he is in one: Windows knows it, before anybody asked Firefox", gecko.state(mine).caret and not gecko.told); P.read(); knew, name = P_(P.has_it()), next(r for r in P.body if r["label"] == "Name")
 check("the page put the cursor into a box before anybody asked" + (", and Firefox said it at once this time" if knew else ": Firefox does not say so"), T.js("document.activeElement.id") == "a")
 held = P.cursor(); check("  now it is told where the cursor is, and it has not moved", held and held["label"] == "Name" and T.js("document.activeElement.id") == "a", held and held["label"])
