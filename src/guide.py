@@ -124,7 +124,8 @@ def line_of(text, most=14):
 def sound(raw):
     """Is each part of a brain's line what it has to be? Small models write "on":[14] now and then. Such a line is left out like one that is no JSON, else it would end the whole guide."""
     fits = lambda k, *kinds: raw.get(k) is None or isinstance(raw[k], kinds)
-    return (fits("on", int, float, str) and fits("at", list) and all(isinstance(v, (int, float)) for v in raw.get("at") or ()) and fits("seen", list) and all(fits(k, str) for k in ("act", "way", "warn"))
+    return (fits("on", int, float, str) and fits("at", list) and all(isinstance(v, (int, float)) for v in raw.get("at") or ()) and (not raw.get("seen") or fits("seen", list, dict, str))
+            and all(fits(k, str, int, float) for k in ("act", "warn")) and (not raw.get("way") or fits("way", str))         # "warn":false, or one check that is not in a list, says less than it could and breaks nothing: the step itself is still good
             and (not isinstance(raw.get("then"), dict) or sound(raw["then"])))
 
 
