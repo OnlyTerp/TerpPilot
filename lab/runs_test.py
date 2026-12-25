@@ -235,4 +235,7 @@ for mark in ("'", "\u2019"):
 host, h = begin("rename_odd", audio_check_twice=["mute Discord"], stream_mode=["run audio check twice, twice", "if it says Ready, run audio check twice, otherwise open OBS"]); say(h, "rename audio check twice to audio check"); h.window = "Ready"; say(h, "stream mode"); over(h)
 ok("the step with the new name reads like the old name", host.did == ["mute Discord"] * 3, (host.did, h.steps("stream mode"), host.told)); host.did.clear()
 say(h, "rename audio check to Editor\u2019s Setup"); say(h, "stream mode"); over(h); ok("a curly apostrophe in the new name", host.did == ["mute Discord"] * 3 and "editor's setup" in h.names, (host.did, h.state["routines"], host.told)); h.close()
+for words_, ends, on_ in (("stop if it says Low balance", "Low balance", "Fine"), ("quit if you see Low balance", "Low balance", "Fine"), ("stop unless it says Ready", "Low balance", "Ready")):
+    host, h = begin("stop_if", pay_day=[words_, "send the payment"]); h.window = ends; say(h, "pay day"); over(h); first = list(host.did); h.window = on_; say(h, "pay day"); over(h)
+    ok(f"{words_}: it ends there, and else goes on", first == [] and host.did == ["send the payment"], (first, host.did)); h.close()
 print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])
