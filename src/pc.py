@@ -46,7 +46,7 @@ def keep(path, text):
     new = path.with_name(path.name + ".new")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(new, "wb") if isinstance(text, bytes) else open(new, "w", encoding="utf-8") as f:
+        with open(new, "wb") if isinstance(text, bytes) else open(new, "w", encoding="utf-8", errors="replace") as f:         # a name on the screen can be cut off in the middle of an emoji. That half cannot be written, and must not cost all the rest
             f.write(text)
             f.flush()
             os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
