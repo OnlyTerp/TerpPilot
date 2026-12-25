@@ -68,7 +68,7 @@ QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "mu
 # reads: nothing. notes: the part notes what it changes, so without an entry nothing was changed. final: what the part has not noted is noted here, as done and not to be taken back, or something older would go back instead.
 # unknown: it can change something without an entry, and "undo that" passes over it.
 CONTRACT = {kind: how for how, kinds in dict(
-    reads=("agenda", "check", "checkout", "formcheck", "page state", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
+    reads=("agenda", "check", "sums", "checkout", "formcheck", "page state", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
     notes=("appbook", "sift", "tabs", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
     final=("agent", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
     unknown=("backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}

@@ -65,7 +65,7 @@ TALK = ["user: Which boats are for sale near Porto?", "terp: I found four. The c
 
 def more():
     """The part behind the list of windows, from around() in app.py."""
-    return app.Session.around(Fake(timers=Fake(list=[1], describe=lambda: ["call the harbour, tomorrow at 10:00 AM"]), notes=Fake(fit=lambda *a: NOTES), host=Fake(around=lambda: AROUND)))
+    return app.Session.around(Fake(timers=Fake(list=[1], all=[1], describe=lambda: ["call the harbour, tomorrow at 10:00 AM"]), notes=Fake(fit=lambda *a: NOTES), host=Fake(around=lambda: AROUND)))
 
 
 def screen(title, name):

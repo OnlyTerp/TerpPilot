@@ -113,7 +113,6 @@ def signed():
 def certificates():
     """Something answers, but it is not Claude: the clock is wrong, a Wi-Fi shows its sign-in page, a filter is in between."""
     import ssl
-    import app
     where = "Claude", "api.anthropic.com", 443
     def fails(e):
         def ask(*a): raise e
