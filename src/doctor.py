@@ -282,6 +282,12 @@ def ears(s):
         row("Speech recognition on this PC", False, repr(x)[:160], AGAIN + ". It gets the speech models", needed=s["voice"]["use"] == "local")
 
 
+def far():
+    """Where to let the microphone through when he sits at another PC, for the bar as well; nothing at this one. It can change while the program runs."""
+    return "Remote Desktop leaves your microphone on the PC you sit at. Close the connection. In Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer, and connect again" \
+        if ctypes.windll.user32.GetSystemMetrics(0x1000) else ""
+
+
 def microphone(s):
     """Only asks Windows whether there is one and whether programs may use it. It is never opened here."""
     if s["voice"]["use"] == "none":
@@ -295,8 +301,7 @@ def microphone(s):
         except OSError:
             pass
     if row("Programs may use the microphone", not off, "", "Windows Settings, Privacy and security, Microphone: switch on 'Microphone access' and 'Let desktop apps access your microphone'"):
-        row("Microphone", ctypes.windll.winmm.waveInGetNumDevs() > 0, "", "Remote Desktop leaves your microphone on the PC you sit at. Close the connection. In Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer, and connect again"
-            if ctypes.windll.user32.GetSystemMetrics(0x1000) else "Windows sees none. Plug one in, or a headset, and start the call again", needed=False)
+        row("Microphone", ctypes.windll.winmm.waveInGetNumDevs() > 0, "", far() or "Windows sees none. Plug one in, or a headset, and start the call again", needed=False)
 
 
 def voice():

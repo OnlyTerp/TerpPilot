@@ -68,6 +68,7 @@ import choices
 import deck
 import deaf
 import dictate
+import doctor
 import door
 import effects
 import held
@@ -4066,11 +4067,12 @@ def main(server=None, data=DATA, more=(), ready=None):
         if server.holds:
             server.settings["hold"] = server.holds.name         # another one if that was taken
 
+        afar = doctor.far()
         def begin():
             try:
                 server.prepare(window.pid)
                 pc.player.glance(0)             # it takes a second to wake up, so now and not with his first request
-                server.push(t="key", **keys)
+                server.push(t="key", **keys, far=afar)
                 if ready:
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
@@ -4095,6 +4097,9 @@ def main(server=None, data=DATA, more=(), ready=None):
             if server.shelled and (now := film(full)) != full:       # over a film or a game the resting bar goes away
                 full = now
                 server.push(t="shell", do="full", box=now and now[1])
+            if (now := doctor.far()) != afar:   # he went on from another PC, or came back to this one
+                afar = now
+                server.push(t="key", **keys, far=afar)
             if hwnd:
                 stay_on_top(hwnd)
     finally:

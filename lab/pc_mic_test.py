@@ -117,6 +117,11 @@ const shown=()=>js('text.join(" ")'),out={};
  await fresh();slow();js('catching=true');plug('B');await pass(3000);out.caught=[now(),js('given').filter(Boolean).length];js('catching=false;voiced()');await pass(500);out.caught.push(js('given').filter(Boolean).length);
  await fresh();js('listen()');plug('B');await pass(1500);told=[];noise=.1;await pass(500);noise=.001;await pass(1000);out.talks=told;
  out.why=['NotReadableError','AbortError'].map(name=>g.why({name,message:'Timeout starting audio source'}));
+ const TELL='Remote Desktop leaves your microphone there. '+'x'.repeat(150),none=()=>g.why({name:'NotFoundError'}),far=f=>g.on({t:'key',name:'L',write:'K',far:f});js('window.on=on');far('');out.here=none();far(TELL);
+ js("hang();phrase='';fail").call(0,none());out.far=[none()===TELL,js('text[0]')===TELL,js('kind')];
+ const ids={},rows=[{textContent:''},{textContent:''}];g.document.getElementById=i=>ids[i]??=thing();const box=g.document.getElementById('told');box.children=rows;box.lastElementChild=rows[1];
+ const over=()=>{js("deaf=true;busy='';typing=true;above()");return rows[1].textContent===TELL};
+ out.far.push(over());js('write(false)');out.far.push(over());far('');out.far.push(none()===out.here);
  console.log(JSON.stringify(out));process.exit()
 })().catch(e=>{console.log(String(e.stack));process.exit(1)})
 """
@@ -143,6 +148,8 @@ def bar():
     check("he hangs up, or Silent begins, while the call changes over to another microphone: none stays open", (out["hung"], out["silent"]) == (0, 0), (out["hung"], out["silent"]))
     check("his start phrase was just heard and the microphone changes: the voice service gets the new one only after that", out["caught"] == ["B live", 0, 1], out["caught"])
     check("after another microphone the program still hears when he begins and stops talking", out["talks"] == [True, False], out["talks"])
+    check("over Remote Desktop with no microphone: all of where to let it through, not to plug one in", "Plug one in" in out["here"] and out["far"][:3] == [True, True, "it"], (out["here"], out["far"]))
+    check("  it stands over the text box too, until he has read it once; back at the PC itself it is as before", out["far"][3:] == [True, False, True], out["far"])
     check("one that did not begin gets a sentence, not Chromium's own words", all("did not open" in x and len(x) < 140 for x in out["why"]), out["why"])
 
 
