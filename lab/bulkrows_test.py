@@ -117,6 +117,10 @@ def writes():
     r = Room(Form("Name", "Price", write=lambda label, x: f"{float(x):,.2f}" if label == "Price" else x)); a = r.go([["Name", "Price"], ["Ada", "1200"]])
     check("and one that writes 1200 as 1,200.00", r.form.saved == [("Ada", "1,200.00")], (r.form.saved, a))
     r = Room(Form("Name", "Price", write=lambda label, x: f"{int(x) / 100:.2f}" if label == "Price" else x)); a = r.go([["Name", "Price"], ["Ada", "1200"]])
+    german = lambda label, x: f"{float(x):.2f}" if label == "Price" else x
+    for old in ("", "2"):
+        form = Form("Name", "Price", write=german); form.now["Price"] = old; g = Room(form); b = g.go([["Name", "Price"], ["Ada", "2.000"]])
+        check(f"two thousand as a German writes it, 2.000, is not 2.00, and not the {old!r} that was there", g.form.saved == [] and "did not take" in b, (g.form.saved, b))
     check("one that makes 12.00 out of it has not", r.form.saved == [] and "did not take" in a, (r.form.saved, a))
     def late(form):                         # what was typed is tidied up by the press itself, and what is wrong comes a moment later
         form.now["Price"] = f"{float(form.now['Price']):,.2f}"

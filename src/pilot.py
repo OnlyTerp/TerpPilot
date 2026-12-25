@@ -223,6 +223,7 @@ ROWS = {"ListItem", "DataItem", "TreeItem"}
 CAPTION = {"System", "Minimize", "Maximize", "Restore", "Close",               # and as a German, French, Spanish, Portuguese or Italian Windows calls them
            "Minimieren", "Maximieren", "Wiederherstellen", "Verkleinern", "Schlie\u00dfen", "Syst\u00e8me", "R\u00e9duire", "Agrandir", "Restaurer", "Fermer",
            "Sistema", "Minimizar", "Maximizar", "Restaurar", "Cerrar", "Fechar", "Riduci a icona", "Ingrandisci", "Ripristina", "Chiudi"}
+SHUT = {"Close", "Schlie\u00dfen", "Fermer", "Cerrar", "Fechar", "Chiudi"}         # the one of them that closes the window
 ARROW = {"Open", "Close", "\u00d6ffnen", "Schlie\u00dfen", "Ouvrir", "Fermer", "Abrir", "Cerrar", "Fechar", "Apri", "Chiudi"}         # of a drop-down
 
 

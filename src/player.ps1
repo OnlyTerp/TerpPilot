@@ -80,7 +80,8 @@ function Invoke-Act($act) {
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $script:sent = $false
   try {
-    if ($line -eq 'now') { $all = @(Get-Order @(Get-Alive @(Get-All))); $r = Get-Now $all[0] }
+    if ($line -eq 'forget') { $script:stopped = @(); $r = @{} }   # something else plays by now, so "play" is not for what was stopped before it
+    elseif ($line -eq 'now') { $all = @(Get-Order @(Get-Alive @(Get-All))); $r = Get-Now $all[0] }
     else {
       $did = Invoke-Act $line
       $r = try { Get-Now $did.s } catch { @{} }   # it has done it, also when it does not tell what it plays

@@ -151,6 +151,7 @@ class Tunes:
         try:
             with native.lit():
                 for name, get in self.places(on, spot):
+                    self.check()                # a stop while Spotify was starting is not a reason to try YouTube
                     try:
                         self.start(name, get, what, some, had, spot)
                         fine = True
@@ -264,6 +265,11 @@ class Tunes:
             if before.get("playing") and pc.playing().get("title") == before["title"]:
                 self.quietly("play")            # what was playing goes on, rather than nothing at all
             raise
+        try:
+            import deck
+            deck.fresh_start()
+        except Trouble as e:                    # it plays all the same
+            self.host.log("note", text=f"music: {e}"[:200])
         now = pc.playing()
         song = now.get("title") if now.get("playing") else ""
         self.where = f"{title[:80]} on {place.name}"

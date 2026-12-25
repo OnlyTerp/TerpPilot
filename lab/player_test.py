@@ -65,6 +65,8 @@ def windows():
     # $then: what happens before the first order, the second and so on
     is_("hours later play is for what Windows thinks of, not for what a pause of this morning stopped", run(video + song + "$top = 'video'; $then = {}, { $script:hours = 5 }", "pause", "play"), ["song pause", "video play"], lambda r: r[1]["title"] == "Cats")
     is_("and never for two at once", run(song + "$b = New-Player video 4 Cats; $top = 'video'; $then = {}, { $script:hours = 5 }", "pause", "play"), ["video pause", "song pause", "video play"], lambda r: r[1]["ok"])
+    new = "; $top = 'video'"
+    is_("a new video was seen to play after the song was stopped, and is stopped with its own button: play is for the video", run(video + song + new, "pause", "forget", "play"), ["song pause", "video play"], lambda r: r[1]["ok"] and r[2]["title"] == "Cats")
     is_("half an hour later it still is the song", run(video + song + "$top = 'video'; $then = {}, { $script:hours = .5 }", "pause", "play"), ["song pause", "song play"], lambda r: r[1]["title"] == "River")
     is_("he let the song go on himself and stopped it again: that pause is over, play is for the video he saw last", run(video + song + "$top = 'video'; $then = {}, { $a.on = 4 }, { $a.on = 5 }", "pause", "now", "play"), ["song pause", "video play"], lambda r: r[2]["title"] == "Cats")
     is_("two were stopped and he let one go on himself: play does not start the other one on top", run(song + "$b = New-Player video 4 Cats; $then = {}, { $a.on = 4 }", "pause", "play"), ["song pause", "video pause"], lambda r: r[1]["ok"] and r[1]["idle"])

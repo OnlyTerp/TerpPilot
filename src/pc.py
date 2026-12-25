@@ -188,10 +188,16 @@ class Player:
                 self.p = None                   # it can take a moment to be gone, and must not get the next order
                 self.silent = time.monotonic()
                 raise Trouble("Windows' media controls did not answer")
-            self.silent = time.monotonic() if r.get("why") == "no answer" else None
+            if what != "forget":                # that one never gets as far as Windows
+                self.silent = time.monotonic() if r.get("why") == "no answer" else None
         if not r.pop("ok"):
             raise (Sent if r.get("sent") else Trouble)(r.get("why") or "that did not work")
         return r
+
+    def forget(self):
+        """Something new plays: "play" is no longer for what "pause" stopped before that."""
+        if self.p is not None and self.p.poll() is None:        # else there is nothing it remembers
+            self.ask("forget")
 
     def close(self):
         if p := self.p:

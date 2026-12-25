@@ -237,6 +237,13 @@ def windows(act):
     return did
 
 
+def fresh_start():
+    """Music that was looked for plays now, and whatever was stopped before it is over: "play" is for this one."""
+    global last, since
+    last, since = ("play", WINDOWS, False), time.monotonic()
+    pc.player.forget()
+
+
 def media(act, window=None, skips="", halted=bool):
     """Raises pc.Trouble when nothing did it. skips: he said "skip", which means the advert while one runs, or "ad", which means nothing else. halted: has he said stop?"""
     d = deck(window)

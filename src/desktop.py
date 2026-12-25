@@ -80,6 +80,7 @@ def site(host):
 
 
 class Desktop:
+    quit = staticmethod(lambda: False)      # did he say stop? Then what starts slowly is not waited for any longer
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
 
     def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
@@ -553,7 +554,7 @@ class Desktop:
         there, starts = self.windows(), self.starts(near, app, apps)
         if up := [x for x in there if self.of_app(x, near, app, starts) and (not native.LATE.search(x["title"]) or native.LATE.search(near))]:       # open under another name than his: "VS Code", or Calculator where Windows calls it Rechner
             return self.front_of(up[0])
-        before = {x["window_id"] for x in there}
+        before, over = {x["window_id"] for x in there}, self.quit()          # over: a stop from before is not about this
         try:
             self.start(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
         except OSError:                         # an update may have moved it since the list was made
@@ -564,7 +565,10 @@ class Desktop:
             self.start(app["launch_path"])
         begun, splash = time.perf_counter(), 0.0
         while (now := time.perf_counter()) < begun + 20 or now < splash + 3 and now < begun + 45:           # while it shows that it is starting, it gets longer
-            for x in self.windows():
+            some = self.windows()
+            if self.quit() and not over:        # it may still come up, but nothing brings it to the front
+                raise Stop(f"he said stop while {app['name']} was starting")
+            for x in some:
                 if x["window_id"] in before or not self.shows(x, want, near, app, starts):
                     continue
                 late = not native.LATE.search(near) and native.passing(x["window_id"], x["title"])

@@ -294,6 +294,7 @@ class Session:
         self.desktop = Desktop(self.hands, DATA / "menus", LazyEyes(lambda t: self.push(t="note", text=t)),
                                mine=lambda pid: pid in self.own, only=only)
         self.desktop.more = self.around
+        self.desktop.quit = lambda: self.terppilot is not None and self.terppilot.halted
         self.notes = pc.Notes(self.data / "memory.md")
         self.timers = pc.Timers(self.data / "timers.json", self.ring, self.bell("timer"), waits=True)
         self.timers.thread.start()          # not before it is there: something may ring at once

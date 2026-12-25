@@ -195,6 +195,24 @@ def with_players():
         lc.stop(); D.close(); h.close(); pc.player.close()
 
 
+def resumes():
+    """What "play" goes on with after a new song was asked for. Only the players are left out."""
+    import deck
+    was = pc.playing, pc.media, pc.player.forget; told = []; pc.playing = lambda: dict(playing=True, title="His old song"); pc.media = lambda act: told.append(act); pc.player.forget = lambda: told.append("forget")
+    L = types.SimpleNamespace(check=lambda: None, aim=lambda row, page: (row,), past=types.SimpleNamespace(last=1), note=lambda *a, **k: None); H = types.SimpleNamespace(terppilot=L, log=lambda *a, **k: None)
+    P = types.SimpleNamespace(tabs=[1], body=[1, 2, 3], url="https://www.youtube.com/", at=dict(window_id=0), tap=lambda *a: told.append("new one"), sounding=lambda: False, steady=lambda: P)
+    real, tunes.undo.note = tunes.undo.note, lambda *a, **k: None; pages, tunes.pages = tunes.pages, types.SimpleNamespace(u=types.SimpleNamespace(IsWindow=lambda h: True), w=types.SimpleNamespace(HWND=int))
+    try:
+        for plays in (True, False):
+            told.clear(); deck.last = "pause", deck.WINDOWS, False; add = tunes.Tunes(H); add.first, add.title, add.stops, add.plays = lambda *a: dict(label="Despacito", role="Hyperlink"), lambda r: r["label"], lambda p: False, lambda *a: plays
+            P.steady = lambda: types.SimpleNamespace(body=[]); why = ""
+            try: add.start("youtube", lambda address: P, "despacito", False, [], types.SimpleNamespace(up=None, last=(0, 1)))
+            except pc.Trouble as e: why = str(e)
+            if plays: check("Spotify was stopped for a new song, and that plays: resume is no longer for Spotify", told == ["pause", "new one", "forget"] and deck.last[0] == "play" and not why, (told, deck.last, why))
+            else: check("  the new one did not start: Spotify goes on, and stays what resume is for", told == ["pause", "new one", "play"] and deck.last[0] == "pause" and "does not play it" in why, (told, deck.last, why))
+    finally: pc.playing, pc.media, pc.player.forget = was; tunes.undo.note, tunes.pages, deck.last = real, pages, (None, None, False)
+
+
 def app_():
     """Through the real session: the queue, the rules, the planner, the yes. Only the player is left out."""
     import soak_test as soak, app, parts, pc, undo
@@ -213,6 +231,6 @@ def app_():
     check("other programs have no such step", "no step 'play'" in str(__import__("outside").Outside.barred(types.SimpleNamespace(s=types.SimpleNamespace(host=s.host)), dict(do="play", what="jazz")))); check("no thread died", not soak.died, soak.died); s.close()
 
 
-words_alone()
+words_alone(); resumes()
 app_() if "plain" in sys.argv else with_players()
 print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))
