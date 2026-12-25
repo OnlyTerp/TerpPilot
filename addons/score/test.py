@@ -114,6 +114,20 @@ do("start", players=["Sam", "Alex"])
 do("set", who="Alex", n=m.BIG)
 do("add", who="Sam", n=5)
 fails("nothing I can add", "instead", who="Alex")
+# ---- "undo that" goes through TerpPilot, which asks after each step how that one is taken back ----
+back = lambda act, **step: (do(act, **step), a.way_back(dict(step, do="score", act=act)))[1]
+do("start", players=["Sam", "Alex"])
+one, two = back("add", who="Sam", n=2), back("add", who="Alex", n=3)
+assert one and two and one != two and not back("show") and not back("sort")
+fails("since", "undo", mark=one["mark"])
+assert a.serve(two, None) == "Took back 3 points for Alex. Sam 2, Alex 0." and not a.way_back(two)
+fails("since", "undo", mark=two["mark"])
+assert "Who do you mean" in do("add", n=3) and not a.way_back({}), "a question has changed nothing"
+assert a.serve(one, None) == "Took back 2 points for Sam. Sam 0, Alex 0.", "it was for the points, not for the question"
+one = back("add", who="Sam", n=2)
+restart()
+fails("since", "undo", mark=one["mark"])
+do("undo")
 
 # ---- names -----------------------------------------------------------------------------
 assert names.who("Alix", ["Sam", "Alex"]) == ("Alex", []) and names.who("john", ["Jon", "Sam"]) == ("Jon", []) and names.who("Sam's", ["Sam", "Pam"]) == ("Sam", [])

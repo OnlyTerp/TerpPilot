@@ -96,6 +96,7 @@ class Addon:
 
     def __init__(self, host):
         self.host, self.lock, self.known, self.note, self.past = host, threading.RLock(), {}, "", []
+        self.marks, self.did = 0, None          # each change has a number; did: the one that the last step made
         self.store = Store(host.data, "habits", {"about": "Habits counted by TerpPilot's add-on streaks: each day, and how often. A new day begins at the hour below.", "day ends at": ENDS, "habits": {}}, sound)
         try:
             self.load()
@@ -132,7 +133,8 @@ class Addon:
             data = self.load()
             if data["habits"].get(name) != habit:
                 raise RuntimeError("the file with your habits is not as I left it, so look at it before you count on this")
-            self.past = [*self.past[-49:], dict(name=name, was=was, now=copy.deepcopy(habit), said=said, at=time.monotonic())]
+            self.past = [*self.past[-49:], dict(name=name, was=was, now=copy.deepcopy(habit), said=said, at=time.monotonic(), mark=self.marks + 1)]
+            self.marks = self.did = self.marks + 1
 
     # ---- days -----------------------------------------------------------------
     def today(self, data):
@@ -172,6 +174,7 @@ class Addon:
         act = str(step.get("act") or "show")
         if act not in ("start", "done", "show", "less", "undo", "drop"):
             raise RuntimeError(f"streaks cannot {act[:40]}")
+        self.did = None
         with self.lock:
             data = self.load()
         said = getattr(self, act)(step, data)
@@ -315,6 +318,8 @@ class Addon:
 
     def undo(self, step, data):
         """The last change, or the last one of one habit. Only while it is still as that change left it."""
+        if step.get("mark") and (not self.past or self.past[-1]["mark"] != step["mark"]):
+            raise RuntimeError("something else was changed there since, so I left it")
         want = tidy(step.get("name"))
         gone = {x["name"]: spoken.content(x["name"])[0] for x in self.past}
         want = want and (want if want in gone else spoken.which(want, gone) or want)
@@ -323,10 +328,14 @@ class Addon:
             raise RuntimeError(f"there is nothing{f' about {want[:40]}' if want else ''} to take back since I started. To take a day off, say I did not do it, and which day")
         rest = [x for x in self.past if x is not last]
         self.change(last["name"], copy.deepcopy(last["was"]), last["now"], "")
-        self.past = rest                        # taking back is not one more thing to take back
+        self.past, self.did = rest, None        # taking back is not one more thing to take back
         return f"Took that back. {last['said']}."
 
     # ---- for TerpPilot --------------------------------------------------------
+    def way_back(self, step):
+        """For "undo that", asked right after each step: exactly what that one changed, and nothing when it changed nothing."""
+        return dict(do="streaks", act="undo", mark=self.did) if self.did else None
+
     def quick(self, text, window):
         if text == "take that back":            # TerpPilot's own undo hears it first. It gets here only when that one has nothing
             return dict(do="streaks", act="undo") if self.past and time.monotonic() - self.past[-1]["at"] < FRESH else None

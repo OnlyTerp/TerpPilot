@@ -142,6 +142,30 @@ do("done", name="running")
 fill("running", "2026-12-24")                   # by hand, afterwards
 fails("meantime", "undo")
 
+# "undo that" goes through TerpPilot, which asks after each step how that one is taken back
+fresh()
+back = lambda act, **more: (do(act, **more), a.way_back(dict(do="streaks", act=act)))[1]
+one, two = back("start", name="running"), back("done", name="running")
+assert one and two and one != two and not back("show") and not back("less", name="running"), "looking, or a no, is nothing to take back"
+try:
+    a.serve(one, None)
+    raise SystemExit("it took back the count, and was asked for the start")
+except RuntimeError as e:
+    assert "since" in str(e) and days() == {"2026-12-25": 1}
+assert "Running stands at 0" in a.serve(two, None) and days() == {} and not a.way_back(two), "taking back can be taken back"
+three = back("done", name="running")
+try:
+    a.serve(two, None)
+    raise SystemExit("one that was taken back already took the next one with it")
+except RuntimeError as e:
+    assert "since" in str(e) and days()
+fails("since", "undo", mark=two["mark"])
+assert a.serve(three, None) and "do not track running" in a.serve(one, None) and not a.real.known
+host.yes = True
+do("start", name="running")
+do("done", name="running")
+assert "with its 1 day" in a.serve(back("drop", name="running"), None) and days()
+
 # ---- the file: cut off, damaged, locked, gone ---------------------------------
 fresh()
 do("start", name="running")

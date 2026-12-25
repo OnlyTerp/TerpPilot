@@ -91,6 +91,57 @@ p = HOME / put("gone") / "addon.py"; p.write_text(p.read_text().replace("DO = {'
 kept = []; H.private = lambda: kept.append(1); extras.load(H, put("open"), ()).serve(dict(do="open"), None); check("only one that says so keeps out of the logs", not kept); extras.load(H, put("shy", may='"private"'), ()).serve(dict(do="shy"), None); check("  and the user reads that it does", kept == [1] and "logs" in extras.MAY["private"][0])
 x = extras.load(H, put("here", "self.host.here"), ()); check("it knows its own folder, as a text", x.serve(dict(do="here"), None) == str(HOME / "here"))
 
+# "undo that": an add-on may say how it takes back what it just did. All the way through the real one: serve, its gates, and what he hears
+from pilot import TerpPilot
+BOX = """
+class Addon:
+    DO, PROMPT = {'%s'}, '{"do":"%s"}   counts'
+    def __init__(self, host): self.host, self.n, self.last = host, [], None
+    def serve(self, step, window):
+        act, self.last = step.get("act"), None
+        if act == "add": self.n.append(len(self.n)); self.last = len(self.n); return f"{len(self.n)} now."
+        if act == "back":
+            if step.get("mark") not in (None, len(self.n)): raise RuntimeError("it is another one by now")
+            if step.get("ask") and not self.host.approve("Take it off"): raise PermissionError("you said no")
+            if step.get("slip"): return {}["n"]
+            self.n.pop(); return f"{len(self.n)} again."
+    def told(self, step): return "Looked at the box"
+    def way_back(self, step): return %s
+"""
+def box(name, back='self.last and dict(do="%s", act="back", mark=self.last)'):
+    put(name); (HOME / name / "addon.py").write_text(BOX % (name, name, back.replace("%s", name)), "utf-8"); return name
+steps = []
+def his(*names):
+    """TerpPilot with these add-ons, and one of its own parts."""
+    p = TerpPilot(None, None, lambda what, item="": True); all_ = {n: extras.load(H, n, ()) for n in names}
+    own = Fake(DO={"lamp"}, on=[], serve=lambda s, w: own.on.append(1) and None, told=lambda s: "Switched the lamp", way_back=lambda s: steps.append("asked") or dict(do="lamp"))
+    p.host = host.Host.__new__(host.Host); p.host.addons, p.host.data = dict(all_, lamp=own), H.data; p.host.s = Fake(unanswered=False, terppilot=p); p.host.log = lambda *a, **k: steps.append(k); p.host.push = lambda **k: None
+    return p, all_
+def does(p, *acts, **more):
+    p.past.begin(); [p.serve(dict(do=a.split()[0], act=a.split()[1], **more), None) for a in acts]
+def back(p, **step): p.told.clear(); p.past.begin(); return says(lambda: p.serve(dict(step, do="undo"), None) or p.past.report[1])
+p, a = his(box("box")); real = a["box"].real
+does(p, "box add"); does(p, "box add"); w = back(p); check("undo that: the add-on takes back its last one, and he hears it in its words", w == "1 again." and len(real.n) == 1, (w, real.n))
+check("  then the one before, and then nothing", back(p) == "0 again." and "nothing of mine" in back(p) and real.n == [], real.n)
+does(p, "box add", "box add", "box add"); w = back(p); check("three in one request go back together", real.n == [] and "2 again." in w and "0 again." in w, (w, real.n))
+does(p, "box add"); does(p, "box look"); w = [back(p), back(p), back(p, n="all")]; check("the last thing cannot be taken back: said, and nothing older is touched", real.n == [0] and all("Looked at the box, and that cannot be taken back from here" in x for x in w), (w, real.n))
+p, a = his("box"); real = a["box"].real; does(p, "lamp on"); does(p, "box add"); does(p, "box add"); real.n.append("by hand"); w = [back(p), back(p)]
+check("it changed since: left alone, and the next one is not the one before it", len(real.n) == 3 and "another one by now" in w[0] and "cannot be taken back" in w[1], (w, real.n))
+p, a = his(box("plainbox", 'dict(do="%s", act="back") if step["act"] == "add" else None')); real = a["plainbox"].real; does(p, "plainbox add"); does(p, "plainbox add"); does(p, "plainbox look"); w = back(p, n="all"); check("one that knows only its last change is not asked for an older one", len(real.n) == 2 and "something else after that" in w, (w, real.n))
+p, a = his(box("askbox", 'dict(do="%s", act="back", ask=True) if step["act"] == "add" else None')); real = a["askbox"].real; asked.clear(); does(p, "askbox add"); w = back(p)
+check("it may ask first, and a no leaves it", real.n == [0] and asked == [("Take it off", "", "The add-on askbox")] and "You said no" in w, (w, asked)); yes, H.approve = H.approve, lambda *a: True; w = back(p); H.approve = yes; check("  and he can say it again", w == "0 again." and real.n == [], w)
+p.host.addons["askbox"] = extras.load(H, "askbox", ()); does(p, "askbox add"); p.host.addons["askbox"] = extras.load(H, "askbox", ()); w = back(p); check("switched on again since: the new one does not know of it and is not asked", "changed since" in w, w)
+for name, how in (("wrongbox", 'dict(do="click", id=1)'), ("slipbox", "self.nothing"), ("textbox", '"undo"')):
+    p, a = his(box(name, how)); steps.clear(); does(p, f"{name} add"); w = back(p); check(f"a way back that makes no sense is none: {how}", len(a[name].real.n) == 1 and "cannot be taken back" in w and steps, (w, steps))
+p, a = his(box("brokebox", 'dict(do="%s", act="back", slip=True)')); does(p, "brokebox add"); w = back(p); check("one that breaks on the way back is not told as done", "I could not put back what the add-on brokebox did" in w and "mistake" in w, w)
+p, a = his("fine"); steps.clear(); does(p, "lamp on"); w = back(p); check("only add-ons from others are asked", "Switched the lamp, and that cannot" in w and "asked" not in steps, (w, steps)); does(p, "fine x"); w = back(p); check("one without a way back is as before", "cannot be taken back from here" in w, w)
+p, a = his("box"); does(p, "box add"); w = says(lambda: p.serve(dict(do="box", act="back", mark=77), None)); check("nobody else can say which change is meant", a["box"].real.n == [], w)
+extras.PLACES, H.approve = (Path(__file__).resolve().parent.parent / "addons",), lambda *a: True
+for name, first, then, says_ in (("streaks", dict(act="start", name="running"), dict(act="done", name="running"), "Running stands at 0"), ("score", dict(act="start", players=["Sam", "Alex"]), dict(act="add", who="Sam", n=2), "Took back 2 points for Sam"), ("spending", dict(act="add", amount="5", what="tea"), dict(act="add", amount="7", what="lunch"), "1 expense is noted")):
+    p, a = his(name); [(p.past.begin(), p.serve(dict(step, do=name), None)) for step in (first, then)]; w = back(p); check(f"{name}: undo that takes back the last one and says how it is now", says_ in w and len(p.past.done) == 1, w)
+extras.PLACES, H.approve = (HOME,), yes
+p_ = HOME / box("badbox") / "addon.py"; p_.write_text(p_.read_text().replace("def way_back(self, step)", "def way_back(self)")); check("way_back without the step", not (w := refused("badbox", "way_back has to be def way_back(self, step)")), w)
+
 # the kit itself: from nothing to a checked add-on, and the examples
 import contextlib, io, shutil
 TOP = Path(__file__).resolve().parent.parent; import kit

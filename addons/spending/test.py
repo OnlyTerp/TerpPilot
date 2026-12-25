@@ -263,6 +263,40 @@ except RuntimeError as e:
     assert "changed while I asked" in str(e) and len(rows()) == 4, e
 type(host).approve = approve
 
+# "undo that" goes through TerpPilot, which asks after each step how that one is taken back
+back = lambda act, **step: (do(act, **step), a.way_back(dict(step, do="spending", act=act)))[1]
+odd = TOP + "2026-12-20,50.00,USD,shoes,clothes\r\nmy own line\r\n2026-12-22,50.00,USD,lunch,food"
+put(odd)
+was = file.read_bytes()
+one, host.yes = back("add", amount="7", what="tea"), False
+assert not back("sum") and not back("remove") and not back("change", find="shoes", amount="5"), "looking, or a no, is nothing to take back"
+host.asked.clear()
+fails("you said no", "back", mark=one["mark"])
+assert host.asked == ["Remove from your expenses: $7 for tea, 23 December 2026"], host.asked
+host.yes = True
+two, three = back("change", find="shoes", amount="55"), back("remove", find="lunch")
+fails("changed since", "back", mark=one["mark"])
+host.asked.clear()
+assert "Took that back. 3 expenses are noted." in a.serve(three, None) and not host.asked and not a.way_back(three)
+fails("changed since", "back", mark=three["mark"])
+a.serve(two, None)
+assert host.asked == ["Change the expense $55 for shoes, 20 December 2026, back to $50 for shoes, 20 December 2026"], host.asked
+a.serve(one, None)
+assert file.read_bytes() == was, "not every byte is as it was"
+one = back("add", amount="7", what="tea")
+with open(file, "ab") as f:
+    f.write(b"2026-12-23,9.00,USD,cake,food\r\n")
+fails("changed since", "back", mark=one["mark"])
+fails("cannot do", "back")
+type(host).approve = meanwhile
+one = back("add", amount="7", what="tea")
+try:
+    a.serve(one, None)
+    raise SystemExit("it threw away what the user wrote while the question was open")
+except RuntimeError as e:
+    assert "changed while I asked" in str(e) and rows()[-1][3] == "cake", e
+type(host).approve = approve
+
 # "that was 15 not 50" only straight after the 50
 put(TOP)
 do("add", amount="50", what="lunch")

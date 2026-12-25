@@ -230,6 +230,17 @@ class Table:
         whole = BOM * self.raw.startswith(BOM) + self.coded("".join(lines))
         if entry:
             want[sorted(self.entries).index(at)] = entry
+        self.put(whole, today)
+        if [e for _, e in sorted(self.entries.items())] != want:
+            raise RuntimeError("the expense table does not say what I wrote. Look at it before you go on")
+
+    def back(self, whole, today):
+        """Makes it again what it was, byte for byte."""
+        self.free()
+        self.put(whole, today)
+
+    def put(self, whole, today):
+        """All of the table, or nothing, and read again."""
         new = self.path.with_name("spending.new")
         try:
             new.write_bytes(whole)
@@ -248,7 +259,7 @@ class Table:
             except OSError:
                 pass                            # looked at by a virus scanner: the next change writes over it
         self.load(today)
-        if self.raw != whole or [e for _, e in sorted(self.entries.items())] != want:
+        if self.raw != whole:
             raise RuntimeError("the expense table does not say what I wrote. Look at it before you go on")
 
     def usual(self, among=None):

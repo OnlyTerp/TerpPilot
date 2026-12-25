@@ -48,8 +48,8 @@ RULES = [(act, more, re.compile(p)) for act, more, *some in (          # more: w
     ("again", {}, r"(?:a )?new game (?:with the )?same players|rematch"),
     ("end", {}, r"stop (?:keeping|counting) (?:the )?(?:score|points)")) for p in some]
 UNDO = re.compile(r"undo (?:the|that) (?:last )?(?:points?|score)|take (?:that|the|the last|that last) points? back|take back (?:that|the|the last|that last) points?|undo (?:the|that) new game")
-# These are said about anything. TerpPilot's own undo has "undo" and "undo that" first, for as long as something stands on its list, and it cannot take back what an
-# add-on did. So what is told here always names the words that surely reach this add-on: "take that point back", "undo the new game"
+# These are said about anything. TerpPilot's own undo has "undo" and "undo that" first, for as long as something stands on its list, and takes back what was done last,
+# here or elsewhere, see way_back. So what is told here always names the words that surely mean the game: "take that point back", "undo the new game"
 BARE = re.compile(r"undo(?: (?:that|it|the last one))?|take (?:that|it) back|scratch that")
 INSTEAD = [re.compile(p) for p in (rf"(?:(?:that|it) was |(?:that|it){IS} |i (?:meant|said) )(?:for )?{WHO}", rf"for {WHO}", rf"{WHO} not \w+")]
 SURELY = re.compile(rf"(?:(?:that|it) was |i (?:meant|said) )(?:for )?{WHO}")            # without a "no" in front only this, and only with a name exactly as it is: "it's time" is not about Tim, nor "it's done" about Don
@@ -134,6 +134,7 @@ class Addon:
         self.heard = self.changed = float("-inf")       # the last word and the last change since the program started
         self.undone = False                             # the last change took something back, so "that was Alex" is not about the points before it
         self.open = None                                # the question that waits for a name: {step, names, since, n}
+        self.marks, self.did = 0, None                  # each change has a number; did: the one that the last step made
         self.load()
 
     # ---- the file -------------------------------------------------------------
@@ -143,7 +144,7 @@ class Addon:
             if not sound(d["now"]) or not isinstance(d["at"], (int, float)):
                 raise ValueError
             self.g, self.at = d["now"], float(d["at"])
-            self.before = [b for b in d["before"][-BACK:] if isinstance(b.get("what"), str) and sound(b["was"]) and (b.get("add") is None or b["add"][0] in b["was"]["scores"] and isinstance(b["add"][1], int))]
+            self.before = [dict(b, mark=0) for b in d["before"][-BACK:] if isinstance(b.get("what"), str) and sound(b["was"]) and (b.get("add") is None or b["add"][0] in b["was"]["scores"] and isinstance(b["add"][1], int))]
         except FileNotFoundError:
             pass
         except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):
@@ -244,8 +245,8 @@ class Addon:
     def serve(self, step, window):
         act = str(step.get("act") or "show").casefold()
         with self.lock:
-            asked, self.open = self.open, None              # whatever comes now, an old question is over
-            if act == "undo" and asked and time.monotonic() - asked["since"] < ASKED:           # it is meant for what was just said, and not for the point before it
+            asked, self.open, self.did = self.open, None, None              # whatever comes now, an old question is over
+            if act == "undo" and not step.get("mark") and asked and time.monotonic() - asked["since"] < ASKED:           # it is meant for what was just said, and not for the point before it
                 return f"That was not counted, so there is nothing to take back. {self.after()}"
             if act == "answer":
                 if not asked:
@@ -264,7 +265,8 @@ class Addon:
     def change(self, what, add=None, **new):
         """The one place where a game becomes another one. what: how it is told when it is taken back. add: (who, n) when these were points."""
         if self.g:
-            self.before = [*self.before[-BACK + 1:], dict(what=what, was=dict(self.g, on=self.on()), add=add)]      # on: taking back a new game must not wake one that slept
+            self.marks = self.did = self.marks + 1
+            self.before = [*self.before[-BACK + 1:], dict(mark=self.did, what=what, was=dict(self.g, on=self.on()), add=add)]      # on: taking back a new game must not wake one that slept
         self.g = {**(self.g or {}), **new}
         return self.keep(False)
 
@@ -372,6 +374,8 @@ class Addon:
             raise RuntimeError(self.none())
         if not self.before:
             raise RuntimeError("there is nothing in this game to take back")
+        if step.get("mark") and self.before[-1]["mark"] != step["mark"]:
+            raise RuntimeError("something else was changed in the game since, so I left it")
         *self.before, last = self.before
         self.g = last["was"]
         fail = self.keep()
@@ -493,6 +497,10 @@ class Addon:
         return f"On with it. {self.after()}" + f" Between points I stay on the line for up to {LEFT // 60} minutes." * woke + fail
 
     # ---- the bar and the planner ------------------------------------------------
+    def way_back(self, step):
+        """For "undo that", asked right after each step: the change that this one made, and nothing when it made none."""
+        return dict(do="score", act="undo", mark=self.did) if self.did else None
+
     def told(self, step):
         act, who, n = str(step.get("act") or "show"), names.clean(step.get("who") or ""), step.get("n", 1)
         if act == "add":

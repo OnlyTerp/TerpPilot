@@ -15,6 +15,7 @@ from types import SimpleNamespace as Deed
 import win32gui
 
 import door
+import extras
 import knobs
 import native
 import pc
@@ -41,7 +42,7 @@ FRAMES = {"minimize", "maximize", "restore", "move", "full screen"}
 QUIET = {"sys": {"find", "clipboard", "read", "pc", "power", "undo"}, "media": {"info", "stop", "undo"}, "obs": {"status"}, "agent": {"read", "status", "show", "watch", "drop", "waiting", "more", "yet"}, "work": {"open", "status"}, "habit": {"run", "list", "timers"}, "pick": {"download"}, "web": {"find"}, "privacy": {"have", "where", "list"}, "hello": None, "narrate": None,
          "drag": {"pan", "zoom", "hover", "undo", "redo", "double", "right"}, "pc": {"reload", "keep scrolling", "stop scrolling"}, "guide": None, "follow": None, "listen": None, "cells": None, "doc": None, "gsheet": None, "gdoc": None, "peek": None, "fill": None, "count": None, "space": None, "undo": None, "fix": None, "timer": None, "weather": None, "list": None, "remember": None, "forget": None, "recall": None, "page": None, "check": None, "papers": None, "tools": None, "tool": None, "teach": None, "rest": None, "agenda": None, "tweak": None, "skill": None, "pin": {"list", "there"}, "program": {"updates", "stop"}}
 QUIET["drag"] |= {"middle", "pick", "let go"}
-LOOSE = {"files", "files window", "window", "sound", "setting", "clipboard", "timer", "note", "list", "habit"}      # what goes back by itself, whatever was pressed after it
+LOOSE = {"files", "files window", "window", "sound", "setting", "clipboard", "timer", "note", "list", "habit", "addon"}      # what goes back by itself, whatever was pressed after it
 QUIET["pdf"] = None              # it notes its copies itself; without one nothing was changed
 QUIET["backup"] = None           # it writes down itself what can go back
 KEYS = re.compile(r"(?i)(?:shift\+)?(?:tab|escape|esc|home|end|page ?up|page ?down|(?:arrow)?(?:up|down|left|right))|ctrl\+(?:c|a|f|home|end)")
@@ -139,7 +140,7 @@ class Past:
         """said: what is put back ("the text in Notes"), or a sentence for when it is. Without back: what was done ("I pressed Send"), because then that is all there is to say."""
         if self.busy and job is None:
             return None                 # putting back is not one more thing to put back
-        deed = Deed(at=time.time(), job=job or self.job, kind=kind, said=said, back=back, **{**dict(do=None, settle=None, waits=lambda: False), **more})
+        deed = Deed(at=time.time(), job=job or self.job, kind=kind, said=said, back=back, **{**dict(do=None, settle=None, waits=lambda: False, part=None), **more})
         with self.lock:                 # agents add theirs from the background
             self.count += 1
             deed.n = self.count
@@ -291,6 +292,8 @@ def after(me, step, window, known):
         return
     if do in ("draw", "media", "drag") and (act == "undo" or step.get("undo") or step.get("erase") or step.get("clear")):
         past.forget("sketch" if step.get("mine") else do, bool(step.get("clear")))
+    elif do != "pc" and isinstance(part := me.host and me.host.owner(do), extras.Extra) and way_back(me, part, step, window):
+        pass                            # before the next line: what it did in a window has been written down by itself, what it did besides that has not
     elif past.count != count or do in QUIET and (QUIET[do] is None or act in QUIET[do]):
         pass
     elif do == "pc":
@@ -324,7 +327,38 @@ def by_addon(me, step, window, do, act):
         add("note", "That is written down for whoever builds me, and stays there.")
     elif do != "drag":
         said = door.told(me.host, step)
-        add("other", flat(said).rstrip(".") if said else f"I did that ({do})")
+        add("other", flat(said).rstrip(".") if said else f"I did that ({do})", part=me.host and me.host.owner(do))
+
+
+def way_back(me, part, step, window):
+    """For an add-on that somebody else wrote: writes down how it takes this back, and gives whether it can. It names a step of its own for that, right after the one that
+    it is about, and that one runs like any other step of it, with the same questions."""
+    from pilot import Halt
+    back = door.ask(me.host, part.name, "way_back", step, part=part)
+    if not back:
+        return False
+    past, what = me.past, f"what the add-on {part.name} did"
+
+    def go():
+        if me.host.owner(step["do"]) is not part:
+            raise Left(f"The add-on {part.name} was switched off or changed since, so {what} stays.")
+        if any(d.part is part and d.n > deed.n for d in past.done):         # most know only their last change, and that is another one by now
+            raise Held(f"The add-on {part.name} did something else after that, so I left what it did before.")
+        told = len(me.told)
+        try:
+            me.serve(dict(back), window)
+        except (PermissionError, Halt):
+            raise                               # he may still want it later
+        except Exception:
+            for d in past.done:                 # this one stays as it is and leaves the list, and the next "undo that" must not take the one before for it
+                if d.part is part and d.n < deed.n:
+                    d.back, d.said = None, f"The add-on {part.name} did something before that"
+            raise
+        said, me.told[told:] = flat(" ".join(me.told[told:])), []
+        if said:
+            deed.said = said[:300].rstrip(".!?") + "."          # in its words: it knows best how things are now
+    deed = past.add("addon", what, go, part=part)
+    return True
 
 
 def on_pc(me, act, window, was):

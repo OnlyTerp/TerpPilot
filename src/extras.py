@@ -59,7 +59,7 @@ SEES = set("""read look rows painted canvas text title url app at labels options
 DRAWS = {"show", "put", "erase", "clear", "paint", "touch", "untouch", "screens", "free"}
 SHELL = {"show-overlay", "hide-overlay", "open-panel", "close-panel"}         # the others end TerpPilot, or let other programs film it
 SECRET = {"eval", "exec", "compile", "__import__", "globals", "vars", "breakpoint", "input"}
-PARTS = dict(serve=2, quick=2, told=1, around=0, busy=0, there=0, stop=0, close=0)         # what the app calls on an Addon, and with how many things
+PARTS = dict(serve=2, quick=2, told=1, way_back=1, around=0, busy=0, there=0, stop=0, close=0)         # what the app calls on an Addon, and with how many things
 
 
 class Bad(RuntimeError):
@@ -557,7 +557,7 @@ class Extra:
                 try:
                     inspect.signature(getattr(self.real, what)).bind(*[None] * n)
                 except TypeError:
-                    raise Bad(f"{self.name}: {what} has to be def {what}({', '.join(('self', *dict(serve=('step', 'window'), quick=('text', 'window'), told=('step',)).get(what, ())))})")
+                    raise Bad(f"{self.name}: {what} has to be def {what}({', '.join(('self', *dict(serve=('step', 'window'), quick=('text', 'window'), told=('step',), way_back=('step',)).get(what, ())))})")
         if not isinstance(self.real.DO, (set, list, tuple)) or not self.real.DO or not all(isinstance(d, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,23}", d) for d in self.real.DO):
             raise Bad(f'{self.name}: DO has to name its steps, in small letters: DO = {{"{self.name}"}}')
         if not isinstance(self.real.PROMPT, str):
@@ -600,6 +600,13 @@ class Extra:
             return str(self.real.told(step))[:120]
         except Exception:                       # what it did is done; only the line about it is missing
             return self.name
+
+    def way_back(self, step):
+        """The step of its own that takes back what this one just did, or None, see undo.py."""
+        back = fence.flat(self.real.way_back(dict(step))) if hasattr(self.real, "way_back") else None
+        if back is not None and not (isinstance(back, dict) and back.get("do") in self.DO):
+            raise TypeError(f"way_back gave {back!r}"[:80])
+        return back
 
     def busy(self):
         return self.is_it("busy")

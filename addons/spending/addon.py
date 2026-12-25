@@ -18,6 +18,7 @@ KINDS = {kind: words.split() for kind, words in dict(
     home="home rent furniture", bills="bills electricity internet insurance", health="health pharmacy medicine dentist doctor gym", clothes="clothes shoes clothing jacket shirt pants socks",
     fun="fun movies cinema concert games", gifts="gifts gift present presents flowers", travel="travel hotel flight flights").items()}
 KIND = {word: kind for kind, words in KINDS.items() for word in words}
+KEPT = 20                       # so many changes can be taken back
 FRESH = 600                     # seconds in which "that was 15 not 50" means what was just noted
 
 # ---- how it is said ----------------------------------------------------------
@@ -94,11 +95,15 @@ class Addon:
 
     def __init__(self, host):
         self.host, self.table, self.last, self.at = host, Table(host.data), None, 0
+        self.past, self.marks, self.did = [], 0, None           # what can be taken back: (number, the table before, the table after, what to ask or ""). did: the number of what the last step changed
         self.today = date.today
 
     # ---- what the planner or quick wants --------------------------------------------
     def serve(self, step, window):
         act = str(step.get("act") or "")
+        self.did = None
+        if act == "back" and step.get("mark"):          # only TerpPilot says that, see way_back
+            return self.back(step["mark"], self.today())
         if act not in ("add", "sum", "biggest", "list", "remove", "change", "where"):
             raise RuntimeError(f"the expense list cannot do {act[:30] or 'nothing'}")
         if act == "where":
@@ -141,8 +146,10 @@ class Addon:
         what, on = self.what(step.get("what")), said.day(step.get("when"), today)
         table = self.table.load(today)
         entry = Entry(on, amount.quantize(Decimal("0.01")), self.currency(step.get("currency") or sign, table), what, self.kind(step.get("category")) or next((ROOT[w] for w in reversed(split(what)) if w in ROOT), ""))
+        was = table.raw
         entry = table.add(entry, today)
         self.last, self.at = entry, time.monotonic()
+        self.changed(was, f"Remove from your expenses: {self.line(entry, today, True)}")
         return f"Noted: {self.line(entry, today)}."
 
     def line(self, e, today, full=False):
@@ -227,6 +234,7 @@ class Addon:
         self.same(raw, today)
         table.swap(at, None, today)
         self.last = None
+        self.changed(raw, "")                   # to have it again loses nothing, so that needs no yes
         return f"Removed: {self.line(entry, today)}."
 
     def change(self, step, today):
@@ -256,7 +264,30 @@ class Addon:
         self.same(raw, today)
         table.swap(at, after, today)
         self.last, self.at = after, time.monotonic()
+        self.changed(raw, f"Change the expense {self.line(after, today, True)}, back to {self.line(entry, today, True)}")
         return f"Changed. It says now: {self.line(after, today)}{f', {after.category}' if more else ''}."
+
+    def changed(self, was, ask):
+        self.marks = self.did = self.marks + 1
+        self.past = [*self.past[1 - KEPT:], (self.did, was, self.table.raw, ask)]
+
+    def back(self, mark, today):
+        """The table as it was before the last change here. Only while nothing else has happened to it, or that would be lost."""
+        now = self.table.load(today).raw
+        number, was, after, ask = self.past[-1] if self.past else (0, b"", b"", "")
+        if number != mark or now != after:
+            raise RuntimeError("the expense table was changed since, so I left it alone")
+        if ask and not self.host.approve(ask):
+            raise RuntimeError("you said no")
+        self.same(now, today)
+        self.table.back(was, today)
+        self.past, self.last = self.past[:-1], None
+        n = len(self.table.entries)
+        return f"Took that back. {many(n)} {'is' if n == 1 else 'are'} noted."
+
+    def way_back(self, step):
+        """For "undo that", asked right after each step: exactly what that one changed, and nothing when it changed nothing."""
+        return dict(do="spending", act="back", mark=self.did) if self.did else None
 
     def same(self, raw, today):
         """The yes was for what the table said then."""
