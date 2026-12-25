@@ -15,10 +15,18 @@ from dictate import written
 bad, n = [], 0
 
 
+gave_up = []         # why the box was left alone, newest last. One correction in a page stopped once in 40 runs and nobody knows why: the next time it says so
+def told(self, *a, first=dictate.NoBox.__init__, **k):
+    first(self, *a, **k); f, way = sys._getframe(1), []
+    while f and len(way) < 7: way.append(f"{f.f_code.co_name}:{f.f_lineno}"); f = f.f_back
+    gave_up.append(f"{self} ({' < '.join(way)})")
+dictate.NoBox.__init__ = told
+
+
 def check(name, got, want=True):
     global n
     n += 1; ok = got == want
-    if not ok: bad.append(name); print("FAIL ", name, "\n        got ", repr(got), "\n        want", repr(want), flush=True)
+    if not ok: bad.append(name); print("FAIL ", name, "| gave up last:", " | ".join(gave_up[-2:]) or "never", "\n        got ", repr(got), "\n        want", repr(want), flush=True)
 
 
 WRITTEN = {        # as the listener writes it down -> as it should stand in the box
