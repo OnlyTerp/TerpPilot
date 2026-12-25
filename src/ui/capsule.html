@@ -470,7 +470,7 @@ async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!qu
   await new Promise(r=>{if(pc.iceGatheringState==='complete')r();pc.onicegatheringstatechange=()=>pc&&pc.iceGatheringState==='complete'&&r();setTimeout(r,1500)});
   send({t:'offer',sdp:pc.localDescription.sdp,voice:localStorage.voice||null})
  }catch(e){fail(deafWhy(e))}finally{opening=false}}
-const deafWhy=e=>e.name==='NotAllowedError'?'Windows blocked the microphone. Allow it in Settings, then try again.':e.name==='NotFoundError'?'No microphone found. Plug one in, or '+(writeKey?'press '+writeKey+' and type':'click the keyboard here and type'):e.name==='NotReadableError'?'Another program holds the microphone. Close it, then try again.':String(e.message||e);
+const deafWhy=e=>e.name==='NotAllowedError'?'Windows blocked the microphone. Allow it in Settings, then try again.':e.name==='NotFoundError'?'No microphone found. Plug one in, or '+(writeKey?'press '+writeKey+' and type':'click the keyboard here and type'):e.name==='NotReadableError'||e.name==='AbortError'?'The microphone did not open. Another program may hold it. If not, unplug it and plug it in again.':String(e.message||e);
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
 let aside=false,newest={};
 let apart=false;      // "hold on a second": he talks to somebody else, and this PC's own ears wait for "I'm back"
@@ -506,12 +506,14 @@ const mike=async()=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut(
 function silence(m){const was=resting();quiet=m.on;if(quiet){replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);if(ctx){ctx.close();ctx=null}}
  if(m.text)say(m.text,'','it');else if(was&&ready)rest();else paint()}
 const chosen=async()=>{const d=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='audioinput'&&d.deviceId==='default');return d?d.label+d.groupId:''};
-let using='',plugs,shy=false;    // shy: he was muted when the call dropped, so the microphone does not open by itself
+let using='',plugs,tried=0,shy=false;    // shy: he was muted when the call dropped, so the microphone does not open by itself
 const known=async()=>{if(!mic)return;hear();mic.getAudioTracks()[0].onended=changed;using=await chosen()};
-function changed(){clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||mic.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using)return;const me=pc;
+/* A Bluetooth headset that was only just switched on can take seconds to begin, so it is tried again for a while. Until then the one before it goes on, if it is still there. */
+function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||mic.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using)return;const me=pc;
  try{const s=await mike(),t=s.getAudioTracks()[0];if(me!==pc||!mic)return t.stop();t.enabled=!muted&&!A.shut;if(pc&&pc.getSenders&&!aside&&!apart)await pc.getSenders()[0].replaceTrack(t);
   mic.getTracks().forEach(x=>x.stop());near.close();mic=s;near=tap(s);known();if(waiting)return;ear=meter(s);pass('Using the other microphone')}
- catch{if(waiting)return unwait(true);if(me===pc&&mic)pass('The microphone is gone. Plug one in')}},700)}
+ catch(e){if(me!==pc||!mic)return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
+  if(over&&!waiting)pass(gone?'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}
 /* Is there one at all? Only asked, nothing is opened. Without one the bar offers to type, and Talk is back as soon as he plugs one in; call() asks once more, in case Windows did not tell. */
 async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await navigator.mediaDevices.enumerateDevices()).some(d=>d.kind==='audioinput');if(deaf!==was)kind==='tip'?rest():paint()}
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',changed);navigator.mediaDevices.addEventListener('devicechange',()=>plugged().catch(none));plugged().catch(none)}

@@ -3,7 +3,7 @@ one that takes seconds to begin, an output that goes in the middle of a call.
 
     python lab/pc_mic_test.py          stand-ins only: no microphone is opened, nothing is played and no setting of this PC is changed
     python lab/pc_mic_test.py page     only what the bar does, which needs Node.js"""
-from here import LAB, ROOT, SCRATCH
+from here import SCRATCH
 import json, shutil, subprocess, sys, types
 from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent / "src"
@@ -95,13 +95,20 @@ const g={console,Math,JSON,Date,URLSearchParams,Intl,setTimeout:(f,ms)=>at(f,ms)
  addEventListener(){},getComputedStyle:()=>thing(),ResizeObserver:class{observe(){}},MutationObserver:class{observe(){}},Audio:class{},WebSocket:class{},AudioContext:Room,
  navigator:{mediaDevices:{getUserMedia:open,enumerateDevices:async()=>[{kind:'audioinput',deviceId:'default',label:other,groupId:''}],addEventListener:(k,f)=>{heard[k]=[...heard[k]||[],f]}}}};
 g.window=g;g.document.querySelectorAll=()=>[];vm.createContext(g);vm.runInContext(code,g);const js=x=>vm.runInContext(x,g),plug=(o,w='')=>{other=o;wrong=w;for(const f of heard.devicechange)f({type:'devicechange'})};
-g.count=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++};js("ws={readyState:1,send:count};ready=true;how='local';phrase=''");
+g.count=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++};js("window.why=deafWhy;ws={readyState:1,send:count};ready=true;how='local';phrase=''");
 const shown=()=>js('text.join(" ")'),out={};
 (async()=>{
  js('call()');await pass(1000);out.call=[js('!!pc&&!!mic'),talk()];
  for(const r of rooms)if(!r.none)r.state='suspended';          // what Chromium does when the output it plays on is gone
  out.deaf=talk();await pass(1500);out.mute=js('ctx.state');
  js('hang()');await pass(100);js("ctx.state='suspended'");await pass(3000);out.rest=js('ctx.state');
+ const now=()=>js('mic?mic.of+" "+mic.getAudioTracks()[0].readyState:"none"'),fresh=async()=>{js('hang()');wrong='';other='A';await pass(3000);js('call()');await pass(1000);js("say('','','quiet')")};
+ await fresh();plug('B','NotReadableError');await pass(1500);out.slow=[now(),shown()];wrong='';await pass(3000);out.slow.push(now(),shown());
+ await fresh();plug('B','NotReadableError');await pass(60000);out.never=[now(),shown(),mics.length];
+ await fresh();js('mic').getTracks()[0].stop();plug('B','NotReadableError');await pass(1000);out.held=[now(),shown()];await pass(21500);out.held.push(shown());
+ await fresh();js('mic').getTracks()[0].stop();plug('','NotFoundError');await pass(1000);out.gone=shown();plug('C');await pass(1000);out.back=now();
+ js("hang();phrase='Hey Terp';");await pass(3000);out.waits=[js('waiting'),now()];plug('D','NotReadableError');await pass(1500);out.waits.push(js('waiting'),now());wrong='';await pass(3000);out.waits.push(js('waiting'),now());
+ out.why=['NotReadableError','AbortError'].map(name=>g.why({name,message:'Timeout starting audio source'}));
  console.log(JSON.stringify(out));process.exit()
 })().catch(e=>{console.log(String(e.stack));process.exit(1)})
 """
@@ -117,6 +124,15 @@ def bar():
     check("the headphones are pulled out in a call: the ears still get it", out["deaf"] == 1, out["deaf"])
     check("  and the voice goes on a second later", out["mute"] == "running", out["mute"])
     check("  without a call nothing is woken", out["rest"] == "suspended", out["rest"])
+
+    a, said, b, then = out["slow"]
+    check("a Bluetooth headset that takes three seconds: the other microphone goes on meanwhile, and nothing is said to be gone", a == "A live" and "gone" not in said, out["slow"])
+    check("  then the call has it", b == "B live" and "other microphone" in then, out["slow"])
+    check("one that never opens: the old one stays, without a word", out["never"][0] == "A live" and "gone" not in out["never"][1], out["never"])
+    check("  and with no other one he is told that it did not open, not that there is none", "Waiting for" in out["held"][1] and "did not open" in out["held"][2], out["held"])
+    check("the only one unplugged: told at once, and the next one is taken", "microphone is gone" in out["gone"] and out["back"] == "C live", (out["gone"], out["back"]))
+    check("it waits for the start phrase, and such a headset comes: it goes on waiting, then with that one", out["waits"] == [True, "C live", True, "C live", True, "D live"], out["waits"])
+    check("one that did not begin gets a sentence, not Chromium's own words", all("did not open" in x and len(x) < 140 for x in out["why"]), out["why"])
 
 
 if __name__ == "__main__":
