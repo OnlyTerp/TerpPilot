@@ -130,6 +130,7 @@ def engine(name=""):
     e.names, e.name, e.code, e.voice, e.sound = [t.name for t in e.found], name, None, Fake(Voice=None), lambda t: None; return e
 e = engine(); check("a voice from the web is not taken by itself, though it sounds best", e.speaks("en") and "Zira" in e.title, e.title); check("  and in his language he rather reads it", e.speaks("de") is False)
 e = engine("Aria"); check("  one that he chose by name is his choice", e.speaks("en") and "Aria" in e.title, e.title)
+e = engine("Katja"); check("  also in another language than English", e.speaks("de") and "Katja" in e.title, e.code)
 
 # ---- who can reach out at all -----------------------------------------------------
 # Every file of the program that can open a connection, and why that is right when everything is on this PC. A new one belongs here, and docs/PRIVACY.md may need a word about it

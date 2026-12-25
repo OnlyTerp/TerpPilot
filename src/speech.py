@@ -246,8 +246,9 @@ class Engine(Reader):
             return self.able
         rank = lambda v: next((i for i, b in enumerate(BEST) if re.search(rf"\b{b}\b", v[1].lower())), len(BEST))
         every = list(zip(self.found, self.names))
-        fits = sorted((v for v in every if not ONLINE.search(v[1]) and ("english" in v[1].lower() if code == "en" else tongue.ALL[code]["windows"] in tongue.spoken(v[0].GetAttribute("Language")))), key=rank)
-        named = [v for v in (every if code == "en" else fits) if self.name and self.name.lower() in v[1].lower()]
+        known = sorted((v for v in every if ("english" in v[1].lower() if code == "en" else tongue.ALL[code]["windows"] in tongue.spoken(v[0].GetAttribute("Language")))), key=rank)
+        fits = [v for v in known if not ONLINE.search(v[1])]
+        named = [v for v in (every if code == "en" else known) if self.name and self.name.lower() in v[1].lower()]
         self.code, self.able = code, code == "en"
         for v, title in named + fits:
             try:
