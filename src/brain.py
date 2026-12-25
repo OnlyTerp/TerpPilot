@@ -650,7 +650,7 @@ class OpenBrain(Web):
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
                                               **({} if key and not parts.at_home(dict(use="api", address=address or "")) else dict(http_client=openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))))      # a model at home: past every proxy, and nowhere else
-        if not client and address and self.where != "api.openai.com":
+        if not client and address and not re.search(r"(?:^|\.)api\.openai\.com$", parts.urlsplit(address).hostname or ""):       # eu.api.openai.com is OpenAI too
             self.client.organization = self.client.project = None       # the library takes them from Windows' variables and would tell every service, not only OpenAI
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
         self.guess = bool(key and effort)       # not every service knows that word: see ask

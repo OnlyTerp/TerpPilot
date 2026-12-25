@@ -48,10 +48,11 @@ def rules():
         got = raises(parts.Wrong, lambda: setup(text))
         check(f"a mistake is told plainly: {says}", says in got and "sk-abc" not in got, got)
     body = "aB3dE5fG7hJ9" * 3
-    for one in ("gs" + "k_" + body, "xa" + "i-" + body, "AI" + "za" + body, "h" + "f_" + body, "gh" + "p_" + body, body[:32], "0123456789abcdef" * 2):
+    for one in ("gs" + "k_" + body, "xa" + "i-" + body, "AI" + "za" + body, "h" + "f_" + body, "gh" + "p_" + body, body[:32], "0123456789abcdef" * 2, "secret_" + body, "github" + "_pat_" + body[:22] + "_" + body):
         got = raises(parts.Wrong, lambda: setup(f'[brain]\nuse="api"\nmaker="openai"\nmodel="m"\nkey="{one}"')), raises(parts.Wrong, lambda: setup(f'[servers.shop]\ncommand="x"\nkeys=["{one}"]'))
         check(f"a key where its name belongs, {one[:4]}: refused, and not repeated", "that is a key itself" in got[0] and "never a key itself" in got[1] and one[4:16] not in str(got), got)
-    names = ["GROQ_API_KEY", "HF_TOKEN", "hf_token", "gsk_key", "MISTRAL_API_KEY_2", "my_company_openrouter_key_2026", "OPENAI_API_KEY_FOR_TERPPILOT", "SKYNET_KEY"]
+    check("  nor one with a - in it, of a maker nobody here knows", all(map(parts.is_key, ("nv" + "api-" + "Ab_d3-" * 8, "tg" + "p_v1_" + "aB3dE5f-hJ9_" * 3, "sk-" + "or-v1-" + "key"))))
+    names = ["GROQ_API_KEY", "HF_TOKEN", "hf_token", "gsk_key", "MISTRAL_API_KEY_2", "my_company_openrouter_key_2026", "OPENAI_API_KEY_FOR_TERPPILOT", "SKYNET_KEY", "hf_token_for_terppilot", "secret_openrouter_api_key", "xai_api_key_for_terppilot", "MYCOMPANYOPENROUTERKEY2026", "MyCompanyOpenRouterKey2026", "TEAM42OPENAIAPIKEYPROD", "my-company-openrouter-key"]
     check("names of variables stay names", not any(map(parts.is_key, names)), [n for n in names if parts.is_key(n)])
     os.environ["Q" + "7W8E9R0T" * 3] = "x"; check("  also an odd one, when Windows has it", not parts.is_key("Q" + "7W8E9R0T" * 3)); del os.environ["Q" + "7W8E9R0T" * 3]
     s = setup('[brain]\nuse="local"\nmodel="qwen"\naddress="http://127.0.0.1:1234/v1"')
@@ -194,12 +195,15 @@ def variables():
         text = parts.leaves(setup("")); check("  on the settings page too, and nobody else", "two.example.com" in text and "Anthropic," not in text and "to Anthropic" not in text, text)
         check("  and it is looked for there", [parts.where(f())[1:] for f in (openai_, plan)] == [("one.example.com", 81), ("two.example.com", 443)], 0)
         check("  with a warning when a key goes there in the clear", [parts.bare(f()) for f in (openai_, claude, plan)] == ["one.example.com", "", ""], 0)
+        os.environ["ANTHROPIC_BASE_URL"] = "https://two.example.com/v1?team=1"; check("  whatever hangs on that address", parts.goes(plan()).startswith("two.example.com,"), parts.goes(plan()))
         check("  an address in the setup, a model at home and ChatGPT's plan have nothing to do with it", [parts.redirected(m) for m in (other(), mine(use="local", model="m"), mine(use="chatgpt"))] == [("", "")] * 3, 0)
         os.environ.update(OPENAI_ORG_ID="org-1", OPENAI_PROJECT_ID="proj-1", OPENAI_API_KEY="k", TERP_OTHER_KEY="k", OPENAI_BASE_URL=at + "/v1")
         for name, m, want in ("another service", other(), None), ("a model at home", mine(use="local", model="m", address=at + "/v1"), None), ("OpenAI, wherever that is", openai_(), "org-1"):
             brain.made(m, "Rules.", False).ask("Hi"); h = lower(Pretend.got[-1][1]); check(f"  the numbers of his OpenAI account: {name}", (h.get("openai-organization"), h.get("openai-project")) == (want, want and "proj-1"), h)
     finally:
         s.shutdown()
+        os.environ["OPENAI_ORG_ID"] = "org-1"; kept = [brain.made(mine(use="api", maker="openai", model="m", key="TERP_OTHER_KEY", address=a), "Rules.", False).client.organization for a in ("https://eu.api.openai.com/v1", "https://api.openai.com:443/v1", "https://api.openai.com.example.com/v1", "https://notapi.openai.com.example.com/v1")] if os.environ.get("TERP_OTHER_KEY") else []
+        check("  OpenAI's own addresses for a region get them, one that only looks alike does not", kept == ["org-1", "org-1", None, None], kept)
         for k in names: os.environ.pop(k, None)
         os.environ.update({k: v for k, v in had.items() if v is not None})
 

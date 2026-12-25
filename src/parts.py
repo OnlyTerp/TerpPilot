@@ -84,9 +84,15 @@ def web(address):
         return False
 
 
+# "hf_token_for_terppilot", "MYCOMPANYOPENROUTERKEY2026": a name says what it is, and has its digits in one place at most. The first word can be how a key begins.
+CALLED = re.compile(r"(?i)^(?!sk[-_])(?=(?:[a-z]+[-_])(?:[a-z\d]+[-_])*(?:key|token|secret|api)\d{0,8}(?:[-_]|$)|[a-z\d]*(?:key|token|secret))[a-z_-]*\d{0,8}[a-z_-]*$")
+
+
 def is_key(text):
     """Is this a key itself, where the name of the variable that holds it belongs? By how the known ones begin, or by a long run of letters and digits. What Windows has a variable of that name for is a name."""
-    return text not in os.environ and bool(re.match(r"sk[-_]|(?:AIza|AQ\.)(?=.{16})|(?:[gprw]sk|pk|xai|hf|gh[pousr]|github_pat|xox[a-z]|glpat|ntn|secret)_?-?(?=.{16})[\w-]*[a-z\d]$", text)
+    if text in os.environ or CALLED.search(text):
+        return False
+    return len(text) >= 20 and "-" in text or bool(re.match(r"sk[-_]|(?:AIza|AQ\.)(?=.{16})|(?:[gprw]sk|pk|xai|hf|gh[pousr]|github_pat|xox[a-z]|glpat|ntn|secret)_?-?(?=.{16})[\w-]*[a-z\d]$", text)
                                            or any(re.search(r"\d", run) and re.search(r"[A-Za-z]", run) for run in re.findall(r"[A-Za-z\d]{20,}", text)))
 
 
@@ -220,7 +226,7 @@ def redirected(m):
     if not claude and (m["use"] != "api" or m.get("address")):
         return "", ""
     name, usual = ("ANTHROPIC_BASE_URL", "api.anthropic.com") if claude else ("OPENAI_BASE_URL", "api.openai.com")
-    address = os.environ.get(name, "").strip()
+    address = re.sub(r"[?#].*", "", os.environ.get(name, "").strip())       # whatever hangs on it, the requests go there
     return (name, address) if web(re.sub(r"(?<=//)[^/@]*@", "", address)) and urlsplit(address).hostname != usual else ("", "")
 
 
