@@ -109,8 +109,6 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
             raise
         model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=hands_free())
         model.many = other
-    if not other:
-        brisk(model)
     try:
         model.judge = Judge(model)
     except Exception:                           # another version of the speech model's program: he is heard all the same, only without the names
