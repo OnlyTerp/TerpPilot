@@ -138,6 +138,7 @@ import TerpCore
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main, using: away)
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] n in away(n); MainActor.assumeIsolated { self?.locked = true } }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.locked = false } }
+        hang()
         shortcutTaken = !key.use(prefs.shortcut); pilot.sight = { [weak self] s in await Camera.of(s, keep: await MainActor.run { self?.prefs.pictures == true }, hidden: { self?.desktop.hidden() ?? [] }, closed: self?.services.closed) }
         if CGPreflightScreenCaptureAccess() { Task.detached(priority: .utility) { Eyes.warm() } }
         // Escape twice ends everything, in whichever app the mouse is being moved. The Escape that Terp presses in a game does not count.
@@ -159,7 +160,61 @@ import TerpCore
     @ObservationIgnored private var escapes: Any?
     @ObservationIgnored private var trusted = false
 
+    // MARK: tasks from other programs
+
+    @ObservationIgnored private var door: Door.Server?
+    @ObservationIgnored private var jobs = Door.Jobs()
+    /// False if it should be open and is not, which Settings says.
+    private(set) var doorOpen = false
+    private func hang() {
+        pilot.asks = prefs.asks
+        if !prefs.door { door?.shut(); door = nil; doorOpen = false; return }
+        if door == nil { door = Door.Server(at: Door.path(in: store.folder)) { [weak self] ask in await self?.through(ask) ?? .no(Door.off, state: "off") } }
+        doorOpen = door != nil
+    }
+    private var state: String { phase == .holding ? "asking" : busy || job != nil || !waiting.isEmpty ? "working" : "idle" }
+    private func through(_ a: Door.Ask) async -> Door.Reply {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        func take(_ text: String) async -> Door.Reply {
+            guard prefs.ready else { return .no("TerpPilot is not set up yet. Open it once and choose a brain") }
+            guard state == "idle", !dictating else { return Door.Reply(ok: false, state: state, id: jobs.now, question: phase == .holding ? question : nil, error: "TerpPilot is busy. Wait for it, or stop it first") }
+            let id = jobs.begin()
+            request(text)
+            // Some words are dealt with at once and start no job.
+            if job == nil && !busy { jobs.end(status: .done, say: line, steps: [], ms: 0) }
+            if let w = a.wait, w > 0 { return await stay(id, w) }
+            return jobs.result(id) ?? Door.Reply(ok: true, state: "working", id: id)
+        }
+        switch a.verb {
+        case "status": return Door.Reply(ok: true, state: state, id: jobs.now, question: phase == .holding ? question : nil, version: version)
+        case "send": return await take(a.text ?? "")
+        case "wait":
+            let id = a.id ?? jobs.last
+            guard id > 0, id <= jobs.last else { return .no("there is no such task", state: state) }
+            return await stay(id, min(a.wait ?? 60, 3600))
+        case "answer":
+            let t = a.text ?? ""
+            guard phase == .holding else { return await take(t) }          // what it asked back is answered like anything that is said to it
+            guard Words.verdict(t, to: question) == false else { return Door.Reply(ok: false, state: "asking", id: jobs.now, question: question, error: "Only the person at the Mac can say yes to this. A program can say no, or stop") }
+            reply(false)
+            return Door.Reply(ok: true, state: state, id: jobs.now)
+        case "stop": stop(); return Door.Reply(ok: true, state: state, id: jobs.now)
+        default: return .no("I don't know “\(a.verb.cut(30))”", state: state)
+        }
+    }
+    /// Until that task is over, or it needs the person, or the time is up.
+    private func stay(_ id: Int, _ seconds: Double) async -> Door.Reply {
+        let end = Date().addingTimeInterval(seconds)
+        while true {
+            if let r = jobs.result(id) { return r }
+            if phase == .holding, jobs.now == id { return Door.Reply(ok: false, state: "asking", id: id, question: question) }
+            if Date() >= end { return Door.Reply(ok: false, state: state, id: id) }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+    }
+
     private func applied(_ old: Preferences) {
+        hang()
         // What was said to one brain is not passed on to another.
         if prefs.brain != old.brain || prefs.serverAddress != old.serverAddress { talk = [] }
         if old.speaks && !prefs.speaks { voice.hush() }          // also in the middle of a sentence
@@ -431,6 +486,7 @@ import TerpCore
         line = words; sub = ""; yours = false; shownAt = Date(); undoable = o.undo && o.status != .stopped; undoAt = Date(); streamed = ""
         talk += ["user: \(goal)", "assistant: \(words)"]; talk = talk.suffix(12)
         history.insert(Record(goal: goal, say: words, status: o.status, steps: o.steps, ms: o.ms, usedModel: o.usedModel, app: app), at: 0)
+        jobs.end(status: o.status, say: words, steps: o.steps, ms: o.ms)
         if history.count > 500 { history.removeLast(history.count - 500) }
         store.save("history", history)
         overlay.rest()

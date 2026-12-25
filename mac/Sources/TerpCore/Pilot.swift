@@ -55,6 +55,8 @@ public final class Pilot: @unchecked Sendable {
     /// How many times a brain may be asked in one job, and how many minutes of work one job may take. Waiting for a yes is not counted.
     /// By pictures it goes in smaller steps, so there it is half as many again.
     public var turns = 40, minutes = 15.0
+    /// "Ask before acting". Off leaves out one kind of question only, see `Gate.light`: whatever sends, buys, deletes, signs in or runs is asked about all the same.
+    public var asks = true
     /// A job that broke off before it was finished: "continue" takes it up again, with all of its words.
     public struct Unfinished: Codable, Sendable, Equatable {
         public var goal: String, steps: [String], say: String, status: Status, at: Date
@@ -623,7 +625,10 @@ public final class Pilot: @unchecked Sendable {
         if let why = Gate.ruledOut(step, s, goal: spoken) { throw Trouble(why) }
         var approved: String?
         // In a game its own buttons are moves, too.
-        func risk() -> String? { playing && step.act == "click" ? Gate.reach([s.row(step.id)?.name ?? ""], on: "", playing: true) : Gate.risk(step, s, typed: written(s), spoken: words, known: known, picked: picked) }
+        func risk() -> String? {
+            let q = playing && step.act == "click" ? Gate.reach([s.row(step.id)?.name ?? ""], on: "", playing: true) : Gate.risk(step, s, typed: written(s), spoken: words, known: known, picked: picked)
+            return q.flatMap { !asks && Gate.light(step, s, $0) ? nil : $0 }
+        }
         if risk() != nil {
             // The question and what is compared afterwards come from the same look at the window.
             try s.readAll()

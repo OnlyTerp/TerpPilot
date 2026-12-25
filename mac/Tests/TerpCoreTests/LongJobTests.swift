@@ -118,3 +118,114 @@ private func key(_ k: String, _ s: Fake) -> String? { Gate.risk(Step(["do": "key
     @Test(arguments: ["You sure?", "why not send it tomorrow", "no", "not now", "no problem with waiting, so don't"]) func isNoYes(_ t: String) { #expect(Words.verdict(t) != true) }
     @Test func aYesToSomethingElse() { #expect(Words.verdict("sure why not", to: "Delete 3 files") == true) }
 }
+
+// "Ask before acting", switched off: one kind of question goes, and no other.
+
+@Suite struct AskingLess {
+    private func job(_ s: Fake, _ step: String, asks: Bool) async -> (asked: [String], did: [String]) {
+        let (p, _) = pilot(Desk(s), [step]); p.asks = asks
+        let said = Locked(wrappedValue: [String]()); p.approve = { said.wrappedValue.append($0); return false }
+        _ = await p.run("do what the list says in this window")
+        return (said.wrappedValue, s.did)
+    }
+    @Test func aShortcutNoMenuExplains() async {
+        let on = await job(Fake(form), #"{"do":"key","keys":"cmd+shift+j"}"#, asks: true), off = await job(Fake(form), #"{"do":"key","keys":"cmd+shift+j"}"#, asks: false)
+        #expect(on.asked == ["Press cmd+shift+j in Notes"]); #expect(!on.did.contains("key cmd+shift+j"))
+        #expect(off.asked.isEmpty); #expect(off.did.contains("key cmd+shift+j"))
+    }
+    @Test func sendingIsAskedAllTheSame() async {
+        let off = await job(Fake(form), #"{"do":"set","id":1,"value":"Hi Ada"}"# + "\n" + #"{"do":"click","id":2}"#, asks: false)
+        #expect(off.asked.count == 1); #expect(!off.did.contains("press Send"))
+    }
+    @Test(arguments: ["Delete", "Buy now", "Pay", "Sign out", "Replace", "Install", "Empty Trash"]) func theButtonsThatCount(_ name: String) async {
+        let off = await job(Fake([Row(id: 1, kind: .button, label: name)]), #"{"do":"click","id":1}"#, asks: false)
+        #expect(off.asked.count == 1); #expect(off.did.isEmpty)
+    }
+    @Test func returnWithTextIsAskedAllTheSame() async {
+        let s = Fake(form); s.rows[0].value = "Hi Ada"; s.at = 1
+        let off = await job(s, #"{"do":"key","keys":"return"}"#, asks: false)
+        #expect(off.asked.count == 1); #expect(!off.did.contains("key return"))
+    }
+    @Test func aShortcutBesideWrittenTextIsAskedAllTheSame() async {
+        let s = Fake(form); s.rows[0].value = "Hi Ada"; s.at = 1
+        #expect(await job(s, #"{"do":"key","keys":"cmd+shift+j"}"#, asks: false).asked.count == 1)
+    }
+    @Test func notInABrowserAndNotInADialog() async {
+        let b = Fake(form); b.isBrowser = true; b.url = "https://example.com"
+        let d = Fake(form); d.dialog = ["Are you sure?"]
+        #expect(await job(b, #"{"do":"key","keys":"cmd+shift+j"}"#, asks: false).asked.count == 1)
+        #expect(await job(d, #"{"do":"key","keys":"cmd+shift+j"}"#, asks: false).asked.count == 1)
+    }
+    @Test func aShortcutThatSendsByItsMenu() async {
+        let s = Fake(form); s.commands = ["cmd+shift+d": "Message/Send"]
+        #expect(await job(s, #"{"do":"key","keys":"cmd+shift+d"}"#, asks: false).asked.count == 1)
+    }
+    @Test func onlyThatOneQuestion() {
+        let s = Fake(form), k = Step(["do": "key", "keys": "cmd+shift+j"])
+        #expect(Gate.light(k, s, "Press cmd+shift+j in Notes")); #expect(!Gate.light(k, s, "Quit Notes (cmd+shift+j)")); #expect(!Gate.light(Step(["do": "click", "id": 2]), s, "Press cmd+shift+j in Notes"))
+        #expect(!Gate.light(Step(["do": "key", "keys": "cmd+delete"]), s, "Press cmd+delete in Notes")); #expect(!Gate.light(Step(["do": "key", "keys": "cmd+return"]), s, "Press cmd+return in Notes"))
+    }
+}
+
+// Tasks from other programs.
+
+@Suite struct TheDoor {
+    private func place() -> String { let d = URL(fileURLWithPath: "/tmp/terp-door-\(UUID().uuidString.prefix(8))"); try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); return Door.path(in: d) }
+
+    @Test func whatIsAsked() {
+        #expect(Door.parse(["status"])?.ask == Door.Ask(verb: "status")); #expect(Door.parse(["stop"])?.ask == Door.Ask(verb: "stop"))
+        #expect(Door.parse(["send", "open Notes"])?.ask == Door.Ask(verb: "send", text: "open Notes")); #expect(Door.parse(["send", "open Notes", "--wait", "90"])?.ask == Door.Ask(verb: "send", text: "open Notes", wait: 90))
+        #expect(Door.parse(["send", "--wait", "5", "open Notes"])?.patience == 15)
+        #expect(Door.parse(["wait"])?.ask == Door.Ask(verb: "wait", wait: 60)); #expect(Door.parse(["wait", "7", "--timeout", "120"])?.ask == Door.Ask(verb: "wait", id: 7, wait: 120))
+        #expect(Door.parse(["answer", "no"])?.ask == Door.Ask(verb: "answer", text: "no"))
+    }
+    @Test(arguments: [[], ["send"], ["send", " "], ["send", "a", "b"], ["wait", "soon"], ["wait", "--timeout"], ["wait", "--timeout", "-1"], ["status", "now"], ["approve"], ["answer"], ["send", "x", "--wait", "99999"]])
+    func whatIsNot(_ a: [String]) { #expect(Door.parse(a) == nil) }
+
+    @Test func nobodyThere() {
+        let (line, code) = Door.run(["status"], at: place())
+        #expect(code == 2); #expect(line.contains(#""ok":false"#)); #expect(line.contains(#""state":"off""#)); #expect(!line.contains("\n"))
+        #expect(Door.run(["dance"], at: place()).code == 2)
+    }
+    @Test func thereAndBack() async {
+        let path = place(), heard = Locked(wrappedValue: [Door.Ask]())
+        let s = Door.Server(at: path) { a in heard.wrappedValue.append(a); return a.verb == "wait" ? Door.Reply(ok: false, state: "asking", id: 3, question: "Send “hi”\nto Ada?") : Door.Reply(ok: true, state: "working", id: 3) }
+        #expect(s != nil)
+        let sent = await Task.detached { Door.run(["send", "tell Ada “hi”\nand a second line"], at: path) }.value
+        #expect(sent.code == 0); #expect(sent.line == #"{"id":3,"ok":true,"state":"working"}"#)
+        #expect(heard.wrappedValue.first?.text == "tell Ada “hi”\nand a second line")
+        let waited = await Task.detached { Door.run(["wait", "3", "--timeout", "1"], at: path) }.value
+        #expect(waited.code == 2); #expect(!waited.line.contains("\n")); #expect(waited.line.contains(#""state":"asking""#))
+        let mode = (try? FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int) ?? 0
+        #expect(mode == 0o600)                               // for this user only
+        s?.shut()
+        #expect(await Task.detached { Door.run(["status"], at: path) }.value.code == 2); #expect(!FileManager.default.fileExists(atPath: path))
+    }
+    @Test func onlyOneHasIt() async {
+        let path = place(), a = Door.Server(at: path) { _ in Door.Reply(ok: true, state: "idle") }
+        let b = await Task.detached { Door.Server(at: path) { _ in Door.Reply(ok: true, state: "idle") } == nil }.value
+        #expect(a != nil); #expect(b)
+        a?.shut()
+    }
+    @Test func oneLeftOverIsTakenAway() async {
+        let path = place(); FileManager.default.createFile(atPath: path, contents: Data())
+        let s = await Task.detached { Door.Server(at: path) { _ in Door.Reply(ok: true, state: "idle") } }.value
+        #expect(s != nil); s?.shut()
+    }
+    @Test func whatIsNoRequestGetsAnAnswerToo() async {
+        let path = place(), s = Door.Server(at: path) { _ in Door.Reply(ok: true, state: "idle") }
+        let r = await Task.detached { Door.call(Door.Ask(verb: "status"), at: path) }.value
+        #expect(r?.ok == true); s?.shut()
+    }
+    @Test func theTasks() {
+        var j = Door.Jobs()
+        j.end(status: .done, say: "x", steps: [], ms: 1)                     // a job that did not come through the door
+        #expect(j.last == 0)
+        let id = j.begin()
+        #expect(j.now == id); #expect(j.result(id) == nil)
+        j.end(status: .unproven, say: "Not finished", steps: ["Opened Notes"], ms: 1200)
+        #expect(j.now == nil); #expect(j.result(id) == Door.Reply(ok: false, state: "finished", id: id, status: "unproven", say: "Not finished", steps: ["Opened Notes"], ms: 1200))
+        let next = j.begin(); j.end(status: .done, say: "Done", steps: [], ms: 5)
+        #expect(j.result(next)?.ok == true); #expect(j.result(id) != nil)
+    }
+}

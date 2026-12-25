@@ -222,6 +222,15 @@ public enum Gate {
         }
     }
 
+    /// With "Ask before acting" off, this is all that goes without a yes: a shortcut in an app that none of its menus explains. Not return, space or a key that erases,
+    /// not in a browser or a page, not in a dialog, and not while the cursor stands in text that could go out with it. Every other question is asked as before.
+    static func light(_ step: Step, _ s: Screen, _ question: String) -> Bool {
+        guard step.act == "key", let keys = step.string("keys"), let c = Chord(keys), question == "Press \(keys) in \(s.app)" else { return false }
+        guard !s.isBrowser, s.dialog == nil, !["return", "space", "tab", "escape"].contains(c.key), !c.erases, s.command(c) == nil else { return false }
+        if let r = s.focused(), r.web || r.kind.holdsText && !s.whole(r).isEmpty { return false }
+        return true
+    }
+
     private static let fileName = Rule(#"\W*(?:save as|export as|name|go to(?: the)? folder|go to)\W*"#, .caseInsensitive)
     /// The window of macOS for saving or opening a file, if that is what is open here: its own button. Not in a browser, where a file that is opened goes to a site.
     static func filePanel(_ s: Screen) -> Row? {
