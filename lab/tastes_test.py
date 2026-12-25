@@ -72,6 +72,7 @@ FIXES = [("open the studio", "no, I meant OBS", ("name", "studio", "OBS")), ("Ca
 
 
 def corrections():
+    each("corrections: the folders of Windows keep their names", [x for x in ("downloads", "documents", "desktop", "pictures") if tastes.corrected(f"open my {x}", "no, I meant Dropbox")])
     each("corrections: only an app, for what he wanted opened", [(a, b, tastes.corrected(a, b)) for a, b, w in FIXES if tastes.corrected(a, b) != w])
     fix = [dict(said="open the studio", then="no, I meant OBS", at=1)]
     check("the correction gives the name", tastes.read((), fix) == {("name", "studio"): "OBS"}); check("a note that says something else: neither", not tastes.read(["When I say the studio I mean Audacity"], fix)); check("the same in both", tastes.read(["The studio is what I call OBS"], fix) == {("name", "studio"): "OBS"})

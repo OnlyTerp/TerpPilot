@@ -41,6 +41,7 @@ TASK = dict(
     browser="browsing, web browsing, web, surfing, browsing web, everything on web, links", music="playlists, listening to music", mail="mailing, email accounts, mail accounts", notes="note taking, taking notes, note", editor="code, coding, programming, text editing, writing code",
     calendar="appointments, schedule, meetings", chat="chatting, messaging, texting", video="videos, movies, films, video, video files, watching videos, watching movies, watching films", files="file management, managing files", terminal="shell")
 table = lambda *of: {x: kind for d in of for kind, said in d.items() for x in said.split(", ")}
+FOLDERS = {"downloads", "documents", "desktop", "pictures", "videos"}       # those of Windows: one correction does not take the word away from them
 APP, HIS, KINDS, ALL = table(APP), table(HIS), table(APP, HIS), table(APP, HIS, TASK)
 
 # None of these is in the name of an app, however it was put: a place, a time, a choice, something about how it is.
@@ -185,7 +186,7 @@ def corrected(said, then):
     if not then or not x or not (d := re.match(r"(?:the|my|our) (.+)", x["x"])):       # "show me Priya" and "open YouTube" mean what they say
         return None
     own, app = named(d[1]) or named(re.sub(r" app$", "", d[1])), app_in(then["app"], not then["sure"])
-    if not own or not app or flat(own) in KNOWN or "'s" in own or flat(own) == flat(app) or own.split()[-1] in ("chat", "channel", "server", "playlist") and own not in HIS:
+    if not own or not app or flat(own) in KNOWN or own in FOLDERS or "'s" in own or flat(own) == flat(app) or own.split()[-1] in ("chat", "channel", "server", "playlist") and own not in HIS:
         return None
     if own in ALL and (other := KIND.get(flat(app))) != ALL[own] and (other or not then["sure"]):      # "open my music", "no, Discord": he changed his mind
         return None

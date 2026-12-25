@@ -5,7 +5,7 @@ import collections, datetime as dt, json, os, random, shutil, sys, threading, ti
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import habits, host, notices, pc, privacy, reflex, sent, undo
+import habits, host, memory, notices, pc, privacy, reflex, sent, undo
 from habits import Trouble
 OUT = Path(SCRATCH + "/notices-test"); shutil.rmtree(OUT, ignore_errors=True); OUT.mkdir(parents=True)
 MONTHS = int(sys.argv[1]) if sys.argv[1:] else 40
@@ -194,6 +194,15 @@ def files():
         check(f"held from the start while he says forget: named, not written over, and cleaned with {then}", held == ["noticed.json"] and same and got["rows"][0] == old and "mute" not in str(got) and set(got["no"]) == {"a" * 16, "c" * 16}, (held, same, got))
     n.path.write_text(json.dumps(kept), "utf-8"); pc.bytes_of = stuck; c = notices.Notices(h); pc.bytes_of = read; c.no = ["c" * 16]; held = c.lately(now - 600); check("and at once when it is free again", not held and file(c)["rows"] == [old] and set(file(c)["no"]) == {"a" * 16, "c" * 16}, (held, file(c))); c.close()
     a.lately(0); check("everything: the file is gone", not a.path.exists() and not a.rows and not a.no)
+
+    for text in ("Forget what you noticed", "delete everything you've noticed about me", "forget what you have noticed"):
+        a.rows, a.no = [old], ["b" * 16]; a.save(); a.written(); s = a.quick(text); said = s and a.serve(s); check(f"{text}: empty, and it goes on noticing", said and not a.path.exists() and not a.rows and not a.no and a.on(), (s, said))
+    h.know = lambda *a: None; m = memory.Memory(h); h.asked, yes = [], h.approve
+    for answer, there in ((False, True), (True, False)):
+        a.rows, a.no = [old], ["b" * 16]; a.save(); a.written(); h.addons["notices"], h.approve, h.said = a, lambda what, item="", **k: h.asked.append(item) or answer, "Forget everything you know about me"
+        m.serve(dict(do="forget", all=True)); check(f"forget everything about me, with nothing but this, {'yes' if answer else 'no'}: the card names it", a.path.exists() is there and bool(a.rows) is there and "noticed" in h.asked[-1], (a.rows, h.asked))
+    a.rows = [old]; a.save(); a.written(); keep, a.lately = a.lately, lambda since: ["noticed.json"]; said = m.serve(dict(do="forget", all=True)); a.lately = keep; check("held by another program: he hears it", "held" in str(said), said)
+    del h.addons["notices"]; said = m.serve(dict(do="forget", all=True)); check("the part is switched off: its file goes too", not a.path.exists(), said); h.addons["notices"], h.approve = a, yes
 
     a.rows, a.no = [old], ["b" * 16]; a.save(); a.written(); said = a.serve(a.quick("stop noticing")); check("stop noticing empties it", not a.path.exists() and not a.rows and not a.no and "deleted" in said, said)
     tell(a, "mute"); check("and nothing is counted", not a.rows and not a.path.exists()); said = a.serve(a.quick("what have you noticed")); check("he is told that it is off", "start noticing" in said, said)

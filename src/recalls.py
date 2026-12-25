@@ -154,7 +154,7 @@ def several(m, step):
         raise Trouble("there is no such note")
     about = turned(str(step.get("note") or "that"))[:80].rstrip(".")
     about = about[:1].lower() + about[1:]
-    if not m.host.approve(f"Forget {'this note' if len(notes) == 1 else f'these {len(notes)} notes'} about {about}", many=notes):
+    if not m.host.approve(f"Forget this note about {about}" if len(notes) == 1 else f"Forget these {len(notes)} notes about {about}", many=notes):
         step["shown"] = "Kept what I know about that"
         return "Okay, I kept " + ("it." if len(notes) == 1 else "them.")
     here = m.notes.all(True)
@@ -176,7 +176,7 @@ def unlearn(m, step):
     if not meant and not ways:
         step["shown"] = "Nothing of that to forget"
         return "There is nothing of that to forget. What you told me to remember is still there." if m.notes.all() else "There is nothing of that to forget."
-    if not m.host.approve("Forget what I learned from you", f"{names}. What you told me to remember stays"):
+    if not m.host.approve("Forget what I learned from you", ". ".join([f"Corrections: {len(meant)}"] * bool(meant) + [f"Quick ways: {len(ways)}"] * bool(ways) + ["What you told me to remember stays"])):
         step["shown"] = "Kept what I learned"
         return "Okay, I kept it."
     with m.lock:

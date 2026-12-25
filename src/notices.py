@@ -61,6 +61,7 @@ STEPS = {"open": None, "go": None, "tab": None, "window": None, "weather": None,
 NOTICED = re.compile(r"(?:so )?what (?:have you|did you|do you|you've) (?:noticed?)(?: (?:about me|about what i do|that i do|so far|lately|recently))*|(?:have|did) you noticed? anything (?:about me|about what i do|that i do|i do)(?: (?:so far|lately|recently|often|again and again))*|"
                      r"(?:show|tell|read) me what you(?:'ve| have)? noticed(?: (?:about me|so far|lately))*")
 STOP = re.compile(r"(?:stop|quit) noticing(?: (?:things|anything|everything|patterns|my habits|habits|what i do|things about me))?|(?:don't|do not) notice (?:things|anything|what i do|my habits)(?: any ?more)?")
+CLEAR = re.compile(r"(?:forget|delete|erase|remove|clear|wipe) (?:everything |all |all of )?(?:that |what )?(?:you(?:'ve| have)? )noticed(?: (?:about me|about what i do|so far|lately|recently))*")
 START = re.compile(r"(?:start|begin|keep) noticing(?: (?:things|patterns|my habits|habits|what i do|things about me))?(?: again)?")
 ORDER = {x: n for some in ("first second third fourth fifth", "one two three four five", "1 2 3 4 5") for n, x in enumerate(some.split(), 1)}
 HERE = re.compile(r"(?i)\b(?:on|in) (?:this|that|the|my) (?:\w+ )?(?:page|screen|site|website|window|tab)\b")        # then he means what is in front of him
@@ -447,7 +448,7 @@ class Notices:
             return None
         raw, text = " ".join(re.findall(r"[\w']+", text.lower().replace("\u2019", "'"))), reflex.plain(text)
         no = raw.split()[:1] in (["no"], ["nope"], ["nah"])           # plain() drops it, and "no, set up the first one" must not set it up
-        for act, rule in (("list", NOTICED), ("stop", STOP), ("start", START)):
+        for act, rule in (("list", NOTICED), ("stop", STOP), ("clear", CLEAR), ("start", START)):
             if rule.fullmatch(text):
                 return Sure(do="notice", act=act)
         if self.offered and time.time() - self.told_at < FRESH:
@@ -465,6 +466,9 @@ class Notices:
         if act == "stop":
             self.switch(False)
             return "Okay, I stopped noticing, and what I had counted is deleted. Say start noticing if you want it back."
+        if act == "clear":
+            held = self.lately(0)
+            return "I could not delete all of it, because noticed.json is held by another program. Say it again in a moment." if held else "Okay, what I had noticed is deleted." + (" I go on noticing. Say stop noticing if you do not want that." if self.on() else "")
         if act == "start":
             self.switch(True)
             return "Okay, I notice again what you do often. I only offer it, under Memory in the panel, or when you ask what I have noticed."
@@ -486,7 +490,7 @@ class Notices:
         return " ".join(lines if len(lines) == 1 else (f"{n}: {x}" for n, x in enumerate(lines, 1))) + how
 
     def told(self, step):
-        return dict(stop="Stopped noticing", start="Noticing again", take="Set it up", no="Not offered again").get(step.get("act"), "Told you what I noticed")
+        return dict(stop="Stopped noticing", clear="Forgot what I noticed", start="Noticing again", take="Set it up", no="Not offered again").get(step.get("act"), "Told you what I noticed")
 
     def around(self):
         return ""                               # nobody needs to know it but him

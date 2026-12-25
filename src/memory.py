@@ -323,10 +323,12 @@ class Memory:
             return
         had, said = self.notes.all(True), self.host.said or ""
         if step.get("all"):
-            if not self.ways and not self.meant and not "".join(self.notes.lines(True)).strip():
+            counted = self.counted()
+            if not counted and not self.ways and not self.meant and not "".join(self.notes.lines(True)).strip():
                 return "There was nothing in my memory about you."
-            if not self.host.approve("Forget everything I know about you", "; ".join(had) or "the ways and corrections I learned, and what else is in memory.md"):
+            if not self.host.approve("Forget everything I know about you", ("; ".join(had) or "the ways and corrections I learned, and what else is in memory.md") + ". What I noticed you ask for often goes too, and that part cannot come back" * counted):
                 return "Okay, I kept all of it."
+            held = counted and not self.uncount()
             gone = had
         else:
             gone = [n for n in had if one(n).casefold() == one(step.get("note")).casefold()]
@@ -336,6 +338,23 @@ class Memory:
                 raise Trouble("he did not ask for that, so it stays")
         self.change(step, [], gone, bare=bool(step.get("all")))
         self.host.know("They want this forgotten, so do not use it any more: " + "; ".join(gone)[:1500])
+        if step.get("all") and held:
+            return "Forgot everything you told me and what I learned. But noticed.json is held by another program, so what I noticed still stands in there. Say it again in a moment."
+
+    def counted(self):
+        """Is there anything of what he asks for again and again? With that part switched off its file can still be there."""
+        n = getattr(self.host, "addons", {}).get("notices")
+        return bool(n and (n.rows or n.no)) or (self.path.parent / "noticed.json").exists()
+
+    def uncount(self):
+        """That goes as well. False if another program holds the file."""
+        if n := getattr(self.host, "addons", {}).get("notices"):
+            return not n.lately(0)
+        try:
+            (self.path.parent / "noticed.json").unlink(missing_ok=True)
+            return True
+        except OSError:
+            return False
 
     def tell(self, step=None):
         notes = self.notes.all()
