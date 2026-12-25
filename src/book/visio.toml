@@ -15,7 +15,7 @@ keys = "ctrl+2"
 told = "Chose the text tool"
 
 [[do]]
-say = ["choose the connector tool", "switch to the connector tool", "connect the shapes"]
+say = ["choose the connector tool", "switch to the connector tool"]
 keys = "ctrl+3"
 told = "Chose the connector tool"
 

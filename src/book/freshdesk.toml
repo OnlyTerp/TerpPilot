@@ -8,10 +8,9 @@ sources = [
   "https://raw.githubusercontent.com/pythonbrasil/pybr2025-org/HEAD/docs/freshdesk.md",
   "https://raw.githubusercontent.com/iann0036/former2/master/lib/drawio/src/main/webapp/plugins/tickets.js",
   "https://raw.githubusercontent.com/ferdium/ferdium-recipes/main/recipes/freshdesk/package.json",
-  "https://raw.githubusercontent.com/ChemAxon/python-examples/HEAD/README.md",
   "https://raw.githubusercontent.com/civitai/civitai/HEAD/apps/moderator/src/lib/server/freshdesk.service.ts",
 ]
-note = "Fixed addresses on the company's own host: /a/tickets/NUMBER opens a ticket, /a/tickets/filters/NAME a view, /a/contacts/ID a contact. Pages under /support are the portal that customers see, not the agent's side. The box under a ticket can be a reply, which the customer gets, or a note: look which one is chosen before you type."
+note = "Fixed addresses on the company's own host: /a/tickets/NUMBER opens a ticket, and /a/tickets/filters/NAME a view. Pages under /support are the portal that customers see, not the agent's side. The box under a ticket can be a reply, which the customer gets, or a note: look which one is chosen before you type."
 
 [[place]]
 say = ["dashboard", "home"]
@@ -25,6 +24,3 @@ here = "/a/tickets/filters/all_tickets"
 say = ["unresolved tickets"]
 here = "/a/tickets/filters/unresolved"
 
-[[place]]
-say = ["new ticket form", "new ticket"]
-here = "/a/tickets/new"

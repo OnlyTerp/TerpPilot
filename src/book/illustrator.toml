@@ -11,19 +11,9 @@ keys = "ctrl+shift+p"
 told = "Opened the window to place a file"
 
 [[do]]
-say = ["export for screens", "open export for screens"]
-keys = "ctrl+alt+e"
-told = "Opened export for screens"
-
-[[do]]
 say = ["open the document setup", "show the document setup"]
 keys = "ctrl+alt+p"
 told = "Opened the document setup"
-
-[[do]]
-say = ["fit all artboards in the window", "show all artboards", "view all artboards"]
-keys = "ctrl+alt+0"
-told = "Showed all artboards"
 
 [[do]]
 say = ["toggle outline view", "switch outline view", "toggle outline mode"]
@@ -56,11 +46,6 @@ told = "Locked the selection"
 say = ["make a clipping mask", "create a clipping mask"]
 keys = "ctrl+7"
 told = "Made a clipping mask"
-
-[[do]]
-say = ["select everything on this artboard", "select all on this artboard"]
-keys = "ctrl+alt+a"
-told = "Selected everything on this artboard"
 
 [[do]]
 say = ["toggle the layers panel", "switch the layers panel"]

@@ -6,7 +6,7 @@ sources = [
   "https://raw.githubusercontent.com/standardnotes/app/main/packages/ui-services/src/Keyboard/getKeyboardShortcuts.ts",
   "https://raw.githubusercontent.com/standardnotes/app/main/README.md",
 ]
-note = "Ctrl+backspace is the command that deletes the note, so do not use it to take away a word. New note is alt+shift+n and the search in all notes alt+shift+f. What a note can do, such as checklists or formatting depends on its type."
+note = "Outside a text field ctrl+backspace moves the note to the trash. New note is alt+shift+n and the search in all notes alt+shift+f."
 
 [[do]]
 say = ["open the note history", "show the note history", "show the history of this note"]

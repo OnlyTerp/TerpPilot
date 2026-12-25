@@ -26,9 +26,9 @@ BROWSERS = reflex.BROWSERS
 OPEN = r"(?:open(?: up)?|go(?: back)? to|show(?: me)?|take me to|bring me to|bring up|pull up|get me to|jump to|switch to|check|see|let me see|load|view|navigate to|head(?: over)? to|go into)"
 SEEK = r"(?:search|look|find)"
 # He wants more than a search, or something else: then the planner takes the whole sentence
-ONWARD = re.compile(r"\b(?:and|then) (?:then |also |please |just )*(?:send|e ?mail|text|message|share|save|copy|add|reply|forward|apply|delete|remove|archive|move|put|make|create|write|buy|order|book|call|tell|open|read|give|show|play|click|pick|choose|"
+ONWARD = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just) ){0,4}(?:send|e ?mail|text|message|share|save|copy|add|reply|forward|apply|delete|remove|archive|move|put|make|create|write|buy|order|book|call|tell|open|read|give|show|play|click|pick|choose|"
                     r"compare|download|print|star|like|mark|label|unsubscribe|post|invite|remind|sort|filter|sum|summari[sz]e|check|see|let|do|go|start|note|paste|attach|cancel|accept|decline|schedule|rename|find|search|follow|merge|close|assign)\b")
-AND_THEN = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just|maybe|quickly) )*(?!(?:the|a|an|my|then)\b)[\w']+ (?:it|them|me|us|one|the|a|an|my|that|this|these|both|all|two)\b|"          # by its shape, for the verbs that nobody listed
+AND_THEN = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just|maybe|quickly) ){0,4}(?!(?:the|a|an|my|then)\b)[\w']+ (?:it|them|me|us|one|the|a|an|my|that|this|these|both|all|two)\b|"          # by its shape, for the verbs that nobody listed
                       r"\band (?:i'll|i'm|if|we|maybe|quickly|report|bring|pull|get|look|scroll|work out|take|count|rank) \w")
 # He takes it back, says when or how, or tells what became of it
 BACK = re.compile(r"(?<=\w )(?:no (?:wait|not|don't|i)|wait (?:no|not|that)|actually|never ?mind|scratch that|cancel (?:it|that)|forget (?:it|that)|i (?:mean|meant)|or (?:rather|no)|make that|hold on|sorry|instead|but|because|unless|while (?:i|you|we)|if|so (?:i|we|that|you)|as soon as|"
@@ -39,10 +39,13 @@ POINTS = re.compile(r"^(?:(?:whatever|whichever|whoever|both|(?:all|more|some|an
                     r"(?:the|this|that) (?:exact )?(?:error|name|title|text|word|song|address|one)\b.*(?:in|on|that|of|this|again|i))\b)|\b(?:in|on|from|of) (?:my|this) (?:\w+ )?(?:screen|page|clipboard|list|email|terminal|photo|tab)\b|\bthat's playing\b|\b(?:mentioned|recommended|talked about|copied|highlighted|booked|shared)\b")
 NO_NAME = re.compile(r"(?:example|some reason)\b.*|(?:me|us|once|free|fun|now|ages|years|a (?:while|bit|change|second|sec|minute|moment))(?: (?:is|are|was|it|and|there)\b.*)?")          # "look on Etsy for a bit"
 ABOUT_US = re.compile(r"\b(?:i|we|he|she|they|you) (?:was|were|had|have|has|sent|made|got|saw|wrote|did|am|are|is|meet|need|worked|opened|bought)\b|\b(?:sent|gave|showed|told) (?:me|us)\b")
-WAY = re.compile(r"\b(?:from|via|by|avoiding|without|through|starting|then|and|on|using|with a stop|after|before)\b|^(?:where|my next|my last|how|this|that|the next|the first|an? .* near|assemble|use|make|do|fix|install|change|build|set|get|follow|cook|play|open|write|draw|create|connect|clean|tie|wash|apply|start|put|turn)\b|"
+WAY = re.compile(r"\b(?:from|via|by(?! (?:the )?sea$)|avoiding|without|through|starting|then|and(?! (?:\w+'s|beyond|noble|spencer|barrel|shop|castle)$)|on(?! (?:the )?(?:sea|thames|trent|hudson|wold|water|lake|park)$)|using|with a stop|after|before)\b|^(?:where|my next|my last|how|this|that|the next|the first|an? .* near|assemble|use|make|do|fix|install|change|build|set|get|follow|cook|play|open|write|draw|create|connect|clean|tie|wash|apply|start|put|turn)\b(?! (?:\w+ )?(?:park|county|islands?|street|road|point|bay|church|hill|inn|lane|museum)\b)|"
                  r"\b(?:with|if|in (?:waze|apple maps)|or|for (?:tomorrow|today|later|me|\w+ at)|passing|stopping|leaving|arriving|when|please|are|is|were|was|should|not?)\b|^(?!the )\w+ (?:the|a|an|this|that|it|my|your)\b|^(?:log|sign|be) |^(?:\w+'s|his|her|their|our) (?:house|place|home|flat|apartment|office|car)$|"
-                 r"^(?:his|her|their|our|someone|somebody|somewhere|anywhere|patients|users|children)\b|^(?:the|my) (?:meeting|party|wedding|staff|jury|users?|patients|actors|car|.* o'clock)$")
-NOT_THERE = re.compile(r"^(?:and|the|my|an?|me|us|out|for|on|in|up|through|this|that|these|those|it|one|some\w*|any\w*|what\w*|where|who|help|customer|\w+'s)\b|\b(?:button|link|settings?|support|orders?|account|updates?|cheaper|better|more)\b")         # "find the login button on Netflix" is no search
+                 r"^(?:his|her|their|our|someone|somebody|somewhere|anywhere|patients|users|children)\b(?!')|^(?:the|my) (?:meeting|party|wedding|staff|jury|users?|patients|actors|car|.* o'clock)$")
+NOT_THERE = re.compile(r"^(?:and|me|us|out|for|on|in|up|through|that|those|it|again|around|only|first|next|directly|by|with|my(?! (?:little|fair|neighbor|hero|chemical|first|big fat|cousin|girl|name is)\b)|(?:the|an?|this|these|one|some\w*|any\w*|what\w*|where|who)(?: \w+)?$|(?:what's|where's|his|her|their|our|your) )|"
+                       r"\b(?:login|log ?in|log ?out|sign ?(?:in|up|out)|cart|checkout|menu|inbox|search bar|password|subscriptions?|billing|refund|return policy|results?|page|tab|folder|hours|jobs|near me|tracking number|watch ?list|wish ?list|downloads|notifications)\b|"
+                       r"^(?:unread|overdue|free time|large|recent|latest|new (?:posts|mails?|messages)|e ?mails?|messages|files|documents|spreadsheets|photos|friends|deals)\b|^\w+'s (?:e ?mail|number|address|birthday|meetings?|message)\b|"
+                       r"\b(?:button|link|settings?|support|orders?|account|updates?)$|^(?:the |an? )?(?:cheaper|cheapest|better|more)\b|\b(?:not|except|either)$|\bi \w+$|\bup$")
 NAMES = r"[a-z0-9][a-z0-9 .&+'-]*"
 FIELDS = dict(top={"name", "says", "exe", "site", "note", "sources", "tried", "place", "find", "do"}, place={"say", "url", "here"}, find={"say", "url", "here", "asks", "main"}, do={"say", "keys", "told", "toggle", "only"})
 # What a shortcut here may not be about, whatever the app calls it. Such things stay with the planner, which asks first.
@@ -269,6 +272,8 @@ def target(x, here):
 
 def filled(url, said):
     """His words in the address: a space is %20 in its path and + behind the question mark."""
+    if '%22{}%22' in url:                       # the site wants them in quotation marks, and one of his would end them
+        said = said.replace('"', " ")
     return url.replace("{}", quote(said, safe="") if "?" not in url.partition("{}")[0] else quote_plus(said))
 
 
@@ -319,7 +324,7 @@ class Appbook:
         if hit := self.book.find(t):
             app, x, said = hit
             his = str(getattr(self.host, "asked", "") or "")
-            if (m := re.search(r"[,;.!?]\s+(\S.*)$", his)) and len(words.clean(his[:m.start()])) > 2 and not reflex.END.fullmatch(" " + spoken(m[1])):
+            if (m := re.search(r"(?:[;!?]|(?<!\bSt)(?<!\bDr)(?<!\bMr)(?<!\bMrs)(?<!\bvs)(?<!\b\w)\.|,(?!\s+(?:and |the )?(?!I\b)[A-Z0-9]))\s+(\S.*)$", his)) and len(words.clean(his[:m.start()])) > 2 and not reflex.END.fullmatch(" " + spoken(m[1])):
                 return None                     # something follows, and the plain words have lost the comma in front of it
             if not (url := self.address(app, x, window)):
                 return None
@@ -348,7 +353,7 @@ class Appbook:
             for j in range(i + 1, len(his) + 1):
                 if spoken(words.pluses(" ".join(his[i:j]))) == said:
                     man = " ".join(his[j:]).strip(" .!?") if his[j - 1][-1:].isalnum() else ""
-                    return " ".join(his[i:j]).strip(" .,!?;:\"") + (" " + man if man in ("man", "Man") else "")        # Iron Man: at the end it counts as a manner of speaking
+                    return " ".join(his[i:j]).strip(" .,!?;:\"") + (" " + man if man in ("man", "Man", "Now", "Please", "Too", "There", "If You Can") else "")        # Iron Man: at the end it counts as a manner of speaking
         return said
 
     def around(self):
@@ -371,11 +376,15 @@ class Appbook:
             pilot.check()
             if web := hasattr(window, "tap"):
                 window.glance()                 # which tab he comes from
-            was, here = undo.spot(window), web and self.where(window)() or ""
-            if was and here != step["go"]:
+            was, here = undo.spot(window), ""
+            if web:
+                import page
+                here = page.address(window.at["window_id"]) or window.url
+            to = account(step["go"], here)
+            if was and here != to:
                 was = (*was[:2], "")            # another search is another page, though only the words behind the question mark changed
             same = urlsplit(here).hostname == urlsplit(step["go"]).hostname      # Maps does not take the place of a document, though both are Google's
-            pilot.window = desktop.go(account(step["go"], here), False, window if same else None)
+            pilot.window = desktop.go(to, False, window if same else None)
             undo.went(pilot, desktop, was)
             return None
         if window is None or not any(x["keys"] == step.get("keys") for a in self.book.apps if self.book.here(a, getattr(window, "app", ""), self.where(window)) for x in a.get("do", [])):

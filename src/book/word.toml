@@ -41,19 +41,9 @@ told = "Switched change tracking"
 toggle = true
 
 [[do]]
-say = ["add a comment here", "insert a comment", "add a comment to this"]
-keys = "ctrl+alt+m"
-told = "Opened a new comment"
-
-[[do]]
 say = ["insert a footnote", "add a footnote", "add a footnote here"]
 keys = "ctrl+alt+f"
 told = "Added a footnote"
-
-[[do]]
-say = ["switch to outline view", "show the outline view"]
-keys = "ctrl+alt+o"
-told = "Switched to the outline view"
 
 [[do]]
 say = ["switch to print layout", "go back to print layout"]

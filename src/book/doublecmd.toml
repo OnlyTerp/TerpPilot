@@ -46,7 +46,7 @@ keys = "ctrl+shift+f1"
 told = "Switched to thumbnails"
 
 [[do]]
-say = ["switch to the columns view", "show the columns view", "show the details"]
+say = ["switch to the columns view", "show the columns view"]
 keys = "ctrl+f2"
 told = "Switched to columns"
 

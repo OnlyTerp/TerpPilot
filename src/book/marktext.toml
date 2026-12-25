@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/marktext/marktext/v0.17.1/src/main/keyboard/keybindingsWindows.js",
   "https://raw.githubusercontent.com/marktext/marktext/v0.17.1/electron-builder.yml",
 ]
-note = "Some usual keys do something else here: ctrl+h makes a bullet list and ctrl+g a numbered one, replace is ctrl+r, ctrl+d strikes text through, ctrl+shift+d deletes the paragraph. Finding a file by name and searching in a folder need a folder that was opened first. Source code mode shows the plain Markdown."
+note = "Some usual keys do something else here: ctrl+h makes a bullet list and ctrl+g a numbered one, replace is ctrl+r, ctrl+d strikes text through, ctrl+shift+d deletes the paragraph. Without an open folder, finding a file by name looks only through the open tabs. Source code mode shows the plain Markdown."
 
 [[do]]
 say = ["open the command palette", "show the command palette"]

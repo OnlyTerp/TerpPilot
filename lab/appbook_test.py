@@ -108,15 +108,17 @@ for text in ("search google maps for coffee near me and text the best one to Sam
              "directions to the airport from my hotel", "directions to work by bus", "directions to the airport on apple maps", "give me directions to assemble the desk from the pdf", "directions to install python", "directions to my next meeting", "directions to where Sam lives",
              "search google drive for what Sam sent me yesterday", "search google drive for the file I was working on last night", "check my gmail messages for anything from Sam", "check github issues for anything new", "go to home on x",
              "search ebay for lamps and get me the cheapest one", "search ebay for lamps no wait search google", "search ebay for lamps when I get home", "search google drive for the selected text", "look on etsy for a bit", "search ebay for lamps didn't work", "directions to bake a cake", "directions to Sam's house", "directions to the airport if there's no traffic",
-             "find the login button on netflix", "find my orders on ebay", "find a cheaper one on ebay"):
+             "find the login button on netflix", "find my orders on ebay", "find a cheaper one on ebay", "find unread emails on gmail", "find emails from sam on gmail", "find store hours on costco", "find the cart on ebay"):
     t = reflex.plain(text); check(f"left to the planner: {text!r}", not every.find(t) and (not every.place(t) or reflex.home_of(t)), every.find(t))
 for text, what in {"search google maps for bed bath and beyond": "bed bath and beyond", "directions to the airport": "the airport", "directions to salt and pepper grill": None, "search google drive for the budget": "the budget", "search the target store for lamps": "lamps",
-                   "find blue mugs on ebay": "blue mugs", "search google maps for directions to the airport": "the airport", "search ebay for florence and the machine": "florence and the machine", "search stack overflow for how to center a div": "how to center a div"}.items():
+                   "find blue mugs on ebay": "blue mugs", "find the last of us on imdb": "the last of us", "find back support belts on ebay": "back support belts", "search google maps for directions to the airport": "the airport", "search ebay for florence and the machine": "florence and the machine", "search stack overflow for how to center a div": "how to center a div"}.items():
     hit = every.find(reflex.plain(text)); check(f"{text!r} is {what!r}", (hit and hit[2]) == what, hit)
 check("a page by other verbs", every.place("load the issues page on github") and every.place("take me to the issues tab on github"))
 B = appbook.Appbook(H); B.book = every
 def his(text): H.asked = text; return B.quick(reflex.plain(text), None)
 check("what follows a comma is for the planner", not his("Search eBay for lamps, open the first one") and his("Search eBay for lamps, please")["go"].endswith("=lamps"))
+check("nor is every full stop an end", his("Directions to St. Louis") and his("Search Zillow for Portland, Maine") and not his("Search eBay for lamps. Open the first one"))
+check("his quotation marks end none of theirs", appbook.filled("https://a.com/?q=%22{}%22", 'a "b" c').count("%22") == 2)
 check("Iron Man keeps his name", "iron+man" in his("Search IMDb for Iron Man")["go"].casefold() and "man" not in his("Search eBay for lamps, man")["go"], his("Search IMDb for Iron Man"))
 check("a dot in an address is no trick", appbook.on("https://github.com/a/b/blob/main/.github/ci.yml", "github.com") and appbook.on("https://github.com/search?q=a%5Cb/.net", "github.com") and not appbook.on("https://github.com/a/..", "github.com"))
 check("a portal belongs to one language", appbook.account("https://en.wikipedia.org/wiki/Portal:Current_events", "https://de.wikipedia.org/wiki/A").startswith("https://en."))
@@ -135,10 +137,12 @@ def fails(f):
     try: f(); return ""
     except Exception as e: return str(e)
 if os.name == "nt":
+    import page; page.address = lambda hwnd: ""
     A.serve(says("open my github issues"), PAD); check("the page is opened in his browser", went == [("https://github.com/issues", None)] and H.terppilot.window is NEW and ways[0][0] == "went", (went, ways))
     A.serve(says("open my github issues"), GH); check("in the same tab when the site is in front", went[-1] == ("https://github.com/issues", GH), went)
     GD = Window("chrome.exe", "https://docs.google.com/document/d/1"); A.serve(says("open my github issues"), GD); check("a document in front stays", went[-1][1] is None)
     n = len(ways); QU = Window("chrome.exe", "https://github.com/issues?q=one"); NEW.at, NEW.url = QU.at, "https://github.com/issues"; A.serve(says("open my github issues"), QU); check("another search on the same page can be taken back", len(ways) == n + 1, ways); went.pop()
+    n = len(ways); page.address = lambda hwnd: "https://docs.google.com/document/d/1"; A.serve(says("open my github issues"), GH); page.address = lambda hwnd: ""; check("the page is where the browser says, not where it was read", went.pop()[1] is None and len(ways) == n + 1, ways)
     A.serve(says("open my threads", SL), SL); check("the key goes through the pilot, which asks where it has to", acts == [dict(do="key", keys="ctrl+shift+t")], acts)
     check("nothing changed: then it does not say that it worked", "nothing changed" in fails(lambda: A.serve(appbook.Sure(do="appbook", keys="ctrl+k"), Window("slack.exe", works=False))))
     n = len(acts); check("no other key", "no such shortcut" in fails(lambda: A.serve(appbook.Sure(do="appbook", keys="ctrl+w"), SL)) and len(acts) == n)

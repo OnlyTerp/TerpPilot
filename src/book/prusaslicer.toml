@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/prusa3d/PrusaSlicer/version_2.9.2/src/slic3r/GUI/MainFrame.cpp",
   "https://raw.githubusercontent.com/prusa3d/PrusaSlicer/version_2.9.2/src/CMakeLists.txt",
 ]
-note = "Single letters are commands in the 3D view: type only in a field that has the focus. ctrl+shift+g sends the G-code to the printer, and ctrl+delete takes everything off the plater. Import adds a model to the plater; Open Project replaces what is there. A setting that is hard to find: ctrl+f, then part of its name."
+note = "Single letters are commands in the 3D view: type only in a field that has the focus. ctrl+6, the preview, starts slicing by itself. ctrl+shift+g sends the G-code to the printer, and ctrl+delete takes everything off the plater. Import adds a model to the plater; Open Project replaces what is there. A setting that is hard to find: ctrl+f, then part of its name."
 
 [[do]]
 say = ["slice it", "slice the model", "slice this model"]
@@ -48,11 +48,6 @@ told = "Opened the printer settings"
 say = ["go to the 3d view", "show the 3d view", "back to the 3d view"]
 keys = "ctrl+5"
 told = "Went to the 3D view"
-
-[[do]]
-say = ["go to the sliced preview", "show the sliced preview", "show the layer preview"]
-keys = "ctrl+6"
-told = "Went to the sliced preview"
 
 [[do]]
 say = ["export the g code", "export g code"]

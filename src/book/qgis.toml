@@ -10,7 +10,7 @@ sources = [
   "https://raw.githubusercontent.com/jef-n/OSGeo4W/master/src/qgis-ltr/osgeo4w/package.sh",
   "https://raw.githubusercontent.com/qgis/QGIS/master/CMakeLists.txt",
 ]
-note = "Most commands work on the layer selected in the Layers panel: select it first. To reach any tool, layer or setting: ctrl+k, type a part of its name, look, choose. Ctrl+f filters the layer and is no text search; ctrl+d takes the layer out of the project. A filter hides features from every later step, so say so when one is set. Map tools stay active until another one is chosen."
+note = "Most commands work on the layer selected in the Layers panel: select it first. To reach any tool, layer or setting: ctrl+k, type a part of its name, look, choose. Ctrl+f filters the layer and is no text search; ctrl+d takes the layer out of the project. A filter hides features from every later step, so say so when one is set. A new print layout asks for a title first. Map tools stay active until another one is chosen."
 
 [[do]]
 say = ["open the locator", "search all tools", "find a tool"]
@@ -60,7 +60,7 @@ told = "Opened select by expression"
 [[do]]
 say = ["make a new print layout", "create a print layout", "create a new print layout"]
 keys = "ctrl+p"
-told = "Opened a new print layout"
+told = "Started a new print layout"
 
 [[do]]
 say = ["open the project properties", "show the project properties"]

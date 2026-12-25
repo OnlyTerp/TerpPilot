@@ -9,12 +9,7 @@ sources = [
   "https://raw.githubusercontent.com/musescore/MuseScore/v4.4.4/src/app/CMakeLists.txt",
   "https://raw.githubusercontent.com/musescore/MuseScore/v4.4.4/version.cmake",
 ]
-note = "Letters a to g enter notes while note input is on: press escape before anything else. Lyrics, chord symbols, staff text and rehearsal marks go to the selected note, so select one first. While a text is being edited ctrl+b makes it bold and adds no measure. Ctrl with a digit makes a tuplet, not a zoom."
-
-[[do]]
-say = ["add a measure at the end", "add one measure at the end", "append a measure"]
-keys = "ctrl+b"
-told = "Added a measure at the end"
+note = "Letters a to g enter notes while note input is on: press escape before anything else. Lyrics, chord symbols, staff text and rehearsal marks go to the selected note, so select one first. ctrl+b adds a measure at the end, but while a text is being edited it makes that bold. Ctrl with 2 to 9 makes a tuplet, not a zoom."
 
 [[do]]
 say = ["insert measures here", "insert measures before this", "insert some measures"]

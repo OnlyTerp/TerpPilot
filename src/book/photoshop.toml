@@ -3,7 +3,7 @@ name = "Photoshop"
 exe = ["photoshop.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modules/ShortcutGuide/ShortcutGuide.Ui/Assets/ShortcutGuide/Manifests/Adobe.Photoshop.en-US.yml"]
-note = "Letters alone switch tools (v move, b brush, t type) or swap colors, so click into a field before typing. Traps: f12 reverts the file, f2 cuts, f4 pastes, ctrl+shift+e merges the visible layers. Ctrl+h hides only the outline of a selection, which still limits every edit: ctrl+d deselects. Free transform waits until it is confirmed or cancelled with escape."
+note = "Letters alone switch tools (v move, b brush, t type) or swap colors, so click into a field before typing. Traps: f12 reverts the file, f2 cuts, f4 pastes, ctrl+shift+e merges the visible layers. Ctrl+h hides only the outline of a selection, which still limits every edit: ctrl+d deselects."
 
 [[do]]
 say = ["add a new layer", "create a new layer", "make a new layer"]
@@ -26,20 +26,10 @@ keys = "ctrl+shift+g"
 told = "Ungrouped the layers"
 
 [[do]]
-say = ["select all layers", "select all the layers"]
-keys = "ctrl+alt+a"
-told = "Selected all layers"
-
-[[do]]
 say = ["toggle the clipping mask", "switch the clipping mask"]
 keys = "ctrl+alt+g"
 told = "Switched the clipping mask"
 toggle = true
-
-[[do]]
-say = ["free transform", "use free transform", "transform this layer"]
-keys = "ctrl+t"
-told = "Started free transform"
 
 [[do]]
 say = ["invert the selection", "invert my selection", "select the inverse"]

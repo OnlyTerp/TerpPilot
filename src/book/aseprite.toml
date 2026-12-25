@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/aseprite/aseprite/v1.3.14/data/strings/en.ini",
   "https://raw.githubusercontent.com/aseprite/aseprite/main/src/CMakeLists.txt",
 ]
-note = "ctrl+f switches the advanced mode, which hides the menus and the timeline; it does not search. To make a png or gif use Export As, not Save As. Single letters choose tools."
+note = "ctrl+f switches the advanced mode, which hides the menus and the timeline; it does not search. To make a png or gif use Export As, not Save As. ctrl+b makes a brush from the selection; without one, the area has to be drawn next. Single letters choose tools."
 
 [[do]]
 say = ["export the sprite", "export as png", "export as a gif"]
@@ -47,7 +47,7 @@ told = "Inverted the selection"
 [[do]]
 say = ["make a new brush", "make a brush from this", "new brush from selection"]
 keys = "ctrl+b"
-told = "Made a brush from the selection"
+told = "Started a new brush"
 
 [[do]]
 say = ["toggle the onion skin", "toggle onion skinning"]

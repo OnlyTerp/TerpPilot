@@ -5,7 +5,7 @@ sources = ["https://support.microsoft.com/en-us/office/keyboard-shortcuts-in-exc
 note = "Some keys mean something else here: ctrl+minus takes cells out and ctrl+shift+plus puts cells in (zoom is ctrl+alt+plus and ctrl+alt+minus), ctrl+d fills down, ctrl+q opens Quick Analysis, ctrl+e is Flash Fill, f11 makes a chart on a new sheet. ctrl+enter fills all marked cells with what was typed; alt+enter makes a new line in the cell."
 
 [[do]]
-say = ["search this sheet", "find something in this sheet", "search this spreadsheet"]
+say = ["search this sheet", "find something in this sheet"]
 keys = "ctrl+f"
 told = "Opened the search"
 

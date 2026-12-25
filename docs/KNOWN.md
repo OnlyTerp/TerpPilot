@@ -20,7 +20,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Allrecipes](../src/book/allrecipes.toml) | "Search Allrecipes for lighthouse." |  | Not yet |
 | [Amazon](../src/book/amazon.toml) | "Open my Amazon orders." "Go to transactions on Amazon." "Search Amazon orders for blue mugs." |  | Not yet |
 | [Anki](../src/book/anki.toml) |  | "Go to the card list." "Go to the browser sidebar." | Not yet |
-| [AppFlowy](../src/book/appflowy.toml) |  | "Search all pages." "Make a new page." | Not yet |
+| [AppFlowy](../src/book/appflowy.toml) |  | "Toggle the page search." "Make a new page." | Not yet |
 | [Apple Music](../src/book/apple-music.toml) | "Open Apple Music home." "Go to new music on Apple Music." "Search Apple Music for jazz." |  | Not yet |
 | [Ardour](../src/book/ardour.toml) |  | "Add a track." "Import audio." | Not yet |
 | [arXiv](../src/book/arxiv.toml) | "Open arXiv advanced search." "Go to categories on arXiv." "Search arXiv for lighthouse." |  | Not yet |
@@ -118,10 +118,10 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Hugging Face](../src/book/hugging-face.toml) | "Open Hugging Face models." "Go to datasets on Hugging Face." "Search Hugging Face for lighthouse." |  | Not yet |
 | [iCloud](../src/book/icloud.toml) | "Open iCloud mail." "Go to photos on iCloud." "Open iCloud drive." |  | Not yet |
 | [IKEA](../src/book/ikea.toml) | "Open my IKEA favorites." "Go to my cart on IKEA." "Search IKEA for blue mugs." |  | Not yet |
-| [Illustrator](../src/book/illustrator.toml) |  | "Place a file." "Export for screens." | Not yet |
+| [Illustrator](../src/book/illustrator.toml) |  | "Place a file." "Open the document setup." | Not yet |
 | [IMDb](../src/book/imdb.toml) | "Open IMDb top movies." "Go to popular movies on IMDb." "Search IMDb for lighthouse." |  | Not yet |
 | [Indeed](../src/book/indeed.toml) | "Open my Indeed saved jobs." "Go to applied jobs on Indeed." "Search Indeed for gardener." |  | Not yet |
-| [InDesign](../src/book/indesign.toml) |  | "Go to a page." "Add a new page." | Not yet |
+| [InDesign](../src/book/indesign.toml) |  | "Go to a page." "Add a page at the end." | Not yet |
 | [Inkscape](../src/book/inkscape.toml) |  | "Open fill and stroke." "Open align and distribute." | Not yet |
 | [Insomnia](../src/book/insomnia.toml) |  | "Open the quick search." "Go to the URL." | Not yet |
 | [Instagram](../src/book/instagram.toml) | "Open my Instagram messages." "Go to message requests on Instagram." "Search Instagram posts for lighthouse." |  | Not yet |
@@ -157,7 +157,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Microsoft Teams](../src/book/teams.toml) |  | "Jump to a chat." "Start a new chat." | Not yet |
 | [monday.com](../src/book/monday.toml) | "Open monday.com people." |  | Not yet |
 | [MPC-HC](../src/book/mpc-hc.toml) |  | "Go to a specific time." "Go forward one frame." | Not yet |
-| [MuseScore Studio](../src/book/musescore.toml) |  | "Add a measure at the end." "Insert measures here." | Not yet |
+| [MuseScore Studio](../src/book/musescore.toml) |  | "Insert measures here." "Add lyrics here." | Not yet |
 | [Netflix](../src/book/netflix.toml) | "Open my Netflix list." "Go to my watch history on Netflix." "Search Netflix for lighthouse." |  | Not yet |
 | [New Outlook](../src/book/outlook-new.toml) |  | "Go to my mail." "Go to my calendar." | Not yet |
 | [New York Times](../src/book/new-york-times.toml) | "Search New York Times for lighthouse." "Search New York Times recipes for lighthouse." |  | Not yet |
@@ -187,7 +187,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [PowerPoint](../src/book/powerpoint.toml) |  | "Add a new slide." "Duplicate this slide." | Not yet |
 | [Prime Video](../src/book/prime-video.toml) | "Open my Prime Video watch history." |  | Not yet |
 | [Product Hunt](../src/book/product-hunt.toml) | "Open Product Hunt categories." "Go to newsletters on Product Hunt." "Search Product Hunt for blue mugs." |  | Not yet |
-| [Proton Mail](../src/book/proton-mail.toml) | "Open my Proton Mail inbox." "Go to unread on Proton Mail." "Search Proton Mail for budget." | "Open the command panel." "Set an expiration time." | Not yet |
+| [Proton Mail](../src/book/proton-mail.toml) | "Open my Proton Mail inbox." "Go to unread on Proton Mail." "Search Proton Mail for budget." | "Set an expiration time." "Password protect this email." | Not yet |
 | [PrusaSlicer](../src/book/prusaslicer.toml) |  | "Slice it." "Search the settings." | Not yet |
 | [PubMed](../src/book/pubmed.toml) | "Open PubMed trending articles." "Search PubMed for lighthouse." "Search PubMed mesh terms for lighthouse." |  | Not yet |
 | [PyPI](../src/book/pypi.toml) | "Open PyPI projects." "Go to account settings on PyPI." "Search PyPI for lighthouse." |  | Not yet |
@@ -250,7 +250,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Wikimedia Commons](../src/book/wikimedia-commons.toml) | "Search Wikimedia Commons for lighthouse." |  | Not yet |
 | [Wikipedia](../src/book/wikipedia.toml) | "Open my Wikipedia watchlist." "Go to recent changes on Wikipedia." "Search Wikipedia for lighthouse." |  | Not yet |
 | [Wiktionary](../src/book/wiktionary.toml) | "Open Wiktionary random word." "Go to my watchlist on Wiktionary." "Search Wiktionary for lighthouse." |  | Not yet |
-| [Windows Terminal](../src/book/windows-terminal.toml) |  | "Open the command palette." "Search the terminal output." | Not yet |
+| [Windows Terminal](../src/book/windows-terminal.toml) |  | "Toggle the command palette." "Search the terminal output." | Not yet |
 | [WinSCP](../src/book/winscp.toml) |  | "Go to the home folder." "Open a directory." | Not yet |
 | [Wolfram Alpha](../src/book/wolfram-alpha.toml) | "Search Wolfram Alpha for lighthouse." "Search Wolfram Alpha integrals for lighthouse." |  | Not yet |
 | [Word](../src/book/word.toml) |  | "Search this document." "Find and replace." | Not yet |

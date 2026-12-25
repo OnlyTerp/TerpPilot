@@ -24,10 +24,6 @@ here = "/agent/filters"
 say = ["organizations", "organization list"]
 here = "/agent/organizations"
 
-[[place]]
-say = ["new ticket form", "new ticket"]
-here = "/agent/tickets/new"
-
 [[find]]
 say = ["tickets"]
 here = "/agent/search/1?type=ticket&q={}"

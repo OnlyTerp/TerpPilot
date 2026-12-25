@@ -16,16 +16,6 @@ keys = "ctrl+f"
 told = "Opened Find"
 
 [[do]]
-say = ["go to the first row", "jump to the first row"]
-keys = "ctrl+home"
-told = "Went to the first row"
-
-[[do]]
-say = ["go to the last row", "jump to the last row"]
-keys = "ctrl+end"
-told = "Went to the last row"
-
-[[do]]
 say = ["open the visual basic editor", "switch to the visual basic editor", "show the vba editor"]
 keys = "alt+f11"
 told = "Switched to the Visual Basic editor"

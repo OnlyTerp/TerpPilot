@@ -1,8 +1,8 @@
 name = "Postman"
 exe = ["postman.exe"]
 tried = false
-sources = ["https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modules/ShortcutGuide/ShortcutGuide.Ui/Assets/ShortcutGuide/Manifests/Postman.Postman.en-US.yml"]
-note = "Ctrl+enter sends the request for real, to the server in the address, so look at the method and the environment first. Ctrl+f searches the sidebar, ctrl+shift+f everything. Ctrl+n opens a choice of what to create. A change to a request is kept only after saving; an unsaved tab has a dot."
+sources = ["https://learning.postman.com/docs/getting-started/basics/navigating-postman/", "https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modules/ShortcutGuide/ShortcutGuide.Ui/Assets/ShortcutGuide/Manifests/Postman.Postman.en-US.yml"]
+note = "Ctrl+enter sends the request for real, to the server in the address, so look at the method and the environment first. Ctrl+f searches the sidebar, ctrl+shift+f is find and replace. Ctrl+n opens a choice of what to create. A change to a request is kept only after saving; an unsaved tab has a dot."
 
 [[do]]
 say = ["search all of postman", "open the postman search", "search in postman"]
@@ -25,7 +25,7 @@ keys = "ctrl+shift+a"
 told = "Opened the search in the open tabs"
 
 [[do]]
-say = ["import a collection", "open the import window", "import something"]
+say = ["import a collection", "open the import window"]
 keys = "ctrl+o"
 told = "Opened the import"
 

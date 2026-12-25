@@ -9,9 +9,10 @@ sources = [
 note = "Ctrl+o does not open a file here: it goes to the next space. Ctrl+p does not print: it opens the search over all pages, and pressed again it shuts it. Ctrl+w shuts the tab."
 
 [[do]]
-say = ["search all pages", "search my pages", "jump to a page", "find a page"]
+say = ["toggle the page search", "switch the page search"]
 keys = "ctrl+p"
-told = "Opened the search"
+told = "Switched the page search"
+toggle = true
 
 [[do]]
 say = ["make a new page", "create a new page", "add a new page"]

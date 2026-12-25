@@ -10,7 +10,7 @@ keys = "ctrl+j"
 told = "Opened the box for a page number"
 
 [[do]]
-say = ["add a new page", "add a page at the end", "insert a new page"]
+say = ["add a page at the end", "add a new page at the end"]
 keys = "ctrl+shift+p"
 told = "Added a page after the last one"
 
@@ -48,8 +48,3 @@ told = "Opened the justification settings"
 say = ["select all guides", "select all the guides"]
 keys = "ctrl+alt+g"
 told = "Selected all guides"
-
-[[do]]
-say = ["go back to the last zoom", "switch to the last zoom level"]
-keys = "ctrl+alt+2"
-told = "Went to the zoom level before"

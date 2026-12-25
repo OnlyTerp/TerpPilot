@@ -30,9 +30,10 @@ keys = "alt+f5"
 told = "Started presenter view"
 
 [[do]]
-say = ["open the selection pane", "show the selection pane", "list the objects on this slide"]
+say = ["toggle the selection pane", "switch the selection pane"]
 keys = "alt+f10"
-told = "Opened the selection pane"
+told = "Switched the selection pane"
+toggle = true
 
 [[do]]
 say = ["toggle the outline view", "switch between outline and thumbnails"]
@@ -53,16 +54,6 @@ told = "Switched the grid"
 toggle = true
 
 [[do]]
-say = ["fit the slide to the window", "zoom to fit"]
-keys = "ctrl+alt+o"
-told = "Fitted the slide to the window"
-
-[[do]]
 say = ["group these objects", "group these shapes", "group the selected objects"]
 keys = "ctrl+g"
 told = "Grouped the objects"
-
-[[do]]
-say = ["add a comment here", "insert a comment", "add a comment to this slide"]
-keys = "ctrl+alt+m"
-told = "Opened a new comment"

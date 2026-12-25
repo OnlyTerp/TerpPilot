@@ -57,11 +57,6 @@ main = true
 url = "https://mail.proton.me/all-mail#keyword={}"
 
 [[do]]
-say = ["open the command panel", "show the command panel"]
-keys = "ctrl+k"
-told = "Opened the command panel"
-
-[[do]]
 say = ["set an expiration time", "add an expiration time", "make this email expire"]
 keys = "ctrl+shift+x"
 told = "Opened the expiration time of this message"

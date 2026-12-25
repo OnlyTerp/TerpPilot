@@ -5,7 +5,7 @@ sources = ["https://support.google.com/chat/answer/7649271"]
 note = "Enter in the reply box sends, shift+enter makes a new line. In a space the box at the bottom and the box of a thread are two different ones: look which one has the cursor before typing. Up in the reply box edits a message that was already posted. Without a cursor in a box single letters are shortcuts, so click the box first."
 
 [[do]]
-say = ["start a new chat", "open a new chat", "start a new conversation"]
+say = ["start a new chat", "open a new chat"]
 keys = "ctrl+shift+k"
 told = "Opened a new chat"
 
@@ -22,7 +22,7 @@ told = "Went to the last message"
 [[do]]
 say = ["go to the reply box", "jump to the reply box", "go to the message box"]
 keys = "ctrl+s"
-told = "Put the cursor in the reply box"
+told = "Put the cursor in the main reply box"
 
 [[do]]
 say = ["open the space menu", "open the conversation menu", "show the conversation menu"]

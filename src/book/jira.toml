@@ -8,6 +8,9 @@ sources = [
   "https://raw.githubusercontent.com/atlassian/atlassian-mcp-server/HEAD/skills/triage-issue/SKILL.md",
   "https://raw.githubusercontent.com/atlassian/atlassian-mcp-server/HEAD/skills/triage-issue/references/search-patterns.md",
   "https://raw.githubusercontent.com/raycast/extensions/main/extensions/jira-search/src/filter.ts",
+  "https://raw.githubusercontent.com/raycast/extensions/main/extensions/jira/src/open-issues.tsx",
+  "https://raw.githubusercontent.com/ankitpokhrel/jira-cli/main/pkg/jql/jql.go",
+  "https://raw.githubusercontent.com/ankitpokhrel/jira-cli/main/internal/query/issue.go",
   "https://raw.githubusercontent.com/PreMiD/Activities/main/websites/J/Jira%20Software/presence.ts",
   "https://raw.githubusercontent.com/wildfly/wildfly/main/CONTRIBUTING.md",
   "https://raw.githubusercontent.com/FabioLolix/distroware.gitlab.io/HEAD/docs/os/Linux/v/vzlinux.md",
@@ -35,15 +38,15 @@ here = "/jira/people/search"
 
 [[place]]
 say = ["issues assigned to me", "assigned issues", "assigned work items"]
-here = "/issues/?filter=-1"
+here = "/issues/?jql=assignee%20%3D%20currentUser()%20ORDER%20BY%20updated%20DESC"
 
 [[place]]
 say = ["issues reported by me", "reported issues"]
-here = "/issues/?filter=-2"
+here = "/issues/?jql=reporter%20%3D%20currentUser()%20ORDER%20BY%20updated%20DESC"
 
 [[place]]
 say = ["recently viewed issues", "recent issues"]
-here = "/issues/?filter=-3"
+here = "/issues/?jql=issue%20in%20issueHistory()"
 
 [[find]]
 say = ["issues", "tickets", "work items"]

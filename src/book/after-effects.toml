@@ -56,9 +56,3 @@ say = ["toggle the effects and presets panel", "toggle effects and presets"]
 keys = "ctrl+5"
 told = "Switched the effects and presets panel"
 toggle = true
-
-[[do]]
-say = ["toggle the render queue", "toggle the render queue panel"]
-keys = "ctrl+alt+0"
-told = "Switched the render queue panel"
-toggle = true

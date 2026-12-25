@@ -15,7 +15,7 @@ url = "https://www.bing.com/images/search?q={}"
 
 [[find]]
 say = ["videos"]
-url = "https://www.bing.com/videos?q={}"
+url = "https://www.bing.com/videos/search?q={}"
 
 [[find]]
 say = ["news"]

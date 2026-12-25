@@ -52,7 +52,7 @@ told = "Went to the right view"
 [[do]]
 say = ["clone selected", "clone the selected object", "clone this object"]
 keys = "ctrl+k"
-told = "Cloned what was selected"
+told = "Opened the box for the number of copies"
 
 [[do]]
 say = ["export the sliced file", "export the sliced plate"]

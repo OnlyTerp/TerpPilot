@@ -2,7 +2,7 @@ name = "Microsoft Project"
 exe = ["winproj.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modules/ShortcutGuide/ShortcutGuide.Ui/Assets/ShortcutGuide/Manifests/Microsoft.Project.en-US.yml"]
-note = "Predecessors count the row numbers of the tasks, not their names. To link tasks select them in the order they should follow. A task that is scheduled by hand does not move when the ones before it do. The delete key in the task name can take away the whole task with its subtasks. Ctrl+d fills down and does not duplicate."
+note = "Predecessors count the row numbers of the tasks, not their names. To link tasks select them in the order they should follow. A task that is scheduled by hand does not move when the ones before it do. Ctrl+d fills down and does not duplicate."
 
 [[do]]
 say = ["show the task information", "open the task information", "show the details of this task"]
