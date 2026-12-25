@@ -24,6 +24,9 @@ You started it inside the ZIP. Right-click the ZIP, choose Extract All, and run 
 **Do I need to be an administrator?**
 Not for TerpPilot itself: it lives in one folder of yours. Windows may ask when a missing program such as Python or Microsoft's Visual C++ runtime is installed, and before some repairs, such as starting the print service again.
 
+**Can two people who share this PC both use it?**
+Yes, also when both are signed in at the same time. Give each their own copy, in a folder of their own: settings, memory and calls are kept in that folder. Two at once from one folder are refused.
+
 **Does it run on Windows 10? On a Mac or Linux?**
 It was built and measured on Windows 11. The health check accepts 64-bit Windows 10 from version 2004 on, but nobody has measured it there. Mac and Linux: no.
 

@@ -19,6 +19,7 @@ for f in (u.SetForegroundWindow, u.IsWindow, u.GetWindowThreadProcessId):
 u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
 u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
 u.SetProcessDpiAwarenessContext(c.c_void_p(-4))
+k.CreateMutexW.restype, k.CreateMutexW.argtypes = w.HANDLE, [c.c_void_p, w.BOOL, w.LPCWSTR]
 CB_GETCOUNT, CB_GETLBTEXT, CB_GETLBTEXTLEN = 0x146, 0x148, 0x149
 
 

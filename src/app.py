@@ -35,6 +35,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 from pathlib import Path
 
 import stage
@@ -87,6 +88,7 @@ import sheet
 import speech
 from speakers import Speakers
 from whose import Whose
+import system
 import tongue
 import undo
 import wake
@@ -3846,6 +3848,10 @@ def stay_on_top(hwnd):
         u.SetWindowPos(native.w.HWND(hwnd), native.w.HWND(-1), 0, 0, 0, 0, 0x13)        # same place and size, and no keyboard
 
 
+class Settled(RuntimeError):
+    """It cannot start, and neither trying again nor installing again changes that."""
+
+
 def another(port):
     """Is it TerpPilot that has this port?"""
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
@@ -3872,6 +3878,35 @@ def writes(key):
     except (AttributeError, OSError):
         pass
     return False
+
+
+def elsewhere(port):
+    """Does the one at this port belong to somebody else who is signed in to this PC at the same time? All of them share its ports, but not its windows: there is none to show here.
+    The list of all processes says it, because Windows does not let one user open the process of another."""
+    pid = callers.holder(port)
+    of = {p.pid or 0: p.c[1] for p in system.entries()} if pid else {}
+    return pid in of and of[pid] != of.get(os.getpid(), of[pid])
+
+
+OURS = {}           # the folders this program works with, each with its mark in Windows
+
+
+def taken(data):
+    """Does somebody else who is signed in work with this very folder now? Settings, memory and calls would be mixed up. The mark is gone when the program that made it ends, however it ends."""
+    name, k = f"Global\\TerpPilot-{zlib.crc32(str(Path(data).resolve()).casefold().encode()):08x}", native.k
+    if name in OURS:
+        return False
+    ctypes.set_last_error(0)
+    mark, code = k.CreateMutexW(None, False, name), ctypes.get_last_error()
+    if mark and code != 183:
+        OURS[name] = mark
+        return False
+    if mark:
+        k.CloseHandle(native.w.HANDLE(mark))
+    return code in (5, 183)                     # 5: it is there, and belongs to another user
+
+
+SHARED = "Somebody else who is signed in to this PC is using TerpPilot from this same folder. Two at once would mix up your settings, memory and calls. Put a copy of your own into a folder of yours and start that one, or ask them to close theirs."
 
 
 def hotkey(pressed, *keys, talk=lambda down, held=False: False):
@@ -3917,15 +3952,21 @@ def main(server=None, data=DATA, more=(), ready=None):
             if hwnd and ours:
                 native.u.SetForegroundWindow(hwnd)
                 return
-            if time.time() > end:           # until then it is just starting, or just closing and makes room in a moment
-                if ours:
+            theirs = ours and elsewhere(server.port)
+            if theirs and taken(data):
+                raise Settled(SHARED)
+            if time.time() > end or theirs:           # until then it is just starting, or just closing and makes room in a moment
+                if ours and not theirs:
                     return
+                if not spare and theirs:
+                    raise Settled("TerpPilot is running for too many people who are signed in to this PC. One of them has to close it first.")
                 if not spare:
                     raise RuntimeError(f"Another program is using port {server.port}, which TerpPilot needs. Close that program, or restart the PC.")
             elif ours or not spare or not isinstance(e, PermissionError):           # refused outright: nobody will make room there
                 time.sleep(.25)
                 continue
             server.port, end = spare.pop(0), time.time() + 12
+    taken(data)                             # from here on others see that this folder is in use
     native.ahead()
     server.ahead()
     data.mkdir(parents=True, exist_ok=True)
@@ -4006,4 +4047,5 @@ if __name__ == "__main__":
     except Exception as e:          # started without a console, so say it in a box
         if os.environ.get("TERPPILOT_TRYING"):     # a new version that does not start is taken back, see swap.py
             sys.exit(1)
-        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{e or repr(e)}\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing.", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound
+        more = "" if isinstance(e, Settled) else "\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing."
+        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{e or repr(e)}{more}", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound

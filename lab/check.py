@@ -97,6 +97,7 @@ ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its
 TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in a Chrome
 TESTS.append("asked_test.py")
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say
+TESTS.append("pc_admin_test.py"); STRICT.add("pc_admin")
 TESTS.insert(21, "monitors_test.py")
 
 
