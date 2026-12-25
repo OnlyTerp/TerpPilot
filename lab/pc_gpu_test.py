@@ -108,6 +108,7 @@ def encoded(said):
 
 r, used = encoded(SAID); check("no NVIDIA card: the processor makes the video, also when ffmpeg speaks of the sound last", r is None and used == ["h264_nvenc", "libx264"], (r, used))
 r, used = encoded("[in#0] Invalid data found when processing input\n"); check("a broken file is not tried again", isinstance(r, RuntimeError) and "Invalid data" in str(r) and used == ["h264_nvenc"], (r, used))
+r, used = encoded(f"{V} Error submitting a packet to the muxer: No space left on device\n[out#0/mp4 @ 0000021f55c7161e] Error muxing a packet\n"); check("a full disk is not filled a second time by the processor", isinstance(r, RuntimeError) and "No space" in str(r) and used == ["h264_nvenc"], (r, used))
 
 # ---- how much the card has --------------------------------------------------
 GB = 2 ** 30

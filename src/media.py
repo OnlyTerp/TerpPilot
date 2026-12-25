@@ -875,7 +875,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         try:
             job.ffmpeg(line("-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-temporal-aq", "1", *rate), seconds, step, tmp)
         except RuntimeError as err:             # no such graphics card, or it has too many videos to make already
-            if not re.search(r"nvenc|nvcuda|encode session|no capable devices", getattr(err, "said", str(err)), re.I):
+            said = getattr(err, "said", str(err))
+            if "No space left" in said or not re.search(r"nvenc|nvcuda|encode session|no capable devices", said, re.I):         # a full disk is told in the name of h264_nvenc too, and the processor would only fill it again
                 raise
             job.ffmpeg(line("-c:v", "libx264", "-preset", "veryfast", *(rate if rate[0] == "-b:v" else ["-crf", rate[1]])), seconds, step, tmp)
 
