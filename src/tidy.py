@@ -34,6 +34,7 @@ PROJECT = {".git", ".svn", "package.json", "pyproject.toml", "node_modules", "ca
 SETUP = re.compile(r"set-?up|install", re.I)
 AGAIN = re.compile(r"^(.+?)(?: ?\(\d{1,3}\)| - copy(?: \(\d+\))?)$", re.I)
 MONTH = 30 * 86400
+OPENS = "PNG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "AVIF"       # what Pillow may take a picture for. What is in the file counts, not its ending, and the rare kinds it also knows are of no use here
 SHOTS = set("jpg jpeg jfif heic heif tif tiff webp png avif dng nef cr2 arw".split())           # pictures that may say when they were taken
 CAMERA = re.compile(rb"Exif\0\0(?:II\*\0|MM\0\*)")
 BESIDE = set("jpg jpeg jfif heic heif mov mp4 aae thm xmp raf rw2 orf cr3 dng nef cr2 arw".split())     # what a camera or phone puts beside a photo under the same name
@@ -262,7 +263,7 @@ def exif(path):
                 notes.load(f.read(65_536))
             return notes
     try:
-        im = Image.open(path)
+        im = Image.open(path, formats=OPENS)
     except Image.DecompressionBombError:        # 200 megapixels, as some phones make them. Here nothing of the picture itself is read
         im = JpegImagePlugin.JpegImageFile(path)
     with im:
