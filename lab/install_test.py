@@ -259,7 +259,7 @@ def no_python():
     said, code, called = setup(root, *LOCAL, "-Yes", STAND_AWAY="py,python")
     exe = "https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe"
     check("no Python, winget fails: for this user, for Intel and AMD, not through the Store", re.search(r"winget .*Python\.Python\.3\.11 --source winget --scope user --architecture x64", called) and code == 1, called)
-    check("  then python.org itself. What is not signed by its makers is never started", f"web {exe}" in called and "not signed by" in said and "start " not in called and not list((HOME / "home/AppData/Local/Temp").glob("*.exe")), said + called)
+    check("  then python.org itself. What is not signed by its makers is never started", f"web {exe}" in called and "not signed by" in said and "start " not in called and not list((HOME / "home/AppData/Local/Temp").rglob("python-*.exe")), said + called)
     signed = """function global:Get-AuthenticodeSignature { [pscustomobject]@{ Status = '%s'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=%s, O=x' } } }
 function global:Start-Process { Log "start $args"; %s }"""
     for status, who in ("Valid", "Somebody Else"), ("HashMismatch", "Python Software Foundation"):
@@ -267,6 +267,7 @@ function global:Start-Process { Log "start $args"; %s }"""
         check(f"  {status}, signed by {who}: not started", "not signed by" in said and "start " not in called and code == 1, said + called)
     said, code, called = setup(root, *LOCAL, "-Yes", more=signed % ("Valid", "Python Software Foundation", "[pscustomobject]@{ ExitCode = 1603 }"), STAND_AWAY="py,python,winget")
     check("  the real one: for this user alone, without the part that wants an administrator", "InstallAllUsers=0 Include_launcher=0" in called and "PrependPath=0" in called and "1603" in said and code == 1, said + called)
+    check("  out of a new folder of its own, which is gone afterwards", re.search(r"start .*[\\/]terppilot-[0-9a-f]{32}[\\/]python-3\.11\.9-amd64\.exe ", called) and not list((HOME / "home/AppData/Local/Temp").glob("terppilot-*")), called)
     said, code, called = setup(root, *LOCAL, "-Yes", more=signed % ("Valid", "Python Software Foundation", "throw (New-Object ComponentModel.Win32Exception 225).Message"), STAND_AWAY="py,python,winget")
     check("  security software stops it: said, and no other way is shown", code == 1 and "security software on this PC stopped" in said and "python-3119" not in said, said)
     for number, want in (-1978335174, "Whoever manages this PC"), (-1978335187, "security software on this PC stopped"):

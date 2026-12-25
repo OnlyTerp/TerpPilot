@@ -204,7 +204,13 @@ function Get-Python {       # one question for both ways. For this user only, so
         if ($code -eq -1978335187) { Stop-Here $Stopped }           # winget's own numbers: a rule of the company, those two, and a virus scanner
         Note 'winget did not bring it. Getting it from python.org'
     }
-    $file = Join-Path ([IO.Path]::GetTempPath()) 'terppilot-python-3.11.9-amd64.exe'
+    $own = Join-Path ([IO.Path]::GetTempPath()) ('terppilot-' + [Guid]::NewGuid().ToString('N'))          # new and empty: an installer takes parts from the folder it is started in, and that must not be one where downloads lie about
+    $null = New-Item -ItemType Directory $own
+    $file = Join-Path $own 'python-3.11.9-amd64.exe'
+    try { Start-Python $file } finally { Remove-Item -LiteralPath $own -Recurse -Force -ErrorAction SilentlyContinue }
+    return Find-Python
+}
+function Start-Python($file) {          # from python.org, and only if its makers signed it. Says nothing back
     if (-not (Get-File 'https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe' $file)) { return }
     $signed = Get-AuthenticodeSignature -LiteralPath $file -ErrorAction SilentlyContinue
     if (-not (Test-Path -LiteralPath $file)) { Stop-Here $Stopped }
@@ -221,8 +227,6 @@ function Get-Python {       # one question for both ways. For this user only, so
             Warn $_.Exception.Message
         }
     }
-    Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
-    return Find-Python
 }
 function Install-Packages([string[]]$What) {        # says what is big, so that nobody thinks it hangs, and everything if it fails
     $all = New-Object 'Collections.Generic.List[string]'
