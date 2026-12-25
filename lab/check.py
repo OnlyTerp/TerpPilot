@@ -56,6 +56,7 @@ ELSEWHERE["yourown"] = "a hidden desktop"
 TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py plain"); STRICT.add("ownwords")
 TESTS.insert(9, "donation_test.py plain"); STRICT.add("donation")
 TESTS.insert(8, "captions_test.py")
+TESTS.append("dictated_test.py")
 TESTS.append("spoken_test.py")
 TESTS.insert(7, "inbox_test.py"); STRICT.add("inbox")
 TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_real"] = "the speech model, two Windows voices and a hidden desktop"

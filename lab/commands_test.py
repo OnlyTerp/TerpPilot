@@ -49,6 +49,7 @@ FOR_THE_BRAIN = ["like", "Send this to my phone: buy milk.", "Tell my phone when
                  "search in the search box for some...", "search the search bar", "volume", "yes", "no", "close it", "read the first post", "what does the first headline say",
                  "Draw me a diagram of how a rocket gets to orbit.", "Show me how to turn on dark mode here.", "Show me how to do this with the keyboard.", "with the keyboard", "add an order for Ada, two brass gears, high priority, gift wrapped"]          # from the front page
 FOR_THE_BRAIN += ["What's on port 3000?", "Free port 3000", "Why can't I delete report.docx?", "force report.docx free"]          # what the add-on ports is asked
+FOR_THE_BRAIN += ["bring back what I just dictated", "type that again here"]          # dictated.py takes these
 # he is not done yet
 UNFINISHED = ["Open the", "Go to", "Go to the", "click on", "Turn the volume to", "open Twitter and"]
 TIMERS = {"Set a timer for 8 seconds for the pasta.": (8, "pasta"), "Set a ten minute timer.": (600, None), "set a 10-minute timer for the chicken": (600, "chicken"), "start a pasta timer for ten minutes": (600, "pasta"),

@@ -323,6 +323,10 @@ class NoBox(RuntimeError):
     """There is nowhere to type right now. The text says why, for him."""
 
 
+class Shut(NoBox):
+    """And this is a place whose words are never kept."""
+
+
 class NoPlace(NoBox):
     """The cursor is in no box of this page. What is marked there can still be read."""
 
@@ -341,7 +345,7 @@ class Box:
         if window is None:
             raise NoBox("Click into the box first")
         if privacy.names.shut(window.at["window_id"], getattr(window, "url", "") or ""):
-            raise NoBox("You want that one left alone")
+            raise Shut("You want that one left alone")
         if gaming.closed(window.at["window_id"]):
             raise NoBox("I never type in a game")
         if self.page:
@@ -356,7 +360,7 @@ class Box:
         else:
             secret = self.native(window.at["window_id"])
         if secret:
-            raise NoBox("Not into a password box")
+            raise Shut("Not into a password box")
         if session.terppilot.risk(dict(do="type", text="words"), window):          # there every line can run
             raise NoBox("Not into a terminal")
         self.reads = self.before(1) is not None
@@ -635,6 +639,16 @@ def touched(session):
     return gone
 
 
+def shy(hwnd):
+    """Is this window, or the box that has the cursor now, one whose words are never kept? None: nobody could tell."""
+    import page
+    import sent
+    try:
+        return bool(not hwnd or privacy.names.shut(hwnd) or sent.BOOK.shut(hwnd) or page.client().GetFocusedElement().CurrentIsPassword)
+    except Exception:
+        return None
+
+
 class Dictation:
     """One go of it, from "type what I say" or a key to "done" or letting go."""
 
@@ -647,16 +661,22 @@ class Dictation:
         self.kept = ""                              # all of it up to the last sentence that had to wait
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
+        self.keeper = getattr(getattr(session, "host", None), "addons", {}).get("dictated")         # has the last few texts, for "bring that back": see dictated.py
+        self.began, self.shown, self.left = 0.0, "", []             # when he started; all of it as far as it was read; what stayed in boxes that he left
+        self.secret, self.sure, self.places = False, False, set()   # was any of it for a place whose words are never kept; did the latest look tell; the windows it was typed into
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
     def start(self, key=False, settings=None, model=None, after=None):
         """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits."""
         self.on, self.key, self.model, settings = True, key, model, settings or {}
+        self.began = time.time()
         self.own, self.neat = word_list(settings.get("words")), settings.get("tidy") is True
         now, d, at = self.front(), self.s.desktop, time.monotonic()         # it looks five times a second, and he may have changed windows just before he pressed the key
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
         self.where = now if new else getattr(d, "front", None)          # what he says is meant for this window, however long the one before it takes
         threading.Thread(target=self.watch, daemon=True).start()
+        if self.keeper:
+            threading.Thread(target=self.guard, daemon=True).start()
         if after and after.on:
             self.after = after
             threading.Thread(target=self.begin, args=(key, new), daemon=True).start()
@@ -718,6 +738,28 @@ class Dictation:
             if not self.model:
                 self.again()                        # else listen() does it, between two readings
 
+    def guard(self):
+        """Is he at a password box or a private window? A look can take a moment, so it has a thread of its own. It goes on all the while, because he may click somewhere else or close that window."""
+        while self.on and not self.secret:
+            if not self.gone():
+                hwnd = self.where or self.front()
+                look = shy(hwnd)
+                if look is not None or native.u.IsWindow(native.w.HWND(hwnd)):         # one that is closed by now was looked at before
+                    self.secret, self.sure = self.secret or bool(look), look is not None
+            time.sleep(.2)
+
+    def keep(self):
+        """It is over: he may want the text back. What nobody could look at counts as private, and an order about marked text is none."""
+        text, self.shown, self.left = " ".join([*self.left, self.shown]).strip(), "", []
+        if not (self.keeper and text and self.sure) or self.secret or self.asked:
+            return
+        import sent
+        try:
+            if not self.order(text) and not any(sent.BOOK.shut(h) for h in self.places):
+                self.keeper.keep(text, self.began, self.box.window.at["window_id"] if self.box else self.where or self.front())
+        except Exception as e:
+            self.s.log("note", text=f"dictated: {type(e).__name__}")         # and nothing of the text
+
     def gone(self):
         """Has he let go of the key? Then he may go on in another window while this is still being read, and it does not follow him there."""
         return self.ending and time.perf_counter() - self.ending > .3          # a click just before that may still bring its window up
@@ -743,9 +785,12 @@ class Dictation:
     def drop(self, why=""):
         """Stop. Nothing more is typed."""
         if self.on:
-            said, one = self.text or self.after, self
+            said, one, over = self.text or self.after, self, []
             while one:                          # and the one before it, if that is still being written
-                one.on, one = False, one.after
+                one.on, over = False, [one, *over]
+                one = one.after
+            for one in over:
+                one.keep()
             self.s.dictated(why or ("Stopped" if said else ""))
 
     # ---- words ------------------------------------------------------------
@@ -818,6 +863,7 @@ class Dictation:
         """Bring the box in step. Words that cannot go anywhere yet are kept until he has clicked into a box."""
         if self.asked:
             return
+        self.shown = text
         if self.key or self.mark and not whole and not self.box:
             return self.tell(newest(text) or "Listening", "Let go to change it" if self.key and self.order(text) else None)
         try:
@@ -843,6 +889,7 @@ class Dictation:
                 n = len(box.whole.split())
                 if self.wrong in (AWAY, CARD) and text.startswith(self.kept):       # that was said for the first box, and has no business here
                     self.text = self.kept
+                    self.left.append(self.kept)
                     self.rest() and self.tell(self.copied("Going on here"))
                     text = text[len(self.kept):].lstrip(" ")
                     self.wrong = ""
@@ -851,10 +898,13 @@ class Dictation:
                     if words.clean(self.text)[:len(there)] != there:        # he put a word right, and that did not get there
                         self.tell(STAYS)
                     text = self.rest()
+                    self.left.append(box.whole)
                 self.count += n
+                self.shown = text
                 self.box, self.text, self.old, self.raw, self.cur = None, text, text, "", []
             if text:
                 self.box = box = Box(self.s, self.where)
+                self.places.add(box.window.at["window_id"])
                 box.own = [right for _, right in self.own]
                 if whole or box.reads:
                     box.show(box.fit(text, whole=whole))
@@ -863,6 +913,7 @@ class Dictation:
                     self.wrong = ""
                     self.tell("Dictating")
         except Exception as e:
+            self.secret = self.secret or isinstance(e, Shut)
             why = str(e) if isinstance(e, NoBox) else "Could not type there. Click into the box"
             if not isinstance(e, NoBox):
                 self.s.log("note", text=f"dictate: {e!r}"[:200])
@@ -904,6 +955,9 @@ class Dictation:
         if over and self.box and self.box.typed:        # "undo that" brings back what he dictated over, too
             self.mark.box = self.box
             self.mark.keep(self.box.typed)
+        if self.on:
+            self.shown = self.text
+            self.keep()
         n, typed = self.count + len(self.text.split()), self.box.typed if self.box else ""
         Box.open_end = (self.box.window.at["window_id"], typed[-40:]) if typed and self.box.style in ("chat", "casual") and typed[-1].isalnum() and self.text.endswith(".") else ()
         if self.on:
@@ -948,6 +1002,7 @@ class Dictation:
             self.s.log("note", text=f"dictate: {e!r}"[:300])
             if self.on:
                 self.on = False
+                self.keep()
                 lost = self.text and not (self.box and self.box.whole)
                 self.s.dictated(self.copied("Dictation broke off") if lost else "Dictation broke off. What is typed stays")
 

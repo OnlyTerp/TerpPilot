@@ -150,6 +150,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Whenever Maria Lopez comes up, remind me she pays cash." A small note appears beside her name.
 - "Do I need an umbrella tomorrow?" "When is sunset?" It asks for your town once and keeps it on your PC. The weather service, Open-Meteo, gets the town, and [so does a web search](PRIVACY.md#only-when-you-ask-for-it).
 - Mark your address and say "save this as a snippet called my address". From then on "insert my address" types it.
+- "Bring back what I just dictated." It types it once more where your cursor is, also when you had stopped it or it went into the wrong window. "The one before that" goes further back.
 - "Put 45 in C7." In the Google sheet that is open in your browser.
 - Mark some text, hold **Ctrl+Alt+D** and say "shorter", "more polite" or "make it a list".
 

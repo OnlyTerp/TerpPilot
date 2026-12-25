@@ -71,6 +71,7 @@ Claude Code and Codex are programs of Anthropic and OpenAI. What they report abo
 - **Password boxes.** Not read, in normal windows and on pages. What you tell it to type into one is not shown on the bar and not logged.
 - **Password managers.** 1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, NordPass, Enpass, RoboForm, Keeper, and the password pages of Chrome and Edge. Not read, not pictured, nothing is clicked or typed there. What they copy to the clipboard is skipped.
 - **Secrets in logs.** Passwords, API keys, card numbers, one-time codes, seed phrases and the like are replaced by `(not kept)` before a line is written. What you dictate is not logged either. "Remember my password" is refused.
+- **Your last dictations.** The last five stay in memory for an hour, so that "bring back what I just dictated" works. Never on disk, and gone when TerpPilot closes or you say "forget what I dictated". Not kept: what is for a password box, a private browser window or an app you keep private. In the settings it is "Dictated texts back".
 
 This goes by patterns. A password in the middle of a sentence that does not say it is one cannot be recognized. And what you *say* to a cloud voice or brain has been sent by then: type passwords yourself.
 
