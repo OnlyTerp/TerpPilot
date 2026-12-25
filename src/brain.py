@@ -760,6 +760,9 @@ def circles(text):
     return bool(m) and len(m[0]) >= 240 and len(set(re.findall(r"\w", m[1]))) > 1
 
 
+ENDS = set()                    # the servers and models that say how an answer ended. Not all do
+
+
 class OpenBrain(Web):
     """Anything that speaks OpenAI's chat protocol: OpenAI and OpenRouter with a key, or Ollama, LM Studio, llama.cpp and vLLM without one."""
     keeps, short = True, False
@@ -912,6 +915,10 @@ class OpenBrain(Web):
             self.stream = None
         if self.dead:
             raise RuntimeError("stopped")
+        if why:
+            ENDS.add((self.where, self.name))
+        elif not used and (self.where, self.name) in ENDS:      # it always says how it ended, and not now: the line was cut without an error, and half an answer is none
+            raise RuntimeError("connection closed in the middle of the answer")
         if used:
             self.spent(used.prompt_tokens, getattr(getattr(used, "prompt_tokens_details", None), "cached_tokens", 0), getattr(used, "completion_tokens", 0))
         hidden.end()

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import across, agenda, bulk, copies, count, dictate, habits, knobs, lists, media, privacy, programs, reflex, renew, styles, wake
+import across, agenda, brain, bulk, copies, count, dictate, gamefeed, habits, knobs, lists, media, privacy, programs, reflex, renew, styles, wake, weather
 import numpy as np
 OUT, failed, HOST = Path(tempfile.mkdtemp(prefix="harms-")), [], Fake(log=lambda *a, **k: None)
 
@@ -68,6 +68,26 @@ for said, name in (("install Spotify tomorrow", None), ("uninstall Zoom in ten m
     got = saw(p.quick, said, None); check(f"{said}: {'now' if name else 'not now, and no program is called that'}", (got or {}).get("name") == name if not isinstance(got, str) else False, got)
 for said, want in (("what I look for for example", "what I look for for example"), ("it is for for Anna", "it is for Anna")):
     check(f"dictated: {said}", dictate.TWICE.sub(lambda m: m[1] or m[2] or m[3], said) == want)
+
+W = weather.Weather.__new__(weather.Weather); W.want = W.last = None
+for said in ("weather in Denver, sorry, not Denver, Boulder", "weather in Lisbon, I mean Porto", "weather in Lisbon, no wait, Porto", "weather in Lisbon, make that Porto"):
+    check(f"two towns are not looked up as one: {said}", W.meant(reflex.plain(said)) is None, W.meant(reflex.plain(said)))
+check("  and one is, whatever it is called", [W.meant(f"weather in {x}").get("place") for x in ("nome", "notting hill", "waitsfield")] == ["nome", "notting hill", "waitsfield"])
+dota = dict(map=dict(game_state="DOTA_GAMERULES_STATE_GAME_IN_PROGRESS", clock_time=60), player=dict(gold=5, team_name="radiant"), hero=dict(health=500, max_health=600, level=3)); s = dict(gamefeed.dota(dota, {}), at=time.monotonic())
+check("a game that does not say whether he lives does not call him dead", s["alive"] is None and "dead" not in str(saw(gamefeed.answer, "dota", s, ["health"])) and saw(gamefeed.answer, "dota", s, ["respawn"]) is None, (s, saw(gamefeed.answer, "dota", s, ["health"])))
+check("  and one that says so does", "dead" in gamefeed.answer("dota", dict(gamefeed.dota(dict(dota, hero=dict(dota["hero"], alive=False)), {}), at=time.monotonic()), ["health"]))
+
+# ---- half an answer of a model is none
+class Half(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"])); self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers(); Half.n += 1
+        for text, end in [("click 5\n", None)] + [("done \"Saved.\"", "stop")] * (Half.n == 2):
+            self.wfile.write(b"data: " + json.dumps(dict(id="c", object="chat.completion.chunk", created=1, model="x", choices=[dict(index=0, delta=dict(content=text), finish_reason=end)])).encode() + b"\n\n")
+        self.close_connection = True
+    def log_message(self, *a): pass
+Half.n = 0; server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Half); threading.Thread(target=server.serve_forever, daemon=True).start()
+b = brain.OpenBrain("x", "rules", f"http://127.0.0.1:{server.server_port}/v1"); said = [saw(lambda: b.ask("go")["text"]) for _ in range(3)]; server.shutdown()
+check("a server that never says how it ends is believed, one that always did and now breaks off is not", said[0] == "click 5\n" and "Saved" in said[1] and "connection closed" in said[2] and len(b.talk) == 5, (said, len(b.talk)))
 
 # ---- plans
 made = []; h = habits.Habits.__new__(habits.Habits); h.path, h.state, h.unread, h.host = OUT / "habits.json", dict(routines={}, watchers=[], schedules=[], missed=[], late=[], next=1), False, HOST

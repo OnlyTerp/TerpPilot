@@ -56,7 +56,7 @@ RULES = [(re.compile(rule), about, alone) for rule, about, alone in (        # a
 ABOUT = re.compile(r"weather|forecast|\brain|pouring|drizzl|shower|umbrella|snow|coat|jacket|sweater|hoodie|jumper|temp|windy|\bsun|\bit\b.*\b(?:like|warm|hot|cold|freezing|chilly|nice|cloudy|foggy|dry)\b|\bhow (?:warm|hot|cold|chilly)")
 IN = re.compile(r"(?P<said>.+?) (?:(?:over|down|up|out) )?(?:in|for|at|near|around) (?P<town>.+)")
 HERE = {"here", "town", "my town", "our town", "my city", "my area", "the city", "this area", "my place"}
-NOWHERE = re.compile(r"(?:the(?! hague\b)|this|that|these|those|my|your|his|her|our|their|a|an|it|general|space|which|what|here|there|me|us|him|them|great(?= ?$)|something|somewhere)\b|.*\b(?:and|or|but|then|if|when|because|please)\b|\d(?!\d{4}$)")          # five digits are a ZIP code, "5 pm" is no place
+NOWHERE = re.compile(r"(?:the(?! hague\b)|this|that|these|those|my|your|his|her|our|their|a|an|it|general|space|which|what|here|there|me|us|him|them|great(?= ?$)|something|somewhere)\b|.*\b(?:and|or|but|then|if|when|because|please|sorry|not|no|wait|actually|i mean|(?:make|scratch) that)\b|\d(?!\d{4}$)")          # five digits are a ZIP code, "5 pm" is no place
 SET = re.compile(r"(?:(?:change|set|switch) (?:my |the )?(?:weather )?(?:home ?town|town|city)(?: for the weather)? to|my (?:home ?town|town|city)(?: for the weather)? is(?: now)?) (.+)|use (.+) for the weather")
 DROP = re.compile(r"forget (?:my|which|what) (?:home ?town|town|city)(?: (?:i live in|i'm in|it is))?")
 REPLY = re.compile(r"(?:(?:it's|it is|i'm in|i am in|i live in|we're in|we live in|in|use|try|near|my (?:town|city) is) )?(.+)")
