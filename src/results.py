@@ -82,7 +82,7 @@ BY_ITSELF = rf"[^\S\n]*(?:$|\n(?!\s*\+?\s*(?:{SIGN})?\s?\d))"            # the r
 LESS = r"(?:off|discount|coupon|cash ?back|rabatt|saved|cheaper|in fees|in taxes|taxes|deposit|günstiger|gespart|moins|saving|bonus|up ?front|due today|sign.?on|more used|with (?:a |your |the )?(?:\w+ )?(?:coupon|code|voucher|membership|member|prime|\w*card|\w*club\w*)|for (?:\w+ )?members|members?(?: price)?)"
 BEHIND = re.compile(rf"[^\S\n]*\)?[^\S\n]*{LESS}\b|\s*{LESS}{BY_ITSELF}|[^\S\n]*(?:[x×] ?\d|(?:em |en |in )?\d+ ?(?:x\b|×|fois\b|raten\b)|\(?\d+\+? (?:used|new)\b|in \d+ (?:payments|instal))", re.I)
 WAS_BEHIND = re.compile(r"[^\S\n]*(?:rrp|msrp|uvp|list price|retail)\b", re.I)
-SINGLE = re.compile(rf"(?:[^\S\n]*(?:/|per|pro|je|an?\b)?[^\S\n]*(?:each|ea|bottle|can|flasche|dose)\b|\s*(?:each|(?:per|pro|je|an?) (?:bottle|can|flasche|dose)){BY_ITSELF})", re.I)            # beside the price of all of them, it is the price of one
+SINGLE = re.compile(rf"(?:[^\S\n]*(?:/|per|pro|je|an?\b)?[^\S\n]*(?:each|ea|bottle|can|flasche|dose|used|refurbished|pre-?owned)\b|\s*(?:each|(?:per|pro|je|an?) (?:bottle|can|flasche|dose)){BY_ITSELF})", re.I)            # beside the price of all of them, it is the price of one
 # what may stand on the line of a price without making it the price of something else. "Business $560", "Large $24" and "$500 sign-on" are not this
 PLAIN = re.compile(r"\b(?:now|only|just|from|to|up|at|starting|prices?|sale|deal|special|today|total|ab|bis|jetzt|nur|preis|our|unser|new|final|current|or|best|offer|obo|ono|firm|vb|incl?|inkl|including|excl?|vat|mwst|tax|approx|ca|round|return|one|way|trip|per|a|an|je|pro|each|off|was|reg|regular|seller|limited|time|free|delivery|shipping|save|sold|out|in|stock|"
                    + "|".join(rule for _, rule in SPAN) + r")\b\.?|\d+ ?%", re.I)
@@ -206,7 +206,7 @@ def prices(text, spots=()):
         p["kind"] = ("post" if BY_POST.match(back) or FOR_POST.search(near) and not label else "unit" if unit or IS_UNIT.search(near) else "old" if WAS.search(near) else
                      "old" if WAS_BEHIND.match(back) else "aside" if ASIDE.search(near) and not label or BEHIND.match(back) else "each" if SINGLE.match(back) else "now")
         if label and p["kind"] == "now" and ASIDE.search(near) and "%" not in own and len(own.split()) < 4:
-            p["odd"] = True                     # "Plus" and "$8" below it: perhaps
+            p["odd"] = True                  # "Plus" and "$8" below it: perhaps
         # "$38-45k a year", "$38,000 - 45,000": the sign stands there only once
         if m["s"] and p["kind"] == "now" and (up := UPTO.match(back)):
             top = round(amount(up["n"]) * times(up["k"]), 2)
@@ -225,7 +225,7 @@ def prices(text, spots=()):
     return out
 
 
-LABEL = re.compile(rf"\+?\s*(?:(?:you |extra )?sav(?:e|ings?)|spare|coupon|deposit|cash ?back|taxes|(?:taxes and |booking |service )?fees?|checked bag|trade.?in(?: value)?|(?:used|new|refurbished|renewed|offers)(?: from)?|(?:standard |estimated |est\.? )?{POSTS}(?: (?:costs?|fee|from))?)\s*:?", re.I)
+LABEL = re.compile(rf"\+?\s*(?:(?:you |extra )?sav(?:e|ings?)|spare|coupon|deposit|cash ?back|taxes|(?:taxes and |booking |service )?fees?|checked bag|trade.?in(?: value)?|(?:used|new|refurbished|renewed|offers) from|(?:standard |estimated |est\.? )?{POSTS}(?: (?:costs?|fee|from))?)\s*:?", re.I)
 
 
 def worded(text):
@@ -717,7 +717,8 @@ def value(i, by):
 
 
 def torn(i):
-    return i.low < i.price or not i.sure
+    """Does it show more than one price that could be the one?"""
+    return i.low is not None and i.low < i.price or not i.sure
 
 
 def pick(items, by, most=1):
@@ -746,7 +747,9 @@ def short(name, most=70):
 def tell(i, more=True):
     """One thing in a few words."""
     out = [short(i.name) + (f", {i.when}" if i.when else "")]
-    if i.price is not None:
+    if i.price is not None and torn(i):
+        out.append(f"several prices, the lowest {money_of(min(i.low, i.price), i.money)}")
+    elif i.price is not None:
         out.append(("from " if i.start or i.upto else "") + money_of(i.price, i.money) + (f" a {i.per}" if i.per and i.per != "hour" else " an hour" if i.per else "") + (f", down from {money_of(i.old, i.money)}" if i.old and more else ""))
     elif not i.sold:
         out.append("no price shown")

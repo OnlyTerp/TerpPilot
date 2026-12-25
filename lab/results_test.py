@@ -110,7 +110,9 @@ def layouts():
     for text, want, old in (("$49.99\nMembers pay $39.99", 49.99, None), ("$49.99\nShipping $5", 49.99, None), ("$600\n$80/mo", 600, None), ("$1,299.00 $999.00", 999, 1299), ("$49.99 RRP\n$39.99", 39.99, 49.99), ("$12\nNight lamp", 12, None), ("$18\n2 for $27", 18, None), ("$12.50 x 4\n$50", 50, None), ("$5\nCan opener", 5, None)):
         now, was, _ = R.costs(R.prices(text)); check(f"{text!r}", now and (now["value"], was and was["value"]) == (want, old) and now["per"] == "", (now, was))
     for line in ("20% off", "Best value", "Discount", "Free delivery", "Laptop bag", "Night owl club", "Free returns, no taxes", "4 x"):
-        now, was, _ = R.costs(R.prices(f"Lamp\nIn stock\n{line}\n$80\n$100")); check(f"{line!r} above the price does not hide it", now and was and (now["value"], was["value"]) == (80, 100) or now and now["value"] == 80, (now, was))
+        found = R.prices(f"Lamp\\nIn stock\\n{line}\\n$80\\n$100"); check(f"{line!r} above the price does not hide it", min((p["value"] for p in found if p["kind"] == "now"), default=0) == 80, found)
+    check("20% off, now and before", [p["value"] for p in R.costs(R.prices("Lamp\nIn stock\n20% off\n$80\n$100"))[:2]] == [80, 100])
+    check("several prices are said to be several", "several prices, the lowest $80" in R.tell(R.Item("a", "Lamp", price=100, low=80, money="$")))
     check("which one counts is not clear, so it is not compared", raised(Unsure, lambda: R.pick([R.Item("a", "a", price=20, low=20, money="$", sure=False), R.Item("b", "b", price=30, low=30, money="$")], "price")))
 
 
