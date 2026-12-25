@@ -174,6 +174,11 @@ def names_():
     ok("a new name from speech", names.branch("feature slash Login Page") == "feature/login-page" and names.branch("feature/ABC-12") == "feature/ABC-12", names.branch("feature slash Login Page"))
     for text, want in ((r"PS C:\dev\app> npm test", r"C:\dev\app"), (r"(.venv) PS C:\dev\my app>", r"C:\dev\my app"), (r"C:\dev\app>dir", r"C:\dev\app"), ("robin@PC MINGW64 /c/dev/app (main)", "/c/dev/app"), ("robin@box:~/app$ ls", ""), ("Compiling 3 files > out", None), ("2 > 1", None)):
         ok(f"a prompt: {text}", where.prompt(text) == want, where.prompt(text))
+    kyr = "m\u0430in"                        # the second letter is a Russian one
+    for name, odd in (("main", False), ("feature/gr\u00fcn-\u00df", False), ("\u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435", False), ("fix/\u65e5\u672c", False), ("fix/\u0438\u0441\u043f\u0440\u0430\u0432\u0438\u0442\u044c", False),
+                      (kyr, True), ("feature/l\u03bfgin", True), ("\u0441\u043e\u0440\u0435", True), ("\uff4dain", True), ("release\u22152", True)):
+        ok(f"letters that look like others: {name!a}", (names.sure(name) != name) == odd, ascii(names.sure(name)))
+    ok("a choice between two that look the same says which is odd", names.either(["main", kyr]).endswith("look like others)"), names.either(["main", kyr]))
     place = a.module.place
     for url, want in (("https://robin:hunter2@example.com/OnlyTerp/TerpPilot.git", "OnlyTerp/TerpPilot on example.com"), ("git@example.com:OnlyTerp/TerpPilot.git", "OnlyTerp/TerpPilot on example.com"), ("ssh://git@example.com:2222/a/b.git", "a/b on example.com"), (r"C:\srv\thing.git", "the folder thing"), ("/srv/thing.git", "the folder thing"),
                       ("https://a@b:secret@example.com/x/y", "x/y on example.com")):
@@ -395,9 +400,13 @@ def branches():
     # names that another program has put into the repository
     git(at, "update-ref", "refs/heads/-f", "HEAD")
     ok("a branch that looks like an option is not offered", "no branch like" in do("switch", at, branch="-f") and "-f" not in do("branches", at).replace("feature", ""), lambda: do("branches", at))
+    odd = "l\u043egout"                      # with a Russian o
+    git(at, "update-ref", f"refs/heads/feature/{odd}", "HEAD")
+    do("switch", at, branch=f"feature/{odd}", yes=False)
+    ok("switch: a name that only looks like another one is told", "can look like others" in str(host.asked), host.asked)
     if os.name != "nt":
         git(at, "branch", "x;$(calc)>mark&y")
-        ok("signs of a shell in a name", "is on x;$(calc)>mark&y now" in do("switch", at, branch="x;$(calc)>mark&y") and not list(at.glob("mark*")))
+        ok("signs of a shell in a name", "is on x;$(calc)>mark&y now" in do("switch", at, branch="x;$(calc)>mark&y", yes=True) and not list(at.glob("mark*")), lambda: host.asked)
         git(at, "checkout", "-q", "main")
     meanwhile(lambda: git(at, "checkout", "-q", "feature/logout"))
     ok("he switched himself meanwhile", "changed while I asked" in do("switch", at, branch="feature/login-page"))
@@ -521,6 +530,10 @@ def merging():
     git(at, "checkout", "-q", "main"), put(at, "src/app.py", "main\n"), git(at, "commit", "-qam", "Main")
     was = head(at), now(at)
     ok("merge: no is no", do("merge", at, branch="feature slash a", yes=False) == "Nothing was merged." and head(at) == was[0] and host.asked == ["Merge 1 commit of feature/a into main in knot. If there are conflicts I take it back"], host.asked)
+    git(at, "update-ref", "refs/heads/feature/\u0430", "feature/a")
+    do("merge", at, branch="feature/\u0430")
+    ok("merge: a name that only looks like another one is told", "can look like others" in str(host.asked), host.asked)
+    git(at, "update-ref", "-d", "refs/heads/feature/\u0430")
     r = do("merge", at, branch="feature slash b", yes=True)
     ok("conflicts: taken back", "conflicts in 1 file, app.py" in r and "all is as before" in r and (head(at), now(at)) == was and not (at / ".git/MERGE_HEAD").exists(), r)
     p = hook(at, "commit-msg", "exit 1")
@@ -707,6 +720,13 @@ def outside():
     ok("a key in PowerShell's UTF-16, and one far down", "Commit 1 file " in str(host.asked) and "wide.txt, which has a key" in str(host.asked), host.asked)
     r = do("commit", at, message="x", staged=True)
     ok("a staged one far down", "has a key" in r, (r, host.asked))
+    (at / "wide.txt").unlink(), git(at, "reset", "-q")
+    a.module.MUCH, much = 1, a.module.MUCH
+    do("commit", at, message="x", yes=False)
+    a.module.MUCH = much
+    ok("what was too much to look through is told", "1 file not looked through for keys" in str(host.asked), host.asked)
+    do("commit", at, message="x", yes=False)
+    ok("and else nothing of it", "looked through" not in str(host.asked), host.asked)
     r = do("commit", at, message="see https://robin:hunter2@example.com/x")
     ok("a password in the message", r[0] == "!" and not host.asked, (r, host.asked))
     # a project inside a project

@@ -9,6 +9,7 @@ ONES = {w: n for n, w in enumerate("zero one two three four five six seven eight
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 KEYS = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk|pk|rk)[-_](?:live|test|proj|ant|or)[-_][\w-]{16,}|\bsk-[A-Za-z0-9]{32,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b"
                   r"|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|\b(?:hf|npm)_[A-Za-z0-9]{30,}|\beyJ[\w-]{15,}\.eyJ[\w-]{10,}\.[\w-]+")
+ALIKE = set("асеорхуіјѕһԁԛԝАВЕКМНОРСТХІЈЅοναρυΑΒΕΖΗΙΚΜΝΟΡΤΥΧ")       # Russian and Greek letters that look like ours
 LOGIN = re.compile(r"(?<=://)[^/\s]+@")
 
 
@@ -92,6 +93,15 @@ def honest(name):
     return shown(name) == name and '"' not in name
 
 
+def sure(name):
+    """A name for a question. When it has letters in it that only look like others, the question says so. A name that is all Russian or all Chinese is fine."""
+    odd = unicodedata.normalize("NFKC", name) != unicodedata.normalize("NFC", name) or any(not c.isascii() and unicodedata.category(c) in ("Sm", "Pd", "Po") for c in name)
+    for word in re.findall(r"[^\W\d_]+", name):
+        kinds = {unicodedata.name(c, "?").split()[0] for c in word}
+        odd |= "LATIN" in kinds and bool(kinds & {"CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE", "COPTIC"}) or set(word) <= ALIKE
+    return name + " (careful, it has letters that can look like others)" * odd
+
+
 def count(n, one, more=""):
     return f"{n:,} {one if n == 1 else more or one + 's'}"
 
@@ -105,5 +115,5 @@ def some(names, n=3):
 
 
 def either(names):
-    names = [tidy(x, 60) for x in names]
+    names = [tidy(x, 60) + sure(x)[len(x):] for x in names]
     return " or ".join(filter(None, [", ".join(names[:4][:-1]), names[:4][-1]])) + (f", or one of {len(names) - 4} more" if len(names) > 4 else "")
