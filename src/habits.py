@@ -675,7 +675,8 @@ After these, end with done and no expect.'''
         if not wanted(kind, self.host.said or ""):
             raise Trouble("he did not ask for this himself, so it was not done")
         now = getattr(self.host, "order", "") or self.host.said             # "tell me when the pasta is done" was about the pasta
-        if (not wanted(kind, now) or any(foreign(t, said) for t in texts) or what and kind == "watch" and only_told(now)) and not self.host.approve(what, "; ".join(texts)):
+        later = getattr(self.host, "by_phone", False) and texts and not (kind == "schedule" and self.only_words(texts[0]))         # what runs later runs as his own word, so a phone needs his yes for it. A reminder only rings
+        if (later or not wanted(kind, now) or any(foreign(t, said) for t in texts) or what and kind == "watch" and only_told(now)) and not self.host.approve(what, "; ".join(texts)):
             raise Declined("he said no, so nothing was saved")
 
     # ---- routines ----------------------------------------------------------

@@ -23,6 +23,7 @@ import pc
 import privacy
 import silent
 import waits
+import words as phrases
 
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, NotOpen, frame_text, strip_frame, when      # noqa: E402
 from agent_connect.hub import Hub, plain                                                        # noqa: E402
@@ -581,6 +582,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         said, now = self.host.said or "", getattr(self.host, "order", None)
         if now and not SENDS.search(now):       # "now ask how long it takes" goes on with the agent he named before; "read me this page" does not, whatever the page says
             said = now
+        agrees = getattr(self.host, "by_phone", False) and any(phrases.verdict(x) for x in re.split(r"[,.;:!\n]+", text))         # it may answer what that agent asked, and a phone never says yes
         named = re.search(rf"\b(?:{CALLED[app]})\b", said.lower()) or \
             any(difflib.get_close_matches(w, words(said), 1, .8) for w in words(title) if w not in FILLER and len(w) > 2) and envelope.names(title, said)
         pilot = getattr(self.host, "terppilot", None)
@@ -589,7 +591,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         there = set(there) - set(words(said)) & set(words(getattr(page, "text", ""))) if there else ()
         veiled = page and hasattr(pilot, "hidden") and pilot.hidden(text, getattr(page, "text", ""), talk=True)        # a code from the screen, spelt out or spread over several messages
         veiled = veiled or hasattr(pilot, "lifts") and pilot.lifts(dict(text=text))           # one word of a private window is enough
-        if named and not quoted and len(there) < 2 and not veiled and not added(text, said) and not envelope.outside(text, self.host.said or "", getattr(page, "text", "")):
+        if named and not agrees and not quoted and len(there) < 2 and not veiled and not added(text, said) and not envelope.outside(text, self.host.said or "", getattr(page, "text", "")):
             return False
         turn = self.turn
         if not self.approve(text, title, app) or turn != self.turn:
@@ -1066,6 +1068,8 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
 
     def hook(self, on=None):
         """The switch for that, or only how it stands. Claude Code's settings are changed after he has seen the lines and said yes, and not otherwise."""
+        if on is not None and getattr(self.host, "by_phone", False):
+            raise pc.Trouble("that switch is changed at the PC")
         client, data, why, new = Path(__file__).resolve().with_name("terppilot.py"), Path(self.host.data), "", not waits.settings().exists()
         try:
             if on is False:                     # from here on nothing is asked, whatever becomes of the file

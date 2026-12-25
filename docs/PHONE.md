@@ -43,14 +43,17 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 - While the PC is locked, it takes no request and no sound from a phone, and gives it no picture. A request that already runs goes on, and the phone still shows its steps and can stop it.
 - Its page does not show your settings, your history, the steps of what you ask for on the PC, or questions of other programs. It can still **ask** about much of that: see below.
 - It cannot end a call, change how TerpPilot listens, or tell it that you have done your part: "hold on", "I'm back" and "done" belong to the PC.
+- What it wants done **later**, on a schedule, when something happens or as a routine, needs your yes on the PC. Reminders and timers do not.
+- It cannot pass a yes on to your other AI apps by itself: you are asked on the PC first.
+- It cannot change the limits for calls and agents, whether every step is said, or which notifications are never read.
 - It cannot give TerpPilot the private address of a calendar.
 
 ## What it does not protect from
 
-- **Whoever has the phone can give orders.** The page asks for no password. Lock your phone, and [remove one](#switch-it-on-and-pair-a-phone) that you lost or gave away. Your yes is still needed for everything [on the list](SAFETY.md#what-needs-your-yes), but opening, clicking, typing, reading, timers, schedules and a message to your own Claude or Codex app are not on it.
+- **Whoever has the phone can give orders.** The page asks for no password. Lock your phone, and [remove one](#switch-it-on-and-pair-a-phone) that you lost or gave away. Your yes is still needed for everything [on the list](SAFETY.md#what-needs-your-yes), but opening, clicking, typing, reading, timers, reminders and a message to your own Claude or Codex app are not on it.
 - **It can ask for what you could ask for.** What you copied last, what TerpPilot remembers about you, what stands in an open mail: the answer goes to the phone. Your private list holds here too. So pair only phones of people who may know all that.
 - **A picture shows what is there.** What is private and stands in an ordinary window is in the picture, so put the apps and sites that nobody should see on the private list first.
-- **Other networks.** TerpPilot cannot tell your home from a café or a hotel that uses the same kind of addresses. On a laptop the page is open there as well while the switch is on. Nobody gets in without being paired, but keep public networks unticked in the firewall. To be surest, switch it off before you travel. You then pair your phones again at home.
+- **Other networks.** TerpPilot goes by what Windows calls the network. In a public one it does not open, and it closes within about ten seconds when the network becomes one. Windows calls a new network public unless you chose otherwise, so a café or a hotel is one as long as nobody changed that. If you made it private, or Windows does not say what it is, the page is open there as well while the switch is on. Nobody gets in without being paired, but keep public networks unticked in the firewall. To be surest, switch it off before you travel. You then pair your phones again at home.
 - **The first visit.** The phone cannot know by itself that it reached your PC and not another one that pretends to be. A device in your network that pretends to be your PC could pass the code and the number on. Then both numbers are the same, and that device is let in. Only the fingerprint shows it, so compare it before you press **Pair** if you do not trust everybody in your network. If the certificate warning comes back when you do not expect it, remove the phone and pair it again.
 - **Somebody in your network can get in the way of pairing** by using up the tries of a code. That lets nobody in.
 - **What it asks for goes where your own words go:** to the brain that you chose, and in the log on this PC, with the name of the phone. During a call the voice says what came of it, so a ChatGPT voice gets that too. [PRIVACY.md](PRIVACY.md) has the table.
@@ -63,6 +66,7 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 - **It worked last week, and now the PC does not answer.** Load the page again. Chrome forgets after about a week that you accepted the certificate, and asks once more.
 - **A VPN** on the phone or on the PC may lead past your home network. Switch it off for a moment, or let it allow the local network.
 - **"This PC is not in a home network right now"** in the settings: it only listens at an address of a private network, such as 192.168.x.x. It looks again every ten seconds.
+- **"Windows treats this network as public"** in the settings: there it stays closed. If it is your home network, change that in Windows: **Settings**, **Network & internet**, your network, **Private network**. It then opens by itself within about ten seconds. Never do that in a café or a hotel.
 - **"Another program has port 47625":** close that program. TerpPilot tries again by itself.
 - **It worked yesterday.** Your router may have given the PC another address. The settings show the new one. Pair the phone again there, accept the new certificate, and remove the old entry, because it still counts as one of the five. If your router can keep one address for the PC, that does not happen again.
 - **"cryptography is missing":** close TerpPilot and run `.\install.cmd -Keep`.

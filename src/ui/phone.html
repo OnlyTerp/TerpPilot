@@ -64,7 +64,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:
 /* the keyboard is out: only the field stays. Letters so big that the lower edge takes most of the screen: all of it scrolls */
 .typing #keys{display:none}.typing #dock{padding-bottom:.5rem}
 .flow{overflow:auto}.flow .view,.flow .scroll{flex:none;overflow:visible}
-@media (min-width:560px) and (max-height:480px){#app{max-width:none}#main{flex-direction:row}#main .scroll{flex:1}#dock{width:min(50%,24rem);border-top:0;border-left:1px solid var(--hair);display:flex;flex-direction:column;justify-content:center;overflow:auto}#three{font-size:5rem}}
+@media (min-width:560px) and (max-height:480px){#app{max-width:none}#main{flex-direction:row}#main .scroll{flex:1}#dock{width:min(50%,24rem);border-top:0;border-left:1px solid var(--hair);display:flex;flex-direction:column;justify-content:safe center;overflow:auto}#dock>*{flex-shrink:0}#mid{max-width:22vw}#three{font-size:5rem}}
 /* the menu, from below */
 dialog{color:inherit;border:0;padding:0;max-width:none;max-height:none}dialog::backdrop{background:rgba(0,0,0,.6)}
 #menu{position:fixed;inset:auto 0 0 0;width:100%;max-width:35rem;margin:0 auto;max-height:88%;overflow:auto;border-radius:22px 22px 0 0;background:#171a13;padding:1rem 1rem calc(1rem + var(--b))}#menu[open]{animation:up .22s var(--ease)}@keyframes up{from{transform:translateY(24px);opacity:0}}
@@ -163,7 +163,8 @@ function take(s){const old=S;S=s;if(view!=='main'){keep('paired','1');go('main')
  if(!j||j.state!=='asking'||!j.question||j.question.of!==noing)noing='';
  if(!j||j.state==='over')stopping=false;
  if(j&&j.state==='over'&&mine.has(j.id)&&!told.has(j.id)){told.add(j.id);const w=ends(j)[1]+'.';tell(j.say&&j.say!==w?w+' '+j.say:w);read(j.say||ends(j)[1])}
- if(unsure&&j&&j.id!==unsure.was){if(j.text===unsure.text){if($('text').value.trim()===j.text){$('text').value='';grow()}note=null}unsure=null}
+ if(unsure&&j&&j.id!==unsure.was){if(flat(j.text)===flat(unsure.text)){if(flat($('text').value)===flat(j.text)){$('text').value='';grow()}note=null}unsure=null}
+ if(note&&note.still&&!note.still()||old&&old.locked&&!s.locked)note=null;
  if(fresh)closeLook();
  draw()}
 /* The PC does not know this phone. */
@@ -200,13 +201,13 @@ $('pair-stop').onclick=()=>{asking=null;try{delete sessionStorage.terp}catch{}fi
 
 /* ---- asking -------------------------------------------------------------------------------------------------------------- */
 const runs=()=>S&&S.job&&S.job.state!=='over',free=()=>S&&!down&&!S.locked&&!busy&&!runs();
-let fade=0,unsure=null;      // unsure: sent, and no answer came. If it turns up as the request that runs, it did arrive
-function say(text,fine){clearTimeout(fade);note=text?{text,fine}:null;if(text&&fine)fade=later(()=>{note=null;draw()},20000);if(text)tell(text);draw()}
+const flat=t=>t.replace(/[\s\p{C}]+/gu,'');let fade=0,unsure=null;      // unsure: sent, and no answer came. If it turns up as the request that runs, it did arrive
+function say(text,fine,still){clearTimeout(fade);note=text?{text,fine,still}:null;if(text&&fine)fade=later(()=>{note=null;draw()},20000);if(text)tell(text);draw()}
 async function ask(text){const was=S&&S.job&&S.job.id;heard=text;busy='sending';say('');tell('Sending: '+text);hush();let r=null;
  try{r=await call('POST','/ask',{text})}catch{}
  if(view!=='main')return;busy='';if(r&&r.code===401)return lost();
  if(r&&r.ok){mine.add(r.data.id);if($('text').value.trim()===text)$('text').value='';if(S&&(!S.job||S.job.id!==r.data.id))S.job={id:r.data.id,text,state:'waiting',steps:[],question:null};$('see').scrollTop=0}
- else if(!r&&S&&S.job&&S.job.id!==was&&S.job.text===text){if($('text').value.trim()===text)$('text').value=''}
+ else if(!r&&S&&S.job&&S.job.id!==was&&flat(S.job.text)===flat(text)){if($('text').value.trim()===text)$('text').value=''}
  else{const t=$('text').value.trim();if(t!==text)$('text').value=(t?t+'\n':'')+text;if(!r)unsure={text,was};say(r?why(r,'Your PC did not take that.'):'No answer from your PC, so it may or may not have arrived. Look before you send it again.')}
  grow();draw()}
 $('write').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(!t||!free()||rec)return;$('text').blur();ask(t)};
@@ -215,9 +216,9 @@ $('text').oninput=()=>{grow();draw()};$('send').onmousedown=e=>e.preventDefault(
 function grow(){const t=$('text');t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 for(const t of['What is on my screen?','Turn it down a bit','Set a timer for ten minutes']){const b=document.createElement('button');b.className='b';b.type='button';b.textContent=t;b.onclick=()=>{$('text').value=t;grow();draw();$('send').focus({preventScroll:true})};$('try').append(b)}
 /* A press that only tells the PC something: what it said is shown if it was not a yes. */
-async function press(path,body,bad){let r=null;try{r=await call('POST',path,body)}catch{}if(view!=='main')return null;if(r&&r.code===401){lost();return null}if(!r||!r.ok){say(r?why(r,bad):'Your PC does not answer. '+bad);return null}say('');return r.data}
-$('stop').onclick=async()=>{if(stopping||down||!runs())return;hush();stopping=true;draw();if(!await press('/stop',{of:S.job.id},'It was not stopped. "Stop" works on the PC too.')){stopping=false;draw()}};
-$('leave-it').onclick=async()=>{const q=S&&S.job&&S.job.question;if(!q||down||noing===q.of||Date.now()-fresh[1]<600)return;noing=q.of;draw();const r=await press('/no',{of:q.of},'It is still waiting for an answer.');if(!r||!r.ok){noing='';if(r)say('That question was already answered.');draw()}};
+async function press(path,body,bad,still){let r=null;try{r=await call('POST',path,body)}catch{}if(view!=='main')return null;if(r&&r.code===401){lost();return null}if(!r||!r.ok){say(r?why(r,bad):'Your PC does not answer. '+bad,false,still);return null}say('');return r.data}
+$('stop').onclick=async()=>{if(stopping||down||!runs())return;hush();stopping=true;draw();if(!await press('/stop',{of:S.job.id},'It was not stopped. "Stop" works on the PC too.',runs)){stopping=false;draw()}};
+$('leave-it').onclick=async()=>{const q=S&&S.job&&S.job.question;if(!q||down||noing===q.of||Date.now()-fresh[1]<600)return;noing=q.of;draw();const r=await press('/no',{of:q.of},'It is still waiting for an answer.',()=>((S.job||{}).question||{}).of===q.of);if(!r||!r.ok){noing='';if(r)say('That question was already answered.');draw()}};
 
 /* ---- the microphone ------------------------------------------------------------------------------------------------------ */
 const RATE=16000,MOST=30,LEAST=.3,TAIL=180;
@@ -288,8 +289,8 @@ $('hush').onclick=hush;
 
 /* ---- one picture --------------------------------------------------------------------------------------------------------- */
 let pic=null;
-$('show').onclick=async()=>{if(shooting||down||S.locked||rec)return;shooting=true;say('');let r=null;try{r=await call('POST','/picture',{},{ms:30000})}catch{}shooting=false;if(view!=='main')return;draw();if(r&&r.code===401)return lost();
- if(!r||!r.ok||!(r.data instanceof Blob))return say(r?why(r,'There is no picture of that window.'):'Your PC does not answer.');if(document.hidden)return;
+$('show').onclick=async()=>{if(shooting||down||S.locked||rec)return;shooting=true;const at=S.job&&S.job.state==='asking'?S.job.id+S.job.question.of:'';say('');let r=null;try{r=await call('POST','/picture',{},{ms:30000})}catch{}shooting=false;if(view!=='main')return;draw();if(r&&r.code===401)return lost();
+ if(!r||!r.ok||!(r.data instanceof Blob))return say(r?why(r,'There is no picture of that window.'):'Your PC does not answer.');if(document.hidden||S.job&&S.job.state==='asking'&&S.job.id+S.job.question.of!==at)return;
  let title=r.title;try{title=decodeURIComponent(title)}catch{}const img=new Image(),url=URL.createObjectURL(r.data);img.alt='Picture of the window '+title;img.draggable=false;
  try{img.src=url;await img.decode()}catch{URL.revokeObjectURL(url);return say('The picture did not load. Try again.')}
  if(rec||view!=='main'||document.hidden){URL.revokeObjectURL(url);if(rec)say('The picture came while you talked. Press "Show the window" again.');return}

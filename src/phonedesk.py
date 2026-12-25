@@ -40,7 +40,7 @@ TURN = 30                       # seconds a phone's request waits at most for hi
 class Desk:
     def __init__(self, session, server):
         self.s, self.server, self.lock = session, server, threading.Lock()
-        self.text, self.back, self.shown = "", None, ""         # its request as it was sent, and the way back for what comes of it; which question of that request it has seen
+        self.text, self.back, self.shown, self.turned = "", None, "", ""         # its request as it was sent, and the way back for what comes of it; which question of that request it has seen, and which part of his
         self.closed, self.asking = False, set()                 # the questions about new phones that are open
 
     # ---- a new phone --------------------------------------------------------
@@ -92,13 +92,13 @@ class Desk:
                 return dict(status="busy", say="Another request from a phone still runs")
             back = self.back = s.Errand()
             back.phone = True
-            self.text, self.shown = text, ""
+            self.text, self.shown, self.turned = text, "", ""
         try:
             self.waits(s, back)
             if back.off:
                 return dict(status="stopped", say="Stopped before it began.")
             s.log("phone", name=called(name))
-            r = s.errand(text.strip(), still=lambda: self.begins(s), waits=True, back=back)
+            r = s.errand(text.strip(), still=lambda: not self.locked() and self.begins(s), waits=True, back=back)
             if r.get("say") and r["status"] != "done" and (s.mode or s.state != "live"):         # as for what he types: "the second one" has to mean something
                 s.recent = (s.recent + [("assistant", r["say"])])[-8:]
             return dict(status=str(r["status"]), say=privacy.scrub(str(r.get("say") or "")))
@@ -153,7 +153,8 @@ class Desk:
         elif kind == "step":
             line.saw(dict(t="step", text=privacy.scrub(str(m.get("text") or "")), ok=bool(m.get("ok"))))
         elif kind == "turn":                    # a password or a code that he has to type himself
-            m.get("text") and line.saw(dict(t="step", text=f"{privacy.scrub(m['text'])} (at the PC)", ok=True))
+            was, self.turned = self.turned, m.get("text") or ""          # the bar is told again each time it comes back
+            self.turned and self.turned != was and line.saw(dict(t="step", text=f"{privacy.scrub(self.turned)} (at the PC)", ok=True))
         elif kind == "hold" and (p := s.pending) and p["job"] and p["card"]["of"] == m.get("of"):      # not one that another program or an agent asks meanwhile
             self.shown = m["of"]
             line.saw(dict(t="hold", what=privacy.scrub(str(m.get("what") or "")), item=privacy.scrub(str(m.get("item") or "")), of=m["of"]))

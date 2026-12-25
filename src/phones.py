@@ -1,7 +1,7 @@
 """His phone gives TerpPilot orders, from its browser on the same home network: he talks or types there, and sees the steps and what came of it.
 
 What holds for every phone:
-- Off until he turns it on. While it is off no port is open. The port is open on one private address of this PC, for its own network only, and only with TLS.
+- Off until he turns it on. While it is off no port is open. The port is open on one private address of this PC, for its own network only, never in one that Windows calls public, and only with TLS.
 - He lets each phone in himself, on the PC, after both have shown the same number. A code alone opens nothing.
 - A phone never says yes. What needs a yes is asked on the PC, and there is no way to answer it from here but no.
 - It sees what came of its own requests, and nothing else: no settings, no history, no other phone.
@@ -46,6 +46,7 @@ HEAD = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Conten
 CLOSED = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "__Host-phone"
 OUT = "This phone is not paired with the PC."
+PUBLIC = "Windows treats this network as public, as in a caf\u00e9, so no phone can reach this PC here. Only if it is your home network, change that in Windows: Settings, Network & internet, your network, Private network"
 
 
 class Trouble(Exception):
@@ -122,8 +123,44 @@ def at_home(ip):
     return any(ipaddress.ip_address(ip) in net for net in HOME)
 
 
+def category(name):
+    """What Windows calls the network behind this adapter: 0 public, 1 private, 2 a company's domain. None if it does not say."""
+    if sys.platform != "win32" or not name:
+        return None
+    v = None
+    try:
+        import bell                             # only here, like everything that needs Windows
+        import ctypes as c
+        import uuid
+        guid = lambda s: c.create_string_buffer(uuid.UUID(s).bytes_le, 16)
+        ip, luid, mine, own = c.WinDLL("iphlpapi"), c.c_uint64(), c.create_string_buffer(16), c.create_string_buffer(16)
+        n, kind, kinds = c.c_uint32(), c.c_int32(), []
+        if ip.ConvertInterfaceAliasToLuid(c.c_wchar_p(name), c.byref(luid)) or ip.ConvertInterfaceLuidToGuid(c.byref(luid), mine):
+            return None
+        with bell.Visit() as v:                 # the numbers are the places of the methods in netlistmgr.h
+            lists = c.c_void_p()
+            v.sure(c.WinDLL("ole32").CoCreateInstance(guid("dcb00c01-570f-4a9b-8d69-199fdba5723b"), None, 23, guid("dcb00000-570f-4a9b-8d69-199fdba5723b"), c.byref(lists)))
+            v.got.append(lists)
+            links = v.get(lists, 9)             # GetNetworkConnections
+            while True:
+                link = c.c_void_p()
+                v.call(links, 8, c.c_uint32(1), c.byref(link), c.byref(n))         # Next
+                if not link:
+                    return min(kinds, default=None)         # one adapter can be in two networks: then the public one counts
+                v.got.append(link)
+                v.call(link, 12, own)           # GetAdapterId
+                if own.raw == mine.raw:
+                    v.call(v.get(link, 7), 18, c.byref(kind))          # GetNetwork, GetCategory
+                    kinds.append(kind.value)
+    except (ImportError, OSError, AttributeError):
+        return None
+    finally:
+        if v and v.began:
+            v.rt.RoUninitialize()
+
+
 def where():
-    """The address of this PC in his home network and its mask, or None. A VPN or a virtual machine has addresses too, and no phone is there."""
+    """The address of this PC in his home network and its mask, or None. A VPN or a virtual machine has addresses too, and no phone is there. Trouble if Windows calls that network public."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as x:
         try:
             x.connect(("192.0.2.1", 9))         # nothing is sent: it only tells which way it would go
@@ -138,7 +175,12 @@ def where():
         found = [("", usual, None)] if usual else []
     found = [(name, ip, mask or "255.255.255.0") for name, ip, mask in found if at_home(ip)]
     found = [x for x in found if ipaddress.ip_network(f"{x[1]}/{x[2]}", strict=False).prefixlen < 31]       # a tunnel has no neighbours
-    return min(found, key=lambda x: (bool(VIRTUAL.search(x[0])), x[1] != usual))[1:] if found else None
+    if not found:
+        return None
+    name, *place = min(found, key=lambda x: (bool(VIRTUAL.search(x[0])), x[1] != usual))
+    if category(name) == 0:                     # if Windows does not say, it stays open: that must not shut him out at home
+        raise Trouble(PUBLIC)
+    return tuple(place)
 
 
 def certificate(path, ip):
@@ -775,7 +817,7 @@ class Phones:
         self.told()
 
     async def look(self):
-        """Once a second: is the PC locked, and can it hear. Every ten: is its address still the same, does the certificate still hold, and which phones have not come for a month."""
+        """Once a second: is the PC locked, and can it hear. Every ten: is its address still the same and its network not a public one, does the certificate still hold, and which phones have not come for a month."""
         due, wrong = 0, None
         while True:
             try:
@@ -798,7 +840,10 @@ class Phones:
                 if far and due:                 # not in the first round: open() is at it right now
                     for old in [p.id for p in self.phones.values() if time.time() - p.seen > DAYS * 86400]:
                         self.remove(old)
-                    place = await self.loop.run_in_executor(self.quick, self.place)
+                    try:
+                        place = await self.loop.run_in_executor(self.quick, self.place)
+                    except Trouble:             # the network is a public one now: listen() finds that too, and says it
+                        place = None
                     async with self.gate:
                         if self.wanted and (not self.at or not place or place[0] != self.at[0] or ipaddress.ip_network("/".join(place), strict=False) != self.net or self.ends - time.time() < RENEW):
                             await self.shut()

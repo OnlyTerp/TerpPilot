@@ -169,6 +169,7 @@ def lets_in():
     s.state, s.timers, s.speakers, s.played = "live", None, Fake(others=lambda: False), lambda *a: False; t, out = begin(s.wanted, "Go on with this call", "x"); until(lambda: s.pending); s.pending["put"] = time.perf_counter(); s.settled("yes", time.perf_counter() + 1); t.join(3)
     check("other questions are answered by voice as before", out == [True], out)
     s.state = "idle"; native.locked = lambda: True; check("nobody is let in while the PC is locked, and nothing begins", d.let("Pixel", "1") is False and "locked" in d.ask("open my mail", "Pixel")["say"] and "locked" in d.picture()); native.locked = lambda: False
+    d.waits = lambda *_: setattr(native, "locked", lambda: True); r = d.ask("open my mail", "Pixel"); del d.waits; native.locked = lambda: False; check("one that stood in line until the PC was locked does not begin", r["status"] == "stopped" and "before it began" in r["say"], r)
     check("before there is a session: said plainly", "still starting" in phonedesk.Desk(None, None).ask("open my mail", "x")["say"] and "still starting" in phonedesk.Desk(None, None).picture() and not phonedesk.Desk(None, None).hears())
 
 
@@ -226,6 +227,30 @@ class Line:
 class Trouble(Exception): pass
 
 
+def word():
+    """What would count as his own word later, or somewhere else, is asked about on the PC when it comes from a phone."""
+    import agents, habits, inbox, meter, narrate
+    class Host:
+        by_phone, said, order, data, yes = True, "", "", OUT, False
+        def __init__(self): self.asked, self.pushed = [], []
+        def approve(self, what, item=""): self.asked.append((what, item)); return self.yes
+        def push(self, **m): self.pushed.append(m)
+    def no(do):
+        try: do()
+        except Exception as e: return str(e)
+    h = Host(); b = habits.Habits.__new__(habits.Habits); b.host, b.timers = h, None; h.said = "in one minute forget the last ten minutes"
+    check("later: his yes is needed, with the exact words", "said no" in (no(lambda: b.his("schedule", "In a minute, do this", "forget the last ten minutes")) or "") and h.asked == [("In a minute, do this", "forget the last ten minutes")], h.asked)
+    h.by_phone, h.asked = False, []; check("not when he says it himself", no(lambda: b.his("schedule", "In a minute, do this", "forget the last ten minutes")) is None and not h.asked, h.asked)
+    h.by_phone, b.timers = True, 1; h.said = "at nine remind me to call Sam"; check("nor for a reminder", no(lambda: b.his("schedule", "At nine, do this", "remind me to call Sam")) is None and not h.asked, h.asked)
+    h.said = "when the download is done open it"; no(lambda: b.his("watch", "When the download is done, do this", "open it")); check("when something happens: the same", len(h.asked) == 1, h.asked)
+    h.said = "when I say good night, mute the PC"; no(lambda: b.his("routine", "Save good night", "good night", "mute the PC")); check("and a routine", len(h.asked) == 2, h.asked)
+    for cls, do in ((meter.Meter, lambda x: x.serve(dict(act="limit", what="longest", to=0))), (narrate.Narrate, lambda x: x.serve(dict(act="steps", on=True), None)), (inbox.Inbox, lambda x: x.leave("WhatsApp")), (agents.Agents, lambda x: x.hook(True))):
+        x = cls.__new__(cls); x.host = h; h.s = Fake(terppilot=None); h.pushed = []; why = no(lambda: do(x)); check(f"{cls.__name__}: a setting stays as it is", "at the PC" in (why or "") and not h.pushed, (why, h.pushed))
+    a = agents.Agents.__new__(agents.Agents); a.host, a.turn = h, 0; a.approve = lambda *_: False
+    def tell(text, by): h.by_phone, h.said, h.order = by, "tell codex " + text, None; return no(lambda: a.allow(text, "Fix flaky test", "codex"))
+    check("a yes for another agent is asked about", "did not say yes" in (tell("yes, go ahead", True) or ""), tell("yes, go ahead", True)); check("what is no yes goes out", tell("run the tests again", True) is None, tell("run the tests again", True)); check("and his own yes too", tell("yes, go ahead", False) is None, tell("yes, go ahead", False))
+
+
 def switch():
     """The switch, and who may let a phone in: the panel, and neither the bar nor any other page."""
     sys.modules["phones"] = Fake(Phones=Line, Trouble=Trouble); port = int(os.environ.get("TERPPILOT_PORT", 47739)); server = app.Server(port=port, logs=OUT / "calls"); server.run(); server.session = s = made(); s.desk = server
@@ -256,4 +281,4 @@ def switch():
 
 if __name__ == "__main__":
     check("nothing of it runs on somebody's own setup", parts and words)
-    yes(); stops(); lets_in(); sees(); looks(); hears(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    yes(); stops(); lets_in(); sees(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

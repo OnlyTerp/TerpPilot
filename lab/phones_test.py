@@ -290,14 +290,22 @@ def late(p, d):
     r = x("POST", "/paired", dict(ticket=r[1]["ticket"])); check("a yes that comes too late is worth nothing", r[1]["state"] == "no" and not p.list(), r)
     a = join(p, "Mover"); first = p.print; p.address = ("127.0.0.3", "255.0.0.0"); check("it moves with the address of the PC", until(lambda: p.state()["address"] == f"https://127.0.0.3:{p.port}") and p.print != first and p.heard[-1]["address"] == p.state()["address"], p.state())
     check("the old address is closed", socket.socket().connect_ex(("127.0.0.1", p.port)) != 0 and [q["name"] for q in p.list()] == ["Mover"] and a.jar)
-    p.address, phones.where = None, lambda: None; check("without a home network it is closed, and says so", until(lambda: "home network" in p.state()["why"]) and not p.state()["on"], p.state()); run(p.close())
+    p.address, phones.where = None, lambda: None; check("without a home network it is closed, and says so", until(lambda: "home network" in p.state()["why"]) and not p.state()["on"], p.state())
+    kind = [1]; phones.where = lambda: ("127.0.0.1", "255.0.0.0") if kind[0] else public()
+    def public(): raise phones.Trouble(phones.PUBLIC)
+    a = until(lambda: p.state()["on"]); kind[0] = 0; check("it closes when Windows calls the network public, and says where to change that", a and until(lambda: "Private network" in p.state()["why"]) and not p.state()["on"] and socket.socket().connect_ex(("127.0.0.1", p.port)) != 0, p.state())
+    check("no code there, but the phones stay paired", "public" in trouble(p.pair) and [q["name"] for q in p.list()] == ["Mover"], p.list())
+    time.sleep(2 * phones.LOOK); check("it stays closed", not p.state()["on"], p.state()); kind[0] = 1; check("and opens again by itself at home", until(lambda: p.state()["on"]) and not p.state()["why"], p.state()); run(p.close())
+    kind[0] = 0; check("it does not open in a public one", "public" in trouble(lambda: run(p.open())) and not p.state()["on"], p.state()); run(p.close())
 
 
 def address():
     """Which of the addresses of a PC it is."""
     import psutil
     from types import SimpleNamespace as Fake
-    real = psutil.net_if_addrs, psutil.net_if_stats
+    real, kinds = (psutil.net_if_addrs, psutil.net_if_stats, phones.category), {}
+    seen = [real[2](name) for name in psutil.net_if_addrs()]; print("INFO what Windows calls the networks here:", seen); check("Windows can be asked, and an adapter that is not there has no kind", set(seen) <= {None, 0, 1, 2} and real[2]("No such adapter") is None and real[2]("") is None, seen)
+    phones.category = kinds.get
     def on(up=None, **nets):
         nets = {k.replace("_", " "): v for k, v in nets.items()}
         psutil.net_if_addrs = lambda: {k: [Fake(family=socket.AF_INET, address=v, netmask="255.255.255.0")] for k, v in nets.items()}; psutil.net_if_stats = lambda: {k: Fake(isup=k != up) for k in nets}
@@ -305,6 +313,10 @@ def address():
     got = on(vEthernet_WSL="172.20.0.1", VMware_Network_Adapter_VMnet8="192.168.88.1", Tailscale="10.1.1.1", Ethernet="192.168.1.5"); check("not a virtual one, if there is another", got == "192.168.1.5", got)
     got = on(Loopback="127.0.0.1", Wifi="169.254.3.3", Ethernet="93.184.216.34", Shared="100.64.0.2", Other="172.32.0.1"); check("never loopback, link-local or public", got is None, got)
     got = on(up="Ethernet", Ethernet="192.168.1.5", Wifi="10.0.0.7"); check("not one that is down", got == "10.0.0.7", got)
+    for kind, name in (1, "private"), (2, "a domain"), (None, "unknown"):
+        kinds["Wifi"] = kind; got = on(Wifi="10.0.0.7"); check(f"it opens in a network that is {name}", got == "10.0.0.7", got)
+    kinds["Wifi"] = 0; got = trouble(lambda: on(Wifi="10.0.0.7")); check("not in a public one", got == phones.PUBLIC, got)
+    got = on(Wifi="10.0.0.7", Ethernet="192.168.1.5", up="Wifi"); check("only the network that it would use counts", got == "192.168.1.5", got); kinds.clear()
     class Usual(socket.socket):
         def connect(self, x): pass
         def getsockname(self): return "10.0.0.7", 1
@@ -312,7 +324,7 @@ def address():
     try:
         got = on(Ethernet="192.168.1.5", Wifi="10.0.0.7"); check("the one with the way out comes first", got == "10.0.0.7", got)
         psutil_, sys.modules["psutil"] = sys.modules["psutil"], None; got = where(); sys.modules["psutil"] = psutil_; check("and it works without psutil", got == ("10.0.0.7", "255.255.255.0"), got)
-    finally: phones.socket = socket; psutil.net_if_addrs, psutil.net_if_stats = real
+    finally: phones.socket = socket; psutil.net_if_addrs, psutil.net_if_stats, phones.category = real
 
 
 where = phones.where
