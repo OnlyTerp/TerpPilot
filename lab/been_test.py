@@ -235,7 +235,7 @@ def run(goal, steps, say, quick=0, slow=False):
         if not left[0]: return None
         left[0] -= 1; M.steps.append(dict(do="go", ms=1)); return dict(status="done", quick=True, say="")
     def act(step, w, meant=None):               # what the real one keeps of a press
-        M.landed(); M.leads = object.__new__(proof.Press); M.leads.url = w.url
+        M.landed(); M.leads = object.__new__(proof.Press); M.leads.url, M.leads.rows, M.leads.step, M.leads.name = w.url, {}, {}, ""
         to = leads.pop(0) or w.url; M.steps.append(dict(step, ms=1))
         if slow: w.steady = lambda: setattr(w, "url", to)
         else: w.url = to

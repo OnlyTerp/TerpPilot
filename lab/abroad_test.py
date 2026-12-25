@@ -87,7 +87,7 @@ check("and recording, also in Italian", obs("Avvia la trasmissione", "Termina la
 for a, b, same in (("12.5", "12,5", True), ("125", "12,5", False), ("1200", "1.200,00 €", True), ("1200", "1,200.00", True), ("1234567", "1.234.567", True), ("1200", "1,200", True), ("0012", "12", False), ("-3.5", "-3,5", True), ("3", "2,99", False)):
     check(f"{a} and {b} are {'the same' if same else 'not the same'}", across.alike(a, b) == same)
 check("two more than 12,5 are 14,5 and not 127", count.amount("12,5") == 12.5 and count.amount("1.234,50 €") == 1234.5 and count.amount("1,200") == 1200 and count.amount("4") == 4 and count.amount("5%") is None and count.amount("Tee") is None, count.amount("12,5"))
-C = next(x for x in vars(count).values() if isinstance(x, type) and hasattr(x, "form") and hasattr(x, "put")); form = lambda *was: C.form(NS(marks=".", rows=NS(all=[NS(was=x) for x in was])), 14.5)
+C = next(x for x in vars(count).values() if isinstance(x, type) and hasattr(x, "form") and hasattr(x, "put")); form = lambda *was: C.form(NS(marks=count.marks_of(was), rows=NS(all=[NS(was=x) for x in was])), 14.5)
 check("and are written the way that sheet writes them", form("12,5", "3") == "14,5" and form("12.5", "1,200") == "14.5", (form("12,5", "3"), form("12.5", "1,200")))
 
 
