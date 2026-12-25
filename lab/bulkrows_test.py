@@ -1,0 +1,138 @@
+"""Rows into a form, and lists of buttons: tried again after a break, rows that are the same, forms that write a value their own way. All in memory, without a window or a model.
+
+    python lab/bulkrows_test.py
+"""
+import os, sys, tempfile, time
+from types import SimpleNamespace as Fake
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"), os.path.dirname(os.path.abspath(__file__))]; sys.stdout.reconfigure(encoding="utf-8")
+import bulk
+from pilot import TerpPilot
+good = bad = 0
+
+
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:900], flush=True)
+
+
+class Form:
+    """A program's form. write: how it shows what was typed; save: what it makes of a press (None: it takes the row and empties itself)."""
+    app = title = "Members"; blind, painted, text = False, None, ""
+
+    def __init__(s, *fields, write=lambda label, x: x, save=None):
+        s.now, s.start, s.kinds, s.write, s.save = {k: "" for k in fields}, {k: "" for k in fields}, dict.fromkeys(fields, "Edit"), write, save
+        s.saved, s.at, s.snapshot, s.stuck, s.note, s.works, s.later = [], dict(window_id=0), 0, 0, "", True, None; s.read()
+
+    def read(s):
+        if s.later and time.perf_counter() > s.later[0]: todo, s.later = s.later[1], None; todo()
+        s.rows = {i: dict(role=s.kinds[k], label=k, value=v, selected=v if s.kinds[k] == "CheckBox" else None) for i, (k, v) in enumerate(s.now.items(), 1)} | {9: dict(role="Button", label="Save", value=None, enabled=s.works)} | ({10: dict(role="Text", label=s.note, value=None)} if s.note else {})
+        s.labels = []; return s
+
+    def take(s): s.saved.append(tuple(s.now.values())); s.now, s.works = dict(s.start), True
+
+    def call(s, what, element_token, value=None, **at):
+        row = s.rows[int(element_token.split(":")[1])]
+        if what == "set_value":
+            if s.stuck: s.stuck -= 1; return dict(ok=False, text="the box is busy")
+            s.now[row["label"]] = s.write(row["label"], value)
+        elif s.kinds.get(row["label"]) == "CheckBox": s.now[row["label"]] = not s.now[row["label"]]
+        elif s.save: s.save(s)
+        else: s.take()
+        return dict(ok=True, text="")
+
+
+class Room:
+    """The step as the planner gives it, as often as wanted within one request."""
+    def __init__(s, form, copied=""):
+        L = s.L = object.__new__(TerpPilot); s.form, s.asked, s.yes = form, [], lambda what: True
+        vars(L).update(guest=None, host=None, brain=Fake(knows=""), spoken="put them in", order="put them in", goal="put them in", steps=[], warned=set(), out=["", ""], lately=[], waited=0, began=1, first=0, report="", draft=None, check=lambda: None)
+        form.options = {}; s.push = lambda **m: None
+        s.host = Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: s.push(**m), approve=lambda what, item="", many=(): (s.asked.append(list(many)), s.yes(what))[1], private=lambda: None, shown=0, addons={}, said="put them in",
+                      system=Fake(clip=Fake(look=lambda: ("text", copied)), selected=lambda w: copied))
+        s.bulk = bulk.Bulk(s.host)
+
+    def go(s, rows="clipboard", **more):
+        s.form.read()
+        try: return s.bulk.serve(dict(do="each", rows=rows, then=[9], **more), s.form)
+        except Exception as e: return f"{type(e).__name__}: {e}"
+
+
+def breaks(room, at):
+    """Something goes wrong as row number `at` of this try begins."""
+    n = []
+    def push(**m):
+        n.append(1)
+        if len(n) == at: raise bulk.Trouble("a hiccup")
+    room.push = push
+
+
+def again():
+    rows = [["Name", "City"], ["Milk", "2"], ["Eggs", "1"], ["Milk", "2"]]; want = [tuple(r) for r in rows[1:]]
+    r = Room(Form("Name", "City")); breaks(r, 3); a = r.go(rows); b = r.go(rows)
+    check("a row that stands in the list twice goes in twice, also when it broke off between the two", r.form.saved == want and "Done, all 3" in b, (r.form.saved, a, b))
+    r = Room(Form("A", "B", "C")); rows = [["A", "B", "C"], ["Ada", "", "Bern"], ["Ada", "Bern", ""]]; breaks(r, 2); a = r.go(rows); b = r.go(rows)
+    check("the same words in other columns are another row", r.form.saved == [("Ada", "", "Bern"), ("Ada", "Bern", "")], (r.form.saved, a, b))
+    r = Room(Form("Name", "City")); r.form.stuck = 3; rows = [["Name", "City"]] + [[f"P{n}", f"C{n}"] for n in range(5)]; a = r.go(rows); b = r.go(rows)
+    check("three rows did not go in, and at the second try all do: then it says all, not that three are missing", len(r.form.saved) == 5 and "Done, all 5" in b and "Skipped" not in b and "Not done" not in b, (r.form.saved, a, b))
+    def refuse(form): form.note = f"{form.now['Name']} already exists" if form.now["Name"] == "P1" else ""; form.note or form.take()
+    r = Room(Form("Name", "City", save=refuse)); breaks(r, 4); a = r.go(rows); b = r.go(rows)
+    check("one that was sent off and refused is not sent again, and stays named", [x[0] for x in r.form.saved] == ["P0", "P2", "P3", "P4"] and "4 of 5" in b and "P1" in b, (r.form.saved, a, b))
+
+
+def ticking():
+    names = [f"Task {n}" for n in range(1, 6)]; form = Form(*names); form.kinds = dict.fromkeys(names, "CheckBox"); form.now = dict.fromkeys(names, False); off, real = {"Task 1", "Task 2"}, form.read
+    def read():
+        real()
+        for r in form.rows.values(): r["enabled"] = r["label"] not in off
+        return form
+    form.read = read; r = Room(form); read()
+    def go():
+        try: return r.bulk.serve(dict(do="each", id=1, most=3), form)
+        except Exception as e: return f"{type(e).__name__}: {e}"
+    a = go(); off.clear(); b = go()
+    check("the first three, and two of them could not be pressed yet: at the second try it is three, and it says so", [k for k, v in form.now.items() if v] == names[:3] and "Done, all 3" in b, (form.now, a, b))
+
+
+def writes():
+    phone = lambda label, x: f"({x[:3]}) {x[3:6]}-{x[6:]}" if label == "Phone" and len(x) == 10 else x
+    r = Room(Form("Name", "Phone", write=phone)); a = r.go([["Name", "Phone"], ["Ada", "5551234567"], ["Bo", "5559876543"]])
+    check("a form that puts brackets and dashes into a phone number has taken it", r.form.saved == [("Ada", "(555) 123-4567"), ("Bo", "(555) 987-6543")] and "all 2" in a, (r.form.saved, a))
+    r = Room(Form("Name", "Price", write=lambda label, x: f"{float(x):,.2f}" if label == "Price" else x)); a = r.go([["Name", "Price"], ["Ada", "1200"]])
+    check("and one that writes 1200 as 1,200.00", r.form.saved == [("Ada", "1,200.00")], (r.form.saved, a))
+    r = Room(Form("Name", "Price", write=lambda label, x: f"{int(x) / 100:.2f}" if label == "Price" else x)); a = r.go([["Name", "Price"], ["Ada", "1200"]])
+    check("one that makes 12.00 out of it has not", r.form.saved == [] and "did not take" in a, (r.form.saved, a))
+    def late(form):                         # what was typed is tidied up by the press itself, and what is wrong comes a moment later
+        form.now["Price"] = f"{float(form.now['Price']):,.2f}"
+        form.later = time.perf_counter() + .5, lambda: setattr(form, "note", "The price is invalid")
+    r = Room(Form("Name", "Price", save=late)); a = r.go([["Name", "Price"], ["Ada", "1200"]])
+    check("a value that is only written another way after the press is no proof that the row was saved", "None of them worked" in a and "invalid" in a, a)
+
+
+def slow():
+    def busy(form): form.works = False; form.later = time.perf_counter() + 4.5, form.take
+    r = Room(Form("Name", save=busy)); a = r.go([["Name"], ["Ada"], ["Bo"]])
+    check("the button is off while a slow server saves: it waits for that, and both rows are in once", r.form.saved == [("Ada",), ("Bo",)] and "all 2" in a, (r.form.saved, a))
+    r = Room(Form("Name", save=lambda form: None)); t = time.perf_counter(); a = r.go([["Name"], ["Ada"]])
+    check("a form that does nothing is not waited for any longer than before", "did not react" in a and time.perf_counter() - t < 5, (a, time.perf_counter() - t))
+
+
+def tables():
+    form = Form("Name", "City"); r = Room(form, "\tName\tCity\n1\tAda\tBern\n2\tBo\tGraz\n"); a = r.go()
+    check("copied with a column of numbers that has no heading: nothing moves over by one", form.saved == [("Ada", "Bern"), ("Bo", "Graz")], (form.saved, a))
+    name = os.path.join(tempfile.mkdtemp(), "people.txt"); open(name, "wb").write("Name\tCity\r\nJürgen\tŁódź\r\n".encode("utf-16"))
+    form = Form("Name", "City"); r = Room(form); a = r.go(name); os.remove(name); os.rmdir(os.path.dirname(name))
+    check("a file as Excel saves it as Unicode text", form.saved == [("Jürgen", "Łódź")], (form.saved, a))
+
+
+def ticks():
+    def form(): f = Form("Name", "Member"); f.kinds["Member"] = "CheckBox"; f.now["Member"] = f.start["Member"] = False; f.read(); return f
+    r = Room(form()); r.go([["Name", "Member"], ["Ada", "ja"], ["Bo", "nein"], ["Cy", "\u2713"], ["Dee", ""], ["Eva", "s\u00ed"]])
+    check("yes and no in his own language tick the box or leave it", r.form.saved == [("Ada", True), ("Bo", False), ("Cy", True), ("Dee", False), ("Eva", True)], r.form.saved)
+    r = Room(form()); a = r.go([["Name", "Member"], ["Ada", "since May"], ["Bo", "yes"]])
+    check("what is neither yes nor no is not taken for a no: that row is left out and named", r.form.saved == [("Bo", True)] and "since May" in a, (r.form.saved, a))
+
+
+if __name__ == "__main__":
+    for part in (again, ticking, writes, slow, tables, ticks): print("--", part.__name__); part()
+    print(f"{good}/{good + bad}"); sys.exit(bool(bad))
