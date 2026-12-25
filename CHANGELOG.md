@@ -4,7 +4,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.0
 
-The biggest step so far. It understands what you point at, speaks five more languages at once, works in Firefox and in your terminals, puts captions on whatever plays, and tells you more often what it saw instead of what it hoped.
+The biggest step so far. It understands what you point at, speaks five more languages at once, works in Firefox and in your terminals, puts captions on whatever plays, and tells you more often what it saw instead of what it hoped. There are also scores for ten small local models under 7B in [docs/MODELS.md](docs/MODELS.md): none is ready to plan alone yet.
 
 ### New
 
