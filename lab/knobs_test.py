@@ -42,8 +42,8 @@ class Box:
         s.said = s.show()
 
 
-def spin(box, value):
-    knobs.java = lambda h: None; knobs.own = lambda w, r, kind="": 7 if kind == "edit" else None; knobs.u = Fake(GetParent=lambda h: 1); knobs.local = lambda what: box.mark
+def spin(box, value, pc=""):
+    knobs.java = lambda h: None; knobs.own = lambda w, r, kind="": 7 if kind == "edit" else None; knobs.u = Fake(GetParent=lambda h: 1); knobs.local = lambda what: pc or box.mark
     knobs.uia = lambda: (Fake(ElementFromHandle=lambda h: Fake(CurrentControlType=knobs.SPINNER)), None)
     knobs.text_of = lambda h: box.said; knobs.send = lambda h, message, *a: message == 0x100 and box.enter()
     w = Fake(at=dict(window_id=1), hands=box, snapshot="s", rows={})
@@ -56,6 +56,10 @@ for name, box, value, want in (("a German PC, 2.5 is not made 25", Box(",", "1,0
                                ("and written like that by a German", Box(",", "1", thousands=True), "1.500", 1500), ("1,500 is no one and a half there", Box(",", "1", places=1), "1,500", 1500),
                                ("a box that takes no %", Box(".", "1"), "50%", 50), ("as ever", Box(".", "1"), "42", 42)):
     r = spin(box, value); check(f"number box: {name}", r == ("", want), (r, box.typed))
+for name, box, value, want in (("a German weight in thousandths", Box(",", "0,500", places=3), "1,250", 1.25), ("the same as a model writes it", Box(",", "0,500", places=3), "1.250", 1.25), ("and over one", Box(",", "2,125", places=3), "1,250", 1.25),
+                               ("an English one", Box(".", "0.500", places=3), "1.250", 1.25), ("where a comma is for thousands", Box(".", "0.500", places=3), "1,250", 1250), ("a program in English on a German PC", Box(".", "0.500", places=3), "1.250", 1.25),
+                               ("English thousands", Box(".", "1,500", thousands=True), "2,500", 2500), ("German thousands", Box(",", "1.500", thousands=True), "2.500", 2500)):
+    r = spin(box, value, "," * ("German PC" in name)); check(f"number box with three places: {name}", r == ("", want), (r, box.typed))
 for name, mark, was, value in (("two and a half", ".", 2, "2.5"), ("the same in German", ",", 2, "2.5"), ("another number", ".", 7, "2.5")):
     box = Box(mark, str(was)); box.value = was; r = spin(box, value); check(f"number box for whole numbers: {name} does not leave 25 in it", "now says" in r[0] and r[1] < 8, (r, box.typed))
 r = spin(Box(".", "1", most=500), "900"); check("number box: more than it takes is still said", "500" in r[0], r); r = spin(Box(".", "1"), "many"); check("number box: a word it does not know: what it shows now is said", "now says" in r[0], r)

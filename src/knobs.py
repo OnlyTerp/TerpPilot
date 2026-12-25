@@ -300,6 +300,13 @@ def spellings(value, had):
     return [said.replace(".", x) for x in ((",", ".") if mark == "," else (".", ","))]
 
 
+def thousandths(value, had):
+    """1,250 for a box that says 0,500: it shows three places, so that is one and a quarter and not twelve hundred and fifty. Gives how it writes that number, or nothing if that is not so."""
+    m, box = EITHER.fullmatch(value), re.search(rf"(?<![\d.,])0([.,])\d{{3}}(?!\d)|\d({re.escape(local(0xE) or '.')})\d{{3}}(?![\d.,])", had)
+    mark = box and (box[1] or box[2])
+    return f"{m[1]}{mark}{m[2]}" if m and mark and not digits(value)[1] and not ("," in value and mark == ".") else None
+
+
 def put(window, row, value):
     """Set one of the controls that need more than being told. Says whether it was one."""
     if java(window.at["window_id"]):
@@ -341,9 +348,11 @@ def put(window, row, value):
                 raise ValueError(r["text"][:240])
             send(h, 0x100, ENTER, 1, SLOW)          # sent to the box alone, so no button of the window hears it. Until then the app does not know the number
             says = text_of(h)
-            return flat(says) == flat(text) or holds(says, value), says
-        had = text_of(h)
+            return flat(says) == flat(text) or holds(says, goal), says
+        had, goal = text_of(h), value
         first, *other = spellings(value, had)
+        if exact := thousandths(value, had):
+            first, other, goal = exact, [], exact.replace(",", ".") + "0"        # with four places nothing takes it for thousands
         took, says = write(first)
         if not took and other and (flat(says) == flat(had) or holds(says, re.sub("[.,]", "", first))):       # it was not read at all, or without its comma
             took, says = write(other[0])
