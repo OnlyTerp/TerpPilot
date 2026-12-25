@@ -262,7 +262,7 @@ class Session:
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
-    besides = ""
+    besides, soft = "", None    # soft: put_off, when it holds no stop
     off, over, put_off = (0.0, ""), 0.0, []     # when he last ended something, and what that was; which of the voice service's words are done with because of it; those it has not written down yet
     counted, warned, planned = 0.0, None, -1e9      # since when this call counts against his limit; for which of those the bar said that the end is near; when the plan was looked up
     data, away, worker = "", False, None      # his folder; is a request waiting for the internet; the thread that does what is asked for
@@ -1131,6 +1131,12 @@ class Session:
         if self.mode == "hush" and self.quiet_till == till:     # he has not asked for something else since. While he dictates it stays as it is: see dictated()
             self.set_mode("", "Talking again")
 
+    def alongside(self, text, source):
+        """What he wants done in the same breath as "be quiet". While a question is open, a spoken one counts only if it is a no or something else altogether:
+        an answer that lets something happen is a sentence of its own. What he types answers no question."""
+        more, p = words.besides(text), self.pending
+        return more if not p or source == "typed" or more and (words.is_stop(more) or self.verdict(p, more) is False or self.wants_else(more)) else ""
+
     def moded(self, text, source):
         """Words that change how it listens, or that belong to the mode it is in. True when they are dealt with."""
         ask, self.besides = words.mode(text), ""        # besides: what he wants done in the same breath as "be quiet"
@@ -1173,11 +1179,11 @@ class Session:
                 t.start()
             if ask == "dictate" and (rest := words.behind(text)):       # "type what I say: dear Anna ..."
                 self.dictation.add(rest)
-            self.besides = words.besides(text)
+            self.besides = self.alongside(text, source)
             return True
         if ask == "loud" and self.mode == "hush":
             self.set_mode("", "Talking again")
-            self.besides = words.besides(text)
+            self.besides = self.alongside(text, source)
             return True
         return False
 
@@ -1479,7 +1485,7 @@ class Session:
         if not own and self.moded(text, "here"):
             if not (more := self.besides):
                 return
-            self.put_off = words.clean(text)[:-len(words.clean(more))]      # "be quiet and open YouTube": the voice service still writes the first half down
+            self.put_off = self.soft = words.clean(text)[:-len(words.clean(more))]      # "be quiet and open YouTube": the voice service still writes the first half down
             text, earlier = more, ""
         quoted = self.quoting(began) or self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
         rest = self.called_off(text, began) if words.is_stop(text) or not quoted else None
@@ -2091,7 +2097,7 @@ class Session:
         now, (said, base) = time.perf_counter(), self.place(text)
         self.asked = (ended, now)
         base = len(self.since) + len(self.turn) - self.taken if base is None else base
-        self.claim, self.got, self.got_for = dict(said=said, base=base, got=[], until=now + 8, off=bool(self.put_off)), [], (text, len(self.put_off))
+        self.claim, self.got, self.got_for = dict(said=said, base=base, got=[], until=now + 8, off=bool(self.put_off) and self.put_off is not self.soft), [], (text, len(self.put_off))
         self.put_off = []
 
     def whole(self, text, ended, epoch):
@@ -2239,7 +2245,7 @@ class Session:
             raw, now = words.tail(self.raw, len(turn) - self.phrase), time.perf_counter()
             not_his = self.was_played(raw)
             rest = None if not_his else words.called_off(raw, self.active or self.his_part() or self.off[1], bool(self.pending))
-            if rest is not None and now - self.off[0] < 8 and (self.put_off or self.claim and self.claim["off"]):
+            if rest is not None and now - self.off[0] < 8 and (self.put_off and self.put_off is not self.soft or self.claim and self.claim["off"]):
                 self.over = now                 # this PC's ears had it first, so it is done, and the next request may be running
                 if len(words.clean(raw)) >= len(self.put_off):
                     self.put_off = []
