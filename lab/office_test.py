@@ -233,7 +233,7 @@ def lists():
     """One cell of Excel as Microsoft documents it: what is set as Formula gets an @ before a list, what is set as Formula2 does not. new: does it know Formula2?"""
     def cell(new, kept):
         class Cell:
-            Value = Value2 = property(lambda s: kept.get("v", "")); Formula = property(lambda s: kept["f"].replace("@", ""), lambda s, v: kept.update(f=v.replace("(A2", "(@A2")))
+            NumberFormat = "General"; Value = Value2 = property(lambda s: kept.get("v", "")); Formula = property(lambda s: kept["f"].replace("@", ""), lambda s, v: kept.update(f=v.replace("(A2", "(@A2")))
             if new: Formula2 = property(lambda s: kept["f"], lambda s, v: kept.update(f=v))
             def __setattr__(s, k, v): object.__setattr__(s, k, v) if hasattr(type(s), k) else (_ for _ in ()).throw(AttributeError(k))
         sheet = types.SimpleNamespace(Name="Data", Range=lambda at: Cell()); return office.Excel(types.SimpleNamespace(Parent=types.SimpleNamespace(Worksheets=lambda n: sheet), ActiveSheet=sheet))

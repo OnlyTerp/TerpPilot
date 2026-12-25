@@ -29,17 +29,19 @@ GIF = 60                                # seconds; a longer one is hundreds of m
 
 # ---- small things ---------------------------------------------------------------------------------
 def clock(x, whole=0):
-    """Seconds from 80, "80", "1:20", "1m20s", "2 minutes". Below zero counts from the end."""
+    """Seconds from 80, "80", "1:20", "1m20s", "1 minute 20", "2 minutes". Below zero counts from the end."""
     s = str(x).casefold().strip()
     back, s = s.startswith("-"), s.lstrip("-+ ")
     if s in ("end", "the end"):
         return whole
-    if re.fullmatch(r"\d+(?::\d+){1,2}(?:\.\d+)?", s):
-        n = sum(float(p) * 60 ** i for i, p in enumerate(reversed(s.split(":"))))
+    if m := re.fullmatch(r"(\d+(?::\d+){1,2}(?:\.\d+)?)(?:\s*([hms])[a-z]*)?", s):     # "1:20 min" is no twenty minutes
+        n = sum(float(p) * 60 ** i for i, p in enumerate(reversed(m[1].split(":")))) * (60 if m[2] == "h" and m[1].count(":") == 1 else 1)         # and "1:20 h" is an hour and twenty, not eighty seconds
     elif re.fullmatch(r"\d*\.?\d+", s):
         n = float(s)
     else:
         parts = re.findall(r"(\d*\.?\d+)\s*(h|m|s)[a-z]*", s)
+        if m := re.search(r"\d\s*([hm])[a-z]*\s*(?:and\s+)?(\d*\.?\d+)$", s):         # "1 minute 20", the way it is said: the last number has no unit, and it is the next smaller one
+            parts.append((m[2], "m" if m[1] == "h" else "s"))
         if not parts:
             raise trouble(f"I do not know which moment {x!r} is")
         n = sum(float(v) * dict(h=3600, m=60, s=1)[u] for v, u in parts)
@@ -85,8 +87,11 @@ def add(terms):
 
 
 def probe(path):
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,avg_frame_rate,sample_rate,channels,extradata_hash,duration,disposition:stream_side_data=rotation",
-                        "-show_data_hash", "crc32", "-of", "json", str(path)], capture_output=True, creationflags=NOWINDOW, timeout=30)
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,avg_frame_rate,sample_rate,channels,extradata_hash,duration,disposition:stream_side_data=rotation",
+                            "-show_data_hash", "crc32", "-of", "json", str(path)], capture_output=True, creationflags=NOWINDOW, timeout=30)
+    except FileNotFoundError:               # every edit comes through here first
+        raise trouble("that needs ffmpeg, which is not on this PC. Say \"install ffmpeg\", and then start me again")
     try:
         d = json.loads(r.stdout or b"{}")
         v = next((s for s in d["streams"] if s["codec_type"] == "video" and not (s.get("disposition") or {}).get("attached_pic")), None)
@@ -378,6 +383,18 @@ def tell(part):
     print(json.dumps(dict(part=round(min(1, part), 3))), flush=True)
 
 
+def room(folder=None):
+    """A folder for what is only there while a video is made. The ones that a crash or a power cut left behind go first: what was joined in there is as big as all of his recordings, and he does not see it."""
+    folder = Path(folder or tempfile.gettempdir())
+    for old in folder.glob(".terp-media-*"):
+        try:
+            if time.time() - old.stat().st_mtime > 86400:       # not one that somebody still works in
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
+    return Path(tempfile.mkdtemp(prefix=".terp-media-", dir=folder))
+
+
 # ---- the add-on -----------------------------------------------------------------------------------
 class Job:
     def __init__(self, media, name, work, after=None, edits=False):
@@ -450,6 +467,8 @@ class Job:
         self.check()
         p = subprocess.Popen(line, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, creationflags=NOWINDOW | LOW, **more)
         win32job.AssignProcessToJobObject(self.box, int(p._handle))
+        if self.halted:                         # he said stop while Windows was starting it. The box was still empty then, and it would run to its end
+            self.kill(self.box)
         return p
 
     def helper(self, what, o, step):
@@ -551,7 +570,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
     def keep(self):
         self.kept = dict(made=self.kept["made"][-300:], renames=self.kept["renames"][-10:])
-        self.book.write_text(json.dumps(self.kept), "utf-8")
+        import pc
+        pc.keep(self.book, json.dumps(self.kept))       # whole or not at all: from half a list no name could be put back, and every video made here would count as a recording
 
     # ---- which file ---------------------------------------------------------------
     @property
@@ -594,14 +614,14 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             if Path(text).exists():
                 return Path(text)
             raise trouble(f"{Path(text).name} is not there")
-        want = [w for w in re.findall(r"[a-z0-9]+", re.sub(r"\.[a-z0-9]{2,4}$", "", text.casefold())) if w not in ("the", "my", "that", "a", "last", "latest", "newest", "new", "original", "video", "clip", "file")]
+        want = [w for w in re.findall(r"[^\W_]+", re.sub(r"\.[a-z0-9]{2,4}$", "", text.casefold())) if w not in ("the", "my", "that", "a", "last", "latest", "newest", "new", "original", "video", "clip", "file")]       # letters of any alphabet: a name of which nothing was left would be his newest recording
         mine = self.recordings()
         if want in ([], ["recording"]) and mine:
             return mine[0]
-        flat = lambda p: re.sub(r"[^a-z0-9]+", "", Path(p).name.casefold())
+        flat = lambda p: re.sub(r"[\W_]+", "", Path(p).name.casefold())
         here = [Path(p) for p in [*self.found, *reversed(self.kept["made"]), *mine] if all(w in flat(p) for w in want) and Path(p).exists()]
         if here:                            # "demo" is demo.mp4 before it is demo - vertical.mp4
-            return min(here, key=lambda p: re.sub(r"[^a-z0-9]+", "", p.stem.casefold()) != "".join(want))
+            return min(here, key=lambda p: re.sub(r"[\W_]+", "", p.stem.casefold()) != "".join(want))
         for kind in ("video", "audio", "") if self.system else ():
             if (hits := self.system.files.find(" ".join(want), kind)[0]) and not self.system.files.how:          # by its name; a guess is not cut
                 return Path(hits[0][0])
@@ -772,6 +792,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         if not after:
             self.closed(files)
             infos = [probe(f) for f in files]
+            if len(files) > 1 and len({i["video"] for i in infos}) > 1:
+                raise trouble(f"{next(f.name for f, i in zip(files, infos) if not i['video'])} is only sound, and I join videos to videos and sound to sound")
             much, room = sum(i["seconds"] for i in infos), sum(i["size"] for i in infos)
             if len(files) < 2:
                 keep, kind, speed = self.plan(e, infos[0])
@@ -794,15 +816,16 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                 raise trouble("the one before it did not work out")
             files = [Path(job.after.files[0])]
         only = not any(e.get(x) for x in MORE)
-        source, tmp, infos = files[0], Path(tempfile.mkdtemp(prefix=".terp-media-", dir=files[0].parent if len(files) > 1 and not only else None)), [probe(f) for f in files]         # what is joined first is as big as all of them: it goes where the room was looked at, into a folder that the search for files leaves out
+        source, tmp, infos = files[0], room(files[0].parent if len(files) > 1 and not only else None), [probe(f) for f in files]         # what is joined first is as big as all of them: it goes where the room was looked at, into a folder that the search for files leaves out
         try:
             if len(files) > 1:
-                path = self.path(source, e, "joined", ".mp4") if only else (tmp / "joined.mp4", None)
+                end = ".mp4" if infos[0]["video"] else ".mp3"
+                path = self.path(source, e, "joined", end) if only else (tmp / f"joined{end}", None)
                 try:
                     self.join(job, infos, path[0], tmp)
                     infos = [self.right(path[0], sum(x["seconds"] for x in infos), .05 * len(infos), any(x["sound"] for x in infos))]
                     if only:
-                        return self.done(path, f"Your video is ready: {spoken(infos[0]['seconds'])}, {len(files)} joined into one.")
+                        return self.done(path, f"{'Your video' if infos[0]['video'] else 'The sound'} is ready: {spoken(infos[0]['seconds'])}, {len(files)} joined into one.")
                 finally:
                     only and path[0].unlink(missing_ok=True)
             return self.make(job, e, infos[0], *self.plan(e, infos[0]), source, tmp)
@@ -836,6 +859,9 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
     def join(self, job, infos, out, tmp):
         length = sum(i["seconds"] for i in infos)
+        if not infos[0]["video"]:           # songs, or notes he has spoken: there is no picture to put one after the other
+            g = "".join(f"[{n}:a:0]aresample=48000,aformat=channel_layouts=stereo[a{n}];" for n in range(len(infos))) + "".join(f"[a{n}]" for n in range(len(infos))) + f"concat=n={len(infos)}:v=0:a=1[a]"
+            return job.ffmpeg([*(x for i in infos for x in ("-i", i["path"])), "-filter_complex", g, "-map", "[a]", "-c:a", "libmp3lame", "-q:a", "2", str(out)], length, "Joining", tmp)
         if all(i["same"] == infos[0]["same"] and i["sound"] in ("aac", None) for i in infos):       # recorded alike: one after the other, untouched
             (tmp / "list.txt").write_text("".join("file '{}'\n".format(i["path"].replace("\\", "/").replace("'", "'\\''")) for i in infos), "utf-8")
             return job.ffmpeg(["-f", "concat", "-safe", "0", "-i", "list.txt", "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart", str(out)], length, "Joining", tmp)
@@ -1128,10 +1154,13 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         his = bool(self.host.said) and self.host.said != plan["said"]
 
         def work(job):
-            if his or self.shown(job, plan, want):
-                return self.cut(job, plan, want)
-            plan["busy"] -= set(want)
-            return "I made no clips.", []
+            yes = his
+            try:
+                yes = yes or self.shown(job, plan, want)
+            finally:                            # also when he stops it while it asks: else they count as being made for good
+                if not yes:
+                    plan["busy"] -= set(want)
+            return self.cut(job, plan, want) if yes else ("I made no clips.", [])
         self.job("Clips", work)
         return "On it"
 
@@ -1162,7 +1191,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                 when = lambda t: sum(min(t, y) - x for x, y in keep if x < t)       # a moment of the recording, in the clip
                 said = [(when(x), max(when(y), when(x) + .05), t) for x, y, t in plan["words"] if a - .05 <= x < b]
                 known["hear"] = dict(keep=keep, lines=[(x, y, words.names(t)) for x, y, t in lines(said, self.letters(how.get("vertical"), i))] if how.get("subtitles") else [])
-                tmp = Path(tempfile.mkdtemp(prefix="terp-media-"))
+                tmp = room()
                 try:
                     say, made = self.make(job, dict(how, name=f"{src.stem} - {title}"), i, keep, "", 1, src, tmp, known)
                 finally:
@@ -1224,7 +1253,13 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         files = files or ([folder] if folder else [])
         if not files or files[0].parent == files[0]:
             raise trouble("which folder or files?")
-        todo = [(f, f.name) for f in files if f.is_file()] + [(Path(d, n), str(Path(d, n).relative_to(top.parent))) for top in files if top.is_dir() for d, _, names in os.walk(top) for n in names]
+        todo, taken = [], set()
+        for top in dict.fromkeys(files):        # two of the same name from different folders: in the zip the second gets a number, or unpacking leaves only one of them
+            as_, n = top.name, 2
+            while as_.casefold() in taken:
+                as_, n = f"{top.stem} {n}{top.suffix}", n + 1
+            taken.add(as_.casefold())
+            todo += [(top, as_)] if top.is_file() else [(Path(d, x), str(Path(as_, Path(d, x).relative_to(top)))) for d, _, names in os.walk(top) for x in names]
         if not todo:
             raise trouble("there is nothing in it")
         size, path = sum(p.stat().st_size for p, _ in todo), self.path(files[0], dict(name=e.get("name") or (files[0].name if files[0].is_dir() else files[0].stem)), "", ".zip")

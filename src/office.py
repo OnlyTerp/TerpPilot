@@ -114,7 +114,7 @@ def cooked(v):
     return only_text(v), None
 
 
-TOKENS = re.compile(r'"(?:[^"]|"")*"|\{[^}]*\}|(?P<sheet>\'(?:[^\']|\'\')+\'|[A-Za-z_][\w.]*)!|\$?(?P<own>\'(?:[^\']|\'\')+\'|[A-Za-z_]\w*)\.(?=\$?[A-Z]{1,3}\$?\d)|[,;]')
+TOKENS = re.compile(r'"(?:[^"]|"")*"|\{[^}]*\}|(?P<sheet>\'(?:[^\']|\'\')+\'|[^\W\d][\w.]*)!|\$?(?P<own>\'(?:[^\']|\'\')+\'|[^\W\d]\w*)\.(?=\$?[A-Z]{1,3}\$?\d)|[,;]')
 
 
 def to_calc(f):
@@ -303,7 +303,8 @@ class Calc(Libre):
                 for y in range(part[0] - box[0], part[2] - box[0] + 1):
                     for x in range(part[1] - box[1], part[3] - box[1] + 1):
                         if isinstance(rows[y][x], (int, float)):
-                            rows[y][x] = day(zero + dt.timedelta(days=rows[y][x]), kind & 2, kind & 4)
+                            with contextlib.suppress(OverflowError):            # 20260331 typed into a cell for dates is the year 57371: that one stays a number, and the rest of the table can be read
+                                rows[y][x] = day(zero + dt.timedelta(days=rows[y][x]), kind & 2, kind & 4)
         return rows
 
     def write(self, box, rows):
@@ -570,7 +571,11 @@ class Excel:
 
     def write(self, box, rows):
         self.saved.append(("cells", self.title(), box, self.formulas(box)))
+        turns = any(isinstance(v, str) and re.match(r"=|\d{4}-\d\d-\d\d$", v) for row in rows for v in row)
+        was = self.looked(box, "as") if turns else None
         setattr(self.cells(box), self.typed(), grid(rows))
+        if was and self.looked(box, "as") != was:       # Excel shows a cell as a date by itself once one is put in. Taken back without that, a 5 would come back as 1/5/1900
+            self.saved.append(("as", self.title(), box, was))
 
     def wrong(self, box):
         """A formula that Excel cannot work with. One it cannot even read it refuses by itself."""
@@ -607,13 +612,18 @@ class Excel:
             last, value = "ColorIndex", -4142 if k == "fill" else -4105
         setattr(r, last, value)
 
-    def apply(self, at, k, value):
-        """Change one thing about how cells look, and keep how it was. Where they differ, each is asked, as long as they are few."""
-        was, box, old = self.get(at, k), at if isinstance(at, tuple) else boxed(at), None
+    def looked(self, at, k):
+        """How cells look now, as [(cells, value)]. Where they differ, each is asked, as long as they are few. Nothing if they are too many."""
+        was, box = self.get(at, k), at if isinstance(at, tuple) else boxed(at)
         if was is not None:
-            old = [(at, was)]
-        elif None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= 400:
-            old = [(a, self.get(a, k)) for a in ((r, x, r, x) for r in range(box[0], box[2] + 1) for x in range(box[1], box[3] + 1))]
+            return [(at, was)]
+        if None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= 400:
+            return [(a, self.get(a, k)) for a in ((r, x, r, x) for r in range(box[0], box[2] + 1) for x in range(box[1], box[3] + 1))]
+        return None
+
+    def apply(self, at, k, value):
+        """Change one thing about how cells look, and keep how it was."""
+        old = self.looked(at, k)
         self.saved.append(old and (k, self.title(), at, old))
         self.set(at, k, value)
 

@@ -120,6 +120,13 @@ def driver():
     hands.STUCK, was = 1, hands.STUCK; time.sleep(1.1); how(driver="hangs"); threading.Timer(.5, how).start(); t = time.time(); r = s.hands.call("list_windows"); hands.STUCK = was; check("it hangs: a new one takes over", r["ok"] and time.time() - t < 8, f"{time.time() - t:.1f} s"); return s
 
 
+def handless():
+    """Setup lets him leave Cua Driver out: "TerpPilot can talk, but not press"."""
+    was, hands.subprocess = hands.subprocess, Fake(PIPE=-1, DEVNULL=-3, Popen=lambda *a, **k: real([str(OUT / "no-such-driver.exe")])); s = None
+    try: s = session(); r = ask(s); check("without Cua Driver it starts, and a question gets its answer", r[1] == "Fine.", r); check("he is told once what is missing", len(x := [t for t in texts("note") if "Cua Driver is missing" in t]) == 1 and x[0] in s.host.unsaid, texts("note")); return s
+    finally: hands.subprocess = was
+
+
 def disk():
     s = session(); no = lambda: (_ for _ in ()).throw(OSError(28, "No space left on device")); op, wt = builtins.open, Path.write_text
     builtins.open = lambda f, mode="r", *a, **k: no() if any(c in mode for c in "wa") and "data" in str(f) else op(f, mode, *a, **k); Path.write_text = lambda self, *a, **k: no() if "data" in str(self) else wt(self, *a, **k)
@@ -156,6 +163,17 @@ def call():
     net.off(); how(steps=TWO, claude="offline", codex="drops"); until(lambda: s.state == "idle"); check("the call drops: he is told", until(lambda: any("call back" in x for x in texts("ended"))), texts("ended")); time.sleep(2); check("it does not ring while nothing is there", not [m for m in seen if m["t"] == "again"])
     how(steps=TWO); net.on(); check("the internet is back: the call comes back by itself", until(lambda: [m for m in seen if m["t"] == "again" and m.get("back")], 8)); check("a new call opens", s.start("v=0", None) and s.state == "live"); r = r(30); check("and the request from before was finished", r and r[1] == "Both are written down.", r)
     seen.clear(); s.end("", s.call); check("he hangs up himself: it stays off", s.state == "idle" and time.sleep(1.5) is None and not [m for m in seen if m["t"] == "again"])
+    # it drops with two things under way, and the first try to call again fails: the second one is done all the same
+    s.start("v=0", None); s.opened -= 60; how(steps=TWO, claude="half"); seen.clear(); n = len(s.notes.all()); s.jobs.put((s.epoch, "remember one and two", [], None)); until(lambda: any(m["t"] == "step" for m in seen)); s.jobs.put((s.epoch, "what is new", [], None)); s.dropped("x", s.call, False); how(steps=TWO, claude="offline", codex="refuses")
+    try: s.start("v=0", None); came = True
+    except RuntimeError: came = False
+    how(steps=TWO); worked = lambda: [m["text"] for m in seen if m["t"] == "working"]; check("the first try to call again fails: what waited behind the running request is still done", not came and until(lambda: "what is new" in worked(), 8), worked()); until(lambda: not s.active and s.jobs.empty()); how(); s.start("v=0", None); s.end("", s.call)
+    s.start("v=0", None); s.on_voice("heard", dict(text="My sister is called Ada.", final=True)); s.end("", s.call); time.sleep(.05); ask(s); talk = [("user", "My sister is called Ada.")]; check("something typed after a call: the next one still knows what the last was about", s.earlier() == talk, s.earlier())
+    time.sleep(.05); (s.logs / "cut.jsonl").write_bytes(b'{"kind": "start"}\n{"kind": "heard", "text": "K\xc3'); check("  also when a call that said nothing came after it, and the PC went off in the middle of a line", s.earlier() == talk, s.earlier()); (s.logs / "cut.jsonl").unlink()
+    was, s.voice.start = s.voice.start, lambda *a: (_ for _ in ()).throw(PermissionError(5, "Access is denied"))
+    try: s.start("v=0", None)
+    except Exception: pass
+    s.voice.start = was; check("Codex cannot even be started: no log stays open, and nothing goes on as if a call were", not s.file and not s.desktop.eager and s.state == "idle", (s.file, s.desktop.eager))
     s.start("v=0", None); s.opened -= 60; s.mode = "hold"; s.dropped("x", s.call); check("on hold it does not call by itself", not [m for m in seen if m["t"] == "again"], texts("ended")); s.mode = None
     def drop(): seen.clear(); s.start("v=0", None); s.opened -= 60; threading.Thread(target=s.dropped, args=("x", s.call), daemon=True).start(); return until(lambda: s.ringing, 3)
     rang = lambda: [m for m in seen if m["t"] == "again"]
@@ -270,7 +288,7 @@ def forgets():
     m = threading.active_count(); team.unwatch(job); check("an agent that is done leaves no thread waiting for the end of its hour", m <= n + 2 and until(lambda: threading.active_count() <= n, 5), (n, m, threading.active_count()))
 
 
-ALL = dict(forgets=forgets, net=net_, brain=brain, limit=limit, driver=driver, disk=disk, files=files, sleep=sleep_, call=call, lock=lock, ears=ears_, start=start, over=over, leak=leak)
+ALL = dict(forgets=forgets, net=net_, brain=brain, limit=limit, driver=driver, handless=handless, disk=disk, files=files, sleep=sleep_, call=call, lock=lock, ears=ears_, start=start, over=over, leak=leak)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); how(); s = None

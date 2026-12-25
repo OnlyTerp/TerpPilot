@@ -54,7 +54,7 @@ import when
 import words
 from fresh import Fresh, owner
 from roll import Roll
-from steps import Flow, Steps, brief, mend         # mend: for lab/parts_test.py
+from steps import Flow, Steps, brief, mend, proper         # mend: for lab/parts_test.py
 
 # ⟦a¦b⟧: a for a brain that writes its steps as JSON, b for one that writes them short. See short in brain.py.
 SYSTEM = """⟦You are the planner of a desktop assistant. You get the user's goal and the current controls of ONE window. You answer with JSON lines only: one JSON object per line, no prose, no code fence. Each line runs the moment you finish writing it, so put them in order and never write a line you might take back.¦You are the planner of a desktop assistant. You get the user's goal and the current controls of ONE window. You answer with steps only: one step per line, no prose, no code fence. Each line runs the moment you finish writing it, so put them in order and never write a line you might take back.⟧
@@ -2026,6 +2026,7 @@ class TerpPilot:
         self.out = ["", ""]
         self.before = bool(went and went.ran)       # some of it was done before he had to do his part
         self.filled, self.agreed = {}, set()
+        self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
@@ -2344,9 +2345,7 @@ class TerpPilot:
                     self.emit("repair", why="the page changed while the brain was answering, so it is asked again")
                     continue
                 try:
-                    step = item
-                    if step.get("say", "") is None:         # "say": null is nothing to say
-                        del step["say"]
+                    step = proper(item)
                     barred = self.guest and step.get("do") not in ("look", "done", "ask", "fail", "answer", "more") and self.guest.barred(step)
                     if barred:
                         trouble = barred
@@ -2433,6 +2432,8 @@ class TerpPilot:
                     if isinstance(e, His) and not self.guest:
                         ending = dict(do="his", kind=e.kind or handover.wall(self.window) or "other")
                     elif not plain.twice(e) and not isinstance(e, Hint):
+                        if isinstance(step.get("id"), (list, dict)):      # a list or the like cannot be looked up, and that must not end the job
+                            step.pop("id", None)
                         self.stuck = step, step.get("called") or (self.saw[1].get(step.get("id")) or ("", step.get("name")))[1], e if isinstance(e, Stop) else "I did not get that step right"
                 finally:
                     self.lap("steps")

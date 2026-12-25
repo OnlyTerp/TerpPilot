@@ -3,6 +3,7 @@
 Direct Windows calls, each read back. What touches hardware or the shared clipboard sits in a small class of its own (Clip, Sound, Power),
 so a test can put a stand-in there and never change anything he would notice.
 """
+import calendar
 import collections
 import contextlib
 import ctypes as c
@@ -124,7 +125,8 @@ def starts(path):
 
 
 def simple(name):
-    return " ".join(re.findall(r"[a-z0-9]+", re.sub(r"\.exe$", "", str(name).casefold())))
+    """Only its words, in small letters. In any alphabet: where nothing was left of it, every name in Russian or Japanese was the same one."""
+    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", re.sub(r"\.exe$", "", str(name).casefold()))))
 
 
 def meant(name, open_):
@@ -582,7 +584,8 @@ def season(said, now):
     if year:
         return in_(year)
     over = 1 if which in ("last", "past") else 0
-    return next((x for y in range(now.year, now.year - 9, -1) if (x := in_(y))[over] <= now), None)
+    leap = (month, day and int(day["n"] or day["m"])) == (2, 29)         # only the years that have one
+    return next((x for y in range(now.year, now.year - 9, -1) if (not leap or calendar.isleap(y)) and (x := in_(y))[over] <= now), None)
 
 
 def span(text, now=None):
@@ -667,9 +670,7 @@ class Files:
                 self.rest.setdefault(root, collections.deque()).extend(todo)
                 break
             d = todo.popleft()
-            rows = self.scan(d)
-            with self.lock:
-                self.dirs[d] = rows
+            rows = self.known(d)
             count += len(rows)
             if d[len(root):].count("\\") < 7:
                 todo += [os.path.join(d, r[0]) for r in rows if self.inside(r[0], r[1])]
@@ -690,6 +691,22 @@ class Files:
             pass
         return out
 
+    def known(self, d):
+        """What is in this folder now. A folder in it that was renamed, moved or thrown away takes along what was in it: Windows only tells of the folder itself, and says it here, where it was."""
+        rows = self.scan(d)
+        with self.lock:
+            now, was = {r[0] for r in rows if r[1] == "folder"}, self.dirs.get(d, ())
+            self.dirs[d] = rows
+        for p in [os.path.join(d, r[0]) for r in was if r[1] == "folder" and r[0] not in now]:
+            if rows or not os.path.isdir(p):        # nothing at all can also mean that this folder could not be read just now
+                self.forget(p)
+        return rows
+
+    def forget(self, d):
+        with self.lock:
+            for x in [x for x in self.dirs if x == d or x.startswith(d + "\\")]:
+                del self.dirs[x]
+
     def fresh(self):
         """Look again at the folders Windows said have changed."""
         time.sleep(.004)
@@ -698,14 +715,9 @@ class Files:
             if d.endswith("\\*"):
                 self.walk(d[:-2], d[:-2])
             elif root and not os.path.isdir(d):
-                with self.lock:
-                    for x in [x for x in self.dirs if x == d or x.startswith(d + "\\")]:
-                        del self.dirs[x]
+                self.forget(d)
             elif root and (d in self.dirs or not SKIP & set(d.casefold().split("\\"))):
-                rows = self.scan(d)
-                with self.lock:
-                    self.dirs[d] = rows
-                for r in rows:
+                for r in self.known(d):
                     p = os.path.join(d, r[0])
                     if self.inside(r[0], r[1]) and p not in self.dirs:
                         self.walk(p, root)
@@ -1175,7 +1187,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.files, self.every, self.laid = Files(where or places(), wait, used=used), [], 0         # every: all that was found, not only the first few
         self.home = host.data and Path(host.data) / "system.json" if hasattr(host, "data") else None      # his layouts, and what was done to files lately
         try:
-            self.kept = dict(dict(layouts={}, done=[]), **json.loads(self.home.read_text("utf-8")))
+            self.kept = dict(dict(layouts={}, done=[]), **json.loads((pc.bytes_of(self.home, 30) or b"{}").decode("utf-8")))        # tries for a moment: a virus scanner looks at it just when the PC starts
+        except Trouble:                         # it stays out of reach: nothing is written over the layouts in it
+            self.kept, self.home = dict(layouts={}, done=[]), None
         except (AttributeError, OSError, ValueError, TypeError):
             self.kept = dict(layouts={}, done=[])
         self.layouts, self.found, self.fresh, self.exes, self.obs, self.keys, self.halt, self.down = [], [], 0, {}, ("obs64.exe", OBS), self.press, False, 0
@@ -2241,7 +2255,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.sound.use(hits[0][0])
         if not until(lambda: any(on and id == hits[0][0] for id, _, on in self.sound.all(flow)), .6, .03):
             raise Trouble("Windows did not switch to it")
-        undo.setting(self.host, "sound", "where the sound plays", next((id for id, _, on in every if on), None), lambda: next((id for id, _, on in self.sound.all(0) if on), None), self.sound.use, now=hits[0][0])
+        undo.setting(self.host, "sound", "which microphone hears you" if flow else "where the sound plays", next((id for id, _, on in every if on), None), lambda: next((id for id, _, on in self.sound.all(flow) if on), None), self.sound.use, now=hits[0][0])
 
     def do_app(self, step, window):
         to, every = str(step.get("to")).casefold(), [(simple(program(pid)), v) for pid, v in self.sound.apps()]
@@ -2319,15 +2333,22 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
         class Lamp(c.Structure):
             _fields_ = [("h", P), ("name", w.WCHAR * 128)]
+
+        class Held:                             # Windows keeps each of these open until it is given back: done when nobody can set that screen with it any more
+            def __init__(self, h):
+                self.h = h
+
+            def __del__(self):
+                d.DestroyPhysicalMonitor(P(self.h))
         for s in pc.screens():
             n = w.DWORD()
             d.GetNumberOfPhysicalMonitorsFromHMONITOR(P(s[0]), c.byref(n))
             every = (Lamp * n.value)()
             d.GetPhysicalMonitorsFromHMONITOR(P(s[0]), n.value, every)
-            for x in every:
+            for x in [Held(x.h) for x in every]:
                 lo, now, hi = w.DWORD(), w.DWORD(), w.DWORD()
                 if d.GetMonitorBrightness(P(x.h), c.byref(lo), c.byref(now), c.byref(hi)) and hi.value:
-                    out.append((now.value, hi.value, lambda v, h=x.h: d.SetMonitorBrightness(P(h), v)))
+                    out.append((now.value, hi.value, lambda v, x=x: d.SetMonitorBrightness(P(x.h), v)))
         return out
 
     def do_brightness(self, step, window):
