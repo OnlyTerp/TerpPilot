@@ -96,6 +96,21 @@ def rules():
         says.update(ProxyOverride="*.anthropic.com;<local>"); check("Anthropic is excepted from it: straight there", parts.way_out() == {}, parts.way_out())
         door.close(); says.update(ProxyOverride="<local>"); check("the VPN was closed and its address is still there: not told", parts.way_out() == {}, parts.way_out())
         says.update(ProxyServer="socks=" + at); check("a kind of proxy that Claude Code does not know: not told", parts.way_out() == {}, parts.way_out())
+        # a company's script names the proxy, and nothing else in Windows' settings says that there is one
+        door = socket.create_server(("127.0.0.1", 0)); at = f"127.0.0.1:{door.getsockname()[1]}"; want = {**want, "HTTPS_PROXY": f"http://{at}", "HTTP_PROXY": f"http://{at}"}; ran, run = [], parts.run_script
+        says.clear(); says.update(AutoConfigURL="http://wpad.example/proxy.pac"); parts.run_script = lambda script, host: ran.append(host) or f"127.0.0.1:1;PROXY=x {at}"
+        check("a script names the proxies: the first that answers is told", parts.way_out() == want, parts.way_out()); check("  and there it is looked whether Claude can be reached", parts.door("api.anthropic.com", 443) == ("127.0.0.1", int(at.split(":")[1])), parts.door("api.anthropic.com", 443))
+        check("  the script runs once for each name, not at every look", ran == ["api.anthropic.com"], ran); began.clear(); accounts.program, subprocess.Popen = lambda who: sys.executable, begin
+        import chatgpt
+        try:
+            for start in (chatgpt.app_server, lambda: accounts.start("chatgpt")):
+                try: start()
+                except Began: pass
+        finally: accounts.program, subprocess.Popen = accounts_program, popen
+        check("  Codex and its sign-in start with it too, asked for ChatGPT's own address", len(began) == 2 and all(e.get("HTTPS_PROXY") == want["HTTPS_PROXY"] for e in began) and ran == ["api.anthropic.com", "chatgpt.com"], ([e.get("HTTPS_PROXY") for e in began], ran))
+        parts.SCRIPTED.clear(); parts.run_script = lambda *a: ""; check("  it says to go straight there: nothing is told", parts.way_out() == {} and parts.door("api.anthropic.com", 443) == ("api.anthropic.com", 443))
+        parts.SCRIPTED.clear(); parts.run_script = lambda *a: time.sleep(5); t = time.time(); check("  a script that does not come holds nothing up", parts.way_out() == {} and time.time() - t < 4, time.time() - t); parts.SCRIPTED.clear(); parts.run_script = run; door.close()
+        check("what Windows gives back is read in all its forms", parts.ways("a.example:8080;http=b.example;https=http://c.example:3128/ socks=d.example:1 [2001:db8::1]:80") == ["a.example:8080", "b.example:80", "c.example:3128", "[2001:db8::1]:80"], parts.ways("a.example:8080;http=b.example;https=http://c.example:3128/ socks=d.example:1 [2001:db8::1]:80"))
         winreg.OpenKey, winreg.QueryValueEx = real
 
         # a model at home, on a PC whose way out leads nowhere

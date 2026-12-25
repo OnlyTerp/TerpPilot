@@ -145,7 +145,7 @@ def start(who):
         do = [str(Path(sys.executable).with_name("python.exe")), str(Path(__file__).resolve()), who, "--get"]        # pythonw has no window to ask in
     else:
         return None
-    return subprocess.Popen(do, cwd=Path.home(), env=os.environ | parts.way_out(), creationflags=0x10)
+    return subprocess.Popen(do, cwd=Path.home(), env=os.environ | parts.way_out(*["chatgpt.com"] * (who == "chatgpt")), creationflags=0x10)
 
 
 def get(who):

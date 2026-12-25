@@ -5,6 +5,8 @@ plans, no keys. setup.example.toml shows every choice. A key itself never goes i
 """
 import os
 import re
+import threading
+import time
 import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -315,31 +317,116 @@ def reaches(setup=None):
     return list(dict.fromkeys(out))
 
 
+SCRIPTED, SCRIPTING = {}, threading.Lock()       # (script, host): (until when that counts, the proxy)
+
+
+def scripted(host):
+    """The proxy that a company's script names for this host, or "". Windows can be given the address of such a script in place of a proxy's own, and then nothing else in its settings
+    says that there is one. Windows itself runs the script. Asked anew after a minute: at home it says something else than in the office."""
+    import winreg
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
+        try:
+            script = str(winreg.QueryValueEx(key, "AutoConfigURL")[0] or "")
+        finally:
+            key.Close()
+    except OSError:
+        return ""
+    if not script:
+        return ""
+
+    def look():
+        try:
+            way = next((f"http://{x}" for x in ways(run_script(script, host)) if knock(x)), "")
+        except (OSError, ValueError, AttributeError):
+            way = ""
+        SCRIPTED[script, host] = time.monotonic() + (60 if way else 15), way
+    with SCRIPTING:
+        if SCRIPTED.get((script, host), (0, ""))[0] < time.monotonic():
+            t = threading.Thread(target=look, daemon=True)
+            t.start()
+            t.join(3)                           # a script that cannot be fetched holds nothing up. What it says later counts from then on
+        return SCRIPTED.get((script, host), (0, ""))[1]
+
+
+def ways(said):
+    """The proxies in what Windows gives back, as host:port: "one.example:8080;two.example", or with the kind in front. No SOCKS: neither Claude Code nor Codex is sure to know that."""
+    found = [re.fullmatch(r"(?:(?:https?=)?(?:http://)?)([\w.-]+|\[[\da-fA-F:]+\])(?::(\d{1,5}))?/?", x) for x in re.split(r"[;\s]+", said or "")]
+    return [f"{m[1]}:{m[2] or 80}" for m in found if m]
+
+
+def knock(at):
+    import socket
+    u = urlsplit("//" + at)
+    try:
+        socket.create_connection((u.hostname, u.port), 1).close()
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def run_script(script, host):
+    """What Windows says after it ran that script for this host: a list of proxies, or nothing for the straight way. His sign-in to Windows is not given to whoever has the script."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Ask(ctypes.Structure):
+        _fields_ = [("flags", w.DWORD), ("detect", w.DWORD), ("script", w.LPCWSTR), ("none", ctypes.c_void_p), ("zero", w.DWORD), ("sign_in", w.BOOL)]
+
+    class Said(ctypes.Structure):
+        _fields_ = [("kind", w.DWORD), ("proxy", ctypes.c_void_p), ("around", ctypes.c_void_p)]
+    http, free = ctypes.WinDLL("winhttp"), ctypes.WinDLL("kernel32").GlobalFree
+    http.WinHttpOpen.restype, http.WinHttpOpen.argtypes = ctypes.c_void_p, (w.LPCWSTR, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD)
+    http.WinHttpSetTimeouts.argtypes = (ctypes.c_void_p, *[ctypes.c_int] * 4)
+    http.WinHttpGetProxyForUrl.argtypes = (ctypes.c_void_p, w.LPCWSTR, ctypes.POINTER(Ask), ctypes.POINTER(Said))
+    http.WinHttpCloseHandle.argtypes = free.argtypes = (ctypes.c_void_p,)
+    free.restype = ctypes.c_void_p
+    session, said = http.WinHttpOpen("TerpPilot", 1, None, None, 0), Said()         # 1: the script itself is fetched the straight way
+    if not session:
+        return ""
+    try:
+        http.WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000)
+        if not http.WinHttpGetProxyForUrl(session, f"https://{host}/", ctypes.byref(Ask(flags=2, script=script)), ctypes.byref(said)):         # 2: the script is at this address
+            return ""
+        return ctypes.wstring_at(said.proxy) if said.kind == 3 and said.proxy else ""          # 3: through a proxy
+    finally:
+        for text in (said.proxy, said.around):
+            text and free(text)
+        http.WinHttpCloseHandle(session)
+
+
 def door(host, port):
     """Where to knock to see whether it is there: at the address itself, or at the proxy that everything has to go through on a company's PC."""
     import urllib.request
-    way = "" if at_home(dict(address=f"//{host}")) else urllib.request.getproxies().get("https" if port == 443 else "http", "")
+    home, his = at_home(dict(address=f"//{host}")), os.environ.get("HTTPS_PROXY") or os.environ.get("ALL_PROXY")
+    if not home and not his and (way := scripted(host)):
+        u = urlsplit(way)
+        return u.hostname, u.port or 80
+    way = "" if home else urllib.request.getproxies().get("https" if port == 443 else "http", "")
     if not way or urllib.request.proxy_bypass(host):
         return host, port
     u = urlsplit(way if "://" in way else "http://" + way)
     return u.hostname, u.port or 80
 
 
-def way_out():
-    """The proxy that stands in Windows' settings, as the variables Claude Code goes by: it does not look into those settings, and behind a company's proxy or a VPN program it would reach
+def way_out(host="api.anthropic.com"):
+    """The proxy that stands in Windows' settings, or in the script they name, as the variables Claude Code and Codex go by: they do not look there, and behind a company's proxy or a VPN program they would reach
     nobody. Nothing where he set the variables himself, or when that proxy does not answer: a VPN that was closed leaves its address behind."""
     import socket, urllib.request
     if os.environ.get("HTTPS_PROXY") or os.environ.get("ALL_PROXY"):
         return {}
+    direct = os.environ.get("NO_PROXY") or "localhost,127.0.0.1,::1"
+    if way := scripted(host):
+        return dict(HTTPS_PROXY=way, HTTP_PROXY=way, NO_PROXY=direct)
     way = urllib.request.getproxies_registry().get("https", "")
     u = urlsplit(way)
-    if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry("api.anthropic.com"):
+    if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry(host):
         return {}
     try:
         socket.create_connection((u.hostname, u.port or 80), 1).close()
     except (OSError, ValueError):
         return {}
-    return dict(HTTPS_PROXY=way, HTTP_PROXY=way, NO_PROXY=os.environ.get("NO_PROXY") or "localhost,127.0.0.1,::1")
+    return dict(HTTPS_PROXY=way, HTTP_PROXY=way, NO_PROXY=direct)
 
 
 def addons(names, setup=None):

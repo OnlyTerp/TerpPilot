@@ -146,7 +146,7 @@ def the_way(s):
         except OSError:
             script = ""
         try:
-            script and socket.create_connection(("api.anthropic.com", 443), 3).close()
+            script and not parts.way_out() and socket.create_connection(("api.anthropic.com", 443), 3).close()
         except OSError:
             row("The proxy on the way to the internet", False, "Windows gets it from a script", "Claude Code does not read that script. If it cannot connect, ask whoever manages this PC for the proxy's address and set the variable HTTPS_PROXY to it", needed=False)
 
