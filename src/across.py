@@ -50,7 +50,13 @@ def alike(want, got):
     a, b = flat(want).casefold(), flat(got).casefold()
     if a == b:
         return True
-    number = lambda t: re.sub(r"[\s,$€£%]", "", t)
+
+    def number(t):
+        """As Python reads it. A comma is either between thousands or, in much of the world, what a point is here: 8,5 is not 85."""
+        t = re.sub(r"[\s$€£%]", "", t)
+        if t.rfind(",") > t.rfind(".") >= 0 and t.count(",") == 1 or "." not in t and re.fullmatch(r"-?\d*,(?!\d{3}$)\d+", t):
+            t = t.replace(".", "").replace(",", ".")
+        return t.replace(",", "")
     try:
         return float(number(a)) == float(number(b)) and not re.match(r"0\d", number(a)) and "%" not in a + b
     except ValueError:
