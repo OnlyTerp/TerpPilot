@@ -1,6 +1,6 @@
 """Shopping lists, to-do lists and quick notes. No model, no window, no sound.
 
-    python lab/lists_test.py [words files checked brain app]                        app: through the real session and planner, with a stand-in for the model
+    python lab/lists_test.py [words real_talk files checked brain app]                        app: through the real session and planner, with a stand-in for the model
     TERPPILOT_LAB=lists python lab/aside.py lab/lists_test.py panel            the page in the panel, in the hidden test Chrome
 """
 import json, os, shutil, sys, tempfile, threading, time
@@ -78,6 +78,28 @@ def words_():
     for old, new, w in (("eggs", "6 eggs", "6 eggs"), ("6 eggs", "eggs", "6 eggs"), ("a dozen eggs", "12 egg", "a dozen eggs"), ("2 eggs", "two more eggs", "4 eggs"), ("eggs", "two more eggs", "two eggs"), ("2 bottles of milk", "3 cartons of milk", "3 cartons of milk"), ("2 bottles of milk", "3 more cartons of milk", None), ("half a dozen eggs", "3 eggs", "3 eggs"), ("2% milk", "2% milk", "2% milk")):
         check(f"{old} + {new}", lists.merged(old, new) == w, lists.merged(old, new))
     for a, b, w in (("Eggs", "12 eggs", 1), ("tomato", "Tomatoes", 1), ("berries", "a berry", 1), ("milk", "oat milk", 0), ("Käse", "Kase", 0), ("牛奶", "鸡蛋", 0), ("глаз", "газ", 0), ("🍎", "🍐", 0)): check(f"{a} and {b} are {'the same' if w else 'two things'}", (lists.key(a) == lists.key(b)) == bool(w), (lists.key(a), lists.key(b)))
+
+
+def real_talk():
+    """How people really put it: numbers of two words, second thoughts, brands, and sentences about a list that put nothing on it."""
+    r = Room(shopping="milk\r\nbread\r\n12 eggs\r\n", todo="call Bo\r\n")
+    for text, w in {"Add milk, eggs and two and a half pounds of beef to my shopping list": ["milk", "eggs", "two and a half pounds of beef"], "Add a pound and a half of ground beef to my shopping list": ["a pound and a half of ground beef"], "Add eggs and a half gallon of milk to my shopping list": ["eggs", "a half gallon of milk"],
+                    "Add onions, garlic & ginger to my shopping list": ["onions", "garlic", "ginger"], "Add Head & Shoulders and soap to my shopping list": ["Head & Shoulders", "soap"], "Add Procter & Gamble soap to my shopping list": ["Procter & Gamble soap"], "Add cheese and onion crisps to my shopping list": ["cheese and onion crisps"], "Add cheese and onions to my shopping list": ["cheese", "onions"],
+                    "I need to add milk to my shopping list": ["milk"], "Add milk back to my shopping list": ["milk"], "Can we add dish soap to the shopping list?": ["dish soap"], "Pop some bin bags on the shopping list, cheers": ["bin bags"], "Add another two lemons to my shopping list": ["two more lemons"], "Add another box of cereal to my shopping list": ["one more box of cereal"], "Add price tags to my shopping list": ["price tags"],
+                    "Add put the bins out and water the plants to my to-do list": ["put the bins out", "water the plants"], "Add mow the lawn and trim the hedge to my to-do list": ["mow the lawn", "trim the hedge"], "Add a trip to the bank to my to-do list": ["a trip to the bank"], "Add call Bo or Ada to my to-do list": ["call Bo or Ada"], "Take a note: please water the ferns": ["Please water the ferns"]}.items():
+        s = r.step(text); check(f"real talk: {text[:80]}", s and s["do"] == "list" and s["act"] == "add" and s["items"] == w, s)
+    for text in ("Add milk eggs and bread to my shopping list", "Add milk but not eggs to my shopping list", "Add either milk or cream to my shopping list", "Add milk, or rather oat milk, to my shopping list", "Add the usual to my shopping list", "Add both to my shopping list", "Add up the prices on my shopping list", "Get rid of the milk on my shopping list",
+                 "Get the prices of the things on my shopping list", "Put a star on milk on my shopping list", "Add a deadline to the first task on my to-do list", "Check if milk is on my shopping list", "Check the price of milk on my shopping list", "Drop milk on my shopping list", "Take milk or eggs off my shopping list", "Remove number two from my shopping list", "I need to put my shopping list together",
+                 "Add take milk off my shopping list to my to-do list", "Take a note: milk, no wait, oat milk", "Take a note. Actually never mind.", "Add milk or eggs back to my shopping list", "Take a note please"):
+        s = r.step(text); check(f"real talk, not for a rule: {text[:80]}", (s or {}).get("do") != "list", s)
+    for was, said, then in (("twenty four eggs", "take four eggs off my shopping list", ["20 eggs"]), ("24 eggs", "add twenty-four eggs to my shopping list", ["24 eggs"]), ("two and a half pounds of beef", "take half a pound of beef off my shopping list", ["2 pounds of beef"]), ("2 pounds of beef", "add one more pound of beef to my shopping list", ["3 pounds of beef"]),
+                            ("a loaf of bread", "add another loaf of bread to my shopping list", ["2 loaves of bread"]), ("cookies", "take the cookie off my shopping list", []), ("knives", "take the knife off my shopping list", []), ("salt\r\npepper\r\ntea", "take salt and pepper off my shopping list", ["tea"]), ("a pound of ground beef", "take the beef off my shopping list", []),
+                            ("egg noodles", "take the egg off my shopping list", ["egg noodles"]), ("peanut butter", "take butter off my shopping list", ["peanut butter"]), ("mac and cheese", "take cheese off my shopping list", ["mac and cheese"])):
+        r = Room(shopping=was + "\r\n"); r.says(said); check(f"real talk: {was.split()} and {said!r}", r.k.items("shopping") == then, (r.r, r.k.items("shopping")))
+    check("he hears what is there instead, and can say that", r.says("take cheese off my shopping list") == "There is no cheese on your shopping list, only mac and cheese. Say that if you mean it." and r.says("take the mac and cheese off") and not r.k.items("shopping"), r.r)
+    r = Room(shopping="milk\r\n"); r.says("what's on my shopping list")
+    for text in ("Add milk " + "and a half " * 270 + "to my shopping list", "add " + "twenty " * 420 + "to my shopping list", "check " + "on my " * 500 + "list", "add a note " + "to the line " * 250, "take " + "salt and " * 330 + "off", "a" * 3000):
+        t = time.perf_counter(); r.k.meant(text, "shopping"); lists.pieces(text, "to-do"); lists.pieces(text, "shopping"); lists.TURNS.search(text); lists.WISH.sub("", text); t = time.perf_counter() - t; check(f"3000 letters of {text[:24]!r}: {1000 * t:.0f} ms", t < .5)
 
 
 def files():
@@ -219,7 +241,7 @@ def panel():
     finally: tab.close(); chrome.stop(); H.close()
 
 
-ALL = dict(words=words_, files=files, checked=checked, brain=brain, app=app_)
+ALL = dict(words=words_, real_talk=real_talk, files=files, checked=checked, brain=brain, app=app_)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)
