@@ -194,7 +194,7 @@ class Sheet:
                     return Glue(self.hwnd, boxes(hit), words=hit, doc=self.doc) if self.seen(boxes(hit), row) else None
             except (comtypes.COMError, ValueError, AttributeError):
                 pass
-        if slip.box == "body" and row["at"][3] - row["at"][1] > 60 * page.native.stretch(self.hwnd):      # around the whole letter it would say nothing
+        if slip.box == "body" and row["at"][3] - row["at"][1] > 40 * page.native.zoom(self.hwnd):      # around the whole letter it would say nothing
             return None
         return Draw.held(self.hwnd, row, self.doc)
 

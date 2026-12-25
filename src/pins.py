@@ -74,11 +74,6 @@ def address(url):
     return privacy.scrub(str(url or "").split("#")[0].rstrip("/"))
 
 
-def zoom(hwnd):
-    """How much bigger than at 100% this window is on the screen, also one that Windows blows up because it cannot do that itself."""
-    return native.stretch(hwnd) * u.GetDpiForWindow(w.HWND(hwnd)) / 96
-
-
 def of(x):
     """What a note waits for. Two notes on the same thing are shown as one."""
     return x["kind"], key(x["on"]), x.get("url")
@@ -108,7 +103,7 @@ class Corner(Glue):
     """For a note about a whole page: the upper right corner of it, wherever that is now."""
 
     def now(self):
-        r, big = corners(self.doc.CurrentBoundingRectangle) if self.doc else frame(self.hwnd), zoom(self.hwnd)
+        r, big = corners(self.doc.CurrentBoundingRectangle) if self.doc else frame(self.hwnd), native.zoom(self.hwnd)
         x, y = r[2] - 30 * big, r[1] + (24 if self.doc else 56) * big
         return [(x, y, x + 2, y + 2)]
 
@@ -670,7 +665,7 @@ class Pins:
                 if g.seen(rects):
                     if g.el is not None:        # a row of a list is as wide as the list. The note belongs behind the words in it
                         l, t, r, b = rects[0]
-                        rects = [(l, t, min(r, l + scene.wide(g.upto, 12.5 * zoom(g.hwnd), 400) + 4), b)]
+                        rects = [(l, t, min(r, l + scene.wide(g.upto, 12.5 * native.zoom(g.hwnd), 400) + 4), b)]
                     return g, rects
             except (comtypes.COMError, ValueError):
                 pass

@@ -1,7 +1,9 @@
 """Keeps a page scrolling by itself until he says stop. Many tiny turns of the wheel, sent to that window only, so his own mouse stays free."""
+import contextlib
 import threading
 import time
 
+import native
 from native import u, w
 
 PACE, STEP = 150, 1.6                   # points a second on the page, and how much "faster" is
@@ -14,6 +16,7 @@ class Roll:
 
     def start(self, page, way="down", how=None):
         """Begins, and makes sure the page moves. While it is already moving, only the direction or the speed changes."""
+        import page as pages
         self.pace = self.pace if self.on else PACE
         if how:
             self.change(how)
@@ -27,16 +30,19 @@ class Roll:
         box = page.doc.CurrentBoundingRectangle if page.doc else None
         if not box or box.right <= box.left:
             raise RuntimeError("there is no page here to scroll")
-        spot = ((box.top + int(.6 * (box.bottom - box.top))) & 0xFFFF) << 16 | ((box.left + box.right) // 2) & 0xFFFF
         mark = lambda: [(r["id"], r["at"][1]) for r in page.steady().body[:80]]
-        before = mark()
+        before, stood = mark(), pages.depth(page.doc)
         self.on, self.way, self.starts = True, way, self.starts + 1
-        threading.Thread(target=self.run, args=(page, spot, -1 if way == "down" else 1, self.starts), daemon=True).start()
-        end = time.perf_counter() + 1.5
-        while time.perf_counter() < end and self.on:
+        threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, self.starts), daemon=True).start()
+        begun = time.perf_counter()
+        while self.on and (gone := time.perf_counter() - begun) < 4:
             time.sleep(.05)
-            if mark() != before:
+            pages.nudge(page.doc)
+            at = pages.depth(page.doc)
+            if mark() != before or None not in (at, stood) and abs(at - stood) > .01:
                 return
+            if gone > 1.5 and (at is None or (at > 99.5 if way == "down" else at < .5)):        # it is not at its end: then a slow PC only says it later
+                break
         self.stop()
         raise RuntimeError("it does not scroll any further that way")
 
@@ -47,12 +53,22 @@ class Roll:
         was, self.on = self.on, False
         return was
 
-    def run(self, page, spot, sign, mine):
+    def run(self, page, sign, mine):
         import page as pages
         hwnd = page.at["window_id"]
         shown = lambda: next((t["id"] for t in pages.tabs(hwnd) if t["selected"]), None)
         tab, begun = shown(), time.perf_counter()
         last, owed, looked, ended = begun, 0.0, begun, None
+
+        def place():
+            b = page.doc.CurrentBoundingRectangle
+            x, y = native.free(hwnd, (b.left, b.top, b.right, b.bottom))
+            return (y & 0xFFFF) << 16 | x & 0xFFFF
+        try:
+            spot = place()
+        except (pages.comtypes.COMError, AttributeError):       # the page is gone already
+            self.on = False
+            return
 
         def why_not(now):                       # he went to another tab, or the page is over: then this is done
             nonlocal ended
@@ -72,6 +88,8 @@ class Roll:
                 if why and self.starts == mine:
                     self.on = False
                     return self.over(why)
+                with contextlib.suppress(pages.comtypes.COMError, AttributeError):              # a window can have come over it meanwhile, or this one was moved
+                    spot = place()
             if (u.GetAsyncKeyState(0x11) | u.GetAsyncKeyState(0x10)) & 0x8000:
                 continue                        # with ctrl the wheel zooms, with shift it goes sideways; he is pressing one of them
             owed += self.pace * 1.2 * passed            # 120 on the wheel are 100 points on the page

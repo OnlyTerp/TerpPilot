@@ -890,7 +890,7 @@ def parts_of(page, r, spins=None):
     row.sort(key=lambda x: x["at"][0])
     groups = [[]]                                   # two boxes can stand side by side
     for x in row:
-        if groups[-1] and x["at"][0] - groups[-1][-1]["at"][2] > 24:
+        if groups[-1] and x["at"][0] - groups[-1][-1]["at"][2] > 16 * native.zoom(page.at["window_id"]):
             groups.append([])
         groups[-1].append(x)
     row = next((g for g in groups if r["role"] == "Edit" or any(x["id"] == r["id"] for x in g)), [])

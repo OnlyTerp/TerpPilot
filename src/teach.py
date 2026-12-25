@@ -490,12 +490,11 @@ class Watch:
         self.leave()
         self.add("key", b["about"] if b else self.about(None, hwnd), keys=keys)
 
-    @staticmethod
-    def lines(b):
+    def lines(self, b):
         """Can this box hold more than one line?"""
         row = b["row"]
         try:
-            return row["plain"] or row["at"][3] - row["at"][1] > 90 or "multiline=true" in (row["el"].CurrentAriaProperties or "")
+            return row["plain"] or row["at"][3] - row["at"][1] > 60 * native.zoom(self.hwnd) or "multiline=true" in (row["el"].CurrentAriaProperties or "")
         except page.comtypes.COMError:
             return False
 

@@ -351,8 +351,7 @@ class Surf:
 
     def notch(self, page, way):
         """One turn of the wheel with ctrl held, over the middle of the page, for this window only."""
-        left, top, right, bottom = pages.box_of(page.doc)
-        x, y = (left + right) // 2, (top + bottom) // 2
+        x, y = pages.native.free(page.at["window_id"], pages.box_of(page.doc), .5)
         pages.u.PostMessageW(page.at["window_id"], 0x20A, (120 if way > 0 else -120) << 16 & 0xFFFFFFFF | 8, (y & 0xFFFF) << 16 | x & 0xFFFF)
 
     def zoom(self, page, to):

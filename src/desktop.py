@@ -195,7 +195,7 @@ class Desktop:
     def windows(self):
         """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed."""
         now, (names, listed, when) = [(*x, *native.shape(x[0])) for x in native.titles()], self.listed
-        if now != names or time.perf_counter() - when > 2 or not {x["window_id"] for x in listed} <= {x[0] for x in now}:
+        if now != names or not listed or time.perf_counter() - when > 2 or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
             when, r = time.perf_counter(), self.hands.call("list_windows")
             if not r["ok"]:
                 raise Stop("cannot list the windows: " + r["text"][:200])

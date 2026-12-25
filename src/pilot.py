@@ -492,10 +492,14 @@ class Window(Fresh):
                  (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number beside each thing without words. For anything else in it give its place in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
                  if self.sees else " Icons are not listed, because you cannot see the picture."))
 
-    @staticmethod
-    def above(me, rows):
-        """The lines of text that stand closely above a control."""
-        return "\n".join(r["label"] for r in rows if r["role"] == "Text" and r is not me and r.get("at") and abs(me["at"][0] - r["at"][0]) < 500 and -10 < me["at"][1] - r["at"][1] < 200)
+    def above(self, me, rows):
+        """The lines of text that stand closely above a control. Not those that have an OK of their own already, with other words below it: there the next part begins."""
+        big, (x, y) = native.zoom(self.at["window_id"]), me["at"][:2]
+        near = [r for r in rows if r is not me and r.get("at") and abs(x - r["at"][0]) < 500 * big and -10 * big < y - r["at"][1] < 200 * big]
+        text = [r for r in near if r["role"] == "Text"]
+        low = lambda r: r["at"][3 if len(r["at"]) > 3 else 1]
+        ends = [low(r) for r in near if r["role"] == "Button" and effects.vague(r["label"] or "") and any(t["at"][1] >= low(r) and len(t["label"]) > 11 for t in text)]
+        return "\n".join(t["label"] for t in text if not any(low(t) <= end for end in ends))
 
     def around(self, id):
         """The words that belong to a control, for one that says only "OK": (the words, is it a dialog)."""

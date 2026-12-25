@@ -261,6 +261,12 @@ def depth(doc):
         return None
 
 
+def nudge(doc):
+    """Asked to show what is already showing, a page tells at once what has changed, and not only 150 to 500 ms later."""
+    with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+        doc.GetCurrentPattern(10017).QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
+
+
 def panes(window_id):
     """The windows in which a Chromium browser shows its pages. Those of tabs behind are hidden, so mostly there is one."""
     found = []
@@ -598,6 +604,7 @@ class Lift:
     def wheel(self, far, wait=2):
         """As if the wheel were turned over the middle of it, so that it moves by this many points of the screen."""
         h, b, end = w.HWND(self.page.at["window_id"]), self.box, time.perf_counter() + wait
+        x, y = native.free(self.page.at["window_id"], b, .5)
         while (u.GetAsyncKeyState(0x11) | u.GetAsyncKeyState(0x10)) & 0x8000:
             if time.perf_counter() > end:       # with ctrl the wheel zooms, with shift it goes sideways; he is pressing one of them
                 self.stuck = True
@@ -608,7 +615,7 @@ class Lift:
         for _ in range(min(200, int(abs(far) / most) + 1)):
             now = max(-most, min(most, far))
             far, step = far - now, round(now * 1.2 / (u.GetDpiForWindow(h) / 96))         # 120 on the wheel are 100 points on a page
-            u.PostMessageW(h, 0x20A, (step & 0xFFFF) << 16, ((b[1] + b[3]) // 2 & 0xFFFF) << 16 | (b[0] + b[2]) // 2 & 0xFFFF)
+            u.PostMessageW(h, 0x20A, (step & 0xFFFF) << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
 
     def moved(self, act, wait=.4):
         """Does it, and waits until the rows of the new place are there. First they slide, and a moment later the empty place is filled."""
@@ -1213,7 +1220,7 @@ class Page(Window):
 
     def first_line(self, r):
         """A link that runs over two lines has nothing of itself in the middle of its box, so it is pressed on its first line."""
-        if r["role"] != "Hyperlink" or " " not in r["label"] or not self.doc or r["at"][3] - r["at"][1] < 32:
+        if r["role"] != "Hyperlink" or " " not in r["label"] or not self.doc or r["at"][3] - r["at"][1] < 21 * native.zoom(self.at["window_id"]):
             return None
         try:
             words = self.doc.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).RangeFromChild(r["el"])
@@ -2366,7 +2373,7 @@ class Page(Window):
         box = self.doc.CurrentBoundingRectangle if self.doc else None
         if not box:
             raise Stop("there is nothing to scroll here")
-        x, y = mid or ((box.left + box.right) // 2, (box.top + box.bottom) // 2)
+        x, y = mid or native.free(self.at["window_id"], (box.left, box.top, box.right, box.bottom), .5)
         turns = dict(down=-6, up=6, bottom=-60, top=60)[where]
         for _ in range(abs(turns)):
             u.PostMessageW(self.at["window_id"], 0x20A, (120 if turns > 0 else -120) << 16 & 0xFFFFFFFF, (y & 0xFFFF) << 16 | x & 0xFFFF)

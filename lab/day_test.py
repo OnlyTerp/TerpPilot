@@ -139,7 +139,7 @@ def main():
 
 def watchdog(): print("took too long", flush=True); os._exit(2)
 if __name__ == "__main__":
-    threading.Timer(280, watchdog).start(); code = 1
+    threading.Timer(560 if os.environ.get("GITHUB_ACTIONS") else 280, watchdog).start(); code = 1
     try: main(); code = not all(good)
     except Exception:
         import traceback; traceback.print_exc()

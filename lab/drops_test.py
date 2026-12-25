@@ -100,7 +100,7 @@ def through(js, g):
     try:
         js("(fresh(),mood='',once=600,1)"); steps({"from": "Film the intro", "to": "Doing"}, "The film card is under Doing."); r = soak.ask(s, "put the film card under doing")
         check("the app: a card on a page that is behind", r[0] == "done" and "Film the intro" in js("order('doing')"), str(r))
-        js("(fresh(),mood='wrong',once=0,1)"); n = len(soak.got("claude")); steps({"from": "Alpha", "to": "Charlie", "edge": "after"}, "Alpha is after Charlie."); r = soak.ask(s, "put alpha after charlie")
+        js("(fresh(),mood='wrong',once=0,1)"); time.sleep(1); n = len(soak.got("claude")); steps({"from": "Alpha", "to": "Charlie", "edge": "after"}, "Alpha is after Charlie."); r = soak.ask(s, "put alpha after charlie")
         check("the app: it went somewhere else: the planner reads that before its word counts", any("it is now after" in m["what"] for m in soak.got("claude")[n:]), str(r))
     finally:
         s.close()

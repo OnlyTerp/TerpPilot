@@ -97,6 +97,20 @@ for says, yes, no in (("Delete this folder?", "Да", "Нет"), ("Diesen Ordner
     native.message = lambda hwnd: (says, [yes, no]); what = risk(Native(B(yes), B(no)), press())
     check("delete, only said above the button", f"{yes}: {says} in Windows' own box", what and says in what, what)
 native.popups, native.message = real
+for big in (1, 1.5, 2):         # a page that does not say what belongs together: then it is what stands above, as far away as it looks and not as many pixels
+    native.zoom = lambda hwnd, big=big: big
+    page_ = lambda *what: Web(*[(role, label, dict(at=tuple(round(v * big) for v in (x, y, x + 100, y + 20)))) for role, label, x, y in what])
+    above = lambda id, *what: Window.above(w := page_(*what), w.rows[id], w.rows.values())
+    check("delete, only said above the button", f"scaling {big:.0%}: a question 170 points above", "Delete all albums?" in above(3, ("Text", "Delete all albums?", 20, 10), ("Text", "They are gone for good.", 20, 40), ("Button", "OK", 20, 180)))
+    check("delete, only said above the button", f"scaling {big:.0%}: one that has its own OK is not asked again further down", above(5, ("Text", "Delete all albums?", 20, 10), ("Button", "OK", 20, 40), ("Button", "Cancel", 130, 40), ("Text", "Step 1 of 3: choose a layout", 20, 90), ("Button", "Next", 20, 120)) == "Step 1 of 3: choose a layout")
+    check("delete, only said above the button", f"scaling {big:.0%}: buttons one below the other all belong to it", "Delete all albums?" in above(4, ("Text", "Delete all albums?", 20, 10), ("Button", "Yes", 20, 40), ("Text", "or", 20, 70), ("Button", "Yes to all", 20, 90)))
+    check("delete, only said above the button", f"scaling {big:.0%}: a button that is no answer changes nothing", "Delete all albums?" in above(4, ("Text", "Delete all albums?", 20, 10), ("Button", "Show details", 20, 40), ("Text", "Summer, winter and spring", 20, 70), ("Button", "OK", 20, 100)))
+native.zoom = lambda hwnd: 1.0
+real, spot = native.u, lambda free: (setattr(native, "u", Fake(WindowFromPoint=lambda p: 5 if free(p.x, p.y) else 9, GetAncestor=lambda h, _: h.value)), native.free(5, (0, 0, 1000, 1000)))[1]       # where the wheel is turned: window 9 lies over window 5
+for name, free, right in (("nothing lies over the page", lambda x, y: True, lambda x, y: (x, y) == (500, 600)), ("a video floats over its middle", lambda x, y: not (300 < x < 700 and 400 < y < 700), lambda x, y: x == 500 and y in (300, 850)),
+                          ("only its left edge can be seen", lambda x, y: x < 200, lambda x, y: x < 200), ("it is covered all over: the usual spot", lambda x, y: False, lambda x, y: (x, y) == (500, 600))):
+    check("where the wheel is turned", name, right(*(at := spot(free))), at)
+native.u = real
 
 # ---- 3. icons without a name ---------------------------------------------------------------------------------------------------------
 for name, w, more in [("after typing in a chat", Web(("Edit", "Message Priya"), B("")), dict(typed=("Message Priya", "On my way"))), ("the page's code calls it send-button", Web(("Edit", "Text"), B(""), code="icon send-button"), {}), ("he asked to delete", Web(("Edit", "Text"), B("")), dict(goal="delete that photo")),

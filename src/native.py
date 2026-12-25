@@ -145,6 +145,11 @@ def stretch(hwnd):
     return max(1.0, x.value / own) if own == 96 else 1.0
 
 
+def zoom(hwnd):
+    """How much bigger than at 100% this window is on the screen, also one that Windows blows up because it cannot do that itself."""
+    return stretch(hwnd) * (u.GetDpiForWindow(hwnd) or 96) / 96
+
+
 def photo(hands, at, most=1500):
     """The whole window for a brain that sees, base64, or nothing. An app that ignores display scaling is captured small, in the corner of an
     empty picture: that part is cut off, because the brain gives places as parts of the picture and would point far beside what it means."""
@@ -266,6 +271,14 @@ def shape(window_id):
     u.GetWindowRect(w.HWND(window_id), c.byref(r))
     c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(window_id), 14, c.byref(hidden), 4)
     return r.left, r.top, r.right, r.bottom, bool(u.IsIconic(w.HWND(window_id))), hidden.value
+
+
+def free(window_id, box, tall=.6):
+    """A spot in this part of a window over which no other window lies, because a page gives the turn of a wheel to what can be seen there: a video that floats
+    over it, a note, the pill. If it is covered all over, or nothing is known, the usual one."""
+    u.WindowFromPoint.restype, u.GetAncestor.restype = w.HWND, w.HWND
+    spots = [(round(box[0] + x * (box[2] - box[0])), round(box[1] + y * (box[3] - box[1]))) for x, y in ((.5, tall), (.5, .3), (.5, .85), (.3, .6), (.7, .6), (.15, .5), (.85, .5))]
+    return next((p for p in spots if u.GetAncestor(w.HWND(u.WindowFromPoint(w.POINT(*p)) or 0), 2) == window_id), spots[0])
 
 
 def under_mouse(window_id):
