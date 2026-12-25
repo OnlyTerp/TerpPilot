@@ -357,8 +357,10 @@ class Session:
             with self.door:
                 self.finish("", kept=True)
             self.voice.hush()
-        elif self.voice.lost(""):               # it was never fetched
-            self.voiced()
+        else:
+            with self.door:                     # Talk waits for it: two that connect at once end each other's process
+                if not silent.on and self.voice.lost(""):       # it was never fetched
+                    self.voiced()
         pc.k.SetEvent(self.timers.poke)         # Windows' own list of what is still to ring
         self.log("note", text=f"silent: {silent.on}")
 
