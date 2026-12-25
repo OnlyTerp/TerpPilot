@@ -689,8 +689,15 @@ def asked_at(m):
 
 
 def unlocked(address):
-    """Would a key travel there for others on the way to read?"""
-    return address.lower().startswith("http://") and outside(address)
+    """Would a key travel there for others on the way to read? What is no address at all is for tried() to say."""
+    return address.lower().startswith("http://") and bool(host_of(address)) and outside(address)
+
+
+def host_of(address):
+    try:
+        return urlsplit(address).netloc
+    except ValueError:                          # such as half a pair of brackets
+        return ""
 
 
 def tried(m):
@@ -828,8 +835,8 @@ def settled(a, out):
             print("    That is not a whole address. It looks like https://api.example.com/v1")
         elif said and not re.fullmatch(YES, said):
             new = locked(placed(said), a.yes)
-            host, kin = urlsplit(new).netloc, belongs(out["key"])
-            if host == urlsplit(asked_at(out)).netloc or kin and lives(new) == kin or agreed(f"Your key in {out['key']} goes to {host} then. Is that the right service?", "n"):       # one wrong letter, and somebody else has the key
+            host, kin = host_of(new), belongs(out["key"])
+            if host == host_of(asked_at(out)) or kin and lives(new) == kin or agreed(f"Your key in {out['key']} goes to {host} then. Is that the right service?", "n"):       # one wrong letter, and somebody else has the key
                 out["address"] = new
 
 

@@ -227,6 +227,9 @@ def together():
     configure.tried(dict(maker="openai", key="WORK_KEY", address="http://api.example.com/v1")); check("the key is tried by the way that a company's script names, as the brain itself goes", Service.got and Service.got[0][0].startswith("http://api.example.com/"), Service.got)
     parts.scripted = way; os.environ.update(env)
     # ---- addresses that are none ----
+    os.environ["OPENAI_BASE_URL"] = "http://[::1:8000/v1"; doctor.rows.clear(); doctor.mind("brain", dict(use="api", maker="openai", key="WORK_KEY", model="m1", effort="low", sees=True), False)
+    check("Windows holds an address that is none: the health check says so and goes on", any(x["name"].startswith("A model service") and not x["ok"] for x in doctor.rows), doctor.rows)
+    r, said, to = run("--brain", "api", "--key", "OPENAI_API_KEY", "--model", "m1", "--yes"); check("  and setup is not stopped by it", isinstance(r, dict) and not to, (r, said)); del os.environ["OPENAI_BASE_URL"]
     for at in ("https://my server/v1", "http://127.0.0.1:80a/v1", "http://[bad/v1"): check(f"no traceback from {at}", configure.tried(dict(maker="openai", key="WORK_KEY", address=configure.locked(at, True)))[1] in ("address", "silent"), at)
     import socket; odd = socket.create_server(("127.0.0.1", 0))
     def answers():

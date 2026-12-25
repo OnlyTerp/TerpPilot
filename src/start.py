@@ -45,8 +45,8 @@ if __name__ == "__main__":
     torn, half = plan.exists(), plan.with_name("half")
     if half.exists() and not os.environ.get("TERPPILOT_TRYING"):       # mixed files may well start, and then go wrong somewhere else. If he says no, he can still work with it
         try:
-            with open(half, "r+b"):             # get.ps1 holds it as long as it copies
-                pass
+            import _winapi
+            _winapi.CloseHandle(_winapi.CreateFile(str(half), 0xC0000000, 7, 0, 3, 0, 0))         # get.ps1 holds it as long as it copies. With 7 it can delete it meanwhile, which open() would not let it
             sorry("Some files of TerpPilot are of one version and some of another.", torn=True)
         except PermissionError:
             box("TerpPilot is being updated this minute. Wait until that window says that it is done, and start TerpPilot then.", 0x40)

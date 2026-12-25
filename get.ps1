@@ -155,7 +155,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $mark = Join-Path $to '.venv\ready'         # which version was set up here to the end. Gone while anything is being changed
     $kept = -not $new -and (Test-Path -LiteralPath (Join-Path $to 'data\setup.toml'))
-    if ($kept -and -not $want -and "$(Get-Content -LiteralPath $mark -ErrorAction SilentlyContinue)" -eq (Get-Version $to) -and (Test-Path -LiteralPath $mark) -and
+    if ($kept -and -not $want -and -not (Test-Path -LiteralPath (Join-Path $to '.update\half')) -and "$(Get-Content -LiteralPath $mark -ErrorAction SilentlyContinue)" -eq (Get-Version $to) -and (Test-Path -LiteralPath $mark) -and
         -not (Test-Path -LiteralPath (Join-Path $to '.venv\unfinished')) -and -not (Test-Path -LiteralPath (Join-Path $to '.git'))) {
         $look = Join-Path ([IO.Path]::GetTempPath()) ('terppilot-' + [Guid]::NewGuid().ToString('N'))
         try {                               # first whether there is anything to do: nobody has to close it for nothing, or sit through a setup that changes nothing
