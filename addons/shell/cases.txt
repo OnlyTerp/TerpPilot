@@ -917,7 +917,7 @@ fine b kubectl logs x
 changes b docker build -t x .
 fine b docker logs -f x
 changes b docker exec -it web bash
-changes b scp a.txt host:/tmp/
+dangerous b scp a.txt host:/tmp/
 changes b brew install jq
 changes b cargo test
 changes b uv run pytest
@@ -1060,8 +1060,8 @@ changes b tar -tf a.tar
 changes b zip -r a.zip src
 changes b 7z x a.7z
 changes b rsync -av a/ b/
-changes b rsync -avz -e ssh a host:b
-changes b scp -r a host:b
+dangerous b rsync -avz -e ssh a host:b
+dangerous b scp -r a host:b
 changes b git branch -m new
 changes b git branch -M main
 changes b git switch -c x
