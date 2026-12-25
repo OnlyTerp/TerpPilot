@@ -23,7 +23,7 @@ class Focus(c.Structure):
     _fields_ = [("size", w.DWORD), ("flags", w.DWORD)] + [(n, w.HWND) for n in ("active", "focus", "capture", "menu", "move", "caret")] + [("rect", w.RECT)]
 
 
-for f, args, back in ((u.GetGUIThreadInfo, [w.DWORD, c.c_void_p], w.BOOL), (u.GetAncestor, [w.HWND, w.UINT], w.HWND), (u.GetKeyboardLayout, [w.DWORD], c.c_void_p), (u.VkKeyScanExW, [w.WCHAR, c.c_void_p], c.c_short), (u.GetWindowLongW, [w.HWND, c.c_int], c.c_long)):
+for f, args, back in ((u.GetGUIThreadInfo, [w.DWORD, c.c_void_p], w.BOOL), (u.GetAncestor, [w.HWND, w.UINT], w.HWND), (u.GetKeyboardLayout, [w.DWORD], c.c_void_p), (u.VkKeyScanW, [w.WCHAR], c.c_short), (u.VkKeyScanExW, [w.WCHAR, c.c_void_p], c.c_short), (u.GetWindowLongW, [w.HWND, c.c_int], c.c_long)):
     f.argtypes, f.restype = args, back
 
 # What menus call the keys, also in German, French, Spanish, Italian, Portuguese and Dutch, and shift in Swedish, Danish, Norwegian and Finnish.
