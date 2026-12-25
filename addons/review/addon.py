@@ -26,7 +26,7 @@ SKIP = re.compile(r"skip (?:this|the rest of this|the whole) file")
 class Addon:
     DO = {"review"}
     PROMPT = """
-    Walk through code changes of a Git repository by ear; it only looks. The front editor or terminal says which repository, or "folder":"name".
+    Walk through code changes of a Git repository by ear, one at a time; it only looks. Only which files changed: git. The front editor or terminal says which repository, or "folder":"name".
     {"do":"review","act":"start","what":"changes"}  not committed yet. Or "staged", "unstaged", "branch" with "base":"main", "commit" for the last one or with "ref", "n":3 for the last three, "range" with "from" and "to"
     {"do":"review","act":"next"}  or "previous", "skip" (rest of this file), "again", "left" (what is left), "stop"
     {"do":"review","act":"exact"}  reads the changed lines themselves; "more":true goes on
