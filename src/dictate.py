@@ -581,7 +581,7 @@ class Box:
         if self.inner:
             text = safely(joins.unstopped, text, self.then)
         text = styles.back(text, held, self.style in styles.ONE_LINE or self.page and not self.many).translate(joins.BITS) if text else ""
-        if said and re.search(r"[=|(]", text) and styles.outward(self.brain, text, self.window, self.row):          # a formula can be said as well. Looked at as it goes in: a mark that nobody sees, and that is gone by now, would hide it
+        if said and re.search(r"[=|(]", text) and any(styles.outward(self.brain, x, self.window, self.row) for x in (text, self.line.lstrip() + text)):          # a formula can be said as well. Looked at as it goes in: a mark that nobody sees, and that is gone by now, would hide it
             raise NoBox(reaches)
         self.trail = safely(joins.trail, self.line, self.then, text, instead="") if whole and self.style != "code" else ""          # while he speaks it would only go in and out again
         self.led = lead
@@ -1121,9 +1121,12 @@ class Dictation:
                 self.looked.join(2)
             self.asked = self.asked or self.text * self.order(self.text)
         if self.asked:
+            import onward
             import rewrite
             said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark or self.onto, signs.bare(self.text))) or ("", "")
             if self.on:
+                if said[0] == onward.LOST:      # perhaps it was no order at all, so "paste what I said" still has it
+                    self.remember(True)
                 self.on = False
                 self.s.dictated(*said)
             return

@@ -61,6 +61,7 @@ def formulas():
         check("a formula said plainly", into("", FORMULA), no); check("a plain sum goes in", into("", "=SUM(A1:A3)"), "=SUM(A1:A3)")
         check("behind the mark of a list, which one line loses", into("", "- " + FORMULA), no); check("behind a number", into("", "- [ ] " + FORMULA), no)
         for name, mark in (("a mark without width", ZW), ("a word joiner", WJ), ("a byte order mark", "\ufeff")): check(f"behind {name}, which is taken out", into("", mark + FORMULA), no); check(f"  {name} in the middle of its name", into("", FORMULA.replace("WEB", "WEB" + mark)), no)
+        check("behind a sign that stands in the cell already", into("=|", FORMULA[1:]), no); check("  words behind words are none", into("we owe |", "five (or six) more"), "we owe five (or six) more")
         with swapped((styles, "kept", styles.Kept())):
             styles.kept.texts = {"my sums": ZW + FORMULA}; styles.kept.rule = styles.kept.phrases()
             check("a saved text with a mark without width in front", into("", "Insert my sums."), no)
@@ -112,6 +113,12 @@ def aim():
 
 
 # ---- what is kept, and how long --------------------------------------------------------
+def words_kept():
+    s = texts.session(); doc = texts.Doc("Something else stands here now."); past = onward.Went(texts.look(s, doc), "a"); past.put(texts.look(s, doc), ("the red lamp", "Shorter.", "a")); s.changed = past; lastsaid.said.clear()
+    d = dictate.Dictation(s); told = []; d.on, d.key, d.held, d.tell, d.settle, d.text = True, True, lambda: "", lambda *a: None, lambda: None, "Another one."; d.box = texts.look(s, doc).box; d.onto = onward.Onward(s, past, texts.look(s, doc)); s.dictated = lambda *a: told.append(a)
+    d.finish(); check("words that sounded like going on, and there was nothing to go on with: not lost", (told, [x.text for x in lastsaid.said]), ([(onward.LOST, "Mark it and say that again")], ["Another one."]))
+
+
 def forgotten():
     s = texts.session(); s.dictation = None
     s.changed = Fake(at=time.time(), text="my secret plan"); lastsaid.keep("one"); lastsaid.forget(0, s); check("forget everything: also the text that was changed", (s.changed, lastsaid.said), (None, []))
@@ -137,7 +144,7 @@ def enter():
 
 if __name__ == "__main__":
     native.send, native.u.IsWindow = lambda *a: 0, lambda h: 1
-    for part in (broken, formulas, unseen, orders, aim, forgotten, enter):
+    for part in (broken, formulas, unseen, orders, aim, words_kept, forgotten, enter):
         if len(sys.argv) > 1 and part.__name__ not in sys.argv: continue
         try: part()
         except Exception as e: import traceback; traceback.print_exc(); bad.append(part.__name__); print("FAIL ", part.__name__, "stopped:", type(e).__name__)
