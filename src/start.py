@@ -30,4 +30,12 @@ if __name__ == "__main__":
         if type(e).__name__ == "Held":
             box(f"An update of TerpPilot was cut off, and {e}. Close that program, or restart the PC, and start TerpPilot again. Then all is as it was before the update.", 0x30)
             sys.exit(1)
+        try:
+            import stage                        # nothing but Python's own in it. It can be the very part that is missing
+            ruled = stage.refusal(e)
+        except Exception:
+            ruled = ""
+        if ruled:
+            box(f"TerpPilot could not start. {ruled}", 0x10)
+            sys.exit(1)
         box(f"TerpPilot could not start: {str(e)[:300]}\n\nRun install.cmd in {HERE.parent} again and leave the settings as they are. It puts back what is missing and says what is wrong.", 0x10)

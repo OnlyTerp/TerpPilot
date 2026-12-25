@@ -281,6 +281,10 @@ def drawings():
             P.trail.heard(w); P.home(text, window); step = P.quick(text, window); end = P.serve(step, window) if step else ""; check(f"our own drawing on screen {1 if n == 1 else 2}: {text}", box(n) == want, (end, box(n)))
             backs.pop()(); check("     and back", box(n) == before, (box(n), before))
         P = pointat.Pointat(host, lambda: None); end = P.redraw(pointat.Bag(act="delete", what=[pointat.Bag(ours=m) for m in list(draw.made)[:2]]), pointat.Bag(ours=draw.made[0])); left = len(draw.made); backs.pop()(); check("two of them at once: both go, and both come back", left == 1 and len(draw.made) == 3, (end, left, len(draw.made)))
+        P.redraw(pointat.Bag(act="bigger", what=[pointat.Bag(ours=draw.made[0])]), pointat.Bag(ours=draw.made[0])); draw.made = []; shown.clear()      # he had them all wiped away after that
+        try: backs.pop()()
+        except undo.Gone: pass
+        check("made bigger, wiped away, undo that: it does not come back as one that nothing can take off", not shown, shown)
     finally: undo.note = was
 
 

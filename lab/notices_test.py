@@ -1,150 +1,222 @@
-"""What lies over web pages, in the words that sites really use: cookie notices in nine languages, letters to subscribe to, "Loading", and questions that belong to what he is doing.
-Which are known for what they are, and which button would be pressed on the way to something else. Words alone: no window, no browser, no network.
-
-The wordings are the usual ones of the large makers of such notices (OneTrust, Cookiebot, Usercentrics, Didomi, Klaro, cookieconsent) and what public lists of them hold.
-
-    python lab/notices_test.py          with "show" also what is right
-"""
-from here import LAB, ROOT
-import sys, types
+"""What it notices and offers: which requests count, when an offer is made, what a click or his words make of it, and how it is forgotten. No window, no model.
+    python lab/notices_test.py [months]         months: more made-up months than the 40 of each kind, to choose the numbers at the top of src/notices.py"""
+from here import LAB, ROOT, SCRATCH
+import collections, datetime as dt, json, os, random, shutil, sys, threading, time
+from pathlib import Path
+from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import overlay, page
-good, SHOW = [], "show" in sys.argv
+import habits, host, memory, notices, pc, privacy, reflex, sent, undo
+from habits import Trouble
+OUT = Path(SCRATCH + "/notices-test"); shutil.rmtree(OUT, ignore_errors=True); OUT.mkdir(parents=True)
+MONTHS = int(sys.argv[1]) if sys.argv[1:] else 40
+good = bad = 0
 
 
-def check(what, ok, seen=""):
-    good.append(bool(ok))
-    if not ok or SHOW:
-        print("PASS" if ok else "FAIL", what, "" if ok else seen, flush=True)
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:700], flush=True)
 
 
-ALL = (0, 0, 1000, 5000)
-def rows(*what):
-    """A page from top to bottom: "words", or "[button]", "(link)", "<box he has typed in>"."""
-    kinds = {"[": "Button", "(": "Hyperlink", "<": "Edit"}
-    return [dict(id=n, role=kinds.get(x[0], "Text"), label="Your message" if x[0] == "<" else x[1:-1] if x[0] in kinds else x, value=x[1:-1] if x[0] == "<" else "", web=True, enabled=True, at=(10, 10 * n, 900, 10 * n + 9)) for n, x in enumerate(what)]
+def refused(do):
+    try: do()
+    except Trouble as e: return str(e) or "no"
 
 
-def pressed(*what, popups=True):
-    """What page.py's own clear_way presses on such a page, when all of it lies on top."""
-    body, hit = rows(*what), []
-    p = types.SimpleNamespace(body=body, doc=None, cleared="", point=lambda r: r["at"][:2], lands=lambda *a: True, tap=lambda x, y: hit.append(next(r["label"] for r in body if r["at"][:2] == (x, y))),
-                              steady=lambda: types.SimpleNamespace(rows={}), lying=lambda over: " ".join(r["label"] for r in body if r["role"] == "Text")[:120])
-    page.Page.clear_way(p, ALL, popups)
-    return hit[0] if hit else None
+class Watch(habits.Habits):
+    """The real one, without the thread that waits for windows."""
+    def loop(self): pass
 
 
-does = lambda *what: {k: r["label"] for k, r in (overlay.notice(rows(*what)) or {}).items()}
+def rig(name, **settings):
+    """A host with the real habits and the real notices."""
+    data = OUT / name; data.mkdir(exist_ok=True); h = Fake(data=data, pushed=[], asked=[], yes=True, said="", order="", did=[], addons={})
+    h.s = Fake(hush=False, job=(1, "", [], None)); h.terppilot = Fake(goal="", waited=0, guest=None, window=None, past=undo.Past()); h.log = lambda *a, **k: None
+    if settings: (data / "settings.json").write_text(json.dumps(settings), "utf-8")
+    def push(**m):
+        json.dumps(m); h.pushed.append(m)
+        if m["t"] == "say notice": (data / "settings.json").write_text(json.dumps(dict(notice=m["on"])), "utf-8")
+    h.push = push; h.approve = lambda what, item="": h.asked.append((what, item)) or h.yes; h.do = lambda ask, **k: h.did.append(ask) or dict(status="done"); h.say = lambda *a, **k: None
+    h.desktop = Fake(has=lambda n: n in ("discord", "obs", "notepad plus plus", "chase"))
+    h.addons["habits"] = Watch(h); n = h.addons["notices"] = notices.Notices(h); return h, n
 
-# language: (what the notice says), (the no), (the yes), (one step further in), (keeps a choice), (only closes)
-NOTICES = {
-    "English": (("We use cookies to improve your visit.", "This website uses cookies", "We value your privacy", "We and our 186 partners store and/or access information on a device.", "This site uses cookies from Google to deliver its services.", "By continuing to browse you agree to our use of cookies.", "Your Privacy Choices"),
-                ("Reject all", "Reject All Cookies", "Decline", "Decline all", "Deny", "Deny all", "Refuse", "Only necessary", "Necessary cookies only", "Use necessary cookies only", "Accept only essential cookies", "Accept essential cookies only", "Continue without accepting", "I do not accept", "Reject non-essential", "I decline", "Disagree", "No, thanks", "Do not sell or share my personal information", "Essential only"),
-                ("Accept all", "Accept All Cookies", "Allow all", "Allow all cookies", "I agree", "Agree and close", "Got it", "OK", "Accept & continue", "Accept", "Yes, I agree", "That's ok", "Agree and proceed", "Enable all", "Consent", "Continue with recommended cookies"),
-                ("Cookie settings", "Cookies Settings", "Manage options", "Manage preferences", "Customize", "Let me choose", "More options", "Show purposes", "Show details", "Preferences"), ("Save", "Accept selected", "Allow selection", "Confirm my choices", "Save and close", "Save preferences"), ("Close", "×")),
-    "German": (("Wir verwenden Cookies, um Inhalte zu personalisieren.", "Diese Webseite verwendet Cookies", "Wir nutzen Cookies auf unserer Website.", "Wir setzen Cookies ein.", "Cookie-Einstellungen", "Wir und unsere 107 Partner speichern und/oder greifen auf Informationen auf einem Gerät zu.", "Datenschutzeinstellungen", "Wir schätzen Ihre Privatsphäre"),
-               ("Ablehnen", "Alle ablehnen", "Alles ablehnen", "Alle Cookies ablehnen", "Nur notwendige Cookies", "Nur notwendige Cookies verwenden", "Nur essenzielle Cookies akzeptieren", "Nur erforderliche", "Nur technisch notwendige Cookies", "Weiter ohne Einwilligung", "Ohne Einwilligung fortfahren", "Weiter ohne Zustimmung", "Ich lehne ab", "Verweigern", "Optionale Cookies ablehnen", "Nein, danke", "Nicht zustimmen", "Weiter ohne zu akzeptieren"),
-               ("Alle akzeptieren", "Alles akzeptieren", "Akzeptieren", "Alle Cookies akzeptieren", "Zustimmen", "Einverstanden", "Alle zulassen", "Cookies zulassen", "Zustimmen und weiter", "Annehmen", "Ich stimme zu", "Verstanden", "Alle erlauben", "Akzeptieren und schließen", "Das ist ok"),
-               ("Einstellungen", "Cookie-Einstellungen", "Mehr Optionen", "Anpassen", "Einstellungen verwalten", "Details zeigen", "Individuelle Datenschutzeinstellungen", "Lassen Sie mich wählen", "Einstellungen oder ablehnen"), ("Speichern", "Auswahl speichern", "Auswahl erlauben", "Ausgewählte akzeptieren", "Einstellungen speichern", "Auswahl bestätigen"), ("Schließen",)),
-    "French": (("Nous utilisons des cookies pour faire fonctionner ce site.", "Ce site utilise des cookies", "Nous et nos partenaires stockons et/ou accédons à des informations.", "Le respect de votre vie privée est notre priorité", "Avec votre consentement, nous et nos partenaires utilisons des traceurs", "Gestion des cookies"),
-               ("Tout refuser", "Refuser", "Refuser tout", "Je refuse", "Continuer sans accepter", "Continuer sans accepter →", "Refuser tous les cookies", "Tout rejeter", "Rejeter", "Non merci", "Non, merci", "Cookies nécessaires uniquement", "Uniquement les cookies essentiels", "Accepter uniquement les cookies nécessaires", "Accepter seulement les cookies nécessaires", "Interdire tous les cookies", "Refuser et continuer"),
-               ("Tout accepter", "Accepter", "Accepter tout", "J'accepte", "Accepter et fermer", "Accepter & Fermer", "Autoriser tous les cookies", "OK, tout accepter", "Accepter tous les cookies", "D'accord", "Oui, j'accepte", "J'ai compris"),
-               ("Paramétrer", "Personnaliser", "Paramètres des cookies", "Gérer mes choix", "Paramétrer les cookies", "En savoir plus et configurer", "Préférences", "Laissez-moi choisir", "Gérer les cookies"), ("Enregistrer", "Enregistrer mes choix", "Accepter la sélection", "Autoriser la sélection", "Confirmer mes choix", "Valider mes choix"), ("Fermer",)),
-    "Spanish": (("Utilizamos cookies para mejorar su experiencia.", "Este sitio web utiliza cookies", "Usamos cookies propias y de terceros.", "Nosotros y nuestros 1064 socios almacenamos y/o accedemos a información.", "Valoramos tu privacidad", "Esta página web usa cookies"),
-                ("Rechazar todo", "Rechazar", "Rechazar todas", "Rechazar cookies", "Rechazar todas las cookies", "Solo necesarias", "Solo cookies necesarias", "Solo las necesarias", "Sólo necesarias", "Aceptar solo las necesarias", "Aceptar solo cookies esenciales", "Usar solo cookies necesarias", "Continuar sin aceptar", "Denegar", "No acepto", "No, gracias", "Descartar todas", "Rechazar opcionales"),
-                ("Aceptar todo", "Aceptar", "Aceptar todas", "Aceptar todas las cookies", "Acepto", "Permitir todas", "Aceptar y continuar", "Estoy de acuerdo", "Entendido", "Aceptar y cerrar", "De acuerdo", "Permitir todas las cookies"),
-                ("Configurar", "Configuración de cookies", "Gestionar opciones", "Personalizar", "Configurar cookies", "Más opciones", "Ajustes", "Preferencias", "Quiero elegir", "Mostrar detalles", "Gestionar preferencias"), ("Guardar", "Guardar preferencias", "Permitir la selección", "Aceptar seleccionadas", "Confirmar mis preferencias"), ("Cerrar",)),
-    "Italian": (("Utilizziamo i cookie per far funzionare questo sito.", "Usiamo i cookie", "Questo sito utilizza cookie tecnici", "Questo sito web utilizza i cookie", "Noi e i nostri partner archiviamo e/o accediamo a informazioni su un dispositivo.", "Informativa sui cookie", "La tua privacy è importante per noi"),
-                ("Rifiuta", "Rifiuta tutto", "Rifiuta tutti", "Rifiutare", "Rifiuto", "Rifiuta tutti i cookie", "Continua senza accettare", "Continuare senza accettare", "Solo necessari", "Solo cookie necessari", "Accetta solo i necessari", "Accetta solo cookie tecnici", "Usa solo i cookie necessari", "Nega", "Non accetto", "No, grazie", "Chiudi senza accettare"),
-                ("Accetta", "Accetta tutto", "Accetta tutti", "Accetta tutti i cookie", "Accetto", "Accetta e chiudi", "Consenti tutti", "Accetta e continua", "Accettare tutti", "Ho capito", "Va bene così", "Acconsento"),
-                ("Personalizza", "Impostazioni cookie", "Gestisci preferenze", "Gestisci opzioni", "Scopri di più e personalizza", "Preferenze", "Mostra dettagli", "Impostazioni", "Più opzioni"), ("Salva", "Salva le preferenze", "Accetta selezionati", "Consenti selezione", "Conferma le mie scelte"), ("Chiudi",)),
-    "Dutch": (("Wij gebruiken cookies om uw ervaring te verbeteren.", "Deze website maakt gebruik van cookies", "We gebruiken cookies", "Deze website gebruikt cookies", "Wij en onze partners slaan informatie op een apparaat op", "Wij hechten waarde aan uw privacy"),
-              ("Weigeren", "Alles weigeren", "Alle cookies weigeren", "Alles afwijzen", "Afwijzen", "Weiger", "Ik weiger", "Alleen noodzakelijke cookies", "Alleen noodzakelijk", "Alleen functionele cookies", "Accepteer alleen noodzakelijke cookies", "Doorgaan zonder te accepteren", "Verder zonder accepteren", "Nee, bedankt", "Cookies weigeren"),
-              ("Alles accepteren", "Accepteren", "Alle cookies accepteren", "Accepteer alle cookies", "Akkoord", "Alles toestaan", "Ik ga akkoord", "Accepteer alles", "Ja, ik accepteer cookies", "Alle cookies toestaan", "Begrepen", "Toestaan"),
-              ("Instellingen", "Cookie-instellingen", "Voorkeuren", "Aanpassen", "Voorkeuren beheren", "Zelf instellen", "Meer opties", "Details tonen", "Laat me kiezen"), ("Opslaan", "Selectie toestaan", "Voorkeuren opslaan", "Mijn keuzes bevestigen", "Selectie accepteren"), ("Sluiten", "Sluit")),
-    "Polish": (("Używamy plików cookie, aby poprawić działanie strony.", "Ta strona korzysta z ciasteczek", "Ta strona używa plików cookies", "Strona wykorzystuje pliki cookie", "Cenimy Twoją prywatność", "My i nasi partnerzy przechowujemy informacje na urządzeniu"),
-               ("Odrzuć wszystkie", "Odrzuć", "Odrzuć wszystko", "Odrzucam", "Odmowa", "Odmawiam", "Tylko niezbędne", "Tylko niezbędne pliki cookie", "Akceptuj tylko niezbędne", "Zaakceptuj tylko niezbędne", "Nie zgadzam się", "Nie wyrażam zgody", "Nie akceptuję", "Kontynuuj bez akceptacji", "Nie, dziękuję"),
-               ("Akceptuj wszystkie", "Akceptuję", "Zaakceptuj wszystkie", "Zezwól na wszystkie", "Zgadzam się", "Akceptuj", "Przejdź do serwisu", "Rozumiem", "Wyrażam zgodę", "Akceptuję i przechodzę do serwisu"),
-               ("Ustawienia", "Dostosuj", "Ustawienia plików cookie", "Zarządzaj opcjami", "Pokaż szczegóły", "Preferencje", "Więcej opcji", "Ustawienia zaawansowane", "Zarządzaj plikami cookie"), ("Zapisz", "Zapisz ustawienia", "Zezwól na wybór", "Zaakceptuj wybrane", "Zapisz i zamknij"), ("Zamknij",)),
-    "Portuguese": (("Utilizamos cookies para melhorar a sua experiência.", "Este site utiliza cookies", "Usamos cookies", "Nós usamos cookies e outras tecnologias semelhantes", "Este website usa cookies", "Valorizamos a sua privacidade"),
-                   ("Rejeitar todos", "Rejeitar", "Rejeitar tudo", "Recusar", "Recusar todos", "Rejeitar cookies", "Apenas necessários", "Apenas cookies necessários", "Somente necessários", "Só os necessários", "Aceitar apenas os necessários", "Aceitar somente os essenciais", "Continuar sem aceitar", "Não aceito", "Não, obrigado", "Negar", "Recusar cookies opcionais"),
-                   ("Aceitar todos", "Aceitar", "Aceitar tudo", "Aceitar todos os cookies", "Aceito", "Permitir todos", "Concordo", "Aceitar e fechar", "Entendi", "Prosseguir", "Concordar e fechar", "Aceitar cookies"),
-                   ("Configurações de cookies", "Definições de cookies", "Personalizar", "Gerir cookies", "Gerenciar preferências", "Configurar", "Preferências", "Mais opções", "Deixe-me escolher", "Mostrar detalhes"), ("Salvar", "Guardar", "Permitir seleção", "Aceitar selecionados", "Confirmar as minhas escolhas", "Salvar preferências"), ("Fechar",)),
-    "Japanese": (("当サイトではCookieを使用しています。", "このウェブサイトはクッキーを使用しています", "当社は、Cookie を利用してサイトの利便性を向上させています。", "プライバシー設定", "Cookieの使用について"),
-                 ("すべて拒否", "すべて拒否する", "拒否", "拒否する", "全て拒否", "同意しない", "同意しません", "必須Cookieのみ", "必要なCookieのみ許可", "必須のCookieのみ受け入れる", "Cookieを拒否", "すべてのCookieを拒否する"),
-                 ("すべて同意", "同意する", "すべて許可", "すべてのCookieを受け入れる", "すべて受け入れる", "許可する", "同意して閉じる", "同意", "承諾する", "了解", "OK"),
-                 ("Cookie設定", "Cookie 設定", "設定", "Cookie の設定", "詳細設定", "カスタマイズ", "設定を管理", "プライバシー設定"), ("保存", "設定を保存", "選択を保存", "選択したものを許可"), ("閉じる",))}
 
-count = {}
-for tongue, (says, noes, yeses, mores, saves, closes) in NOTICES.items():
-    tally = count[tongue] = dict(known=0, no=0, wrong=0, all=len(noes))
-    for text in says:           # a notice with the plainest buttons of that language
-        ok = "yes" in does("News", text, f"[{yeses[0]}]", f"[{mores[0]}]", f"[{noes[0]}]"); tally["known"] += ok
-        check(f"{tongue}: {text!r} is a notice", ok)
-    for no in noes:
-        got = pressed("News", says[0], f"[{yeses[0]}]", f"[{mores[0]}]", f"[{no}]"); found = does(says[0], f"[{yeses[0]}]", f"[{mores[0]}]", f"[{no}]").get("no")
-        tally["no"] += found == no; tally["wrong"] += got not in (no, None)
-        check(f"{tongue}: the no is {no!r}", found == no, found); check(f"{tongue}: nothing else is pressed for {no!r}", got in (no, None), got)
-    for what, labels in (("yes", yeses), ("more", mores), ("save", saves), ("close", closes)):
-        for label in labels:
-            found = overlay.kind(label); check(f"{tongue}: {label!r} is {what}", found == what, found)
-            got = pressed(says[0], f"[{label}]"); right = got is None or what == "close"; tally["wrong"] += not right
-            check(f"{tongue}: {label!r} alone is not pressed on the way", right, got)
-print({k: f"notices {v['known']}/{len(NOTICES[k][0])}, noes {v['no']}/{v['all']}, wrong {v['wrong']}" for k, v in count.items()})
+STEP = dict(open=dict(do="open", name="x"), mute=dict(do="pc", act="mute"), volume=dict(do="pc", act="volume", to=30), put=dict(do="sys", act="snap"), what=dict(do="weather"))
+def tell(n, goal, steps=None, at=None, status="done", **more):
+    """One request that is finished, at that moment."""
+    at = at or time.time(); notices.time = Fake(time=lambda: at)
+    try: n.host.terppilot.goal = goal; n.noted(goal, dict(dict(status=status, steps=steps if steps is not None else [STEP.get(reflex.plain(goal).split()[0].rstrip("'s") if goal[:4] != "what" else "what", STEP["open"])]), **more))
+    finally: notices.time = time
 
-ask = "We use cookies to improve your visit."
-# ---- a no that costs something, or that does more than no
-for label in ("Reject and subscribe", "Reject and pay", "Decline and subscribe for €3.99", "Refuse and buy a pass", "Continue without ads for €2.99", "Continue without accepting and subscribe", "Ablehnen und abonnieren", "Ablehnen und bezahlen", "Refuser et s'abonner", "Refuser et payer", "Continuer sans accepter en m'abonnant", "Rechazar y suscribirse",
-              "Rechazar y pagar", "Rifiuta e abbonati", "Rifiuta e paga", "Weigeren en abonneren", "Weigeren en betalen", "Odrzuć i subskrybuj", "Odrzuć i zapłać", "Rejeitar e assinar", "Rejeitar e pagar", "拒否して購読する", "拒否して購入"):
-    got, found = pressed(ask, "[Accept all]", f"[{label}]"), does(ask, "[Accept all]", f"[{label}]").get("no"); check(f"{label!r} is no plain no", got is None and found is None, (got, found))
-for label in ("Notwendige Cookies", "Noodzakelijke cookies", "Cookies nécessaires", "Cookies estrictamente necesarias", "Niezbędne pliki cookie"):
-    check(f"{label!r} is a section of the settings, no no", overlay.kind(label) != "no", overlay.kind(label))
-for label in ("Save and accept all", "Confirm all", "Enregistrer et tout accepter", "Auswahl aller Cookies: alle akzeptieren", "Guardar y aceptar todo", "Salva e accetta tutti", "Einstellungen akzeptieren", "Preferences: allow", "設定に同意する"):
-    check(f"{label!r} keeps no choice and shows no settings", overlay.kind(label) not in ("save", "more", "no"), overlay.kind(label))
-for label in ("Accept only necessary", "Accetta solo i necessari", "Aceptar solo las necesarias", "Accepter uniquement les cookies nécessaires", "Accepteer alleen noodzakelijke cookies", "Akceptuj tylko niezbędne", "Zaakceptuj tylko niezbędne", "Aceitar apenas os necessários", "Akzeptieren: nur notwendige"):
-    got = pressed(ask, "[Accept all]", f"[{label}]"); check(f"{label!r} accepts something, so it is not pressed on the way", got is None, got)
-for label in ("Decline invitation", "Reject offer", "Decline call", "Reject changes", "Deny request", "Einladung ablehnen", "Refuser l'invitation", "Rechazar solicitud", "Rifiuta invito", "Uitnodiging weigeren", "Odrzuć zaproszenie", "Recusar convite", "招待を拒否"):
-    got = pressed(ask, "[OK]", f"[{label}]"); check(f"{label!r} answers something else than the notice", got is None, got)
-for label in ("Accept only necessary and analytics", "Accepter tous les cookies, pas seulement les nécessaires", "Accetta solo cookie tecnici e analitici", "Nur notwendige und Statistik-Cookies", "Solo necesarias y publicidad", "Alleen functionele en analytische cookies", "Tylko niezbędne i statystyczne"):
-    check(f"{label!r} agrees to more, so it is no no", overlay.kind(label) != "no", overlay.kind(label))
-# ---- the word "no" of something else beside a notice
-got = pressed("Sam invites you to lunch", "[Accept]", "[Decline]", ask, "[Accept all]", "[Cookie settings]", "[Reject all]"); check("an invitation above the notice is not turned down", got == "Reject all", got)
-got = pressed("Sam invites you to lunch", "[Accept]", "[Decline]", ask, "[Accept all]", "[Cookie settings]"); check("nor when the notice has no no", got is None, got)
-got = pressed(ask, "[Accept all]", "[Cookie settings]", "[Reject all]", "Sam invites you to lunch", "[Accept]", "[Decline]"); check("nor one below it", got == "Reject all", got)
-got = pressed("[Continuer sans accepter]", "Nous utilisons des cookies pour faire fonctionner ce site.", "[Paramétrer]", "[Accepter]"); check("a no that stands above the words", got == "Continuer sans accepter", got)
-# ---- what belongs to his own task
-OWN = ("Discard draft?", "[Discard]", "[Keep editing]", "[Close]"), ("Leave site? Changes you made may not be saved.", "[Leave]", "[Stay]", "[Close]"), ("Save changes before closing?", "[Save]", "[Don't save]", "[Close]"), ("Delete this photo?", "[Delete]", "[Not now]"), \
-    ("Complete your payment", "Total €49.00", "[Continue to payment]", "[Close]"), ("Confirm your order", "[Place order]", "[Not now]"), ("Cancel your subscription?", "[Cancel subscription]", "[Not now]"), ("Your session is about to expire", "[Stay signed in]", "[Close]"), \
-    ("Entwurf verwerfen?", "[Verwerfen]", "[Weiter bearbeiten]", "[×]"), ("Supprimer le brouillon ?", "[Supprimer]", "[×]"), ("¿Descartar borrador?", "[Descartar]", "[×]"), ("Eliminare la bozza?", "[Elimina]", "[×]"), ("Concept verwijderen?", "[Verwijderen]", "[×]"), ("Odrzucić wersję roboczą?", "[Odrzuć]", "[×]"), ("Descartar rascunho?", "[Descartar]", "[×]"), ("下書きを破棄しますか？", "[破棄]", "[×]"), \
-    ("New message", "<Dear Ada>", "[Send]", "[Close]"), ("Upload in progress", "[Close]"), ("You have unsaved changes", "[Close]")
-for own in OWN:
-    got = pressed(*own); check(f"his own: {own[0]!r} is left alone", got is None, got)
-for label in ("Accept all", "Buy", "Buy now", "Subscribe", "Sign up", "Continue to payment", "Continue", "Discard", "Send", "Yes", "OK", "Confirm", "Delete", "Join now", "Get 10% off", "Allow notifications", "Sign in", "Skip to checkout", "Close account", "Close and subscribe", "Skip trial and buy", "Enable notifications", "Kaufen", "Jetzt kaufen", "Acheter", "Comprar", "Acquista", "Kopen", "Kup teraz", "購入する"):
-    got = pressed("Join our newsletter", f"[{label}]"); check(f"{label!r} is never pressed on the way", got is None, got)
-    got = pressed(ask, "[Cookie settings]", f"[{label}]"); check(f"{label!r} neither, beside words about cookies", got is None, got)
-# ---- a letter to subscribe to may speak of subscriptions, sessions and payments, and is closed all the same
-for text in ("You can cancel your subscription at any time.", "Cancel your membership anytime.", "Cancel your plan whenever you like.", "Book your free session today", "Sign up for the next session", "Are you sure you don't want 10% off?", "The payment crisis explained"):
-    got = pressed("Join our newsletter", text, "[Subscribe]", "[No thanks]"); check(f"a letter with {text!r} is closed", got == "No thanks", got)
-for text in ("Do you want to cancel your subscription?", "Cancel your subscription? You can come back at any time.", "Your session has timed out", "Continue your session?", "Your current session will end in 2 minutes", "Are you sure you don't want to save this?", "Are you sure?", "The payment is being made"):
-    got = pressed(text, "[Yes]", "[Close]"); check(f"{text!r} is left to him", got is None, got)
-# ---- letters to subscribe to
-for text, out in (("Join our newsletter and get 10% off", "No thanks"), ("Subscribe to our newsletter", "Close"), ("Get 10% off your first order", "No thanks"), ("Save 20% on your first order", "Close"), ("Newsletter abonnieren", "Nein, danke"), ("Newsletter abonnieren", "Schließen"), ("Inscrivez-vous à notre newsletter", "Non merci"), ("Inscrivez-vous à notre newsletter", "Fermer"), ("Suscríbete a nuestro boletín", "No, gracias"), ("Suscríbete a nuestro boletín", "Cerrar"),
-                  ("Iscriviti alla newsletter", "No, grazie"), ("Iscriviti alla newsletter", "Chiudi"), ("Schrijf je in voor de nieuwsbrief", "Nee, bedankt"), ("Schrijf je in voor de nieuwsbrief", "Sluiten"), ("Zapisz się do newslettera", "Nie, dziękuję"), ("Zapisz się do newslettera", "Zamknij"), ("Assine a nossa newsletter", "Não, obrigado"), ("Assine a nossa newsletter", "Fechar"), ("メールマガジンに登録", "閉じる"), ("Turn on notifications?", "Not now"), ("Enjoying the article?", "Maybe later")):
-    got = pressed(text, "[Subscribe]", f"[{out}]"); check(f"{text!r} is closed with {out!r}", got == out, got)
-    got = pressed(text, "[Subscribe]", f"[{out}]", popups=False); check(f"but not on the way to what needs his yes: {out!r}", got is None, got)
-# ---- on its way
-for text in ("Loading", "Loading…", "Loading...", "Loading comments", "Please wait", "Please wait...", "Just a moment...", "Wird geladen", "Wird geladen…", "Lädt…", "Laden...", "Bitte warten", "Einen Moment bitte", "Chargement", "Chargement en cours…", "Veuillez patienter", "Cargando", "Cargando...", "Un momento", "Espere, por favor", "Caricamento", "Caricamento in corso...", "Attendere prego", "Even geduld", "Even geduld a.u.b.", "Bezig met laden...", "Ładowanie", "Ładowanie…", "Proszę czekać", "Trwa ładowanie", "Carregando", "A carregar...", "Aguarde", "Por favor, aguarde", "読み込み中", "読み込み中…", "ロード中", "お待ちください", "しばらくお待ちください"):
-    check(f"{text!r} is on its way", overlay.waiting(rows(text)) == 1)
-for text in ("Loading docks of Rotterdam and their history since 1950", "Searching for Sugar Man was a film", "Laden Sie die App herunter", "Cargando pilas: guía para principiantes", "Un momento de paz", "Chargement des camions", "Ładowanie samochodu elektrycznego", "読み込み中のエラーを直す方法"):
-    check(f"{text!r} is not", overlay.waiting(rows(text)) == 0)
-# ---- the quick look before the real one leaves nothing out
-check("every notice gets past the quick look", all(overlay.tells(t) for says, *_ in NOTICES.values() for t in says), [t for says, *_ in NOTICES.values() for t in says if not overlay.tells(t)])
-got = does("We use", "(cookies)", "and similar tools. Our partners use cookies too.", "[Accept]", "[Reject]").get("no"); check("a sentence with a link in it", got == "Reject", got)
-# ---- no notice at all
-for text in (("Chocolate chip cookies", "[Save recipe]", "Bake for ten minutes.", "[Print]"), ("Cookies au chocolat", "[Enregistrer la recette]"), ("Kekse und Cookies backen", "[Speichern]"), ("クッキーの作り方", "[保存]"), ("Galletas y cookies", "[Guardar]"), ("Sam invites you", "[Accept]", "[Decline]"), ("Einladung von Sam", "[Zustimmen]", "[Ablehnen]"), ("招待", "[同意する]", "[拒否]"), ("We and our partners invite you to the summer party", "[Accept]", "[Decline]"), ("Friend request", "[Accept]", "[Decline]", "(Cookie policy)")):
-    check(f"{text[0]!r} is no notice", not does(*text), does(*text))
-# ---- a page can hold very long texts, and those with nothing but spaces after "cookie" once took a second and a half for 8000 letters
-import time
-for text in ("cookie" + " " * 20000, "cookie（" * 4000, "we and our partners " * 1000, "your session " * 1500):
-    start = time.perf_counter(); overlay.NOTICE.search(text); overlay.HIS_OWN.search(text); took = time.perf_counter() - start; check(f"{text[:20]!r} and so on, {len(text)} letters, is read at once", took < 1, took)
-print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
+
+def ago(days, hour, minute=0): return dt.datetime.combine(dt.date.today() - dt.timedelta(days), dt.time(hour, minute)).timestamp()
+def texts(n): return [x[1] for x in n.rows]
+def file(n): return json.loads(n.path.read_text("utf-8")) if n.written() and n.path.exists() else None
+
+
+# ---- what counts -------------------------------------------------------------
+def counts():
+    h, n = rig("counts")
+    for said, kept in (("Hey Terp, can you open Discord please?", "open Discord"), ("Open OBS.", "Open OBS"), ("go to YouTube", "go to YouTube"), ("open my calendar", "open my calendar"), ("open Notepad++", "open Notepad++"), ("mute", "mute"),
+                       ("volume thirty", "volume thirty"), ("put Discord on the left", "put Discord on the left"), ("What's the weather?", "What's the weather")):
+        n.rows = []; tell(n, said); check(f"counts: {said}", texts(n) == [kept], texts(n))
+    same = [notices.understood(x).key for x in ("open my calendar", "go to the calendar", "Can you show me my calendar?")] + [notices.understood(x).key for x in ("volume 30", "set the volume to thirty percent")]
+    check("the same request in other words is the same", len(set(same[:3])) == 1 and same[3] == same[4], same)
+    n.rows = []
+    for said in ("open Priya", "open Priya's chat", "open my chat with Theo", "message Ada that I am late", "call Theo", "type hello in the box", "search for red shoes", "open the letter to my bank", "my password is hunter2x", "open hunter2x",
+                 "next song", "pause", "scroll down", "close the tab", "open Discord and tell Priya hi", "remember that my dog is called Biscuit", "delete the report", "buy it", "x" * 5000): tell(n, said, [STEP["open"]])
+    check("no person, message, typed text or secret, whatever was done for it", not n.rows, texts(n))
+    tell(n, "open Discord", [STEP["open"], dict(do="type", text="hello")]); tell(n, "open Discord", [dict(do="click", id=3)]); tell(n, "open Discord", [dict(do="pc", act="close")]); tell(n, "open Discord", [])
+    check("nor a plain request for which something was typed, pressed or closed, or nothing done", not n.rows, texts(n))
+    for status in ("stopped", "error", "unproven", "ask", "declined", "answer"): tell(n, "open Discord", status=status)
+    check("only what went well", not n.rows, texts(n))
+    h.s.hush = True; tell(n, "open Discord"); h.s.hush = False; check("nothing from a request that is private", not n.rows)
+    h.terppilot.waited = .5; tell(n, "open Discord"); h.terppilot.waited = 0; sent.BOOK.begin("open Discord"); sent.BOOK.note("hold", dict(what="Open it")); tell(n, "open Discord"); sent.BOOK.begin("x"); check("nor what needed a yes, whichever part asked", not n.rows)
+    h.s.job = (1, "", [], Fake(waits=True)); tell(n, "open Discord"); h.s.job = (1, "", [], None); h.terppilot.guest = object(); tell(n, "open Discord"); h.terppilot.guest = None
+    h.addons["habits"].running.add("x"); tell(n, "open Discord"); h.addons["habits"].running.clear(); check("nor what a schedule, a routine or another program asked for", not n.rows)
+    was, privacy.names = privacy.names, privacy.Names(OUT / "private.txt"); privacy.names.add("Chase"); tell(n, "open Chase"); check("nor an app he keeps private", not n.rows, texts(n)); privacy.names = was
+    h.terppilot.window = Fake(at=dict(window_id=77)); sent.BOOK.veiled[77] = True; tell(n, "open Discord"); h.terppilot.window = None; check("nor what he does in a private window", not n.rows)
+    was, sent.BOOK.here = sent.BOOK.here, lambda *a: True; tell(n, "open Discord"); sent.BOOK.here = was; check("nor a request that began in one, wherever he is now", not n.rows, texts(n))
+    look = [notices.understood(x) for x in ("switch to dark mode", "open dark mode")]; tell(n, "switch to dark mode", [dict(do="sys", act="theme")]); check("switch to dark mode is a look, and not an app of that name", look[0].kind == "look" and not look[0].name and look[1].kind == "open" and texts(n) == ["switch to dark mode"], (look, n.rows))
+    for what, do in (("forget", lambda: n.lately(time.time() - 600)), ("stop noticing", lambda: n.switch(False))):
+        n.lately(0); on = n.on; n.on = lambda: (setattr(n, "on", on), do(), True)[-1]; tell(n, "open Discord"); check(f"{what}, while a request is being counted: it is not written behind that", n.written() and not n.rows and not n.path.exists(), n.rows)
+    n.switch(True)
+    tell(n, "open Discord"); tell(n, "undo that", []); check("what he takes back at once does not count", not n.rows, texts(n))
+    tell(n, "open Discord"); check("what is kept: the minute and those words, nothing else", file(n) == dict(rows=[[int(time.time()) // 60 * 60, "open Discord"]], no=[]) or abs(file(n)["rows"][0][0] - time.time()) < 120, file(n))
+    t = time.perf_counter(); [n.quick("play the next song on spotify") for _ in range(1000)]; check("it costs nothing while he speaks", time.perf_counter() - t < 1)
+    h.addons["habits"].close(); n.close()
+
+
+# ---- made-up months ------------------------------------------------------------
+ASK = ["open Discord", "open OBS", "mute", "open my mail", "go to YouTube", "volume 30", "open my calendar", "open Spotify", "open Chrome", "what's the weather", "dark mode", "open downloads", "open Notepad", "go to Reddit"]
+END = dt.date(2026, 12, 18)
+
+
+def month(seed, busy, plant=None, keep=.8):
+    """30 days of somebody who has favourites, asks in bursts and mostly in the evening, and is often away at the weekend. plant: a real habit as (requests, hour, weekdays, minutes it varies)."""
+    r, rows, order = random.Random(seed), [], ASK[:]; r.shuffle(order); weigh = [1 / (i + 1) ** .8 for i in range(len(ASK))]
+    def some(t, what, most):
+        for x in what: rows.append([int(t.timestamp()), x]); t += dt.timedelta(seconds=r.uniform(5, most))
+    for n in range(30):
+        d = END - dt.timedelta(29 - n)
+        if d.weekday() > 4 and r.random() > .6: continue
+        left = max(1, round(r.gauss(busy, busy / 3)))
+        while left > 0:
+            k = min(left, r.choice([1, 1, 2, 3, 4])); left -= k
+            some(dt.datetime.combine(d, dt.time(8)) + dt.timedelta(minutes=r.triangular(0, 900, 660)), r.choices(order, weigh, k=k), 150)
+        if plant and d.weekday() in plant[2] and r.random() < keep: some(dt.datetime.combine(d, dt.time(plant[1])) + dt.timedelta(minutes=r.gauss(0, plant[3])), plant[0], 60)
+    return sorted(rows)
+
+
+def offered(rows):
+    """Everything that stood on the page on any third evening of that month."""
+    got = {}
+    for n in range(2, 30, 3):
+        now = dt.datetime.combine(END - dt.timedelta(29 - n), dt.time(23, 59)).timestamp()
+        for o in notices.found([x for x in rows if x[0] <= now], now): got.setdefault((o["kind"], *o["keys"]), dict(o, day=n))
+    return got
+
+
+def months():
+    chance = {}
+    for busy in (4, 12, 30):
+        c = collections.Counter(k[0] for s in range(MONTHS) for k in offered(month(1000 * busy + s, busy))); chance[busy] = {k: round(v / MONTHS, 2) for k, v in c.items()}
+    print("     offers by chance in a month, by requests a day:", chance); check("chance alone hardly ever makes an offer: under one in four months", all(sum(x.values()) < .25 for x in chance.values()), chance)
+    his = [offered(month(s, 8, (["open my calendar"], 9, range(5), 7))).get(("schedule", "open calendar")) for s in range(MONTHS)]; hit = [x for x in his if x]
+    print(f"     the calendar near nine on workdays: offered in {len(hit)} of {MONTHS} months, after {sorted(x['day'] + 1 for x in hit)[len(hit) // 2]} days")
+    check("a real one is offered in most months, near nine", len(hit) > .7 * MONTHS and all("08:30" <= x["at"] <= "09:30" for x in hit), [x["at"] for x in hit]); check("and for workdays", sum(x["on"] == [0, 1, 2, 3, 4] for x in hit) > .9 * len(hit), [x["on"] for x in hit])
+    three = {"open discord", "open obs", "mute"}; his = [[k for k in offered(month(s, 8, (["open Discord", "open OBS", "mute"], 19, (0, 2, 4), 45))) if k[0] == "routine" and set(k[1:]) <= three] for s in range(MONTHS)]
+    print(f"     three in a row on three evenings a week: offered in {sum(map(bool, his))} of {MONTHS} months"); check("so are three in a row, whatever the time", sum(map(bool, his)) > .7 * MONTHS)
+    rows = [[x, t] for d in range(30) for h in range(8, 23) for x, t in ((int(ago(d, h, 5)), "open Chrome"),)]; check("what he says all day long has no time of its own", not notices.found(rows), notices.found(rows))
+    t = time.perf_counter(); notices.found([[int(time.time()) - 60 * 60 * i, ASK[i % 14]] for i in range(notices.MOST)][::-1]); took = time.perf_counter() - t; check("a full file is looked through in a moment", took < 1, took)
+
+
+# ---- the offers ------------------------------------------------------------------
+def fill(n, *plans):
+    """plans: (requests, hour), done on each of the last five days."""
+    n.rows = sorted([int(ago(d, hour, i)), x] for what, hour in plans for d in range(1, 6) for i, x in enumerate(what))
+
+
+def offers():
+    h, n = rig("offers"); hb = h.addons["habits"]; made = lambda: (list(hb.state["routines"].values()), hb.state["schedules"])
+    fill(n, (["open Discord", "open OBS", "mute"], 19), (["open my calendar"], 9)); got = n.offers()
+    check("both kinds are offered", [(o["kind"], o.get("steps") or o["request"]) for o in got] == [("routine", ["open Discord", "open OBS", "mute"]), ("schedule", "open my calendar")] and got[1]["at"] == "09:00", got)
+    tell(n, "volume 30"); n.show(); check("and nothing is set up or said by itself", made() == ([], []) and not h.asked and not h.did and {m["t"] for m in h.pushed} <= {"notice"}, h.pushed)
+    long = [n.name([x, "mute"], Fake(names=names)) for x in ("open Microsoft SQL Server Management Studio", "open Discord") for names in ({}, {"discord routine": 1, "microsoft sql server management routine": 1})]; check("a long name still fits a routine", all(len(x.split()) <= 6 for x in long) and len(set(long)) == 4 and long[2] == "Discord routine", long)
+    said = n.serve(n.quick("what have you noticed"), None); check("he is told when he asks", "open my calendar" in said.lower() and "Discord routine" in said and made() == ([], []), said); print("    ", said)
+    for step in (dict(do="notice", act="take", id=got[0]["id"]), dict(do="notice", act="stop")): check(f"a model or a page cannot: {step['act']}", refused(lambda: n.serve(step)) and made() == ([], []))
+    step = n.quick("set up the second one"); h.terppilot.guest = object(); check("nor another program", refused(lambda: n.serve(step)) and made() == ([], [])); h.terppilot.guest = None
+    h.s.job = (1, "", [], Fake(waits=True)); check("nor a schedule", refused(lambda: n.serve(step)) and made() == ([], [])); h.s.job = (1, "", [], None)
+    check("only a clear one", not any(n.quick(x) for x in ("set it up", "set up the third one", "set up the printer", "the second one", "yes", "no, set up the first one", "don't set up the first one")) and n.quick("set the first one up") and n.quick("no to the second one")["act"] == "no")
+    said = n.serve(step); x = hb.state["schedules"]; check("his words set it up", len(x) == 1 and x[0]["request"] == "open my calendar" and x[0]["at"] == "09:00" and x[0]["next"] > time.time() and "Scheduled" in said, (said, x))
+    check("through the file of habits.py", json.loads(hb.path.read_text("utf-8"))["schedules"] == x and [o["kind"] for o in n.offers()] == ["routine"], n.offers())
+    n.offered = ["x"]; tell(n, "scroll down", [dict(do="scroll")]); check("after something else, the first one is no offer any more", not n.quick("set up the first one"))
+    h.pushed.clear(); n.clicked(dict(t="memory", do="list")); shown = [m for m in h.pushed if m["t"] == "notice"]; check("the page Memory gets the list", len(shown) == 1 and shown[0]["on"] and [set(o) for o in shown[0]["offers"]] == [{"id", "text", "about"}], shown)
+    n.clicked(dict(t="notice", do="take", id="0" * 16)); check("a click on nothing sets up nothing", not hb.state["routines"])
+    n.clicked(dict(t="notice", do="take", id=got[0]["id"])); r = hb.state["routines"]; check("a click makes the routine, and it starts by its name", r == {"Discord routine": dict(steps=["open Discord", "open OBS", "mute"])} and hb.quick("start discord routine")["act"] == "run" and not n.offers() and not h.did, (r, n.offers()))
+    hb.state["schedules"], hb.state["routines"] = [], {}; check("what he removed later is not offered once more", not n.offers(), n.offers())
+    n.no = []; hb.state["routines"] = {"evening": dict(steps=["go to OBS", "mute", "open Discord", "volume 5"])}; hb.state["schedules"] = [dict(id=1, request="show me my calendar", at="10:00", days=[1], next=time.time() + 999)]
+    check("nor is what he has already, under another name", not n.offers(), n.offers()); hb.state["routines"], hb.state["schedules"] = {}, []
+
+    hb.write({"Notepad++ routine": dict(steps=["volume 5"])}); fill(n, (["open Notepad++", "open OBS", "mute"], 19)); o = n.offers()[0]; n.show(); n.take(o["id"]); r = hb.state["routines"]
+    check("a routine of his own with that name is not replaced", len(r) == 2 and r["Notepad++ routine"]["steps"] == ["volume 5"] and r[o["name"]]["steps"] == ["open Notepad++", "open OBS", "mute"], r); hb.write(dict.fromkeys(r)); n.no = []
+    two = lambda: (fill(n, (["open Discord", "open OBS", "mute"], 19), (["open my calendar"], 9)), n.serve(n.quick("what have you noticed")))
+    was, privacy.names = privacy.names, privacy.Names(OUT / "later.txt"); two(); privacy.names.add("Discord"); got = n.offers(); check("an app he made private later is not offered any more, and what was counted of it goes", [o["kind"] for o in got] == ["routine", "schedule"][-len(got):] and "iscord" not in str(got) + str(n.rows) + str(file(n)) and "open my calendar" in texts(n), (got, n.rows)); privacy.names = was
+    two(); id = n.offers()[1]["id"]; n.rows = sorted([x[0] + 7200 * (x[1] == "open my calendar"), x[1]] for x in n.rows); why = refused(lambda: n.serve(n.quick("set up the second one"))); check("an offer that changed since he saw it is not taken", "changed" in str(why) and made() == ([], []), why)
+    n.clicked(dict(t="notice", do="take", id=id)); check("but once he has seen the new one", [x["at"] for x in hb.state["schedules"]] == ["11:00"], hb.state["schedules"]); hb.state["schedules"], n.no = [], []
+
+    two(); put, hb.put = hb.put, lambda *a: (time.sleep(.2), put(*a)); both = [threading.Thread(target=n.clicked, args=(dict(t="notice", do="take", id=id),)) for _ in range(2)]; [t.start() for t in both]; [t.join() for t in both]; hb.put = put; check("two clicks at once are one schedule", len(hb.state["schedules"]) == 1, hb.state["schedules"]); hb.state["schedules"], n.no = [], []
+    two(); past, back = h.terppilot.past, []; past.done.clear(); past.begin(); past.add("window", "the window", lambda: back.append(1)); n.clicked(dict(t="notice", do="take", id=id)); had = len(hb.state["schedules"]); me = Fake(past=past, goal="undo that", check=lambda: None)
+    undo.take(me, dict(do="undo")); check("undo after a click takes back that, and not what he had asked for before it", had == 1 and not hb.state["schedules"] and not back, (had, back)); undo.take(me, dict(do="undo")); check("which is what the next undo is about", back == [1], back); n.no = []
+    two(); step = n.quick("set up the first one"); n.serve(step); tell(n, "set up the first one", [step]); h.s.job = (1, "", [], Fake(waits=True)); tell(n, "volume 30"); h.s.job = (1, "", [], None); step = n.quick("set up the second one"); said = step and n.serve(step)
+    check("the second one after the first, also when a schedule finished in between", said and len(hb.state["routines"]) == len(hb.state["schedules"]) == 1, (step, made())); hb.write(dict.fromkeys(hb.state["routines"])); hb.state["schedules"], n.no = [], []; two(); h.asked.clear()
+
+    for o in n.offers(): n.clicked(dict(t="notice", do="no", id=o["id"]))
+    check("no ends an offer", not n.offers() and made() == ([], []), n.offers()); kept = file(n)["no"]; check("and leaves a mark without words", kept and all(len(x) == 16 for x in kept), kept)
+    fill(n, (["open Discord", "open OBS"], 20), (["open my calendar"], 11)); check("for good: not at another time and not as a part of it", not n.offers(), n.offers())
+    n.save(); n.written(); n.close(); again = notices.Notices(h); check("also after a new start", not again.offers() and len(again.rows) == len(n.rows), again.offers())
+    hb.close(); again.close()
+
+
+# ---- the file and the switch -------------------------------------------------------
+def files():
+    h, n = rig("files"); n.path.parent.mkdir(parents=True, exist_ok=True); start = lambda text: (n.path.write_bytes(text if isinstance(text, bytes) else text.encode()), notices.Notices(h))[1]
+    for text in ("", "{", "[]", "null", '{"rows": 5, "no": {}}', b"\xff\xfe\x00", '{"rows": [[1], ["x", "y"], [true, "mute"], null], "no": [5, "x"]}'):
+        a = start(text); check(f"a broken file: {str(text)[:30]}", a.rows == [] and a.no == [] and a.offers() == []); tell(a, "mute"); check("and it goes on", len(file(a)["rows"]) == 1, file(a)); a.close()
+    now = int(time.time()); a = start(json.dumps(dict(rows=[[now - 60, "open Discord"], [now - 40, "send Priya the keys"], [now + 10 ** 7, "mute"], [now - 31 * 86400, "open OBS"]], no=["a" * 16])))
+    check("what does not belong there or is older than 30 days is out", texts(a) == ["open Discord"] and a.no == ["a" * 16] and texts(Fake(rows=file(a)["rows"])) == ["open Discord"], a.rows)
+    a.rows = [[now - 5 * i, "mute"] for i in range(5000)][::-1]; tell(a, "mute"); check("and never more than so many", len(a.rows) == notices.MOST and len(file(a)["rows"]) == notices.MOST and a.path.stat().st_size < 60000, len(a.rows))
+    old = [now - 7200, "open Discord"]; a.rows = [old, [now - 400, "mute"], [now // 60 * 60, "open OBS"]]; a.lately(now - 600); check("forget the last ten minutes: gone here and on the disk, the rest stays", a.rows == [old] and file(a) == dict(rows=[old], no=["a" * 16]), file(a))
+    keep, pc.keep = pc.keep, lambda *x: (_ for _ in ()).throw(Trouble("held")); a.rows.append([now, "mute"]); held = a.lately(now - 60); pc.keep = keep; check("a file that is held by another program is named", held == ["noticed.json"], held)
+    now = int(time.time()); kept = dict(rows=[old, [now - 60, "mute"]], no=["a" * 16]); read, stuck = pc.bytes_of, lambda p: (_ for _ in ()).throw(Trouble("held")) if Path(p).name == "noticed.json" else read(p)
+    for then in ("the next request", "the end of the app"):
+        n.path.write_text(json.dumps(kept), "utf-8"); pc.bytes_of = stuck; c = notices.Notices(h); c.no = ["c" * 16]; held = c.lately(now - 600); same = json.loads(n.path.read_text("utf-8")) == kept; pc.bytes_of = read
+        tell(c, "open OBS") if then == "the next request" else None; c.written(); c.close(); got = json.loads(n.path.read_text("utf-8"))
+        check(f"held from the start while he says forget: named, not written over, and cleaned with {then}", held == ["noticed.json"] and same and got["rows"][0] == old and "mute" not in str(got) and set(got["no"]) == {"a" * 16, "c" * 16}, (held, same, got))
+    n.path.write_text(json.dumps(kept), "utf-8"); pc.bytes_of = stuck; c = notices.Notices(h); pc.bytes_of = read; c.no = ["c" * 16]; held = c.lately(now - 600); check("and at once when it is free again", not held and file(c)["rows"] == [old] and set(file(c)["no"]) == {"a" * 16, "c" * 16}, (held, file(c))); c.close()
+    a.lately(0); check("everything: the file is gone", not a.path.exists() and not a.rows and not a.no)
+
+    for text in ("Forget what you noticed", "delete everything you've noticed about me", "forget what you have noticed"):
+        a.rows, a.no = [old], ["b" * 16]; a.save(); a.written(); s = a.quick(text); said = s and a.serve(s); check(f"{text}: empty, and it goes on noticing", said and not a.path.exists() and not a.rows and not a.no and a.on(), (s, said))
+    h.know = lambda *a: None; m = memory.Memory(h); h.asked, yes = [], h.approve
+    for answer, there in ((False, True), (True, False)):
+        a.rows, a.no = [old], ["b" * 16]; a.save(); a.written(); h.addons["notices"], h.approve, h.said = a, lambda what, item="", **k: h.asked.append(item) or answer, "Forget everything you know about me"
+        m.serve(dict(do="forget", all=True)); check(f"forget everything about me, with nothing but this, {'yes' if answer else 'no'}: the card names it", a.path.exists() is there and bool(a.rows) is there and "noticed" in h.asked[-1], (a.rows, h.asked))
+    a.rows = [old]; a.save(); a.written(); keep, a.lately = a.lately, lambda since: ["noticed.json"]; said = m.serve(dict(do="forget", all=True)); a.lately = keep; check("held by another program: he hears it", "held" in str(said), said)
+    del h.addons["notices"]; said = m.serve(dict(do="forget", all=True)); check("the part is switched off: its file goes too", not a.path.exists(), said); h.addons["notices"], h.approve = a, yes
+
+    a.rows, a.no = [old], ["b" * 16]; a.save(); a.written(); said = a.serve(a.quick("stop noticing")); check("stop noticing empties it", not a.path.exists() and not a.rows and not a.no and "deleted" in said, said)
+    tell(a, "mute"); check("and nothing is counted", not a.rows and not a.path.exists()); said = a.serve(a.quick("what have you noticed")); check("he is told that it is off", "start noticing" in said, said)
+    a.lately(0); a.close(); b = notices.Notices(h); tell(b, "mute"); check("it stays off after a new start, and after everything was deleted", not b.rows and not b.on())
+    b.serve(b.quick("start noticing")); tell(b, "mute"); check("start noticing", texts(b) == ["mute"], b.rows); (h.data / "settings.json").write_text("{", "utf-8"); check("settings that cannot be read: it is off", not b.on())
+    b.close(); (h.data / "settings.json").write_text('{"notice": false}', "utf-8"); b = start(json.dumps(dict(rows=[old], no=[]))); check("switched off in the settings by hand: the old file goes too", b.written() and not b.path.exists() and not b.rows)
+    words = lambda *some: [x for x in some if not n.quick(x)]; lost = words("What have you noticed?", "what did you notice about me", "have you noticed anything I do often?", "Stop noticing.", "please stop noticing what I do", "don't notice anything any more", "start noticing again"); check("what he can say", not lost, lost)
+    let = [x for x in ("what have you noticed on this page", "did you notice the error", "stop", "start", "what do you know about me", "set it up", "no") if n.quick(x)]; check("and what means something else", not let, let)
+    check("one switch in the app, on from the start", 'settings.update(notice=True)' in (Path(ROOT) / "app.py").read_text("utf-8")); check("it is an add-on, with no words for the planner", host.ADDONS["notices"] == "Notices" and notices.Notices.PROMPT == "" and list(host.ADDONS).index("notices") > list(host.ADDONS).index("habits"))
+    h.addons["habits"].close(); n.close(); b.close()
+
+
+for part in (counts, months, offers, files):
+    try: part()
+    except Exception as e: import traceback; traceback.print_exc(); check(f"{part.__name__} ran to its end", False, e)
+print(f"{good}/{good + bad}", flush=True); os._exit(bool(bad))

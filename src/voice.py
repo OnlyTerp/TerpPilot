@@ -136,6 +136,8 @@ def plainly(e):
         return GONE
     if text.startswith("Codex still offers tools"):
         return TOOLS
+    if why := parts.unsealed(text):
+        return why
     return text if text[:1].isupper() and len(text) <= 110 and "http" not in text else FAILED         # what a program says to a program helps nobody
 
 

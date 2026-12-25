@@ -64,6 +64,14 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
         Write-Host "    All of it: $(Join-Path $to 'CHANGELOG.md')" -ForegroundColor DarkGray; Write-Host ''
     }
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { return Stop-Here 'Whoever manages this PC has limited PowerShell, and this cannot work with that. Ask them to allow it, or use another PC.' }
+    if (-not $Here) {           # the pasted line runs all the same, but the installer is a script in a file. Said now, not after the download
+        foreach ($k in 'HKLM:', 'HKCU:') {
+            $rule = Get-ItemProperty "$k\SOFTWARE\Policies\Microsoft\Windows\PowerShell" -ErrorAction SilentlyContinue
+            if ($null -eq $rule.EnableScripts) { continue }
+            if ($rule.EnableScripts -eq 0 -or $rule.ExecutionPolicy -eq 'AllSigned') { return Stop-Here "Whoever manages this PC does not allow PowerShell scripts, and the installer is one. Nothing was downloaded. Ask them about it, or follow 'Setting it up by hand' in $repo/blob/main/docs/PROBLEMS.md" }
+            break
+        }
+    }
 
     $want = "$env:TERPPILOT_VERSION".Trim().TrimStart('v')
     if ($want -notmatch '^(main|\d+(\.\d+)+)?$') { return Stop-Here "TERPPILOT_VERSION is '$want'. It has to be a release such as 0.2.0, or main." }

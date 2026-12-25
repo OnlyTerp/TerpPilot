@@ -43,8 +43,8 @@ VIDEO, COPY = ("rendering", "converting video"), ("copying files", "working on f
 MEANT = dict(render=VIDEO, export=VIDEO, encode=VIDEO, encoding=VIDEO, conversion=VIDEO, build=("building a program",), compile=("building a program",), copy=COPY, copying=COPY, move=COPY, transfer=COPY, backup=COPY, unzip=("packing or unpacking files",),
              extraction=("packing or unpacking files",), install=("installing something",), installation=("installing something",), update=("installing Windows updates",), scan=("scanning for viruses",))
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "chromium", "zen", "librewolf", "waterfox", "floorp"}         # "50% off" in a tab is no progress
-SHARE = re.compile(r"(?<![\d.,-])(\d{1,3})(?:[.,]\d+)? ?%")
-ZOOM = re.compile(r"(?i)(?:@ ?|zoom\W{0,3}|\S.*[(\[])[\d.,]+ ?%|%\W*zoom")       # "plum.psd @ 66.7%", "plum (75%)": how big a picture is shown, not how far anything is
+SHARE = re.compile(r"(?<![\d.,-])(\d{1,3})(?:[.,]\d+)?[ \u00a0\u202f]?%|(?<![\w.,%-])%[ \u00a0]?(\d{1,3})(?:[.,]\d+)?(?![\w%])")         # French "50 %" has a space of its own kind, and Turkish writes "%50"
+ZOOM = re.compile(r"(?i)(?:@ ?|zoom\W{0,3}|\S.*[(\[])(?:[\d.,]+[ \u00a0\u202f]?%|%[ \u00a0]?\d)|%\W*zoom")       # "plum.psd @ 66.7%", "plum (75%)": how big a picture is shown, not how far anything is
 LEFT = "an app you want left alone"
 WRONG = re.compile(r"(?i)error|fail|can(?:no|')t\b|could ?n[o']t|unable|denied|problem|crash|invalid|missing|exception|warning|not found|not respond|stopped working|corrupt|fehler|konnte nicht|kann nicht|erreur|impossible|"
                    r"\bno se p|fallo|impossibile|falha|n\u00e3o foi poss|b\u0142\u0105d|\u043e\u0448\u0438\u0431\u043a|\u30a8\u30e9\u30fc|\u9519\u8bef|\u932f\u8aa4")
@@ -270,11 +270,11 @@ class Pulse:
             kind, m = native.kind(h), SHARE.search(title)
             if kind != "ConsoleWindowClass":
                 stays.add(pid)
-            if m and int(m[1]) <= 100 and system.simple(exe) not in BROWSERS and not ZOOM.search(title):
+            if m and (done := int(m[1] or m[2])) <= 100 and system.simple(exe) not in BROWSERS and not ZOOM.search(title):
                 if kind == "OperationStatusWindow":             # Explorer copies, moves or deletes
-                    out.append(("working on files", exe, int(m[1]), None, 100))
+                    out.append(("working on files", exe, done, None, 100))
                 else:
-                    share[exe] = int(m[1])
+                    share[exe] = done
         for exe, x in load["who"].items():
             what, opened = JOBS.get(system.simple(exe)), bool(x["pids"] & stays)
             if exe not in share and (opened or what in OWN):    # these are there all day, so only real work counts, and what sort of work it is nobody can say

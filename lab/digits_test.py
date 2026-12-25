@@ -33,6 +33,9 @@ def words_alone():
     d.host.said = "Click for."; s.marks = {i: dict(role="Button", label=f"B{i}") for i in range(1, 60)}
     check("click for is not pressed at once, the brain is told what 4 is", not q("click for") and "4 is button" in d.around(), d.around()); d.host.said = ""
     check("a number over 999 only if there is one", not q("open 2024") and not q("put milk into 2024")); s.marks = {1: 0, 1004: 0}; check("and then it can be pressed", q("click 1004").get("n") == 1004 and not q("open 2024")); s.marks = {i: 0 for i in range(1, 60)}
+    # as_said: a zero in the middle, a number that was heard as a small word, and what is typed keeps its last sign
+    for t, n in {"click one oh five": 105, "click two oh nine": 209, "click one twenty-five": 125, "click hundred and five": 105, "click number to": 2, "click number for": 4, "click to": None, "click for": None, "click oh": None, "click oh five": None, "click one oh fifteen": None, "pick a number to call": None}.items(): check(f"as said: {t}", q(t).get("n") == n, q(t))
+    for t, (n, v) in {"set 9 to 50%.": (9, "50%"), "set 9 to C++": (9, "C++"), "set 9 to A-": (9, "A-"), "type 1,000 into number for.": (4, "1,000"), "set 9 to High!": (9, "High")}.items(): check(f"as said: {t}", (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
     s.grid = [1]
     for t, a in {"4": ("in", "4"), "four two": ("in", "42"), "click": ("press", ""), "click five": ("press", "5"), "back": ("back", None), "for": ("in", "4"), "to": ("in", "2")}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("way")) == a, q(t))
     check("grid: the browser's go back stays that", not q("go back"))
@@ -53,6 +56,10 @@ def words_alone():
             at = {i + 100: tuple(k * v for v in (10 + w * (i % 40), 10 + down * (i // 40), 10 + w * (i % 40) + w, 10 + down * (i // 40) + h)) for i in range(n)}; out = digits.lay({i: dict(at=b) for i, b in at.items()}, [], (0, 0, 1000 * k, 400 * k), k)
             hit = sum(any(abs(a[1] - b[1]) < 20 * k and abs(a[2] - b[2]) < 8 * k for b in out if b is not a) for a in out); off = [a for a in out if not (at[a[0]][0] - 24 * k < a[1] < at[a[0]][2] and at[a[0]][1] - 1 <= a[2] <= at[a[0]][3] + k)]
             check(f"{name} at {round(100 * k)} percent: no number over another, each on its own", not hit and not off, f"{hit} of {n} over another, {len(off)} elsewhere")
+        row = lambda n, many, y, wide, gap: {n + i: dict(at=tuple(round(k * v) for v in (40 + i * (wide + gap), y, 40 + i * (wide + gap) + wide, y + 20))) for i in range(many)}
+        menu, tools = row(1, 9, 5, 56, 2), row(10, 24, 27, 20, 1); under = lambda marks, texts=(): {n for n, x, y in digits.lay(marks, list(texts), (0, 0, 1000 * k, 400 * k), k) if y - 10.1 * k >= marks[n]["at"][3]}
+        check(f"small icons under a menu: each number just under its own, at {round(100 * k)} percent", under(menu | tools) == set(range(11, 34)), under(menu | tools))
+        check("but not over words, nor where something else to press is close below, nor in a table", not under(menu | tools, [(60 * k, 50 * k, 300 * k, 62 * k)]) and not under(menu | tools | row(40, 24, 72, 20, 1)) and not under(row(1, 8, 20, 20, 1) | row(11, 8, 41, 20, 1) | row(21, 8, 62, 20, 1)))
     s = digits.Shown.__new__(digits.Shown); s.__dict__.update(grid=None, laid=None, frame=(-2000, 100, -500, 900), marks={1: dict(at=(-1900, 200, -1800, 230), role="Button", label="Save"), 2: dict(at=(-1700, 200, -1600, 230), role="Button", label="")})
     d.shown = s; d.paint(s, types.SimpleNamespace(body=[])); m = sent[-1]; check("on the second screen, in its own pixels", m["screen"] == 1 and len(m["marks"]) == 2 and 635 < m["marks"][0][1] < 660 and 400 < m["marks"][0][2] < 430, m["marks"])
     check("the brain is told which one he means", "2 is button" in d.around() and "Save" not in d.around(), d.around())

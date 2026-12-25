@@ -74,6 +74,8 @@ def words_():
     for end in range(155, 401, 7): now = log[max(0, end - 150):end]; new += onair.fresh(had, now); had = now
     check("a chat that moves on: every line once", new == log[150:150 + len(new)] and len(new) > 240, new[:5])
     got = onair.fresh(log[:9] + log[10:20], log[:9] + log[10:15] + log[16:22]); check("a moderator took out a line", got == log[20:22], got)
+    got = [onair.fresh(log[:20], log[:19]), onair.fresh(log[:20], log[:19] + [(log[19][0], "message deleted")] + log[20:22]), onair.fresh(log[:20], log[:17] + log[20:21]), onair.fresh(log[:20], log[60:70])]
+    check("a moderator took out the newest line: the old ones are not read out as new", got == [[], [(log[19][0], "message deleted")] + log[20:22], log[20:21], log[60:70]], got)
     check("nothing new, also with the same words twice", onair.fresh([("a", "x"), ("a", "x")], [("a", "x"), ("a", "x")]) == [])
     for text, ok in (("what rank are you?", 1), ("@terptest what rank are you?", 1), ("@bob what rank are you?", 0), ("???", 0), ("what?", 0), ("how are you", 0)): check(f"question for him: {text!r} {bool(ok)}", onair.question(text, "terptest") == bool(ok))
     boxes = lambda *names: [dict(role="Edit", label=n, web=True) for n in names]

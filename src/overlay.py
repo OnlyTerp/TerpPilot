@@ -14,7 +14,7 @@ NOTICE = re.compile(r"\b(?:use|uses|using|store|stores|accept|our|these|of) cook
                     r"(?:cookies?|クッキー)\s{0,3}(?:（[^）]{0,60}）|\([^)]{0,60}\))?\s{0,3}(?:を.{0,6}(?:使用|利用)|の\s*(?:使用|利用|設定)|設定|ポリシー)|プライバシー設定", re.I)
 ONLY = r"(?:strictly |technically )?(?:necessary|essential|required|needed|functional)"
 # "Allow essential and optional cookies" is a yes to all of them. What may follow a no is another needed kind, or that it goes on
-MORE = r"(?!.*(?:\band\b|\bplus\b|[&+,/])(?!\s*(?:the |strictly |technically )*(?:necessary|essential|required|needed|functional|close|continue|proceed|save|reject|refuse|decline|deny|no)\b))"
+MORE = r"(?!.*(?:\band\b|\bplus\b|[&+,/])(?!\s*(?:and |the |strictly |technically )*(?:necessary|essential|required|needed|functional|similar|close|continue|proceed|save|dismiss|hide|exit|leave|go|don['\u2019]?t|do not|please|reject|refuse|decline|deny|no)\b))"
 # The same in the other languages, wherever in the label the two words stand: "Accetta solo i necessari", "Cookies nécessaires uniquement"
 # "Accept only necessary and analytics" is more than the necessary ones
 BARE = r"(?!.*(?:anal[yií]|anály|statisti|estad[ií]st|estatíst|statysty|marketing|werb(?:e|ung)|publici|pubblici|reklam|advert|performance|leistung|personali[sz]|統計|分析|広告))"

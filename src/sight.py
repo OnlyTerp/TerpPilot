@@ -641,7 +641,7 @@ class Sight:
         l, t, r, b = (max(0, round((v - (x, y)[i % 2]) / self.k)) for i, v in enumerate(part))
         image, x, y = image[t:b, l:r], x + l * self.k, y + t * self.k
         if min(image.shape[:2]) < 8 or image[::8, ::8].min() == image[::8, ::8].max():
-            raise OSError("Windows gives no picture of it right now")
+            raise OSError(native.dark() or "Windows gives no picture of it right now")
         self.corner = x, y
         return np.ascontiguousarray(image)
 

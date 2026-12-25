@@ -18,13 +18,17 @@ TerpPilot reads the names of the buttons and fields in a window and writes short
 - **12 to 16 GB:** a 12B to 14B model with thinking **on**. Gemma 4 12B needs about 10 GB with a 32k context. It got most of the small order program right, and you wait for it. It has not been run on the harder jobs.
 - **Less than that:** no model to recommend yet. Models under 7B fit, most of them in about 7 GB, but none of those measured can be trusted alone: they change things you did not ask for, or get stuck ([small-model results in MODELS.md](MODELS.md#small-models-under-7b-25-december-2026)). Short commands such as "scroll down" or "open Discord" need no model and are quick on any PC.
 
+These sizes were measured on NVIDIA cards only. Ollama, LM Studio and llama.cpp also use many AMD and Intel cards, and setup reads how much memory those have. How quick a model is on them with TerpPilot, nobody has measured. Speech recognition uses only NVIDIA cards, from the GTX 10 series on. With any other card this PC hears on the processor, which takes nothing from the card.
+
 **No such card, but a lot of shared memory:** Mistral 5 Nano 95B A7B (59 GB) ran on a mini PC with 128 GB. It did well in its one run of the harder jobs, but it is slow: several seconds before the first action.
 
-Leave room for speech recognition: about 2.5 GB on the card, or use `-Gpu off` to hear on the processor. With a model on a card under 14 GB, a new setup does that by itself. A [better voice](#4-give-it-a-better-voice-or-other-ears) wants 1 to 3 GB more. The settings page says what is free.
+On an NVIDIA card, leave room for speech recognition: about 2.5 GB, or use `-Gpu off` to hear on the processor. With a model on a card under 14 GB, a new setup does that by itself. A [better voice](#4-give-it-a-better-voice-or-other-ears) wants 1 to 3 GB more. The settings page says what is free on an NVIDIA card.
 
 **Thinking on or off?** It depends on the model, so measure it. With Qwen 3.8 27B, off is quicker and was at least as accurate, so the installer turns it off for Qwen 3 models of 27B to 32B. With Gemma 12B, off made it change the wrong thing far too often. Glimmer, Qwen4 and Inkling were measured with a little thinking, `effort = "low"`, and with their usual amount: low was quicker, and what they got right hardly changed. You set that yourself. It is one line under `[brain]` in `data/setup.toml`: `effort = "none"` or `effort = "low"`. Hard questions still get thought about either way.
 
 **Help for smaller models.** TerpPilot looks at each step of a local model before it runs. It mends small slips, and asks which one you mean when two things fit. A model under 20 billion parameters also gets shorter rules. `rules = "full"` or `rules = "short"` under `[brain]` decides that yourself.
+
+**The card need not be NVIDIA's.** TerpPilot only talks to your model server, so an AMD or Intel card is fine for the model if the server can use it. Hearing on the card is for NVIDIA only; with another one the processor does it, with a smaller speech model. None of our scores comes from an AMD or Intel card, so [yours would help](#add-your-model-to-the-table).
 
 ## 2. Start your server
 
@@ -160,7 +164,7 @@ You can mix. A local brain with ChatGPT's live voice sounds better and keeps you
 | "Waiting for Ollama" (or another name), "Nothing answers at ..." | The server is not running, or on another port. `.venv\Scripts\python src\configure.py --servers` shows what it finds |
 | Ten seconds before anything happens | The model thinks first, or part of it is on the processor. Check `ollama ps`, try `effort = "low"`, or use a smaller model |
 | It says done, but it is not | Too small a model, or thinking is off and yours needs it. Delete the `effort` line, or go one size up |
-| It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card. Without one, write `use = "large"` under `[ears]` and run `install.cmd -Keep`, which downloads that model. It is more accurate, and slower |
+| It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card (GTX 10 series or newer). Without one, write `use = "large"` under `[ears]` and run `install.cmd -Keep`, which downloads that model. It is more accurate, and slower |
 | "Your speech server ... does not work" | The rest of that sentence says why. This PC does it meanwhile, and nothing is lost. Start the server again, and it goes back by itself |
 | The graphics card holds this PC's speech model as well | The start phrase, and "tell me when they say my name", listen all the time. That is always done here and never sent to a server. Once loaded for that, it stays until TerpPilot is started again |
 | Your model server or speech server is not on the settings page | By itself it looks only at the usual ports. Press **Look again**: that finds one at any port of this PC, if it answers `/v1/models` without a password. If not, type its address there and press **Find** |

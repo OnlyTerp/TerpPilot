@@ -56,6 +56,16 @@ def plain():
         check(f"{text} is not for here", pulse.asked(reflex.plain(text)) is None, pulse.asked(reflex.plain(text)))
     t = time.perf_counter(); [pulse.asked("what do you think about the weather up there in the north") for _ in range(200)]; ms = 5 * (time.perf_counter() - t); check("any other sentence costs under a millisecond", ms < 1, ms)
 
+    # ---- how long the battery lasts and the PC has been on: no "1 hours and 0 minutes"
+    import psutil
+    pc, was, k = system.System.__new__(system.System), getattr(psutil, "sensors_battery", None), system.k; pc.host, pc.pulse = Fake(), Fake(answer=lambda *a: None)
+    try:
+        for left, want in ((3900, "1 hour 5 minutes"), (3600, "1 hour"), (2400, "40 minutes"), (30, "1 minute"), (7320, "2 hours 2 minutes")):
+            psutil.sensors_battery = lambda: Fake(percent=41, power_plugged=False, secsleft=left); said = pc.do_pc(dict(about="battery"), None); check(f"the battery lasts {want}", said == f"The battery is at 41 percent, good for about {want}.", said)
+        for on, want in ((0, "1 minute"), (61, "1 hour 1 minute"), (2880, "2 days"), (2945, "2 days and 1 hour"), (4500, "3 days and 3 hours")):
+            system.k = Fake(GetTickCount64=type("Ticks", (), dict(__call__=lambda self: on * 60000))()); said = pc.do_pc(dict(about="uptime"), None); check(f"the PC has been on for {want}", said == f"The PC has been on for {want}.", said)
+    finally: psutil.sensors_battery, system.k = was, k
+
     # ---- one sentence about a made-up PC
     calm = {4: ("System", .1, .1, 900, 0), 10: ("chrome.exe", .2, 3, 300, 0)}
     s = made(0, calm).doing(); check("nothing going on", s.startswith("Nothing big is running: the processor at "), s)

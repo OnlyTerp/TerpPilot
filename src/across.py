@@ -45,7 +45,7 @@ SOME, MANY = 1500, 6000                                     # cells. Each takes 
 
 
 def flat(text):
-    return " ".join(str(text or "").replace("\ufffc", " ").split())
+    return " ".join(("" if text is None or text is False else str(text)).replace("\ufffc", " ").split())       # a 0 is something
 
 
 def alike(want, got):
@@ -155,7 +155,8 @@ class Table:
     def column(self, name):
         want = flat(name).casefold()
         ways = [self.heads] + ([[self.text(self.row(1), c) for c in range(self.wide)]] if self.lettered else [])
-        for test in (lambda h: h == want, lambda h: want and (want in h or h and h in want and len(h) > 2)):
+        part = lambda a, b: re.search(rf"(?<![^\W_]){re.escape(a)}(?:e?s)?(?![^\W_])", b)         # whole words: "Age" is no part of "Package"
+        for test in (lambda h: h == want, lambda h: want and (part(want, h) or len(h) > 2 and part(h, want))):
             for heads in ways:
                 hits = [c for c, h in enumerate(heads) if test(h.casefold())]
                 if len(hits) == 1:

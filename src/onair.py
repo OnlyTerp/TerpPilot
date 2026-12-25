@@ -88,7 +88,7 @@ TELL = re.compile(rf"(?i)(?:tell|say to|write to) {CHAT}(?! ?gpt)(?: that\b|:|,)
 SAYS = re.compile(r"(?i)\b(?:twitch|youtube|kick|stream)\b")
 ABOUT = re.compile(r"(?i)\b(?:twitch|kick|viewers)\b|\b(?:stream|streaming|live|broadcast)\b.*\b(?:title|category|chat|game|called)\b|\b(?:title|category)\b.*\b(?:stream|live|category|title)\b")
 ANY_CHAT = re.compile(r"(?i)\b(?:tell|in|my|read|the) chat\b")         # about his stream only once he has one
-TALKS = {"discord.exe", "whatsapp.exe", "telegram.exe", "slack.exe", "ms-teams.exe", "teams.exe", "signal.exe", "claude.exe", "chatgpt.exe"}      # there "the chat" is another one
+TALKS = {"discord.exe", "whatsapp.exe", "whatsapp.root.exe", "telegram.exe", "slack.exe", "ms-teams.exe", "teams.exe", "signal.exe", "claude.exe", "chatgpt.exe"}      # there "the chat" is another one
 TALKS_ON = re.compile(r"(?i)\b(?:discord|whatsapp|messenger|telegram|slack|teams|instagram|google chat|claude|chatgpt|gemini)\b")       # the same in a browser, by its title
 
 flat = lambda x: " ".join(words.clean(str(x)))
@@ -199,12 +199,13 @@ def lines(items, site):
 
 
 def fresh(had, now):
-    """The lines that have come in since. A chat moves up, and old lines leave at the top or are taken out by a moderator."""
-    for most in dict.fromkeys((len(had), 4, 2, 1)):
-        for i in range(len(now), 0, -1):
-            n = min(i, len(had), most)
-            if n and now[i - n:i] == had[-n:]:
-                return now[i:]
+    """The lines that have come in since. A chat moves up, and old lines leave at the top or are taken out by a moderator, mostly the newest: then the last one that is still there counts."""
+    for end in range(len(had), 0, -1):
+        for most in dict.fromkeys((end, 4, 2, 1)):
+            for i in range(len(now), 0, -1):
+                n = min(i, end, most)
+                if now[i - n:i] == had[end - n:end]:
+                    return now[i:]
     return now
 
 

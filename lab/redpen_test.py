@@ -44,7 +44,8 @@ def plain():
     for text in ("1.25 x 1.25 = 1.5625", "12.5% of 12.5 is 1.5625"): check(f"a result with four digits behind the dot is read to its end: {text}", lambda: seen(found(mail(text))) == [] or seen(found(mail(text))))
     for text in ("40 l x 1.799 = 71.96", "100 x 1,085 = 108,50", "$1,200 x 1.085 = $1,302", "0.125 x 8 = 1", "10% of 1.250 is 0.125", "Bolts 1.125\nNuts 1.125\nTotal 2.25", "Milk 0.5\nFlour 0.125\nTotal 0.625"):
         check(f"three digits behind the dot are no thousands: {text!r}", lambda: seen(found(mail(text))) == [] or seen(found(mail(text))))
-    for text, right in {"40 x 1.799 = 72.96": "= 71.96", "1.250 + 1.3 = 2.650": "= 2.550", "Milk 0.500\nFlour 0.125\nTotal 0.675": "= 0.625", "1.000 + 1.000 = 3.000": "= 2.000", "Lamp 1,250\nDesk 2,250\nTotal 3,600": "= 3,500"}.items():
+    for text, right in {"40 x 1.799 = 72.96": "= 71.96", "1.250 + 1.3 = 2.650": "= 2.550", "Milk 0.500\nFlour 0.125\nTotal 0.675": "= 0.625", "1.000 + 1.000 = 3.000": "= 2.000", "Lamp 1,250\nDesk 2,250\nTotal 3,600": "= 3,500",
+                        "50% of 1,200 is 60": "= 600", "10,000 - 1,200 = 9,680": "= 8,800", "Lamp 10\nDesk 80\nBed 1,500\nTotal 159": "= 1590"}.items():
         check(f"three digits behind the dot, and still wrong: {text!r}", lambda: [s.note for s in found(mail(text))] == [right] or seen(found(mail(text))))
     for name, some in dict(numbers="123 ", plus="1 + ", words="twenty ", names="Hi Tom Tom ", table="3 x lamp 12.50\nsubtotal 5\n").items():
         check(f"nothing but {name}, 60,000 letters: it does not hang", lambda: found(mail(some * (60_000 // len(some)))) is not None, 4000)
