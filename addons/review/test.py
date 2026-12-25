@@ -233,6 +233,20 @@ for name, line in (("a.py", f'DB_PASS = "{PW}"'), ("Dockerfile", f"ENV DB_PASSWO
     files, seen = found(line, name)
     risks.hide(files)
     check(f"a password in {name} is found and hidden: {line.replace(PW, '...')}", any("password or key" in x.what for x in seen) and PW not in files[0].hunks[0].lines[0].text, files[0].hunks[0].lines[0].text)
+for name, line in (("a.py", f'c = connect("db", "root", "{PW}")'), ("a.py", f'smtp.login("me", "{PW}")'), ("a.py", f'get(u, auth=("me", "{PW}"))'), ("a.py", f'get(u, auth=HTTPBasicAuth(user(1), "{PW}"))'), ("a.java", f'DriverManager.getConnection(url, "me", "{PW}");'), ("a.php", f'$c = new mysqli("db", "me", "{PW}");'),
+                   ("a.js", f"axios.get(u, {{ auth: ['me', '{PW}'] }})"), ("a.py", f"ADMINS = [('bob', 'Tr0{'ub4dor'}&3')]")):
+    files, seen = found(line, name)
+    risks.hide(files)
+    text = files[0].hunks[0].lines[0].text
+    check(f"a password without a telling name is found and hidden: {line.replace(PW, '...')[:40]}", any("password or key" in x.what for x in seen) and PW not in text and "ub4dor" not in text, (text, [x.what for x in seen]))
+for name, line in (("a.py", 'pin = "4711"'), ("a.py", "PIN = 4711"), ("a.js", "const userPin = 471100;"), ("a.json", '"pin": "4711",'), ("a.py", "# the pin is 4711"), ("a.py", "password = 47114711"), ("a.js", "if (pinCode === '4711') {"), ("a.yml", "pin: 4711"), ("a.py", "unlock(pin=4711)")):
+    files, _ = found(line, name)
+    risks.hide(files)
+    check(f"a number to unlock with is not read out: {line}", "4711" not in files[0].hunks[0].lines[0].text, files[0].hunks[0].lines[0].text)
+for name, line in (("a.ino", "int ledPin = 13;"), ("a.py", "max_tokens = 4096"), ("a.py", "token_ttl = 86400"), ("a.py", "SPIN = 5000"), ("a.py", "pinned = 2024"), ("a.py", 'pin = "D4"'), ("a.py", 'sock.connect("tcp", "10.0.0.1:8080")'), ("a.js", "button.connect('clicked', go); say('a', 'b2c3d4e5')"), ("a.yml", "- task: 'NuGetCommand@2'"), ("a.py", 'connect("db", charset="utf8mb4")'), ("a.py", 'connect(a, {"width": b})'), ("a.py", "password_min_length = 1000")):
+    files, seen = found(line, name)
+    risks.hide(files)
+    check(f"and this is still told: {line}", not seen and files[0].hunks[0].lines[0].text == line, (files[0].hunks[0].lines[0].text, [x.what for x in seen]))
 files, _ = found(f"stripe: {PW}\nmail:\n  - key: {PW}\n", "secrets.yml")
 risks.hide(files)
 check("nothing of a file for secrets is read out, whatever a value is called", PW not in " ".join(x.text for x in files[0].hunks[0].lines))

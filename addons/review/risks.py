@@ -11,7 +11,8 @@ from .patch import Line
 Look = namedtuple("Look", "weight what file n")     # weight: which are told first
 HID, LONG = "HIDDEN_VALUE", "LONG_CODE"             # what stands in the place of a secret, and of a number that nobody can follow by ear
 KEYS = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----.*|\b(?:sk|pk|rk)[-_][\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|\bSG\.[\w-]{16,}\.[\w-]{16,}|"
-                  r"\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?|\b(?:hf|npm)_\w{20,}|(?i:(?<=bearer )|(?<=basic ))(?=[\w.~+/=-]*[\dA-Z])[\w.~+/=-]{12,}|(?<=hooks\.slack\.com/services/)[\w/]{8,}|(?<=/api/webhooks/)[\w/-]{8,}|(?<=://)[^/\s:@\"']{0,200}:[^/\s@\"']{1,200}(?=@)")
+                  r"\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?|\b(?:hf|npm)_\w{20,}|(?i:(?<=bearer )|(?<=basic ))(?=[\w.~+/=-]*[\dA-Z])[\w.~+/=-]{12,}|(?<=hooks\.slack\.com/services/)[\w/]{8,}|(?<=/api/webhooks/)[\w/-]{8,}|(?<=://)[^/\s:@\"']{0,200}:[^/\s@\"']{1,200}(?=@)|"
+                  r"(?<=[\"'`])(?!\w+@v?\d+[\"'`])(?=[\w-]*[!@#$%^&*])(?=[^\"'`]*[a-z])(?=[^\"'`]*[A-Z])(?=[^\"'`]*\d)[\w!@#$%^&*+?-]{8,64}(?=[\"'`])")                   # the last one: nothing but a password mixes signs like that
 NAME = r"(?:secret|token|passw(?:or)?d|passphrase|pwd|(?<![a-z])pass(?=[\"']?\s?=(?!=)|[\"']?:)|api[_-]?key|access[_-]?key|private[_-]?key|credential)s?"
 WORD = rf"[\w.-]{{0,40}}?{NAME}(?:[_-]?\w{{1,20}})?"
 QUOTED = re.compile(rf"(?i)(\b{WORD}[\"']?\s{{0,3}}(?::\s{{0,3}}[&?\w]{{1,20}}\s{{0,3}})?(?:=>|[=:]|,)\s{{0,3}}[rbf]?)([\"'`])((?:(?!\2)[^\\]|\\.){{1,300}})\2")
@@ -23,7 +24,11 @@ SPOTS = [re.compile("(?i)" + p) for p in (
     r"(\bidentified\s+by\s+)(?P<q>[\"'])(?P<v>[^\"']{1,300})", rf"(\b{WORD}[\"']\s+value\s*=\s*)(?P<q>[\"'])(?P<v>[^\"']{{1,300}})", rf"(<[\w:.-]{{0,40}}{NAME}[\w:.-]{{0,20}}>)(?P<q>)(?P<v>[^<>]{{1,300}})",
     rf"((?:^|\s)--?[\w-]{{0,40}}?{NAME}(?:=|\s+))(?P<q>)(?P<v>[^\s\"'$-][^\s\"']{{0,300}})", r"(\bmysql\w{0,10}\b.{0,200}?\s-p)(?P<q>)(?P<v>[^\s\"'$]{1,300})", r"(\bcurl\b.{0,300}?\s(?:-u|--user)[\s=]\s?[\"']?[^\s:\"']{1,100}:)(?P<q>)(?P<v>[^\s\"'$]{1,300})")]
 SHELL = re.compile(rf"(?i)((?:^|[\s;])(?:env\s+|set\s+[\"']?|-e\s+)?{WORD}=)(?P<q>)(?P<v>[^\s\"'`$(){{}};]{{1,300}})|(^\s*ENV\s+{WORD}\s+)(?P<v2>[^\s\"'$=][^\s]{{0,300}})")
-NEAR = re.compile(rf"(?i){NAME}|\bidentified\s|\bcurl\b|\bmysql")        # without one of these words the rest need not be tried
+SPOTS.append(re.compile(r"((?:(?i:passw(?:or)?d|passcode|passphrase|pwd)|(?<![a-zA-Z])(?:[Pp]in|PIN)|(?<=[a-z])Pin)(?:[_-]?[Cc]ode|_?CODE)?[\"']?\s{0,3}(?:[!=]?==?|:|\bis\b)\s{0,3}[\"'`]?)(?P<q>)(?P<v>\d{4,20})(?![\w.])"))        # a PIN, or a password that is a number
+# Here a password is only the second or third thing in the brackets, and nothing says so: connect("db", "root", "...")
+LOGIN = re.compile(r"(?i)(?:connect(?:ion)?|log_?in|sign_?in|authenticate|auth|credentials?|\bmysqli|\bpdo|\bftp)[\"']?\s{0,3}(?:\(|[=:]\s{0,3}[(\[])")
+PLACE = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|[\w.-]*:\d{2,5}|\d{1,5}")            # an address or a port
+NEAR = re.compile(rf"(?i){NAME}|\bidentified\s|\bcurl\b|\bmysql|pin|passcode|{LOGIN.pattern[4:]}")        # without one of these words the rest need not be tried
 SHELLS = {"sh", "bash", "zsh", "bat", "cmd", "dockerfile", "containerfile", "makefile", "yml", "yaml"}
 QUERY = re.compile(r"(?i)([?&](?:access_token|token|id_token|key|api_?key|secret|password|pwd|sig|signature|auth)=)[^&#\s\"']+")
 CODE = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{16,}\b|(?<![\w/+-])(?=[A-Za-z0-9+/=]*\d)(?=[A-Za-z0-9+/=]*[a-z])(?=[A-Za-z0-9+/=]*[A-Z])[A-Za-z0-9+/]{32,}={0,2}(?![\w/+-])")
@@ -102,11 +107,29 @@ def places(text, ends):
     return [m.span() for m in TEXTS.finditer(code and text[:len(code)])] + [(len(code), len(text))]
 
 
+def logins(text):
+    """Where the texts stand that somebody signs in with: all in the brackets behind the first comma that have no name."""
+    out = []
+    for m in LOGIN.finditer(text):
+        flat, deep, comma = TEXTS.sub(lambda x: "_" * len(x[0]), text), 1, False
+        quoted, at = {x.start(): x.end() for x in TEXTS.finditer(text)}, m.end()
+        while at < len(text) and deep:
+            c = flat[at]
+            if at in quoted:
+                if comma and deep == 1 and not re.search(r"[=:]\s*$", flat[:at]) and not PLACE.fullmatch(text[at + 1:quoted[at] - 1]) and not KEPT.match(text[at + 1:quoted[at] - 1]):
+                    out.append((at + 1, quoted[at] - 1))
+                at = quoted[at]
+                continue
+            deep, comma, at = deep + (c in "([{") - (c in ")]}"), comma or c == ",", at + 1
+    return sorted(set(out))
+
+
 def spots(text, ends):
     """What stands where a password is likely, as it is written."""
     for rule in SPOTS + [SHELL] * (ends in SHELLS):
         for m in rule.finditer(text):
             yield m["v"] or m["v2"]
+    yield from (text[a:b] for a, b in logins(text) if not re.search(r"[:./]", text[a:b]))
     for a, b in places(text, ends):
         for m in LOOSE.finditer(text[a:b]):
             yield m[2]
@@ -206,6 +229,8 @@ def mask(text, ends, vault=False):
     text = QUOTED.sub(lambda m: f"{m[1]}{m[2]}{HID if not KEPT.match(m[3]) else m[3]}{m[2]}", text)
     for rule in SPOTS + [SHELL] * (ends in SHELLS):
         text = rule.sub(lambda m: m[0] if KEPT.match(m["v"] or m["v2"]) or re.match(r"\D*\s\D*\s\D*$", m["v"] or m["v2"]) else m[0][:-len(m["v"] or m["v2"])] + HID, text)
+    for a, b in reversed(logins(text)):
+        text = text[:a] + HID + text[b:]
     if ends in SETTINGS:
         text = BARE.sub(lambda m: m[0] if KEPT.match(m[2]) or re.search(r"[({]", m[2]) else m[1] + HID, text)
     for a, b in reversed(places(text, ends)):
