@@ -72,5 +72,8 @@ top = script.read("chart: People\n  Berlin 3.700.000\n  Paris 2.100.000,5\n  Cou
 check("3.700.000 is a number, a date is none, and neither stops the picture", [(k.title, k.words[0]) for k in top] == [("Berlin", 3700000), ("Paris", 2100000.5), ("Rome", 2800000), ("Oslo", 1.5)], [(k.title, k.words) for k in top])
 p = make("title Firm", "timeline", "  at 2019: Founded", "  2021: Grew", "  card end: Sold")
 check("a timeline also takes what is written without its at", {"2019", "2021", "Founded", "Grew", "Sold"} <= set(words(p)) and "end" not in words(p), words(p))
+p = make("title Pack", "steps", "  card a: Make a list", "  yes: Passport", "  no: Knife", "  item: Shoes")
+arrows = [(e["a"], e["b"]) for e in p.arrows]
+check("a yes, a no or an item can be a step, with its arrows", {"Make a list", "Passport", "Knife", "Shoes"} <= set(words(p)) and len(set(arrows)) == 3 and all(a and b and a != b for a, b in arrows), (words(p), arrows))
 print("all good" if not bad else f"{len(bad)} wrong: {bad}")
 sys.exit(bool(bad))

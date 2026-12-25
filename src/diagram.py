@@ -1145,6 +1145,9 @@ class Picture(Sizes, Places, Pens):
                 n.flags -= {"row"}
         self.other, self.room, self.parts, self.stage, self.group, self.serial = other, room, [], 0, None, 0
         self.solid, self.words, self.anchors = [], [], {}               # what arrows go around; where words are; what arrows are tied to
+        for n in self.top.all():                # a yes, a no or an item has no name of its own, but the arrows from step to step need one
+            for i, k in enumerate(n.kids if n.kind == "steps" else ()):
+                k.id = k.id or f"{n.id} {i + 1}"
         self.by = {n.id: n for n in self.top.all() if n.id}
         self.arrows = [e for e in (dict(e, a=self.who(e["a"]), b=self.who(e["b"])) for e in self.arrows) if e["a"] and e["b"] and e["a"] != e["b"]]
         self.settle(self.top)
