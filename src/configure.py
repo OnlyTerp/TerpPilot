@@ -36,6 +36,7 @@ SERVERS = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("vLLM",
 ROOM = 32768                    # tokens. The rules alone are about 12,000
 BEST = ((23, "qwen3.8:27b-q4_K_M", 18, "the best one measured so far"),          # from so many GB on the card: which one, how many GB to download, what it is like. docs/LOCAL.md says the same
         (12, "gemma4:12b-it-qat", 7.2, "it gets most things right, and you wait for it"))
+SMALL = "holds a small model, but none of those is reliable enough yet"         # from 8 GB on. docs/LOCAL.md says the same
 OWN = "terppilot-"              # what the copies that this program makes in Ollama are called
 SERVICES = dict(OPENROUTER="https://openrouter.ai/api/v1", GROQ="https://api.groq.com/openai/v1", MISTRAL="https://api.mistral.ai/v1",
                 DEEPSEEK="https://api.deepseek.com/v1", GEMINI="https://generativelanguage.googleapis.com/v1beta/openai", AIMLAPI="https://api.aimlapi.com/v1")      # by the name of the key
@@ -182,9 +183,11 @@ def choose(question, choices, yes, at=0):
     for i, (_, text) in enumerate(choices, 1):
         print(f"      {i}  {text}")
     while True:
-        said = typed(f"    Number [{at + 1}]: ") or str(at + 1)
-        if said.isdigit() and 0 < int(said) <= len(choices):
+        said = typed(f"    Number [{at + 1}]: ").rstrip(".)") or str(at + 1)
+        if said.isdecimal() and 0 < int(said) <= len(choices):
             return choices[int(said) - 1][0]
+        if (named := [v for v, _ in choices if isinstance(v, str) and v.lower() == said.lower()]):              # he types claude, or the name of the model
+            return named[0]
         print(f"    A number from 1 to {len(choices)}, please. Enter alone takes the one in brackets")
 
 
@@ -237,9 +240,9 @@ def thinking(found, now=""):
     full = [f"{name} is running with {n} model{'s' * (n != 1)}" for name, n in here.items() if n]
     runs = ", ".join(full) or (f"{next(iter(here))} is running, but has no model on this PC yet" if here else "No model server is running yet")
     name, size = found.get("other") or ("", 0)              # AMD's or Intel's
-    fits = (f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card" + (
+    fits = (f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb >= BEST[-1][0] else f"Your {gb} GB card {SMALL if gb >= 8 else 'is too small for a good one'}" if gb else "Needs a good graphics card" + (
             "" if "card" not in found else ", and none was found" if not name else f". Yours is {name}{f', {size} GB' if size else ''}, " + (
-            "and how quick TerpPilot is on it, nobody has measured" if size is None or size >= BEST[-1][0] else "and that is too small")))
+            "and how quick TerpPilot is on it, nobody has measured" if size is None or size >= BEST[-1][0] else f"and that {SMALL}" if size >= 8 else "and that is too small")))
     how = {"in": 0, "unknown": 2, "out": 3, "key": 4, "missing": 6}
     return ordered([
         (how.get(claude, 6), "claude", "Your Claude plan. Best tested, fastest" + (". But Windows has a key in ANTHROPIC_API_KEY, and Claude Code bills that one, not your plan" if claude == "key" else f". {SIGNED[claude].format('Claude Code')}" if claude in SIGNED else "")),
@@ -262,8 +265,19 @@ def stop(text):
     raise SystemExit(1)
 
 
+# install.ps1 takes the same words for a yes: the setup asks in both, and one person answers
+YES, NO = (rf"(?i)\s*(?:{words})\s*[.!]?\s*" for words in ("y|yes|yeah|yep|ok|okay|sure|j|ja|o|oui|s|si|s\u00ed|sim|da|tak", "n|no|nope|nein|non|n\u00e3o|nao|nee|nej|nie"))
+
+
 def agreed(question, at="n"):
-    return (typed(f"    {question} y or n [{at}]: ").lower() or at) in ("y", "yes")
+    """Where Enter is a no, everything that is not a yes is one, too. Where it is a yes, a typing mistake must not turn into a no: it asks again."""
+    while True:
+        said = typed(f"    {question} y or n [{at}]: ") or at
+        if re.fullmatch(YES, said):
+            return True
+        if at == "n" or re.fullmatch(NO, said):
+            return False
+        print("    Please type y for yes or n for no")
 
 
 def program(name):
@@ -331,7 +345,7 @@ def fitting():
         text = "No graphics card was found."
     best = next((b for b in BEST if gb and gb >= b[0]), None)
     if not best:
-        text += f" docs/LOCAL.md recommends a model from {BEST[-1][0]} GB on, and none for less." + (" A Claude or ChatGPT plan needs no card: run install.cmd again for that." if gb is not None else "")
+        text += f" docs/LOCAL.md recommends a model from {BEST[-1][0]} GB on, and none for less." + (" A small one would fit, but those that were measured too often change things you did not ask for." if (gb or 0) >= 8 else "") + (" A Claude or ChatGPT plan needs no card: run install.cmd again for that." if gb is not None else "")
     return best, text
 
 
@@ -347,7 +361,7 @@ def step(seen, a):
         _, model, size, like = best
         if a.yes:
             return f"Ollama runs, but it has no model yet. {about} docs/LOCAL.md recommends {model}, {size} GB: {like}. To get it: ollama pull {model}"
-        print(f"\n    Ollama runs, but it has no model yet. {about}\n    docs/LOCAL.md recommends {model}: {like}. Ollama would download {size} GB from ollama.com")
+        print(f"\n    Ollama runs, but it has no model yet. {about}\n    docs/LOCAL.md recommends {model}: {like}. Ollama would download {size} GB from ollama.com.\n    That takes a while, and the setup can have more questions after it: look in again when it is done")
         if agreed("Download it now?"):
             wrong = pull(empty["Ollama"].removesuffix("/v1"), model)
             return wrong and f"That did not work. Ollama says: {wrong}\n    What came so far stays. Press Enter and say y, and it goes on from there."
@@ -567,7 +581,7 @@ def whose(was=None):
     print(f"      {len(rows) + 1}  Another service")
     while True:
         said = typed("    Number, or the name of the variable that holds it [1]: ") or "1"
-        if said.isdigit() and 0 < int(said) <= len(rows):
+        if said.isdecimal() and 0 < int(said) <= len(rows):
             if now and said == "1":
                 return now
             return rows[int(said) - 1][1], SERVICES.get(rows[int(said) - 1][0], "")
@@ -577,14 +591,14 @@ def whose(was=None):
             return named(address, "\n    A name for the variable that holds your key"), address
         if row := next((r for r in rows if r != now and said.lower() == LABELS.get(r[0], r[0]).lower()), None):
             return row[1], SERVICES.get(row[0], "")
-        if re.fullmatch(NAME, said) and not said.isdigit():
+        if re.fullmatch(NAME, said) and not said.isdecimal():
             return said, ""
         print(f"    A number from 1 to {len(rows) + 1}, please, or a name such as OPENROUTER_API_KEY")
 
 
 def given(key, again=False):
     """Opens Windows' own window for his variables and waits until the key is in there. Returns the name it has then: he may have called it something else. again: there is one, but a wrong one."""
-    if not again and typed("    Press Enter, and I open Windows' own window for it. Or type n to do that later: ").lower() in ("n", "no"):
+    if not again and re.fullmatch(NO, typed("    Press Enter, and I open Windows' own window for it. Or type n to do that later: ")):
         print(f"    Later, then: {set_it(key)}")
         return key
     had = parts.key(key) if again else ""
@@ -607,8 +621,8 @@ def given(key, again=False):
             elif len(new) == 1 and re.fullmatch(NAME, new[0]) and parts.key(new[0]):
                 print(f"    You called it {new[0]}. That is fine, I use that name")
                 return new[0]
-            said = typed(f"    {key} is {'still the same' if again else 'not there yet'}. Press Enter to look again, or type n to go on without it: ").lower()
-            if said in ("n", "no") or there():
+            said = typed(f"    {key} is {'still the same' if again else 'not there yet'}. Press Enter to look again, or type n to go on without it: ")
+            if re.fullmatch(NO, said) or there():
                 return key
     except KeyboardInterrupt:
         print()
@@ -665,14 +679,21 @@ def which(have, name, now=""):
         for i, m in enumerate(shown, 1):
             print(f"      {i}  {m}")
         said = typed(f"    {'Number or name' if shown else 'Name' if have else f'Model name, as {name} writes it'}{f' [{usual}]' if usual else ''}: ") or usual
-        if said.isdigit() and 0 < int(said) <= len(shown):
+        if said.isdecimal() and 0 < int(said) <= len(shown):
             return shown[int(said) - 1]
-        if said and (said in have or not have or said == before):
+        if not said or said.isdecimal() and (shown or not have) or not have and re.fullmatch(f"{YES}|{NO[4:]}", said):              # Enter, a number that is not there, or a yes: none of them is a model
+            print(f"    A number from 1 to {len(shown)}, please, or a part of the name" if shown else "    Please type a part of the name" if have else
+                  f"    It needs the name of a model: {name} lists them on its website, and docs/MODELS.md says which ones were tested. Ctrl+C stops, and nothing is changed")
+            continue
+        if not have:
             return said
-        fits = [m for m in have if said and all(w in m.lower() for w in said.lower().split())]
+        if exact := next((m for m in have if m == said), None) or next((m for m in have if m.lower() == said.lower()), None):
+            return exact
+        fits = [m for m in have if all(w in m.lower() for w in said.lower().split())]
+        if said == before and len(fits) < 2:                    # typed again, although nothing is called that: he means it. A part that fits several is no name of one
+            return fits[0] if fits else said
         shown, before = fits[:15] or shown, said
-        if said:
-            print(f"    {len(fits)} fit, these are the first 15. More of the name shows fewer" if len(fits) > 15 else "" if fits else f"    {name} lists none like that. Type it once more to take it all the same")
+        print(f"    {len(fits)} fit, these are the first 15. More of the name shows fewer" if len(fits) > 15 else "" if fits else f"    {name} lists none like that. Type it once more to take it all the same")
 
 
 def carried(a, was, model=""):
@@ -744,9 +765,9 @@ def settled(a, out):
         if a.yes:
             return None
         said = typed("    Type the address again, press Enter to try once more, or type n to go on: ")
-        if said.lower() in ("n", "no"):
+        if re.fullmatch(NO, said):
             return None
-        if said:
+        if said and not re.fullmatch(YES, said):
             out["address"] = locked(said, a.yes)
 
 
@@ -826,7 +847,7 @@ def speaker(which, yes):
     package, terms, size, place, voice_terms, files = SPEAKERS[which]
     room = parts.HERE.parent / "data" / "voices"
     print(f"\n    {which.title()} talks on this PC. No sound and no text leaves it.\n    Package: {package} from pypi.org ({terms}; {size})\n    Voice:   {', '.join(files)} from {place} ({voice_terms}; {sum(files.values())} MB)\n    Goes to: {room}")
-    if not yes and input("    Download and install it? y or n [n]: ").strip().lower() not in ("y", "yes"):
+    if not yes and not re.fullmatch(YES, input("    Download and install it? y or n [n]: ")):
         stop("Nothing was downloaded.")
     own = parts.HERE.parent / ".venv/Scripts/python.exe"        # TerpPilot's own Python, whichever one runs this
     if subprocess.run([str(own) if own.is_file() else sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", package]).returncode:

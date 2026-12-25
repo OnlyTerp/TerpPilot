@@ -116,5 +116,39 @@ check("choose again, and Enter: what he had stays", got[:3] == ("chatgpt", "none
 got = go("--voice", "local", found={})
 check("only the voice is said: no question and no look", got == ("chatgpt", "local", 0, []), got)
 
+
+# ---- odd answers: nobody is caught in a question, and nothing is taken that he did not say ----
+def says(do, *answer):
+    """What it returns, how many answers are left, and everything that was on the screen. OUT: it still asks when he has nothing more to say."""
+    answer, out, real = list(answer), [], builtins.input
+    def ask(q=""):
+        out.append(q)
+        if not answer: raise EOFError
+        return answer.pop(0)
+    configure.print, builtins.input = lambda *a, **k: out.append(" ".join(map(str, a))), ask
+    try: got = do()
+    except EOFError: got = "OUT"
+    except SystemExit: got = "STOP"
+    finally: builtins.input = real
+    return got, len(answer), "\n".join(out)
+
+
+for word in ("y", "Yes", "ja", "J", "oui", "si", "s\u00ed", "sim", "ok", "yes."): got = says(lambda: configure.agreed("Now?"), word); check(f"{word!r} is a yes, as in install.ps1", got[0] is True, got)
+line = next(x for x in (parts.HERE.parent / "src/install.ps1").read_text("utf-8-sig").split("\n") if "-match" in x and "|oui|" in x).split("(", 2)[2].split(")")[0].replace("\\u00ed", "\u00ed")
+check("  the same words in both", all(configure.re.fullmatch(configure.YES, w) for w in line.split("|")) and len(line.split("|")) > 10, line)
+for word in ("", "n", "nein", "what", "yesterday", "no yes"): got = says(lambda: configure.agreed("Now?"), word); check(f"{word!r} is none", got[0] is False, got)
+got = says(lambda: configure.agreed("Use https instead?", "y"), "yess", "nein"), says(lambda: configure.agreed("Now?", "y"), "yess", ""); check("where Enter is a yes, a typing mistake is asked again, and no no", [x[:2] for x in got] == [(False, 0), (True, 0)] and "y for yes or n for no" in got[0][2], got)
+got = says(lambda: configure.given("NOT_THERE_KEY"), "nein"); check("a no in his language opens no window", got[0] == "NOT_THERE_KEY" and "Later, then" in got[2], got)
+pick = lambda *answer: says(lambda: configure.choose("Who?", [("claude", "Your Claude plan"), ("local", "A model"), ("big:27b", "x")], False), *answer)
+check("he types the word and not the number", [pick(x)[0] for x in ("Claude", "local", "BIG:27b", "2.", "3)", "")] == ["claude", "local", "big:27b", "local", "big:27b", "claude"])
+got = pick("0", "4", "\u00b2", "-1", "yes", "2"); check("  a number that is not there, and a small raised 2, are asked again", got[:2] == ("local", 0) and got[2].count("A number from 1 to 3") == 5, got)
+many = [f"maker/m{i}" for i in range(40)] + ["other/sonnet-x", "maker/sonnet-y", "maker/Only-One"]; model = lambda have, *answer: says(lambda: configure.which(have, "Shop"), *answer)
+got = model(many, "sonnet", "sonnet", "sonnet", "2"); check("a part of a name that fits several is no model, however often he types it", got[:2] == ("maker/sonnet-y", 0), got)
+got = model(many, "only", "only"), model(many, "MAKER/only-one"); check("  one that fits a single model is that one, and capitals do not matter", [x[0] for x in got] == ["maker/Only-One"] * 2, got)
+got = model(many, "sonnet", "9", "9", "nope", "nope"); check("  a number that is not there is no name either", got[:2] == ("nope", 0) and "from 1 to 2" in got[2], got)
+got = model([], "", "", "3", "yes", "my/model"); check("no list and no name: each time it says what it needs and how to get out", got[:2] == ("my/model", 0) and got[2].count("It needs the name of a model") == 4 and "Ctrl+C" in got[2], got)
+got = model(many, "", "", "m7"); check("  with a list too", got[0] == "OUT" and got[2].count("type a part of the name") == 2, got)
+check("a card of 8 to 11 GB holds a small model, whoever made it, and that is said with what it is worth", all("holds a small model" in x and "reliable" in x and "slowly" not in x and "that is too small" not in x for x in (amd(8), amd(11), text(pc(card=8), "local"))) and "too small" in amd(6) and "slowly" in text(pc(card=12), "local"), amd(8))
+
 print(f"{good}/{good + bad}")
 sys.stdout.flush(); os._exit(bad > 0)         # one pretend sign-in still hangs, on purpose

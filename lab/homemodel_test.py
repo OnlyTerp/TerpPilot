@@ -103,7 +103,7 @@ def guided():
     configure.SERVERS = (); exes = {}; configure.program = lambda name: exes.get(name, ""); real = configure.started, configure.pull; configure.started = configure.pull = nobody
     machine([24]); r = go(); check("nothing installed: what to run, and which model comes after it", isinstance(r, EOFError) and heard("winget install Ollama.Ollama", "qwen3.8:27b-q4_K_M, 18 GB"), (r, said))
     machine([12]); go(); check("  for a card of 12 GB the smaller one", heard("gemma4:12b-it-qat, 7.2 GB"), said)
-    machine([8]); go(); check("  for one of 8 GB none, and that is said before he installs anything", heard("Your NVIDIA card has 8 GB", "none for less", "needs no card") and not heard("ollama pull"), said)
+    machine([8]); go(); check("  for one of 8 GB none, and that is said before he installs anything", heard("Your NVIDIA card has 8 GB", "none for less", "needs no card", "small one would fit") and not heard("ollama pull"), said)
     machine(); go(); check("  without a card too", heard("No graphics card was found", "none for less"), said)
     machine([], [("AMD Radeon RX 7900 XTX", 24)]); go(); check("  a card of AMD's counts by its memory, and he hears that nobody measured it", heard("AMD Radeon RX 7900 XTX, 24 GB", "nobody has measured", "qwen3.8:27b") and not heard("No graphics card"), said)
     machine([], [("Intel(R) Arc(TM) A770 Graphics", None)]); go(); check("  one that does not say how much it has is not called too small", heard("not how much memory it has") and not heard("needs no card"), said)
@@ -133,7 +133,7 @@ def pulling():
     for no in ("", "n", "what"): r = go(no); check(f"  nor does {no!r}", isinstance(r, EOFError) and not asks() and heard("Nothing was downloaded") and ENTER in asked[1], (r, asked))
     machine([8]); r = go(); check("  and for a small card none is offered", isinstance(r, EOFError) and not asks() and len(asked) == 1 and heard("Your NVIDIA card has 8 GB"), (asked, said))
     machine([12]); go(model="mine:7b"); check("  nor when he has named his own", not asks() and heard("ollama pull mine:7b"), said)
-    r = go("y"); check("a yes gets it, with progress, and it is chosen", isinstance(r, dict) and r["model"] == "terppilot-gemma4-12b-it-qat" and asks()[0][1] == dict(model="gemma4:12b-it-qat") and heard("Ollama would download 7.2 GB") and heard("50 percent", "100 percent", "checking what came", "It is here"), (r, said))
+    r = go("y"); check("a yes gets it, with progress, and it is chosen", isinstance(r, dict) and r["model"] == "terppilot-gemma4-12b-it-qat" and asks()[0][1] == dict(model="gemma4:12b-it-qat") and heard("Ollama would download 7.2 GB", "more questions after it") and heard("50 percent", "100 percent", "checking what came", "It is here"), (r, said))
     have.clear(); s.got.clear(); tries = iter((stream(*big[:3]), stream(*big[:2], line(error="max retries exceeded: no space left on device"), end=b"0\r\n\r\n"), works)); more["/api/pull"] = None; s.RequestHandlerClass.plan["/api/pull"] = lambda sent: next(tries)(sent)
     r = go("y", "", "y", "", "y"); check("one that breaks off or fails says why, asks again, and goes on", isinstance(r, dict) and len(asks()) == 3 and heard("no space left on device", "stays") and sum("That did not work" in x for x in said) == 2, (r, said)); s.shutdown()
 
