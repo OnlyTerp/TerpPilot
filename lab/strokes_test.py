@@ -12,15 +12,16 @@ from ctypes import wintypes as w
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 OUT = Path(SCRATCH + "/strokes"); BEST = OUT / "best"; BEST.mkdir(parents=True, exist_ok=True)
 PAGE = """<!doctype html><title>Strokes practice</title><style>body{font:16px sans-serif;margin:20px;user-select:text}li,.d{width:220px;padding:10px;margin:4px;background:#dde;list-style:none;user-select:none;touch-action:none}
-#track{width:300px;height:12px;background:#ccd;position:relative;margin:24px 0}#thumb{width:20px;height:20px;background:#36c;position:absolute;top:-4px;left:0;touch-action:none}#pad{border:1px solid #999;touch-action:none}#col{position:absolute;left:420px;top:20px}#zone{width:220px;height:60px;border:2px dashed #888}</style>
+#track{width:300px;height:12px;background:#ccd;position:relative;margin:24px 0}#thumb,#lift{width:20px;height:20px;background:#36c;position:absolute;top:-4px;left:0;touch-action:none}#shaft{width:12px;height:200px;background:#ccd;position:absolute;left:380px;top:20px}#lift{left:-4px;top:180px}#pad{border:1px solid #999;touch-action:none}#col{position:absolute;left:420px;top:20px}#zone{width:220px;height:60px;border:2px dashed #888}</style>
 <p id=text>The quick brown fox jumps over the lazy dog near the river bank.</p>
 <label>Loudness <input id=range type=range min=0 max=200 value=20 style="width:300px" aria-label="Loudness"></label>
-<div id=track><div id=thumb role=slider tabindex=0 aria-label="Warmth" aria-valuemin=0 aria-valuemax=50 aria-valuenow=0></div></div>
+<div id=track><div id=thumb role=slider tabindex=0 aria-label="Warmth" aria-valuemin=0 aria-valuemax=50 aria-valuenow=0></div></div><div id=shaft><div id=lift role=slider tabindex=0 aria-orientation=vertical aria-label="Height" aria-valuemin=0 aria-valuemax=50 aria-valuenow=0></div></div>
 <ul id=list style="padding:0"><li role=button>Alpha<li role=button>Bravo<li role=button>Charlie<li role=button>Delta</ul>
 <div class=d draggable=true id=drag5 role=button>Old style card</div><div id=zone role=button aria-label="Drop zone">Drop zone</div>
 <div id=col><canvas id=pad width=640 height=420></canvas><br><button id=btn>Press me twice</button><p id=ev></p></div>
 <script>window.log=[];window.board={x:0,y:0,pts:[],keys:[]};const $=i=>document.getElementById(i);
 thumb.onpointerdown=e=>{thumb.setPointerCapture(e.pointerId);thumb.o=e.clientX-thumb.offsetLeft;thumb.on=1};thumb.onpointermove=e=>{if(!thumb.on)return;let x=Math.max(0,Math.min(280,e.clientX-thumb.o));thumb.style.left=x+'px';thumb.setAttribute('aria-valuenow',Math.round(x/280*50))};thumb.onpointerup=()=>thumb.on=0;
+lift.onpointerdown=e=>{lift.setPointerCapture(e.pointerId);lift.o=e.clientY-lift.offsetTop;lift.on=1};lift.onpointermove=e=>{if(!lift.on)return;let y=Math.max(0,Math.min(180,e.clientY-lift.o));lift.style.top=y+'px';lift.setAttribute('aria-valuenow',Math.round((180-y)/180*50))};lift.onpointerup=()=>lift.on=0;
 let held=null;list.onpointerdown=e=>{held=e.target.closest('li');list.setPointerCapture(e.pointerId)};list.onpointermove=e=>{if(!held)return;for(const li of list.children){if(li===held)continue;const r=li.getBoundingClientRect();if(e.clientY>r.top&&e.clientY<r.bottom){const after=e.clientY>r.top+r.height/2;list.insertBefore(held,after?li.nextSibling:li);break}}};list.onpointerup=()=>held=null;
 drag5.ondragstart=e=>{log.push('dragstart');e.dataTransfer.setData('text','card')};drag5.ondragend=()=>log.push('dragend');zone.ondragover=e=>e.preventDefault();zone.ondrop=e=>{e.preventDefault();log.push('drop')};
 const cx=pad.getContext('2d');let on=0,sp=0;addEventListener('keydown',e=>{if(e.code=='Space'){sp=1;e.preventDefault()}});addEventListener('keyup',e=>{if(e.code=='Space')sp=0});
@@ -121,6 +122,8 @@ def desktop():
         r, ms, began = run(S, {"do": "drag", "id": "Loudness", "slide": 70}, g); check("a plain slider to 70 percent", r is None and js("+range.value") in range(136, 145), f"{js('+range.value')} of 200, {ms} ms, moving after {began} | {r}")
         r, ms, _ = run(S, {"do": "drag", "id": "Loudness", "slide": 0}, g); check("and to nothing", r is None and js("+range.value") == 0, f"{js('+range.value')}, {ms} ms | {r}")
         r, ms, _ = run(S, {"do": "drag", "id": "Warmth", "slide": 40}, g); check("a home-made slider to 40 percent", abs(js("+thumb.getAttribute('aria-valuenow')") - 20) <= 1, f"{js('thumb.getAttribute(`aria-valuenow`)')} of 50, {ms} ms | {r}")
+        r, ms, _ = run(S, {"do": "drag", "id": "Warmth", "slide": 100}, g); top = js("+thumb.getAttribute('aria-valuenow')"); r, ms, _ = run(S, {"do": "drag", "id": "Warmth", "slide": 30}, g); check("to its end, and back from there to 30 percent", top == 50 and abs(js("+thumb.getAttribute('aria-valuenow')") - 15) <= 1, f"{top}, then {js('thumb.getAttribute(`aria-valuenow`)')} of 50, {ms} ms | {r}")
+        r, ms, _ = run(S, {"do": "drag", "id": "Height", "slide": 60}, g); check("and one that goes up to 60 percent", abs(js("+lift.getAttribute('aria-valuenow')") - 30) <= 1, f"{js('lift.getAttribute(`aria-valuenow`)')} of 50, {ms} ms | {r}")
         order = lambda: js("[...list.children].map(x=>x.textContent.trim())")
         r, ms, _ = run(S, {"do": "drag", "from": "Alpha", "to": "Charlie", "edge": "after"}, g); check("a list put in another order", order() == ["Bravo", "Charlie", "Alpha", "Delta"], f"{order()}, {ms} ms | {r}")
         r, ms, _ = run(S, {"do": "drag", "from": "Delta", "to": "Bravo", "edge": "before"}, g); check("and upwards", order() == ["Delta", "Bravo", "Charlie", "Alpha"], f"{order()}, {ms} ms | {r}")

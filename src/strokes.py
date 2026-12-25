@@ -1591,12 +1591,14 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         goal, tick = low + max(0, min(100, want)) / 100 * span, max(q.CurrentSmallChange or 0, span / 100)
         r = row["el"].CurrentBoundingRectangle
         wide, high_ = r.right - r.left, r.bottom - r.top
-        flat, whole = wide >= high_, max(wide, high_) > 3 * min(wide, high_)
+        whole, way = max(wide, high_) > 3 * min(wide, high_), row["el"].CurrentOrientation
+        flat = wide >= high_ if whole or not way else way == 1          # only its handle: the form of that says nothing, and a square one is a point higher than wide at scaling 125. So the page is asked
         thumb = min(wide, high_)
         spot = lambda v: (r.left + thumb / 2 + v * (wide - thumb), r.top + high_ / 2) if flat else (r.left + wide / 2, r.bottom - thumb / 2 - v * (high_ - thumb))
         a = spot((q.CurrentValue - low) / span) if whole else window.point(row)
         self.asked(window, a, a)
-        b = spot((goal - low) / span) if whole else (a[0] + 40, a[1])
+        near = 40 if goal >= q.CurrentValue else -40          # how far its way is nobody knows yet, so first a little, and not past the end where it stands
+        b = spot((goal - low) / span) if whole else (a[0] + near, a[1]) if flat else (a[0], a[1] - near)
         for _ in range(4):
             was = q.CurrentValue
             if abs(was - goal) <= tick * .75:
