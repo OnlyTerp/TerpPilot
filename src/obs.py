@@ -526,6 +526,8 @@ class Obs:
         if to in ("start", "stop"):
             if now["outputActive"] == on:
                 undo.note(self.host, "other", "", undo.gone("The recording was like that before you asked, so I leave it."))
+                if on and now.get("outputPaused"):          # for OBS a paused one counts as running, and he would play on with nothing being recorded
+                    return "The recording is paused. Say resume the recording to go on with it."
                 return "It is already recording." if on else "It is not recording."
             path = w.ask("StartRecord" if on else "StopRecord").get("outputPath")
             if not self.until(lambda: state()["outputActive"] == on, 10):

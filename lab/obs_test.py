@@ -226,7 +226,8 @@ def way():
 
     # recording, as system.py asks for it
     import system; sys_ = system.System.__new__(system.System); sys_.host, sys_.button = s.host, lambda n: 1 / 0
-    check("recording goes over the remote control once it is set up", sys_.do_record(dict(to="start"), None) is None and o.rec); check("already recording", "already" in sys_.do_record(dict(to="start"), None)); sys_.do_record(dict(to="pause"), None); check("pause and resume", o.paused and sys_.do_record(dict(to="resume"), None) is None and not o.paused)
+    check("recording goes over the remote control once it is set up", sys_.do_record(dict(to="start"), None) is None and o.rec); check("already recording", "already" in sys_.do_record(dict(to="start"), None)); sys_.do_record(dict(to="pause"), None); check("start while it is paused: it does not say that it is recording", o.paused and "is paused" in (sys_.do_record(dict(to="start"), None) or ""))
+    check("pause and resume", o.paused and sys_.do_record(dict(to="resume"), None) is None and not o.paused)
     check("stop: the very file", sys_.do_record(dict(to="stop"), None) == "Stopped. The recording is 2026-12-23 10-00-00.mkv, 2 MB." and not o.rec); check("pause without a recording", refuses(lambda: sys_.do_record(dict(to="pause"), None), "not recording"))
 
     # it goes away and comes back; what is written down
