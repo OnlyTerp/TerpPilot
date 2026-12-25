@@ -114,6 +114,24 @@ def real(folder):
     return at, leads(os.path.join(at, common))
 
 
+def links(*bases):
+    """Any link in there, however deep: git opens refs and objects by name."""
+    todo, seen = list(set(bases)), 0
+    while todo:
+        try:
+            with os.scandir(todo.pop()) as inside:
+                for x in inside:
+                    seen += 1
+                    if x.is_symlink():
+                        leads(x.path)
+                    elif x.is_dir(follow_symlinks=False) and x.name not in ("lfs", "hooks"):
+                        todo.append(x.path)
+        except OSError:
+            continue
+        if seen > ENTRIES:
+            raise Cannot("its .git folder has more files than I can check")
+
+
 def alternates(objects, deep=0):
     """Other folders where git looks for objects, and those that these name."""
     if deep > 5:                                # git gives up there as well
@@ -135,20 +153,7 @@ def guard(folder, halt=None):
     at, common = real(folder)
     if not re.match(r"ref:\s*refs/|[0-9a-f]{40}", small(leads(os.path.join(at, "HEAD")), 10_000)) or not all(os.path.isdir(leads(os.path.join(common, x))) for x in ("objects", "refs")):
         raise Cannot("its .git folder is damaged")                  # git would go on and look for another one, in the folder itself or above it
-    todo, seen = list({at, common}), 0
-    while todo:                                 # any link in there, however deep: git opens refs and objects by name
-        try:
-            with os.scandir(todo.pop()) as inside:
-                for x in inside:
-                    seen += 1
-                    if x.is_symlink():
-                        leads(x.path)
-                    elif x.is_dir(follow_symlinks=False) and x.name not in ("modules", "lfs", "hooks"):
-                        todo.append(x.path)
-        except OSError:
-            continue
-        if seen > ENTRIES:
-            raise Cannot("its .git folder has more files than I can check")
+    links(at, common)
     alternates(leads(os.path.join(common, "objects")))
     for base in {at, common}:
         for name in ("config", "config.worktree"):
@@ -184,7 +189,7 @@ def nested(folder, halt, indexes):
         except OSError:
             continue
         if here != folder and any(x.casefold() == ".git" for x in inside):
-            real(here)
+            links(*real(here))
         ignored, skip = leaves_out(inside[".gitignore"].path, ignored) if ".gitignore" in inside else (ignored, ignored)
         todo += [(x.path, ignored) for n, x in inside.items() if n.casefold() not in (".git", ".gitignore") and not (skip and not lists and n == "node_modules" and not os.path.lexists(os.path.join(x.path, ".git")))]
 

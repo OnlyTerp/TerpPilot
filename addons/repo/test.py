@@ -256,6 +256,9 @@ if os.name != "nt":                             # making a link needs a right on
     for at, to in ((trap / ".git" / "refs" / "heads" / "far", "//far/away/x"), (trap / ".git" / "objects" / "ab", "//far/away/ab"), (trap / ".git" / "commondir", "//far/away/x"), (trap / ".git" / "info" / "hop", TMP / "hop")):
         (TMP / "hop").is_symlink() or (TMP / "hop").symlink_to("//far/away")
         hidden("leads to another PC", lambda: at.symlink_to(to), at.unlink)
+    (trap / "deep").mkdir()
+    hidden("leads to another PC", lambda: (git(trap / "deep", "init", "-q"), (trap / "deep" / ".git" / "refs" / "heads" / "x").symlink_to("//far/away")), (trap / "deep" / ".git" / "refs" / "heads" / "x").unlink)
+    shutil.rmtree(trap / "deep")
     fails("leads to the network", "add", path=str(TMP / "hop" / "code"))
     (code / "linked").mkdir()
     (code / "linked" / ".git").symlink_to("//far/away/.git")
