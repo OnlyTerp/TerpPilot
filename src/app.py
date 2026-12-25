@@ -267,7 +267,7 @@ class Session:
         meter.book.open(self.data)
         gaming.games = gaming.Games(self.data / "games.txt")
         deaf.path = self.data / "deaf.json"
-        busy.tell, busy.spare = self.in_line, lambda: not gaming.games.at(self.desktop.front)
+        busy.tell, busy.spare = self.model_away, lambda: not gaming.games.at(self.desktop.front)
         self.told_front = self.seen_front = ""
         self.alone = parts.now()["voice"]["use"] == "local"      # no voice service: this PC's ears hear everything he says
         self.whose = Whose(self.mixed)
@@ -2867,7 +2867,7 @@ class Session:
                 if self.job and isinstance(self.job[3], queue.Queue):       # somebody waits for what comes of it
                     self.job[3].put(dict(status="error", say=say))
 
-    def in_line(self, text, aloud=False):
+    def model_away(self, text, aloud=False):
         """The model is there, but busy or being loaded, and what he asked for waits. See busy.py."""
         self.log("away", why=text)
         if self.active:
