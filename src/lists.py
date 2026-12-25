@@ -8,7 +8,6 @@ import re
 import threading
 import time
 
-import native
 import privacy
 import reflex
 import undo

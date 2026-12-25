@@ -19,7 +19,6 @@ import threading
 import time
 import zipfile
 
-import native
 import privacy
 import tidy
 import words

@@ -31,7 +31,7 @@ def old_files():
         with With(native, k=K): check("Windows set to UTF-8: the western one", native.ansi() == "cp1252")
     for land, code, word in (("Russian", "cp1251", "Сбербанк"), ("Polish", "cp1250", "Śląski Żubr"), ("Japanese", "cp932", "三井住友銀行"), ("German", "cp1252", "Müller")):
         home = Path(SCRATCH) / f"lang {code}"; home.mkdir(exist_ok=True); f = home / "old.txt"; f.write_bytes(f"{word}\r\nNetflix\r\n".encode(code))
-        with With(native, ansi=lambda code=code: code) if hasattr(native, "ansi") else With(native):
+        with With(native, ansi=lambda code=code: code) if hasattr(native, "ansi") else With(native), With(pc, OLD=code):
             if hasattr(privacy, "ansi"): privacy.ansi = native.ansi
             owner = next(c for c in vars(privacy).values() if isinstance(c, type) and "written" in vars(c)); x = object.__new__(owner); x.path = f
             check(f"{land} PC: the list of private names, saved by an old editor", word in x.written(), x.written())
