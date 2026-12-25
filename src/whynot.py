@@ -40,6 +40,7 @@ KINDS = [(kind, re.compile("(?i)" + rule)) for kind, rule in (
     ("gone", r"^\w+ exited|voice service stopped|process has terminated|broken pipe"),
     ("broken", r"internal ?server ?error|\bapi_error\b"),
     ("cut", r"stream disconnected|closed connection|incomplete chunked"))]
+MIDWAY = dict(rate_limit_error="rate", overloaded_error="busy", api_error="broken", timeout_error="late")          # in the middle of an answer the number is still that of a good one, and only this says what it was
 BY = {401: "out", 402: "credit", 403: "denied", 404: "model", 408: "late", 413: "long", 429: "rate", 503: "busy", 504: "late", 529: "busy"}
 
 MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
@@ -165,6 +166,7 @@ def from_service(e, who, model="", key="", home=False, begun=False):
     status = status if status >= 400 else int(code) if re.fullmatch(r"[45]\d\d", code) else 0         # in the middle of an answer the status is 200, and the real one stands in the text
     if status or body:
         sort = kind(f"{code} {body.get('type') if isinstance(body, dict) else ''} {e}", status) or ("" if status else "cut")
+        sort = MIDWAY.get(body.get("type"), sort) if not status and isinstance(body, dict) else sort
         sort = "credit" if status == 402 else "out" if status == 401 else sort
     else:
         said = chain(e)

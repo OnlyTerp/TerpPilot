@@ -612,7 +612,8 @@ class AnthropicBrain(Web):
                     self.spent(u.input_tokens + new + old, old, u.output_tokens)
                 if m.stop_reason == "refusal":
                     raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
-                self.talk.append(dict(role="assistant", content=m.content))         # as it came, thinking included: the service checks that
+                kept = [b for b in m.content if b.type != "text" or b.text]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it
+                self.talk.append(dict(role="assistant", content=kept or [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
                 if m.stop_reason != "pause_turn":
                     break
             at = max((i for i, b in enumerate(m.content) if b.type.endswith("tool_result")), default=-1)      # what it says after its last search
@@ -688,6 +689,11 @@ class OpenBrain(Web):
     def size(m):
         return len(m["content"]) if isinstance(m["content"], str) else sum(len(p.get("text", "")) or 6000 for p in m["content"])
 
+    @staticmethod
+    def words(m):
+        """The characters of text alone. A picture is a few thousand tokens to one model and 256 to another, so it says nothing about how much was read."""
+        return len(m["content"]) if isinstance(m["content"], str) else sum(len(p.get("text", "")) for p in m["content"])
+
     @property
     def place(self):
         """The number of the question that comes next. Only a brain that has to forget some by itself has this."""
@@ -728,7 +734,7 @@ class OpenBrain(Web):
         return t.done()
 
     def read(self, t):
-        o, sent, used, why, hidden = self.lib, sum(map(self.size, self.talk)), None, None, Hidden(t.add)
+        o, sent, used, why, hidden = self.lib, sum(map(self.words, self.talk)), None, None, Hidden(t.add)
         wrote, looked, mused = "", 0, False     # everything it writes, its thoughts as well
         try:
             self.stream = self.client.chat.completions.create(model=self.name, messages=self.talk, stream=True, stream_options=dict(include_usage=True), **self.more, **(dict(response_format=self.form) if self.form else {}))

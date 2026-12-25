@@ -48,8 +48,11 @@ ODD = OSError, ValueError, LookupError, TypeError, AttributeError, http.client.H
 
 def get(url, send=None, wait=2):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
-    with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
-        return json.loads(r.read(1 << 24) or b"{}")
+    try:
+        with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
+            return json.loads(r.read(1 << 24) or b"{}")
+    except http.client.HTTPException as e:      # another program has that port and does not speak HTTP, or only HTTPS. For whoever asks that is the same as nobody there, and it is no OSError by itself
+        raise OSError(f"no web server answers there: {e!r}"[:120]) from e
 
 
 def base(address):
@@ -825,6 +828,8 @@ def before():
 
 
 def toml(v):
+    if isinstance(v, list):                     # a table can stand in a list as well, as in extra = { plugins = [{ id = "web" }] }
+        return "[" + ", ".join(map(toml, v)) + "]"
     return "{ " + ", ".join(f"{json.dumps(k)} = {toml(x)}" for k, x in v.items()) + " }" if isinstance(v, dict) else json.dumps(v, ensure_ascii=False)
 
 

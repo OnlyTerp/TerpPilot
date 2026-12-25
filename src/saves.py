@@ -3,6 +3,7 @@
 From right before the press it is looked, cheapest first, for a sign: the file has other contents, the star has left the title, the window says so itself, the form emptied or went away.
 A dialog, a red line or a full disk that says no counts more than any of those. When nothing speaks he hears just that. What it takes costs no question to a brain.
 """
+import contextlib
 import copy
 import os
 import re
@@ -36,6 +37,7 @@ DRAFT = re.compile(r"\b(?:draft|entwurf|brouillon|borrador|rascunho|bozza)", re.
 OFF = re.compile(r"\W*(?:un-?save|remove|undo|entfernen|retirer|quitar|remover|rimuovi)\b", re.I)      # what a "Save" says that has been pressed
 NOW = "It is saved now."
 BOXES = ("Edit", "ComboBox", "Document")
+FILE = re.compile(r"\b(?:files?|attach\w*|upload\w*|browse|datei\w*|hochladen|durchsuchen|fichiers?|parcourir|archivos?|ficheiros?|arquivos?|bestand\w*|pliku?|fil(?:er)?)\b|файл|ファイル|文件|파일|[^\s.]\.[a-z][a-z0-9]{1,4}\W*$", re.I)         # the button that a page has for choosing one, and it says which one was chosen
 WAIT, SLOW, SURE = 2.3, 12.0, 1.5       # for a sign when nothing moves; while it says that it is saving; how long a page has to stand by a "Saved" that came sooner than any server answers
 
 
@@ -303,7 +305,7 @@ class Save:
                 try:
                     (self.window.look if getattr(self.window, "painted", None) else self.window.read)()        # what is painted is only in its picture
                 except Exception as e:          # it is busy and does not answer, or it closes just now
-                    if type(e).__name__ not in ("Stop", "COMError"):
+                    if type(e).__name__ not in ("Stop", "Deaf", "COMError"):
                         raise
                     busy = True
                 else:
@@ -343,13 +345,13 @@ class Save:
 
     def fetch(self, had, check=lambda: None):
         """When nothing else speaks: is it still there after the page was loaded again? Only where every box that has something in it was filled in just now, so that no words of his can be lost,
-        and said something else before: a form that begins empty is empty again either way. Boxes to tick would lose what was ticked. had: what the boxes said before."""
+        and said something else before: a form that begins empty is empty again either way. Boxes to tick would lose what was ticked, and a file that he chose would be gone. had: what the boxes said before."""
         page, mine = self.window, dict(self.filled)
         if self.state != "open" or self.fetched or not self.page or not mine or not str(getattr(page, "url", "")).startswith("http") or any(len(t) > 200 or not had.get(l) or flat(had[l]) == flat(t) for l, t in mine.items()):
             return self.state
         fields = lambda: [r for r in page.read().rows.values() if r["role"] in BOXES and r.get("web")]
         now = fields()
-        if page.url != self.press.url or any(r["role"] in ("CheckBox", "RadioButton", "Slider", "Spinner") and r.get("web") for r in page.rows.values()) or len(now) < len(mine) or any(r.get("is_password") or (r.get("value") or r["role"] == "Document") and r.get("label") not in mine for r in now) or len({r.get("label") for r in now}) < len(now):
+        if page.url != self.press.url or any(r["role"] in ("CheckBox", "RadioButton", "Slider", "Spinner") and r.get("web") for r in page.rows.values()) or any(r["role"] == "Button" and r.get("web") and FILE.search(f"{r.get('label') or ''} {r.get('value') or ''}") for r in page.rows.values()) or len(now) < len(mine) or any(r.get("is_password") or (r.get("value") or r["role"] == "Document") and r.get("label") not in mine for r in now) or len({r.get("label") for r in now}) < len(now):
             return self.state
         self.fetched = True
         try:
@@ -361,10 +363,11 @@ class Save:
             time.sleep(.15)                     # some fill their boxes only then
             now = {r.get("label"): flat(r.get("value")) for r in fields()}
         except Exception as e:
-            if type(e).__name__ not in ("Stop", "COMError"):
+            if type(e).__name__ not in ("Stop", "Deaf", "COMError"):
                 raise
             if getattr(page, "asks", ""):       # it wants to send the form a second time, or warns that something is lost
-                page.key("escape")
+                with contextlib.suppress(Exception):
+                    page.key("escape")
             return self.state
         if any(OPEN.search(ALL.sub("", t)) or DRAFT.search(t) for t in proof.said(page)):       # the page has kept it for itself, and nobody else has it
             return self.state
@@ -375,7 +378,7 @@ class Save:
                 try:
                     page.set(r, mine[r["label"]]) if r.get("label") in mine else None
                 except Exception as e:
-                    if type(e).__name__ not in ("Stop", "COMError"):
+                    if type(e).__name__ not in ("Stop", "Deaf", "COMError"):
                         raise
             self.why = "after the page was loaded again the old text is there"        # a slow server may still take it, so that is no certain no
         return self.state

@@ -40,7 +40,7 @@ def blocked(chrome):
     check("blocked by Windows: what, how to type instead, and a button to the settings", got == ["Windows blocked the microphone. Allow it in Settings, then try again.", "Or press Ctrl + Alt + K and type", "Settings"], got)
     check("all of it can be read without a mouse", b.whole(), b.seen()); b.later(60); check("it is still there a minute later", b.seen() == got, b.seen())
     check("a screen reader hears it, with the way to type", "Allow it in Settings" in (t := b.js("$('aloud').textContent")) and "Ctrl + Alt + K" in t, t)
-    b.js("$('main').click()"); check("the button asks for that page by its name, and starts no call", b.js("ASKED") == ["microphone"] and b.js("!pc&&!opening"), b.js("ASKED"))
+    b.js("$('main').click()"); check("the button asks for that page by its name, and starts no call", b.js("OUT.filter(m=>m.t==='microphone').length+ASKED.length") == 1 and b.js("!pc&&!opening"), b.js("ASKED"))
     b.say(t="write"); b.p.wait_for_timeout(150); b.p.keyboard.press("Tab"); b.p.wait_for_timeout(50); check("with the keyboard alone: the box, then Tab to the button", b.js("document.activeElement.id+$('main').textContent") == "mainSettings", b.js("document.activeElement.id+$('main').textContent"))
     b.js("$('box').focus()"); b.p.keyboard.type("open YouTube"); check("once he has typed something it is Send", b.js("$('main').textContent") == "Send"); b.js("$('box').value='';write(false)")
     b.p.wait_for_timeout(1200); b.js("STATUS='granted';WRONG='';1"); check("allowed: it says so by itself, with the key that is his", b.wait("$('line').innerText.includes('allowed now')") and b.seen()[1:] == ["Press Ctrl + Alt + J and talk", "Talk"], b.seen()); b.picture("allowed")
@@ -156,7 +156,7 @@ def spoken(chrome):
         b.js("WRONG='NotFoundError';1"); b.say(t="toggle"); b.wait("kind==='it'"); b.p.wait_for_timeout(350); check("  no microphone: how to go on without one stands at the end, and is there", "Ctrl + Alt + K" in b.seen()[0] and b.whole(), b.seen())
         b.js("WRONG='NotReadableError';1"); b.say(t="toggle"); b.wait("ill()"); check("  the microphone is held", b.seen() == [bar["Another program holds the microphone. Close it, then try again."], fill("Or press {} and type", "Ctrl + Alt + K"), bar["Talk"]] and b.whole(), b.seen())
         b.js("STATUS='denied';WRONG='NotAllowedError';1"); check("  blocked: the button is there in his language as well", b.wait("ails(text[0])==='microphone'") and b.seen() == [bar["Windows blocked the microphone. Allow it in Settings, then try again."], fill("Or press {} and type", "Ctrl + Alt + K"), bar["Settings"]] and b.whole(), b.seen()); b.picture(f"{c}-blocked")
-        b.js("$('main').click()"); check("  and it opens the settings of Windows", b.js("ASKED") == ["microphone"], b.js("ASKED"))
+        b.js("$('main').click()"); check("  and it opens the settings of Windows", b.js("OUT.filter(m=>m.t==='microphone').length+ASKED.length") == 1, b.js("ASKED"))
         b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); b.p.wait_for_timeout(200); check("  a question that waits for a yes is never one of these lines", b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 

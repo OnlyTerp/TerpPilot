@@ -121,6 +121,9 @@ class Hands:
             self.start()
             if self.cursor:
                 self.trade("tools/call", self.cursor)
+        except FileNotFoundError:
+            self.started = 0.0              # nothing ran, so the next one need not wait
+            raise RuntimeError(MISSING)
         except (EOFError, OSError) as e:
             raise RuntimeError(f"the driver does not start: {e}")
 
@@ -169,7 +172,7 @@ class Hands:
             self.send(dict(jsonrpc="2.0", id=self.n, method=method, params=params))
             while True:
                 line = self.p.stdout.readline()
-                if not line:
+                if not line.endswith(b"\n"):        # nothing, or half an answer: it ended while it was writing a long one
                     raise EOFError("driver exited")
                 reply = json.loads(line)
                 if reply.get("id") == self.n:

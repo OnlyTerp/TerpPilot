@@ -145,7 +145,11 @@ class Scribe:
     async def open(self):
         import aiohttp
         if self.line and not self.line[0].closed:
-            return self.line[0]
+            try:                                # only who reads hears that the other side has hung up meanwhile, and "closed" does not know it before
+                while (said := await asyncio.wait_for(self.line[0].receive(), .01)).type.name == "TEXT" and "error" not in said.json():
+                    pass                        # a greeting, or that the hints have come
+            except TimeoutError:                # nothing: it is still there
+                return self.line[0]
         await self.hang_up()
         ask = dict(model_id=MODEL, audio_format=f"pcm_{RATE}", commit_strategy="manual", no_verbatim="true", language_code=self.language, keepalive_interval_ms=5000)
         web = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=3))

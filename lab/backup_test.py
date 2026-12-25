@@ -1,6 +1,6 @@
 """backup.py, copies.py, scheduler.py: backups by Windows' own scheduler. Practice folders, and a folder of its own in the scheduler that is gone afterwards. No window, no model, no sound.
 
-    python lab/backup_test.py [part ...]      parts: words files plan kept windows app closed wake
+    python lab/backup_test.py [part ...]      parts: words called files halves plan kept windows app closed wake
 """
 import ctypes, datetime as dt, hashlib, json, os, random, shutil, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -155,7 +155,14 @@ def plans():
     b.forget(); check("delete everything: the plans go from Windows' list", not W.rows and not b.plans)
     h, b, top = rig("names", start=False); to = top / "drive"; ran = lambda b, top: (time.sleep(.05), copies.main(str(top / "data/backups/1.json")), b.look())
     for x, age in (("Oak", 100), ("Elm", 5000)): h.ask("back up these", what=str(put(top / x / "Invoices/1.txt", x.encode(), age).parent), to=str(to)); ran(b, top)
-    got = {str(p.relative_to(to)): p.read_bytes() for p in to.rglob("*.txt")}; check("two folders of one name, the second when the first backup is long over: still not in one", not b.plans and got == {"Invoices\\1.txt": b"Oak", "Invoices 2\\1.txt": b"Elm"}, (got, h.spoke))
+    own = next(to.glob("Backup of *"), to); got = {str(p.relative_to(own)): p.read_bytes() for p in to.rglob("*.txt")}; check("two folders of one name, the second when the first backup is long over: still not in one", not b.plans and got == {"Invoices\\1.txt": b"Oak", "Invoices 2\\1.txt": b"Elm"}, (got, h.spoke))
+    # what lies there and is not of this program: another PC's copies, or an old laptop's files
+    h, b, top = rig("theirs", start=False); to, docs = top / "drive", put(top / "Documents/budget.txt", b"mine", 5000).parent; own = f"Backup of {backup.platform.node() or 'this PC'}" + f" ({os.environ.get('USERNAME')})" * bool(os.environ.get("USERNAME")); step = dict(what="documents", to=str(to), days="daily")
+    old = [put(to / x, b"theirs", 9e5) for x in ("Documents/budget.txt", f"{own}/Documents/budget.txt", f"{own}/{copies.EARLIER}/Documents 2/budget.txt")]; was = tree(to); h.ask("back up my documents", **step); ran(b, top); put(docs / "budget.txt", b"mine, new", 50); ran(b, top); now = tree(to)
+    check("files of that name that lie there already are neither moved nor written over, also after two runs", all(now[x] == y for x, y in was.items()) and (to / own / "Documents 3/budget.txt").read_bytes() == b"mine, new" and (to / own / copies.EARLIER / "Documents 3/budget.txt").read_bytes() == b"mine", now)
+    h.ask("back up my documents", **dict(step, days=["fri"])); check("the same with another day goes on in its own copies", b.plans["1"]["from"] == [[str(docs), "Documents 3"]] and len(b.plans) == 1, b.plans); h.ask("stop all my backups"); h.ask("back up my documents", **step); check("and so does one that he had stopped", b.plans["1"]["from"] == [[str(docs), "Documents 3"]], b.plans)
+    two = top / "stick"; put(two / own / "Documents 3/budget.txt", b"theirs"); h.ask("and on the stick", **dict(step, to=str(two))); check("a folder it knows from another drive: there it looks as well", b.plans["2"]["from"] == [[str(docs), "Documents"]], b.plans)
+    b.plans["1"].update(below="", **{"from": [[str(docs), "Documents"]]}); h.ask("back up my documents", **dict(step, days=["sun"])); check("a plan from before, without a folder of its own there, stays with its copies", (b.plans["1"]["below"], b.plans["1"]["from"], b.plans["1"]["days"]) == ("", [[str(docs), "Documents"]], [6]), b.plans)
     h, b, top = rig("ahead", start=False); put(top / "Documents/a.txt"); h.ask("back up my documents", what="documents", to=str(top / "drive"), on=(dt.date.today() + dt.timedelta(3)).isoformat(), at="20:00"); h.ask("run the backup now", act="now", what=""); ran(b, top)
     check("one for a later day still stands on Windows' list after it ran now as well", list(b.plans) == list(b.tasks.rows) == ["1"], (b.plans, h.spoke)); [p.update(on=dt.date.today().isoformat(), at="00:00") for p in b.plans.values()]; ran(b, top); check("and it goes when its day is over", not b.plans and not b.tasks.rows, b.plans)
     h, b, top = rig("call", start=False); kept = []; h.addons["meetings"] = Fake(hold=lambda text, exact=False, of=None: kept.append(text) or text); b.tell("The backup of Documents did not work.", True); check("in his video call it is written and kept, not said", len(kept) == 1 and not h.spoke, (kept, h.spoke))
@@ -164,10 +171,32 @@ def plans():
     h, b, top = rig("nobody", start=False); asked = []; b.look, b.wait, b.stir = asked.append, 0, Fake(wait=lambda s: b.over.set(), clear=lambda: None, set=lambda: None)
     for here in (False, True): b.is_there = lambda: here; b.over.clear(); b.loop()
     check("what Windows' list has to tell waits for him, too", asked == [False, True], asked)
-    h, b, top = rig("network", start=False); nas = r"\\nas\home\backup"; b.target = lambda to: (nas, [1, ""], nas); h.ask("back up my documents", what="documents", to=nas, days="daily"); check("a folder in the network: each PC has one of its own in it", b.plans["1"]["below"].startswith("Backup of ") and "Backup of " in h.cards[-1][1], h.cards[-1])
+    h, b, top = rig("network", start=False); real, copies.look = copies.look, lambda path: None; nas = r"\\nas\home\backup"; b.target = lambda to: (nas, [1, ""], nas); h.ask("back up my documents", what="documents", to=nas, days="daily"); check("a folder in the network: each PC has one of its own in it", b.plans["1"]["below"].startswith("Backup of ") and "Backup of " in h.cards[-1][1], h.cards[-1])
     mine, was = b.plans["1"]["below"], os.environ.get("USERNAME"); os.environ["USERNAME"] = "Mara"
-    h, b, top = rig("network2", start=False); b.target = lambda to: (nas, [1, ""], nas); h.ask("back up my documents", what="documents", to=nas, days="daily"); os.environ.pop("USERNAME"); os.environ.update({"USERNAME": was} if was else {})
+    h, b, top = rig("network2", start=False); b.target = lambda to: (nas, [1, ""], nas); h.ask("back up my documents", what="documents", to=nas, days="daily"); copies.look = real; os.environ.pop("USERNAME"); os.environ.update({"USERNAME": was} if was else {})
     check("and so has each person on one PC: their Documents do not end up in one", b.plans["1"]["below"] != mine and "(Mara)" in b.plans["1"]["below"], (mine, b.plans["1"]["below"]))
+
+
+
+
+def called():
+    """Folders with "and" in their name, as a brain gives them."""
+    top = OUT / "called"; at = {x: [put(top / x / "a.txt").parent] for x in ("research and development", "photos and videos", "pictures", "videos", "documents")}; b = backup.Backup.__new__(backup.Backup); b.host = Host(top / "data", at)
+    got = lambda what: [os.path.basename(p) for p in b.folders(what)]
+    check("a folder whose name has an \"and\" in it is one folder, and that one", got("Research and Development") == ["research and development"] and got("Photos and Videos") == ["photos and videos"], got("Photos and Videos"))
+    check("two folders are still two", got("documents and pictures") == ["documents", "pictures"] and got("Documents, videos and pictures") == ["documents", "videos", "pictures"])
+
+
+def halves():
+    """A copy that does not get to its place leaves nothing behind. Runs also where there is no Windows, with a stand-in for its copying."""
+    top = OUT / "halves"; src, to, half = put(top / "src/film.mkv", b"film" * 500), top / "to", "unfinished 1.terppilot"; put(to / "Documents/film.mkv", b"old"); was = copies.long, copies.k
+    if os.name != "nt": copies.long, copies.k = lambda p: p, Fake(CopyFileExW=lambda a, b, *_: bool(shutil.copy2(a, b)), CreateMutexW=lambda *a: 1, WaitForSingleObject=lambda *a: 0, ReleaseMutex=lambda h: 1, CloseHandle=lambda h: 1)
+    def copied(name): copies.copy(str(src), str(to / name), str(to), name, half)
+    in_way = to / copies.EARLIER / "Documents/film.mkv/folder"; in_way.mkdir(parents=True)          # the version before has no place to go
+    check("the old one cannot be moved out of the way: no half file stays there", refuses(lambda: copied("Documents/film.mkv"), "", OSError) and (to / "Documents/film.mkv").read_bytes() == b"old" and not (to / half).exists(), os.listdir(to))
+    real = copies.k; copies.k = Fake(**{x: getattr(real, x) for x in ("CreateMutexW", "WaitForSingleObject", "ReleaseMutex", "CloseHandle")}, CopyFileExW=lambda a, b, *_: real.CopyFileExW(a, b, *_) and src.open("ab").write(b"more"))
+    check("a recording that is still being written: nor here", refuses(lambda: copied("Documents/new.mkv"), "being written", OSError) and not (to / "Documents/new.mkv").exists() and not (to / half).exists(), os.listdir(to))
+    copies.k = real; copied("Documents/new.mkv"); check("and when it is done, it is copied", (to / "Documents/new.mkv").read_bytes() == src.read_bytes()); copies.long, copies.k = was
 
 
 def kept():
@@ -197,6 +226,13 @@ def kept():
     check("most files are only in the cloud, and nobody is there: it waits, and Windows shows it", not h.notes and not h.spoke and len(rows) == 1 and next(iter(rows[0][0].values()))[1] == "The backup of Documents left out 40 files" and rows[0][1] == "1-", (h.notes, rows)); b.is_there = lambda: True; b.look(); b.look()
     check("he is back: said aloud, once, and that was no good one", len(h.spoke) == 1 and "40 files are only in the cloud" in h.spoke[0] and "good" not in p, (h.spoke, p)); ran(b, top); far(put(top / "Documents/41.txt")); ran(b, top); check("the same the next day, or one more: a quiet note", len(h.spoke) == 1 and len(h.notes) == 2 and len(rows) == 1, (h.spoke, rows))
     [far(put(top / f"Documents/new {i}.txt")) for i in range(20)]; ran(b, top); check("many more: said again", len(h.spoke) == 2 and "61 files" in h.spoke[1] and len(rows) == 2, h.spoke); [put(top / f"Pictures/{i}.txt") for i in range(5)]; far(put(top / "Pictures/far.txt")); h.ask("and pictures", what="pictures", to=str(top / "drive"), days="daily"); ran(b, top, 2); check("a few of many: said once, and still a good one", len(h.spoke) == 3 and "1 file is only in the cloud" in h.spoke[2] and b.plans["2"].get("good"), h.spoke); bell.Bell = was
+    # an older file takes the name of one that is backed up
+    h, b, top = rig("older", start=False); put(top / "Documents/report.txt", b"draft", 100); put(top / "Documents/b.txt"); rows, was, bell.Bell = [], bell.Bell, lambda data, kind: Fake(keep=lambda *a: rows.append(a)); h.ask("back up my documents", what="documents", to=str(top / "drive"), days="daily"); p = b.plans["1"]; p["bell"] = True; b.save(p); ran(b, top); good, quiet = p["good"], len(h.spoke)
+    put(top / "Documents/report.txt", b"signed final", 9e5); ran(b, top); ran(b, top)
+    check("its copy is newer and stays: said aloud with its name, once, also by Windows, and that was no good one", quiet == 0 and len(h.spoke) == 1 and "1 copy is newer than the file here and stayed: report.txt." in h.spoke[0] and p["good"] == good and len(rows) == 1 and next(iter(rows[0][0].values()))[1:3] == ("The backup of Documents left out 1 file", "The copy there is newer, so it stayed."), (h.spoke, p, rows)); bell.Bell = was
+    # a file that is a folder now, and the other way round
+    one = OUT / "turned"; (one / "to").mkdir(parents=True); docs, there, p = one / "Documents", one / "to/Documents", plan(one / "Documents", one / "to"); put(docs / "x", b"file"); copies.run(p); (docs / "x").unlink(); put(docs / "x/y", b"in", 500); got = copies.run(p); put(docs / "x/y", b"in it", 50); more = copies.run(p); early = tree(one / "to" / copies.EARLIER)
+    check("a file that is a folder now: what is in it is backed up, and the old file and the version before are kept", (got["new"], got["missing"], more["changed"], more["missing"]) == (1, 0, 1, 0) and (there / "x/y").read_bytes() == b"in it" and early == {str(Path("Documents/x 2")): hashlib.md5(b"file").hexdigest(), str(Path("Documents/x/y")): hashlib.md5(b"in").hexdigest()} and not list((one / "to").glob("unfinished*")), (got, more, early))
     # OneDrive has taken his documents over
     h, b, top = rig("moved", start=False); docs, new = top / "Documents", top / "OneDrive/Documents"; put(docs / "a.txt"); step = dict(what="documents", to=str(top / "drive"), days=["sun"]); h.ask("back up my documents", **step); ran(b, top); p = b.plans["1"]; good = p["good"]; check("the plan knows that these are his documents", p["usual"] == {str(docs): "documents"} and not h.spoke, p)
     new.mkdir(parents=True); os.replace(docs / "a.txt", new / "a.txt"); put(docs / "desktop.ini"); ran(b, top); check("an empty folder is not called nothing new, and it is no good backup", "found no files in it" in h.notes[-1]["text"] and p["good"] == good and not h.spoke, h.notes); backup.places = lambda: dict(documents=[new, docs]); ran(b, top); b.look(True)
@@ -216,15 +252,15 @@ def kept():
 
 def windows():
     """The whole way with Windows' real scheduler: set up, run by Windows, found again at the next start."""
-    r = random.Random(5); W = scheduler.Tasks(OUT / "windows/data", "Backup"); h, b, top = rig("windows", W); to = top / "drive"; [put(top / f"Documents/{'sub/' * (i % 3)}{i}.bin", r.randbytes(20_000)) for i in range(300)]; put(to / "Documents/planted.txt", b"his")
+    r = random.Random(5); W = scheduler.Tasks(OUT / "windows/data", "Backup"); h, b, top = rig("windows", W); to = top / "drive"; [put(top / f"Documents/{'sub/' * (i % 3)}{i}.bin", r.randbytes(20_000)) for i in range(300)]
     try:
-        said = h.ask("back up my documents every sunday", what="documents", to=str(to), days=["sun"], at="20:00"); row = W.list().get("1"); check("it stands in Windows' scheduler, for the next Sunday at eight", row and row["on"] and row["next"].weekday() == 6 and row["next"].hour == 20 and "the first time" in said, (said, row))
+        said = h.ask("back up my documents every sunday", what="documents", to=str(to), days=["sun"], at="20:00"); its = to / b.plans["1"]["below"] / "Documents"; put(its / "planted.txt", b"his"); row = W.list().get("1"); check("it stands in Windows' scheduler, for the next Sunday at eight", row and row["on"] and row["next"].weekday() == 6 and row["next"].hour == 20 and "the first time" in said, (said, row))
         t = time.time(); print("    ", h.ask("run it now")); s = until(lambda: h.spoke); took = time.time() - t; check("Windows runs it, and he hears when it is done", s and "copied 300 files, 6 MB" in s[0], s); print(f"     told after {took:.1f} s")
-        a, z = tree(top / "Documents"), tree(to / "Documents"); check("all 300 are there by hash, and the planted file is still there", all(z.get(x) == v for x, v in a.items()) and (to / "Documents/planted.txt").read_bytes() == b"his", len(z))
+        a, z = tree(top / "Documents"), tree(its); check("all 300 are there by hash, and the planted file is still there", all(z.get(x) == v for x, v in a.items()) and (its / "planted.txt").read_bytes() == b"his", len(z))
         b.close(); to.rename(top / "unplugged"); W.run(1); res = top / "data/backups/1.result.json"; bad = until(lambda: json.loads(res.read_text("utf-8")).get("trouble")); check("with the program closed and the drive gone it still runs, and writes down why it failed", bad and "was not there" in bad, bad)
         h2 = Host(top / "data", {}); b2 = h2.addons["backup"] = backup.Backup(h2, W, wait=0); s = until(lambda: h2.spoke); check("the next start tells it, with the last good one", s and "did not work" in s[0] and "The last good one was today" in s[0], s); time.sleep(.2); b2.close()
         h3 = Host(top / "data", {}); b3 = h3.addons["backup"] = backup.Backup(h3, W, wait=0); time.sleep(.5); check("and the one after that does not say it again", not h3.spoke, h3.spoke); (top / "unplugged").rename(to)
-        said = h3.ask("When was my last backup?"); check("he can ask", "did not work" in said and "The next one is" in said, said); h3.ask("cancel my backup"); check("cancelled by voice: gone from Windows' scheduler, the copies stay", not W.list() and len(tree(to / "Documents")) == 301); b3.close()
+        said = h3.ask("When was my last backup?"); check("he can ask", "did not work" in said and "The next one is" in said, said); h3.ask("cancel my backup"); check("cancelled by voice: gone from Windows' scheduler, the copies stay", not W.list() and len(tree(its)) == 301); b3.close()
         h4 = Host(top / "data", {"documents": [top / "Documents"]}); b4 = h4.addons["backup"] = backup.Backup(h4, W, wait=0); put(top / "Documents/late.txt", b"late"); h4.ask("back up my documents", what="documents", to=str(to)); s = until(lambda: h4.spoke); check("once, now: the question says so, it runs, and leaves nothing behind", "once, now" in h4.cards[-1][0] and s and "copied 1 file" in s[0] and until(lambda: not W.list(), 5) is True and not b4.plans, (h4.cards, s)); b4.close()
     finally: [W.drop(i) for i in list(W.list())]
     code = subprocess.run(["schtasks", "/query", "/tn", "\\" + W.folder + "\\"], capture_output=True, creationflags=0x08000000).returncode; check("nothing of this test is left in the scheduler, not even the folder", code != 0, code)
@@ -241,10 +277,10 @@ def app_():
             S.how(steps=step); S.seen.clear(); r = S.later(s, "Keep a safe copy of my papers over there, once a week"); card = S.until(lambda: next((m for m in S.seen if m["t"] == "hold"), None)); check("the card names what, where and when, and nothing is set up yet", card and card["what"] == f"Back up Documents to {to}, every Sunday at 8 PM" and str(to) in card["item"] and not b.tasks.list(), card)
             s.answer(yes, "click"); r = r(20); check("yes: he hears what Windows has, not what the brain expected" if yes else "no: nothing", r and (r[1].startswith("Done. Documents will be backed up every Sunday at 8 PM") and list(b.tasks.list()) == ["1"] if yes else not b.tasks.list() and "backed up" not in r[1]), r)
         S.how(); r = S.ask(s, "What backups do I have?"); check("the list, without a model", r[1].startswith("Documents to ") and "The first one is" in r[1], r)
-        r = S.ask(s, "run the backup now"); t = S.until(lambda: next((m["text"] for m in S.seen if m["t"] == "saying" and "copied" in m.get("text", "")), None), 30); check("run now, by Windows, and told", "has started" in r[1] and t and "copied 1 file" in t and (to / "Documents/a.txt").read_bytes() == b"a", (r, t))
+        r = S.ask(s, "run the backup now"); t = S.until(lambda: next((m["text"] for m in S.seen if m["t"] == "saying" and "copied" in m.get("text", "")), None), 30); check("run now, by Windows, and told", "has started" in r[1] and t and "copied 1 file" in t and next(to.glob("Backup of */Documents/a.txt")).read_bytes() == b"a", (r, t))
         S.seen.clear(); r = S.later(s, "stop my backup"); S.until(lambda: any(m["t"] == "hold" for m in S.seen)); s.answer(True, "click"); r = r(20); check("stop my backup: asked, and gone", r and r[1].startswith("Done. No more backups") and not b.tasks.list(), r)
         r = S.later(s, "undo that")(20); check("undo that: back in Windows' scheduler", list(b.tasks.list()) == ["1"] and "as before" in r[1], r)
-        S.seen.clear(); r = S.later(s, "Delete everything you have on me"); card = S.until(lambda: next((m for m in S.seen if m["t"] == "hold"), None)); s.answer(True, "click"); r = r(20); check("delete everything: the question names the backups, and they stop", card and "backups" in card["item"] and r and r[1].startswith("Done") and not b.tasks.list() and not list((OUT / "app/data").rglob("backups/*")) and (to / "Documents/a.txt").exists(), (card, r))
+        S.seen.clear(); r = S.later(s, "Delete everything you have on me"); card = S.until(lambda: next((m for m in S.seen if m["t"] == "hold"), None)); s.answer(True, "click"); r = r(20); check("delete everything: the question names the backups, and they stop", card and "backups" in card["item"] and r and r[1].startswith("Done") and not b.tasks.list() and not list((OUT / "app/data").rglob("backups/*")) and any(to.glob("Backup of */Documents/a.txt")), (card, r))
     finally: [b.tasks.drop(i) for i in list(b.tasks.list())]; s.close(); shutil.rmtree(S.OUT, ignore_errors=True)
 
 
@@ -280,12 +316,13 @@ def wake():
     started, here = [], http.server.ThreadingHTTPServer(("127.0.0.1", 0), type("H", (http.server.BaseHTTPRequestHandler,), dict(do_GET=lambda s: (s.send_response(200), s.end_headers()), log_message=lambda *a: None))); threading.Thread(target=here.serve_forever, daemon=True).start()
     check("TerpPilot runs already: nothing is started and nothing comes to the front", scheduler.wake(here.server_port, lambda *a, **k: started.append(a)) is False and not started); port = here.server_port; here.shutdown(); here.server_close()
     check("it does not run: it is started, once", scheduler.wake(port, lambda *a, **k: started.append(a[0])) is True and len(started) == 1 and started[0][1].endswith(("app.py", "start.py")), started)
+    half, was = put(OUT / "half/.venv/unfinished"), scheduler.HERE; scheduler.HERE = OUT / "half/src"; check("its packages are being replaced: it is not started in the middle of that", scheduler.wake(port, lambda *a, **k: started.append(a[0])) is False and len(started) == 1, started); half.unlink(); check("and afterwards it is", scheduler.wake(port, lambda *a, **k: started.append(a[0])) is True and len(started) == 2, started); scheduler.HERE = was
 
 
 if __name__ == "__main__":
-    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "files", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
+    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "called", "files", "halves", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
     try:
-        for name, part in dict(words=words, files=files, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
+        for name, part in dict(words=words, called=called, files=files, halves=halves, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
             if not PARTS or name in PARTS: part()
     finally:
         (OUT / "f/src/loop").exists() and os.rmdir(OUT / "f/src/loop")          # only the link

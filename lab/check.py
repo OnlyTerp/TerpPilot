@@ -18,7 +18,7 @@ HIDE, CI = 0x08000000, bool(os.environ.get("GITHUB_ACTIONS"))
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without disk files sleep call lock ears over", "voice/rules.py talk", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words routines schedules files", "meetings_test.py", "agents_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless disk files sleep call lock ears over", "voice/rules.py talk", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words routines schedules files", "meetings_test.py", "agents_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "diffs_test.py",
          "instant_test.py", "narrate_test.py",
          "pulse_test.py plain",
@@ -27,6 +27,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without disk 
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
+STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
@@ -34,9 +35,9 @@ TESTS.insert(9, "mailweb_test.py words")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(9, "sent_test.py"); STRICT.add("sent")
 TESTS[9:9] = ["driver_test.py", "bin_test.py", "letters_test.py"]; STRICT |= {"driver", "bin", "letters"}          # what the hands are told when the driver under them has changed, and that nothing is deleted past the Recycle Bin
-ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Driver", "ears": "the speech model and clips from lab/voice/say.ps1", "flow": "Chrome and Cua Driver", "follow": "Chrome and a hidden desktop", "guide": "Claude Code, Chrome and Cua Driver", "guide_words": "Chrome, and a PC that is not busy",
+ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Driver", "ears": "the speech model and clips from lab/voice/say.ps1", "flow": "Chrome and Cua Driver", "heldkeys": "Chrome and a hidden desktop", "follow": "Chrome and a hidden desktop", "guide": "Claude Code, Chrome and Cua Driver", "guide_words": "Chrome, and a PC that is not busy",
              "media": "ffmpeg", "strokes": "excalidraw.com in a Chrome", "app": "a hidden desktop", "bar": "a hidden desktop", "panel_look": "a hidden desktop", "film": "a hidden desktop", "asks_real": "Chrome and a hidden desktop", "envelope_real": "Chrome and a hidden desktop", "yes": "Chrome and a hidden desktop", "tidy": "a hidden desktop",
-             "across": "Chrome and a hidden desktop", "alarm_bar": "a hidden desktop", "latecare_bar": "a hidden desktop", "gdocs": "Chrome and a hidden desktop", "bulk": "Chrome and a hidden desktop", "carry": "Chrome and a hidden desktop", "controls": "a hidden desktop", "electron": "Electron", "fresh": "Chrome and a hidden desktop", "round": "Chrome and a hidden desktop",
+             "across": "Chrome and a hidden desktop", "alarm_bar": "a hidden desktop", "latecare_bar": "a hidden desktop", "gdocs": "Chrome and a hidden desktop", "bulk": "Chrome and a hidden desktop", "carry": "Chrome and a hidden desktop", "enter": "Chrome and a hidden desktop", "controls": "a hidden desktop", "electron": "Electron", "fresh": "Chrome and a hidden desktop", "round": "Chrome and a hidden desktop",
              "long": "Chrome and a hidden desktop", "pickers": "Chrome and a hidden desktop", "proof": "Chrome and a hidden desktop", "reader": "Chrome and a hidden desktop", "right": "Chrome and a hidden desktop", "sight": "Chrome and a hidden desktop", "surf": "Chrome and a hidden desktop",
              "teach": "Chrome and a hidden desktop", "type": "a hidden desktop", "mouth": "a hidden desktop, the speech model and clips from lab/voice/say.ps1", "call": "a hidden desktop, the speech model and clips from lab/voice/say.ps1", "office": "a hidden desktop", "names": "the speech model", "turns": "two minutes of its own",
              "undo": "Chrome and a hidden desktop", "day": "Chrome and a hidden desktop",
@@ -44,7 +45,10 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS.append("quiz_test.py")
+TESTS.append("filework_test.py")
+TESTS.append("stepback_test.py")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
+TESTS.append("broken_test.py held_habits held_settings half_emoji held_layouts held_calendar full_disk")
 TESTS.append("pointat_test.py")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
@@ -60,17 +64,22 @@ TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 TESTS.append("start_test.py")
 TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
 TESTS.append("key_test.py"); STRICT.add("key")
+TESTS.append("users_timers_test.py")
+TESTS.append("afresh_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("react_test.py"); STRICT.add("react")
 TESTS.append("doctor_test.py")
 
 TESTS.append("held_test.py plain")
+TESTS.append("pages_test.py")          # the pages of src/ui in a Chrome or Edge without a window
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
 ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
 ELSEWHERE["camera"] = "ffmpeg and a hidden desktop"
 TESTS.append("backup_test.py")
+TESTS.append("users_dictate_test.py")
+TESTS.append("configure_test.py")
 PRIVATE = {"a path on somebody's PC": r"(?<![A-Za-z\\])[ABD-Zabd-z]:[\\/]{1,2}(?=\w)(?!folder)|(?i:[\\/]Users[\\/]+(?!Public\b|you\b|name\b)\w)|/home/\w|/mnt/\w",
            "a key": r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|hf_[A-Za-z0-9]{20,}|eyJ[\w-]{15,}\.[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE",
            "somebody's e-mail address": r"[\w.+-]+@(?!example\.|x\.com|users\.noreply|[\w.-]+\.(?:example|test|invalid)\b)[\w-]+\.[a-z]{2,}"}
@@ -85,7 +94,11 @@ ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 TESTS.append("meter_test.py")
+TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("saves_test.py")
+TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
+TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
+TESTS.append("users_sound_test.py")
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
@@ -93,14 +106,20 @@ TESTS.insert(20, "form_test.py")
 TESTS.insert(20, "heed_test.py")
 TESTS.insert(20, "pdfform_test.py"); STRICT.add("pdfform")
 TESTS.append("local_test.py")
+TESTS.append("leftover_test.py"); STRICT.add("leftover")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
+TESTS.append("workers_test.py apart")
 TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in a Chrome
+TESTS.append("grids_test.py")
 TESTS.append("asked_test.py")
+TESTS.append("users_notes_test.py")
+TESTS.append("users_stops_test.py"); STRICT.add("users_stops")          # what simulated users say to stop, hold on and be quiet
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say
 TESTS.insert(21, "monitors_test.py")
 
 
+TESTS.append("users_twice_test.py"); STRICT.add("users_twice")          # one name for two rules, and the first is off
 TESTS.append("far_test.py")
 TESTS.append("whynot_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
@@ -175,7 +194,9 @@ def scripts(path, text):
             if x[2].strip() and "src=" not in x[1] and not re.search(r"type=[\"']?(?!module|text/javascript)", x[1])]
 
 
+TESTS.append("connect_test.py")
 TESTS.append("digits_test.py")
+TESTS.append("order_test.py")
 
 
 def javascript(job):

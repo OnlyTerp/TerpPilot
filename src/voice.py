@@ -114,7 +114,19 @@ CAN = {
 }
 
 
-OUT = "ChatGPT is signed out on this PC. Sign in to Codex, then press Talk."
+OUT = "ChatGPT is signed out. Sign in once, then press Talk."
+BILLED = "Codex runs on an API key now. Sign in, or each call costs"
+USED = "Your plan's voice is used up. Choose another one"
+GONE = "Codex is missing. Choose another voice"
+TOOLS = "Codex kept its own tools on. Choose another voice"
+FAILED = "The voice did not start. Press Talk to try again"
+EARS = "My ears on this PC did not start. You can type to me"
+HELP = {OUT: dict(fix="chatgpt"), BILLED: dict(fix="chatgpt"), USED: dict(page="settings/voice"), GONE: dict(page="settings/voice"), TOOLS: dict(page="settings/voice"), EARS: dict(page="type")}       # the button on the bar that helps, where Talk does not
+
+
+def helps(why):
+    """The button for one of these, also for the one that says when it is over."""
+    return next((h for t, h in HELP.items() if why == t or t == USED and why.startswith(t)), {})
 
 
 def plainly(e):
@@ -123,18 +135,22 @@ def plainly(e):
     if chatgpt.signed_out(e):
         return OUT
     if text == chatgpt.BILLED:
-        return "Codex is signed in with a key, so calls would be billed. Sign in with ChatGPT, then press Talk."
+        return BILLED
     if re.search(r"(?i)\b429\b|usage.?limit|rate.?limit", text):
         back = whynot.when(text)
-        return "ChatGPT says this plan's voice is used up for now" + (f", until {back}. " if back else ". ") + "Type to me meanwhile."
-    if text.endswith(("the voice service did not answer", ": no answer", ": not sent")):
-        return "ChatGPT's voice did not answer. Press Talk to try again."
+        return USED + (f". It is back {back}" if back else "")
+    if "codex app is not installed" in text:
+        return GONE
+    if text.startswith("Codex still offers tools"):
+        return TOOLS
+    if text in HELP or text == FAILED:
+        return text
     if text == "the voice is not connected":
         return "The voice is not ready yet. Wait a moment, then press Talk."
     kind = whynot.kind(text)
-    if kind in ("missing", "old", "tools", "region", "certificate", "proxy", "denied", "credit", "busy", "broken"):
+    if kind in ("old", "region", "certificate", "proxy", "denied", "credit", "busy", "broken"):
         return whynot.of_plan(kind, "ChatGPT").replace("ask me again", "press Talk again").replace("Ask me again", "Press Talk again").replace("another brain", "another voice")
-    return "The voice did not start. Press Talk to try again." if "http" in text or len(text) > 110 or re.match(r"\w+/\w|initialize:|the voice service", text) else text
+    return text if text[:1].isupper() and len(text) <= 110 and "http" not in text else FAILED         # what a program says to a program helps nobody
 
 
 class Voice:
@@ -155,15 +171,15 @@ class Voice:
 
     def connect(self):
         self.signed, self.thread = chatgpt.account(), None
-        self.p = chatgpt.app_server()
-        threading.Thread(target=self.listen, args=(self.p,), daemon=True).start()
+        self.p = mine = chatgpt.app_server()
+        threading.Thread(target=self.listen, args=(mine,), daemon=True).start()
         self.rpc("initialize", dict(clientInfo=dict(name="terppilot", title="TerpPilot", version=parts.version()),
                                     capabilities=dict(experimentalApi=True)))
         self.send(dict(method="initialized"))
         try:
             chatgpt.checked(self.rpc)
         except RuntimeError:
-            self.close()
+            self.close() if self.p is mine else self.end(mine)          # there can be a newer one by now, with a call on it
             raise
         self.new_thread()
 

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, app, offer, parts, tongue
+import accounts, app, offer, parts, tongue, voice as calls
 good = bad = 0
 
 
@@ -268,7 +268,7 @@ def refused():
     s.sign_in("claude"); until(lambda: windows); time.sleep(1); check("it still looks signed in: that alone starts nothing", len(tries) == 1 and not last("ready"), tries)
     windows[0].code = 0; check("once that window is done it starts again by itself", until(lambda: bool(last("ready")), 3) and len(tries) == 2, (tries, seen[-2:]))
     check("  the bar says that it wakes up, and has no button to sign in once more", [m["t"] for m in seen if m["t"] in ("warming", "ready")][-2:] == ["warming", "ready"], seen[-3:])
-    s.failed(RuntimeError("The brain took too long to start."), begin); check("other trouble keeps its words, and no button that does not help", "fix" not in last("broken") and last("broken")["why"].startswith("The brain took"), last("broken"))
+    s.failed(RuntimeError("The brain took too long to start."), begin); check("other trouble keeps its words, and no button that does not help", "fix" not in last("broken") and last("broken")["why"] == "The model took too long" and last("broken")["again"], last("broken"))
     accounts.start = lambda who: (_ for _ in ()).throw(OSError("blocked")); s.signing.clear(); s.sign_in("claude"); check("it cannot be opened: he is told", until(lambda: "did not open" in last("broken")["why"], 2), last("broken"))
     n = len(seen); s.sign_in("claude"); check("  and another click tries again at once", until(lambda: len(seen) > n, 2), seen[n:])
     s.stuck, s.session = None, Fake(); s.signing.clear(); s.sign_in("claude"); check("  told as well when TerpPilot is up already", until(lambda: "did not open" in (last("note") or {}).get("text", ""), 2), seen[-2:]); s.session = None
@@ -336,6 +336,22 @@ def names():
     check("the names of the keys come before what it waits for", [m["t"] for m in seen if m["t"] in ("key", "broken")] == ["key", "broken"], [m["t"] for m in seen])
 
 
+def failures():
+    """What goes wrong at the start or with a call: what he reads, and the button that helps."""
+    s, seen, ran, launch = app.Server(port=47799, logs=Path(tempfile.mkdtemp()) / "data/calls"), [], [], app.native.launch
+    s.push = lambda **m: seen.append(m); app.native.launch = ran.append
+    try:
+        s.asks(dict(t="microphone", page="ms-settings:about", to="https://example.com")); check("the bar can have one page of Windows opened, whatever the message says", until(lambda: ran) and ran == ["ms-settings:privacy-microphone"], ran)
+    finally: app.native.launch = launch
+    tried = []; s.asks(dict(t="retry")); s.stuck = lambda: tried.append(1); s.asks(dict(t="retry")); s.asks(dict(t="retry")); check("Try again starts once, and only what is stuck", until(lambda: tried) and tried == [1] and [m["t"] for m in seen] == ["warming"], (tried, seen))
+    gone = app.unstarted(FileNotFoundError(2, "No such file", str(Path("models") / "model.bin"))); check("a missing file: its name first, the folder only with the mouse", gone["why"].startswith("model.bin is missing.") and "models" not in gone["why"] and gone["more"].endswith("models") and gone["again"], gone)
+    odd = app.unstarted(KeyError("brain")); check("what Python says is not the first thing he reads", "brain" not in odd["why"] and "KeyError" in odd["more"], odd)
+    for e, fix in ((RuntimeError(app.brains.plainly(RuntimeError("oauth token expired"))), "claude"), (RuntimeError(app.chatgpt.OUT), "chatgpt")): check(f"signed out at the start: Sign in, {fix}", app.unstarted(e).get("fix") == fix, app.unstarted(e))
+    for raw, key in (("401 Unauthorized", "fix"), (app.chatgpt.BILLED, "fix"), ("429 rate limit", "page"), ("the codex app is not installed", "page"), ("Codex still offers tools to its own agent: x", "page"), (app.EARS, "page")):
+        why = app.plainly(RuntimeError(raw)); check(f"a call that fails has its button: {raw[:30]}", key in app.helps(why) and app.plainly(RuntimeError(why)) == why, why)
+    check("what a program says to a program is not shown", app.plainly(RuntimeError("account/read: no answer")) == app.plainly(OSError(2, "x")) == calls.FAILED, app.plainly(RuntimeError("account/read: no answer")))
+
+
 says()
 billed()
 names()
@@ -347,5 +363,6 @@ crossed()
 other_plan()
 no_way()
 translated()
+failures()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))

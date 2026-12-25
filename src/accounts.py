@@ -130,7 +130,7 @@ def getter(who):
 
 def whose(why):
     """Which sign-in would help against this trouble, or "". The sentences are from brain.py, chatgpt.py and voice.py."""
-    return "claude" if why.startswith("Claude is signed out") else "chatgpt" if why.startswith(("ChatGPT is signed out", "Codex is signed in with a key")) else ""
+    return "claude" if why.startswith("Claude is signed out") else "chatgpt" if why.startswith(("ChatGPT is signed out", "Codex is signed in with a key", "Codex runs on an API key")) else ""
 
 
 def login(who):

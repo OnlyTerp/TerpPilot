@@ -148,7 +148,7 @@ def rules():
         def run(*a, **k):
             if broke: raise broke
             return dict(r)
-        real = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
+        real = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
                     lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, terppilot=Fake(run=run, sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append(x if broke else "said"), pondering=False, dealt=None, job=0, trying=None)
         try: app.Session.carry_out(real)
         except Over: return told

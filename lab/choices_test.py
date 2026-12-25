@@ -181,6 +181,18 @@ def rules():
     check("a server on this PC cannot send a question on to another one", said == 302 and choices.models(r) is None and time.time() - start < 1.5, (said, time.time() - start))
     T, t = serve("Typed"); T.do_GET = lambda self: self.give(200, dict(data=[dict(id="chat-a", type=choices.CHAT), dict(id="chat-a", type="anthropic/messages"), dict(id="pics", type="openai/image-generations"), dict(id="clips", type="internal/video-generations/submit"), dict(id="base-b", type="base"), dict(id="plain")]))
     check("a service that says what each model is for: only the chat models, each once", choices.models(t) == ["chat-a", "base-b", "plain"], choices.models(t))
+    with socket.create_server(("127.0.0.1", 0)) as other:           # another program has that port, and speaks something else
+        def speaks():
+            while True:                         # the first one only looks whether anybody is there
+                try: one = other.accept()[0]
+                except OSError: return
+                try: one.recv(9999); one.sendall(b"SSH-2.0-OpenSSH_9.5\r\n")
+                except OSError: pass
+                one.close()
+        threading.Thread(target=speaks, daemon=True).start()
+        try: said = choices.models(f"http://127.0.0.1:{other.getsockname()[1]}/v1")
+        except Exception as e: said = repr(e)
+    check("a program that is no web server at that port: nobody there, and no crash", said is None, said)
     page.asked(dict(do="models", id="key OPENROUTER_API_KEY")); check("it can list the models behind a key", next(r for r in w.last["brains"] if r["id"].startswith("key"))["models"] == ["maker/model-x"], w.last["brains"])
     page.asked(dict(do="use", what="brain", id="key OPENROUTER_API_KEY", model="maker/model-x")); asked = [g for g in C.got if g[2]]
     check("with a key: one question, not two", len(asked) == 1 and asked[0][1]["Authorization"] == "Bearer " + SECRET and parts.read()["brain"]["key"] == "OPENROUTER_API_KEY", (len(asked), w.last["tried"]))
@@ -220,9 +232,16 @@ def rules():
     write('[brain]\nmodle = "x"\n'); page.asked(dict(do="look")); check("a mistake in the file is on the page", "no setting called modle" in w.last["wrong"], w.last["wrong"])
     page.asked(dict(do="use", what="brain", id="at " + b, model="only-one")); check("and a click there repairs it, with the old one beside", w.last["wrong"] == "" and parts.now()["brain"]["model"] == "only-one" and "modle" in FILE.with_name("setup.before.toml").read_text("utf-8"), FILE.read_text("utf-8"))
     # what is chosen at a bad moment
+    quick, accounts.state = accounts.state, lambda who: (time.sleep(1), "missing")[1]; typed = choices.Choices(w); seen = []
+    for _ in range(2):
+        looks = threading.Thread(target=typed.asked, args=(dict(do="look"),)); looks.start(); time.sleep(.2); typed.asked(dict(do="address", what="brain", id=c)); seen.append(w.last["last"]); looks.join(); typed.found["places"].pop(c, None) if "at " + c not in [r["id"] for r in w.last["brains"]] else seen.append("there")
+        if _ == 0: typed.found["places"].pop(c, None); typed.found.pop(c, None)
+    accounts.state = quick; check("an address typed while it is still looking stays on the page, the first time and later", seen == [{}, "there"] * 2, seen)
     write(f'[brain]\nuse = "local"\naddress = "{a}"\nmodel = "small-one"\n[voice]\nuse = "none"\n'); parts.now(); page.asked(dict(do="look")); FILE.write_text("[brain\n# his note\n", "utf-8"); page.asked(dict(do="look")); check("a mistake made while it runs is said as well", "cannot be read" in w.last["wrong"], w.last["wrong"])
     page.asked(dict(do="use", what="addons", id="media", on=False)); page.asked(dict(do="use", what="addons", id="draw", on=False)); check("and the next click does not turn the rest back to the cloud", (parts.now()["brain"]["use"], parts.read()["brain"]["model"], parts.now()["voice"]["use"]) == ("local", "small-one", "none"), FILE.read_text("utf-8"))
     check("two clicks later his own file is still there", "# his note" in FILE.with_name("setup.before.toml").read_text("utf-8"), FILE.with_name("setup.before.toml").read_text("utf-8"))
+    FILE.write_bytes('# für mich\n[voice]\nuse = "none"\n'.encode("cp1252")); parts.NOW = None; page.asked(dict(do="look")); page.asked(dict(do="use", what="ears", id="off"))
+    check("a file saved in another writing than UTF-8: a click repairs that as well, and what he wrote is beside it", w.last["wrong"] == "" and parts.read()["ears"]["use"] == "off" and "für mich".encode("cp1252") in FILE.with_name("setup.before.toml").read_bytes(), (w.last["wrong"], w.last.get("last"))); page.asked(dict(do="use", what="ears", id="auto"))
     live = type("S", (), dict(state="live", host=type("H", (), dict(failed={}))))(); w.session = live; two = [threading.Thread(target=page.asked, args=(d,)) for d in (dict(do="use", what="ears", id="small"), dict(do="use", what="voice", id="none", name="Zira"))]
     for t in two: t.start(); time.sleep(.2)
     w.session = None; [t.join(5) for t in two]; check("ears and a voice chosen in the same call: both", (parts.read()["ears"]["use"], parts.read()["voice"].get("name")) == ("small", "Zira"), FILE.read_text("utf-8"))

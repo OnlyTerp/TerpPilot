@@ -41,7 +41,7 @@ import when
 import words
 from pilot import No
 from native import u
-from pc import Alarm, Declined, Trouble, clock, held, news
+from pc import Alarm, Declined, Trouble, bytes_of, clock, held, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
 for f, args, out in ((k.CreateEventW, [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR], w.HANDLE), (k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
@@ -403,6 +403,7 @@ After these, end with done and no expect.'''
         self.state = dict(routines={}, watchers=[], schedules=[], missed=[], late=[], next=1)
         self.names, self.recent, self.touched, self.turn, self.running, self.runs, self.closed = {}, [], False, 0, set(), 0, False
         self.going, self.slow = {}, set()       # what repeats and is on its way right now: [how often it came up again, was a question open then]; which of them were too slow for their own clock, as he was told
+        self.unread = False                     # another program held the file at the start
         self.load()
         if self.timers:
             self.timers.changed = self.show
@@ -420,12 +421,17 @@ After these, end with done and no expect.'''
     # ---- the file ----------------------------------------------------------
     def load(self):
         try:
-            kept = json.loads(self.path.read_text("utf-8"))
+            if (raw := bytes_of(self.path, 30)) is None:        # tries for a moment: a virus scanner looks at it just when the PC starts
+                raise FileNotFoundError
+            kept = json.loads(raw.decode("utf-8"))
             if odd := [k for k, v in self.state.items() if type(kept.get(k, v)) is not type(v)] if isinstance(kept, dict) else ["all of it"]:
                 raise ValueError(f"not what belongs there: {', '.join(odd)}")
             self.state.update(kept)
         except FileNotFoundError:
             pass
+        except Trouble as e:                    # nothing is wrong with it: it stays where it is, and nothing goes over it
+            self.unread = True
+            self.host.log("habit", trouble=f"habits.json is held by another program: {e}"[:200])
         except (OSError, ValueError, TypeError) as e:   # never write over something he may still want to repair
             self.host.log("habit", trouble=f"habits.json cannot be read: {e!r}"[:200])
             self.path.replace(self.path.with_name("habits.unreadable.json"))
@@ -435,9 +441,11 @@ After these, end with done and no expect.'''
         for x in self.state["schedules"]:
             if x.get("at"):
                 x["wall"] = dt.datetime.fromtimestamp(x["next"]).isoformat()       # nine o'clock stays nine o'clock in another time zone, see moved
+        if self.unread:
+            raise Trouble("the habits file could not be read when I started, so I keep nothing new until I am started again")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         new = self.path.with_suffix(".new")
-        with open(new, "w", encoding="utf-8") as f:
+        with open(new, "w", encoding="utf-8", errors="replace") as f:           # as in pc.keep: a name on the screen can be cut off in the middle of an emoji, and must not cost him everything that is kept from then on
             json.dump(dict(self.state, watchers=[x for x in self.state["watchers"] if not x.get("private")]), f, ensure_ascii=False, indent=1)       # what he waits for in a private window stands in no file
             f.flush()
             os.fsync(f.fileno())
@@ -458,11 +466,19 @@ After these, end with done and no expect.'''
         except (OSError, Trouble) as e:
             self.host.log("habit", trouble=f"habits.json was not written: {e!r}"[:200])
 
+    def swap(self, kind, new):
+        """This is the list from now on, and it is in the file. If it does not get there he hears that it did not work, so then it must not go on in here either."""
+        was, self.state[kind] = self.state[kind], new
+        try:
+            self.save()
+        except (OSError, Trouble):
+            self.state[kind] = was
+            raise
+
     def put(self, kind, x):
         with self.lock:
             x["id"], self.state["next"] = self.state["next"], self.state["next"] + 1
-            self.state[kind].append(x)
-            self.save()
+            self.swap(kind, self.state[kind] + [x])
 
     def take(self, kind, gone, sure=False):
         """Off the list and out of the file. Gives what was really still there. sure: he asked for it, so he has to hear when the file still has it."""
@@ -477,8 +493,7 @@ After these, end with done and no expect.'''
     def write(self, routines):
         """Routines by name, None for one that goes."""
         with self.lock:
-            self.state["routines"] = {n: r for n, r in {**self.state["routines"], **routines}.items() if r}
-            self.save()
+            self.swap("routines", {n: r for n, r in {**self.state["routines"], **routines}.items() if r})
 
     def change(self, new):
         """The same when he asked for it: then "undo that" puts back what was there."""
@@ -520,10 +535,9 @@ After these, end with done and no expect.'''
                 lost = [x for x in gone if x.get("next", time.time() + 1) <= time.time() and not (x.get("days") or x.get("every"))]
                 if len(lost) == len(gone):
                     raise undo.Left("Its time is over by now, so it stays off.") if lost else undo.Gone("That is on the list already.")
-                self.state[kind] += [dict(x, next=self.following(x, time.time())) if x.get("next", time.time() + 1) <= time.time() else x for x in gone if x not in lost]
                 if kind == "watchers":
                     self.returned.update({x["id"]: "While I was not watching:" for x in gone})
-                self.save()
+                self.swap(kind, self.state[kind] + [dict(x, next=self.following(x, time.time())) if x.get("next", time.time() + 1) <= time.time() else x for x in gone if x not in lost])
 
         def back():
             off() if came else on()
@@ -565,7 +579,7 @@ After these, end with done and no expect.'''
         self.show()
 
     def quick(self, text, window=None):
-        said = key(text)
+        said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(text)))
         if WHAT.fullmatch(said):
             return dict(do="habit", act="list", aloud=True)
         if STOP_WATCHING.fullmatch(said):
@@ -578,11 +592,16 @@ After these, end with done and no expect.'''
             asks, alarm = m.re is ALARMS, m.re is ALARMS or m["kind"] == "alarm"
             name = m["a"] or not asks and m["b"] or ""
             mine = [t for t in self.timers.list if (t.get("kind") == "alarm") == alarm and (asks or alarm or m["kind"] == "reminder" or not t.get("kind")) and (not name or when.called(t, name))]
+            if not asks and m["all"] and m["kind"] == "reminder" and any(not t.get("kind") and not t["what"].startswith("to ") for t in mine):
+                return None                     # "delete all reminders", and one of them may be the timer for the pasta
             if mine and (asks or m["all"] and m["s"] and not name or len(mine) == 1 and not m["s"]):
                 return dict(do="habit", act="timers", ids=[self.timers.name(t) for t in mine], **({} if asks else {"cancel": True}), aloud=True)
         if self.timers and self.timers.list and (m := LEFT.fullmatch(said) or DROP.fullmatch(said)):       # with none of ours running he means one on the screen
             name = m["a"] or m["b"] or ""
             mine = [t for t in self.timers.list if set(name.split()) <= set(key(t["what"]).split())]
+            if m.re is DROP:                    # "cancel the timer", and only the alarm is set: that one stays
+                timer = bool(re.search(r"\btimer\b", said))
+                mine = [t for t in mine if t.get("kind") != "alarm" and not (timer and not name and t.get("kind"))]
             if m.re is LEFT:
                 return dict(do="habit", act="timers", what=name) if mine else None
             return dict(do="habit", act="timers", cancel=mine[0]["what"], aloud=True) if len(mine) == 1 else None
@@ -1042,7 +1061,7 @@ After these, end with done and no expect.'''
 
     def tell_windows(self):
         """What is planned is on Windows' list too, in case this program is closed by then. Only the words: Windows does not do it."""
-        if not self.bell:
+        if not self.bell or self.unread:        # what stands there is from the file that nobody could read
             return
         with self.lock:
             rows = {f"{x['id']}-{int(x['next'])}"[-16:]: (x["next"] + GRACE + 5, short(x["request"], 100), f"Planned for {clock(x['next'])}. TerpPilot was not running, so it was not done.", False)
@@ -1053,6 +1072,8 @@ After these, end with done and no expect.'''
 
     def wakers(self):
         """The same for those he wants done although this program is closed: each is a task that starts it (scheduler.py). Then it does what is planned as always."""
+        if self.unread:                         # nobody knows which of them he still wants, so none is taken off
+            return
         with self.clock:                        # a new one is put there while the thread looks as well
             with self.lock:
                 want = {str(x["id"]): x for x in self.state["schedules"] if x.get("wakes")}
@@ -1410,7 +1431,7 @@ After these, end with done and no expect.'''
         for x in watchers:
             info = self.live.setdefault(x["id"], {})
             if x["kind"] == "ends":
-                self.check_process(x, info)
+                soon = min(soon, self.check_process(x, info))
                 handles += [info["handle"]] if info.get("handle") else []
             elif x["kind"] == "idle":
                 soon = min(soon, self.check_idle(x, info))
@@ -1614,20 +1635,25 @@ After these, end with done and no expect.'''
         return True
 
     def check_process(self, x, info):
-        if "handle" not in info:
+        """Has it ended? Gives the seconds until the next look, for one that Windows does not wake us for."""
+        if not info.get("handle"):
             h = k.OpenProcess(0x101000, False, x["process"][0])
-            if h and born(x["process"][0]) != x["process"][1]:      # Windows gives the numbers of ended programs to new ones
+            if born(x["process"][0]) == x["process"][1]:
+                info["handle"] = h
+                if not h:                       # one of Windows' own, such as the installer service: it runs, but nobody may wait for it
+                    self.returned.pop(x["id"], None)
+                    return 2
+            elif h:                             # Windows gives the numbers of ended programs to new ones
                 k.CloseHandle(h)
-                h = None
-            info["handle"] = h
         code = w.DWORD()
-        if info["handle"] and k.WaitForSingleObject(info["handle"], 0):
+        if info.get("handle") and k.WaitForSingleObject(info["handle"], 0):
             self.returned.pop(x["id"], None)
         else:
-            known = info["handle"] and k.GetExitCodeProcess(info["handle"], c.byref(code))
-            if h := info.pop("handle"):
+            known = info.get("handle") and k.GetExitCodeProcess(info["handle"], c.byref(code))
+            if h := info.pop("handle", None):
                 k.CloseHandle(h)
             self.fire(x, f"It ended with code {code.value}, so it may have failed." if known and code.value else "")
+        return 30
 
     def check_file(self, x, info):
         now, path = time.monotonic(), Path(x["file"])
@@ -1636,7 +1662,11 @@ After these, end with done and no expect.'''
             if any((path / p).exists() for p in x["parts"]):
                 return self.returned.pop(x["id"], None)
             had = info.get("had") or {}                 # what is new here since he asked; after a restart only the time can tell
-            done = [f for f in os.scandir(path) if f.is_file() and not f.name.casefold().endswith(PARTIAL + (".ini",)) and f.stat().st_size and
+            try:
+                here = list(os.scandir(path))
+            except OSError:                             # a drive that was unplugged, or a folder that was moved away
+                return self.lost(x, "the folder it goes to is gone")
+            done = [f for f in here if f.is_file() and not f.name.casefold().endswith(PARTIAL + (".ini",)) and f.stat().st_size and
                     (f.stat().st_mtime != had.get(f.name) if had else f.stat().st_mtime >= x["since"] or any(p.startswith(f.name) for p in x["parts"]))]
             if done or info.get("sure"):                # between the two names there is a moment with neither
                 name = done and short(max(done, key=lambda f: f.stat().st_mtime).name, 60)

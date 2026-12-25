@@ -170,11 +170,11 @@ check("a full service is no refusal", not isinstance(e := told("policyCapacityUn
 check("a refusal still is one", all(isinstance(told(x), brain.Refused) for x in ("cyberPolicy", "safetyBlocked")))
 
 # ---- the live voice --------------------------------------------------------------
-for text, want in (("thread/realtime/start: unexpected status 429 Too Many Requests", "used up for now"), ("thread/realtime/start: You\u2019ve hit your usage limit. Try again at 3:45 PM.", "until 3:45 PM. Type to me meanwhile"), ("the codex app is not installed", "Codex is missing on this PC"),
-                   ("account/read: no answer", "ChatGPT's voice did not answer. Press Talk"), ("the voice service did not answer", "ChatGPT's voice did not answer"), ("the voice is not connected", "not ready yet"), ("the voice service stopped", "The voice did not start. Press Talk"),
-                   ("thread/realtime/start: " + MARK, "The voice did not start. Press Talk"), ("thread/start: unexpected status 503 Service Unavailable", "Press Talk again in a few minutes"), (chatgpt.BILLED, "calls would be billed"),
+for text, want in (("thread/realtime/start: unexpected status 429 Too Many Requests", "voice is used up"), ("thread/realtime/start: You\u2019ve hit your usage limit. Try again at 3:45 PM.", "It is back 3:45 PM"), ("the codex app is not installed", "Codex is missing. Choose another voice"),
+                   ("account/read: no answer", "The voice did not start. Press Talk"), ("the voice service did not answer", "The voice did not start"), ("the voice is not connected", "not ready yet"), ("the voice service stopped", "The voice did not start. Press Talk"),
+                   ("thread/realtime/start: " + MARK, "The voice did not start. Press Talk"), ("thread/start: unexpected status 503 Service Unavailable", "Press Talk again in a few minutes"), (chatgpt.BILLED, "each call costs"),
                    ("initialize: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/error: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/start: unexpected status 403 Forbidden", "choose another voice"), ("thread/realtime/start: Your workspace is out of credits", "choose another voice")):
-    said = voice.plainly(RuntimeError(text)); check(f"voice: {text}", want in said, said); speakable(f"voice: {text}", said)
+    said = voice.plainly(RuntimeError(text)); check(f"voice: {text}", want in said, said); speakable(f"voice: {text}", said.removesuffix(".") + ".")         # on the bar those with a button beside them end without one
 v = object.__new__(voice.Voice); vars(v).update(thread="t", answers=(a := queue.Queue()), about="", rpc=lambda *_: a.put(("error", MARK)))
 try: v.start("sdp"); e = None
 except RuntimeError as x: e = x

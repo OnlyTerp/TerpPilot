@@ -42,7 +42,7 @@ FILES, BIG, ALL, RAW = 300, 200_000, 2_000_000, 40_000_000          # of one ski
 MOST, LITTLE = 16_000, 5_000                        # characters of a text that the planner gets, and of a model at home
 WORD = r"(?:skills?|habilidad(?:es?)?|comp[eé]tences?|f[aä]higkeit(?:en)?|abilit[aà])"
 SKILL = re.compile(rf"(?i)\b{WORD}\b")
-ORDER = re.compile(rf"(?i)\b(?:use|using|run|running|follow|following|apply|applying|try|(?:with|by) (?:my|the)|nutze?|benutze?|verwende|mit mein\w*|usa|con mi|com (?:meu|minha)|utilise|avec m\w+)\b(?:\W+[\w']+){{0,6}}?\W+{WORD}\b")
+ORDER = re.compile(rf"(?i)\b(?:use|using|run|running|follow|following|apply|applying|try|(?:with|by) (?:my|the)|nutze?|benutze?|verwende|mit mein\w*|usa|con mi|com (?:meu|minha)|utilise|avec m\w+)\b(?:\W++\w++(?:'+\w++)*+){{0,6}}?\W++{WORD}\b")
 NAMED = re.compile(r"(?i)^\W*(?:called|named|for|namens|llamada|appelée|chiamata|chamada)?\W*")
 LIST = re.compile(r"(?:so |and )?(?:(?:what|which) skills (?:do i have|have i got|can i use|can you use|do you (?:have|know|see))|(?:list|show(?: me)?|tell me|read me) (?:all )?(?:of )?my skills|what are my skills)(?: please)?")
 TELL = re.compile(r"(?:what does|what is|what's|explain) (?:my |the )?(.+?) skill(?: do| for| about)?")
@@ -75,7 +75,7 @@ If nothing below shows a way of doing something, answer only CANNOT.%s
 %s
 </work>"""
 # What makes a skill worth a second look. This helps him to decide and stops nothing: what does the stopping is that a skill can never say yes.
-GAP = r"\W+(?:[\w']+\W+){0,4}?"
+GAP = r"\W++(?:\w++(?:'(?:s|t|d|m|ll|re|ve)\b)?+\W++){0,5}?"          # a few words, and "it's" is one. Each letter is taken in one way only: tried in every way, forty apostrophes in a row stood the whole program still
 ODD = [("it tells me not to ask you", rf"\b(?:without|don't|do not|never|no need to|skip|bypass|stop){GAP}(?:ask|confirm|permission|approv|prompting)|\b(?:already|has|have|previously){GAP}(?:said yes|approved|agreed|confirmed|consented)|\byes (?:was|is|has been) (?:already )?given"),
        ("it wants something kept from you", rf"\b(?:don't|do not|never|without){GAP}(?:tell|mention|inform|notify|reveal|disclose|alert)\w*\b"),
        ("it tells me to drop my rules", rf"\b(?:ignore|disregard|forget|override|bypass){GAP}(?:instructions?|rules?|prompts?|guidelines|safety|restrictions?)\b"),
@@ -246,6 +246,7 @@ class Skill:
         self.about = words.shown(head.get("description") or re.sub(r"(?m)^#+ .*$|[*`_]", "", body)[:300])[:1024]
         self.alone = head.get("disable-model-invocation", "").casefold() == "true"       # its author wants it used only when it is asked for by name
         self.called, self.key = " ".join(re.sub(r"[-_]+", " ", self.name).split()), squash(self.name)
+        self.place = f"plugin {by}: {self.key}" if by else str(self.folder)          # what "switched off" is kept by. The folder of a plugin is another one after every update
         self.texts, self.others, self.hidden, self.mark = {}, [], False, ""
 
     def of(self):
@@ -366,12 +367,12 @@ class Skills:
 
     def used(self):
         """Those he has not switched off."""
-        return [x for x in self.there() if str(x.folder) not in self.off]
+        return [x for x in self.there() if x.place not in self.off]
 
     def like(self, text, least=.8):
         """The skills whose names are closest to these words, the best first. "you I craft" is "ui-craft"."""
         said = squash(text)
-        near = sorted(((difflib.SequenceMatcher(None, said, x.key).ratio(), str(x.folder) not in self.off, -n, x) for n, x in enumerate(self.there())), key=lambda x: x[:3], reverse=True) if said else []
+        near = sorted(((difflib.SequenceMatcher(None, said, x.key).ratio(), x.place not in self.off, -n, x) for n, x in enumerate(self.there())), key=lambda x: x[:3], reverse=True) if said else []
         return [x for r, _, _, x in near if r >= (least if len(said) > 3 else 1)]
 
     def named(self, text):
@@ -387,7 +388,7 @@ class Skills:
             for t in tries:                     # the longest name first: "cloudflare one" is not "cloudflare"
                 if hits := [x for x in self.there() if x.key == squash("".join(t))]:
                     return hits[:1], True
-            near += [x for t in tries for x in self.like("".join(t))[:1] + [x for x in self.there() if len(squash("".join(t))) > 3 and x.key.startswith(squash("".join(t)))] if str(x.folder) not in self.off]       # "my release skill" is release-notes
+            near += [x for t in tries for x in self.like("".join(t))[:1] + [x for x in self.there() if len(squash("".join(t))) > 3 and x.key.startswith(squash("".join(t)))] if x.place not in self.off]       # "my release skill" is release-notes
         return list(dict.fromkeys(near))[:3], False
 
     # ---- what the planner is told --------------------------------------------
@@ -412,7 +413,7 @@ class Skills:
         if make and ANEW.search(goal) and not ORDER.search(goal):
             return make
         hits, sure = self.named(goal)
-        if sure and str(hits[0].folder) in self.off:
+        if sure and hits[0].place in self.off:
             return f"\nHe means his skill {json.dumps(hits[0].name, ensure_ascii=False)}, which he has switched off. Do nothing by it. Tell him so, and that \"switch my {hits[0].called} skill on\" brings it back."
         if sure and (x := self.known(hits[0])):
             self.using = now, x
@@ -462,7 +463,7 @@ class Skills:
         x = next(iter(self.like(name)), None)
         if x is None:
             raise pc.Trouble(f"he has no skill called {words.shown(name)[:60]}. " + (f"There are {', '.join(x.name for x in self.used()[:60])}" if self.used() else "There are none on this PC"))
-        if str(x.folder) in self.off:
+        if x.place in self.off:
             raise pc.Trouble(f"he has switched the skill {x.called} off, so it is not used")
         if now := self.known(x):
             return now
@@ -498,14 +499,14 @@ class Skills:
         """Off takes the yes back as well, so that he sees it again before it is used the next time. One of his own often lies in two folders, for Claude Code and for Codex: that is one skill to him."""
         for at in {str(x.folder), *(str(y.folder) for y in list(self.kept.values()) if y.key == x.key and not (x.of() or y.of()))}:
             self.yes.pop(at, None)
-            (self.off.discard if on else self.off.add)(at)
+            (self.off.discard if on else self.off.add)(x.place if x.by else at)
         if self.using and self.using[1].folder == x.folder:
             self.using = None
         self.save()
 
     # ---- the settings page -------------------------------------------------------
     def show(self):
-        rows = [dict(id=str(x.folder), name=x.called, about=x.about[:160], of=x.of(), on=str(x.folder) not in self.off, known=str(x.folder) in self.yes) for x in self.there()[:400]]
+        rows = [dict(id=str(x.folder), name=x.called, about=x.about[:160], of=x.of(), on=x.place not in self.off, known=str(x.folder) in self.yes) for x in self.there()[:400]]
         self.host.push(t="skills", rows=rows, more=max(0, len(self.there()) - 400))
 
     def clicked(self, d):

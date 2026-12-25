@@ -2,7 +2,7 @@
 
     python lab/workers_test.py            everything
     python lab/workers_test.py box gate   only these
-    python lab/workers_test.py gate       alone it starts nothing at all: no Claude Code, no toolbox
+    python lab/workers_test.py gate       alone it starts nothing at all: no Claude Code, no toolbox. The same for apart
 """
 from here import LAB, ROOT, SCRATCH
 import csv
@@ -60,7 +60,7 @@ class Host:
         self.logs.append((kind, d))
 
 
-host, still = Host(), sys.argv[1:] == ["gate"]
+host, still = Host(), sys.argv[1:] in (["gate"], ["apart"])
 if still:
     W.Workers.ready = lambda team: team.tools.set()
 team = W.Workers(host)
@@ -213,6 +213,13 @@ def gate():
     for what, *moves in (("in a folder that is there", ("2024/IMG_1.jpg", pics / "all"), ("2025/img_1.JPG", pics / "all")), ("in a new one", ("2024/IMG_1.jpg", pics / "new/IMG_1.jpg"), ("2025/img_1.JPG", pics / "New/img_1.JPG")),
                          ("the name of a folder that is not there", ("2024/IMG_1.jpg", pics / "new"), ("2025/b.jpg", pics / "new"))):
         said = moved(*moves); check(f"two files would get the same name, {what}: none is moved, none is lost, and it hears why", "both become" in said and "Nothing was moved" in said and seen() == before, (said, seen()))
+    rename, unlink = os.rename, os.unlink       # b.jpg is open in another program that lets others read it: Windows neither renames nor deletes it
+    def held(real): return lambda p, *a, **k: (_ for _ in ()).throw(PermissionError(13, "in use")) if os.path.basename(p) == "b.jpg" and Path(p).parent.name == "2025" else real(p, *a, **k)
+    os.rename, os.unlink = held(rename), held(unlink)
+    try: said = moved(("2025/b.jpg", far / "b.jpg"))
+    except OSError as e: said = repr(e)
+    finally: os.rename, os.unlink = rename, unlink
+    check("a file that is open in another program stays where it is, and no second copy is left", "in use" in said and not (far / "b.jpg").exists() and seen() == before, (said, os.listdir(far), seen()))
     w.ask_him = lambda *a, **k: (far / "b.jpg").write_text("his own")           # while he thinks about it a file of that name lands there
     said = moved(("2024/IMG_1.jpg", far / "a.jpg"), ("2025/b.jpg", far / "b.jpg")); del w.ask_him
     check("one that is there by the time he said yes is not written over", "Moved before that: 1 of 2" in said and (far / "b.jpg").read_text() == "his own" and (pics / "2025/b.jpg").exists() and (far / "a.jpg").read_text() == before["2024/IMG_1.jpg"], (said, seen()))
@@ -266,6 +273,7 @@ def gate():
     check("an agent of a private window, asked about at another one: he hears it, and the log does not get it", all([unlogged(**a) for a in asks]) and "gold rings" in " ".join(host.spoke[-3:]), host.spoke[-3:]); check("what goes along with every request says no more than that it is there", t.around() == "Your agents: wedding rings (working)", t.around())
     x.do_finish("Three shops have them."); check("nor when it is over", all([unlogged(**a) for a in asks]) and "Three shops" in host.spoke[-2] and "shops" not in t.around(), (host.spoke[-3:], t.around()))
     x.private = False; check("one of an ordinary window is logged as ever", not any([unlogged(**a) for a in asks]) and "Three shops" in t.around(), (host.s.secrets, t.around())); t.close(); host.yes = False; del host.s
+    unseen()
 
 
 class Fake:
@@ -301,6 +309,24 @@ class Pretend(W.Workers):
         return claude
 
 
+def unseen():
+    """What he says at a private window stands on no page and in no note, also not with the parts of a team."""
+    book, here, host.yes, host.said = W.agentlog.BOOK, W.sent.BOOK.here, True, "have a team of agents look into the trip"; t = Pretend(host)
+    split = lambda x, *names: (threading.Thread(target=x.do_split, args=([dict(name=n, job="look up " + n) for n in names],), daemon=True).start(), until(lambda: len(x.kids) == len(names) and all(k.claude and k.claude.orders for k in x.kids)))
+    note = lambda x: (W.WORK / ".jobs" / f"{x.id}.json").read_text("utf-8")
+    try:
+        for whom in ("trip", "hotels"):                     # said to its lead, or to one of its parts
+            x = begun(t, name="trip", team=True, ask="look into the trip"); split(x, "hotels", "flights"); all_ = [x, *x.kids]; shown = [f"work/{y.id}" in book.all for y in all_]
+            W.sent.BOOK.here = lambda: True; t.serve(dict(do="work", act="tell", name=whom, ask="the clinic in Lausanne"), None); W.sent.BOOK.here = here
+            check(f"told {whom} at a private window: the whole team is private from then on", all(shown) and all(y.private for y in all_) and not any(f"work/{y.id}" in book.all for y in all_) and any("Lausanne" in str(y.claude.orders) for y in x.kids), (shown, [y.private for y in all_]))
+            x.kids[0].do_finish("The clinic in Lausanne has rooms."); check("nor does the note have what a part found", "Lausanne" not in note(x), note(x)); x.stop()
+        W.sent.BOOK.here = lambda: True; x, y = (begun(t, name=n, team=True, ask="look into it") for n in ("divorce lawyer", "divorce costs")); W.sent.BOOK.here = here
+        check("one started there: its name is not in the note, and not on its folder", not any("divorce" in note(z).lower() or "divorce" in str(z.own) for z in (x, y)) and x.own != y.own and x.own.is_dir(), (note(x), str(y.own)))
+        split(x, "judges", "fees"); check("and not on those of its parts, which have a folder each", len({k.own for k in x.kids}) == 2 and not any("judges" in str(k.own) or "fees" in str(k.own) for k in x.kids), [str(k.own) for k in x.kids])
+        z = begun(t, name="bakery hours", ask="look into it"); check("one of an ordinary window has its name on the folder as ever", z.own.name.endswith("-bakery-hours") and f"work/{z.id}" in book.all, str(z.own))
+    finally: W.sent.BOOK.here = here; t.close(); host.yes = False
+
+
 def until(ok, seconds=5):
     end = time.time() + seconds
     while not ok() and time.time() < end:
@@ -313,6 +339,41 @@ def begun(t, **step):
     job = t.all[-1]
     until(lambda: job.claude and job.claude.orders)
     return job
+
+
+def apart():
+    """Two agents or two files that look alike, and one that is told more after its Claude Code has ended. Starts nothing."""
+    named = SCRATCH / "apart"; named.mkdir(parents=True, exist_ok=True); host.said = "have an agent look into it"
+    # two that wait for their place at the same time, with names that say nothing to a file name: none of them has made its folder yet
+    host.yes, t = True, Pretend(host); them = [t.add(n, "look into it") for n in ("\u0446\u0435\u043d\u044b", "\u043e\u0442\u0447\u0451\u0442", "C++", "C")]; boss = t.add("trip", "plan it", lead=True); them += [t.add(n, "look into it", boss=boss) for n in ("\u6771\u4eac", "\u5927\u962a")]
+    check("each agent has a folder of its own, whatever it is called", len({x.own for x in them}) == len(them) and all(x.own.parent == (boss.own / "parts" if x.boss else W.WORK) for x in them), [x.own.name for x in them]); t.close()
+    # Claude Code ended while its agent was done and kept awake for a follow-up
+    t = Pretend(host); x = begun(t, name="menu", ask="write a menu"); gone = x.claude; x.do_finish("It is ready."); awake = x.claude is gone; gone.dies(); x.tell("make it shorter")
+    check("more for one whose Claude Code has ended meanwhile: a new one gets it", awake and until(lambda: x.claude not in (None, gone) and x.claude.orders, 3) and "make it shorter" in x.claude.orders[0] and "It is ready" in x.claude.orders[0], (x.state, gone.orders)); t.close()
+    # a team that is stopped in the very moment it hands out its parts: after the second of three is made
+    t = Pretend(host); x = begun(t, name="tour", team=True, ask="three towns"); add = t.add
+    def adds(name, ask, **more):
+        kid = add(name, ask, **more); name == "Lisbon" and t.serve(dict(do="work", act="stop", name="all"), None); return kid
+    t.add = adds
+    threading.Timer(3, lambda: [k.over.set() for k in t.all]).start()           # it would wait for them for ever
+    try: x.do_split([dict(name=n, job="look up " + n) for n in ("Oslo", "Lisbon", "Vienna")]); said = "went on"
+    except pc.Trouble as e: said = str(e)
+    until(lambda: not t.going(), 1); check("a team stopped while it hands out its parts leaves nobody at work", said == "Stopped." and x.state == "stopped" and [k.state for k in t.all if k.boss] == ["stopped"] * 3, (said, [(k.name, k.state) for k in t.all]))
+    t.add, x.kids, n = add, [], len(t.all); threading.Timer(3, lambda: [k.over.set() for k in t.all]).start()
+    try: x.do_split([dict(name="Rome", job="look up Rome")])
+    except pc.Trouble: pass
+    check("and one that wants to hand out only after the stop starts nobody", len(t.all) == n, [k.name for k in t.all[n:]])
+    # two files of one name in one order: the box had only the last of them
+    x = W.Worker(team, "sales", "compare them", folder=named); real, W.real, x.mine = W.real, lambda p: Path(os.path.realpath(p)), lambda p: True; two = [named / y / "sales.csv" for y in ("2024", "2025")]
+    for p in two: p.parent.mkdir(exist_ok=True); p.write_text("of " + p.parent.name)
+    x.own.mkdir(parents=True)
+    try: x.fetch(map(str, two)); said = "copied"
+    except pc.Trouble as e: said = str(e)
+    check("two files of one name for the box: it is told, instead of getting one of them for both", "both be" in said and not (x.own / "in").exists(), (said, [p.read_text() for p in (x.own / "in").glob("*")]))
+    x.fetch([str(two[0]), str(two[0])]); two[0].write_text("newer"); x.fetch([str(two[0])]); check("the same one again is a fresh copy", (x.own / "in/sales.csv").read_text() == "newer")
+    # a file that he protected against writing
+    os.chmod(two[0], 0o444); x.fetch([str(two[0])]); os.chmod(two[0], 0o666); check("the copy of a read-only file is not read-only: the next fresh copy goes over it", (x.own / "in/sales.csv").stat().st_mode & 0o200)
+    [shutil.rmtree(p.parent) for p in two]; W.real, host.yes = real, False
 
 
 def results():
@@ -669,7 +730,7 @@ def swarm():
     check("a team did it and made one result", len(job.kids) >= 2 and all(x in text for x in ("Oslo", "Lisbon", "Vienna")) and "http" in text, f"{len(job.kids)} agents: " + ", ".join(f"{x.name} {x.seconds()} s" for x in job.kids))
 
 
-ALL = (box, gate, results, teams, notes, sheet, research, two, halfway, crash, pickup, idle, line, outside, folder, swarm)
+ALL = (box, gate, apart, results, teams, notes, sheet, research, two, halfway, crash, pickup, idle, line, outside, folder, swarm)
 if __name__ == "__main__":
     picked = [f for f in ALL if f.__name__ in sys.argv[1:]] or ALL
     try:
@@ -687,6 +748,8 @@ if __name__ == "__main__":
             if m["do"] == "card":
                 by.setdefault(m["id"], []).append(at)
         check("cards: two a second at most", all(b - a > 0.45 for x in by.values() for a, b in zip(x, x[1:])), f"{sum(map(len, by.values()))} cards")
+    except Exception:                               # the exit below would say that all is right
+        import traceback; traceback.print_exc(); bad.append("it broke off")
     finally:
         t = time.perf_counter()
         team.close()

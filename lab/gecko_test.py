@@ -4,7 +4,7 @@
     python lab/aside.py lab/gecko_test.py window    a stand-in for Firefox (gecko_stand.cs): Windows' own accessibility, real window messages, the real planner
 The real browsers are tried by the part "browsers" of lab/real_test.py, on a machine of GitHub's.
 """
-import json, os, subprocess, sys, tempfile, time
+import contextlib, json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
@@ -156,13 +156,38 @@ def adding():
                 ("a link in it", True, [text(), link()], "Hi Tom\nsee this", "see you", ["tap", "ctrl+end", ("\nsee you", True)]), ("the same, behind other windows", False, [text(), link()], "Hi Tom\nsee this", "see you", ["Stop"]),
                 ("all of it in one paragraph", True, [El(50020, "", [text(), link()])], "Hi Tom, see this", "See you.", ["tap", "ctrl+end", (" See you.", False)]), ("more lines for it", True, [text(), link()], "see this", "one\ntwo", ["tap", "ctrl+end", ("\none\ntwo", True)]),
                 ("bare text", True, [text()], "Hi Tom", "see you", ["anew Hi Tom see you"]), ("bare text, behind other windows", False, [text()], "Hi Tom", "see you", ["anew Hi Tom see you"]), ("only an empty line in it, behind other windows", False, [El(50026)], "\n", "see you", ["anew \nsee you"])):
-            page.u.GetForegroundWindow = lambda: 5 if front else 6; did, now, P = [], [had], page.Page.__new__(page.Page); P.at = dict(window_id=5)
+            page.u.GetForegroundWindow = lambda: 5 if front else 6; did, now, P = [], [had], page.Page.__new__(page.Page); P.at, P.body = dict(window_id=5), []
             P.value_of, P.pictures, P.lines, P.reach, P.tap, P.chord, P.set = lambda r: now[-1], lambda r: 0, lambda r: False, lambda r: (1, 1), lambda *_: did.append("tap"), did.append, lambda r, v: did.append("anew " + v)
             P.write = lambda v, many: (did.append((v, many)), now.append(now[-1] + v))
-            try: P.add(dict(id=1, role="Edit", label="Message", plain=False, el=El(50004, "Message", kids)), more)
+            try: P.add(dict(id=1, role="Edit", label="Message", plain=False, at=(0, 0, 400, 20), el=El(50004, "Message", kids, had)), more)
             except pilot.Stop as e: did.append("Stop" if "front" in str(e) else str(e))
             check(f"words added to a box: {what}", did == want, did)
+        def kept(had, more="see you", breaks=False):
+            """With the real reading: what the box is given anew, or what he is told."""
+            def value(_):
+                if breaks: raise page.comtypes.COMError(0, "", None)
+                return had
+            el, did, P = El(50004, "Message", [text(had)]), [], page.Page.__new__(page.Page); el.GetCurrentPropertyValue, P.at, P.body, P.pictures, P.set = value, dict(window_id=5), [], lambda r: 0, lambda r, v: did.append(v)
+            try: P.add(dict(id=1, role="Edit", label="Notes", plain=False, at=(0, 0, 400, 20), el=el), more)
+            except pilot.Stop as e: did.append(f"Stop: {e}")
+            return did
+        for had, want in (("    if ready:\n        go()", "    if ready:\n        go()\nsee you"), ("one\n\n", "one\n\nsee you"), ("  Hi", "  Hi see you"), ("", "see you"), ("\n", "see you")): got = kept(had); check(f"the spaces and empty lines around {had!r} stay", got == [want], got)
+        got = kept("his long letter", breaks=True); check("a box that cannot be read is not emptied for that", len(got) == 1 and got[0].startswith("Stop") and "nothing was changed" in got[0], got)
     finally: page.gecko.ours, page.client, page.u.GetForegroundWindow = was
+
+
+def keys():
+    """Firefox makes the letter of enter, tab, escape and backspace by itself, also when the key is handed over to it. With one beside it, enter sent a form twice."""
+    was = page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir
+    P = page.Page.__new__(page.Page); P.at, P.url, P.body, P.writes_in, P.loading = dict(window_id=5), "", [], lambda: None, lambda: False
+    page.Page.held, page.Page.stir, page.u.SendMessageTimeoutW = lambda self, held=(): contextlib.nullcontext(), lambda self: None, lambda h, message, a, b, *_: message and did.append((message, a)) or 1
+    try:
+        for whose, own in (("Firefox", True), ("Chrome", False)):
+            page.gecko.ours = lambda _: own
+            for what, do, code, letter in (("enter", lambda: P.key("enter"), 13, 0 if own else 13), ("shift+enter", lambda: P.chord("shift+enter"), 13, 0 if own else 13), ("tab", lambda: P.key("tab"), 9, 0 if own else 9), ("backspace", lambda: P.key("backspace"), 8, 0 if own else 8),
+                                           ("space", lambda: P.key("space"), 32, 32), ("a letter that is a shortcut", lambda: P.chord("j"), 74, 106), ("left", lambda: P.key("left"), 37, 0)):
+                did = []; do(); check(f"{whose} gets {what} once", did == [(0x100, code), *[(0x102, letter)] * bool(letter), (0x101, code)], did)
+    finally: page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir = was
 
 
 def boxed(text="", high=20, front=True, aria="", keeps=True, **more):
@@ -484,5 +509,5 @@ def window():
 
 
 if "window" in sys.argv: window()
-else: names(); filling(); came(); patience(); first(); ways(); adding(); newlines(); behind(); honest(); trees(); calls()
+else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); newlines(); behind(); honest(); trees(); calls()
 print(f"{len(bad)} wrong: {bad}" if bad else "gecko: all good"); sys.stdout.flush(); os._exit(bool(bad))
