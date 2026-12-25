@@ -6,6 +6,7 @@ words, and may also name a place in it. One that cannot see gets the words and b
 the picture has to change after it: outside of what moves by itself anyway, or the step counts as failed.
 """
 import base64
+import bisect
 import contextlib
 import ctypes as c
 import itertools
@@ -31,6 +32,19 @@ RISKY = re.compile(r"\b(?:delet|remov|eras|discard|clear|empt|reset|send|submit|
 def loose(text):
     """Words as text recognition may have got them: 0 for O, 1 for l, and spaces anywhere."""
     return re.sub(r"[\W_]+", "", str(text).casefold().translate(LOOSE).replace("1", "l"))
+
+
+def stands_in(text, page):
+    """Do these words stand in what was read? Spaces may have been lost or have come in, but "the others" does not say "Theo"."""
+    want, words, at = loose(text), [x for t in page.split() if (x := loose(t))], [0]
+    for x in words:
+        at.append(at[-1] + len(x))
+    whole, most, n = "".join(words), len([t for t in str(text).split() if loose(t)]), -1
+    while want and (n := whole.find(want, n + 1)) >= 0:
+        first, last = bisect.bisect_right(at, n) - 1, bisect.bisect_left(at, n + len(want))
+        if last - first <= most or at[first] == n and at[last] == n + len(want):
+            return True
+    return False
 
 
 def capture(window):

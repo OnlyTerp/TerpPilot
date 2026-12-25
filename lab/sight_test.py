@@ -84,7 +84,16 @@ def rules():
     out = []; w.at = dict(window_id=ctypes.windll.user32.GetDesktopWindow())
     t = threading.Thread(target=lambda: out.append(Gone().after(w, (np.zeros((90, 90, 3), np.uint8), np.zeros((90, 90), bool)), wait=.3)), daemon=True); t.start(); t.join(5)
     check("a window that gives no picture any more is not waited for without end", out == ["elsewhere"], out)
-    places(w)
+    shown(); places(w)
+
+
+def shown():
+    """What counts as standing in a picture that was read."""
+    w = Window(None, 0, 0); w.text = ""; w.heard = lambda: None; w.busy = lambda: False
+    w.ocr = "Conversation with Maya\nWrite to the others\nYes entries: 1O min left\nPorchis on\nIn vo ice 2l"
+    yes, no = lambda t: w.holds(dict(shows=t)), lambda t: w.holds(dict(gone=t))
+    check("words are found although spaces were lost or came in, and 0 was read as O", all(map(yes, ("Porch is on", "invoice 21", "10 min", "with maya", "conversation with may", "left Porch is"))), [t for t in ("Porch is on", "invoice 21", "10 min", "with maya", "conversation with may", "left Porch is") if not yes(t)])
+    check("a word that only comes together from the ends of two others does not stand there", not yes("Theo") and not yes("sent") and no("Theo") and no("sent"), (yes("Theo"), yes("sent")))
 
 
 def places(w):
