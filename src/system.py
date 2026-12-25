@@ -2118,8 +2118,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         size_, far = os.path.getsize(a), not same and os.path.splitdrive(a)[0].casefold() != os.path.splitdrive(b)[0].casefold()
         try:
             if move and not far:
-                os.rename(a, b)
-            else:
+                try:
+                    os.rename(a, b)
+                except OSError as e:
+                    if getattr(e, "winerror", 0) != 17:
+                        raise
+                    far = True                  # the same letter, but one of the folders is a link to another drive
+            if far or not move:
                 ours = not os.path.lexists(b)
                 shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring) if os.path.isdir(a) else bring(a, b)
         except (OSError, Trouble) as e:
