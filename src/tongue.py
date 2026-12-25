@@ -461,8 +461,9 @@ def stops(text):
         return False
     once = lambda x: re.sub(r"^(\S.*?)(?: \1)+$", r"\1", x)             # "para para para"
     ends = lambda x: not STOPS.isdisjoint(map(once, (w.peel(x)[0], w.peel(w.between.sub("", x))[0])))         # "hör bitte auf"
-    if len(said) > 90:
-        return False
+    if len(said) > 90:                          # long, so only the plain rule: "oh mein gott" eight times and then "stopp"
+        said, last = w.sounds.sub("", said), w.sounds.sub("", last)
+        return ends(said) or ends(last) and all(map(w.nay.fullmatch, front))
     said, last = w.lead.sub("", said), w.lead.sub("", last)         # "äh stopp", and "nein stopp", "mais arrête" where that cannot be "don't stop"
     kept = lambda x: ends(x) or bool(w.behind.search(x)) and ends(w.behind.sub("", x))        # "para tío"
     return kept(said) or kept(last) and all(map(w.before.fullmatch, front))
