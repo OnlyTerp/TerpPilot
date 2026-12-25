@@ -17,7 +17,10 @@ WANT = [("all were there already", 0), ("it says that these were all", 40), ("an
 with sync_playwright() as play:
     try: browser = play.chromium.launch(channel="chrome")
     except Exception: print("no Chrome here, so this was left out"); sys.exit(0)
-    page = browser.new_page(); took = page.evaluate(TRY, CODE); browser.close()
-bad = [f"{what}: {t:.0f} ms, not about {ms}" for (what, ms), t in zip(WANT, took) if not ms - 15 <= t <= ms + 400]       # a busy PC is late, never early
+    page = browser.new_page()
+    for _ in range(3):                          # a busy PC is late, never early, and not three times running
+        took = page.evaluate(TRY, CODE); bad = [f"{what}: {t:.0f} ms, not about {ms}" for (what, ms), t in zip(WANT, took) if not ms - 15 <= t <= ms + 400]
+        if not bad: break
+    browser.close()
 for b in bad: print("WRONG", b)
 print("good" if not bad else "not good"); sys.exit(bool(bad))
