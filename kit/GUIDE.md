@@ -93,7 +93,9 @@ Rules that matter more than the rest:
 | `network` | `urllib`, `requests`, `aiohttp` and the like: the whole internet. Take `sites` if you can |
 | `private` | what it gives back stays out of TerpPilot's own logs |
 
-With `windows`: `window.read()` reads it again, `window.rows` is `{id: {"role", "label", "value", "selected", "enabled"}}`, `window.text` is all its text. To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: the rows are copies, and what presses is not in it.
+Without `files`, `host.data` leads nowhere outside your own folder. Some names in modules need more than the module: `np.load` and `logging.FileHandler` need `files`, `os.startfile` and `webbrowser.get` need `programs`. `check` says so, with the line.
+
+With `windows`: `window.read()` reads it again, `window.rows` is `{id: {"role", "label", "value", "selected", "enabled"}}`, `window.text` is all its text. To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: the rows are copies, and what presses, scrolls or opens is not in it. `host.step` takes only a window that you got from TerpPilot.
 
 ### Sites
 
@@ -158,3 +160,13 @@ In a test `load(__file__, currency="USD")` sets them, as often as you like. `che
 ## What this protects from, and what not
 
 `check` and the loader read the code and refuse what was not asked for, or what goes around the user's yes. That catches mistakes. Only Python is read, not a program or script that lies beside it, so look at those yourself. It does not catch somebody who means harm: Python code can hide things. So nothing runs that the user did not list by name, and an add-on from a stranger should be read before it is switched on.
+
+Known, and not caught:
+
+- With `programs` an add-on can do anything the user can. Nothing below that word holds it.
+- A format text put together while it runs (`("{0._" + "host}").format(x)`) can turn what is inside TerpPilot into text. Written out, it is refused.
+- A class made from one that it was handed (`type(self.host.data)`) can leave out what the original checks.
+- With `network`, only `urlopen` and `webbrowser.open` look at the address. An opener of its own (`build_opener`) also reads `file:` addresses. And whatever it knows, it can send.
+- With `files` it reads every file the user can read, and the environment variables, in which keys may stand.
+- `host.brain` is a conversation that other parts of TerpPilot use too, so a question can bring up what was said in it before.
+- Things that all of TerpPilot shares and that a call changes, or an assignment to a class it got by `type(x)`: a logger, the seed of `random`, a list inside a module.
