@@ -33,7 +33,7 @@ WHOLE, ROOM, FEW = 30_000, 16_000, 6000                 # letters that go to the
 SHELF = 300_000_000                                     # letters that are kept in all, the newest files first
 WAIT = 7                                                # seconds the first question waits for the reading
 TEXT = 5600                                             # letters of a document that the planner gets at once
-VERSION = 2
+VERSION = 3
 VAGUE = STOPS | set("my our mine his her me us we i am be been being if or not no yes of on in at to by do so as up it's i'm look looking search find check tell according much many long often big ever still have's let know need want files documents paper papers paperwork "
                     "folder folders pc computer anything something mention mentions mentioned state states written stand stands somewhere please just really exactly under will again then than also more most other some them they he she s ll ve re m t".split())
 JOINED = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\u00a0": " ", "\u00ad": None, "\u200b": None, "\ufeff": None, "\ufff9": None, "\ufffa": None, "\ufffb": None, "\x07": " | "})
@@ -155,7 +155,7 @@ def table(name, rows):
         cells = [" ".join(str(x).split()) for x in cells]
         if not any(cells):
             continue
-        line, looked = " | ".join(cells).strip(" |"), looked + 1
+        line, looked = " | ".join(cells).rstrip(" |").lstrip(), looked + 1         # empty ones in front stay: without them each number stands under the name of the column before it
         if not head and looked <= 5 and sum(map(bool, cells)) > 1 and not any(re.search(r"\d{3}|^\d", x) for x in cells):
             head = line[:300]
         yield f"sheet {name}" if name else "", f"row {n}: {line}", head
@@ -370,9 +370,9 @@ class Shelf:
         for x in ("synchronous=off", "journal_mode=memory", "secure_delete=on"):         # all of it in one file, and what goes out of it is overwritten
             db.execute("pragma " + x)
         was = db.execute("pragma user_version").fetchone()[0]
-        if was not in (0, 1, VERSION):
+        if was not in (0, 1, 2, VERSION):
             raise sqlite3.DatabaseError("another version")
-        if was == 1:                            # of a table it had read the first 20,000 rows only, so these are read once more
+        if was in (1, 2):                       # of a table it had read the first 20,000 rows only, or lost its empty cells in front, so these are read once more
             db.execute("update files set size=-1 where " + " or ".join(f"path like '%.{x}'" for x in ("csv", "tsv", "xlsx", "ods")))
         db.executescript(f"""create table if not exists files(path text primary key, size, time, tries, first, last, letters default 0, note default '') without rowid;
             create virtual table if not exists bits using fts5(name, text, path unindexed, place unindexed, tokenize='porter unicode61 remove_diacritics 2'); pragma user_version={VERSION};""")
