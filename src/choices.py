@@ -84,6 +84,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in Gmail or Outlook in the browser, and adds to your calendar. Asks before anything is deleted or ended"
+PARTS["ease"] = "Easier to see, hear and type", "Magnifier, Narrator, contrast, Sticky Keys, the pointer and more of Windows' own, on and off when you say so"
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
 PARTS["scrolls"] = "Scrolling", "Half a page or three, sideways, or only the sidebar or a list. A little more goes on from there"

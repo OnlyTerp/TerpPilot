@@ -49,6 +49,7 @@ ADDONS["barsize"] = "Barsize"           # TerpPilot's own size and contrast
 
 ADDONS["renew"] = "Renew"           # its own new versions
 ADDONS["java"] = "Java"
+ADDONS["ease"] = "Ease"
 ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"

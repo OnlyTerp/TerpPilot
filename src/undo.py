@@ -114,6 +114,7 @@ def big(text):
 
 QUIET["pointer"] = None         # moving the mouse changes nothing, and what it pressed counts by itself
 QUIET["dwell"] = None           # a switch with its own words for off
+QUIET["ease"] = None            # ease.py notes down what it changed, and a page that opened is nothing to put back
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 QUIET["scrolls"] = None         # a scroll changes nothing
 
