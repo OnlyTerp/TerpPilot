@@ -6,7 +6,7 @@
 Between the two a list is always written the same way: "1. ", "- ", "- [ ] ", a tab and "- " for a point below a point, "# " to "### " for a heading. So the text itself says whether they are
 in a list, and nothing has to be remembered from one reading to the next. What is said in passing ("he is number one", "the bullet point is weak") stays as it was said.
 """
-import re
+from lazy import re
 
 ONES = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
 FIRSTS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()

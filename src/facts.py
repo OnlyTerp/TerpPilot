@@ -5,7 +5,7 @@
 Rules only, and only for English, except for the signs that every language has. A rule speaks up when both texts hold the same word in two ways that cannot both
 be right. Another wording for the same thing is no reason: a try that is refused for nothing costs them the change they asked for.
 """
-import re
+from lazy import re
 
 import dictate
 

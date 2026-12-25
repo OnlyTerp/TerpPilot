@@ -1,6 +1,6 @@
 """What kind of place the marked text stands in, said to the model in sentences of our own. No word from the page, the title or the box is ever in them.
 "Make this better" is another request in a chat than in a mail."""
-import re
+from lazy import re
 
 import styles
 

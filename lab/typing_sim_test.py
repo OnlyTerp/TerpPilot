@@ -110,7 +110,10 @@ class Talk:
     def say(t, *said):
         for x in said: t.d.add(x); t.last = ""; clock.now += .5
         return t
-    def done(t): t.d.finish(); return t.e
+    def done(t):
+        t.d.finish()
+        if t.d.checked: t.d.checked.join(9); t.over += [m["text"] for m in t.pushed if m["t"] == "note"]          # what a slow box, or a full one, is told afterwards
+        return t.e
     def copied(t): return [m["text"] for m in t.pushed if m["t"] == "clip"]
     def logs(t): return [m for m in t.pushed if m["t"] == "log"]
 
@@ -190,7 +193,7 @@ def fixed():
     check("  in its own way", into("1) Tea\n2) |", items)[0], "1) Tea\n2) Buy milk\n3) Call the bank|"); check("  behind a dash with dashes", into("- Tea\n- |", items)[0], "- Tea\n- Buy milk\n- Call the bank|"); check("  and behind a dot with dots", into("\u2022 |", items)[0], "\u2022 Buy milk\n\u2022 Call the bank|")
     check("  a new list after it counts for itself", into("4. |", items + " End list.", items)[0], "4. Buy milk\n5. Call the bank\n\n1. Buy milk\n2. Call the bank|"); check("  and in an empty box all is as it was", into("|", items)[0], "1. Buy milk\n2. Call the bank|")
     check("a list in the middle of a cell: no new line, which would go to the next cell", into("I think|", items, style="cell")[0], "I think 1) Buy milk, 2) Call the bank|")
-    check("a box that was full already: he is told, and all of it is copied", into("My own words.|", "The lamp is here.", most=13), ("My own words.|", ["The box took none of it. It is copied"], ["The lamp is here."]))
+    check("a box that was full already: he is told, and all of it is copied", into("My own words.|", "The lamp is here.", most=13), ("My own words.|", ["Done. 4 words typed", "The box took none of it. It is copied"], ["The lamp is here."]))
     check("  a slow one is not full", into("My own words.|", "The lamp is here.", slow=.9)[1:], (["Done. 4 words typed"], []))
     check("Word makes one letter of three dots: what comes before them can still be put right", into("|", "We meet on Friday... or so.", "No, make that Monday.", "Scratch that.", fixes=True)[0], "|")
     e = Editor(); t = Talk(e); d = t.d; d.show("Well I think we should go home"); d.show("Well, I think we should go home now"); check("a comma far back waits for the rest", (e.shown(), e.presses), ("Well I think we should go home now|", 0))

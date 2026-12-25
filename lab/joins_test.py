@@ -68,7 +68,11 @@ def call(page, on=True, **settings):
     s = Fake(desktop=Fake(current=lambda: page, front=None, known=lambda h: page), hands=None, terppilot=Fake(risk=lambda step, w: None), push=lambda **m: pushed.append(m), log=lambda *a, **k: pushed.append(dict(t="log", a=a, **k)), dictated=over.append, pushed=pushed, over=over)
     s.host = Fake(system=Fake(clip=Fake(text=lambda t: pushed.append(dict(t="clip", text=t)))))
     s.copied = lambda: [m["text"] for m in pushed if m["t"] == "clip"]; s.told = lambda: [m["text"] for m in pushed if m["t"] == "mode"]
-    d = dictate.Dictation(s)
+    d = dictate.Dictation(s); finish = d.finish
+    def finished():
+        finish()
+        if d.checked: d.checked.join(9); over.extend(m["text"] for m in pushed if m["t"] == "note")          # what is found out about the box afterwards
+    d.finish = finished
     if on: d.start(settings=settings)
     return s, d
 
@@ -129,10 +133,10 @@ def lost():
     p = Page(""); s, d = call(p); d.add('He said "no" and I\'m fine.'); p.text = p.text.replace('"no"', "\u201cno\u201d").replace("'", "\u2019").replace(" and", "\xa0and"); d.add("Scratch that."); check("Word has turned the quotes round: still his own words", p.text, ""); d.drop()
     # boxes that do not take all of it
     was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
-    p = Page("", most=20); s, d = call(p); d.add("The lamp is here and the tea is cold."); d.add("Done."); check("a full box: he is told, and the rest is copied", (p.text, s.over, s.copied()), ("The lamp is here and", ["The box took only part of it. The rest is copied"], ["and the tea is cold."]))
+    p = Page("", most=20); s, d = call(p); d.add("The lamp is here and the tea is cold."); d.add("Done."); check("a full box: he is told, and the rest is copied", (p.text, s.over, s.copied()), ("The lamp is here and", ["Done. 9 words typed", "The box took only part of it. The rest is copied"], ["and the tea is cold."]))
     p = Page("My own words. ", most=30); s, d = call(p); d.add("The lamp is here."); d.add("It is quite big."); d.add("Done."); check("  also when it was not empty, over two sentences", (p.text, s.copied()), ("My own words. The lamp is here", ["here. It is quite big."]))
     p = Page("", most=20); s, d = call(p); d.add("We meet on Tuesday at the coffee place."); d.add("No, make that Thursday."); d.add("Done."); check("  and a word far back is put right after that: nothing goes in twice, and nothing is lost", (p.text, s.copied()), ("We meet on Thursday ", ["at the coffee place."]))
-    p = Page("", swallow=1); s, d = call(p); d.add("The lamp is here."); d.add("Done."); check("a box that swallows the first letter: he is told, and all of it is copied", (p.text, s.over, s.copied()), ("he lamp is here.", ["The box lost the first letters. It is copied"], ["The lamp is here."]))
+    p = Page("", swallow=1); s, d = call(p); d.add("The lamp is here."); d.add("Done."); check("a box that swallows the first letter: he is told, and all of it is copied", (p.text, s.over, s.copied()), ("he lamp is here.", ["Done. 4 words typed", "The box lost the first letters. It is copied"], ["The lamp is here."]))
     p = Page(""); s, d = call(p); d.add("I like teh lamp."); p.text = "I like the lamp."; d.add("Done."); check("a word that the program put right is no fault", (s.over, s.copied()), (["Done. 4 words typed"], []))
     p = Page(""); s, d = call(p); d.add("The lamp is here."); p.mark(4, 4); d.add("Done."); check("nor is a cursor that he put into the middle", (s.over, s.copied()), (["Done. 4 words typed"], []))
     p = Page(""); s, d = call(p); d.add("The lamp is here."); p.text, p.a, p.b = "", 0, 0; d.add("Done."); check("nor a message that is sent", (s.over, s.copied()), (["Done. 4 words typed"], []))

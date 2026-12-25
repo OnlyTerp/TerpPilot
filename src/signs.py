@@ -7,7 +7,7 @@ The listener puts commas and full stops around such a name, because people pause
   put()     the text with its signs. English only, no model, and a second time changes nothing
   bare()    without the mark that keeps a word a word. Whatever leaves the dictation goes through it
 """
-import re
+from lazy import re
 
 KEEP = "\u2060"                 # stands inside a word that is meant as a word ("literal comma"), so that no rule takes it for the sign the next time the text is read. It has no width
 

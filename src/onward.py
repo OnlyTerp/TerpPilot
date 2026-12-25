@@ -8,7 +8,7 @@ behind it, or in an edit box of Windows at the very place it was written to. Els
   asked()     is this said about it? Rules, and narrow ones, because everything else is typed
   step()      what has to be done now: which text, which order, or a version from before
 """
-import re
+from lazy import re
 import threading
 import time
 

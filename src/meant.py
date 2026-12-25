@@ -2,7 +2,7 @@
 
 dictate.written() asks here before a rule changes anything. When in doubt it stays as it was said: a missed command costs a word, a wrong one spoils somebody's text.
 """
-import re
+from lazy import re
 
 ONE = r"(?:a|an|one|another|every|each|any|some|the|this|that|our|my|your|his|her|their|its)"
 SORT = r"(?:big|huge|giant|large|small|little|tiny|long|red|green|black|white|blue|bold|double|single|complete|total|utter|proper|real|classic|silly|odd|lone|and)"

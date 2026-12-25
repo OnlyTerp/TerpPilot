@@ -3,7 +3,7 @@
 rewrite.order() decides; this is its long list. An order is known by a word that is only said about a text ("the second sentence", "the wording"), or by
 one that stands in the marked text ("make Thursday bold"). "Fix the sink", "make it a double" and "let's make it Thursday" have neither, and are typed.
 """
-import re
+from lazy import re
 
 PIECE = (r"(?:(?:the|my|this|that|each|every|any|these|those|all|both|its) )*(?:(?:very )?(?:first|second|third|fourth|fifth|last|final|next|middle|other|long|longest|whole|entire|opening|closing|main) )*(?:(?:two|three|four|\d+|few) )?"
          r"(?:sentences?|paragraphs?|lines?|bullets?|bullet points?|wording|phrasing|tone|language|spelling|grammar|punctuation|flow|formatting|greeting|sign ?off|closing|ending|opening|intro(?:duction)?|conclusion|beginning|heading|headline|title|subject line|words?|part|bit|half|points?|question|text|structure|vocabulary)")

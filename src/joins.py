@@ -7,7 +7,7 @@
   left          what one text has that the other does not have yet
 """
 import difflib
-import re
+from lazy import re
 
 import styles
 
