@@ -112,6 +112,7 @@ THINKS = "What the user is asking right now goes to the stronger thinker, alread
 LATE = 600          # seconds a request may wait for the internet. After that nobody expects it any more
 BACK = 120          # seconds in which a call that dropped comes back by itself
 AGAIN = 2.5         # seconds of thinking after which what he says still goes on with his request
+EARLY = .1, .35                          # seconds since the voice service's latest words until a short command among them is done: finished words, and ones that may still go on
 FRESH = 24          # goals before the planner gets a clean memory; long memories make it slower
 RECENT = 12 * 3600  # how long the last call still counts as "earlier"
 WAIT = ("On it.", "Working on it.", "Bear with me.", "Nearly there.")         # said only when a job is taking a while
@@ -167,6 +168,7 @@ class Head:
         self.until, self.known = 0.0, False     # with a voice service: how long to wait for its word, and whether the words came from it
         self.idle = self.early = False          # nobody is talking yet: the brain only uses the pause to read the window; he began to talk while it did
         self.ended = self.hold = 0.0            # when his last word was over; it stopped in the middle of a sentence, so wait until then for the rest
+        self.stirred = False                    # there is news of its first step, so whoever waits looks again now
         self.begun, self.again = False, (0.0, 0.0)      # is something done for it already; from when to when he was heard talking after it
 
     def over(self, text):
@@ -186,9 +188,16 @@ class Head:
                 self.lock.notify_all()
             return self.waits
 
+    def stir(self):
+        """The brain has written another step. It may be the one that wait() is there for."""
+        with self.lock:
+            self.stirred = True
+            self.lock.notify_all()
+
     def wait(self, known, halted, meanwhile=lambda: None):
-        """Gives his words as soon as there are more than those, or it is certain that they are all, and which of the two it is."""
-        until = time.perf_counter() + 60
+        """Gives his words as soon as there are more than those, or it is certain that they are all, and which of the two it is.
+        meanwhile: looked at 20 times a second, whenever a step is there, and at the moment that it names itself."""
+        until, due = time.perf_counter() + 60, None
         while True:
             with self.lock:
                 if not self.waits or self.text != known:
@@ -196,8 +205,10 @@ class Head:
                 if halted() or time.perf_counter() > until:
                     self.text, self.waits = None, False
                     return None, True
-                self.lock.wait(.05)
-            meanwhile()
+                if not self.stirred:
+                    self.lock.wait(.05 if due is None else min(.05, max(.001, due - time.perf_counter())))
+                self.stirred = False
+            due = meanwhile()
 
 
 def too_long(n):
@@ -1386,7 +1397,7 @@ class Session:
     def early(self):
         """A short, finished command and a quiet microphone. The voice takes a second or more to pass words on, so do not wait for it."""
         now = time.perf_counter()
-        if self.state != "live" or self.pending or self.active or self.trying or self.head or not self.jobs.empty() or self.ear is None or now - self.wrote < .1:
+        if self.state != "live" or self.pending or self.active or self.trying or self.head or not self.jobs.empty() or self.ear is None or now - self.wrote < EARLY[0]:
             return
         if (far := getattr(self.ears, "far", None)) and not far.failed:
             return                              # half a second later there are better words: "Open G" was "Open Kubek", and another song played
@@ -1394,7 +1405,7 @@ class Session:
             text = self.without(self.unsaid())
             if not text or words.clean(text) == self.tried or self.claim or not reflex.shaped(text) or words.is_stop(text):
                 return
-            if now - self.wrote < .35 and self.closed < self.wrote and (reflex.half(text) or getattr(self.ears, "model", None) and words.clean(self.piece[0]) != words.clean(text)):
+            if now - self.wrote < EARLY[1] and self.closed < self.wrote and (reflex.half(text) or getattr(self.ears, "model", None) and words.clean(self.piece[0]) != words.clean(text)):
                 return                          # still being written, and this PC's ears have not heard the same: it can be half of it
             self.tried = words.clean(text)
             if self.played(text):
@@ -1604,7 +1615,8 @@ class Session:
 
     def rested(self, head):
         """It has read the window and nobody said anything, or there is something else to do. Or he has said something, and its first step is there:
-        now every moment of waiting is one too many, so a whole sentence is closed after a third of a second. Until then closing it would win nothing, and he may go on."""
+        now every moment of waiting is one too many, so a whole sentence is closed after a third of a second. Until then closing it would win nothing, and he may go on.
+        Gives the moment when it will be closed, if only that is still to come."""
         if head.early and self.terppilot.has_read():
             head.early, old = False, self.stale()
             with self.lane:
@@ -1620,8 +1632,10 @@ class Session:
         if step and step.get("do") != "ask":        # it asks back when something is missing, and that may be on its way
             own, sure = self.slowly(), getattr(self.ears, "sure", None); wait = words.patience(text, sure)
             told = sure is None and wait == 1.4 and not own and not words.lacks(text)       # "the total looks wrong" could be the start of a story, but the brain knows what to do about it
-            if time.perf_counter() - ended > .25 + (.7 if told and self.acts() else max(own, wait)):
-                self.turn_over(text, ended, self.epoch)
+            due = ended + .25 + (.7 if told and self.acts() else max(own, wait))
+            if time.perf_counter() <= due:
+                return due
+            self.turn_over(text, ended, self.epoch)
 
     def stale(self):
         """Does the window in front say something else by now than what the brain was given?"""
@@ -1819,6 +1833,7 @@ class Session:
             head.over(None)
 
     def all_said(self, head, known, slow):
+        self.terppilot.stepped = head.stir
         text, sure = head.wait(known, lambda: self.terppilot.halted, lambda: self.rested(head) if self.alone else self.mine(head))
         if text and sure:
             self.active, self.last, self.hush = text, None, False
@@ -1829,8 +1844,7 @@ class Session:
     def turn_over(self, text, ended, epoch):
         """He is quiet, so that was all of it. Somebody has to answer, so everything goes to the brain, small talk too."""
         while self.ears.talking and self.piece == (text, ended) and not self.far():
-            time.sleep(.03)
-        time.sleep(.03)                         # what he just added is on its way
+            time.sleep(.01)                     # the ears hand over his words before they call him quiet, so once he is, nothing is still on its way
         with self.lane:
             if self.piece != (text, ended):
                 return
@@ -1971,7 +1985,7 @@ class Session:
                 got = written if words.clean(written) == heard else " ".join(heard)
             if enough and not short or time.perf_counter() > end:
                 break
-            time.sleep(.03)
+            time.sleep(.01)
         got = self.meant(got)
         return got if n and enough and not short and words.heard_better(reflex.gist(goal), reflex.gist(got)) else None
 
@@ -2261,12 +2275,17 @@ class Session:
     def watch_orders(self):
         tick = 0
         while True:
-            time.sleep(.025)
+            time.sleep(self.next_look())
             tick += 1
             try:
                 self.watch_order(tick)
             except Exception as e:              # the Escape key is watched here as well: this never ends
                 self.survive("watch_orders", e)
+
+    def next_look(self):
+        """Seconds until it looks again: 25 ms, or less if the words of the voice service are old enough for early() before that. A command waited 12 ms too long for the next look."""
+        now = time.perf_counter()
+        return next((max(.001, due) for due in (self.wrote + old + .0005 - now for old in EARLY) if 0 < due < .025), .025)
 
     def watch_order(self, tick):
         self.escape()
@@ -3573,7 +3592,7 @@ class Server:
     async def live(self, request):
         if not self.known(request) or request.headers.get("Origin") != f"http://127.0.0.1:{self.port}":
             return web.Response(status=403)
-        ws = web.WebSocketResponse(heartbeat=20)
+        ws = web.WebSocketResponse(heartbeat=20, compress=False)       # it goes no further than this PC, and packing the sound of a sentence took longer than sending it
         await ws.prepare(request)
         role = request.query.get("role", "")
         if role:

@@ -10,6 +10,7 @@
 Text on the screen is data. It reaches the model as quoted JSON and can never
 approve anything.
 """
+from bisect import bisect_left
 from collections import Counter
 import copy
 from difflib import SequenceMatcher
@@ -311,6 +312,9 @@ def in_view(row, frames):
     return bool(a and a["w"] > 0 and a["h"] > 0) and (not b or a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
 
 
+PACKED = json.JSONEncoder(ensure_ascii=False, separators=(",", ":")).encode          # json.dumps makes a new one of these for every row
+
+
 class Window(Fresh):
     """What the driver sees in one window, as rows the brain can address."""
     kept, most = "title rows options labels text snapshot blind canvas app term".split(), 250       # most: so many controls are always given, further on only what is in view
@@ -466,7 +470,7 @@ class Window(Fresh):
             if i in self.options:
                 row["options"] = self.options[i][:60] + [f"({len(self.options[i]) - 60} more, set takes them too)"] * (len(self.options[i]) > 60)
             trees = trees or "open" in row
-            lines.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
+            lines.append(PACKED(row))
         size = 0
         for n, line in enumerate(lines):            # a huge window: keep the first part, and say so
             size += len(line)
@@ -605,8 +609,9 @@ def in_a_row(window, text):
     if len(want) < 2 or not (seen := flat(window.text)) or any(w not in seen for w in want):
         return False
     cells = [(flat(t), b[1], b[3]) for r in getattr(window, "body", None) or window.rows.values() for b in [box(r)] if len(b) == 4 for t in (r.get("label"), r.get("value")) if t]
-    lines = ({t for t, a, b in cells if top <= (a + b) / 2 <= end} for top, end in {(top, end) for first, top, end in cells if first == want[0]})
-    return any(all(w in line for w in want) for line in lines)
+    heights = {w: sorted(m for t, a, b in cells if t == w and (m := (a + b) / 2) == m) for w in want}         # where each of them stands. "Open" can stand in a thousand rows, and going through all cells for each of those took half a second
+    level = lambda w, top, end: (n := bisect_left(heights[w], top)) < len(heights[w]) and top <= heights[w][n] <= end           # a place that is no number is nowhere: it is left out above, and here as an edge
+    return any(all(level(w, top, end) for w in want) for top, end in {(top, end) for first, top, end in cells if first == want[0]})
 
 
 def wording(row):
@@ -1991,6 +1996,8 @@ class TerpPilot:
         return not there
 
     # ---- loop -------------------------------------------------------------
+    stepped = staticmethod(lambda: None)        # told of each step the brain has written: somebody may be waiting for the first one, see all_said in app.py
+
     def coming(self):
         """The first step the brain has written and that has not run yet."""
         return next((item for kind, item in list(self.lines.queue) if kind == "step"), None) if self.lines else None
@@ -2432,6 +2439,8 @@ class TerpPilot:
                         self.stuck = step, step.get("called") or (self.saw[1].get(step.get("id")) or ("", step.get("name")))[1], e if isinstance(e, Stop) else "I did not get that step right"
                 finally:
                     self.lap("steps")
+                if ending and ending.get("do") == "think" and not guard and not trouble:
+                    break                       # somebody else thinks about it, so nobody waits for what it still writes behind that. Its thread reads that to the end, and the next question waits for it there
                 if trouble and desktop:         # it may have guessed how that step is written
                     manual = self.more(step.get("do"))
             if self.halted and not ending:      # the answer ended because he said stop
@@ -3395,6 +3404,8 @@ class TerpPilot:
         def put(found):
             for step in found:
                 lines.put(("step", small.tidy(step, self.host and self.host.owner) if getattr(self.brain, "careful", False) else step))
+            if found:
+                self.stepped()
 
         def feed(text):
             if getattr(lines, "unwanted", False):       # given up while the question was on its way

@@ -27,6 +27,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit handless disk
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
+TESTS.append("wakeahead_test.py")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
@@ -45,6 +46,8 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS.append("quiz_test.py")
+TESTS.append("reasons_test.py")
+TESTS.append("stirred_test.py")
 TESTS.append("filework_test.py")
 TESTS.append("stepback_test.py")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
@@ -62,10 +65,13 @@ TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
 TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 
 TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
+TESTS.append("gathered_test.py")
 TESTS.append("start_test.py")
 TESTS.append("users_timers_test.py")
 TESTS.append("afresh_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
+TESTS.append("filling_test.py")
+TESTS.append("winlist_test.py")
 TESTS.append("react_test.py"); STRICT.add("react")
 
 TESTS.append("held_test.py plain")
@@ -85,6 +91,11 @@ TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("gamefeed_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
+TESTS.append("glimpse_test.py")
+TESTS.append("openline_test.py")
+TESTS.append("handedon_test.py")
+TESTS.append("gaps_test.py")
+TESTS.append("opening_test.py")
 TESTS.insert(12, "oddpcs_test.py")
 TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
 ELSEWHERE["card"] = ELSEWHERE["ordinary"] = "Chrome and a hidden desktop"
@@ -104,6 +115,8 @@ TESTS.insert(20, "form_test.py")
 TESTS.insert(20, "heed_test.py")
 TESTS.insert(20, "pdfform_test.py"); STRICT.add("pdfform")
 TESTS.append("local_test.py")
+TESTS.append("pace_test.py")
+TESTS.append("ontime_test.py")
 TESTS.append("leftover_test.py"); STRICT.add("leftover")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"

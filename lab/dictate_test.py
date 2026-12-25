@@ -199,6 +199,28 @@ def go():
     talk = lambda: [d.feed((r.normal(0, .05 if i % 6 < 4 else .0005, 512) * 32767).astype(np.int16).tobytes()) for i in range(25)]; d.start(True, {}, object()); talk(); time.sleep(.15); talk(); d.end(); end = time.time() + 5
     while d.on and time.time() < end: time.sleep(.01)
     dictate.hear = hear; check("he lets go while a slow reading is on: what waited meanwhile is heard as well", heard[-1] > 45)
+    # how often the model reads: every reading takes a quarter of a second without a graphics card, and he waits for it
+    def reads(pieces, now=None, key=True):
+        """The text and the readings when he takes a breath behind the last of these pieces, each so many seconds long. now: the last look was at just this sound."""
+        s, d, p = pad(); d.drop(); d, r, got, hear = dictate.Dictation(s), np.random.default_rng(2), [], dictate.hear; d.on, d.key, d.model = True, key, object()
+        dictate.hear = lambda model, x: (got.append(len(x)), f"Part {len(x) // 16000} is here.")[1]
+        try:
+            d.cur = [[30 + i, r.normal(0, .05, int(n * 16000)).astype(np.float32)] for i, n in enumerate(pieces)]
+            if now: d.heard(np.concatenate([x[1] for x in d.cur])); got.clear()
+            d.breath(40); return d.text, [round(n / 16000) for n in got]
+        finally: dictate.hear = hear; d.on = False
+    check("one short piece is read once", reads([2]), ("Part 2 is here.", [2])); check("not at all when the last look was at just that", reads([2], True), ("Part 2 is here.", []))
+    check("a short piece behind another: alone, for it may be a command, and together", reads([5, 2]), ("Part 7 is here.", [2, 7]))
+    check("too long for one reading: both halves, and never all of it", reads([9, 4, 8]), ("Part 13 is here. Part 8 is here.", [13, 8])); check("and a short one at its end: that one alone, then the halves", reads([12, 6, 2]), ("Part 12 is here. Part 8 is here.", [2, 12, 8]))
+    s, d, p = pad(); d.drop(); d, r, looks, hear = dictate.Dictation(s), np.random.default_rng(1), [], dictate.hear; dictate.hear = lambda model, x: (looks.append((bool(d.ending), len(x))), time.sleep(.1), "All of it.")[2]
+    d.start(True, {}, object())
+    for i in range(60):
+        if i == 40: d.end()
+        if not d.on: break
+        d.feed((r.normal(0, .05 if i % 6 < 4 else .0005, 512) * 32767).astype(np.int16).tobytes()); time.sleep(.032)
+    end = time.time() + 3
+    while d.on and time.time() < end: time.sleep(.01)
+    dictate.hear = hear; check("once he has let go it reads once more at most", (len([1 for late, _ in looks if late]) <= 1, len(looks) > 1), (True, True))
     # a page that takes its keys one after the other
     before = dictate.Box.before; had = "Hi Ana, I looked at the offer again and I think we should take it, because the paper is better and they can deliver it long before the fair begins in May"; want = had.replace("Ana", "Anna") + ". Tell me."
     def slow(most=9999):

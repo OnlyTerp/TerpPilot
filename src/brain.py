@@ -12,7 +12,9 @@ import collections
 import json
 import os
 import re
+import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -532,6 +534,76 @@ class CodexBrain(Numbered):
         threading.Thread(target=leave, daemon=True).start() if self.hooks and any(s.busy for s in self.sides) else self.kill()
 
 
+DONE = re.compile(rb"(?:^|\n)data: ?\[DONE\]")
+REST = 2                                        # seconds for the few bytes behind it
+
+
+def kept_open(lib):
+    """The line to a service with a key, open for a minute after each answer. The library hangs up after five seconds, and he mostly takes longer than that until his next request:
+    then each one waited for a new line first, which is three trips to the service and back instead of one."""
+    usual = lib.DEFAULT_CONNECTION_LIMITS
+    web = sys.modules[type(usual).__module__.partition(".")[0]]         # httpx, or what a newer library has in its place
+
+    unread = set()                              # answers whose last few bytes are still to come
+
+    class ToTheEnd(web.SyncByteStream):
+        """OpenAI's library stops reading at the word DONE, just before the very end, and a line that was not read to its end cannot be used again.
+        So the last few bytes are read here, beside everything else. An answer that is cut off before that word is closed at once, as ever: the service has to stop writing."""
+
+        def __init__(self, inner, wire):
+            self.inner, self.wire, self.bits, self.tail, self.over = inner, wire, iter(inner), b"", False
+            self.lock, self.ended = threading.Lock(), False
+
+        def __iter__(self):
+            for bit in self.bits:
+                self.tail = self.tail[-16:] + bit
+                self.over = self.over or bool(DONE.search(self.tail))
+                yield bit
+
+        def close(self):
+            if self.over:
+                unread.add(self)
+                late = threading.Timer(REST, self.cut)
+                late.daemon = True
+                late.start()
+                threading.Thread(target=self.finish, args=(late,), daemon=True).start()
+            else:
+                self.inner.close()
+
+        def cut(self):
+            """The service said DONE and then never ended. Closing the line does not wake the thread that reads from it. This does."""
+            with self.lock:                     # not a line that is whole again: the next question may be on it
+                if not self.ended:
+                    try:
+                        self.wire.get_extra_info("socket").shutdown(socket.SHUT_RDWR)
+                    except Exception:           # gone already
+                        pass
+
+        def finish(self, late):
+            try:
+                for _ in self.bits:
+                    pass
+            except Exception:                   # the line is gone, then the next question opens another one
+                pass
+            finally:
+                late.cancel()
+                with self.lock:
+                    self.ended = True
+                unread.discard(self)
+                self.inner.close()
+
+    class Client(lib.DefaultHttpxClient):
+        def close(self):                        # the brain is closed: nothing goes on reading
+            for s in list(unread):
+                s.cut()
+            super().close()
+
+    def whole(response):
+        response.stream = ToTheEnd(response.stream, response.extensions.get("network_stream"))
+    return Client(limits=type(usual)(max_connections=usual.max_connections, max_keepalive_connections=usual.max_keepalive_connections, keepalive_expiry=60),
+                  event_hooks=dict(response=[whole]))
+
+
 class Web(Warm):
     """What the two brains that are reached over HTTP have in common. They start nothing and keep the conversation here."""
     dead, stream, rules, asking, dropped, guess = False, None, "", False, False, False
@@ -573,7 +645,7 @@ class AnthropicBrain(Web):
         system = wording(system, self.short)
         import anthropic
         self.lib, self.name, self.effort, self.talk = anthropic, model, effort, []
-        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1), system
+        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1, http_client=kept_open(anthropic)), system
         self.system = [dict(type="text", text=system, cache_control=dict(type="ephemeral", ttl="1h"))]        # long, and the same all day
         self.tools = dict(tools=[dict(type="web_search_20260318", name="web_search", max_uses=2)]) if web else {}
 
@@ -658,7 +730,7 @@ class OpenBrain(Web):
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
-                                              **({} if key and not parts.at_home(dict(use="api", address=address or "")) else dict(http_client=openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))))      # a model at home: past every proxy, and nowhere else
+                                              http_client=kept_open(openai) if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
         self.guess = bool(key and effort)       # not every service knows that word: see ask
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, not key, 0

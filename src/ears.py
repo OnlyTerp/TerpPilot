@@ -5,6 +5,7 @@ a quarter of a second of quiet. The model starts reading halfway through that qu
 """
 import collections
 import ctypes
+import difflib
 import importlib.util
 import os
 from pathlib import Path
@@ -65,6 +66,12 @@ def whisper(use, device):
     return usual[0]
 
 
+def hands_free():
+    """How many threads read a phrase on the processor. More than it can run at once wait for each other at every step of the model: on four cores six of them took longer than four, and
+    nearly three times as long while other programs were busy as well."""
+    return min(6, os.cpu_count() or 6)
+
+
 def load(use="auto", device="auto", other=False, want=None, tell=None):
     """auto: the large model on a graphics card, a small one without. Only models that are already on this PC are used; nothing is downloaded here.
     other: he does not speak English, or not only. "translate": what somebody else says is put into English.
@@ -101,8 +108,10 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
     except Exception:
         if device == "gpu":
             raise
-        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=6)
+        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=hands_free())
         model.many = other
+        if not other and whisper(use, "cpu") in BRISK:
+            brisk(model)
     try:
         model.judge = Judge(model)
     except Exception:                           # another version of the speech model's program: he is heard all the same, only without the names
@@ -110,12 +119,52 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
     return model
 
 
-def take(model, sound):
-    """What the model writes down, in the language he speaks, and which one that is."""
+SHORT, ROOM = 2000, 300                   # hundredths of a second the model is given at least, and how much silence behind his last word
+BRISK = {"base.en", "small.en"}           # measured on Windows with its own voices. base.en, 531 sentences, a third of them quiet and the rest in noise: 355 right with all of it and 355 with twenty seconds, 351 with fifteen. Not so tiny.en and distil-large-v3
+
+
+def brisk(model):
+    """The model takes in thirty seconds of sound for every phrase, and behind his words that is nothing but filling. Without a graphics card reading the filling is most of the
+    time he waits. So a third of the thirty seconds is left out while take() asks for that; whoever else listens with this model gets it as it always was."""
+    whole, model.short = model.encode, threading.local()
+
+    def encode(features):
+        if getattr(model.short, "on", False) and getattr(features, "ndim", 0) == 2 and features.shape[1] == 3000:
+            filled = np.flatnonzero(features.any(0))
+            features = features[:, :min(3000, max(SHORT, (int(filled[-1]) + 1 if len(filled) else 0) + ROOM + 49) // 50 * 50)]
+        return whole(features)
+    model.encode = encode
+
+
+def over_again(said):
+    """Is it the same words two times or more? With less filling a model now and then writes a phrase down twice. He may also have said it twice: that is for all of the filling to tell."""
+    said = words.clean(said)
+    if any(all(x == y for x, y in zip(said, said[n:])) for n in range(1, len(said) // 2 + 1)):
+        return True
+    half = len(said) // 2                   # "Close tab. Close tabs.": the second time it need not come out the same, and then it would be two orders
+    return 1 < half < 13 and len(said) == 2 * half and difflib.SequenceMatcher(None, " ".join(said[:half]), " ".join(said[half:]), autojunk=False).ratio() > .85
+
+
+def only_stop(said):
+    """"Stop" is as good as "stop stop stop", so that is not read again: nothing he says is more urgent."""
+    return set(words.clean(said)) == {"stop"}
+
+
+def take(model, sound, enough=lambda said: False):
+    """What the model writes down, in the language he speaks, and which one that is. enough: words that need not be read again, even if they are there twice."""
     if isinstance(model, nearby.Hears):
         return there(model, sound)
     write = lambda language: model.transcribe(sound, language=language, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
     if not getattr(model, "many", False):
+        if short := getattr(model, "short", None):
+            short.on = True
+            try:
+                found = list(write("en")[0])
+            finally:
+                short.on = False
+            said = " ".join(p.text for p in found)
+            if not over_again(said) or enough(said):
+                return found, "en"
         return list(write("en")[0]), "en"
     if tongue.pick == "any" and not tongue.asked and len(sound) > 1.2 * RATE:       # which language that is; a word or two are too little to tell
         found, about = write(None)
@@ -143,7 +192,7 @@ def own(model):
 def read(model, sound, likely=None):
     """What was said. likely: the names on the screen, for words the model is not sure of. How they sound is only known for English."""
     start = time.perf_counter()
-    parts, language = take(model, sound)
+    parts, language = take(model, sound, only_stop)
     if not parts or parts[0].no_speech_prob > .6 or min(p.avg_logprob for p in parts) < -.8:
         return ""
     said = " ".join(p.text.strip() for p in parts)
