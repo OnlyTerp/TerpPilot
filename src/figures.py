@@ -344,7 +344,7 @@ WHEN = re.compile(rf"\b(?:meet\w*|met|see (?:you|him|her|them)|call\w*|phone\w*|
                   rf"doctor|dentist|vet|due|deadline|delivery|deliver\w*|webinar|stand-?up|shift|works?|working|ready|join\w*|happen\w*|time|clock|o'clock|early|late|earlier|later|sharp|today|tomorrow|tonight|yesterday|morning|afternoon|evening|noon|midnight|night|every day|daily|{DAYS}|{MONTHS}|\d\d?:\d\d|[ap]\.?m)\b", re.I)
 NOT_WHEN = re.compile(r"\b(?:ovens?|thermostat|stove) $|\b(?:bak(?:e|es|ed|ing)|roast\w*|preheat\w*|weigh\w*|bench\w*|squat\w*|deadlift\w*|bids?|offers?|scores?|priced|valued)\b[^.!?\n]*$|"
                       r"\b(?:temperature|glucose|sugar|(?:blood )?pressure|cholesterol|pulse|heart rate|weight|speed|price|cost|cars?|trucks?|bus|train|i|he|she) (?:(?:is|was|are|were|'s|just|still|now|right|again|at least) )*(?:(?:doing|going|driving|sitting|sits|stands|standing|holding|steady|set|up|down|back) )+$|"
-                      r"\b(?:temperature|glucose|sugar|(?:blood )?pressure|cholesterol|pulse|heart rate|weight|speed|price|cost) (?:(?!check|test|exam|appointment|screening|call|meeting|class|review|talk)[^\s.!?]+ ){0,5}?(?:is|was|are|were|be|came in|comes in) (?:(?:just|still|now|again|back|up|down) )*$", re.I)
+                      r"\b(?:temperature|glucose|sugar|(?:blood )?pressure|cholesterol|pulse|heart rate|weight|speed|price|cost) (?:(?:during|in|after|before|for) (?:(?:the|my|his|her|our|this) )?[^\s.!?]+ |(?!check|test|exam|appointment|screening|call|meeting|class|review|talk)[^\s.!?]+ ){0,5}?(?:is|was|are|were|be|came in|comes in) (?:(?:just|still|now|again|back|up|down) )*$", re.I)
 MEASURED = re.compile(r" (?:degrees|fahrenheit|celsius|pounds|kilos?|miles an hour|mph|rpm|dollars|euros)\b", re.I)
 
 

@@ -68,6 +68,7 @@ She weighs around one fifty.
 The price this year is nineteen ninety nine.
 The blood sugar reading is at one twenty this morning.
 My blood pressure this morning was at one twenty.
+My heart rate during class was at one twenty.
 The bid came in at three fifty.
 The car was going at one twenty.
 The shirt was nineteen ninety nine.
