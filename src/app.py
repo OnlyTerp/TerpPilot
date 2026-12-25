@@ -3491,7 +3491,7 @@ class Server:
         if self.session and self.session.wake:  # this page knows nothing yet
             self.session.wake.told = None
         await ws.send_json(dict(t="silent", on=silent.on))
-        await ws.send_json(dict(t="ready" if self.session else "warming", voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
+        await ws.send_json(dict(t="ready" if self.session else "warming", shut=bool(native.locked()), voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
         await ws.send_json(access.told())
         if self.session and (rings := self.session.rings()):
             await ws.send_json(rings)
@@ -3834,7 +3834,7 @@ class Server:
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = window_pid          # the voice comes out of that window; it must not hear itself
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
-        self.push(t="ready", voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
+        self.push(t="ready", shut=bool(native.locked()), voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
         self.waits_for()
         early, self.early = self.early, None
         if early:                               # what came due while it was closed. "Ready" has just wiped it off the bar

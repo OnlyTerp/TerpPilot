@@ -72,12 +72,25 @@ def waiting(chrome):
     b.say(t="warming"); b.p.wait_for_timeout(200); check("signed in, and the rest starts: no button to sign in once more", b.seen()[0] == "Waking up" and b.seen()[2] != "Sign in" and b.js("!fix"), b.seen()); b.p.close()
 
 
+def refused(chrome):
+    why = dict(t="failed", why="Sign in to ChatGPT to talk. Or press Ctrl + Alt + K and type", fix="chatgpt")
+    b = Bar(chrome).ready("chatgpt").say(**why); b.later(60); check("the voice needs a sign-in: it stays, with the button", b.seen()[2] == "Sign in" and "to talk" in b.seen()[0], b.seen()); b.picture("refused")
+    b.say(**dict(why, why="Talking needs Codex. Quit me and run install.cmd, or pick another voice in Settings. Or press Ctrl + Alt + K and type")); b.p.wait_for_timeout(400); check("a longer one is there to its end, without a mouse", b.seen()[0].endswith("and type") and b.whole(), b.seen())
+    b.say(t="job", text="open YouTube").say(t="result", status="done", text="Done: YouTube is open", ms=900); b.later(60); check("he goes on typing: what was done does not stand there for good", b.seen()[0] == "Terp" and b.seen()[2] == "Talk", b.seen()); b.p.close()
+    b = Bar(chrome).ready("chatgpt").say(**why); b.js("full=true;1"); b.later(60); check("over a film it goes away", b.js("$('wrap').hidden"), b.seen()); b.p.close()
+    b = Bar(chrome).ready("chatgpt").say(**why).say(t="silent", on=True, text="Silent from now on"); b.later(60); check("with Silent nobody needs that sign-in", b.seen()[0] == "Silent" and b.seen()[2] == "Type", b.seen()); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
+
+
 def early(chrome):
     b = Bar(chrome); b.say(t="warming").say(t="toggle"); b.picture("early"); check("the key while it wakes up: it says that the press counts", b.seen()[:2] == ["Waking up", "I start as soon as I am ready"] and b.whole(), b.seen())
     b.ready(); check("and the call begins once it is ready", b.wait("pc&&mic"), b.wrong); b.p.close()
     b = Bar(chrome); b.say(t="warming").say(t="toggle").say(t="toggle"); check("pressed twice: it does not", b.seen()[1] == "", b.seen()); b.ready(); b.p.wait_for_timeout(600); check("the microphone stays closed", b.js("!pc&&!mic&&!opening")); b.p.close()
     for name, code in (("half a minute later", "const real=performance.now.bind(performance);performance.now=()=>real()+31000;1"), ("after it could not start", "S.onmessage({data:JSON.stringify({t:'broken',why:'Sign in',waiting:true})});1")):
         b = Bar(chrome); b.say(t="warming").say(t="toggle"); b.js(code); b.p.wait_for_timeout(300); b.ready(); b.p.wait_for_timeout(600); check(f"{name} nobody expects an open microphone any more", b.js("!pc&&!mic&&!opening"), b.seen()); b.p.close()
+    b = Bar(chrome); b.say(t="warming").say(t="toggle"); b.say(t="ready", learned=3, voice="local", shut=True); b.p.wait_for_timeout(600); check("he locked the PC meanwhile: it stays closed", b.js("!pc&&!mic&&!opening")); b.p.close()
+    b = Bar(chrome); b.say(t="warming").say(t="toggle").say(t="silent", on=True); b.ready(); b.p.wait_for_timeout(600); check("Silent was switched on meanwhile: it stays closed", b.js("!pc&&!mic&&!opening")); b.p.close()
+    b = Bar(chrome); b.say(t="warming").say(t="toggle").say(t="write"); b.p.keyboard.type("open"); b.ready(); b.p.wait_for_timeout(600); check("he began to type instead: it stays closed", b.js("!pc&&!mic&&!opening&&typing"), b.seen()); b.p.close()
+    b = Bar(chrome); b.say(t="warming").say(t="toggle"); b.js("const real=performance.now.bind(performance);performance.now=()=>real()+31000;ready=true;1"); b.p.wait_for_timeout(400); check("the PC slept in between and is ready at once: it stays closed", b.js("!pc&&!mic&&!opening&&!soon")); b.p.close()
     b = Bar(chrome); b.say(t="warming").say(t="toggle").ready("none"); check("without a voice it opens the box to type in", b.wait("typing") and b.js("!mic"), b.seen()); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
@@ -92,6 +105,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (blocked, held, silent, waiting, early, window): part(chrome)
+        for part in (blocked, held, silent, waiting, refused, early, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
