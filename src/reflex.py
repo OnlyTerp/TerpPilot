@@ -8,6 +8,7 @@ import re
 from collections import namedtuple
 from urllib.parse import quote_plus, urlsplit
 
+import disguise
 import effects
 import monitors
 import tongue
@@ -142,8 +143,8 @@ BROWSERS = {"chrome.exe", "msedge.exe", "brave.exe", "vivaldi.exe", "opera.exe",
 NOISE = {"unread", "new", "items", "item"}
 COUNT = re.compile(r"\d+[kmb]?")
 PRESSABLE = {"Button", "Hyperlink", "TabItem", "MenuItem", "RadioButton", "SplitButton", "ListItem"}
-SITES = {"twitter": r"(?:/|on) X$", "x": r"(?:/|on) X$", "youtube": r"YouTube(?: Music)?$", "gmail": r"Gmail$", "reddit": r"(?:: r/|\breddit\b)", "github": r"\bGitHub\b",
-         "discord": r"\bDiscord\b", "hacker news": r"Hacker News$", "chatgpt": r"\bChatGPT\b", "claude": r"\bClaude$", "twitch": r"\bTwitch$", "netflix": r"\bNetflix$", "spotify": r"\bSpotify\b"}
+SITES = {"twitter": r"(?:/|on) X$", "x": r"(?:/|on) X$", "youtube": r"YouTube(?: Music)?$", "gmail": r"Gmail$",
+         "hacker news": r"Hacker News$", "claude": r"\bClaude$", "twitch": r"\bTwitch$", "netflix": r"\bNetflix$"}
 
 HOMES = {"twitter": "https://x.com/home", "x": "https://x.com/home", "youtube": "https://www.youtube.com/", "gmail": "https://mail.google.com/", "reddit": "https://www.reddit.com/",
          "github": "https://github.com/", "hacker news": "https://news.ycombinator.com/", "chatgpt": "https://chatgpt.com/", "claude": "https://claude.ai/", "twitch": "https://www.twitch.tv/",
@@ -158,15 +159,45 @@ PLACES = {"excalidraw": "excalidraw.com", "tldraw": "www.tldraw.com", "figma": "
           "tradingview": "www.tradingview.com", "trading view": "www.tradingview.com", "dexscreener": "dexscreener.com", "dex screener": "dexscreener.com", "pump fun": "pump.fun", "photopea": "www.photopea.com",
           "product hunt": "www.producthunt.com", "tweetdeck": "pro.x.com", "x pro": "pro.x.com", "google photos": "photos.google.com", "google keep": "keep.google.com", "kalshi": "kalshi.com", "polymarket": "polymarket.com"}
 HOMES |= {name: "https://" + place for name, place in PLACES.items() if name not in HOMES}
-SITES |= {name: rf"(?i)\b{re.escape(name)}\b" for name in PLACES if name not in SITES}
+
+
+def signed(name):
+    """How a site's own tabs are called: its name in front or at the end, set apart. "Amazon rainforest - Wikipedia" and "How I use GitHub - YouTube" only speak of one."""
+    name = re.escape(name)
+    return (rf"(?i)^(?!.*(?: - YouTube| - Wikipedia| : r/\w+| / X)$)(?:\(\d+\+?\) )?(?:\u2022 )?(?:google )?{name}(?: web)?(?:\.com|(?:\.com?)?\.[a-z]{{2}})?(?:$|[.:,]| [-\u2013\u2014|:\u00b7\u2022])|"
+            rf"(?:[-\u2013\u2014|:\u00b7\u2022/]|\bon) {name}(?: web| playlist)?$")
+
+
+SITES |= {name: signed(name) for name in [*PLACES, "github", "chatgpt", "reddit"] if name not in SITES}
+SITES["reddit"] += r"|(?:^| : )r/\w"
 NAMED |= {x for name in [*HOMES, *SITES, *(x for group in SAME for x in group)] for x in name.split()}
-SPELLED = re.compile(r"(?i)^\W*(?:(?:hey|terp ?pilot|terp|can you|could you|please|just|now|ok|okay)[ ,]+)*(?:open|go to|take me to|bring up|pull up)(?: up)? ((?:[a-z0-9-]+(?:\.| dot ))+(?:com|org|net|io|ai|gg|dev|app|fun|tv|xyz|co|so|us|uk|edu|gov))(?: (?:for me|please))*\W*$")
+ENDINGS = "com|org|net|io|ai|gg|dev|app|fun|tv|xyz|co|so|us|uk|edu|gov"
+SPELLED = re.compile(r"(?i)^\W*(?:(?:hey|terp ?pilot|terp|(?:can|could|would|will) you|please|just|now|ok|okay|um|uh|so|then|and|let's|lets|i want (?:you )?to|go ahead and)[ ,]+)*(?:open|go to|take me to|bring up|pull up|navigate to)(?: up)? "
+                     r"(?:the (?:web ?)?site )?(?:https://)?(\w[^\s/]*(?: (?!slash\b|forward\b)[^\s/]+){0,11}?)((?:/|(?: forward)? slash )\w.{0,200}?)?(?:,? (?:for me|please|now|right now|real quick|thanks|thank you))*\W*$")
+KNOWN = {x for home in HOMES.values() for x in urlsplit(home).hostname.split(".")[:-1] if len(x) > 3}
+UNSAID = re.compile(r"(?i)(?<!\bthe)(?<!\ba) dot\b|\b(?:slash|www)\W*$")         # an address that is still being said
 
 
 def spelled(text):
-    """"Go to tradingview dot com": the address itself, or nothing."""
-    m = SPELLED.match(text.strip())
-    return m and "https://" + re.sub(r" dot ", ".", m[1], flags=re.I).lower() + "/"
+    """"Go to tradingview dot com", "news dot y combinator dot com slash newest": the address itself, or nothing. Several words before a dot are only put together
+    where the site is known here or they are single letters: whether "my bank dot com" has a hyphen in it, nobody said."""
+    m = len(text) < 400 and SPELLED.match(text.strip())
+    if not m:
+        return None
+    host = re.sub(r"\b(?:[a-z]\.){2,}(?= dot )", lambda x: x[0].replace(".", ""), m[1].lower().rstrip(".,;:!?"))       # "B.B.C. dot co dot uk"
+    labels = []
+    for x in re.split(r"\.| dot ", re.sub(r"^(?:triple w|double ?u double ?u double ?u|w w w)(?= dot |\.)", "www", host)):
+        whole = x.replace(" ", "")
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", whole) or " " in x and whole not in KNOWN and not re.fullmatch(r"[a-z](?: [a-z])+", x):
+            return None
+        labels.append(whole)
+    if len(labels) < 2 or not re.fullmatch(ENDINGS, labels[-1]):
+        return None
+    path = re.sub(r"(?i)(?: forward)? slash (\w+)", lambda x: "/" + x[1].lower(), m[2] or "/")          # what is written keeps its capitals
+    if not re.fullmatch(r"/|(?:/[\w~-]+)+", path, re.A):
+        return None
+    url = "https://" + ".".join(labels) + path
+    return None if effects.LEAVES.search(url) or disguise.acts(url, "") else url             # an address that signs him out or deletes something is asked about, and that is not done here
 
 
 def number(text):
@@ -748,8 +779,12 @@ def shaped(text):
     """Do these words look like a finished short command? Then it can be tried before the voice has passed it on."""
     text = tongue.en(text)
     said = plain(text)
-    if said and (spelled(text) or any(ask(text) for ask in EXTRA)):
+    if said and any(ask(text) for ask in EXTRA):
         return True
+    if address := spelled(text):
+        return address.endswith("/") and not address.endswith(".co/")           # "bbc dot co" goes on with "dot uk", and "slash r" with "slash programming"
+    if UNSAID.search(text):
+        return False
     if len(parts(text)) > 1:
         return False
     if moves(said) or loudness(said):
@@ -821,12 +856,20 @@ PRIVATE = re.compile(rf"(?:(?:all|through|in|inside|on|of) )*(?:{_MINE} (?:\w+ )
 THEIRS = re.compile(r"(?i)\b(?:mein(?:e[mnrs]?)?|unser(?:e[mnrs]?)?|datei(?:en)?|ordner|mis?|nuestr[oa]s?|archivos?|carpetas?|mon|ma|mes|nos|notre|fichiers?|dossiers?|meus?|minhas?|noss[oa]s?|arquivos?|ficheiros?|pastas?|"
                     r"mi[oae]|miei|nostr[oaie]|file|cartell[ae])\b")
 
+NAMES = "|".join(sorted(map(re.escape, HOMES), key=len, reverse=True))
+ABROAD = r"(?:(?: dot)? (?:com|org|net|tv|co uk|uk|us|de|ca))?"
+OWN = r"(?:the |my |our |this |that )(?:whole )?(?:web|internet|page|site|website|app|folder|files|e ?mails?|mails?|inbox|drive|computer|pc|history|messages|chats?)"
+# "Search eBay for shoes", "search the web for lamps", "search for boots on bestbuy.com": he says where, and that is not known here. Typed into the box in front, it would be the wrong site.
+ELSE_SITE = re.compile(rf"(?:(?:on|in|through) )?(?:(?:{NAMES}){ABROAD}|{OWN}) for .+|.+ (?:on|in|from|through|via) (?:(?:the |my )?(?:{NAMES}){ABROAD}|{OWN})|(?:{NAMES}) (?:dot )?com")
+ADDRESSED = re.compile(rf"(?i)\bsearch (?:up )?(?!for\b)[\w .-]{{2,40}}?(?:\.| dot )(?:{ENDINGS}) for\b|\b(?:on|from) [\w .-]{{2,40}}?(?:\.| dot )(?:{ENDINGS})\W*$|\bgoogle(?:\.| dot )\w")
+
 
 def hunt(text, page, look, tabs, recent, desktop):
     """Search where he is, in the page's own box, or on the site he named."""
     text, exact = held(text)
     said = re.sub(r"^search (?:(?:in|on|into) (?:the |that |this )?search (?:bar|box|field)(?= \w)|(?:(?:the |that |this )?search )?(?:bar|box|field)(?= for ))", "search", plain(text))      # "search in the search bar for ..."
     said = re.sub(r"(?<=\w) (?:in|on|into) (?:the |that |this )?search (?:bar|box|field)$", "", said)
+    said = re.sub(rf"((?:search|on) (?:{WHERE}))(?: dot)? (?:com|tv)(?= for )|( on (?:{WHERE}))(?: dot)? (?:com|tv)$", r"\1\2", said)          # "search youtube.com for cats"
     if said.startswith("look up ") and re.search(r"YouTube|Wikip", next((t["label"] for t in tabs if t["selected"]), "")) and not re.search(rf" (?:on|in) (?:{WHERE}|the web|the internet)$", said):
         look()                                  # the name of a tab is anybody's words. Which site it is, its address says
         if re.search(r"(?:^|\.)(?:youtube\.com|wikipedia\.org)$", urlsplit(getattr(page, "url", "") or "").hostname or ""):
@@ -844,10 +887,10 @@ def hunt(text, page, look, tabs, recent, desktop):
                      or m[4] and (at := re.match(r"(?:(?:in|on) )?(\w+(?: \w+)?) for \w", what)) and at[1] in HOMES):
         return None                                 # "a ThinkPad on eBay", "search eBay for ...", "search the logs for ...": not a thing to type in here
     wiki = lambda: re.match(r"https://[\w-]+\.(?:m\.)?wikipedia\.org/", getattr(page, "url", "") or "")       # only right once the page has been read
-    if not site and (named := re.fullmatch(r"(.+) (?:on|in|from) (?:the )?wikipedia", what)):
+    if not site and (named := re.fullmatch(r"(.+) (?:on|in|from) (?:the )?wikipedia|(?:(?:on|in) )?wikipedia for (.+)", what)):
         if not tabs or look() is None or not wiki():
             return None                             # it is not in front, and it is none of the sites that are known here
-        what = named[1]
+        what = named[1] or named[2]
     if exact and HELD in what:
         what = what.replace(HELD, exact)
     elif re.fullmatch(r"(?:(?:the|this|that) )?search (?:bar|box|field)", what) or words.QUESTION.match(what) or len(what.split()) > 12 or NO_SEARCH.fullmatch(what) or words.trails(what) or words.trails(text):
@@ -856,6 +899,8 @@ def hunt(text, page, look, tabs, recent, desktop):
         site, what = "google", web[1]               # "busca en internet un fontanero"
     if not site and (PRIVATE.fullmatch(what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ") or (at := re.match(r"(\w+(?: \w+)?) for \w", what)) and desktop is not None and desktop.has(at[1])):
         return None                                 # that is for who can look there: "search my files for the lease", "search Discord for the address"
+    if not exact and (not site and ELSE_SITE.fullmatch(what) or (not site or m[8]) and ADDRESSED.search(text)):
+        return None
     address = ENGINES[site] + quote_plus(what) if site else None
     tab = tab_for(site, tabs, recent) if site and site in SITES else None
     if site and not (tab and tab["selected"]):
@@ -870,6 +915,9 @@ def hunt(text, page, look, tabs, recent, desktop):
     return Reflex("search", (box, what, address), f"results for {what}") if box or address else None
 
 
+ONLINE = re.compile(r"\b(?:in|on|from|using|with) (?:google |the |my )?(?:chrome|browser)\b|\bit's a (?:web ?)?site\b|(?<!\bon )\bthe (?:web ?)?site$")      # "open Spotify in the browser" is not the app
+
+
 def find(text, page, look=None, desktop=None):
     """What to do for these words in this window, or nothing. look() reads the window and gives what is visible; it is only called
     when the words are about something in it, because the tabs alone are ten times faster to read. desktop knows the
@@ -879,8 +927,8 @@ def find(text, page, look=None, desktop=None):
     recent = getattr(desktop, "seen", {})
     if QUOTED.search(text) and HUNT.fullmatch(plain(held(text)[0])):
         return hunt(text, page, look, tabs, recent, desktop)
-    if desktop and spelled(text):
-        return Reflex("go", spelled(text), spelled(text)[8:-1])
+    if desktop and (address := spelled(text)):
+        return Reflex("go", address, address[8:].rstrip("/"))
     site = site_alone(said)
     if site:                                        # he did not say what for: the site comes up, and the rest may follow
         r = find("go to " + site, page, look, desktop)
@@ -978,6 +1026,9 @@ def find(text, page, look=None, desktop=None):
     name = re.sub(r" (?:app|website|site)$", "", want)
     if not press and want in THINGS:
         return None
+    online = name in HOMES and bool(re.search(r"site$", want) or ONLINE.search(" ".join(words.clean(text))))
+    if not press and want.endswith(" app") and desktop and name in HOMES and desktop.has(name):
+        return Reflex("app", name, name)            # he said the app, so not its tab
     if not press:
         named = name in SITES or tab
         t = tab_for(name, tabs, recent) or tab and tab_with(name, tabs, recent) if named else None
@@ -986,7 +1037,7 @@ def find(text, page, look=None, desktop=None):
         far = desktop.elsewhere(lambda found: tab_for(name, found, recent), page and page.at["window_id"]) if named and desktop else None
         if far:                                     # already open in another window: never open it twice
             return Reflex("far tab", (far[0], far[1]["id"]), far[1]["label"])
-        if desktop and not tab and not any(name in group for group in SAME) and desktop.has(name):
+        if desktop and not tab and not online and not any(name in group for group in SAME) and desktop.has(name):
             return Reflex("app", name, name)
         if desktop and not tab and name in HOMES:
             return Reflex("go", HOMES[name], name)

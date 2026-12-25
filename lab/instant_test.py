@@ -206,6 +206,27 @@ check("a circle goes and the diagram stays: not decided here", not q("hide the a
 d = UP; d.host.terppilot = None; t = time.perf_counter(); [at_once(x, d=d) for x in ALIKE]; ms = 1000 * (time.perf_counter() - t) / len(ALIKE)
 check("deciding takes next to nothing", ms < 5, ms); print(f"     {ms:.2f} ms for one sentence")
 
+# ---- spoken addresses, and which site is meant -------------------------------------------------
+def titled(*labels): return lambda: Fake(at=dict(window_id=1), url=Page.url, tabs=[tab(20, "A song - YouTube", True)] + [tab(30 + i, x) for i, x in enumerate(labels)], body=Page.body, tap=lambda: None)
+
+
+for text, address in {"Go to news dot y combinator dot com slash newest": "news.ycombinator.com/newest", "Go to News.YCombinator.com.": "news.ycombinator.com/", "go to w w w dot bbc dot co dot uk": "www.bbc.co.uk/", "Go to B.B.C. dot co dot uk": "bbc.co.uk/",
+                      "open stack overflow dot com": "stackoverflow.com/", "So, um, go to github.com, thanks.": "github.com/", "Open https://github.com/OnlyTerp/TerpPilot": "github.com/OnlyTerp/TerpPilot", "go to reddit dot com forward slash r slash programming": "reddit.com/r/programming"}.items():
+    check("the address he said: " + text, at_once(text) == [("go", "https://" + address)], at_once(text))
+for text in ("go to hacker news dot com", "go to my bank dot com", "go to reddit dot com slash r slash world news", "go to example.com/logout", "go to example dot com slash account slash delete", "go to example.com/setup.exe", "go to example.com?q=1", "open sam@example.com", "don't open example.com",
+             "I was on example.com yesterday", "go to github dot com slash", "google.com", "search eBay for shoes", "search for shoes on eBay", "search google drive for taxes", "search for boots on amazon.co.uk", "search my inbox for invoices", "search for lamps on bestbuy.com"):
+    check("no other site than the one he said: " + text, at_once(text) == [None], at_once(text))
+for text, name in {"search youtube.com for cats": ("search", "results for cats"), "look up boots on Amazon.com": ("site", "amazon results for boots"), "search notion templates for students": ("search", "results for notion templates for students"), 'search for "cats on ebay"': ("search", "results for cats on ebay"),
+                   "open the discord website": ("go", reflex.HOMES["discord"]), "open discord in the browser": ("go", reflex.HOMES["discord"]), "open discord": ("app", "discord")}.items():
+    check("searched and opened where he said: " + text, at_once(text) == [name], at_once(text))
+for name, talk, own in (("amazon", "Amazon rainforest - Wikipedia", "Amazon.com. Spend less. Smile more."), ("github", "How I use GitHub at work - Example Blog", "Issues \u00b7 a/b \u00b7 GitHub"), ("facebook", "Facebook shares fall - Example News", "(20+) Facebook"), ("notion", "The notion of time - Example", "Notion"),
+                        ("reddit", "My Reddit story - Example Blog", "Cats in boxes : r/cats"), ("gemini", "Gemini horoscope today - Example", "Google Gemini"), ("wikipedia", "Why Wikipedia works - Example", "Wikipedia, the free encyclopedia")):
+    check(f"a tab that only speaks of {name} is not {name}", at_once("go to " + name, titled(talk)) == [("go", reflex.HOMES[name])] and at_once("go to " + name, titled(talk, own)) == [("tab", own)], at_once("go to " + name, titled(talk, own)))
+check("the app, where he says the app", at_once("open the discord app", titled("Discord | Friends")) == [("app", "discord")] and at_once("open discord", titled("Discord | Friends")) == [("tab", "Discord | Friends")])
+check("an address is not finished while more of it can come", not any(map(reflex.shaped, ("go to bbc dot co", "go to news dot y combinator", "go to github dot com slash", "go to reddit dot com slash r"))) and reflex.shaped("go to github dot com") and reflex.shaped("click the dot"))
+t = time.perf_counter(); [(reflex.find(x, Page(), desktop=Desktop()), reflex.shaped(x)) for x in ("go to " + "a dot " * 500, "go to a.com" + "/a" * 1500 + "?", "search " + "a on ebay " * 300, "search " + "a." * 1500)]
+check("a very long text holds nothing up", time.perf_counter() - t < 1, time.perf_counter() - t)
+
 # ---- what a yes was for ----------------------------------------------------------------------
 me = pilot.TerpPilot(None, None, lambda *a: False)
 for called, says in {"the blue one at the bottom right": "Send", "the big round one": "Delete account", "the first of the three": "Buy now", "the green box": "Place order", "the one under the text": "Post", "the left one": "Publish", "the last one": "Remove all",
