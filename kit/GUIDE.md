@@ -57,6 +57,8 @@ A list of requests only for yourself needs no add-on: say "when I say stream mod
 
 ## The loop
 
+`python` is TerpPilot's own here: on Windows write `.venv\Scripts\python` for it, in a terminal in the TerpPilot folder. NAME is one word of 2 to 24 small letters, numbers and `_`, and begins with a letter. It is the folder, `name` in `addon.toml` and usually your step as well.
+
 1. Look whether TerpPilot [can do it already](#is-an-add-on-the-right-thing). Then `python kit/kit.py new NAME --kind KIND` makes a small working add-on that passes `check` as it is. Read its three files: they show the hard part of that kind.
 
    | `--kind` | For an add-on that | Read of this page as well |
@@ -69,7 +71,7 @@ A list of requests only for yourself needs no add-on: say "when I say stream mod
    Everybody needs [the rules](#rules-that-matter-more-than-the-rest) and the table of [addon.py](#addonpy). Look up the rest when you come to it. When `clips`, `focus` or `player` is close to your idea, start from it: `python kit/kit.py new NAME --like clips`.
 2. Write down, in `addon.toml`, five to ten sentences a person would really say: at least three that are yours, at least two that sound close but are not.
 3. Write `test.py` first. Test what comes out, and what must not happen. Then write `addon.py` until it passes.
-   `python kit/kit.py try NAME some words` shows what one sentence does, and `try NAME sides=6 n=2` what one step does: what is told, what is asked, what is said. It really runs your code, with your PC under it and the options that are set in `data/setup.toml`, so give it only what may happen. Every question it asks is answered with no.
+   `python kit/kit.py try NAME some words` shows what one sentence does, and `try NAME sides=6 n=2` what one step does: what is told, what is asked, what is said. It really runs your code, with your PC under it and the options that are set in `data/setup.toml`, so give it only what may happen. Its own files are the exception: every `try` begins with an empty folder, so try what it remembers in `test.py`. Put quotes around a value with spaces: `"due=in two weeks"`. Every question it asks is answered with no.
 4. `python kit/kit.py check NAME` until every line says PASS. A line that says FAIL says what is wrong, and where it can the file, the line and what to write instead. NOTE is advice and does not count. It runs the add-on and its test, so never do this with somebody else's that you have not [read](#sharing-it).
 5. `python kit/kit.py check NAME --live --reps 3` asks the real planner. It costs a little of the user's plan. A sentence that goes wrong is almost always a line in `PROMPT` that is unclear or missing. Fix that line; do not add ten more.
 6. Tell the user to switch it on, and what it may do. `check` prints the lines for `data/setup.toml`:
@@ -103,6 +105,7 @@ Whole add-ons, each with its test. One of them is enough: take the closest. `pla
 | `score` | the score of a game at the table | a conversation of many short sentences, asking back, an undo of its own, one small file that survives a restart |
 | `spending` | a list of what was spent | amounts with point and currency (`WHOLE`), a table that opens in Excel, reading back from the disk |
 | `streaks` | habits, and how many days in a row | dates, late nights and a clock that was set wrong; a damaged file |
+| `loans` | who has what, and when it is due back | days in the user's words, asking back when two things fit, `way_back`, `host.keep` read back |
 | `worldclock` | the time somewhere else | a table of its own instead of the internet, time zones without `zoneinfo`: Windows has no data for it |
 | `repo` | what is changed in your git repositories, reading only | running a program on files that may be hostile, `private`, a test that runs on every system |
 | `tally` | adds up the numbers in the window in front | reading a window and saying what was left out, pretend windows for the test |
@@ -120,7 +123,7 @@ Whole add-ons, each with its test. One of them is enough: take the closest. `pla
 |---|---|
 | `DO` | the names of your steps, such as `{"weather"}`. They must be new |
 | `PROMPT` | what the planner reads: each step as JSON on a line of its own, then the few rules it needs. 250 words at most; 40 is usual |
-| `serve(step, window)` | does it. Gives back a short text to tell the user, or nothing. Raises an error with a plain sentence when it did not work |
+| `serve(step, window)` | does it. `step` is the planner's JSON as a dict, `do` included. Gives back a short text to tell the user, or nothing. Raises an error with a plain sentence when it did not work |
 | `quick(text, window)` | the user's words, also without `words` in `may`. A step when you are certain, else `None`. See [below](#quick) |
 | `WHOLE = True` | `quick` gets the words as they were said |
 | `told(step)` | what the bar shows: "Rolled the dice" |
@@ -133,7 +136,11 @@ Whole add-ons, each with its test. One of them is enough: take the closest. `pla
 
 `DO`, `PROMPT` and `serve` are needed, the rest is not. A step is written by a model, so anything can stand in it: check numbers and names before you use them.
 
+**Days and times.** The planner sees the day and the time with each request (`Now: Friday, December 25, 2026, 02:10 PM`) and can count with them, but it can count wrong. Better let `PROMPT` ask for the user's words (`"due":"friday"`), work the day out in Python, and say it back in full. `quick` has only the words anyway. Read the clock in one small function, so that the test can put [another one](#how-your-test-may-work) in its place.
+
 **More files.** `from .helper import roll` takes `roll` from `helper.py` beside it. They are read like `addon.py`; only `test.py` is not, so nothing may import that. Compiled Python (`.pyc`, `.pyd`) is refused. Give no file the name of a part of Python, such as `random.py` or `calendar.py`: `test.py` would import yours instead, so `check` refuses it. `self.host.here` is the add-on's own folder, for a helper program or a picture that lies in it.
+
+**Modules.** `json`, `re`, `datetime`, `time`, `math`, `random`, `threading`, `dataclasses`, `decimal` and other parts of Python that only calculate need nothing in `may`. Those that reach further need what [the table](#what-it-may-do) says: `os`, `csv` and `pathlib` need `files`.
 
 **Packages.** Only those that TerpPilot already has. An add-on that needs another one is refused.
 
@@ -194,15 +201,15 @@ Some names in modules need more than the module: `np.load` and `logging.FileHand
 
 `host.data` can be read and written **without `files`**. It is a `Path` that does not lead out of its folder: `.read_text()`, `.write_text()`, `.open()`, `.iterdir()`, `.replace()`, `.unlink()` and the like all work on what lies in it. The built-in `open`, `.parent` and the modules `os`, `io`, `csv` and `shutil` do need `files`.
 
-A program can be cut off in the middle of writing, so write beside the file and put it in place:
+A program can be cut off in the middle of writing, so do not write over a file with `.write_text()`. `host.keep` puts the new one in place only when it is complete:
 
 ```python
-new = self.file.with_name(self.file.name + ".new")
-new.write_text(text, "utf-8")
-new.replace(self.file)
+self.host.keep("NAME.json", json.dumps(entries, ensure_ascii=False))
+if json.loads((self.host.data / "NAME.json").read_text("utf-8")) != entries:
+    raise RuntimeError("the list did not take the change")
 ```
 
-There is no `os.fsync` without `files`, so after a power cut the last change can still be missing or the file damaged. When it cannot be read at the next start, keep it under another name and say so. Never write an empty one over it.
+On the first start there is no file: `.read_text()` raises `FileNotFoundError`. The user can delete or change it while you run, so read it again before you change it. When it cannot be read at the next start, keep it under another name and say so. Never write an empty one over it.
 
 ### Windows
 
@@ -269,7 +276,7 @@ shops = {is = [], about = "Which shops to look at"}
   currency = "USD"
   ```
   It counts from the next start, or once they switch the add-on off and on again.
-- If they set something that cannot be, the add-on is left out and TerpPilot says why. So you need no check of your own for the kind or for `one_of`. Whether a folder is there, or an address answers, you still have to look.
+- If they set something that cannot be, the add-on is left out and TerpPilot says why. So you need no check of your own for the kind or for `one_of`. How large a number may be nobody checks, so -5 can come. Whether a folder is there, or an address answers, you still have to look.
 - **Never a key or a password.** Names such as `api_key`, `token` or `password` are refused. The user puts it in an environment variable, and the add-on reads it with `os.environ`, which needs `files` in `may`. For a key that belongs to a site, name the variable under [`[sites]`](#sites) instead: that needs no `files`. An option may hold the variable's name: call it something like `variable`, and say "environment variable" in its `about`.
 
 In a test `load(__file__, currency="USD")` sets them, as often as you like. `check` finds an option that is declared and never read, and one that is read and not declared.
@@ -279,6 +286,9 @@ In a test `load(__file__, currency="USD")` sets them, as often as you like. `che
 - It never touches the user's real windows, mouse, keyboard, microphone, accounts or files. Make your own in a temporary folder.
 - `load(__file__)` from [practice.py](practice.py) gives you the add-on, loaded and restricted as in TerpPilot, and a pretend host that writes down what was asked, said and shown: `host.asked`, `host.aloud`, `host.shown`. `host.cards` has each question with its `item`, as the user sees it. The answer to every question is no, until the test says `host.yes = True`. Try both.
 - **Two folders are called data.** `host.data` in the test is TerpPilot's, and the add-on's own lies in it: `host.data / "addons-data" / "NAME"`. That is `a.real.host.data`, if your `__init__` keeps the host as `self.host`.
+- **Another day:** with `def today(): return date.today()` in `addon.py`, the test sets `a.module.today = lambda: date(2026, 12, 25)`.
+- **The next start:** `b = a.module.Addon(a.real.host)` is a second one with the same files. `load` again begins with an empty folder.
+- **When TerpPilot itself fails**, such as a full disk: nothing on the host can be changed, so give the add-on another one: `a.real.host = SimpleNamespace(data=a.real.host.data, keep=lambda name, text: None)`. This one writes nothing.
 - `host.waiting = True` opens a question: what the add-on says is kept back, and comes when the test sets it to `False`.
 - No internet (`host.web` stands in for it, see [Sites](#sites)), and no real player, setting or device: put a pretend one in its place, through `a.real` or `a.module`.
 - `Window("Total", dict(role="Button", label="Buy"), title="Shop")` from practice.py is a pretend window to hand to `serve` and `quick`. `host.step` works in it: a click turns a `CheckBox` or picks a `RadioButton` (give them `selected=False`), and `set` writes the value. `host.steps` has what was pressed. With `host.trouble = True` presses change nothing, and with `host.trouble = PermissionError("you said no")` the user says no. For a window that does something else, give it `window.takes = your_function`.
