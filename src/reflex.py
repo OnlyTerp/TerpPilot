@@ -561,10 +561,13 @@ def sound(word):
     return re.sub(r"(?<=[aeiou])([^aeiou]+)[aeiou](?=[nrl](?:s?$|[aeiou])|n[tds])", r"\1a", x)
 
 
+HEARD = {"massage": "message", "massages": "messages"}          # one vowel apart, and speech recognition writes the one for the other. A button that is called so is found before this is asked
+
+
 def alike(want, name):
     """The same name in another spelling, "Robin" and "Robin". Not "follow" and "unfollow", "subscribe" and "subscribed", "on" and "off". What only sounds nearly like it is a word of its own,
     "contracts" and "Contacts", "installer" and "Installed", and so is every other number."""
-    a, b = bald(want).split(), bald(name).split()
+    a, b = ([HEARD.get(x, x) for x in bald(t).split()] for t in (want, name))
     return len(a) == len(b) and all(x == y or min(len(x), len(y)) > 4 and x[0] == y[0] and not x.startswith(y) and not y.startswith(x) and not re.search(r"\d", x + y) and sound(x) == sound(y)
                                     and (difflib.SequenceMatcher(None, x, y).ratio() >= .84 or x[-2:] in ("re", "er") and sorted(x) == sorted(y)) for x, y in zip(a, b))
 
