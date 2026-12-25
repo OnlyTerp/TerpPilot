@@ -9,7 +9,7 @@ import importlib, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import host, reflex, scrolls, words
+import host, reflex, scrolls
 bad, PARTS = [], "pointer digits barsize ease dwell spelling scrolls amend outline keys menuing fields windowing unhurried".split()
 
 

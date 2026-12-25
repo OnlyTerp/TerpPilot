@@ -2,7 +2,7 @@
 
     python lab/unhurried_test.py        no sound, no model, no window. About a minute
 """
-import json, os, re, sys, tempfile, threading, time
+import json, os, re, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 HERE = Path(__file__).resolve().parent; os.environ["TERPPILOT_LAB"] = "1"

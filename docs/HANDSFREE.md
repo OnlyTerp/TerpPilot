@@ -196,7 +196,7 @@ Say yes or no. Words said together with the start phrase never count as a yes. I
 - **Passwords and card numbers.** It does not type them, not even spelled.
 - **A yes without hands is not always possible.** While another voice can be heard from the PC, or beside a screen reader on loudspeakers, a spoken yes may not count. Headphones help. Otherwise it needs a click or a key.
 - **It does not start with Windows by itself,** and has no start phrase before somebody switches that on.
-- **If it crashes** or is closed, somebody has to start it again. The startup folder only helps when Windows starts.
+- **If it crashes** or is closed, somebody has to start it again. The startup folder only helps when Windows starts. So keep a second way to call for help, and do not rely on TerpPilot in an emergency.
 - **"Say that again"** is not answered at once while the numbers or the grid are up. Hide them first.
 - **Programs that paint themselves,** such as games and some drawing programs, have no names for numbers, menus or fields. The grid and the mouse are left.
 - **Google Docs** hides its text from other programs. Marking and correcting by the phrases above goes to the AI model there, if it works at all.

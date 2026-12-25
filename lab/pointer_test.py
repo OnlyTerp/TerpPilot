@@ -3,10 +3,10 @@
     python lab/pointer_test.py
 """
 from here import LAB, ROOT
-import math, os, sys, time, types
+import os, sys, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import page, digits, glide, host as hosting, native, pilot, pointer, reflex
-from pc import Declined, Trouble
+import digits, glide, host as hosting, pilot, pointer, reflex
+from pc import Trouble
 bad, Fake = [], types.SimpleNamespace
 ONE = [dict(id=0, x=0, y=0, w=1920, h=1080, scale=1.0, main=True)]
 TWO = ONE + [dict(id=1, x=1920, y=200, w=2560, h=1440, scale=1.5, main=False)]

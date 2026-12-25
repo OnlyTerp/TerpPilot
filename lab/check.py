@@ -63,9 +63,9 @@ TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 
 TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
 TESTS.append("start_test.py")
-TESTS.append("users_timers_test.py")
 TESTS.append("afresh_test.py")
 TESTS.append("ease_test.py")
+TESTS.append("users_timers_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("react_test.py"); STRICT.add("react")
 
@@ -103,14 +103,14 @@ MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage Duplica
 TESTS.append("meter_test.py")
 TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("saves_test.py")
-TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
-TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
-TESTS.append("users_sound_test.py")
 TESTS.append("handsfree_clash_test.py")
 TESTS.append("barsize_test.py")
 ELSEWHERE["amend"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
 TESTS.append("scrolls_test.py")
 TESTS.append("brisk_test.py")
+TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
+TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
+TESTS.append("users_sound_test.py")
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 

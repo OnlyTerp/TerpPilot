@@ -259,6 +259,7 @@ HIDDEN = "If you mean the question after five times Shift, say turn off the stic
 
 class Ease:
     DO = {"ease"}
+    SHORT = '''ease: Windows' magnifier, narrator, on-screen keyboard, live captions, high contrast, color filter, sticky, filter, toggle or mouse keys, animations. {"do":"ease","what":"magnifier","to":"on"} or "off". pointer speed, text cursor, double click: "more", "less".'''
     PROMPT = '''{"do":"ease","what":"magnifier","to":"on"}  Windows' own magnifier (or "in", "out"), narrator, on-screen keyboard, live captions, high contrast, color filter, sticky keys, filter keys, toggle keys, mouse keys, flash on sounds, pointer trail, animations: on, off. pointer speed, text cursor, double click: "more", "less" or a number. text size, mouse pointer, mono audio: opens their page'''
 
     def __init__(self, host):

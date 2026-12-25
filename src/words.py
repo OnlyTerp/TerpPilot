@@ -954,10 +954,9 @@ DOUBLED = re.compile(r"\b(\w[\w']*(?: [\w']+){0,2})(?: \1\b)+")
 
 
 def is_stop(text):
-    text = steady(text)
+    text = steadied(steady(text))
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):
         return True
     once = DOUBLED.sub(r"\1", said) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort", "halt")) else said       # "never mind never mind", "can you can you stop"
     return once != said and (once == "halt" or bool(STOP.match(once)))
-    text = steadied(text)

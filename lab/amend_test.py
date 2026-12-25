@@ -8,7 +8,7 @@ import os, sys, threading, time
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import amend, dictate, undo
-from amend import Miss, State, plan, readings
+from amend import State, plan, readings
 from pc import Trouble
 bad, n = [], 0
 

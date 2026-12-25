@@ -43,7 +43,7 @@
 # use = "none"                  # typing only
 # name = "Zira"                 # which voice, for "local". Without it, the most natural one that Windows has
 # speed = 120                   # how fast it talks, in percent. "Speak slower" changes it too. The live voice is only asked to
-# loud = 130                    # how loud, in percent: 50 to 300. "Speak louder" and "speak quieter" change it
+# loud = 130                    # how loud, in percent. "Speak louder" and "speak quieter" change it: 50 to 300
 # A more natural voice for "local", from this PC all the same. It talks as soon as its package is installed and its files lie in data/voices:
 #   Kokoro: .venv\Scripts\python src\configure.py --speaker kokoro     (or by hand: .venv\Scripts\python -m pip install kokoro-onnx, then kokoro-v1.0.onnx and voices-v1.0.bin from github.com/thewh1teagle/kokoro-onnx)
 #   Piper:  .venv\Scripts\python src\configure.py --speaker piper      (or by hand: .venv\Scripts\python -m pip install piper-tts, then NAME.onnx and NAME.onnx.json from huggingface.co/rhasspy/piper-voices)

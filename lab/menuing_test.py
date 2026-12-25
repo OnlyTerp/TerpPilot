@@ -3,7 +3,7 @@
     python lab/menuing_test.py          stand-in windows with the real planner's hands and rules. No model, and nothing on the screen
 """
 from here import LAB, ROOT
-import os, sys, time, types
+import os, sys, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import chords, knobs, menuing, native, pilot, reflex
 from pc import Trouble

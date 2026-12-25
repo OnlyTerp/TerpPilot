@@ -5,11 +5,10 @@
 Windows is a stand-in here, behind the same call with the same structures, so nothing of his changes. On his own Windows the settings are only read.
 """
 from here import LAB, ROOT, SCRATCH
-import ctypes as c, inspect, json, os, sys, tempfile, threading, time, types
-from ctypes import wintypes as w
+import ctypes as c, json, os, sys, tempfile, threading, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import access, ease, host, native, pilot, reflex, system, tweaks, undo
+import ease, host, pilot, reflex, system, tweaks, undo
 from ease import APPS, KEYS, PAGES, THINGS, Dial, Ease
 S, good, OUT = None, [], Path(tempfile.mkdtemp(prefix="ease-"))
 CI = bool(os.environ.get("GITHUB_ACTIONS"))

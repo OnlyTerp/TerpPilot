@@ -3,10 +3,9 @@
     python lab/dwell_test.py            touches nothing: the pointer, the windows and the buttons are made up
 """
 from here import LAB, ROOT, SCRATCH
-import ctypes, math, random, sys, tempfile, time, types
-from pathlib import Path
+import ctypes, math, random, sys, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import app, dwell, gaming, host as hosting, privacy, reflex, undo
+import app, dwell, gaming, host as hosting, privacy, undo
 from pc import Trouble
 bad = []
 

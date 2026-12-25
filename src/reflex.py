@@ -369,13 +369,13 @@ def ended(said):
 
 def plain(text):
     """The command without the politeness around it, and without a false start or a stuttered one."""
-    text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
     return bared(text, tongue.code)
 
 
 @functools.lru_cache(64)                # a dozen parts ask this about the same words, many times a second while he talks
 def bared(text, _):
     text = words.steadied(text)
+    text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
     text = re.sub(r"\bvolume (?:but|too|two) (?=\w)", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard
     text = anew(re.sub(r"\byou tube\b", "youtube", text))
     said = casual(ended(text).strip())
