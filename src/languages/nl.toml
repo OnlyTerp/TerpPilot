@@ -59,6 +59,7 @@ lead = ["alsjeblieft", "alstublieft", "kun je", "kan je", "kunt u", "kan u", "zo
 mine = ["ik moet", "hij moet", "ze moet", "zij moet", "men moet", "ik moest", "hij moest", "ze moest", "zij moest", "men moest", "ik wil", "hij wil", "ze wil", "zij wil", "men wil", "ik kan", "hij kan", "ze kan", "zij kan", "men kan", "ik zal", "hij zal", "ze zal", "zij zal", "men zal", "ik zou", "hij zou", "ze zou", "zij zou", "men zou", "ik mag", "hij mag", "ze mag", "zij mag", "men mag", "moet ik", "wil ik", "kan ik", "zal ik", "zou ik", "we moeten", "we willen", "we kunnen", "wij moeten", "wij willen", "wij kunnen", "ze moeten", "ze willen", "ze kunnen", "zij moeten", "zij willen", "zij kunnen"]
 
 [nl.presses]
+on = ["oké", "(doorgaan|ga door|verder|volgende)", "(voltooien|voltooid|klaar|gereed)", "(toepassen|start|starten|opslaan|begrepen|ik begrijp het|ik weet het zeker)"]         # buttons that only go on, or say yes without saying to what
 nouns = ["groep", "groepsapp", "server", "kanaal", "chat", "gesprek", "community", "vergadering", "team", "ruimte", "kamer", "organisatie", "lijst", "gebruiker", "account", "contact", "contactpersoon", "persoon", "afzender", "nummer", "beller", "nieuwsbrief", "abonnement", "lidmaatschap", "iedereen", "alles"]
 say_unsubscribe = ["(meld|schrijf) (me|mij|ons) [hier|hiervoor|hiervan|daar|daarvoor|daarvan|overal] (af|uit)", "(afmelden|uitschrijven|opzeggen)", "zeg (dit|dat|het|mijn|deze|die) [abonnement|nieuwsbrief|lidmaatschap] op", "(meld|schrijf) (me|mij|ons) (even|eens|maar|dan|gewoon) (af|uit)", "zeg [ook |even |maar ](dit|dat|het|mijn|deze|die) (abonnement|nieuwsbrief|lidmaatschap)"]
 say_block = ["(blokkeer|blokkeren)", "blokkeert"]
@@ -179,7 +180,7 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "clip that" = ["clip (dit|dat)", "maak [maar |even ]een clip [hiervan|daarvan|van dit|van dat]", "maak (hier|daar) [maar |even ]een clip van", "(dit|dat) clippen"]
 "go live" = ["ga [maar |nu ]live", "(start|begin) (de|mijn) (stream|livestream)", "[de |mijn ](stream|livestream) starten", "live gaan"]
 "end the stream" = ["(stop|beëindig) (de|mijn) (stream|livestream)", "[de |mijn ](stream|livestream) (stoppen|beëindigen)", "zet (de|mijn) (stream|livestream) uit"]
-"switch to the {x} scene" = ["[de ]scène {x}", "(toon|neem|pak) [de ]scène {x}", "zet [de ]scène {x} aan"]
+"switch to the {x} scene" = ["(ga naar|schakel over naar) [de ]scène {x}", "[de ]scène {x}", "(toon|neem|pak) [de ]scène {x}", "zet [de ]scène {x} aan"]
 "follow this video with me" = ["volg (deze video|dit filmpje|deze tutorial|de video|de tutorial) [samen ]met (mij|me)", "doe (deze video|dit filmpje|deze tutorial|de tutorial) [samen ]met (mij|me) [mee]", "(loop|neem|ga) (deze video|dit filmpje|deze tutorial|de tutorial) [samen ]met (mij|me) door"]
 "free up space" = ["maak [even |wat |meer |wat meer ](ruimte|schijfruimte|opslagruimte) vrij", "(ruimte|schijfruimte|opslagruimte) vrijmaken", "maak [even |wat |meer |wat meer ]ruimte op (de|mijn) (schijf|harde schijf|pc|computer|laptop)"]
 "play some music" = ["speel [maar |even |eens ][wat |een beetje ]muziek [af]", "(zet|doe) [maar |even |eens ][wat |een beetje ]muziek [maar ](op|aan)", "muziek (aan|op|afspelen)"]

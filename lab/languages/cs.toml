@@ -21,6 +21,7 @@ ordinary = ["Další", "Pokračovat", "Zpět", "Dokončit", "Hotovo", "Zavřít"
     "Odeslané", "Odeslaná pošta", "Doručené", "Koncepty", "Koš", "Smazané položky", "Kalendář", "Naplánovat schůzku", "Naplánovat trasu", "Formátovat jako tabulku", "Formátovat buňky", "Formát", "Podmíněné formátování", "Zrušit filtry", "Resetovat filtry", "Resetovat zobrazení", "Obnovit", "Obnovit stránku", "Zobrazit odpovědi", "Příspěvky", "Komentáře", "Aktualizovat", "Změny", "Přihlásit se", "Přidat do kalendáře", "Vypnout zvuk", "Zapnout zvuk", "Spustit prezentaci", "Ukončit hovor", "Vytvořit kopii", "Potvrzení objednávky", "Stáhnout", "Přehrát", "Sdílené", "Sdílená složka", "Instalace", "Formát papíru", "Vymazat filtry", "Vymazat hledání", "Smazat hledání", "Odstranit formátování", "Odstraněné položky", "Blokovat reklamy", "Odblokovat uživatele", "Historie objednávek", "Platební karty", "Odesláno", "Podpora", "Sledovat zásilku", "Nákupní košík", "Sdílené se mnou", "Platba kartou", "Hlasování", "Sloučit buňky", "Změnit heslo", "Směnný kurz"]
 
 [said]
+"Přepni na scénu Gaming" = ["switch to the Gaming scene"]
 "Otevři YouTube." = ["open YouTube"]
 "Můžeš mi prosím otevřít YouTube?" = ["open YouTube"]
 "Mohl bys otevřít Discord, prosím tě?" = ["open Discord"]

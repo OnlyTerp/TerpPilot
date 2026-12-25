@@ -2,7 +2,7 @@
 
 One file here is one language: `nl.toml` is Dutch, called by the letters Whisper uses for it. The five in `../languages.toml` are the pattern to follow. No code has to change.
 
-1. Copy the German or the Spanish blocks of `../languages.toml` (`[de]`, `[de.wants]`, `[de.numbers]`, `[de.do]`, `[de.says]`) into `xx.toml` and write what a native speaker really says to a PC, not a word for word translation. The comment at the top of `../languages.toml` explains every list.
+1. Copy the German or the Spanish blocks of `../languages.toml` (`[de]`, `[de.wants]`, `[de.numbers]`, `[de.do]`, `[de.says]`, `[de.when]`, `[de.cards]`, `[de.about]`, `[de.gaps]`) into `xx.toml` and write what a native speaker really says to a PC, not a word for word translation. The comment at the top of `../languages.toml` explains every list. What is missing is said in English, and the test names it.
 2. Add `[xx.presses]`, see below.
 3. Write `../../lab/languages/xx.toml` with whole sentences, before you look at the patterns again.
 4. `python lab/tongue_test.py xx` and `python lab/ends_test.py xx` say what is missing or cannot work. Then run both without a language: all of them have to live together.
@@ -33,6 +33,8 @@ Words as they stand on buttons. Plain words, with `[...]` and `(a|b)` as above. 
     unsubscribe block leave unfriend        one press asks. leave: groups, channels, servers, not pages or full screen
     unfollow report decline cancel ask archive        only a long list of them asks. ask: invite, follow, subscribe, connect
     nouns       group, server, channel, chat, account, contact, person, everybody ...
+    on          what a button says that only goes on: OK, continue, next, done, apply, start, save, I understand. The question above it is read then
+    spares      harmless labels that have a held word in them: unblock, sent items, order history. "=find and replace" only as the whole label
     lets        allow, accept, agree, always, yes, confirm, trust, turn on, sign in ...
     mild        like, save, mark, read, done, show, more, open, copy ...
     say_unsubscribe say_block say_leave say_unfriend        how somebody asks for it himself: "block", "leave the", every form

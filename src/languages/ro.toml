@@ -1,5 +1,6 @@
 # Romanian. Whisper mostly writes ă, î, ș and ț, but many people write without them, and older buttons have ş and ţ.
 # From four letters on tongue.py sees no difference. Shorter words ("să", "și", "în") stand here in both ways, and [ro.presses] has every way to write a word.
+on = ["(continuă|continuați|continua|următorul|înainte|mai departe)", "(gata|finalizare|finalizează|aplică|aplicați|începe|pornește|salvează|salvați|am înțeles|înțeleg|sunt sigur|sunt sigură)"]         # buttons that only go on, or say yes without saying to what
 
 [ro]
 name = "Română"
@@ -207,7 +208,7 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "clip that" = ["(fă|fa|faci|fă-mi|scoate|salvează) [un ]clip [cu asta|din asta|cu ultimele momente|cu faza asta]", "(clipează|clipuiește|clip) asta", "salvează (faza|momentul|faza asta|momentul ăsta)"]
 "go live" = ["(intră|intri|intrați|treci|dă-mă|bagă-mă) (în|in) direct", "(intră|intri|treci|du-te|dă-mă|bagă-mă) live", "(pornește|pornești|porniți|începe|dă drumul la) [streamul|stream-ul|livestreamul|transmisia|transmisiunea|stream|transmisia live|transmisiunea live]"]
 "end the stream" = ["(oprește|oprești|opriți|încheie|închei|închide|termină) (streamul|stream-ul|livestreamul|transmisia|transmisiunea|transmisia live|transmisiunea live|streamingul|live-ul)", "ieși din (direct|live)"]
-"switch to the {x} scene" = ["(schimbă|schimbi|sari) (la|pe) scena {x}", "schimbă scena (la|pe|în) {x}", "(pune|arată|alege|afișează) scena {x}", "scena {x}"]
+"switch to the {x} scene" = ["(treci|comută) (la|pe) scena {x}", "(schimbă|schimbi|sari) (la|pe) scena {x}", "schimbă scena (la|pe|în) {x}", "(pune|arată|alege|afișează) scena {x}", "scena {x}"]
 "follow this video with me" = ["(urmează|parcurge|urmărește) (tutorialul|tutorialul ăsta|videoclipul ăsta|videoclipul|clipul ăsta|clipul) [împreună ]cu mine", "(fă|fa|să facem|hai să facem) (tutorialul|tutorialul ăsta) [împreună ][cu mine|împreună]"]
 "free up space" = ["(eliberează|eliberezi|eliberați) [niște |mai mult ](spațiu|spațiul) [pe disc|de stocare|pe calculator]", "(fă|fa|faci|fă-mi) [mai mult |mai ](loc|spațiu) pe (disc|calculator|pc|laptop)"]
 "play some music" = ["(pune|pui|puneți|pune-mi) [și mie ][niște |ceva |puțină |un pic de ]muzică", "(redă|dă-mi) [niște |ceva |puțină ]muzică", "vreau [să ascult ][niște |ceva |puțină ]muzică"]

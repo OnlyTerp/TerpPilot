@@ -21,6 +21,7 @@ ordinary = ["Neste", "Fortsett", "Tilbake", "Lukk", "Avbryt", "Lagre", "Lagre so
     "Papirkurvinnstillinger", "Betalt", "Ubetalt", "Betalingskort", "Kjøpshistorikk", "Kjøpsvilkår", "Kvitteringer", "Last ned", "Last opp", "Last inn på nytt", "Åpne", "Delt med meg", "Deltakere", "Detaljer", "Svaralternativer", "Installerte apper", "Gjenopprett", "Slå på", "Oppdater siden", "Oppdateringer", "Aktiver", "Legg til", "Legg til kort", "Følg", "Liker", "Marker som lest", "Kontakt oss", "Hjelp", "Logg inn", "Opprett konto", "Kopier lenke", "Kjøreplan", "Godkjente enheter", "Saldo", "Abonnementer", "Mine kjøp", "Tidligere kjøp", "Kjøp og salg", "Forlat siden", "Formater celler", "Formater som tabell", "Opphev blokkering", "Opphev blokkeringen", "Blokker annonser", "Fjern filter", "Fjern alle filtre", "Fjern formatering", "Nullstill filter", "Tøm søkefeltet", "Slettede elementer", "Nylig slettet", "Handleliste", "Betalingsmetoder", "Ordrehistorikk", "Festet", "Forlat fullskjerm", "Legg igjen en kommentar", "Mine sendinger", "Fjernskrivebord", "Sett inn bilde", "Svartid", "Selgere", "Send bakover", "Ikke slett", "Hvordan betale"]
 
 [said]
+"Bytt til scenen Gaming" = ["switch to the Gaming scene"]
 "Kan du åpne YouTube, er du snill?" = ["open YouTube"]
 "Hei, åpne Discord." = ["open Discord"]
 "Vær så snill å åpne Discord" = ["open Discord"]

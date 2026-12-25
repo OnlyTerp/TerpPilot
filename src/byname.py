@@ -28,7 +28,7 @@ def flat(name):
 
 def bare(name):
     """Does it only answer a question, without a word about what happens then? For that one the question has to be read first."""
-    return effects.vague(flat(name)) == "no" or bool(effects.PLAIN_YES.fullmatch(flat(name)))
+    return effects.vague(flat(name)) == "no" or bool(effects.PLAIN_YES.fullmatch(flat(name))) or effects.agrees(flat(name))
 
 
 def dialogs(tree):

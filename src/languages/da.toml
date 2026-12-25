@@ -65,6 +65,7 @@ more = { "en" = 1, "én" = 1, "ét" = 1, "enogtyve" = 21, "toogtyve" = 22, "treo
 
 # Words on buttons that end something, see README.md.
 [da.presses]
+on = ["okay", "(fortsæt|næste|videre|gå videre)", "(færdig|udfør|anvend|start|gem|forstået|jeg forstår|jeg er sikker)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["afmeld [(nyhedsbrev|nyhedsbrevet|nyhedsbreve|abonnement|abonnementet)]", "(frameld|framelde)", "opsig [(abonnement|abonnementet)]", "(stop|afslut|annuller|annullér) (abonnement|abonnementet)", "meld [(mig|dig) ]fra"]
 block = ["(bloker|blokér)"]
 leave = ["forlad (gruppe|gruppen|gruppechat|gruppechatten|server|serveren|kanal|kanalen|chat|chatten|samtale|samtalen|møde|mødet|opkald|opkaldet|fællesskab|fællesskabet|rum|rummet|team|teamet|organisation|organisationen|klub|klubben|hold|holdet|familiegruppe|familiegruppen|arbejdsområde|arbejdsområdet)", "meld (dig|mig) ud", "(udmeld|udtræd)"]
@@ -184,7 +185,7 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "clip that" = ["clip (det|det her|det der)", "(lav|lave|tag|tage|gem|gemme) et klip [af (det|det her|det der)]", "(gem|gemme) (det|det her|det der) som [et ]klip"]
 "go live" = ["gå live", "(start|starte) (streamen|min stream|livestreamen|min livestream|livestream|en livestream)"]
 "end the stream" = ["(afslut|afslutte|stop|stoppe|slut|slutte) (streamen|min stream|livestreamen|min livestream)"]
-"switch to the {x} scene" = ["(skift|skifte) (scene|scenen) til {x}", "(vis|vise|vælg|vælge|brug|bruge) scenen {x}", "(vis|vise|vælg|vælge|brug|bruge) {x} scenen"]
+"switch to the {x} scene" = ["(skift|gå) til scenen {x}", "(skift|skifte) (scene|scenen) til {x}", "(vis|vise|vælg|vælge|brug|bruge) scenen {x}", "(vis|vise|vælg|vælge|brug|bruge) {x} scenen"]
 "follow this video with me" = ["(følg|følge|gennemgå) (videoen|den her video|denne video|guiden|den her guide|denne guide) [sammen ]med mig", "(gå|tag|tage) (videoen|den her video|denne video|guiden|den her guide|denne guide) igennem [sammen ]med mig", "(gå|gå) igennem (videoen|den her video|denne video|guiden|den her guide|denne guide) [sammen ]med mig"]
 "free up space" = ["(frigør|frigøre|skaf|skaffe|lav|lave) [mere |lidt ](plads|diskplads) [på (disken|harddisken|computeren)]", "(ryd|rydde) op på (disken|harddisken)"]
 "play some music" = ["(spil|spille|afspil|afspille) [noget |lidt ]musik", "(sæt|sætte) [noget |lidt ]musik på", "(tænd|tænde) for noget musik"]

@@ -125,6 +125,7 @@ lead = ["molim te", "molim vas", "molim", "hej", "ej", "ajde", "hajde", "daj", "
 mine = ["moram", "mora", "moramo", "morate", "moraju", "moraš", "trebam", "treba", "trebamo", "trebaju", "trebao bih", "trebala bih", "trebao sam", "trebala sam", "mogu", "ne može", "možemo", "želim zapamtiti", "želim zapisati", "hoću zapamtiti", "pokušavam", "ću", "ćemo", "uvijek", "nikad", "uspijevam", "znam", "lako", "teško"]
 
 [hr.presses]
+on = ["(nastavi|nastavite|dalje|sljedeće|sljedeći|u redu)", "(gotovo|završi|primijeni|pokreni|započni|spremi|razumijem|siguran sam|sigurna sam)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["(otkaži|otkažite|otkazati) [moju |svoju ]pretplatu", "(odjavi|odjavite) [moju |svoju ](pretplatu|newsletter)", "otkaži (članstvo|newsletter|bilten)", "(odjavi|odjavite) (se|me) [s |sa |od ](newslettera|biltena|popisa|popisa za slanje|mailing liste|liste)", "odjava (pretplate|s newslettera|s popisa)",
     "ukini pretplatu", "prekini pretplatu"]
 block = ["blokiraj", "blokirajte", "blokirati", "stavi na crnu listu"]

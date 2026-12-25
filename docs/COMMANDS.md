@@ -184,7 +184,7 @@ More: [Windows, files and clips](PC.md).
 | "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints |
 | "Goodbye." | hangs up |
 
-**Other languages.** Settings, Language: English, Spanish, German, French, Portuguese, Italian, or Detect. Then "Abre YouTube y baja un poco", "Weck mich morgen um halb acht" and "Mets du lait sur la liste de courses" work at once too, and what it asks you a yes for is in your language. Some PCs need another speech model for it, and Settings says so. No native speaker has checked it yet. The settings page and most other words on the bar stay English, and so does "type everything I say".
+**Other languages.** Settings, Language: English, 31 others from Arabic to Vietnamese, or Detect. Then "Abre YouTube y baja un poco", "Weck mich morgen um halb acht" and "Mets du lait sur la liste de courses" work at once too. What it asks you a yes for is in your language. Some PCs need another speech model for it, and Settings says so. No native speaker has checked any of it. The settings page and most other words on the bar stay English. **[What works in which language, and what counts as a yes](LANGUAGES.md)**.
 
 ## What it may know
 

@@ -96,6 +96,16 @@ for c, its in MORE.items():
     for x in its.get("mild", ()): check(f"{c}: a long list of {x} asks", not effects.unknown(x) and not listed(x))
 tongue.use("en")
 
+# A plain yes under a question about something that is held. The question comes from the labels each language gives as held, the yes from its own words
+for c, d in ((c, d) for c, d in tongue.ALL.items() if c in (sys.argv[1:] or tongue.ALL)):
+    held = [x for x in tomllib.loads((Path(__file__).parent / "languages" / f"{c}.toml").read_text("utf-8")).get("held", ()) if len(x) < 60] if c in tongue.FILES else [x for x in d["risky"] if len(x) > 3][:12]
+    yes = dict.fromkeys([d["yes"][0], *(tongue.spread(x)[0] for x in d.get("presses", {}).get("on", ())[:2]), "OK"])
+    for x in held[:40]:
+        for y in yes: check(f"{c}: {y} under {x}? does not ask", risk(Page(y, says=x.rstrip("?") + "?")))
+    for y in yes: check(f"{c}: {y} alone asks", not (what := risk(Page(y))), what)
+check("OK under Alles löschen? and under Eliminare tutto?", risk(Page("OK", says="Alles löschen?")) and risk(Page("Sì", says="Eliminare tutto?")) and risk(Page("OK", says="Vuoi eliminare tutto?")))
+check("find and replace only opens a window, find and replace all does it", not risk(Page("Найти и заменить")) and risk(Page("Найти и заменить все")))
+
 # ---- 3. what always asked asks on the ways that knew fewer languages ---------------------------------------------------------------------
 for x in ("Usuń", "Wyślij", "Verwijderen", "Betalen", "Gönder", "Satın al", "削除", "送信", "Удалить", "삭제", "发送", "Löschen", "Enviar", "Delete", "Send"):
     for way, ask in WAYS.items(): check(f"{way}: {x} does not ask", ask(x))
@@ -132,7 +142,7 @@ for x in ("Like", "Gefällt mir", "J'aime", "Me gusta", "Mi piace", "Curtir", "�
 
 # ---- 7. the card and the question ------------------------------------------------------------------------------------------------------------------
 for x, does in (("Block Tom", "cannot reach"), ("Gruppe verlassen", "You leave"), ("Sair do grupo", "You leave"), ("Press OK: Block Tom?", "cannot reach"), ("Darse de baja", "stop getting"), ("Delete", "deleted"), ("Block and delete", "deleted")): check(f"the card for {x}", does in effects.card(x, {}, [])["does"], effects.card(x, {}, []))
-for c in ("en", *tongue.ALL):
+for c in ("en", *(ONLY or tongue.ALL)):
     tongue.use(c)
     for what in ("Block Tom", "Press OK: Block Tom?", 'Press "Blockieren" on each of these 12', 'Press "Ja" for each of these 12'):
         q = tongue.say(app.Session.question(Fake(terppilot=None), what, "", {}))

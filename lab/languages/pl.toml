@@ -30,6 +30,7 @@ ordinary = ["Dalej", "Wstecz", "Wróć", "Menu", "Szukaj", "Otwórz", "Zapisz", 
     "Wysłano", "Koszty wysyłki", "Opcje wysyłki", "Darmowa wysyłka", "Sposób płatności", "Historia zakupów", "Lista zakupów", "Moje rezerwacje", "Zwroty i reklamacje", "Status zamówienia", "Przypnij", "Przypięte", "Zainstalowane aplikacje", "Jak zapłacić", "Jak usunąć konto", "Zapisz wersję roboczą", "Opłacone", "Zaplanowane", "Kupujący"]
 
 [said]
+"Przełącz się na scenę Gaming" = ["switch to the Gaming scene"]
 "Możesz otworzyć YouTube, proszę?" = ["open YouTube"]
 "Czy mógłbyś otworzyć Spotify?" = ["open Spotify"]
 "Czy mogłabyś mi otworzyć kalendarz Google?" = ["open kalendarz Google"]

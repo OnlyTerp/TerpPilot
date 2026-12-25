@@ -274,6 +274,7 @@ mine = ["muszę", "musi", "musimy", "powinienem", "powinnam", "powinien", "powin
 never = ["nie zapomnij", "nie zapominaj", "nie zapomnieć", "żebyś nie zapomniał", "żebyś nie zapomniała", "nie usuwaj", "nie kasuj"]
 
 [pl.presses]
+on = ["(dalej|kontynuuj|kontynuuję|następny|następna|następne)", "(gotowe|zakończ|zastosuj|start|uruchom|zapisz|rozumiem|jestem pewien|jestem pewna)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["wypisz mnie", "zrezygnuj z otrzymywania", "zrezygnuj z newslettera", "odsubskrybuj", "zakończ subskrypcję", "rezygnuję z subskrypcji", "nie chcę otrzymywać"]
 block = ["zbanuj", "wyrzuć z grupy", "wyrzuć z serwera", "usuń z grupy", "dodaj do czarnej listy"]
 leave = ["wyjdź z grupy", "wyjdź z kanału", "wyjdź z serwera", "wyjdź z czatu", "wyjdź z rozmowy", "opuszczam grupę", "wypisz się z grupy"]
@@ -414,7 +415,7 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "clip that" = ["(zrób|zrobić|nagraj|zapisz) [z tego ](klip|klipa)", "(zrób|nagraj|zapisz) (klip|klipa) z tego", "(sklipuj|zklipuj) to"]
 "go live" = ["(rozpocznij|rozpocząć|zacznij|uruchom|włącz|odpal) [mój |moją ](stream|streama|transmisję|transmisję na żywo|live'a)", "(wejdź|wejść) na (żywo|live'a)"]
 "end the stream" = ["(zakończ|zakończyć|skończ|zatrzymaj|wyłącz) [mój |moją |tę |ten ](stream|streama|transmisję|transmisję na żywo|live'a)"]
-"switch to the {x} scene" = ["(zmień|zmienić|przełącz|przełączyć) scenę na {x}", "(pokaż|daj|włącz|ustaw) scenę {x}", "scena {x}"]
+"switch to the {x} scene" = ["przełącz [się ]na scenę {x}", "(zmień|zmienić|przełącz|przełączyć) scenę na {x}", "(pokaż|daj|włącz|ustaw) scenę {x}", "scena {x}"]
 "follow this video with me" = ["(przejdź|przejdźmy|przerób|przeróbmy|zrób|zróbmy) ze mną ten (film|filmik|poradnik|tutorial)", "(przejdź|przejdźmy) ze mną przez ten (film|filmik|poradnik|tutorial)", "(poprowadź|prowadź|przeprowadź) mnie [krok po kroku ]przez ten (film|filmik|poradnik|tutorial)"]
 "free up space" = ["(zwolnij|zwolnić) [trochę |mi ](miejsce|miejsca) [na dysku]", "(zrób|zrobić) [mi |trochę |więcej ](miejsce|miejsca) na dysku", "(odzyskaj|odzyskać) miejsce [na dysku]"]
 "play some music" = ["(puść|puścić|zagraj|graj|włącz|włączyć|odtwórz) [mi ][jakąś |trochę ](muzykę|muzyki)", "(puść|zagraj|włącz) [mi ](coś do słuchania|jakąś muzyczkę)"]

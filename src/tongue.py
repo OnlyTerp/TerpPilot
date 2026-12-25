@@ -182,7 +182,7 @@ class Words:
         self.refers = re.compile(rf"(?:{either(alone)})$|(?:.* )?(?:{either(within)})(?: |(?<=')|$)")
         self.brings = {name: re.compile(r"\b(?:" + "|".join(".*".join(re.escape(plain(b)) + r"\w*" * b.endswith("*") for b in x.split("...")) for x in d["brings"][name]) + r")\b") for name in d.get("brings", ())}
         self.fixed, self.open = {}, []          # whole sentences, and those with something in them to fill in
-        for english, patterns in d["do"].items():
+        for english, patterns in sorted(d["do"].items(), key=lambda x: self.own and not x[0].endswith(" scene")):         # "go to the scene {x}" before "go to {x}"
             ways = {}                           # what stands from the first gap on: all the ways to begin before it. One rule for them together, or five languages take eight seconds to get ready
             for p in sorted((p for pattern in patterns for p in spread(tidy(pattern))), key=len, reverse=True):         # "press the button {x}" before "press {x}"
                 bits = re.split(r"(\{\w+\})", " ".join(p.split()))
@@ -333,7 +333,7 @@ class Clock:
         self.numbers, word = numbers, either(numbers)
         self.first = re.compile(rf"({either([*self.days, *self.part])})(?: |$)")
         self.at = re.compile(rf"(?:{'|'.join(re.escape(x) for x in sorted(some(d['at']), key=len, reverse=True))})(?: |(?<=')|$)")
-        self.clocks = [(re.compile(re.sub(r"\\\{([hm])\\\}", rf"(?P<\1>\\d\\d?|{word})", re.escape(" ".join(p.casefold().split()))) + r"(?: |$)"), plus)
+        self.clocks = [(re.compile(self.rule(p, word) + r"(?: |$)"), plus)
                        for plus, p in sorted(((k, p) for k, ps in d["clock"].items() for p in ps), key=lambda x: -len(x[1]))]
 
         one = "|".join([either([*self.days, *self.part]), *(re.sub(r"\(\?P<\w>", "(?:", rule.pattern.removesuffix("(?: |$)")) for rule, _ in self.clocks), *(re.escape(x) for x in sorted(some(d["at"]), key=len, reverse=True))])
@@ -341,6 +341,12 @@ class Clock:
         self.whole = re.compile(rf"(?:{self.words})(?= |$)")
         # what still belongs to the time, though it stands among the words behind it: "de amanhã ...", "... 15 de marzo ...", "... demain", "... le 15"
         self.left = re.compile(rf"(?:{either([*self.days, *d.get('left', [])])})(?: |$)|(?:.*\d (?:\w+ )?)?(?:{either(d.get('months', []))})\b|.* (?:{either([*self.days, *self.part])}|\d\d?)$")
+
+    @staticmethod
+    def rule(p, word):
+        """One way to say the time, compared like everything else: without accents, and letter by letter where no spaces stand."""
+        bits = re.split(r"\{([hm])\}", " ".join(tidy(p).replace("-", " ").split()))
+        return "".join(rf"(?P<{b}>\d\d?|{word})" if i % 2 else literal(b, i == 0, i == len(bits) - 1) for i, b in enumerate(bits))
 
     def read(self, said):
         """In English, or nothing if there is anything else in it, or no time of day."""
@@ -424,16 +430,16 @@ def stops(text):
 
 def spare(name):
     """A label without the words of [xx.presses] spares: "Unblock", "Sent items", "Payment methods" have a word in them that is held, and do nothing of the kind."""
-    return SPARES.sub(lambda m: " " * len(m[0]), name) if SPARES else name
+    return "" if WHOLE and plain(name) in WHOLE else SPARES.sub(lambda m: " " * len(m[0]), name) if SPARES else name
 
 
 def spares():
-    some = {" ".join(p.split()) for c in ALL for x in ALL[c].get("presses", {}).get("spares", ()) for p in spread(x)} - {""}
+    some = {" ".join(p.split()) for c in ALL for x in ALL[c].get("presses", {}).get("spares", ()) for p in spread(x) if p[:1] != "="} - {""}
     edge = lambda x: re.escape(x) if re.search(rf"[{PACKED}\u0600-\u06ff\u0590-\u05ff\uac00-\ud7a3]", x) else rf"(?<![\w{MARKS}]){re.escape(x)}(?![\w{MARKS}])"
     return re.compile("|".join(edge(x) for x in sorted(some, key=len, reverse=True)), re.I) if some else None
 
 
-SPARES = spares()
+SPARES, WHOLE = spares(), {plain(p[1:]) for c in ALL for x in ALL[c].get("presses", {}).get("spares", ()) for p in spread(x) if p[:1] == "="} - {""}         # "=find and replace" only as all that stands there: "find and replace all" does it
 
 
 def verdict(text):
@@ -445,6 +451,8 @@ def verdict(text):
     said = plain(text)
     if w.no.search(said):
         return False
+    if re.search(r"(?:\.\.|\u2026)\W*$", text):
+        return None                             # "Da ...": he is still talking
     return True if w.yes.fullmatch(said) and not w.join.fullmatch(said.split()[-1]) and "?" not in tidy(text) else None      # "¿Sí?" is a question, and "sí, y" is not over
 
 

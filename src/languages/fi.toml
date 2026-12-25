@@ -499,6 +499,7 @@ schedule = ["{n} (tammikuuta|helmikuuta|maaliskuuta|huhtikuuta|toukokuuta|kesäk
 not = ["(en|et|ei|emme|ette|eivät) [mä |minä |sä |enää |edes ](muista|muistanut)", "hyvää huomenta", "(vaihda|muuta) tila*", "ei ole tilaa"]
 
 [fi.presses]
+on = ["ok", "(jatka|seuraava|eteenpäin)", "(valmis|käytä|ota käyttöön|aloita|käynnistä|tallenna|ymmärrän|selvä|olen varma)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["lopeta [uutiskirjeen |uutiskirjeiden |kanavan ]tilaus", "lopeta tilaaminen", "(peru|peruuta) [uutiskirjeen |uutiskirjeiden |kanavan ]tilaus", "(peru|peruuta) (uutiskirje|uutiskirjeet|sähköpostitilaus|jäsenyys)", "poistu (postituslistalta|sähköpostilistalta|listalta)", "eroa postituslistalta", "en halua enää uutiskirjeitä", "irtisano", "irtisano tilaus"]
 block = ["estä", "blokkaa"]
 leave = ["poistu (ryhmästä|kanavalta|kanavasta|palvelimelta|serveriltä|keskustelusta|chatista|yhteisöstä|tiimistä|organisaatiosta|työtilasta|tilasta|perheryhmästä)", "(jätä|hylkää) (ryhmä|kanava|palvelin|keskustelu|yhteisö|tiimi|organisaatio|työtila)", "(eroa|lähde) (ryhmästä|kanavalta|palvelimelta|keskustelusta|yhteisöstä|tiimistä|organisaatiosta)"]

@@ -99,6 +99,7 @@ more = { "jedna" = 1, "jednu" = 1, "jedno" = 1, "dve" = 2, "dvoch" = 2, "jednej"
 "poštu" = "Pošta"
 
 [sk.presses]
+on = ["(pokračovať|ďalej|ďalší|ďalšie)", "(hotovo|dokončiť|použiť|spustiť|začať|uložiť|rozumiem|som si istý|som si istá)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["zrušiť (odber|môj odber|odbery|odoberanie|predplatné|moje predplatné|svoje predplatné)", "ukončiť (odber|predplatné|odoberanie)", "odhlásiť (odber|odbery|z odberu|sa z odberu|sa z newslettera|newsletter|odber noviniek)", "vypovedať (zmluvu|predplatné)"]
 block = ["zablokovať", "blokovať"]
 leave = ["opustiť (skupinu|túto skupinu|tú skupinu|server|tento server|ten server|kanál|tento kanál|ten kanál|chat|tento chat|konverzáciu|túto konverzáciu|komunitu|túto komunitu|tím|tento tím|organizáciu|miestnosť|klub|rodinu)", "(odísť|vystúpiť) (z|zo) (skupiny|tejto skupiny|tej skupiny|servera|tohto servera|kanála|tohto kanála|chatu|tohto chatu|konverzácie|tejto konverzácie|komunity|tejto komunity|tímu|tohto tímu|organizácie|miestnosti|klubu|rodiny)"]
@@ -218,7 +219,7 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "clip that" = ["(urob|urobte|sprav|spravte|vytvor|vytvorte|ulož) [mi ][z toho |z tohto ]klip", "(klipni|klipnite) (to|toto)"]
 "go live" = ["(choď|choďte|poď|ísť) naživo", "(spusti|spustite|spustiť|začni|začnite|začať) [môj |živý |živé ](stream|vysielanie|livestream)", "(začni|začnite|začať) (streamovať|vysielať)"]
 "end the stream" = ["(ukonči|ukončite|ukončiť|zastav|zastavte|zastaviť|vypni|vypnite|vypnúť) [môj |ten |živý |živé ](stream|vysielanie|livestream)", "(prestaň|prestaňte) (streamovať|vysielať)"]
-"switch to the {x} scene" = ["(prepni|prepnite|prepnúť) scénu na {x}", "(zapni|zapnite|ukáž|ukážte|daj|dajte) scénu {x}", "scéna {x}"]
+"switch to the {x} scene" = ["prepni [sa ]na scénu {x}", "(prepni|prepnite|prepnúť) scénu na {x}", "(zapni|zapnite|ukáž|ukážte|daj|dajte) scénu {x}", "scéna {x}"]
 "follow this video with me" = ["(prejdi|prejdite|prejsť) [si ][so mnou ](toto|to|tento|ten) (video|tutoriál|návod)", "(prejdi|prejdite) [si ](toto|to|tento|ten) (video|tutoriál|návod) so mnou", "(poď|poďme) [spolu ]podľa (tohto|toho) (videa|tutoriálu|návodu)"]
 "free up space" = ["(uvoľni|uvoľnite|uvoľniť) [mi ][viac |nejaké ](miesto|miesta) [na disku|v počítači]", "(urob|urobte|sprav|spravte) [mi ][viac ](miesto|miesta) (na disku|v počítači)"]
 "play some music" = ["(zahraj|zahrajte|zahrať|pusti|pustite|pustiť|prehraj|prehrajte) [mi ](nejakú hudbu|nejaké pesničky|trochu hudby|nejakú muziku|muziku)", "(zahraj|zahrajte|prehraj|prehrajte|zapni|zapnite) [mi ]hudbu", "(zahraj|zahrajte|pusti|pustite) [mi ]niečo pekné"]

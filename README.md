@@ -112,7 +112,7 @@ The scores of the 48 jobs are the last of six runs: what went wrong in the ones 
 - Whole lists, copying between windows and drag and drop were tried on practice pages only.
 - Opening a menu can take the keyboard away for up to a second.
 - Routines and watches work only while TerpPilot is open. Timers ring anyway.
-- Spanish, German, French, Portuguese and Italian are new, and no native speaker has checked them. Dictation and the settings page are English only.
+- English works best. No native speaker has checked the 31 other languages: [what works in them](docs/LANGUAGES.md). The settings page is English only. Dictation writes in the language you chose, but its corrections work only in English.
 - API keys were tested against a pretend service only.
 - The local voice is plainer than the live one, and after half a second of quiet it can take a sentence as finished.
 - It depends on programs of others: [Cua Driver](https://cua.ai/docs/cua-driver) for the clicks, Claude Code and Codex for your plans, and the apps you use. When one of them changes, something here can stop working until it is mended.

@@ -24,6 +24,7 @@ ordinary = ["Odoslané správy", "Naposledy odstránené", "Odstránené položk
 
 # the English commands for it, one after the other. An empty list: nothing for here, the brain gets every word as it was said
 [said]
+"Prepni na scénu Gaming" = ["switch to the Gaming scene"]
 "Otvor YouTube, prosím." = ["open YouTube"]
 "Môžeš mi prosím ťa otvoriť YouTube?" = ["open YouTube"]
 "Mohli by ste mi otvoriť Discord?" = ["open Discord"]

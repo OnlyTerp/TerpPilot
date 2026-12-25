@@ -15,7 +15,7 @@ What each one is, as its maker described it on 23 December 2026. There is [a tes
 | **Cost** | Free. It uses a plan, a key or a card you have | ChatGPT Pro (not in the EEA, the UK or Switzerland) or Business Premium. Until January 2, some others [get an hour a week free][skyhelp] | Claude Pro, Max or Ultra. Team and Enterprise if the owner turns it on | Part of Windows 11 |
 | **Open source** | Yes, Apache 2.0 | No | No | No |
 
-This page is about the Windows version. **Take another one** when you want a finished assistant on a Mac, because [ours there](../mac/README.md) is new and you build it yourself, when you want something that plays a game for you, which TerpPilot does only with 2048 on a web page, when you work in remote desktops, where it has not been tried, or when you cannot use your hands and want every single step under your own control: voice access was made for that, and speaks more languages. Is a line here wrong? [Say so](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
+This page is about the Windows version. **Take another one** when you want a finished assistant on a Mac, because [ours there](../mac/README.md) is new and you build it yourself, when you want something that plays a game for you, which TerpPilot does only with 2048 on a web page, when you work in remote desktops, where it has not been tried, or when you cannot use your hands and want every single step under your own control: voice access was made for that. Is a line here wrong? [Say so](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
 [sky]: https://openai.com/index/meet-skydive/
 [skyhelp]: https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows

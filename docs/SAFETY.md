@@ -15,7 +15,7 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - drops a file on a page, or uploads one you did not name
 - empties cells, deletes rows, or replaces more than ten filled cells of a spreadsheet
 
-It knows the words on such buttons in the six languages it can listen in.
+It knows the words on such buttons in English and in the 31 other languages of its settings, whichever you chose. No native speaker has checked them. Of a plain OK or Yes it goes by the question above it: [more about that](LANGUAGES.md#risky-buttons).
 
 **A whole list, one yes.** For "unsubscribe from all of these", the question shows every item. Your yes counts for those and no others. What a single press would do without asking, a list does without asking too, up to 200 times.
 

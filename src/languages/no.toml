@@ -142,7 +142,7 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "clip that" = ["(clip|clippe) (dette|det)", "(lag|lage|ta|lagre) et klipp [av dette|av det]"]
 "go live" = ["(gå|gå på) live", "(start|starte) (streamen|livestreamen|direktesendingen)", "(start|starte|begynn|begynne) å (streame|sende direkte)"]
 "end the stream" = ["(avslutt|avslutte|stopp|stoppe|stans) (streamen|livestreamen|direktesendingen)", "(slutt|slutte) å (streame|sende direkte)"]
-"switch to the {x} scene" = ["(bytt|bytte|skift|skifte) scene til {x}", "(vis|vise) (scene|scenen) {x}", "scene {x}"]
+"switch to the {x} scene" = ["(bytt|gå) til (scene|scenen) {x}", "(bytt|bytte|skift|skifte) scene til {x}", "(vis|vise) (scene|scenen) {x}", "scene {x}"]
 "follow this video with me" = ["(følg|følge) (denne videoen|videoen|denne opplæringen) [sammen ]med meg", "(gå|gå igjennom|gå gjennom) (denne videoen|videoen|denne opplæringen) [sammen ]med meg", "(ta|gjør) denne videoen sammen med meg"]
 "free up space" = ["(frigjør|frigjøre|rydd|rydde) [litt |mer ](plass|lagringsplass|diskplass) [på disken|på harddisken|på pc en]", "(skaff|skaffe) [meg ][litt ]mer (plass|lagringsplass|diskplass) [på disken|på harddisken|på pc en]"]
 "play some music" = ["(spill|spille|spill av|sett på|sette på) [litt |noe ]musikk", "på med [litt ]musikk"]
@@ -480,6 +480,7 @@ mine = ["jeg må", "må jeg", "vi må", "må vi", "han må", "må han", "hun må
 never = ["(ikke|aldri) [må ]glem", "(ikke|aldri) (glemme|slett|slette)", "(glem|slett|fjern) (ikke|aldri)", "må du ikke glemme"]
 
 [no.presses]
+on = ["greit", "(fortsett|neste|videre|gå videre)", "(ferdig|fullfør|utfør|bruk|start|lagre|forstått|jeg forstår|jeg er sikker)"]         # buttons that only go on, or say yes without saying to what
 spares = ["mine kjøp", "tidligere kjøp", "siste kjøp", "kjøp og salg", "kjøp i (appen|app)", "kjøp og abonnementer", "kjøp og betaling", "vilkår for kjøp", "hvordan (betale|bestille|kjøpe)", "forlat (siden|side|nettsiden|nettstedet|fullskjerm|fullskjermen|fullskjermmodus)", "formater (celler|cellene|som tabell|tekst|teksten|kode|koden|dokument|dokumentet|avsnitt)", "(opphev|fjern) (blokkering|blokkeringen)", "ikke blokker", "blokker (annonser|reklame|popup-vinduer|informasjonskapsler)", "ikke (slett|fjern)", "fjern (alle filtre|filter|filteret|filtre|filtrene|formatering|formateringen|markering|markeringen|merking|merkingen|utheving|understreking|hake|haken)", "(tøm|nullstill) (søk|søket|søkefelt|søkefeltet|felt|feltet)", "nullstill (filter|filteret|filtre|filtrene|visning|visningen|zoom)", "send (bakover|bakerst|til baksiden)", "send og motta", "svar kreves"]
 unsubscribe = ["(avslutt|si opp|stopp|avslutte) (abonnement|abonnementet|abonnementene|nyhetsbrev|nyhetsbrevet)", "meld (deg|meg) av", "avmeld", "avmelding", "stopp å abonnere"]
 block = ["blokker", "blokkere", "sperr", "sperre"]

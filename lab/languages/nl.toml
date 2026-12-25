@@ -17,6 +17,7 @@ ordinary = ["Volgende", "Vorige", "Terug", "Doorgaan", "Annuleren", "Sluiten", "
     "Afdrukken", "Kopiëren", "Plakken", "Knippen", "Ongedaan maken", "Opnieuw", "Selecteren", "Alles selecteren", "Vernieuwen", "Downloaden", "Inloggen", "Mijn account", "Wachtwoord vergeten?", "Vind ik leuk", "Volgen", "Reacties", "Meer weergeven", "Deel 2", "Gedeeld met mij", "Agenda", "Afspraak maken", "Contact", "Klantenservice", "Tabblad sluiten", "Geluid uitschakelen", "Afspelen", "Onderbreken", "Ondertiteling", "Vertalen", "Rekeningoverzicht", "Bij- en afschrijvingen", "Nieuwe map", "Naam wijzigen", "Weergave", "Antwoorden bekijken", "Bevestiging", "Kennisgevingen", "Pagina verlaten", "Volledig scherm verlaten", "Advertenties blokkeren", "Pop-ups blokkeren", "Zoekopdracht wissen", "Filters wissen", "Boodschappenlijstje", "Vastgemaakt", "Geplaatst", "Gewist", "Boeken", "Bestelgeschiedenis", "Besteld", "Betaald", "Koopgeschiedenis", "Berichten", "Bod", "Mijn biedingen", "Installatie", "Installatiehandleiding", "Track & trace", "Pakket volgen", "Reservekopie", "Verzendadres", "Bezorgmoment kiezen", "Slaapstand"]
 
 [said]
+"Ga naar scène Gaming" = ["switch to the Gaming scene"]
 "Kun je YouTube openen, alsjeblieft?" = ["open YouTube"]
 "Kunt u YouTube even openen?" = ["open YouTube"]
 "Open even YouTube." = ["open YouTube"]

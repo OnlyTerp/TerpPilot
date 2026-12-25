@@ -165,6 +165,16 @@ MILD = dict(en=r"like|love|heart|star|favou?rite|bookmark|save|pin|tick|check|se
              nl=r"vind ik leuk|opslaan|markeren|toevoegen|gelezen|meer", pl=r"lubię to|zapisz|zaznacz|dodaj|więcej", tr=r"beğen|kaydet|işaretle|ekle|daha fazla", ru=r"нравится|сохранить|отметить|добавить|ещё", sv=r"gilla|spara|markera|lägg till|visa", ja=r"いいね|お気に入り|保存|選択|追加|完了|既読|もっと", zh=r"赞|讚|喜欢|喜歡|收藏|保存|选择|選擇|添加|完成|已读|更多", ko=r"좋아요|즐겨찾기|저장|선택|추가|완료|읽음|더 ?보기", ar=r"إعجاب|حفظ|تحديد|إضافة|المزيد")
 MILD = both(MILD, "mild")
 LIGHT = every(MILD)
+# "Tamam", "Hyv\u00e4ksy", "\u062a\u0627\u0628\u0639": what says yes or goes on in the languages of tongue.py, without saying to what. Their words for what is held tell what a question is about.
+AGREES = {tongue.plain(p) for lang, its in tongue.ALL.items() for x in [*its["yes"], *its.get("presses", {}).get("lets", ()), *its.get("presses", {}).get("on", ())] for p in tongue.spread(x)} - {""}
+HELD = tongue.Risky(re.compile("(?!)"), "risky", "first")
+QUERY = re.compile(r"[?\uff1f\u061f]|[\u0370-\u03ff\u1f00-\u1fff];|(?:\u0e2b\u0e23\u0e37\u0e2d\u0e44\u0e21\u0e48|\u0e44\u0e2b\u0e21|\u5417|\u55ce|\u307e\u3059\u304b|\u3067\u3059\u304b)\W*$")         # not every script asks with the same mark, and some ask without one
+
+
+def agrees(label):
+    """Is this nothing but a yes in one of those languages, or a yes with something behind it: "Evet, sil"?"""
+    said = tongue.plain(label or "")
+    return bool(said) and len(said) <= 60 and (said in AGREES or re.search(r"\w[,!.]\s*\w", label) is not None and tongue.plain(re.split(r"[,!.]", label)[0]) in AGREES)
 
 
 def heavy(label):
@@ -194,6 +204,7 @@ def named(kind, label, said):
     """Did he ask for this himself, in so many words? "Block Tom" is that for Block and for Block Tom, not for Block Ana. "Don't block him" and "how do I block somebody" are not."""
     mine = tongue.known(tongue.code) if tongue.code in tongue.FILES else None
     quiet = QUOTED.sub(" ", said or "")
+    quiet = tongue.spare(quiet) if mine else quiet           # "leave the page" names no group, "unblock him" is no block
     if mine:                # "\u4e0d\u8981\u62c9\u9ed1\u738b\u4f1f", or something to write or to search for: that is no order to press, and asking once more costs little
         orders = [x for x in re.split(r"[.,;:!?\u2026\u3001\u3002\uff01\uff1f\uff0c\u060c\u061f\u0964\n]+", quiet) if not hears("never", x) and not hears("writes", x)]
     else:
@@ -219,7 +230,7 @@ def unasked(label, said, loose=False):
 
 def ending(text, said):
     """The sentence of a dialog that asks about such a thing, if he did not name it: "Block Tom?" above an OK."""
-    return next((s for s in sentences(text) if re.search(r"[?？]", s) and any(ANYWHERE[k].search(s.rstrip("?？ ")) and not named(k, "", said) for k in ALONE)), None)
+    return next((s for s in sentences(text) if QUERY.search(s) and any(ANYWHERE[k].search(s.rstrip("?？؟; ")) and not named(k, "", said) for k in ALONE)), None)
 
 
 # Formulas that reach out of their file: to the internet, to other files, to other programs. INDIRECT can name another file in pieces. What stands in a page must not be able
@@ -257,7 +268,7 @@ def reaching(them):
 
 def effect(label):
     """Which of the things in DOES these words on a control do, or nothing."""
-    label = " ".join(str(label or "").split())
+    label = " ".join(tongue.spare(str(label or "")).split())
     if len(label) > 80:
         return None
     return next((k for k in DOES if k in WORDS and WORDS[k].search(label) or k in WHOLE and WHOLE[k].fullmatch(label)), None)
@@ -289,7 +300,7 @@ def coded(*names):
 
 
 def vague(label):
-    return "yes" if YES.fullmatch(label) else "no" if NO.fullmatch(label) else None
+    return "yes" if YES.fullmatch(label) else "no" if NO.fullmatch(label) else "yes" if agrees(label) else None
 
 
 def question(text, label="OK", dialog=True):
@@ -299,9 +310,9 @@ def question(text, label="OK", dialog=True):
     if vague(label) == "no":
         hit = next((s for s in said if KEEPS.search(s)), None)
         return hit and ("delete", hit)
-    firm = dialog and PLAIN_YES.match(label)
+    firm = dialog and (PLAIN_YES.match(label) or agrees(label))
     for s in said:
-        asks = re.search(r"[?？]", s)
+        asks = QUERY.search(s)
         if not asks and (OVER.search(s) or s.casefold().startswith(("how to ", "learn ", "tip"))):
             continue
         if not dialog and re.match(r"(?i)(?:how|what|why|where|when|which|who)\b", s):
@@ -310,6 +321,8 @@ def question(text, label="OK", dialog=True):
             m = k in ASKS and ASKS[k].search(s)
             if m and (asks or k == "buy" and (price(s) or totals(s)) or firm and (not s[:m.start()].strip(" \"'\u201c") or AHEAD.search(s) or not s.isascii())):
                 return k, s
+        if (asks or firm) and HELD.search(s):
+            return "sure", s                # held in one of the languages of tongue.py, though the words above do not tell which kind it is
     hit = next((s for s in said if FINAL.search(s)), None)
     return hit and ("sure", hit) or (("buy", "the total is " + total) if (total := " or ".join(totals(text)) or price(text)) else None)
 
@@ -347,7 +360,7 @@ def swapped(before, now):
 
 
 def sentences(text):
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|(?<=[\u3002！？])|\n", str(text)) if s.strip()]
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|(?<=[\u3002！？])|(?<=\u061f)\s+|\n", str(text)) if s.strip()]
 
 
 def searchy(box):

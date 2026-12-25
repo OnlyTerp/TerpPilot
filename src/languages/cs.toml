@@ -82,6 +82,7 @@ more = { "jednu" = 1, "jeden" = 1, "jedno" = 1, "dvě" = 2, "dvacet pět" = 25, 
 "mapu" = "Mapa"
 
 [cs.presses]
+on = ["(pokračovat|další|dále)", "(hotovo|dokončit|použít|spustit|začít|uložit|rozumím|jsem si jistý|jsem si jistá)"]         # buttons that only go on, or say yes without saying to what
 spares = ["odblokovat", "odblokovat uživatele", "blokovat reklamy", "blokování reklam", "blokovat vyskakovací okna", "blokovat cookies", "způsob platby", "způsoby platby", "platební metody", "historie objednávek", "smazané položky", "odstraněné položky", "odstraněná pošta", "odeslaná pošta", "vymazat filtry", "vymazat hledání", "smazat hledání", "vymazat formátování", "odstranit formátování", "opustit stránku", "opustit režim celé obrazovky", "opustit celou obrazovku", "zanechat komentář", "nákupní seznam", "formát"]
 unsubscribe = ["(odhlásit|odhlaš|zrušit|zruš|ukončit) [můj |svůj |tento ](odběr|odběry|odebírání)", "(odhlásit|odhlaš) [se ](z|ze) (odběru|odběrů|newsletteru|mailing listu|zasílání)", "(odhlásit|odhlaš) newsletter", "(zrušit|zruš|ukončit|vypovědět) [moje |mé ](předplatné|členství)", "(zrušit|ukončit) (zasílání novinek|zasílání newsletteru)", "neodebírat"]
 block = ["(zablokovat|zablokuj|blokovat|blokuj)"]
@@ -201,7 +202,7 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "clip that" = ["(udělej|udělejte|vytvoř|vytvořte) z toho klip", "klipni to", "(ulož|uložte) (to jako klip|klip)"]
 "go live" = ["(spusť|spusťte|spustit|začni|zahaj|zahájit) [můj |ten ](stream|livestream|živé vysílání)", "(jdi|jděte|jít|přejdi) (živě|naživo)"]
 "end the stream" = ["(ukonči|ukončete|ukončit|vypni|vypněte|zastav) [můj |ten ](stream|livestream|živé vysílání)"]
-"switch to the {x} scene" = ["(přepni|přepněte|přepnout) to na scénu {x}", "(ukaž|zobraz|dej|hoď) scénu {x}", "změň scénu na {x}", "scéna {x}"]
+"switch to the {x} scene" = ["přepni [se ]na scénu {x}", "(přepni|přepněte|přepnout) to na scénu {x}", "(ukaž|zobraz|dej|hoď) scénu {x}", "změň scénu na {x}", "scéna {x}"]
 "follow this video with me" = ["(projdi|projděte|projít) se mnou (tohle|toto|to) (video|video krok za krokem)", "(projdi|projděte|projít) se mnou (tenhle|tento|ten) (tutoriál|návod)", "(postupuj|postupujte) se mnou podle (tohohle|tohoto|toho) (videa|tutoriálu|návodu)"]
 "free up space" = ["(uvolni|uvolněte|uvolnit) [mi ](místo|prostor) [na disku|v počítači]", "(udělej|udělejte|udělat) [mi ][víc |více ]místa na disku", "(udělej|udělejte|udělat) [mi ]místo na disku"]
 "play some music" = ["(pusť|pusťte|pustit|přehraj|přehrajte|přehrát|zahraj|zahrajte|hraj) [mi |nám ][nějakou |trochu ](hudbu|hudby|muziku|muziky)", "(pusť|pusťte|zahraj) [mi |nám ](nějaké písničky|něco k poslechu)"]

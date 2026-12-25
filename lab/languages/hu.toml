@@ -20,6 +20,7 @@ ordinary = ["Mégse", "Mégsem", "OK", "Tovább", "Vissza", "Bezárás", "Menté
     "Rendezés ár szerint", "Szűrés", "Bejelentkezés", "Csatolás", "Fájl csatolása", "Nyomtatás", "Hozzászólások", "Tetszik", "Válaszok megjelenítése", "Törölt elemek", "Megosztott fájlok", "Küldemények", "Telepített alkalmazások", "Szállítási cím", "Naptár", "Időpontok", "Ajánlatok", "Letiltás feloldása", "Tamás letiltásának feloldása", "Elküldött elemek", "Elküldve", "Törölt üzenetek", "Fizetési mód kiválasztása", "Fizetés módja", "Pénztárca", "Vásárlási előzmények", "Rendelési előzmények", "Bevásárlólista", "Hirdetések letiltása", "Szűrők törlése", "Keresés törlése", "Törlés visszavonása", "Mikrofon kikapcsolása", "Kitűzött üzenetek", "Kitűzés feloldása", "Hozzászólás írása", "Küldés részletei", "Folytatás fizetés nélkül", "Utalási sablonok", "Foglalások", "Időpontfoglalás", "Eladó lakások", "Rendelés állapota"]
 
 [said]
+"Válts a Gaming jelenetre" = ["switch to the Gaming scene"]
 "Nyisd meg a YouTube-ot!" = ["open YouTube"]
 "Légy szíves, nyisd meg a Discordot." = ["open Discord"]
 "Meg tudnád nyitni a YouTube-ot, kérlek?" = ["open YouTube"]

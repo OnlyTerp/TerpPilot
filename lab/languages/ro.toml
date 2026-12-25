@@ -24,6 +24,7 @@ quiet = ["Vă mulțumesc pentru vizionare!", "Mulțumesc pentru vizionare!", "V�
 spoken = ["Subtitrare în română", "Subtitrări, te rog", "Mulțumesc Anei pentru cadou", "Nu uita să mă suni", "Să ne vedem la trei"]
 
 [said]
+"Treci la scena Gaming" = ["switch to the Gaming scene"]
 "Poți să deschizi YouTube, te rog?" = ["open YouTube"]
 "Deschide YouTube-ul" = ["open YouTube"]
 "Îmi deschizi și mie Spotify?" = ["open Spotify"]
