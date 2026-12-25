@@ -175,6 +175,7 @@ def stops(T):
     T.open("todo"); T.host.push = lambda **m: (T.bar.append(m), m.get("text") == "6 of 27" and setattr(T.L, "halted", True))
     T.run("mark all of these as done", dict(do="each", id=T.id("Task number 1 for the shop"))); time.sleep(.3)
     check("stop: nothing more is pressed, and it says how far it got", T.log == [f"tick {i}" for i in range(1, 6)] and T.r["status"] == "stopped" and "5 of 27" in T.r["say"], (T.log, T.r))
+    rows = [m for m in T.bar if m.get("t") == "bulk"]; check("the bar gets the count as numbers too, the same as in the words", len(rows) > 5 and all(m["text"] == f"{m['n']} of {m['of']}" for m in rows[-6:]), rows[-6:])
     T.host.push = lambda **m: T.bar.append(m); T.run("undo that"); check("undo works after a stop as well", T.log[5:] == [f"untick {i}" for i in (5, 4, 3, 2, 1)], T.log)
     T.open("todo"); T.run("just the first two", dict(do="each", id=[T.id("Task number 1 for the shop"), T.id("Task number 2 for home")])); T.js("document.querySelectorAll('input')[0].click();S.log.length=0"); T.run("undo that")
     check("undo leaves what he changed himself, and says so", T.log == ["untick 2"] and "1 of 2" in T.r["say"], (T.log, T.r["say"]))

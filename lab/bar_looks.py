@@ -81,6 +81,10 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("end-failed", 1, 0, [dict(t="job", text="Save it"), dict(t="result", status="fail", text="There is no Save here.", ms=2100), dict(t="said", text="There is no Save button in this window.")], ""), ("end-stopped", 1, 0, [dict(t="job", text="Save it"), dict(t="result", status="stopped", text="Stopped before I changed anything.", ms=900)], ""),
     ("end-done-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="done", text="Done: Saved report.docx.", ms=2100)], ""), ("end-unsure-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="unverified", text="I pressed Save, but nothing shows that it is saved.", ms=4210)], ""),
     ("end-failed-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="error", text="Something broke on the way. Nothing was changed.", ms=2100)], ""), ("end-stopped-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="stopped", text="Stopped. 2 steps had already run.", ms=900)], ""),
+    # how much of it is done: a line where the end is known, none where it is not
+    ("far-list", 1, 0, [dict(t="job", text="Unsubscribe from all"), dict(t="bulk", text="4 of 12", item="Shop A sends you mail", n=4, of=12)], "close();1"), ("far-list-near", 1, 1, [], ""), ("far-list-last", 1, 0, [dict(t="bulk", text="12 of 12", item="Shop L sends you mail", n=12, of=12)], ""), ("far-unknown", 1, 0, [dict(t="bulk", text="3 of 5", item="Shop C sends you mail")], ""),
+    ("far-routine", 1, 0, [dict(t="habit", do="run", text="Open the stream dashboard", step=3, of=5), dict(t="job", text="Open the stream dashboard"), dict(t="step", text="Clicked Go live", ok=True)], ""), ("far-ran", 1, 0, [dict(t="result", status="done", text="Done: Open the stream dashboard", ms=900), dict(t="habit", do="ran", text="Stream mode is ready.", ok=True)], ""),
+    ("far-lesson", 1, 0, [dict(t="guide", do="step", n=2, of=6, say="Click Notifications, on the left")], ""), ("far-first", 1, 0, [dict(t="guide", do="step", n=1, of=6, say="Open the menu at the top")], ""),
 ]
 
 

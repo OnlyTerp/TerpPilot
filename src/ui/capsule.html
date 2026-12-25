@@ -57,6 +57,8 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #tools button{height:36px;border-radius:18px}
 .icon{width:36px;height:36px;border-radius:18px;color:var(--dim);display:grid;place-items:center}.icon:hover{background:var(--soft);color:var(--ink)}.icon[aria-pressed=true]{color:var(--ink);background:var(--soft)}
 #end{padding:0 14px;margin-left:auto;background:var(--soft);font-weight:550}#end:hover{background:rgba(255,255,255,.16)}
+/* how much of it is done, where that is known: one thin line under the words. It moves only when the count does */
+#far{position:absolute;left:54px;right:28px;bottom:5px;height:2px;border-radius:1px;overflow:hidden;background:var(--hair)}#far i{display:block;height:100%;border-radius:1px;background:var(--lime);transition:width .24s var(--ease)}
 /* waiting: only the mark is left, until he speaks or comes near */
 .tiny #row{min-height:42px;padding:0;justify-content:center}.tiny #words,.tiny #time{display:none}
 /* needs a yes */
@@ -128,6 +130,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
  #pick #yes,#rang #okay,.off #main:enabled,.typed #main{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 @media (forced-colors:active){.yours #mark i{background:Highlight}#mark svg{color:CanvasText}.seen #cap{outline:3px solid Highlight}#tabs button[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}#reply{border:1px solid CanvasText}#reply:focus-within{outline:2px solid Highlight}
  :focus-visible{outline-color:CanvasText!important}#tabs button:focus-visible{outline:2px solid CanvasText;outline-offset:2px}#pick kbd{opacity:1}.resting:not(#yes,#okay){forced-color-adjust:none;background-color:Canvas!important;color:CanvasText!important}}
+@media (forced-colors:active){#far{forced-color-adjust:none;height:4px;bottom:4px;background:Canvas;box-shadow:inset 0 0 0 1px CanvasText}#far i{background:Highlight}}
 /* one key for yes and no: the answer it would give now. The mouse that rests: how much is left */
 .marked{outline:3px solid var(--ink)!important;outline-offset:2px}.resting{background-image:linear-gradient(currentColor,currentColor)!important;background-repeat:no-repeat!important;background-position:0 100%!important;background-size:var(--rest,0%) 5px!important}      /* a line under the words: over them it took their contrast, and on Yes nobody saw it */
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -157,6 +160,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
     <form id="type" data-still hidden><textarea id="box" rows="1" maxlength="4000" autocomplete="off" spellcheck="false" placeholder="Tell Terp what to do" aria-label="Tell Terp what to do"></textarea></form>
     <span id="time"></span>
    </div>
+   <div id="far" role="progressbar" aria-label="How far it is" aria-valuemin="0" hidden></div>
    <button id="main" disabled>Talk</button>
    <div id="ask" data-still hidden tabindex="-1" role="alertdialog" aria-labelledby="line" aria-describedby="sub item"><p id="item"></p><span id="rest" aria-hidden="true" hidden></span><div id="pick"><button id="no" aria-keyshortcuts="Alt+N">No, leave it<kbd>Alt + N</kbd></button><button id="yes" aria-keyshortcuts="Alt+Y">Yes, do it<kbd>Alt + Y</kbd></button></div></div>
    <div id="rang" data-still hidden role="alertdialog" aria-labelledby="bell"><p id="bell"></p><p id="by"></p><div><button id="later" aria-keyshortcuts="Alt+S">Snooze 10 min</button><button id="okay" aria-keyshortcuts="Alt+O">Okay</button></div></div>
@@ -236,6 +240,7 @@ function paint(){
  let w=tiny?58:stacked&&live()&&need<HANDS&&!busy&&!holding&&!typing&&!rings&&!spoken?STEPS.find(s=>s>=HANDS):holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
  $('cap').style.setProperty('--w',w+'px');above();
+ far(!tiny&&!typing&&!rings&&!holding&&!(busy?flash==='stopped':yours));
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
  /* two lines at most: of what is being said the newest two, of anything else the first two; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
  const all=wrap(line,w-beside,px),most=text[1]?1:2,box=$('line'),whole=(holding||yours&&line===yours||(over||(mine||!live())&&kind==='it')&&!busy&&kind!=='you')&&all.length>most;box.className=whole?'all':'';B.classList.toggle('long',whole);
@@ -244,6 +249,15 @@ function paint(){
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
   some.forEach((s,i)=>{const d=box.childNodes[i]||box.appendChild(document.createElement('div'));if(d.textContent!==s)d.textContent=s})}
  if(holding)byWhom();more();grow();fit()}
+/* How far a list, a routine or a lesson is. Only a count with a known end, which the program sends as n and of, never read from words; everything else has the seconds.
+   n is the one it is at, so what the line shows is the n - 1 before it. A routine goes on through the requests it is made of; a list is over with the next step, a lesson with its words. */
+let count=null;
+function counted(m){const c=count,t=m.t,mine=c&&c.t==='habit'&&plain(m.text||'')===plain(c.text);
+ if(t==='bulk'||t==='guide'&&m.do==='step'||t==='habit'&&m.do==='run'){const n=t==='habit'?m.step:m.n,of=m.of;count=of>1&&n>0&&n<=of?{t,n,of,text:t==='guide'?m.say:m.text}:null}
+ else if(c&&(['stopping','broken','warming','ready'].includes(t)||['job','working'].includes(t)&&!mine||t==='result'&&(c.t!=='habit'||m.status==='stopped')||t==='held'&&!m.yes&&c.t==='bulk'||['step','thinking'].includes(t)&&c.t==='bulk'||t===c.t&&['ran','start','end'].includes(m.do)))count=null;
+ if(!count)far()}
+function far(on){const c=on&&(!count||count.t!=='guide'||text[0]===count.text)?count:null,b=$('far');b.hidden=!c;if(!c)return b.replaceChildren();      // a new line every time, so it never comes from where the last one stood
+ const i=b.firstChild||b.appendChild(document.createElement('i')),says=(c.t==='bulk'?'':'Step ')+c.n+' of '+c.of;i.style.width=100*(c.n-1)/c.of+'%';if(b.ariaValueText!==says){b.ariaValueMax=c.of;b.ariaValueNow=c.n-1;b.ariaValueText=says}}
 /* Something is drawn on his screen. The way to put it away stands beside the bar: in it, the bar would open up under the mouse that is on its way; over it, it would lie on the drawing. Only the drawing goes, work goes on. */
 let inked=false,wiping=0;const wipe=document.createElement('button');wipe.id='wipe';wipe.className='chip';wipe.dataset.solid='';wipe.textContent='Clear drawing';
 wipe.onclick=()=>{send({t:'draw clear'});ink(false)};
@@ -307,7 +321,7 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
  ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
-function on(m){switch(m.t){
+function on(m){counted(m);switch(m.t){
  case'warming':mood='warming';say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';rest();arm();break;
  case'silent':silence(m);break;
@@ -575,7 +589,7 @@ async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await nav
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',changed);navigator.mediaDevices.addEventListener('devicechange',()=>plugged().catch(none));plugged().catch(none)}
 function end(){send({t:'end'});hang()}
 function recall(...how){const k=keyed,m=muted;hang(...how);keyed=k;call(m)}      // somebody who holds the key, or had muted it, does not find the microphone open afterwards
-function hang(why,kept){if(!kept){busy='';holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';$('mute').setAttribute('aria-pressed','false');$('slash').setAttribute('visibility','hidden');
+function hang(why,kept){if(!kept){busy='';count=null;holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';$('mute').setAttribute('aria-pressed','false');$('slash').setAttribute('visibility','hidden');
  shut();own=aside=apart=false;if(pc){pc.sound&&(pc.sound.srcObject=null);const p=pc;pc=null;p.close()}mouth=null;mood=ready?'idle':'warming';if(why)happened(why);else if(!kept||!busy&&!holding)say(ready?calmed=quiet?'Silent':'Terp':'Waking up','','quiet');else paint();setTimeout(arm)}
 /* speech made on this PC, one sentence after the other. The moment you talk it is quiet; if that was only a cough, it goes on from a little before */
 let how='',out=null,line=Promise.resolve(),round=0,play=null,held=false,wake=.04,fooled=0;
