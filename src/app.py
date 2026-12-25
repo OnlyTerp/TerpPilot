@@ -3385,15 +3385,16 @@ class Server:
         steps, result = [], None
         for e in sorted(said, key=lambda e: e["at"]):           # what he typed on a day is in one file and each call in its own, and a request can begin in the one and end in the other
             if e["kind"] == "step":
-                steps.append(dict(text=e["text"][:140], ok=e["ok"]))
+                steps.append((e["at"], dict(text=e["text"][:140], ok=e["ok"])))
             elif e["kind"] == "answer":
-                steps.append(dict(text="You said yes" if e["yes"] else "You said no", ok=True))
+                steps.append((e["at"], dict(text="You said yes" if e["yes"] else "You said no", ok=True)))
             elif e["kind"] == "result":
                 result = e
             elif result:
+                began = e["at"] - (result["ms"] or 0) / 1000 - 5         # what is older belongs to one that never came to its end, because TerpPilot was closed in the middle of it
                 goal = e.get("whole") or e["goal"]              # again: only what is there word for word can be asked once more, and an old "yes" (None) means nothing by itself
                 rows.append(dict(at=e["at"], goal=goal, again=None if goal == sent.SHUT or words.only_answer(goal) else privacy.GONE not in goal and ("whole" in e or len(goal) < 80) and len(goal) <= 4000, say=result["say"][:300], status=result["status"], ms=result["ms"],
-                                 first=e.get("acted"), way=e["way"], steps=steps))
+                                 first=e.get("acted"), way=e["way"], steps=[x for at, x in steps if at > began]))
                 steps, result = [], None
         return rows[::-1][:limit]
 

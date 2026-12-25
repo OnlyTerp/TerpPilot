@@ -56,10 +56,12 @@ def order():
     line = lambda at, kind, **f: json.dumps(dict(at=base + at, kind=kind, **f)) + "\n"
     ran = lambda at, goal: line(at, "step", text="Did " + goal, ok=True) + line(at + 1, "result", status="done", say="Done.", ms=9) + line(at + 1, "trace", goal=goal, way="brain")
     (logs / f"{day}_typed.jsonl").write_text(ran(0, "open one") + line(30, "step", text="Began four", ok=True) + ran(200, "open five"), "utf-8")
-    (logs / f"{day}_100000.jsonl").write_text(ran(10, "open two") + ran(20, "open three") + line(40, "step", text="Did open four", ok=True) + line(41, "result", status="done", say="Done.", ms=9) + line(41, "trace", goal="open four", way="brain"), "utf-8")
+    (logs / f"{day}_100000.jsonl").write_text(ran(10, "open two") + ran(20, "open three") + line(40, "step", text="Did open four", ok=True) + line(41, "result", status="done", say="Done.", ms=11000) + line(41, "trace", goal="open four", way="brain"), "utf-8")
+    (logs / f"{day}_090000.jsonl").write_text(line(-300, "step", text="Did what was never finished", ok=True), "utf-8")
     got = app.Server.history(types.SimpleNamespace(logs=logs)); seen = [(x["goal"], [s["text"] for s in x["steps"]]) for x in got]
     check("typed and spoken requests of one day stand in the order in which he asked, the newest first", [g for g, _ in seen] == ["open five", "open four", "open three", "open two", "open one"], seen)
     check("one that was typed before a call and ended in it has all its steps, and the next one has only its own", dict(seen)["open four"] == ["Began four", "Did open four"] and dict(seen)["open five"] == ["Did open five"], seen)
+    check("TerpPilot was closed in the middle of a request: its steps do not stand under the first one after that", dict(seen)["open one"] == ["Did open one"], seen)
 
 
 def answers():
