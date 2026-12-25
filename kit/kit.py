@@ -134,9 +134,13 @@ def check(name, live, reps):
         if never or more:
             return card(name, rows, live)
         have, own = taken()
-        t = time.perf_counter()
-        x = extras.load(practice.Host(), name, have)
-        took = 1000 * (time.perf_counter() - t)
+        x, took = None, 60_000.0
+        for _ in range(3):                      # here too the best of three: the first time can wait for the disk or the virus scanner
+            if x:
+                x.close()
+            t = time.perf_counter()
+            x = extras.load(practice.Host(), name, have)
+            took = min(took, 1000 * (time.perf_counter() - t))
         row("loads", took < 400, f"{took:.0f} ms, {len(x.PROMPT.split())} words for the planner")
         shown, wrong = set(), "" if '{"do"' in x.PROMPT else 'put each form on a line of its own: {"do":"%s"}' % sorted(x.DO)[0]
         for form in re.findall(r"^\s*(\{\"do\".*?\})(?:\s{2,}|\s*$)", x.PROMPT, re.M):

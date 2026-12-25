@@ -1,4 +1,5 @@
 """The add-on with pretend terminals: nothing is typed anywhere, nothing runs. cases.txt holds lines and how bad each is, said.txt what is said and what is written."""
+import importlib
 import re
 import sys
 import threading
@@ -13,7 +14,8 @@ from practice import ROOT, load
 a, host = load(__file__)
 import reflex
 from terminal import Shown, refused
-real, J, S = a.real, sys.modules["addon_shell.judge"], sys.modules["addon_shell.spoken"]
+waits = "addon_shell.judge" not in sys.modules
+real, J, S = a.real, importlib.import_module("addon_shell.judge"), sys.modules["addon_shell.spoken"]
 ORDINARY = re.search(r'ORDINARY = """(.*?)"""', (ROOT / "kit" / "kit.py").read_text("utf-8"), re.S)[1].replace("\n", "|").split("|")        # read and not imported: kit.py needs all of Windows
 bad, good = [], 0
 
@@ -26,6 +28,7 @@ def check(what, ok, more=""):
         print("FAIL", what, more)
 
 
+check("the judge waits until a line is judged", waits)
 # ---- the judge -------------------------------------------------------------------------
 # A ¦ stands in the files where lab/check.py would take a made-up path or address for a real one.
 LEVELS, SHELLS = ("fine", "changes", "dangerous", "never"), dict(b="bash", p="powershell", c="cmd", a="")

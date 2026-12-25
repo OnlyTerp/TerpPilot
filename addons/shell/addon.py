@@ -9,7 +9,6 @@ import threading
 import time
 
 from . import spoken
-from .judge import DANGEROUS, NEVER, judge, short, told
 
 APPS = re.compile(r"(?i)^(?:windowsterminal|openconsole|conhost|cmd|powershell|pwsh|wezterm(?:-gui)?|alacritty)(?:\.exe)?$")
 CALLED = dict(powershell="PowerShell", cmd="the Windows command prompt", bash="a Linux shell")
@@ -40,6 +39,12 @@ def stands(term):
         if m := rule.match(line):
             return shell, (m["at"] or "").strip(), (m["rest"] or "").strip()
     return None
+
+
+def rules():
+    """judge.py. It is long, so it is loaded when the first line is judged, and not each time TerpPilot starts."""
+    from . import judge
+    return judge
 
 
 def named(line):
@@ -140,10 +145,10 @@ class Addon:
         term, (shell, _, rest) = self.free(window)
         if rest:
             raise RuntimeError("something stands on that line already. Clear it first, or say run it")
-        v = judge(line, shell)
-        if v.level >= NEVER:
+        v = rules().judge(line, shell)
+        if v.level >= rules().NEVER:
             return self.leaves(v)
-        if v.level >= DANGEROUS and not (self.ask(line, v, runs) and self.same(term, window)):
+        if v.level >= rules().DANGEROUS and not (self.ask(line, v, runs) and self.same(term, window)):
             return "Left it. Nothing was written."
         before = term.before
         self.host.step(dict(do="type", text=line + "\n" * runs), window)            # here TerpPilot shows the whole line and asks
@@ -162,7 +167,7 @@ class Addon:
 
     @staticmethod
     def leaves(v):
-        return f"I left that one out, because it {v.why(NEVER)[0]}. If you really want it, type it yourself."
+        return f"I left that one out, because it {v.why(rules().NEVER)[0]}. If you really want it, type it yourself."
 
     def same(self, term, window):
         """A yes counts for the line that was in front when it was asked for."""
@@ -183,10 +188,10 @@ class Addon:
         ways = [mine or rest]
         if not mine and full.startswith(term.before) and full[len(term.before):].strip():       # behind the cursor: more of the line, or only what the shell suggests
             ways.append(rest + full[len(term.before):])
-        v = max((judge(x, shell) for x in ways), key=lambda x: x.level)
-        if v.level >= NEVER:
+        v = max((rules().judge(x, shell) for x in ways), key=lambda x: x.level)
+        if v.level >= rules().NEVER:
             return self.leaves(v)
-        if v.level >= DANGEROUS and not (self.ask(ways[-1], v, True) and self.same(term, window)):
+        if v.level >= rules().DANGEROUS and not (self.ask(ways[-1], v, True) and self.same(term, window)):
             return "Left it. Nothing ran."
         before = term.before
         self.host.step(dict(do="key", keys="enter"), window)
@@ -219,8 +224,8 @@ class Addon:
             _, (shell, _, line) = self.free(window)
             if not line:
                 raise RuntimeError("nothing stands on the line that I could explain")
-        v = judge(line, shell)
-        return told(v) + (" I would not type that one for you." if v.level >= NEVER else "")
+        v = rules().judge(line, shell)
+        return rules().told(v) + (" I would not type that one for you." if v.level >= rules().NEVER else "")
 
     def which(self, window):
         term = self.look(window)
@@ -229,7 +234,7 @@ class Addon:
             return "A program has this terminal right now, so I cannot tell which shell it is."
         shell, folder, rest = at
         last = [x for x in re.split(r"[\\/]", folder) if x]
-        return (f"This is {CALLED[shell]}" if shell else "This is a shell that I cannot tell by its prompt") + (f", in the folder {short(last[-1], 40)}" if shell and last and last[-1] != "~" else "") + "." + (" Something stands on the line already." if rest else "")
+        return (f"This is {CALLED[shell]}" if shell else "This is a shell that I cannot tell by its prompt") + (f", in the folder {rules().short(last[-1], 40)}" if shell and last and last[-1] != "~" else "") + "." + (" Something stands on the line already." if rest else "")
 
     # ---- his words ----------------------------------------------------------------------
     @staticmethod
