@@ -468,7 +468,7 @@ def costs(row, rows, title="", url="", name=""):
 def quoted(text):
     """Words of the page beside words of ours. If they are more than a plain name, "Continue: the total is $0.00", quotation marks show whose they are."""
     text = " ".join(str(text).split())
-    return '"' + re.sub('["\u201c\u201d\u201e]', "'", text) + '"' if re.search(r"(?i)\btotal\b|[:;\"\u201c\u201d\u201e]|[.!?]\W*\w", text) else text
+    return '"' + re.sub('["\u201c\u201d\u201e]', "'", text) + '"' if re.search(r"(?i)\btotal\b|[:;\"\u201c\u201d\u201e]|[.!?]\s+\w", text) else text
 
 
 def names_it(text, label):

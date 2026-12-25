@@ -269,6 +269,7 @@ def his_words_and_theirs():
     print("-- the page cannot talk in the question")
     boxes = ("Edit", "Card number"), ("Edit", "CVC"); ask = lambda label, *what: c.costs(dict(role="Button", label=label), rows(*what, *boxes, B(label)), "Checkout") or ""
     x = ask("Continue: the total is $0.00", "Order total $59.90"); check("a button that imitates it is quoted", x == 'Press "Continue: the total is $0.00": the total is $59.90', x)
+    k = c.effects.card(x, dict(role="Button", label="Continue: the total is $0.00"), rows("Order total $59.90"), "Checkout", label="Continue: the total is $0.00"); check("the card still says that it costs money, and how much", "costs money" in k["does"] and "$59.90" in k["cost"] and k.get("head"), k)
     x = ask("Next. \u201cChecked\u201d", "Order total $59.90"); check("and cannot close the quotation", x == """Press "Next. 'Checked'": the total is $59.90""", x)
     x = ask("Continue", "Order total $59.90"); check("a plain name stays plain", x == "Press Continue: the total is $59.90", x)
     x = ask("Next", *[f"Total ${n}" for n in range(1, 9)], "Order total $900", "Total $11"); check("many small totals do not hide the big one", "$900" in x and x.count(" or ") == 3, x)

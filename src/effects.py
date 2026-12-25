@@ -678,7 +678,7 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
     label is what is written on it, picked are the files it is about, count how many that are if the list shows only some, code is what the program calls it."""
     inner = re.sub(r"^Press (?:space|[a-z]): (?=.)", "", what) if do == "key" else what
     name = inner.split(': "')[0]
-    about = m[1] if (m := re.fullmatch(r'(?s)(?:Press|Answer) [^"]+?: ([^"].*)', inner)) else ""
+    about = m[1] if (m := re.fullmatch(r'(?s)(?:Press|Answer) (?:"[^"]*"(?=: the (?:total is|page) )|[^"]+?): ([^"].*)', inner)) else ""
     does = icon(name)
     kind = (question(about, "OK") or (effect(label) or ends(about, True),))[0] if about else does if does in ("delete", "buy") else ends(name) or does or next((k for k, x in SIMPLE.items() if x.match(name)), None)
     if not (about or kind) and re.fullmatch(r"(?i)\W*confirm\W*", label) and (hit := question(around, "OK", dialog)):
