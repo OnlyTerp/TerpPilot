@@ -465,6 +465,17 @@ For a question about the text use page."""
         if not undo.until(same, .3):                # a busy browser says nothing for a moment
             raise Trouble("another tab or sheet was opened meanwhile, so it ends there")
 
+    def drop(self, window, on):
+        """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there."""
+        try:
+            self.stay(window, on)
+            if not on["cells"].CurrentHasKeyboardFocus:
+                return False
+            window.chord("escape")
+            return True
+        except (Trouble, Stop, comtypes.COMError):
+            return False
+
     def go(self, window, on, ref):
         """To a cell or a range, by its name."""
         name = on["name"]
@@ -487,7 +498,7 @@ For a question about the text use page."""
         if not undo.until(lambda: name["el"].CurrentHasKeyboardFocus, 1.5):
             raise Trouble("the box with the cell's name does not take the cursor")
         window.chord("ctrl+a")
-        Across.letters(window.at["window_id"], ref)
+        window.chars(ref, True)
         if not undo.until(lambda: says(name) == ref, 1, .003):        # any other name would be given to the cells instead
             back("the box with the cell's name did not take it")
         if "gone" in on:                        # leaving the last cell can have led to one beside it. The bar has to have that one's text by now, or it is taken for this one's
@@ -581,7 +592,7 @@ For a question about the text use page."""
             raise Trouble(f"that is more than the {MOST} cells I type into in one go")
         if any(r["hint"] == "docs-access-level-indicator" for r in window.body):
             raise Trouble("this sheet is only there to be read")
-        h, now = window.at["window_id"], dict(was)
+        now = dict(was)
 
         def one(on, at, slow):
             seen = self.shows(on, now[at])
@@ -589,16 +600,24 @@ For a question about the text use page."""
                 raise Trouble(f"{named(at)} has {seen[:60]!r} in it now, so it ends there")
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
+            kept[at] = undo.Begun(want[at])
+            try:
+                if not want[at]:
+                    window.chord("delete")
+                for n, line in enumerate(raw(want[at]).split("\n") if want[at] else ()):
+                    if n:
+                        window.chord("alt+enter")
+                    window.chars(line, True, lambda: self.stay(window, on))
+                if slow and want[at]:                   # a sheet likes to finish a word from the cells above it: take that away again
+                    time.sleep(.15)
+                    window.chord("delete")
+            except (Trouble, Stop) as e:           # to go on to another cell would keep the half of it that is there
+                if self.drop(window, on):
+                    raise
+                raise type(e)(f"{e}. A part of it can be in {named(at)} now") from None
             kept[at] = want[at]
             if not want[at]:
-                return window.chord("delete")
-            for n, line in enumerate(raw(want[at]).split("\n")):
-                if n:
-                    window.chord("alt+enter")
-                Across.letters(h, line, lambda: self.stay(window, on))
-            if slow:                                    # a sheet likes to finish a word from the cells above it: take that away again
-                time.sleep(.15)
-                window.chord("delete")
+                return
             if not self.lags:                           # what was typed has to be in the bar before he goes on, or how late it is cannot be measured
                 time.sleep(.4)
                 on["calm"] = True
@@ -686,7 +705,7 @@ For a question about the text use page."""
             raise undo.Left("That sheet is not showing any more, so its cells stay as they are.")
         seen = self.walk(window, kept)
         other = {c for c, x in seen.items() if not held(was[c], x)}         # not as it was
-        mine = {c: was[c] for c in kept if c in other and held(now.get(c, kept[c]), seen[c])}
+        mine = {c: was[c] for c in kept if c in other and (held(now.get(c, kept[c]), seen[c]) or isinstance(kept[c], undo.Begun) and kept[c].left(seen[c]))}
         if not mine:
             raise undo.Left("You changed those cells since, so I left them.") if other else undo.Gone("Those cells are as they were already.")
         self.kept.pop(window.at["window_id"], None)
@@ -747,7 +766,7 @@ For a question about the text use page."""
             self.stay(window, on)
             if n or atend and before.lines:
                 window.chord("enter")
-            Across.letters(window.at["window_id"], part, lambda: self.stay(window, on))
+            window.chars(part, True, lambda: self.stay(window, on))
             if re.search(r"(?:^|\s)@\S", part):              # that can open a list of people, and enter would put the first of them in
                 time.sleep(.3)
                 window.chord("escape")
