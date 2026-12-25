@@ -345,7 +345,8 @@ class Surf:
     def level(self, page):
         """The browser says how far it is zoomed, beside the address, as soon as that is not the usual size."""
         a = pages.client()
-        e = a.ElementFromHandle(page.at["window_id"]).FindFirst(4, a.CreateAndCondition(a.CreatePropertyConditionEx(pages.NAME, "%", 2), a.CreatePropertyCondition(pages.CLASS, "PageActionView")))
+        sign = a.CreateOrCondition(a.CreatePropertyCondition(pages.CLASS, "PageActionView"), a.CreatePropertyCondition(pages.CLASS, "ZoomView"))        # the second one is its name in browsers made from a Chrome of 2025 or older
+        e = a.ElementFromHandle(page.at["window_id"]).FindFirst(4, a.CreateAndCondition(a.CreatePropertyConditionEx(pages.NAME, "%", 2), sign))
         m = e and re.search(r"(\d+)\s?%|%\s?(\d+)", e.CurrentName or "")           # in German, French and Spanish a space that does not break stands between, and in Turkish the sign comes first
         return int(m[1] or m[2]) if m else None
 
@@ -363,8 +364,8 @@ class Surf:
             page.steady()
         if not page.doc:
             raise Trouble("there is no page to zoom here")
-        if page.fox:                            # it does not say its size the way Chrome does, and the wheel would turn whatever lies under his own pointer
-            raise Unsure("Firefox does not say how far it is zoomed, so nothing was done. Press its own keys instead: ctrl+plus, ctrl+minus, or ctrl+0 for the normal size")
+        if page.fox or page.vivaldi:            # it does not say its size the way Chrome does, and in Firefox the wheel would turn whatever lies under his own pointer
+            raise Unsure(f"{'Firefox' if page.fox else 'Vivaldi'} does not say how far it is zoomed, so nothing was done. Press its own keys instead: ctrl+plus, ctrl+minus, or ctrl+0 for the normal size")
 
         def shows(test, wait):
             end = time.perf_counter() + wait

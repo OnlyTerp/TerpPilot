@@ -143,10 +143,22 @@ def says():
     got = [x for x in ("Android: uso de memoria en apps - Google", "Kurs: Audiowiedergabe in Python - YouTube", "News: Audio", "Contenido compartido: reglas del grupo", "Mein Teil: Gruppe", "") if page.tab_name(x) != x or page.makes_sound(x)]; check("  a page that only talks of such things keeps its name", not got, got)
     import surf
     def level(name): return surf.Surf.level(None, Fake(at=dict(window_id=5)))
+    def sized(cls):
+        """What a window says whose sign for the size has this class."""
+        rule = lambda p, v: (lambda e: e.CurrentClassName == v) if p == page.CLASS else lambda e: v in e.CurrentName
+        root = El(50032, "News", [El(50000, "Battery: 80%", cls="Other"), El(50000, "Zoom: 125%", cls=cls)]); was = page.client
+        page.client = lambda: Fake(ElementFromHandle=lambda _: root, CreatePropertyCondition=rule, CreatePropertyConditionEx=lambda p, v, _: rule(p, v), CreateAndCondition=lambda x, y: lambda e: x(e) and y(e), CreateOrCondition=lambda x, y: lambda e: x(e) or y(e))
+        try: return level("")
+        finally: page.client = was
+    got = sized("PageActionView"), sized("ZoomView"), sized("Other"); check("the size is found in a newer and in an older Chromium", got == (125, 125, None), got)
+    keys = []; V = Fake(doc=1, fox=False, vivaldi=True, chord=keys.append, at=dict(window_id=5)); S = surf.Surf.__new__(surf.Surf); S.host, S.level, S.notch = None, lambda _: None, lambda *_: keys.append("wheel")
+    try: said = S.zoom(V, "normal")
+    except Exception as e: said = str(e)
+    check("Vivaldi does not tell its size: nobody says that it is at 100 percent, and nothing is turned", "Vivaldi does not say" in str(said) and not keys, (said, keys))
     was = page.client; got = {}
     try:
         for name in ("Zoom: 110%", f"Zoom: 110{b}%", "Zoom : 110\u202f%", "Yakınlaştırma: %110", ""):
-            page.client = lambda: Fake(ElementFromHandle=lambda _: Fake(FindFirst=lambda *_: name and Fake(CurrentName=name)), CreateAndCondition=lambda *_: 0, CreatePropertyConditionEx=lambda *_: 0, CreatePropertyCondition=lambda *_: 0); got[name] = level(name)
+            page.client = lambda: Fake(ElementFromHandle=lambda _: Fake(FindFirst=lambda *_: name and Fake(CurrentName=name)), CreateAndCondition=lambda *_: 0, CreateOrCondition=lambda *_: 0, CreatePropertyConditionEx=lambda *_: 0, CreatePropertyCondition=lambda *_: 0); got[name] = level(name)
     finally: page.client = was
     check("how far a page is zoomed is read however his language writes percent", list(got.values()) == [110, 110, 110, 110, None], got)
 
