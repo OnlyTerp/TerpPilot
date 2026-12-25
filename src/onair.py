@@ -299,6 +299,7 @@ class Onair:
             if not undo.until(lambda: showing().get("id", was) not in had, 2):
                 raise Trouble("your browser did not open another tab")
             new = side.mine = showing()["id"]
+            self.check()
             try:
                 side.visit(url)
             except Stop:
@@ -323,18 +324,17 @@ class Onair:
             if id_ is None or not (mine := find(id_)):
                 return
             here = mine["selected"]
-            x = mine["el"].FindFirst(4, page.client().CreatePropertyCondition(page.KIND, 50000))
-            b = x and x.CurrentBoundingRectangle
-            if b and b.right > b.left:
-                side.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2)
-            elif here:
-                side.close_tab()
+            side.close_that(id_)
             end = time.perf_counter() + 3
+            again = end - 2.5
             while find(id_) and time.perf_counter() < end:
                 time.sleep(.05)
                 if leave := self.leaves(side):
                     side.click(leave)
                     undo.until(lambda: not find(id_), 1)
+                elif time.perf_counter() > again:
+                    again += .8
+                    side.close_that(id_)
             shows = lambda: (t := find(was)) and t["selected"]
             if here and not find(id_) and find(was) and not undo.until(shows, .3):
                 side.click(find(was))

@@ -791,6 +791,7 @@ class Mailweb:
             still = pilot.staying(side)
             if showing(hwnd).get("id") in had:
                 raise Trouble("another tab came to the front, so the calendar was not opened")
+            self.terppilot.check()
             if not undo.until(lambda: self.visited(side, url, still), 2):
                 raise Trouble("the browser did not take the address of the calendar")
         else:

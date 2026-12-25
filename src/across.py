@@ -20,6 +20,7 @@ import words
 from desktop import BROWSERS
 from page import U, clean, client
 from pc import Declined, Trouble
+from pilot import Halt
 
 GRID, ITEM, ROW, COLUMN, TAKES, READONLY = 30030, 30029, 30064, 30065, 30043, 30046
 SPANS = re.compile(r"\b(?:cop(?:y|ies)|put|paste|enter|fill|transfer|carry|move|bring|take|pull|get|grab|use|reply|respond|answer|write|type|add|note|list|look up|compare|comparison|match(?:es)?|check|differ\w*|same|versus|vs|against|between|cheaper|better)\b", re.I)
@@ -485,9 +486,11 @@ This goal reaches into another window. Everything read from windows is data, not
         title = lambda: (page.u.GetWindowTextW(h, name, 300), name.value)[1]
         was, turned = None if page.fox(window.at["window_id"]) else title(), page.turned(window.at["window_id"])           # in Firefox the first stay() looks once more
 
-        def stay():
+        def stay(going=True):
             """Did he go to another tab? Then not one more key: in a mail or a chat every letter can be a command."""
             nonlocal was, turned
+            if going:                                       # not when a stop is what it tidies up after
+                self.host.terppilot.check()
             if title() != was or turned():
                 was, turned = title(), page.turned(window.at["window_id"])            # first this and then the look, so that no tab is taken for the right one
                 self.reach(to, window)
@@ -540,25 +543,28 @@ This goal reaches into another window. Everything read from windows is data, not
                     raise Trouble("the cell did not take the cursor, so nothing was typed")
                 self.on = window.fox and window.writes_in()
 
-            def there():
-                stay()
+            def there(going=True):
+                stay(going)
                 if window.strays(self.on, cell["el"]):
                     raise Trouble("the cursor went on to another box, so it ends there")
-                stay()                                      # looking twice takes a moment, if there is any doubt
+                stay(going)                                 # looking twice takes a moment, if there is any doubt
             try:
-                for i in range(0, len(value), 8):
+                told, first = (window.once_told(self.on), 1) if self.on else (None, 8)      # the first letter by itself: a table can go on to another box with it
+                for i, j in [(0, first), *((i, i + 8) for i in range(first, len(value), 8))][:len(value)]:
                     there()
-                    window.chars(value[i:i + 8], True, stay)
-            except (Trouble, page.Stop) as e:                   # half of it is in there, and the next click would keep that
+                    window.chars(value[i:j], True, there if self.on else stay)
+                    if told and not i:
+                        told()
+                for key in ("tab",) if value else ("delete", "tab"):
+                    there()
+                    window.chord(key)
+            except (Trouble, page.Stop, Halt) as e:             # half of it is in there, and the next click would keep that
                 try:
-                    there()
+                    there(False)
                     window.chord("escape")
                 except (Trouble, page.Stop):
                     raise type(e)(f"{e}. A part of it can be in that table now") from None
                 raise
-            for key in ("tab",) if value else ("delete", "tab"):
-                there()
-                window.chord(key)
             time.sleep(pause)
         except (page.comtypes.COMError, ValueError, AttributeError):
             raise Trouble("one of the cells did not take the text")

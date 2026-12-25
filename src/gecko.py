@@ -201,10 +201,11 @@ told = set()                                            # processes that have sa
 def recall(page):
     """Its pages only begin to note where the cursor is when somebody asks for the first time. So one that was already in a box by then, in a chat he had open for instance, is in no box for
     whoever asks, not even after a press on that very box: for the page nothing has changed. The page as a whole has it then, as when he really is in none. It is over as soon as he comes back to the
-    window from somewhere else. So the first time, if nothing on the page he is in says that it has the cursor, Firefox is told that he left and is back. Nothing is taken from him: his keys go where they went. Yes: it was, so whoever asks has to look again."""
+    window from somewhere else. So the first time Firefox is told that he left and is back. Nothing is taken from him: his keys go where they went. But a page hears of it, and one can close a menu then. So only if
+    he is in a box and nothing says so: Windows knows that he is in one, because the line that blinks there is shown to it. Yes: it was told, so whoever asks has to look again."""
     hwnd, pid = page.at["window_id"], w.DWORD()
     native.u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
-    if not pid.value or pid.value in told or not page.doc or not active(hwnd):
+    if not pid.value or pid.value in told or not page.doc or not active(hwnd) or not state(hwnd).caret:
         return False
     from page import comtypes                           # here, because page.py needs this file
     there = lambda: (e := page.has_it()) and e.CurrentControlType != 50030
@@ -217,9 +218,11 @@ def recall(page):
                 return False
         except comtypes.COMError:                       # that page is just going: asked again later
             return False
-        told.add(pid.value)
         for message, way in ((0x6, 0), (0x8, 0), (0x6, 1), (0x7, 0)):               # not the active window, no keyboard; and both again
+            if not active(hwnd):                        # he went to another window just now, and that one has it
+                return False
             native.u.SendNotifyMessageW(w.HWND(hwnd), message, w.WPARAM(way), w.LPARAM(0))          # these wait for nothing, and none gets lost: it would stay in between
+        told.add(pid.value)
         end = time.monotonic() + .4
         with contextlib.suppress(comtypes.COMError):
             while not there() and time.monotonic() < end:

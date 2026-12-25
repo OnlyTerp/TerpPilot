@@ -268,6 +268,7 @@ For a question about the text use page."""
             if not undo.until(lambda: (t := showing()) and t["id"] not in had, 2):
                 raise Trouble("the browser did not open another tab")
             new = showing()["id"]
+            check()
             side.visit(url)
             end = time.perf_counter() + wait
             while (found := look()) is None:
@@ -294,13 +295,10 @@ For a question about the text use page."""
         try:
             if (mine := find(id)) is None:
                 return
-            x = mine["el"].FindFirst(4, client().CreatePropertyCondition(page.KIND, 50000))
-            b = x and x.CurrentBoundingRectangle
-            if b and b.right > b.left:
-                side.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2)
-            elif mine["selected"]:
-                side.close_tab()
-            undo.until(lambda: find(id) is None, 2)
+            for wait in (.3, .7, 1, 1):
+                side.close_that(id)
+                if undo.until(lambda: find(id) is None, wait):
+                    break
             back = lambda: (t := find(was)) and t["selected"]
             if mine["selected"] and find(id) is None and find(was) and not undo.until(back, .3):
                 side.click(find(was))
@@ -470,9 +468,31 @@ For a question about the text use page."""
     def hit(self, window, on, keys, at):
         """A key for where the cursor has to be. He can have gone to another tab since the last look, or clicked beside it."""
         self.stay(window, on)
-        if not undo.until(lambda: at.CurrentHasKeyboardFocus, .3, .003):
-            raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
+        self.at_it(on, at)
         window.chord(keys)
+
+    @staticmethod
+    def that_cell(on, at):
+        """All the cells share one box. So for that one it also has to be the right one of them: he can have clicked on another."""
+        return at is not on.get("cells") or not on.get("at") or says(on["name"]).split(":")[0] == named(on["at"])
+
+    @staticmethod
+    def astray(on, at):
+        """What is in the cell that he clicked on meanwhile, so soon after it that he cannot have written it: letters that were on their way already. A busy browser says that a moment later."""
+        if on.get("stray") is None:
+            undo.until(lambda: str(at.GetCurrentPropertyValue(page.VALUE) or "").strip(), .08, .01)
+            time.sleep(.02)
+            on["stray"] = str(at.GetCurrentPropertyValue(page.VALUE) or "").strip()
+        return on["stray"]
+
+    def at_it(self, on, at):
+        """Is the cursor where it has to be?"""
+        on["stray"] = None
+        if at is on.get("cells") and not self.that_cell(on, at):
+            self.astray(on, at)
+        if not undo.until(lambda: at.CurrentHasKeyboardFocus and self.that_cell(on, at), .3, .003):
+            on["half"] = on.get("half") or at is on.get("cells")    # then he stays there, and is not taken back to where he was before
+            raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
 
     def type(self, window, on, text, at):
         """Letters for where the cursor has to be, and that is looked at before each one: what he clicked meanwhile would get them. The first one can open a box, such as the one that says that a cell is protected,
@@ -481,19 +501,34 @@ For a question about the text use page."""
 
         def there():
             self.stay(window, on)
-            if not undo.until(lambda: at.CurrentHasKeyboardFocus, .3, .003):
-                raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
+            self.at_it(on, at)
+            on["sent"] = text[:len(on["sent"]) + 1]          # one more goes out now
+        on["sent"] = ""
+        if not text:
+            return
         was = shown()
         window.chars(text[:1], True, there)
+        if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
+            on["echo"] = False                  # this box does not say what is typed into it
         if text[1:]:
-            if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
-                on["echo"] = False              # this box does not say what is typed into it
             window.chars(text[1:], True, there)
+        if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()) or not self.that_cell(on, at), .3, .003) or not self.that_cell(on, at):
+            there()                             # the browser says it late when he clicks on another cell: that one has the rest of it then
 
     def drop(self, window, on):
-        """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there."""
+        """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there. But if he clicked on another cell,
+        letters that were on their way already went into that one. If it has the end of what was typed so far in it now and nothing else, then they are taken back there. Anything else in it is his."""
+        at, value, sent = on["cells"], lambda: str(on["cells"].GetCurrentPropertyValue(page.VALUE) or "").strip(), on["sent"].strip()
         try:
-            self.hit(window, on, "escape", on["cells"])
+            self.stay(window, on)
+            if at.CurrentHasKeyboardFocus and not self.that_cell(on, at):
+                stray = self.astray(on, at)
+                undo.until(lambda: sent.endswith(value()), .1, .01)                 # the last of them may still be on its way
+                now = value()                   # one letter could be his by now, but not two or more that are just the end of this
+                if now and sent.endswith(now) and (now == stray or len(now) > 1) and at.CurrentHasKeyboardFocus:
+                    window.chord("escape")
+                return False
+            self.hit(window, on, "escape", at)
             return True
         except (Trouble, Stop, comtypes.COMError):
             return False
@@ -621,7 +656,7 @@ For a question about the text use page."""
                 raise Trouble(f"{named(at)} has {seen[:60]!r} in it now, so it ends there")
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
-            kept[at] = undo.Begun(want[at])
+            kept[at], on["sent"] = undo.Begun(want[at]), ""
             try:
                 if not want[at]:
                     self.hit(window, on, "delete", on["cells"])

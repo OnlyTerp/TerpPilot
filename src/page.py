@@ -10,6 +10,7 @@ the keyboard, the pointer and the window in front are left alone.
 import bisect
 import contextlib
 import ctypes as c
+import functools
 import itertools
 import json
 import re
@@ -50,7 +51,7 @@ RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, OFF, VALUE, PICKED, T
 SCROLLS, UNFOLDED, READONLY, CLASS, ABOUT, DEEP, SHARE, LISTS = 30058, 30070, 30046, 30012, 30159, 30055, 30056, 30104
 ERRORS = ("chrome-error", "about:neterror", "about:certerror")          # where a browser is when a page did not load
 CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, VALID, HASTEXT, CANUNFOLD = 30036, 30031, 30149, 30009, 30103, 30040, 30028
-BITS = re.compile(r"[^\n@]{1,32}|\B@[\w.-]{0,31}|@|\n")        # what is typed at once, before it is looked whether the cursor is still there: a name is not cut in two
+BITS = re.compile(r"[^\n@]{1,8}|\B@[\w.-]{0,31}|@|\n")        # what is typed at once, before it is looked whether the cursor is still there: a name is not cut in two
 LOOSE = {50020, 50026, 50029}           # what a box for writing may be called if the page only made it one and did not say so
 WANTED = (RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, VALUE, PICKED, TOGGLE, CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, UNFOLDED, VALID, READONLY)
 MODERN = "Chrome_WidgetWin_"
@@ -177,6 +178,7 @@ numbered = lambda sign: any(x.isdigit() for x in sign)
 
 
 PRESSED = 50000, 50002, 50005, 50007, 50011, 50013, 50019, 50031        # buttons, ticks, links, lines of a list or a menu, tabs
+PUSHED = 12, 30, 34, 37, 43, 44, 45, 56, 57, 62                         # the same in the language of screen readers
 
 
 class Astray(Stop):
@@ -1235,6 +1237,20 @@ class Deaf(Stop, pc.Trouble):
     """The window took no key. For whoever expects a step to stop, and for whoever expects trouble with a list or a sheet."""
 
 
+def from_here(do):
+    """A stop counts from when this begins, and not only from its first letter: the press on the box, and marking what is in it, take a moment."""
+    @functools.wraps(do)
+    def begun(self, *a, **k):
+        if self.was_stop is not None:           # this is a part of something that has begun already
+            return do(self, *a, **k)
+        self.was_stop = self.quit()
+        try:
+            return do(self, *a, **k)
+        finally:
+            self.was_stop = None
+    return begun
+
+
 class Page(Window):
     """Same as a Window for the brain: rows with ids. Only what is visible on the page is listed."""
     settle_for = 2.5
@@ -1248,6 +1264,8 @@ class Page(Window):
     line, mine, signs, as_typed, dots, was_in = "", None, None, True, frozenset(), False       # see begins(). What was typed into this line so far; did the editor begin it with the sign of a list by itself; does the box show what was typed as it was typed; which kinds of list are only drawn; was the cursor seen in it
     topbar = False              # its address field. False: not looked for yet
     quit = staticmethod(lambda: False)      # did he say stop? Then a slow page is not waited for any longer
+    was_stop = None                         # had he said it before this began? See from_here()
+    meets = None                            # see lands()
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
     cleared = ""                # what was closed on the way to a control
 
@@ -1681,7 +1699,7 @@ class Page(Window):
     def lands(self, box, x, y):
         """Does a press here arrive in this box? True, or the boxes that would get it, from the inside out. The page is asked itself, so it also
         works behind other windows. Its first answer to a question is a guess, the next one, a moment later, is right."""
-        top, out, self.docs = self.felt[1] if self.felt and self.felt[0] == (x, y) else None, [], []       # docs: which of them are pages
+        top, out, self.docs, self.meets = self.felt[1] if self.felt and self.felt[0] == (x, y) else None, [], [], None       # docs: which of them are pages; meets: what kind of thing lies there
         if not top:
             top = self.guess(x, y)
             time.sleep(.016)
@@ -1691,6 +1709,8 @@ class Page(Window):
             hit = hit.QueryInterface(U.IAccessible)
             left, up, wide, high = hit.accLocation(0)
             out.append((left, up, left + wide, up + high))
+            role = hit.accRole(0)
+            self.meets = role if self.meets is None or role in PUSHED and self.meets not in PUSHED and len(out) < 5 else self.meets       # a button can have a picture in it
             if inside(out[-1], box):
                 return True
             self.docs.append(hit.accRole(0) == 15)
@@ -1869,10 +1889,21 @@ class Page(Window):
             time.sleep(.03)
         return False
 
-    def close_tab(self):
-        """Close the tab that is showing. Never the window: with one tab left, that is a different request."""
+    def close_that(self, id):
+        """Press the close button of the tab with this number, once. One that was opened just now may have none yet, or it still slides into its place: whoever asks looks whether it is gone, and asks again."""
+        with contextlib.suppress(Stop, comtypes.COMError):
+            if t := next((t for t in tabs(self.at["window_id"]) if t["id"] == id), None):
+                x = t["el"].FindFirst(4, client().CreatePropertyCondition(KIND, 50000))
+                b = x and at_rest(x)
+                if b and b[2] > b[0]:
+                    self.tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+                else:
+                    self.close_tab(id)
+
+    def close_tab(self, id=None):
+        """Close the tab that is showing. Never the window: with one tab left, that is a different request. id: only if it is this one, he can have gone to another by now."""
         a, open_ = client(), tabs(self.at["window_id"])
-        now = next((t for t in open_ if t["selected"]), None)
+        now = next((t for t in open_ if t["selected"] and id in (None, t["id"])), None)
         if now is None:
             raise Stop("this window has no tabs")
         if len(open_) < 2:
@@ -2225,7 +2256,7 @@ class Page(Window):
                 return False
         return True
 
-    def stroke(self, code, letter=0, held=()):
+    def stroke(self, code, letter=0, held=(), stay=None):
         """A key, its letter, and the key up again. Handed over: from a key in its queue a browser makes the letter by itself, and with one beside it enter sent a form twice. Firefox makes that of enter, tab, escape and backspace in any case."""
         hwnd, scan, out = w.HWND(self.at["window_id"]), u.MapVirtualKeyW(code, 0), c.c_size_t()
         wide = 1 << 24 if code in (33, 34, 35, 36, 37, 38, 39, 40, 46) else 0
@@ -2239,7 +2270,7 @@ class Page(Window):
             self.aimed()                        # last of all: he can go to another window while it waits
         takes = lambda m, ms: u.SendMessageTimeoutW(hwnd, *m, 2, ms, c.byref(out))
         try:
-            with self.held(held):
+            with self.held(held, stay=stay):
                 if not self.hears(True):
                     raise Deaf(gone)
                 for n, m in enumerate(left):
@@ -2342,7 +2373,7 @@ class Page(Window):
             if box and had_it and self.gone_from(box):
                 raise Astray("the cursor went somewhere else before I could type, so nothing was typed")
             return self.chars(" ".join(parts))
-        over = self.quit()                      # a stop from before is not about this: he may be dictating by now
+        over = self.had_stop()
         for n, part in enumerate(parts):
             if n:
                 if self.quit() and not over:
@@ -2596,9 +2627,14 @@ class Page(Window):
         """What its last line has in it already. An editor can leave out the space behind a sign that waits."""
         return re.sub(r"\s*$", " ", self.bare_line(box) or had.rpartition("\n")[2]) if self.waits(box, had) else had.rpartition("\n")[2]
 
+    def had_stop(self):
+        """Was there a stop already? One from before is not about this: he may be dictating by now."""
+        return self.quit() if self.was_stop is None else self.was_stop
+
     def pieces(self, bits, many, still, spaced=False, box=None):
         """Type them one after the other, as long as still() says that the cursor is where it was. Gives how many letters were sent."""
-        sent, self.spaced, over, named = 0, spaced, self.quit(), False
+        sent, self.spaced, over, named = 0, spaced, self.had_stop(), False
+        told = self.once_told(box["el"]) if self.fox and box and len(bits) > 1 else None
         for bit in bits:
             if self.quit() and not over:
                 raise Stop("he said stop in the middle of the text")
@@ -2612,7 +2648,23 @@ class Page(Window):
             except Astray:
                 break
             sent, named = sent + len(bit), bit[0] == "@"
+            if told and sent == len(bit):
+                told()
         return sent
+
+    @staticmethod
+    def once_told(el):
+        """Firefox tells a moment later what the first letters in a box did. A page can have moved the cursor on by then, and the rest is not for that place. Gives a function that waits for it."""
+        def now():
+            with contextlib.suppress(comtypes.COMError, AttributeError):
+                return el.GetCurrentPropertyValue(VALUE)
+
+        def wait():
+            end = time.perf_counter() + .06
+            while now() == was and time.perf_counter() < end:
+                time.sleep(.005)
+        was = now()
+        return wait
 
     def rooted(self):
         """Firefox: (a function that says whether the cursor is still where it is now, whether that is the address field)."""
@@ -2716,6 +2768,7 @@ class Page(Window):
         except (comtypes.COMError, ValueError, AttributeError):
             raise Stop("Firefox does not say what is in that box just now, and it only takes the whole text anew. So nothing was changed")
 
+    @from_here
     def add(self, r, value):
         """Type after what is already in the box."""
         had, seen, many, more = self.all_of(r), self.pictures(r), self.lines(r), value
@@ -2755,6 +2808,7 @@ class Page(Window):
                 return
         raise Stop(f"the box shows {shown[-80:]!r} at its end, not what was typed")
 
+    @from_here
     def pour(self, r, flow, add, here, check):
         """Type a text while it is still being written. If he clicks somewhere else meanwhile, nothing more is typed until all of it is there."""
         if not r or r["role"] not in ("Edit", "Document"):
@@ -2884,7 +2938,7 @@ class Page(Window):
         With ctrl, alt or the Windows key down a letter is none: one that he holds, one that hangs in the browser, or the one of a shortcut that another part of the app presses there at this moment."""
         sure or self.aimed()
         self.stir()
-        hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.quit(), self.fox
+        hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
         some = 1 if stay or his else 20
         for n in range(0, len(text), some):
             stay and stay()
@@ -2992,7 +3046,8 @@ class Page(Window):
             return False
         return gone
 
-    def key(self, name):
+    def key(self, name, stay=None):
+        """stay: looks once more whether it may still be pressed, if it had to wait until he let go of a key of his."""
         name = name.casefold().replace(" ", "").replace("arrow", "")
         self.aimed()
         if len(name) == 1 and name.isalnum():
@@ -3003,7 +3058,7 @@ class Page(Window):
             raise Stop(f"the key {name!r} cannot be pressed here")
         if code == 13:
             self.left = self.url, self.loading(), overlay.waiting(self.body)
-        self.stroke(code, code if code in (13, 32, 8, 27, 9) else 0)
+        self.stroke(code, code if code in (13, 32, 8, 27, 9) else 0, stay=stay)
 
     def value_of(self, r):
         if r.get("is_password"):
@@ -3032,6 +3087,7 @@ class Page(Window):
         text = r["el"].GetCurrentPattern(10014) or self.fox and mine.GetCurrentPattern(10014)       # Firefox: only the part of a box that is written in has it
         text.QueryInterface(U.IUIAutomationTextPattern).DocumentRange.Select()
 
+    @from_here
     def set(self, r, value):
         """Type into a box the way a person would, so the page notices. Replaces what was there."""
         if r["id"] in self.options:
@@ -3101,12 +3157,12 @@ class Page(Window):
 
     def anew(self, r, value):
         """Give a box its whole text at once. That needs no cursor."""
-        for text in (value, " ".join(value.split("\n"))):          # the second: a box of one line keeps no new line
-            try:
-                return self.put(r, text)
-            except Stop:
-                if "\n" not in text:
-                    raise
+        try:
+            return self.put(r, value)
+        except Stop:
+            if "\n" not in value or self.lines(r):
+                raise
+        return self.put(r, " ".join(value.split("\n")))         # a box of one line keeps no new line
 
     def aim(self, r, spot=None):
         """Press on a box, so that it gets the cursor. In Firefox a press can be lost while a page is busy, and then the cursor is still where he was writing. So there it is tried once more, and only a yes is
@@ -3123,7 +3179,7 @@ class Page(Window):
                 return None
         lay = self.fox and there()
         for again in (False, True)[:1 + self.fox]:
-            if again and (now := there()) is not True and (now is None or now != lay):
+            if again and ((now := there()) is not True and (now is None or now != lay) or self.meets in PUSHED):
                 break
             self.tap(*spot)
             time.sleep(.06)
@@ -3375,6 +3431,7 @@ class Page(Window):
                 raise Moved("you went to another tab, so I did not open the address there. Say it again where you want it")
         return still
 
+    @from_here
     def visit(self, url, still=None):
         """Go to an address in the tab that is showing. True if it led to the very page he was on: then nothing on it will change any more. still: from staying(), asked for earlier."""
         still = still or self.staying()
@@ -3385,7 +3442,7 @@ class Page(Window):
             self.in_bar = False
 
     def go_there(self, url, still):
-        over = self.quit()
+        over = self.had_stop()
         bars = list(filter(None, [field(self.at["window_id"])]))
         if not bars:
             raise NoBar("this window has no address bar")
@@ -3402,6 +3459,10 @@ class Page(Window):
                 on and self.key("escape")
                 raise Moved("he said stop before the address was opened")            # so nobody tries it in another way
             return on
+
+        def surely():
+            if not stays():
+                raise NoBar("the cursor did not stay in the address bar")
         for again in (self.fox, False):         # Firefox can still be busy with the page before, and then the first press is lost
             stays()
             self.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2, top=True)
@@ -3419,7 +3480,11 @@ class Page(Window):
             for part in url if self.fox else [url]:
                 if not stays():
                     break
-                self.chars(part)
+                try:
+                    self.chars(part)
+                except Stop:
+                    stays()                     # if that was his stop, it is said as such
+                    raise
             time.sleep(.05)
             end = time.perf_counter() + 1
             while stays() and not there() and time.perf_counter() < end:    # a busy PC needs a moment longer
@@ -3430,12 +3495,11 @@ class Page(Window):
             if not again:
                 raise NoBar("the address bar did not take the address")
         for key in ("delete", "enter"):         # the first one drops what the browser would like to add to it
-            if not stays():
-                raise NoBar("the cursor did not stay in the address bar")
+            surely()
             if key == "enter" and A_VIDEO.match(url):
                 import deck
                 deck.begun(self)                # only now: until here he can have gone to another tab, and then none begins
-            self.key(key)
+            self.key(key, surely)               # he can hold ctrl at this moment, and until he lets go he can say stop
         began, came = time.perf_counter(), False
         while time.perf_counter() < began + 10 or time.perf_counter() < began + 25 and not self.quit() and self.loading():
             time.sleep(.05)
@@ -3540,6 +3604,7 @@ class Page(Window):
         a, b = r["at"], e.CurrentBoundingRectangle
         return gone and (mine == its if mine and its else b.left < a[2] and a[0] < b.right and b.top < a[3] and a[1] < b.bottom)
 
+    @from_here
     def seek(self, r, text):
         """Search with the page's own search box. Says whether it took the words; what came of it is for the caller to see."""
         spot, old = self.reach(r), {x["id"] for x in self.body}
@@ -3576,9 +3641,13 @@ class Page(Window):
                 break
         else:
             return False
-        if self.fox and (not self.cursor_in(r, mine) and not says(self.took_cursor(r, had, old)) or self.other_tab()):        # enter would send what is in the box where he is now
-            raise Moved("you went to another box, so I did not search there")
-        self.key("enter")
+        def surely():
+            if self.quit() and not self.had_stop():
+                raise Stop("he said stop before it was searched")
+            if self.fox and (not self.cursor_in(r, mine) and not says(self.took_cursor(r, had, old)) or self.other_tab()):        # enter would send what is in the box where he is now
+                raise Moved("you went to another box, so I did not search there")
+        surely()
+        self.key("enter", surely)
         return True
 
     def at_end(self, where):
@@ -3883,6 +3952,15 @@ def without(box, rows, inside):
 
 def inside(a, b):
     return a[0] >= b[0] - 3 and a[1] >= b[1] - 3 and a[2] <= b[2] + 3 and a[3] <= b[3] + 3
+
+
+def at_rest(el, wait=.6):
+    """Where this is on the screen, as soon as it stays there. A tab that was opened just now slides into its place, and a press on it would miss."""
+    end, was = time.perf_counter() + wait, None
+    while (now := box_of(el)) != was and time.perf_counter() < end:
+        was = now
+        time.sleep(.05)
+    return now
 
 
 def box_of(el):
