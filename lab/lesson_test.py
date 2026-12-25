@@ -5,7 +5,7 @@
     TERPPILOT_LAB=lesson python lab/aside.py lab/lesson_test.py whole     the real session with a real window; alone, as it puts stand-ins in place
 The hand is the test, as in teach_test.py: it does what is pointed at, and now and then something else.
 """
-import json, os, re, shutil, sys, time
+import json, os, re, shutil, sys, threading, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 PAGE = bool({"page", "desk", "whole"} & set(sys.argv))
@@ -80,6 +80,16 @@ def test_match():
     ok("a text with that name is no button", not hit("Save", ("Text", "Save")) and not hit("Save", ("Edit", "Save")))
 
 
+# ---- what a brain writes -----------------------------------------------------------
+def test_lines():
+    """The guide's own thread for its brain, with one that writes odd lines. Whatever gets through goes into a step, as the guide does it."""
+    from types import SimpleNamespace as Bag; guide, got, over = lesson.guide, [], threading.Event()
+    right, odd = dict(on=14, act="click", say="Press Save."), [{"on": [14]}, {"act": ["click"], "on": 14}, {"at": 500}, {"at": ["a", 1, 2, 3]}, {"on": 14, "seen": True}, {"then": {"on": [14]}}, {"then": {"on": 14, "seen": 3}}]
+    brain = Bag(ask=lambda text, feed: [feed(json.dumps(x) + "\n") for x in [*odd, right, {"then": {"on": "Send", "at": None}}, {"at": [1, 2.5, 3, 4]}]])
+    mind = guide.Mind(Bag(brain=lambda kind: brain), "fast", lambda key, raw: over.set() if raw.get("over") else got.append(raw)); mind.ask(lambda m: ("key", "text", None)); over.wait(10); mind.ask(None)
+    ok("a line of the wrong kind is left out, and the guide goes on", got == [right, {"then": {"on": "Send", "at": None}}, {"at": [1, 2.5, 3, 4]}], got)
+
+
 # ---- the whole session, with a scripted brain ----------------------------------------
 def test_session():
     import forget_test as f
@@ -120,7 +130,7 @@ if __name__ == "__main__":
         if PAGE:
             import lesson_page; lesson_page.run(ok, sys.argv)
         else:
-            for part in (test_file, test_match, test_session):
+            for part in (test_file, test_match, test_lines, test_session):
                 try: part()
                 except Exception: import traceback; traceback.print_exc(); ok(part.__name__ + " ran to its end", False)
     finally: shutil.rmtree(HOME, ignore_errors=True)

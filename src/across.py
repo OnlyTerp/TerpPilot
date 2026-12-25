@@ -53,7 +53,10 @@ def alike(want, got):
     a, b = flat(want).casefold(), flat(got).casefold()
     if a == b:
         return True
-    number = lambda t: re.sub(r"[\s,$€£%]", "", t)
+    def number(t):
+        """A comma is only left out where it parts thousands: 1,5 that a sheet took for 15 is another value."""
+        t = re.sub(r"[\s$€£%]", "", t)
+        return t.replace(",", "") if re.fullmatch(r"[+-]?\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d*)?", t) else t
     try:
         return float(number(a)) == float(number(b)) and not re.match(r"0\d", number(a)) and "%" not in a + b
     except ValueError:

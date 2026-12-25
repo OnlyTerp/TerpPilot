@@ -182,6 +182,21 @@ class Site(pilot.Window):
     def click(self, r): self.did.append(r["id"]); self.up = time.perf_counter() if r["id"] == 1 else self.up
 
 
+def earlier_request():
+    """What the brain saw for one request must not hold back the next one, when an add-on or a routine does that without a brain."""
+    w = Desk([("Button", "Save"), ("Button", "Cancel")], main=[("Button", "Save")]); L = pilot.TerpPilot(w, Brain('fail "two rows"'), None); L.run("how many rows are there", w, 5)
+    w.at_ = 0; w.read()         # he opens the dialog himself, and then says which of the two he means, by its number on the glass
+    steps, was = [dict(do="click", id=0)], pilot.cursor; L.services = dict(numbers=lambda step, window: L.act(steps[0], window))
+    L.host = type("Host", (), dict(quick=lambda s, goal, page: dict(do="numbers"), owner=lambda s, do: None, addons={}))()
+    r = L.run("click number 1", w, 5, object(), quick=True); check("a dialog that he opened since the last request does not stop a press he pointed at", w.did == [("click", "Save", True)], (r, w.did))
+    try:
+        pilot.cursor = lambda window: (7, "Edit", "Search"); L.brain = Brain('fail "nothing"'); L.host = None; L.run("what is this", w, 5)
+        typed = []; pilot.cursor = lambda window: (9, "Edit", "Notes"); w.call = lambda tool, **a: (typed.append((tool, a.get("text"))), dict(ok=True, ms=1, text="", data={}))[1]
+        L.send = lambda window, tool, **a: w.call(tool, **a); steps[0] = dict(do="type", text="hello"); L.host = type("Host", (), dict(quick=lambda s, goal, page: dict(do="numbers"), owner=lambda s, do: None, addons={}))()
+        r = L.run("type my greeting", w, 5, object(), quick=True); check("nor does it matter where the cursor was then", typed == [("type_text", "hello")], (r, typed))
+    finally: pilot.cursor = was
+
+
 def on_pages():
     base = [(1, "Button", "Open", False, (10, 10)), (2, "Button", "Save", False, (10, 50))]; box = [(7, "Button", "Save", True, (400, 300)), (8, "Button", "Cancel", True, (500, 300))]
     for name, page, answer, want in (("the new one in a dialog, not the one behind it", Site(base, base + box), "Save", [1, 7]), ("a page whose background is taken away behind the dialog", Site(base, box), "Save", [1, 7]),
@@ -249,5 +264,5 @@ if __name__ == "__main__":
     if "real" in sys.argv:
         if not os.environ.get("TERPPILOT_LAB"): sys.exit("run this through lab/aside.py")
         real()
-    else: written(); table(); in_dialogs(); on_pages()
+    else: written(); table(); in_dialogs(); earlier_request(); on_pages()
     print(f"{good} of {good + bad} right"); sys.exit(bool(bad))

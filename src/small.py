@@ -204,7 +204,8 @@ OTHER = dict(click=dict(target="id", element="id", element_id="id"), set=dict(te
 
 
 def whole(v):
-    """5 for "5" and "[5]"."""
+    """5 for "5", "[5]" and [5], as a number stands in the window."""
+    v = v[0] if isinstance(v, list) and len(v) == 1 else v
     m = re.fullmatch(r"\s*\[?(\d+)\]?\s*", v) if isinstance(v, str) else None
     return int(m[1]) if m else v
 

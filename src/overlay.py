@@ -13,6 +13,8 @@ NOTICE = re.compile(r"\b(?:use|uses|using|store|stores|accept|our|these|of) cook
                     r"\b(?:store|speichern|stock\w+|almacen\w+|archivi\w+|opslaan|przechow\w+|armazen\w+) (?:and|und|et|y|e|en|i)/(?:or|oder|ou|u?o|of|lub) |\b(?:we and our|wir und unsere|nous et nos|nosotros y nuestros|noi e i nostri|wij en onze|my i nasi|nós e os nossos) (?:\d+ )?(?:partner|partenaire|vendor|socios|parceiros)(?=.{0,200}(?:stor|access|process|cookie|devi[cz]|gerät|informa|\bdat[aoei]|\bdaten|donnée|\bdane|urządz|traceu|track|consent|speicher|stock|almacen|archivi|opslaan|slaan|przechow|armazen))|"      # "We and our partners invite you" is none
                     r"(?:cookies?|クッキー)\s{0,3}(?:（[^）]{0,60}）|\([^)]{0,60}\))?\s{0,3}(?:を.{0,6}(?:使用|利用)|の\s*(?:使用|利用|設定)|設定|ポリシー)|プライバシー設定", re.I)
 ONLY = r"(?:strictly |technically )?(?:necessary|essential|required|needed|functional)"
+# "Allow essential and optional cookies" is a yes to all of them. What may follow a no is another needed kind, or that it goes on
+MORE = r"(?!.*(?:\band\b|\bplus\b|[&+,/])(?!\s*(?:the |strictly |technically )*(?:necessary|essential|required|needed|functional|close|continue|proceed|save|reject|refuse|decline|deny|no)\b))"
 # The same in the other languages, wherever in the label the two words stand: "Accetta solo i necessari", "Cookies nécessaires uniquement"
 # "Accept only necessary and analytics" is more than the necessary ones
 BARE = r"(?!.*(?:anal[yií]|anály|statisti|estad[ií]st|estatíst|statysty|marketing|werb(?:e|ung)|publici|pubblici|reklam|advert|performance|leistung|personali[sz]|統計|分析|広告))"
@@ -26,8 +28,8 @@ KINDS = [(kind, re.compile(rule, re.I)) for kind, rule in (
     ("save", ALL + r"(?:save\b|confirm\b|(?:accept|allow|use) (?:my |the )?(?:selected|selection|choices)|allow selection|(?:meine )?auswahl|ausgewählte|(?:einstellungen |präferenzen )?speichern|enregistrer|(?:accepter|autoriser) la sélection|(?:confirmer|valider) (?:mes|la|ma) |"
              r"guardar|(?:aceptar|permitir) (?:la )?selec|confirmar (?:mis|as|minhas|la) |salva[r]?\b|(?:accetta(?:re)?|consenti) (?:la )?sele[zc]ion|conferma (?:le|la) |(?:\w+ )?opslaan|(?:selectie|geselecteerde) (?:toestaan|accepteren)|(?:mijn )?keuzes? bevestigen|"
              r"zapisz|(?:zaakceptuj|akceptuj|zezwól na) (?:wybór|wybrane)|(?:aceitar|permitir) sele|(?:設定|選択)(?:内容)?を保存|保存(?:する)?$|選択したもの)"),
-    ("no", rf"(?:i )?(?:reject|decline|refuse|deny|disagree)\b|opt out|no,? thanks?\b|no$|(?:i )?(?:do not|don't) (?:accept|allow|agree|consent|sell)|continue without(?:$| (?:accept|agree|allow|consent|cookies|tracking))|{BARE}(?:(?:continue |proceed )?(?:with )?(?:use |accept |allow |keep )?only (?:the )?{ONLY}|"
-           rf"(?:use|accept|allow) {ONLY}|{ONLY}(?: cookies)? only)|{JUST}|{BARE}(?:nur (?:notwendige|erforderliche|essen[zt]ielle|technisch)|solo (?:necesari|las necesari|necessar))|"
+    ("no", rf"(?:i )?(?:reject|decline|refuse|deny|disagree)\b|opt out|no,? thanks?\b|no$|(?:i )?(?:do not|don't) (?:accept|allow|agree|consent|sell)|continue without(?:$| (?:accept|agree|allow|consent|cookies|tracking))|{BARE}(?:(?:continue |proceed )?(?:with )?(?:use |accept |allow |keep )?only (?:use |accept |allow |keep )?(?:the )?{ONLY}{MORE}|"
+           rf"(?:use|accept|allow) {ONLY}{MORE}|{ONLY}(?: cookies)? only)|{JUST}|{BARE}(?:nur (?:notwendige|erforderliche|essen[zt]ielle|technisch)|solo (?:necesari|las necesari|necessar))|"
            r"(?:nein|non|nee|nie|não|no),? (?:danke|merci|bedankt|dank je|dziękuję|obrigad[oa]|gracias|grazie)\W*$|"
            r"(?:alle[sn]? |optionale[ns]? )?(?:cookies )?ablehnen|ich lehne ab|verweigern|nicht (?:zustimmen|einverstanden|akzeptieren)|(?:weiter |fortfahren )?ohne (?:zu )?(?:einwillig|zustimm|akzept|annahme)|"
            r"(?:je |tout |tous )?(?:refuse|rejete)|interdire tous|(?:continuer|fermer) sans (?:accept|consent)|rechazar|denegar|descartar todas|no acept|(?:continuar|seguir) sin (?:acept|consent)|"
