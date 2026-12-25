@@ -220,7 +220,7 @@ def opposite(a, b):
 def same_request(first, second):
     """May the first writing of a request stand for the second one? Never if the second says more, says something else, or takes anything back."""
     a, b = clean(first), clean(second)
-    return "".join(a) == "".join(b) or numbers(first) == numbers(second) or .7 * len(a) <= len(b) <= len(a) + 2 and turned(first) == turned(second) and not opposite(a, b) and not takes_back(a, b) and not heard_better(first, second)
+    return "".join(a) == "".join(b) and not re.search(r"\d", first + second) or numbers(first) == numbers(second) or .7 * len(a) <= len(b) <= len(a) + 2 and turned(first) == turned(second) and not opposite(a, b) and not takes_back(a, b) and not heard_better(first, second)
 
 
 def truer(best, other):
