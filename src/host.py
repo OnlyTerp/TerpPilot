@@ -55,6 +55,7 @@ ADDONS["hearsay"] = "Hearsay"
 
 ADDONS["gamefeed"] = "Gamefeed"
 ADDONS["veil"] = "Veil"
+ADDONS["sums"] = "Sums"             # last: his calendar and his games know better what they are asked about
 
 
 def craft():

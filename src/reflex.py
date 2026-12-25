@@ -420,9 +420,9 @@ def site_alone(said):
 
 
 def half(text):
-    """May its last word still be on its way, or the next one? "Go to You" is how "go to YouTube" begins, and "get rid of that" how "get rid of that row" does."""
+    """May its last word still be on its way, or the next one? "Go to You" is how "go to YouTube" begins, "get rid of that" how "get rid of that row" does, and "17 times twenty" how "17 times twenty three" does."""
     end = (words.clean(text) or [""])[-1]
-    return end in ("this", "that") or end not in NAMED and any(x.startswith(end) for x in NAMED)
+    return end in ("this", "that") or end.isdigit() or end in NUMBERS or end in TENS or end in ("hundred", "thousand") or end not in NAMED and any(x.startswith(end) for x in NAMED)
 
 
 THEN = re.compile(r"[\s,.;]*\b(?:and then|and|then)\b,?\s+(?=(?:(?:can|could) you |please |also |just |go ahead and |maybe )*"
