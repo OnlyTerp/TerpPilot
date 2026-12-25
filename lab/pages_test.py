@@ -31,7 +31,18 @@ def tray(b):
     check("Mute in the tray while no microphone is open: the tick goes off again, because nothing is muted", g.evaluate("[ticks,muted]") == [[False], False], g.evaluate("[ticks,muted]")); check("  and no error", not g.wrong, g.wrong); g.close()
 
 
-PARTS = [tray]
+def boxes(b):
+    """The settings ask five parts of the program how things are, and some answer only seconds later: he is typing by then."""
+    g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
+    g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};on({t:'settings',words:'',skip:'',inbox:true,phrase:'',language:'en',tongues:[['en','English',true]]})")
+    for box in ("own", "skip", "own-phrase"):
+        for late in ("{t:'obs',say:'OBS is open',has:true,port:4455}", "{t:'skills',rows:[],more:0}", "{t:'agenda',rows:[]}", "{t:'agent',do:'hook',on:false}"):
+            g.evaluate("()=>{set.words=set.skip=set.phrase='';draw();out.length=0}"); g.focus("#" + box); g.keyboard.type("Siob"); g.evaluate(f"on({late})"); g.wait_for_timeout(150); g.keyboard.type("han")
+            got = g.evaluate("[document.activeElement.id,document.activeElement.value,out.filter(m=>m.t==='set')]"); check(f"{late[4:late.index(',') - 1]} comes while he types in {box}: he types on, and no half word is kept", got == [box, "Siobhan", []], got)
+    g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.wait_for_timeout(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main")); check("  and no error", not g.wrong, g.wrong); g.close()
+
+
+PARTS = [tray, boxes]
 
 if __name__ == "__main__":
     with sync_playwright() as play:
