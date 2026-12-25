@@ -3211,6 +3211,7 @@ class Server:
         self.choices, self.stuck = choices.Choices(self), None       # stuck: starts over, when the start did not work out
         self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
         self.lost = ""                                         # what could not be read at the start, for him
+        self.failed_start = None                               # why it is not up yet, as the bar was told: a page that starts anew has to hear it again
         self.settings.update(meter.LIMITS)
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
@@ -3274,6 +3275,8 @@ class Server:
             self.early.append(m["text"])
         if m["t"] == "ready" or m.get("waiting"):       # it is up, or knows what it waits for: a new version that was put in place stays
             renew.up()
+        if m["t"] in ("broken", "warming", "ready"):
+            self.failed_start = m if m["t"] == "broken" else None
         if m["t"] == "renewed":                 # the new version is there, and waits for this one to end
             return self.closed.set()
         if m["t"] == "learn word":
@@ -3515,6 +3518,8 @@ class Server:
             self.session.wake.told = None
         await ws.send_json(dict(t="silent", on=silent.on))
         await ws.send_json(dict(t="ready" if self.session else "warming", voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
+        if self.failed_start and not self.session:
+            await ws.send_json(self.failed_start)
         await ws.send_json(access.told())
         if self.session and (rings := self.session.rings()):
             await ws.send_json(rings)
