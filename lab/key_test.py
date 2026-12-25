@@ -233,6 +233,7 @@ def together():
     finally: del os.environ["OPENAI_BASE_URL"], os.environ["OPENAI_API_KEY"]
     MIXED = "MWNSbjBOnQNcDoditllcCxLKo3azrzhZ", "aB3dE5fG7hJ9kL2mN4pQ", "aB3dE5fG7hJ9_kL2mN4pQ6rS8tU1vW3xY"
     check("a key with few digits is not taken for a new name", all(configure.keyish(x, new=True) for x in MIXED) and not any(configure.keyish(x, new=True) for x in ("OPENROUTER_API_KEY", "WORK_KEY")))
+    os.environ[MIXED[0]] = "MyCompanyMistralAccess"; check("  nor when it holds a name that looks like one itself", configure.keyish(MIXED[0], new=True))
     os.environ[MIXED[0]] = "MISTRAL_API_KEY"; os.environ["CompanyMistralAccess"] = RIGHT; check("  a name of his own that looks like one is a name when a key is in it", not configure.keyish("CompanyMistralAccess", new=True), len(RIGHT)); del os.environ["CompanyMistralAccess"]
     os.environ[MIXED[0]] = "MISTRAL_API_KEY"; check("  nor later, when the two boxes in Windows were mixed up", configure.keyish(MIXED[0])); del os.environ[MIXED[0]]
     configure.fetched, configure.look = real, look
