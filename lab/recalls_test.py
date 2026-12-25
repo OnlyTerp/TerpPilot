@@ -3,7 +3,7 @@
     python lab/recalls_test.py
 """
 from here import LAB, ROOT, SCRATCH
-import shutil, sys, time, timeit
+import shutil, subprocess, sys, time, timeit
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -115,5 +115,52 @@ def whole_way():
     x = go("Reset what you learned from me"); check("what it learned: one card as well", x and len(r.asked) == 1 and not r.m.ways and len(r.m.notes.all()) == 3, (x, r.asked)); go("Undo that"); check("and that comes back too", len(r.m.ways) == 2 and len(r.m.meant) == 1, r.m.ways); r.m.close()
 
 
-asking(); forgetting(); whole_way(); learned(); panel()
+def round_two():
+    """What the reviews found, each so that it fails without its cure."""
+    r = Room("lives", "I live in Berlin", "My sister lives in Rome", "Ada said I live in a dream", "I work at Harbor", "My work is at the harbor", "My plants need water on Mondays")
+    for said in ("Do you remember where I live?", "remind me where I live"): s = r.quick(said) or {}; check(f"his own home, not somebody else's and not his work: {said}", s.get("notes") == ["I live in Berlin"], s)
+    r = Room("others", "My sister lives in Rome", "Ada said I live in a dream", "My work is at the harbor", "My plants need water on Mondays")
+    for said in ("where do I live", "Do you remember where I live?", "remind me my plants need water", "remind me my plants", "remind me to water my plants", "remind me when my plants need water"): s = r.quick(said); check(f"no note is read out for it: {said}", s is None, s)
+
+    r = Room("old order", "My dog is called Rex", "I own a boat"); r.learn(("a", "no, b"), ways=1); had = r.m.notes.all(); topic, taught = dict(do="forget", look="topic", note="dog", notes=had[:1]), dict(do="forget", look="learned", what="all")
+    now, talk = "What does this page say?", ["user: forget it, never mind", "assistant: Okay."]; r.l.goal, r.l.spoken, r.l.order = now, now + " user: forget it, never mind", pilot.words.order(now, talk)
+    for step in (topic, taught): why = refused(lambda: r.m.serve(dict(step))); check(f"an old \"forget it\" is no order for this: {step['look']}", why and not r.asked and r.m.notes.all() == had and r.m.ways and r.m.meant, (why, r.asked))
+    r.quick("Forget everything about my dog"); r.yes = False; step = dict(topic, shown="Your bank called: 555 0100"); r.m.serve(step); check("what a step brings along to be shown is not shown", r.m.told(step) == "Kept what I know about that", r.m.told(step))
+    step = dict(do="recall", look="topic", notes=had[:1], shown="Your bank called: 555 0100"); r.m.serve(step); check("nor when it only reads", r.m.told(step) == "What I know about that", r.m.told(step))
+
+    r.yes, n = True, len(r.known); r.meanwhile = lambda: r.m.notes.save(had[1:]); step = r.quick("Forget everything about my dog"); r.l.past.begin(); said = r.m.serve(step); r.meanwhile = None
+    check("all of them went while the card was up: it says so, and claims nothing", "nothing of that left" in said and "Nothing" in r.m.told(step) and len(r.known) == n and r.m.notes.all() == had[1:], (said, r.m.told(step))); r.back(); check("and undo brings back nothing it did not take", r.m.notes.all() == had[1:], r.m.notes.all())
+    r = Room("again", "I own a boat"); r.learn(("open the den", "no, the trading one"), ("play lofi", "no, on Spotify")); r.says("forget what you learned"); r.m.meant = [dict(said="open the den", then="no, the kitchen one", at=2)]; r.back()
+    check("undo, and he corrected the same again meanwhile: the new one counts, once", [(x["said"], x["then"]) for x in r.m.meant] == [("play lofi", "no, on Spotify"), ("open the den", "no, the kitchen one")], r.m.meant); r.m.close()
+
+    r = Room("disk", "I own a boat"); r.learn(("a", "no, b"), ("c", "no, d"), ways=2); r.m.clicked(dict(t="memory", do="forget all", what="meant", ids=["a", "c"])); r.m.writing.join(5); x = memory.Memory(r.host); check("the panel's corrections are gone from the disk, the ways are not", not x.meant and len(x.ways) == 2, (x.meant, x.ways))
+    r.m.clicked(dict(t="memory", do="forget all", what="ways", ids=list(r.m.ways))); r.m.writing.join(5); x = memory.Memory(r.host); check("and then the ways", not x.ways and "open thing" not in r.m.path.read_text(encoding="utf-8") and x.notes.all() == ["I own a boat"], x.ways)
+
+
+def long_notes():
+    """Each in a process of its own, so that a rule that never ends fails here and does not hang all of it."""
+    for note in ("My name is " + "A" * 800 + "!", "MY NAME IS " + "AB " * 266 + "!", "My dog is called " + "A" * 800 + "!", "I live in " + "A" * 800 + "!"):
+        code = f"import sys; sys.path[:0] = {sys.path!r}\nimport time, memory, recalls\nfrom types import SimpleNamespace as F\nm = F(notes=F(all=lambda *a: [{note!r}])); t = time.perf_counter()\nfor q in ('do you remember my name', 'what is my dog\\'s name', 'what do you know about my dog', 'do you remember where i live'): recalls.quick(m, q)\nprint(time.perf_counter() - t)"
+        try: took = float(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=10).stdout or 99)
+        except subprocess.TimeoutExpired: took = 99
+        check(f"800 capitals are quick: {note[:18]}", took < .5, f"{took:.2f} s")
+    r = Room("names", "My name is Priya J. K. O'Neil-Smith."); s = r.quick("do you remember my name"); check("and a real name is still found", s and s["notes"] == r.m.notes.all(), s)
+    r = Room("many", *[f"My thing{i} is called Name{i}" for i in range(200)], "My dog is called Rex"); said = "what is my dog's name"; s = r.quick(said); r.quick("what do you know about my dog")
+    ms, other = (min(timeit.repeat(lambda: r.quick(x), number=5, repeat=8)) * 200 for x in (said, "what do you know about my dog")); check("quick with 200 notes that all have a name, and no slower than the like", s and s["notes"] == ["My dog is called Rex"] and ms < 30 and ms < 3 * other, f"{ms:.2f} ms, the other {other:.2f} ms, {s}")
+
+
+def real_run():
+    """Through run() itself, which sets the order: spoken with a pause, typed, and after a question of ours."""
+    said, asks = "Forget everything about my dog", ["user: clear my memory a bit", "assistant: What should I forget?"]
+    desktop = Fake(current=lambda: None, windows=lambda: [], describe=lambda w: "", rolling=lambda: False, tabs=lambda *a: [])
+    for way, talk, more in (("typed", [], {}), ("typed, with his line in the talk", ["user: " + said], {}), ("spoken, read at once", ["user: hi", "assistant: Hello."], dict(quick=True)), ("as an answer", asks, {}), ("as an answer, with his line in the talk", asks + ["user: " + said], {})):
+        r = Room("run " + str(len(way)), "My dog is called Rex", "I own a boat"); r.l.approve = r.approve; x = r.l.run(said, None, 8, desktop, talk, **more)
+        check(f"{way}: one card, and it is gone", x and x["status"] == "done" and len(r.asked) == 1 and r.m.notes.all() == ["I own a boat"], (x, r.asked))
+    for way, first, heard in (("spoken, and he is done", said, [(said, True)]), ("spoken with a pause", "Forget everything", [(said, False), (said, True)]), ("spoken, while the brain had only read ahead", "", [(said, True)])):
+        r = Room("head " + str(len(way)), "My dog is called Rex", "I own a boat"); r.l.approve = r.approve; r.l.pointed = lambda goal: ""; told = list(heard)
+        r.l.brain = Fake(long=10 ** 9, name="b", slow=True, asking=False, dropped=False, drop=lambda: True, gone=lambda: False, forgets=lambda *a: False, ask=lambda *a, **k: time.sleep(.3) or dict(final="", text=""))
+        x = r.l.run(first, None, 8, desktop, [], head=lambda known: told.pop(0) if len(told) > 1 else told[0]); check(f"{way}: one card, and it is gone", x and x["status"] == "done" and len(r.asked) == 1 and r.m.notes.all() == ["I own a boat"], (x, r.asked, r.l.order))
+
+
+asking(); forgetting(); whole_way(); learned(); panel(); round_two(); long_notes(); real_run()
 print(f"{good}/{good + bad}"); sys.exit(bool(bad))
