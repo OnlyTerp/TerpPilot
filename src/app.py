@@ -1941,8 +1941,8 @@ class Session:
         self.jobs.put((self.epoch, text, self.recent[-8:], None))
 
     def ends(self, text):
-        """Do these words only end what goes on by itself: a page that scrolls, a key that is held? An open question comes first, and in the middle of a job "stop" means all of it."""
-        return words.is_enough(text) and (self.terppilot.roll.on or held.on() and not self.pending and not ((self.active or self.his_part()) and words.is_stop(text)))
+        """Do these words only end what goes on by itself: a page that scrolls, a key that is held? An open question comes first, and in the middle of a job or a routine "stop" means all of it."""
+        return words.is_enough(text) and (self.terppilot.roll.on or held.on() and not self.pending and not ((self.active or self.his_part()) and words.is_stop(text))) and not (words.is_stop(text) and self.routine())
 
     def enough(self, text, ended=None):
         """"Stop", "that's good": the page stops scrolling, what is held down is let go, and these words are spent."""
@@ -2462,7 +2462,7 @@ class Session:
 
     def running(self, text):
         """Is there anything that these words could end? A teammate that an add-on has at work beside the PC, and a video he follows, count only for a plain stop, and only when there is no job. So does a PC about to shut down."""
-        return bool(self.active or self.pending or self.his_part() or not self.terppilot.roll.on and (words.is_stop(text) or words.stops_all(text)) and (extras.those(self.host, "busy") or self.followed() or self.routine() or "system" in self.host.addons and self.host.system.busy()))
+        return bool(self.active or self.pending or self.his_part() or (words.is_stop(text) or words.stops_all(text)) and self.routine() or not self.terppilot.roll.on and (words.is_stop(text) or words.stops_all(text)) and (extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy()))
 
     def routine(self):
         """A routine is going on, perhaps in a step that only waits: then nothing else shows that there is something to stop."""

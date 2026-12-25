@@ -230,6 +230,7 @@ class App(Any):
 app = App(host=host, terppilot=Any(roll=Any(on=False)), followed=lambda: None, his_part=lambda: "", active=None, pending=None)
 running, = method("app.py", "Session", "running", words=words, extras=extras, door=door)
 ok("he says 'stop' while a routine waits: there is something to stop", running(app, "stop") and running(app, "stop it"))
+app.terppilot.roll.on = True; ok("also while a page scrolls by itself", running(app, "stop") and not running(app, "open Twitch")); app.terppilot.roll.on = False
 ok("but 'cancel that, open Twitch' and other words are not about it", not running(app, "open Twitch"))
 limits, end, finish = method("app.py", "Session", "limits", "end", "finish", time=time, extras=extras, door=door, COMPANY=7200, threading=threading, held=Any(), silent=Any(), ASLEEP="",
                              meter=types.SimpleNamespace(limit=lambda data, name: dict(silence=3, longest=0)[name], book=Any()))

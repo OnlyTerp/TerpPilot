@@ -42,7 +42,7 @@ import tongue
 import undo
 import when
 import words
-from pilot import No
+from pilot import No, Stop
 from native import u
 from pc import Alarm, Declined, Trouble, bytes_of, clock, held, news
 
@@ -484,7 +484,7 @@ After these, end with done and no expect.'''
         self.path.parent.mkdir(parents=True, exist_ok=True)
         new = self.path.with_suffix(".new")
         with open(new, "w", encoding="utf-8", errors="replace") as f:           # as in pc.keep: a name on the screen can be cut off in the middle of an emoji, and must not cost him everything that is kept from then on
-            json.dump(dict(self.state, course={} if self.state["course"].get("private") else self.state["course"], watchers=[x for x in self.state["watchers"] if not x.get("private")]), f, ensure_ascii=False, indent=1)       # what he waits for in a private window stands in no file
+            json.dump(dict(self.state, course={} if self.state["course"].get("private") or self.state["course"].get("how") and not course.fresh(self.state["course"]) else self.state["course"], watchers=[x for x in self.state["watchers"] if not x.get("private")]), f, ensure_ascii=False, indent=1)       # what he waits for in a private window stands in no file
             f.flush()
             os.fsync(f.fileno())
         for left in range(9, -1, -1):
@@ -850,6 +850,21 @@ After these, end with done and no expect.'''
     def front(self):
         window = self.host.desktop.current() if self.host.desktop else None
         return window.at["window_id"] if window is not None else None
+
+    def standing(self):
+        """The windows there are now."""
+        try:
+            return {x["window_id"] for x in self.host.desktop.windows()} if self.host.desktop else set()
+        except (OSError, RuntimeError, Trouble, Stop):
+            return set()
+
+    @staticmethod
+    def kin(hwnd, other):
+        """Does this window belong to the other one, as a dialog does? A second window of the same program does not: he may have opened that himself."""
+        for _ in range(9):
+            if not (hwnd := native.home(hwnd)) or hwnd == other:
+                break
+        return bool(hwnd) and hwnd == other
 
     def shown(self, hwnd=None):
         """All the text of the window in front, or of that one."""
