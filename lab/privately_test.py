@@ -50,7 +50,7 @@ for exe, word in {"chrome.exe": "--incognito", "chromium.exe": "--incognito", "b
     d = Desk(AT + exe); got = go(d)
     check(f"{exe}: it opens in the private window", d.started == [f'"{AT}{exe}" {word} {NEWS}'] and not d.opened and getattr(got, "at", {}).get("window_id") == PRIVATE, (d.started, d.opened, got))
 check("every browser has a word for it, or is refused", set(desktop.PRIVATELY) | {"arc.exe"} == reflex.BROWSERS, reflex.BROWSERS)
-for exe in ("C:\\Apps\\arc.exe", "D:\\Tor Browser\\Browser\\firefox.exe"):
+for exe in ("C:\\Apps\\arc.exe", "C:\\Tor Browser\\Browser\\firefox.exe"):
     d = Desk(exe); got = go(d); check(f"{exe}: nothing opens anywhere, and it says why", isinstance(got, str) and "private window" in got and not d.started and not d.opened, (got, d.started, d.opened))
 d = Desk(AT + "chrome.exe", front=NORMAL); got = go(d); check("a normal window in front: as ever", d.opened == [NEWS] and not d.started and got.at["window_id"] == NORMAL, (d.opened, d.started))
 d = Desk(AT + "chrome.exe", front=None); go(d); check("no window at all: as ever", d.opened == [NEWS] and not d.started)

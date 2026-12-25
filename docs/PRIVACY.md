@@ -93,7 +93,7 @@ From then on it does not read that window, take its picture, click or type in it
 
 The list is `data/private.txt`, one name per line, and you can edit it. A name covers the app, its site and every window with that word in its title; `chase.com` works too. A line `not Bitwarden` lets it look at that password manager.
 
-**Private and incognito windows of a browser.** When one is in front, a page you ask for opens in a private window too, not in your normal one, so it does not end up in your history. You are not signed in there, which "play my playlist" or "open my mail" may need: go to a normal window first. In Arc and Tor Browser it opens nothing and says so.
+**Private and incognito windows of a browser.** When one is in front, a page you ask for opens in a private window too, not in your normal one, so it does not end up in your history. You are not signed in there, which your playlists or your mail may need: go to a normal window first. In Arc and Tor Browser it opens nothing and says so.
 
 Three limits. A page is known by its title or its address, and the address is only seen once the page has been in front during a request or a call. Until then a page that does not have the name in its title is listed among the open windows like any other. If you have the live voice on, it hears what you say about a private window. And a screenshot *you* ask for is taken, whatever is on the screen; it goes to `TerpPilot` in your Pictures folder and to your clipboard, not to a model.
 
