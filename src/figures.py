@@ -39,6 +39,7 @@ FREE = rf"(?=\s*(?:[.,;:!?)\"\u201d\u2014\n]|$)|\s+(?:and|or|to|until|till|from|
 
 FREE_SUM = FREE.replace("and|or|", "and|or|per|each|a|an|", 1)
 BEFORE = re.compile(rf"(?:\b(?:{ANY}|point|oh|double|triple)(?: (?:and|or|to|by|through))?[ -]|\d(?: [AP]M)? )$", re.I)
+ENDS = re.compile(r" (?:and|or|to|through) ")          # "nineteen ninety to nineteen ninety five": this rule has just written the first one, so it may write the second
 HEADING = re.compile(r"\b(?:heading (?:level )?(?:one|two|three)|(?:bullet|sub|next)[ -]?point|check ?box) $", re.I)         # that number is the size of the heading, and that point is no decimal one
 BEHIND = re.compile(rf"[ -](?:(?:{ANY}|{ORD}|double|triple)\b|(?:oh|point) {ANY}\b|something|odd|ish\b|fold\b)", re.I)
 POINT = re.compile(r"\b(?:at|from|to|this|that|any|every|than|only|not|by|on|the|up|make|made|makes)(?: about)? $", re.I)       # "at one point five people left"
@@ -141,7 +142,7 @@ def swap(rule, make, text):
     """Like re.sub, but where make() says None the text stays, and what comes one word later gets its turn."""
     out, last, at = [], 0, 0
     while m := rule.search(text, at):
-        new = None if make is not label and BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
+        new = None if make is not label and BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not (last and ENDS.fullmatch(text, last, m.start())) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
         if new is None:
             at = re.compile(r"\w+|\W").match(text, m.start()).end()
             continue
@@ -468,6 +469,9 @@ YEAR_CUE = re.compile(r"\b(?:in|since|from|till|year|spring|summer|autumn|fall|w
 NO_YEAR = re.compile(rf" (?:vision|hindsight|cricket|people|persons?|dollars?|euros?|pounds?|cents|percent|minutes|hours|days|times|{LONG_UNITS})\b", re.I)
 
 
+SEES = re.compile(r"\b(?:eyesight|visual acuity|vision (?:is|was|has|got|went|improved|dropped|tested|from)|(?:left|right) eye)\b[^.!?\n]*$", re.I)          # "from twenty forty to twenty twenty" is no year there
+
+
 def age(m):
     """A year on its own: 1999, 2026."""
     said, before, after = m[0].casefold(), m.string[:m.start()], m.string[m.end():]
@@ -478,6 +482,8 @@ def age(m):
         return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|costs|sales|results|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
     first = said.split()[0].split("-")[0]
     if PRICE.search(before[-25:]) or first == "nineteen" and re.search(r"\b(?:for|at) $", before, re.I) or said in ("twenty twenty", "twenty-twenty") and re.search(r"\b(?:hindsight|vision|sight|foresight)\b", before[-30:], re.I):
+        return None
+    if first == "twenty" and SEES.search(before):
         return None
     if first not in ("nineteen", "twenty") and not (cue and re.match(FREE, after, re.I)):
         return None
@@ -522,6 +528,8 @@ def plain(m):
     text, row, before = m.string, [[]], m.string[max(0, m.start() - 24):m.start()]
     if starts(m) or re.search(r"\bdozen(?: and)? $", before, re.I):
         return None
+    if m[0].casefold() == "two thousand" and re.search(r"\b1[5-9]\d\d (?:to|through|until|and|or) $", before) and re.match(FREE, text[m.end():], re.I):          # "from nineteen ninety to two thousand"
+        return "2000"
     pieces = [(k[1] or "", k[2], value(k[2])) for k in PIECE.finditer(m[0])]
     for one in pieces:
         joint, had = one[0].casefold(), row[-1][-1][2] if row[-1] else None

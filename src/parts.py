@@ -18,10 +18,15 @@ FILE = Path(os.environ.get("TERPPILOT_SETUP") or HERE.parent / "data" / "setup.t
 BRAINS = ("claude", "chatgpt", "api", "local")
 MODELS = dict(claude=("claude-sonnet-5-6", "claude-opus-5-6"), chatgpt=("gpt-6.2-sol", "gpt-6.3-astra"), anthropic=("claude-sonnet-5-6", "claude-opus-5-6"))      # who plans, who thinks
 MIND = dict(use=str, model=str, effort=str, maker=str, address=str, key=str, context=int, sees=bool, rules=str, extra=dict)
-FIELDS = dict(brain=MIND, thinker=MIND, voice=dict(use=str, name=str, engine=str, speed=int, address=str, model=str, speaker=str), ears=dict(use=str, device=str, address=str, model=str), addons=dict(use=list, leave_out=list, extra=list))
+FIELDS = dict(brain=MIND, thinker=MIND, spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, loud=int, address=str, model=str, speaker=str, spare=bool), ears=dict(use=str, device=str, address=str, model=str), addons=dict(use=list, leave_out=list, extra=list))
 SERVER = ("command", "args", "keys")
-CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"),
+CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("spare", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"), ("spare", "maker"): ("anthropic", "openai"),
            ("voice", "use"): ("chatgpt", "local", "none"), ("voice", "engine"): ("auto", "windows", "kokoro", "piper", "server"), ("ears", "use"): ("auto", "elevenlabs", "large", "small", "tiny", "server", "off"), ("ears", "device"): ("auto", "gpu", "cpu")}
+
+HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # the usual model of a [helper], where one is known
+FIELDS["helper"] = MIND
+CHOICES |= {("helper", k): v for (table, k), v in CHOICES.items() if table == "thinker"}
+LENT = "tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about"      # what a helper does, see helper.py
 
 
 def version():
@@ -104,11 +109,18 @@ def read(path=None, said=None):
     out = {t: dict(said.get(t, {})) for t in [*FIELDS, "servers", "options"]}
     out["brain"] = mind(out["brain"], 0, path)
     out["thinker"] = mind(out["thinker"], 1, path) if out["thinker"].get("use") else thinks(out["thinker"], out["brain"], path)
+    out["helper"] = helps(out["helper"], path)
+    if out["spare"]:                            # only ever what he wrote there himself: see spare.py
+        if not out["spare"].get("use"):
+            raise Wrong(f"{path.name}: say what the [spare] is, as use = \"local\", \"claude\", \"chatgpt\" or \"api\"")
+        out["spare"] = mind(out["spare"], 0, path)
     out["voice"].setdefault("use", "chatgpt")
     out["ears"].setdefault("use", "auto")
     out["ears"].setdefault("device", "auto")
     if not 50 <= out["voice"].get("speed", 100) <= 300:
         raise Wrong(f"{path.name}: speed in [voice] can be 50 to 300 percent, not {out['voice']['speed']}")
+    if not 20 <= out["voice"].get("loud", 100) <= 250:
+        raise Wrong(f"{path.name}: loud in [voice] can be 20 to 250 percent, not {out['voice']['loud']}")
     if out["voice"]["use"] == "local" and out["ears"]["use"] == "off":
         raise Wrong(f"{path.name}: the local voice needs this PC's ears, and [ears] is off")
     for table, field in (("ears", "use"), ("voice", "engine")):
@@ -153,6 +165,57 @@ def servers(said, path):
             raise Wrong(f"{path.name}: keys in [servers.{name}] are names of environment variables, never a key itself")
 
 
+SHAPE = re.compile(r"(?:sk|pk|rk|gsk|csk|hf|xai|pplx|nvapi|r8|fw|tgp|gh[pousr]|github_pat|glpat)[-_](?=[\w-]*\d)[\w-]{12,}|AIza[\w-]{20,}|AQ\.[\w-]{12,}|A(?:KIA|SIA)[A-Z\d]{16}|eyJ[\w.-]{16,}")       # how the keys of the known services begin
+
+
+def as_meant(value):
+    """A key as it was meant: many are copied with quotes or the end of the line."""
+    return str(value).strip(" \t\r\n\"'\u201c\u201d")
+
+
+def looked_up(name=""):
+    """What Windows itself has in this variable, for him or for the whole PC. Without a name: what his own variables are called."""
+    import winreg
+    out = []
+    for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, at) as k:
+                if name and (found := as_meant(winreg.QueryValueEx(k, name)[0])):
+                    return found
+                while not name:
+                    out.append(winreg.EnumValue(k, len(out))[0])
+        except OSError:                         # no such variable, or the end of the list
+            pass
+        if not name:
+            return out
+    return ""
+
+
+def key(name, fresh=False):
+    """The key in this variable, or "". A program that runs is not told what he sets in Windows meanwhile, so it is looked up there: nobody has to start anything again.
+    fresh: Windows comes first, because he has just put another one there. It is only for the service: it is never shown, written down or logged."""
+    had = os.environ.get(name, "")
+    value = (fresh or not had.strip()) and looked_up(name) or had
+    value = as_meant(value)
+    if value and value != had:
+        os.environ[name] = value
+    return value
+
+
+def has(name):
+    """Is there a key in this variable, here or in Windows by now? Only looked at. key() takes it over into this program, and what it starts from then on has it too: Claude Code would go on at that key's cost."""
+    return bool(as_meant(os.environ.get(name, "")) or looked_up(name))
+
+
+def variables():
+    """Windows' own window for his environment variables, where he puts a key in himself. The program behind it, or None."""
+    import subprocess
+    try:
+        return subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"])
+    except OSError:
+        return None
+
+
 def options(said, path):
     """What the user set for add-ons that others wrote. Only its shape: which options there are, the add-on says itself, see options.py."""
     plain = lambda v: isinstance(v, (str, bool, int)) or isinstance(v, float) and math.isfinite(v)
@@ -168,6 +231,18 @@ def thinks(own, brain, path):
     source = brain.get("maker") if brain["use"] == "api" else brain["use"]
     same = {k: v for k, v in brain.items() if (k != "model" or source not in MODELS) and (k, v) != ("effort", "none")}       # planning without thinking first is one thing, a hard question another
     return mind({**same, **own}, 1, path)
+
+
+def helps(m, path):
+    """The [helper], or nothing: only one who writes what it runs on has one."""
+    if not m:
+        return {}
+    if not m.get("use"):
+        raise Wrong(f"{path.name}: say what the [helper] runs on, as use = \"local\". It can be {', '.join(BRAINS)}")
+    kind = m["use"] if m["use"] != "api" else m.get("maker") or ("openai" if m.get("address") else "anthropic")
+    if kind not in HELPS and not m.get("model"):       # its usual model would be the one that plans, and that helps nobody
+        raise Wrong(f"{path.name}: say which model the [helper] is, as model = \"...\"")
+    return mind({**(dict(model=HELPS[kind]) if kind in HELPS else {}), **m}, 0, path)
 
 
 def mind(m, at, path):
@@ -278,7 +353,7 @@ BARE = "Your key and all you ask go there without encryption, so anybody on the 
 def stays(setup=None):
     """Is every part on this PC? Then nothing it does may reach out."""
     s = setup or now()
-    return not any(goes(s[role]) for role in ("brain", "thinker")) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
+    return not s.get("away") and not any(goes(s[role]) for role in ("brain", "thinker", "helper", "spare") if s.get(role)) and s["voice"]["use"] != "chatgpt" and not any(served(s).values()) and "workers" not in addons(["workers"], s)       # those agents are Claude's, whatever plans here
 
 
 def served(s):
@@ -315,16 +390,36 @@ def goes(m):
             "api.martllm.com": "MartLLM (martllm.com), and through it to an independent seller who may be able to read it"}.get(host, host)
 
 
+def lent(s):
+    """What the helper changes about where his text goes, in plain words. Nothing if it changes nothing."""
+    m = s.get("helper")
+    if not m:
+        return ""
+    there, usual = goes(m), goes(s["brain"])
+    if there:
+        return "" if there in (usual, goes(s["thinker"])) else f" The text for small jobs goes to {there}: {LENT}."
+    return f" Small jobs are done on this PC, and their text goes to {usual} only when the model here cannot do one or the text is too long for it: {LENT}." if usual else ""
+
+
+def asked(setup=None):
+    """Who gets what the planner is asked, the one for hard questions and the spare included."""
+    s = setup or now()
+    to, hard, then = goes(s["brain"]), goes(s["thinker"]), goes(s["spare"]) if s.get("spare") else ""
+    out = to + (f"{', and to ' if to else ''}{hard} for a hard question" if hard and hard != to else "")
+    return out + (f"{', or' if out else 'nobody, or'} to {then} while your spare model stands in" if then and then != to else "")
+
+
 def leaves(setup=None):
     """What goes out of this PC with these parts, in plain words."""
     s = setup or now()
     to, live = list(dict.fromkeys(x for x in (goes(s["brain"]), goes(s["thinker"])) if x)), s["voice"]["use"] == "chatgpt"
+    think, mixed = len(to), bool(to) and not (goes(s["brain"]) and goes(s["thinker"]))          # how many services plan and think; and does one of the two stay here
     claude = goes(dict(use="claude"))          # Anthropic, or the address that stands in Windows' variables
     agents = claude not in to and "workers" in addons(["workers"], s)
     if agents and to:
         to.append(claude + ", for your background agents")
     sky = " If you ask for the weather, the town goes to Open-Meteo.com." if addons(["weather"], s) else ""
-    if any(x.startswith("MartLLM ") for x in to):          # a sentence of its own: in the list it would hide who comes behind it. Not offered anywhere, but whoever types the address in has to know
+    if any(goes(s[r]).startswith("MartLLM ") for r in ("brain", "thinker", "helper", "spare") if s.get(r)):          # a sentence of its own: in the list it would hide who comes behind it. Not offered anywhere, but whoever types the address in has to know
         sky += ' By its own account MartLLM can pass what it gets on to sellers that it has not verified, unless "Verified providers only" is on for your key there.'
     sky += " Once a day it asks GitHub for the newest version of TerpPilot, unless you turned that off, and nothing about you goes along." if addons(["renew"], s) and not stays(s) else ""           # see renew.py: with every part here it only looks when he asks
     other = s["addons"].get("extra", [])
@@ -332,10 +427,17 @@ def leaves(setup=None):
     ran = list(s.get("servers") or {}) if "servers" in addons(["servers"], s) else []
     theirs += f" A server you connected gets what you have it look up or do, and what it sends on is up to its maker: {', '.join(ran)}." if ran else ""
     other, far = other or ran, served(s)
-    if not to and not live and not agents and not any(far.values()):
+    small = lent(s)
+    then = goes(s["spare"]) if s.get("spare") else ""
+    turns = f" When {'the model on this PC does' if not think else 'one of your models does' if mixed or think > 1 else 'that does' if len(to) == 1 else 'the model that plans does'} not answer, or its limit is reached, your spare model takes over, and what is asked then goes to {then}." if then and then not in to else ""
+    if turns and not to and not live and not small and not agents and not any(far.values()):
+        return "As long as the model on this PC answers, " + ("TerpPilot sends nothing you say, and nothing in your windows, out of it." if other else "nothing you say, and nothing in your windows, leaves it.") + turns + " That is what you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you. Websites you open and messages you send still go out." + sky + theirs
+    if not to and not live and not small and not agents and not any(far.values()):
         return ("TerpPilot sends nothing you say, and nothing in your windows, out of this PC." if other else "Nothing you say, and nothing in your windows, leaves this PC.") + " Websites you open and messages you send still do." + sky + theirs
-    asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC." + f" What you give your background agents, and the files of their jobs, go to {claude}." * agents
-    asked += "".join(f" Careful with {host}: {BARE[0].lower() + BARE[1:]}" for host in dict.fromkeys(bare(s[role]) for role in ("brain", "thinker")) if host)
+    asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC" + (" as long as the model here answers." if turns else ".") + f" What you give your background agents, and the files of their jobs, go to {claude}." * agents
+    asked += small
+    asked += turns
+    asked += "".join(f" Careful with {host}: {BARE[0].lower() + BARE[1:]}" for host in dict.fromkeys(bare(s[role]) for role in ("brain", "thinker", "helper", "spare") if s.get(role)) if host)
     mine = "What you dictate" if s["voice"]["use"] == "none" else "Your voice"
     hears = f" In a call your voice goes to ElevenLabs{', as well' if live else ''}, with up to a hundred short names from the window in front and from Your words in the settings." if s.get("ears", {}).get("use") == "elevenlabs" else \
         f" {mine} goes to your speech server, {far['ears']}{', as well' if live else ''}." if far["ears"] else " Your voice stays on this PC." if s["voice"]["use"] == "local" else ""
@@ -352,7 +454,7 @@ def told(setup=None, whose="your"):
             "in Ollama's cloud" if cloud(m) else f"on {whose} own PC" if at_home(m) else f"on {whose} own network")
         return f"{called(m['model'])}, {where}"
     server = lambda m: f"{whose} speech server, {'on this PC' if at_home(m) else 'on another PC'}" + (f": {m['model']}" if m.get("model") else "")
-    return dict(brain=one(s["brain"]), thinker=one(s["thinker"]),
+    return dict(brain=one(s["brain"]), thinker=one(s["thinker"]), **(dict(helper=one(s["helper"])) if s.get("helper") else {}), **(dict(spare=one(s["spare"])) if s.get("spare") else {}),
                 voice=dict(chatgpt=f"ChatGPT live voice, on {whose} plan", local=server(s["voice"]) if s["voice"].get("engine") == "server" else f"speech on {whose} own PC", none="off, typing only")[s["voice"]["use"]],
                 ears=server(s["ears"]) if s["ears"]["use"] == "server" else dict(auto="the best this PC can run", elevenlabs=f"ElevenLabs Scribe v3 Live, with {whose} own key", large="the large model", small="the small model", tiny="the smallest model", off="off")[s["ears"]["use"]])
 
@@ -363,10 +465,16 @@ def about(setup=None, short=False):
     if short:
         return (f"\n\nabout: you are TerpPilot (Terp), a free, open source Windows assistant by OnlyTerp. Brain: a Claude or ChatGPT plan, an API key or a local model. "
                 f"This copy: {t['brain']}; voice {t['voice']}. More: licence, all it can do.")
+    small = f" small text jobs {t['helper']};" if "helper" in t else ""
     return ("\n\nAbout yourself, only for when somebody asks: TerpPilot, called Terp, is a free voice assistant for Windows by OnlyTerp, open source under Apache 2.0, at github.com/OnlyTerp/TerpPilot. "
             "Its brain can be a Claude plan, a ChatGPT plan, any model with an API key, or a local model through Ollama, LM Studio, llama.cpp or vLLM. Its voice can be ChatGPT's, one on the PC itself, or a speech server of their own, which can hear as well. With all of it on the PC, nothing leaves the PC. "
             "It works in apps and browsers in the background, draws on the screen, messages other AI agents and runs its own, and other agents can use it through MCP. It asks before it sends, posts, buys or deletes. "
-            f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']}; voice {t['voice']}; speech recognition {t['ears']}.")
+            f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']};{small} voice {t['voice']}; speech recognition {t['ears']}." + takes_over(t))
+
+
+def takes_over(t):
+    """The spare, for whoever is told what TerpPilot runs on. t: from told()."""
+    return f" When one of the models cannot be reached or its limit is reached, their spare takes over until it answers again: {t['spare']}." if "spare" in t else ""
 
 
 VOICE = "ChatGPT", "chatgpt.com", 443
@@ -385,7 +493,7 @@ def where(m):
 
 
 def reaches(setup=None):
-    """Everything outside this program that has to be there."""
+    """Everything outside this program that has to be there. Not the helper: without it the usual model does its jobs, so nobody waits for it. Not the spare: that one is only looked for when it is needed."""
     s = setup or now()
     out = [where(s["brain"]), where(s["thinker"])]
     if s["voice"]["use"] == "chatgpt" and not silent.on:
@@ -530,7 +638,7 @@ def addons(names, setup=None):
     """Which of these add-ons are wanted."""
     s = setup or now()
     only, out = s["addons"].get("use"), s["addons"].get("leave_out", [])
-    if "claude" not in (s["brain"]["use"], s["thinker"]["use"]) and not only:
+    if "claude" not in (s["brain"]["use"], s["thinker"]["use"], *s.get("away", ())) and not only:         # away: his own choice, while another one stands in, see fallback.py
         out = out + ["workers"]                 # its agents are Claude's own
     if not s.get("servers"):
         out = out + ["servers"]                 # none is connected

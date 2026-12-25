@@ -270,7 +270,8 @@ RULES = [(act, near, re.compile(x)) for act, near, x in (
                   r"(?:don't|do not) bother (?:finishing|resuming|continuing(?: with)?|going on with|carrying on with|with) (?:the rest of )?@|never ?mind @(?: (?:just )?(?:forget (?:about )?it|drop it|leave it))?"),
     ("forget", 1, rf"(?:(?:never ?mind|forget it|leave it|stop) )?{MYSELF}"),
     ("forget", 0, rf"(?:never ?mind|forget|leave|drop|cancel|stop) @ {MYSELF}"),
-    ("pause", 0, rf"(?:pause|hold|stop|halt|interrupt) @(?: (?:after this (?:step|one)|{BREAK}|here|there)(?: {BREAK})?)?|(?:pause|stop|wait|hold) after (?:this|that) (?:step|one)"),
+    ("pause", 0, rf"(?:pause|hold|stop|halt|interrupt) @(?: (?:after this (?:step|one)|{BREAK}|here|there)(?: {BREAK})?)?|(?:pause|stop|wait|hold) after (?:this|that) (?:step|one)|(?:end|quit|exit|cancel|abort|terminate) @"),
+    ("pause", 1, r"quit|(?:end|quit|terminate) it"),
     ("resume", 1, rf"{GO}(?: from there| {WHERE})?|(?:go on|carry on|continue) with (?:it|that|the rest)|(?:continue|resume) it|do the rest|pick (?:it )?(?:back )?up(?: again)? {WHERE}|pick it (?:back )?up again|start again {WHERE}"),
     ("resume", 0, rf"(?:(?:{GO}|go ahead)(?: with)?|finish(?: off| up)?) (?:the rest of )?@(?: {WHERE}| from (?:there|before|earlier))?|do the rest of @|pick @ (?:back )?up(?: again)?(?: {WHERE})?|pick up @(?: again)?(?: {WHERE})?|{GO} {WHERE} (?:with|in) @"),
     ("skip", 1, rf"skip {IT}(?: and {REST})?|{GO} without {IT}|leave {IT} out and {REST}|(?:never ?mind|forget(?: about)?|skip|leave) {IT} (?:and )?(?:just )?go to the next step|(?:never ?mind|forget|skip|leave) {IT} (?:and )?(?:just )?(?:do|try|start|{GO} with|(?:go|move) on to) {NEXT}"),
@@ -345,7 +346,7 @@ def swapped(rule, said):
     return said[:hits[-1].start()] + "@" + said[hits[-1].end():] if hits else said
 
 
-def forms(said, s):
+def forms(said, s, going=False):
     """What he said, and the same with @ for the routine."""
     name = called(s)
     yield said
@@ -356,7 +357,7 @@ def forms(said, s):
         what = " ".join(words.clean(s["what"])) if isinstance(s["what"], str) else ""
         tail = rf"(?: (?:(?:for|on|about|with|to) )?{re.escape(what)})?" if what else ""
         it = swapped(rf"(?:(?:the|my|that) )?(?:whole )?{re.escape(name)}{tail}", said)
-        if " " in name or re.search(r"\b(?:with|of) @", it):          # "restart Discord" is the program, also with a routine of that name
+        if " " in name or re.search(r"\b(?:with|of) @", it) or going and re.fullmatch("(?:stop|end|quit|exit|cancel|abort) @", it):          # "restart Discord" is the program, also with a routine of that name
             yield it
 
 
@@ -372,7 +373,7 @@ def quick(said, run, going=False):
     if not going and old >= LONG:
         return None
     left_, fresh = bool(set(s["state"]) & set(OPEN)), going or old < SOON
-    for text in forms(said, s):
+    for text in forms(said, s, going):
         for act, near, rule in RULES:
             if not (m := rule.fullmatch(text)):
                 continue

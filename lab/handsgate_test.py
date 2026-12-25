@@ -17,6 +17,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 WINDOWS = {"window", "page", "side", "w", "x", "current", "here", "spot", "native"}          # what the parts call a window, also as self.window; and native.press
 GIVES = {"at", "current", "front_of", "go", "open"}                                          # desk.at(...).click(...): these hand one out
+VIA = {"visits", "hit", "type", "into"}                                                        # helpers that press in the window they are handed: visits(window, url, still). Whoever calls one of them stands in the list as well
 TOOLS = {"click", "double_click", "right_click", "set_value", "type_text", "press_key", "hotkey", "drag"}       # hands.call("click", ...), the way under all of it
 SKIP = {"pilot": "it is the one that asks", "page": "it is the hands on a page", "hands": "the hands", "desktop": "hands out the windows", "jab": "the hands in Java's windows, called where hands.call is"}
 
@@ -36,6 +37,8 @@ REVIEWED = {
     "dictate.Box.put": "his own words, as he dictates them. The box is refused where risk() would ask, in a terminal and for a password",
     "gdocs.Gdocs.aside": f"harmless: {OWN}, to read Google's plain copy of the same file",
     "gdocs.Gdocs.drop": "harmless: escape, out of a cell he or it was typing into, and only while stay() finds the same sheet with the cursor in it. The cell has again what it had before",
+    "gdocs.Gdocs.hit": "one key, after stay() found the same page and only with the cursor in the place it is handed. Who asks stands with each part that calls it",
+    "gdocs.Gdocs.type": "letters, in the same way as Gdocs.hit",
     "gdocs.Gdocs.shut": f"harmless: closes {OWN[:11]}, found by its id, and shows the one he had",
     "gdocs.Gdocs.whole.got": "harmless: loads that plain copy again, in its own tab",
     "gdocs.Gdocs.go": "harmless: goes to a cell by the box with the cell's name. Enter only when the box says that name, and stay() looks for the same sheet",
@@ -50,6 +53,7 @@ REVIEWED = {
     "knobs.menu": f"{ASKED}. proof.py opens a menu to see what is ticked, and chooses nothing",
     "knobs.page_menu": ASKED,
     "knobs.unfold": f"{FORM}: opens or closes an entry of a tree",
+    "knobs.into": f"{FORM}: a click into one field of a date or a time",
     "knobs.turn": f"{FORM}: a slider",
     "knobs.choose": f"{FORM}: an option of a list. A risky one that was not named in full is refused here",
     "knobs.choose.shut": f"{FORM}: closes that list",
@@ -90,9 +94,23 @@ REVIEWED = {
     "strokes.Strokes.let_go": "harmless: picks another tool in Paint",
     "strokes.Strokes.undo": "harmless: the drawing board's own undo or redo",
     "surf.Surf.show": "harmless: the tab he named",
-    "surf.Surf.away": "asks right there, by risk() on the button that refuses. The press before it only opens the notice's settings",
-    "surf.Surf.switched_off": "harmless: switches optional cookies off, and stops when a switch may belong to anything else",
+    "gather.Gather.visit": "harmless: opens the address of a page of results again that he was on a moment ago",
+    "manytabs.Closer.reopen.back": "harmless: brings the tabs back that it closed a moment ago, when he says undo that",
+    "sift.Sift.press": "asks right there, by risk() on that filter, and looks again after the yes",
+    "sift.Sift.span": "asks right there, by risk() on Enter in the box for the price",
+    "sift.Sift.write": "asks right there, by risk() on the box and what goes into it",
+    "sitesearch.Sitesearch.enter": "his own words in the site's search box. Sitesearch.search asks before for any that he did not say, and leaves a box for passwords alone",
+    "sitesearch.Sitesearch.push": "asks right there, by risk() on that button, and looks again after the yes",
+    "sitesearch.Sitesearch.search": "asks right there for words in the address that he did not say",
+    "surf.Surf.pressed": "asks right there, by risk() on that button of the cookie notice",
+    "tabkeeper.Tabkeeper.addresses": "harmless: goes back to the tab he was on",
+    "results.Results.open": "asks right there, by risk() on that link and by what its address can do, and looks again after the yes",
+    "retouch.Place.press": "asks right there, by risk() on the keys, or goes through pilot.act",
+    "retouch.Place.put": "his own words: he asked for this change in his own text, and undo puts back what stood there",
+    "manytabs.Closer.open": "harmless: opens again the tabs it closed a moment ago, when he says undo that",
+    "manytabs.Closer.close": "asked before: the card names every tab, and each is looked up again right before it is closed",
     "surf.Surf.zoom": "harmless: the browser's zoom",
+    "surf.Surf.by_keys": "harmless: the browser's zoom, by its own keys",
     "system.System.do_paste": "asks right there, by risk() and formula(): in a terminal, with new lines, and for formulas. A picture or files that are copied go in without a question, as with a ctrl+v step",
     "tunes.Tunes.goes": "no press of its own: Spot.visit, see there",
     "tunes.Tunes.start": "asks in Tunes.serve, for words to search that he did not say. The press is on a song in a list of PLACES",
@@ -137,9 +155,10 @@ def presses(module, text, does):
 
     def go(at, names):
         for n in ast.iter_child_nodes(at):
-            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
-                what, first = n.func.attr, n.args[0] if n.args else None
-                if what in does and is_window(n.func.value) or what == "call" and isinstance(first, ast.Constant) and first.value in TOOLS:
+            if isinstance(n, ast.Call) and isinstance(n.func, (ast.Attribute, ast.Name)):
+                bare, first = isinstance(n.func, ast.Name), n.args[0] if n.args else None
+                what = n.func.id if bare else n.func.attr
+                if not bare and (what in does and is_window(n.func.value) or what == "call" and isinstance(first, ast.Constant) and first.value in TOOLS) or what in VIA and not (bare and what == "type") and first is not None and is_window(first):          # type(x) is Python's own
                     out.setdefault(".".join([module, *names]), []).append(n.lineno)
             go(n, names + [n.name] if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else names)
     go(ast.parse(text), [])
@@ -167,7 +186,7 @@ if sys.argv[1:] == ["list"]:
 # ---- does it notice? On sources that were made up for this
 part = lambda body: "class Part:\n    def serve(self, step, window):\n        " + body
 seen = lambda body: presses("part", part(body), does)
-for body in ("window.click(window.rows[step['id']])", "self.window.chord('enter')", "self.desk.at(x).click(tab)", "self.host.hands.call('click', element_token=1)", "later = lambda: window.key('enter')"):
+for body in ("window.click(window.rows[step['id']])", "self.window.chord('enter')", "self.desk.at(x).click(tab)", "self.host.hands.call('click', element_token=1)", "later = lambda: window.key('enter')", "self.hit(window, on, 'enter', at)", "visits(window, address, still)"):
     check(f"a new press past pilot.act is noticed: {body}", list(seen(body)) == ["part.Part.serve"], seen(body))
 new, old = compare(seen("window.click(1)"), {})
 check("and the message says where, and what to do", len(new) == 1 and not old and "part.py line 3" in new[0] and "terppilot.act" in new[0] and "REVIEWED" in new[0], new)

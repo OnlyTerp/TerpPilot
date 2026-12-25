@@ -112,7 +112,7 @@ def order(said, text):
 
 def tells(said):
     """"Could you explain that we are closed?" has a sentence of his own in it. "Say that differently" has none."""
-    return bool(re.fullmatch("(?:also )?" + asks.TELL, END.sub("", FRONT.sub("", plain(said) + " ").strip())))
+    return bool(re.fullmatch(f"(?:also )?(?:{asks.TELL}|{asks.NOTE})", END.sub("", FRONT.sub("", plain(said) + " ").strip())))
 
 
 def ordered(said, there, deep=0):
@@ -384,7 +384,7 @@ class Marked:
         if box and not box.page and box.el is None:         # a program that draws its boxes itself, and still tells Windows what is marked
             box.el = self.focus()
         spot = box and self.spot()
-        self.held = tidy(spot.GetText(MOST * 2)) if spot else self.elsewhere() if not box else ""     # with the cursor in a box, what is marked in another one is not meant
+        self.held = stands(spot, MOST * 2) if spot else self.elsewhere() if not box else ""     # with the cursor in a box, what is marked in another one is not meant
         self.text = self.held.strip()
         if not self.text:
             return
@@ -443,7 +443,7 @@ class Marked:
     def same(self):
         """Is it still marked, in the window in front, with the cursor there?"""
         spot = self.box and self.box.here(self.s) and self.spot()
-        return bool(spot) and tidy(spot.GetText(MOST * 2)) == self.held
+        return bool(spot) and stands(spot, MOST * 2) == self.held
 
     def write(self, new):
         """The new text over the marked one. What was marked around it, like the line break behind a whole line, stays. Says what is in the way, or nothing."""
@@ -474,14 +474,14 @@ class Marked:
             spot = self.spot().Clone()
             for end, blank in ((0, front), (1, back)):
                 for _ in range(2 * len(blank)):
-                    text = tidy(spot.GetText(MOST * 2))
+                    text = stands(spot, MOST * 2)
                     if (text[:1] if end == 0 else text[-1:]).strip():
                         break
                     spot.MoveEndpointByUnit(end, 0, 1 if end == 0 else -1)
-            if tidy(spot.GetText(MOST * 2)) == self.text:
+            if stands(spot, MOST * 2) == self.text:
                 spot.Select()
                 time.sleep(.2 if self.box.page else .03)           # some editors notice only a moment later
-                if tidy(self.spot().GetText(MOST * 2)) == self.text:
+                if stands(self.spot(), MOST * 2) == self.text:
                     self.held = self.text
                     return new
         except Exception:
@@ -490,6 +490,8 @@ class Marked:
 
     def put(self, new):
         box = self.box
+        if (still := box.holds().get("still")) and not still():
+            raise dictate.NoBox("Click into the box first")
         if not new and not box.at_once:                 # only emojis were marked: typing nothing would leave them there. One backspace, a second would take a letter of his
             return box.erase(1)
         if box.page and new[:1] in "([{\"'`*_~<":                  # some editors put brackets around what is marked instead of writing over it
@@ -552,7 +554,7 @@ class Marked:
             was, size = ends(box.hwnd), box.size(new)
             native.send(box.hwnd, 0xB1, self.start, self.start + size)
             spot = self.spot()
-            if flat(tidy(spot.GetText(-1)) if spot else "") != flat(new):
+            if flat(stands(spot) if spot else "") != flat(new):
                 native.send(box.hwnd, 0xB1, *was)
                 raise undo.Left("You changed it since, so I left it.")
         else:
@@ -573,7 +575,7 @@ class Marked:
             spot.MoveEndpointByRange(0, spot, 1)
             spot.MoveEndpointByUnit(0, 0, -len(new))
             for _ in range(new.count("\n") + 1):                    # a line break is one step here and two there
-                if tidy(spot.GetText(-1)) == new:
+                if stands(spot) == new:
                     return spot
                 spot.MoveEndpointByUnit(0, 0, -1)
         except Exception:
@@ -583,6 +585,11 @@ class Marked:
 
 def tidy(text):
     return str(text or "").replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")
+
+
+def stands(spot, most=-1):
+    import page
+    return tidy(page.paragraphs(spot, most))
 
 
 def ends(hwnd):

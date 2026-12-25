@@ -20,7 +20,9 @@ VERSION = r"(?:version|summary|take|translation|draft|wording|rewrite|alternativ
 
 
 # These bring words of his own, so they can be meant for the page as well.
-TELL = r"(?:add|mention|include|say|point out|make clear|make it clear|emphasi[sz]e|stress|explain)(?: in (?:it|there|this))? that (?:i|i'm|i'll|i've|we|we're|we'll|we've|he|he's|she|she's|they|they're|you|you're|it's|it is|it will|there|there's|(?:the|my|our|his|her|their|your) .+? (?:is|are|was|were|will|has|have|can|cannot|can't|isn't|won't|needs?|must|does|did|doesn't|didn't))\b.*"
+CLAUSE = r"(?:i|i'm|i'll|i've|we|we're|we'll|we've|he|he's|she|she's|they|they're|you|you're|it's|it is|it will|there|there's|(?:the|my|our|his|her|their|your) .+? (?:is|are|was|were|will|has|have|can|cannot|can't|isn't|won't|needs?|must|does|did|doesn't|didn't))\b.*"
+TELL = rf"(?:add|mention|include|say|point out|make clear|make it clear|emphasi[sz]e|stress|explain)(?: in (?:it|there|this))? that {CLAUSE}"
+NOTE = rf"add (?:an?|one|another) (?:[\w-]+ ){{0,3}}?(?:sentence|line|paragraph|disclaimer|apology|reminder|note|p ?s) (?:that(?! (?:i|we|you|they) (?:can|could|will|might) (?:use|reuse|send|share|post|copy|put|show|read|quote|print)\b)|saying(?: that)?) {CLAUSE}"          # "a line that we can use in the newsletter" says what it is for, and not what it says
 
 
 def rules(IT, SHAPE, TONGUE):

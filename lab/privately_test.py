@@ -30,7 +30,7 @@ class Desk(desktop.Desktop):
     def windows(self): return [dict(window_id=h, pid=h, app_name=self.exe.rsplit("\\", 1)[-1], title="News", minimized=False) for h in self.tabs]
     def front_of(self, x): return self.window(x["window_id"])
     def window(self, hwnd, url=NEWS):
-        w = Fake(at=dict(window_id=hwnd), url=url, body=[1, 2], app=self.exe.rsplit("\\", 1)[-1]); w.read = lambda: w; w.settle = lambda _: w; w.visit = lambda to: self.visited.append((hwnd, to)); return w
+        w = Fake(at=dict(window_id=hwnd), url=url, failed=False, body=[1, 2], app=self.exe.rsplit("\\", 1)[-1]); w.read = lambda: w; w.settle = lambda _: w; w.visit = lambda to: self.visited.append((hwnd, to)); return w
 
 
 def go(d, url=NEWS, current=None):

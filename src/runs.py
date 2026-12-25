@@ -29,6 +29,7 @@ import tongue
 import tutor
 import words
 from pc import Declined, Trouble, news
+from pilot import MOVES
 
 LOOK, BLIND = .5, 4             # seconds between two looks at a window he waits for, and how often it may be unreadable in a row
 ANSWER = 60                     # seconds "which one?" stays open
@@ -99,6 +100,7 @@ def asking(cue):
 
 class Runs:
     sign, which = "", None      # until begun: then none of this is on
+    known = frozenset()         # the windows there were then
     watched = None              # the window that a "wait until" looked at: what comes next is meant for that one
 
     def begun(self):
@@ -106,8 +108,7 @@ class Runs:
         self.state["course"] = {}
         self.lesson, self.which, self.lately, self.sign = tutor.Lesson(), None, ("", 0), secrets.token_hex(8)
         self.errands = []               # what a schedule or a watcher has handed in and is not through yet
-        self.pausing, self.since_run, self.own, self.doing = False, False, False, ""        # doing: the step of a run that is being done. since_run: he asked for something else after the run. own: this request was about a routine
-        self.started = threading.local()        # phone: the run in this thread was started from his phone
+        self.pausing, self.since_run, self.own, self.at_step = False, False, False, ""        # at_step: the step of a run that is being done. since_run: he asked for something else after the run. own: this request was about a routine
 
     # ---- his words ---------------------------------------------------------
     def sure(self, act, **more):
@@ -115,7 +116,11 @@ class Runs:
         return dict(do="habit", act=act, sign=self.sign, **more)
 
     def certain(self, step):
-        return step.pop("sign", None) == self.sign and bool(self.host.said)
+        return step.pop("sign", None) == self.sign and bool(self.host.said) and not self.remote()
+
+    def remote(self):
+        """Is this asked for from his phone (phones.py)? Then no word counts as his own: a run is gone on with, and a routine is changed, only after a yes at the PC."""
+        return bool(getattr(self.host, "by_phone", False))
 
     def plain(self):
         """The routines that are only words. One he showed by hand has its own way of being changed and run."""
@@ -131,13 +136,13 @@ class Runs:
 
     def taking(self, raw):
         """What comes before everything else: an answer to a question of ours, and what he says to a lesson."""
-        if not self.sign or not self.which and not self.lesson.open():
+        if not self.sign or self.remote() or not self.which and not self.lesson.open():
             return None
         raw = self.heard(raw)
         said = " ".join(words.clean(raw))
         if self.which and time.time() - self.which[1] < ANSWER and (edit := amend.pick(self.which[0], said)):
             return self.sure("edit", edit=edit, aloud=True)
-        if self.lesson.open() and said != self.doing and not self.showing(raw) and (edit := self.lesson.take(said, raw)) and not (edit["act"] == "done" and not edit.get("name") and self.elsewhere() and not OURS.search(said)):
+        if self.lesson.open() and said != self.at_step and not self.showing(raw) and (edit := self.lesson.take(said, raw)) and not (edit["act"] == "done" and not edit.get("name") and self.elsewhere() and not OURS.search(said)):
             return self.sure("lesson", edit=edit, aloud=True)
 
     def showing(self, raw=None):
@@ -149,7 +154,7 @@ class Runs:
 
     def about(self, raw):
         """What he wants with a run or a routine, where no model is needed."""
-        if not self.sign:
+        if not self.sign or self.remote():
             return None
         raw = self.heard(raw)
         said, run = " ".join(words.clean(raw)), self.state["course"]
@@ -174,7 +179,7 @@ class Runs:
 
     def long(self, raw):
         """One request with at least three parts, done as a run. "more": he may not be done talking."""
-        if self.sign and not self.running and not self.lesson.open() and (steps := split.steps(raw)) and not tutor.SECRET.search(" ".join(words.clean(raw))) and not tutor.CARD.search(raw) and privacy.scrub(raw) == raw:
+        if self.sign and not self.remote() and not self.running and not self.lesson.open() and (steps := split.steps(raw)) and not tutor.SECRET.search(" ".join(words.clean(raw))) and not tutor.CARD.search(raw) and privacy.scrub(raw) == raw:
             return self.sure("long", steps=steps, more=True)
         return None
 
@@ -254,8 +259,7 @@ class Runs:
         self.watched = None
         if name:
             self.lately = name, time.time()
-        phone = getattr(self.host, "by_phone", False)          # it was started there, so no step of it counts as his own word
-        threading.Thread(target=self.go, args=(name, asks, self.turn, todo, run, phone), daemon=True).start()
+        threading.Thread(target=self.go, args=(name, asks, self.turn, todo, run, self.remote()), daemon=True).start()
 
     # ---- running -----------------------------------------------------------
     def written(self, run):
@@ -280,10 +284,9 @@ class Runs:
         self.host.push(t="habit", do="course", name=s["name"], steps=[dict(text=x, state=y or "todo") for x, y in zip(s["steps"], s["state"])], at=s["at"], how=s["how"], why=s["why"], going=going, can=course.can(run, going))
 
     def go(self, name, asks, turn, todo, run, phone=False):
-        """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something."""
+        """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something. phone: it was started there, so no step of it counts as his own word."""
         bad, start, shown, late, ask, n, ended = [], time.perf_counter(), any(seen for _, seen, _ in asks), False, "", 0, False
         title, on = sentence(name) or "Your request", lambda: self.turn == turn and not self.closed
-        self.started.phone = phone
         try:
             for at in todo:
                 ask, seen, cue = asks[at]
@@ -298,7 +301,7 @@ class Runs:
                     self.host.push(t="habit", do="run", name=name, step=n, of=len(asks), text=ask)
                     if seen:                    # one he showed by hand: teach.py does exactly that
                         self.host.teach.armed, self.host.teach.rest = (ask, seen), [x for _, x, _ in asks[n:]]
-                    r = (self.cue(cue, on) if cue else self.ask(ask)) or {}
+                    r = (self.cue(cue, on, phone) if cue else self.ask(ask, phone)) or {}
                 if not on() and r.get("status") in FINE:        # it was through before he said stop, so it is not done again
                     course.mark(run, at, "done")
                 if not on() or r.get("status") == "stopped":
@@ -364,16 +367,30 @@ class Runs:
         self.host.log("habit", ran=name, steps=len(todo), failed=len(bad))
         news(self.host, text)
 
-    def ask(self, text):
+    def ask(self, text, phone=False):
         """One step, as a request of its own."""
-        self.doing, hwnd, self.watched = " ".join(words.clean(text)), self.watched, None
+        self.at_step, hwnd = " ".join(words.clean(text)), self.follow()
+        before = self.standing() if hwnd else set()
         try:                                    # he may be in another window by now, and "type hello" is not for that one
-            phone = getattr(self.started, "phone", False)
-            return self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}), **(dict(phone=phone) if phone else {}))
+            r = self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}), **(dict(phone=True) if phone else {}))
         finally:
-            self.doing = ""
+            self.at_step = ""
+        if hwnd:
+            now, front = self.standing(), self.front()
+            if any(isinstance(x, dict) and (x.get("do") in MOVES or x.get("do") == "pc" and x.get("app")) for x in (r or {}).get("steps") or ()) or now and hwnd not in now:
+                self.watched = None             # it went somewhere, or closed that window: from here on it is the one in front again
+            elif before and front and front not in before:
+                self.watched = front            # what this step opened, such as "Save as"
+        return r
 
-    def cue(self, cue, on):
+    def follow(self):
+        """The window that the steps after a "wait until" are for, or None for the one in front. A dialog that it opened since takes its place."""
+        hwnd, front = self.watched, self.front() if self.watched else None
+        if front and front != hwnd and self.known and front not in self.known and self.kin(front, hwnd):
+            self.watched = front
+        return self.watched
+
+    def cue(self, cue, on, phone=False):
         """A step that is no request. Gives what host.do gives."""
         kind = cue["kind"]
         if kind == "wait":
@@ -395,7 +412,7 @@ class Runs:
         if kind == "if":
             try:                                # did: which side, and how much of it is done. What was sent there is not sent again when he says "try again"
                 if not (did := cue.get("did")):
-                    text = "" if cue.get("open") else self.shown()
+                    text = "" if cue.get("open") else self.shown(self.follow())
                     if not cue.get("open") and not text.strip():
                         raise Trouble("I can't read anything in that window")
                     did = "then" if cues.holds(cue, text, self.programs() if cue.get("open") else ()) else "other", 0
@@ -405,7 +422,7 @@ class Runs:
             for ask, inner in cue[side][n:]:
                 if not on():
                     return dict(status="stopped")
-                r = (self.cue(inner, on) if inner else self.ask(ask)) or {}
+                r = (self.cue(inner, on, phone) if inner else self.ask(ask, phone)) or {}
                 if r.get("status") == "ended":
                     cue.pop("did", None)
                 if r.get("status") not in FINE:
@@ -421,14 +438,14 @@ class Runs:
         return dict(status="failed", say=f"I do not know the step {kind!r}")
 
     def until(self, cue, on):
-        end, blind, hwnd = time.monotonic() + cue["most"], 0, self.front()
+        end, blind, hwnd = time.monotonic() + cue["most"], 0, self.follow() or self.front()
         while on():
             if self.pausing:
                 return dict(status="paused")
             began = time.monotonic()
             try:
                 if cues.holds(cue, self.shown(hwnd)):
-                    self.watched = hwnd
+                    self.watched, self.known = hwnd, self.standing()
                     return dict(status="done")
                 blind = 0
             except Trouble as e:
@@ -466,12 +483,15 @@ class Runs:
                     will = list(r["steps"]) if r.get("taught") else [ask for ask, _ in self.prepare(r["steps"], s["what"], plain, [n for n in self.state["routines"] if n not in plain])]
                 except ValueError as e:
                     raise trouble(e)
-            if not self.host.approve(what, "; ".join(will) or course.tell(run, self.on_way())):
+            out = [x for i, (x, how_) in enumerate(zip(s["steps"], s["state"])) if how_ in course.OPEN and i not in todo] if how not in ("over", "pause", "forget") else []
+            will = "; ".join(will) + (". " * bool(will) + "Left out: " + "; ".join(out) if out else "")
+            if not self.host.approve(what, will or course.tell(run, self.on_way())):
                 raise Declined("he said no")
             if self.state["course"] is not run:
                 raise Trouble("another routine ran meanwhile, so I left it")
             if json.dumps(self.state["routines"]) != was:
                 raise Trouble("a routine was changed meanwhile, so I left it")
+            run.pop("asked", None)              # that yes was for going on. The question he left open is asked again
         return self.pick_up(how, at)
 
     def same(self, r, s):
@@ -570,7 +590,7 @@ class Runs:
         """A routine with other steps than usual, this once."""
         if not self.certain(step):
             raise Trouble("he did not ask for this himself, so it was not done")
-        if self.doing:                          # as a step of another one it would run beside it
+        if self.at_step:                          # as a step of another one it would run beside it
             raise Trouble("a part of a routine cannot be a step of another one yet")
         self.own = True
         self.run(dict(name=step["name"]), None, step["steps"])
@@ -657,7 +677,7 @@ class Runs:
         own, self.own = self.own, False
         steps = [x for x in (result or {}).get("steps") or [] if isinstance(x, dict)]
         started = next((x.get("name") for x in steps if x.get("do") == "habit" and x.get("act") == "run"), None)
-        if own or self.running and not started or " ".join(words.clean(request)) == self.doing:
+        if own or self.running and not started or " ".join(words.clean(request)) == self.at_step:
             return
         self.which = None                       # "the second one" and "remove step two" are about something else by now
         if not started:

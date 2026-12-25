@@ -1,55 +1,49 @@
 name = "hub"
-about = "Tells you what waits for you on GitHub: pull requests that want your review, whether the checks passed on your last one, new issues, and what is assigned to you. It only reads. It needs a key of yours that can only read: a fine-grained token in the Windows variable TERPPILOT_GITHUB_TOKEN."
+about = "GitHub by voice, over the internet, through GitHub's own program gh on this PC and the account it uses, which every question names: pull requests that wait for you, whether the checks are green and why they failed, review comments. Comments, new issues, new pull requests, approving, merging and running checks again only after your yes. Only github.com. It never asks for a token and deletes nothing."
 author = "TerpPilot"
 version = "0.1"
 
-# The key: on github.com, Settings, Developer settings, Personal access tokens, Fine-grained tokens. Give it an end date, choose the repositories, and under
-# Repository permissions set these four to "Read-only": Pull requests, Issues, Actions, Commit statuses. Metadata comes with them. Nothing else, and nothing with "write".
-# Such a key sees the private repositories of one owner, you or one organization, besides everything that is public.
-# Do not use a token here that can write: it would work, but this add-on has no use for it.
-#
-# sites: GitHub's own address for programs, and no other. Nothing is ever sent there but questions.
-# private: names of your repositories, titles and people stay out of TerpPilot's own logs. The model that answers you still reads them.
-may = ["sites", "private"]
-
-[sites]
-"api.github.com" = {key = "TERPPILOT_GITHUB_TOKEN", header = "Authorization", as = "Bearer {key}"}
-
-[options]
-repositories = {is = [], about = "Repositories of others that you ask about by their short name, each as owner/name"}
+# programs: it runs gh.exe, which has to be installed and signed in by you. files: it reads .git/config and .git/HEAD of the project in front, and which
+# folders VS Code and its relatives had open, to know which repository is meant. It writes no file. windows: the address, title or prompt of the window in front, for the same reason.
+# words: to tell you when a text that would go out is not what you said. private: a repository can be private, so what comes back stays out of the logs.
+may = ["programs", "files", "windows", "words", "private"]
 
 [[try]]
-say = "Which pull requests wait for me?"
+say = "Are there any pull requests waiting for me?"
 do = "hub"
 
 [[try]]
-say = "Did the checks pass on my last pull request?"
+say = "Why did the checks fail on pull request forty two?"
 do = "hub"
 
 [[try]]
-say = "Any new issues in terppilot?"
+say = "Read me the review comments on that pull request."
 do = "hub"
 
 [[try]]
-say = "What is assigned to me on GitHub?"
+say = "Open an issue on GitHub called login button does nothing on a small window."
 do = "hub"
 
 [[try]]
-say = "Is CI green on pull request 12 in terppilot?"
+say = "Make a pull request from this branch."
 do = "hub"
 
 [[try]]
-say = "Do I have anything not pushed in terppilot?"
+say = "Merge pull request seventeen."
+do = "hub"
+
+[[try]]
+say = "Merge these two cells."
 do = ""
 
 [[try]]
-say = "Merge my last pull request."
+say = "What's new on YouTube?"
 do = ""
 
 [[try]]
-say = "Open GitHub."
+say = "Commit this and push it."
 do = ""
 
 [[try]]
-say = "Are there any issues with my printer?"
+say = "Read me the comments under this video."
 do = ""

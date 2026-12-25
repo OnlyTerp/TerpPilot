@@ -168,6 +168,7 @@ class Words:
         self.unsung = re.compile(rf"\b(?:{either(d.get('unsung', []))})\b")
         alone, within = ([x for x in d.get("refers", []) if x.startswith("=") is whole] for whole in (True, False))
         self.refers = re.compile(rf"(?:{either(alone)})$|(?:.* )?(?:{either(within)})(?: |(?<=')|$)")
+        self.here = re.compile(rf"(?:{either(d.get('here', []))})(?: |$)")
         self.brings = {name: re.compile(r"\b(?:" + "|".join(".*".join(re.escape(plain(b)) + r"\w*" * b.endswith("*") for b in x.split("...")) for x in d["brings"][name]) + r")\b") for name in d.get("brings", ())}
         self.fixed, self.open = {}, []          # whole sentences, and those with something in them to fill in
         for english, patterns in d["do"].items():
@@ -273,8 +274,10 @@ class Words:
                     return None                 # "a las ocho una reunión", "a las 8 10 minutos de yoga": is the second number still the time, or what it is about?
                 elif "when" in fill and (self.join.match(got) or self.clock.left.match(got)):
                     return None                 # some of the time is still in there: "y a las 9 ...", "marzo a las 9 ...", "... mañana"
-                elif self.asking.match(got) or english == "search for {words}" and (self.the.match(got) or self.no.match(got)):
+                elif self.asking.match(got) or english in ("search for {words}", "search this site for {words}", "find {words} on this page") and (self.the.match(got) or self.no.match(got)):
                     return None                 # he wants an answer or a thing of his, not a page of results, or no search at all
+                elif english == "search for {words}" and self.here.match(got):
+                    return None                 # "busca en este sitio": the web is not where he wants it
                 elif hunts and (self.unsought.match(got) or self.refers.match(got) and len(got.split()) < 2 or self.points.match(got) and len(got.split()) < 4 or self.no.match(got) and len(got.split()) < 2):
                     return None                 # "cerca di aprire Discord" is "try to", and "cherche ça sur Google" is for who knows what "ça" is
                 elif hunts and (kind := self.nicely.search(said)) and kind[0] != got and (kind.start() <= m.start(slot) or kind.end() == m.end(slot)):
@@ -523,6 +526,18 @@ def asks(text):
     return code != "en" and any(p.rstrip().endswith("?") and plain(p) in known(code).go for p in ENDS.split(text))
 
 
+# The button that only leads back, as it is called in these languages. A yes to "¿Pulso Cancelar?" is none to "Comprar"
+BACK = set("cancel cancelar cancela cancelo cancele anular volver atras abbrechen abbreche abbruch zuruck behalten behalte annuler annule retour garder garde conserver annulla annullare annullo indietro mantieni mantenere conserva voltar volto manter mantenho".split())
+DROPS = re.compile(r"\b(?:delete|remove|erase|discard|cancel|borr|elimin|cancel|anul|losch|abbrech|storn|entfern|supprim|annul|effac|apag|exclu|remov)")
+PUSHES = re.compile(r"\b(?:puls|presion|apret|toc|drück|druck|klick|appuy|cliqu|prem|clicc|clic|apert)")
+
+
+def backs_out(said, what):
+    """Is this about the button that leads back, while another one waits? "Cancel the order" is also how a voice says "delete the order", so for that it has to be about pressing."""
+    its = set(plain(what).split())
+    return any(BACK & set(p.split()) - its and (PUSHES.search(p) or len(p.split()) < 4 and not DROPS.search(plain(what))) for p in map(plain, ENDS.split(said)))
+
+
 def puts(said, label, need, own="", question=""):
     """Was this our own question, word for word, about the button with this label, or with most of the words that it has to be about?
     question: all of it as it is asked in his language. own: the words of this program in it, if they are translated: nearly all of those have to be there, with every
@@ -718,6 +733,21 @@ def about(text):
     """What stands below that question, sentence by sentence. Only what this program wrote itself: a note, a file or a request of his is saved as he said it, so it is shown that way too."""
     said = card(text, "about")
     return said if said != text or code == "en" else ". ".join(card(x, "about") for x in text.split(". "))
+
+
+@functools.lru_cache(None)
+def lines(of):
+    """What the bar says in the first minutes: whole lines first, then those with something to fill in, the longest first."""
+    both = sorted(ALL.get(of, {}).get("bar", {}).items(), key=lambda x: ("{}" in x[0], -len(x[0].replace("{}", ""))))
+    return [(re.compile(re.escape(k).replace(r"\{\}", "(.+?)"), re.S), v) for k, v in both]
+
+
+def bar(text, of=None):
+    """One of those lines in his language, or in another one. The bar does the same with what it writes itself (capsule.html). Apart from say(), because "Sign in to {}" would fit a question that waits for a yes."""
+    for rule, line in lines(of or code):
+        if m := rule.fullmatch(text):
+            return line.format(*(bar(x, of) for x in m.groups()))
+    return text
 
 
 def note():

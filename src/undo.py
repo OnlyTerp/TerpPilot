@@ -45,6 +45,7 @@ QUIET = {"sys": {"find", "clipboard", "read", "pc", "power", "undo"}, "media": {
          "drag": {"pan", "zoom", "hover", "undo", "redo", "double", "right"}, "pc": {"reload", "keep scrolling", "stop scrolling"}, "guide": None, "follow": None, "listen": None, "cells": None, "doc": None, "gsheet": None, "gdoc": None, "peek": None, "fill": None, "count": None, "space": None, "undo": None, "fix": None, "timer": None, "weather": None, "list": None, "remember": None, "forget": None, "recall": None, "page": None, "check": None, "papers": None, "tools": None, "tool": None, "teach": None, "rest": None, "agenda": None, "tweak": None, "skill": None, "pin": {"list", "there"}, "program": {"updates", "stop"}}
 QUIET["drag"] |= {"middle", "pick", "let go"}
 LOOSE = {"files", "files window", "window", "sound", "setting", "clipboard", "timer", "note", "list", "habit", "addon"}      # what goes back by itself, whatever was pressed after it
+QUIET["results"] = {"", "best", "list", "compare", "count"}        # without "open" it only reads
 QUIET["pdf"] = None              # it notes its copies itself; without one nothing was changed
 QUIET["backup"] = None           # it writes down itself what can go back
 KEYS = re.compile(r"(?i)(?:shift\+)?(?:tab|escape|esc|home|end|page ?up|page ?down|(?:arrow)?(?:up|down|left|right))|ctrl\+(?:c|a|f|home|end)")
@@ -52,23 +53,26 @@ QUIET["onair"] = {"look", "chat", "listen", "check"}
 QUIET["chore"] = None           # it writes down itself what can go back
 QUIET["inbox"] = {"", "missed", "read", "from"}
 QUIET["pointed"] = None         # pointat.py: what it does goes down by itself, and copying needs no way back
+QUIET["sums"] = None            # it only answers
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
 QUIET |= dict(mail=None, event=None)        # mailweb.py says itself what it did
+QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself
 QUIET["captions"] = {"", "on", "off", "bigger", "smaller", "higher", "lower", "top", "bottom", "both", "single", "place"}
 PICKS = {"ListItem", "TabItem", "TreeItem", "DataItem", "RadioButton", "Text"}      # one of several: pressing it again changes nothing
 # The two names of one switch. "Save" that became "Saved" is none: pressed again, it saves again.
+QUIET["web"].add("close tabs")          # manytabs.py says itself which ones it closed
 QUIET["meter"] = {"used", "show"}; QUIET["work"].add("used")
 SIDES = [("like", "liked"), ("follow", "following"), ("star", "starred"), ("bookmark", "bookmarked"), ("upvote", "upvoted"), ("show", "hide"), ("expand", "collapse"), ("play", "pause"), ("on", "off"), ("enable", "disable"), ("add", "remove")]
-QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "muted mic", "seen", "missed"}, "renew": {"look", "news"}, "saved": {"list", "how"}}       # they only look, listen or ask
+QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "muted mic", "seen", "missed"}, "renew": {"look", "news"}, "saved": {"list", "how", "forget"}}       # they only look, listen or ask
 # What each kind of step leaves behind. A new one has to be put here, lab/undone_test.py sees to that. What QUIET names of a kind is only a look, whatever stands here.
 # reads: nothing. notes: the part notes what it changes, so without an entry nothing was changed. final: what the part has not noted is noted here, as done and not to be taken back, or something older would go back instead.
 # unknown: it can change something without an entry, and "undo that" passes over it.
 CONTRACT = {kind: how for how, kinds in dict(
-    reads=("agenda", "check", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
-    notes=("appbook", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
-    final=("agent", "call", "captions", "drag", "draw", "each", "feedback", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
-    unknown=("backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
+    reads=("scrolls", "agenda", "check", "sums", "checkout", "formcheck", "page state", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
+    notes=("ease", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
+    final=("barsize", "patience", "agent", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
+    unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
 class Left(Exception):
@@ -123,9 +127,19 @@ def big(text):
     return text[:1].upper() + text[1:]
 
 
+QUIET["pointer"] = None         # moving the mouse changes nothing, and what it pressed counts by itself
+QUIET["dwell"] = None           # a switch with its own words for off
+QUIET["ease"] = None            # ease.py notes down what it changed, and a page that opened is nothing to put back
+QUIET["spell"] = None           # what it types it writes down itself
+QUIET["retouch"] = None           # it notes each change with its way back; selecting is none
+QUIET["keyboard"] = None        # keys.py: every key it presses counts by itself
+QUIET["windowing"] = None       # it writes down itself what can go back
 QUIET["notice"] = None              # what he takes is a habit, and habits.py notes that itself
 QUIET["appbook"] = None         # a page it opened goes back like any other, and a key is noted by the step it is
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
+QUIET["scrolls"] = None         # a scroll changes nothing
+QUIET |= dict(menuing=None, field=None)         # a look into a menu or a form is nothing to take back, and what they press or fill in counts by itself
+QUIET |= dict(barsize={"tell"}, patience={"how"})
 
 
 def until(test, wait, every=.02):
@@ -167,11 +181,16 @@ class Past:
             self.count += 1
             deed.n = self.count
             self.done = self.done[-499:] + [deed]
+        self.expire()
+        return deed
+
+    def expire(self):
+        """Lets go of what jobs() gives no more: the way back holds whole windows, documents and pictures. Asked now and then too, because he may do nothing more for hours."""
+        with self.lock:
             for d in () if self.busy else self.done:        # not while some of it is being put back
-                if d.kind != "files" and deed.at - d.at > AGE:      # jobs() gives it no more, and the way back holds whole windows, documents and pictures
+                if d.kind != "files" and time.time() - d.at > AGE:
                     d.back = d.settle = d.was = None
                     d.waits = bool          # no longer
-        return deed
 
     def drop(self, deed):
         with self.lock:
@@ -528,6 +547,9 @@ def look(h):
 def windows(host, was, then=lambda: None, **more):
     """was: look() of each window before. Those that are different now were moved, and only what he left alone since goes back."""
     def name(h):
+        import privacy
+        if privacy.names.shut(h):       # one that he keeps private has no name here
+            return "the window"
         text = native.c.create_unicode_buffer(300)
         native.u.GetWindowTextW(native.w.HWND(h), text, 300)
         return short(re.split(r" [-\u2013\u2014] ", text.value)[-1]) or "the window"
@@ -629,7 +651,7 @@ def full(window, row):
     if row.get("plain"):
         import page
         try:
-            return page.clean(row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange.GetText(-1))
+            return page.clean(page.paragraphs(row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange))
         except (page.comtypes.COMError, ValueError, AttributeError):
             pass
     return window.value_of(row) if hasattr(window, "tap") else str(row.get("value") or "")
@@ -677,7 +699,7 @@ def about(me, step, window, row, held=False):
     """The hands are about to do this. held: he had to say yes to it. Gives what to call afterwards, with the step as it really was, or nothing if it failed."""
     do, label, deed = step["do"], short((row or {}).get("label")) or "that", None
     painted = do == "point" or bool((row or {}).get("seen"))
-    if me.past.busy or do == "click" and row["role"] in ("Edit", "ComboBox") and not painted or do == "key" and KEYS.fullmatch(step["keys"]) or do == "menu" and len(step["path"]) < 2 and step.get("id") is None:
+    if me.past.busy or do == "click" and row["role"] in ("Edit", "ComboBox") and not painted or do == "key" and KEYS.fullmatch(step["keys"]) or do == "menu" and len(step["path"]) < (2 if step.get("id") is None else 1):
         pass
     elif do in ("click", "key", "menu", "point"):
         deed = pressed(me, window, "I pressed " + label if do == "click" else f"I pressed {step['keys']}" if do == "key" else f"I chose {short(' > '.join(step['path']))}" if do == "menu" else f"I pressed {short(step['target'])}", None if painted else row, step.get("id"))        # a painted thing is not pressed a second time to undo the first
@@ -807,12 +829,17 @@ def swap(window, row, part, instead, want, gap, left):
             window.put(row, want)
         if not until(shows, 1.5):
             raise pc.Trouble("the box does not show it")
-    if fox and page.u.GetForegroundWindow() != window.at["window_id"]:          # behind other windows it takes nothing that is typed
+    if fox and not page.gecko.wake(window.at["window_id"]):         # he is in another window of it, and that one gets everything that is typed
         if part is not None and window.mixed(row):
-            raise Held("Behind other windows I can only replace all of that text in Firefox, and its links and pictures would be lost. Go to Firefox and say it again.")
+            raise Held("While you are in another window of Firefox I can only replace all of that text, and its links and pictures would be lost. Go to the one with the text and say it again.")
         return anew()
-    window.tap(*window.point(row))
-    time.sleep(.06)
+    if fox and not (mine := window.aim(row, window.point(row))):              # the press was lost, and the cursor is still where he was writing
+        if part is not None and window.mixed(row):
+            raise Held(f"{short(row['label']) or 'The box'} did not take the cursor, so I left it as it is. Say it again.")
+        return anew()
+    if not fox:
+        window.tap(*window.point(row))
+        time.sleep(.06)
     try:
         doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
         mark = doc
@@ -838,7 +865,10 @@ def swap(window, row, part, instead, want, gap, left):
         if part is not None:
             raise Left(f"I cannot take just my part out of {short(row['label']) or 'the box'}, so I left it.")
         return anew() if fox else window.set(row, instead)
-    window.write(instead, window.lines(row) or fox and "\n" in instead) if instead else window.key("backspace")          # a text with line breaks can only have stood in a box that has lines
+    many, there = window.lines(row) or fox and "\n" in instead, lambda: not fox or window.cursor_in(row, mine)          # a text with line breaks can only have stood in a box that has lines
+    if not there():
+        raise Held(f"You went to another box meanwhile, so I left {short(row['label']) or 'that one'} as it is. Say it again.")
+    window.write(instead, many, **dict(still=there) if fox else {}) if instead else window.key("backspace")
     if not until(shows, 1.5 + len(instead) / 500):
         raise pc.Trouble("the words are back, but not the line breaks between them" if "".join(full(window, row).split()) == "".join(want.split()) else "the box does not show it")
 
@@ -977,8 +1007,10 @@ def folder(host, path):
     def back():
         try:
             os.rmdir(path)
-        except OSError:                 # what was put into it can still go back later, when he said no to that just now: then the folder waits for it
-            e = Held if os.path.isdir(path) and any(d.job == deed.job and d.n > deed.n and d.kind == "files" and d.back for d in past(host).done) else Gone()
+        except OSError:
+            if os.path.isdir(path) and any(d.job == deed.job and d.n > deed.n and d.kind == "files" and d.back for d in past(host).done):
+                raise Held          # what was put into it can still go back later, when he said no to that just now: then the folder waits for it
+            e = Gone()
             e.alone = "The folder I made is gone or has something in it, so I left it."
             raise e
     deed = note(host, "files", "", back)

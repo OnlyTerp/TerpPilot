@@ -515,7 +515,7 @@ def wrong(e):
     if e is None:
         return ""
     kind = type(e).__name__
-    return dict(Away="It could not be reached", Refused="It turned the question down").get(kind) or ("It ran out" if re.search(r"(?i)(?:hit|reached) your|out of (?:extra )?usage|usage limit|limit reached|credit balance|too much", str(e)) else "It is signed out" if re.search(r"(?i)/login|oauth|authenticat|sign(?:ed)? (?:in|out)", str(e)) else
+    return dict(Away="It could not be reached", Refused="It turned the question down").get(kind) or ("It ran out" if re.search(r"(?i)(?:hit|reached) your|out of (?:extra )?usage|usage limit|limit reached|credit balance|no credit left|too much right now", str(e)) else "It is signed out" if re.search(r"(?i)/login|oauth|authenticat|sign(?:ed)? (?:in|out)\b(?! first| to network)", str(e)) else
            "It took too long" if "too long" in str(e) else "It broke off")
 
 
@@ -553,6 +553,7 @@ def release():
 def report(r, calls, marks):
     """The same request for somebody who has to find the fault. Every word in it is written here or comes from the lists at the top: nothing of his can be left in by mistake."""
     s, at = parts.shown(), lambda t: f"{t - r.at:+7.2f} s  "
+    small = f" Small jobs: {model(s['helper'])}." if s.get("helper") else ""
     known = {*FORMS.split("|"), "undo", "pc", "timer", "remember", "forget", "feedback", "sys", "draw", "agent", "page", "list", "habit"}
     apps = [re.sub(r"\.exe$", "", str(app or "").casefold()) for about in (*(c.windows[0] for c in calls), r.windows[0]) for app, _, _ in about.values()]
     app = next(filter(None, apps), "")
@@ -574,7 +575,7 @@ def report(r, calls, marks):
     if r.over:
         rows.append((r.over, "ended: " + (r.status if r.status in ENDS else "another way")))
     return "\n".join(["What I asked for (please write it here): ", "What went wrong (please write it here): ", "", f"TerpPilot {release()}, one request. No names, addresses or typed text in here.",
-                      f"Planning: {model(s['brain'])}. Hard questions: {model(s['thinker'])}. Voice: {s['voice']['use']}. Ears: {s['ears']['use']}.",
+                      f"Planning: {model(s['brain'])}. Hard questions: {model(s['thinker'])}.{small} Voice: {s['voice']['use']}. Ears: {s['ears']['use']}." + (f" Spare: {model(s['spare'])}." if s.get("spare") else ""),
                       f"{len(r.goal.split())} words{', from another program' if r.who else ''}. App: {app if app in APPS else 'another one' if app else 'none'}."
                       + ("" if calls else " No model was asked."), *(at(t) + text for t, text in sorted(rows, key=lambda x: x[0]))])
 

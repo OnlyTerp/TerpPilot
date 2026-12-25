@@ -96,6 +96,7 @@ def disk():
     clock, had, launch, tabs, listed = Clock(), desktop.time, desktop.native.launch, desktop.page.tabs, desktop.psutil.process_iter
     d = desktop.Desktop.__new__(desktop.Desktop); d.apps, d.front, d.numbers, d.only, d.mine, d.seen, state = {"libreoffice writer": dict(name="LibreOffice Writer", launch_path="x")}, None, {}, None, lambda pid: pid == 1, {}, {}
     class Shown:
+        failed = False
         url, body, title, app = "https://example.com/", (1, 2), "", "chrome.exe"
         def read(self): return self
         def settle(self, *a): return self
@@ -243,7 +244,7 @@ def resting():
     import access, app
     s, ticks, down, stopped = app.Session.__new__(app.Session), [], [0], []; since = app.native.since
     s.state, s.early, s.drifted, s.deaf, s.overdue, s.line = "off", lambda: None, lambda: ticks.append(1), lambda: False, lambda: "", types.SimpleNamespace(show=lambda: None)
-    s.timers, s.at_work, s.log, s.stop, s.survive = None, lambda: True, lambda *a, **k: None, lambda: stopped.append(1), lambda *a: print("   ", a)
+    s.wrote = 0.0; s.timers, s.at_work, s.log, s.stop, s.survive = None, lambda: True, lambda *a, **k: None, lambda: stopped.append(1), lambda *a: print("   ", a)
     looks = []
     def key(*a): looks.append(1); was, down[0] = down[0], 0; return was
     app.native.since = key; threading.Thread(target=s.watch_orders, daemon=True).start()

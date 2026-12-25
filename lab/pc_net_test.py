@@ -113,7 +113,6 @@ def signed():
 def certificates():
     """Something answers, but it is not Claude: the clock is wrong, a Wi-Fi shows its sign-in page, a filter is in between."""
     import ssl
-    import app
     where = "Claude", "api.anthropic.com", 443
     def fails(e):
         def ask(*a): raise e
@@ -138,19 +137,20 @@ def certificates():
             except Exception as e: said.append(e)
         check(f"the same with a key, {why}", len(said) == 2 and all(isinstance(e, line.Down) and word in str(e) for e in said), said)
 
-    tries, server = [], app.Server(logs=Path(SCRATCH) / "pc-net" / "calls")
+    import offline
     class Hotel:
-        """The third start gets through."""
-        def __init__(self, push, *_):
-            tries.append(1)
-            if len(tries) < 3: raise line.Away(where)
-            self.host, self.wake = Fake(addons={}), Fake(use=lambda *_: None)
-    trouble = ""
-    with swapped(app, Session=Hotel, missing=lambda: [], ANEW=.2), swapped(app.accounts, wanting=lambda: []):
-        try: server.prepare()
-        except Exception as e: trouble = repr(e)
-    got = [m for _, m in list(server.seen.queue)]
-    check("started in a hotel before the sign-in: it says so, tries again and starts by itself", len(tries) == 3 and got[-1]["t"] == "ready" and [m["waiting"] for m in got if m["t"] == "broken"] == [True, True] and "by myself" in got[0]["why"], (trouble, len(tries), got))
+        """The third try gets through."""
+        def __init__(self): self.tries, self.said, self.terppilot, self.host, self.thinker, self.searcher = [], [], Fake(brain=None, busy=threading.Lock(), sent=0), Fake(addons={}), Fake(), Fake(); self.spare, self.state, self.voice, self.door = Fake(first=lambda build: build(), bad=0), "idle", Fake(), threading.Lock()
+        def push(self, **m): self.said.append(m)
+        def log(self, *a, **k): pass
+        def new_brain(self):
+            self.tries.append(1)
+            if len(self.tries) < 3: raise line.Away(where, "SSL certificate hostname mismatch")
+            return Fake(close=lambda: None)
+    with swapped(offline, LOOK=.05, place=lambda role, s=None: where if role != "voice" else None), swapped(offline.line, reaches=lambda *a, **k: True), swapped(offline.accounts, state=lambda who: "in"):
+        s = Hotel(); short = s.limited = offline.Limited(s); s.terppilot.brain = short.brain; short.begin(); done = short.back.wait(5)
+    cards = [m for m in s.said if m["t"] == "limited"]
+    check("started in a hotel before the sign-in: it says so, tries again and gets the model by itself", done and len(s.tries) == 3 and [m["on"] for m in cards] == [True, False] and "sign-in page" in cards[0]["text"], (done, len(s.tries), cards))
 
 
 def given_up():
@@ -170,10 +170,12 @@ def given_up():
     stands = {n: lambda *a, **k: Any() for n in ("Hands", "Desktop", "LazyEyes", "Host", "Around", "Whose")}
     with swapped(app, **stands, Speakers=lambda: speakers, time=Fake(**{**{n: getattr(time, n) for n in dir(time) if n[0] != "_"}, "time": clock})), swapped(app.pc, Timers=lambda *a, **k: Any(), Notes=lambda *a: Any()), \
             swapped(app.speech, make=lambda *a: Any()), swapped(app.Session, new_ears=lambda s: Any(), new_brain=lambda s: wait.wait(20) and late, new_thinker=lambda s: Any(), voiced=lambda s: None, rehearse=lambda s: None):
-        try: app.Session(lambda **k: None, None, Path(SCRATCH) / "pc-late" / "calls"); e = None
-        except Exception as x: e = x
-        check("no word from Claude Code for a minute: it is tried again later", isinstance(e, line.Away), e)
-        check("  nothing goes on listening to what the PC plays for a start that failed", speakers.gone.is_set())
+        got = []
+        def enough(hands, planner, *a): got.append(planner); raise line.Down("far enough")
+        with swapped(app, TerpPilot=enough):
+            try: app.Session(lambda **k: None, None, Path(SCRATCH) / "pc-late" / "calls")
+            except line.Down: pass
+        check("no word from Claude Code for a minute: it starts without, and that is tried again later", got and isinstance(got[0], app.offline.Absent), got)
         wait.set(); check("  a Claude Code that is ready after that is ended", late.gone.wait(5))
 
 
@@ -281,7 +283,7 @@ def moves():
             way[0] = dead; b = make(); n = len(b.talk); looks.clear(); wrong = None
             try: b.ask("hi")
             except Exception as e: wrong = e
-            check(f"{name}, the way out is broken and still the same: it fails once, as before", isinstance(wrong, line.Down) and len(looks) == 1 and len(b.talk) == n, (wrong, looks))
+            check(f"{name}, the way out is broken and still the same: it is tried once more after a moment, and then it says so", isinstance(wrong, line.Down) and len(looks) == 2 and len(b.talk) == n, (wrong, looks))
             way[0] = new.way
             try: got = b.ask("hi")["text"]
             except Exception as e: got = repr(e)
@@ -301,13 +303,13 @@ def offline():
     def start(brain_, thinker, gone):
         server, made = app.Server(logs=Path(SCRATCH) / "pc-net" / "calls"), []
         class Session:
-            def __init__(self, push, *_): made.append(1); self.host, self.wake = Fake(addons={}), Fake(use=lambda *_: None)
+            def __init__(self, push, *_): made.append(1); self.host, self.wake, self.spare, self.limited = Fake(addons={}), Fake(use=lambda *_: None), Fake(could=lambda *_: ""), None
         with swapped(parts, now=lambda: dict(setup, brain=brain_, thinker=thinker, voice=dict(setup["voice"], use="chatgpt"))), swapped(app, Session=Session, missing=lambda: gone), swapped(app.accounts, wanting=lambda: [], billed=lambda: False):
             t = threading.Thread(target=server.prepare, daemon=True); t.start(); t.join(1.5); server.closed.set(); t.join(6)
         return bool(made), [m for _, m in list(server.seen.queue)]
-    made, got = start(at_home, at_home, [parts.VOICE]); check("offline with a model at home: it starts, and he can type", made and "ready" in [m["t"] for m in got] and any("no voice yet" in m.get("text", "") for m in got if m["t"] == "note"), got)
-    made, got = start(at_home, at_home, [parts.where(at_home), parts.VOICE]); check("  but not before that model answers", not made and got and got[0]["t"] == "broken", got)
-    talks = dict(use="chatgpt", model="x"); made, got = start(talks, talks, [parts.VOICE]); check("  and with ChatGPT as the brain it waits, as before", not made and got and got[0]["t"] == "broken", got)
+    made, got = start(at_home, at_home, [parts.VOICE]); check("offline with a model at home: it starts, and he can type", made and "ready" in [m["t"] for m in got] and any("no live voice yet" in m.get("text", "") for m in got if m["t"] == "note"), got)
+    made, got = start(at_home, at_home, [parts.where(at_home), parts.VOICE]); check("  before that model answers too: short commands work", made and "ready" in [m["t"] for m in got] and "broken" not in [m["t"] for m in got], got)
+    talks = dict(use="chatgpt", model="x"); made, got = start(talks, talks, [parts.VOICE]); check("  and with ChatGPT as the brain", made and "ready" in [m["t"] for m in got] and "broken" not in [m["t"] for m in got], got)
 
 
 if __name__ == "__main__":

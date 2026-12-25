@@ -52,7 +52,7 @@ class Quiet(app.Session):
     """The real line, the real approval and the real stop."""
     def __init__(self):
         self.asking, self.pending, self.state, self.mode, self.sent, self.told_ = threading.Lock(), None, "idle", "", [], []
-        self.ear, self.data, self.answered, self.alone, self.jobs, self.epoch = None, OUT, 0.0, False, outside.Jobs(), 0
+        self.ear, self.data, self.answered, self.alone, self.jobs, self.epoch, self.ear = None, OUT, 0.0, False, outside.Jobs(), 0, 0.0
         self.host = Fake(addons={}, shown=0.0, engaged=False, stop=lambda *a, **k: None, clicked=lambda d: None, noted=lambda *a: None, busy=lambda: False)
         self.dictation, self.lane, self.recent, self.active, self.trying, self.head, self.going = Fake(on=False, drop=lambda: None), threading.RLock(), [], None, "", None, None
         self.wrote, self.hush, self.last, self.goals, self.moved, self.speaking, self.asked, self.latest = 0.0, False, None, 0, 0.0, False, (0.0, 0.0), None
@@ -254,9 +254,11 @@ def word():
     h.said = "when I say good night, mute the PC"; no(lambda: b.his("routine", "Save good night", "good night", "mute the PC")); check("and a routine", len(h.asked) == 2, h.asked)
     ran, h.asked = [], []; h.do = lambda ask, **more: ran.append((ask, more)) or dict(status="done"); h.log = h.say = lambda *a, **k: None; h.addons, h.order = {}, ""
     b.state = dict(routines={"codex": dict(steps=["tell codex {it}"]), "night": dict(steps=["mute the PC", "lock the PC"])}); b.running, b.runs, b.turn, b.closed, b.recent = set(), 0, 0, False, [(time.time(), "tell codex yes", False)]
-    b.started, b.watched, b.doing, b.front = threading.local(), None, "", lambda: None; b.started.phone = True; b.ask("tell codex yes"); b.started.phone = False; b.ask("tell codex yes")
-    check("a routine it started: no step is his own word", ran == [("tell codex yes", dict(phone=True)), ("tell codex yes", {})], ran)
-    b.go = lambda *a: ran.append(a[-1]); b.off("codex", [], [], {}); until(lambda: ran[-1] is True); check("it is passed on", ran[-1] is True, ran[-1])
+    b.state.update(course=None); b.timers = None; b.lock = threading.RLock(); b.jot = lambda: None; b.pausing, b.watched = False, None
+    def goes(phone):
+        run = habits.course.new("codex", ["tell codex yes"]); run["cues"] = [None]; b.state["course"] = run; b.go("codex", [("tell codex yes", None, None)], 0, [0], run, phone)
+    goes(True); goes(False); check("a routine it started: no step is his own word", ran == [("tell codex yes", dict(phone=True)), ("tell codex yes", {})], ran)
+    b.names, b.go, n = {"codex": "codex", "night": "night"}, lambda *a: ran.append(a), len(ran); h.said = "run codex with yes"; b.run(dict(name="codex", **{"with": "yes"}), None); until(lambda: len(ran) > n); check("it is passed on", ran[-1][0] == "codex" and ran[-1][-1] is True, ran[-1])
     b.names, b.certain, h.asked = {"codex": "codex", "night": "night"}, lambda step: True, []
     said = no(lambda: b.edited(dict(edit=dict(act="insert", name="night", at=0, steps=["open the door"]))))
     check("changing one by its name needs his yes", said and "said no" in said and h.asked == [("Change night", "open the door; mute the PC; lock the PC")] and b.state["routines"]["night"]["steps"] == ["mute the PC", "lock the PC"], (said, h.asked))

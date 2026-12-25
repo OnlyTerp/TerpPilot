@@ -23,11 +23,28 @@ def words_alone():
     for t, n in {"14": 14, "fourteen": 14, "twenty three": 23, "one hundred and twelve": 112, "one twelve": 112, "a hundred": 100, "two hundred": 200, "one hundred twenty three": 123, "a": None, "hundred": None, "one two": None, "one four": None, "and": None, "for teen": 14, "four teen": 14, "eight teen": 18, "one oh four": 104, "one zero four": 104, "1 0 4": 104, "one oh": None}.items(): check(f"number {t}", digits.number(t) == n, digits.number(t))
     for t in ("Show numbers.", "show me numbers", "can you show the numbers please", "put numbers on everything", "numbers on"): check(t, q(t).get("act") == "show")
     for t in ("Show me the numbers.", "show the numbers for March", "what are the numbers", "click 14", "open 3", "4", "type hello into 7", "click"): check(f"nothing while no numbers are up: {t}", not q(t), q(t))
+    keeps, was, d.shown = d.keep, getattr(d.host, "s", None), types.SimpleNamespace(grid=None, auto=True, marks={2: dict(label="")}); d.keep = dict(only=None, live=False); d.host.s = types.SimpleNamespace(saying="How many people should I book it for?")
+    check("numbers that are always there: two is his answer to the voice", not q("two"), q("two")); check("  click two is still the number", q("click two").get("n") == 2); d.host.s.saying = "Done."; check("  and so is two after no question", q("two").get("n") == 2); d.keep, d.host.s, d.shown = keeps, was, None
     for t in ("grid", "show the grid"): check(t, q(t).get("act") == "grid")
-    s = d.shown = types.SimpleNamespace(grid=None, marks={i: 0 for i in range(1, 60)})
+    s = d.shown = types.SimpleNamespace(grid=None, marks={i: dict(label="") for i in range(1, 60)})
     for t, n in {"Click 14.": 14, "click fourteen": 14, "can you click on number 14 please": 14, "press 7": 7, "open 3": 3, "tick box 9": 9, "Go to number 21": 21}.items(): check(t, q(t).get("n") == n, q(t))
     for t, (n, v) in {"Type Hello World into 7": (7, "Hello World"), "Please type hello in number seven.": (7, "hello"), "choose High from 9": (9, "High"), "set 9 to Very High.": (9, "Very High"), "Set 9 to 50%.": (9, "50%"), "set 9 to C++": (9, "C++"), "write see you at 5 into 12": (12, "see you at 5")}.items(): check(t, (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
-    for t in ("14", "don't click 14", "don't type hello into 7", "click the red button", "open 3 tabs", "what is 14", "press enter", "click", "scroll down", "I got 14 of them"): check(f"left alone: {t}", not q(t), q(t))
+    for t, w in {"14": dict(n=14), "Fourteen.": dict(n=14), "number 14": dict(n=14), "click tree": dict(n=3), "right click for": dict(n=4, how="right"), "right click 14": dict(n=14, how="right"), "right-click on number fourteen": dict(n=14, how="right"), "left click 7": dict(n=7, how=None), "Double click 14": dict(n=14, how="double"), "double tap for": dict(n=4, how="double"),
+                 "middle click 9": dict(n=9, how="middle"), "hover over 14": dict(n=14, how="hover"), "point at twenty three": dict(n=23, how="hover"), "move the mouse to 9": dict(n=9, how="hover"), "right click 14 and choose Rename": dict(n=14, how="right", pick="rename"), "drag 5 to 12": dict(act="drag", n=5, to=12), "drag five onto number twelve": dict(act="drag", n=5, to=12),
+                 "drag 5 on top of 12": dict(act="drag", n=5, to=12), "drag for to ate": dict(act="drag", n=4, to=8), "drag 5 2 12": dict(act="drag", n=5, to=12), "drag twenty three to fifty": dict(act="drag", n=23, to=50), "drop 5 into 12": dict(act="drag", n=5, to=12)}.items(): check(t, bool(q(t)) and all(q(t).get(k) == v for k, v in w.items()), q(t))
+    check("a bare number and a half sentence get the time to go on", all(q(t).get("more") for t in ("14", "click tree", "drag 5 to 1", "right click 2")))
+    for t in ("60", "a", "for", "to", "14 percent", "fourteen dollars", "click for me", "click to open it", "click free", "drag 5", "drag 5 to the top", "drag it to 12", "drag 5 times 2", "move 5 to 12", "drop 5 to 12", "drop 5", "double 14", "right 14", "hover", "point 14", "point to the door", "double click the report", "right click", "hold 14", "double click 14 and choose Rename", "i'll be there at 14", "drag from here", "drop it here", "mark"): check(f"left alone, too: {t}", not q(t), q(t))
+    d.host.terppilot = types.SimpleNamespace(open=True); check("after a question a bare number is the answer", not q("14") and q("click 14")); del d.host.terppilot
+    s.marks[8] = dict(label="Ate"); check("a control that is called so is meant by its name", not q("click ate")); s.marks[8] = dict(label="")
+    for t, k in {"numbers on the links only": "links", "show numbers on the links": "links", "only the buttons": "buttons", "only links": "links", "boxes only": "boxes", "only numbers on the text boxes": "boxes", "numbers on buttons only": "buttons"}.items(): check(t, (q(t).get("act"), q(t).get("only")) == ("show", k), q(t))
+    for t, k in {"bigger numbers": "bigger", "Make the numbers bigger.": "bigger", "the numbers are too small": "bigger", "smaller numbers": "smaller", "make the numbers a bit smaller": "smaller", "the numbers are too big": "smaller"}.items(): check(t, (q(t).get("act"), q(t).get("way")) == ("size", k), q(t))
+    for t in ("Keep the numbers on.", "leave the numbers on", "always show numbers", "keep the numbers on all the time"): check(t, q(t).get("act") == "keep", q(t))
+    for t in ("stop showing the numbers", "don't keep the numbers on"): check(t, q(t).get("act") == "hide", q(t))
+    for t in ("keep the numbers", "keep the numbers on the first page", "the bigger numbers are better", "bigger", "only links that work", "open the links only", "the links", "keep the numbers up to date", "numbers on the links are wrong"): check(f"left alone, as well: {t}", not q(t), q(t))
+    d.shown = None
+    for t in ("14", "bigger numbers", "links only", "only the buttons", "drag 5 to 12", "right click 14", "click for", "hover over 14"): check(f"nothing while none are up: {t}", not q(t), q(t))
+    d.shown = s
+    for t in ("don't click 14", "don't type hello into 7", "click the red button", "open 3 tabs", "what is 14", "press enter", "click", "scroll down", "I got 14 of them"): check(f"left alone: {t}", not q(t), q(t))
     check("click twenty waits for the three", q("click twenty").get("more") and q("click 1").get("more") and not q("click 23").get("more") and not q("click 7").get("more"))
     check("four after the word number, but it may go on", all((q(f"click number {w}").get("n"), q(f"click number {w}").get("more")) == (n, True) for w, n in dict(to=2, ate=8, **{"for": 4}).items()))
     d.host.said = "Click for."; s.marks = {i: dict(role="Button", label=f"B{i}") for i in range(1, 60)}
@@ -38,12 +55,15 @@ def words_alone():
     for t, (n, v) in {"set 9 to 50%.": (9, "50%"), "set 9 to C++": (9, "C++"), "set 9 to A-": (9, "A-"), "type 1,000 into number for.": (4, "1,000"), "set 9 to High!": (9, "High")}.items(): check(f"as said: {t}", (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
     s.grid = [1]
     for t, a in {"4": ("in", "4"), "four two": ("in", "42"), "click": ("press", ""), "click five": ("press", "5"), "back": ("back", None), "for": ("in", "4"), "to": ("in", "2")}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("way")) == a, q(t))
+    for t, w in {"right click": ("press", "right", ""), "double click here": ("press", "double", ""), "right click 5": ("press", "right", "5"), "hover here": ("press", "hover", ""), "mark": ("mark", None, ""), "mark this spot": ("mark", None, ""), "drag from here": ("mark", None, ""), "drag from 5": ("mark", None, "5"), "pick it up here": ("mark", None, ""), "drop it here": ("drop", None, ""),
+                 "drop": ("drop", None, ""), "drag it to here": ("drop", None, ""), "drop it in 5": ("drop", None, "5")}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("how"), q(t).get("way")) == w, q(t))
+    for t in ("mark it as read", "mark the email", "drop the call", "drag", "right", "drop it on the desktop", "14 apples", "put it there tomorrow", "pick it up"): check(f"grid, left alone: {t}", not q(t), q(t))
     check("grid: the browser's go back stays that", not q("go back"))
     check("the same words twice are one press", words.same_request("click 14", "Click fourteen.") and not words.same_request("click 14", "click 40"))
     d.shown = None; d.gone = time.time(); check("click 14 is answered when they have just gone", q("click 14").get("n") == 14); d.gone -= 99; check("and not much later", not q("click 14"))
     for c, said in dict(es="Muestra los números", de="Zeig die Nummern", fr="Affiche les numéros", pt="Mostra os números", it="Mostra i numeri").items():
         if c in tongue.ALL: tongue.use(c); check(f"{c}: {said}", q(tongue.en(said)).get("act") == "show", tongue.en(said))
-    tongue.use("de"); d.shown = s; s.grid = None; check("de: Klick auf 14", q(tongue.en("Klick auf 14")).get("n") == 14, tongue.en("Klick auf 14")); tongue.use("en")
+    tongue.use("de"); d.shown = s; s.grid = None; s.marks = {i: dict(label="") for i in range(1, 60)}; check("de: Klick auf 14", q(tongue.en("Klick auf 14")).get("n") == 14, tongue.en("Klick auf 14")); tongue.use("en")
     # where they are put, at every scale and on a second screen
     sent = []; screens = [dict(id=0, x=0, y=0, w=1920, h=1080, scale=1.0, main=True), dict(id=1, x=-2560, y=-200, w=2560, h=1440, scale=1.5, main=False)]
     d.host = types.SimpleNamespace(screens=lambda: screens, shell=lambda *a, **k: None, push=lambda **m: sent.append(m), said="click 2"); d.sent = {}
@@ -67,6 +87,100 @@ def words_alone():
     d.hide(); check("hidden", sent[-1]["marks"] == [] and d.sent == {} and not d.busy())
     try: d.serve(dict(do="numbers", act="hide"), None); check("hide without any", False)
     except Trouble as e: check("hide without any", "no numbers" in str(e))
+
+
+def by_hand():
+    """More than a click, on a page of paper: what is asked before it, what then goes to the pen, and what brings the numbers back. The rules are the real ones of strokes.py and pilot.py."""
+    import page, strokes
+    rows = lambda *q: {i: dict(id=i, role=role, label=label, value="", selected=False if role == "ListItem" else None, enabled=True, web=True, focused=False, hint="", at=(20, 40 * i, 120, 40 * i + 30), el=types.SimpleNamespace(CurrentIsOffscreen=False, CurrentName=label, at=(20, 40 * i, 120, 40 * i + 30)), frame=dict(x=20, y=40 * i, w=100, h=30)) for i, (role, label) in enumerate(q, 1)}
+    class Paper:
+        """A page as the hands see it."""
+        url, title, app, blind, canvas, painted, tabs, doc, asks, kept, options, old, at_, since = "https://example.com/shop", "Shop", "chrome.exe", False, None, {}, [], 1, "", 0, {}, False, 5.0, 1
+        at, his, tap, called = dict(window_id=7, pid=0), staticmethod(page.Page.his), None, staticmethod(lambda r: "")
+        def __init__(self): self.rows = rows(("Button", "Folder"), ("Button", "Delete order"), ("ListItem", "Card one"), ("Button", "Recycle Bin"), ("Button", ""), ("Hyperlink", "News"), ("Edit", "Name"))
+        body = property(lambda self: list(self.rows.values())); text = property(lambda self: " ".join(r["label"] for r in self.body)); labels = property(lambda self: [r["label"] for r in self.body])
+        def steady(self): return self
+        first = read = look = recent = steady
+        def around(self, id): return "", False
+        def cursor(self): return None
+        def signature(self, step): return self.title
+        def reach(self, r): return digits.middle(r["at"])
+        point = reach
+    asked, yes, did, notes, live = [], [True], [], [], [True]; paper = Paper(); paper.doc = types.SimpleNamespace(at=(0, 0, 800, 600))
+    def approve(what, item=""): asked.append(what); return yes[0]
+    L = pilot.TerpPilot(None, None, approve); S = strokes.Strokes.__new__(strokes.Strokes); L.window, L.waited = paper, 0.0
+    class Stub(types.SimpleNamespace):
+        live = property(lambda self: live[0])
+        def owner(self, do): return d if do == "numbers" else S if do == "drag" else None
+    host = Stub(terppilot=L, approve=approve, said="", goal="", screens=lambda: [dict(id=0, x=0, y=0, w=800, h=600, scale=1.0, main=True)], shell=lambda *a, **k: None, log=lambda *a, **k: notes.append(k), hands=None)
+    host.desktop = types.SimpleNamespace(front=7, private=lambda h: False, current=lambda: types.SimpleNamespace(at=dict(window_id=host.desktop.front, pid=0), app="chrome.exe")); d = digits.Digits(host); S.host, S.halt, S.pages, S.mine = host, False, [], []
+    host.push = lambda **m: d.acks[m["seq"]].set() if m.get("seq") in d.acks else None
+    L.host = host
+    class Pen:
+        queued, hwnd = False, 7
+        def look(self): pass
+        def send(self, *a, **k): pass
+        def move(self, x, y, *a, **k): did.append(("move", round(x), round(y)))
+        def press(self, x, y, button="left", times=1, **k): did.append((button, times, round(x), round(y))); paper.title += "!"
+        def stroke(self, points, *a): did.append(("drag", *(round(v) for q in points for v in q)))
+    S.pen = lambda w: Pen(); S.unchanged = lambda *a, **k: lambda: False
+    still = lambda: (0, 0); still.back = lambda: None; S.rolled = lambda window, row: still; S.landed = lambda *a, **k: lambda got: None         # nothing scrolls on paper, and what a page makes of a drop is a matter for strokes_test.py
+    keep = {(o, n): getattr(o, n) for o, n in ((digits, "frame"), (digits, "u"), (digits.native, "inside"), (digits.Digits, "sight"), (digits.Digits, "watch"), (digits.Shown, "spots"), (strokes.pages, "tabs"), (strokes.pages, "box_of"), (strokes.carry, "Trip"), (strokes.gaming, "closed"), (strokes, "picture"), (page, "client"))}
+    digits.u = types.SimpleNamespace(WindowFromPoint=lambda p: 0)         # whatever really lies at that place of the screen
+    digits.frame = digits.native.inside = lambda h: (0, 0, 800, 600); digits.Digits.sight = lambda me, s, first=False: (setattr(s, "sight", paper), setattr(s, "frame", digits.frame(s.hwnd)), paper)[2]; digits.Digits.watch = lambda me, s: None; digits.Shown.spots = lambda s: []
+    strokes.pages.tabs = lambda h: []; strokes.pages.box_of = lambda el: el.at; strokes.carry.Trip = lambda *a, **k: types.SimpleNamespace(set=lambda: None, end=lambda: None, began=False, lost=lambda: False); strokes.gaming.closed = lambda *a, **k: None; page.client = lambda: None; strokes.picture = lambda h: (strokes.np.zeros((600, 800, 3), strokes.np.uint8), (0, 0))
+    real = strokes.Strokes.find; S.find = lambda window, v: ((.8 * float(v[0]), .6 * float(v[1])), None) if isinstance(v, list) else real(S, window, v)          # there is no window whose corners could be asked for
+    def go(text, answer=True):
+        yes[0] = answer; asked.clear(); did.clear(); L.told = []; L.halted = False; step = d.quick(text, paper)
+        try: L.serve(step, paper); return "; ".join(L.told) or d.outcome
+        except Exception as e: return f"{type(e).__name__}: {e}"
+    n = lambda label: next(n for n, m in d.shown.marks.items() if m["label"] == label)
+    try:
+        r = go("show numbers"); check("paper: numbers", len(d.shown.marks) == 7, r)
+        r = go(f"right click {n('Card one')}"); check("right click", ("right", 1, 70, 135) in did and not asked and r == "Right clicked Card one.", (r, did, asked))
+        r = go(f"double click {n('Card one')}"); check("double click", ("left", 2, 70, 135) in did and not asked and r == "Double clicked Card one.", (r, did, asked))
+        r = go(f"hover over {n('Delete order')}"); check("hover asks nothing and presses nothing", ("move", 70, 95) in did and all(x[0] == "move" for x in did) and not asked, (r, did, asked))
+        r = go(f"drag {n('Card one')} to {n('Folder')}"); check("drag", did == [("drag", 70, 135, 70, 55)] and not asked and r == "Dragged Card one to Folder.", (r, did, asked))
+        for how in ("right", "double", "middle"):
+            r = go(f"{how} click {n('Delete order')}", False); check(f"a risky one asks: {how} click", len(asked) == 1 and "Delete" in asked[0] and not did, (r, did, asked))
+        r = go(f"drag {n('Card one')} onto {n('Recycle Bin')}", False); check("a drop on the bin asks", len(asked) == 1 and "Recycle Bin" in asked[0] and not did, (r, did, asked))
+        r = go(f"drag {n('Card one')} onto {n('Recycle Bin')}"); check("and is done after a yes", len(asked) == 1 and len(did) == 1, (r, did, asked))
+        r = go(f"drag {n('Card one')} to {n('')}", False); check("a drop on a button without a name asks", len(asked) == 1 and "without a name" in asked[0] and not did, (r, did, asked))
+        r = go(f"double click {n('')}", False); check("a double click on one, too", len(asked) == 1 and "without a name" in asked[0] and not did, (r, did, asked))
+        r = go(f"{n('Delete order')}", False); check("a bare number asks what a click asks", len(asked) == 1 and "Delete" in asked[0] and not did, (r, did, asked))
+        paper.rows[3]["label"] = "Card two"; r = go("drag 3 to 1"); check("what says something else is not dragged", digits.STALE in r and not did, r); r = go("drag 1 to 3"); check("and nothing is dropped on it", digits.STALE in r and not did, r); r = go("right click 3"); check("nor right clicked", digits.STALE in r and not did, r)
+        r = go("drag 3 to 3"); check("onto itself", "twice" in r and not did, r); r = go("drag 3 to 90"); check("no such number", "no number 90" in r and not did, r)
+        size = d.sent[0]["size"]; r = go("bigger numbers"); check("bigger", d.sent[0]["size"] > size and "bigger" in r, r); [go("bigger numbers") for _ in range(4)]; r = go("bigger numbers"); check("not without end", "do not get any bigger" in r and d.sent[0]["size"] == round(12 * digits.SIZES[-1], 1), r); [go("smaller numbers") for _ in range(3)]
+        r = go("numbers on the links only"); check("links only", [m["label"] for m in d.shown.marks.values()] == ["News"] and "links" in r, r); r = go("boxes only"); check("boxes only", [m["label"] for m in d.shown.marks.values()] == ["Name"], r)
+        r = go("show numbers"); check("and all of them again", len(d.shown.marks) == 7)
+        ask = lambda label: L.risk(dict(do="menu", id=next(i for i, x in paper.rows.items() if x["label"] == label), path=[]), paper); check("the menu of a classic window's control asks by its name, too", "Delete order" in (ask("Delete order") or "") and not ask("Card two"), ask("Delete order"))
+        tap, act, sent = Paper.tap, L.act, []; del Paper.tap; L.act = lambda step, window: sent.append(step); ids = digits.Digits.classic; digits.Digits.classic = staticmethod(lambda row, window: row["id"])
+        r = go("right click 1"); r = go("right click 1 and choose Rename"); L.act = act; Paper.tap = tap; digits.Digits.classic = staticmethod(ids); check("in a classic window it is the menu step", sent == [dict(do="menu", id=1, path=[]), dict(do="menu", id=1, path=["rename"])] and r == "Chose rename for Folder.", (sent, r))
+        # they come back
+        was = d.shown; r = go("keep the numbers on"); check("kept: those he sees stay as they are", d.shown is was and d.keep and "hide the numbers" in r, r); d.hide(True); paper.rows[1]["label"] = "Sell"; end = clock() + 3
+        while not d.shown and clock() < end: time.sleep(.02)
+        check("they come back by themselves", d.shown and d.shown is not was and d.shown.auto, notes); r = go("click 1"); check("a number that means something else now is not pressed at once", "look again" in r and not did, r); r = go("double click 4", False); check("one that is the same is", len(asked) == 1, (r, asked))
+        d.shown.born -= 9; r = go("double click 1"); check("nor refused for long", ("left", 2, 70, 55) in did, r)
+        d.stop(); check("stop leaves them, and has nothing to end", d.shown and d.keep and not d.busy()); d.hide(True); live[0] = False; time.sleep(.5); check("not after he has hung up", not d.shown and d.keep); live[0] = True; time.sleep(.6); check("and again with the next call", bool(d.shown), notes)
+        r = go("hide the numbers"); time.sleep(.5); check("hidden for good", not d.shown and not d.keep, r)
+        # the grid
+        go("grid"); go("1"); r = go("drag from 7"); check("grid: marked, and the whole window again", d.mark and len(d.shown.grid) == 1 and "drop it here" in r and any(m[0] == "+" for m in d.sent[0]["marks"]), r); go("9"); r = go("drop it here"); check("grid: from one spot to the other", did and did[0][0] == "drag" and max(abs(a - b) for a, b in zip(did[0][1:], (44, 167, 667, 500))) < 2 and not d.shown and not d.mark, (r, did))
+        go("grid"); r = go("drop it here"); check("grid: nothing marked", "Nothing is marked" in r and not did, r); go("mark"); paper.rows[9] = dict(paper.rows[2], id=9, label="New", at=(300, 250, 500, 350)); r = go("drop it in 1"); check("grid: what was marked has changed", "has changed" in r and not did, r); del paper.rows[9]
+        go("mark"); go("1"); d.shown.grid.append((20, 160, 120, 190)); r = go("drop it here", False); check("grid: a drop on the bin asks", len(asked) == 1 and "Recycle Bin" in asked[0] and not did, (r, did, asked))
+        d.shown.grid.append((20, 80, 120, 110)); r = go("double click", False); check("grid: so does a double click on Delete", len(asked) == 1 and "Delete" in asked[0] and not did, (r, did, asked))
+        go("grid"); r = go("right click"); check("grid: right click where nothing is", ("right", 1, 400, 300) in did and not asked, (r, did, asked))
+        paper.blind = True; go("grid"); r = go("double click", False); check("grid: a spot in a picture without words asks", len(asked) == 1 and "no words" in asked[0] and not did, (r, did, asked)); paper.blind = False
+        text = dict(paper.rows[1], id=11, role="Text", at=(300, 250, 500, 350)); spots = Paper.body
+        for how in ("double", "middle"):        # many a page makes its buttons of plain text, which has no number
+            Paper.body = property(lambda self: [*self.rows.values(), dict(text, label="Pay now")]); go("grid"); r = go(f"{how} click", False); check(f"grid: a {how} click on plain text that pays asks", len(asked) == 1 and "Pay now" in asked[0] and not did, (r, did, asked))
+            Paper.body = property(lambda self: [*self.rows.values(), dict(text, label="Nice weather")]); go("grid"); r = go(f"{how} click", False); check(f"grid: a {how} click on ordinary words does not", not asked and did, (r, did, asked))
+            Paper.body = spots; go("grid"); r = go(f"{how} click", False); check(f"grid: a {how} click where no words are asks", len(asked) == 1 and "no words" in asked[0] and not did, (r, did, asked))
+        text = dict(paper.rows[1], id=11, role="Text", label="Select all images with a bus"); paper.rows |= {11: text, 12: dict(text, id=12, role="Button", label="Verify")}; go("show numbers")
+        if digits.overlay.puzzle(paper.body): r = go("drag 3 to 1"); check("a puzzle that wants a human is his", not did and "Dragged" not in r, r)
+        else: check("the test's own puzzle is one", False)
+    finally:
+        d.close()
+        for (o, name), f in keep.items(): setattr(o, name, f)
 
 
 def which_ones():
@@ -218,7 +332,7 @@ def windows_too(only):
         g = site.show("numbers.html"); go("Show numbers", g); d.stop(); check("stop takes them away", wait(lambda: not on_glass()) and not d.shown); r = go("hide numbers", g); check("nothing to hide is said", "no numbers" in r["say"], see(r))
         slow = digits.Digits.sight; digits.Digits.sight = lambda me, *a: (slow(me, *a), setattr(L, "halted", True), me.stop())[0]
         r = go("Show numbers", g); digits.Digits.sight = slow; time.sleep(.2); check("stop while the window is read: none come up", r["status"] == "stopped" and not d.shown and not on_glass(), see(r))
-        r = go("Show numbers", g); chrome = [m for m in d.shown.marks.values() if not m["web"]]; check("the browser's own buttons have some too, after the page's", {"TabItem", "Edit"} <= {m["role"] for m in chrome} and min(k for k, m in d.shown.marks.items() if not m["web"]) > max(k for k, m in d.shown.marks.items() if m["web"]), [m["label"][:20] for m in chrome]); go("hide numbers", g)
+        r = go("Show numbers", g); chrome = [m for m in d.shown.marks.values() if not m["web"]]; check("the browser's own buttons have some too, after the page's", {"TabItem"} < {m["role"] for m in chrome} & {"TabItem", "Edit", "ComboBox"} and min(k for k, m in d.shown.marks.items() if not m["web"]) > max(k for k, m in d.shown.marks.items() if m["web"]), [m["label"][:20] for m in chrome]); go("hide numbers", g)
     def grid():
         from eyes import Eyes, Reader
         g = other("canvas.html"); g.eyes = Eyes(Reader()); g.look(); print("      painted", [(r["role"], r["label"]) for r in g.painted.values()][:20])
@@ -250,5 +364,5 @@ def windows_too(only):
 
 
 if __name__ == "__main__":
-    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), which_ones())
+    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), by_hand(), which_ones())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

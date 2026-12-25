@@ -116,7 +116,7 @@ GB = 2 ** 30
 
 
 def cards(smi, others):
-    """configure.card() with this from nvidia-smi and these in Windows' list, the way each driver writes them there."""
+    """configure.largest() with this from nvidia-smi and these in Windows' list, the way each driver writes them there."""
     def run(*a, **k):
         if isinstance(smi, Exception): raise smi
         return Fake(stdout=smi)
@@ -129,9 +129,10 @@ def cards(smi, others):
         if n >= len(others): raise FileNotFoundError(path)
         return Key(others[n])
     def value(k, name):
+        if name == "DriverDesc": return "AMD Radeon", 1
         if k.has is None: raise FileNotFoundError(name)
         return k.has, 11
-    with mock.patch.object(subprocess, "run", run), mock.patch.object(winreg, "OpenKey", key), mock.patch.object(winreg, "QueryValueEx", value): return attempt(configure.card)
+    with mock.patch.object(subprocess, "run", run), mock.patch.object(winreg, "OpenKey", key), mock.patch.object(winreg, "QueryValueEx", value): return attempt(configure.largest)
 
 
 for name, smi, others, want in (("one NVIDIA card", "24576\n", [], 24), ("a small one in the first slot, a large one in the second", "2048\n24564\n", [], 24), ("the first does not say", "[N/A]\n8192\n", [], 8),
@@ -146,7 +147,7 @@ def advice(why, libraries, gb):
     root = Path(tempfile.mkdtemp(dir=HOME)); (root / "src").mkdir(); (root / "src/ears.py").write_text(f"import types\ndef load(*a): return types.SimpleNamespace(model=types.SimpleNamespace(device='cpu'), why={why!r})\n")
     if libraries: (root / ".venv/Lib/site-packages/nvidia/cudnn").mkdir(parents=True)
     doctor.rows.clear(); doctor.SHORT = True
-    with mock.patch.object(doctor, "HERE", root / "src"), mock.patch.object(doctor.shutil, "which", lambda x: x), mock.patch.object(configure, "nvidia", lambda: gb, create=True):
+    with mock.patch.object(doctor, "HERE", root / "src"), mock.patch.object(doctor.shutil, "which", lambda x: x), mock.patch.object(configure, "card", lambda: gb):
         doctor.ears(dict(ears=dict(use="auto", device="auto"), voice=dict(use="local"), brain=dict(use="claude")))
     return [(r["name"], r["seen"], r["fix"], r["needed"]) for r in doctor.rows[1:]]
 

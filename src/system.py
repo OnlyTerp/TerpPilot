@@ -88,6 +88,11 @@ PAGES = {"windows": "", "pc": "", "computer": "", "display": "display", "screen"
 PLAIN = {"display", "screen", "monitor", "night light", "bluetooth", "sound", "audio", "volume mixer", "wifi", "wi fi", "ethernet", "vpn", "windows update", "mouse", "keyboard", "printer", "power", "battery", "storage", "default app",
          "startup", "startup app", "taskbar", "lock screen", "wallpaper", "windows", "pc", "computer", "microphone", "airplane mode", "touchpad"}      # a site has no page like these, so they can only mean Windows
 OBS = "OBSApp.OBSBasic.controlsDock.OBSBasicControls.controlsFrame."
+HELPS = {"magnifier": "magnifier", "narrator": "narrator", "high contrast": "highcontrast", "contrast theme": "highcontrast", "color filter": "colorfilter", "colour filter": "colorfilter", "caption": "closedcaptioning", "live caption": "closedcaptioning", "captions": "closedcaptioning",
+         "mouse pointer": "mousepointer", "pointer": "mousepointer", "text cursor": "cursor", "visual effects": "visualeffects", "visual effect": "visualeffects", "audio accessibility": "audio", "mono audio": "audio", "keyboard accessibility": "keyboard", "sticky key": "keyboard",
+         "filter key": "keyboard", "toggle key": "keyboard", "mouse key": "mouse"}      # the pages for eyes, ears and hands, see ease.py
+PAGES |= {name: "easeofaccess-" + at for name, at in HELPS.items()}
+PLAIN |= HELPS.keys() | {"accessibility", "text size"}
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
 
 
@@ -1598,7 +1603,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         for el in spots:
             try:
                 parts = el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).GetSelection()
-                text = "\n".join(parts.GetElement(i).GetText(200_000) for i in range(parts.Length))
+                text = "\n".join(page.paragraphs(parts.GetElement(i), 200_000) for i in range(parts.Length))
             except (page.comtypes.COMError, ValueError, AttributeError):
                 continue
             if text.strip():
@@ -1715,17 +1720,25 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble("the window or the clipboard changed while he was asked, so nothing was pasted")
         unseen = "I typed it, but the terminal does not show it. It may have run, so look before you do it again"
         if web:
+            mine = None
             if step.get("id") is not None:
-                window.tap(*window.point(row))
-                time.sleep(.06)
+                if getattr(window, "fox", False):
+                    if not (mine := window.aim(row, window.point(row))):
+                        raise Trouble("that box did not take the cursor, so nothing was pasted")
+                else:
+                    window.tap(*window.point(row))
+                    time.sleep(.06)
             had, flat, fox = window.value_of(row), lambda x: "".join(str(x).split()), getattr(window, "fox", False)
-            typed = kind == "text" and (shell or len(text) <= 1000 and not (fox and "\n" in text.strip()))      # it needs no clipboard then and stays in the background. Firefox does not say which box has lines, but for what is pasted it goes by that itself
-            fox and not typed and window.aimed()
+            typed = kind == "text" and (shell or len(text) <= 1000 and not (fox and "\n" in text.strip() and not window.lines(row)))      # it needs no clipboard then and stays in the background. Firefox does not always say which box has lines, but for what is pasted it goes by that itself
+            fox and window.aimed()
             if kind == "text":
                 undo.wrote(L, window, row, row["id"], undo.full(window, row), text, "type")
+            many, there = typed and window.lines(row), lambda: not fox or window.cursor_in(row, mine)
             with borrow.Clip() if n > 1 and not typed else contextlib.nullcontext() as clip:       # what he copied last is on it again afterwards
                 clip and clip.put(text)
-                window.write(text, window.lines(row)) if typed else window.chord("ctrl+v")
+                if not there():
+                    raise Trouble("the cursor went on to another box, so nothing was pasted")
+                window.write(text, many, **dict(still=there) if fox else {}) if typed else window.chord("ctrl+v")
                 sees = lambda: (flat(text)[:4000] in flat(window.value_of(row))) if kind == "text" else window.value_of(row) != had
                 # Given back before a slow page has read it, his own copy would go in there, a password maybe. That the same words stood there before proves nothing
                 there = until(lambda: sees() and (not clip or window.value_of(row) != had), 1.5 + 3 * bool(clip) + len(text) / 1000, .03) or bool(clip) and sees()

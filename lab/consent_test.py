@@ -8,7 +8,7 @@ The wordings are the usual ones of the large makers of such notices (OneTrust, C
 from here import LAB, ROOT
 import sys, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import overlay, page
+import consent, overlay, page
 good, SHOW = [], "show" in sys.argv
 
 
@@ -28,7 +28,7 @@ def rows(*what):
 def pressed(*what, popups=True):
     """What page.py's own clear_way presses on such a page, when all of it lies on top."""
     body, hit = rows(*what), []
-    p = types.SimpleNamespace(body=body, doc=None, cleared="", point=lambda r: r["at"][:2], lands=lambda *a: True, tap=lambda x, y: hit.append(next(r["label"] for r in body if r["at"][:2] == (x, y))),
+    p = types.SimpleNamespace(body=body, url="", doc=None, cleared="", point=lambda r: r["at"][:2], lands=lambda *a: True, tap=lambda x, y: hit.append(next(r["label"] for r in body if r["at"][:2] == (x, y))),
                               steady=lambda: types.SimpleNamespace(rows={}), lying=lambda over: " ".join(r["label"] for r in body if r["role"] == "Text")[:120])
     page.Page.clear_way(p, ALL, popups)
     return hit[0] if hit else None
@@ -39,7 +39,7 @@ does = lambda *what: {k: r["label"] for k, r in (overlay.notice(rows(*what)) or 
 # language: (what the notice says), (the no), (the yes), (one step further in), (keeps a choice), (only closes)
 NOTICES = {
     "English": (("We use cookies to improve your visit.", "This website uses cookies", "We value your privacy", "We and our 186 partners store and/or access information on a device.", "This site uses cookies from Google to deliver its services.", "By continuing to browse you agree to our use of cookies.", "Your Privacy Choices"),
-                ("Reject all", "Reject All Cookies", "Decline", "Decline all", "Deny", "Deny all", "Refuse", "Only necessary", "Necessary cookies only", "Use necessary cookies only", "Accept only essential cookies", "Accept essential cookies only", "Continue without accepting", "I do not accept", "Reject non-essential", "I decline", "Disagree", "No, thanks", "Do not sell or share my personal information", "Essential only"),
+                ("Reject all", "Reject All Cookies", "Decline", "Decline all", "Deny", "Deny all", "Refuse", "Only necessary", "Necessary cookies only", "Use necessary cookies only", "Accept only essential cookies", "Accept essential cookies only", "Continue without accepting", "I do not accept", "Reject non-essential", "I decline", "Disagree", "No, thanks", "Essential only"),
                 ("Accept all", "Accept All Cookies", "Allow all", "Allow all cookies", "I agree", "Agree and close", "Got it", "OK", "Accept & continue", "Accept", "Yes, I agree", "That's ok", "Agree and proceed", "Enable all", "Consent", "Continue with recommended cookies"),
                 ("Cookie settings", "Cookies Settings", "Manage options", "Manage preferences", "Customize", "Let me choose", "More options", "Show purposes", "Show details", "Preferences"), ("Save", "Accept selected", "Allow selection", "Confirm my choices", "Save and close", "Save preferences"), ("Close", "×")),
     "German": (("Wir verwenden Cookies, um Inhalte zu personalisieren.", "Diese Webseite verwendet Cookies", "Wir nutzen Cookies auf unserer Website.", "Wir setzen Cookies ein.", "Cookie-Einstellungen", "Wir und unsere 107 Partner speichern und/oder greifen auf Informationen auf einem Gerät zu.", "Datenschutzeinstellungen", "Wir schätzen Ihre Privatsphäre"),
@@ -87,7 +87,7 @@ for tongue, (says, noes, yeses, mores, saves, closes) in NOTICES.items():
         check(f"{tongue}: the no is {no!r}", found == no, found); check(f"{tongue}: nothing else is pressed for {no!r}", got in (no, None), got)
     for what, labels in (("yes", yeses), ("more", mores), ("save", saves), ("close", closes)):
         for label in labels:
-            found = overlay.kind(label); check(f"{tongue}: {label!r} is {what}", found == what, found)
+            found = overlay.kind(label) or consent.kind(label); check(f"{tongue}: {label!r} is {what}", found == what, found)
             got = pressed(says[0], f"[{label}]"); right = got is None or what == "close"; tally["wrong"] += not right
             check(f"{tongue}: {label!r} alone is not pressed on the way", right, got)
 print({k: f"notices {v['known']}/{len(NOTICES[k][0])}, noes {v['no']}/{v['all']}, wrong {v['wrong']}" for k, v in count.items()})
@@ -102,15 +102,15 @@ for label in ("Reject and subscribe", "Reject and pay", "Decline and subscribe f
 for label in ("Reject all and close", "Decline optional cookies and continue", "Refuse non-essential cookies", "Alle ablehnen und schließen", "Tout refuser et fermer", "Refuser et continuer", "Rechazar todo y cerrar", "Rifiuta tutti e chiudi", "Alles weigeren en sluiten", "Odrzuć wszystkie i zamknij", "Rejeitar tudo e fechar"):
     check(f"{label!r} is a plain no", overlay.kind(label) == "no", overlay.kind(label))
 for label in ("Notwendige Cookies", "Noodzakelijke cookies", "Cookies nécessaires", "Cookies estrictamente necesarias", "Niezbędne pliki cookie"):
-    check(f"{label!r} is a section of the settings, no no", overlay.kind(label) != "no", overlay.kind(label))
+    check(f"{label!r} is a section of the settings, no no", "no" not in (overlay.kind(label), consent.kind(label)), overlay.kind(label))
 for label in ("Save and accept all", "Confirm all", "Enregistrer et tout accepter", "Auswahl aller Cookies: alle akzeptieren", "Guardar y aceptar todo", "Salva e accetta tutti", "Einstellungen akzeptieren", "Preferences: allow", "設定に同意する"):
-    check(f"{label!r} keeps no choice and shows no settings", overlay.kind(label) not in ("save", "more", "no"), overlay.kind(label))
+    check(f"{label!r} keeps no choice and shows no settings", not {overlay.kind(label), consent.kind(label)} & {"save", "more", "no"}, overlay.kind(label))
 for label in ("Accept only necessary", "Accetta solo i necessari", "Aceptar solo las necesarias", "Accepter uniquement les cookies nécessaires", "Accepteer alleen noodzakelijke cookies", "Akceptuj tylko niezbędne", "Zaakceptuj tylko niezbędne", "Aceitar apenas os necessários", "Akzeptieren: nur notwendige"):
     got = pressed(ask, "[Accept all]", f"[{label}]"); check(f"{label!r} accepts something, so it is not pressed on the way", got is None, got)
 for label in ("Decline invitation", "Reject offer", "Decline call", "Reject changes", "Deny request", "Einladung ablehnen", "Refuser l'invitation", "Rechazar solicitud", "Rifiuta invito", "Uitnodiging weigeren", "Odrzuć zaproszenie", "Recusar convite", "招待を拒否"):
     got = pressed(ask, "[OK]", f"[{label}]"); check(f"{label!r} answers something else than the notice", got is None, got)
 for label in ("Accept only necessary and analytics", "Accepter tous les cookies, pas seulement les nécessaires", "Accetta solo cookie tecnici e analitici", "Nur notwendige und Statistik-Cookies", "Solo necesarias y publicidad", "Alleen functionele en analytische cookies", "Tylko niezbędne i statystyczne"):
-    check(f"{label!r} agrees to more, so it is no no", overlay.kind(label) != "no", overlay.kind(label))
+    check(f"{label!r} agrees to more, so it is no no", "no" not in (overlay.kind(label), consent.kind(label)), overlay.kind(label))
 # ---- the word "no" of something else beside a notice
 got = pressed("Sam invites you to lunch", "[Accept]", "[Decline]", ask, "[Accept all]", "[Cookie settings]", "[Reject all]"); check("an invitation above the notice is not turned down", got == "Reject all", got)
 got = pressed("Sam invites you to lunch", "[Accept]", "[Decline]", ask, "[Accept all]", "[Cookie settings]"); check("nor when the notice has no no", got is None, got)

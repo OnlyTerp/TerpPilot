@@ -23,6 +23,7 @@ import privacy
 import reflex
 import sent
 import went
+import webstate
 import words
 from fresh import changes, owner
 from hands import Handless
@@ -204,6 +205,10 @@ class Desktop:
         url = page.address(hwnd) if page.modern(hwnd) else None
         return url == "" or bool(privacy.names.shut(hwnd, url))
 
+    def shy(self, hwnd):
+        """Is this a window that nothing may be noted about: one he keeps private, or a private window of a browser?"""
+        return bool(sent.BOOK.shut(hwnd)) or self.private(hwnd)
+
     def inside(self, front):
         """Only what the page or the window in front shows itself: for ears that are not on this PC, see scribe.py."""
         return page.labels(front, inside=True) if front else []
@@ -363,7 +368,10 @@ class Desktop:
             if site(urlsplit(current.url).hostname) == site(parts.hostname):        # already on this site: stay in the same tab
                 with contextlib.suppress(page.NoBar):       # then in a new tab
                     current.visit(parts.geturl())
-                    return current.settle(1.2) if stay else current
+                    current.retried = False
+                    stay and current.settle(1.2)
+                    webstate.again(current, parts.geturl())
+                    return current
         open_ = [(x, page.tabs(x["window_id"])) for x in browsers()]
         before, tells = {(x["window_id"], t["id"]) for x, ts in open_ for t in ts}, {x["app_name"] for x, ts in open_ if ts}
         shows = lambda x: (x["title"], page.address(x["window_id"]) if page.modern(x["window_id"]) else None)
@@ -394,12 +402,19 @@ class Desktop:
                         return made             # it is open, and that is all there is to know
                     except Stop:
                         pass
+                    if made.failed:             # first: Firefox shows its own page for that under the address that was asked for
+                        raise Stop(f"{parts.hostname} did not load")
                     if made.url.startswith("http") and (len(made.body) > 1 or not stay):
                         if page.A_VIDEO.match(made.url):
                             deck.begun(made)
-                        return made.settle(1.2) if stay else made
+                        stay and made.settle(1.2)
+                        webstate.again(made, parts.geturl())
+                        return made
                     if made.url.startswith(page.ERRORS):
-                        raise Stop(f"{parts.hostname} did not load")
+                        if webstate.again(made, parts.geturl()):
+                            end = max(end, time.perf_counter() + 4)
+                            continue
+                        raise Stop(f"{parts.hostname} did not load. {webstate.wrong(made)}".strip())
                     time.sleep(.08)
                 raise Stop(f"{parts.hostname} is taking too long to load")
         raise Stop("the browser did not open a new tab")

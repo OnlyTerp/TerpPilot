@@ -17,6 +17,7 @@ from ctypes import wintypes as w
 import comtypes
 import numpy as np
 
+import access
 import envelope
 import gaming
 import native
@@ -561,8 +562,7 @@ class Pins:
     def spots(self, eye, want):
         """Where these words stand in the window, the first few places. Those out of sight count too: the note is there when he gets to them."""
         a, out = page.client(), []
-        docs = eye.root.FindAll(4, a.document)
-        docs = [docs.GetElement(i) for i in range(min(docs.Length, 12))]
+        docs = page.pages_in(eye.root, eye.hwnd)
         if eye.web and len(docs) > 1:                   # his first: a tab behind and the developer tools are pages as well
             his = page.showing(eye.root, eye.hwnd)
             docs.sort(key=lambda d: not a.CompareElements(d, his))
@@ -591,7 +591,7 @@ class Pins:
         out, end = [], time.monotonic() + .5
         try:
             all_ = el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
-            said = all_.GetText(300_000).replace("\ufffc", "\n")
+            said = page.paragraphs(all_, 300_000).replace("\ufffc", "\n")
             for whole, text in dict.fromkeys((len(m[0]), " ".join(max(m[0].splitlines(), key=len).split())) for m in want.rule.finditer(said)):       # as they are written there, or the longest piece
                 left = all_.Clone()
                 while len(out) < SPOTS and time.monotonic() < end and (hit := left.FindText(text, False, True)):
@@ -599,7 +599,7 @@ class Pins:
                         near, more = spot.Clone(), whole - len(text) + 2
                         near.MoveEndpointByUnit(0, 0, -more)
                         near.MoveEndpointByUnit(1, 0, more)
-                        if want.rule.search(near.GetText(-1).replace("\ufffc", "\n")):
+                        if want.rule.search(page.paragraphs(near).replace("\ufffc", "\n")):
                             out.append(Glue(eye.hwnd, [], words=spot, doc=doc))
                             out[-1].near = near
                     left.MoveEndpointByRange(0, hit, 1)
@@ -612,7 +612,7 @@ class Pins:
         """Do the words still stand where the note is? A label can be given to the next customer."""
         g = n.glue
         try:
-            return n.want is None or any(map(n.want.find, [g.near.GetText(1000).replace("\ufffc", "\n")] if g.words is not None else [g.el.CurrentName or "", str(g.el.GetCurrentPropertyValue(page.VALUE) or "")]))
+            return n.want is None or any(map(n.want.find, [page.paragraphs(g.near, 1000).replace("\ufffc", "\n")] if g.words is not None else [g.el.CurrentName or "", str(g.el.GetCurrentPropertyValue(page.VALUE) or "")]))
         except (comtypes.COMError, ValueError):
             return False
 
@@ -716,7 +716,7 @@ class Pins:
 # ---- what it looks like --------------------------------------------------------
 def slip(rects, notes, at, hwnd, others=()):
     """A thin line under the words, and a small note where the window is empty: (parts, box of the note). In the pixels of that monitor."""
-    pen = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"])
+    pen = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"], large=access.large())
     e, size = pen.e, 14 * pen.e
     rows = [r for text in notes for r in scene.wrap(text, size, 270 * e, 500)]
     if len(rows) > 6:

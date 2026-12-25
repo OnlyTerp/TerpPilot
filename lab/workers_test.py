@@ -405,7 +405,7 @@ def results():
         check(f"says why: {text[:30]}", want in W.sorry(text) and "Error" not in W.sorry(text), W.sorry(text))
     import brain, sent
     for text in ("You've hit your limit \u00b7 resets 5pm", "You've reached your Opus limit \u00b7 resets 5pm", "You're out of extra usage \u00b7 resets 5pm", "You're out of usage credits", "Your org is out of usage", "Credit balance is too low"):
-        e = RuntimeError(text); check(f"a plan that is used up is called that: {text}", brain.plainly(e) == text + "." and "used up" in W.sorry(text) and sent.wrong(e) == "It ran out", (brain.plainly(e), W.sorry(text), sent.wrong(e)))
+        e = RuntimeError(text); check(f"a plan that is used up is called that: {text}", re.search(r"^Your Claude (?:plan is used up|account has no credit left)", brain.plainly(e)) and ("It resets 5pm" in brain.plainly(e)) == ("5pm" in text) and "used up" in W.sorry(text) and sent.wrong(e) == "It ran out", (brain.plainly(e), W.sorry(text), sent.wrong(e)))
     check("and an ordinary crash is not", "once more" in brain.plainly(RuntimeError("KeyError 'x'")))
     t, spoke = Pretend(host), host.spoke
     x = begun(t, name="report", ask="look into https://given.example.net/a and write a report")

@@ -34,6 +34,7 @@ lastsaid.threading = Fake(Timer=lambda *a: Fake(start=lambda: None))          # 
 
 class Range:
     """A piece of what the page shows, as Windows' accessibility hands it out."""
+    def GetEnclosingElement(self): return type("El", (), dict(CurrentFrameworkId="Win32"))
     def __init__(r, text, a, b): r.text, r.a, r.b = text, a, b
     def Clone(r): return Range(r.text, r.a, r.b)
     def GetText(r, most): t = r.text[r.a:r.b]; return t if most < 0 else t[:most]

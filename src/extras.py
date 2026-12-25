@@ -56,12 +56,13 @@ WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tar
 ACTS = {"add", "put", "pour", "chars", "choose", "seek", "loud", "travel", "leave_full", "close_tab", "hands", "opener", "doc", "eyes"}      # and these, or they lead to what does
 HANDS = {"click", "tap", "set", "write", "chord", "key", "type", "press", "drag", "visit"}      # on a window these act without asking anybody
 # What there is to look at in a window and on the desktop. Everything else in them does something, brings a window to the front or leads to what does
-SEES = set("""read look rows body painted canvas text title url app at labels options menus blind around describe cursor signature settle loading recent current windows known names running titled has front numbers""".split())
+SEES = set("""read look rows body painted canvas text title url app at labels options menus blind around describe cursor signature settle loading recent current windows known names running titled has front numbers
+    term lines before works since sign shy""".split())         # term: what a terminal shows, and these are what can be asked of it. shy: only whether a window is private
 DRAWS = {"show", "put", "erase", "clear", "paint", "touch", "untouch", "screens", "free"}
 SHELL = {"show-overlay", "hide-overlay", "open-panel", "close-panel"}         # the others end TerpPilot, or let other programs film it
 ENDLESS = re.compile(rb"(?:\.(?:[ \t\f]|\\(?:\r\n?|\n))*[\w\x80-\xff]+(?:[ \t\f]|\\(?:\r\n?|\n))*){51}")
 SECRET = {"eval", "exec", "compile", "__import__", "globals", "locals", "vars", "breakpoint", "input"}
-PARTS = dict(serve=2, quick=2, told=1, way_back=1, around=0, busy=0, there=0, stop=0, close=0)         # what the app calls on an Addon, and with how many things
+PARTS = dict(serve=2, quick=2, told=1, way_back=1, around=0, busy=0, there=0, wipe=1, stop=0, close=0)         # what the app calls on an Addon, and with how many things
 
 
 class Bad(RuntimeError):
@@ -226,9 +227,10 @@ def needs(folder, seen=None):
             raise Bad(f"{folder.name}: {path.name} is not valid Python: {str(e)[:100]}")
         if seen is not None and seen.get(path.relative_to(folder).as_posix()) not in (None, hashlib.sha256(raw).hexdigest()):
             raise Bad(f"{folder.name}: {path.name} changed while it was read")
-        called = names(tree)
-        plainly = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
-        for n in more(tree):
+        every = list(ast.walk(tree))            # once: a long add-on has a hundred thousand of them
+        called = names(every)
+        plainly = {id(n.func) for n in every if isinstance(n, ast.Call)}
+        for n in more(every):
             at = f"{path.name}:{getattr(n, 'lineno', 0)}"
             if isinstance(n, ast.Name) and n.id == "super" and id(n) not in plainly:
                 never.append(f"{at} hands on super. Call it where it stands: super()....")
@@ -293,9 +295,9 @@ def needs(folder, seen=None):
     return used, never + gone
 
 
-def more(tree):
+def more(every):
     """All of the code, and what it says in another way: getattr(x, "name") and case Thing(name=y) are x.name as well."""
-    for n in ast.walk(tree):
+    for n in every:
         yield n
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("getattr", "setattr") and len(n.args) > 1 and isinstance(n.args[1], ast.Constant) and not str(n.args[1].value).startswith("__"):
             yield ast.Attribute(n.args[0], str(n.args[1].value), ast.Load() if n.func.id == "getattr" else ast.Store(), lineno=n.lineno)
@@ -303,10 +305,10 @@ def more(tree):
             yield from (ast.Attribute(ast.Name("", ast.Load()), a, ast.Load(), lineno=n.lineno) for a in n.kwd_attrs)
 
 
-def names(tree):
+def names(every):
     """What its imports are called in it: {"np": "numpy", "loads": "json.loads"}."""
     out = {}
-    for n in ast.walk(tree):
+    for n in every:
         if isinstance(n, ast.Import):
             out.update((a.asname or a.name.split(".")[0], a.name if a.asname else a.name.split(".")[0]) for a in n.names)
         elif isinstance(n, ast.ImportFrom) and not n.level:
@@ -381,7 +383,8 @@ def glass(x, lent=None):
         return {k: glass(v, lent) for k, v in x.items() if k != "el" and (v is None or isinstance(v, (str, int, float, list, tuple, set, dict)) or hasattr(v, "rows"))}
     if isinstance(x, (list, tuple, set)) and type(x) in (list, tuple, set):
         return type(x)(glass(v, lent) for v in x)
-    return Glass(x, OURS, lent) if hasattr(x, "rows") and hasattr(x, "at") and not isinstance(x, Glass) else x
+    window, shown = hasattr(x, "rows") and hasattr(x, "at"), hasattr(x, "lines") and hasattr(x, "before")           # shown: a terminal
+    return Glass(x, OURS, lent) if (window or shown) and not isinstance(x, Glass) else x
 
 
 def bare(x):
@@ -691,6 +694,15 @@ class Extra:
         try:
             return bool(hasattr(self.real, what) and getattr(self.real, what)())
         except (Exception, SystemExit):         # one that cannot say is not: nothing waits for it
+            return False
+
+    def wipe(self, since):
+        """ "Forget the last ten minutes": what it kept from then on goes. False when it could not."""
+        try:
+            hasattr(self.real, "wipe") and self.real.wipe(since)
+            return True
+        except Exception as e:
+            self.host.log("addon", name=self.name, what="wipe", went=place(e, self.folder))
             return False
 
     def stop(self):

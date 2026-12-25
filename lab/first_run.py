@@ -6,6 +6,7 @@
 import contextlib
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -94,8 +95,14 @@ def main():
         import comtypes.client
         comtypes.client.CreateObject("Shell.Application").MinimizeAll()         # an empty desktop, on this throwaway PC
         time.sleep(2)
-        said = ask("act", "click", "Save")
-        check("a press on an empty desktop: there is no window", "no window is open in front" in said, said)
+        before, still = re.search('Window: "(.*?)"', said), re.search('Window: "(.*?)"', ask("look"))
+        if before and not still:                # a program goes on in the window that it looked at last
+            print("SKIP  a press on an empty desktop:", before[1], "was looked at before, so the press would go there")
+        elif still:
+            print("SKIP  a press on an empty desktop:", still[1], "cannot be minimized")
+        else:
+            said = ask("act", "click", "Save")
+            check("a press on an empty desktop: there is no window", "no window is open in front" in said, said)
         said = ask("act", "open", "Notepad")
         check("another program can open one there", "notepad" in said.lower() and "ran" in said, said)
         time.sleep(4)

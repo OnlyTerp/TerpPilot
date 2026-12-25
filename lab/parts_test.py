@@ -168,7 +168,7 @@ def pretend():
     P.plan.update(status=401); check("a key that is not accepted", "did not accept the key" in raises(brain.Down, lambda: b.ask("Hi")))
     P.plan.clear(); P.plan.update(end="content_filter"); check("a refusal is a refusal", "qwen turned that one down" == raises(brain.Refused, lambda: b.ask("Hi")))
     P.plan.clear(); P.plan.update(say=[]); check("an empty answer is not a success", "gave no answer" in raises(brain.Down, lambda: b.ask("Hi")))
-    for code, why in ((429, "too much right now"), (502, "in the middle of its answer")):
+    for code, why in ((429, "too much right now"), (502, "could not run qwen")):
         P.plan.clear(); P.plan.update(breaks=dict(code=code, message="Provider returned error 0x55")); b = local(); said = raises(brain.Down, lambda: b.ask("Hi"))
         check(f"an answer that ends in a mistake after its 200: {code}", why in said and "0x55" not in said and len(b.talk) == 1, (said, b.talk))
     P.plan.clear(); P.plan.update(breaks=dict(code=502, message="read ECONNRESET")); check("a line that broke further on is still seen as one", "ECONNRESET" in raises(Exception, lambda: local().ask("Hi")))
@@ -215,8 +215,8 @@ def pretend():
     P.plan.update(breaks="overloaded_error"); n, app = len(a.talk), (Path(brain.__file__).with_name("app.py")).read_text("utf-8")
     busy = re.compile(re.search(r're\.search\(r"(\S.*?)", str\(broke\.get\("brain"\)\)\)', app)[1])          # a new version that meets this at its start is not taken back for it
     why = raises(brain.Down, lambda: a.ask("Hi")); check("Claude is overloaded in the middle of an answer: that is what he hears, and not a number that means all is well", "is overloaded" in why and busy.search(why) and len(a.talk) == n, why)
-    P.plan.update(breaks="api_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or it breaks there", "problem (500)" in why and busy.search(why), why)
-    P.plan.update(breaks="rate_limit_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or that was too much for the key", "too much for this key" in why, why); P.plan.clear()
+    P.plan.update(breaks="api_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or it breaks there", "problem of its own" in why and busy.search(why), why)
+    P.plan.update(breaks="rate_limit_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or that was too much for the key", "too much right now" in why, why); P.plan.clear()
     os.environ.pop("TERP_NO_KEY", None); check("no key set", "There is no key in TERP_NO_KEY" in raises(brain.Down, lambda: brain.AnthropicBrain("m", "r", "TERP_NO_KEY")))
 
 

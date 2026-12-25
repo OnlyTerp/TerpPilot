@@ -443,7 +443,7 @@ class Privacy:
         """What there is, in his words: "12 call logs", "1 timer"."""
         data, s, out = Path(self.host.data), self.host.s, []
         habits = getattr(self.host.addons.get("habits"), "state", {})
-        count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (len(s.notes.all()), len(s.timers.list) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", "?")), len(list(data.glob("calls/*.jsonl"))),
+        count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (len(s.notes.all()), len(s.timers.all) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", "?")), len(list(data.glob("calls/*.jsonl"))),
                                                                                     sum(len(habits.get(x, ())) for x in ("routines", "watchers", "schedules")) + bool(habits.get("course")))))
         for name, what, goes in FILES:
             n = count.get(name)
@@ -462,6 +462,7 @@ class Privacy:
             self.host.push(t="rung", text="")
         s.unseen = ()
         lost, _ = self.agents(0)                # the file goes below
+        s.timers.paused = []
         s.timers.put([])                        # Windows' own reminders for them go as well
         if habits:
             habits.stop()                       # a routine that is going on ends here, and the lesson with it
@@ -477,6 +478,8 @@ class Privacy:
             backup.forget()                     # Windows' scheduler would go on with them
         if media:
             media.kept = dict(made=[], renames=[])
+        if trail := self.host.addons.get("trail"):
+            trail.close()                       # the lists of results he was in
         if papers := self.host.addons.get("papers"):
             papers.forget()
         if system := self.host.addons.get("system"):
@@ -559,13 +562,17 @@ class Privacy:
         return f"Done, I forgot {told}." + lost + (" What you told me to remember before I last started has no date, so that stays." if undated else "") + self.elsewhere()
 
     def elsewhere(self):
-        who = sorted({dict(Anthropic="Claude", OpenAI="ChatGPT").get(to, "your model service") for to in (*(parts.goes(parts.now()[r]) for r in ("brain", "thinker")), "OpenAI" if parts.now()["voice"]["use"] == "chatgpt" else "") if to})
-        return f" What already went to {' and '.join(who)} is there under their rules, I cannot take that back." if who else ""
+        import spare                            # here, because it needs brain.py, which needs this file
+        name = lambda to: dict(Anthropic="Claude", OpenAI="ChatGPT").get(to, "your model service")
+        who = sorted({name(to) for to in (*(parts.goes(parts.now()[r]) for r in ("brain", "thinker", "helper") if parts.now().get(r)), *spare.USED, "OpenAI" if parts.now()["voice"]["use"] == "chatgpt" else "") if to})
+        then = parts.now().get("spare") and parts.goes(parts.now()["spare"])         # it may have stood in before the last start, and nobody wrote that down
+        maybe = f" If your spare model ever stood in, what it got went to {name(then)} and is there under their rules as well." if then and then not in spare.USED and name(then) not in who else ""
+        return (f" What already went to {' and '.join(who)} is there under their rules, I cannot take that back." if who else "") + maybe
 
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
-        import agentlog, lastsaid, sent         # here, because they need this file
+        import agentlog, extras, lastsaid, sent # here, because they need this file
         lastsaid.forget(since, s)
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
@@ -596,6 +603,7 @@ class Privacy:
             held.append(s.notes.path.name)
         since or meter.book.forget()
         past = s.terppilot.past
+        s.terppilot.brought = [x for x in getattr(s.terppilot, "brought", ()) if x[0] < since]
         with past.lock:
             past.done = [d for d in past.done if d.at < since]
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
@@ -618,8 +626,10 @@ class Privacy:
                     held.append("system.json")
             elif name == "listen":
                 a.forget()
-            elif name in ("inbox", "hearsay", "captions"):
+            elif name in ("inbox", "hearsay", "captions", "headings"):
                 a.forget()
+            elif name == "trail":
+                a.lists = {k: x for k, x in a.lists.items() if x.when < since}        # the results he looked at
             elif name == "memory":
                 held += a.lately(since)
             elif name == "narrate":
@@ -636,6 +646,8 @@ class Privacy:
                 a.draft = a.fresh = None        # what he showed and has not kept
             elif name == "servers":
                 a.forget()
+            elif isinstance(a, extras.Extra) and not a.wipe(since):
+                held.append(f"what the add-on {name} keeps")
         if "notices" not in self.host.addons:   # switched off, so nobody else empties it
             import notices                      # here, because that one needs this file
             try:

@@ -484,9 +484,15 @@ def reasoned(text):
 
 
 def plain(text):
-    """The command without the politeness around it, without a false start and without the reason behind it."""
+    """The command without the politeness around it, and without a false start or a stuttered one, and without the reason behind it."""
+    return bared(text, tongue.code)
+
+
+@functools.lru_cache(64)                # a dozen parts ask this about the same words, many times a second while he talks
+def bared(text, _):
     if why := reasoned(text):
         return why
+    text = words.steadied(text)
     text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
     text = re.sub(rf"\bvolume (?:but|too|two) (?=(?:(?:about|around|like) )?{FIGURE})", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard. "Volume two please" is 2
     text = anew(re.sub(r"\byou tube\b", "youtube", text))
@@ -601,9 +607,9 @@ def site_alone(said):
 
 
 def half(text):
-    """May its last word still be on its way, or the next one? "Go to You" is how "go to YouTube" begins, and "get rid of that" how "get rid of that row" does."""
+    """May its last word still be on its way, or the next one? "Go to You" is how "go to YouTube" begins, "get rid of that" how "get rid of that row" does, and "17 times twenty" how "17 times twenty three" does."""
     end = (words.clean(text) or [""])[-1]
-    return end in ("this", "that", "dis", "dat", "zis", "zat") or end not in NAMED and any(x.startswith(end) for x in NAMED)
+    return end in ("this", "that", "dis", "dat", "zis", "zat") or end.isdigit() or end in NUMBERS or end in TENS or end in ("hundred", "thousand") or end not in NAMED and any(x.startswith(end) for x in NAMED)
 
 
 THEN_ON = r"\b(?:and then|and|then)\b,?\s+(?:(?:after that|afterwards|finally|quickly|if you (?:can|could))\b,?\s+)*"
@@ -694,6 +700,7 @@ def gist(text):
     """The request itself, for the commands here: "Gotcha. We're going to fix that. Can you open Hacker News?" asks for one thing.
     What is left out is chatter in front, a request he broke off and began again, and one he then said again with more in it.
     The brain still gets every word, because for it "My mom turns 60 tomorrow" may matter."""
+    text = words.steadied(text)
     if WHOLE.match(text):
         return text
     text = LEFT_OFF.sub(r"\1", text) if tongue.code == "en" and len(text) < 500 else text
