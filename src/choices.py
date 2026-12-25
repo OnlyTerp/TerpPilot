@@ -34,6 +34,7 @@ import parts
 import pc
 import scribe
 import silent
+import sites
 import speech
 from host import ADDONS
 from voice import VOICES
@@ -102,7 +103,11 @@ PARTS["backup"] = "Backups", "Copies your folders to another drive on a schedule
 
 
 class No(RuntimeError):
-    """Why it was not switched. The text is for him."""
+    """Why it was not switched. The text is for him. field: the option of an add-on that it is about."""
+
+    def __init__(self, text, field=""):
+        super().__init__(text)
+        self.field = field
 
 
 # ---- what is there ----------------------------------------------------------
@@ -243,23 +248,28 @@ def written(v):
     return "[" + ", ".join(map(written, v)) + "]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)
 
 
+def tables(said):
+    """What stands in the file, by the line above it: {"voice": {...}, "options.money": {...}}."""
+    return {t: v for t, v in said.items() if v and t != "options"} | {f"options.{n}": v for n, v in said.get("options", {}).items() if v}
+
+
 def edited(text, said):
     """The setup file with these tables. The other tables stay as he wrote them, and so do his notes."""
-    said = {t: v for t, v in said.items() if v}
-    lines = lambda t: "".join(f"{k} = {written(v)}\n" for k, v in said.get(t, {}).items())
+    want = tables(said)
+    lines = lambda t: "".join(f"{k} = {written(v)}\n" for k, v in want.get(t, {}).items())
     try:
-        now, out = tomllib.loads(text), text if text.endswith("\n") or not text else text + "\n"
-        for t in parts.FIELDS:
-            if said.get(t, {}) == now.get(t, {}):
+        now, out = tables(tomllib.loads(text)), text if text.endswith("\n") or not text else text + "\n"
+        for t in [*parts.FIELDS, *dict.fromkeys(t for t in (*now, *want) if t.startswith("options."))]:
+            if want.get(t, {}) == now.get(t, {}):
                 continue
             put = lambda m: m[1] + lines(t) + "".join(x for x in m[2].splitlines(True) if not x.strip() or x.lstrip().startswith("#"))
-            out, n = re.subn(rf"(?ms)^(\[{t}\][^\n]*\n)(.*?)(?=^\[|\Z)", put, out)
+            out, n = re.subn(rf"(?ms)^(\[{re.escape(t)}\][^\n]*\n)(.*?)(?=^\[|\Z)", put, out)
             out += "" if n else f"\n[{t}]\n{lines(t)}"
-        if {t: v for t, v in tomllib.loads(out).items() if v} == said:
+        if tables(tomllib.loads(out)) == want:
             return out
     except ValueError:
         pass
-    return OURS + "".join(f"\n[{t}]\n{lines(t)}" for t in said)      # written in some other way than ours
+    return OURS + "".join(f"\n[{t}]\n{lines(t)}" for t in want)      # written in some other way than ours
 
 
 # ---- a model on his own PC --------------------------------------------------
@@ -412,20 +422,21 @@ def anew(h, setup):
     return [n for n in setup["addons"].get("extra", []) if n not in h.failed and getattr(h.addons.get(n), "prints", None) != (extras.switched(h.data) or {}).get(n)]
 
 
-def refit(s, new, halt):
-    """Builds what this setup needs and the old one does not have. Gives the function that puts it in force; until that is called, nothing has changed."""
+def refit(s, new, halt, redo=()):
+    """Builds what this setup needs and the old one does not have. Gives the function that puts it in force; until that is called, nothing has changed.
+    redo: add-ons that are built anew because the user has just set something in them."""
     old, h, made = parts.now(), s.host, []
     plans = any(new[r] != old[r] for r in ("brain", "thinker"))
     speaks = new["voice"] != old["voice"]
     hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != s.alone
     want = wanted(new)
-    again = anew(h, old)
+    again = [*dict.fromkeys((*anew(h, old), *redo))]
     was = [n for n in wanted(old) if n not in again]
     adds = want != was
     mine = planner = thinker = listens = voice = None
     try:
         if adds:
-            if at := next((n for n, a in h.addons.items() if (n not in want or n in again) and working(a)), None):
+            if at := next((n for n, a in h.addons.items() if (n not in want or n in again) and working(a) or n in redo and a.busy()), None):
                 raise No(f"{title(at)}: something is still running. Stop it, or let it finish first.")
             mine = {n: a for n, a in h.addons.items() if n in want and n not in again}
             h.fill(mine, ADDONS, new)
@@ -468,6 +479,8 @@ def refit(s, new, halt):
     except BaseException:
         for x in made:
             x.close()
+        for n in redo:                          # the one that ran goes on, so nothing is wrong with it
+            n in h.addons and h.failed.pop(n, None)
         raise
 
     def swap():
@@ -527,6 +540,30 @@ def working(addon):
     return isinstance(jobs, (list, tuple)) and any(getattr(x, "ended", 0) is None for x in jobs)         # a broken one can be switched off as well
 
 
+def says(m):
+    """Three sentences that the add-on says are its own."""
+    some = m.get("try")
+    return [options.line(x["say"], 120) for x in (some if isinstance(some, list) else []) if isinstance(x, dict) and x.get("do") and isinstance(x.get("say"), str) and x["say"].strip()][:3]
+
+
+def lacks(m):
+    """(the Windows variables it works with, and what is missing in each; what to do first when none of its sites can be used yet). Only names: what stands in them is looked at here and told nobody."""
+    out, able = {}, []
+    for site, rule in (m.get("sites") or {}).items():
+        bad = ""
+        for part, look, what in (("address", sites.server, "The address of your server"), ("key", sites.secret, "Your key" + f" for {site}" * ("address" not in rule))):
+            if part in rule:
+                try:
+                    look(rule)
+                    why = ""
+                except sites.Failed as e:
+                    why = str(e)
+                bad = bad or why
+                out[rule[part]] = dict(name=rule[part], what=what, why=why)
+        able.append(bad)
+    return list(out.values()), able[0] if able and all(able) else ""
+
+
 def empty(mind):
     """An add-on's conversation. It ends the answer it is giving, and the next question goes to the new model."""
     with mind.lock:
@@ -572,7 +609,7 @@ class Choices:
                 self.sample(str(d.get("name") or ""))
             elif do == "stop":
                 self.halt.set()
-            elif do in ("try", "use", "address"):
+            elif do in ("try", "use", "address", "set"):
                 self.change(do, d)
         except Exception as e:                  # a page that asks for something odd
             self.show(note=why(e))
@@ -682,20 +719,64 @@ class Choices:
                          card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
                          hears=[dict(id=n, name=name, about=about, fix="" if have.get(n, True) else f"Put your key in the Windows variable {scribe.KEY}, then start again" if n == "elevenlabs" else "Not on this PC") for n, name, about in EARS],
                          addons=[dict(id=n, name=part(n)[0], about=part(n)[1], on=n in on, fix="Needs a Claude plan" if n == "workers" and n not in on and not claude else "Name one in data/setup.toml, then start again" if n == "servers" and not s.get("servers") else failed.get(n, "") if n in on else "") for n in ADDONS] +
-                                [dict(id=n, name=n, about=options.line(m["about"], 500), on=n in s["addons"].get("extra", []) and not news[n], by=options.line(m["author"], 80), may=extras.may(m), options=self.options(n, m, file), seal=seals[n],
-                                      fix=(news[n] or failed.get(n, "")) if n in s["addons"].get("extra", []) else "") for n, m in others.items()],
+                                [self.other(n, m, file, n in s["addons"].get("extra", []), news[n], failed.get(n, ""), seals[n]) for n, m in others.items()],
                          bad=bad, **more)
 
+    def other(self, name, m, file, on, news, failed, seal):
+        """An add-on that somebody else wrote, as the page shows it. All its texts are its author's, so each is one line that can be read."""
+        fields, wrong = self.options(name, m, file)
+        needs, wants = lacks(m)
+        return dict(id=name, name=name.replace("_", " ").capitalize(), about=options.line(m["about"], 500), on=on and not news, by=options.line(m["author"], 80), version=options.line(m["version"], 20), shipped=extras.find(name).parent == extras.PLACES[0],
+                    says=says(m), may=extras.may(m), all="programs" in m["may"], options=fields, wrong=wrong if not failed else "", needs=needs, wants=wants, seal=seal,
+                    fix="" if not on else f"It is off now: {news}. If you know why, read what it may do and switch it on again" if news else f"It could not start, so it does nothing: {failed}" if failed else "")
+
     def options(self, name, m, file):
-        """What the user can set for this add-on, and what it is: in the one that runs, or else what the file says for when it is switched on."""
+        """What the user can set for this add-on: (a field for each, what is wrong with what was set)."""
+        m, now, wrong = self.now(name, m, file)
+        return [options.field(k, m["options"][k], v) for k, v in now.items()], wrong
+
+    def now(self, name, m, file):
+        """Its addon.toml, what each option is, and what is wrong with them: in the one that runs, or else what the file says for when it is switched on."""
         runs = self.server.session and getattr(self.server.session.host, "addons", {}).get(name)
+        if isinstance(runs, extras.Extra):      # as it was loaded, also when its files say something else by now
+            return runs.about, dict(runs.options), ""
+        said, has = file.get("options", {}).get(name) or {}, m.get("options", {})
         try:
-            if isinstance(runs, extras.Extra):  # as it was loaded, also when its files say something else by now
-                m = runs.about
-            now = runs.options if m is getattr(runs, "about", None) else extras.settled(m, file.get("options", {}).get(name))
-        except extras.Bad as e:
-            return [str(e)]
-        return [f"{k}: {options.shown(v)}. {m['options'][k]['about']}" for k, v in now.items()]
+            return m, dict(extras.settled(m, said)), ""
+        except extras.Bad as e:                 # the ones that can be, and the others as the add-on brought them
+            out = {}
+            for k in has:
+                try:
+                    out[k] = options.chosen(name, {k: has[k]}, {k: said[k]} if k in said else {})[k]
+                except options.Off:
+                    out[k] = has[k]["is"]
+            return m, out, str(e)
+
+    def to_options(self, id, given):
+        """What the user has set in an add-on somebody else wrote. If it is on it is started anew with that, and if it does not start, the one before goes on. This never switches one on."""
+        if id in ADDONS or not isinstance(given, dict):
+            raise No("There is no such choice.")
+        said, folder = self.said(), extras.find(id)
+        m, on = extras.manifest(folder), id in said.get("addons", {}).get("extra", [])
+        if on and (news := extras.changed(self.server.data, id, extras.prints(folder))):
+            raise No(f"{news}. Read what it may do and switch it on again first")
+        m, now, _ = self.now(id, m, said)
+        has, was = m.get("options", {}), said.get("options", {}).get(id) or {}
+        for k, v in given.items():
+            if k not in has:
+                raise No(f"{id} has nothing called {str(k)[:40]}")
+            try:
+                now[k] = options.typed(has[k], v)
+            except options.Off as e:
+                raise No(str(e), k)
+        new = {k: options.plain(v) if isinstance(v, tuple) else v for k, v in now.items() if k in was or options.plain(v) != options.plain(has[k]["is"])}         # what the user never touched stays the author's to change
+        options.chosen(id, has, new)            # the same look as at a start
+        said["options"] = {n: v for n, v in {**said.get("options", {}), id: new}.items() if v}
+        runs = on and self.server.session
+        if runs:
+            self.server.session.host.failed.pop(id, None)       # so that it is tried again, also when it did not start before
+        self.put(said, (id,) if runs else ())
+        return dict(kept="Saved" if on else "Saved. It counts once you switch this on")
 
     def at_key(self, key):
         """Where a key goes: to the address he gave for it, such as a gateway of his own, or else to the usual one of that service. Nothing for Anthropic."""
@@ -760,17 +841,22 @@ class Choices:
             self.show()
             if do == "address":
                 return self.serve(what, id) if what in ("ears", "voice") else self.address(id)
+            if do == "set":
+                if what != "addons":
+                    raise No("There is no such choice.")
+                self.tried[mark] = dict(self.to_options(id, d.get("options")), of=of)
+                return
             got = getattr(self, "to_" + dict(brain="mind", thinker="mind", voice="voice", ears="ears", addons="addons")[what])(d, do == "try")
             if got:
                 self.tried[mark] = dict(got, of=of)
         except Exception as e:
-            self.tried[mark] = dict(wrong=why(e), of=of)
+            self.tried[mark] = dict(wrong=why(e), of=of, field=getattr(e, "field", ""))
             s = self.server.session
             s and s.log("note", text=f"settings, {mark}: {e!r}"[:300])
         finally:
             self.doing = None
             self.one.release()
-            self.show(last=self.tried.get(mark, {}))
+            self.show(last=dict(self.tried.get(mark, {}), id=id))
 
     def address(self, typed):
         """A model server on another PC. It is looked at, and then it is a row like the others."""
@@ -888,20 +974,20 @@ class Choices:
         self.doing = dict(self.doing or {}, say=text)
         self.show()
 
-    def put(self, said):
+    def put(self, said, redo=()):
         """In force, now and at the next start."""
         if self.starts.locked():
             self.say("Takes over once TerpPilot has started")
         with self.starts:
-            self.replace(parts.read(said=said), said)
+            self.replace(parts.read(said=said), said, redo)
         again, self.server.stuck = self.server.stuck, None
         if again:
             threading.Thread(target=again, daemon=True).start()
 
-    def replace(self, new, said):
+    def replace(self, new, said, redo=()):
         old, was, server = parts.shown(), self.said(), self.server
         s = server.session
-        swap, undo = refit(s, new, self.halt) if s else (lambda: None, lambda: None)
+        swap, undo = refit(s, new, self.halt, redo) if s else (lambda: None, lambda: None)
         try:
             before = parts.FILE.read_text("utf-8-sig") if parts.FILE.is_file() else ""
             if before and (raw() is None or not before.startswith(OURS)):        # what he wrote himself is never the one that is lost
