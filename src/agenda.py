@@ -289,9 +289,9 @@ class Agenda:
 
     def __init__(self, host):
         self.host, self.path, self.here, self.now, self.last = host, Path(host.data) / "calendar.json", ics.Here(), time.time, None      # last: what "and on Friday?" is about, and since when
-        self.feeds, self.hinted = [], False
+        self.feeds, self.hinted, self.unread = [], False, False         # unread: another program held the file at the start
         try:
-            kept = json.loads(self.path.read_text("utf-8"))
+            kept = json.loads((pc.bytes_of(self.path, 30) or b"").decode("utf-8"))      # tries for a moment: a virus scanner looks at it just when the PC starts
             self.hinted = bool(kept.get("hinted"))
             for x in kept.get("calendars") or []:
                 try:
@@ -299,6 +299,8 @@ class Agenda:
                 except (OSError, ValueError):
                     secret = ""
                 self.feeds.append(Feed(secret, str(x["host"]), x["key"]))
+        except Trouble:
+            self.unread = True
         except (OSError, ValueError, AttributeError, TypeError, KeyError):
             pass
         self.speaks()
@@ -308,6 +310,8 @@ class Agenda:
         self.PROMPT = Agenda.PROMPT if self.feeds else ""
 
     def save(self):
+        if self.unread:                         # his calendars are still in it, and nobody can give him their addresses back
+            raise Trouble("calendar.json could not be read when I started. Start me again, then it works")
         pc.keep(self.path, json.dumps(dict(hinted=self.hinted, calendars=[dict(host=f.home, key=f.key) for f in self.feeds]), indent=1))
 
     # ---- the settings page, and an address in the box of the bar
@@ -341,7 +345,7 @@ class Agenda:
 
     def forget(self):
         """Everything he had here is deleted, the file by whoever asks for this."""
-        self.feeds, self.last, self.hinted = [], None, False
+        self.feeds, self.last, self.hinted, self.unread = [], None, False, False
         self.speaks()
         self.show()
 

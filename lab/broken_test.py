@@ -1,6 +1,6 @@
 """One part of the program is broken, and everything else goes on. Each part is broken on purpose, one after the other, in every way there is. No model, no window, no sound.
 
-    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | held_layouts | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
+    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | held_layouts | held_calendar | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
 import importlib.util, json, os, sys, threading, time
 from pathlib import Path
@@ -263,6 +263,17 @@ def held_layouts():
         x.kept["done"].append(["a", "b"]); x.save(); now = json.loads((h.data / "system.json").read_text("utf-8")); check(f"his layouts are held {name} at the start: a file that is moved then does not wipe them", "work" in now["layouts"] and len(now["done"]) == (tries == 1), now)
 
 
+def held_calendar():
+    """The same with the addresses of his calendars. Without one, "what's my day" writes down that he was told how to add one."""
+    import agenda
+    text = json.dumps(dict(hinted=True, calendars=[dict(host="calendar.example", key="AAAA")]))
+    for tries, name in (1, "for a moment"), (10**6, "all the time"):
+        h = bare("agenda"); (h.data / "calendar.json").write_text(text, "utf-8"); back = out_of_reach("calendar.json", tries)
+        try: x = within(20, lambda: agenda.Agenda(h))
+        finally: back()
+        r = within(5, x.save); check(f"his calendars are held {name} at the start: none is lost", len(x.feeds) == (tries == 1) and json.loads((h.data / "calendar.json").read_text("utf-8"))["calendars"] and (r is None) == (tries == 1), r)
+
+
 def full_disk():
     """A small thing cannot be written down: what he asked for is done all the same."""
     import meetings, onair
@@ -293,7 +304,7 @@ def speed():
     mid = [sorted(x)[3] for x in zip(*rows)]; print("7 rounds of 400, middle one, ms: 45 parts asked directly %.3f, through the door %.3f, busy %.3f, one part %.3f" % tuple(mid)); check("a round of all parts costs less than 5 ms", mid[1] < 5, mid); return s
 
 
-ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, half_emoji=half_emoji, held_layouts=held_layouts, full_disk=full_disk, doctor=doctor, speed=speed)
+ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, half_emoji=half_emoji, held_layouts=held_layouts, held_calendar=held_calendar, full_disk=full_disk, doctor=doctor, speed=speed)
 if __name__ == "__main__":
     args = sys.argv[1:]; mine, ways = [a for a in args if a in REAL], [a for a in args if a in WAYS]
     if mine or ways or not args or "every" in args: every(mine or list(REAL) if "every" in args or mine else [n for i, n in enumerate(REAL) if i % 6 == 0], ways or WAYS)
