@@ -57,6 +57,10 @@ def rules():
     r = subprocess.run([sys.executable, "-c", code, str(ROOT), "act", "-"], input='[{"do":"set","name":"City","value":"Z\u00fcrich"}]'.encode(), capture_output=True, env=dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252"))
     check("steps from a pipe keep their umlauts", b"Z\\xfcrich" in r.stdout, r.stdout + r.stderr[-300:])
     halves()
+    o.s = Fake(data=HOME, log=lambda *a, **k: None); job = Fake(who="Codex", ask=dict(who="x"), verb="task", text="write to Ada \ud83d")
+    try: o.note(job, dict(status="done"), 5); told = (HOME / "agents.jsonl").read_text("utf-8"); (HOME / "agents.jsonl").unlink()
+    except Exception as e: told = repr(e)
+    check("a goal with half an emoji is written down like any other", '"asked": "write to Ada ?"' in told, told)
 
 
 def halves():
