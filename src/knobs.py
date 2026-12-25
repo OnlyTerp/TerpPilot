@@ -930,7 +930,7 @@ def choose(page, r, value):
             last, got = got, options()
         except COMError:                            # it is being drawn right now
             last, got = got, []
-        if got and [g[0] for g in got] == [g[0] for g in last] and (not typed or any(flat(g[0]) == flat(value) for g in got)):        # typed: until the answer from its server is there, the list shows what it had before
+        if got and [g[0] for g in got] == [g[0] for g in last] and (not typed or any(flat(g[0]) == flat(value) for g in got) or all(flat(value) in flat(g[0]) for g in got)):        # typed: until the answer from its server is there, the list shows what it had before. One where every entry has these words in it is the answer
             break
         time.sleep(.025)
     names = {flat(g[0]) for g in got}
