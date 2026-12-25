@@ -3492,7 +3492,7 @@ class Server:
                 self.unphoned = f"{e.name or 'A part of it'} is missing. Close TerpPilot and run install.cmd -Keep" if on else ""
             except Exception as e:
                 if type(e).__name__ != "Trouble":
-                    self.unphoned = f"This did not work: {e!r}"[:200]
+                    self.unphoned = f"The phone page could not be started: {e!r}"[:200]
                 elif self.unpaired:             # a file that another program holds: it does not open again before that is gone. Otherwise state() says what is wrong
                     self.unphoned = str(e)
             await self.to_panels(self.phone_state())

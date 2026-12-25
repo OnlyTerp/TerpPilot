@@ -42,7 +42,7 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 - **It can never say yes.** Whatever [needs your yes](SAFETY.md#what-needs-your-yes) is asked on the PC, and has to be answered there. No words from a phone answer a question.
 - While the PC is locked, it takes no request and no sound from a phone, and gives it no picture. A request that already runs goes on, and the phone still shows its steps and can stop it.
 - Its page does not show your settings, your history, the steps of what you ask for on the PC, or questions of other programs. It can still **ask** about much of that: see below.
-- It cannot end a call, change how TerpPilot listens, or tell it that you have done your part: "hold on", "I'm back" and "done" belong to the PC.
+- It cannot end a call, change how TerpPilot listens, or tell it that you have done your part. Those words belong to the PC.
 - What it wants done **later**, on a schedule, when something happens or as a routine, needs your yes on the PC. Reminders and timers do not. It cannot show TerpPilot something by hand either.
 - It sends nothing to your other AI apps by itself: you see the message on the PC first and say yes there.
 - It cannot change the limits for calls and agents, whether every step is said, or which notifications are never read.
@@ -65,8 +65,8 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 - **Android 17 or newer** may ask whether the browser can find devices nearby. Allow it: **Settings**, **Apps**, your browser, **Permissions**, **Nearby devices**.
 - **It worked last week, and now the PC does not answer.** Load the page again. Chrome forgets after about a week that you accepted the certificate, and asks once more.
 - **A VPN** on the phone or on the PC may lead past your home network. Switch it off for a moment, or let it allow the local network.
-- **"This PC is not in a home network right now"** in the settings: it only listens at an address of a private network, such as 192.168.x.x. It looks again every ten seconds.
-- **"Windows treats this network as public"** in the settings: there it stays closed. If it is your home network, change that in Windows: **Settings**, **Network & internet**, your network, **Private network**. It then opens by itself within about ten seconds. Never do that in a café or a hotel.
+- **This PC is not in a home network right now** in the settings: it only listens at an address of a private network, such as 192.168.x.x. It looks again every ten seconds.
+- **Windows treats this network as public** in the settings: there it stays closed. If it is your home network, change that in Windows: **Settings**, **Network & internet**, your network, **Private network**. It then opens by itself within about ten seconds. Never do that in a café or a hotel.
 - **"Another program has port 47625":** close that program. TerpPilot tries again by itself.
 - **It worked yesterday.** Your router may have given the PC another address. The settings show the new one. Pair the phone again there, accept the new certificate, and remove the old entry, because it still counts as one of the five. If your router can keep one address for the PC, that does not happen again.
 - **"cryptography is missing":** close TerpPilot and run `.\install.cmd -Keep`.
