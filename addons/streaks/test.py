@@ -293,6 +293,22 @@ do("start", name="yoga")
 assert "not once last week. I have only counted it since today." in do("show", name="yoga", span="last week")
 assert do("show").count("\n") == 1
 
+# ---- what a second look found ---------------------------------------------------
+fresh("2026-12-25 00:30")                       # Friday by the calendar, still Thursday here
+do("start", name="running")
+do("done", name="running", day="thursday")
+do("done", name="running", day="2026-12-25")
+do("done", name="running", day="last thursday")
+assert days() == {"2026-12-17": 1, "2026-12-24": 2}, "the night belongs to the day before, whatever it is called"
+do("less", name="running")
+assert host.asked[-1] == "Take running off Thursday, all 2", host.asked
+file.write_text('{"habits": {"Running": {"days": {"2026-12-23": 0, "2026-12-24": 1}}, "Push-ups": {"days": {}}}}')        # by hand: capitals, a 0, and no "since"
+assert do("show", name="running").startswith("Running: 1 day in a row") and "once this month." in do("show", name="running", span="month")
+assert say("I did push ups")["name"] == "Push-ups" and "already" in do("start", name="running") and "Counted Running" in do("done", name="running")
+assert say("undo my running") and not any("damaged" in x.name for x in folder.iterdir())
+a.real.past[-1]["at"] -= 3600
+assert say("undo my running") is None, "with nothing counted lately this is about something else"
+
 # ---- sentences ----------------------------------------------------------------
 fresh()
 for name in ("running", "water", "reading", "stretches", "workout", "guitar", "morning walk"):

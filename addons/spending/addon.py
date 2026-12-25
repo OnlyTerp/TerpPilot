@@ -19,15 +19,16 @@ KINDS = {kind: words.split() for kind, words in dict(
     fun="fun movies cinema concert games", gifts="gifts gift present presents flowers", travel="travel hotel flight flights").items()}
 KIND = {word: kind for kind, words in KINDS.items() for word in words}
 KEPT = 20                       # so many changes can be taken back
+TIMES = {"lunch", "dinner", "supper", "brunch", "breakfast", "games", "movies", "cinema", "concert", "gym", "travel", "parking", "uber", "bus", "train"}     # "I spent two on games" may be two hours
 FRESH = 600                     # seconds in which "that was 15 not 50" means what was just noted
 
 # ---- how it is said ----------------------------------------------------------
 ONE = "|".join([*said.ONES, *said.TENS, "hundred", "thousand"])
 COIN = r"dollars?|bucks?|euros?|pounds?|quid|yen|usd|eur|gbp|cad|aud|chf"
-_SUM = r"(?:[$€£] ?)?\d[\d.,]*(?<![.,])(?: ?€| (?:{coin}))?|(?:an? |(?:{one})[ -])(?:(?:{one}|and)[ -])*(?:(?:{one}) )?(?:{coin})|(?:{one})(?:[ -](?:{one}|and))*".replace("{one}", ONE).replace("{coin}", COIN)
-_THING = r"(?:(?:a|an|some|my) )?(?:(?!(?:the|this|that|not|no|last|next|and|or|of|to|a|an|some|my|your|his|her|their|our|on|in|for)\b)[a-z'-]+ )?(?:" + "|".join(w for w in KIND if w not in KINDS or w in ("food", "clothes")) + ")"
+_SUM = r"(?:[$€£] ?)?\d[\d.,]*(?<![.,])(?: ?[$€£]| (?:{coin}))?|(?:an? |(?:{one})[ -])(?:(?:{one}|and)[ -])*(?:(?:{one}) )?(?:{coin})|(?:{one})(?:[ -](?:{one}|and))*".replace("{one}", ONE).replace("{coin}", COIN)
+_THING = r"(?:(?:a|an|some|my) )?(?:(?!(?:the|this|that|not|no|last|next|and|or|of|to|a|an|some|my|your|his|her|their|our|on|in|for|(?!morning|evening|birthday|wedding|spring)[a-z'-]+ing)\b)[a-z'-]+ )?(?:" + "|".join(w for w in KIND if w not in KINDS or w in ("food", "clothes")) + ")"
 _DAY = r"today|yesterday|the day before yesterday|(?:on |last )?(?:" + "|".join(said.WEEK) + ")"
-_SPAN = r"today|yesterday|(?:this|last) (?:week|month|year)|(?:in |since )?(?:" + "|".join(m for m in said.MONTHS if m not in ("march", "may")) + r")|in (?:march|may)|in total|so far"
+_SPAN = r"today|yesterday|(?:this|last) (?:week|month|year)|(?:in |since )?(?:" + "|".join(m for m in said.MONTHS if m not in ("march", "may")) + r")|(?:in|since) (?:march|may)|in total|so far"
 rule = lambda text: re.compile(text)
 POLITE = rule(r"^(?:(?:hey|ok|okay|terp|please|can you|could you|and|so|oh|um|uh|well)[\s,]+)+")
 AFTER = rule(r"(?:[\s,]+(?:please|thanks|thank you|terp))+$")
@@ -43,7 +44,7 @@ FIX = rule(rf"(?:no,? |sorry,? |wait,? )?(?:(?:that|it) was|(?:that|it) should b
 
 def heard(text):
     """An amount as it is said, with its currency as it is said: "forty dollars", "$12.50". None when it could be two sums."""
-    m = re.fullmatch(rf"(?P<a>[$€£])? ?(?P<n>.+?) ?(?P<b>€|(?<= )(?:{COIN}))?", text)
+    m = re.fullmatch(rf"(?P<a>[$€£])? ?(?P<n>.+?) ?(?P<b>[$€£]|(?<= )(?:{COIN}))?", text)
     if not m or m["a"] and m["b"]:
         return None
     n = said.number(m["n"]) if m["n"][0].isdigit() else said.counted(m["n"])
@@ -69,9 +70,11 @@ def kind_of(entry):
 
 def fits(entry, want):
     """Is this one of what was asked for? "Food" is a category, "coffee" is only coffee."""
-    want = split(want)
-    if not want:
+    if not want.strip():
         return True
+    want = split(want)
+    if not want:                    # "???" is not everything
+        return False
     return want == split(kind_of(entry)) or all(w in split(entry.what) for w in want)
 
 
@@ -84,7 +87,7 @@ class Addon:
     WHOLE = True                # the point in 12.50 is needed
     PROMPT = """
     The user's own expense list, only for money the user says is spent already. Never for paying, for a price on a page, for budgets or for a table in front:
-    {"do":"spending","act":"add","amount":"12.50","currency":"euros","what":"lunch","category":"food","when":"yesterday"}  one step for each expense. "currency" and "when" only as the user said them: no currency said, leave it out. "when" is one day: yesterday, Monday, 3 December. category: food, transport, home, bills, health, clothes, fun, gifts, travel or other
+    {"do":"spending","act":"add","amount":"12.50","currency":"euros","what":"lunch","category":"food","when":"yesterday"}  one step for each expense. "currency" and "when" only as the user said them: no currency said, leave it out. "when" is one day: yesterday, Monday, 3 December. Money that came back is never added: change or remove what it was for. category: food, transport, home, bills, health, clothes, fun, gifts, travel or other
     {"do":"spending","act":"sum","what":"food","period":"this month"}  a total. "what" is a category or a word in it. "period": today, last week, this month, March, last 30 days, 2026-03-01 to 2026-03-14. Leave out what was not said
     {"do":"spending","act":"biggest","period":"this week"}      "list" shows them one by one
     {"do":"spending","act":"remove"}  the last one. An older one with "find":"lunch", "was":"50" or "day":"Monday"
@@ -115,10 +118,12 @@ class Addon:
         if isinstance(given, bool) or not isinstance(given, (str, int, float)) or given == "":
             raise RuntimeError("tell me the amount")
         got = heard(str(given).strip().casefold())
+        if re.match(r"[$€£]?\s*[-−]\s*[$€£]?\d|minus ", str(given).strip().casefold()):
+            got = Decimal(-1), ""
         if got is None:
             raise RuntimeError(f"I am not sure which amount {tidy(given, 30)!r} is. Say it again, such as 12.50. Nothing was changed")
         if not 0 < got[0] < said.MOST:
-            raise RuntimeError("an expense is more than nothing and less than ten million. Nothing was changed")
+            raise RuntimeError("an expense is more than nothing and less than ten million. For money that came back, change or remove what it was for. Nothing was changed")
         return got
 
     def currency(self, word, table):
@@ -128,7 +133,7 @@ class Addon:
         code = said.currency(word)
         if code is None:
             raise RuntimeError(f"I do not know the currency {tidy(word, 20)!r}. Say its three letters, such as EUR. Nothing was changed")
-        return table.usual(said.DOLLARS) or code if code == "USD" and str(word).strip().casefold() != "usd" else code
+        return table.usual(said.DOLLARS) or code if str(word).strip().casefold() in ("$", "dollar", "dollars", "buck", "bucks") else code
 
     def what(self, text):
         text = tidy(text)
@@ -164,7 +169,10 @@ class Addon:
         want = tidy(step.get("what"), 40)
         got, notes = [e for e in inside if fits(e, want)], []
         if since is None and got:
-            told = f"since {said.told(min(e.on for e in got), today)}, the first one noted" if min(e.on for e in got) < today else "today"
+            first, later = min(e.on for e in got), sum(e.on > today for e in got)
+            told = "dated later than today" if first > today else f"since {said.told(first, today)}, the first one noted" if first < today else "today"
+            if later and first <= today:
+                notes.append(f"{later} of them {'is' if later == 1 else 'are'} dated later than today")
         loose = [e for e in inside if not kind_of(e)]
         if want and one(want.casefold()) in {one(k) for k in KINDS} and loose:
             notes.append(f"{many(len(loose), 'more expense') if got else many(len(loose))} without a category {'is' if len(loose) == 1 else 'are'} not in it")
@@ -322,6 +330,8 @@ class Addon:
         got = m and heard(m["sum"])
         if not got or m.re is BARE and not got[1] or m.re is not BARE and m.groupdict().get("early") and m["day"]:
             return None
+        if not got[1] and " spent " in m[0] and got[0] <= 24 and got[0] == got[0].to_integral() and "." not in m["sum"] and m["what"].split()[-1] in TIMES:
+            return None             # hours or money: the planner asks
         return dict(do="spending", act="add", amount=str(got[0]), what=self.bare(m["what"]), **self.kept(currency=got[1], when=m.groupdict().get("early") or m["day"]))
 
     def bare(self, what):

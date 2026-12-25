@@ -129,9 +129,12 @@ class Table:
                 self.torn, n = self.torn or row, 1
                 self.bad.append(row)
             elif any(read_cell(x) for x in cells):
+                if len(cells) < self.width and line.endswith("\n") and all(self.columns[x] < len(cells) - (x == "Amount") for x in HEAD[:4]):
+                    cells += [""] * (self.width - len(cells))       # Excel leaves empty cells at the end away. A sum at the very end may be a cut off one
                 rows[at] = (row, n, cells)
             at += n
-        order = self.order([read_cell(c[self.columns["Date"]]) for _, _, c in rows.values() if len(c) > self.columns["Date"]], today)
+        self.dates = {at: read_cell(c[self.columns["Date"]]) for at, (_, _, c) in rows.items() if len(c) > self.columns["Date"]}
+        order = self.order(self.dates.values(), today)
         for at, (row, n, cells) in rows.items():
             entry = self.entry(cells, order)
             if entry:
@@ -149,8 +152,9 @@ class Table:
 
     def entry(self, cells, order):
         """What a line says, or None when it is no complete one. A sum that was cut off is worse than none."""
-        if len(cells) < self.width:
-            return None
+        after = self.columns["Amount"] + 1
+        if len(cells) < self.width or any(read_cell(x) for x in cells[self.width:]) and re.fullmatch(r"\s*\d{1,3}\s*", cells[after]):
+            return None                         # too short, or "12,50" typed without quotes, which would be told as 12
         on, amount, currency, what, category = (read_cell(cells[self.columns[x]]) for x in HEAD)
         on = re.sub(r" 0?0:00(?::00)?$", "", on)
         if m := re.fullmatch(r"(\d{4})[-/.](\d\d?)[-/.](\d\d?)", on):
@@ -176,7 +180,23 @@ class Table:
         for name, field, text in (("Date", "on", entry.on.isoformat()), ("Amount", "amount", amount), ("Currency", "currency", entry.currency), ("What", "what", entry.what), ("Category", "category", entry.category)):
             if was is None or getattr(entry, field) != getattr(was, field) or name == "Amount" and entry.currency != was.currency:
                 cells[self.columns[name]] = cell(text, self.sep)
+                if name == "Amount" and entry.currency:             # "$5.00" was both
+                    cells[self.columns["Currency"]] = entry.currency
         return self.sep.join(cells)
+
+    def settled(self, at, entry, today):
+        """The lines whose day could be two days once this one is gone, with that day written out. 22/12/2026 may be the only line that tells what 3/12/2026 is."""
+        left = {i: x for i, x in self.dates.items() if i != at} | ({at: entry.on.isoformat() if entry.on != self.entries[at].on else self.dates[at]} if entry else {})
+        if self.order(left.values(), today) == self.order(self.dates.values(), today):
+            return {}
+        out = {}
+        for i, e in self.entries.items():
+            if i != at and re.match(r"\d\d?[/-]", self.dates[i]):
+                n, cells = self.places[i]
+                whole = "".join(self.lines[i:i + n])
+                cells = [e.on.isoformat() if k == self.columns["Date"] else x for k, x in enumerate(cells)]
+                out[i] = [self.sep.join(cells) + whole[len(whole.rstrip("\r\n")):]] + [""] * (n - 1)
+        return out
 
     def coded(self, text):
         try:
@@ -227,7 +247,10 @@ class Table:
         was, (n, cells), want = self.entries[at], self.places[at], [e for i, e in sorted(self.entries.items()) if i != at or entry]
         last = self.lines[at + n - 1]
         tail = last[len(last.rstrip("\r\n")):]
-        lines = self.lines[:at] + ([self.row(entry, cells, was) + tail] if entry else []) + self.lines[at + n:]
+        lines = list(self.lines)
+        for i, new in self.settled(at, entry, today).items():
+            lines[i:i + len(new)] = new
+        lines[at:at + n] = [self.row(entry, cells, was) + tail] if entry else []
         whole = BOM * self.raw.startswith(BOM) + self.coded("".join(lines))
         if entry:
             want[sorted(self.entries).index(at)] = entry

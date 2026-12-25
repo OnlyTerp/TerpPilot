@@ -322,6 +322,36 @@ real.at -= 10_000
 assert q("that was 15 not 50") is None, "long after it, this can be about anything"
 do("remove"); do("remove")
 fails("no expense is noted yet", "remove")
+# ---- what a second look found ------------------------------------------------------
+put(TOP + "2026-12-20,$5.00,,tea,food\r\n")
+assert do("change", find="tea", amount="9") == "Changed. It says now: $9 for tea, Sunday 20 December." and rows()[1] == ["2026-12-20", "9.00", "USD", "tea", "food"], "the currency beside the sum got lost"
+for gone in (dict(find="shoes"), dict(find="hat")):         # only the shoes tell that 12/3 is 3 December
+    put(TOP + "12/3/2026,5,USD,tea,food\r\n12/22/2026,7,USD,shoes,clothes\r\n11/2/2026,1,USD,hat,clothes")
+    was = file.read_bytes()
+    assert do("remove", **gone).startswith("Removed: ") and "$5 for tea, 3 December." in do("list") and "could not read" not in do("sum"), do("list")
+    assert (b"\r\n12/3/2026,5," in file.read_bytes()) == (gone["find"] == "hat"), "it wrote a line anew without need"
+put(TOP + "12/3/2026,5,USD,tea,food\r\n12/22/2026,7,USD,shoes,clothes\r\n")
+assert do("change", find="shoes", when="today").startswith("Changed.") and "$5 for tea, 3 December." in do("list")
+put(TOP + "2026-12-20,5.00,USD,ramen\r\n2026-12-20,1")
+assert do("sum").startswith("$5 ") and "line 3 " in do("sum"), "Excel leaves the empty cells at the end away"
+assert do("change", find="ramen", category="food").startswith("Changed.") and rows()[1][4] == "food"
+put("What,Date,Currency,Amount,Category\r\ntea,2026-12-20,USD,12\r\nramen,2026-12-20,USD,3,50,food\r\n")
+assert "Nothing is noted" in do("sum") and "lines 2, 3 " in do("sum"), "half a sum was counted"
+put(TOP + "2026-12-30,5.00,USD,tea,food\r\n")
+assert do("sum") == "$5 dated later than today, from 1 expense.", do("sum")
+do("add", amount="2", what="cake")
+assert do("sum") == "$7 today, from 2 expenses. 1 of them is dated later than today.", do("sum")
+put(TOP + "2026-06-05,5.00,USD,tea,food\r\n2026-11-05,6.00,USD,tea,food\r\n")
+assert do("sum", period="since june") == "$11 since 1 June, from 2 expenses." and do("sum", period="in june").startswith("$5 from 1 June to 30 June"), "since June is not June"
+fails("no expense like that", "remove", find="???")
+fails("not sure which", "add", amount="a dollar twenty", what="tea")
+fails("money that came back", "add", amount="-5", what="tea")
+put(TOP + "2026-12-01,5.00,CAD,tea,food\r\n")
+assert do("add", amount="5$", what="tea") == "Noted: 5 CAD for tea, today." and do("add", amount="5", currency="US dollars", what="tea") == "Noted: $5 for tea, today."
+assert said.currency("Canadian dollars") == "CAD" and said.currency("british pounds") == "GBP" and said.currency("british dollars") is None and said.currency("canadian pounds") is None
+for text in ("I spent two on games", "I spent 5 on lunch yesterday", "I spent 20 on making dinner", "I spent 20 on eating lunch"):      # hours, or minutes
+    assert q(text) is None, text
+assert q("I spent 5$ on lunch") == add("5", "lunch", currency="$") and q("I paid 5 for lunch") == add("5", "lunch") and q("how much did I spend since March")["period"] == "since march"
 assert not (host.aloud or host.shown or host.known or host.steps or host.logged), "it kept something elsewhere"
 assert table.COMMA.match("de_DE") and table.COMMA.match("German_Germany") and not any(table.COMMA.match(x) for x in ("en_US", "de_CH", "Spanish_Mexico", "English_United States", "es_MX", "C"))
 print("ok")

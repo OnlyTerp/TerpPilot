@@ -36,8 +36,9 @@ def date(text):
 def sound(data):
     """Is the file whole? One wrong entry is enough: better put aside and said than counted wrong."""
     for name, habit in data["habits"].items():
-        date(habit["since"])
-        if not name.strip() or not all(date(day) and type(n) is int and n > 0 for day, n in habit["days"].items()):
+        if "since" in habit:                    # a habit written in by hand may do without
+            date(habit["since"])
+        if not name.strip() or not all(date(day) and type(n) is int and n >= 0 for day, n in habit["days"].items()):
             return False
     return True
 
@@ -46,6 +47,11 @@ def tidy(name):
     """A name as it is kept: "My  Running" is "running"."""
     text = "".join(" " if unicodedata.category(c)[0] in "CZ" else c for c in unicodedata.normalize("NFC", name if isinstance(name, str) else ""))
     return re.sub(r"^(?:my|the) (?=\S)", "", " ".join(text.casefold().split()))
+
+
+def stems(name):
+    """What a sentence has to say to mean this habit. "Push-ups" written by hand is "push ups" when it is said."""
+    return spoken.content(" ".join(re.sub(r"[^\w' ]+", " ", tidy(name)).split()))[0]
 
 
 def many(n, what="day"):
@@ -57,7 +63,8 @@ def big(text):
 
 
 def days_of(habit):
-    return {date(day): n for day, n in habit["days"].items()}
+    """Its days. A 0 that somebody wrote by hand is a day on which it was not done."""
+    return {date(day): n for day, n in habit["days"].items() if n}
 
 
 def row(days, today):
@@ -114,7 +121,7 @@ class Addon:
             return self.remember(data)
 
     def remember(self, data):
-        self.known = {name: spoken.content(name)[0] for name in data["habits"]}
+        self.known = {name: stems(name) for name in data["habits"]}
         note = data.get("tell the user")
         self.note = note[:500] if isinstance(note, str) else ""
         return data
@@ -149,17 +156,22 @@ class Addon:
         hour = data.get("day ends at")
         return hour if type(hour) is int and 0 <= hour <= 12 else ENDS
 
-    def day(self, said, today):
+    def day(self, said, today, late=False):
+        """late: it is after midnight and still the day before. Then its weekday is that day and not the one a week ago, and so is the date on the calendar."""
         said = " ".join(str(said or "today").casefold().split())
         if said in ("today", "yesterday"):
             return today - ONE * (said == "yesterday")
         if said.removeprefix("last ") in WEEKDAYS:
             back = (today.weekday() - WEEKDAYS.index(said.removeprefix("last "))) % 7
+            if late and said == WEEKDAYS[today.weekday()]:
+                return today
             return today - ONE * (back or 7)    # "Monday" on a Monday is the last one: today would be called today
         try:
             day = date(said)
         except ValueError:
             raise RuntimeError(f"I do not know which day {said[:40]} is") from None
+        if late and day == today + ONE:
+            return today
         if day > today:
             raise RuntimeError("that day is still to come, and I only count what is done")
         return day
@@ -202,12 +214,12 @@ class Addon:
 
     def start(self, step, data):
         name = tidy(step.get("name"))
-        stems = spoken.content(name)[0]
-        if not re.search(r"\w", name) or not stems:
+        words = stems(name)
+        if not re.search(r"\w", name) or not words:
             raise RuntimeError("it needs a name, such as running")
         if len(name) > 40:
             raise RuntimeError("that is too long for the name of a habit")
-        there = next((x for x in self.known if x == name or self.known[x] == stems), None)
+        there = next((x for x in self.known if x == name or self.known[x] == words), None)
         if there:
             return f"I am tracking {there} already. {self.streak(there, data)}"
         today, _ = self.today(data)
@@ -217,7 +229,7 @@ class Addon:
     def done(self, step, data):
         name, habit = self.find(step, data)
         n, (today, late) = self.times(step.get("n", 1)), self.today(data)
-        day = self.day(step.get("day"), today)
+        day = self.day(step.get("day"), today, late)
         new = copy.deepcopy(habit)
         new["days"][day.isoformat()] = total = habit["days"].get(day.isoformat(), 0) + n
         new["days"] = dict(sorted(new["days"].items()))
@@ -286,16 +298,18 @@ class Addon:
         inside = {day: n for day, n in days.items() if day <= end and (begin is None or day >= begin)}
         total = sum(inside.values())
         text = f"{big(name)}: {('not once', 'once', 'twice')[total] if total < 3 else f'{total} times'} {SPANS[span]}" + (f", on {many(len(inside))}." if total > len(inside) and span not in ("today", "yesterday") else ".")
-        since = min([date(habit["since"]), *days])
-        if begin and since > begin:             # "twice this month" is no answer when it only began yesterday
+        since = min([*days, *(date(habit[x]) for x in ("since",) if x in habit)], default=None)
+        if begin and since and since > begin:             # "twice this month" is no answer when it only began yesterday
             text += f" I have only counted it since {self.named(since, today)}."
         return " ".join([text] + self.clock(habit, today))
 
     def less(self, step, data):
         name, habit = self.find(step, data)
-        today, _ = self.today(data)
-        day = self.day(step.get("day"), today)
+        today, late = self.today(data)
+        day = self.day(step.get("day"), today, late)
         had, called = habit["days"].get(day.isoformat(), 0), self.named(day, today)
+        if late and day >= today - ONE:
+            called = f"{day:%A}"
         if not had:
             return f"There is nothing counted for {name} {called}."
         n = had if step.get("n") is None else min(had, self.times(step["n"]))
@@ -310,7 +324,7 @@ class Addon:
 
     def drop(self, step, data):
         name, habit = self.find(step, data)
-        had = len(habit["days"])
+        had = len(days_of(habit))
         if had and not self.host.approve(f"Stop tracking {name} and delete its {many(had)}", name):
             return f"Still tracking {name}."
         self.change(name, None, habit, f"{big(name)} is tracked again" + f", with its {many(had)}" * bool(had))
@@ -321,7 +335,7 @@ class Addon:
         if step.get("mark") and (not self.past or self.past[-1]["mark"] != step["mark"]):
             raise RuntimeError("something else was changed there since, so I left it")
         want = tidy(step.get("name"))
-        gone = {x["name"]: spoken.content(x["name"])[0] for x in self.past}
+        gone = {x["name"]: stems(x["name"]) for x in self.past}
         want = want and (want if want in gone else spoken.which(want, gone) or want)
         last = next((x for x in reversed(self.past) if want in ("", x["name"])), None)
         if last is None:
@@ -340,6 +354,8 @@ class Addon:
         if text == "take that back":            # TerpPilot's own undo hears it first. It gets here only when that one has nothing
             return dict(do="streaks", act="undo") if self.past and time.monotonic() - self.past[-1]["at"] < FRESH else None
         step = spoken.step(text, self.known)
+        if step and step["act"] == "undo" and not any(x["name"] == step["name"] and time.monotonic() - x["at"] < FRESH for x in self.past):
+            return None                         # "undo my writing" is then about a text
         return step and dict(do="streaks", **step)
 
     def around(self):

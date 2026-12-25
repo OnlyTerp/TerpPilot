@@ -57,6 +57,8 @@ def counted(text):
 def currency(text):
     """The three letters of a currency, "" for none, or None for one nobody knows."""
     text = " ".join(str(text or "").split()).strip(".")
+    if m := re.fullmatch(r"(us|u\.s\.|american|canadian|australian|british) (dollars?|pounds?)", text.casefold()):
+        return {"us": "USD", "u.s.": "USD", "american": "USD", "canadian": "CAD", "australian": "AUD"}.get(m[1]) if m[2][0] == "d" else "GBP" if m[1] == "british" else None
     return "" if not text else NAMES.get(text.casefold()) or (text.upper() if re.fullmatch(r"[A-Za-z]{3}", text) else None)
 
 
@@ -125,6 +127,14 @@ def told(d, today, full=False):
 
 
 def span(text, today):
+    """The same as spell, and "since March" goes on until today."""
+    since, until, words = spell(text, today)
+    if since and since <= today and str(text).casefold().strip().startswith("since "):
+        return since, today, f"since {told(since, today)}" if since < today else "today"
+    return since, until, words
+
+
+def spell(text, today):
     """(from, to, how it is told) for "this month", "last week", "march" or "2026-03-01 to 2026-03-14". No words: everything there is, (None, None, "")."""
     t = re.sub(r"[\s,]+", " ", str(text or "").casefold()).strip().removeprefix("in ").removeprefix("since ").strip()
     since = lambda d: (d, today, f"since {told(d, today)}" if d < today else "today")
@@ -152,4 +162,4 @@ def span(text, today):
             raise RuntimeError("that span ends before it begins")
         return whole(a, b)
     d = day(t, today)
-    return (d, today, since(d)[2]) if str(text).casefold().strip().startswith("since ") else (d, d, told(d, today))
+    return d, d, told(d, today)
