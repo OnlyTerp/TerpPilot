@@ -35,6 +35,8 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
+import zlib
 from pathlib import Path
 
 import stage
@@ -66,6 +68,7 @@ import choices
 import deck
 import deaf
 import dictate
+import doctor
 import door
 import effects
 import held
@@ -88,6 +91,7 @@ import sheet
 import speech
 from speakers import Speakers
 from whose import Whose
+import system
 import tongue
 import undo
 import veil
@@ -95,7 +99,7 @@ import wake
 import when
 import words
 from host import ADDONS, Host, instructions
-from stage import film, shell
+from stage import fell, film, shell
 import terppilot
 from desktop import Desktop
 from ears import Ears
@@ -113,6 +117,7 @@ BRIEF = 45          # seconds of silence before a call ends that a phrase or a h
 MINE = "What the user just said was a request for the PC, and it is being done now. Ask nothing about it and add nothing. You are told how it went."
 THINKS = "What the user is asking right now goes to the stronger thinker, already and without you. Say nothing about it and give no view of your own. You are given the answer to say in a few seconds."
 LATE = 600          # seconds a request may wait for the internet. After that nobody expects it any more
+ANEW = 15           # seconds until a start that did not reach the model is tried again
 BACK = 120          # seconds in which a call that dropped comes back by itself
 AGAIN = 2.5         # seconds of thinking after which what he says still goes on with his request
 EARLY = .1, .35                          # seconds since the voice service's latest words until a short command among them is done: finished words, and ones that may still go on
@@ -315,6 +320,7 @@ class Session:
         self.desktop = Desktop(self.hands, DATA / "menus", LazyEyes(lambda t: self.push(t="note", text=t)),
                                mine=lambda pid: pid in self.own, only=only)
         self.desktop.more = self.around
+        self.desktop.quit = lambda: self.terppilot is not None and self.terppilot.halted
         self.notes = pc.Notes(self.data / "memory.md")
         self.timers = pc.Timers(self.data / "timers.json", self.ring, self.bell("timer"), waits=True)
         self.timers.thread.start()          # not before it is there: something may ring at once
@@ -325,6 +331,7 @@ class Session:
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()
         self.voice, up, broke = speech.make(self.on_voice, push), {}, {}
+        over = []                               # nobody waits for them any more
 
         def make(key, build):
             try:
@@ -332,6 +339,8 @@ class Session:
             except Exception as e:
                 broke[key] = e
                 self.log("note", text=f"no {key} yet: {e!r}"[:300])
+            if over and hasattr(x := up.pop(key, None), "close"):       # it comes after all, and the next try has its own: this one would stay in memory for good
+                x.close()
 
         def call_up():                      # without it he can still type; Talk tries again
             self.voiced()
@@ -346,12 +355,18 @@ class Session:
         if self.alone and not silent.on:
             self.ears.up.wait(90)               # nobody else listens, so there is no Talk without them
         if "brain" not in up:
+            over.append(True)
             self.gone, self.desktop.watching = True, False
             self.timers.close()                 # Windows rings meanwhile, and the next start reads them from the file
-            for x in (self.voice, self.host, self.ears, self.hands, self.thinker):         # he can choose another brain now, and then all of this starts anew
+            for x in (self.voice, self.host, self.ears, self.hands, self.speakers, self.thinker, up.pop("brain", None)):         # he can choose another brain now, and then all of this starts anew
                 x and x.close()
             if "brain" not in broke and brains.BUSY or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5", str(broke.get("brain"))):
                 renew.up()                      # a plan that is used up or a busy service is no fault of a new version, so that one stays
+            e = broke.get("brain")
+            if e is None and not brains.BUSY and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
+                e = line.Away(parts.where(parts.now()["brain"]))
+            if isinstance(e, line.Away):        # that passes, so prepare() tries again
+                raise e
             raise RuntimeError(brains.plainly(broke["brain"]) if "brain" in broke else "The brain took too long to start.")
         self.searcher = None
         self.terppilot, self.goals = TerpPilot(self.hands, up["brain"], self.approve, self.on_step), 0
@@ -990,6 +1005,13 @@ class Session:
                 self.ringing = False
                 return gone() and self.push(t="again", back=True)
             time.sleep(1)
+
+    def follow_window(self, pid):
+        """The windows crashed and are another program now: its sound is TerpPilot's own voice, and it is never a target."""
+        self.shell_pid = self.speakers.skip = pid
+        self.own.add(pid)
+        if "listen" in self.host.addons:
+            self.host.listen.skip = pid
 
     def renew_voice(self):
         self.voice.renew()
@@ -2338,8 +2360,9 @@ class Session:
     def watch_orders(self):
         tick = 0
         while True:
-            time.sleep(self.next_look())
-            tick += 1
+            live = self.state == "live"             # without a call only the Escape key can wait for this, and twenty looks a second tell two quick presses apart as well
+            time.sleep(self.next_look() if live else .05)
+            tick += 1 if live else 2 - tick % 2
             try:
                 self.watch_order(tick)
             except Exception as e:              # the Escape key is watched here as well: this never ends
@@ -3410,6 +3433,7 @@ class Server:
         self.callers = concurrent.futures.ThreadPoolExecutor(12)       # other programs wait here for their answers, and nobody else does
         self.hooks = concurrent.futures.ThreadPoolExecutor(8)          # and here what Claude Code asks him waits, see waits.py
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
+        self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
@@ -3945,6 +3969,8 @@ class Server:
                 self.saw(dict(d, role=role))
             if d["t"] == "quit":
                 self.closed.set()
+            elif d["t"] == "shell gone":
+                self.left = True
             elif d["t"] == "shell up":
                 self.windows = d.get("windows") or {}
                 if self.session:
@@ -3957,6 +3983,7 @@ class Server:
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
                 self.asks(d)
+        p = self.program                        # by now, because main() starts another one only when this one is off the list
         self.others.pop(ws, None)
         beats and beats.cancel()
         hears and hears.cancel()
@@ -3966,7 +3993,12 @@ class Server:
                     await asyncio.sleep(.25)
                     if "shell" in self.others.values() or self.closed.is_set():
                         return ws
-            self.closed.set()
+            for _ in range(12):                 # its end code comes a moment after its connection went
+                if not p or self.left or self.closed.is_set() or p.poll() is not None:
+                    break
+                await asyncio.sleep(.25)
+            if self.left or not p or not fell(p):           # one that crashed is brought back by main()
+                self.closed.set()
         return ws
 
     def trouble(self, d):
@@ -4143,6 +4175,9 @@ class Server:
                 self.push(t="broken", head="The setup file has a mistake", why=re.sub(r"^(\S+) cannot be read: (.*?) \(at line (\d+).*", r"\1, line \3: \2", str(e)), waiting=True)
                 self.closed.wait(2)
         while not self.closed.is_set() and (gone := self.answer(missing)):         # it starts by itself once there is a connection
+            if gone == [parts.VOICE] and parts.VOICE not in [parts.where(parts.now()[x]) for x in ("brain", "thinker")]:         # only the voice cannot be reached, as with a model at home and no internet: he can type all the same
+                self.lost = " ".join(filter(None, (self.lost, "ChatGPT cannot be reached, so there is no voice yet. You can type, and Talk tries again.")))
+                break
             at, host, port = gone[0]
             name, own = choices.SERVERS.get(f"http://{host.replace('localhost', '127.0.0.1')}:{port}/v1"), all(":" in label for label, _, _ in gone)         # only a model server of his own is called by its port
             hard = own and parts.where(parts.now()["brain"]) not in gone         # planning is fine, it is the other one
@@ -4151,19 +4186,28 @@ class Server:
             self.first.clear()                  # asked before that wait
         wanting = []
         while not self.closed.is_set() and (wanting := self.answer(accounts.wanting)):       # a new PC: he signs in once, and it goes on by itself
-            line, under, click = accounts.words(*wanting[0])
+            head, under, click = accounts.words(*wanting[0])
             if wanting[0][0] == "chatgpt" and not {parts.now()[x]["use"] for x in ("brain", "thinker")} & {"chatgpt"}:
                 under = "Only the voice needs it. To type: Silent in Settings" if click else "Run install.cmd again. Or to type: Silent in Settings"
-            self.waits = line + "."
-            self.push(t="broken", head=line, why=under, waiting=True, fix=wanting[0][0] if click else "", page="settings" if "Silent" in under else "")
+            self.waits = head + "."
+            self.push(t="broken", head=head, why=under, waiting=True, fix=wanting[0][0] if click else "", page="settings" if "Silent" in under else "")
             self.closed.wait(3)
         if self.closed.is_set():
             return
         self.early = []
-        with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
-            self.session = Session(self.push, self.only, self.logs, window_pid)
+        while not self.session:
+            try:
+                with self.choices.starts:       # what he chooses while this is built comes after it, not half into it
+                    self.session = Session(self.push, self.only, self.logs, window_pid)
+            except line.Away as e:              # something answers there and still it is no use, as in a hotel's network before the sign-in, or while the clock is wrong
+                self.waits = str(e)
+                self.push(t="broken", why=f"{e} I try again by myself", waiting=True, head="Waiting for your model" if e.host in line.HOME else "")
+                end, was = time.monotonic() + ANEW, parts.now()
+                while time.monotonic() < end and parts.now() is was:           # or he chose another brain
+                    if self.closed.wait(.5):
+                        return
         if window_pid and "listen" in self.session.host.addons:
-            self.session.host.listen.skip = window_pid          # the voice comes out of that window; it must not hear itself
+            self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
         self.push(t="ready", voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
         self.waits_for()
@@ -4199,6 +4243,8 @@ def unstarted(e):
     if isinstance(e, FileNotFoundError) and e.filename:
         file = Path(e.filename).absolute()
         return dict(why=f"{file.name} is missing. Put it back, or quit me and run install.cmd", more=f"It belongs in {file.parent}", again=True)
+    if ruled := stage.refusal(e):
+        return dict(why=ruled)
     if not isinstance(e, RuntimeError):         # what Python says is for whoever mends it
         return dict(why="Something in me broke. If it stays, quit me and run install.cmd", more=f"{type(e).__name__}: {text}"[:300], again=True)
     if text.startswith("Claude is signed out"):
@@ -4220,6 +4266,9 @@ def edge(url, profile, *extra):
                              *([] if parts.now()["voice"]["use"] == "chatgpt" else ["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"]), *extra], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+BARE = "--disable-gpu"          # the windows draw without the graphics card: slower, and nothing in its driver can end them
+
+
 def find_window(pid=None):
     found = []
 
@@ -4227,7 +4276,7 @@ def find_window(pid=None):
         p, title = native.w.DWORD(), ctypes.create_unicode_buffer(80)
         native.u.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
         ctypes.windll.user32.GetWindowTextW(native.w.HWND(hwnd), title, 80)
-        if title.value == "TerpPilot" and ctypes.windll.user32.IsWindowVisible(native.w.HWND(hwnd)) and pid in (None, p.value):
+        if title.value == "TerpPilot" and ctypes.windll.user32.IsWindowVisible(native.w.HWND(hwnd)) and pid in (None, p.value) and native.kind(hwnd).startswith("Chrome_WidgetWin"):         # File Explorer calls its window like the folder in it
             found.append(hwnd)
         return True
     ctypes.windll.user32.EnumWindows(native.PROC(visit), 0)
@@ -4261,6 +4310,14 @@ def stay_on_top(hwnd):
         u.SetWindowPos(native.w.HWND(hwnd), native.w.HWND(-1), 0, 0, 0, 0, 0x13)        # same place and size, and no keyboard
 
 
+class Settled(RuntimeError):
+    """It cannot start, and neither trying again nor installing again changes that."""
+
+
+class Gone(Settled):
+    """Its windows crashed, and once more without the graphics card."""
+
+
 def another(port):
     """Is it TerpPilot that has this port?"""
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
@@ -4273,14 +4330,66 @@ def another(port):
         c.close()
 
 
+OWN = {0x15: "\u0142", 0x26: "\u013c\u0137", 0x68: "\u0199", 0x6A: "\u1eb9"}         # Polish, Latvian, Hausa and Yoruba, by Windows' number for the language: the letters of theirs that sit on AltGr+L and AltGr+K
+
+
+def writes(key):
+    """Does ctrl+alt+key type a letter of the language of a keyboard he has set up? AltGr is ctrl+alt for Windows: with AltGr+L people in Poland write an \u0142, and a key taken from everywhere would never let them again.
+    Many keyboards have a stranger there, such as \u00f8 on US-International and \u0142 on Czech ones. For one that hardly anybody types nobody's key moves."""
+    u, P = ctypes.windll.user32, ctypes.c_void_p
+    try:
+        layouts = (P * 64)()
+        down, out = (ctypes.c_ubyte * 256)(), ctypes.create_unicode_buffer(9)
+        down[0x11] = down[0x12] = down[0xA2] = down[0xA5] = 0x80
+        for one in layouts[:u.GetKeyboardLayoutList(64, layouts)]:
+            n = u.ToUnicodeEx(ord(key), u.MapVirtualKeyExW(ord(key), 0, P(one)), down, out, 8, 4, P(one))           # 4: leaves alone what he is just typing
+            if n <= 0 or unicodedata.category(out[0])[0] not in "LM":
+                continue
+            low, high = (one or 0) & 0xFFFF, (one or 0) >> 16 & 0xFFFF          # the language he types in, and the keyboard's own: a Polish one can be set up under English. From 0xF000 on it is only a number
+            if not unicodedata.name(out[0], "").startswith(("LATIN", "COMBINING")) or any(out[0] in OWN.get(x & 0x3FF, "") for x in (low, high) if x < 0xF000):
+                return True                     # Khmer, Sinhala and the like have letters of their own there
+    except (AttributeError, OSError):
+        pass
+    return False
+
+
+def elsewhere(port):
+    """Does the one at this port belong to somebody else who is signed in to this PC at the same time? All of them share its ports, but not its windows: there is none to show here.
+    The list of all processes says it, because Windows does not let one user open the process of another."""
+    pid = callers.holder(port)
+    of = {p.pid or 0: p.c[1] for p in system.entries()} if pid else {}
+    return pid in of and of[pid] != of.get(os.getpid(), of[pid])
+
+
+OURS = {}           # the folders this program works with, each with its mark in Windows
+
+
+def taken(data):
+    """Does somebody else who is signed in work with this very folder now? Settings, memory and calls would be mixed up. The mark is gone when the program that made it ends, however it ends."""
+    name, k = f"Global\\TerpPilot-{zlib.crc32(str(Path(data).resolve()).casefold().encode()):08x}", native.k
+    if name in OURS:
+        return False
+    ctypes.set_last_error(0)
+    mark, code = k.CreateMutexW(None, False, name), ctypes.get_last_error()
+    if mark and code != 183:
+        OURS[name] = mark
+        return False
+    if mark:
+        k.CloseHandle(native.w.HANDLE(mark))
+    return code in (5, 183)                     # 5: it is there, and belongs to another user
+
+
+SHARED = "Somebody else who is signed in to this PC is using TerpPilot from this same folder. Two at once would mix up your settings, memory and calls. Put a copy of your own into a folder of yours and start that one, or ask them to close theirs."
+
+
 def hotkey(pressed, *keys, talk=lambda down, held=False: False):
-    """A key that works from anywhere: the first of these that is free. Returns its name, or nothing when other programs own them all.
+    """A key that works from anywhere: the first of these that is free, and rather one that types no letter of his language. Returns its name, or nothing when other programs own them all.
     talk: is told when it goes down, and unless that gives False when it comes up again, and whether it was held or only tapped."""
     result = queue.Queue()
 
     def loop():
         u, m = ctypes.windll.user32, native.w.MSG()
-        result.put(next(("Ctrl + Alt + " + key for key in keys if u.RegisterHotKey(None, 1, 0x4003, ord(key))), ""))
+        result.put(next(("Ctrl + Alt + " + key for key in sorted(keys, key=writes) if u.RegisterHotKey(None, 1, 0x4003, ord(key))), ""))
         while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
             if m.message == 0x312:
                 since, key = time.perf_counter(), m.lParam >> 16
@@ -4315,18 +4424,24 @@ def main(server=None, data=DATA, more=(), ready=None):
         except OSError as e:                # already running: just show it
             stage.rest()                    # or its windows, started a moment before, would find ours in the way
             hwnd, ours = find_window(), another(server.port)
-            if hwnd and ours:
+            theirs = ours and elsewhere(server.port)
+            if hwnd and ours and not theirs:
                 native.u.SetForegroundWindow(hwnd)
                 return
-            if time.time() > end:           # until then it is just starting, or just closing and makes room in a moment
-                if ours:
+            if theirs and taken(data):
+                raise Settled(SHARED)
+            if time.time() > end or theirs:           # until then it is just starting, or just closing and makes room in a moment
+                if ours and not theirs:
                     return
+                if not spare and theirs:
+                    raise Settled("TerpPilot is running for too many people who are signed in to this PC. One of them has to close it first.")
                 if not spare:
                     raise RuntimeError(f"Another program is using port {server.port}, which TerpPilot needs. Close that program, or restart the PC.")
             elif ours or not spare or not isinstance(e, PermissionError):           # refused outright: nobody will make room there
                 time.sleep(.25)
                 continue
             server.port, end = spare.pop(0), time.time() + 12
+    taken(data)                             # from here on others see that this folder is in use
     native.ahead()
     server.ahead()
     data.mkdir(parents=True, exist_ok=True)
@@ -4335,23 +4450,41 @@ def main(server=None, data=DATA, more=(), ready=None):
     except (OSError, pc.Trouble):
         pass
     up = lambda: shell(server.port, server.key, data / "shell.json", *more, captured=server.settings["record"])
-    window = up()
+
+    def anew():
+        """The windows crashed. Most often that is the graphics driver, so they come back once without the graphics card, for as long as this program runs: the next start tries it again, with a newer driver perhaps."""
+        nonlocal more
+        server.trouble(dict(t="shell crash", window="all of them", why=f"ended with {window.poll() & 0xFFFFFFFF:#x}", again=BARE not in more))
+        if BARE in more:
+            raise Gone("Its window crashed twice, the second time without the graphics card. A new driver for the graphics card may help, or restarting the PC. If it goes on, run install.cmd in its folder: it repairs what is missing.")
+        end = time.time() + 3
+        while (server.socket or "shell" in server.others.values()) and time.time() < end:         # until it is noticed that the page went, which ends a call and its microphone
+            time.sleep(.02)
+        more = *more, BARE
+        server.program = p = up()
+        if not p:
+            raise Gone("Its window crashed, and could not be started again. Run install.cmd in its folder: it repairs what is missing.")
+        return p
+    window = server.program = up()
     server.shelled = window is not None
     window = window or edge(server.url, data / "window")
     try:
-        end, hwnd = time.time() + 15, None
+        end, hwnd = time.time() + 60, None      # the first time after the PC was switched on it comes from a hard disk, past a virus scanner. One that ended is not waited for
         if server.shelled:
             left = 6
             while server.socket is None and time.time() < end and (left or window.poll() is None):
                 if window.poll() is not None:                   # it made room for an earlier one that was still closing, or for that of a second start, which goes in a moment
                     left -= 1
                     time.sleep(.3)
-                    window = up()
+                    if fell(window):
+                        window = anew()
+                    else:
+                        window = server.program = up()
                 time.sleep(.02)
             if server.socket is None:
                 raise RuntimeError("the TerpPilot window did not open")
         else:
-            while not (hwnd := find_window(window.pid)) and time.time() < end:
+            while not (hwnd := find_window(window.pid)) and time.time() < end and window.poll() is None:
                 time.sleep(.05)
             if not hwnd:
                 raise RuntimeError("the TerpPilot window did not open")
@@ -4372,25 +4505,39 @@ def main(server=None, data=DATA, more=(), ready=None):
         if server.holds:
             server.settings["hold"] = server.holds.name         # another one if that was taken
 
+        afar = doctor.far()
         def begin():
             try:
                 server.prepare(window.pid)
                 pc.player.glance(0)             # it takes a second to wake up, so now and not with his first request
-                server.push(t="key", **keys)
+                server.push(t="key", **keys, far=afar)
                 if ready:
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
                 server.stuck = begin            # tried again once he has chosen something else
                 server.push(t="broken", **unstarted(e))
         begin()
-        full = None
-        while window.poll() is None and not server.closed.is_set():
+        full, due = None, 0
+        while (window.poll() is None or server.shelled and fell(window) and not server.left) and not server.closed.is_set():
+            if window.poll() is not None:
+                window, due = anew(), time.time() + 60
+            if due and server.socket:           # it is back, and knows nothing yet
+                due, full = 0, None
+                server.push(t="shell", do="reader", on=bool(access.mode()))
+                server.push(t="note", text="The bar crashed and is back. It draws without the graphics card now. If you were in a call, press Talk to go on")
+            elif due and time.time() > due:
+                raise Gone("Its window crashed and did not come back. Restart the PC, and if that does not help, run install.cmd in its folder: it repairs what is missing.")
+            if server.session and server.shelled and server.session.shell_pid != window.pid:
+                server.session.follow_window(window.pid)
             for _ in range(4):
                 time.sleep(.05)
                 server.shelled and server.pressed()
             if server.shelled and (now := film(full)) != full:       # over a film or a game the resting bar goes away
                 full = now
                 server.push(t="shell", do="full", box=now and now[1])
+            if (now := doctor.far()) != afar:   # he went on from another PC, or came back to this one
+                afar = now
+                server.push(t="key", **keys, far=afar)
             if hwnd:
                 stay_on_top(hwnd)
     finally:
@@ -4412,4 +4559,7 @@ if __name__ == "__main__":
     except Exception as e:          # started without a console, so say it in a box
         if os.environ.get("TERPPILOT_TRYING"):     # a new version that does not start is taken back, see swap.py
             sys.exit(1)
-        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{e or repr(e)}\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing.", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound
+        ruled = stage.refusal(e)
+        more = "" if ruled or isinstance(e, Settled) else "\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing."
+        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot {'had to close' if isinstance(e, Gone) else 'could not start'}.\n\n{ruled or e or repr(e)}{more}", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound
+        os._exit(1)                     # whatever was already running, such as the server with its threads, must not keep it alive without a window

@@ -117,6 +117,7 @@ TESTS.append("openline_test.py")
 TESTS.append("handedon_test.py")
 TESTS.append("gaps_test.py")
 TESTS.append("opening_test.py")
+TESTS.append("pc_net_test.py")
 TESTS.insert(12, "oddpcs_test.py")
 TESTS.append("madeup_test.py")
 TESTS.insert(12, "addon_escape_test.py"); STRICT.add("addon_escape")
@@ -160,6 +161,7 @@ TESTS.append("users_notes_test.py")
 TESTS.append("rowbook_test.py")          # rows that went into a form before a crash
 TESTS.append("users_stops_test.py"); STRICT.add("users_stops")          # what simulated users say to stop, hold on and be quiet
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say
+TESTS.append("pc_admin_test.py"); STRICT.add("pc_admin")
 TESTS.insert(21, "monitors_test.py")
 TESTS.insert(12, "addon_sites_test.py"); STRICT.add("addon_sites")
 
@@ -175,8 +177,13 @@ def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
 
 
 TESTS.insert(20, "onair_test.py words")
+TESTS.append("pc_ver_test.py")
+
+TESTS.append("pc_arm_test.py")
+TESTS.append("pc_low_test.py")
 
 
+TESTS.append("pc_dpi_test.py")
 TESTS.append("ways_test.py")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
@@ -195,6 +202,9 @@ def files(top=TOP):
     else:               # no Git, or it refuses, as in a folder that belongs to somebody else: nothing read must not look like nothing wrong
         found = [p for p in top.rglob("*") if not {"data", ".venv", "node_modules", "__pycache__", ".git", "seen"} & set(p.relative_to(top).parts) and not p.name.startswith(".check-")]
     return sorted(p for p in set(found) if p.is_file())
+
+
+TESTS.append("pc_paths_test.py")
 
 
 TESTS.append("byname_test.py"); STRICT.add("byname")
@@ -231,11 +241,22 @@ def lint(path, text):
                 if isinstance(x, ast.Attribute) and isinstance(x.ctx, ast.Store) and isinstance(x.value, ast.Name) and x.value.id == "self" and x.attr in methods]
     return out
 
+TESTS.append("pc_shell_test.py")
+
+
+TESTS.append("pc_inst_test.py")          # the pieces of the installer; without PowerShell only a few of them
+
+
+TESTS.append("pc_av_test.py")
+
 
 def private(path, text, public=True):
     """What must not be in a public repository. Says where and what kind, never the thing itself: a log is public too."""
     if not public or path.name == "LICENSE" or "licences" in path.parts: return []
     return [(n, kind) for n, line in enumerate(text.splitlines(), 1) for kind, r in PRIVATE.items() if re.search(r, line)]
+
+
+TESTS.append("pc_lang_test.py")
 
 
 def scripts(path, text):
@@ -308,6 +329,8 @@ def loaded(src):
 # The names go in without the folder they are under: PowerShell reads them in another alphabet, and somebody's folder may be called Müller.
 POWERSHELL = r"""foreach ($f in $input) { $bad = $null; [void][Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$bad)
 foreach ($b in $bad) { "$f|$($b.Extent.StartLineNumber)|$($b.Message -replace '\s+', ' ')" } }"""
+
+TESTS.append("pc_gpu_test.py")
 
 
 def read(paths, tmp, top=TOP, public=SRC != TOP):
@@ -499,6 +522,10 @@ def run(test, tmp, limit=170):
         except KeyboardInterrupt: end(p); raise
         finally: GOING.discard(p)
         said.seek(0); return code, time.perf_counter() - start, said.read().decode("utf-8", "replace")
+
+
+TESTS.append("pc_kbd_test.py")
+TESTS.append("pc_mic_test.py")
 
 
 def failures(text):

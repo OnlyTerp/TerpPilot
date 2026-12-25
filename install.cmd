@@ -11,10 +11,12 @@ if not exist "%~dp0src\install.ps1" (
   echo.
   goto end
 )
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "foreach ($s in 'MachinePolicy', 'UserPolicy') { if ((Get-ExecutionPolicy -Scope $s) -in 'Restricted', 'AllSigned') { exit 9 } }"
+rem RemoteSigned as a rule of the company stops only what is marked as coming from the internet, and Windows marks what it extracts from a downloaded ZIP
+set "TERPPILOT_FILE=%~dp0src\install.ps1"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "foreach ($s in 'MachinePolicy', 'UserPolicy') { $p = Get-ExecutionPolicy -Scope $s; if ($p -in 'Restricted', 'AllSigned' -or ($p -eq 'RemoteSigned' -and (Get-Content -LiteralPath $env:TERPPILOT_FILE -Stream Zone.Identifier -ErrorAction SilentlyContinue) -match 'ZoneId=[34]')) { exit 9 } }"
 if errorlevel 9 (
   echo.
-  echo   Whoever manages this PC does not allow PowerShell scripts, and the installer is one, src\install.ps1.
+  echo   Whoever manages this PC does not allow PowerShell scripts like the installer, src\install.ps1, to run here.
   echo   Ask them about it, or follow "Setting it up by hand" in docs\PROBLEMS.md.
   echo.
   goto end

@@ -885,7 +885,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                 if now["kept"] or now["open"]:
                     new = self.file.with_suffix(".new")         # cut off in the middle of writing, the old one is still whole
                     new.write_text(json.dumps(now, ensure_ascii=False, default=str), "utf-8", "replace")        # a title that an app cut off in the middle of an emoji cannot be written otherwise, and then nothing else is kept either
-                    new.replace(self.file)
+                    pc.patient(lambda: new.replace(self.file))
                 else:
                     self.file.unlink(missing_ok=True)
                 return True

@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 
 from _ctypes import COMError                        # the window or the control went away meanwhile
 
@@ -54,7 +55,7 @@ def flat(text):
 
 
 # "Pin (Ctrl+Shift+P)", "Pin Ctrl+Shift+P": many programs that are made of a web page write the shortcut into the name. One key alone counts only if nobody would name a thing like that
-MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|maj|cmd|command|win|windows|super|meta)"
+MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|skift|vaihto|maj|cmd|command|win|windows|super|meta)"
 KEY = r"(?:\S|f\d{1,2}|enter|return|esc|escape|tab|space|spacebar|backspace|del|delete|ins|insert|home|end|pgup|pgdn|page ?(?:up|down)|(?:arrow ?)?(?:up|down|left|right)|plus|minus|entf|einfg|eingabe|leertaste|pos1|ende|suppr|entr\u00e9e)"
 SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+{KEY})$")
 bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", SHORTCUT.sub("", name))       # "Send Ctrl+Alt+Del" sends just that
@@ -327,14 +328,19 @@ def months():
     return months.names
 
 
-def when(text):
-    """What a date or a time says, in parts. 3/4 is read the way this PC writes dates."""
+def when(text, dot=False):
+    """What a date or a time says, in parts. 3/4 is read the way this PC writes dates. dot: 14.30 is a time, as Finnish, Danish and Indonesian Windows write it."""
     names, out, spare = months(), {}, []
-    if m := re.search(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
+    if m := re.search(r"(?<![\d.])(\d{1,2})\.(\d{2})(?:\.(\d{2}))?(?![.\d])" if dot else r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
         out.update({k: int(v) for k, v in zip(("h", "mi", "s"), m.groups()) if v})
         text = text[:m.start()] + " " + text[m.end():]
     before = None
-    for word in re.findall(r"\d+|[^\W\d_]+", re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=\d)T(?=\s|$)", " ", text)):
+    line = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=\d)T(?=\s|$)", " ", text)
+    if not line.isascii():
+        for name in sorted((x for x in names if re.search(r"[.\u0970]", x) and not re.search(r"\d", x)), key=len, reverse=True):       # Thai "ม.ค." and Hindi "जन॰" are one word each
+            line = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", lambda _: f" {next(iter(k for k, n in names.items() if n == names[name]))} ", line)
+        line = "".join(x if x.isalpha() or x.isdecimal() or unicodedata.category(x)[0] == "M" else " " for x in line)         # their vowels are marks, and belong to the word
+    for word in re.findall(r"\d+|[^\W\d_]+" if line.isascii() else r"\d+|[^\d\s]+", line):
         key = word.casefold()
         if word.isdigit():
             spare.append(word)
@@ -388,6 +394,12 @@ def wish(value):
 def date(hwnd, value):
     """Windows' own box for a date or a time takes no text. Each of its fields goes up and down with the arrow keys, and what it shows tells which one that was."""
     want, have = wish(value), when(text_of(hwnd))
+    dot = "h" in want and "h" not in have and local(0x1E) == "."
+    have = when(text_of(hwnd), dot)
+    if 1000 < have.get("y", 9999) < 1700:
+        raise ValueError(f"this box counts the years in another calendar, it shows {text_of(hwnd)!r}")
+    if have.get("y", 0) > 2400 and want.get("y", 9999) < 2400:        # Thai Windows counts from the Buddha: 2569 is 2026
+        want["y"] += 543
     if not set(want) & set(have):
         raise ValueError(f"this box only holds something like {text_of(hwnd)!r}")
     if "h" in want:                                 # with or without am and pm, as the box has it
@@ -397,7 +409,7 @@ def date(hwnd, value):
     goal = {p: want.get(p, have[p]) for p in PARTS if p in have}
     if have.get("y", 9999) < 100:
         goal["y"] %= 100
-    now = lambda: when(text_of(hwnd))
+    now = lambda: when(text_of(hwnd), dot)
     for order in (PARTS, ("d", "m", "y", "h", "mi", "s", "pm")):       # the other way round when an earliest or a latest day stood in between
         for part in [p for p in order if p in goal]:
             for turn in range(2 * len(PARTS)):

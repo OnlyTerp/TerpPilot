@@ -12,6 +12,7 @@ approve anything.
 """
 from bisect import bisect_left
 from collections import Counter
+import contextlib
 import copy
 from difflib import SequenceMatcher
 import json
@@ -221,7 +222,27 @@ PRESSES = re.compile(r"(?i)\b(?:keys?|keyboard|(?:hot|short)cuts?|hotkeys?|type|
 KNOWN = re.compile(r"(?:^|\.)(?:google|bing|duckduckgo|youtube|wikipedia)\.(?:com|org|(?:com?\.)?[a-z]{2})$")      # where a search goes
 TIME = re.compile(r"(?i)\d|\b(?:timer?|alarm|remind\w*|wake|ping|second|minute|hour|half|quarter|noon|midnight|tonight|tomorrow|morning|" + "|".join(x for x in words.DIGITS) + r")s?\b")
 ROWS = {"ListItem", "DataItem", "TreeItem"}
-CAPTION = {"System", "Minimize", "Maximize", "Restore", "Close"}
+ENGLISH = {"System", "Minimize", "Maximize", "Restore", "Close"}
+
+
+def spoken(n):
+    """Windows' own word with this number, in the language it is shown in here."""
+    b, user = native.c.create_unicode_buffer(80), native.c.WinDLL("user32")
+    user.LoadStringW(native.c.c_void_p(user._handle), n, b, 80)
+    return b.value.replace("&", "").strip()
+
+
+def captions(language, word=spoken):
+    """(what the buttons of any window's frame are called on this PC, and the one of them that closes it). Unknown, "Minimieren" would be taken for something in the window, and one that
+    paints itself would not count as such. What the driver hears differs from Windows' own words for a few, so the usual ones are here as well."""
+    if language & 0x3FF == 9:
+        return ENGLISH, {"Close"}
+    shut = {"Close", word(905), *"Schließen Fermer Cerrar Fechar Chiudi Sluiten Zamknij Закрыть 閉じる 关闭 關閉 닫기".split()} - {""}
+    return ENGLISH | shut | {word(n) for n in (900, 901, 903)} - {""} | set("Minimieren Maximieren Wiederherstellen Réduire Agrandir Restaurer Système Minimizar Maximizar Restaurar Sistema Ingrandisci Ripristina "
+                                                                            "Systeem Przywróć Система システム 系统 系統 시스템".split()), shut
+
+
+CAPTION, SHUT = captions(native.k.GetUserDefaultUILanguage())
 
 
 OPENS = re.compile(r"(?i)(?:^|(?<=[.!?:\n]))\W*(?:the|this|that|these|those|it|its|there|here|they|their|he|she|his|her|you|your|we|our|my|and|but|so|or|yes|no|not|now|then|well|okay|right|sure|about|around|roughly|nearly|almost|over|under|some|most|many|several|all|both|each|approximately|approx|estimated|officially|originally|actually|reportedly|recently|probably|possibly|presumably|usually|generally|typically|historically|exactly|precisely|according|currently|today|yesterday|tomorrow|as|in|on|at|by|for|from|with|within|since|until|after|before|during|between|while|when|where|which|what|who|how|if|although|though|however|also|only|just|once|more|less|least|up|down|out|still|again|even|because)\b")        # begin a sentence and are no name
@@ -415,7 +436,7 @@ class Window(Fresh):
         """The inside of a window, when next to nothing in it can be read: a drawing program with one field, a tool that only names its panes."""
         r, rows = native.inside(self.at["window_id"]), [e for i, e in self.rows.items() if i not in mute and e["role"] not in FRAME | BOXES and e.get("label") not in CAPTION]
         room, taken = (r[2] - r[0]) * (r[3] - r[1]), sum(f["w"] * f["h"] for e in rows if (f := e.get("frame")))
-        small = room < 240000 * (native.u.GetDpiForWindow(self.at["window_id"]) / 96) ** 2 or native.kind(self.at["window_id"]) == "#32770"       # a message with two buttons has no more to say
+        small = room < 240000 * native.zoom(self.at["window_id"]) ** 2 or native.kind(self.at["window_id"]) == "#32770"       # a message with two buttons has no more to say
         return r if not rows or len(rows) < 4 and taken < .15 * room and not small else None
 
     def look(self):
@@ -567,8 +588,8 @@ class Window(Fresh):
         old = self.menus
         self.menus = old + [p for p in found if p not in old]
         if found and self.memory and not sent.BOOK.shut(self.at["window_id"]):         # the file has the window's title for a name
-            self.memory.mkdir(parents=True, exist_ok=True)
-            self.file().write_text(json.dumps(self.menus, ensure_ascii=False), "utf-8")
+            with contextlib.suppress(pc.Trouble):       # the menu is open all the same: a file that is held open does not cost him the step
+                pc.keep(self.file(), json.dumps(self.menus, ensure_ascii=False))
         return found
 
     def holds(self, check):
@@ -1112,7 +1133,7 @@ class TerpPilot:
             window.read()                           # another button can stand there by now
         for i, r in window.rows.items():
             name = words.plain(r.get("label"))
-            if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox")[:4 if keys in ("space", "enter") else 2] and name not in CAPTION and (keys in ("space", "enter") or any(x.startswith(keys) for x in name.casefold().split())) and (what := self.risk(dict(do="click", id=i), window)):
+            if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox")[:4 if keys in ("space", "enter") else 2] and name not in ENGLISH and (keys in ("space", "enter") or any(x.startswith(keys) for x in name.casefold().split())) and (what := self.risk(dict(do="click", id=i), window)):
                 return f"Press {keys}: {what}"
         return None
 
@@ -1692,6 +1713,20 @@ class TerpPilot:
             more = dict(do="set", value=str(step.get("value", step.get("text"))), full=bool(had), choice=step.get("id") in window.options)
         self.trail.append(dict(more, place=place(window), role=row["role"], name=row.get("label") or "", on=bool(row.get("selected")), alone=alone))
 
+    @staticmethod
+    def chosen(window, picked, listed):
+        """How many files are chosen by the line at the foot of Explorer, in any language: "500 Elemente" stands there, and next to it "120 Elemente ausgewählt". Only one that says more
+        than can be seen counts, and only if there is no other line like it. 0: not known."""
+        first = re.compile(r"\d+(?:[\s.,'\u2019\u066c]\d{2,3}(?!\d))*")      # 1.500, 1 500, 1,50,000
+        lines, found = [x.strip() for x in getattr(window, "labels", None) or ()], set()
+        fit = [first.findall(x) if re.search(r"[^\W\d_]{3}|[^\W\d_a-zA-Z\u0400-\u04ff]", x) and not re.search(r"[()\[\]]|\d[:/]\d|\d\.\d+\.\d{4}", x) else [] for x in lines]       # no size, date or heading
+        for all_, some in zip(fit, fit[1:]):
+            if len(all_) == 1 and some:
+                total, n = (int(re.sub(r"\D", "", x[0])) for x in (all_, some))
+                if len(picked) < n <= total >= len(listed):
+                    found.add(n)
+        return found.pop() if len(found) == 1 else 0
+
     def beside(self, step, window, what):
         """For the card: what it does, to whom, where, and what else is filled in there."""
         try:
@@ -1705,7 +1740,7 @@ class TerpPilot:
             picked = [r["label"] for r in window.rows.values() if files and r.get("selected") and r["role"] in ("ListItem", "DataItem") and r.get("label")]
             picked = picked or [row["label"]] * (do == "menu" and row.get("role") in ("ListItem", "DataItem", "TreeItem") and bool(row.get("label")))
             count, listed = re.search(r"(?m)^(\d[\d.,]*) items? selected\b", window.text) if files else None, [r for r in window.rows.values() if r["role"] in ("ListItem", "DataItem") and r.get("label")] if files else []
-            count = f"{count[1]} items" * (count[1] != "1") if count else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
+            count = f"{count[1]} items" * (count[1] != "1") if count else f"{n} items or more" if picked and (n := self.chosen(window, picked, listed)) else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
             card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
             return dict(card, **self.news(card, window, row))

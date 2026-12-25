@@ -13,9 +13,9 @@ You don't have to learn these. Say it your way, and say more than one thing at o
 | Hold **Ctrl+Alt+L** | Off until you switch on "Hold to talk" in Settings: you are heard only while it is down |
 | **Escape twice** | Stops what it is doing for you, from any window. Agents in the background go on until you say "stop the agents" |
 
-If another program has one of these already, TerpPilot takes the next: Ctrl+Alt+J for a call, Ctrl+Alt+H to type, Ctrl+Alt+G to dictate. The dictation key can be changed in Settings.
+If another program has one of these already, TerpPilot takes the next: Ctrl+Alt+J for a call, Ctrl+Alt+H to type, Ctrl+Alt+G to dictate. For the first two it also does that when your keyboard writes a letter of your language with the key (AltGr+L is ł in Poland). For dictation it does not look: if AltGr+D writes a letter on yours, choose another key in Settings, which also shows the keys it has.
 
-You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
+You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
 
 **What the short sounds mean**, for when you look at a game and not at the bar: one short blip, it took your request. Two equal knocks, it needs you. Three notes up, it is done, after more than four seconds of work. Two notes down, it did not work or it cannot tell, so have a look. You only hear the last three when nobody says it aloud anyway, and not while your mouse is on the bar or a screen reader is running. None of the four comes before the first call, dictation or alarm since TerpPilot started, and none with **Silent** on.
 

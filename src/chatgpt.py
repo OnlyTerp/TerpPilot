@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import accounts
+import parts
 
 KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN")     # never bill per call
 OFF = ("plugins", "apps", "shell_tool", "unified_exec", "browser_use", "browser_use_external", "computer_use",
@@ -29,7 +30,7 @@ def app_server(*extra):
     exe = accounts.program("chatgpt")
     if not exe:
         raise RuntimeError("the codex app is not installed")
-    env = {k: v for k, v in os.environ.items() if k.upper() not in KEYS}
+    env = {k: v for k, v in os.environ.items() if k.upper() not in KEYS} | parts.way_out("chatgpt.com")
     return subprocess.Popen([exe, "app-server", *sum((["-c", f"mcp_servers.{n}.enabled=false"] for n in servers()), []),
                              *sum((["--disable", f] for f in OFF), []), *extra],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,

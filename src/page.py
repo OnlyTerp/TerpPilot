@@ -1342,8 +1342,8 @@ class Page(Window):
             while up := walk.GetParentElement(up):
                 q = up.CurrentBoundingRectangle
                 holds.append(((q.left, q.top, q.right, q.bottom), up.CurrentControlType == 50030))
-            over = layer(got, holds)
-            if over is None or inside(over, (box[0] - 40, box[1] - 40, box[2] + 40, box[3] + 40)):
+            over, by = layer(got, holds), max(40, 27 * native.zoom(self.at["window_id"]))          # 40 was measured at 150%. A tick box of 24 points is 72 pixels wide at 300%
+            if over is None or inside(over, (box[0] - by, box[1] - by, box[2] + by, box[3] + by)):
                 return x, y                     # only its own decoration, such as the drawn part of a tick box
             if knobs.clear_view(self, x, y) and self.lands(box, x, y) is True:      # a bubble that the pointer had brought up
                 return x, y
@@ -1528,7 +1528,7 @@ class Page(Window):
         a = client()
         found = self.doc.FindAll(4, a.CreatePropertyCondition(KIND, 50015))
         hits = [found.GetElement(i) for i in range(min(found.Length, 12))]
-        hits = [e for e in hits if re.search(r"\bvolume\b", e.CurrentName or "", re.I)]
+        hits = [e for e in hits if re.search(r"\bvolumen?\b|\blautst\u00e4rke\b", e.CurrentName or "", re.I) or "ytp-volume" in (e.CurrentClassName or "")]        # YouTube's is known by its class in every language
         return hits[0] if len(hits) == 1 and (re.search(r"youtube\.com/(?:watch|shorts|live)|twitch\.tv/\w|vimeo\.com/\d|netflix\.com/watch", self.url or "") or self.sounding()) else None
 
     def sounding(self):
@@ -1711,14 +1711,16 @@ class Page(Window):
         with native.JOINED:
             if not u.AttachThreadInput(me, them, True):
                 raise Deaf("the window does not take shortcuts right now")
-            now = (c.c_ubyte * 256)()
+            now, caps = (c.c_ubyte * 256)(), 0
             try:
                 u.GetKeyboardState(now)
+                caps, now[0x14] = now[0x14], 0  # with Caps Lock on, a page would see J and not j
                 for k in native.HANDS:
                     now[k] = 0x80 if k in keys else 0
                 u.SetKeyboardState(now)
                 yield
             finally:
+                now[0x14] = caps
                 u.SetKeyboardState(native.as_held(now))
                 u.AttachThreadInput(me, them, False)
 
@@ -1775,7 +1777,7 @@ class Page(Window):
         self.stir()
         *mods, last = [k.strip().casefold() for k in keys.split("+")]
         held = [dict(ctrl=17, control=17, shift=16, alt=18).get(m) for m in mods]
-        code = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isalnum() else None)
+        code = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isascii() and last.isalnum() else None)       # the number of \u00fc is the one of another key
         if None in held or code is None:
             raise Stop(f"the keys {keys!r} cannot be pressed here")
         letter = 0
@@ -2279,7 +2281,7 @@ class Page(Window):
     def key(self, name):
         name = name.casefold().replace(" ", "").replace("arrow", "")
         if len(name) == 1 and name.isalnum():
-            return self.chord(name) if self.writes_in() is False else self.chars(name, True)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
+            return self.chord(name) if name.isascii() and self.writes_in() is False else self.chars(name, True)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
         self.stir()
         code = KEYS.get(name)
         if code is None:

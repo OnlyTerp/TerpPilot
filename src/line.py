@@ -21,11 +21,11 @@ class Down(RuntimeError):
 
 
 class Away(Down):
-    """Nothing answers there. That passes, so whoever asked may wait for back()."""
+    """Nothing answers there, or something that is not it. That passes, so whoever asked may wait for back()."""
 
-    def __init__(self, where):
+    def __init__(self, where, e=None):
         name, self.host, self.port = where
-        super().__init__(f"Nothing answers at {name}." if self.host in HOME else f"{name} cannot be reached.")
+        super().__init__(parts.unsealed(e, name) or (f"Nothing answers at {name}." if self.host in HOME else f"{name} cannot be reached."))
 
     def back(self, wait, enough=lambda: False):
         """Waits until it answers again. Gives up after so many seconds, or as soon as enough() says so."""
@@ -60,7 +60,7 @@ def reaches(host, port, wait=4, asking=False):
     t = threading.Thread(target=look, daemon=True)
     t.start()
     here = asking and host in HOME
-    t.join(wait + 2 * here)             # localhost is two addresses, and each takes two seconds to refuse
+    t.join(wait * (1 + (host == "localhost" and not asking)) + 2 * here)             # localhost is two addresses, and each takes two seconds to refuse
     return bool(found) or here and not refused          # asking: it has a question of ours. An empty port here refuses, so no word at all means that the model keeps the whole PC busy
 
 
@@ -134,8 +134,8 @@ def guard(brain, where):
         except Exception as e:
             if q.lease and q.lease.state == "killed":
                 raise                           # ended here, so it says nothing about the other end
-            if q.missed > 1 or not getattr(e, "who", None) and (BROKEN.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
-                raise Away(where) from e
+            if q.missed > 1 or not getattr(e, "who", None) and (not isinstance(e, Down) and parts.unsealed(e, where[0]) or BROKEN.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
+                raise Away(where, e) from e
             raise
         finally:
             q.lease and q.lease.over()          # before anybody can ask the next one

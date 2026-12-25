@@ -22,12 +22,12 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 
 | | |
 |---|---|
-| **You need** | Windows 11 (Windows 10 from version 2004 on is accepted, but not measured), and one of these to think with: a Claude plan, a ChatGPT plan, an API key, or a graphics card for a model of your own (24 GB works best) |
+| **You need** | Windows 11, or 64-bit Windows 10 from version 2004 on, [where nobody has tried it yet](docs/PROBLEMS.md#setting-it-up), and one of these to think with: a Claude plan, a ChatGPT plan, an API key, or a graphics card for a model of your own (24 GB works best) |
 | **It costs** | Nothing. It uses up some of your plan or key |
 | **Setup takes** | 1 to 4 minutes with a plan, 7 to 13 with a very small model of your own and no graphics card, [timed on new Windows machines](results/2026-12-23-setup-github.json) with a fast connection, without the sign-in and without getting the model. About 3 GB of disk. A model for your own card is another 17 GB or so |
 | **What leaves your PC** | TerpPilot has no server and collects nothing. With your own model and the local voice, nothing you say and nothing on your screen leaves, unless you ask for something outside your PC, such as the weather. With a Claude plan, Anthropic gets your requests, the text and at times a picture of the window they are about, which windows and tabs are open, and what you told it to remember. With the ChatGPT voice, OpenAI also gets your voice, the title of the window in front, what TerpPilot says to you and what you told it to remember. [All of it, line by line](docs/PRIVACY.md) |
 | **It asks first** | Sending, posting, buying, installing and deleting wait for your yes |
-| **It is early** | Measured on one PC and on new Windows machines, mostly with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something |
+| **It is early** | Measured on one PC and on new Windows machines, mostly with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something. Windows 10, an ARM processor, no NVIDIA card? [What is known about PCs like yours](docs/PROBLEMS.md#setting-it-up) |
 
 ## Set it up
 

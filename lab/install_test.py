@@ -57,6 +57,7 @@ def tree(name, venv=None, needs="# nothing to install in a test\n"):
     for f in ("parts.py", "accounts.py", "swap.py") if FLAT else ():
         (to / "src" / f).write_text((FLAT / f).read_text("utf-8").replace('or HERE / "data" / "setup.toml"', 'or HERE.parent / "data" / "setup.toml"'), "utf-8")
     script = (to / "src/install.ps1").read_text("utf-8")            # it would find the programs of this PC again
+    script = re.sub(r"(?s)function Ask-Card\(.*?\n\}", "function Ask-Card { nvidia-smi }", script, count=1)          # started as a program it would be the real one
     (to / "src/install.ps1").write_text(re.sub(r"(?s)function Update-Path \{.*?\n\}", "function Update-Path {}", script, count=1), "utf-8")
     (to / "src/shell").mkdir(exist_ok=True)
     (to / "src/shell/package.json").write_text('{"devDependencies": {"electron": "44.13.3"}}', "utf-8")

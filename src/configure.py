@@ -21,9 +21,11 @@ import sys
 import tomllib
 import urllib.error
 import urllib.request
+import winreg
 from urllib.parse import urlsplit
 
 import parts
+import pc
 
 SERVERS = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("vLLM", 8000))
 ROOM = 32768                    # tokens. The rules alone are about 12,000
@@ -32,14 +34,14 @@ SERVICES = dict(OPENROUTER="https://openrouter.ai/api/v1", GROQ="https://api.gro
                 DEEPSEEK="https://api.deepseek.com/v1", GEMINI="https://generativelanguage.googleapis.com/v1beta/openai", AIMLAPI="https://api.aimlapi.com/v1")      # by the name of the key
 WEIGHT = {"distil-large-v3": "1.5 GB", "small.en": "480 MB", "base.en": "145 MB", "tiny.en": "75 MB",
           "large-v3-turbo": "1.6 GB", "small": "480 MB", "tiny": "75 MB"}
-DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself, nor a server at home
 ODD = OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError          # what asking a server can end in: nobody there, or a program that answers something else
 
 
 def get(url, send=None, wait=2):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
     try:
-        with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
+        with DIRECT.open(ask, timeout=wait) as r:       # only a model server of his own is asked here, and later on its brain goes past every proxy as well
             return json.loads(r.read() or b"{}")
     except http.client.HTTPException as e:      # another program has that port and does not speak HTTP, or only HTTPS. For whoever asks that is the same as nobody there, and it is no OSError by itself
         raise OSError(f"no web server answers there: {e!r}"[:120]) from e
@@ -105,13 +107,26 @@ def sizes(root):
         return {}
 
 
-def card():
-    """Memory of the NVIDIA card in GB, or 0. Other makers' cards are not seen here."""
+def nvidia():
+    """Memory of the NVIDIA card in GB, of the largest if there are several, or 0."""
     try:
         r = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10, creationflags=0x08000000)
-        return round(int(r.stdout.split()[0]) / 1024)
-    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return round(max((int(x) for x in r.stdout.split() if x.isdecimal()), default=0) / 1024)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return 0
+
+
+def card():
+    """The same for a card of any maker, because a model server uses AMD's and Intel's as well. Those tell Windows how much they have. Graphics inside the processor have next to nothing of their own, and do not count."""
+    found = [0]
+    for i in range(12):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"SYSTEM\CurrentControlSet\Control\Class\{{4d36e968-e325-11ce-bfc1-08002be10318}}\{i:04}") as k:
+                has = winreg.QueryValueEx(k, "HardwareInformation.qwMemorySize")[0]
+            found.append(round((int.from_bytes(has, "little") if isinstance(has, bytes) else int(has)) / 2 ** 30))
+        except (OSError, ValueError, TypeError):
+            pass
+    return nvidia() or (max(found) if max(found) > 2 else 0)
 
 
 def quick(address, model):
@@ -266,7 +281,7 @@ def write(tables):
         stop(str(e).replace("setup.new.toml", "setup.toml"))
     if parts.FILE.is_file():
         shutil.copyfile(parts.FILE, parts.FILE.with_name("setup.before.toml"))
-    os.replace(new, parts.FILE)
+    pc.patient(lambda: os.replace(new, parts.FILE), 5)          # a virus scanner looks at what was written just now
 
 
 def ears(device, said, languages=False):
@@ -285,7 +300,7 @@ def ears(device, said, languages=False):
         names = []
     elif languages:
         names.append(dict(small="small", tiny="tiny").get(want) or ("large-v3-turbo" if device == "gpu" else "small"))
-    os.environ.update(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1")
+    os.environ.update(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", **parts.way_out("huggingface.co"))
     try:
         from faster_whisper import download_model
         for n in names:
@@ -293,6 +308,8 @@ def ears(device, said, languages=False):
             download_model(n)
             print("is here")
     except Exception as e:                      # a library, the network or the disk: he can do the same about all of them
+        if why := parts.unsealed(e):
+            stop(f"That did not work: {why}\n    Then run install.cmd -Keep. It goes on where it stopped.")
         stop(f"That did not work: {str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__}\n    Check the internet connection and run install.cmd -Keep. It goes on where it stopped.")
 
 
@@ -311,7 +328,7 @@ def speaker(which, yes):
     if not yes and input("    Download and install it? y or n [n]: ").strip().lower() not in ("y", "yes"):
         stop("Nothing was downloaded.")
     own = parts.HERE.parent / ".venv/Scripts/python.exe"        # TerpPilot's own Python, whichever one runs this
-    if subprocess.run([str(own) if own.is_file() else sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", package]).returncode:
+    if subprocess.run([str(own) if own.is_file() else sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", package], env=os.environ | parts.way_out("pypi.org")).returncode:
         stop(f"{package} could not be installed. The lines above say why.")
     room.mkdir(parents=True, exist_ok=True)
     for f in files:
@@ -319,14 +336,14 @@ def speaker(which, yes):
             print(f"    {f}", end=" ", flush=True)
             part = room / (f + ".part")         # half a file never looks like a whole one
             try:
-                with urllib.request.urlopen(place + f, timeout=60) as r, open(part, "wb") as out:
+                with urllib.request.build_opener(parts.through()).open(place + f, timeout=60) as r, open(part, "wb") as out:
                     shutil.copyfileobj(r, out, 1 << 20)
                     if out.tell() != int(r.headers.get("Content-Length") or out.tell()):
                         raise OSError("it broke off")
             except OSError as e:
                 part.unlink(missing_ok=True)
-                stop(f"could not be downloaded: {str(e)[:120]}. Run this again.")
-            os.replace(part, room / f)
+                stop(f"could not be downloaded: {parts.unsealed(e) or str(e)[:120] + '.'} Run this again.")
+            pc.patient(lambda: os.replace(part, room / f), 30)          # a hundred megabytes, and a virus scanner reads all of it first
             print("is here")
     print("    Start TerpPilot again, and it talks with it" + ("" if parts.read()["voice"]["use"] == "local" else ' once [voice] in data/setup.toml says use = "local"'))
 
@@ -364,7 +381,7 @@ def main():
             return print("    data/setup.toml stays as it is")
     asked = not a.brain and not (had and (a.voice or more))
     gb = 0 if a.yes or not asked else card()
-    fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and no NVIDIA card was found"
+    fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and none was found"
     brain = a.brain or (choose("Who should do the thinking?", [("claude", "Your Claude plan. Best tested, fastest"), ("chatgpt", "Your ChatGPT plan"),
                                ("local", f"A model on your own PC or network. {fits}"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes) if asked else source)
     rest = {}

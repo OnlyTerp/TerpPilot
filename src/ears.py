@@ -6,6 +6,7 @@ a quarter of a second of quiet. The model starts reading halfway through that qu
 import collections
 import ctypes
 import difflib
+import ctypes.util
 import importlib.util
 import os
 from pathlib import Path
@@ -89,6 +90,12 @@ def hands_free():
     return min(6, os.cpu_count() or 6)
 
 
+def exact():
+    """How exactly the graphics card counts. A GTX 10 cannot do float16, and asked for it the speech model's program refuses the whole card. Older ones can do neither, and the processor does the hearing."""
+    import ctranslate2
+    return "float16" if "float16" in ctranslate2.get_supported_compute_types("cuda") else "int8_float32"
+
+
 def load(use="auto", device="auto", other=False, want=None, tell=None):
     """auto: the large model on a graphics card, a small one without. Only models that are already on this PC are used; nothing is downloaded here.
     other: he does not speak English, or not only. "translate": what somebody else says is put into English.
@@ -101,7 +108,8 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
     with light.LOCK:                                        # not while it is hidden
         found = importlib.util.find_spec("torch")
     lib = Path(found.submodule_search_locations[0]) / "lib" if found else None
-    if lib and lib.is_dir():                                # the graphics card's libraries, without starting torch itself
+    whole = bool(lib and (lib / "cudnn64_9.dll").is_file())
+    if whole:                                               # the graphics card's libraries, without starting torch itself. A torch for the processor only has none
         os.add_dll_directory(str(lib))
         for name in ("cudnn64_9.dll", "cublasLt64_12.dll", "cublas64_12.dll"):
             if (lib / name).is_file():
@@ -112,21 +120,26 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
             for lib in Path(place).glob("*/bin"):
                 os.add_dll_directory(str(lib))
                 os.environ["PATH"] = str(lib) + os.pathsep + os.environ["PATH"]
+        its = importlib.util.find_spec("ctranslate2")       # some put the libraries into the speech program's own folder, and it takes them from there
+        whole = bool(ctypes.util.find_library("cudnn_ops64_9.dll")) or any((Path(x) / "cudnn_ops64_9.dll").is_file() for x in (its and its.submodule_search_locations or ()))
     WhisperModel = light.whisper().WhisperModel
     english = other == "translate"
-    if other and not many(use, device, english):
+    if other and not (many(use, device, english) or many(use, "auto", english)):
         raise RuntimeError("the speech model for other languages is not on this PC")
     try:
         if device == "cpu":
             raise RuntimeError("not on the graphics card")
-        model = WhisperModel(many(use, "auto", english) if other else whisper(use, "gpu"), device="cuda", compute_type="float16")
+        if not whole:                                       # with NVIDIA's CUDA Toolkit alone there is one library and not the other, and then the speech model's program raises nothing: it ends, and TerpPilot with it
+            raise RuntimeError("NVIDIA's library cuDNN is not on this PC")
+        model = WhisperModel(many(use, "auto", english) if other else whisper(use, "gpu"), device="cuda", compute_type=exact())
         model.many = other
         read(model, np.zeros(RATE, np.float32))
-    except Exception:
+    except Exception as e:
         if device == "gpu":
             raise
+        why = str(e)
         model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=hands_free())
-        model.many = other
+        model.many, model.why = other, why                  # for the health check
         if not other and whisper(use, "cpu") in BRISK:
             brisk(model)
     try:
@@ -487,7 +500,7 @@ class Ears:
                     self.level = usual(levels)
                 if talking and loud == SURE:
                     tell(self.begins)
-                if talking and loud in SO_FAR and self.watch() and not getattr(model, "slow", False):
+                if talking and loud in SO_FAR and self.watch() and not getattr(model, "slow", False) and time.perf_counter() - at < .4:      # on a slow PC the last look took longer than he needed to go on talking: another would only make the whole sentence later
                     tell(self.partly, words_in(np.concatenate(phrase)))
                 full = self.whole and len(phrase) * FRAME > self.longest        # he talks and talks: what there is goes on its way, and the rest follows
                 if full or quiet == READ:       # too long for a short command: nothing, and not just its first half

@@ -11,7 +11,7 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
 - restarts or shuts down the PC, starts a program file, or ends an app by force
 - turns off Wi-Fi or Bluetooth, or changes which programs start with Windows
-- repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, and only you can answer that
+- repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, or for the password of one, and only you can answer that
 - replaces a file, puts one in the Recycle Bin, or copies, moves or renames many
 - drops a file on a page, or uploads one you did not name
 - empties cells, deletes rows or columns, or replaces more than ten filled cells of a spreadsheet, or puts in a formula that reaches outside the file

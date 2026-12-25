@@ -32,6 +32,40 @@ def version():
     return "unknown"
 
 
+def stopped(e):
+    """Did Windows' app control or security software keep a program or a library from starting? That is theirs to decide: it is said, and never worked around.
+    225, 226: a scanner took it for a virus. 1260: a rule of whoever manages the PC. 4551: Smart App Control and the like. Python passes on only the words when a library does not load, and those are in Windows' language."""
+    import ctypes
+    codes = 225, 226, 1260, 4551
+    return getattr(e, "winerror", None) in codes or isinstance(e, ImportError) and any(len(x) > 20 and x.rstrip(" .") in str(e) for x in map(ctypes.FormatError, codes))
+
+
+def trusted():
+    """What a connection to the internet is checked against. The libraries behind a key trust only a list of their own. Virus scanners and companies that look into connections sign them anew,
+    with a certificate that they put into Windows: what Windows trusts counts as well, as in every browser. Each certificate is checked as strictly as before."""
+    import httpx
+    trust = httpx.create_ssl_context()
+    try:
+        trust.load_default_certs()
+    except (OSError, ValueError):               # one that is broken in there spoils all of them. Then it is their own list, as before
+        pass
+    return trust
+
+
+def unsealed(e, name="the service", own=False):
+    """Something answers, but not as `name` would: what to do about that, or "" when it was something else. The words are those of Claude Code, Codex and Python. own: a server of his, with no Wi-Fi page or filter before it."""
+    said, seen = "" if isinstance(e, BaseException) else str(e), set()
+    while isinstance(e, BaseException) and id(e) not in seen:           # the libraries wrap it several times
+        seen.add(id(e))
+        said, e = f"{said} {e}", e.__cause__ or e.__context__
+    if re.search(r"(?i)certificate:? (?:certificate )?(?:is )?(?:not yet valid|not valid yet|NotValidYet|(?:has )?expired)|CERT_(?:NOT_YET_VALID|HAS_EXPIRED)", said):
+        return f"The secure connection to {name} fails. The date or time of this PC may be wrong: look in Windows Settings, Time and language."
+    if re.search(r"(?i)self[- ]signed certificate|CERTIFICATE_VERIFY_FAILED|certificate verif|invalid peer certificate|SELF_SIGNED_CERT|UNABLE_TO_(?:GET_ISSUER|VERIFY)|unable to (?:get local issuer|verify the first) certificate|does not match certificate's altnames|hostname mismatch|sign in to network or proxy", said):
+        return f"This PC does not trust the certificate of {name}." if own else \
+            f"Something else answers in place of {name}. If this Wi-Fi has a sign-in page, sign in there first. If not, Windows does not trust a filter or virus scanner on the way."
+    return ""
+
+
 class Wrong(RuntimeError):
     """The file says something that cannot be. The text is for him."""
 
@@ -194,9 +228,23 @@ def cloud(m):
     return m["use"] == "local" and bool(re.search(r"(?i)[:-]cloud$", m.get("model", "")))
 
 
+def here(host):
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
 def at_home(m):
     """Does this model run on this PC itself, not just on one nearby?"""
-    return (urlsplit(m.get("address", "")).hostname or "") in ("127.0.0.1", "localhost", "::1")
+    return here(urlsplit(m.get("address", "")).hostname or "")
+
+
+def beside(host):
+    """Is it this PC, or one in his own network, by its number or its name? No proxy is asked for such a one: a company's cannot reach it, and it is nobody's business there."""
+    import ipaddress
+    host = (host or "").lower().rstrip(".")
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." not in host or host.endswith((".local", ".lan", ".home.arpa"))
 
 
 def near(address):
@@ -345,25 +393,131 @@ def reaches(setup=None):
     return list(dict.fromkeys(out))
 
 
+def nearest(address):
+    """The same address, with "localhost" as the one of its two numbers where somebody answers. Windows tries ::1 first and takes two seconds to say that nobody is there, for every new
+    connection, and Ollama is only at 127.0.0.1. Nobody at either yet: the usual one."""
+    import socket
+    try:
+        u = urlsplit(address)
+        port = u.port or (443 if u.scheme == "https" else 80)
+    except ValueError:
+        return address
+    if u.hostname != "localhost" or u.scheme == "https":        # a certificate is made out to the name
+        return address
+    for at in "127.0.0.1", "::1":
+        try:
+            socket.create_connection((at, port), .5).close()
+            break
+        except OSError:
+            at = "127.0.0.1"
+    return u._replace(netloc=(f"[{at}]" if ":" in at else at) + (f":{u.port}" if u.port else "")).geturl()
+
+
+SCRIPT, KEPT, RUN = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings", {}, 3         # KEPT: what a script said, for a minute; RUN: seconds it gets
+
+
+def scripted(host, port=443):
+    """The proxy for this host on a PC where a script says which one (a PAC file, as many companies have it), or "". Windows fetches and runs the script itself, as it does for a browser.
+    At home the company's script cannot be reached, and finding that out takes long, so nobody waits for more than a moment. This PC itself is never asked for through a proxy, whatever the script says."""
+    import threading, time, winreg
+    if here(host):
+        return ""
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, SCRIPT)
+        try:
+            script = str(winreg.QueryValueEx(key, "AutoConfigURL")[0] or "")
+        finally:
+            key.Close()
+    except OSError:
+        return ""
+    if not script.lower().startswith(("http://", "https://")):
+        return ""
+    ask = script, host, port
+    said, at, t = KEPT.get(ask, ("", 0, None))
+    if time.monotonic() - at > 60 or not at:
+        def run():
+            KEPT[ask] = by_script(script, f"{'https' if port == 443 else 'http'}://{host}{'' if port in (80, 443) else f':{port}'}/"), time.monotonic(), None
+        t, at = threading.Thread(target=run, daemon=True), time.monotonic()
+        KEPT[ask] = said, at, t
+        t.start()
+    if t:                       # also for who asks meanwhile: at the start several do at once, and "no proxy" would send them where nobody answers
+        t.join(max(0, at + RUN - time.monotonic()))
+    return KEPT[ask][0]
+
+
+def by_script(script, url):
+    """Asks Windows (WinHttpGetProxyForUrl). Of several proxies the first one counts."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Options(ctypes.Structure):
+        _fields_ = [("flags", w.DWORD), ("detect", w.DWORD), ("script", w.LPCWSTR), ("kept", ctypes.c_void_p), ("zero", w.DWORD), ("logon", w.BOOL)]
+
+    class Info(ctypes.Structure):
+        _fields_ = [("kind", w.DWORD), ("proxy", ctypes.c_void_p), ("bypass", ctypes.c_void_p)]
+    http, k = ctypes.WinDLL("winhttp"), ctypes.WinDLL("kernel32")
+    http.WinHttpOpen.restype, http.WinHttpOpen.argtypes = ctypes.c_void_p, [w.LPCWSTR, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD]
+    http.WinHttpGetProxyForUrl.argtypes = [ctypes.c_void_p, w.LPCWSTR, ctypes.POINTER(Options), ctypes.POINTER(Info)]
+    http.WinHttpCloseHandle.argtypes = k.GlobalFree.argtypes = [ctypes.c_void_p]
+    on, got = http.WinHttpOpen("TerpPilot", 1, None, None, 0), Info()          # 1: straight there, for the script itself
+    try:
+        if not on or not http.WinHttpGetProxyForUrl(on, url, Options(2, 0, script, None, 0, False), got):          # 2: the script at this address. False: his Windows password is offered to nobody
+            return ""
+        first = re.split(r"[;\s]+", ctypes.wstring_at(got.proxy).strip())[0] if got.kind == 3 and got.proxy else ""       # 3: there is a proxy. 1: straight there
+        return first and (first if "://" in first else "http://" + first)
+    finally:
+        [k.GlobalFree(p) for p in (got.proxy, got.bypass) if p]
+        on and http.WinHttpCloseHandle(on)
+
+
+def anew():
+    """Nobody got through: the scripts are asked again, however short ago that was. The laptop may be in another network by now."""
+    for ask, (said, _, t) in list(KEPT.items()):
+        KEPT[ask] = said, 0, t
+
+
+def proxy(host, port=443, kind=""):
+    """The proxy on the way to this host, as an address, or "" when it goes straight there: from the variables, from Windows' settings, or from the script that stands in them."""
+    import urllib.request
+    if beside(host):
+        return ""
+    way = urllib.request.getproxies().get(kind or ("https" if port == 443 else "http"), "")
+    if way:
+        return "" if urllib.request.proxy_bypass(host) else way if "://" in way else "http://" + way
+    return scripted(host, port)
+
+
+def through():
+    """For urllib's build_opener: every request goes the way that proxy() says, also after it was sent on to another host. By itself urllib does not know the script."""
+    import urllib.request
+
+    class Through(urllib.request.ProxyHandler):
+        def __init__(self):
+            super().__init__(dict(http="", https=""))
+
+        def proxy_open(self, req, _, kind):
+            u = urlsplit(req.full_url)
+            way = proxy(u.hostname, u.port or (443 if u.scheme == "https" else 80), u.scheme)
+            return super().proxy_open(req, way, kind) if way else None
+    return Through()
+
+
 def door(host, port):
     """Where to knock to see whether it is there: at the address itself, or at the proxy that everything has to go through on a company's PC."""
-    import urllib.request
-    way = "" if at_home(dict(address=f"//{host}")) else urllib.request.getproxies().get("https" if port == 443 else "http", "")
-    if not way or urllib.request.proxy_bypass(host):
-        return host, port
-    u = urlsplit(way if "://" in way else "http://" + way)
-    return u.hostname, u.port or 80
+    u = urlsplit(proxy(host, port))
+    return (u.hostname, u.port or 80) if u.hostname else (host, port)
 
 
-def way_out():
-    """The proxy that stands in Windows' settings, as the variables Claude Code goes by: it does not look into those settings, and behind a company's proxy or a VPN program it would reach
-    nobody. Nothing where he set the variables himself, or when that proxy does not answer: a VPN that was closed leaves its address behind."""
+def way_out(host="api.anthropic.com"):
+    """The proxy that stands in Windows' settings, or that a script names there for this host, as the variables that Claude Code, Codex and others go by. Claude Code does not look into those
+    settings, and behind a company's proxy or a VPN program it would reach nobody. The others know the settings, but not the script. Nothing where he set the variables himself, or when that
+    proxy does not answer: a VPN that was closed leaves its address behind."""
     import socket, urllib.request
     if os.environ.get("HTTPS_PROXY") or os.environ.get("ALL_PROXY"):
         return {}
-    way = urllib.request.getproxies_registry().get("https", "")
+    way = urllib.request.getproxies_registry().get("https", "") or scripted(host)
     u = urlsplit(way)
-    if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry("api.anthropic.com"):
+    if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry(host):
         return {}
     try:
         socket.create_connection((u.hostname, u.port or 80), 1).close()

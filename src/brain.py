@@ -19,7 +19,9 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import chatgpt
 import line
@@ -56,6 +58,8 @@ def plainly(e):
         return "Claude is signed out on this PC. Sign in to Claude Code, then ask me again."
     if chatgpt.signed_out(e):
         return chatgpt.OUT
+    if why := parts.unsealed(e):
+        return why
     limit = re.search(r"(?i)(?:you've (?:hit|reached)|you have hit|(?:you're|your org is) out of|(?:your )?credit balance|usage limit|limit reached)[^\n]{0,90}", text)
     return limit[0].strip().rstrip(".") + "." if limit else "My brain stopped working on that. Ask me once more."
 
@@ -541,9 +545,9 @@ DONE = re.compile(rb"(?:^|\n)data: ?\[DONE\]")
 REST = 2                                        # seconds for the few bytes behind it
 
 
-def kept_open(lib):
+def kept_open(lib, **way):
     """The line to a service with a key, open for a minute after each answer. The library hangs up after five seconds, and he mostly takes longer than that until his next request:
-    then each one waited for a new line first, which is three trips to the service and back instead of one."""
+    then each one waited for a new line first, which is three trips to the service and back instead of one. way: which way out it takes, see outward()."""
     usual = lib.DEFAULT_CONNECTION_LIMITS
     web = sys.modules[type(usual).__module__.partition(".")[0]]         # httpx, or what a newer library has in its place
 
@@ -604,12 +608,29 @@ def kept_open(lib):
     def whole(response):
         response.stream = ToTheEnd(response.stream, response.extensions.get("network_stream"))
     return Client(limits=type(usual)(max_connections=usual.max_connections, max_keepalive_connections=usual.max_keepalive_connections, keepalive_expiry=60),
-                  event_hooks=dict(response=[whole]))
+                  event_hooks=dict(response=[whole]), **way)
 
 
 class Web(Warm):
     """What the two brains that are reached over HTTP have in common. They start nothing and keep the conversation here."""
     dead, stream, rules, asking, dropped, guess = False, None, "", False, False, False
+    out, way = None, ""         # out: the library and the address, for a service with a key; way: how it went there when that was last looked at
+
+    def goes(self, lib, address):
+        self.out, self.way = (lib, address), ways(address)
+        return outward(lib, address, self.way)
+
+    def moved(self, e):
+        """Nobody got through. Is the way out another one by now, as after the laptop came home from the office? Then it takes that one, and the question can be asked again at once."""
+        if not self.out or self.dead or self.dropped or isinstance(e, self.lib.APITimeoutError) and type(e.__cause__).__name__ != "ConnectTimeout":
+            return False
+        parts.anew()
+        if ways(self.out[1]) == self.way:
+            return False
+        old, self.client = self.client, self.client.with_options(http_client=self.goes(*self.out))
+        old.close()
+        self.dead and self.client.close()       # it was stopped meanwhile
+        return not self.dead
 
     def warm(self, ask="Warm up. Reply with the word ok only."):
         """There is nothing to start. Only a long set of rules is worth sending ahead, so that it is already read."""
@@ -640,6 +661,17 @@ class Web(Warm):
         return value
 
 
+def ways(address):
+    """The proxies in the variables or in Windows' settings, or else the one that a script names there for this address. Nothing for a PC nearby."""
+    u = urlsplit(address)
+    return "" if parts.beside(u.hostname) else urllib.request.getproxies() or parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80))
+
+
+def outward(lib, address, way):
+    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there."""
+    return kept_open(lib, verify=parts.trusted(), proxy=way if way and isinstance(way, str) else None, trust_env=not parts.beside(urlsplit(address).hostname))
+
+
 class AnthropicBrain(Web):
     """Claude with an API key, through Anthropic's own library."""
     long, hurry, keeps = LONG, HURRY, False # half an answer cannot stay in its conversation, so the question goes as well
@@ -648,7 +680,7 @@ class AnthropicBrain(Web):
         system = wording(system, self.short)
         import anthropic
         self.lib, self.name, self.effort, self.talk = anthropic, model, effort, []
-        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1, http_client=kept_open(anthropic)), system
+        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1, http_client=self.goes(anthropic, os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com")), system
         self.system = [dict(type="text", text=system, cache_control=dict(type="ephemeral", ttl="1h"))]        # long, and the same all day
         self.tools = dict(tools=[dict(type="web_search_20260318", name="web_search", max_uses=2)]) if web else {}
 
@@ -682,6 +714,10 @@ class AnthropicBrain(Web):
             before = None
             return t.done("".join(b.text for b in m.content[at + 1:] if b.type == "text"))
         except Exception as e:
+            if isinstance(e, a.APIConnectionError) and not t.out and self.moved(e):
+                del self.talk[before:]
+                before = None
+                return AnthropicBrain.ask(self, text, on_text, picture)
             known = self.trouble(e)
             raise known from (e if known is not e else None)
         finally:
@@ -710,7 +746,7 @@ class AnthropicBrain(Web):
                 return Down("Anthropic is overloaded right now.")
             return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({code}).")
         except a.APIConnectionError:
-            return Down("Anthropic cannot be reached.")
+            return Down(parts.unsealed(e, "Anthropic") or "Anthropic cannot be reached.")
         except Exception:
             return e
 
@@ -733,7 +769,7 @@ class OpenBrain(Web):
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
-                                              http_client=kept_open(openai) if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
+                                              http_client=self.goes(openai, address or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com") if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(verify=(address or "").startswith("http://") or parts.trusted(), trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
         if not client and address and not re.search(r"(?:^|\.)api\.openai\.com$", parts.urlsplit(address).hostname or ""):       # eu.api.openai.com is OpenAI too
             self.client.organization = self.client.project = None       # the library takes them from Windows' variables and would tell every service, not only OpenAI
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
@@ -856,11 +892,15 @@ class OpenBrain(Web):
                 return self.read(t)
             raise Down(f"{self.where} had a problem ({e.status_code}).") from e
         except o.APITimeoutError as e:
+            if self.moved(e):
+                return self.read(t)
             raise Down(f"{self.name} took too long to answer.") from e
         except o.APIConnectionError as e:
             if self.dead:
                 raise RuntimeError("stopped") from e
-            raise Down(f"Nothing answers at {self.where}. Is it running?") from e
+            if self.moved(e):
+                return self.read(t)
+            raise Down(parts.unsealed(e, self.where, own=self.slow) or f"Nothing answers at {self.where}. Is it running?") from e
         except o.APIError as e:             # it said 200 and then what went wrong, in the middle of its answer or in place of it
             if self.form and not wrote:     # some servers say no to a form in this way
                 self.unformed()
@@ -942,6 +982,8 @@ def made(m, system, web):
         return CodexBrain(m["model"], system, m["effort"], "priority", web)
     if use == "api" and m["maker"] == "anthropic":
         return AnthropicBrain(m["model"], system, m["key"], m["effort"], web)
+    if use == "local":
+        m = dict(m, address=parts.nearest(m["address"]))
     plans = use == "local" and "⟦" in system           # only the planner's instructions have the two ways to write a step
     b = OpenBrain(m["model"], small.rules(system, m) if plans else system, m.get("address"), m.get("key"), m["effort"], m.get("context"), m["sees"], m.get("extra"))
     b.plans, b.form, b.home = plans, small.form(b) if plans else None, use == "local"

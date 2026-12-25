@@ -93,7 +93,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #type{flex:1;min-width:0}#box{display:block;width:100%;min-height:36px;max-height:136px;margin:10px 0;padding:8px 0;resize:none;field-sizing:content;scrollbar-width:none;user-select:text}
 input::placeholder,textarea::placeholder{color:var(--dim)}
 /* over the box: what he asked last and what came of it, so nobody needs a mouse to read all of it */
-#told::-webkit-scrollbar-track{margin:20px 0 14px}#told{grid-area:told;max-height:200px;overflow:auto;padding:14px 18px 16px;margin-bottom:-12px;mask-image:linear-gradient(#000 calc(100% - 18px),transparent);user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
+#told::-webkit-scrollbar-track{margin:20px 0 14px}#told{grid-area:told;max-height:min(200px,calc(var(--room,900px) - 230px));overflow:auto;padding:14px 18px 16px;margin-bottom:-12px;mask-image:linear-gradient(#000 calc(100% - 18px),transparent);user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
 #told p:first-child{color:var(--dim);font-size:13px;line-height:18px;margin-bottom:3px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#told p:empty{display:none}
 #pick kbd{font:inherit;font-size:12px;font-weight:500;opacity:.62;margin-left:9px;display:none}.keys #pick kbd{display:inline;opacity:.8}
 /* his agents: a small box while there is something new, else one dot on the pill */
@@ -121,9 +121,11 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 #tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tabs button:hover{color:var(--ink)}#tabs button[aria-selected=true]{background:var(--soft);color:var(--ink);font-weight:550}
 #meta{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 18px;font-size:13px;color:var(--dim);min-height:28px}
 #card:has(#talk[hidden]) #meta{margin-bottom:10px}#meta button{height:28px;color:var(--ink);border-radius:8px}#meta button:hover{text-decoration:underline;text-underline-offset:3px}
-#talk{padding:10px 18px 18px;mask-image:linear-gradient(#000 calc(100% - 18px),transparent);max-height:min(330px,calc(var(--room,900px) - 230px));overflow:auto;display:flex;flex-direction:column;gap:12px;line-height:22px;user-select:text;overflow-wrap:anywhere}
+#talk{padding:10px 18px 18px;mask-image:linear-gradient(#000 calc(100% - 18px),transparent);max-height:min(330px,calc(var(--room,900px) - 275px));overflow:auto;display:flex;flex-direction:column;gap:12px;line-height:22px;user-select:text;overflow-wrap:anywhere}
 #talk>*{flex:none}
 .rings.long #talk{max-height:min(330px,calc(var(--room,900px) - 560px))}      /* under it a long answer and what rings: all of it still fits in the window */
+/* on a low screen the long answer in the bar makes room for the card: otherwise the bar, with Stop in it, hangs below the screen */
+#card:not([hidden])~#wrap :is(#line.all,#told){max-height:max(40px,min(180px,calc(var(--room,900px) - 565px)))}
 #talk .me{align-self:flex-end;max-width:86%;padding:8px 13px;border-radius:16px 16px 5px 16px;background:var(--soft);white-space:pre-wrap}
 #talk .them p{white-space:pre-wrap}#talk .them .li{margin-top:3px;padding-left:14px;text-indent:-14px}#talk .them>*+*{margin-top:9px}
 #talk pre{padding:10px 12px;border-radius:10px;background:var(--softer);font:13px/19px "Cascadia Mono",Consolas,monospace;white-space:pre-wrap}#talk code{font:13px "Cascadia Mono",Consolas,monospace;background:var(--softer);border-radius:5px;padding:1px 5px}
@@ -144,6 +146,9 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 @media (forced-colors:active){#far{forced-color-adjust:none;height:4px;bottom:4px;background:Canvas;box-shadow:inset 0 0 0 1px CanvasText}#far i{background:Highlight}}
 /* one key for yes and no: the answer it would give now. The mouse that rests: how much is left */
 .marked{outline:3px solid var(--ink)!important;outline-offset:2px}.resting{background-image:linear-gradient(currentColor,currentColor)!important;background-repeat:no-repeat!important;background-position:0 100%!important;background-size:var(--rest,0%) 5px!important}      /* a line under the words: over them it took their contrast, and on Yes nobody saw it */
+/* a tablet without a mouse: what a finger has to hit is 40 high, as Windows asks for. On a PC with a mouse or a touchpad, also one with a touchscreen, nothing changes. The dot stays where it is, there is only more around it */
+@media (pointer:coarse){#main,#tools button,#tabs button,.chip,#meta button,#reply input{height:40px}#main,#tools button,.chip,#tabs button{border-radius:20px}.icon,#go{width:40px;height:40px}.long #main{margin-bottom:8px}#wrap #wipe{bottom:8px}.tiny #wrap #wipe{bottom:1px}#reply{border-radius:24px}
+ #dot{width:40px;height:40px;top:-22px;right:-20px;place-items:end start;padding:0 0 7px 7px}#dot i.n{margin:0 0 -3px -3px}.tiny #dot{top:-25px;right:-23px}#talk{max-height:min(330px,calc(var(--room,900px) - 305px))}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
 <body class="off">
@@ -184,7 +189,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 <script>
 const $=i=>document.getElementById(i),B=document.body,K=new URLSearchParams(location.search),key=K.get('k'),test=K.has('test');
 const none=()=>{},host=Object.assign({typing:none,muted:none,on:none,front:none},window.shell||{}),now=()=>performance.now(),still=matchMedia('(prefers-reduced-motion:reduce)');
-let ringer=null,ws,pc,mic,ctx,ear,mouth,till='done',near=null,feed,tries=0,opening=false,ready=false,keyName='',writeKey='',mood='warming',since=0,busy='',holding=false,typing=false,over=false,last=0,muted=false,flash='',way='',fix='',cure='',full=false,own=false,facts='',big=false,deaf=false,quiet=false;      // deaf: this PC has no microphone. quiet: silent.py. No microphone, no sound, and what is typed instead is said that way
+let ringer=null,ws,pc,mic,ctx,ear,mouth,till='done',near=null,feed,tries=0,opening=false,ready=false,keyName='',writeKey='',mood='warming',since=0,busy='',holding=false,typing=false,over=false,last=0,muted=false,flash='',way='',fix='',cure='',full=false,own=false,facts='',big=false,deaf=false,quiet=false,afar='',knew=false;      // deaf: this PC has no microphone. afar: he sits at another PC, so what to do about it is something else (doctor.py says what); knew: he has read that. quiet: silent.py. No microphone, no sound, and what is typed instead is said that way
 const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
 const cut=(s,n)=>s.length>n?s.slice(0,n-1).trimEnd()+'\u2026':s,cap=s=>s.charAt(0).toUpperCase()+s.slice(1).replace(/\.$/,'');
 /* ---- what it shows ------------------------------------------------------------------------------------------------- */
@@ -198,6 +203,7 @@ const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?
 function rest(){if(!busy)trail=blank();calmed=calm();if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null;     // kind: you = his words, it = its own, quiet = in passing
 function say(line,sub='',as='',took='',partly){if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
+ if(afar&&line===afar&&!as)as='it';       // longer than two lines, and he needs all of it
  if(as!=='it'||!live())ended='';        // in a call its voice says the same thing in other words
  if(offer&&!about(line,as))offers();
  text=[line,sub];kind=as;time=took;last=now();part=!!partly;paint();clearTimeout(reading);if(as==='it'&&!part)read();else reading=setTimeout(read,A.mode&&busy&&!as?1500:350)}     // beside a reader a step is worth a word only when it takes long
@@ -239,6 +245,7 @@ const stopping=()=>!!busy&&flash==='stopped'&&text[0]==='Stopping'&&now()-last<4
 /* The same words written once more would be laid out once more */
 function put(e,t){if(e.firstElementChild||e.textContent!==t)e.textContent=t}
 function paint(){
+ stir();
  const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?heals?'heals':'broken':yours?'yours':live()||own||catching?'on':'off';
  const end=!(typing&&$('box').value)&&!busy&&!holding&&!own&&!catching&&!yours&&state!=='broken'&&way!=='hold'&&way!=='dictate'?ended:'';if(end)$('ends').firstChild.setAttribute('d',SHAPE[end]);
  const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure||retry)||typing),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
@@ -320,7 +327,7 @@ function steps(near){const box=$('trail'),rows=trailed(near);if(rows.length&&!bo
  box.replaceChildren(...rows.map(([as,t,tag,bad])=>{const li=document.createElement('li'),a=document.createElement('span');li.className=as;a.textContent=t;li.append(a);if(tag){const e=document.createElement('em');e.textContent=tag;if(bad)e.className='bad';li.append(e)}return li}))}
 /* While he types: the work that is going on, or else the last answer, until it is old */
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
-  [a,b]=!typing||holding?[]:!ready?text[1]?text:['',text[0]]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:[],box=$('told');
+  [a,b]=!typing||holding?[]:!ready?text[1]?text:['',text[0]]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&afar&&!knew&&!quiet&&how!=='none'?['No microphone here',afar]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
 /* A long path goes on in the next line after a slash. What he copies stays the same */
 function folders(){const s=$('sub'),all=s.textContent.split(/(?<=[\\/])(?=[^\\/\s])/);if(all.length>1)s.replaceChildren(...all.flatMap((t,i)=>i?[document.createElement('wbr'),t]:[t]))}
@@ -360,7 +367,7 @@ new ResizeObserver(fit).observe($('stage'));
 /* what was said or done stays for a moment, then only the mark is left */
 setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(undo.isConnected?6000:3200,1200+text[0].length*55)))rest();
  else if(!live()&&!own&&!busy&&!holding&&!over&&ready&&!resting()&&kind!=='tip'&&age>Math.max(helps()&&kind!=='quiet'?20000:6000,1200+text[0].length*55))rest();
- if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}crews();drafts()},300);
+ if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}crews();drafts();if(grain!==devicePixelRatio)stir()},300);
 /* Words that stand in the box or in an answer and are not sent yet: the program does not close under them to make way for a new version of itself */
 let unsent=false;function drafts(){const on=!!((typing?$('box').value:'')+(cur?$('back').value:'')).trim();if(on!==unsent)send({t:'drafting',on:unsent=on})}
 /* What he says arrives as everything since it last answered. Shown is only what is new since the last pause, or since the last thing that was done;
@@ -377,7 +384,7 @@ function on(m){counted(m);switch(m.t){
  case'warming':mood='warming';say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';rest();arm();break;
  case'silent':silence(m);break;
- case'key':keyName=m.name||'';writeKey=m.write||'';$('main').title=keyName;$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
+ case'key':keyName=m.name||'';writeKey=m.write||'';if(afar!==(m.far||'')){afar=m.far||'';knew=false;paint()}$('main').title=keyName;$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
  case'tip':trying=m.text;if(kind==='tip')rest();break;
  case'learned':done=learned===LESSONS-1&&m.n===LESSONS;learned=m.n;if(kind==='tip')rest();break;        // what was just done is shown first; whoever skips the tips gets no more of them
  case'broken':ready=false;mood='broken';heals=!!m.waiting&&!m.head;retry=!!m.again;detail=m.more||'';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';say(m.head||(m.waiting?'Waiting for the internet':'Could not start'),cut(m.why,300));break;
@@ -538,7 +545,7 @@ function muteLooks(){$('mute').setAttribute('aria-pressed',String(muted));$('mut
 function hush(on){if(!mic)return;muted=on;ended='';hear();muteLooks();host.muted(muted);paint()}
 $('book').onclick=()=>send({t:'panel',page:'history'});
 $('write').onclick=()=>write(!typing);
-function write(on){typing=on;if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;grab($('box'))}
+function write(on){if(typing&&!on&&$('told').lastElementChild.textContent===afar)knew=true;typing=on;if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;grab($('box'))}
 $('type').onsubmit=e=>{e.preventDefault();const v=$('box').value.trim();if(!v)return;if(!ready)return say(text[0],'Not ready yet. Press Enter again in a moment.','quiet');
  keepIt(v);wrote=v;$('box').value=draft='';write(false);send({t:'type',text:v})};
 /* ---- without a mouse ------------------------------------------------------------------------------------------------
@@ -609,7 +616,7 @@ async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!qu
  }catch(e){fail(deafWhy(e))}finally{opening=false}}
 /* This PC's own addresses for the voice. Windows names them all at once, but on some PCs Chrome never says that these were all: then a fifth of a second without a new one is enough, not a second and a half. */
 const gathered=p=>new Promise(r=>{let t;const more=()=>{clearTimeout(t);t=setTimeout(r,200)};if(p.iceGatheringState==='complete')return r();p.onicecandidate=e=>e.candidate?more():r();p.onicegatheringstatechange=()=>p.iceGatheringState==='complete'&&r();if(/^a=candidate/m.test(p.localDescription.sdp))more();setTimeout(r,1500)});
-const deafWhy=e=>e.name==='NotAllowedError'?withAid('The microphone is blocked. Allow it in Windows','windows'):e.name==='NotFoundError'?(deaf=true,'No microphone found. Plug one in, or click Type'):e.name==='NotReadableError'||e.name==='AbortError'?'The microphone is busy. Close the program that has it':e.name==='Error'&&e.message?e.message:odd(e);
+const deafWhy=e=>e.name==='NotAllowedError'?withAid('The microphone is blocked. Allow it in Windows','windows'):e.name==='NotFoundError'?(deaf=true,afar||'No microphone found. Plug one in, or click Type'):e.name==='NotReadableError'||e.name==='AbortError'?'The microphone did not open. Another program may hold it':e.name==='Error'&&e.message?e.message:odd(e);
 /* What the browser says about it helps nobody, so that goes into the log */
 const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e.message||e).slice(0,300)});return 'That did not start. Try once more'};
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
@@ -637,7 +644,7 @@ function take(on,m){
  if(!holding)say('One moment','','quiet');(async()=>{let s;try{sound().catch(none);s=await mike()}catch(e){if(own)send({t:'dictate',do:'drop',why:deafWhy(e)});return}
   if(!own||pc||mic)return s.getTracks().forEach(t=>t.stop());mic=s;ear=meter(mic);near=tap(mic);known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
 function shut(){if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null}
-function fail(why){if(quiet)return hang('',true);lost();hang(cut(typeof why==='string'?why:deafWhy(why),140),true);cue('fail')}
+function fail(why){if(quiet)return hang('',true);lost();why=typeof why==='string'?why:deafWhy(why);hang(afar&&why===afar?afar:cut(why,140),true);cue('fail')}
 /* It was not him who ended it, so what he asked for goes on. back: the program may ring again once the connection is there. */
 function lost(back=false){send({t:'end',dropped:true,back})}
 function pass(s){if(!busy&&!holding)say(s,'','quiet')}
@@ -647,12 +654,14 @@ const mike=async()=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut(
 function silence(m){const was=resting();quiet=m.on;if(quiet){replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);clearTimeout(nap);if(ctx){ctx.close();ctx=null}}
  if(m.text)say(m.text,'','it');else if(was&&ready)rest();else paint()}
 const chosen=async()=>{const d=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='audioinput'&&d.deviceId==='default');return d?d.label+d.groupId:''};
-let using='',plugs,shy=false;    // shy: he was muted when the call dropped, so the microphone does not open by itself
+let using='',plugs,tried=0,shy=false;    // shy: he was muted when the call dropped, so the microphone does not open by itself
 const known=async()=>{if(!mic)return;hear();mic.getAudioTracks()[0].onended=changed;using=await chosen()};
-function changed(){clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||mic.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using)return;const me=pc;
- try{const s=await mike(),t=s.getAudioTracks()[0];if(me!==pc||!mic)return t.stop();t.enabled=!muted&&!A.shut;if(pc&&pc.getSenders&&!aside&&!apart)await pc.getSenders()[0].replaceTrack(t);
-  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;near=tap(s);known();if(waiting)return;ear=meter(s);if(live())listen();pass('Using the other microphone')}
- catch{if(waiting)return unwait(true);if(me===pc&&mic)pass('The microphone is gone. Plug one in')}},700)}
+/* A Bluetooth headset that was only just switched on can take seconds to begin, so it is tried again for a while. Until then the one before it goes on, if it is still there. */
+function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||mic.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using)return;const me=pc;
+ try{const s=await mike(),t=s.getAudioTracks()[0];if(me!==pc||!mic)return t.stop();t.enabled=!muted&&!A.shut;     // from here on nothing is waited for: he may hang up or turn Silent on meanwhile, and this one would stay open
+  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;voiced();near=tap(s);known();if(waiting)return;ear=meter(s);if(live())listen();pass('Using the other microphone')}
+ catch(e){if(me!==pc||!mic)return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
+  if(over&&!waiting)pass(gone?afar||'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}
 /* Is there one at all? Only asked, nothing is opened. Without one the bar offers to type, and Talk is back as soon as he plugs one in; call() asks once more, in case Windows did not tell. */
 async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await navigator.mediaDevices.enumerateDevices()).some(d=>d.kind==='audioinput');if(deaf!==was)kind==='tip'?rest():paint()}
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',changed);navigator.mediaDevices.addEventListener('devicechange',()=>plugged().catch(none));plugged().catch(none)}
@@ -683,12 +692,13 @@ async function replay(m){if(once){const s=once.s;once=null;if(s){s.onended=null;
    Whether it was words, the ears say. Were they not even listening, it asks after a while */
 function cutIn(){let since=0,quiet=0,top=0;wake=.04;fooled=0;const me=pc,t=setInterval(()=>{if(!ear||me!==pc)return clearInterval(t);const l=muted||way==='hold'?0:ear.level(),n=now();
  if(held){top=Math.max(top,l);if(l>wake)quiet=n;if(n-quiet>1500){quiet+=300;send({t:'cough'})}}else{if(top&&play)wake=++fooled>3?1:Math.min(.2,Math.max(wake,1.3*top));top=0;since=l>wake?since||n:0;if(since&&n-since>=25&&play){since=0;quiet=n;top=l;hold()}}},5)}
+/* The headphones were pulled out, or another program took them for itself: the page's sound stops then, with whatever was being said, until it is told to go on. */
+setInterval(()=>{if(ctx&&(pc||own)&&ctx.state==='suspended')ctx.resume().catch(none)},1000);
 /* ---- sound --------------------------------------------------------------------------------------------------------- */
 /* What rings goes on until he answers: an alarm every 5 seconds and louder each time, a reminder after 5, 10, 20, 40 and 60 seconds and then once a minute, both for as long as the program says.
    Not into his own words or the voice's, but three times in a row it does not wait for them: a loud room would keep it silent. */
-function strike(){const r=ringer,t=now();if(!r||t<r.at||r.n&&t>=r.end)return;if(r.n&&r.skipped<3&&(play||ear&&!muted&&ear.level()>.04)){r.skipped++;r.at=t+1000;return}
+let tolls=0;function strike(){const r=ringer,t=now();if(!r||r.n&&t>=r.end)return void(tolls=clearInterval(tolls));tolls=tolls||setInterval(strike,200);if(t<r.at)return;if(r.n&&r.skipped<3&&(play||ear&&!muted&&ear.level()>.04)){r.skipped++;r.at=t+1000;return}
  r.skipped=0;r.at=t+1000*(r.alarm?5:[5,5,10,20,20][r.n]||60);chime(Math.min(.5,.16+(r.alarm?.05:.02)*r.n++))}
-setInterval(strike,200);
 /* Everything that sounds goes through here. A quarter of a minute after the last of it the machinery rests: left on, it takes some of the processor all day long. */
 let nap=0;function sound(){ctx=ctx||new AudioContext();clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx?.suspend(),15000);return ctx.resume()}
 function chime(v=.16){if(quiet)return;sound();const c=ctx;for(let k=0;k<3;k++)for(const[f,d]of[[880,0],[1175,.13],[1568,.26]]){const t=c.currentTime+k*1.1+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.62)}}
@@ -705,10 +715,11 @@ function cue(k,end=now()+3000,calm=0){const asks=end===Infinity;if(!asks&&holdin
 function asksHim(m){const again=m.of?m.of===cued:m.again||m.quick;cued=m.of||'';if(!again&&!m.press&&!(live()&&!way))cue('ask',Infinity)}
 /* unsaid: nobody tells him aloud, see app.py. What took under four seconds he was still looking at. Not sure whether it worked sounds like no: he should look */
 function endCue(m){if(!m.unsaid)return;if(m.status==='ask'||m.status==='turn')cue('ask');else if(['error','fail','unproven','unverified'].includes(m.status))cue('fail');else if((m.status==='done'||m.status==='answer')&&m.ms>=4000)cue('done')}
-function meter(stream){const n=ctx.createAnalyser();n.fftSize=512;n.smoothingTimeConstant=.5;ctx.createMediaStreamSource(stream).connect(n);const b=new Float32Array(512),f=new Uint8Array(256);
+function meter(stream){stir();const n=ctx.createAnalyser();n.fftSize=512;n.smoothingTimeConstant=.5;ctx.createMediaStreamSource(stream).connect(n);const b=new Float32Array(512),f=new Uint8Array(256);
  return{level(){n.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.min(1,Math.sqrt(s/512)*5)},bands(){n.getByteFrequencyData(f);return f}}}
-/* the same microphone, to this PC's own ears: short commands need not wait for the voice service. Only while a call is open. */
-function tap(stream){const c=new AudioContext({sampleRate:16000}),n=c.createScriptProcessor(512,1,1);c.createMediaStreamSource(stream).connect(n);n.connect(c.destination);
+/* the same microphone, to this PC's own ears: short commands need not wait for the voice service. Only while a call is open.
+   It plays nothing, so it has no output: with one, headphones pulled out or taken over by another program would stop it, and he was not heard for the rest of the call. */
+function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),n=c.createScriptProcessor(512,1,1);c.createMediaStreamSource(stream).connect(n);n.connect(c.destination);
  n.onaudioprocess=e=>{const f=e.inputBuffer.getChannelData(0),b=new Int16Array(f.length);for(let i=0;i<f.length;i++)b[i]=Math.max(-1,Math.min(1,f[i]))*32767;if(ws&&ws.readyState===1)ws.send(b.buffer)};return c}
 /* tests only: computer-made clips instead of the microphone */
 function pretend(){const d=ctx.createMediaStreamDestination(),g=ctx.createGain();g.gain.value=0;const o=ctx.createOscillator();o.connect(g).connect(d);pretend.was?.stop();pretend.was=o;o.start();
@@ -721,7 +732,7 @@ function listen(){let on=false,q=0,dead=0,off=0,told_=false,mine=ear;const t=set
   if(!told_&&!muted&&!A.shut){const m=mic&&mic.getAudioTracks()[0];off=m&&m.muted?off+1:0;if(v)dead=-1;else if(dead>=0)dead++;
    if((off>=20||dead>=240)&&(!text[0]||kind==='tip')&&!busy&&!holding){told_=true;say('No sound from your microphone','Is it muted or switched off?')}}
   if(v>.03){q=0;if(!on){on=true;send({t:'ear',on})}}else if(on&&++q>6){on=false;send({t:'ear',on})}},50)}
-/* the mark moves with whoever is talking; it rests when nobody is. Whole pixels of this screen, so the five are the same at every size */
+/* the mark moves with whoever is talking; it rests when nobody is, and then its clock stands still until somebody is heard or there is work. Whole pixels of this screen, so the five are the same at every size */
 let grain=0,high=[];const px=v=>Math.max(1,Math.round(v*grain))/grain;
 /* Whose turn it is shows in the outline, also from the corner of an eye: his voice is a peak in the middle, its own is low there and high at both ends, work is a low slope that tips from side to side.
    However the sound goes, the outline stays. Asked for less movement, it stands still for as long as somebody talks. */
@@ -730,9 +741,10 @@ function shape(you,her,t){const calm=still.matches,his=you>(calm?.03:.02),its=he
  const of=turnOf;if(its||his)sounds=t;if(calm)return t-sounds<.6?i=>.85*of[i]:null;if(!its&&!his)return null;
  const f=(its?mouth:ear).bands(),b=[14,7,3,9,18].map(k=>Math.pow(f[k]/255,1.6)*1.05),top=Math.max(...b);return i=>of[i]*(.7*top+.3*b[i])}
 const bars=[...document.querySelectorAll('#mark i')],h=[0,0,0,0,0];
-(function beat(){setTimeout(beat,pc||ear||busy||h.some(v=>v>.03)?33:100);const you=ear&&!muted&&way!=='hold'?ear.level():0,her=mouth?mouth.level():0,t=now()/1000,f=shape(you,her,t);
+let beats=0;function stir(){beats=beats||setTimeout(beat)}
+function beat(){beats=ear||mouth||busy||h.some(v=>v>.02)?setTimeout(beat,33):0;const you=ear&&!muted&&way!=='hold'?ear.level():0,her=mouth?mouth.level():0,t=now()/1000,f=shape(you,her,t);
  if(grain!==devicePixelRatio){grain=devicePixelRatio;$('mark').style.setProperty('--bar',px(3)+'px');$('mark').style.setProperty('--gap',Math.floor(2.5*grain)/grain+'px')}
  talks(you);
- bars.forEach((b,i)=>{let v=f?f(i):0;if(busy&&!holding&&!f&&flash!=='stopped')v=still.matches?.3:.26+.2*Math.sin(t*4-i*.45);const n=still.matches?v:h[i]+(v-h[i])*(v>h[i]?.6:.22);if(Math.abs(n-h[i])>.004||n<.01&&h[i]>0){h[i]=n<.01?0:n;const s=px(3+19*Math.min(1,h[i]))+'px';if(high[i]!==s)b.style.height=high[i]=s}})})();
-say('Waking up','','quiet');if(K.has('preview')){window.preview=on;window.poke=(o)=>{eval(o)}}else connect();
+ bars.forEach((b,i)=>{let v=f?f(i):0;if(busy&&!holding&&!f&&flash!=='stopped')v=still.matches?.3:.26+.2*Math.sin(t*4-i*.45);const n=still.matches?v:h[i]+(v-h[i])*(v>h[i]?.6:.22);if(Math.abs(n-h[i])>.004||n<.01&&h[i]>0){h[i]=n<.01?0:n;const s=px(3+19*Math.min(1,h[i]))+'px';if(high[i]!==s)b.style.height=high[i]=s}})}
+stir();say('Waking up','','quiet');if(K.has('preview')){window.preview=on;window.poke=(o)=>{eval(o)}}else connect();
 </script></body></html>

@@ -20,7 +20,7 @@ import pc
 import reflex
 import rowbook
 import words
-from native import k, u
+from native import ansi, k, u
 from pc import Trouble
 
 GONE = "(not kept)"
@@ -153,7 +153,7 @@ class Names:
         try:
             return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
         except UnicodeDecodeError:
-            return raw.decode("cp1252", "replace")
+            return raw.decode(ansi(), "replace")
 
     @staticmethod
     def test(name):
@@ -257,7 +257,7 @@ def cut(path, stays):
         new = path.with_suffix(".cut")
         try:
             new.write_text("".join(left), "utf-8")
-            new.replace(path)
+            pc.patient(lambda: new.replace(path))
         finally:
             new.unlink(missing_ok=True)
     elif lines and not left:

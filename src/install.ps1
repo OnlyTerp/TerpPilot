@@ -42,6 +42,29 @@ function Ask-Yes($text) {
     Write-Host "    $text [Y/n] $(if ($null -eq $said) { 'nobody is here to answer, so no' } else { $said })"
     return $null -ne $said -and $said -notmatch '^\s*n'
 }
+function Ask-Card($exe, $what, $seconds = 20) {     # what nvidia-smi says, or nothing when it does not come back: with a driver that hangs it never does
+    try {
+        $how = New-Object Diagnostics.ProcessStartInfo $exe, "--query-gpu=$what --format=csv,noheader,nounits"
+        $how.UseShellExecute = $false; $how.CreateNoWindow = $how.RedirectStandardOutput = $true
+        $it = [Diagnostics.Process]::Start($how)
+        $said = $it.StandardOutput.ReadToEndAsync()
+        if ($said.Wait($seconds * 1000)) { return ,@($said.Result -split '\r?\n') }
+        $it.Kill()
+    }
+    catch {}
+}
+function Find-Card($exe) {      # memory in MB of the largest card that can hear, whether there is only one too old for it, and whether nvidia-smi answered
+    $mb = 0; $old = $false
+    $said = Ask-Card $exe 'compute_cap,memory.total'
+    if ($said -and -not ($said -match ',\s*\d+\s*$')) { $said = Ask-Card $exe 'memory.total' }         # an older driver does not know the first word; a broken one writes a sentence
+    foreach ($line in $said) {
+        if ($line -notmatch '^\s*(?:(?<kind>[^,]*),)?\s*(?<mb>\d+)\s*$') { continue }
+        $has = [int]$Matches.mb; $kind = "$($Matches.kind)".Trim()
+        if ($kind -match '^\d+\.\d+$' -and [version]$kind -lt [version]'6.1') { if ($has -ge 6000) { $old = $true }; continue }        # 6.1 is the GTX 10 series. Those before it cannot count the way the speech model needs
+        if ($has -gt $mb) { $mb = $has }
+    }
+    return @{ mb = $mb; old = $old -and $mb -lt 6000; silent = $null -eq $said }
+}
 function Get-Why($text) {       # what usually stands behind a failed download, and what to do about it
     switch -Regex ($text) {
         'No space left|ENOSPC|WinError 112|not enough space' { return 'The disk is full. Make room and run this again.' }
@@ -89,7 +112,8 @@ function Start-Theirs($name, $url, $page, [string[]]$More) {     # somebody else
     $script:Page = "The maker's own page shows other ways to get it: $page. Then run install.cmd -Keep."
 }
 function Find-Python {      # 64-bit, for Intel and AMD: the packages come for no other
-    $ask = 'import sys, sysconfig, ssl, ensurepip; print(sys.executable if (3, 11) <= sys.version_info[:2] <= (3, 14) and sysconfig.get_platform() == ''win-amd64'' else str())'
+    # And not the one from the Microsoft Store: what it writes to the registry and AppData goes into a copy of its own, so Windows never sees it
+    $ask = 'import sys, sysconfig, ssl, ensurepip; print(sys.executable if ''windowsapps'' not in sys.base_prefix.lower() and (3, 11) <= sys.version_info[:2] <= (3, 14) and sysconfig.get_platform() == ''win-amd64'' else str())'
     $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = 'false'         # the newer "py" would install what it does not find, without asking
     $places = @(foreach ($v in '3.11', '3.12', '3.13', '3.14') {
             , @('py', "-$v")
@@ -101,7 +125,10 @@ function Find-Python {      # 64-bit, for Intel and AMD: the packages come for n
         foreach ($p in $places) {
             if (-not (Get-Command $p[0] -ErrorAction SilentlyContinue)) { continue }
             $exe = "$(& $p[0] @($p | Select-Object -Skip 1) -c $ask 2>$null)".Trim()
-            if ($LASTEXITCODE -eq 0 -and $exe -and (Test-Path -LiteralPath $exe)) { return $exe }
+            if ($LASTEXITCODE -ne 0 -or -not $exe -or -not (Test-Path -LiteralPath $exe)) { continue }
+            $path = $env:Path; $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"         # Anaconda's can need its own window's path for these two, and the icon does not have that
+            $null = & $exe -c 'import ssl, ctypes' 2>$null; $fits = $LASTEXITCODE -eq 0; $env:Path = $path
+            if ($fits) { return $exe }
         }
     }
     finally { try { [Console]::OutputEncoding = $was } catch {} }
@@ -127,7 +154,8 @@ Write-Host "  TerpPilot $(Get-Content -LiteralPath (Join-Path $Root 'VERSION') -
 # ---- can it work here at all? ----
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Stop-Here 'Whoever manages this PC has limited PowerShell, and this cannot work with that. Ask them to allow this folder, or use another PC.' }
 if ([Environment]::OSVersion.Version.Build -lt 19041) { Stop-Here 'TerpPilot needs Windows 11, or at least Windows 10 version 2004. Run Windows Update first.' }
-if ($Root.StartsWith('\\')) { Stop-Here "This folder is on a network. Move it to this PC, for example to $User\TerpPilot, and run install.cmd there." }
+if (-not [Environment]::Is64BitOperatingSystem) { Stop-Here 'TerpPilot needs a 64-bit Windows, and this one is 32-bit. Its parts are not made for that. Use another PC.' }
+if ($Root.StartsWith('\\') -or (-not (Test-Path -LiteralPath $Venv) -and (New-Object IO.DriveInfo $Root).DriveType -eq 'Network')) { Stop-Here "This folder is on a network. Move it to this PC, for example to $User\TerpPilot, and run install.cmd there." }
 $room = 105                     # the longest file inside has about 150 letters, and Windows stops at 259
 if ($Root.Length -gt $room -and (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled -ne 1) {
     Stop-Here "The name of this folder is too long for Windows ($($Root.Length) letters, $room fit). Move it to $User\TerpPilot, for example, and run install.cmd there."
@@ -149,13 +177,15 @@ if ($busy) {
     if ($does) { Stop-Here 'TerpPilot is running. Right-click its icon next to the clock, choose Quit, then run this again.' }
     Stop-Here 'Another app, such as Claude or Codex, is using TerpPilot at the moment. Close that app, then run this again.'
 }
-if ($env:OneDrive -and $Root.StartsWith("$env:OneDrive\", 'OrdinalIgnoreCase')) { Warn "OneDrive copies everything in this folder to the cloud, and thousands of files are coming. $User\TerpPilot is a better place for it." }
+if (@($env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer | Where-Object { $_ -and $Root.StartsWith("$_\", 'OrdinalIgnoreCase') })) { Warn "OneDrive copies everything in this folder to the cloud, and thousands of files are coming. $User\TerpPilot is a better place for it." }
 if (-not (Test-Path -LiteralPath $Venv)) {
-    foreach ($d in @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Select-Object -Unique)) {
+    foreach ($d in @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Where-Object { $_ -notlike '\\*' } | Select-Object -Unique)) {
         $free = (New-Object IO.DriveInfo $d).AvailableFreeSpace / 1GB
         if ($free -lt 3) { Stop-Here ('It needs about 3 GB, and drive {0} has {1:0.0} GB left. Make room, then run this again.' -f $d, $free) }
     }
 }
+
+if ([int][Net.ServicePointManager]::SecurityProtocol) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 }       # some PCs still start with TLS 1.0, which nobody answers. 0 is: as Windows does it
 
 # ---- a company's proxy stands in Windows' settings, where the programs below do not look ----
 try {
@@ -175,7 +205,7 @@ if ((Test-Path -LiteralPath $Py) -and -not (Test-Path -LiteralPath $Half)) { $nu
 if (-not $good) {
     $found = Find-Python
     if (-not $found) { Get-Program 'Python.Python.3.11' 'Python 3.11' @('--scope', 'user') @('--architecture', 'x64'); $found = Find-Python }          # on a Snapdragon PC winget would take the one for ARM, for which not all packages are made
-    if (-not $found) { Stop-Here "Python 3.11 is needed, next to any other Python you have. Get the 'Windows installer (64-bit)' from https://www.python.org/downloads/release/python-3119/, click Install Now (no administrator needed), then run this again." }
+    if (-not $found) { Stop-Here "Python 3.11 is needed, next to any other Python you have. Get the 'Windows installer (64-bit)', also on a PC with an ARM processor, from https://www.python.org/downloads/release/python-3119/, click Install Now (no administrator needed), then run this again." }
     if (Test-Path -LiteralPath $Venv) { Say 'Its own Python was cut off halfway, or the one it came from is gone. Making it again' } else { Say 'Making a Python of its own, in .venv' }
     & $found -m venv --clear $Venv
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $Py)) { Stop-Here "That did not work. The lines above say why. If they say 'access denied': move the folder to $User\TerpPilot and try there. Windows protects some folders, such as Documents." }
@@ -225,9 +255,11 @@ $card = $Gpu -eq 'on'
 if ($uses -contains 'ears') {
     if ($Gpu -eq 'auto' -and (Test-Path -LiteralPath (Join-Path $Venv 'Lib\site-packages\nvidia'))) { $card = $true }          # as it was
     elseif ($Gpu -eq 'auto' -and -not $Keep -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
-        $mb = 0; $null = [int]::TryParse("$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1)".Trim(), [ref]$mb)
+        $has = Find-Card (Get-Command nvidia-smi).Source; $mb = $has.mb
         if ($uses -contains 'home' -and $mb -ge 6000 -and $mb -lt 14000) { Say 'Speech recognition'; Note "Your card has $([Math]::Round($mb / 1024)) GB, and the model needs all of it. So the processor does the hearing. -Gpu on changes that." }
         elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = Ask-Yes 'Hear with your NVIDIA card? More accurate, about 1.3 GB more to download and 2.5 GB of its memory' }
+        elseif ($has.old) { Say 'Speech recognition'; Note 'Your NVIDIA card is older than the GTX 10 series and cannot do it. So the processor does the hearing.' }
+        elseif ($has.silent) { Say 'Speech recognition'; Note 'The driver of your NVIDIA card does not answer. So the processor does the hearing. Restart the PC, then install.cmd -Keep -Gpu on changes that.' }
     }
 }
 if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) {        # speech recognition is built with it, and a new Windows does not have it. With typing only as well: its package comes along, and the voice can be switched on later

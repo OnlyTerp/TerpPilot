@@ -124,7 +124,7 @@ def get(url, send=None, wait=2, key=""):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
     if key:
         ask.add_unredirected_header("Authorization", "Bearer " + os.environ[key])          # a redirect to somewhere else does not take the key along
-    way = [urllib.request.ProxyHandler({})] if not key or parts.at_home(dict(address=url)) else []       # what is on this PC or one nearby never goes through a proxy
+    way = [urllib.request.ProxyHandler({})] if not key or parts.at_home(dict(address=url)) else [parts.through()]       # what is on this PC or one nearby never goes through a proxy
     way += [Stay()] if parts.at_home(dict(address=url)) else []
     with urllib.request.build_opener(*way).open(ask, timeout=wait) as r:
         return json.loads(r.read(1 << 24) or b"{}")         # a list never is that long. What never ends does, in the middle

@@ -322,5 +322,7 @@ if __name__ == "__main__":
         try: print("==", name, flush=True); ALL[name]()
         except Exception as e: import traceback; traceback.print_exc(); check(f"{name} ran", False, repr(e))
     print("FAILED: " + str(len(soak.failed)) if soak.failed else "broken: all good", flush=True)
-    for p in soak.psutil.Process().children(recursive=True): p.kill()
+    for p in soak.psutil.Process().children(recursive=True):
+        try: p.kill()
+        except soak.psutil.NoSuchProcess: pass          # it ended by itself in the meantime
     os._exit(bool(soak.failed))

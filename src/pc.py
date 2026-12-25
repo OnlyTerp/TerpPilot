@@ -18,6 +18,7 @@ from pathlib import Path
 import door
 import monitors
 import native
+import stage
 import when
 import words
 from native import u, w
@@ -37,6 +38,41 @@ class Declined(Trouble):
     """He was asked and said no. That ends the request: the brain does not get to try the same thing again."""
 
 
+def patient(do, wait=1.0):
+    """File Explorer or a virus scanner can have a file open for a moment, above all one that was written or moved just now. Then it is tried again."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(.03)
+
+
+GUARD = r"Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access"
+
+
+def guarding():
+    """Is Controlled folder access on? Windows then lets only programs that it knows write into Documents, Pictures, the desktop and whatever else is on its list. What an administrator has set comes first."""
+    import winreg
+    for root in "SOFTWARE\\Policies\\", "SOFTWARE\\":
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root + GUARD) as key:
+                return winreg.QueryValueEx(key, "EnableControlledFolderAccess")[0] == 1         # 2 only writes down what it would have stopped
+        except OSError:
+            pass
+    return False
+
+
+def barred(e, path):
+    """What he is told when that is why nothing could be written to this path, or "". The path may be a short one, as TEMP often is, with ~1 in it. A program that it stops hears "access denied" or, just as often, "no such file", although the folder is there.
+    TerpPilot stays outside then: it neither asks for an exception nor looks for a way round."""
+    path, code = Path(os.path.realpath(path)), getattr(e, "winerror", None) or getattr(e, "errno", None)
+    odd = code == 2 or code in (5, 13) and path.is_relative_to(os.path.realpath(Path.home())) and (not path.exists() or os.access(path, os.W_OK))        # elsewhere, or on a file that is only for reading, "denied" is nothing special
+    return f"Windows' Controlled folder access keeps me from writing in {path.parent.name or path.parent}. Its list of folders is in Windows Security, Ransomware protection" if odd and path.parent.is_dir() and guarding() else ""
+
+
 class Busy(Trouble):
     """A small file could not be read or written just now, because another program holds it or the disk is full. A moment later it may work."""
 
@@ -54,17 +90,11 @@ def keep(path, text):
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
-            for left in range(9, -1, -1):
-                try:
-                    return new.replace(path)
-                except PermissionError:             # a virus scanner or an editor is looking at it
-                    if not left:
-                        raise
-                    time.sleep(.03)
+            return patient(lambda: new.replace(path))       # a virus scanner or an editor is looking at it
         except OSError as e:
             with contextlib.suppress(OSError):
                 new.unlink()                        # half of it, or all of it under a name that nobody looks for
-            raise Busy("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
+            raise Busy("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else barred(e, path) or f"{path.name} cannot be written")
 
 
 def bytes_of(path, tries=10):
@@ -127,10 +157,15 @@ def aside(path):
         pass
 
 
+# What PowerShell writes when a rule stops our script, whatever we ask for on the way in: only signed ones may run, none at all, or it may not call Windows. These names are the same in every language, and are looked for without spaces because long lines are broken anywhere
+REFUSED = re.compile(rb"(?i)FullyQualifiedErrorId:UnauthorizedAccess(?!Exception)|ConstrainedLanguage")
+
+
 class Player:
     """A warm helper that talks to Windows' own media controls, so it works for Spotify, YouTube and anything else that plays."""
 
     REST = 60                                   # seconds it is left alone after it gave no answer, by whoever only wants to know
+    RULE = "a rule on this PC does not let PowerShell run my part for play, pause and next. Only whoever manages the PC can change that"
     GOOD = 30                                   # seconds an answer that came too late for one request is still good enough for the next
 
     def __init__(self):
@@ -171,9 +206,13 @@ class Player:
         with self.lock:
             if self.p is None or self.p.poll() is not None:
                 exe = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-                self.p = subprocess.Popen([str(exe), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-                                           str(Path(__file__).with_name("player.ps1"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                          stderr=subprocess.DEVNULL, creationflags=0x08000000)
+                try:
+                    self.p = subprocess.Popen([str(exe), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                                               str(Path(__file__).with_name("player.ps1"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                              stderr=subprocess.PIPE, creationflags=0x08000000)
+                except OSError as e:
+                    self.silent = time.monotonic()
+                    raise Trouble(self.RULE if getattr(e, "winerror", None) in stage.RULED else "Windows' media controls did not answer")
                 self.lines = lines = queue.Queue()
                 threading.Thread(target=lambda out=self.p.stdout: [lines.put(x) for x in itertools.chain(iter(out.readline, b""), [None])], daemon=True).start()          # None: it has ended, and nobody has to wait for it
                 wait += 8
@@ -184,7 +223,7 @@ class Player:
             except (OSError, ValueError, TypeError, queue.Empty):
                 self.p.kill()
                 self.silent = time.monotonic()
-                raise Trouble("Windows' media controls did not answer")
+                raise Trouble(self.RULE if REFUSED.search(b"".join(self.p.stderr.read().split())) else "Windows' media controls did not answer")
             self.silent = time.monotonic() if r.get("why") == "no answer" else None
         if not r.pop("ok"):
             raise Trouble(r.get("why") or "that did not work")
