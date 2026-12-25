@@ -415,6 +415,19 @@ def pressing():
     did, says = go(dict(first="T Cookies need butter. | B Save | B OK", gone=gone), {}); check("a recipe", did == [] and "no cookie notice" in says, (did, says))
 
 
+def two_questions():
+    """A cookie notice beside something else that he is asked. Its yes and no are not those of the cookies."""
+    T, B, own = lambda x: ("Text", x, ""), lambda x: ("Button", x, ""), "We use cookies to improve your visit."
+    def listed(*rows): return [dict(id=n, role=r, label=x, value=v, enabled=True, web=True, selected=None, at=(10, 30 * n, 200, 30 * n + 20)) for n, (r, x, v) in enumerate(rows)]
+    for name, rows, no in (("an invitation above", (T("Sam invites you to a call"), B("Accept"), B("Decline"), T(own), B("OK")), None), ("an invitation below", (T(own), B("OK"), T("Sam invites you to a call"), B("Accept"), B("Decline")), None),
+                           ("an order above", (T("Order 12"), B("Reject"), B("Approve"), T(own), B("Got it")), None), ("a friend below", (T(own), B("Accept all"), T("Friend requests"), T("Ada"), B("Confirm"), B("Decline")), None),
+                           ("an order above, and a notice with a no", (T("Order 12"), B("Reject"), B("Approve"), T(own), B("Accept"), B("Reject")), 5), ("more words before the buttons", (T(own), T("You can change your mind at any time."), B("Accept"), B("Reject")), 3)):
+        got = ((overlay.notice(listed(*rows), URL) or {}).get("no") or {}).get("id"); check(name, got == no, got)
+    shut = lambda x, to="": [r["label"] for r in overlay.closer(listed(T("Join us"), ("Hyperlink" if to else "Button", x, to)), (0, 0, 900, 900), URL)]
+    for x in ("No, I love spending more, give me monthly", "No, I don't want free shipping, just charge me", "No, I prefer to pay monthly", "No, I don't like deals. Unlock trial"): check(f"it does something else as well: {x}", shut(x) == [], shut(x))
+    check("a link to another step of the same page leads away", shut("Skip", URL + "?step=payment") == [] and shut("Close", URL + "#") == ["Close"] and shut("Close", URL + "?hide_popup=1") == ["Close"])
+
+
 def quickly():
     page = rows_in(BEFORE)[0] * 60
     for r in page:
@@ -426,7 +439,7 @@ def quickly():
 
 
 if __name__ == "__main__":
-    labels(); switches(); pressing(); quickly()
+    labels(); switches(); pressing(); two_questions(); quickly()
     harm = corpus()
     for tool in dict.fromkeys(t for t, _ in tally):
         print(f"{tool:<14} {tally[tool, True]} of {tally[tool, True] + tally[tool, False]}")

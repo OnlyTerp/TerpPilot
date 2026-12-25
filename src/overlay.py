@@ -4,6 +4,7 @@ import functools
 import re
 import unicodedata
 from collections import Counter
+from urllib.parse import urlsplit
 
 
 def _any(text):
@@ -292,7 +293,7 @@ LATER = re.compile("(?:" + _any(r"""no_(?:thanks?|thank_you)
     inte_nu
     (?:kanske_)?senare""") + ") ")
 # "No thanks, I like paying full price" is a no. "No thanks, I still want to cancel" does something
-DOES = r"(?!.*\b(?:cancel|unsub|delet|remov|clos|leav|end|stop|quit|downgrad|continu|proceed|finish|complet|order|buy|check|confirm|agree|accept|allow|submit|send|sign|join)\w*)[^?]*"
+DOES = r"(?!.*\b(?:cancel|unsub|delet|remov|clos|leav|end|stop|quit|downgrad|continu|proceed|finish|complet|order|buy|check|confirm|agree|accept|allow|submit|send|sign|join|charg|unlock|upgrad|start|month|annual|year|trial)\w*|\bgive me\b)[^?]*"
 REMARK = re.compile(rf"no,? (?:thanks?|thank you)[,.!:\u2013\u2014-]+ ?i\b{DOES}|no[,.!]? i(?:'d rather| would rather| prefer| hate| like| love| (?:don't|do not) (?:want|need|like)(?! to\b)|'ll (?:pay|pass)\b){DOES}|i(?: hate| (?:don't|do not) (?:want|need)(?! to\b)|'ll pay full){DOES}", re.I)
 # what a notice says. Cookies alone are not enough: a recipe has them too
 TOLD = re.compile(r"\buses? (?:\w+ ){0,4}cookies\b|\b(?:verwend\w+|nutz\w+|utilis\w+|utiliza\w*|usa\w*|utilizziamo|usiamo|gebruik\w*|uzywa\w*|anvander) (?:des |les |las |los |os |i |de |plikow )?cookies?\b|\b(?:accept\w*|reject\w*|refus\w*|aceptar|rechazar|accettare|aceitar) (?:the |les |las |i |os |all |our |tous les )?cookies?\b|\bcookies? (?:policy|notice|settings|preferences|consent|choices|banner|identifiers)\b|\bcookies on (?:this|our)\b|\b(?:value|respect|about) your privacy\b|\byour privacy (?:is|matters|choices)\b|\bprivacy (?:settings|preferences?|choices)\b|"
@@ -330,7 +331,10 @@ def plain(label):
 def leaves(r, url=""):
     """Does this link go to another page? One that only does something here has no address, or one on this same page."""
     to, bare = str(r.get("value") or ""), lambda x: re.split(r"[?#]", x)[0].rstrip("/")
-    return r["role"] == "Hyperlink" and to != "" and not to.startswith("javascript:") and not to.endswith("#") and (bare(to) != bare(url) if url else "#" not in to)
+    if r["role"] != "Hyperlink" or not to or to.startswith("javascript:") or to.endswith("#"):
+        return False
+    asks = lambda x: urlsplit(x).query          # "Skip" may lead to "?step=payment" of this same page; what only keeps his choice says so
+    return bare(to) != bare(url) or bool(asks(to)) and asks(to) != asks(url) and not re.search(r"(?i)cookie|consent|gdpr|privacy|reject|declin|refus|dismiss|close|hide", asks(to)) if url else "#" not in to
 
 WAITING = re.compile(r"(?:loading|please wait|one moment|just a (?:moment|second)|fetching|searching)\b[\w ,]{0,24}[.\u2026]*", re.I)
 HUMAN = re.compile(r"\bi(?:['\u2019]m| am) (?:not a robot|(?:a )?human)\b|\b(?:verify|confirm|prove)(?: that)? (?:you(?:['\u2019]re| are) (?:a )?(?:human|not a robot)|(?:you|your) human)|\bcaptcha\b|(?:press|click)(?: and| &) hold|"
@@ -369,6 +373,17 @@ def switch(r):
     return r["role"] in SWITCH | {"RadioButton"} and r.get("selected") is not None
 
 
+def elsewhere(rows, does, n, i):
+    """Does the button i belong to another question than the button n? An invitation, a friend or an order above or below the notice has its own yes and no, and words of its own before them."""
+    words = lambda at: next((x for x in range(at - 1, -1, -1) if rows[x]["role"] == "Text"), None)
+    mine, its = words(n), words(i)
+    if mine == its or its is None or told(rows[its]["label"]):
+        return False
+    if any(map(switch, rows[min(i, n):max(i, n)])):
+        return False                            # the settings of a notice have words before each switch
+    return sum(rows[x]["role"] in PRESS for x in range(its, min(len(rows), i + 4)) if words(x) == its) > 1
+
+
 def notice(rows, url=""):
     """The buttons of a cookie notice, by what they do: no, more, save, yes, close. Nothing if there is no notice.
     A notice is words about cookies with a yes or a no right beside them; a recipe is not."""
@@ -378,6 +393,8 @@ def notice(rows, url=""):
         # what he is asked by a mere "No", or saved by "Save", may be anything: a poll, a letter, a recipe
         if does[n] not in ("yes", "no", "save") or n in soft and not asked(rows, n) or does[n] == "save" and not any(map(switch, rows[max(0, n - 14):n])):
             continue
+        if not any(rows[i]["role"] == "Text" and told(rows[i]["label"]) for i in range(max(0, n - 14), n)) and any(does[j] == "yes" and elsewhere(rows, does, j, n) and any(rows[i]["role"] == "Text" and told(rows[i]["label"]) for i in range(max(0, j - 14), j)) for j in does if j > n):
+            continue                            # the notice only begins further down, and has a yes of its own
         ends = []
         for step in (-1, 1):                    # the settings are longer: on from one switch or button to the next
             at = last = n
@@ -391,7 +408,7 @@ def notice(rows, url=""):
         if not any(told(rows[i]["label"]) or few and COOKIE.search(plain(rows[i]["label"])) for i in near if rows[i]["role"] in ("Text", "Image")) and not COOKIE.search(plain(rows[n]["label"])):
             continue
         words = " ".join(plain(rows[i]["label"]) for i in near if rows[i]["role"] == "Text")
-        here = {i: does[i] for i in near if i in does}
+        here = {i: does[i] for i in near if i in does and not (i != n and does[i] in ("yes", "no", "save") and elsewhere(rows, does, n, i))}
         said = [plain(rows[i]["label"]) for i, k in here.items() if k == "yes"]
         for i in near:                          # "Reject analytics cookies" is only a no where analytics are all he is asked about
             sort = SORTS.search(plain(rows[i]["label"])) if i not in does and rows[i]["role"] in PRESS and not leaves(rows[i], url) else None
