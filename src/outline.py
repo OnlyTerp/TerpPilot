@@ -538,14 +538,14 @@ class Outline:
     @staticmethod
     def spot(tree, place, line=.35):
         """The number of the part he is at. It is the one he went to, as long as that is in view; else he has scrolled, and what is there counts:
-        the last heading above this line."""
+        the last heading above this line. At the top of the page it is the first one: a large screen shows three of them there."""
         items = tree.items
         at = next((n for n, x in enumerate(items) if x["id"] == place["id"]), None) if place["id"] else None
         if at is not None and not items[at]["off"]:
             return at
         top, high = tree.view[1], tree.view[3] - tree.view[1]
         over = [(x["at"][1], n) for n, x in enumerate(items) if x["kind"] == "heading" and x["at"] and (x["at"][1] <= top + line * high if line else x["off"] and x["at"][1] <= top + 2)]
-        return max(over)[1] if over else at if at is not None and items[at]["at"] is None else None
+        return (min if line and tree.depth() == 0 else max)(over)[1] if over else at if at is not None and items[at]["at"] is None else None
 
     def move(self, step, tree, place):
         kind, way, level, items = step["kind"], step["way"], step.get("level"), tree.items

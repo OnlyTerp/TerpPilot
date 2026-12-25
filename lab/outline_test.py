@@ -120,6 +120,13 @@ def understood():
     check("every step has a line for the bar", all(o.told(dict(act=a, kind="link", way="next", name="x")) for a in "list more move go part section table row column where pick it".split()))
 
 
+def large():
+    """A large screen: the second heading is near the top as well."""
+    o = add_on(); p = Tree.page; next(x for x in p.items if x["name"] == "Pricing")["at"] = (0, 200, 100, 220)
+    check("at the top of the page he is at its first heading", "under Lamp shop, heading 1 of 4" in (s := ask(o, "where am I")), s)
+    p.depth = 3.0; check("a little further down at the second one", "under Pricing" in (s := ask(o, "where am I")), s)
+
+
 def fails(do):
     try: return f"no error, but {do()!r}"
     except Exception as e: return str(e)
@@ -151,6 +158,7 @@ def moving():
     p.items[7]["off"] = p.items[6]["off"] = False
     o = add_on(); p = Tree.page; a = lambda t: ask(o, t); a("next heading")
     for x in p.items: x["at"] = (0, x["at"][1] - 1550, 100, x["at"][3] - 1550); x["off"] = not 0 <= x["at"][1] < 1000
+    p.depth = 55.0
     check("he scrolled by himself: what is on the screen counts", (s := a("where am I")).startswith("Lamp shop. You are under Shipping costs"), s)
     check("and next is after that", (s := a("next heading")).startswith("Contact and help."), s)
     p.key = ("https://shop.example/basket", (2,)); check("another page: the place is gone", o.places[1]["id"] and a("where am I") and o.places[1]["id"] is None)
@@ -268,5 +276,5 @@ def pieces():
 
 
 if __name__ == "__main__":
-    for part in (understood, moving, lists, reading, pressing, pieces): part()
+    for part in (understood, moving, large, lists, reading, pressing, pieces): part()
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))
