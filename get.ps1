@@ -33,9 +33,10 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
         if ($said -ge 500) { throw [ApplicationException]"GitHub has trouble at the moment ($said). It is not your PC. Run this again in a few minutes; https://www.githubstatus.com shows how it is." }
         throw [ApplicationException]$offline
     }
+    function Get-Open { Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object { "$($_.Path)".StartsWith((Join-Path $to '.venv\'), 'OrdinalIgnoreCase') } }
     function Wait-Closed {                  # nothing is ever closed for him: it says what is open, and goes on by itself once that is gone. True: all is closed
         $until, $told = (Get-Date).AddSeconds($(if ($alone) { 15 } else { 1800 })), ''
-        while ($open = @(Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object { "$($_.Path)".StartsWith((Join-Path $to '.venv\'), 'OrdinalIgnoreCase') })) {
+        while ($open = @(Get-Open)) {
             $does = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" -ErrorAction SilentlyContinue | Where-Object { $open.Id -contains $_.ProcessId })
             $text = if ($does.CommandLine -match ' -m (pip|venv) |src\\(configure|doctor|accounts)\.py') { 'Setup is running in another window. Let it finish there.' }
             elseif ($does -and -not ($does.CommandLine -notmatch 'terppilot\.py')) { 'Another app, such as Claude or Codex, is using TerpPilot. Close that app.' }
@@ -79,6 +80,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     }
     function Copy-Over($from, $to, $old) {  # all files or none: half of a new version on top of half of an old one may not start. What stood there waits in $old until the last one is in
         $done, $was, $fresh = $false, @(), @()
+        Remove-Item -LiteralPath $mark -ErrorAction SilentlyContinue
         try {
             foreach ($f in Get-Names $from | Sort-Object { $_ -eq 'VERSION' }) {            # VERSION last: a copy that was cut off does not say it is the new one
                 $at, $back = (Join-Path $to $f), (Join-Path $old $f)
@@ -103,6 +105,10 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
             }
         }
     }
+    function Ask-Start {                    # after an update he wants it back, not a hint where to click
+        if ($alone -or (Read-Host '  Start TerpPilot now? [Y/n]') -match '^\s*n') { return }
+        Start-Process (Join-Path $to '.venv\Scripts\pythonw.exe') "-E `"$(Join-Path $to 'src\start.py')`""
+    }
     function Show-News($from) {             # what there is to try since the version $from, out of CHANGELOG.md
         $take, $new = $false, @()
         foreach ($line in Get-Content -LiteralPath (Join-Path $to 'CHANGELOG.md') -Encoding UTF8 -ErrorAction SilentlyContinue) {
@@ -126,8 +132,28 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     if ($new -and (Test-Path -LiteralPath $to) -and (Get-ChildItem -LiteralPath $to -Force | Select-Object -First 1)) {
         return Stop-Here "$to is there already and is not a whole TerpPilot. Rename or delete that folder, or choose another place, for example: `$env:TERPPILOT_HOME = '$to-2'. Then run this again."
     }
-    if (-not $new -and -not (Wait-Closed)) { return Stop-Here 'It is still open, so nothing was changed. Close it, then run this again.' }
     try { [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials } catch {}        # a company's proxy often wants the Windows sign-in
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $mark = Join-Path $to '.venv\ready'         # which version was set up here to the end. Gone while anything is being changed
+    $kept = -not $new -and (Test-Path -LiteralPath (Join-Path $to 'data\setup.toml'))
+    if ($kept -and -not $want -and "$(Get-Content -LiteralPath $mark -ErrorAction SilentlyContinue)" -eq (Get-Version $to) -and (Test-Path -LiteralPath $mark) -and
+        -not (Test-Path -LiteralPath (Join-Path $to '.venv\unfinished')) -and -not (Test-Path -LiteralPath (Join-Path $to '.git'))) {
+        $look = Join-Path ([IO.Path]::GetTempPath()) ('terppilot-' + [Guid]::NewGuid().ToString('N'))
+        try {                               # first whether there is anything to do: nobody has to close it for nothing, or sit through a setup that changes nothing
+            $null = New-Item -ItemType Directory $look
+            $it, $now = (Get-Release $look), (Get-Version $to)
+            if ($it.version -ne 'main' -and [version]$now -ge [version]$it.version) {
+                Say "This is TerpPilot $now, the newest there is, and it is set up. Nothing had to be done."
+                Write-Host "    Something does not work? install.cmd -Keep in $to puts back what is missing." -ForegroundColor DarkGray; Write-Host ''
+                if (-not (Get-Open)) { Ask-Start }
+                $global:LASTEXITCODE = 0
+                return
+            }
+        }
+        catch { return Stop-Here $_.Exception.Message }
+        finally { Remove-Item -LiteralPath $look -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    if (-not $new -and -not (Wait-Closed)) { return Stop-Here 'It is still open, so nothing was changed. Close it, then run this again.' }
 
     $update = Join-Path $to '.update'               # it was updating itself, and that was cut off: first all files go back to where they were
     if (Test-Path -LiteralPath (Join-Path $update 'plan.json')) {
@@ -143,7 +169,6 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     $temp = Join-Path ([IO.Path]::GetTempPath()) ('terppilot-' + [Guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory $temp
     try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $it = Get-Release $temp
         $name = if ($it.version -eq 'main') { 'the newest state of TerpPilot, which is not a release and has no checksum' } else { "TerpPilot $($it.version)" }
         if ($had -and -not $want -and $it.version -ne 'main' -and [version]$had -gt [version]$it.version) { Say "This copy is $had, newer than the newest release, $($it.version). It stays as it is" }
@@ -182,18 +207,21 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     }
     finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
     $ErrorActionPreference = 'Continue'
-    $kept = -not $new -and (Test-Path -LiteralPath (Join-Path $to 'data\setup.toml'))
     $choice = @(if ($kept) { '-Keep' } elseif ($env:TERPPILOT_INSTALL) { -split $env:TERPPILOT_INSTALL } else { '-Shortcut' })          # an update asks before it installs a program that is missing
     $was = $env:PSModulePath; $env:PSModulePath = $null         # PowerShell 7 would send the older one to the wrong place
+    Remove-Item -LiteralPath $mark -ErrorAction SilentlyContinue
     powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $to 'src\install.ps1') @choice
     $code = $LASTEXITCODE; $env:PSModulePath = $was
     $now = Get-Version $to
+    if ($code -eq 0 -and $it.version -ne 'main') { Set-Content -LiteralPath $mark $now -ErrorAction SilentlyContinue }
     if ($it.version -eq 'main') { $now = "$now and later changes".Trim() }
     if ($new) { Write-Host "  It is TerpPilot $now, in $to. start.cmd in there starts it, install.cmd repairs or changes it, remove.cmd takes it away." -ForegroundColor Green; Write-Host '' }
     else {
         Write-Host "  This is TerpPilot $now$(if ($had -ne $now) { ". Before, it was $(if ($had) { $had } else { 'one without a number' })" })." -ForegroundColor Green; Write-Host ''
         if ($want -and $want -ne 'main' -and $now -ne $want) { Write-Host "  You asked for $want. This copy was made with git and is newer; go back with: git checkout FETCH_HEAD" -ForegroundColor Yellow; Write-Host '' }
         if ($had -ne $now) { Show-News $had }
+        if ($code -ne 0) { Write-Host '  The new files are in, but setting them up did not finish, so it may not start yet. The lines above say why. Solve that, then run this again.' -ForegroundColor Yellow; Write-Host '' }
+        elseif ($kept) { Ask-Start }        # else setup has asked that itself
     }
     $global:LASTEXITCODE = $code
 } $PSScriptRoot
