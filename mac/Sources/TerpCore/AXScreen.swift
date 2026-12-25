@@ -2,6 +2,9 @@ import AppKit
 import ApplicationServices
 
 /// Small helpers around the C interface.
+/// Which app a process works for, as macOS itself keeps it. The helper that draws an app's window for files answers with that app.
+@_silgen_name("responsibility_get_pid_responsible_for_pid") private func terp_responsible(_ pid: pid_t) -> pid_t
+
 public enum AX {
     /// Only for the practice window. A window of this very process has to be worked on the main thread; other apps see to that themselves.
     nonisolated(unsafe) public static var home: ((@escaping () -> Void) -> Void)?
@@ -454,14 +457,34 @@ public final class AXScreen: Screen, @unchecked Sendable {
         guard AX.set(try element(r), kAXFocusedAttribute, kCFBooleanTrue) == .success else { throw Trouble("\(r.name.json) does not take the cursor") }
     }
 
+    /// Where the keys go. In a sandboxed app such as TextEdit the window for saving or opening a file is drawn by a helper of macOS: keys sent to the app never reach it. So while that helper of this app has the cursor, the keys go to the helper.
+    private var hands: pid_t { Self.hands(pid, Self.helpers()) }
+    public var fileWindow: Bool { hands != pid }
+    struct Helper: Equatable { let pid: pid_t, of: pid_t, cursor: Bool }
+    static func hands(_ app: pid_t, _ helpers: [Helper]) -> pid_t { helpers.first { $0.of == app && $0.cursor && $0.pid > 0 }?.pid ?? app }
+    /// The helpers of macOS that show the windows for files: whose app each one serves, and whether the cursor is in it.
+    static func helpers() -> [Helper] {
+        var pids = [pid_t](repeating: 0, count: 8192)
+        let n = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
+        var out: [Helper] = []
+        for p in pids.prefix(max(0, n)) where p > 0 {
+            var path = [CChar](repeating: 0, count: 4096)
+            guard proc_pidpath(p, &path, UInt32(path.count)) > 0, String(cString: path).hasSuffix(helperPath) else { continue }
+            out.append(Helper(pid: p, of: terp_responsible(p), cursor: AX.element(AXUIElementCreateApplication(p), kAXFocusedUIElementAttribute) != nil))
+        }
+        return out
+    }
+    static let helperPath = "/com.apple.appkit.xpc.openAndSavePanelService"
+
     public func key(_ combo: String) throws {
         guard let c = Chord(combo), let code = Keys.code(c.key) else { throw Trouble("there is no key called \(combo.json)") }
         try check(); try mine()
         if Keys.ansi[c.key] != nil, c.mods.isDisjoint(with: [.cmd, .ctrl]) || c.key == "v" { try neverSecret() } else if c.key == "space" || c.erases { try neverSecret() }
+        let to = hands
         for down in [true, false] {
             guard let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { throw Trouble("the key could not be sent") }
             e.flags = c.flags
-            e.postToPid(pid)
+            e.postToPid(to)
             Thread.sleep(forTimeInterval: 0.008)
         }
         Thread.sleep(forTimeInterval: 0.03)
@@ -504,6 +527,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
         for (n, line) in text.components(separatedBy: "\n").enumerated() {
             if n > 0 { try key(newLine); try neverSecret() }        // a new line, never "send"
             var rest = Array(line.utf16)[...]
+            let to = hands
             while !rest.isEmpty {
                 try check(); try neverSecret()          // the cursor may move while this is typed
                 var take = min(16, rest.count)
@@ -513,7 +537,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
                     guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { throw Trouble("the text could not be typed") }
                     e.flags = []
                     e.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part)
-                    e.postToPid(pid)
+                    e.postToPid(to)
                 }
                 Thread.sleep(forTimeInterval: 0.006)
             }

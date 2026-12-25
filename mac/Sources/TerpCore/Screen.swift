@@ -96,6 +96,8 @@ public protocol Screen: AnyObject {
     var menusKnown: Bool { get }
     /// The words of a dialog that is open here, or nothing.
     var dialog: [String]? { get }
+    /// The cursor is in the window of macOS itself for saving or opening a file, which a helper of macOS draws for the app. Nothing typed there goes to anybody.
+    var fileWindow: Bool { get }
     /// There was more than could be read in time, so what is missing in `rows` may still be there.
     var partial: Bool { get }
     /// The same as `read`, but with more patience: for what a yes depends on.
@@ -145,6 +147,7 @@ public extension Screen {
     var menusKnown: Bool { false }
     func retract(_ text: String) throws { throw Trouble("I can't take that back here") }
     var dialog: [String]? { nil }
+    var fileWindow: Bool { false }
     var partial: Bool { false }
     var display: Bool { false }
     var cover: Shut? { nil }

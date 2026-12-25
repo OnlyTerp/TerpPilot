@@ -277,6 +277,8 @@ public enum Gate {
             let buttons = s.rows.filter { $0.kind == .button && !$0.web }
             if buttons.contains(where: { $0.label == "Cancel" }), buttons.contains(where: { $0.label == "New Folder" }), !buttons.contains(where: { label($0.name) || sends.has($0.name) }) { return dialog("Save", said) }
         }
+        // The cursor is in the helper of macOS that draws the window for files. Its boxes do not always tell their names ("Save As:", the box "go to the folder"), and return there saves, opens or goes to a place: nothing is sent to anybody. Asked about only as Save is, when the window says something would be lost.
+        if c.key == "return", c.mods.isEmpty, let r = at, r.kind == .field, !r.web, !s.isBrowser, s.fileWindow, !s.rows.contains(where: { $0.kind == .button && !$0.web && (label($0.name) || sends.has($0.name)) }) { return s.dialog.flatMap { dialog("Save", $0) } }
         if c.key == "return" {
             // A new line. In a page a box of one line has none: there every return sends the form.
             if at.map({ $0.kind.holdsText && (!$0.web || $0.kind == .area) }) ?? !s.isBrowser, c.mods == [.alt] || c.mods == [.shift] && at?.web == true { return nil }
