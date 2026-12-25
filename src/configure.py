@@ -343,8 +343,16 @@ def local(a):
     big, mine = sizes(root) if root else {}, cards() if parts.at_home(dict(address=address)) else []
     room = sum(mine)                                            # Ollama spreads a model over all of them when one is too small
     space = f"{room} GB card" if len(mine) < 2 else f"{len(mine)} cards with {room} GB together"
+    away = lambda m: parts.cloud(dict(use="local", model=m))
     heavy = lambda m: room and big.get(m, big.get(m + ":latest", 0)) + 2 > room             # 2 GB for what it has to keep in mind
-    model = a.model or choose("Which model?", [(m, m + (f", {big[m]:.0f} GB" if m in big else "") + (f". Too big for your {space}, so slow" if heavy(m) else "")) for m in shown], a.yes)
+    model = a.model or choose("Which model?", [(m, m + (". Runs in Ollama's cloud, not on this PC" if away(m) else f", {big[m]:.0f} GB" if m in big else "") + (f". Too big for your {space}, so slow" if heavy(m) else "")) for m in shown], a.yes)
+    if away(model) and not a.model and (a.yes or len(shown) == 1):          # nobody chose it from a list that says so
+        text = f"The only model there is {model}, and it runs in Ollama's cloud, not on this PC: what you ask and the text of your windows go there."
+        if a.yes:
+            stop(f"{text} If that is what you want, say so with -Model {model}")
+        print(f"\n    {text}")
+        if not agreed("Use it?"):
+            stop("Then get one that runs here: ollama pull MODEL. docs/LOCAL.md says which one fits your card. After that, run install.cmd again.")
     if heavy(model):
         print(f"    {model} does not fit into your {space}, so part of it runs on the processor and every answer takes long. docs/LOCAL.md says what fits")
     if root:

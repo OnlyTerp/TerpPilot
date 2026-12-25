@@ -1,7 +1,7 @@
 """Setting up with a model on his own PC: the card, and what is said and offered while no server has a model yet. The servers are pretend ones on this PC. Nothing is installed,
 started or downloaded, and no real setup file is touched.
 
-    python lab/homemodel_test.py [part ...]      parts: graphics guided pulling elsewhere studio
+    python lab/homemodel_test.py [part ...]      parts: graphics guided pulling elsewhere studio cloud
 """
 import builtins, json, os, sys, tempfile, threading, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -162,6 +162,16 @@ def studio():
     s = serve({"/v1/models": dict(data=[dict(id="maker/m")])}); configure.SERVERS = (("llama.cpp", s.port),); r = go(); check("another server is not asked about it any further", isinstance(r, dict) and not said and not asked, (r, said)); s.shutdown()
 
 
+def cloud():
+    """Ollama's list also holds models that run on its own servers. He chose one on his PC, so none of them is taken without a word."""
+    s = ollama({"big:480b-cloud": 0}); machine([24])
+    r = go(yes=True); check("only a model in Ollama's cloud: --yes does not take it", isinstance(r, SystemExit) and heard("Ollama's cloud", "-Model big:480b-cloud"), (r, said))
+    r = go("n"); check("  nor does a no", isinstance(r, SystemExit) and "Use it?" in asked[0] and heard("text of your windows"), (r, asked)); check("  and it was not touched", not any(x[0] == "/api/create" for x in s.got), s.got)
+    r = go("y"); check("  a yes does", isinstance(r, dict) and configure.parts.cloud(r), r)
+    r = go(yes=True, model="big:480b-cloud"); check("  and so does its name", isinstance(r, dict) and not asked, (r, said)); s.shutdown()
+    s = ollama({"big:480b-cloud": 0, "small:4b": 3}); r = go("1"); check("in a list it says so", isinstance(r, dict) and len(asked) == 1 and heard("big:480b-cloud. Runs in Ollama's cloud") and not heard("small:4b. Runs"), said); s.shutdown()
+
+
 if __name__ == "__main__":
-    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (graphics, guided, pulling, elsewhere, studio): part()
+    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (graphics, guided, pulling, elsewhere, studio, cloud): part()
     print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
