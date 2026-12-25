@@ -116,7 +116,7 @@ class Rig:
         sys_.do_record = lambda s, w: rig.did.append("record"); sys_.do_mic = lambda s, w: rig.did.append("mic"); sys_.selected = lambda w: ""
         own.system = sys_
         ag = Agents.__new__(Agents); ag.host, ag.open, ag.known, ag.card, ag.partly, ag.pool = own, {}, [], None, None, Fake(submit=lambda f, *a, **k: Fake(result=lambda: f(*a, **k)))
-        ag.find = lambda n, reach=False: dict(app="claude", id=1, title="Research"); ag.deliver = lambda c, text, ask, team=None, **_: rig.did.append("sent to agent: " + text) or "has it"; ag.push = lambda *a, **k: None
+        ag.find = lambda n, reach=False, **_: dict(app="claude", id=1, title="Research"); ag.deliver = lambda c, text, ask, team=None, **_: rig.did.append("sent to agent: " + text) or "has it"; ag.push = lambda *a, **k: None
         work = Workers.__new__(Workers); work.host, work.todo, work.all, work.lock = own, Fake(put=lambda j: rig.did.append("agent started")), [], threading.RLock()
         work.add = lambda name, ask, **k: Fake(name=name); work.find = lambda n, among=None: Fake(id=1, private=False, tell=lambda t, *_, **__: rig.did.append("agent told " + t), name=n)
         hab = Habits.__new__(Habits); hab.running = None; hab.host, hab.lock, hab.state, hab.wake = own, threading.RLock(), dict(routines={n: dict(steps=list(x)) for n, x in self.routines.items()}, watchers=[], schedules=[], next=1, missed=[]), None; hab.begun()

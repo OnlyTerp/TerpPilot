@@ -501,7 +501,7 @@ def boxes():
             tab.js(f"""(e => {{
                 e.focus(); const left={json.dumps(left)}, right={json.dumps(right)};
                 if ('value' in e) {{ e.value=left+right; e.setSelectionRange(left.length,left.length) }}
-                else {{ e.textContent=left+right; getSelection().collapse(e.firstChild,left.length) }}
+                else {{ e.textContent=left+right; getSelection().collapse(e.firstChild||e,left.length) }}
             }})(document.getElementById('{name}'))""")
             time.sleep(.1)
             return fresh(window)
@@ -518,7 +518,7 @@ def boxes():
         long = "I don't know why Ada's lamp isn't there and that's what I'd ask them about before it's noon on Friday"
         check("an editor with round quotes gets all of it", his_way("", long), (long.replace("'", "\u2019") + ".", []))
         check("and what was said wrong is put right there", his_way("", "Ada's lamp isn't blue.", "No, make that green."), ("Ada\u2019s lamp isn\u2019t green.", []))
-        check("the words behind it stay", his_way(" And the rest.", "Ada's lamp isn't there and nobody knows why it's gone")[0].endswith("why it\u2019s gone. And the rest."))
+        check("the words behind it stay", his_way(" And the rest.", "Ada's lamp isn't there and nobody knows why it's gone"), ("Ada\u2019s lamp isn\u2019t there and nobody knows why it\u2019s gone. And the rest.", []))
         box = dictate.Box(middle("rich", "", "")[0]); box.show("- milk for Ada's cat -- and a lamp"); box.show("- milk for Ada's cat -- and a lamp, and two more")
         check("a dash for a list and a long dash are its own way as well", later(lambda: tab.js("document.getElementById('rich').textContent"), "milk for Ada\u2019s cat \u2014 and a lamp, and two more"), "milk for Ada\u2019s cat \u2014 and a lamp, and two more")
         tab.js("document.getElementById('rich').removeEventListener('input', own)")
