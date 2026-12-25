@@ -229,6 +229,17 @@ class Voice:
             except RuntimeError:
                 pass
 
+    def give_up(self, why):
+        """Whoever waits for an answer from it need not wait any longer. See spare_voice.py."""
+        for box in list(self.waiting.values()):
+            box.put(dict(error=dict(message=why)))
+        self.answers.put(("error", why))
+
+    def leave(self):
+        """Nothing it was asked may still happen, so this process ends. The next call sees that it is lost() and begins a new one."""
+        old, self.p, self.thread, self.live = self.p, None, None, False
+        threading.Thread(target=self.end, args=(old,), daemon=True).start()
+
     def plan(self):
         """How much of the plan is used, a call included. Asking costs nothing."""
         r = self.rpc("account/rateLimits/read", {}, 8)

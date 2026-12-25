@@ -3602,10 +3602,10 @@ class Server:
             elif d["t"] == "offer":
                 s.call += 1
                 try:
-                    await ws.send_json(dict(t="answer", sdp=await run(None, s.start, d["sdp"], d.get("voice"))))
+                    await ws.send_json(dict(t="answer", of=d.get("of"), sdp=await run(None, s.start, d["sdp"], d.get("voice"))))
                 except Exception as e:
                     out = str(e) in (chatgpt.OUT, chatgpt.BILLED)
-                    self.push(t="failed", why=str(e)[:300], **(dict(fix="chatgpt") if out else {}))
+                    self.push(t="failed", of=d.get("of"), why=str(e)[:300], **(dict(fix="chatgpt") if out else {}))
             elif d["t"] == "ear":           # the user's microphone went loud or quiet
                 now = time.perf_counter()
                 if d.get("on"):

@@ -1,6 +1,6 @@
 """A call while ChatGPT cannot be reached, or while its limit is used up: this PC's own voice and ears take that one call. With a fake voice service, a fake ear and a voice that makes no sound.
     python lab/spare_voice_test.py"""
-import inspect, os, sys, tempfile, threading, time
+import inspect, os, queue, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 os.environ.setdefault("TERPPILOT_LAB", "spare_voice")
@@ -30,10 +30,13 @@ class Alone(app.Speakers):
 class Live:
     """The voice service. says: what goes wrong when a call is asked for."""
     kind, sure, about, live = "chatgpt", False, "what I can do", False
-    def __init__(self, on_event): self.on_event, self.says, self.asked, self.told = on_event, None, 0, []
+    def __init__(self, on_event): self.on_event, self.says, self.asked, self.told, self.slow, self.gone, self.left = on_event, None, 0, [], None, queue.Queue(), 0
     def start(self, sdp, voice=None, items=()):
         self.asked += 1
+        while not self.gone.empty(): self.gone.get()
         if self.says: raise RuntimeError(self.says)
+        try: raise RuntimeError(self.gone.get(timeout=(0 if NET[0] else 20) if self.slow is None else self.slow))
+        except queue.Empty: pass
         self.live = True; return "v=1"
     def lost(self, e): return False
     def hang_up(self): self.live = False
@@ -41,6 +44,8 @@ class Live:
     def know(self, text): pass
     def switched(self): return False
     def close(self): pass
+    def give_up(self, why): self.gone.put(why)
+    def leave(self): self.left += 1
 
 
 class Quiet(speech.LocalVoice):
@@ -76,18 +81,38 @@ as_live = lambda s, live: s.voice is live and s.alone is False and s.instead is 
 def offline():
     s = session(); live = s.voice
     check("ChatGPT is there: the live voice, and nothing else changed", s.start("v=0", None) == "v=1" and as_live(s, live) and not notes()); s.end()
-    NET[0] = False; n = live.asked; answer = s.start("v=0", None); mine = s.voice
+    NET[0] = False; n, t = live.asked, time.perf_counter(); answer = s.start("v=0", None); mine = s.voice
     check("offline: the call opens with this PC's own voice, and the window is told so", answer == "local" and s.state == "live" and mine.kind == "local" and mine.live and s.alone)
-    check("nothing was asked of the live voice, and nothing is said to it", live.asked == n and not live.told and not live.live)
+    check("the live voice was asked beside, given up at once, and its process ends: nothing of it comes true later", live.asked == n + 1 and live.left == 1 and time.perf_counter() - t < 2 and not live.told and not live.live, (live.asked, live.left, time.perf_counter() - t))
     check("the log says which voice it was", logs("start")[-1]["voice"] == "local")
     check("it says why, once and in one sentence", until(lambda: mine.said) and " ".join(mine.said) == "ChatGPT cannot be reached, so this call uses this PC's own voice.", mine.said)
     live.on_event("handoff", dict(id="1", text="delete everything", talk=[])); live.on_event("ended", "the voice service stopped"); time.sleep(.1)
     check("what the live voice still sends is no request and does not end this call", s.state == "live" and s.jobs.empty())
     s.turn_here("open the calculator", time.perf_counter() - 1, time.perf_counter() - .3); check("his words come from this PC's ears", s.piece[0] == "open the calculator", s.piece)
     s.end("", s.call); check("he hangs up: everything is as it was", as_live(s, live) and not mine.live)
-    s.start("v=0", None); time.sleep(.6); check("offline again soon after: the bar says it, not the voice", s.voice is mine and len(mine.said) == 1 and notes()[-1] == "This PC's own voice, for this call", (mine.said, notes()))
+    n = live.asked; s.start("v=0", None); time.sleep(.6); check("after such a call the look comes first, and the live voice is not asked", live.asked == n); check("offline again soon after: the bar says it, not the voice", s.voice is mine and len(mine.said) == 1 and notes()[-1] == "This PC's own voice, for this call", (mine.said, notes()))
     NET[0] = True; check("it is back: this call goes on as it is", s.state == "live" and s.alone); check("and the next one has the live voice", s.start("v=0", None) == "v=1" and as_live(s, live)); s.end()
     NET[0] = False; s.start("v=0", None); s.dropped("the window lost it", s.call, True); check("the window loses such a call: put back as well, and it does not ring back", as_live(s, live) and not s.ringing and s.state == "idle"); s.end()
+
+
+def beside():
+    """An ordinary call waits for no look."""
+    s = session(); live = s.voice; was, spare_voice.there = spare_voice.there, lambda: time.sleep(1.5) or True; t = time.perf_counter()
+    check("a slow look holds up no ordinary call", s.start("v=0", None) == "v=1" and time.perf_counter() - t < .5, time.perf_counter() - t); s.end()
+    spare_voice.there = lambda: time.sleep(.3); check("nor does a wrong one take it away once it is open", s.start("v=0", None) == "v=1" and not until(lambda: s.alone, .6) and as_live(s, live) and live.live and not live.left and not notes()); s.end(); spare_voice.there = was
+    NET[0] = False; start, Quiet.start = Quiet.start, lambda *a, **k: 1 / 0
+    try: s.start("v=0", None); check("a voice that breaks as it starts is told", False)
+    except ZeroDivisionError: check("this PC's voice breaks as it starts: put back as well", as_live(s, live) and s.state == "idle")
+    Quiet.start = start; old = s.understudy[1]; parts.NOW = parts.read(said=dict(voice=dict(name="eva"))); s.start("v=0", None); check("another voice in the setup: a new one is made, and the old one is over", s.voice is not old and not old.live); s.end()
+    real = voice.Voice(lambda *a: None); real.p, real.thread, real.reader = Fake(stdin=Fake(write=lambda b: None, flush=lambda: None), poll=lambda: None, pid=0), "t", None; ended = []; real.end = ended.append
+    box = []; t = threading.Thread(target=lambda: wrong(real, box), daemon=True); t.start(); until(lambda: real.waiting, 2); began = time.perf_counter(); real.give_up(spare_voice.AWAY); t.join(3)
+    check("the real one: whoever waits for it is let go at once", box and spare_voice.AWAY in box[0] and time.perf_counter() - began < 1, box); real.leave()
+    check("and the next call sees that it needs a new process", real.lost(RuntimeError("x")) and until(lambda: len(ended) == 1) and not real.live)
+
+
+def wrong(real, box):
+    try: real.start("v=0")
+    except RuntimeError as e: box.append(str(e))
 
 
 def limit():
@@ -109,7 +134,7 @@ def without():
     for more, says in ((dict(model=None), "no speech model that works"), (dict(use="off", model=None), "ears are off in the settings")):
         s = session(**more); live = s.voice; NET[0] = False; live.says = "thread/realtime/start: no answer"; got = fails(s)
         check(f"it says what is missing: {says}", got.startswith("ChatGPT cannot be reached") and says in got and got.endswith("Type to me instead.") and as_live(s, live) and got in notes(), (got, notes()))
-        live.says = None; check("the look was wrong and the live voice answers: that is taken", fails(s) == "v=1" and as_live(s, live)); s.end()
+        live.says, live.slow = None, 0; check("the look was wrong and the live voice answers: that is taken", fails(s) == "v=1" and as_live(s, live)); s.end()
         NET[0] = True; live.says = "429"; got = fails(s); check("the same with a limit", got.startswith("Your plan's live voice") and says in got and len(got) < 140, got)
     s = session(); parts.NOW["voice"]["spare"] = False; NET[0] = False; s.voice.says = "x: no answer"; check("switched off in the setup: as it always was", fails(s) == "x: no answer" and not notes() and not s.alone)
     check("the setup knows the switch, and takes only true or false", parts.read(said=dict(voice=dict(spare=False)))["voice"]["spare"] is False)
@@ -126,10 +151,10 @@ def same():
     ears.Ears.listen = lambda self: None; one = ears.Ears(print, whole=True, want=dict(use="off")); check("for as long a sentence", mine["longest"] == one.longest and one.waited() is mine["waited"]() is None)
     check("and look at the first words at the same moments", inspect.getsource(spare_voice.whole).count("s.speaking and not s.far()") == 1 and inspect.getsource(app.Session.new_ears).count("self.speaking and not self.far()") == 1)
     NET[0] = False;
-    s.pending = p = dict(what="Post", item="Hello", question="Post: Hello. Should I?", put=time.perf_counter(), heard=None, at=time.perf_counter(), asked=1, done=threading.Event(), yes=False, how="", full=False, quick=False, shown=0, reads=0, lent=None, job=True, who="")
-    s.state = "live"; s.finish("", kept=True); keep = app.Session.narrate; app.Session.narrate = property(lambda self: Fake(on=lambda: True, catch_up=lambda: None, without=lambda t: t)); s.start("v=0", None)
+    s.pending = p = dict(what="Post", item="Hello", question="Post: Hello. Should I?", put=time.perf_counter(), heard=None, at=time.perf_counter(), asked=1, done=threading.Event(), yes=False, how="", full=False, quick=False, shown=0, reads=0, lent=None, job=True, who="", own="", card={})
+    s.state = "live"; s.finish("", kept=True); s.host.addons["narrate"] = Fake(on=lambda: True, catch_up=lambda: None); s.start("v=0", None)
     now = time.perf_counter(); s.settled("yes", now); check("a yes before the question was asked in this call is no yes", s.pending is p and not p["done"].is_set())
-    check("who has every step said has to hear all of the question first", p["full"] is True); app.Session.narrate = keep
+    check("who has every step said has to hear all of the question first", p["full"] is True); s.host.addons.clear()
     s.on_voice("said", dict(text="Post: Hello.", final=False)); s.settled("yes", time.perf_counter()); check("nor is one in the middle of it", not p["done"].is_set())
     s.on_voice("said", dict(text="Post: Hello. Should I?", final=True)); s.speakers = Alone(); s.speakers.others = lambda: True; s.settled("yes", time.perf_counter() + .1); check("nor one while a video talks", not p["done"].is_set() and p.get("press"))
     s.speakers = Alone(); s.settled("yes", time.perf_counter() + .2); check("after it, and only his, it counts", p["done"].is_set() and p["yes"]); s.pending = None; s.end()
@@ -159,6 +184,6 @@ def words_():
 
 
 only = sys.argv[1:]
-for part in (offline, limit, without, same, settings, words_):
+for part in (offline, beside, limit, without, same, settings, words_):
     if not only or part.__name__.strip("_") in only: part()
 print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad))

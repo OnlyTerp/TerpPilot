@@ -1,6 +1,6 @@
 """When the live voice cannot be had, a call is talked with this PC's own voice and heard by its own ears.
 
-Looked at once, as a call begins: does nothing answer at chatgpt.com, or does ChatGPT say that the plan's voice is used up? Then this one call runs as every call does with
+Looked at once, beside the call that is being opened: does nothing answer at chatgpt.com, or does ChatGPT say that the plan's voice is used up? Then this one call runs as every call does with
 [voice] use = "local", by the same code, so who may say yes is as strict as there. When it ends everything is put back, and the next call tries the live voice first.
 Nothing changes in the middle of a call. Nothing is downloaded: without a speech model on this PC it says so. Less goes out than before, never more: nothing to OpenAI's voice, and the ears are
 those he chose. [voice] spare = false in data/setup.toml switches it off.
@@ -10,6 +10,7 @@ import time
 
 import access
 import chatgpt
+import door
 import line
 import parts
 import speech
@@ -23,11 +24,11 @@ def there():
     return line.reaches(*parts.VOICE[1:], LOOK)
 
 
-def why(e):
-    """Is this error one that the PC's own voice helps against? Signed out is none: that he can put right with a click, and he should know."""
+def why(e, away=False):
+    """Is this error one that the PC's own voice helps against? Signed out is none: that he can put right with a click, and he should know. away: nothing answered a moment ago."""
     if chatgpt.signed_out(e) or str(e) == chatgpt.BILLED:
         return ""
-    return USED if voice.used_up(e) else "" if there() else AWAY
+    return USED if voice.used_up(e) else "" if not away and there() else AWAY
 
 
 def lacks(ears):
@@ -44,25 +45,58 @@ def whole(s):
     return dict(heard=s.turn_here, whole=True, longest=28 * 16000, begins=s.begins, nothing=s.nothing, watch=lambda: s.speaking and not s.far(), partly=s.partly, waited=lambda: None)
 
 
+class Look:
+    """Whether ChatGPT is there, looked up beside the call that is being opened, so an ordinary one waits for nothing. If nobody is there, that call is given up at once."""
+
+    def __init__(self, s):
+        self.s, self.voice, self.away, self.no, self.found, self.over = s, s.voice, False, "", threading.Event(), threading.Event()
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        try:
+            self.away = not there()
+            if self.away and not self.over.is_set() and (no := lacks(self.s.ears)):
+                self.no = no
+                if not self.over.is_set():
+                    self.s.push(t="note", text=short(AWAY, no))         # the live voice is tried all the same: this look may be wrong, and there is nothing to lose
+        finally:
+            self.found.set()
+        while self.away and not self.no and not self.over.wait(.05):            # again and again: connecting anew is several questions, one after the other
+            self.voice.give_up(AWAY)
+
+
 def start(s, live):
     """Opens the call: with live(), or with this PC's own voice where that one cannot be had."""
     if s.alone or getattr(s.voice, "kind", "") != "chatgpt" or parts.now()["voice"].get("spare") is False:
         return live()
-    no, reason = "", "" if there() else AWAY
-    if reason and (no := lacks(s.ears)):
-        s.push(t="note", text=short(reason, no))         # the live voice is tried all the same: this look may be wrong, and there is nothing to lose
-    if not reason or no:
-        try:
-            return live()
-        except RuntimeError as e:
-            reason = why(e)
-            if not reason:
-                raise
-            if no := no or lacks(s.ears):
-                raise RuntimeError(short(reason, no)) from e
-            s.log("note", text=f"no live voice: {e}"[:300])
-    take(s, reason)
-    return s.voice.start("here")
+    look, reason = Look(s), ""
+    try:
+        if getattr(s, "missed", False) and look.found.wait(LOOK + EARS + 1) and look.away and not look.no:         # it was not there the last time, so this once the look comes first
+            reason = AWAY
+        else:
+            answer = live()
+            s.missed = False
+            return answer
+    except RuntimeError as e:
+        look.found.wait(LOOK + EARS + 1)
+        reason = why(e, look.away)
+        if not reason:
+            raise
+        if no := look.no or lacks(s.ears):
+            raise RuntimeError(short(reason, no)) from e
+        s.log("note", text=f"no live voice: {e}"[:300])
+        if look.away:
+            look.over.set()
+            s.voice.leave()                     # what was asked of it may still come true later, with nobody there
+    finally:
+        look.over.set()
+    s.missed = reason == AWAY
+    try:
+        take(s, reason)
+        return s.voice.start("here")
+    except BaseException:
+        over(s)                                 # no call, so nobody else would put it back
+        raise
 
 
 def short(reason, no):
@@ -73,6 +107,7 @@ def take(s, reason):
     """This PC's own voice and ears, for one call."""
     want, had = parts.now()["voice"], getattr(s, "understudy", None)
     if not had or had[0] != want:
+        had and had[1].close()
         s.understudy = had = want, speech.LocalVoice(s.on_voice, s.push, want)          # kept: a natural voice takes a moment to load
     live, mine, ears = s.voice, had[1], whole(s)
     s.instead = dict(live=live, on_event=live.on_event, ears=s.ears, were={k: getattr(s.ears, k) for k in ears}, why=reason)
@@ -82,7 +117,7 @@ def take(s, reason):
         setattr(s.ears, k, v)
     s.voice, s.alone = mine, True
     if p := s.pending:                          # asked in the call that dropped, and asked again in this one: as strict as if it had begun here
-        p["full"] = bool(p.get("full") or s.narrate and s.narrate.on() and not access.reads())
+        p["full"] = bool(p.get("full") or door.ask(s.host, "narrate", "on") and not access.reads())
     s.log("note", text=f"{reason}: this call runs on this PC's own voice and ears")
 
 
