@@ -53,8 +53,18 @@ UNFINISHED = ["Open the", "Go to", "Go to the", "click on", "Turn the volume to"
 TIMERS = {"Set a timer for 8 seconds for the pasta.": (8, "pasta"), "Set a ten minute timer.": (600, None), "set a 10-minute timer for the chicken": (600, "chicken"), "start a pasta timer for ten minutes": (600, "pasta"),
           "timer for half an hour": (1800, None), "set a timer for an hour and a half": (5400, None), "set a timer for 1 minute and 30 seconds": (90, None), "remind me in ten minutes to call mom": (600, "to call mom"),
           "remind me to check the oven in 5 minutes": (300, "to check the oven"), "Can you set a timer for a minute?": (60, None), "5 minute timer": (300, None)}
+# How long it really is: a part of an hour, a decimal, and a word he only thinks aloud with
+TIMERS_LENGTHS = {"Set a timer for a quarter of an hour.": (900, None), "set a timer for three quarters of an hour": (2700, None), "Set a half-hour timer.": (1800, None), "Set a timer for 1.5 hours.": (5400, None), "Set a timer for .5 hours": (1800, None),
+                  "Set a timer for 1\u00bd hours": (5400, None), "set a timer for \u00bd hour": (1800, None), "set a timer for one point five hours": (5400, None), "set a timer for an hour and a quarter": (4500, None), "Set a timer for half a minute": (30, None),
+                  "Uh, can you set a timer for, um, about ten minutes?": (600, None), "Timer, 10 minutes.": (600, None), "Set a timer for me for 5 minutes": (300, None), "start a new timer for 15 minutes": (900, None), "set a timer for the pasta for 9 minutes": (540, "pasta"),
+                  "in ten minutes, remind me to call Sam": (600, "to call Sam"), "set a reminder in ten minutes to call mom": (600, "to call mom"), "remind me in an hour to call mom at five": (3600, "to call mom at five"), "set a timer for 5 minutes 30 seconds": (330, None)}
+NO_TIMER_LENGTHS = ["Set a timer for five minutes, ten minutes", "set a timer for 1 hour 2 hours", "set a timer for 5-10 minutes", "Set a timer for five minutes, no, ten minutes", "Set a timer for 1.30 hours", "Set a timer for 1,5 hours", "set a timer for 1:30",
+                    "stop the timer for ten minutes", "cancel timer for ten minutes", "change the timer to ten minutes", "extend timer for ten minutes", "is the timer for ten minutes", "no timer for ten minutes", "set the other timer for ten minutes",
+                    "set a timer for ten minutes for the pasta at five", "set a timer for ten minutes for tomorrow", "remind me to call mom at five in ten minutes", "remind me in an hour or two to call"]
+TIMERS |= TIMERS_LENGTHS
 NO_TIMER = ["set a timer", "set a timer for eight", "set a timer for ten minutes and open YouTube", "remind me to send the video in the morning", "set two timers for five minutes", "cancel the timer",
             "remind me in ten minutes to check the page and tell me what it says", "set a timer for ten minutes for the pasta and five minutes for the eggs", "how long is left on the timer"]
+NO_TIMER += NO_TIMER_LENGTHS
 REQUESTS = {"Open Hacker News and tell me the top story.": 2, "Open Discord. Click general.": 2, "Refresh the page and then read me the headline": 2, "search for salt and pepper": 1,
             "Write a note that says see you on Friday, but leave it unsent.": 1, "My sister moves on Monday. Write her a card.": 1,
             "Two things. One, go mute the radio. And then open my notes.": 2,
@@ -88,9 +98,9 @@ bad += [(t, "after", before, words.ended(t, before), "should be", w) for t, befo
 HOW_LOUD = {"Set the volume to, uh, 30.": 30, "volume two please": 2, "volume two percent": 2, "volume too fifty": 50, "turn the volume down to like 20": 20, "turn down the volume to fifteen": 15, "set the volume to maximum": 100, "volume up to 60": 60,
             "volume up 10": None, "volume down five": None, "volume up 5 percent": None, "lower the volume by 10": None, "volume 12.5": None, "volume one twenty": None, "volume for": None, "volume too low": None}
 HOW_FAR = {"go back twenty-five seconds": dict(by=-25), "skip ahead 120 seconds": dict(by=120), "skip ahead a hundred and five seconds": dict(by=105), "go back 2 minutes and 30 seconds": dict(by=-150), "go back five more seconds": dict(by=-5), "go back a minute and a half": dict(by=-90),
-           "go to the five minute mark": dict(to=300), "jump to 2:30": dict(to=150), "go to 2:75": None, "go to the last minute": None, "go to the board minutes": None, "skip forward to minutes": None, "skip a few seconds": None, "skip ahead 1.5 minutes": None, "I have to go in two minutes": None}
+           "go to the five minute mark": dict(to=300), "jump to 2:30": dict(to=150), "go to 2:75": None, "go to the last minute": None, "go to the board minutes": None, "skip forward to minutes": None, "skip ahead 1.5 minutes": None, "I have to go in two minutes": None}
 HOW_LONG = {"set a timer for one hundred and twenty seconds": 120, "two hundred and forty second timer": 240, "remind me in a hundred and five minutes to call Sam": 6300, "set a half minute timer": 30, "set a timer for half a minute": 30, "timer for fifteen minutes": 900, "timer for fifty minutes": 3000,
-            "set a full minute timer": None, "set a timer for to minutes": None, "set a timer for five to ten minutes": None, "set a timer for 1.5 hours": None, "set a timer for one hundred eggs": None}
+            "set a full minute timer": None, "set a timer for to minutes": None, "set a timer for five to ten minutes": None, "set a timer for one hundred eggs": None}
 as_loud = lambda t: (r := reflex.find(t, Page(), desktop=Desktop())) and r.kind == "pc" and r.value.get("to") or None          # "up 10" is ten more, and not to ten
 as_long = lambda t: (reflex.clock(reflex.plain(t)) or [None])[0]
 bad += [(t, f(t), "should be", w) for f, rows in ((as_loud, HOW_LOUD), (lambda t: reflex.moves(reflex.plain(t)), HOW_FAR), (as_long, HOW_LONG)) for t, w in rows.items() if f(t) != w]

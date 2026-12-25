@@ -27,6 +27,7 @@ END = re.compile(r"(?: (?:it's a (?:web ?)?site|the (?:web ?)?site|please|(?<=pl
 NUMBERS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
                                       "seventeen eighteen nineteen".split())}
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+FIGURE = rf"(?:\d+|(?:a )?hundred|half|halfway|max|maximum|full|{'|'.join([*NUMBERS, *TENS])})\b"
 SONG = r"(?: (?:it|this|that|the (?:music|song|video|track|stream|podcast|movie|show)|my music|music|(?:this|that) (?:song|video|stream)))?"
 PITCH = r"(?:it|that|this|(?:(?:the|my|this|that) )?(?:(?:pc|computer|system) )?(?:volume|music|sound|audio|video|song|track|podcast|stream|movie|film|show))"          # what can be turned up. "Turn the heat up" is no such thing
 LITTLE = r"(?:(?:just )?(?:(?:a )?(?:(?:little|tiny|wee) )?(?:bit|tad|notch|touch|little)(?: more)?|slightly|some more|more))"
@@ -181,7 +182,7 @@ def number(text):
     return n if 0 <= n <= 100 else None
 
 
-SPAN = r"(?:[\w.]+(?: [\w.]+)? and a half (?:hours?|minutes?|mins?|seconds?|secs?)|(?:a |three )?quarters? of an hour|(?:half an?|an?|[\d.]+|(?:(?:a|one|two|three|four|five|six|seven|eight|nine) )?hundred(?: and)? \w+(?: \w+)?|\w+(?: \w+)?) (?:hours?|minutes?|mins?|seconds?|secs?)(?: and a half)?)"
+SPAN = r"(?:[\w.]+(?: [\w.]+)? and a half (?:hours?|minutes?|mins?|seconds?|secs?)|(?:a |three )?quarters? of an hour|(?:half an?|an?|\w+ point \w+|[\d.]+|(?:(?:a|one|two|three|four|five|six|seven|eight|nine) )?hundred(?: and)? \w+(?: \w+)?|\w+(?: \w+)?) (?:hours?|minutes?|mins?|seconds?|secs?)(?: and a (?:half|quarter))?)"
 SPANS = rf"({SPAN}(?:(?: and)? {SPAN}){{0,2}})"
 SEEK_LONG = re.compile(rf"(skip|go|jump|move|seek|fast forward|forward|rewind)(?: me)?{FILM}(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:by|about|like|another|for))* {SPANS}(?: (ahead|forwards?|back|backwards?|in))?{FILM}")        # "back a minute and a half", "ahead a hundred and five seconds"
 
@@ -199,9 +200,16 @@ def hundreds(text):
 
 
 CLOCK = [re.compile(x) for x in (
-    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another|the|my) )?(?:(?P<b>[a-z]+(?: [a-z]+)?) )?timer (?:(?:for|of|to) )?{SPANS}(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
+    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another|the|my) )?(?:(?P<b>[a-z]+(?: [a-z]+)?) )?timer (?:(?:for|of|to) )?{ABOUT}{SPANS}(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
     rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another) )?{SPANS} timer(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
-    rf"remind me in {SPANS} (?:to |about |that )(?P<a>.+)", rf"remind me (?:to |about )(?P<a>.+) in {SPANS}")]
+    rf"remind me in {ABOUT}{SPANS} (?:to |about |that )(?P<a>.+)", rf"remind me (?:to |about )(?P<a>.+) in {ABOUT}{SPANS}",
+    rf"in {ABOUT}{SPANS} remind me (?:to |about |that )(?P<a>.+)", rf"(?:set|make|create|add|give me) (?:me )?a reminder (?:in|for) {ABOUT}{SPANS} (?:to |about |that )(?P<a>.+)",
+    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:an? )?timer for (?:the |my |an? )?(?P<a>[a-z]+(?: [a-z]+)?) for {ABOUT}{SPANS}")]
+# A time on the clock behind a length: "a timer for ten minutes for the pasta at five". One of the two would be lost. "Remind me in an hour to call mom at five" is clear
+ON_CLOCK = re.compile(rf"\b(?:at|by|before|after|until|till) (?:(?:a )?(?:half|quarter)\b|\d|(?:{'|'.join([*NUMBERS, *TENS])})\b)|\b(?:tomorrow|tonight|today|noon|midnight|every|each|(?<=\d )(?:am|pm|a m|p m)|o'clock)\b(?!')")
+LENGTH_FIRST = re.compile(r"in |remind me in |[a-z ]*?\ba reminder (?:in|for) ")
+TENTHS = re.compile(r"(?i)(?<![\d.:,/])(?:(\d*)\.(\d+)|(?:(\d+) ?)?([\u00bd\u00bc\u00be]))(?=[ -]?(?:hours?|hrs?|minutes?|mins?|seconds?|secs?)\b)")
+PARTS_OF = {"\u00bd": "5", "\u00bc": "25", "\u00be": "75"}
 # "Cancel the timer for ten minutes", "change the timer to fifteen", "set a set a timer": these are no names of a new one
 NO_NAME = re.compile(r"\b(?:\w|the|my|an|this|that|your|no|not|don't|never|cancel|delete|remove|stop|end|kill|clear|drop|disable|enable|dismiss|silence|mute|skip|forget|move|push|shift|missed|miss|check|pause|resume|unpause|snooze|change|adjust|edit|reset|restart|extend|"
                      r"lengthen|shorten|increase|decrease|reduce|update|switch|turn|on|off|set|start|make|put|add|create|give|keep|use|find|open|show|is|was|were|did|does|do|has|have|had|what|when|why|how|which|old|other|existing|current|running)\b")
@@ -221,13 +229,25 @@ def unclear(label):
     return JOINED.search(label) or TURNED.search(label) or SECOND.search(label + " ")
 
 
+def pointed(text, said):
+    """The command with its lengths as he said them: "1.5 hours" is not "1 5 hours", and ".5 hours" are not five."""
+    return plain(TENTHS.sub(lambda m: f"{m[1] or m[3] or 0} point {m[2] or PARTS_OF[m[4]]} ", text)) if TENTHS.search(text) else said
+
+
+def tenths(amount):
+    """"One point five". Nothing for "1.30 hours": that can be ninety minutes as well."""
+    whole, _, rest = amount.partition(" point ")
+    whole, rest = number(whole), str(NUMBERS.get(rest, rest))
+    return float(f"{whole}.{rest}") if whole is not None and (len(rest) == 1 and rest.isdecimal() or rest in ("25", "75")) else None
+
+
 def seconds(span):
     """"Two and a half hours" as a number, or nothing. "Ten minutes. Ten minutes." is ten, and "five minutes, ten minutes" is no sum: he corrects himself."""
     total, last = 0.0, 4000
     if len(same := re.findall(SPAN, span)) > 1 and len(set(same)) == 1:
         span = same[0]
     for x in re.finditer(SPAN, span):
-        words_, more = x[0].replace(" and a half", ""), .5 if " and a half" in x[0] else 0
+        words_, more = re.sub(" and a (?:half|quarter)", "", x[0]), .5 if " and a half" in x[0] else .25 if " and a quarter" in x[0] else 0
         amount, unit = words_.rsplit(" ", 1)
         amount = re.sub(r"^and ", "", amount)
         if unit == "hour" and amount.endswith(" of an"):        # "a quarter of an hour"
@@ -237,7 +257,7 @@ def seconds(span):
         if size >= last:
             return None
         last = 0 if half else size               # nor are "half an hour. Thirty minutes."
-        n = .5 if amount in ("half a", "half an") else 1 if amount in ("a", "an") else float(amount.replace("point", ".")) if re.fullmatch(r"\d+(?:(?:\.|point)\d+)?", amount) else hundreds(amount)
+        n = .5 if amount in ("half a", "half an") else 1 if amount in ("a", "an") else tenths(amount) if " point " in amount else float(amount.replace("point", ".")) if re.fullmatch(r"\d+(?:(?:\.|point)\d+)?", amount) else hundreds(amount)
         if n is None:
             return None
         total += (n + more) * size
@@ -295,9 +315,12 @@ def clock(said):
     label = (m.groupdict().get("a") or m.groupdict().get("b") or "").strip()
     if m.groupdict().get("b") and NO_NAME.search(label) or re.match(r"make (?:the|my) timer\b", said) or m.re is CLOCK[3] and WANTS.search(label):
         return None                             # "cancel the timer for ten minutes"; "to ask Ken if he is home in an hour"
+    label = "" if label in ("new", "me") else label          # "a new timer", "a timer for me": that is not what it is called
+    if number(label) is not None or ON_CLOCK.search(label) and not LENGTH_FIRST.match(said):
+        return None
     if not 1 <= total <= 86400 or unclear(label) or re.search(rf"\b(?:timer|{SPAN})\b", label):
         return None                             # two of them, or something else as well: that is for the brain
-    if label and said.startswith("remind me") and " to " + label in said:
+    if label and re.search(r"\b(?:remind me|a reminder)\b", said) and " to " + label in said:
         label = "to " + label                   # it rings with "Time to call mom"
     return round(total), label
 
@@ -371,7 +394,7 @@ def ended(said):
 def plain(text):
     """The command without the politeness around it, and without a false start."""
     text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
-    text = re.sub(r"\bvolume (?:but|too|two) (?=\w)", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard
+    text = re.sub(rf"\bvolume (?:but|too|two) (?=(?:(?:about|around|like) )?{FIGURE})", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard. "Volume two please" is 2
     text = anew(re.sub(r"\byou tube\b", "youtube", text))
     said = casual(ended(text).strip())
     easy = casual(eased(said))
@@ -729,7 +752,7 @@ def moves(said):
         if " m" in m[1]:                        # "the last minute" is none that can be counted
             return dict(to=int(n)) if (n := seconds(m[1].removesuffix(" mark"))) is not None else None
         return dict(to=sum(int(x) * 60 ** k for k, x in enumerate(reversed(re.findall(r"\d+", m[1])))))
-    much = lambda x: {"a": 1, "half a": .5, "a few": 5, "a couple": 2, "a couple of": 2}.get(x) or number(x)
+    much = lambda x: {"a": 1, "half a": .5, "a few": 5, "a couple": 2, "a couple of": 2}.get(x) or (int(x) if x.isdigit() else number(x))
     if (m := AGO.fullmatch(said)) and (n := much(m[2] or m[4])):
         return dict(by=(-1 if "back" in (m[1], m[6]) else 1) * n * (60 if (m[3] or m[5]).startswith("m") else 1))
     if m := SEEK.fullmatch(said):
@@ -894,13 +917,14 @@ def find(text, page, look=None, desktop=None):
             return Reflex("pace", "slower", "slower") if "slow" in said else Reflex("pace", "faster", "faster") if re.search(r"\b(?:fast|quick)", said) else Reflex("roll", (None, None), "until you say stop")
         return Reflex("roll", (way, "slower" if "slow" in said else "faster" if re.search(r"\b(?:fast|quick)", said) else None), "until you say stop")
     over = lambda label: re.search(r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)(?<!\bJr)(?<!\bProf)(?<!\b\w)[.!?]\s+\w", label)        # "for the pasta. Liam, stop that": the next sentence is not what it is for
-    if step := when.asked(said):                # "wake me at half past six", "remind me every day at nine to ..."
+    timed = pointed(text, said)
+    if step := when.asked(timed):               # "wake me at half past six", "remind me every day at nine to ..."
         if "for" in step:
             step["for"] = (re.search(r"\W+".join(map(re.escape, step["for"].split())), text, re.I) or [step["for"]])[0]
             if over(step["for"]):
                 return None
         return Reflex("timer", step, "set")
-    timer = clock(said)
+    timer = clock(timed)
     if timer:
         label = timer[1] and (re.search(r"\W+".join(map(re.escape, timer[1].split())), text, re.I) or [timer[1]])[0]        # "call Sam", as he wrote it
         if label and over(label):
