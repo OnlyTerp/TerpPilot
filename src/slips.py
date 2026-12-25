@@ -90,8 +90,8 @@ AT = r"@|(?<= )(?:at|a|je|zu)(?= )"
 PLUS, MINUS = r"\+|(?<= )plus(?= )", r"(?<= )[-\u2212\u2013](?= )"
 OP = re.compile(rf"(?P<by>{TIMES})|(?P<at>{AT})|(?P<plus>{PLUS})|(?P<minus>{MINUS})")
 UNIT = rf"(?: ?(?:{CUR}|(?!(?:times|mal|plus|at|a|je|zu|x)\b)[a-z]{{1,12}}\b))?"
-SUM = re.compile(rf"(?<![\w.,/:-])(?P<x>{CUR}? ?{NUM}{UNIT}(?: ?(?:{TIMES}|{AT}|{PLUS}|{MINUS}) ?(?:{CUR} ?)?{NUM}{UNIT}){{1,8}}) ?(?P<e>=|\b(?:is|are|makes|equals|ist|sind|macht|font|son|sao|fanno)\b) ?(?P<r>{CUR}? ?{NUM})(?P<u> ?(?:{CUR}|%|[a-z]{{1,12}}\b))?(?! ?[x\u00d7*+/=]| ?[-\u2212] ?\d)")
-SHARE = re.compile(rf"(?<![\w.,])(?P<p>\d+(?:[.,]\d+)?) ?(?:%|percent|prozent) (?:of|von|de|di) (?:{CUR})? ?(?P<n>{NUM}) ?(?:{CUR} )?(?:=|is|are|ist|sind|son|sao|est|e) (?P<r>{CUR}? ?{NUM})(?! ?%)")
+SUM = re.compile(rf"(?<![\w.,/:-])(?P<x>{CUR}? ?{NUM}{UNIT}(?: ?(?:{TIMES}|{AT}|{PLUS}|{MINUS}) ?(?:{CUR} ?)?{NUM}{UNIT}){{1,8}}) ?(?P<e>=|\b(?:is|are|makes|equals|ist|sind|macht|font|son|sao|fanno)\b) ?(?P<r>{CUR}? ?{NUM})(?![.,]\d)(?P<u> ?(?:{CUR}|%|[a-z]{{1,12}}\b))?(?! ?[x\u00d7*+/=]| ?[-\u2212] ?\d)")
+SHARE = re.compile(rf"(?<![\w.,])(?P<p>\d+(?:[.,]\d+)?) ?(?:%|percent|prozent) (?:of|von|de|di) (?:{CUR})? ?(?P<n>{NUM}) ?(?:{CUR} )?(?:=|is|are|ist|sind|son|sao|est|e) (?P<r>{CUR}? ?{NUM})(?![.,]\d)(?! ?%)")
 ONES = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 SPELLED = re.compile(rf"\b(?P<w>(?:{either(ONES | TENS)})(?:[ -](?:and |a )?(?:{either(ONES | TENS)}|hundred|thousand)){{0,12}}) \((?P<n>\d[\d,]*)\)")

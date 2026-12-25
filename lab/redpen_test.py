@@ -41,6 +41,7 @@ def plain():
     redpen.Sheet = sheet; check("longer than the model gets: it says so", lambda: ["only checked the spelling of the first part" in t for t in told] == [True, False] or told)
     L = letter(mail("the the keys\n\nthe the desk")); check("each one where it stands", lambda: [s.at for s in slips.checks(L, TODAY)] == [0])
     long = mail("Hi Tim,\n\n" + "We talked about the desk, 40 of them, for Monday. Please see the list of 12 May 2027 again.\n" * 600); check("a very long letter in no time", lambda: seen(found(long)) == [], 1500)
+    for text in ("1.25 x 1.25 = 1.5625", "12.5% of 12.5 is 1.5625"): check(f"a result with four digits behind the dot is read to its end: {text}", lambda: seen(found(mail(text))) == [] or seen(found(mail(text))))
     for name, some in dict(numbers="123 ", plus="1 + ", words="twenty ", names="Hi Tom Tom ", table="3 x lamp 12.50\nsubtotal 5\n").items():
         check(f"nothing but {name}, 60,000 letters: it does not hang", lambda: found(mail(some * (60_000 // len(some)))) is not None, 4000)
 
