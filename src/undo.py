@@ -5,6 +5,7 @@ changed it himself since, and it is his. What cannot be taken back is said, neve
 """
 import bisect
 import contextlib
+import errno
 import os
 import re
 import shutil
@@ -30,6 +31,8 @@ ALL = re.compile(rf"{FRONT}(?:undo everything(?: (?:that )?(?:you|you've|you hav
                  rf"(?:(?:put|change|set|get|bring) (?:it|that|them|things|everything|it all) (?:all )?back(?: to)?|go back(?: to)?){WAS}? before you (?:started|began|did (?:anything|that|it|all that)|touched (?:it|anything)|changed (?:it|anything|things))(?: (?:it|this|that|all this))?){END}")
 ONE = {kind: re.compile(rf"{FRONT}(?:(?:undo|revert|take back) (?:the |that |your )?(?:last )?(?:{words})(?: change)?|(?:put|change|set|turn|take) (?:the |that )?(?:{words}) back{WAS}?){END}") for kind, words in {
     "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|rename|renaming|names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
+# What was taken back is no step of his. There is nothing older that he means by this, so the brain does the thing again, if it can
+AGAIN = re.compile(rf"{FRONT}(?:(?:undo|revert|reverse|take back) (?:the|that|your|this|my)(?: last)? undo(?:ing)?|(?:put|bring) back what (?:you|i)(?: just)? (?:undid|took back|reverted)){END}")
 # Whose: "undo what Codex did". The name has to be one that is on the list
 THEIRS = re.compile(rf"{FRONT}(?:undo|revert|reverse|take back|put back) (?:(?:what(?:ever)?|everything|all|the (?:thing|change|last thing))(?: that)? (?P<a>.+?)(?: has| have| had)?(?: just)? (?:did|done|changed|made|wrote|written|typed|moved|pressed)|(?P<b>.+?)s (?:last )?(?:changes?|steps?|work|things?))(?: there)?{END}")
 MINE, BOTH = re.compile(r"(?:the first(?: one)?|mine|my own|my (?:one|thing|request)|yours|you|terp ?pilots?|what (?:i|you) .+)"), re.compile(r"(?:both|all|everything)(?: of (?:them|it|those))?")
@@ -82,6 +85,8 @@ def asked(text):
     """The step for his words, or nothing. n: how many requests, or "all"; what: only things of that kind."""
     if SAID.match(text):
         return dict(do="undo", what="tab") if re.search(r"\btab\b", text) else dict(do="undo")       # he names it: one that he closed himself is nothing of mine, and no file goes back for it
+    if AGAIN.match(text):
+        return dict(do="undo", what="undo")         # nothing is ever noted down as that
     if m := SOME.match(text):
         return dict(do="undo", n=NUMBERS.get(m[1] or m[2]) or int(m[1]))
     if ALL.match(text):
@@ -159,7 +164,8 @@ class Past:
         """The requests, the newest first, each with what was done for it, the last step first. who: only those of one program, or with "" his own."""
         out, now, kinds = {}, time.time(), (what or "").split()
         for d in reversed(self.done):
-            if now - d.at < (DAY if kinds and d.kind == "files" else AGE) and (d.kind in kinds if kinds else not d.waits()):
+            near = d.job in out and out[d.job][-1].at - d.at < AGE         # a long request is one thing, also when it began more than ten minutes ago
+            if (near or now - d.at < (DAY if kinds and d.kind == "files" else AGE)) and (d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
         return [out[job] for job in sorted(out, reverse=True) if who in (None, self.names.get(job, ""))]      # what an agent did belongs to the request that started it
 
@@ -246,8 +252,9 @@ def take(me, step):
                 continue
             except Left as e:
                 bad += [] if away else [str(e)]         # it was on the page that he has just left again
-            except PermissionError:
-                bad.append("You said no, so I left it.")
+            except PermissionError as e:
+                bad.append("You said no, so I left it." if not e.errno else        # with a number it is Windows that said no
+                           f"Windows did not let me change {os.path.basename(str(e.filename)) if e.filename else 'that'}. It may be open in another program; close it there and say undo that again.")
                 continue                # he may still want it later, as after a stop in the middle
             except Exception as e:
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {str(e).rstrip('.')[:160]}.")
@@ -370,6 +377,8 @@ def on_pc(me, act, window, was):
 
         def reopen():
             now = {t["id"] for t in window.glance().tabs}
+            if not now and not there(window.at["window_id"]):
+                raise Left("That window is closed.")
             if left - now:              # the browser brings back the one that was closed last, and that is his
                 raise Left("You closed another tab since, so I cannot tell which one would come back.")
             window.chord("ctrl+shift+t")
@@ -420,6 +429,7 @@ def windows(host, was, then=lambda: None, **more):
     # A window that fills its screen grows into it for a moment, so there only the screen counts.
     like = lambda a, b: a[1] == b[1] and (a[1] == "small" or a[1] == "full" and home(a[2]) == home(b[2]) or all(abs(x - y) < 16 for x, y in zip(a[2], b[2])))
     pairs = [(old, new) for old in was if there(old[0]) and not like(old, new := look(old[0]))]
+    names, some = {old[0]: name(old[0]) for old, _ in pairs}, lambda hs: names[hs[0]] if len(hs) == 1 else f"{len(hs)} windows"
     if not pairs:
         return note(host, "window", "", gone("The windows were like that already, so there is nothing to put back."), **more)
 
@@ -428,15 +438,19 @@ def windows(host, was, then=lambda: None, **more):
         still = [(old, new) for old, new in pairs if there(old[0])]
         until(lambda: all(like(new, look(old[0])) for old, new in still), .5)      # what was put back a moment ago may still be on its way
         now = [(old, new, look(old[0])) for old, new in still]
+        shut = [old[0] for old, _ in pairs if old[0] not in {x[0] for x, _ in still}]
         his = [name(old[0]) for old, new, at in now if not like(new, at) and not like(old, at)]
         mine = [old for old, new, at in now if like(new, at)]
         system.restore(mine)
         then()
         told = [f"You moved {his[0] if len(his) == 1 else f'{len(his)} windows'} since, so I left {'it' if len(his) == 1 else 'those'}."] if his else []
+        told += [f"{big(some(shut))} {'is' if len(shut) == 1 else 'are'} closed by now."] if shut else []
         if not mine:
-            raise Left(told[0]) if told else Gone("The windows are as they were already.")
+            raise Left(" ".join(told)) if told else Gone("The windows are as they were already.")
+        if told and deed:
+            deed.said = some([old[0] for old in mine])          # he hears what went back, and not what I had moved
         return told
-    note(host, "window", name(pairs[0][0][0]) if len(pairs) == 1 else f"{len(pairs)} windows", back, **more)
+    deed = note(host, "window", some(list(names)), back, **more)
 
 
 # ---- where he was -------------------------------------------------------------
@@ -800,6 +814,17 @@ def known(host, moved, folders):
         s.files.dirty |= set(folders)
 
 
+def carry_home(b, a):
+    """Move it back. While a program has it open, shutil.move makes a copy and then cannot delete the first one: there would be two of it."""
+    try:
+        os.rename(b, a)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        os.rename(b, b)                 # on another drive it has to be copied. This moves nothing, and Windows refuses it for a file that is open
+        shutil.move(b, a)
+
+
 def files(host, pairs, said, ask=None, **more):
     """Moved or renamed: [(from, to)]. ask: the question for files that he did not move himself."""
     pairs = [(str(a), str(b)) for a, b in pairs]
@@ -810,7 +835,7 @@ def files(host, pairs, said, ask=None, **more):
             his_order(host, f"Put back {said}")
         elif not host.approve(ask, ", ".join(sorted({place(b) for _, b in pairs}))[:180]):
             raise PermissionError(said)
-        bad, moved = [], {}
+        bad, moved, held = [], {}, False
         for a, b in reversed(pairs):
             if not os.path.exists(b):
                 bad += [] if os.path.exists(a) else [f"{name(b)} is not in {place(b)} any more."]
@@ -819,15 +844,20 @@ def files(host, pairs, said, ask=None, **more):
             else:
                 try:
                     os.makedirs(os.path.dirname(a), exist_ok=True)
-                    shutil.move(b, a)
+                    carry_home(b, a)
                     moved[os.path.normcase(b)] = a
                 except OSError as e:
+                    held = held or isinstance(e, PermissionError)
                     bad.append(f"{name(b)} stays in {place(b)}: " + ("it is open in another program." if getattr(e, "winerror", 0) == 32 else f"Windows said no, {e.strerror or e}."))
         known(host, moved, {os.path.dirname(p) for pair in pairs for p in pair})
+        if held:                        # what is back already is passed over the next time
+            raise Held(f"Put back {len(moved)} of {said}. " * bool(moved) + " ".join(bad[:3]))
         if not moved:
             raise Left(" ".join(bad[:3])) if bad else Gone(f"{big(said)} {'is' if len(pairs) == 1 else 'are'} back already.")
+        if bad and deed:
+            deed.said = f"{len(moved)} of {said}"
         return bad
-    note(host, "files", said, back, **more)
+    deed = note(host, "files", said, back, **more)
 
 
 def folder(host, path):
@@ -869,8 +899,10 @@ def recycled(host, paths, **more):
             raise Held((f"Put back {count - len(bad)} of {count} files. " if len(bad) < count else "") + " ".join(bad[:3]))
         if len(bad) == len(paths):
             raise Left(" ".join(bad[:3]))
+        if bad and deed:
+            deed.said = f"{count - len(bad)} of {said}"
         return bad
-    note(host, "files", said, back, **more)
+    deed = note(host, "files", said, back, **more)
 
 
 def made(host, path, what):
@@ -902,7 +934,13 @@ def made(host, path, what):
         system.bin_takes(mine)
         if not host.approve(f"Move {base(mine[0]) if len(mine) == 1 else f'{len(mine)} files'} to the Recycle Bin", f"{what}, in {base(os.path.dirname(mine[0]))}" + (": " + ", ".join(map(base, mine)) if len(mine) > 1 else "")):
             raise PermissionError(name)
-        system.recycle(*mine)
+        try:
+            system.recycle(*mine)
+        except pc.Trouble as e:
+            if not any(map(os.path.exists, mine)):
+                raise
+            known(host, {}, {os.path.dirname(p) for p in mine})
+            raise Held(f"{big(str(e).rstrip('.'))}, so {name} may be open in another program. Close it there and say undo that again.")
         known(host, {}, {os.path.dirname(p) for p in mine})
         return [f"You changed {base(p)} since, so I left it." for p in here if p not in mine]
     note(host, "files", f"Put {what} in the Recycle Bin.", back)

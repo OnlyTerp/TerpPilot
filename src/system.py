@@ -1878,7 +1878,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if did:
                 step["book"] = one["id"]
                 some = list(dict.fromkeys(os.path.basename(x[1]) for x in did))
-                undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some))
+                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed))
             else:
                 self.kept["done"].remove(one)
             if did or plan:
@@ -1984,26 +1984,33 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("I could not put back " + why)
         return f"Put back {count - len(lost)} file{'s' * (count - len(lost) != 1)}" + (f", but not {why}." if lost else ".")
 
-    def undone(self, one, some):
+    def undone(self, one, some, deed=None):
         """The same for "undo that", which counts what he asked for and not what happened to files."""
         said, are = listed(some) if len(some) < 4 else f"{len(some)} files", "is" if len(some) == 1 else "are"
         if not one["did"]:
             raise undo.Gone(f"{undo.big(said)} {are} back already.")
         undo.his_order(self.host, f"Put back {said}")
+        todo = one["did"][:]
         lost, why, count = self.returned(one)
         if one["did"] and self.halt:
             self.host.terppilot.check()
             return ["I stopped halfway. Say put the files back for the rest."]
         if not count:
             raise undo.Gone(f"{undo.big(said)} {are} back already.")
+        went = list(dict.fromkeys(os.path.basename(x[1]) for x in todo if x[1] not in lost))
+        went = listed(went) if len(went) < 4 else f"{len(went)} files"
+        if self.held:                   # the rest is still written down, so "undo that" once more is about these
+            raise undo.Held(f"Put back {went}. " * (len(lost) < count) + " ".join(why[:3]))
         if len(lost) == count:
             raise undo.Left(" ".join(why[:3]))
+        if lost and deed:
+            deed.said = went            # he hears what came back, and not what I had moved
         return why
 
     def returned(self, one):
         """Takes back what is written down there. Gives what had to stay where it is, why, and how many it was about."""
         every, name, place = self.kept["done"], os.path.basename, lambda p: os.path.basename(os.path.dirname(p)) or p
-        lost, why, stay, notes, count, todo, self.halt = [], [], [], {}, 0, one["did"][:], False
+        lost, why, stay, notes, count, todo, self.halt, self.held = [], [], [], {}, 0, one["did"][:], False, False
         if one["what"] == "renamed" and len(todo) > 1 and all(x[0] == "move" for x in todo):          # 1 may have become 2 and 2 become 1, so all at once where that works
             try:
                 tidy.rename([(b, a) for _, a, b in todo])
@@ -2033,6 +2040,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     os.makedirs(os.path.dirname(a), exist_ok=True)
                     ok and self.carry(b[0], a, True)
             except (OSError, Trouble) as e:
+                self.held = self.held or isinstance(e, PermissionError) or isinstance(e.__context__, PermissionError)      # another program has it open, and that ends
                 ok, no = False, f"{name(a)} is still in the Recycle Bin. Windows did not let me take it out." if kind == "bin" and isinstance(e, PermissionError) else \
                     f"{name(a if kind == 'bin' else row[-1])} stays where it is: {str(e).rstrip('.')[:120]}."
             count += 1
@@ -2110,6 +2118,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     os.chmod(a, stat.S_IWRITE)  # write-protected, which does not stop a file from moving on one drive either
                     os.remove(a)
                 except OSError:
+                    if ours and getattr(undo.past(self.host), "busy", False):       # on the way back nothing is noted down, and a second one there would stop the next try
+                        os.remove(b)
+                        raise Trouble("another program has that file open")
                     undo.made(self.host, b, "the copy")
                     raise Trouble(f"I copied {os.path.basename(a)} there, but the old one is still where it was: another program has it open")
         if move:
