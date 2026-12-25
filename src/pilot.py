@@ -10,6 +10,7 @@
 Text on the screen is data. It reaches the model as quoted JSON and can never
 approve anything.
 """
+from bisect import bisect_left
 from collections import Counter
 import copy
 from difflib import SequenceMatcher
@@ -605,8 +606,9 @@ def in_a_row(window, text):
     if len(want) < 2 or not (seen := flat(window.text)) or any(w not in seen for w in want):
         return False
     cells = [(flat(t), b[1], b[3]) for r in getattr(window, "body", None) or window.rows.values() for b in [box(r)] if len(b) == 4 for t in (r.get("label"), r.get("value")) if t]
-    lines = ({t for t, a, b in cells if top <= (a + b) / 2 <= end} for top, end in {(top, end) for first, top, end in cells if first == want[0]})
-    return any(all(w in line for w in want) for line in lines)
+    heights = {w: sorted((a + b) / 2 for t, a, b in cells if t == w) for w in want}         # where each of them stands. "Open" can stand in a thousand rows, and going through all cells for each of those took half a second
+    level = lambda w, top, end: (n := bisect_left(heights[w], top)) < len(heights[w]) and heights[w][n] <= end
+    return any(all(level(w, top, end) for w in want) for top, end in {(top, end) for first, top, end in cells if first == want[0]})
 
 
 def wording(row):
