@@ -133,6 +133,10 @@ def test_words():
     ok("two columns that say the same all the way down need none", r.column(step("Pieces", "2"), ["2"], cities, [0], cities.rows[1:]).cols == (3,))
     e = says(lambda: r.column(step("City", "Lyno"), ["Lyno"], cities, [0], cities.rows[1:])); ok("a slip of the finger is asked about, not repeated", isinstance(e, rest.Ask) and '"Lyno"' in str(e) and "always" in str(e), e)
     ok("what stands in no column is always the same", r.column(step("Notes", "fragile"), ["fragile"], cities, [0], cities.rows[1:]) is None)
+    two, asked = [step("City", "Lyon", nth=n, of=2) for n in (0, 1)], []
+    for n in (0, 1):
+        e = says(lambda: [r.column(d, ["Lyon"], cities, [0], cities.rows[1:]) for d in two]); asked.append(str(e)); r.fixed.update({e.what: e.options[n]} if isinstance(e, rest.Ask) else {})
+    got = says(lambda: [r.column(d, ["Lyon"], cities, [0], cities.rows[1:]).cols for d in two]); ok("two boxes called City: he is asked about each, and each keeps its own answer", got == [(1,), (2,)] and "number 1" in asked[0] and "number 2" in asked[1], (got, asked)); r.fixed.clear()
     ok("a second example settles it", r.column(step("City", "Lyon"), ["Lyon", "Oslo"], cities, [0, 1], []).cols == (2,))
     e = says(lambda: r.column(step("Notes", "a"), ["fragile", "urgent"], cities, [0, 1], [])); ok("two examples that nothing explains are not guessed", isinstance(e, Trouble) and "urgent" in str(e), e)
 
