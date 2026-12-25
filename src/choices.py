@@ -633,6 +633,13 @@ def source(m):
     return dict(claude="claude", chatgpt="chatgpt", local=f"at {m.get('address')}", api=f"key {m.get('key')}")[m["use"]]
 
 
+def keyed(text, address=False):
+    """Is there a key in what stands in the box for a model or an address: alone, in quotes, behind a name and "=", or inside an address? An address has parts that are long and odd without being
+    one, such as the account in that of a gateway, so in there only what begins like the keys of the known services counts."""
+    words = [w for w in re.split("[\\s\"'\u201c\u201d=,;]+", text) if w]
+    return any(configure.keyish(w) and (len(w) >= 20 or not address) for w in words) or any(len(w) >= 20 and (w.startswith(("sk-", "sk_")) or parts.SHAPE.match(w)) for w in re.split(r"[/?&@:]", " ".join(words)) if address or "://" in text)
+
+
 class Choices:
     """What the page asks for, one thing after the other, and what it shows."""
 
@@ -709,9 +716,20 @@ class Choices:
             if "ears" not in self.found or "voices" not in self.found:         # those do not change while it runs, and the first time they take seconds
                 self.show()
                 self.found.update(together(ears=lambda: {n: heard_by(n) for n, _, _ in EARS if n != "off"}, voices=lambda: speech.Engine().names))
+            self.settle()
         finally:
             self.looks.release()
         self.show()
+
+    def settle(self):
+        """He signed in after the health check: that line of it is right now. The others stay as they were found, until the next check."""
+        h, names = self.health, {f"Signed in to {accounts.NAMES[who]}" for who in accounts.NAMES if self.found.get(who) == "in"}
+        if any(c["name"] in names and not c["ok"] for c in h.get("checks", [])):
+            checks = [{**{k: v for k, v in c.items() if k != "do"}, "ok": True, "seen": "since the check", "fix": ""} if c["name"] in names and not c["ok"] else c for c in h["checks"]]
+            ok = all(c["ok"] or not c["needed"] for c in checks)
+            new = dict(h, ok=ok, checks=checks, report=report(ok, checks))
+            if self.health is h:                # no other check has begun meanwhile
+                self.health = new
 
     def rows(self, s):
         """Every brain he could have, as the page shows it."""
@@ -924,8 +942,22 @@ class Choices:
             return out
         raise No("There is no such choice.")
 
+    def slipped(self, do, d):
+        """A key in the box for a model or an address. It goes nowhere from here, not even back to the page: that is only told which box to clear."""
+        lists = [v for v in (*self.lists.values(), *(self.found or {}).values()) if isinstance(v, list)] + [o.get(k) or [] for o in list(self.offers.values()) if o for k in ("hears", "says", "voices")]
+        typed = [str(d.get("id") or "")] if do == "address" else [x for x in (str(d.get(k) or "") for k in ("model", "speaker")) if not any(x in v for v in lists)]          # what a server itself calls so is a name
+        if not any(keyed(x, do == "address") for x in typed):
+            return False
+        what, id = str(d.get("what")), "" if do == "address" else str(d.get("id") or "")
+        self.tried[f"{what} {id}"] = wrong = dict(wrong="That looks like an API key. It was not used and not kept, and the box is empty again. A key goes into a Windows variable such as OPENAI_API_KEY, never in here")
+        self.show(last=wrong, slip=dict(what=what, id=id))
+        return True
+
     def change(self, do, d):
         what, id = str(d.get("what")), str(d.get("id") or "")
+        self.tried.pop(f"{what} ", None)        # what was said about a key in the box for an address
+        if self.slipped(do, d):
+            return
         waited = False
         if what in ("voice", "ears") and do == "use":           # those are part of a call. The newest wish counts
             self.wish[what], s = d, self.server.session
