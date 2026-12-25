@@ -269,12 +269,14 @@ def not_own(heard, saying, close=False, half=False):
 CALLS = re.compile(r"\b(?:talk|talking) (?:in|during) (?:my )?(?:calls|meetings)$")       # a wish about all of his video calls, for meetings.py. "Don't talk during this meeting" means now
 
 
-# "Be quiet. After the meeting.": a piece that is no sentence of its own belongs to the one before it.
-LEFTOVER = re.compile(r"(?:(?:after|before|at|in|on)(?: (?!(?:i|we|you|he|she|they|it|let's)\b|\w+'(?:ll|m|re|ve)\b)[\w']+){1,4}|(?:once|when(?:ever)?|if)(?: [\w']+){2,4}|(?:not now|later|tomorrow|tonight)(?: (?:morning|afternoon|evening|night|at [\w ]+))?)")
+# "Be quiet. After the meeting.": a piece that is no sentence of its own belongs to the one before it. A question or an order is one.
+LEFTOVER = re.compile(r"(?:(?:after|before|at|in|on)(?: (?!(?:i|we|you|he|she|they|it|let's)\b|\w+'(?:ll|m|re|ve)\b)[\w']+){1,4}|(?:once|when(?:ever)?(?! (?:does|do|did|is|are|was|were|will|would|can|could|should|has|have)\b)|if)(?: [\w']+){2,4}|(?:not now|later|tomorrow|tonight)(?: (?:morning|afternoon|evening|night|at [\w ]+))?)")
 
 def hushed(text):
     """The part of it that asks for quiet, or nothing. All of it, else what stands before a new sentence: "Be quiet. When I need you, I'll call you" is for now, and "be quiet when I'm in a game" is not."""
-    pieces = lambda n: LEFTOVER.fullmatch(" ".join(clean(re.split(r"[.!?\u2026]", said[n:].lstrip(".!?\u2026\"')\u201d "))[0])))
+    def pieces(n):
+        rest = re.match(r"[^.!?\u2026]*[.!?\u2026]?", said[n:].lstrip(".!?\u2026\"')\u201d "))[0]
+        return not rest.endswith("?") and LEFTOVER.fullmatch(short := " ".join(clean(rest))) and not (short.startswith(("at ", "in ", "on ", "after ", "before ")) and has_order(rest))
     said = tongue.en(text)
     ends = [m.start() for m in re.finditer(r"[.!?\u2026]+[\"')\u201d]*\s+(?=[\"'(\u201c]*(\w))", said) if m[1].isupper()]
     return next((x for x in (said, *(said[:n] for n in reversed(ends) if not pieces(n))) if HUSH.match(" ".join(clean(x)))), "")

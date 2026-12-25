@@ -93,7 +93,7 @@ for said, want in (("Be quiet.", "hush"), ("shut up and listen", "hush"), ("be q
                    ("be quiet if you can, I'm on the phone", "hush"), ("Be quiet if you can, thanks.", "hush"), ("be quiet if you can, thank you", "hush"), ("be quiet if you can until I'm back", "hush"), ("be quiet if you want to save the battery", None),
                    ("Be quiet if you can tonight when the baby is asleep", None), ("be quiet tonight when the film starts", None), ("be quiet if you can when I start recording", None), ("be quiet today", "hush"), ("be quiet for me please", "hush"), ("be quiet for me if you can after nine", None), ("be quiet in ten minutes", None), ("be quiet tomorrow", None), ("be quiet in here", "hush"),
                    ("be quiet if possible", "hush"), ("be quiet if possible when I'm on air", None), ("be quiet for ten minutes if you can once the call starts", None), ("Be quiet if you can as the movie starts", None), ("be quiet as the show begins", None), ("Be quiet for ten minutes, as my presentation starts in five minutes and I need to prepare.", "hush"), ("Be quiet, as the movie starts soon", "hush"),
-                   ("Be quiet for ten minutes. After the meeting.", None), ("Shut up. After the meeting I'll call you.", "hush"), ("Be quiet. When I'm in a game.", None), ("Be quiet. Tomorrow.", None), ("Shut up. Tomorrow we talk about it.", "hush"), ("Be quiet. After that I need you again.", "hush"), ("be quiet if you can as I'm on the phone", "hush"),
+                   ("Be quiet for ten minutes. After the meeting.", None), ("Be quiet for ten minutes. When does the movie start?", "hush"), ("Be quiet for ten minutes. When does the movie start", "hush"), ("Be quiet for ten minutes. When the movie starts.", None), ("Be quiet. In Chrome open YouTube.", "hush"), ("Be quiet. At what time is dinner?", "hush"), ("Shut up. After the meeting I'll call you.", "hush"), ("Be quiet. When I'm in a game.", None), ("Be quiet. Tomorrow.", None), ("Shut up. Tomorrow we talk about it.", "hush"), ("Be quiet. After that I need you again.", "hush"), ("be quiet if you can as I'm on the phone", "hush"),
                    ("Be quiet for ten minutes. Tomorrow is going to be busy.", "hush"), ("Shut up. When I need you I'll call you.", "hush"), ("Okay. Stop talking! If somebody calls, I'll take it.", "hush"), ("Be quiet when I'm in a game. Tomorrow I play again.", None), ("Be quiet for ten minutes tomorrow. I have a call.", None), ("Be quiet at 8 p.m. Tomorrow too.", None)):
     check(f"{'quiet now' if want else 'not now, that is for later'}: {said}", words.mode(said) == want, words.mode(said))
 for said, want in (("Be quiet for ten minutes.", 600), ("keep quiet for the next twenty minutes please", 1200), ("Shut up for an hour and a half", 5400), ("be quiet for a second", 1), ("be quiet for now", None), ("be quiet", None), ("Be quiet for 1.5 minutes.", 90), ("be quiet for half a minute", 30), ("be quiet for a couple of minutes", 120), ("be quiet for a few minutes please", 300), ("be quiet for a quarter of an hour", 900),
@@ -223,7 +223,7 @@ now[:] = both[:1]; check("close Notepad++ with only Notepad open: nothing is clo
 now[:] = both[1:]; check("and the other way round", not closes("close Notepad"), closes("close Notepad"))
 # ---- apps with names in other alphabets: each one was called nothing, so all of them were the same one, and none could be opened
 E = desktop.Desktop.__new__(desktop.Desktop); there = [dict(window_id=1, app_name="WeChat.exe", title="文件传输助手")]; began = []
-E.windows, E.apps, E.front, E.front_of = lambda: there, None, None, lambda x: x["title"]
+E.windows, E.listed, E.apps, E.front, E.front_of = lambda age=2: there, ([], [], 0.0), None, None, lambda x: x["title"]
 E.hands = NS(call=lambda *a: dict(ok=True, data=dict(apps=[dict(name=n, launch_path=n) for n in ("Блокнот", "Калькулятор", "微信", "Paint")])))
 E.start = lambda path: (began.append(path), there.append(dict(window_id=len(there) + 1, app_name="app.exe", title=f"1 - {path}")))
 check("other alphabets: every app keeps its own name", len(E.installed()) == 4 and E.has("Блокнот") and not E.has("网易云音乐") and E.running("微信") is None, list(E.installed()))
@@ -295,10 +295,10 @@ def visits(url, loads=(), after=None, title_after=None):
     def key(k):
         if k == "enter": bar.text = "en.wiki.example/wiki/Cat"; after and p.__dict__.update(url=after, title=title_after)
     p.key, p.steady = key, lambda: p
-    kept, pages.client = pages.client, lambda: NS(edit=1, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
+    kept, pages.tabs = (pages.client, pages.tabs), lambda hwnd: []; pages.client = lambda: NS(edit=1, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
     try: how = "the same" if p.visit(url) else "there"
     except pages.Stop as e: how = str(e)
-    finally: pages.client = kept
+    finally: pages.client, pages.tabs = kept
     return how, time.perf_counter() - t
 again = "https://en.wiki.example/w/index.php?search=cat"
 how, took = visits(again, [False, True, True]); check("a search that leads to the page he is on: done as soon as it has loaded", how == "the same" and took < 1, (how, took))
