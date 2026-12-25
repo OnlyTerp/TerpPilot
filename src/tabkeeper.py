@@ -149,7 +149,7 @@ def why_kept(tab, named):
         return "a call or a recording is going on"
     if PINNED.search(raw):
         return "pinned"
-    return "it plays sound" if pages.makes_sound(raw) and not named else ""
+    return "it plays sound" if tab["loud"] and not named else ""
 
 
 def fits(name, label):
@@ -171,7 +171,7 @@ def fits(name, label):
     rule = reflex.SITES.get(want, "")
     if rule and (hit := re.search(rule, bare)):
         # a rule for the end of a title knows it, if a part of the title begins there: not "Why I left YouTube". Others find the word anywhere
-        return 2 if re.search(r": r/\S+$", bare) and hit[0].startswith(": ") or rule.endswith("$") and (hit[0].startswith("/") or bare[hit.start():] == ends[-1]) else 1
+        return 2 if re.search(r": r/\S+$", bare) and hit[0].lstrip().startswith(": ") or rule.endswith("$") and (hit[0].startswith("/") or bare[hit.start():] == ends[-1]) else 1
     if len(want) < 3:                           # "x" is in many a title
         return 0
     same = lambda a, b: a == b or min(len(a), len(b)) > 3 and a.rstrip("s") == b.rstrip("s")
@@ -186,7 +186,7 @@ def certain(name, label):
     if fits(name, label) < 2:
         return False
     return len(ends) < 2 or fits(name, ends[-1]) == 2 or bool(re.search(r"\w\.[a-z]{2,4}$", ends[0].casefold())) and fits(name, ends[0]) == 2 or \
-        bool((rule := reflex.SITES.get(" ".join(words.clean(name)))) and (hit := re.search(rule, bare)) and (hit[0].startswith(": ") or hit.end() == len(bare)))
+        bool((rule := reflex.SITES.get(" ".join(words.clean(name)))) and (hit := re.search(rule, bare)) and (hit[0].lstrip().startswith(": ") or hit.end() == len(bare)))
 
 
 def in_order(tabs):
@@ -283,7 +283,7 @@ def card(found, double=False):
     """The question and its lines."""
     n = len(found.close)
     what = f"Close {'these' if n > 1 else 'this'} {tabs_(n, 'duplicate') if double else tabs_(n) if n > 1 else 'tab'}"
-    lines = [f"{i}. {short(t, 90)}" + (" (plays sound)" if pages.makes_sound(t["raw"]) else "") for i, t in enumerate(found.close, 1)]
+    lines = [f"{i}. {short(t, 90)}" + (" (plays sound)" if t["loud"] else "") for i, t in enumerate(found.close, 1)]
     return what + ("; one of each stays" if double else ""), lines + [f"Stays open: {short(t)} ({why})" for t, why in found.stay[:12]] + ([f"{len(found.stay) - 12} more stay open"] if len(found.stay) > 12 else []) + \
         ([f"{tabs_(found.private, 'private')} {'stays' if found.private == 1 else 'stay'} open"] if found.private else [])
 
@@ -363,7 +363,7 @@ class Tabkeeper:
     # ---- looking ------------------------------------------------------------
     def tabs(self, page):
         """The tabs as they are now, each with all that the browser says about it."""
-        return [dict(t, raw=(t["el"].CachedName or "") if t["label"] != SECRET else "") for t in pages.tabs(page.at["window_id"])]
+        return [dict(t, raw=(t["el"].CachedName or "") if t["label"] != SECRET else "", loud=t["label"] != SECRET and pages.makes_sound(t["el"])) for t in pages.tabs(page.at["window_id"])]
 
     def windows(self, step, page):
         if step.get("where") != "all":
@@ -502,7 +502,7 @@ class Tabkeeper:
             return "it was gone already"
         if t["label"] == SECRET or title(t) != title(tab):
             return "it shows something else now"
-        if why := why_kept(t, named or pages.makes_sound(tab["raw"])):
+        if why := why_kept(t, named or tab["loud"]):
             return why
         if len(now) < 2:
             return "without it the window would close"

@@ -55,7 +55,7 @@ def words_alone():
 # ---- which tabs ---------------------------------------------------------------
 def tab(i, name, on=False, x=None):
     """As page.tabs gives it, from what Chrome calls it."""
-    return dict(id=i, role="TabItem", web=False, label=name if name == tk.SECRET else page.tab_name(name), raw=name, selected=on, at=((x if x is not None else i) * 100, 0, (x if x is not None else i) * 100 + 100, 30))
+    return dict(id=i, role="TabItem", web=False, label=name if name == tk.SECRET else page.tab_name(name), raw=name, loud=" - Audio playing" in name, selected=on, at=((x if x is not None else i) * 100, 0, (x if x is not None else i) * 100 + 100, 30))
 
 
 ROW = [tab(1, "(12) lofi hip hop - YouTube - Audio playing"), tab(2, "Inbox (4) - ada@example.com - Gmail - Pinned"), tab(3, "Kettle, 1.7 L : Harbor & Finch"), tab(4, "How to descale a kettle - YouTube", True), tab(5, "YouTube changes its rules - Northbank News"),
@@ -127,7 +127,7 @@ class Browser:
     def strip(self):
         out = []
         for n, t in enumerate(self.tabs_):
-            bare = t["name"]; el = Fake(CachedName=bare, t=t, FindAll=lambda how, rule, t=t: (lambda b: Fake(Length=len(b), GetElement=b.__getitem__))([] if "Pinned" in t["name"] or t["tight"] and not t["on"] else [Fake(t=t, CurrentName="Close", CurrentClassName="TabCloseButton")]))
+            bare = t["name"]; el = Fake(CachedName=bare, CurrentName=bare, CurrentFrameworkId="Chrome", t=t, FindAll=lambda how, rule, t=t: (lambda b: Fake(Length=len(b), GetElement=b.__getitem__))([] if "Pinned" in t["name"] or t["tight"] and not t["on"] else [Fake(t=t, CurrentName="Close", CurrentClassName="TabCloseButton")]))
             out.append(dict(id=t["id"], role="TabItem", web=False, label=tk.SECRET if "secret" in bare else page.tab_name(bare), selected=t["on"], at=(100 * n, 0, 100 * n + 100, 30), el=el))
         return out
     def glance(self): return self
