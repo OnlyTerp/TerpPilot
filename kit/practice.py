@@ -14,7 +14,9 @@
     host.fetched                                 every request that went out: dict(how="GET", url=..., send=None). One without an answer in host.web fails the test
     a.real, a.module                             the Addon itself and its addon.py, to put pretend things into them
     a.real.host.data                             the add-on's own folder, when it keeps its host as self.host. host.data is TerpPilot's, and the add-on's lies in it: host.data / "addons-data" / NAME
-    Window("Total", dict(role="Button", label="Buy"), title="Shop")      a pretend window to hand to serve and quick: a text, or a row with a role
+    Window("Total", dict(role="Button", label="Buy"), title="Shop")      a pretend window to hand to serve and quick: a text, or a row with a role.
+                                                 host.step works in it: a click turns a CheckBox or picks a RadioButton, and set writes the value. Give those selected=False or True
+    host.trouble = True                          from now on what host.step presses changes nothing. An error instead, such as PermissionError("you said no"), is raised by it
 
 Nothing here is real: no voice, no model, no window of the user's, and a folder that is gone afterwards.
 """
@@ -72,8 +74,8 @@ class Host:
         self.yes, self.answer, self.said, self.live, self.open = False, "", "", False, False
         self.cards, self.asked, self.aloud, self.known, self.shown, self.steps, self.logged, self.minds = [], [], [], [], [], [], [], []
         self.web, self.fetched, self.unknown, self.pretend = {}, [], [], self.internet
-        self.desktop = self.draw = None
-        self.terppilot = SimpleNamespace(act=lambda step, window: self.steps.append(step))
+        self.desktop = self.draw = self.trouble = None
+        self.terppilot = SimpleNamespace(act=self.act)
 
     @property
     def waiting(self):
@@ -91,6 +93,14 @@ class Host:
         end = time.monotonic() + 5
         while self.line.behind and time.monotonic() < end:          # what was kept back is said now, so the test can look at once
             time.sleep(.001)
+
+    def act(self, step, window):
+        """What host.step leads to."""
+        self.steps.append(step)
+        if isinstance(self.trouble, Exception):
+            raise self.trouble
+        if isinstance(window, Window) and not self.trouble:
+            window.takes(step)
 
     def approve(self, what, item="", who=""):
         self.asked.append(what)
@@ -158,8 +168,24 @@ class Window:
         rows = [dict(dict(id=n, role="Text", label="", value="", selected=False, enabled=True), **(dict(label=r) if isinstance(r, str) else r)) for n, r in enumerate(rows, 1)]
         self.rows = {r["id"]: r for r in rows if r["role"] != "Text"}
         self.labels = [r["label"] for r in rows if r["role"] == "Text"]
-        self.text = "\n".join([title, *(f"{r['label']}\n{r['value']}" for r in rows), *self.labels])
+        self.all = rows
+        self.write()
         self.__dict__.update(more)
+
+    def write(self):
+        self.text = "\n".join([self.title, *(f"{r['label']}\n{r['value']}" for r in self.all), *self.labels])
+
+    def takes(self, step):
+        """Somebody presses or writes in it. For a window that does something else, give it a function of your own: window.takes = ..."""
+        row = self.rows[step["id"]] if "id" in step else {}
+        if step["do"] == "click" and row.get("role") == "CheckBox":
+            row["selected"] = not row["selected"]
+        elif step["do"] == "click" and row.get("role") == "RadioButton":
+            for r in self.rows.values():
+                r["selected"] = r is row if r["role"] == "RadioButton" else r["selected"]
+        elif step["do"] == "set":
+            row["value"] = str(step["value"])
+            self.write()
 
     def read(self):
         return self
