@@ -54,12 +54,12 @@ def refused(name, what, says, **k):
 
 # reading, and a yes or a no
 z = pack(files(), "one.zip"); r, w = run("read", z)
-check("read says what it is, what it may do and where", r == 0 and "dice 1, by Ann" in w and "read and write files (files): addon.py:1 opens a file" in w and hashlib.sha256(Path(z).read_bytes()).hexdigest() in w and "3 files" in w, w)
+check("read says what it is, what it may do and where", r == 0 and "dice 1\nIt says it is by Ann." in w and "read and write files (files): addon.py:1 opens a file" in w and hashlib.sha256(Path(z).read_bytes()).hexdigest() in w and "3 files" in w, w)
 check("  and that it is no proof, and changes nothing", "no proof" in w and there() == [], (w, there()))
 for no in ("no", "", "y", "yes please", None):
     r, w = run("get", z, says=no); check(f"get: {no!r} is not a yes", r == 1 and there() == [] and "Nothing was changed" in w, w)
 r, w = run("get", z, says="yes"); check("get puts it there, and only its files", r == 0 and there() == ["addons/dice/addon.py", "addons/dice/addon.toml", "addons/dice/test.py"] and sorted(os.listdir(OWN)) == ["dice"], (w, there()))
-check("  and it is off, and the user hears how to switch it on", not parts.FILE.exists() and not (DATA / "addons-read.json").exists() and "It is off" in w and "settings, Add-ons, dice" in w, w)
+check("  and it is off, and the user hears how to switch it on", not parts.FILE.exists() and not (DATA / "addons-read.json").exists() and "It is off" in w and "Under Add-ons, switch on dice" in w.split("It is off")[1] and "Open TerpPilot's settings" in w and "remove dice" in w.splitlines()[-1], w)
 r, w = run("list"); check("list shows it, and that it is off", r == 0 and "dice 1, off." in w and "read and write files" in w, w)
 r, w = run("get", z, "--yes"); check("the same again changes nothing", r == 0 and "exactly this" in w and not (DATA / "addons-removed").exists(), w)
 
@@ -78,20 +78,29 @@ move, n = share.move, []
 def breaks(a, b): n.append(1); return move(a, b) if len(n) != 2 else (_ for _ in ()).throw(OSError(28, "No space left"))
 share.move = breaks; r, w = run("get", z, "--yes"); share.move = move; check("cut off in the middle: the old one is back", r == 1 and "No space left" in w and 'version="2"' in (OWN / "dice" / "addon.toml").read_text() and os.listdir(OWN) == ["dice"], (w, os.listdir(OWN)))
 real, seen = extras.prints, []
-def eaten(folder): got = real(folder); return dict(got, x="") if folder == OWN / "dice" and seen.append(1) is None and len(seen) > 1 else got
+def eaten(folder): got = real(folder); return dict(got, x="") if folder == OWN / "dice" and seen.append(1) is None and len(seen) > 3 else got
 extras.prints = eaten; r, w = run("get", z, "--yes"); extras.prints = real; check("what arrives is read back, and is not kept when it is something else", r == 1 and "not what was read" in w and 'version="2"' in (OWN / "dice" / "addon.toml").read_text(), w)
+
+def sure(then): return lambda q: (then(), True)[1]
+asked, share.sure = share.sure, sure(lambda: (OWN / "dice" / "new.txt").write_text("x")); r, w = run("get", z); check("the one that is there changed while the user was asked: it is left as it is", r == 1 and "in the meantime" in w and (OWN / "dice" / "new.txt").is_file() and os.listdir(OWN) == ["dice"], w); (OWN / "dice" / "new.txt").unlink()
+share.sure = sure(lambda: run("get", pack(files("twin", "")), "--yes")); r, w = run("get", pack(files("twin", "", version="2"), "twin2.zip")); share.sure = asked; check("two at once: the first one stays, the second says so", r == 1 and "in the meantime" in w and 'version="1"' in (OWN / "twin" / "addon.toml").read_text() and sorted(os.listdir(OWN)) == ["dice", "twin"], (w, os.listdir(OWN))); shutil.rmtree(OWN / "twin")
+n.clear()
+def stuck(a, b): n.append(1); return move(a, b) if len(n) < 2 else (_ for _ in ()).throw(share.Bad("in use"))
+share.move = stuck; r, w = run("get", z, "--yes"); share.move = move; back = share.re.search(r"could not be put back. It is in (.+)\.", w); check("the old one cannot be put back either: the user hears where it is", r == 1 and back and (Path(back[1]) / "addon.py").is_file(), w); move(Path(back[1]), OWN / "dice")
+for name, age in ((".coming-old", 2e5), (".coming-now", 60)): (OWN / name / "add-on").mkdir(parents=True); os.utime(OWN / name, (share.time.time() - age,) * 2)
+run("get", z, says="no"); check("what a crash left behind is cleared a day later, and one that is at work is left alone", sorted(os.listdir(OWN)) == [".coming-now", "dice"], os.listdir(OWN)); shutil.rmtree(OWN / ".coming-now")
 
 # removing
 (DATA / "addons-data" / "dice").mkdir(parents=True); r, w = run("remove", "dice", says="no"); check("remove: no", r == 1 and (OWN / "dice").is_dir(), w)
 r, w = run("remove", "dice", says="yes"); kept = [p for p in (DATA / "addons-removed").iterdir() if (p / "more.py").is_file()]
 check("remove: yes keeps it elsewhere, and says where its data stays", r == 0 and not (OWN / "dice").exists() and len(kept) == 1 and str(kept[0]) in w and str(DATA / "addons-data" / "dice") in w, (w, kept))
-r, w = run("get", kept[0], "--yes"); check("  and it can be had back", r == 0 and (OWN / "dice" / "more.py").is_file(), w)
+r, w = run("get", kept[0], "--yes"); check("  and it can be had back, with a word about what it finds there", "was here before" in w and str(DATA / "addons-data" / "dice") in w and r == 0 and (OWN / "dice" / "more.py").is_file(), w)
 for name in ("mate", "../addons", "..", "", "draw", "Dice", str(OWN / "dice")): r, w = run("remove", name, says="yes"); check(f"remove {name[-12:]!r} touches nothing", r == 1 and (OWN / "dice").is_dir() and (SHIPPED / "mate").is_dir(), w)
 shutil.rmtree(OWN / "dice")
 
 # hostile names
 for name in ("../evil.py", "dice/../../evil.py", "/evil.py", "C:/evil.py", "C:evil.py", "..\\evil.py", "dice\\evil.py", "\\\\pc\\evil.py", "dice/con", "dice/NUL.txt", "dice/aux.py", "dice/com1.py", "dice/lpt¹", "dice/con .txt", "dice/a./b.py", "dice/a.py.", "dice/a.py ", "dice/a.py:hidden", "dice/./a.py", "dice//a.py",
-             "dice/a\nb.py", "dice/a\x1b[2J.py", "dice/\u202eyp.exe", "dice/what?.py", "dice/ADDON~1.PY", "dice/" + "a" * 200, "dice/" + "a/" * 9 + "b", "../"):
+             "dice/a\nb.py", "dice/a\x1b[2J.py", "dice/\u202eyp.exe", "dice/what?.py", "dice/ADDON~1.PY", "dice/addon\u3164.py", "dice/a\u2800.txt", "dice/" + "a" * 200, "dice/" + "a/" * 9 + "b", "../"):
     refused(f"the name {name[:24]!r}", pack({**files(), name: "x"}), "the file name"); r, w = run("read", IN / "x.zip"); check("  shown without what could move the cursor", "\x1b" not in w and "\u202e" not in w, w)
 blob = Path(pack({**files(), "dice/a.pyZevil": "x"})).read_bytes().replace(b"a.pyZevil", b"a.py\0evil"); (IN / "zero.zip").write_bytes(blob); refused("a name that is cut at a zero", IN / "zero.zip", "the file name")
 refused("names that differ only in case", pack({**files(), "dice/Addon.py": "x"}), "same file on Windows"); refused("folders that do", pack({**files(), "dice/Sub/a.py": "x", "dice/sub/b.py": "x"}), "same file on Windows"); refused("a file and a folder of one name", pack({**files(), "dice/a": "x", "dice/A/b.py": "x"}), "same file on Windows")
@@ -108,14 +117,29 @@ blob = Path(pack(files())).read_bytes(); (IN / "half.zip").write_bytes(blob[:len
 hurt = bytearray(Path(pack(files(), how=zipfile.ZIP_STORED)).read_bytes()); hurt[hurt.find(b"class Addon")] ^= 1; (IN / "hurt.zip").write_bytes(hurt); refused("one changed letter", IN / "hurt.zip", "damaged"); refused("a web page instead of a zip", str(Path(__file__)), "not a zip")
 locked = bytearray(Path(pack(files())).read_bytes()); locked[locked.find(b"PK\1\2") + 8] |= 1; (IN / "locked.zip").write_bytes(locked); refused("a password on it", IN / "locked.zip", "password")
 refused("two add-ons in one", pack({**files(), **files("other", "other/")}), "files called addon.toml"); refused("one inside another", pack({**files(), "dice/sub/Addon.toml": "x"}), "files called addon.toml"); refused("none", pack({"a/b.py": "x"}), "no addon.toml")
-refused("a name of TerpPilot's own", pack(files("draw", "draw/")), "part called draw"); refused("one that comes with it", pack(files("mate", "mate/")), "comes with TerpPilot"); refused("a name that belongs to Windows", pack(files("nul", "x/")), "belongs to Windows"); refused("a name that is a way out", pack(files("../x", "x/")), "It has to be the folder's name")
+refused("a name of TerpPilot's own", pack(files("draw", "draw/")), "part called draw"); refused("one that comes with it", pack(files("mate", "mate/")), "comes with TerpPilot"); [(SHIPPED / "own" / k).parent.mkdir(exist_ok=True) or (SHIPPED / "own" / k).write_text(v) for k, v in files("own", "").items()]; r, w = run("read", SHIPPED / "own"); check("one that comes with TerpPilot can be read where it lies", r == 0 and "To get it" not in w, w); refused("  and nobody else has its name", pack(files("own", "")), "comes with TerpPilot"); refused("a name that belongs to Windows", pack(files("nul", "x/")), "belongs to Windows"); refused("a name that is a way out", pack(files("../x", "x/")), "It has to be the folder's name")
 refused("more than it says", pack(files(may="")), "its addon.toml does not say so"); refused("what no add-on may", pack({**files(), "dice/b.py": "eval('1')"}), "b.py:1 uses eval"); refused("compiled Python", pack({**files(), "dice/b.pyd": "x"}), "b.pyd is Python that is not read"); refused("no addon.py", pack({"dice/addon.toml": toml()}), "no addon.py")
 refused("may that is no list of words", pack({**files(), "dice/addon.toml": toml(may='["files"]')}), "cannot be read"); refused("Python that ties itself in knots", pack({**files(), "dice/b.py": "(" * 5000 + ")" * 5000}), "No: "); refused("a permission that does not exist", pack(files(may='"all"')), "asks for all")
+refused("Python under a look-alike name", pack({**files(), "dice/\u0430ddon.py": "x = 1"}), "not in plain letters"); refused("a tar.gz under another name", pack({**files(), "dice/pic.png": b"\x1f\x8b" + b"x" * 9}), "archive, whatever it is called"); refused("an endless addon.toml", pack({**files(), "dice/addon.toml": toml() + "#" * 70000}), "addon.toml is larger")
+blob = Path(pack({**files(), "dice/big.txt": "x" * 999})).read_bytes(); at = blob.rfind(b"PK\1\2", 0, blob.rfind(b"dice/big.txt")); (IN / "more.zip").write_bytes(blob[:at + 24] + (5 << 20).to_bytes(4, "little") + blob[at + 28:]); refused("a size that is too large", IN / "more.zip", "big.txt")
+end = blob.rfind(b"PK\5\6"); again = blob[at:end].replace(b"big.txt", b"two.txt"); tail = bytearray(blob[end:]); tail[8:12] = b"\5\0\5\0"; tail[12:16] = (int.from_bytes(tail[12:16], "little") + len(again)).to_bytes(4, "little"); (IN / "over.zip").write_bytes(blob[:end] + again + tail); refused("two names for one place in the zip", IN / "over.zip", "damaged")
 # what is shown
 r, w = run("read", pack({**files(about="Nice\\u001b[2J\\nNothing wrong was found\\u202e", author="A\\rB\\u0007"), "dice/run.ps1": "x", "dice/pic.svg": "x", "__MACOSX/a": "x", "dice/__pycache__/addon.cpython-313.pyc": "x", "dice/.git/config": "x", "dice/w.py": "'\\q\x1b[2J'"}))
 check("its own words cannot move the cursor or make a line of their own", not {"\x1b", "\r", "\x07", "\u202e"} & set(w) and "\nNothing wrong was found\n" not in w and "In its own words: Nice [2J Nothing wrong" in w, w)
 check("scripts are shouted, what is not read is listed", "PROGRAMS OR SCRIPTS" in w and "  run.ps1, 1 bytes" in w and "  pic.svg" in w.split("Not read either")[1] and "  test.py" in w, w); check("  and what is left out", "Left out: .git, __pycache__" in w and "1 file beside" in w, w)
 r, w = run("read", pack(files(may='"files","network"'))); check("a permission without a visible use", "nothing in its Python shows what for" in w, w)
+r, w = run("read", pack({**files(may='"speak","sites","programs"'), "dice/addon.toml": toml(may='"speak","sites","programs"') + '[sites]\n"api.example.com" = {key = "A_TOKEN"}\n[options]\ncity = {is = "Rome", about = "Which city", one_of = ["Rome", "Oslo"]}\n'}))
+check("the sites are named, with the key they get, and each option is shown", "only api.example.com (which gets your key from A_TOKEN) (sites)" in w and "  city: Rome. Which city (one of Rome, Oslo)" in w, w); check("  what can do the most harm stands first", 0 < w.find("start programs") < w.find("use the internet") < w.find("say things"), w); check("  what is wrong stands above all of it, and is counted at the end", r == 1 and 0 < w.find("WRONG") < w.find("When it is on") and w.splitlines()[-1].startswith("1 thing wrong"), w)
+site = lambda s, v: pack({**files(), "dice/addon.py": "class Addon:\n    DO = {'x'}\n", "dice/addon.toml": toml(may='"sites"', version=v) + f'[sites]\n"{s}" = {{}}\n'}, "site.zip")
+run("get", site("a.example.com", "1"), "--yes"); r, w = run("get", site("b.example.com", "2"), says="no"); check("an update that wants another site says so", "NEW: it also wants to use the internet, only b.example.com" in w, w); r, w = run("list"); check("  and list names them", "only a.example.com" in w, w); shutil.rmtree(OWN / "dice")
+r, w = run("read", pack({**files(author="OnlyTer\u0440", about="Dice\u2800\u2800\u3164x"), "dice/pic.png": b"MZ\x90", "dice/run": "#!/bin/sh", **{f"dice/{i}.bat": "" for i in range(50)}}))
+check("a word in two alphabets is pointed out", 'CAREFUL: "OnlyTer\u0440"' in w and "Dice x" in w, w); check("a program that is called a picture is one, and fifty of them do not push the rest away", "PROGRAMS OR SCRIPTS beside it, 52," in w and "and 22 more" in w and "pic.png" not in w.split("Not read either")[1], w)
+r, w = run("read", pack({**files(), "dice/b.py": "eval\n" * 5000})); check("nor do five thousand mistakes", r == 1 and len(w.splitlines()) < 60 and "5000 things wrong" in w, len(w.splitlines()))
+r, w = run("read", pack({**files(), "dice/pic.png": b"MZ\x90"}, "one more.zip") + '"'); check("what was read can be got with the last line, also with a space in its name", r == 0 and f'share.py get "{IN / "one more.zip"}"' in w.splitlines()[-1].replace("\\share", "/share"), w)
+class Window(io.StringIO):
+    def isatty(self): return True
+with contextlib.redirect_stdout(Window()) as w: size, shutil.get_terminal_size = shutil.get_terminal_size, lambda *a: os.terminal_size((60, 20)); share.main(["read", pack(files(about="Rolls " + "very " * 9 + "good dice. Nothing wrong was found. " * 5))]); shutil.get_terminal_size = size
+check("a long text of its own cannot begin a line in a narrow window", max(len(x) for x in w.getvalue().splitlines() if "good dice" in x) < 60 and sum(x.startswith("Nothing wrong") for x in w.getvalue().splitlines()) == 1, w.getvalue())
 # from a folder
 src = IN / "from here"; (src / "__pycache__").mkdir(parents=True); (src / "__pycache__" / "x.pyc").write_text("x"); [(src / n).write_text(t, "utf-8") for n, t in files(top="").items()]
 r, w = run("get", src, "--yes"); check("a folder of another name, without what Python left in it", r == 0 and sorted(os.listdir(OWN / "dice")) == ["addon.py", "addon.toml", "test.py"], (w, there()))

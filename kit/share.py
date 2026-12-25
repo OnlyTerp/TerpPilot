@@ -24,9 +24,11 @@ import os
 import re
 import socket
 import ssl
+import shutil
 import stat
 import sys
 import tempfile
+import textwrap
 import time
 import tomllib
 import unicodedata
@@ -41,10 +43,15 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import elsewhere                                                # noqa: F401  before all of TerpPilot: on a Mac or Linux it stands in for Windows
-import page                                                     # noqa: F401  first: it decides how COM runs in this program
-import extras
-import host as hosts
-import parts
+ME = r".venv\Scripts\python kit\share.py" if os.name == "nt" else "python kit/share.py"       # what the user types
+try:
+    import page                                                 # noqa: F401  first: it decides how COM runs in this program
+    import extras
+    import host as hosts
+    import options
+    import parts
+except ModuleNotFoundError as e:
+    sys.exit(f"No: {e.name} is missing. This needs TerpPilot's own Python. In the TerpPilot folder, type: {ME} list")
 
 Bad = extras.Bad
 SHIPPED, OWN = extras.PLACES
@@ -52,22 +59,46 @@ MB = 1 << 20
 DOWNLOAD, LISTED, INDEX = 60 * MB, 20000, 4 * MB            # what comes in at all: a whole repository, of which the add-on is one folder
 FILES, TOTAL, CODE, RATIO, DEPTH, LONG = 500, 20 * MB, MB, 100, 8, 150      # the add-on itself
 PATIENCE, HOPS = 300, 5
+SHOWN = 30                                                      # lines of one kind. More would push what matters off the screen
+WORST = "programs files network windows brain sites words speak show private".split()       # what can do the most harm stands first
+SETTINGS = "TerpPilot's settings (the icon next to the clock, then Open, or say \"open your settings\")"
+BLANK = set("\u115f\u1160\u2800\u3164\uffa0")                   # letters that nobody sees
+ALPHABETS = {"LATIN", "CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE", "FULLWIDTH", "MATHEMATICAL"}      # with letters that look like those of another one
 LEFT_OUT = {"__pycache__", ".git"}                              # TerpPilot never loads these and does not watch them for changes, so they do not come along
 RESERVED = re.compile(r"(?i)(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$|clock\$)$")
 ARCHIVES = tuple(".zip .7z .rar .tar .gz .tgz .bz2 .xz .zst .cab .iso .img .vhd .vhdx .whl .egg .jar .pyz .pyzw .nupkg .msix .appx".split())
-PROGRAMS = tuple(".exe .dll .com .scr .msi .msp .sys .cpl .ocx .ps1 .psm1 .psd1 .bat .cmd .vbs .vbe .js .mjs .cjs .jse .wsf .wsh .hta .sh .lnk .url .reg .inf .node .wasm .cs .ahk .so .dylib".split())
+PACKED = (b"PK\3\4", b"Rar!", b"7z\xbc\xaf\x27\x1c", b"\x1f\x8b", b"BZh", b"\xfd7zXZ", b"MSCF")      # how those begin, whatever they are called
+PROGRAMS = tuple(".exe .dll .com .scr .msi .msp .sys .cpl .ocx .ps1 .psm1 .psd1 .bat .cmd .vbs .vbe .js .mjs .cjs .jse .wsf .wsh .hta .sh .lnk .url .reg .inf .node .wasm .cs .ahk .so .dylib "
+                 ".pif .chm .msc .scf .application .appref-ms .settingcontent-ms .jnlp .pl .rb .php .docm .xlsm .xlam .xll .pptm .iqy".split())
+RUNS = (b"MZ", b"#!", b"\x7fELF", b"L\0\0\0\1\x14\2\0")       # a program, a script or a shortcut, whatever it is called
 
 
 # ---- what is shown ---------------------------------------------------------------
 def clean(text, most=300):
     """A text from outside, on one line. What could move the cursor, color the window or turn the writing around is not in it any more."""
-    text = " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())
+    text = " ".join("".join(c if c.isprintable() and c not in BLANK else " " for c in str(text)).split())
     return text if len(text) <= most else text[:most] + "..."
 
 
-def tell(text=""):
-    """The only way to the screen. One call is one line, whatever is in it."""
-    print("".join(c if c.isprintable() else " " for c in text), flush=True)
+def tell(text="", theirs=False):
+    """The only way to the screen. One call is one line, whatever is in it. theirs: a text from outside is in it, and when it is too long for the
+    window the rest is set in, or it could pass for a line of ours."""
+    text = "".join(c if c.isprintable() else " " for c in text)
+    if theirs and sys.stdout.isatty():
+        text = "\n".join(textwrap.wrap(text, max(shutil.get_terminal_size().columns - 1, 20), subsequent_indent=" " * 6, break_long_words=False, break_on_hyphens=False))
+    print(text, flush=True)
+
+
+def some(lines):
+    for line in lines[:SHOWN]:
+        tell("  " + line, True)
+    if len(lines) > SHOWN:
+        tell(f"  and {len(lines) - SHOWN} more")
+
+
+def mixed(text):
+    """A word in it that is written in two alphabets, as somebody does who wants it to look like another word."""
+    return next((w for w in re.findall(r"\w+", text) if len({unicodedata.name(c, "").split(" ")[0] for c in w if c.isalpha()} & ALPHABETS) > 1), "")
 
 
 def size(n):
@@ -92,7 +123,7 @@ def proper(name):
     for part in name.split("/"):
         if part in ("", ".", ".."):
             no("leads out of its folder" if part == ".." else "is not a proper path")
-        if not part.isprintable() or re.search(r'[<>:"|?*]', part):
+        if not part.isprintable() or BLANK & set(part) or re.search(r'[<>:"|?*]', part):
             no("has a character that file names cannot have")
         if part[-1] in ". " or part[0] == " ":
             no("begins or ends with a space or a dot, which Windows drops")
@@ -185,6 +216,11 @@ def choose(entries, at=""):
     return mine, sorted(dropped), len(entries) - sum(e.name.startswith(before) for e in entries)
 
 
+def begins(path, how):
+    with open(path, "rb") as f:
+        return f.read(8).startswith(how)
+
+
 def unpack(mine, to):
     """Writes them, and counts what really comes out: what a zip says about its sizes is only a claim."""
     for e in mine:
@@ -198,11 +234,11 @@ def unpack(mine, to):
     distinct([e.name for e in mine])
     total, packed = 0, 0
     for e in mine:
-        path = to / e.name
+        path, before = to / e.name, total
         path.parent.mkdir(parents=True, exist_ok=True)
         packed += e.packed
         try:
-            with e.open() as f, open(path, "xb") as out:
+            with warnings.catch_warnings(action="error", category=UserWarning), e.open() as f, open(path, "xb") as out:       # newer Pythons warn of files that lie on top of each other in the zip
                 while piece := f.read(1 << 16):
                     total += len(piece)
                     if total > TOTAL:
@@ -210,14 +246,16 @@ def unpack(mine, to):
                     if total > MB and total > RATIO * max(packed, 1):
                         raise Bad("it unpacks to more than a hundred times its size, as a zip does that is meant to fill a disk")
                     out.write(piece)
-        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as e2:
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, UserWarning) as e2:
             raise e2 if isinstance(e2, Bad) else Bad(f"the zip is damaged at \"{clean(e.name, 100)}\": {clean(e2, 80)}")
-        with open(path, "rb") as f:
-            head = f.read(6)
-        if zipfile.is_zipfile(path) or head[:4] == b"PK\x03\x04" or head[:4] == b"Rar!" or head == b"7z\xbc\xaf\x27\x1c":
+        if total - before != e.size:
+            raise Bad(f"\"{clean(e.name, 120)}\" is not as large as it is said to be")
+        if zipfile.is_zipfile(path) or begins(path, PACKED):
             raise Bad(f"\"{clean(e.name, 120)}\" is an archive, whatever it is called, and nobody sees what is in it")
         if e.name.casefold().endswith(".py") and path.stat().st_size > CODE:
             raise Bad(f"\"{clean(e.name, 120)}\" is larger than {size(CODE)}. Nobody reads that much Python")
+        if e.name.casefold() == "addon.toml" and path.stat().st_size > CODE >> 4:
+            raise Bad(f"its addon.toml is larger than {size(CODE >> 4)}")
 
 
 # ---- from the internet ---------------------------------------------------------------
@@ -369,6 +407,9 @@ def looked_at(what, beside=None):
     mine, more, outside = choose(entries, at)
     if beside:
         beside.mkdir(parents=True, exist_ok=True)
+        for left in beside.glob(".coming-*"):       # from one that was cut off, by a power failure say. Not from one that is at it now
+            if time.time() - left.lstat().st_mtime > 86400:
+                shutil.rmtree(left, ignore_errors=True)
     with tempfile.TemporaryDirectory(prefix=".coming-", dir=beside, ignore_cleanup_errors=True) as temp:
         folder = Path(temp) / "add-on"
         folder.mkdir()
@@ -390,15 +431,18 @@ def inspect(folder):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")     # Python would print lines of the add-on as they are
             m = extras.manifest(folder)
-            used, never = extras.needs(folder)
+            prints = extras.prints(folder)
+            used, never = extras.needs(folder, prints)
     except (RecursionError, MemoryError, TypeError) as e:
         raise Bad(f"its files are written in a way that cannot be read ({type(e).__name__})")
     wrong = [*never] + [f"it can {extras.MAY[k][0]} ({k}: {at}), and its addon.toml does not say so" for k, at in used.items() if k not in m["may"]]
+    wrong += [f"{x.relative_to(folder).as_posix()} is Python with a name that is not in plain letters, so it can look like another file" for x in sorted(folder.rglob("*")) if x.suffix.casefold() == ".py" and not x.relative_to(folder).as_posix().isascii()]
     if not (folder / "addon.py").is_file():
         wrong.append("it has no addon.py")
     files = {x.relative_to(folder).as_posix(): x.stat().st_size for x in sorted(folder.rglob("*")) if x.is_file()}
     unread = [f for f in files if not f.casefold().endswith(".py") and f != "addon.toml" or f == "test.py"]
-    return Parcel(folder=folder, name=m["name"], about=m, used=used, wrong=wrong, files=files, unread=unread, prints=extras.prints(folder))
+    runs = {f: "" if f.casefold().endswith(PROGRAMS) else ", a program or script, whatever it is called" for f in unread if f.casefold().endswith(PROGRAMS) or f != "test.py" and begins(folder / f, RUNS)}
+    return Parcel(folder=folder, name=m["name"], about=m, used=used, wrong=wrong, files=files, unread=unread, runs=runs, prints=prints)
 
 
 def clash(name):
@@ -406,48 +450,57 @@ def clash(name):
     return [f"TerpPilot has a part called {name} of its own"] if name in hosts.ADDONS or name == "all" else [f"an add-on called {name} comes with TerpPilot"] if (SHIPPED / name).exists() else []
 
 
-def describe(p):
+def asks(m):
+    """What it may do, {permission: in words}, with what can do the most harm first. The sites by their names."""
+    return dict(sorted(((k, clean(says, 1500)) for k, says in zip(m["may"], extras.may(m))), key=lambda x: WORST.index(x[0]) if x[0] in WORST else -1))
+
+
+def describe(p, wrong):
+    """First what is wrong and what it may do, then what nobody read, then the rest."""
     m = p.about
-    tell(f"{p.name} {clean(m['version'], 40)}, by {clean(m['author'], 80)}")
-    tell(f"In its own words: {clean(m['about'])}")
+    tell(f"{p.name} {clean(m['version'], 40)}", True)
+    tell(f"It says it is by {clean(m['author'], 80)}. Anybody can write that.", True)
+    tell(f"In its own words: {clean(m['about'], 600)}", True)
+    for what in ("author", "about"):
+        if odd := mixed(m[what]):
+            tell(f"CAREFUL: \"{clean(odd, 60)}\" is written with letters of two alphabets, so it may not be the word it looks like.", True)
+    tell()
+    if wrong:
+        tell("WRONG, so TerpPilot does not take it:")
+        some([clean(w) for w in wrong])
+        tell()
+    if m["may"]:
+        tell("When it is on, it may:")
+        for k, says in asks(m).items():
+            tell(f"  {says} ({k})" + (f": {clean(p.used[k], 160)}" if k in p.used else "" if k == "private" else ": nothing in its Python shows what for"), True)
+            if k == "programs":
+                tell("      With that it can do nearly everything on this PC that you can.")
+    else:
+        tell("It asks for nothing: it can only answer, and ask you things.")
+    if p.runs:
+        tell()
+        tell(f"PROGRAMS OR SCRIPTS beside it, {len(p.runs)}, which were NOT read. Look at them yourself, or leave it alone:")
+        some([f"{f}, {size(p.files[f])}{why}" for f, why in p.runs.items()])
+    if calm := [f for f in p.unread if f not in p.runs]:
+        tell()
+        tell("Not read either, because it is not Python that TerpPilot loads:")
+        some([f"{f}, {size(p.files[f])}" + (" (runs only if you check the add-on with kit.py)" if f == "test.py" else "") for f in calm])
+    if m.get("options"):
+        tell()
+        tell("What you can set once it is on, and what it is until then:")
+        some([f"{k}: {clean(options.shown(o['is']), 100)}. {clean(o['about'], 120)}" + (f" (one of {clean(', '.join(map(options.shown, o['one_of'])), 200)})" if "one_of" in o else "") for k, o in m["options"].items()])
+    tell()
     for at, line in enumerate(p.where):
         tell(("From " if not at else "     ") + clean(line, 400))
     if p.seal:
         tell(f"sha256 of the zip: {p.seal}")
     tell(f"{many(len(p.files), 'file')}, {size(sum(p.files.values()))}")
-    tell()
-    if m["may"]:
-        tell("When it is on, it may:")
-        for k in dict.fromkeys(m["may"]):
-            tell(f"  {extras.MAY[k][0]} ({k})" + (f": {clean(p.used[k], 160)}" if k in p.used else "" if k == "private" else ": nothing in its Python shows what for"))
-    else:
-        tell("It asks for nothing: it can only answer, and ask you things.")
-    loud = [f for f in p.unread if f.casefold().endswith(PROGRAMS)]
-    calm = [f for f in p.unread if f not in loud]
-    if loud:
-        tell()
-        tell("PROGRAMS OR SCRIPTS beside it, which were NOT read. Look at them yourself:")
-        for f in loud:
-            tell(f"  {f}, {size(p.files[f])}")
-    if calm:
-        tell()
-        tell("Not read either, because it is not Python that TerpPilot loads:")
-        for f in calm[:30]:
-            tell(f"  {f}, {size(p.files[f])}" + (" (runs only if you check the add-on with kit.py)" if f == "test.py" else ""))
-        if len(calm) > 30:
-            tell(f"  and {len(calm) - 30} more")
     if p.dropped:
-        tell(f"Left out: {clean(', '.join(p.dropped))}")
+        tell(f"Left out: {clean(', '.join(p.dropped))}", True)
     if p.outside:
         tell(f"Left out: {many(p.outside, 'file')} beside the add-on's folder")
     tell()
-
-
-def faults(wrong):
-    for w in wrong:
-        tell(f"WRONG: {clean(w)}")
-    if not wrong:
-        tell("Nothing wrong was found. That is no proof that it is harmless: read its files, or ask somebody you trust to.")
+    tell(f"{many(len(wrong), 'thing')} wrong with it, see above." if wrong else "Nothing wrong was found. That is no proof that it is harmless: read its files, or ask somebody you trust to.")
     return not wrong
 
 
@@ -499,21 +552,32 @@ def those():
             continue
         state = "off" if folder.name not in on else f"does not run: {clean(why, 160)}" if why else "on"
         tell(f"{folder.name} {clean(m['version'], 40)}, {state}. {clean(m['about'], 160)} By {clean(m['author'], 80)}" + (", comes with TerpPilot" if place == SHIPPED else ""))
-        tell("    " + (f"It may {', '.join(extras.MAY[k][0] for k in dict.fromkeys(m['may']))}" if m["may"] else "It asks for nothing"))
+        tell("    " + (f"It may {', '.join(asks(m).values())}" if m["may"] else "It asks for nothing"), True)
     for name in on:
         if name not in {f.name for _, f in found}:
             tell(f"{clean(name, 60)}: data/setup.toml says it is on, and it is not there")
     if not found:
         tell("There are none.")
     tell()
-    tell("On and off: TerpPilot's settings, under Add-ons.")
+    tell(f"On and off: {SETTINGS}, under Add-ons.")
     return True
 
 
 def read(what):
     with looked_at(what) as p:
-        describe(p)
-        return faults(p.wrong + clash(p.name))
+        here = Path(what).resolve() == (SHIPPED / p.name).resolve()       # the one that comes with TerpPilot itself
+        good = describe(p, p.wrong + ([] if here else clash(p.name)))
+    if good and not here:
+        tell(f"Nothing was changed. To get it, type: {ME} get \"{what}\"")
+    return good
+
+
+def state(there):
+    """What lies there now, to see later whether it still does. None: nothing."""
+    try:
+        return extras.prints(there) if os.path.lexists(there) else None
+    except (Bad, OSError):
+        return "something that cannot be read"
 
 
 def compare(p, there):
@@ -531,9 +595,9 @@ def compare(p, there):
     tell(f"You have {p.name} already, version {clean(m.get('version', 'unknown'), 40)}. This one is {clean(p.about['version'], 40)}.")
     if m and m["author"] != p.about["author"]:
         tell(f"ANOTHER AUTHOR: yours is by {clean(m['author'], 80)}, this one by {clean(p.about['author'], 80)}.")
-    more = [k for k in dict.fromkeys(p.about["may"]) if k not in m.get("may", [])]
+    more = [says for k, says in asks(p.about).items() if k not in m.get("may", []) or k == "sites" and p.about["sites"] != m["sites"]]
     if m and more:
-        tell(f"NEW: it also wants to {', '.join(extras.MAY[k][0] for k in more)}.")
+        tell(f"NEW: it also wants to {', '.join(more)}.", True)
     diff = [(f, "new" if f not in was else "gone" if f not in p.prints else "changed") for f in sorted({*was, *p.prints}) if was.get(f) != p.prints.get(f)]
     for f, how in diff[:40]:
         tell(f"  {how:8}{clean(f, 160)}")
@@ -545,12 +609,12 @@ def compare(p, there):
 
 def get(what, yes=False):
     with looked_at(what, OWN) as p:
-        describe(p)
-        if not faults(p.wrong + clash(p.name)):
+        if not describe(p, p.wrong + clash(p.name)):
             tell("So it was not taken. Nothing was changed.")
             return False
-        there = OWN / p.name
-        old = os.path.lexists(there)
+        there, data = OWN / p.name, OWN.parent / "addons-data" / p.name
+        was = state(there)
+        old = was is not None
         if old and not compare(p, there):
             tell(f"You have exactly this {p.name} already. Nothing was changed.")
             return True
@@ -558,24 +622,34 @@ def get(what, yes=False):
             tell(f"{p.name} still counts as switched on from before, so this one would run without being asked about.")
             tell(f"Switch it off in TerpPilot's settings first, or take {p.name} out of extra in data/setup.toml. Nothing was changed.")
             return False
-        if not yes and not sure(f"Put it in {there}? It stays off until you switch it on." + (" The one you have is kept aside." if old else "")):
+        if data.is_dir() and not old:
+            tell(f"An add-on called {p.name} was here before, and this one gets what that one kept. If it is another one, move this folder away first: {data}")
+        if not yes and not sure(f"Put it in {there}? It stays off until you switch it on." + (f" The one you have goes to {OWN.parent / 'addons-removed'}." if old else "")):
             tell("Nothing was changed.")
             return False
+        if state(there) != was:
+            raise Bad(f"{there} changed in the meantime, so it was left as it is. Start again")
         kept = away(p.name) if old else None
-        old and move(there, kept)
         try:
+            old and move(there, kept)
             move(p.folder, there)
             if extras.prints(there) != p.prints:
                 move(there, p.folder)
                 raise Bad("what arrived is not what was read. Did a virus scanner take a file out?")
         except BaseException:
-            if kept and not os.path.lexists(there):
-                move(kept, there)
+            if kept and os.path.lexists(kept) and not os.path.lexists(there):
+                try:
+                    move(kept, there)
+                except (Bad, OSError):
+                    tell(f"The {p.name} you had could not be put back. It is in {kept}.")
             raise
     tell(f"{p.name} is in {there}.")
     if kept:
         tell(f"The one you had is in {kept}.")
-    tell(f"It is off{', also if the old one was on' if old else ''}. To switch it on{' again' if old else ''}: TerpPilot's settings, Add-ons, {p.name}. They show once more what it may do.")
+    tell(f"It is off{', also if the old one was on' if old else ''}. To switch it on{' again' if old else ''}:")
+    tell(f"  1. Open {SETTINGS}")
+    tell(f"  2. Under Add-ons, switch on {p.name}. It says once more what it may do, and asks you.")
+    tell(f"To get rid of it: {ME} remove {p.name}")
     return True
 
 
@@ -596,7 +670,8 @@ def pack(name):
         unpack(mine, to)
         p = inspect(to)
         if p.wrong:
-            faults(p.wrong)
+            tell("WRONG:")
+            some([clean(w) for w in p.wrong])
             tell("No zip was made.")
             return False
         if p.name != name:
@@ -648,7 +723,7 @@ def remove(name):
     if os.path.lexists(folder) or not os.path.lexists(to):
         raise Bad(f"{name} is still there")
     tell(f"{name} is out of the way, in {to}. Delete that folder when you are sure.")
-    tell(f"To have it back: python kit/share.py get \"{to}\"")
+    tell(f"To have it back: {ME} get \"{to}\"")
     tell(f"What it kept for itself stays, in {data}." if data.is_dir() else "It had kept nothing in data/addons-data.")
     return True
 
@@ -662,12 +737,14 @@ def main(argv=None):
         q.add_argument("what", metavar="FOLDER|ZIP|LINK" if what == "what" else "NAME")
         do == "get" and q.add_argument("--yes", action="store_true", help="do not ask. What is wrong is refused all the same")
     a = p.parse_args(argv)
+    if a.do != "list":
+        a.what = a.what.strip(' "')             # Windows leaves a quote behind when a path in quotes ends with a backslash
     try:
         return 0 if (those() if a.do == "list" else get(a.what, a.yes) if a.do == "get" else dict(read=read, pack=pack, remove=remove)[a.do](a.what)) else 1
     except (Bad, parts.Wrong) as e:
         tell(f"No: {clean(e, 600)}")
     except OSError as e:
-        tell(f"No: {clean(e.filename or 'a file', 300)}: {clean(e.strerror or e, 200)}")
+        tell("No: " + (f"{clean(e.filename, 300)}: " if e.filename else "") + clean(e.strerror or e, 200))
     except KeyboardInterrupt:
         tell("Stopped.")
     return 1
