@@ -6,6 +6,8 @@
     python lab/views_bench.py json               one line of JSON, to compare two versions
 
 In a page, data-is on an element says what it is (Button, Edit, CheckBox, Icon or Text) and data-name what it is called; without data-name its own words count, an empty one is never compared.
+With a name that is only part of its words ("Dentist" of "Dentist 8:30"), all of its words are right as well: that is how one box is read. Where two say it equally well, data-is has both, the usual one first:
+"Text Button" is a tab, a heading of a table or a selected row that has a box of its own, and a press takes either. data-may="Edit" is a place that is right to find without a name, like an empty cell, but not missed.
 The words come from the page, so this measures the finding and not the text recognition, and it needs no Windows. A thing counts as
     found     if something in sight.things() has its middle in it, so that a press on that lands on it
     named     if that also has its name
@@ -45,9 +47,11 @@ TRUTH = r"""() => {
     const top = e.tagName == "TEXTAREA" ? r.top + parseFloat(s.paddingTop) : r.top + (r.height - high) / 2
     for (const word of text.split(/\s+/).filter(Boolean)) { const wide = pen.measureText(word).width; if (x + wide < r.right) add(word, {left: x, top, width: wide, height: high}); x += wide + pen.measureText(" ").width }
   }
+  const words = e => e.innerText.trim().replace(/\s+/g, " ")
   const things = [...document.querySelectorAll("[data-is]")].map(e => ({e, r: e.getBoundingClientRect()})).filter(({r}) => seen(r)).map(({e, r}) =>
-    ({role: e.dataset.is, name: e.dataset.name ?? e.innerText.trim().replace(/\s+/g, " "), box: [r.left, r.top, r.right, r.bottom]}))
-  return {lines, things}
+    ({role: e.dataset.is, name: e.dataset.name ?? words(e), also: e.dataset.name ? words(e) : "", box: [r.left, r.top, r.right, r.bottom]}))
+  const may = [...document.querySelectorAll("[data-may]")].map(e => ({role: e.dataset.may, r: e.getBoundingClientRect()})).filter(({r}) => seen(r)).map(({role, r}) => ({role, box: [r.left, r.top, r.right, r.bottom]}))
+  return {lines, things, may}
 }"""
 
 
@@ -65,23 +69,24 @@ def tight(image, line):
     return out
 
 
-def score(truth, found):
-    """What of the truth was found. Of things that lie in each other, the smaller one is meant."""
+def score(truth, found, may=()):
+    """What of the truth was found. Of things that lie in each other, the smaller one is meant. may: what is right to find, and not missed."""
     n, missed, used = Counter(), [], set()
     for t in sorted(truth, key=lambda t: (t["box"][2] - t["box"][0]) * (t["box"][3] - t["box"][1])):
         here = [i for i, f in enumerate(found) if i not in used and sight.holds(t["box"], sight.middle(f[3]))]
-        want = sight.loose(t["name"])
-        named = [i for i in here if want and sight.loose(found[i][1]) == want]
-        right = [i for i in named or here if found[i][0] == t["role"]]
+        want, icon = {sight.loose(t[k]) for k in ("name", "also")} - {""}, t["role"] == "Icon"
+        named = [i for i in here if sight.loose(found[i][1]) in want]
+        right = [i for i in named or here if found[i][0] in t["role"].split()]
         used.update(here)
         n["all"] += 1
         n["found"] += bool(here)
-        n["names"] += bool(want) and t["role"] != "Icon"
-        n["named"] += bool(named) and t["role"] != "Icon"
+        n["names"] += bool(want) and not icon
+        n["named"] += bool(named) and not icon
         n["role"] += bool(right)
-        if not here or want and t["role"] != "Icon" and not named or not right:
+        if not here or want and not icon and not named or not right:
             missed.append((t["role"], t["name"], [round(v) for v in t["box"]], [(found[i][0], found[i][1], found[i][2]) for i in here]))
-    extra = [f for i, f in enumerate(found) if i not in used and not any(sight.holds(t["box"], sight.middle(f[3])) for t in truth)]
+    extra = [f for i, f in enumerate(found) if i not in used and not any(sight.holds(t["box"], sight.middle(f[3])) for t in truth)
+             and not any(f[0] == m["role"] and not f[1] and sight.holds(m["box"], sight.middle(f[3])) for m in may)]
     n["extra"] = sum(f[0] != "Text" for f in extra)         # words that nobody marked can be read, but not more than that
     return n, missed, [f for f in extra if f[0] != "Text"]
 
@@ -102,7 +107,7 @@ def shots(names, scales, themes):
                     page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
                     truth, image = page.evaluate(TRUTH), cv2.imdecode(np.frombuffer(page.screenshot(), np.uint8), 1)
                     lines = [tight(image, [(t, *(v * scale for v in at)) for t, *at in line]) for line in truth["lines"]]
-                    yield path.stem, scale, theme, image, lines, [dict(t, box=[v * scale for v in t["box"]]) for t in truth["things"]]
+                    yield path.stem, scale, theme, image, lines, *([dict(t, box=[v * scale for v in t["box"]]) for t in truth[k]] for k in ("things", "may"))
         browser.close()
 
 
@@ -110,11 +115,11 @@ def main(args):
     names = [p for p in sorted(VIEWS.glob("*.html")) if not {x.stem for x in VIEWS.glob("*.html")} & set(args) or p.stem in args]
     scales, themes = [s for s in SCALES if str(s) in args or f"{s:g}" in args] or SCALES, [t for t in ("light", "dark") if t in args] or ("light", "dark")
     total, by, took = Counter(), {}, []
-    for name, scale, theme, image, lines, truth in shots(names, scales, themes):
+    for name, scale, theme, image, lines, truth, may in shots(names, scales, themes):
         begun = time.perf_counter()
         found = sight.things(image, sight.pieces(lines), scale)
         took.append(1000 * (time.perf_counter() - begun))
-        n, missed, extra = score(truth, found)
+        n, missed, extra = score(truth, found, may)
         total += n
         by.setdefault(name, Counter()).update(n)
         if "misses" in args:
