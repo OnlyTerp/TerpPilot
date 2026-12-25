@@ -1195,7 +1195,7 @@ class Session:
             return True
         if ask == "hold" and (self.active or self.pending or self.terppilot.roll.on or held.on()):
             return False                    # "hold on" while it works means stop
-        if ask == "hold" and (thinks := door.ask(self.host, "quiz", "waits", text)) is not None:
+        if (ask or words.mode(text)) == "hold" and (thinks := door.ask(self.host, "quiz", "waits", text)) is not None:
             return thinks                   # a test waits for his answer: "give me a second" is for the question then
         for_ = reflex.quiet_for(text) if ask == "hush" else None
         if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_):

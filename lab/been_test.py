@@ -154,10 +154,10 @@ for mode, all_ in dict(hush=("Um, be quiet please.", "Turn on quiet mode.", "Shu
                        hold=("Hold on.", "Sorry, one second.", "Hold on, he's calling me.", "Hang on, let me grab a coffee.", "Hold on bro, I gotta answer this.", "Give me a couple of minutes.", "I'll be right back.", "Stop listening for a minute."),
                        dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.")).items():
     for said in all_: check(f"{mode}: {said}", turned(said) == mode, turned(said))
-for said in ("Be quiet if you can.", "Be quiet in here."): check(f"hush: {said}", turned(said) == "hush", turned(said))
+for said in ("Be quiet if you can.", "Be quiet in here.", "Be, um, quiet.", "Be quiet. When I need you, I will call you.", "Be quiet. As soon as you can.", "Be quiet. Unless it's urgent."): check(f"hush: {said}", turned(said) == "hush", turned(said))
 for said in ("Hold on, my game crashed.", "Give me a sec, I'm healing."): check(f"hold: {said}", turned(said) == "hold", turned(said))
 for said in ("Hold on, this is the wrong file.", "Hold on, I want you to click the blue button.", "Wait a second, this isn't the page I asked for.", "Hold on, just open Spotify.", "Hold on, my file is gone.", "Hold on, the phone number is wrong.", "Hang on, let me rephrase that, open the other folder.",
-             "Stop talking so fast.", "Stop talking in Spanish.", "Don't say anything to Marlo about the party.", "Be quiet when I'm on a call.", "Shut up, no way!", "Silent mode on my phone is broken.", "Hush money trial news, open that.",
+             "Stop talking so fast.", "Stop talking in Spanish.", "Don't say anything to Marlo about the party.", "Be quiet when I'm on a call.", "Be quiet. As soon as the meeting starts.", "Shut up, no way!", "Silent mode on my phone is broken.", "Hush money trial news, open that.",
              "Dictation is not working.", "Dictation off.", "Start dictation later, first open Word.", "Take a dictionary and look up ubiquitous.", "Silent mode off.", "Turn quiet mode off."):
     check(f"he goes on talking to it, so nothing is switched: {said}", turned(said) == "", turned(said))
 check("while it talks it still falls quiet for these", all(map(words.quiets, ("Hold on, my file is gone.", "Stop talking so fast.", "Don't say anything to Marlo."))))

@@ -188,10 +188,11 @@ class Scribe:
 
     async def sweep(self, ws, begun=False):
         """Takes away what lies there before he is through. Words among it belong to the phrase before, sent twice or late: read as the answer to this one, every
-        later sentence would get the words of the one before it. begun: they may as well be the first half of this one, so nothing on this line can be trusted."""
+        later sentence would get the words of the one before it. begun: they may as well be the first half of this one, so nothing on this line can be trusted.
+        Not a shorter wait: Windows counts time in steps of about 15 ms, and with less it gave up before it had looked."""
         try:
             while True:
-                if (await self.answer(ws, .001)).get("message_type") == "committed_transcript" and begun:
+                if (await self.answer(ws, .02 if begun else .01)).get("message_type") == "committed_transcript" and begun:
                     raise ConnectionError("ElevenLabs sent words too early")
         except TimeoutError:
             pass

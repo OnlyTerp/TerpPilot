@@ -101,6 +101,7 @@ DOT = r"(?<!\b(?i:dr|mr|ms|st|mt))(?<!\b(?i:mrs))\."         # the end of a sent
 _ONES = "|".join([*reflex.NUMBERS][1:10])
 _NUM = rf"(?:\d{{1,3}}(?:,\d{{3}})+(?![.,]?\d)|\d+(?:[.,]\d+)?|(?:{'|'.join(reflex.TENS)})[ -](?:{_ONES})\b|(?:{'|'.join(reflex.TENS)})(?![ -](?:{_ONES})\b)|{'|'.join(reflex.NUMBERS)})"
 HALF = rule(rf"\b(?:{_NUM}|an? {UNIT}) and a half\b")          # "two and a half pounds" and "a pound and a half", but "eggs and a half gallon of milk" are two things
+UNIT_HALF = rule(rf"an? (?P<unit>{UNIT}) and a half(?= of\b)")
 AMOUNT = rule(rf"(?P<n>half a dozen|a dozen|a couple(?: of)?|(?:half )?an?(?= {UNIT}\b)|{_NUM}(?: and a half)?(?! and a half\b){SIZE})(?:(?P<more> more)?(?: (?P<unit>{UNIT})(?: of)?(?= ))?|(?P<short>kg|g|l|ml|oz|lbs?)(?: of)?) (?P<thing>.+)")
 WORTH = {"half a dozen": 6, "a dozen": 12, "a couple": 2, "a couple of": 2, "a": 1, "an": 1, "half a": .5, "half an": .5, **reflex.NUMBERS, **reflex.TENS}
 ODD = {"loaves": "loaf", "knives": "knife", "leaves": "leaf", "halves": "half", "shelves": "shelf", "scarves": "scarf", "shoes": "shoe"}
@@ -140,12 +141,26 @@ def worth(said):
     return (WORTH[said] if said in WORTH else sum(WORTH[w] for w in said.split()) if said[0].isalpha() else float(said.replace(",", "."))) + half
 
 
+SHORT = {"kg", "g", "l", "ml", "oz", "dozen"}         # these are the same for one and for many
+
+
+def many(word):
+    return word if word in SHORT else next((more for more, x in ODD.items() if x == word), word + ("es" if re.search(r"(?:x|ch)$", word) else "s"))
+
+
+def even(item):
+    """"A pound and a half of flour" is 1.5 pounds of flour, so that it can be counted."""
+    m = UNIT_HALF.match(item)
+    return f"1.5 {many(single(m['unit'].casefold()))}{item[m.end():]}" if m else item
+
+
 def amount(item):
     """How many, of what kind, more of it or not, and of what: "two bottles of milk" is 2, bottle, False, milk."""
-    m = AMOUNT.fullmatch(item)
+    m = AMOUNT.fullmatch(even(item))
     if not m:
         return None, "", False, item
-    return worth(m["n"]), single((m["unit"] or m["short"] or "").casefold()), bool(m["more"]), m["thing"]
+    unit = single((m["unit"] or m["short"] or "").casefold())
+    return worth(m["n"]), "lb" if unit == "lbs" else unit, bool(m["more"]), m["thing"]
 
 
 def key(item):
@@ -165,16 +180,23 @@ def merged(old, new):
         return without(new)
     if unit != kind:
         return None
+    old, new = even(old), even(new)
     tail = old[AMOUNT.fullmatch(old).end("n"):] if n > 1 else new[re.search(r"(?i) more", new).end():]          # "2 pounds" and one more pound are 3 pounds
     if n <= 1 and m <= 1 < n + m and len(unit) > 2 and unit != "dozen" and (w := tail.split()[0].casefold()) == unit:         # and a loaf and one more are 2 loaves
-        tail = tail.replace(tail.split()[0], next((many for many, x in ODD.items() if x == w), w + ("es" if re.search(r"(?:x|ch)$", w) else "s")), 1)
+        tail = tail.replace(tail.split()[0], many(w), 1)
     return f"{n + m:g}{tail}"
 
 
 def less(old, want):
     """"Take two eggs off", when there are 12, leaves 10 eggs. None when all of it is meant."""
-    (n, unit, _, _), (m, kind, _, _), at = amount(old), amount(want), AMOUNT.fullmatch(old)
-    return f"{n - m:g}{old[at.end('n'):]}" if n and m and n > m and unit == kind else None
+    (n, unit, _, _), (m, kind, _, _), at = amount(old), amount(want), AMOUNT.fullmatch(even(old))
+    if not (n and m and n > m and unit == kind):
+        return None
+    tail = even(old)[at.end("n"):]
+    if n - m == 1 and unit and at["unit"]:                      # 1.5 pounds without half a pound are 1 pound
+        first, last = (x - at.end("n") for x in at.span("unit"))
+        tail = tail[:first] + unit + tail[last:]
+    return f"{n - m:g}{tail}"
 
 
 def without(item):
