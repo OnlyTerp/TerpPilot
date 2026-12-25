@@ -2,7 +2,7 @@
 
     python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | left_out | held_layouts | held_calendar | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
-import contextlib, importlib.util, json, os, sys, threading, time
+import importlib.util, json, os, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
