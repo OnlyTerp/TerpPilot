@@ -1720,8 +1720,9 @@ class Page(Window):
             return True
 
     def pause(self, r, had, text):
-        """Seconds between two looks for a text typed after `had`. "yes" after "yes yes" seems to be there before a letter has arrived, so that one is given longer."""
-        return .03 if self.took(r, text, had + text.rstrip()[:-1], True) else GLIMPSE
+        """Seconds between two looks for a text typed after `had`. "yes" after "yes yes" seems to be there before a letter has arrived, so that one is given longer.
+        So is one with emoji: pictures that were there before count for them, and ":tada: a" is found in half of ":tada:"."""
+        return .03 if re.search(EMOJI, text, re.I) or self.took(r, text, had + text.rstrip()[:-1], True) else GLIMPSE
 
     def exact(self, r):
         """All that is in a box, with the spaces and empty lines at both ends, for giving it back whole. When it cannot be read that is said: it may be full."""

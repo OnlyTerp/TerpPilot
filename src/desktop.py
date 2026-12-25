@@ -342,22 +342,33 @@ class Desktop:
 
     def arriving(self, before, seconds):
         """The list of windows again and again, while one that was not there before is on its way. Windows is looked at every 20 ms. The driver, whose list takes 40 to 180, is asked
-        when a window that is new, or the one in front, looks different, and every 150 ms in any case: a title elsewhere that counts or blinks does not keep it busy."""
-        end, seen, asked = time.perf_counter() + seconds, None, 0.0
+        when a window that is new, or the one in front, looks different, and every 150 ms in any case: a title that counts or blinks does not keep it busy. Neither does "Loading 37%",
+        nor one that was there all along and is no window of his, such as one kept out of sight: of that it only matters whether it can be seen now."""
+        end, seen, asked, old = time.perf_counter() + seconds, None, 0.0, {x[0] for x in self.listed[0] or ()}
         while time.perf_counter() < end:
-            now = native.u.GetForegroundWindow(), [(*x, *native.shape(x[0])) for x in native.titles() if x[0] not in before]
+            new = [(*x, *native.shape(x[0])) for x in native.titles() if x[0] not in before]
+            now = native.u.GetForegroundWindow(), [(x[0], *x[-2:]) if x[0] in old else (*x[:2], re.sub(r"\d+", "0", x[2]), *x[3:]) for x in new]
             if now != seen or time.perf_counter() - asked > .15:
                 yield self.windows(.15)
                 seen, asked = now, time.perf_counter()
             time.sleep(.02)
+
+    def met(self, x):
+        """Bring a window to the front that has just come up. Nothing, if it is gone already: the first picture of an app that starts is, and its real window is still to come."""
+        try:
+            return self.front_of(x)
+        except Stop:
+            if any(h == x["window_id"] for h, *_ in native.titles()):
+                raise
+            return None
 
     def folder(self, name):
         before = {x["window_id"] for x in self.windows()}
         self.start(FOLDERS[name])
         for there in self.arriving(before, 6):
             for x in there:
-                if x["app_name"].casefold() == "explorer.exe" and (x["window_id"] not in before or x["window_id"] == native.u.GetForegroundWindow()):
-                    return self.front_of(x)
+                if x["app_name"].casefold() == "explorer.exe" and (x["window_id"] not in before or x["window_id"] == native.u.GetForegroundWindow()) and (it := self.met(x)) is not None:
+                    return it
         raise Stop(f"the {name} folder did not open")
 
     def installed(self, hands=None):
@@ -423,6 +434,6 @@ class Desktop:
         for there in self.arriving(before, 12):
             for x in there:
                 if x["window_id"] not in before and (want in plain(x["title"]) or want in plain(x["app_name"]) or
-                                                     near[0] in plain(x["title"])):
-                    return self.front_of(x)
+                                                     near[0] in plain(x["title"])) and (it := self.met(x)) is not None:
+                    return it
         raise Stop(f"{app['name']} was started, but its window did not appear")

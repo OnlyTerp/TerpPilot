@@ -45,6 +45,7 @@ for do in ("set", "add"):
     except Stop as e: check(f"{do}: half of the text is not all of it", True, str(e)[:60])
 for do, had, text in (("add", "yes yes", "yes"), ("add", "go go", "go go go"), ("set", "Ada", "Ada")):
     b = Box(0, had); b.adding = do == "add"; getattr(b, do)(row, text); check(f"{do} {text!r} where {had!r} stood: the old text could pass for it, so not before 30 ms", clock[0] - b.typed[1] > .0299, f"{1000 * (clock[0] - b.typed[1]):.0f} ms")
+b = Box(0); b.pictures = lambda r: 1; check("a text with emoji behind a picture could pass for whole when half of it is there, so it gets 30 ms as well", b.pause(row, "", ":tada: a") == .03 and b.pause(row, "", "Ada") == page.GLIMPSE)
 
 waits = []
 for ms in range(5, 200, 7):

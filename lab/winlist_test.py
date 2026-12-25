@@ -62,6 +62,26 @@ def main():
     got, late, asked = opens(0, .2, ("folder", "downloads")); check("so is a folder", got == "Downloads" and late < .1, f"{1000 * late:.0f} ms")
     got, late, asked = opens(0, .5, ticks=True); check("a title elsewhere that counts does not keep the driver busy", got == "Calculator" and late < .1 and asked < 14, f"{1000 * late:.0f} ms, asked {asked} times")
     got, late, asked = opens(0, .2, late=.1); check("a driver that hears of a window later than Windows says it", got == "Calculator" and late < .4, f"{1000 * late:.0f} ms, asked {asked} times")
+    for what, hidden, title in (("a hidden window that blinks", True, lambda t: ("New message", "Chat")[int(40 * t) % 2]), ("an app that counts while it loads", False, lambda t: f"Loading {t:.3f}%")):
+        w = Winlist(); d = made(w); d.apps = {"calculator": dict(name="Calculator", launch_path="calc")}; w.shapes[5] = (0, 0, 800, 600, False, 2 * hidden); at = []
+        if hidden: w.rows[5] = "Chat"
+        def titles(w=w, title=title, hidden=hidden, at=at):
+            if hidden or at: w.rows[5] = title(time.perf_counter())
+            return Winlist.titles(w)
+        native.titles = titles; d.start = lambda path: (at.append(time.perf_counter() + .5), w.due.append((at[0], 9, "Calculator")))
+        got = d.open("calculator"); late = w.fronted[-1][1] - at[0]; check(f"{what} does not keep the driver busy either", got == "Calculator" and late < .1 and w.asked < 14, f"{1000 * late:.0f} ms, asked {w.asked} times")
+    w = Winlist(); d = made(w); d.apps = {"calculator": dict(name="Calculator", launch_path="calc")}; call, was = w.call, native.uncover
+    d.start = lambda path: [w.due.append((time.perf_counter() + s, h, t)) for s, h, t in ((.05, 8, "Calculator starts"), (.3, 9, "Calculator"))]
+    def gone(tool, **how):
+        if tool == "bring_to_front" and how["window_id"] == 8: stays or w.rows.pop(8, None); return dict(ok=False)
+        return call(tool, **how)
+    w.call, native.uncover, stays = gone, lambda h: False, False
+    check("a first picture that is gone before it is in front: its window is waited for", d.open("calculator") == "Calculator" and w.fronted[-1][0] == 9)
+    w = Winlist(); d = made(w); d.apps = {"calculator": dict(name="Calculator", launch_path="calc")}; call, w.call, stays = w.call, gone, True
+    d.start = lambda path: w.due.append((time.perf_counter() + .05, 8, "Calculator"))
+    try: d.open("calculator"); check("a window that Windows keeps behind is not called opened", False)
+    except desktop.Stop as e: check("a window that Windows keeps behind is not called opened", "in front" in str(e))
+    native.uncover = was
     print("all good" if not failed else f"{len(failed)} failed: {failed}"); sys.exit(bool(failed))
 
 
