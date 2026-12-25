@@ -229,6 +229,9 @@ tabs = page((1, "TabItem", "Drafts", True), (2, "Button", "Save")); check("an op
 turn = lambda a, b: proof.Press(dict(do="click", id=1), a, one(a)).turned(one(b)); check("a follow that was taken back is seen, a button that says Saved for a moment is none of that", (turn("Follow", "Following"), turn("Follow", "Follow"), turn("Save", "Saved"), turn("Copy", "Copy"), turn("Play", "Pause")) == (True, False, None, None, None))
 
 
+def went(link, url, title, *text): return proof.Press(dict(do="click", id=1), link, page((1, "Hyperlink", link))).went(page(url=url, title=title, text=text))
+check("an article about an error is no error page", went("How to fix error 0x80070005", "https://example.com/fix-error-0x80070005", "How to fix error 0x80070005", "How to fix error 0x80070005", "By Ada") and went("#404 Crash at start", "https://example.com/issues/404", "Crash at start"))
+check("but a page that is not there, or wants a sign-in, is one", not went("Notifications", "https://example.com/login?next=/notifications", "Notifications") and not went("How to fix error 5", "https://example.com/fix", "404 Not found") and not went("Fix it", "https://example.com/fix", "Example", "Something went wrong"))
 way = proof.turned_on
 check("add and remove, turn on and turn off, full screen and out of it", [way(*x) for x in (("Add to favorites", "Remove from favorites"), ("Remove from Watch later", "Add to Watch later"), ("Turn on Bluetooth", "Turn off Bluetooth"), ("Turn camera off", "Turn camera on"), ("Full screen (f)", "Exit full screen (f)"), ("Exit full screen", "Full screen"))] == [True, False, True, False, True, False])
 check("not the button of another thing", not any(way(*x) is not None for x in (("Turn on Bluetooth", "Turn off Wi-Fi"), ("Add to favorites", "Remove from list"), ("Turn on", "Turn on"), ("Full screen", "Exit"))))

@@ -376,9 +376,11 @@ class Press:
         return row["role"] == "Hyperlink" and href[-1:] != "#" and bool(href) and href.rstrip("/") == url.rstrip("/")
 
     def went(self, window):
-        """Did the press lead to another page, and is that not one that sends him away?"""
-        return bool(self.url) and window.url != self.url and not ELSEWHERE.search(unquote(window.url) + " " + window.title) and \
-            not (len(window.body) < 25 and any(len(t) < 200 and (bad(t) or ELSEWHERE.search(t)) for t in self.new(window).values()))
+        """Did the press lead to another page, and is that not one that sends him away? A link called "How to fix error 404" leads to a page that says so."""
+        name = flat((self.rows.get(self.step.get("id")) or {}).get("label") or self.name)
+        away = lambda t: any(not within(m[0], name) for m in ELSEWHERE.finditer(t))
+        return bool(self.url) and window.url != self.url and not away(unquote(window.url) + " " + window.title) and \
+            not (len(window.body) < 25 and any(len(t) < 200 and (bad(around(flat(t), [name] * bool(name))) or away(t)) for t in self.new(window).values()))
 
     def led(self, want, had, url, window, said_so=()):
         """The address, when it is written another way than one would guess: "/notifications" is at "/i/notifications". The last word of the path has to be right."""
