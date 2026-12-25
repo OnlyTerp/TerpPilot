@@ -35,8 +35,8 @@ class Addon:
     PROMPT = """
     The code editor in front (VS Code, Cursor, JetBrains, Visual Studio, Sublime Text, Notepad++). Not for browsers or other apps.
     {"do":"editor","act":"line","n":42}
-    {"do":"editor","act":"file","what":"main.py"}      opens a file by its name. symbol: goes to a function or class of that name
-    {"do":"editor","act":"search","what":"fetchUser"}  in all files of the project
+    {"do":"editor","act":"file","what":"main.py"}      a file, only by its exact name. symbol: a function or class, the same. A name only heard: codefind, if there is one
+    {"do":"editor","act":"search","what":"fetchUser"}  shows that text in all files
     {"do":"editor","act":"rename","to":"userCount"}    the symbol at the cursor, written as the code writes its names
     {"do":"editor","act":"command","what":"Join Lines"}  one from its command palette
     {"do":"editor","act":"definition"}                 also implementation, references, next_error, previous_error, breakpoint, debug, go_on, stop, over, into, out, comment, uncomment, format, fold, unfold, fold_all, unfold_all, duplicate, up, down, delete, next_match, all_matches, split, next_tab, previous_tab, terminal, palette, back, forward, save_all, close
