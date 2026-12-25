@@ -97,7 +97,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 /* his agents: a small box while there is something new, else one dot on the pill */
 #chips{display:flex;gap:6px;justify-content:center;max-width:100%}#chips:empty{display:none}
 .chip{display:flex;align-items:center;gap:9px;height:34px;padding:0 14px 0 12px;border-radius:17px;background:var(--solid);box-shadow:var(--shade);font-size:13px;max-width:330px;min-width:0;animation:in .2s var(--ease)}
-.chip:hover{background:#1d1f19}.chip span{display:flex;gap:7px;min-width:0}.chip b,.chip em{font:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip b{flex-shrink:999}.chip em{color:var(--dim)}      /* too narrow for both: what it is doing stays */
+.chip:hover{background:#1d1f19}.chip span{display:flex;gap:7px;min-width:0}.chip b,.chip em{font:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip b{flex-shrink:99999}.chip em{color:var(--dim)}      /* too narrow for both: what it is doing stays */
 .state{flex:none;width:8px;height:8px;border-radius:50%;background:var(--off)}
 .state.waiting{background:none;box-shadow:inset 0 0 0 2px var(--lime)}.state.replied{background:var(--lime)}.state.needs{background:var(--amber)}.state.failed{background:var(--red)}
 @keyframes in{from{opacity:0;transform:translateY(4px)}}
