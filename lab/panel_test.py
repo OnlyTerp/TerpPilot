@@ -25,7 +25,7 @@ class Quiet(app.Session):
     """The real asking and answering, without a voice, a window or a model."""
     def __init__(self):
         self.asking, self.pending, self.state, self.mode, self.sent, self.terppilot = threading.Lock(), None, "idle", "", [], types.SimpleNamespace(card=None, window=None)
-        self.data, self.answered, self.outside = OUT, 0.0, types.SimpleNamespace(now=types.SimpleNamespace(who="Codex"), about=lambda job: "Made by OpenAI")
+        self.data, self.answered, self.alone, self.outside = OUT, 0.0, False, types.SimpleNamespace(now=types.SimpleNamespace(who="Codex"), about=lambda job: "Made by OpenAI")
     def push(self, **m): self.sent.append(m)
     def log(self, *_, **__): pass
     def speak(self, text): pass
