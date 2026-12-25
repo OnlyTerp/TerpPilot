@@ -39,14 +39,14 @@ Two more things to know. A file you name yourself is attached without another qu
 
 ## When others see your screen or hear you
 
-**They see it.** While you are live in OBS, or share your screen or a window in a call, TerpPilot takes your sticky notes off the screen. In its own window it covers the pages History, Last request, Memory, Lists and Routines. It asks before it reads out your day, your notifications or your lists, and before it tells all it remembers about you. Afterwards the notes and pages come back by themselves. "Show my sticky notes" brings the notes back sooner, after your yes, and a covered page has a button "Show it anyway". The switch is "Private while others watch" in Settings, on at first.
+**They see it.** While you are live in OBS, or share your screen or a window in a call, TerpPilot takes your sticky notes off the screen. In its own window it covers the pages History, Last request, Memory, Lists, Routines and Agents. A reminder still rings, but it only says that there is one until nobody else sees your screen any more. It asks before it reads out your day, your notifications or your lists, and before it tells all it remembers about you. Afterwards the notes and pages come back by themselves. "Show my sticky notes" brings the notes back sooner, after your yes, and a covered page has a button "Show it anyway". The switch is "Private while others watch" in Settings, on at first.
 
 Do not rely on it alone. What it leaves open:
 
 - **It starts late.** It takes a few seconds to notice, and until then all of it can be seen. Put away what matters before you share.
-- **It can miss that you share.** It knows Zoom, Teams, Discord, Slack, Webex and the usual browsers, by a small window they show or by Windows' own list. This was tried for real in Chrome only. In another language Firefox and Teams may go unnoticed. If you hide the small bar with which a browser says that you share, it may think the sharing is over and show your notes again. So look for "Your screen is shared in ..." on the bar, or "You are live" for a stream in OBS. If neither came up, nothing is hidden.
+- **It can miss that you share.** It knows Zoom, Teams, Discord, Slack, Webex and the usual browsers, by a small window they show or by Windows' own list. This was tried for real in Chrome only. In another language Firefox and Teams may go unnoticed. Hiding the small bar with which Chrome or Firefox says that you share should change nothing (not tried on a real PC yet). With the one of Zoom or Teams, TerpPilot may think that the sharing is over and show your notes again. So look for "Your screen is shared in ..." on the bar, or "You are live" for a stream in OBS. If neither came up, nothing is hidden.
 - **It does not look for** other streaming programs, a recording, OBS as a camera in a call, a program for remote control, a projector, or somebody beside you.
-- **The bar stays visible,** with what you ask, what it answers and what it asks you. A reminder that is due stands there in full, and so does news from your agents. The page Agents is not covered either.
+- **The bar stays visible,** with what you ask, what it answers and what it asks you. News from your agents stands there in full.
 - **An answer can still use something it remembers about you.** Only the question for all of it is held back.
 - **Everything else stays as it is:** your mail, your files and every other window.
 
