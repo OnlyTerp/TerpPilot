@@ -454,7 +454,7 @@ class Tabkeeper:
                             gone.append(title(t))
                             done.append(short(t))
                 finally:
-                    self.noted(page, gone, was)
+                    self.remembered(page, gone, was)
         except pilot.Halt:
             L.report = report(done, left, found.private, "Stopped.")
             raise
@@ -600,7 +600,7 @@ class Tabkeeper:
         return "", last
 
     # ---- and back ---------------------------------------------------------------
-    def noted(self, page, gone, was):
+    def remembered(self, page, gone, was):
         """Write down how these come back, and bring him back to the tab he was on."""
         now = pages.tabs(page.at["window_id"])
         if gone and any(t["id"] == was and not t["selected"] for t in now):
