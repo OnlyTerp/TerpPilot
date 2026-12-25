@@ -122,7 +122,7 @@ def cell(b, k):
 
 def lay(marks, texts, box, k):
     """Where each number stands: in front of its control if that is free, else over it, else on its corner. [(number, x, baseline)]"""
-    step, taken, out, high = 4 * k, {}, [], 12 * k
+    step, taken, out, high, put = 4 * k, {}, [], 12 * k, {}
 
     def lines(a, b, x, y):                      # which squares of a fine raster it covers: a row of bits for each line
         left = max(0, int((a - box[0]) / step))
@@ -132,6 +132,13 @@ def lay(marks, texts, box, k):
     def take(*rect):
         for j, bits in lines(*rect):
             taken[j] = taken.get(j, 0) | bits
+
+    def within(x, y, wide):
+        return min(max(x, box[0] + k), box[2] - wide - k), min(max(y, box[1] + k), box[3] - high - k)
+
+    def held(x, y, wide):                       # put: the numbers that stand already, by where. How much of them it would cover: the digits are 9 high
+        i, j = int(x // (40 * k)), int(y // high)
+        return sum(max(0, min(x + wide, a + z) - max(x, a)) * max(0, 9 * k - abs(y - b)) for p in (i - 1, i, i + 1) for q in (j - 1, j, j + 1) for a, b, z in put.get((p, q), ()))
     for b in texts + [m["at"] for m in marks.values()]:
         if b[3] - b[1] < 70 * k:
             take(b[0] + 1, b[1] + 1, b[2] - 1, b[3] - 1)
@@ -141,7 +148,13 @@ def lay(marks, texts, box, k):
         for x, y in ([] if large or m.get("tight") else [(l - wide - 3 * k, (t + b - high) / 2), (l, t - high - k)]) + [(l + 3 * k, t + 2 * k) if large else (l - 3 * k, t - 5 * k)]:
             if box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high)):
                 break
-        x, y = min(max(x, box[0] + k), box[2] - wide - k), min(max(y, box[1] + k), box[3] - high - k)
+        else:                                   # nothing is free: that corner, or the next one if another number is there. Always on its own control, and never on its lower edge, where it would look like the next line's
+            low, end = b - 11 * k, r - wide - 3 * k if large else r - wide + 3 * k
+            spots = [(x, y), *([(x, y + high)] if large else []), (x, low), (end, y), (end, low), ((l + r - wide) / 2, (t + b - high) / 2)]
+            spots = [within(*q, wide) for q in spots]
+            x, y = next((q for q in spots if not held(*q, wide)), None) or min(spots, key=lambda q: held(*q, wide))
+        x, y = within(x, y, wide)
+        put.setdefault((int(x // (40 * k)), int(y // high)), []).append((x, y, wide))
         take(x, y, x + wide, y + high)
         out.append((n, x, y + .84 * high))
     return out

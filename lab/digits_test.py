@@ -45,6 +45,10 @@ def words_alone():
         out = digits.lay(marks, [], (0, 0, 1000 * k, 400 * k), k); far = max(max(marks[n]["at"][0] - x, y - marks[n]["at"][1] - (marks[n]["at"][3] - marks[n]["at"][1])) for n, x, y in out)
         apart = min(max(abs(a[1] - b[1]) / 7, abs(a[2] - b[2]) / 12) for a in out for b in out if a[0] < b[0]) / k
         check(f"each beside its own, none over another, at {round(100 * k)} percent", len(out) == 59 and far < 26 * k and apart >= .99, f"{far / k:.0f} px away at most, {apart:.1f} apart")
+        for name, w, h, down, n in (("bars of small buttons", 16, 16, 26, 280), ("bars of usual ones", 24, 24, 24, 280)):      # nothing free anywhere, and three figures are wider than a button
+            at = {i + 100: tuple(k * v for v in (10 + w * (i % 40), 10 + down * (i // 40), 10 + w * (i % 40) + w, 10 + down * (i // 40) + h)) for i in range(n)}; out = digits.lay({i: dict(at=b) for i, b in at.items()}, [], (0, 0, 1000 * k, 400 * k), k)
+            hit = sum(any(abs(a[1] - b[1]) < 20 * k and abs(a[2] - b[2]) < 8 * k for b in out if b is not a) for a in out); off = [a for a in out if not (at[a[0]][0] - 24 * k < a[1] < at[a[0]][2] and at[a[0]][1] - 1 <= a[2] <= at[a[0]][3] + k)]
+            check(f"{name} at {round(100 * k)} percent: no number over another, each on its own", not hit and not off, f"{hit} of {n} over another, {len(off)} elsewhere")
     s = digits.Shown.__new__(digits.Shown); s.__dict__.update(grid=None, laid=None, frame=(-2000, 100, -500, 900), marks={1: dict(at=(-1900, 200, -1800, 230), role="Button", label="Save"), 2: dict(at=(-1700, 200, -1600, 230), role="Button", label="")})
     d.shown = s; d.paint(s, types.SimpleNamespace(body=[])); m = sent[-1]; check("on the second screen, in its own pixels", m["screen"] == 1 and len(m["marks"]) == 2 and 635 < m["marks"][0][1] < 660 and 400 < m["marks"][0][2] < 430, m["marks"])
     check("the brain is told which one he means", "2 is button" in d.around() and "Save" not in d.around(), d.around())
