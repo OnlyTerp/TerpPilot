@@ -72,7 +72,14 @@ assert ask(since="last") == "Nothing new from The BBC, DW and NPR since I last l
 assert ask(n=1).startswith("The BBC"), "the numbers are lost when there is nothing new"
 host.web[NPR] = rss(item("Fresh one", "", "https://www.npr.org/new", "Thu, 24 Dec 2026 14:59:30 GMT"), item("Travel chaos", "Flights are late.", "https://www.npr.org/2026/12/24/x"))
 assert ask(since="last") == 'NPR writes: 1, "Fresh one". The newest of these is just out.'
+host.web[NPR] = rss(item("Fresh one", "", "https://www.npr.org/new", "Thu, 24 Dec 2026 14:59:30 GMT"))
+ask(since="last")
 fails(dict(n=2), "only one headline")
+host.web[NPR] = rss(item("Travel chaos", "Flights are late.", "https://www.npr.org/2026/12/24/x"))
+assert ask(since="last").startswith("Nothing new"), "it was gone from the feed for a while, and passed for new"
+host.web[NPR] = rss(*[item(f"More {i}", "", f"https://www.npr.org/more{i}") for i in range(9)])
+assert ask(since="last").startswith("Since I last looked there are 9 new, here are 6. NPR writes: 1,"), "three were dropped without a word"
+host.web[NPR] = rss(item("Fresh one", "", "https://www.npr.org/new", "Thu, 24 Dec 2026 14:59:30 GMT"), item("Travel chaos", "Flights are late.", "https://www.npr.org/2026/12/24/x"))
 b, other = load(__file__)
 other.web.update(host.web)
 b.real.now = a.real.now

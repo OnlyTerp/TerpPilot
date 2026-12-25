@@ -145,7 +145,7 @@ class Addon:
             fresh[p] = items
         for p, url in papers:
             if p in good:
-                self.seen[url] = {self.key(x) for x in got[p]}
+                self.seen[url] = self.seen.get(url, set()) | {self.key(x) for x in got[p]}       # also what is gone from the feed: some come back
         out, every = self.pick(fresh)
         late = f" I could not read {listed(silent)}." if silent else ""
         if not out:
@@ -163,6 +163,7 @@ class Addon:
             lines.append(f"{PAPERS[p].said} writes: {'; '.join(some)}.")
         dated = [x.at for x in out if x.at]
         age = f"The newest of these is {ago(max(dated), now)}." if dated else "They came without a time, so I do not know how old they are."
+        says = says or "I last looked" * (when == "last" and not first and every > len(out))         # else the rest would never be heard of: next time it is not new
         head = f"Since {says} there {'is' if every == 1 else 'are'} {every} new{f', here are {len(out)}' if every > len(out) else ''}. " if says else ""
         head = "I had not looked at all of these before, so this is what is there now. " if first else head
         return head + " ".join(lines) + " " + age + late
