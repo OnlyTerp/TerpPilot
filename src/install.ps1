@@ -131,7 +131,7 @@ Write-Host "  TerpPilot $(Get-Content -LiteralPath (Join-Path $Root 'VERSION') -
 # ---- can it work here at all? ----
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Stop-Here 'Whoever manages this PC has limited PowerShell, and this cannot work with that. Ask them to allow this folder, or use another PC.' }
 if ([Environment]::OSVersion.Version.Build -lt 19041) { Stop-Here 'TerpPilot needs Windows 11, or at least Windows 10 version 2004. Run Windows Update first.' }
-if ($Root.StartsWith('\\')) { Stop-Here "This folder is on a network. Move it to this PC, for example to $User\TerpPilot, and run install.cmd there." }
+if ($Root.StartsWith('\\') -or (-not (Test-Path -LiteralPath $Venv) -and (New-Object IO.DriveInfo $Root).DriveType -eq 'Network')) { Stop-Here "This folder is on a network. Move it to this PC, for example to $User\TerpPilot, and run install.cmd there." }
 $room = 105                     # the longest file inside has about 150 letters, and Windows stops at 259
 if ($Root.Length -gt $room -and (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled -ne 1) {
     Stop-Here "The name of this folder is too long for Windows ($($Root.Length) letters, $room fit). Move it to $User\TerpPilot, for example, and run install.cmd there."
@@ -155,7 +155,7 @@ if ($busy) {
 }
 if ($env:OneDrive -and $Root.StartsWith("$env:OneDrive\", 'OrdinalIgnoreCase')) { Warn "OneDrive copies everything in this folder to the cloud, and thousands of files are coming. $User\TerpPilot is a better place for it." }
 if (-not (Test-Path -LiteralPath $Venv)) {
-    foreach ($d in @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Select-Object -Unique)) {
+    foreach ($d in @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Where-Object { $_ -notlike '\\*' } | Select-Object -Unique)) {
         $free = (New-Object IO.DriveInfo $d).AvailableFreeSpace / 1GB
         if ($free -lt 3) { Stop-Here ('It needs about 3 GB, and drive {0} has {1:0.0} GB left. Make room, then run this again.' -f $d, $free) }
     }
