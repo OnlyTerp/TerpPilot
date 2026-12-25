@@ -227,7 +227,7 @@ class Meetings:
 
     def __init__(self, host):
         self.host, self.file, self.lock, self.off = host, host.data / "addons-data" / "meetings.json", threading.Lock(), threading.Event()
-        self.kept, self.where, self.waiting = [], None, False       # kept: [text, exact, of] of what came in while he was busy. where: with what, as busy() says it
+        self.kept, self.where, self.waiting = [], None, False       # kept: [text, exact, of, still] of what came in while he was busy. where: with what, as busy() says it
         try:
             self.aloud = [str(x) for x in json.loads(self.file.read_text("utf-8"))["aloud"]]
         except (OSError, ValueError, KeyError, TypeError):
@@ -255,7 +255,7 @@ class Meetings:
         if act in ("talk", "write", "missed"):
             if not self.host.said:              # another program neither hears what came in nor decides about it
                 raise pc.Trouble("only the user can ask for that")
-            if act != "write" and not (self.where if act == "talk" else self.kept):
+            if act != "write" and not (self.where if act == "talk" else self.untold()):
                 return "Nothing was written instead of said."
             return getattr(self, act)()
         act, mic = act.removesuffix(" mic"), act.endswith(" mic")
@@ -503,13 +503,20 @@ class Meetings:
         """Does this still wait for him?"""
         return self.waiting and any(x is item for x in self.kept)
 
-    def hold(self, text, exact=False, of=None):
-        """What it became in the list when it is written instead of said, or nothing. Only while a call with TerpPilot is open: without one nothing is said anyway."""
+    def untold(self):
+        """What there still is to tell him. Not that an agent needs his yes, when he has stopped it meanwhile."""
+        with self.lock:
+            self.kept = [x for x in self.kept if not x[3] or x[3]()]
+            return self.kept[:]
+
+    def hold(self, text, exact=False, of=None, still=None):
+        """What it became in the list when it is written instead of said, or nothing. Only while a call with TerpPilot is open: without one nothing is said anyway.
+        still: whether it is so yet, for what may be over before he hears of it."""
         at = self.host.live and not getattr(self.host.s, "mode", "") and self.others()
         if not at:
             return None
         with self.lock:
-            first, self.where, item = not self.waiting, at, [text, exact, of]
+            first, self.where, item = not self.waiting, at, [text, exact, of, still]
             self.kept.append(item)
             if first:
                 self.waiting = True
@@ -523,6 +530,7 @@ class Meetings:
         clear = 0
         while clear < 2 and not self.off.wait(self.EVERY):       # twice, because a call may let go of the microphone for a moment
             clear = 0 if self.others() else clear + 1
+        self.untold()
         with self.lock:
             self.waiting, some = False, self.kept[:]
             if len(some) == 1:
@@ -530,7 +538,7 @@ class Meetings:
         if len(some) > 1:
             self.host.say(f"{NUMBERS.get(len(some), len(some))} things came in meanwhile. Say \u201cwhat came in\u201d to hear them.")
         elif some:
-            self.say("Meanwhile this came in: " + some[0][0], *some[0][1:])
+            self.say("Meanwhile this came in: " + some[0][0], *some[0][1:3])
 
     def say(self, text, exact, of=None):
         self.host.quote(text, secret=exact == "secret") if exact else self.host.say(text, of=of)
@@ -539,7 +547,7 @@ class Meetings:
         with self.lock:
             some, self.kept = self.kept, []
         for item in some:
-            self.say(*item)
+            self.say(*item[:3])
 
     def talk(self):
         self.save(sorted({*self.aloud, self.where[1]}))

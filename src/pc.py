@@ -103,8 +103,8 @@ def news(host, text, exact=False, of=None):
 UNSURE = "unsure"
 
 
-def held(host, text, exact=False, of=None):
-    return door.ask(host, "meetings", "hold", text, exact, of, broke=UNSURE)
+def held(host, text, exact=False, of=None, still=None):
+    return door.ask(host, "meetings", "hold", text, exact, of, *[still] * bool(still), broke=UNSURE)
 
 
 def others(host):
@@ -114,7 +114,7 @@ def others(host):
 
 def later(host, text, still):
     """Before work in the background asks him something: not into his call. It waits until he is done, or asks what came in."""
-    item = held(host, text)
+    item = held(host, text, still=still)
     while item and still() and door.ask(host, "meetings", "keeps", item):
         time.sleep(.5)
 
