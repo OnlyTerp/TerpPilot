@@ -326,19 +326,25 @@ class Backup:
         if not step.get("to") and not at and (same := [p for p in self.plans.values() if set(folders) <= {f for f, _ in p["from"]}]):
             return self.go(same[0])             # "back up my documents": as it is set up
         root, drive, where = self.target(step.get("to"))
-        who = os.environ.get("USERNAME")
-        below = f"Backup of {platform.node() or 'this PC'}" + (f" ({who})" if who else "") if Path(root).parent == Path(root) or root.startswith("\\\\") else ""        # two PCs can share a drive and a folder in the network, and so can two people on one PC
+        net = lambda path: path.startswith("\\\\")
+        who, whole = os.environ.get("USERNAME"), Path(root).parent == Path(root) or net(root)
+        place = lambda number, path: f"{number}|{os.path.normcase(path if net(path) else path[2:])}|"          # one place for copies: the drive by its number, because another one can come with the same letter
+        here = [p for p in self.plans.values() if place((p.get("drive") or [0])[0], p["root"]) == place(drive[0], root)]
+        # two PCs can share a drive or a folder, and so can two people on one PC. A plan that was made without a folder of its own there keeps its place
+        below = min(here, key=lambda p: not {f for f, _ in p["from"]} & set(folders))["below"] if here else f"Backup of {platform.node() or 'this PC'}" + (f" ({who})" if who else "")
         base, names, pairs = os.path.join(root, below) if below else root, {copies.EARLIER.casefold()}, []
+        spot = place(drive[0], base)
         try:
-            ever = json.loads((self.dir / "names").read_text("utf-8"))          # {folder: what its copy is called}, also of backups that are over: their copies are still there
+            ever = json.loads((self.dir / "names").read_text("utf-8"))          # {folder: what its copy is called}, also of backups that are over: their copies are still there. And {place|folder: the same}, for where it really is
         except (OSError, ValueError):
             ever = {}
-        known = {**ever, **{f: n for p in self.plans.values() if p["root"] == root for f, n in p["from"]}}         # two folders of one name must not end up in one, also when they come from two plans
-        names |= {n.casefold() for n in known.values()}
+        ours = {**{x[len(spot):]: n for x, n in ever.items() if x.startswith(spot)}, **{f: n for p in here if p["below"] == below for f, n in p["from"]}}         # what this program has put there
+        names |= {n.casefold() for n in [*ever.values(), *ours.values()]}         # two folders of one name must not end up in one, also when they come from two plans
+        free = lambda x: not any(copies.look(os.path.join(base, *way, x)) for way in ((), (copies.EARLIER,)))          # what lies there and is not ours is never touched, whoever it belongs to
         for f in folders:
-            if Path(base).is_relative_to(f) or Path(f).is_relative_to(base):
+            if Path(base).is_relative_to(f) or Path(f).is_relative_to(base if whole else root):
                 raise Trouble(f"{os.path.basename(f)} and its copies would be in one another. Name another place for the copies")
-            name = known.get(f) or next(x for n in range(1, 99) if (x := os.path.basename(f) + f" {n}" * (n > 1)).casefold() not in names)
+            name = ours.get(f) or (x if (x := ever.get(f)) and free(x) else next(x for n in range(1, 99) if (x := os.path.basename(f) + f" {n}" * (n > 1)).casefold() not in names and free(x)))
             names.add(name.casefold())
             pairs.append([f, name])
         what = ", ".join(n for _, n in pairs[:-1]) + " and " * (len(pairs) > 1) + pairs[-1][1]
@@ -359,7 +365,7 @@ class Backup:
         with self.lock:
             before = "" if at else self.before(p)
             self.put(p)
-            copies.write(self.dir / "names", {**ever, **dict(pairs)})
+            copies.write(self.dir / "names", {**ever, **dict(pairs), **{spot + f: n for f, n in pairs}})
         undo.note(self.host, "setting", f"{what}: {'backed up as before' if old else 'not backed up any more'}. The copies that are there stay.", lambda: self.back(p, old))
         if not at:
             return before + self.go(p)
