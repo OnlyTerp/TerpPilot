@@ -169,12 +169,14 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
     # ---- a video that stands still: Windows sends nothing at all then
     class Still:
         """Where Windows would hand over the sound: a second of it, and then nothing."""
-        def __init__(s, *a, **k): s.left = 50
-        def take(s): s.left -= 1; time.sleep(.02 if s.left >= 0 else .5); return np.full((960, 2) if s.left >= 0 else (0, 2), .3, np.float32)
+        def __init__(s, *a, **k): s.left, s.at = 50, time.monotonic()
+        def take(s):              # as much as time has gone by, as from Windows: a machine that sleeps longer than it is told would make the sound seem younger than it is
+            s.left -= 1; time.sleep(.02 if s.left >= 0 else .5); was, s.at = s.at, time.monotonic()
+            return np.full((int((s.at - was) * listen.FULL) if s.left >= 0 else 0, 2), .3, np.float32)
         def close(s): pass
     real, listen.Tap = listen.Tap, Still; H3 = Host(); L3 = H3.listen; L3.on = lambda: True; H3.live = True
     H3.s.ears.model = types.SimpleNamespace(transcribe=lambda x, **k: ([types.SimpleNamespace(start=0, text="The code is 4711.", no_speech_prob=0, avg_logprob=0, compression_ratio=1)], None))
-    until(lambda: L3.ring.loud, 3); time.sleep(4); ago = L3.hear(30)
+    until(lambda: L3.ring.loud, 3); time.sleep(4.3); ago = L3.hear(30)
     check("paused four seconds ago: what it said is that old, and not just now", lambda: len(ago) == 1 and 3.5 < ago[0][0] < 7); check("and nothing was said in the last two seconds", lambda: L3.hear(2) == [])
     check("the full sound keeps the same time", lambda: abs(L3.full.n / listen.FULL - L3.ring.n / listen.RATE) < .1); L3.close(); listen.Tap = real
 
