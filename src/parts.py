@@ -196,7 +196,8 @@ def leaves(setup=None):
     """What goes out of this PC with these parts, in plain words."""
     s = setup or now()
     to, live = list(dict.fromkeys(x for x in (goes(s["brain"]), goes(s["thinker"])) if x)), s["voice"]["use"] == "chatgpt"
-    if "Anthropic" not in to and "workers" in addons(["workers"], s):
+    agents = "Anthropic" not in to and "workers" in addons(["workers"], s)
+    if agents and to:
         to.append("Anthropic, for your background agents")
     sky = " If you ask for the weather, the town goes to Open-Meteo.com." if addons(["weather"], s) else ""
     sky += " Once a day it asks GitHub for the newest version of TerpPilot, unless you turned that off, and nothing about you goes along." if addons(["renew"], s) and not stays(s) else ""           # see renew.py: with every part here it only looks when he asks
@@ -205,9 +206,9 @@ def leaves(setup=None):
     ran = list(s.get("servers") or {}) if "servers" in addons(["servers"], s) else []
     theirs += f" A server you connected gets what you have it look up or do, and what it sends on is up to its maker: {', '.join(ran)}." if ran else ""
     other, far = other or ran, served(s)
-    if not to and not live and not any(far.values()):
+    if not to and not live and not agents and not any(far.values()):
         return ("TerpPilot sends nothing you say, and nothing in your windows, out of this PC." if other else "Nothing you say, and nothing in your windows, leaves this PC.") + " Websites you open and messages you send still do." + sky + theirs
-    asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC."
+    asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC." + " What you give a background agent, and the files of its job, go to Anthropic." * agents
     mine = "What you dictate" if s["voice"]["use"] == "none" else "Your voice"
     hears = f" In a call your voice goes to ElevenLabs{', as well' if live else ''}, with up to a hundred short names from the window in front." if s.get("ears", {}).get("use") == "elevenlabs" else \
         f" {mine} goes to your speech server, {far['ears']}{', as well' if live else ''}." if far["ears"] else " Your voice stays on this PC." if s["voice"]["use"] == "local" else ""
