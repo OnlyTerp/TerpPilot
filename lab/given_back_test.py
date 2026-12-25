@@ -43,6 +43,9 @@ def hearing():
     try:
         m = Model(); j = likely.Judge(m); check("the judge still hears what the model takes in", m.encode("words") == ("taken in", "words") == j.last.sound)
         gone = weakref.ref(m); del m; check("a speech model goes at once when another one takes its place", gone() is None)
+        m = Model(); usual, me = Model.encode, weakref.ref(m); m.encode = lambda sound: usual(me(), sound[:3]); j = likely.Judge(m)
+        check("a model that was made to take in less still does with the judge", m.encode("words") == ("taken in", "wor") == j.last.sound, j.last.sound)
+        gone = weakref.ref(m); del m; check("and it goes at once as well", gone() is None)
     finally:
         gc.enable(); [sys.modules.pop(n) if m is None else sys.modules.update({n: m}) for n, m in had.items()]
 

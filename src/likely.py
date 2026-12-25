@@ -102,10 +102,10 @@ class Judge:
         from faster_whisper.tokenizer import Tokenizer
         self.net, self.last, self.slow = model.model, threading.local(), model.model.device == "cpu"
         self.tokens = Tokenizer(model.hf_tokenizer, model.model.is_multilingual, task="transcribe", language="en")
-        take_in, me = type(model).encode, weakref.ref(model)       # held by its own encode, the model would stay in memory for minutes after another one took its place
+        own, usual, me = vars(model).get("encode"), type(model).encode, weakref.ref(model)     # held by its own encode, the model would stay in memory for minutes after another one took its place
 
         def encode(sound):
-            self.last.sound = take_in(me(), sound)
+            self.last.sound = own(sound) if own else usual(me(), sound)       # own: somebody else already gave this model a way to take sound in, such as a shorter one. That one is kept
             return self.last.sound
         model.encode = encode
 

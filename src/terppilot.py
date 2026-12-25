@@ -247,7 +247,7 @@ def main():
     if a.verb == "act":
         try:
             one = step(a.what) if a.what else None
-            more["steps"] = [one] if one else json.loads(sys.stdin.read() if said == "-" else said)
+            more["steps"] = [one] if one else json.loads(sys.stdin.buffer.read() if said == "-" else said)       # the bytes: Windows would read a pipe in the PC's old code page, and JSON is UTF-8
         except ValueError:
             p.error('act needs one step in words, such as: click "Save order", or the steps as a JSON list')
     if a.verb == "task":

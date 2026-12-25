@@ -30,7 +30,7 @@ def stays(name, d, *files):
 
 
 def goes():
-    ours = [room(".terp-media-abcd_123", "list.txt", "joined.mp4", "graph.txt", "s.ass"), room(".terp-media-one_file", "graph.txt"),
+    ours = [room(".terp-media-abcd_123", "list.txt", "joined.mp4", "graph.txt", "s.ass"), room(".terp-media-one_file", "graph.txt"), room(".terp-media-onlysoun", "list.txt", "joined.mp3"),
             room(".terp-media-intemp_1", "s.ass", at=TEMP), room("terp-media-intemp_2", "graph.txt", "s.ass", at=TEMP), room(".terp-media-justover", "joined.mp4", days=1.01)]
     media.leftovers(OBS)
     check("old working folders go, in both places", not any(d.exists() for d in ours), [d.name for d in ours if d.exists()])

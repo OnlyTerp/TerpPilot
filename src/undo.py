@@ -5,6 +5,7 @@ changed it himself since, and it is his. What cannot be taken back is said, neve
 """
 import bisect
 import contextlib
+import errno
 import os
 import re
 import shutil
@@ -250,6 +251,9 @@ def take(me, step):
                 continue
             except Left as e:
                 bad += [] if away else [str(e)]         # it was on the page that he has just left again
+            except pc.Busy as e:            # as with Held: the file is as it was, and the way back is still good
+                bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {e}.")
+                continue
             except PermissionError:
                 bad.append("You said no, so I left it.")
                 continue                # he may still want it later, as after a stop in the middle
@@ -806,6 +810,21 @@ def known(host, moved, folders):
         s.files.dirty |= set(folders)
 
 
+def carry(b, a):
+    """From b to a: whole, or not at all. shutil.move alone would copy a file that is open in another program and then fail to take the first one away: he had it twice, and of a folder half was gone."""
+    try:
+        return os.rename(b, a)
+    except OSError as e:
+        if e.errno != errno.EXDEV:      # another drive: only there it has to be copied
+            raise
+    try:
+        shutil.move(b, a)
+    except OSError:
+        if os.path.isfile(b) and os.path.isfile(a):         # it could not go from there, so the copy is one too many
+            os.remove(a)
+        raise
+
+
 def files(host, pairs, said, ask=None, **more):
     """Moved or renamed: [(from, to)]. ask: the question for files that he did not move himself."""
     pairs = [(str(a), str(b)) for a, b in pairs]
@@ -816,7 +835,7 @@ def files(host, pairs, said, ask=None, **more):
             his_order(host, f"Put back {said}")
         elif not host.approve(ask, ", ".join(sorted({place(b) for _, b in pairs}))[:180]):
             raise PermissionError(said)
-        bad, moved = [], {}
+        bad, moved, held, count = [], {}, [], len(pairs)
         for a, b in reversed(pairs):
             if not os.path.exists(b):
                 bad += [] if os.path.exists(a) else [f"{name(b)} is not in {place(b)} any more."]
@@ -825,11 +844,16 @@ def files(host, pairs, said, ask=None, **more):
             else:
                 try:
                     os.makedirs(os.path.dirname(a), exist_ok=True)
-                    shutil.move(b, a)
+                    carry(b, a)
                     moved[os.path.normcase(b)] = a
                 except OSError as e:
                     bad.append(f"{name(b)} stays in {place(b)}: " + ("it is open in another program." if getattr(e, "winerror", 0) == 32 else f"Windows said no, {e.strerror or e}."))
+                    if isinstance(e, PermissionError):
+                        held.insert(0, (a, b))
         known(host, moved, {os.path.dirname(p) for pair in pairs for p in pair})
+        if held:
+            pairs[:] = held             # only these are left to do
+            raise Held((f"Put back {len(moved)} of {count} files. " if moved else "") + " ".join(bad[:3]))
         if not moved:
             raise Left(" ".join(bad[:3])) if bad else Gone(f"{big(said)} {'is' if len(pairs) == 1 else 'are'} back already.")
         return bad
