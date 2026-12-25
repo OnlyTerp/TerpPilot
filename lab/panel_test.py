@@ -97,6 +97,7 @@ def pages():
     """Every button of the list on the left has its page, and every page its button. A merge lost one once, and nobody saw it."""
     text = (Path(app.__file__).parent / "ui/panel.html").read_text("utf-8"); buttons = re.findall(r'<button data-page="(\w+)"', text); drawn = re.findall(r"(?m)^(\w+)\(\)\{", text[text.index("const V={"):]); known = re.findall(r"'(\w+)'", re.search(r"page=\[(.+?)\]\.includes", text)[1])
     check("each button of the settings window has its page, and each page its button", len(buttons) > 5 and sorted(buttons) == sorted(drawn) == sorted(known), (buttons, drawn, known))
+    shy = re.findall(r"(\w+):'", re.search(r"const SHY=\{(.+?)\}", text)[1]); check("live, or with the screen shared, every page with his words on it is hidden", sorted([*shy, "settings", "usage"]) == sorted(drawn), (shy, drawn))
     opened = {x: "panel.html" for x in re.findall(r"page==='(\w+)'|location\.hash='(\w+)'", text) for x in x if x} | {x: f.name for f in Path(app.__file__).parent.glob("*.py") for x in re.findall(r'(?:"open-panel", |act="show", )page="(\w+)"', f.read_text("utf-8"))}
     check("and whatever opens a page or fills one finds it", len(opened) > 5 and not set(opened) - set(drawn), {k: v for k, v in opened.items() if k not in drawn})
 
