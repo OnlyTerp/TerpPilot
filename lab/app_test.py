@@ -43,7 +43,7 @@ def ready(server):
             import calls
             browser = calls.Browser(server, calls.WEB.get(os.environ["PAGE"], os.environ["PAGE"])); time.sleep(2)
             print("page", server.session.desktop.current().read().title[:60])
-        asks = sys.argv[1:] or ["what is two plus two"] * (not NOBODY); NOBODY and print("no brain is signed in here, so nothing is asked")
+        asks = sys.argv[1:] or ["what is two plus two"]
         for i, ask in enumerate(asks):
             ask, _, rest = ask.partition("|"); t = time.perf_counter()
             r = server.session.errand(ask, 90); took = time.perf_counter() - t
@@ -62,8 +62,17 @@ def ready(server):
 
 if __name__ == "__main__":
     import accounts, shutil; shutil.rmtree(OUT / "data", ignore_errors=True)
-    NOBODY = bool(app.missing() or accounts.wanting())
-    if NOBODY: app.missing = accounts.wanting = lambda: []           # else it would wait for that, as it should
+    NOBODY = bool(os.environ.get("NOBODY") or app.missing() or accounts.wanting())
+    if NOBODY:                                  # as on a PC of GitHub: it would wait for a sign-in, as it should. A stand-in answers there
+        import brain
+        class Stand(type("Any", (), {k: lambda self, *a: False for k in ("gone", "drop", "kill", "close")})):
+            long, short, slow, name, dropped, asking = 10 ** 9, False, False, "stand-in", False, False
+            def warm(self, *a): return self
+            def ask(self, text, on_text=None, picture=None):
+                out = '{"do":"done","say":"Two plus two is four."}\n'; on_text and on_text(out); return dict(text=out, final=out, first=0, total=1)
+        print("no brain is signed in here: a stand-in answers"); app.missing = accounts.wanting = lambda: []; old, brain.make = brain.make, lambda *a, **k: Stand()
+        for m in list(sys.modules.values()):
+            if getattr(m, "__file__", "") and vars(m).get("make") is old: m.make = brain.make
     server = app.Server(port=port(47640), only=lambda *_: True if False else None, logs=OUT / "data" / "calls") if False else app.Server(port=port(47640), logs=OUT / "data" / "calls")
     app.os._exit = lambda code: sys.exit(getattr(server, "result", 1))
     app.main(server, OUT / "data", ("--test",), ready)

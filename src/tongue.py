@@ -488,7 +488,9 @@ def brings(name, text):
     return len(m[0]) if m else 0
 
 THAT = re.compile(r"(?is)(?:^|\s)(?:(?:dass|daß|que|che)\s+|qu['’])(.+)$")
-BESIDE = re.compile(r"(?i)(?:dir|mir|mal|bitte|doch|das|es|te|esto|eso|lo|bien|por favor|moi|ça|cela|le|s'il te plaît|ti|questo|isto|isso|aí|per favore)\b(?=[\s,:.!]|$)[\s,:.!]*")
+BESIDE = re.compile(r"(?i)(?:dir|mir|mal|bitte|doch|das|es|te|esto|eso|lo|bien|por favor|moi|ça|cela|le|s'il te plaît|ti|questo|isto|isso|aí|per favore|en (?:tête|mémoire|mente|cuenta|conta)|a mente|im (?:kopf|hinterkopf))\b(?=[\s,:.!]|$)[\s,:.!]*")
+LEAD = re.compile(r"(?i)(?:^|[,.;:!?–-]|\b(?:und|dann|also|auch|bitte|doch|mal|jetzt|dir|du|das|kannst|könntest|et|puis|alors|aussi|s'il (?:te|vous) plaît|(?:peux|pourrais|veux)(?:[- ]tu)?|(?:pouvez|pourriez|voulez)(?:[- ]vous)?|y|luego|también|por favor|puedes?|podrías?|quieres|e|ed|poi|anche|per favore|puoi|può|potresti|potrebbe|vuoi|depois|também|podes?|podias|poderias?|queres|terp ?pilot))\s*$")
+MINE = re.compile(r"(?i)\b(?:(?:muss|soll|sollte|will|möchte|kann|darf) (?:ich|man)|(?:ich|man) (?:muss|soll|sollte|will|möchte|kann|darf)|(?:wir|sie) (?:müssen|sollen|wollen|können)|(?:je|on|il|elle|nous|ils|elles) (?:ne )?(?:doi[st]|doivent|devons|veux|veut|peux|peut|vais|va|faut)|(?:tengo|tiene|tenemos|tienen|hay|tenho|tem|temos|têm) (?:que|de)|deb[oe]|debemos|quiero|quiere|puedo|voy a|dev[oe]|devemos|dobbiamo|bisogna|voglio|vuole|posso|preciso|precisa|quero|vou)\b")
 NEVER = re.compile(r"(?i)\bverg[ei]ss\w*(?: [\w'’]+){0,4} nicht\b(?! mehr)|\boubli\w+(?: [\w'’]+){0,2} (?:pas|jamais)\b|\b(?:pas|jamais) oubli\w+|\bno (?:te |se |me )?olvid\w+|\b(?:não|nunca) (?:te |se )?esque\w+|\bnon (?:ti )?(?:scord|dimentic)\w+")
 JOINS = re.compile(r"(?i)[\s,]+(?:und|also|y|et|e|ed)$")
 
@@ -513,17 +515,24 @@ def rid(text):
 
 
 def told(text):
-    """What he wants kept, out of one sentence of his in the language in force, without the words that ask for it: "Bevor ich es vergesse, merk dir, dass ..." and "Mein Code ist 4711, merk dir das"."""
-    said = text.split()
-    end = next((n for n in range(1, len(said) + 1) if wants("keep", " ".join(said[:n]))), 0)
-    if not end:
+    """What he wants kept, out of one sentence of his in the language in force, without the words that ask for it: "Bevor ich es vergesse, merk dir, dass ..." and "Mein Code ist 4711, merk dir das".
+    "Je dois garder les reçus" and "Sam garde les reçus" tell something with the same verb. Where that is not certain nothing comes back, and he is asked."""
+    said, at = text.split(), 0
+    while end := next((n for n in range(at + 1, len(said) + 1) if wants("keep", " ".join(said[at:n]))), 0):
+        start = next(n for n in reversed(range(at, end)) if wants("keep", " ".join(said[n:end])))
+        before, rest = " ".join(said[:start]), " ".join(said[end:])
+        that, ended = THAT.match(rest.lstrip(" ,:")), said[end - 1][-1] in ",.:;!"
+        beside = not ended and BESIDE.match(rest)
+        if that or (ended or not rest or beside or LEAD.search(before)) and (LEAD.search(before) or beside) and not MINE.search(re.split(r"[,.;:!?]", before)[-1]):
+            break
+        at = end
+    else:
         return ""
-    if m := THAT.search(rest := " ".join(said[end:]).strip(" ,.:!")):
+    if m := THAT.search(rest := rest.strip(" ,.:!")):
         return m[1].strip(" ,.:!")
     while m := BESIDE.match(rest):
         rest = rest[m.end():]
-    start = next(n for n in reversed(range(end)) if wants("keep", " ".join(said[n:end])))
-    return rest or JOINS.sub("", " ".join(said[:start]).strip(" ,.:!"))
+    return rest or JOINS.sub("", before.strip(" ,.:!"))
 
 
 def only_told(text):
