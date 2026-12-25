@@ -114,7 +114,7 @@ HEARD = re.compile(rf"^(?:sponsored ad|gesponserte anzeige)\s*[-–]\s*|^full de
 ADVERT = re.compile(r"/aclk\?|/sspa/", re.I)
 GHOST = re.compile(r"shop on \w+", re.I)         # an auction site puts such a thing with a price before the first one, and hides it
 SURELY = re.compile(r"(?:add to (?:cart|basket|bag|wish ?list|list|compare)|in den warenkorb|buy(?: it)? now|select(?: (?:flight|room|dates|options?))?|view (?:deal|details|item|offer|all)|see (?:more|details|options|availability|all).*|show (?:more|all).*|quick (?:view|look|shop)|save|compare|details|book(?: now)?|apply(?: now)?|easy apply|new|sale|"
-                    r"best ?seller|sponsored|ad|anzeige|guest favou?rite|overall pick|more info|learn more|read more|next|previous|\d+(?:[.,]\d+)*[km]?\+? (?:reviews?|ratings?|bought.*)|\d stars? (?:& up|and up).*|price, product page.*|\+ ?\d+ (?:(?:more|other) )?(?:colou?rs?|sizes?|styles?|patterns?|options?)\b.*|(?:(?:user|customer|average) )?rating,? \d.*|(?:mon|tue|wed|thu|fri|sat|sun)\w*,? [a-z]{3,9}\.? \d{1,2}|" + NEW_TAB + r"|non-?stop|direct|\d (?:stops?|changes?|umstiege?)|\W*)", re.I)
+                    r"best ?seller|sponsored|ad|anzeige|guest favou?rite|overall pick|more info|learn more|read more|next|previous|\d+(?:[.,]\d+)*[km]?\+? (?:reviews?|ratings?|bought.*)|\d stars? (?:& up|and up).*|(?:any |buy )\d+ for .*|rest of .+ shelf|exceptional|wonderful|fabulous|superb|excellent|very good|good|pleasant|hervorragend|fabelhaft|sehr gut|(?:premium|express|gratis|kostenlose[rn]?)[- ]?(?:versand|lieferung)|price, product page.*|\+ ?\d+ (?:(?:more|other) )?(?:colou?rs?|sizes?|styles?|patterns?|options?)\b.*|(?:(?:user|customer|average) )?rating,? \d.*|(?:mon|tue|wed|thu|fri|sat|sun)\w*,? [a-z]{3,9}\.? \d{1,2}|" + NEW_TAB + r"|non-?stop|direct|\d (?:stops?|changes?|umstiege?)|\W*)", re.I)
 ELSE = re.compile(r"(?:(?:customers|people|others|shoppers) (?:\w+ )*?also|(?:recommended|more|picked|inspired|suggested|chosen) (?:for you|by your|to consider|like this|items like)|(?:products |items )?related(?: to| items| products| searches)?|you (?:may|might) (?:also )?like|(?:your )?recently viewed|similar (?:items|products|listings|jobs|homes|stays)|"
                   r"frequently bought|(?:das könnte|kunden|ähnliche|zuletzt angesehen)|vous aimerez|también te puede)[^\n]{0,60}", re.I)
 FOUND = re.compile(r"(?:(?:all |search |your |more )?results(?: for .+)?|(?:suchergebnisse|ergebnisse|résultats|resultados)\b.*|\d[\d.,]* (?:results|items|products|treffer|homes|jobs|flights)\b.*)", re.I)
@@ -611,6 +611,15 @@ def tried(rows, groups, known=None):
     over = sum(1 for a, b in zip(items, items[1:]) if min(a.at[2], b.at[2]) - max(a.at[0], b.at[0]) > 20 and min(a.at[3], b.at[3]) - max(a.at[1], b.at[1]) > 20)
     odd = len(items) - max(forms.values()) if forms and max(forms.values()) >= .5 * len(items) else 0        # "Cart (2)" in front of the kettles leads somewhere else than they do
     big = sum(i.at[2] - i.at[0] > max(1.5 * wide, wide + 150) or i.at[3] - i.at[1] > max(2 * high, high + 60) for i in items)
+    # a list without boxes that has scrolled a little: the price above the first name is that of the one before it, and so on down the page
+    heads = [(some, title) for some, title, at in groups if at is None and title is not None]
+    if len(heads) == len(groups) and max(t["at"][0] for _, t in heads) - min(t["at"][0] for _, t in heads) < 5:
+        above = [all(r["at"][3] <= t["at"][1] + 4 for r in some if r["role"] == "Text" and MONEY.search(r["label"])) and not any(MONEY.search(r["label"]) for r in some[next(n for n, r in enumerate(some) if r is t):] if r["role"] == "Text") and any(r["at"][1] >= t["at"][3] - 2 and r["role"] == "Text" for r in some) for (some, t), i in zip(heads, items) if i.price is not None]
+        if above and sum(above) > .5 * len(above):
+            return 0, []
+    elif len(heads) == len(groups):             # one that reaches over two columns has two prices in it
+        least = min(i.at[2] - i.at[0] for i in items)
+        items = [replace(i, sure=False) if i.at[2] - i.at[0] > 1.8 * least else i for i in items]
     points = good - bad - lost - odd - big - 2 * over
     return points * abs(points) / len(items), items            # one that comes out even is better than one with more in it
 
@@ -681,7 +690,14 @@ def cards(rows, view=None):
             i.ad = True
     if view != ():
         view = view or box([r["at"] for r in rows])
+        # what is above the edge has taken its name along, and "Part-time" or "Queen Room" is what is left: where do the others have theirs?
+        named_at = lambda i: next((r["at"][1] - i.at[1] for r in rows if letters(r["label"]) == letters(i.name) and pages.inside(r["at"], i.at)), None)
+        usual = [d for i in items if i.at[1] >= view[1] for d in [named_at(i)] if d is not None]
+        usual = statistics.median_low(usual) if usual else 0
+        items = [i for i in items if i.at[1] >= view[1] or i.at[1] + usual >= view[1] - 4 or named_at(i) is not None and abs(named_at(i) - usual) < 8]
         full = [i for i in items if i.price is not None or i.rating is not None]
+        if not full:
+            return None
         high = statistics.median_high([i.at[3] - i.at[1] for i in full])
         priced = sum(i.price is not None for i in items) > .3 * len(items)
         for i in items:
