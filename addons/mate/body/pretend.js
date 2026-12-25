@@ -5,13 +5,13 @@
 const { named, FROM, RECIPES, ANY, makeable, best, fuel } = require('./plan'), { FLAG, house } = require('./house')
 
 const W = 40, H = 34, TICKS = 20, DAY = 24000
-const AIR = 0, DIRT = 1, STONE = 2, LOG = 3, COAL = 4, IRON = 5, LAVA = 6, WATER = 7, SAND = 8, ROCK = 9, COBBLE = 10, TABLE = 11, TORCH = 12, PLANK = 13, FURNACE = 14, CHEST = 15, BED = 16, DOOR = 17, AJAR = 18
-const NAMES = ['air', 'dirt', 'stone', 'log', 'coal_ore', 'iron_ore', 'lava', 'water', 'sand', 'bedrock', 'cobblestone', 'crafting_table', 'torch', 'planks', 'furnace', 'chest', 'bed', 'door', 'open_door']
+const AIR = 0, DIRT = 1, STONE = 2, LOG = 3, COAL = 4, IRON = 5, LAVA = 6, WATER = 7, SAND = 8, ROCK = 9, COBBLE = 10, TABLE = 11, TORCH = 12, PLANK = 13, FURNACE = 14, CHEST = 15, BED = 16, DOOR = 17, AJAR = 18, WOOL = 19
+const NAMES = ['air', 'dirt', 'stone', 'log', 'coal_ore', 'iron_ore', 'lava', 'water', 'sand', 'bedrock', 'cobblestone', 'crafting_table', 'torch', 'planks', 'furnace', 'chest', 'bed', 'door', 'open_door', 'wool']
 const CODE = Object.fromEntries(NAMES.map((n, i) => [n, i]))
 const OPEN = NAMES.map((_, i) => i === AIR || i === LAVA || i === WATER || i === TORCH || i === AJAR)
 const WHAT = NAMES.map((_, i) => (OPEN[i] ? FLAG.OPEN : 0) | (i === AIR || i === WATER ? FLAG.FREE : 0) | (i === LAVA ? FLAG.LAVA : i === WATER ? FLAG.WATER : i === SAND ? FLAG.FALLS : 0) | ([DIRT, STONE, COAL, IRON, SAND].includes(i) ? FLAG.WILD : 0) | (i === DOOR || i === AJAR ? FLAG.DOOR | FLAG.NOFLOOR : 0))          // for the house
-const DROPS = { [DIRT]: 'dirt', [STONE]: 'cobblestone', [LOG]: 'log', [COAL]: 'coal', [IRON]: 'raw_iron', [SAND]: 'sand', [COBBLE]: 'cobblestone', [TABLE]: 'crafting_table', [TORCH]: 'torch', [PLANK]: 'planks', [FURNACE]: 'furnace', [CHEST]: 'chest', [BED]: 'bed', [DOOR]: 'door', [AJAR]: 'door' }
-const HARD = { [STONE]: [150, 23, 12], [COBBLE]: [200, 30, 15], [COAL]: [300, 45, 23], [IRON]: [300, 45, 23], [LOG]: [60, 60, 60], [TABLE]: [50, 50, 50], [PLANK]: [60, 60, 60], [TORCH]: [1, 1, 1], [FURNACE]: [350, 53, 26], [CHEST]: [75, 75, 75], [BED]: [6, 6, 6], [DOOR]: [90, 90, 90], [AJAR]: [90, 90, 90] }       // ticks: by hand, with wood, with stone
+const DROPS = { [DIRT]: 'dirt', [STONE]: 'cobblestone', [LOG]: 'log', [COAL]: 'coal', [IRON]: 'raw_iron', [SAND]: 'sand', [COBBLE]: 'cobblestone', [TABLE]: 'crafting_table', [TORCH]: 'torch', [PLANK]: 'planks', [FURNACE]: 'furnace', [CHEST]: 'chest', [BED]: 'bed', [DOOR]: 'door', [AJAR]: 'door', [WOOL]: 'wool' }
+const HARD = { [STONE]: [150, 23, 12], [COBBLE]: [200, 30, 15], [COAL]: [300, 45, 23], [IRON]: [300, 45, 23], [LOG]: [60, 60, 60], [TABLE]: [50, 50, 50], [PLANK]: [60, 60, 60], [TORCH]: [1, 1, 1], [FURNACE]: [350, 53, 26], [CHEST]: [75, 75, 75], [BED]: [6, 6, 6], [DOOR]: [90, 90, 90], [AJAR]: [90, 90, 90], [WOOL]: [24, 24, 24] }       // ticks: by hand, with wood, with stone
 const USES = { wooden_pickaxe: 59, stone_pickaxe: 131, stone_sword: 131, iron_pickaxe: 250, iron_sword: 250 }
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const ROUND = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
@@ -165,7 +165,7 @@ class World {
   stock (of) { return this.bag[of] || 0 }
   fits (p, what) { return OPEN[this.get(p.x, p.y, p.z)] && !(/^(crafting_table|furnace|chest)$/.test(what) && this.plot?.has(`${p.x},${p.y},${p.z}`)) && (!this.wet(p.x, p.y, p.z) || this.plot?.has(`${p.x},${p.y},${p.z}`)) && ROUND.some(([a, b, c]) => !this.open(p.x + a, p.y + b, p.z + c)) && (what !== 'chest' || !SIDES.some(([a, b]) => this.get(p.x + a, p.y, p.z + b) === CHEST)) }
   taken (p) { return [this.him, ...this.beasts].some(e => !e.gone && e.x === p.x && e.z === p.z && (e.y === p.y || e.y + 1 === p.y)) }
-  prey (kind, skip) { return this.beasts.filter(e => !e.gone && !e.kept && (kind !== 'wool' || e.name === 'sheep') && !skip.has('a' + e.id)).map(e => ({ id: e.id, x: e.x, y: e.y, z: e.z, far: far(this.me, e) })).sort((a, b) => a.far - b.far)[0] || null }
+  prey (kind, skip) { return this.beasts.filter(e => !e.gone && !e.kept && (kind !== 'wool' || e.name === 'sheep' && (!this.only || (e.dye || 'white') === this.only)) && !skip.has('a' + e.id)).map(e => ({ id: e.id, x: e.x, y: e.y, z: e.z, far: far(this.me, e) })).sort((a, b) => a.far - b.far)[0] || null }
   foe (skip) { return this.mobs.filter(x => !x.gone && x.name !== 'creeper' && !skip.has('a' + x.id) && far(x, this.him) < 12 && this.sees(x, this.him)).map(x => ({ id: x.id, x: x.x, y: x.y, z: x.z, far: far(x, this.me) }))[0] || null }
   bed () { return this.own('bed') }
   lie () { const m = this.me; for (const [a, b] of SIDES) { const at = { x: m.x + a, y: m.y, z: m.z + b }, head = { x: m.x + 2 * a, y: m.y, z: m.z + 2 * b }; if ([at, head].every(p => this.get(p.x, p.y, p.z) === AIR && this.floor(p.x, p.y - 1, p.z))) return { at, head } } return null }

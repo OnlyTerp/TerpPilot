@@ -182,6 +182,19 @@ test('another roof that cannot stay up there, or that is no block at all: his ol
   assert.deepEqual(['coal_block', 'planks', 'wool', 'coal', 'torch', 'oak_door', 'lava', 'white_bed', 'constructor'].map(real), [true, true, true, false, false, false, false, false, false])
 })
 
+test('a wall of wool: it knows its own blocks again, gets all of it, and kills no sheep for a colour they do not have', () => {
+  const real = w => {          // as in the game: every wool has a colour, and "wool" is only what the bag calls all of it
+    const name = w.name.bind(w), stock = w.stock.bind(w), begin = w.begin.bind(w); w.name = p => name(p) === 'wool' ? 'white_wool' : name(p); w.stock = of => of === 'white_wool' ? stock('wool') : stock(of)
+    w.begin = a => { if (a.do === 'dig' && w.get(a.at.x, a.at.y, a.at.z) === CODE.wool) w.dugWool = (w.dugWool || 0) + 1; return begin(a.what === 'white_wool' ? { ...a, what: 'wool' } : a) }
+    w.him.look = { x: 20, z: 20 }; w.beasts = Array.from({ length: 40 }, (_, k) => ({ id: 1000 + k, name: 'sheep', dye: k < 20 ? 'black' : 'white', x: 24 + k % 8, y: Y, z: 9 + (k >> 3) * 4, hp: 2 }))
+  }, wall = of => ({ do: 'build', shape: 'wall', high: 2, of }), dead = (r, dye) => r.w.beasts.filter(e => e.gone && e.dye === dye).length
+  const any = play(4, wall('wool'), { bag: { wool: 30, dirt: 60 }, before: real, on: leaves }); assert.equal(any.last.is, 'done'); assert.equal(count(any, [14, 20], [Y, Y + 1], [20, 20], 'wool'), 14); assert.ok(!any.w.dugWool)
+  const white = play(4, wall('white_wool'), { bag: { dirt: 60 }, before: real, on: leaves }); assert.ok(!white.last.miss, JSON.stringify(white.last)); assert.equal(count(white, [14, 20], [Y, Y + 1], [20, 20], 'wool'), 14); assert.equal(dead(white, 'white'), 14); assert.equal(dead(white, 'black'), 0)
+  for (const of of ['red_wool', 'brown_wool']) { const r = play(4, wall(of), { bag: { dirt: 60 }, before: real }); assert.equal(r.last.why, 'has nothing to build with'); assert.equal(dead(r, 'white') + dead(r, 'black'), 0, of) }
+  const { Home } = require('./home'), sheep = (id, dye, x) => ({ id, name: 'sheep', position: { x }, metadata: { 9: dye } }), field = { one: { black_wool: 5 }, bot: { entities: [sheep(1, 15, 3), sheep(2, 0, 5), sheep(3, 16, 1)] }, fleece: 9, called: 7, young: 8, led: new Set(), me: { x: 0, y: 0, z: 0 }, cell: p => ({ x: p.x, y: 0, z: 0 }), wet: () => false, kept: () => false }, prey = only => Home.prototype.prey.call({ ...field, only }, 'wool')?.id
+  assert.deepEqual([prey(''), prey('white'), prey('black'), prey('red')], [1, 2, 1, undefined])
+})
+
 test('nonsense from the planner ends in a word, never in a crash', () => {
   const bad = [{}, { parts: 3 }, { parts: [] }, { parts: [null] }, { parts: [{ box: 'x' }] }, { parts: [{ box: [0, 0] }] }, { parts: [{ box: [0, 0, 0, 900, 900, 900] }] }, { parts: [{ ball: [1, 2, 3] }] }, { shape: 'wall', high: 'many', long: 1e9 }, { parts: [{ air: [0, 0, 0, 3, 3, 3] }] }]
   for (const x of bad) { const r = play(4, { do: 'build', ...x }, { minutes: .2, yes: null }); assert.ok(r.b.goal || r.last.is === 'failed' && r.last.why, JSON.stringify(x)) }

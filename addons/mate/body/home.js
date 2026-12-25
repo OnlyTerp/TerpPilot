@@ -7,6 +7,7 @@ const { far, TICKS } = require('./pretend')
 const { OPEN, WILD, NOFLOOR, FREE, DOOR } = FLAG, SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const MEAT = new Set(['cow', 'pig', 'sheep', 'chicken', 'rabbit', 'mooshroom'])
 const KEPT = /fence|_wall$|glass|_planks$|_door$|bricks|hay_block|water_cauldron|_slab$|_stairs$/              // where an animal can walk up to one of these, it may be somebody's
+const DYES = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black']          // as the game numbers them
 const nap = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 class Home extends Real {
@@ -79,8 +80,8 @@ class Home extends Real {
     for (const e of Object.values(this.bot.entities)) {
       if (!(kind === 'wool' ? e.name === 'sheep' : MEAT.has(e.name)) || skip.has('a' + e.id)) continue
       const m = e.metadata || [], c = this.cell(e.position), f = far(this.me, c), dye = e.name === 'sheep' ? m[this.fleece] ?? 0 : 0
-      if (f > 90 || m[this.called] || m[this.young] === true || this.led.has(e.id) || e.vehicle || e.passengers?.length || e.equipment?.some(Boolean) || this.wet(c.x, c.y, c.z) || kind === 'wool' && dye & 16) continue
-      all.push({ id: e.id, ...c, far: f, cost: f + (kind === 'wool' && colour && !colour.startsWith(['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black'][dye & 15] + '_') ? 40 : 0) })
+      if (f > 90 || m[this.called] || m[this.young] === true || this.led.has(e.id) || e.vehicle || e.passengers?.length || e.equipment?.some(Boolean) || this.wet(c.x, c.y, c.z) || kind === 'wool' && (dye & 16 || this.only && DYES[dye & 15] !== this.only)) continue
+      all.push({ id: e.id, ...c, far: f, cost: f + (kind === 'wool' && colour && !colour.startsWith(DYES[dye & 15] + '_') ? 40 : 0) })
     }
     return all.sort((a, b) => a.cost - b.cost).slice(0, 8).find(p => !this.kept(p)) || null
   }

@@ -9,6 +9,7 @@ const MANY = 100, REACH = 4.2, PILLAR = ['dirt', 'cobblestone', 'planks']
 const STONY = /stone|brick|ore$|andesite|diorite|granite|tuff|concrete$|terracotta|prismarine|blackstone|basalt|quartz|furnace/          // with bare hands it would take minutes and give nothing
 const HELP = /^(dirt|grass_block|cobblestone|crafting_table|furnace|door)$|planks$/          // what it stands on or walls itself in with. What he put in its place stays
 const LOOSE = /^(sand|red_sand|gravel)$|concrete_powder$/          // falls when nothing is under it
+const SHEEP = /^(white|black|gray|light_gray|brown|pink)$/          // the colours they come in. The others would have to be dyed
 const middle = (p, c) => Math.hypot(c.x - p.x, c.y + .5 - p.y - 1.62, c.z - p.z)          // from its eyes, when it stands at p, to the middle of that block
 
 module.exports = {
@@ -293,7 +294,16 @@ module.exports = {
       if (this.comes(s)) return of
       if (!g.wanted?.has(of)) { (g.wanted ??= new Set()).add(of); this.event('stage', { what: 'fetch', of, n: all - have }) }
       const kind = of.match(/^(.+)_(planks|log)$/)?.[1]
-      if (!kind) { if (!plan_.known(of)) { g.miss.set(of, 'does not know how'); continue } if (this.want(s, of, plan_.count(s.bag, of) + n - have)) return of; continue }
+      if (!kind) {
+        const dye = of.match(/^(.+)_wool$/)?.[1]; if (!plan_.known(of) || dye && !SHEEP.test(dye)) { g.miss.set(of, 'does not know how'); continue }
+        if (dye) {          // counted as wool of any kind in the bag, but only sheep of that colour have it
+          w.only = dye; const on = this.want(s, 'wool', plan_.count(s.bag, 'wool') + n - have); w.only = ''
+          if (on) return of
+          g.miss.delete('wool'); g.miss.set(of, 'there is none near'); continue
+        }
+        if (this.want(s, of, plan_.count(s.bag, of) + n - have)) return of
+        continue
+      }
       const logs = w.stock(kind + '_log'), left = of.endsWith('_log') ? n - have : Math.ceil((n - have) / 4) - logs
       if (left > 0 && !g.miss.has(kind)) {
         w.only = kind; const on = this.want(s, 'log', plan_.count(s.bag, 'log') + left); w.only = ''
