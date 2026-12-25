@@ -23,7 +23,7 @@ import privacy
 import tidy
 import words
 from listen import sentences
-from pc import Declined, Trouble
+from pc import Declined, Trouble, older
 from reader import NOTHING, ORDER, STOPS, Read, Reader, pick
 
 LOOSE = {"txt", "md", "csv", "tsv", "html", "htm"}      # inside a program's folder these are not his papers
@@ -257,7 +257,7 @@ def plain(path, ext):
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError as e:         # cut in the middle of a letter, or older than UTF-8. e.object: without the mark at the front, which e.start does not count either
-            text = e.object[:e.start].decode() if len(raw) == MOST and e.start > len(e.object) - 4 else raw.decode("cp1252", "replace")
+            text = e.object[:e.start].decode() if len(raw) == MOST and e.start > len(e.object) - 4 else older(raw)[0]
     if "\0" in text[:2000]:
         raise Unread("it is not text")
     if ext in ("csv", "tsv"):

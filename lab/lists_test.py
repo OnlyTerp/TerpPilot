@@ -99,6 +99,12 @@ def files():
     r = Room(shopping="milk\r\n"); r.says("add tea to my shopping list"); r.file("shopping").write_bytes(b"milk\r\ntea\r\nhis own\r\n"); ok, said = r.back(); check("he changed it since: undo leaves it, and says so", not ok and "changed since" in said and b"his own" in r.file("shopping").read_bytes(), (ok, said))
     for code in ("utf-16", "cp1252"): r = Room(shopping="Käse\r\n".encode(code)); r.says("add crème to my shopping list"); check(f"from an old editor ({code})", r.file("shopping").read_bytes().decode(code) == "Käse\r\ncrème\r\n", r.file("shopping").read_bytes())
     r = Room(shopping="Käse\r\n".encode("cp1252")); r.says("add 牛奶 to my shopping list"); check("letters the old way of writing does not have", r.k.items("shopping") == ["Käse", "牛奶"], r.k.items("shopping"))
+    was, pc.OLD = pc.OLD, "cp1251"              # his Windows is a Russian one, and so was the Notepad that wrote it
+    try:
+        r = Room(shopping="Молоко\r\n".encode("cp1251")); r.k.save("shopping", lambda x, e: [*x, "Хлеб" + e]); check("a list from an old editor on a Russian PC is read right and saved right", r.file("shopping").read_bytes().decode("cp1251") == "Молоко\r\nХлеб\r\n", r.file("shopping").read_bytes())
+        file = HOME / "russian memory.md"; file.write_bytes("- Моя сестра Анна\r\n".encode("cp1251")); pc.Notes(file).add("tea without sugar"); check("and so is what it remembers", file.read_text("utf-8") == "- Моя сестра Анна\n- tea without sugar\n", file.read_bytes())
+        pc.OLD = "cp1250"; r = Room(shopping="chuť\r\n".encode("cp1250")); r.says("add milk to my shopping list"); check("no letter of a Czech one is lost", r.file("shopping").read_bytes() == "chuť\r\nmilk\r\n".encode("cp1250"), r.file("shopping").read_bytes())
+    finally: pc.OLD = was
 
     r = Room(shopping="# Friday\r\nmilk\r\neggs\r\n", yes=False); was = r.file("shopping").read_bytes(); check("clearing asks, with all of it, and no is no", r.says("clear my shopping list") == "Okay, I left your shopping list alone." and r.asked == [("Clear your shopping list, 2 things", ["milk", "eggs"])] and r.file("shopping").read_bytes() == was, (r.r, r.asked))
     def meanwhile(): r.k.add({}, "shopping", ["tea"], True); return True

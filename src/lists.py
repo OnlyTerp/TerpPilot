@@ -12,7 +12,7 @@ import privacy
 import reflex
 import undo
 import words
-from pc import Busy, Declined, Trouble, bytes_of, keep
+from pc import Busy, Declined, Trouble, bytes_of, keep, older
 
 NEAR, AGAIN = 600, 60           # seconds that "the list" means the one just spoken of; that "add bread" alone does
 SHOPPING, TODO, NOTES = "shopping", "to-do", "notes"
@@ -213,7 +213,7 @@ class Lists:
         try:
             text = raw.decode(code)
         except UnicodeDecodeError:
-            code, text = "cp1252", raw.decode("cp1252", "replace")
+            text, code = older(raw)
         return path, raw, re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", text), code
 
     @staticmethod

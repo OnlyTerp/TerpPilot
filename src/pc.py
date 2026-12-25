@@ -76,6 +76,17 @@ def bytes_of(path, tries=10):
             time.sleep(.03)
 
 
+OLD = "mbcs"                    # how this Windows writes letters where a program does not use Unicode
+
+
+def older(raw):
+    """A text that is not UTF-8, and how it is written: as this Windows does it, like an old Notepad and Excel's CSV. Read as western Europe writes, one in Russian or Czech would be noise, and be saved as noise."""
+    for code in (OLD, "cp1252"):
+        with contextlib.suppress(UnicodeDecodeError, LookupError):
+            return raw.decode(code), code
+    return raw.decode("cp1252", "replace"), "cp1252"
+
+
 def news(host, text, exact=False, of=None):
     """Says what he did not ask for just now. While others would hear it, meetings.py writes it instead and keeps it. exact: somebody else's words; "secret": and they may stand in no log. of: as in host.say."""
     kept = held(host, text, exact, of)
@@ -365,7 +376,7 @@ class Notes:
         try:                                    # he may write in it himself: with any editor, and without the dash
             return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig").splitlines()         # the first is what PowerShell's > and an old Notepad's "Unicode" write
         except UnicodeDecodeError:
-            return raw.decode("cp1252", "replace").splitlines()
+            return older(raw)[0].splitlines()
 
     @staticmethod
     def note(line):
