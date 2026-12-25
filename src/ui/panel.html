@@ -29,6 +29,9 @@ h2{font-size:14px;font-weight:600;margin:26px 0 5px;color:var(--ink);display:fle
 .head{display:grid;grid-template-columns:54px 1fr auto 12px;gap:14px;width:100%;align-items:baseline;border-radius:6px}.head:hover .t{color:#fff}
 .go-on{align-self:start;margin-top:5px;color:var(--low);transition:transform .16s var(--ease)}[aria-expanded=true]>.go-on{transform:rotate(90deg)}.head:hover .go-on{color:var(--ink)}
 .when,.ms{color:var(--low);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}.ms{text-align:right}
+/* How it went, as a word under the time. Red is only for what failed */
+.how{font-weight:550}.bad .how{color:var(--red)}.unsure .how{color:var(--ink)}header{flex-wrap:wrap}header .b[aria-pressed=true]{background:rgba(182,255,59,.16);color:var(--lime)}
+.day{position:sticky;top:0;z-index:1;background:var(--bg);margin-top:14px;padding:12px 0 5px}#main:has(.day){scroll-padding-top:44px}
 .t{overflow-wrap:anywhere}.t em{font-style:normal;color:var(--low);font-size:13px;margin-left:8px;white-space:nowrap}.o{color:var(--dim);margin-top:1px;overflow-wrap:anywhere}.bad .o{color:var(--red)}.stopped .o{color:var(--low)}
 h3{font-size:13px;font-weight:500;color:var(--dim);margin:16px 0 0;display:flex;gap:10px}h3 span{font-weight:400;color:var(--low)}h2+h3{margin-top:0}
 .cut,[aria-expanded=false] .t,[aria-expanded=false] .o{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
@@ -59,7 +62,8 @@ kbd{font:inherit;font-weight:550;background:var(--soft);border-radius:8px;paddin
 .past{grid-column:2/4;padding:2px 0 4px}.past>details{border-top:1px solid var(--hair);padding:5px 0}.past>details>summary{margin-left:0;font-variant-numeric:tabular-nums}.past summary{border-radius:6px;padding:3px 0}.past summary span,.past .by{color:var(--low);font-size:13px}.past .bit{margin:4px 0 8px 16px}.past .bit summary{margin-left:0}.past .bit>p{font-size:13px}.past .by{display:block}.foot{margin-top:26px;font-size:13px}
 .plan{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1.3fr);gap:16px;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}.fill{height:5px;border-radius:3px;background:var(--soft);overflow:hidden}.fill i{display:block;height:100%;border-radius:3px;background:var(--lime)}.near .fill i{background:var(--amber)}.near .ms{color:var(--amber)}
 .limit{grid-column:1/3;display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:460px;margin-top:8px;color:var(--ink)}.limit select{font:inherit;height:32px;border:0;border-radius:10px;background:var(--soft);padding:0 10px;width:130px;color:var(--ink)}.limit option{background:var(--up)}.used{color:var(--low);font-variant-numeric:tabular-nums}
-@media (max-width:760px){main{padding:0 22px 40px}#app{grid-template-columns:150px 1fr}}
+@media (max-width:760px){main{padding:0 22px 40px}#app{grid-template-columns:150px 1fr}nav button{padding:0 8px 0 10px}nav p{padding:0 10px}}
+@media (forced-colors:active){header .b[aria-pressed=true]{border:2px solid Highlight}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
 <body>
@@ -93,18 +97,18 @@ function head(title,...right){return el('header','',el('div','',el('h1','',title
 /* ---- pages --------------------------------------------------------------------------------------------------------- */
 const V={
 history(){const f=el('input','find');f.type='search';f.placeholder='Search';f.setAttribute('aria-label','Search history');f.value=q;f.id=f.dataset.k='find';f.oninput=()=>{q=f.value;list()};
- const box=el('div');const out=el('div','page',head('History',f),box);
- function list(){box.replaceChildren();if(!rows)return;const w=q.trim().toLowerCase(),hit=rows.filter(r=>!w||(r.goal+' '+r.say).toLowerCase().includes(w));
-  if(!hit.length){box.append(w?empty('Nothing with "'+q.trim()+'"','Try a shorter word.'):empty('Nothing asked yet','Press '+keyName+' and tell Terp to open something. What you ask and what it did shows up here.'));return}
+ const box=el('div');const out=el('div','page',head('History',el('div','do',slips(),f)),box),only=open.has('slips');
+ function list(){box.replaceChildren();if(!rows)return;const w=q.trim().toLowerCase(),hit=rows.filter(r=>(!only||slip(r))&&(!w||(r.goal+' '+r.say).toLowerCase().includes(w)));
+  if(!hit.length){box.append(only?empty(w?'Nothing with "'+q.trim()+'" went wrong':'Nothing went wrong','Press Went wrong again to see everything.'):w?empty('Nothing with "'+q.trim()+'"','Try a shorter word.'):empty('Nothing asked yet','Press '+keyName+' and tell Terp to open something. What you ask and what it did shows up here.'));return}
   let day='',group,last=null;const alike=(a,b)=>a.goal.toLowerCase()===b.goal.toLowerCase()&&a.say===b.say&&a.status===b.status,runs=[];
   for(const r of hit){const name=label(new Date(r.at*1000));if(last&&last.day===name&&alike(last.all[0],r))last.all.push(r);else runs.push(last={day:name,all:[r]})}        // ten scrolls in a row are one line
-  for(const x of runs){if(x.day!==day){day=x.day;box.append(el('h2','',day));group=el('div');box.append(group)}group.append(asked(x.all))}}
+  for(const x of runs){if(x.day!==day){day=x.day;box.append(el('h2','day',day));group=el('div');box.append(group)}group.append(asked(x.all))}}
  list();return out},
 last(){const s=sees,turn=n=>{typed.delete('report');open.delete('report');send({t:'sent',n})},off=(b,no)=>{b.disabled=no;return b};if(!s||!s.of)return el('div','page',head('Last request'),s?empty('Nothing asked yet','Ask for something, then look here: what the model was sent, what it answered, and how long each part took.'):null,...hired(s));
  const out=el('div','page',head('Last request',el('div','do',off(btn('Earlier',()=>turn(s.n+1)),s.n+1>=s.of),off(btn('Later',()=>turn(s.n-1)),!s.n),btn('Copy for a report',copyReport,'b go')))),d=new Date(s.when*1000),n=x=>x.toLocaleString('en-US');
- out.append(el('p','note','What the models were sent and what they answered, for the last ten requests. It is only in memory and goes when TerpPilot closes. Passwords and private windows are left out. Background agents stand at the end. The sound of a call is not in here. What went to each agent is also on the page Agents, under History.'));
+ out.append(el('p','note','What the models were sent and what they answered, for the last ten requests. It is only in memory and goes when TerpPilot closes.'));
  if(open.has('report')){const a=el('textarea','own');a.id='report';keyed(a,'report');a.spellcheck=false;a.setAttribute('aria-label','The report');a.value=typed.get('report')??s.report;a.oninput=()=>typed.set('report',a.value);out.append(el('p','note','This is all that is copied: times, sizes and kinds of steps, no names, addresses or typed text. You can fill in the first two lines here and copy again.'),a)}
- out.append(el('div','row part now',el('span','when',d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})),el('span','',el('div','t',s.goal||(s.live?'It read ahead while you began to speak':'Nothing you asked for: something it did beside it')),el('div','o',(s.who?'Asked by '+s.who+'. ':'')+(s.live?s.goal&&'Still at work':s.say))),el('span','ms',secs(s.ms))));
+ const end=s.live||!s.goal?['']:ended(s.status);out.append(el('div','row part now '+end[0],el('span','when',d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})),el('span','',el('div','t',s.goal||(s.live?'It read ahead while you began to speak':'Nothing you asked for: something it did beside it')),el('div','o',(s.who?'Asked by '+s.who+'. ':'')+(s.live?s.goal&&'Still at work':s.say.replace(/^Done: /,'')))),took(s.ms,end[1])));
  const plus=x=>x<0?'before':'+'+(x/1000).toFixed(1)+' s',asked=s.parts.filter(x=>x.kind==='call');
  if(!asked.length&&!s.live)out.append(el('div','row part',el('span'),el('span','',el('div','t','No model was asked'),el('div','o','This PC did it by itself.'))));
  s.parts.forEach((x,i)=>{let body,ms='',cls='row part';
@@ -116,7 +120,7 @@ last(){const s=sees,turn=n=>{typed.delete('report');open.delete('report');send({
     x.wrong||got?el('div','bit',el('b','',x.wrong?'No answer':x.dropped?'It answered, until it was cut off':'It answered'),el('p','',x.wrong||got)):x.ms==null?el('div','bit',el('b','','Waiting for its answer')):null]}
   else{const say={step:x.text,hold:'Asked you: '+x.text,answer:x.text,away:x.text,voice:'Told the voice at OpenAI: '+x.text}[x.kind];if(x.kind==='step'&&x.ms!=null)ms=secs(x.ms);if(x.kind==='step'&&!x.ok)cls+=' bad';body=[el('div','t',say),x.kind==='step'&&!x.ok?el('div','o','That did not work'):null]}
   out.append(el('div',cls,el('span','when',plus(x.at)),el('span','',...body),el('span','ms',ms)))});
- if(s.left)out.append(el('div','empty',s.left+' more questions of this request are not kept.'));out.append(...hired(s));return out},
+ if(s.left)out.append(el('div','empty',s.left+' more questions of this request are not kept.'));out.append(...hired(s),el('p','note foot','Passwords and private windows are left out, and the sound of a call is not in here. What went to each agent is also on the page Agents, under History.'));return out},
 agents(){const out=el('div','page',head('Agents')),rank=w=>w.state==='needs_you'?0:['working','queued'].includes(w.state)?1:fresh(w)?2:3,mine=[...work.values()].sort((a,b)=>rank(a)-rank(b)||b.at-a.at);
  out.append(el('h2','','Working for you'));
  if(!mine.length)out.append(empty('No agents running','Say "spawn an agent to research microphones under 200 dollars". It reports back when it is done.'));
@@ -216,10 +220,14 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
   set_('What is kept',set.keep===0?'Call logs stay on this PC until you delete them.':'Call logs stay on this PC and are deleted after '+(set.keep||30)+' days.','Say "forget the last ten minutes", "never look at Chase" or "delete everything you have on me".'),
   set_('Always asks first','Posting, sending to people, buying, deleting, installing and shutting down. This cannot be switched off.','',null,...yesNo()));
  return out}};
+/* How a request ended: the class of its row and the word for it. An answer, a question back and a no of his own are no failures */
+const ended=s=>({done:[''],answer:[''],ask:[''],turn:[''],stopped:['stopped','Stopped'],declined:['stopped','Not done'],unproven:['unsure','Not certain'],unverified:['unsure','Not certain']})[s]||['bad','Failed'],slip=r=>['bad','unsure'].includes(ended(r.status)[0]);
+const took=(ms,word)=>el('span','ms',secs(ms),word&&el('div','how',word));
+function slips(){const n=(rows||[]).filter(slip).length,on=open.has('slips');if(!n&&!on)return null;const b=keyed(btn('Went wrong '+n,()=>{open[on?'delete':'add']('slips');draw()}),'slips');b.setAttribute('aria-pressed',on);return b}
 /* One request he made, or the same one several times in a row */
 function asked(all){const r=all[0],id='ask '+all.at(-1).at+r.goal,o=open.has(id),d=new Date(r.at*1000),time=x=>new Date(x.at*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
- const b=keyed(el('button','head',el('span','when',time(r)),el('span','',el('div','t',r.goal,all.length>1&&el('em','',all.length+' times')),el('div','o',r.say.replace(/^Done: /,''))),el('span','ms',secs(r.ms)),chevron()),id);b.type='button';b.setAttribute('aria-expanded',o);b.onclick=flap(id);
- const row=el('div','row '+(['done','ask','turn'].includes(r.status)?'':r.status==='stopped'?'stopped':'bad'),b);if(!o)return row;
+ const b=keyed(el('button','head',el('span','when',time(r)),el('span','',el('div','t',r.goal,all.length>1&&el('em','',all.length+' times')),el('div','o',r.say.replace(/^Done: /,''))),took(r.ms,ended(r.status)[1]),chevron()),id);b.type='button';b.setAttribute('aria-expanded',o);b.onclick=flap(id);
+ const row=el('div','row '+ended(r.status)[0],b);if(!o)return row;
  const now=redo.get(id),again=r.again?keyed(btn(now||'Do it again',()=>repeat(id,r.goal)),'again '+id):r.again===false&&el('span','note','Only part of these words was kept, so ask anew');if(now)again.disabled=true;
  row.append(el('div','steps',...r.steps.map(x=>el('div',x.ok?'':'no',x.text)),all.length>1&&el('div','','Also at '+[...new Set(all.slice(1).map(time))].slice(0,12).join(', ')),again&&el('div','do',again)));return row}
 /* His words go in once more as a new request, so everything that asks for a yes asks again. */
@@ -400,7 +408,8 @@ addEventListener('visibilitychange',()=>{if(document.hidden&&page==='agents')see
 function visit(p){const[to,...rest]=decodeURIComponent(p).split('/'),part=rest.join('/');if(part){open.add((to==='agents'?'was ':'set ')+part);if(to==='agents'){aim=part;open.add(part.startsWith('work/')?'mine':part.split('/')[0])}history.replaceState(null,'','#'+to)}go(to)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.page});addEventListener('hashchange',()=>visit(location.hash.slice(1)));
 addEventListener('keydown',e=>{const near=e.target.closest?.('.picks');if(near&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.matches('.use,.sw')){const all=[...near.querySelectorAll('.use,.sw')],n=all[all.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)];if(n){e.preventDefault();n.focus()}}
- if(e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();location.hash='history';setTimeout(()=>$('find')?.focus(),30)}});
+ if(page==='history'&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.matches('.head,#find')){const all=[...document.querySelectorAll('.head')],n=e.target.id?e.key==='ArrowDown'&&all[0]:all[all.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)]||(e.key==='ArrowUp'&&$('find'));if(n){e.preventDefault();n.focus()}}
+ if((page==='history'&&e.ctrlKey&&!e.altKey&&!e.shiftKey&&e.key==='f'||e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))){e.preventDefault();location.hash='history';setTimeout(()=>$('find')?.focus(),30)}});
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=panel`);ws.onopen=()=>{n=0;ask();usedNow()};ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>{if(n>3)$('foot').textContent='Not connected';setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 if(K.has('preview')){window.on=on}else connect();visit(location.hash.slice(1)||'history');
 </script></body></html>
