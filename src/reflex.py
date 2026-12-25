@@ -612,32 +612,33 @@ COMMENTS = re.compile(r"(?:(?:scroll|go)(?: (?:all the way|right|on))?(?: down)?
 SECTION = re.compile(r"\s*(?:[\d.,][\d.,\s]*[kmb]?\s*)?comments(?:\s*[\d.,]+[kmb]?|\s+are turned off.*)?\s*", re.I)      # how that part of the page is headed. A video called "Reading your comments" is not it
 
 
-# Where to look and not what for: "my emails for the invoice", "the web for cats", "anna in my contacts", "cats on Google and YouTube".
-SPOT = (r"(?:web|internet|net|page|site|website|documents?|docs?|files?|folders?|computer|pc|laptop|phone|desktop|drive|downloads?|e ?mails?|mail|inbox|messages|dms|chats?|channel|server|contacts|calendar|notes?|notepad|photos|pictures|history|bookmarks|tabs?|"
-        r"windows?|repo|repository|code|app|list|table|sheet|spreadsheet|pdf|settings)")
-PLACED = re.compile(rf"(?:(?:in|on|through|across|inside) )?(?:(?:all )?(?:the|my|this|that|our|these|those) (?:\w+ )?{SPOT}|online|downloads|everywhere) for .+|.+ (?:in|on|from|inside|through|across) (?:all )?(?:my|this|that|our|these|those|the) (?:\w+ )?{SPOT}|"
-                    rf".+ (?:on|in) (?:{WHERE})(?: .+)?")
 # The words after "and" are an order about what is found: "and add them to cart", "and buy the cheapest one"
 THEREUPON = re.compile(r".+ (?:and|then) (?:(?:then|also|just|please) )*(?:add|buy|order|book|send|save|download|copy|paste|delete|remove|share|write|put|show|check|compare|sort|filter|message|text|call|email|reply|follow|like|close|start|go|find) "
                        r"(?:it|them|that|this|those|these|one|the|a|an|me|him|her|to|by|all)\b.*")
 GOOGLES = set("meet chat play home chrome classroom cloud ads analytics earth news lens voice one pay wallet search scholar forms sites store tasks contacts account books finance flights images".split())          # "Google Meet" is a place, and no search for "meet"
 
 
-def placed(what, site, desktop):
+# "Cats on Google and YouTube", "shoes on Amazon under fifty dollars". "Tribes in Amazon rainforest" names no site
+PLACED = re.compile(rf"(?:online|everywhere) for .+|.+ on (?:{WHERE})(?: .+)?|.+ in (?:{WHERE})")
+
+
+def placed(what, said, site, desktop):
     """Is more in it than what to search for: a place that is not known here, or something to do with what is found? In the search box of the page in front those words would find nothing."""
-    if THEREUPON.fullmatch(what) or re.search(r"\b(?:in (?:a|another) (?:new |private |incognito )?(?:tab|window)|but|not)$|.\b(?:never ?mind|no wait|wait no|no don't|actually no(?:t)?|not yet|just kidding|forget (?:it|that))$|\bwithout (?:opening|leaving|closing)\b", what):
+    if THEREUPON.fullmatch(what) or re.search(r"\b(?:in (?:a|another) (?:new |private |incognito )?(?:tab|window)|but(?: not)?)$|.\b(?:never ?mind|no wait|wait no|no don't|actually no(?:t)?|not yet|just kidding|forget (?:it|that))$|\bwithout (?:opening|leaving|closing)\b", what):
         return True
     if site:
-        return site == "google" and (what in GOOGLES or any(name.startswith("google ") and f"google {what}".startswith(name + " ") for name in HOMES))
+        return said.startswith("google ") and (what in GOOGLES or any(name.startswith("google ") and f"google {what}".startswith(name + " ") for name in HOMES))
     m, known = re.fullmatch(r".+ (?:on|in) ([\w ]+?)", what), lambda name: name in HOMES or name == "wikipedia" or name.startswith("google ") and name[7:] in GOOGLES or bool(desktop and desktop.has(name))
-    return bool(PLACED.fullmatch(what) or m and known(m[1]) or " for " in what and known(what.partition(" for ")[0]))
+    return bool(PLACED.fullmatch(what) or m and known(m[1]) or " for " in what and not re.match(r"(?:search|look) for ", said) and known(what.partition(" for ")[0]))       # "search Spotify for drake", and not "search for Spotify for kids"
 
 
 _MINE = r"(?:my|our|the|this|that|these|those|his|her|their|your)"
 _KEPT = (r"(?:files?|folders?|documents?|docs?|pdfs?|spreadsheets?|sheets?|downloads|desktop|computer|pc|laptop|(?:hard |usb |external )?(?:drives?|disks?)|e ?mails?|mails?|inbox|messages?|texts|dms?|chats?|conversations?|"
          r"notes?|photos?|pictures?|screenshots?|recordings?|calendar|contacts|history|bookmarks|tabs?|code|repo|repository|project|page|clipboard)")
-# What is his, or here on this PC. In the search box of the site he happens to be on, his words would only be shown to strangers
-PRIVATE = re.compile(rf"(?:(?:all|through|in|inside|on|of) )*(?:{_MINE} (?:\w+ )?{_KEPT}|files|documents|downloads|messages|e ?mails?|mails) for .+|.+ (?:in|on|inside|from|under) (?:(?:all|of) )*(?:{_MINE} (?:\w+ )?{_KEPT}|documents|downloads)|"
+# More places to look in, but "the man in the window" and "food on the table" are none
+_SPOT = rf"(?:(?!the (?:windows?|table|net)\b){_MINE} (?:\w+ )?(?:{_KEPT}|web|internet|net|site|website|phone|channel|server|notepad|windows?|app|list|table|settings))"
+# What is his, or here on this PC, and any other place that is not the box in front. In the search box of the site he happens to be on, his words would only be shown to strangers
+PRIVATE = re.compile(rf"(?:(?:all|through|across|in|inside|on|of) )*(?:{_SPOT}|files|documents|downloads|messages|e ?mails?|mails) for .+|.+ (?:in|on|inside|from|under|through|across) (?:(?:all|of) )*(?:{_SPOT}|documents|downloads)|"
                      rf"(?:(?:an?|any|some|all|{_MINE}) )*(?:files?|folders?|documents?|e ?mails?|mails?|messages?) (?:called|named|from|to|i|we|that|with)\b.*|(?:my|our) (?:\w+ )?{_KEPT}\b.*|"
                      r"my (?:own|name|address|favou?rite|last|latest|old|new|first|next|current|city|town|street|school|company)\b.*")
 
@@ -666,17 +667,17 @@ def hunt(text, page, look, tabs, recent, desktop):
         if not tabs or look() is None or not wiki():
             return None                             # it is not in front, and it is none of the sites that are known here
         what = named[1]
-    if placed(what, site, desktop) or (m := AGAIN.match(said)) and m[0] != "search for ":
-        return None                                 # "search for cats, search for dogs" is two
-    if any(words.is_stop(p) or CORRECTS.match(" ".join(words.clean(p))) for p in re.split(r"(?<=[.!?\u2026])\s+", text.strip())[1:]):
-        return None                                 # "Search for cats. Never mind." and "... Actually, dogs."
+    if placed(what, said, site, desktop) or (m := AGAIN.match(said)) and m[0] != "search for " and re.search(r"(?i)\bsearch\b.*\w(?:\W*[,;.!?]\s*search| search (?:for|up|on))\b", text):
+        return None                                 # "search for cats, search for dogs" is two, "search for job search sites" is one
+    if any(words.is_stop(p) or FIRST.search(p) or CORRECTS.match(" ".join(words.clean(p))) for p in re.split(r"(?<=[.!?\u2026])\s+", text.strip())[1:]):
+        return None                                 # "Search for cats. Never mind.", "... Actually, dogs." and "... Copy the link first."
     if exact and HELD in what:
         what = what.replace(HELD, exact)
     elif re.fullmatch(r"(?:(?:the|this|that) )?search (?:bar|box|field)", what) or words.QUESTION.match(what) or len(what.split()) > 12 or NO_SEARCH.fullmatch(what) or words.trails(what) or words.trails(text):
         return None                                 # he wants an answer, not a page of results
     if not site and tongue.code != "en" and (web := re.fullmatch(r"(?:en|por|em|na|no|sur|dans|su|in) (?:la |le |l'|el )?(?:internet|web|red|rede|rete) (.+)", what)):
         site, what = "google", web[1]               # "busca en internet un fontanero"
-    if not site and (PRIVATE.fullmatch(what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ") or (at := re.match(r"(\w+(?: \w+)?) for \w", what)) and desktop is not None and desktop.has(at[1])):
+    if not site and (PRIVATE.fullmatch(what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ")):
         return None                                 # that is for who can look there: "search my files for the lease", "search Discord for the address"
     address = ENGINES[site] + quote_plus(what) if site else None
     tab = tab_for(site, tabs, recent) if site and site in SITES else None
