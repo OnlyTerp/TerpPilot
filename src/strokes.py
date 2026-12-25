@@ -45,6 +45,7 @@ BUTTONS = dict(left=(0x201, 0x202, 1), right=(0x204, 0x205, 2), middle=(0x207, 0
 HOLD = dict(shift=(16, 4), ctrl=(17, 8), control=(17, 8), alt=(18, 0))
 MODS = (16, 17, 18, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)
 CODES = dict(pages.KEYS, plus=0xBB, minus=0xBD, back=0xDB)              # back: the [ key, which sends things to the back
+SPOTS = {0xBB: 13, 0xBD: 12, 0xDB: 26}           # Excalidraw asks where a key is and not what it writes: + - [ as on an American keyboard. On a German one these numbers are somewhere else
 CANVAS = re.compile(r"excalidraw\.com|tldraw\.com|figma\.com/(?:board|design|file|slides)|miro\.com/app/board|diagrams\.net|draw\.io|photopea\.com", re.I)
 MINE = re.compile(r"\b(?:use|take|grab|borrow|control|with) (?:over )?my (?:real |actual )?(?:mouse|cursor|pointer)\b", re.I)
 # "Draw me a diagram of how DNS works": all that is needed is in the sentence itself. Anything that leans on the screen or on what was said before is for the planner.
@@ -143,7 +144,7 @@ class Pen:
     def key(self, name, hold=()):
         """Only the key itself, without a letter: for shortcuts."""
         code = CODES.get(name) or ord(name.upper())
-        scan, wide = u.MapVirtualKeyW(code, 0), 1 << 24 if code in range(33, 41) or code == 46 else 0
+        scan, wide = SPOTS.get(code) or u.MapVirtualKeyW(code, 0), 1 << 24 if code in range(33, 41) or code == 46 else 0
         down, up = (0x104, 0x105) if "alt" in hold and "ctrl" not in hold else (0x100, 0x101)
         self.send([(down, code, 1 | scan << 16 | wide), (up, code, 1 | scan << 16 | wide | 3 << 30)], hold)
 
