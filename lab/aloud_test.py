@@ -2,7 +2,7 @@
 
     python lab/aloud_test.py        no window, and no sound: Windows' voice speaks into memory. Stand-ins for Kokoro and Piper, which are not installed for this
 """
-import io, os, sys, tempfile, threading, time, types, wave
+import gc, io, os, sys, tempfile, threading, time, types, wave, weakref
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
@@ -105,6 +105,8 @@ v.say("Five is here. Six is here."); until(lambda: len(sent) == 7); v.spoke(v.sa
 v.say("Seven is here."); v.spoke(v.saying[0][0], False); v.spoke(v.saying[0][0], True); check("heard to its end: nothing is left", told[-1] == ("said", dict(text="Seven is here.", final=True)), told[-1])
 slow = Stub(); slow.slow = .3; v, sent, told = voice(slow, plays=False); time.sleep(.3); v.say("This takes a while to make."); time.sleep(.1); v.hush(); time.sleep(.5)
 check("what was still being made when he spoke never arrives", [m for m in sent if m.get("wav")] == [], sent)
+one = Stub(); left = weakref.ref(one); v, sent, told = voice(one); v.say("Hello there."); until(lambda: sent); v.close(); speech.choose = real; one = None; until(lambda: gc.collect() and not left() or not left())
+check("another voice was chosen: the old one is gone from memory", left() is None, threading.enumerate())
 
 # ---- the voices
 speech.choose = real; now = parts.now()["voice"]; home = Path(tempfile.mkdtemp()); speech.VOICES = home
