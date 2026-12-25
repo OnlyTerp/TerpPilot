@@ -407,8 +407,9 @@ def put_numbers(page, boxes, keep):
         return []
     # Every place for every number at once: one number after the other takes three times as long. Only which places are taken goes by the numbers before.
     x0, y0, x1, y1, tw, th = np.array(sizes).T[:, :, None]
-    x = np.hstack([x0 - 1, (x0 + x1 - tw) // 2, x1 + 1 - tw] * 10 + [v for n in range(3) for v in (x1 + 1 + n * (tw + 1), x0 - 1 - tw - n * (tw + 1))])
-    y = np.hstack([v for n in range(5) for v in (y0 - 1 - th - n * (th + 1), y1 + 1 + n * (th + 1)) for _ in range(3)] + [(y0 + y1 - th) // 2] * 6)
+    x = np.hstack([x0 - 1, (x0 + x1 - tw) // 2, x1 + 1 - tw, (x0 + x1) // 2, (x0 + x1) // 2 - tw] * 10 +        # the last two: the line to it goes past a number that hangs over from the next icon
+                  [v for n in range(3) for v in (x1 + 1 + n * (tw + 1), x0 - 1 - tw - n * (tw + 1))])
+    y = np.hstack([v for n in range(5) for v in (y0 - 1 - th - n * (th + 1), y1 + 1 + n * (th + 1)) for _ in range(5)] + [(y0 + y1 - th) // 2] * 6)
     x, y = np.minimum(np.maximum(x, 0), wide - tw), np.minimum(np.maximum(y, 0), high - th)
     spots = np.stack([x, y, x + tw, y + th])
     # The line between the two, one pixel wide: straight down or across, because they always share some of their height or width.

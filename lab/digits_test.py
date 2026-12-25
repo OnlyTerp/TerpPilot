@@ -64,6 +64,12 @@ def words_alone():
 
 def which_ones():
     """What gets a number, and whether a number can come to mean something else. The readings are made up, the rest is the add-on itself."""
+    real, digits.u = digits.u, types.SimpleNamespace(WindowFromPoint=lambda p: 0)          # on a real screen some other window lies there
+    try: made_up()
+    finally: digits.u = real
+
+
+def made_up():
     d = digits.Digits(types.SimpleNamespace(screens=lambda: [dict(id=0, x=0, y=0, w=1000, h=800, scale=1.0)], said=""))
     def shown():
         s = digits.Shown.__new__(digits.Shown); s.__dict__.update(hwnd=1, frame=(0, 0, 1000, 800), numbers={}, marks={}, last={}, pressed=(0, 0.0), grid=None, busy=False); return s

@@ -145,9 +145,9 @@ def rules():
             return self
         def line(self, *points, ink=(40, 40, 40), thick=1.5): cv2.polylines(self.page, [np.array([self.at(*p) for p in points])], False, ink, round(thick * self.s), cv2.LINE_AA); return self
         def text(self, text, x, y, ink=(40, 40, 40), read=True):
-            big = .42 * self.s; (wide, high), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, big, round(self.s)); a, b = self.at(x, y)
+            big = .42 * self.s; (wide, high), tail = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, big, round(self.s)); a, b = self.at(x, y)
             cv2.putText(self.page, text, (a, b + high), cv2.FONT_HERSHEY_SIMPLEX, big, ink, round(self.s), cv2.LINE_AA)
-            if read: self.words.append((text, (a, b - 1, a + wide, b + high + 1)))
+            if read: self.words.append((text, (a, b - 1, a + wide, b + high + (1 + tail // 2 if set(text) & set('gjpqy') else 1))))        # with the tail of a g, as text recognition gives it
             return self
         def things(self): return sight.things(self.page, self.words, self.s)
         def seen(self): return [t[:3] for t in self.things()]
