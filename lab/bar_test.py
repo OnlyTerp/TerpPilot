@@ -64,6 +64,15 @@ def moves(server, js, push):
     n = len(went(server, t="answer")); js(f"on({hold});1"); x, y = js("(()=>{const n=$('yes').getBoundingClientRect();return [n.x+n.width/2,n.y+n.height/2]})()"); press(server, "capsule", x, y); time.sleep(.9); early = len(went(server, t="answer")) - n
     press(server, "capsule", x, y); time.sleep(.2); check("on Yes it does not, only when there was time to read", early == 0 and [m["yes"] for m in went(server, t="answer")[n:]] == [True], (early, went(server, t="answer")[n:])); push(t="held", yes=False)
     js(RESTS); ask(server, cursor=dict(x=5, y=5)); time.sleep(.4); ask(server, window="capsule", media=[dict(name="prefers-reduced-motion", value="reduce")]); one("less movement asked for in Windows: one step", "near_(true)", 0); ask(server, window="capsule", media=[]); js(RESTS); time.sleep(.4)
+    rows = film(f"on({hold})"); check("a question over the small mark: one height from the first frame on, no overshoot", len({r[3] for r in rows[1:]}) == 1, sorted({r[3] for r in rows[1:]})); js(RESTS); time.sleep(.4)
+    left = "(()=>{const r=$('%s').getBoundingClientRect();return [r.left,r.right,r.top,r.bottom].map(Math.round)})()"
+    js("over=true;on({t:'job',text:'Put the garage appointment of next Thursday in my calendar'});1"); time.sleep(.4); stop, words = js(left % "main"), js("$('line').innerText"); js("since-=12000;1"); time.sleep(.5); check("the seconds come: the words stay as they are", js("$('time').textContent!==''&&$('line').innerText") == words, words)
+    high = []
+    for item in ("a.txt", "the quarterly report with a very long name that goes on and on and on, final version.docx", "b.txt"): js("on({t:'bulk',text:'Moving 37 files',item:%s});1" % json.dumps(item)); time.sleep(.3); high.append(js("$('cap').dataset.tall"))
+    check("a long file name under the mouse: the buttons stay where they are", len(set(high)) == 1, high)
+    js("on({t:'result',status:'done',text:'Done: Moved them.',ms:900});1"); time.sleep(.4); end = js(left % "end"); check("the work is done: End is not where Stop was", end[2] >= stop[3] or end[3] <= stop[2], (stop, end)); js(RESTS); time.sleep(.6)
+    js("on({t:'agent',app:'Codex',id:'still',name:'Still',ok:true,do:'answer',text:'Done.'});for(const a of crew.values())a.until=0;crews();1"); time.sleep(.5)
+    still = js("(async()=>{let n=0;const o=new MutationObserver(l=>n+=l.length);o.observe($('stage'),{subtree:true,childList:true,attributes:true,characterData:true});await new Promise(r=>setTimeout(r,1500));o.disconnect();return n})()"); check("nothing goes on, one dot of an agent: nothing on the page is touched", still == 0, still); js("crew.clear();crews();1")
     js("write(true);1"); time.sleep(.4); one("a second line typed", "$('box').value='one\\ntwo\\nthree';$('box').oninput()", 3); on = [m["on"] for m in went(server, t="drafting")][-1:]; js("$('box').value='';write(false);1"); push(t="ready", learned=9); js(RESTS); time.sleep(.4); on += [m["on"] for m in went(server, t="drafting")][-1:]
     check("  the app knows that words stand there unsent, so an update of itself waits, and that they are gone", on == [True, False], on)
 
