@@ -233,8 +233,11 @@ public enum Gate {
 
     private static let fileName = Rule(#"\W*(?:save as|export as|go to(?: the)? folder)\W*"#, .caseInsensitive)
     /// A folder or a file in a folder that is there. "/giphy cats" in a chat is none.
+    /// A box that holds what somebody wrote to others: a path in it is still a message.
+    private static let written = Rule(#"\b(?:message|comment|reply|caption|post|chat|note|text|subject|to|cc|bcc)\b"#, .caseInsensitive)
     static func isPath(_ text: String) -> Bool {
-        guard text.hasPrefix("/") || text.hasPrefix("~"), !text.contains("\n"), text.count < 1024 else { return false }
+        // "~ hi all" and "~hi" are words, not the home folder.
+        guard text.hasPrefix("/") || text == "~" || text.hasPrefix("~/"), !text.contains("\n"), text.count < 1024 else { return false }
         let p = URL(fileURLWithPath: (text as NSString).expandingTildeInPath).standardizedFileURL
         var dir: ObjCBool = false
         if FileManager.default.fileExists(atPath: p.path) { return true }
@@ -266,7 +269,7 @@ public enum Gate {
         if plain, c.key.count == 1, s.isBrowser || at?.web == true, at?.kind.holdsText != true, !Film.isOpen(s.url) { return "Press \(keys) in \(s.app), where no text box is chosen. A page can take letters for commands" }
         let box = at?.name ?? typed?.box ?? "", text = (at.map { s.whole($0) }).flatMap { $0.isEmpty ? nil : $0 } ?? typed?.text ?? ""
         // In the window for saving or opening a file, return is the button of that window, and is asked about as that button is. Nothing is sent to anybody there.
-        if c.key == "return", c.mods.isEmpty, let r = at, r.kind.holdsText, r.kind != .area, !r.web, let b = filePanel(s), fileName.full(r.name) != nil || isPath(text) {
+        if c.key == "return", c.mods.isEmpty, let r = at, r.kind.holdsText, r.kind != .area, !r.web, let b = filePanel(s), fileName.full(r.name) != nil || isPath(text) && !written.has(r.name) {
             return s.dialog.flatMap { dialog(b.name, $0) } ?? press(b, typed)
         }
         if c.key == "return" {
