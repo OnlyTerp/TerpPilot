@@ -157,8 +157,8 @@ const LESSONS=3;let learned=LESSONS,trying='open YouTube',done=false;      // wh
 const tip=()=>learned<LESSONS?'Try \u201c'+trying+'\u201d':'';
 let yours='';       // what only he can do; it stays until it is done
 /* What stands there while nothing goes on. With the microphone open for his start phrase it says so, all the time. */
-const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='';
-function rest(){calmed=calm();if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
+const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':lacks?'Short commands only':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='',lacks=false;      // lacks: it started without its model, see offline.py
+function rest(){calmed=calm();if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=lacks?'':tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null;     // kind: you = his words, it = its own, quiet = in passing
 function say(line,sub='',as='',took='',partly){if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
  text=[line,sub];kind=as;time=took;last=now();part=!!partly;paint();clearTimeout(reading);if(as==='it'&&!part)read();else reading=setTimeout(read,A.mode&&busy&&!as?1500:350)}     // beside a reader a step is worth a word only when it takes long
@@ -259,6 +259,7 @@ function on(m){switch(m.t){
  case'warming':mood='warming';say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';mood='idle';rest();arm();break;
  case'silent':silence(m);break;
+ case'limited':lacks=m.on;fix=m.fix||'';if(!live()&&!holding&&!busy)say(m.text,m.sub||'','quiet');else paint();break;
  case'key':keyName=m.name||'';writeKey=m.write||'';$('main').title=keyName;$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
  case'tip':trying=m.text;if(kind==='tip')rest();break;
  case'learned':done=learned===LESSONS-1&&m.n===LESSONS;learned=m.n;if(kind==='tip')rest();break;        // what was just done is shown first; whoever skips the tips gets no more of them

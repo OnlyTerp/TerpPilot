@@ -16,7 +16,7 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("waking", 0, 0, [dict(t="warming")], ""), ("waking-local", 0, 0, [dict(t="warming", local=True)], ""),
     ("ready", 0, 0, [dict(t="ready", learned=9)], ""), ("ready-near", 0, 1, [dict(t="ready", learned=9)], ""), ("ready-tip", 0, 0, [dict(t="ready", learned=0), dict(t="key", name="Ctrl + Alt + L")], ""),
     ("tip-near", 0, 1, [], ""), ("connecting", 0, 0, [dict(t="ready", learned=9)], "mood='calling';say('Connecting','','quiet');1"),
-    ("no-net", 0, 0, [dict(t="broken", why="I start by myself when it is back", waiting=True)], ""), ("broken", 0, 0, [dict(t="broken", why="model.bin is missing, in C:" "/Users" "/someone/AppData/Local/TerpPilot/models/large-v3")], ""),
+    ("no-net", 0, 0, [dict(t="ready", learned=9), dict(t="limited", on=True, text="No connection to Claude", sub="Short commands work, the rest when it is back")], ""), ("no-net-rest", 0, 0, [], "rest();1"), ("net-back", 0, 0, [dict(t="limited", on=False, text="Everything works again")], ""), ("broken", 0, 0, [dict(t="broken", why="model.bin is missing, in C:" "/Users" "/someone/AppData/Local/TerpPilot/models/large-v3")], ""),
     ("broken-near", 0, 1, [], ""), ("sign-in", 0, 0, [dict(t="broken", head="Sign in to ChatGPT to talk", why="A browser page opens, you click once", waiting=True, fix="chatgpt")], ""),
     ("no-mic", 0, 0, [dict(t="ready", learned=9)], "fail(Object.assign(new Error('x'),{name:'NotFoundError',message:'No microphone found. Plug one in, then try again.'}));1"),
     ("mic-blocked", 0, 1, [], "fail('Windows blocked the microphone. Allow it in Settings, then try again.');1"),

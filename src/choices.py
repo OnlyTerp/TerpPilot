@@ -426,7 +426,9 @@ def refit(s, new, halt):
             if "listen" in mine and s.shell_pid:
                 mine["listen"].skip = s.shell_pid           # the voice comes out of that window; it must not hear itself
             mine = {n: mine[n] for n in want if n in mine}          # in their order: the first one that is sure of a request gets it
-        if plans or adds:
+        waits = getattr(s, "limited", None)             # started without its model, see offline.py: that one brings the planner by itself, and with what is chosen here
+        keeps = waits and new["brain"] == old["brain"]
+        if plans or adds and not keeps:
             got, wrong, late = {}, [], None
 
             def build(name, do):
@@ -434,13 +436,14 @@ def refit(s, new, halt):
                     got[name] = do()
                     got[name].close() if late else made.append(got[name])
                 except Exception as e:
-                    wrong.append(e)
-            both = [threading.Thread(target=build, args=x) for x in [("planner", lambda: s.new_brain(new, mine))] + [("thinker", lambda: s.new_thinker(new))] * plans]
+                    if not (waits and name == "thinker" and isinstance(e, line.Away)):         # what is not there now is tried again when it is needed
+                        wrong.append(e)
+            both = [threading.Thread(target=build, args=x) for x in [("planner", lambda: s.new_brain(new, mine))] * (not keeps) + [("thinker", lambda: s.new_thinker(new))] * plans]
             [t.start() for t in both]
             late = wait(both, 300 if "local" in (new["brain"]["use"], new["thinker"]["use"]) else 60, halt)        # as long as at a start
             if wrong or late:
                 raise wrong[0] if wrong else late
-            planner, thinker = got["planner"], got.get("thinker")
+            planner, thinker = got.get("planner"), got.get("thinker")
         if hears:
             listens = s.new_ears(new)
             made.append(listens)
@@ -492,8 +495,8 @@ def refit(s, new, halt):
                     break
             time.sleep(.3)
         s.introduce()
-        if speaks and not plans:
-            s.refresh()                         # it knows which voice it has, for when somebody asks
+        if speaks and not plans or keeps and not planner and (plans or adds):
+            s.refresh()                         # it knows which voice it has, for when somebody asks. And one that joined just now does not know the new add-ons yet
         idle(s)
         for x in gone:
             if x:

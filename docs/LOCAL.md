@@ -166,7 +166,7 @@ You can mix. A local brain with ChatGPT's live voice sounds better and keeps you
 | "does not fit into the free memory" | Close what else uses the graphics card, such as a game, or pick a smaller model |
 | "no model is asked at that address" | The server runs, but the address is not the one for questions. Most end in `/v1`: `http://127.0.0.1:1234/v1` |
 | "is busy", "too busy right now" | Another program uses the same server. It asks once more after a few seconds. If the server wants a longer wait, it tells you how long |
-| "Waiting for Ollama" (or another name), "Nothing answers at ..." | The server is not running, or on another port. `.venv\Scripts\python src\configure.py --servers` shows what it finds |
+| "Ollama does not answer" (or another name), "Nothing answers at ..." | The server is not running, or on another port. Short commands work meanwhile, and the rest joins by itself once it runs. `.venv\Scripts\python src\configure.py --servers` shows what it finds |
 | After a pause the first answer takes long | Ollama lets a model go five minutes after its last question. On this PC, TerpPilot keeps it loaded for half an hour after your last request, but not while you play a game. For longer, set `OLLAMA_KEEP_ALIVE` for Ollama |
 | Ten seconds before anything happens | The model thinks first, or part of it is on the processor. Check `ollama ps`, try `effort = "low"`, or use a smaller model |
 | It says done, but it is not | Too small a model, or thinking is off and yours needs it. Delete the `effort` line, or go one size up |
