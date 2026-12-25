@@ -64,4 +64,6 @@ def rows(text=None, raw=None):
 
 check("copied with nothing over the first column: each heading stays over its own column", lambda: rows("\tName\tMail\r\n1\tAda\tada@x.example\r\n"), [["", "Name", "Mail"], ["1", "Ada", "ada@x.example"]])
 check("  empty lines and spaces in front are still nothing", lambda: rows("\r\n \r\n  Name,Town\r\nAda,Rome\r\n\r\n"), [["Name", "Town"], ["Ada", "Rome"]])
+check("one copied column: a comma in a name or a price parts nothing", lambda: rows("Name\r\nSmith, John\r\nLee, Ann\r\n"), [["Name"], ["Smith, John"], ["Lee, Ann"]])
+check("  and quotes around it are still taken off", lambda: rows('Name\r\n"Smith, John"\r\n'), [["Name"], ["Smith, John"]])
 sys.stdout.flush(); print(f"{len(failed)} failed"); sys.exit(bool(failed))
