@@ -2,7 +2,7 @@
 
     python lab/busy_test.py [part ...]        parts: busy drop loading wrong room odd claude goes_on awake
 """
-import email.utils, json, sys, threading, time
+import email.utils, json, re, sys, threading, time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path

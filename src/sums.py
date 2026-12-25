@@ -801,7 +801,10 @@ class Sums:
     def quick(self, text, window):
         his = getattr(getattr(self.host, "terppilot", None), "open", False) is True          # we asked him something: "12 plus 3" may be the answer to that
         calculator = re.search(r"(?i)calc|excel|soffice", str(getattr(window, "app", "") or ""))         # and there he may want it in the window
-        return dict(do="sums", of=text, aloud=True) if answer(text, bare=not his and not calculator) else None
+        if not (back := answer(text, bare=not his and not calculator)):
+            return None
+        plain = said(str(text))[0]              # without the "hey" and the "thanks", if that is still the same question
+        return dict(do="sums", of=plain if answer(plain) == back else text, aloud=True)
 
     def serve(self, step, window):
         if len(tongue.parts(getattr(self.host.terppilot, "goal", "") or "")) > 1:
