@@ -27,7 +27,7 @@ GUARD = [n for n in vars(Pc) if n.startswith("put_") or n in ("admin", "again", 
 class World(Pc):
     """What is read comes from `is_`, what is changed goes there. works=False: Windows does it, and it does not help."""
     def __init__(self, **k):
-        self.did, self.works, self.no, self.on_admin, self.elevated = [], True, None, None, False
+        self.did, self.works, self.no, self.on_admin, self.elevated, self.account = [], True, None, None, False, ""
         self.is_ = copy.deepcopy(dict(dict(services=dict(Spooler=(True, "automatic"), WlanSvc=(True, "automatic"), wuauserv=(True, "manual"), Audiosrv=(True, "automatic"), AudioEndpointBuilder=(True, "automatic")), printers=[PDF, hp()], default="HP LaserJet 200",
                              cards=[air()], web="ok", router=(True, 11), out=True, names=True, proxy="", plane=False, radio=True, drops=[], saving=-1, load=dict(cpu=12, top=("chrome.exe", 6, [5]), memory=(40, 16 * 2**30, "chrome.exe", 2 * 2**30), disk=(2e11, 5e11), front="winword.exe", plan=fixit.BALANCED, saver=False, days=2),
                              pace=(32, 32), past=[], restart=False, free=1e11, paused=0, volume=(40, False), devices=[("Speakers", True)], levels=(), front="spotify.exe", peak=0), **k))
@@ -48,6 +48,7 @@ class World(Pc):
     def levels(self, exe): return self.is_["levels"]
     def playing(self): return dict({n: self.is_[n] for n in ("volume", "devices", "levels", "front", "peak")}, services={n: self.service(n) for n in ("Audiosrv", "AudioEndpointBuilder")})
     def trusted(self): return self.elevated
+    def borrows(self): return self.account
 
     def does(self, what, then, admin=False):
         self.did.append(what)

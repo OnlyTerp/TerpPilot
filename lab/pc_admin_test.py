@@ -3,7 +3,7 @@
     python lab/pc_admin_test.py        stand-ins only. Reads this PC and changes nothing on it
 """
 from here import SCRATCH            # noqa: F401  a temp folder of its own
-import ctypes, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
+import ctypes, os, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as NS
 ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT / "src"), str(ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
@@ -156,6 +156,29 @@ def switched_off(home):
     finally: native.winreg, native.c = real
 
 
+def no_rights(home):
+    """A child's account, or one at work: only somebody else's password makes an administrator."""
+    import fixit, fixit_test as t
+    check("what this account may do is known", fixit.Pc.borrows() in ("", "asks", "never") and not (fixit.Pc.trusted() and fixit.Pc.borrows()), fixit.Pc.borrows())
+    real, fixit.c = fixit.c, None
+    def pc_(kind, admin=0):
+        def info(token, what, out, *more): out._obj.value = kind; return 1
+        fixit.c = type("C", (), dict(WinDLL=lambda s, name, **k: NS(GetTokenInformation=info, IsUserAnAdmin=lambda: admin), __getattr__=lambda s, n: getattr(ctypes, n)))()
+        return fixit.Pc.borrows()
+    val = fixit.value
+    try:
+        fixit.value = lambda path, name, *a: 3; check("an administrator who has not said yes yet, and one with all rights", (pc_(3), pc_(2, 1), pc_(1, 1)) == ("", "", ""))
+        check("an account without rights: Windows asks for a password", pc_(1) == "asks"); fixit.value = lambda path, name, *a: 0 if name == "ConsentPromptBehaviorUser" else None
+        check("  or says no by itself, where a rule wants that", pc_(1) == "never")
+    finally: fixit.c, fixit.value = real, val
+    off = lambda: t.World(**t.services(Spooler=(False, "automatic")))
+    w = off(); w.account = "asks"; r = t.rig(w); out = r.go("My printer is gone!")
+    check("before his yes he hears that it takes an administrator's password", len(r.asked) == 1 and "the password of an administrator" in r.asked[0] and "your permission" not in r.asked[0] and "runs again" in out["say"], (r.asked, out))
+    w = off(); w.account = "never"; r = t.rig(w); out = r.go("My printer is gone!")
+    check("where Windows never asks: no useless question, nothing done, and who can do it", not r.asked and not w.did and "print service is not running" in out["say"] and "Whoever manages it has to do it" in out["say"], (r.asked, w.did, out))
+    w = t.World(printers=[t.hp(status=1)]); w.account = "never"; r = t.rig(w); out = r.go("why won't my printer print"); check("what takes no administrator is repaired as always", w.did == ["printer resume"], (w.did, out))
+
+
 def main():
     home = Path(tempfile.mkdtemp(prefix="admin-"))
     try:
@@ -164,5 +187,5 @@ def main():
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
 
 
-PARTS = [two_people, ruled_out, switched_off, no_scripts]
+PARTS = [two_people, ruled_out, switched_off, no_scripts, no_rights]
 if __name__ == "__main__": main()
