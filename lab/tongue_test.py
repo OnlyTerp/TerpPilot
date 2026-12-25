@@ -68,6 +68,9 @@ def does(command):
 if ONLY := set(sys.argv[1:]):
     for c in set(tongue.ALL) - {"es", "de", "fr", "pt", "it"} - ONLY: del tongue.ALL[c]
 for w in tongue.WRONG: ok(w, False)
+# The stand-ins for the marks of Thai and Hindi differ between versions of Python, so a file holds the words as people write them
+for f in [*(Path(tongue.__file__).parent / "languages").glob("*.toml"), *(Path(__file__).parent / "languages").glob("*.toml")]:
+    ok(f"{f.name}: letters that only the program uses", not set(tongue.SIGNS.values()) & set(f.read_text("utf-8")))
 if "es" not in tongue.ALL: sys.exit("\n".join(tongue.WRONG))
 whole = tongue.ALL["es"]
 for c, d in tongue.ALL.items():
