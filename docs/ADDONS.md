@@ -35,7 +35,7 @@ Take the one line that fits: a repository on GitHub, a folder in one, a link to 
 - from GitHub, the exact commit, with a link to read just that one there
 - for a zip, its sha256. If the author told you that number somewhere else, compare the two
 
-The last line says what to type to get it.
+When nothing is wrong, the last line says what to type to get it.
 
 A permission is a wide thing. "Start programs and use Windows directly" can do nearly everything you can, also reach the internet, whether it asked for that or not.
 
@@ -69,7 +69,7 @@ Switch it off in the settings, then
 .venv\Scripts\python kit\share.py remove NAME
 ```
 
-It asks, and moves the folder to `data/addons-removed`. The last line says how to get it back. Delete the folder there when you are sure.
+It asks, and moves the folder to `data/addons-removed`. It also says how to get it back. Delete the folder there when you are sure.
 
 What the add-on kept for itself stays in `data/addons-data/NAME`. An add-on of the same name that you get later finds it there, and `get` tells you so. Files it wrote elsewhere stay where they are.
 

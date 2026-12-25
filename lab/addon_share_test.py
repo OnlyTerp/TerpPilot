@@ -135,7 +135,7 @@ run("get", site("a.example.com", "1"), "--yes"); r, w = run("get", site("b.examp
 r, w = run("read", pack({**files(author="OnlyTer\u0440", about="Dice\u2800\u2800\u3164x"), "dice/pic.png": b"MZ\x90", "dice/run": "#!/bin/sh", **{f"dice/{i}.bat": "" for i in range(50)}}))
 check("a word in two alphabets is pointed out", 'CAREFUL: "OnlyTer\u0440"' in w and "Dice x" in w, w); check("a program that is called a picture is one, and fifty of them do not push the rest away", "PROGRAMS OR SCRIPTS beside it, 52," in w and "and 22 more" in w and "pic.png" not in w.split("Not read either")[1], w)
 r, w = run("read", pack({**files(), "dice/b.py": "eval\n" * 5000})); check("nor do five thousand mistakes", r == 1 and len(w.splitlines()) < 60 and "5000 things wrong" in w, len(w.splitlines()))
-r, w = run("read", pack({**files(), "dice/pic.png": b"MZ\x90"}, "one more.zip") + '"'); check("what was read can be got with the last line, also with a space in its name", r == 0 and f'share.py get "{IN / "one more.zip"}"' in w.splitlines()[-1].replace("\\share", "/share"), w)
+r, w = run("read", pack({**files(), "dice/pic.png": b"MZ\x90"}, "one more.zip") + '"'); check("what was read can be got with the last line, also with a space in its name", r == 0 and w.splitlines()[-1].endswith(f'share.py get "{IN / "one more.zip"}"'), w)
 class Window(io.StringIO):
     def isatty(self): return True
 with contextlib.redirect_stdout(Window()) as w: size, shutil.get_terminal_size = shutil.get_terminal_size, lambda *a: os.terminal_size((60, 20)); share.main(["read", pack(files(about="Rolls " + "very " * 9 + "good dice. Nothing wrong was found. " * 5))]); shutil.get_terminal_size = size
