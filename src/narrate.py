@@ -41,6 +41,7 @@ LOUD, STEP = r"(?: (?:out loud|aloud))*", r"(?: (?:step|thing|move)s?(?: (?:that
 START = re.compile(rf"(?!read (?:every|each) \w+$)(?:say|speak|announce|read|tell me){LOUD} (?:every|each){STEP}{LOUD}")       # "read each step": that is the recipe on the screen
 END = re.compile(rf"(?:stop|quit|don't|do not|no more) (?:say|saying|speak|speaking|announce|announcing|read|reading|telling me|tell me){LOUD} (?:every|each|the|your|all the){STEP}{LOUD}")
 KINDS = dict(Edit="box", ComboBox="list", Button="button", Hyperlink="link", CheckBox="check box", RadioButton="option", TabItem="tab", ListItem="row", DataItem="row", TreeItem="row", MenuItem="menu item", Slider="slider", Document="text")
+OWN = ("Button", "SplitButton", "MenuItem", "TabItem", "CheckBox", "RadioButton", "Edit", "ComboBox")        # parts that a program names itself. Rows, links and titles are named by whoever wrote the mail or the file
 USES = ("Edit", "ComboBox", "Button", "SplitButton", "CheckBox", "RadioButton", "TabItem", "Hyperlink")          # in this order they are told
 
 
@@ -164,8 +165,8 @@ class Narrate:
         return dict(again="Said it again", on="Went on", did="Told you what I did", asked="Told you what you said yes and no to", clock="Told you the time", screen="Told you what is there", focus="Told you where the keyboard is").get(step["act"], "Steps out loud: " + ("on" if step.get("on") else "off"))
 
     # ---- what it did ------------------------------------------------------
-    def stepped(self, text, ok, sure=""):
-        """A step is done. More about both in app.py: this is what the bar shows. sure: the same without what he had written, and nothing while nobody knows yet what came of it."""
+    def stepped(self, text, ok, sure=None):
+        """A step is done. More about both in app.py: this is what the bar shows. sure: the step and its name, and nothing while nobody knows yet what came of it."""
         s = self.host.s
         if getattr(s.terppilot, "guest", None):        # another program's
             return
@@ -283,15 +284,40 @@ class Narrate:
             self.long = dict(job=job, n=0, last="", said="")
         self.long.update(at=time.perf_counter(), now="")
         if sure:
-            found = sure.startswith("Filled in results for ")            # a search. What for he knows
-            self.long.update(n=self.long["n"] + 1, last="searched" if found else "erased it" if sure == "Filled in erase" else sure)
+            self.long.update(n=self.long["n"] + 1, last=self.brief(*sure))
         if begins:
             threading.Thread(target=self.keep_up, args=(self.long,), daemon=True).start()
 
-    def begun(self, text):
-        """This has begun and is not done yet: "Opening Discord"."""
+    def named(self, name, row=None, own=False):
+        """The name, if it may be said without being asked for: he said it himself, or it is a short one of the program's own. What stands in a page, a mail or a title can be private, or meant to be read out to him."""
+        name, window = words.shown(name), getattr(self.host.s.terppilot, "window", None)
+        said, his = words.clean(name), set(words.clean(getattr(self.host.s, "active", None) or ""))
+        own = own or bool(row) and row.get("role") in OWN and not hasattr(window, "tap") and not row.get("is_password")
+        return name if said and (set(said) <= his or own and len(said) <= 3 and len(name) <= 30 and not re.search(r"[/\\@\d]", name)) else ""
+
+    def brief(self, step, name):
+        """A finished step in a few words that others may hear. Nothing for the parts: "Noted: ..." has his words in it, and "Making a lesson" is not finished. Those are only counted."""
+        do, rows = step.get("do"), getattr(getattr(self.host.s.terppilot, "window", None), "rows", None) or {}
+        row = rows.get(step.get("id")) or {}
+        kind = "something" if row.get("role") not in KINDS else f"a{'n' * (KINDS[row['role']][0] in 'aeiou')} {KINDS[row['role']]}"
+        if do == "set":
+            return "erased it" if name == "erase" else "searched" if name.startswith("results for ") else f"filled in {self.named(name, row) or 'a box'}"
+        if do == "click":
+            return f"clicked {self.named(name, row) or kind}"
+        if do == "open":
+            return f"opened {self.named(step.get('app') or name, own=True) or 'it'}"
+        if do == "scroll":
+            return "" if step.get("on") else "scrolled"
+        if do == "key":
+            return f"pressed {step.get('keys')}"
+        return dict(type="typed it in", menu="chose from a menu", point="clicked something", go="opened a page", tab="switched to another tab", window="switched to another window", undo="put it back").get(do, "")
+
+    def begun(self, step, name):
+        """This has begun and is not done yet: "opening Discord"."""
         if self.long:
-            self.long.update(now=text, rounds=self.rounds())
+            do = step.get("do")
+            what = dict(set="searching", tab="switching to another tab", window="switching to another window", go="opening a page").get(do) or f"opening {self.named(name, own=do == 'open') or 'it'}"
+            self.long.update(now=what, rounds=self.rounds())
 
     def rounds(self):
         """How often the brain was asked. Once more than when a step began: that step is over, whatever came of it."""
