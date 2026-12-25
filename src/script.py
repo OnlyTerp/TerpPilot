@@ -128,9 +128,14 @@ def read(script):
             continue
         if on.kind == "chart":
             if m := re.match(r"(.*)(?<=[\s:|=])([-+]?\$?\d[\d.,]*)\s*([^\d\s*]{0,6})((?:\s+[a-z*]+|\s*\*)*)\s*$", line.replace('"', "")):      # the last number is the value
+                number = m[2].replace("$", "").rstrip(".,")
+                if number.count(".") > 1:                               # 3.700.000, as it is written in much of Europe; 12.5.2024 is no value at all
+                    number = number.replace(".", "").replace(",", ".") if re.fullmatch(r"[-+]?\d{1,3}(?:\.\d{3})+(?:,\d+)?", number) else ""
+                if not number:
+                    continue
                 tail, unit = (m[3] + " " + m[4]).casefold().split(), m[3]
                 unit = "" if clean_tone(unit.casefold()) or unit.casefold() in ("star", "big") else unit            # "400 lime" is a colour, "400 kg" is not
-                on.kids.append(Node("value", title=tidy(m[1]).strip(" :|="), words=[float(re.sub(r"[$,]", "", m[2]).rstrip(".")), unit, "$" if "$" in m[2] else ""], flags=["star"] if "*" in m[4] or "star" in tail or "big" in tail else [], tone=next((clean_tone(t) for t in tail if clean_tone(t)), None)))
+                on.kids.append(Node("value", title=tidy(m[1]).strip(" :|="), words=[float(number.replace(",", "")), unit, "$" if "$" in m[2] else ""], flags=["star"] if "*" in m[4] or "star" in tail or "big" in tail else [], tone=next((clean_tone(t) for t in tail if clean_tone(t)), None)))
             continue
         if on.kind == "art" and kind in ("circle", "oval", "rect", "line"):
             outline = shape(kind, [float(t) for t in re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?", plain)])

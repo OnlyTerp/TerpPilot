@@ -65,5 +65,7 @@ for data in ([["Mon", -50], ["Tue", -48]], [["Mon", -5]], [["Mon", 4], ["Tue", -
     b, w = bars_of(data)
     check(f"bars with losses {[v for _, v in data]} stay on the screen, no number on a name", b[1] >= 0 and b[3] <= 1080 and not any(deep(w[str(v)], w[n]) > 0 for n, v in data), (b, w))
 check("40% in a chart is 40", {"40", "60"} <= set(bars_of([["Rent", "40%"], ["Food", "60 %"]])[1]), bars_of([["Rent", "40%"], ["Food", "60 %"]])[1])
+top = script.read("chart: People\n  Berlin 3.700.000\n  Paris 2.100.000,5\n  Counted 12.5.2024\n  Rome 2,800,000\n  Oslo $1.5")[0].kids[0].kids
+check("3.700.000 is a number, a date is none, and neither stops the picture", [(k.title, k.words[0]) for k in top] == [("Berlin", 3700000), ("Paris", 2100000.5), ("Rome", 2800000), ("Oslo", 1.5)], [(k.title, k.words) for k in top])
 print("all good" if not bad else f"{len(bad)} wrong: {bad}")
 sys.exit(bool(bad))
