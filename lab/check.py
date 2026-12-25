@@ -47,7 +47,6 @@ TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden des
 TESTS.append("quiz_test.py")
 TESTS.append("filework_test.py")
 TESTS.append("stepback_test.py")
-TESTS += ["devaddons_test.py " + x for x in ("code snippets editor trace", "git review codefind", "build shell pair", "hub ports together")]; STRICT.add("devaddons")
 TESTS += ["devaddons_test.py " + x for x in ("code snippets editor", "git", "trace", "review codefind", "build shell pair", "hub ports together")]; STRICT.add("devaddons")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("broken_test.py held_habits held_settings half_emoji held_layouts held_calendar full_disk")

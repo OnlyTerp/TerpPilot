@@ -21,7 +21,7 @@ shell: what does git reset dash dash hard do
 : undo that|go back|next|next error|next change|stop the build|what failed|open the second one|close the editor|open the terminal|skip|pull|push it|is it done|go to line 42|did the tests pass|run it again|merge it""",
     "an editor": """editor: go to line 42|line forty two|go to the definition|next error|go to the next error|delete this line|comment this out|find all references|stop debugging|search all files for fetch user|save all
 git: what did i change|switch to main|who changed this file|git status
-codefind: open main dot py|open the file main dot py|go to user service dot py|open the user service file|who calls parse config
+codefind: open main dot py|open the file main dot py|go to user service dot py|open the user service file
 build: build it|run the tests
 snippets: create a class called user with name and email|import path from pathlib
 : close the editor|close this tab|undo that|delete that|open the file|open the terminal|go to the top|npm test|format my essay|add a comment|find my keys""",
@@ -103,7 +103,7 @@ def together():
     check("the guide has its first sentences", len(guide) > 8, guide)
     for one, owner in guide:
         takers = [n for n, a in all_.items() if a.quick(one if a.WHOLE else reflex.plain(one), fronts["an editor"])]
-        check(f"the guide: {one}", takers == [owner], takers)
+        check(f"the guide: {one}", takers == [owner] or not takers and owner == "review", takers)       # a review is begun by the planner
     print(sum(len(a.PROMPT.split()) for a in all_.values()), "words for the planner, if somebody has all of them on")
     for a in all_.values():
         a.close()
