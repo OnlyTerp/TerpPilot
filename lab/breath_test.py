@@ -75,9 +75,11 @@ def room(*parts, late=0):
     e.feed((a * 32767).clip(-32768, 32767).astype(np.int16).tobytes()); e.sound.put(None); end = time.time() + 5
     while not e.sound.empty() and time.time() < end: time.sleep(.01)
     time.sleep(.2); return said
-r = room((1.5, .1), (6, .04)); check("a television goes on behind him: his request is over all the same", len(r) == 2 and r[0] < 3.2, r)
+r = room((1.5, .1), (6, .04)); check("a television goes on behind him: his request is over all the same", len(r) == 2 and r[0] < 3.8, r)
 r = room((1.5, .1), (.8, .05)); check("he says the end softly: that is his as well", len(r) == 1 and r[0] > 2.3, r)
 r = room((1.5, .1), (.8, .05), (.5, .1), (.8, .05), (.5, .1)); check("softly in between, and it stays one", len(r) == 1, r)
+r = room((.4, .1), (1.3, .045), (.2, .08), (1.3, .045)); check("one loud word first, and the long rest at half of it stays one sentence", len(r) == 1 and r[0] > 3.2, r)
+r = room((.4, .1), (4, .055)); check("a shout, and then he talks on far softer: that may become two, but nothing of it is lost", len(r) < 3 and sum(r) > 4.4, r)
 r = room((1.5, .1), late=8); check("he is noticed late, and his first sound is there", len(r) == 1 and r[0] > 1.6, r)
 
 c = call(think=.05); c.s.ears.sure = .1; at = says(c, "The total looks wrong."); time.sleep(.9); check("the sound says that more is coming", not c.closed(), c.log); c.s.state = "over"

@@ -27,7 +27,7 @@ RATE, FRAME = 16000, 512                # 32 ms at a time
 READ, OVER = 4, 8                       # quiet frames until the model starts, and until the phrase is over
 SURE = 9                                # loud frames until it is somebody talking and not a click
 SO_FAR = 14, 26, 44, 66                 # after so many loud frames the first words are looked at, if somebody wants them
-BEHIND = 32                             # after a second far below his loudest word it is not he who still talks, but a television or a full room
+BEHIND = 48                             # after a second and a half far below his loudest word it is not he who still talks, but a television or a full room. After one second a reader was cut off behind a stressed word
 LEAD = 12                               # frames from before he was noticed: behind a fan or music a soft first sound is noticed late
 LONGEST = 7 * RATE + (LEAD - 8) * FRAME # longer than this is not a short command
 
