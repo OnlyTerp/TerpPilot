@@ -68,7 +68,7 @@ Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No
 
 **Lists:** "numbered list", then "next item", and "end list" to leave it. "Bullet point", "sub bullet", "to-do item" and "heading" work too. A box with one line gets a plain sentence.
 
-**It fits the place.** A chat, a mail, a search box, a sheet and a code editor are each written in their way, and so are boxes for an e-mail address, a number, a date or a subject. New words get the right space, capital and full stop on both sides of the cursor. Settings, "Dictation fits the program", has the choices.
+**It fits the place.** A chat, a mail, a search box, a sheet and a code editor are each written in their way, and so are boxes for an e-mail address, a number, a date or a subject. New words get the right space, capital and full stop on both sides of the cursor. Settings, "Dictation fits the program", has the choices. Numbers as digits, signs, lists and mended slips each have a switch there too, or say "write numbers as words when I dictate" in a call.
 
 **Nothing is lost.** If there is no box to type in, or it took only part, the text waits on the clipboard. "Paste what I said" brings back the last one, for ten minutes.
 

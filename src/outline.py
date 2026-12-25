@@ -201,12 +201,12 @@ def ordered(text):
     return out
 
 
-def made(text):
-    """What was said about lines and lists is done. A text without such words comes back as it is."""
+def made(text, on=True):
+    """What was said about lines and lists is done. A text without such words comes back as it is. on: False when they want no lists: then only "bullet point" is left of it."""
     if not ANY.search(text):
         return text
-    sure = numbered(text) | ordered(text)
-    found = sorted([(m.start(), -m.end(), what, m) for what, rule in (("next", NEXT), ("point", POINT), ("sub", SUB), ("box", BOX), ("open", OPEN), ("end", END), ("start", START), ("number", NUMBER), ("nth", NTHS), ("title", TITLE)) for m in rule.finditer(text)], key=lambda x: x[:2])
+    sure = numbered(text) | ordered(text) if on else {}
+    found = sorted([(m.start(), -m.end(), what, m) for what, rule in (("next", NEXT), ("point", POINT), ("sub", SUB), ("box", BOX), ("open", OPEN), ("end", END), ("start", START), ("number", NUMBER), ("nth", NTHS), ("title", TITLE)) if on or what == "point" for m in rule.finditer(text)], key=lambda x: x[:2])
     out, at = Lines(), 0
     for i, (start, _, what, m) in enumerate(found):
         if start < at:

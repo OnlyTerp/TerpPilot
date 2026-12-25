@@ -283,19 +283,22 @@ def by_rules(text, own, ordinary):
     if tongue.code != "en":                     # the rules below are English: elsewhere "um" is a word, and "a a" as well
         text = tongue.breaks(mended(text, own, ordinary))
         return re.sub(r" *\n", "\n", re.sub(r"(\n)([^\W\d_])", lambda m: m[1] + m[2].upper(), text)).strip(" ")
-    text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), safely(restart.um, text))
-    text = safely(restart.smooth, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "," if m[0][0] == "," and HELLO.search(m.string, 0, m.start()) else "", text)))
+    on = styles.kept.writing                    # what they switched off is not done: see [writing] in dictation.toml
+    text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), safely(restart.um, text) if on["slips"] else text)
+    text = safely(restart.smooth if on["slips"] else str, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "," if m[0][0] == "," and HELLO.search(m.string, 0, m.start()) else "", text)))
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         was, head = head, cut_last(head) if head else ""
         gone = was[len(head):].lstrip(" ")
         if late := outline.latest(gone):                # "bullet point milk bullet point eggs, scratch that": only the eggs go
             head, gone = was[:len(was) - len(gone) + late].rstrip(), gone[late:]
-        item = outline.opens(gone, bool(late))
+        item = outline.opens(gone, bool(late)) if on["lists"] or re.match(r"\s*(?:\t?-|(?:next |new )?bullet)", gone, re.I) else ""
         if item and gone[len(item):].strip(" .,") and not outline.opens(rest) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
             head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = safely(figures.settled, safely(signs.put, dashes(text)), lambda t: restart.mind(corrected(shapes.put(signs.put(t)))), [x for pair in own for x in pair] + [*styles.kept.texts])
+    signed, mind = lambda t: signs.put(t, on["signs"]), restart.mind if on["slips"] else str
+    shaped = shapes.put if on["numbers"] else str
+    text = safely(figures.settled, safely(signed, dashes(text) if on["lists"] else text), lambda t: mind(corrected(shaped(signed(t)))), [x for pair in own for x in pair] + [*styles.kept.texts], on["numbers"])
     text = safely(mended, text, own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
@@ -306,7 +309,7 @@ def by_rules(text, own, ordinary):
     for rule, mark in MARKS:
         text = rule.sub(lambda m: m[0] if meant.noun(m) else m.expand(mark) + "\0" * (mark in (".", "?", "!")), text)
     text = re.sub(r"\0( [a-z])?", lambda m: (m[1] or "").upper(), text)          # a capital only behind a mark that was said: "Yahoo! mail" was heard that way
-    text = safely(outline.made, LINE.sub(lines, text))
+    text = safely(outline.made, LINE.sub(lines, text), on["lists"])
     text = re.sub(r"(\n\n|^)([a-z])", lambda m: m[1] + m[2].upper(), text) if "\n" in text else text
     text = re.sub(r" *\n", "\n", re.sub(r"[ \t]{2,}", " ", text)).strip(" ")
     return SIGNED.sub(lambda m: re.sub(r"\.(?=\n|$)", "", m[0]), text) if "\n" in text and text[-1:] == "." else text
@@ -913,6 +916,7 @@ class Dictation:
         """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits."""
         self.on, self.key, self.model, settings = True, key, model, settings or {}
         self.own, self.neat = word_list(settings.get("words")), settings.get("tidy") is True
+        styles.kept.look()                      # what they switched off a moment ago counts from the first word
         now, d, at = self.front(), self.s.desktop, time.monotonic()         # it looks five times a second, and he may have changed windows just before he pressed the key
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
         self.where = now if new else getattr(d, "front", None)          # what he says is meant for this window, however long the one before it takes

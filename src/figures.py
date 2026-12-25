@@ -549,8 +549,15 @@ def figures(text, names=()):
     return text
 
 
-def settled(text, correct, names=()):
-    """Both together, until nothing changes any more. Figures come first: "twenty dollars, no, thirty" is one amount in place of another only once both are money. And again after a correction, for "June fifth, no, sixth"."""
+def settled(text, correct, names=(), on=True):
+    """Both together, until nothing changes any more. Figures come first: "twenty dollars, no, thirty" is one amount in place of another only once both are money. And again after a correction, for "June fifth, no, sixth".
+    on: False when they want their numbers left as they were heard. What was corrected is still put right."""
+    if not on:
+        for _ in range(4):
+            was, text = text, correct(text)
+            if text == was:
+                break
+        return text
     text = figures(text, names)
     for _ in range(4):
         now = correct(text)
