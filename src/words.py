@@ -115,15 +115,25 @@ RIVALS = [set(x.split()) for x in ("on off", "up down", "in out", "left right", 
 def rivals(x, y):
     """"off" and "on", "mute" and "unmute", "could" and "couldn't"."""
     long, short = sorted((x, y), key=len, reverse=True)
-    return x != y and (any(x in s and y in s for s in RIVALS) or long in [p + short for p in ("un", "dis", "in", "re")] + [short + "n't"])
+    return x != y and {x, y} != {"to", "into"} and (any(x in s and y in s for s in RIVALS) or long in [p + short for p in ("un", "dis", "in", "re")] + [short + "n't"])
+
+
+NOTS = re.compile(r"\b(?:(can|wo|do|does|did|is|are|was|were|could|would|should|has|have|had)n'?t|ca(?:n'?t|nnot))\b")
+
+
+def nots(said):
+    """The words, with "can't", "cant" and "cannot" as "can not"."""
+    return NOTS.sub(lambda m: {None: "can", "wo": "will"}.get(m[1], m[1]) + " not", " ".join(said)).split()
 
 
 def heard_better(first, second):
     """Two listeners wrote down the same request. Does the second one have something that matters and the first one does not?
     "40 sounds 12" and "47 times 12" are two different sums; "lofi" and "lo-fi" are the same music."""
     a, b = numbers(first), numbers(second)
+    if nots(a) == nots(b):
+        return False
     whole, gone = "".join(a), set(a) - set(b)
-    turns = lambda x: x not in a and any(rivals(x, y) for y in gone)
+    turns = lambda x: x not in a and "".join(b) != whole and any(rivals(x, y) for y in gone)      # "un-read" and "unread", "in to" and "into" are only written apart
     fits = lambda x: bool(re.search(rf"(?<!\d){x}(?!\d)", whole)) if re.search(r"\d", x) else len(x) > 1 and x in whole      # "4th" is no piece of "14th"
     near = lambda x: x in a or not x.isdigit() and not turns(x) and (fits(x) or any(not re.search(r"\d", x + y) and (difflib.SequenceMatcher(None, x, y).ratio() >= .8 or x[:4] == y[:4] and len(y) > 3) for y in a))
     return any(not near(x) for x in b if x not in SMALL | FILLER | {"percent", "dollars", "times", "plus", "minus", "divided", "by"} or turns(x)) or [x for x in a if x.isdigit()] != [x for x in b if x.isdigit()] and any(x.isdigit() for x in b)
@@ -133,8 +143,8 @@ TURNS = {"no", "not", "don't", "dont", "never", "wait", "stop", "cancel", "inste
 
 
 def takes_back(a, b):
-    """Is there a no in one of them and not in the other? "I can come" and "I can't come" are nearly the same words."""
-    diff = set(a) ^ set(b)
+    """Is there a no in one of them and not in the other? "I can come" and "I can't come" are nearly the same words. "Can't" and "cannot" are the same no: taken for two, what was done already ran again."""
+    diff = set(nots(a)) ^ set(nots(b))
     return bool(diff & TURNS) or any(w.endswith("n't") for w in diff) or tongue.has("no", " ".join(diff))
 
 

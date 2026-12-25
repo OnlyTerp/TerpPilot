@@ -48,6 +48,11 @@ for pair in ("turn the lights off|turn the lights on", "scroll down|scroll up", 
     a, b = pair.split("|"); check(f"not the same: {pair}", not words.same_request(a, b) and not words.same_request(b, a))
 for pair in ("play lofi|Play lo-fi.", "click 14|Click fourteen.", "turn on the lamp|turn the lamp on", "read it in English|Read it in English, please.", "put it into the basket|put it in the basket", "search for Kubek|search for Kubeck", "back up the folder|back the folder up"):
     a, b = pair.split("|"); check(f"the same: {pair}", words.same_request(a, b))
+# Only written differently: taken for two requests, the one that is done already would run again
+for pair in ("log in to the site|log into the site", "put it in to the basket|put it into the basket", "reopen the tab|re-open the tab", "mark it as unread|mark it as un-read", "it wont open|it won't open", "don't send it|do not send it"):
+    a, b = pair.split("|"); check(f"only written differently: {pair}", words.same_request(a, b) and words.same_request(b, a) and not words.heard_better(a, b))
+check("moved into or to a folder", words.same_request("move it into the folder", "move it to the folder"))
+check("cannot is can't, and neither is can", words.truer("Write that I can't come.", "Write that I cannot come.") and words.truer("Write that I cannot come.", "Write that I can not come.") and not words.truer("Write that I can come.", "Write that I cannot come."))
 check("the second listener heard on, not off", words.heard_better("turn the lights off", "turn the lights on") and not words.heard_better("turn on the lamp", "turn the lamp on"))
 
 # ---- the better listener never talks over a no ------------------------------------------------------------------------------------------------------
