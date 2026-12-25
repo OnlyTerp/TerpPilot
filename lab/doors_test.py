@@ -139,7 +139,7 @@ paste = lambda name="": sys_("paste", **(dict(n=2) if name == "older" else {}))
 def put_to_him(what, item):
     """The card and the voice, as the app makes them."""
     s = app.Session.__new__(app.Session); out = []
-    s.asking, s.mode, s.state, s.pending, s.answered, s.terppilot = threading.RLock(), None, "live", None, 0.0, Fake(window=None)
+    s.asking, s.alone, s.mode, s.state, s.pending, s.answered, s.terppilot = threading.RLock(), False, None, "live", None, 0.0, Fake(window=None)
     s.push, s.log, s.speak = lambda **k: out.append(k), lambda *a, **k: None, lambda t: (out.append(dict(t="voice", text=t)), s.answer(False, "test"))
     s.approve(what, item)
     return out[0], next(x["text"] for x in out if x["t"] == "voice")

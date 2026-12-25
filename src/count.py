@@ -311,7 +311,7 @@ def marks_of(cells):
 
 
 def same(want, got, marks=".,"):
-    """across.py's alike() takes 12,5 for 125."""
+    """across.py's alike() does not know what this list has before the cents, so 1.200 is never 1,200 there."""
     a, b = reads(want, marks), reads(got, marks)
     return want == got or bool(a & b) and not re.match(r"\D*0\d", want) if a and b else across.alike(want, got)
 

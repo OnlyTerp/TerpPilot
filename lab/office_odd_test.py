@@ -41,6 +41,8 @@ class Range(stand.Cells):
         super().all(k, v)
     @property
     def Locked(self): got = {k not in self.s.unlocked for k in self.keys()}; return got.pop() if len(got) == 1 else None
+    @property
+    def MergeArea(self): return next((Range(self.s, *m) for m in self.s.merged if m[0] <= self.box[0] <= m[2] and m[1] <= self.box[1] <= m[3]), self)
     def Select(self):
         if self.s.stuck: raise Refused(-2147352567, "Select method of Range class failed")
         return super().Select()
@@ -87,7 +89,9 @@ def merged():
     x = Excel([["Plan", None, None], ["Rent", 900, None]], merged=[(1, 1, 1, 3)])
     got = x.do(put="May", at="B1"); check("a value for the inside of merged cells is not said to be there", got.startswith("NO:") and "merged" in got and "B1" in got, got)
     got = x.do(put=[["Food", 5], ["Gas", 7]], at="A3"); check("  and beside them everything goes in", got == "Filled in A3:B4." and x.sheet.raw[4, 2] == 7, got)
-    got = x.do(put="Budget", at="A1"); check("  and so does the first of them", got == "Filled in A1." and x.sheet.raw[1, 1] == "Budget", got); x.close()
+    got = x.do(put="Budget", at="A1"); check("  and so does the first of them", got == "Filled in A1." and x.sheet.raw[1, 1] == "Budget", got)
+    got = x.do(put="Costs", at="A1:C1"); check("  and one title for all of them, as they are marked when he clicks there", got == "Filled in A1:C1." and x.sheet.raw[1, 1] == "Costs", got)
+    got = x.do(put=[["Plan", "May", "June"]], at="A1"); check("  but three different ones do not", got.startswith("NO:") and "B1" in got and x.sheet.raw[1, 1] == "Costs", got); x.close()
 
 
 def filtered():
@@ -95,6 +99,12 @@ def filtered():
     x = Excel(rows, hidden=[3], FilterMode=True)
     got = x.do(sort="Price"); check("sorting under a filter says that the filter is in the way", "filter" in got and [x.sheet.raw[r, 2] for r in (2, 3, 4)] == [40.0, 250.0, 120.0], got)
     got = x.do(put=[[1], [2], [3]], at="B2"); check("numbers that a hidden row did not take are not said to be there", got.startswith("NO:") and "B3" in got and x.sheet.raw[2, 2] == 40.0, (got, x.sheet.raw)); x.close()
+    for old, new in (("open", "done"), ("open", 5), ("=1+1", 5), (7.0, "done")):
+        x = Excel([["State"], ["open"], [old]], hidden=[3], FilterMode=True); got = x.do(put=[["x"], [new]], at="A2")
+        check(f"  neither is {new!r} where {old!r} still stands", got.startswith("NO:") and "A3" in got and x.sheet.raw[2, 1] == "open", got); x.close()
+    lost = lambda v, old: office.Office.missing([[(v, None)]], [[old]], [[old]]); check("  a date that was there comes back as a number, and never as words", lost("2026-03-31", "open") and not lost("2026-03-31", "46112") and not lost("5", "0.05"))
+    for same in ("NaN", "inf", "Two  words", "=1+1", 7, "007"):
+        x = Excel([["a"], ["b"]]); x.do(put=same, at="A2"); got = x.do(put=[["c"], [same]], at="A1"); check(f"  {same!r} that was there before is no reason to take the rest back", got == "Filled in A1:A2.", got); x.close()
 
 
 def forms():
@@ -191,8 +201,8 @@ def quotes():
 
 def numbers():
     same = across.alike
-    for a, b in (("1200", "1,200.00"), ("8.5", "8,5"), ("0,5", "0,50"), ("1.200,00", "1200,00"), ("1,200", "$1,200.00"), ("1.200,50 \u20ac", "1200.5"), ("1,00,000", "100000"), ("-3,5", "-3.50")): check(f"{a} is {b}", same(a, b) and same(b, a))
-    for a, b in (("8,5", "85"), ("1,25", "125"), ("5%", "5"), ("1,200", "1.2"), ("1.200", "1200"), ("12.05.2024", "12.5"), ("0,5", "5")): check(f"{a} is not {b}", not same(a, b) and not same(b, a))
+    for a, b in (("1200", "1,200.00"), ("8.5", "8,5"), ("0,5", "0,50"), ("1.200,00", "1200,00"), ("1,200", "$1,200.00"), ("1.200,50 \u20ac", "1200.5"), ("1,00,000", "100000"), ("-3,5", "-3.50"), ("0,500", "0.5")): check(f"{a} is {b}", same(a, b) and same(b, a))
+    for a, b in (("8,5", "85"), ("1,25", "125"), ("5%", "5"), ("1,200", "1.2"), ("1.200", "1200"), ("12.05.2024", "12.5"), ("0,5", "5"), ("0,500", "500")): check(f"{a} is not {b}", not same(a, b) and not same(b, a))
     check("0012 is not 12", not same("0012", "12"))
 
 

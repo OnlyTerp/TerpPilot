@@ -379,6 +379,9 @@ class Calc(Libre):
     def free(self, box):
         return False                                # nobody has tried yet what Calc says about cells of both kinds
 
+    def home(self, at):
+        return at                                   # what is put under merged cells is kept there
+
     def filtered(self):
         return False
 
@@ -670,6 +673,10 @@ class Excel:
     def free(self, box):
         """May these cells be filled in although the sheet is protected? That is how a form is made."""
         return self.cells(box).Locked is False      # nothing at all when only some are locked
+
+    def home(self, at):
+        """The first of the cells that this one is merged with, or itself."""
+        return self.place(self.cells((*at, *at)).MergeArea)[:2]
 
     def filtered(self):
         return self.sheet.FilterMode is True
@@ -1218,7 +1225,10 @@ They are checked here, so end with done and no checks. Answer questions about th
             wrong = any(v[:1] == "=" for _, v in pairs) and app.wrong(box)
             if wrong:
                 raise Trouble(f"the formula does not work, it gives {wrong}. Nothing was changed")
-            if missing := self.missing(new, was, app.formulas(box)):
+            def merged(y, x):                       # one title for all the cells that are merged into one: the first of them has it
+                r, c = app.home((box[0] + y, box[1] + x))
+                return (r, c) != (box[0] + y, box[1] + x) and r >= box[0] and c >= box[1] and new[r - box[0]][c - box[1]] == new[y][x]
+            if missing := [at for at in self.missing(new, was, app.formulas(box)) if not merged(*at)]:
                 y, x = missing[0]
                 raise Trouble(f"{called((box[0] + y, box[1] + x) * 2)} did not take what was put in, so nothing was changed. It may be inside merged cells, where only the first one holds something, or a filter hides its row")
             app.show(box)
@@ -1231,11 +1241,17 @@ They are checked here, so end with done and no checks. Answer questions about th
         def there(v, old, have):
             if have in ("", None) or have != old:
                 return have not in ("", None)
+            v, have = (" ".join(str(x).removeprefix("'").split()) for x in (v, have))         # it is as it was before: is that what was asked for?
+            if v == have or "=" in (v[:1], have[:1]):
+                return v[:1] == have[:1]            # a formula can come back written in another way
             try:
-                have, v = float(str(have).removeprefix("'")), float(v)
-                return any(abs(have - x) <= 1e-9 * abs(x) for x in (v, v / 100))         # 5 in a cell for percents can be 5%
-            except ValueError:                      # words, a formula, a date: it may be the same as before, only written in another way
-                return True
+                have = float(have)
+            except ValueError:                      # other words
+                return False
+            try:
+                return any(abs(have - x) <= 1e-9 * abs(x) for x in (float(v), float(v) / 100))         # 5 in a cell for percents can be 5%
+            except ValueError:
+                return bool(re.search(r"\d", v))    # a date is a number in there
         return [(y, x) for y, row in enumerate(zip(new, was, now)) for x, ((v, _), old, have) in enumerate(zip(*row)) if v is not None and not BLANK.fullmatch(v) and not there(v, old, have)]
 
     @staticmethod
