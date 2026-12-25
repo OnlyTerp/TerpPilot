@@ -158,6 +158,9 @@ def lint(path, text):
     return out
 
 
+TESTS.append("pc_inst_test.py")          # the pieces of the installer; without PowerShell only a few of them
+
+
 def private(path, text, public=True):
     """What must not be in a public repository. Says where and what kind, never the thing itself: a log is public too."""
     if not public or path.name == "LICENSE" or "licences" in path.parts: return []
