@@ -17,7 +17,7 @@ from . import spoken
 from .store import Store
 
 ENDS = 4                                        # the hour at which a new day begins. "day ends at" in the file changes it
-FRESH = 1800                                    # seconds "take that back" is about the last change here
+FRESH = 120                                     # seconds "take that back" is about the last change here. A game says the same, so not for long
 MOST = 100                                      # more at once was misheard
 WEEKDAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 SPANS = {"today": "today", "yesterday": "yesterday", "week": "this week", "last week": "last week", "month": "this month", "last month": "last month", "year": "this year", "all": "in total"}
