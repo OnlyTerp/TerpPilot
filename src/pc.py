@@ -460,11 +460,13 @@ class Timers:
     def __init__(self, path, ring, bell=None, waits=False):
         self.path, self.ring, self.bell, self.lock, self.up = Path(path), ring, bell, threading.RLock(), time.time()
         self.list, self.closed, self.changed, self.trouble = [], False, lambda: None, None          # trouble: what he should know about the last change
+        self.paused = []                        # these stand still, each with the seconds it has left. Not in the list, so nothing here and nothing at Windows rings for them
         self.waits, self.ringing = waits, []        # waits: what has rung stays in ringing, and in the file, until he answers it
         self.unread = False                     # another program held the file at the start: nothing goes over it then, and Windows rings for what is in it
         try:
             rows = [when.sound(t) for t in json.loads((bytes_of(self.path, 30) or b"[]").decode("utf-8"))]
-            self.list, self.ringing = [t for t in rows if "rang" not in t], [t for t in rows if "rang" in t] if waits else []
+            self.list, self.ringing = [t for t in rows if "rang" not in t and "left" not in t], [t for t in rows if "rang" in t] if waits else []
+            self.paused = [t for t in rows if "left" in t]
         except Trouble:
             self.unread = True
         except (OSError, ValueError, TypeError, KeyError, LookupError, AttributeError, OverflowError, StopIteration):
@@ -474,12 +476,17 @@ class Timers:
         if not waits:                           # else whoever waits for answers starts it
             self.thread.start()
 
+    all = property(lambda self: self.list + self.paused)
+
+    def write(self):
+        if self.unread:
+            raise Trouble(f"{self.path.name} could not be read when I started")
+        keep(self.path, json.dumps(self.list + self.paused + self.ringing, ensure_ascii=False))
+
     def save(self):
         """Gives what he should know, if anything: a timer runs and rings whether or not it can be written down."""
         try:
-            if self.unread:
-                raise Trouble(f"{self.path.name} could not be read when I started")
-            keep(self.path, json.dumps(self.list + self.ringing, ensure_ascii=False))
+            self.write()
         except Trouble as e:
             return f"The timer runs, but {e}, so it is lost if I am closed before it rings."
 
@@ -492,6 +499,39 @@ class Timers:
             self.trouble = said if more else None
         k.SetEvent(self.poke)
         self.changed()
+
+    def swap(self, old, new):
+        """Another line in the place of this one, or none, or one more: longer, shorter, paused or going on. Gives the new one, or None if the old one has rung or is gone.
+        If it cannot be written down nothing changes: after a restart it would ring at its old time."""
+        with self.lock:
+            if old is not None and old not in self.all:
+                return None
+            was, rest = (self.list, self.paused), [t for t in self.all if t != old]
+            while new and round(1000 * new["at"]) in {round(1000 * t["at"]) for t in rest}:
+                new = dict(new, at=new["at"] + .001)            # see apart
+            rows = rest + ([new] if new else [])
+            self.list, self.paused = [t for t in rows if "left" not in t], [t for t in rows if "left" in t]
+            try:
+                self.write()
+            except Trouble as e:
+                self.list, self.paused = was
+                raise Trouble(f"{e}, so I changed nothing")
+        k.SetEvent(self.poke)
+        self.changed()
+        return new or old
+
+    def taken(self, old, new, wait=1.5):
+        """Read back from Windows' own list: the old moment is gone from it, and the new one is there. True as well where there is no such list."""
+        if not getattr(self.bell, "on", False):
+            return True
+        end, want = time.time() + wait, set() if "left" in new else {self.name(new)}
+        while True:
+            there = self.bell.list(None)
+            if there is not None and self.name(old) not in there - want and want <= there or new not in self.all:      # not in all: it has just rung
+                return True
+            if time.time() > end:
+                return False
+            time.sleep(.02)
 
     @staticmethod
     def apart(rows):
@@ -537,6 +577,8 @@ class Timers:
 
     def again(self, t):
         """One more, or one that was taken off comes back, for its next time if that is over by now."""
+        if "left" in t:
+            return self.swap(None, t)
         if when.often(t) and t["at"] <= time.time():
             t = dict(t, at=when.following(t, time.time()))
         with self.lock:
@@ -550,16 +592,17 @@ class Timers:
             had = any(same(x) for x in self.list)
             if had:
                 self.put([x for x in self.list if not same(x)])
-        return had
+        return had or t in self.paused and bool(self.swap(t, None))
 
     def cancel(self, what, sure=lambda t: True):
         """sure: asks him first, for one that comes back, and for the only one left when he named another."""
         with self.lock:
-            hit = [t for t in self.list if str(what).casefold() in t["what"].casefold()] or [t for t in self.list if when.called(t, " ".join(words.clean(str(what))))]
+            rows = self.all
+            hit = [t for t in rows if str(what).casefold() in t["what"].casefold()] or [t for t in rows if when.called(t, " ".join(words.clean(str(what))))]
             named = set() if hit else set(words.clean(str(what))) - ANY_TIMER
-            hit = hit or (self.list if len(self.list) == 1 and ("alarm" not in str(what).casefold() or self.list[0].get("kind") == "alarm") else [])
+            hit = hit or (rows if len(rows) == 1 and ("alarm" not in str(what).casefold() or rows[0].get("kind") == "alarm") else [])
             if len(hit) != 1:
-                raise Trouble("I could not tell which timer you mean" if self.list else "no timer is running")
+                raise Trouble("I could not tell which timer you mean" if rows else "no timer is running")
         other = named and not named & set(words.clean(hit[0]["what"])) and not (hit[0]["what"] in ("Timer", "Reminder") and A_LENGTH.search(str(what)))
         if (when.often(hit[0]) or other) and not sure(hit[0]):
             raise Trouble("he wants to keep it")
@@ -568,7 +611,7 @@ class Timers:
         return hit[0]
 
     def describe(self):
-        return [f"{t['what']} at {clock(t['at'])}, in {lasting(t['at'] - time.time())}" + self.often(t) for t in sorted(self.list, key=lambda t: t["at"])]
+        return [f"{t['what']} at {clock(t['at'])}, in {lasting(t['at'] - time.time())}" + self.often(t) for t in sorted(self.list, key=lambda t: t["at"])] + [f"{t['what']} paused, with {lasting(t['left'])} left" for t in self.paused]
 
     @staticmethod
     def often(t):
@@ -576,9 +619,9 @@ class Timers:
 
     def said(self, some=None):
         """How long is left, for the ear."""
-        rows = sorted(self.list if some is None else some, key=lambda t: t["at"])
+        rows = sorted(self.all if some is None else some, key=lambda t: ("left" in t, t["at"]))
         name = lambda t: f"The reminder {t['what']}" if t["what"].startswith("to ") else f"The {t['what'].lower()}" if t["what"] in ("Timer", "Alarm", "Reminder") else t["what"][:1].upper() + t["what"][1:]
-        return ". ".join(f"{name(t)} rings in {lasting(t['at'] - time.time())}, at {clock(t['at'])}" + self.often(t) for t in rows) + "." if rows else "No timer is running."
+        return ". ".join(f"{name(t)} is paused, with {lasting(t['left'])} left" if "left" in t else f"{name(t)} rings in {lasting(t['at'] - time.time())}, at {clock(t['at'])}" + self.often(t) for t in rows) + "." if rows else "No timer is running."
 
     @staticmethod
     def name(t):

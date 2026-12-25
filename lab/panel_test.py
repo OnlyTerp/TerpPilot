@@ -88,7 +88,7 @@ def jobs():
 
 
 def timers():
-    at = time.time() + 720; h = types.SimpleNamespace(lock=threading.RLock(), state=dict(routines={}, watchers=[], schedules=[]), live={}, timers=types.SimpleNamespace(list=[dict(at=at, what="tea")], name=pc.Timers.name, often=pc.Timers.often))
+    at = time.time() + 720; h = types.SimpleNamespace(lock=threading.RLock(), state=dict(routines={}, watchers=[], schedules=[]), live={}, timers=types.SimpleNamespace(list=[dict(at=at, what="tea")], paused=[], name=pc.Timers.name, often=pc.Timers.often))
     got = habits.Habits.listed(h)["timers"][0]; check("a timer comes with the moment it rings", got["at"] == at and got["text"] == "Tea" and got["about"].startswith("Rings at "), got); h.timers.list[0].update(what="take my pills", days=[0, 1, 2, 3, 4, 5, 6])
     got = habits.Habits.listed(h)["timers"][0]; check("and one that comes back says so", got["at"] == at and got["about"].startswith("Every day at "), got)
 
