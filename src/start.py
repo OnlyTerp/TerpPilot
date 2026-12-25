@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+REPAIRED = os.environ.pop("TERPPILOT_REPAIRED", "")         # start.cmd says so. What is started from here does not need to know
 
 
 def box(text, sign, ask=0):
@@ -20,6 +21,8 @@ def box(text, sign, ask=0):
 
 def sorry(text, repair=True):
     """Says why it did not start, and repairs it right there if he says yes: in a window of its own, where he sees what is done and is asked before anything new comes."""
+    if repair and REPAIRED:                     # just now. The same once more would bring him here again
+        text, repair = text + f"\n\nThe repair did not help. To see what is wrong and what to do, open a terminal in {HERE.parent} and run: .venv\\Scripts\\python src\\doctor.py", False
     if repair:
         text += f"\n\nRepair it now? That runs install.cmd in {HERE.parent}. It puts back what is missing, keeps your settings and starts TerpPilot again."
     if box(text, 0x10, 4 if repair else 0) == 6 and repair:
@@ -31,6 +34,7 @@ def sorry(text, repair=True):
 if __name__ == "__main__":
     for name in "PYTHONHOME", "PYTHONPATH":      # another Python's. The icon starts this one with -E, which makes it blind to them; the helpers it starts are not
         os.environ.pop(name, None)
+    sys.modules["start"] = sys.modules[__name__]        # app.py takes sorry() from there, and it has to be this one, which knows about the repair
     plan = HERE.parent / ".update/plan.json"    # a new version was being put in place. If that was cut off, all files go back first, see swap.py
     try:
         if not plan.exists() or runpy.run_path(str(plan.with_name("swap.py")))["settle"](plan.parent):

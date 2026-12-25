@@ -25,8 +25,9 @@ if not exist "%~dp0data\setup.toml" (
   call "%~dp0install.cmd"
   goto end
 )
-rem it is started from here after that, so setup does not ask about it
+rem it is started from here after that, so setup does not ask about it. And start.py does not offer the same repair again
 set "TERPPILOT_STARTS=1"
+set "TERPPILOT_REPAIRED=1"
 call "%~dp0install.cmd" -Keep
 if not errorlevel 1 goto start
 :failed

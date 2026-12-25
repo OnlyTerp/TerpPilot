@@ -25,12 +25,15 @@ runpy.run_path(sys.argv[1], run_name="__main__"); print(json.dumps(["over"]))"""
 
 def boxes():
     src = OUT / "a & b 100% (1)/src"; src.mkdir(parents=True); shutil.copy(HOME / "start.py", src); (src / "app.py").write_text("import a_package_that_is_missing\n")
-    def start(answer): return [json.loads(l) for l in subprocess.run([sys.executable, "-c", BOX, str(src / "start.py"), str(answer)], capture_output=True, text=True, encoding="utf-8", creationflags=0x08000000).stdout.splitlines()]
+    def start(answer, **more): return [json.loads(l) for l in subprocess.run([sys.executable, "-c", BOX, str(src / "start.py"), str(answer)], env=dict(os.environ, **more), capture_output=True, text=True, encoding="utf-8", creationflags=0x08000000).stdout.splitlines()]
     yes = start(6); box = yes[0]
     check("a missing package: said, with a question", "a_package_that_is_missing" in box[1] and "Repair it now?" in box[1] and "install.cmd" in box[1] and box[2] & 0xF == 4, yes)
     check("Yes: the repair runs in a window he sees, from TerpPilot's own folder", len(yes) == 2 and yes[1][1][-3:] == ["/c", ".\\start.cmd", "-Repair"] and Path(yes[1][2]).resolve() == src.parent.resolve() and yes[1][3] == 0x10, yes)
     check("  and nothing with & or % in it reaches cmd", "&" not in str(yes[1][1]) and "%" not in str(yes[1][1]), yes)
     no = start(7); check("No: nothing is run", [x[0] for x in no] == ["box", "over"], no)
+    again = start(6, TERPPILOT_REPAIRED="1"); check("the repair ran and did not help: it is not offered over and over, and he reads what does help", [x[0] for x in again] == ["box", "over"] and "did not help" in again[0][1] and "doctor.py" in again[0][1] and again[0][2] & 0xF == 0, again)
+    (src / "app.py").write_text("import os, start\nprint(__import__('json').dumps(['env', 'TERPPILOT_REPAIRED' in os.environ, start.REPAIRED]))\nstart.sorry('x')\n"); late = start(6, TERPPILOT_REPAIRED="1")
+    check("  the same for trouble later in the start, and what TerpPilot opens does not inherit it", late[0] == ["env", False, "1"] and "did not help" in late[1][1] and late[-1] == ["over"], late)
     import app, start as begin
     last = ast.parse((HOME / "app.py").read_text("utf-8")).body[-1]; told = []; was, begin.sorry = begin.sorry, lambda text, repair=True: told.append((text, repair))
     try:
