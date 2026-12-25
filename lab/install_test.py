@@ -330,6 +330,8 @@ def the_long_wait():
     a = go("fine")
     check("the window comes while the packages go in", a.ok and "pip: the window is coming" in a.called and a.asked == ["all"], (a.said, a.called, a.asked))
     check("  and nothing half is left, also not of an older one", a.left == [], a.left)
+    check("  which step it is, of how many", 0 <= a.said.find("1 of 2. Python packages") < a.said.find("2 of 2. The window"), a.said)
+    check("  the quiet part of the packages is announced", "gets unpacked now (3 in all)" in a.said, a.said)
     a = go("cut", cut=1_000_000, mute=3, enough=1)
     check("the connection breaks once: it goes on from there", a.ok and a.asked == ["all", "bytes=1000000-"], (a.said, a.asked))
     check("  and meanwhile it says how far it is", "1 of 3 MB" in a.said, a.said)

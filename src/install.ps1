@@ -184,6 +184,7 @@ function Install-Packages([string[]]$What) {        # says what is big, so that 
     & $Py -m pip install --disable-pip-version-check --progress-bar off @What 2>&1 | ForEach-Object {
         $all.Add("$_")
         if ("$_" -match '^\s*Downloading (\S+?)-\d\S* \((\d[\d.]* MB)\)') { Note "$($Matches[1]), $($Matches[2])" }
+        elseif ("$_" -match '^\s*Installing collected packages: (.+)') { Note "All of it is here and gets unpacked now ($(@($Matches[1] -split ',').Count) in all). Nothing moves on the screen until that is done" }
     }
     $ok = $LASTEXITCODE -eq 0
     Remove-Item -LiteralPath $Half -ErrorAction SilentlyContinue
@@ -315,6 +316,9 @@ $electron = Join-Path $Root 'src\shell\node_modules\electron'
 $want = "$((Get-Content -LiteralPath (Join-Path $Root 'src\shell\package.json') -Raw | ConvertFrom-Json).devDependencies.electron)".TrimStart('^', '~')
 $have = if (Test-Path -LiteralPath "$electron\dist\electron.exe") { "$(Get-Content -LiteralPath "$electron\dist\version" -ErrorAction SilentlyContinue)".Trim().TrimStart('v') }
 $window = $have -ne $want           # an update may ask for a newer one, for its security fixes
+$script:At = 0
+$Of = 1 + [int]$cua + $get.Count + [int]$libraries + [int]($uses -contains 'ears') + [int]$window
+function Step($text) { $script:At++; Say "$At of $Of. $text" }
 
 if ($window) {          # it only waits for the network, so it comes while the rest goes in, and is unpacked at the end
     $name = "electron-v$want-win32-x64.zip"
@@ -325,12 +329,12 @@ if ($window) {          # it only waits for the network, so it comes while the r
     $coming = Start-Fetch "$from/$name" $zip
 }
 
-Say 'Python packages. The first time that is a few hundred MB, so it takes some minutes'
+Step 'Python packages. The first time that is a few hundred MB, so it takes some minutes'
 if (-not (Install-Packages @('-r', (Join-Path $Root 'requirements.txt')))) { Stop-Here $Why }
 Note 'done'
 
 if ($cua) {
-    Say 'Cua Driver'
+    Step 'Cua Driver'
     $their = $env:CUA_DRIVER_RS_VERSION
     if (-not $their) { $env:CUA_DRIVER_RS_VERSION = '0.85.0' }         # the one this version was tested with: a newer one may do things another way overnight
     Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')         # TerpPilot starts it when it needs it, and nobody said yes to adding it to Claude Code, Codex and Cursor
@@ -348,7 +352,7 @@ if ($cua) {
 $env:CODEX_NON_INTERACTIVE = '1'        # or its installer asks whether to start Codex right away
 foreach ($who in $get) {
     $p = $plans[$who]; $pack = $p.pack
-    Say $p.app
+    Step $p.app
     if ($p.easy) { & $p.with @pack | Out-Host; Update-Path }
     if ("$(& $Py $accounts $who)" -ne 'missing') { Note 'done'; continue }
     if ($p.easy -and -not (Ask-Yes "That did not work. Run its official installer, $($p.from), instead?")) { continue }
@@ -359,17 +363,17 @@ foreach ($who in $get) {
 
 if ($uses -contains 'ears') {
     if ($libraries) {
-        Say 'Libraries for speech recognition on your NVIDIA card (about 1.3 GB)'
+        Step 'Libraries for speech recognition on your NVIDIA card (about 1.3 GB)'
         $card = Install-Packages @('nvidia-cublas-cu12', 'nvidia-cudnn-cu12>=9,<10')
         if ($card) { Note 'done' } else { Warn $Why; Note 'Until then the processor does the hearing. install.cmd -Keep -Gpu on tries again.' }
     }
-    Say 'Speech recognition models (from Hugging Face)'
+    Step 'Speech recognition models (from Hugging Face)'
     $more = @(if ($Gpu -ne 'auto') { '--device' })          # said outright, so it goes into the settings too
     & $Py $configure --ears $(if ($card) { 'gpu' } else { 'cpu' }) @more
 }
 
 if ($window) {
-    Say 'The window (Electron, about 160 MB). It has been downloading since the first step'
+    Step 'The window (Electron, about 160 MB). It has been downloading since the first step'
     Remove-Item -LiteralPath "$electron\new" -Recurse -Force -ErrorAction SilentlyContinue
     $null = New-Item -ItemType Directory -Force "$electron\new"
     try {
