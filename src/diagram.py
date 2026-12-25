@@ -338,6 +338,9 @@ class Sizes:
         self.spread(n, (-c.w / 2, -c.h / 2, c.w / 2, c.h / 2), 26, 62, 1.65)
 
     def size_timeline(self, n):
+        for k in n.kids:
+            if not hasattr(k, "when"):          # "2019: Founded" without its "at", or a card: it stands on the line all the same
+                k.when = Words(next((v for v in k.words[:1] if re.search(r"\d", v)), ""), 25, 400, self.tone(k, "blue"))
         n.two = len(n.kids) > 4
         self.even(n.kids, True, 2.6)
         slot = max([max(k.w, k.when.w) for k in n.kids], default=100)
