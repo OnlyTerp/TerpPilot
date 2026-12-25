@@ -832,3 +832,16 @@ def test_stop_also_ends_a_correction_that_waits(terp):
     assert until(lambda: got, 1) and got[0].status == "stopped"
     stubborn.set()
     assert idle(terp) and terp.pilot.ran == ["paint it red"]
+
+
+def test_the_log_and_its_folder(monkeypatch, tmp_path):
+    """The folder can be entered and the file is private. As root the tests never noticed that it could not."""
+    import logging
+    from terp import wiring
+    monkeypatch.setenv("TERPPILOT_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(wiring, "log", logging.Logger("own"))
+    wiring.own_log()
+    wiring.log.info("started")
+    at = tmp_path / "home" / "cache"
+    assert at.stat().st_mode & 0o777 == 0o700
+    assert (at / "terppilot.log").stat().st_mode & 0o777 == 0o600 and "started" in (at / "terppilot.log").read_text()

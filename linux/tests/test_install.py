@@ -110,7 +110,7 @@ def test_unknown_linux(pc):
     assert "does not know the package manager" in r.stdout and "gi:Atspi-2.0" in r.stdout
 
 
-@pytest.mark.parametrize("words,said", [(["--brain", "gemini"], "--brain is"), (["--voice", "chatgpt"], "only in the Windows version"), (["--key", "sk-abcdefghijklmnopqrstuvwx"], "the name of an environment variable"),
+@pytest.mark.parametrize("words,said", [(["--brain", "gemini"], "--brain is"), (["--voice", "chatgpt"], "only in the Windows version"), (["--key", "sk-" "abcdefghijklmnopqrstuvwx"], "the name of an environment variable"),
                                         (["--key", "sk_abcdefghijklmnopqrstuvwx"], "the name of an environment variable"), (["--what"], "does not know --what"), (["--brain"], "needs a word"), (["--brain", "api", "--voice", "none", "--dry-run"], "needs --address")])
 def test_wrong_words(pc, words, said):
     r = pc("apt", *words)

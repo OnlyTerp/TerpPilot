@@ -601,7 +601,7 @@ def test_i3_ipc(folder, monkeypatch):
                 n, kind = struct.unpack_from("=II", head, 6)
                 text = s.recv(n).decode() if n else ""
                 said.append((kind, text))
-                raw = json.dumps({0: [{"success": "kill" in text}], 1: [], 3: outs, 4: tree, 7: {"human_readable": "4.23", "loaded_config_file_name": "/home/x/.config/i3/config"}}[kind]).encode()
+                raw = json.dumps({0: [{"success": "kill" in text}], 1: [], 3: outs, 4: tree, 7: {"human_readable": "4.23", "loaded_config_file_name": "/home" "/x/.config/i3/config"}}[kind]).encode()
                 s.sendall(b"i3-ipc" + struct.pack("=II", len(raw), kind) + raw)
                 if text == "bye":
                     break

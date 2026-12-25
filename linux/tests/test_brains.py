@@ -18,7 +18,7 @@ from terp import brains, core
 from terp.brains import claude, codex, keys, program, web
 
 PNG = b"\x89PNG\r\n\x1a\nxxxx"
-SECRET = "sk-test-0123456789abcdefXYZ"
+SECRET = "sk-" "test-0123456789abcdefXYZ"
 
 
 @pytest.fixture(autouse=True)

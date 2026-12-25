@@ -110,11 +110,7 @@ class Server:
             raise Taken("TerpPilot runs already") from None
         self.at.unlink(missing_ok=True)
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
-        old = os.umask(0o177)
-        try:
-            self.sock.bind(str(self.at))
-        finally:
-            os.umask(old)
+        self.sock.bind(str(self.at))    # the folder is not writable for others, and _listen asks who calls. No umask here: it would hold for the folders other threads make now
         os.chmod(self.at, 0o600)
         self.sock.listen(16)
         self.room, self.open = threading.Semaphore(GUESTS), True

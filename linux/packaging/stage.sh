@@ -6,7 +6,7 @@ umask 022
 here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)
 to=$1/usr/share/terppilot id=org.onlyterp.TerpPilot
 mkdir -p "$to/packaging" "$1/usr/bin" "$1/usr/share/applications" "$1/usr/share/icons/hicolor/scalable/apps" "$1/usr/share/man/man1"
-for x in terp gnome-extension terppilot install.sh remove.sh packages.txt requirements.txt NOTICE; do cp -r "$here/$x" "$to/"; done
+for x in terp gnome-extension terppilot install.sh remove.sh packages.txt requirements.txt NOTICE; do cp -R "$here/$x" "$to/"; done
 cp "$here/packaging/60-terppilot-uinput.rules" "$to/packaging/"
 cp "$here/../VERSION" "$to/VERSION"
 find "$to" -name __pycache__ -prune -exec rm -rf {} +

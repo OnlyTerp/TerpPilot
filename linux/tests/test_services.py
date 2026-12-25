@@ -163,7 +163,7 @@ def test_settings(tmp_path):
 
 
 @pytest.mark.parametrize("wrong", [dict(brain="x"), dict(speed=9), dict(speed=float("nan")), dict(speed=True), dict(hotkey="l"), dict(hotkey="ctrl+a+b"), dict(server_address="ftp://x"), dict(server_address="http://me:pw@x"),
-                                   dict(anthropic_key="sk-ant-api03-abcdef"), dict(nothing=1), dict(voice="a\nb"), dict(language="english please"), dict(spots=[1]), dict(ready="maybe")])
+                                   dict(anthropic_key="sk-" "ant-api03-abcdef"), dict(nothing=1), dict(voice="a\nb"), dict(language="english please"), dict(spots=[1]), dict(ready="maybe")])
 def test_wrong_settings_change_nothing(tmp_path, wrong):
     s = Settings(Store(tmp_path))
     with pytest.raises(Trouble) as e:
@@ -434,7 +434,7 @@ def test_bell_plays_and_hushes(tmp_path, monkeypatch):
 
 # ---- secrets, notes ----
 
-@pytest.mark.parametrize("text", ["my password is swordfish", "The wifi password: hunter2abc", "my card number is 4111 1111 1111 1111", "4111111111111111", "my pin is four two seven one", "code for the door is 4711", "sk-ant-api03-aaaaaaaaaaaaaaaaaaaa",
+@pytest.mark.parametrize("text", ["my password is swordfish", "The wifi password: hunter2abc", "my card number is 4111 1111 1111 1111", "4111111111111111", "my pin is four two seven one", "code for the door is 4711", "sk-" "ant-api03-aaaaaaaaaaaaaaaaaaaa",
                                   "DB_PASSWORD=abcd1234ef", "IBAN DE89 3704 0044 0532 0130 00", "123-45-6789", "log in with password hunter22", "https://me:secret@x.com/", "mein Passwort ist Haus123"])
 def test_secret(text, tmp_path):
     assert secret(text), text

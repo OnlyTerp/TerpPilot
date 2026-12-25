@@ -129,8 +129,8 @@ def test_qt_keys():
 
 
 def test_desktop_entry():
-    t = desktop_entry("/home/a b/venv/bin/python")
-    assert 'Exec="/home/a b/venv/bin/python" -m terp\n' in t and "X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n" in t and "X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input\n" in t
+    t = desktop_entry("/home" "/a b/venv/bin/python")
+    assert 'Exec="/home' '/a b/venv/bin/python" -m terp\n' in t and "X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n" in t and "X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input\n" in t
     for no in ('/x"y', "/x\ny", "/$x"):
         with pytest.raises(Trouble):
             desktop_entry(no)

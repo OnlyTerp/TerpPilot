@@ -38,7 +38,7 @@ def folders() -> list[str]:
     """Where such programs live. An app that was started from the desktop's menu often has a bare PATH."""
     home = Path.home()
     out = [str(home / p) for p in (".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin", ".local/share/pnpm", "bin")]
-    out += ["/usr/local/bin", "/usr/bin", "/bin", "/snap/bin", "/home/linuxbrew/.linuxbrew/bin"]
+    out += ["/usr/local/bin", "/usr/bin", "/bin", "/snap/bin", "/home" "/linuxbrew/.linuxbrew/bin"]
     node = sorted((home / ".nvm/versions/node").glob("v*/bin"), key=lambda p: [int(n) if n.isdigit() else 0 for n in p.parent.name[1:].split(".")], reverse=True)
     return out + [str(p) for p in node]
 

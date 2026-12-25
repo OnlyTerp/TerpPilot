@@ -25,13 +25,14 @@ def own_log() -> None:
     from logging.handlers import RotatingFileHandler
     if log.handlers:
         return
-    old = os.umask(0o177)
+
+    class Own(RotatingFileHandler):
+        def _open(self):                # not through umask: that holds for all threads, and a folder made under it cannot be entered
+            return open(self.baseFilename, self.mode, encoding=self.encoding, opener=lambda path, flags: os.open(path, flags, 0o600))
     try:
-        h: logging.Handler = RotatingFileHandler(core.folder("cache") / "terppilot.log", maxBytes=300_000, backupCount=1, encoding="utf-8")
+        h: logging.Handler = Own(core.folder("cache") / "terppilot.log", maxBytes=300_000, backupCount=1, encoding="utf-8")
     except OSError:
         h = logging.NullHandler()
-    finally:
-        os.umask(old)
     h.setFormatter(logging.Formatter("%(asctime)s %(levelname).1s %(message)s"))
     log.addHandler(h)
     log.setLevel(logging.INFO)

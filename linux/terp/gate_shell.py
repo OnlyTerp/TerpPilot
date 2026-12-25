@@ -238,6 +238,7 @@ _HOME = posixpath.normpath(os.path.expanduser("~"))
 _TOP = {"/", "/home", "/root", "/etc", "/usr", "/usr/bin", "/usr/lib", "/usr/lib64", "/usr/sbin", "/usr/share", "/usr/local", "/bin", "/boot", "/boot/efi", "/lib", "/lib32", "/lib64", "/var", "/var/lib", "/var/log", "/opt", "/sbin", "/dev", "/proc", "/sys", "/srv", "/mnt", "/media", "/run", "/run/media", "/snap", "/nix", "/nix/store", "/ostree", "/sysroot"}
 _BLOCK = re.compile(r"/dev/(?:sd[a-z]|hd[a-z]|vd[a-z]|xvd[a-z]|nvme\d|mmcblk\d|disk/|mapper/|dm-\d|md\d|md/|loop\d|sr\d|zram\d|nbd\d|bcache\d|mem\b|kmem\b|port\b|mtd|[\w-]+-vg/|\w*root)")
 _KEYS = re.compile(r"/etc/g?shadow|\.local/share/(?:keyrings|kwalletd)|/keyrings/|\.kwl\b|private-keys-v1\.d|\.password-store|\.kdbx?\b|/(?:login data|logins\.json|key[34]\.db|signons\.sqlite)\b|(?:\.ssh/|^|/)id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?(?!\S*\.pub)|\.aws/credentials|\.netrc\b|\.git-credentials|\.config/gh/hosts|/proc/(?:self|\d+|\*)/environ|\.claude/\.credentials|\.codex/auth", re.I)
+_KEYRING = re.compile(r"/\.(?:ssh|aws|gnupg)(?:/[^/]*[*?\[{][^/]*(?<!\.pub)(?:/.*)?)?\n")        # such a folder as a whole, or a pattern in it
 _FINE = {"ls", "stat", "chmod", "ssh", "ssh-add", "ssh-keygen", "scp", "sftp", "rsync", "test", "[", "ssh-copy-id", "touch", "mkdir", "keepassxc", "file", "du", "git", "xdg-open"}
 
 
@@ -259,7 +260,7 @@ def _doomed(word: str, at: str) -> bool:
     last = posixpath.basename(p)
     if p in _TOP or p == _HOME or re.fullmatch(r"/home/[^/]+|/var/home(?:/[^/]+)?|/Users/[^/]+", p):
         return True
-    # "/*", "~/.*", "/home/ada/{*,.*}": all that is in it. "/[a-z]*" and "/?*" are the same in other words.
+    # "/*", "~/.*", "/home/<you>/{*,.*}": all that is in it. "/[a-z]*" and "/?*" are the same in other words.
     if re.fullmatch(r"[*?.\[\]{}!,^\w-]*", last) and re.search(r"[*?\[{]", last) and not re.search(r"\w{2,}", re.sub(r"\[[^\]]*\]", "", last)):
         up = posixpath.dirname(p)
         return up in _TOP or up == _HOME or bool(re.fullmatch(r"/home/[^/]+", up))
@@ -492,7 +493,7 @@ class _Look:
             return LIST
         if name in _VAULTS and not (name in ("pass", "security", "op", "keyring") and not plain) and not set(plain) & {"--help", "--version"}:
             return SECRETS
-        if self.admin and name not in _FINE and any(_KEYS.search(a) or _KEYS.search(_place(a, self.at)) for a in plain if a and not a.startswith("--exclude")):
+        if self.admin and name not in _FINE and any(_KEYS.search(a) or _KEYS.search(_place(a, self.at)) or name != "cd" and _KEYRING.search(_place(a, self.at) + "\n") for a in plain if a and not a.startswith("--exclude")):
             return SECRETS
         if name == "gpg" and "--export-secret" in joined:
             return SECRETS
