@@ -70,9 +70,11 @@ class Seen(Sight):
 
     def first(self):
         """The page has often been read while he was still talking."""
-        if page.modern(self.at["window_id"]) and self.still(4) and self.rows:
-            self.since, self.at_ = changes.mark(self.at["window_id"]), time.perf_counter()
-            return self.frame()
+        if page.modern(self.at["window_id"]):
+            since, at = changes.mark(self.at["window_id"]), time.perf_counter()       # before it is taken over: what changes from here on counts
+            if self.still(4) and self.rows:
+                self.since, self.at_ = since, at
+                return self.frame()
         return self.steady()
 
     def recent(self, old=2):
