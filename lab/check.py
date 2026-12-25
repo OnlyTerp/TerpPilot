@@ -170,6 +170,7 @@ def scripts(path, text):
 
 
 TESTS.append("digits_test.py")
+TESTS.append("receipts_test.py"); STRICT.add("receipts")          # what he said yes and no to
 
 
 def javascript(job):

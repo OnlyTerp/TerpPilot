@@ -46,6 +46,7 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 - "Show numbers." Everything that can be pressed gets a small number: "click 14", "type hello into 7". Where a window shows no buttons, say "grid".
 - "Mute me." "Camera off." "Leave the call." In Zoom, Teams, Meet, Discord or Slack, whatever window is in front.
 - "Say that again." "Go on." "What did you just do?" "What time is it?"
+- "What did I say yes to today?" Also "no", "yesterday" and "this week". It says how many, and the last three: the question, and what came of it. In the panel, **History** shows the exact question beside every request, and **What you said yes and no to** lists all of the last seven days.
 
 ## It plans the steps
 
