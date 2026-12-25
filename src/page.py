@@ -1264,8 +1264,8 @@ class Page(Window):
             while up := walk.GetParentElement(up):
                 q = up.CurrentBoundingRectangle
                 holds.append(((q.left, q.top, q.right, q.bottom), up.CurrentControlType == 50030))
-            over = layer(got, holds)
-            if over is None or inside(over, (box[0] - 40, box[1] - 40, box[2] + 40, box[3] + 40)):
+            over, by = layer(got, holds), max(40, 27 * native.zoom(self.at["window_id"]))          # 40 was measured at 150%. A tick box of 24 points is 72 pixels wide at 300%
+            if over is None or inside(over, (box[0] - by, box[1] - by, box[2] + by, box[3] + by)):
                 return x, y                     # only its own decoration, such as the drawn part of a tick box
             if knobs.clear_view(self, x, y) and self.lands(box, x, y) is True:      # a bubble that the pointer had brought up
                 return x, y
