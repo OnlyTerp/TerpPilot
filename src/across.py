@@ -48,6 +48,8 @@ def flat(text):
 def digits(text):
     """A number as Python reads it. A comma is either between thousands or, in much of the world, what a point is here: 8,5 is not 85."""
     t = re.sub(r"[\s$€£%]", "", text)
+    if re.fullmatch(r"-?\d{1,3}(?:\.\d{3}){2,}", t):          # 1.234.567
+        t = t.replace(".", "")
     if t.rfind(",") > t.rfind(".") >= 0 and t.count(",") == 1 or "." not in t and re.fullmatch(r"-?\d*,(?!\d{3}$)\d+", t):
         t = t.replace(".", "").replace(",", ".")
     return t.replace(",", "")

@@ -254,6 +254,8 @@ DOING = re.compile(r" [-\u2013] (?:(?:High m|M)emory usage(?: - .*)?|Audio (?:pl
 SOUND = "audio playing|audiowiedergabe|reproducción de audio|lecture audio|riproduzione audio in corso|reprodução de áudio|áudio em reprodução"
 ABROAD = re.compile(r"(?i)\s?(?:\s[-\u2013]|:)\s(?:" + "|".join((
     SOUND, "stummgeschaltet|audio silenciado|son coupé|audio disattivato|áudio desativado",
+    "(?:mikrofon|kamera|kamera und mikrofon) zeichne(?:t|n) auf|enregistrement (?:du micro|de la caméra(?: et du micro)?)|grabación (?:del micrófono|de la cámara(?: y el micrófono)?)|"
+    "gravação d[eoa] (?:microfone|câm[ea]ra(?: e (?:do )?microfone)?)|registrazione con (?:microfono|videocamera(?: e microfono)?)",
     "angepinnt|fijad[oa]|épinglée|fissata|fixado", "inaktiver tab|pestaña inactiva|onglet inactif|scheda non attiva|separador inativo",
     "teil (?:der|einer unbenannten) gruppe.*|parte del? (?:un )?grupo .*|fait partie (?:du|d'un) groupe .*|parte (?:del|di un) gruppo .*|parte d[eo] (?:um )?grupo .*",
     "video wird im bild-im-bild-modus abgespielt|reproduciendo vídeo en modo imagen en imagen|el video se reproduce en modo de pantalla en pantalla|vidéo diffusée en mode\\spip|video riprodotto in modalità picture in picture|vídeo reproduzido em picture-in-picture|vídeo em reprodução no modo ecrã no ecrã\\.?",
@@ -336,6 +338,9 @@ def fits(doc, title):
     return 1 if at and (title.startswith(at.rstrip("/")) or title.startswith("untitled")) else 0
 
 
+# The button of a player: it switches the sound off, or on again.
+QUIET = re.compile(r"(?i)(?:mute|stummschalten|ton aus|silenciar|desactivar (?:el )?(?:sonido|audio)|d\u00e9sactiver le son|couper le son|muet|desativar (?:o )?(?:som|\u00e1udio)|disattiva (?:l['\u2019])?audio)\b")
+LOUD = re.compile(r"(?i)(?:unmute|stummschaltung aufheben|ton (?:ein|an)|dejar de silenciar|(?:re)?activar (?:el )?(?:sonido|audio)|(?:r\u00e9)?activer le son|(?:re)?ativar (?:o )?(?:som|\u00e1udio)|(?:ri)?attiva (?:l['\u2019])?audio)\b")
 OF_YOUTUBE = re.compile(r"https://(?:www\.|m\.|music\.)?youtube\.com/")
 A_VIDEO = re.compile(r"https://(?:www\.|m\.)?youtube\.com/(?:watch\?v=|shorts/)[\w-]{11}")
 
@@ -1501,7 +1506,7 @@ class Page(Window):
         a = client()
         found = self.doc.FindAll(4, a.CreatePropertyCondition(KIND, 50015))
         hits = [found.GetElement(i) for i in range(min(found.Length, 12))]
-        hits = [e for e in hits if re.search(r"\bvolume\b", e.CurrentName or "", re.I)]
+        hits = [e for e in hits if re.search(r"\bvolum(?:e|en)\b|lautst\u00e4rke", e.CurrentName or "", re.I)]
         return hits[0] if len(hits) == 1 and (re.search(r"youtube\.com/(?:watch|shorts|live)|twitch\.tv/\w|vimeo\.com/\d|netflix\.com/watch", self.url or "") or self.sounding()) else None
 
     def sounding(self):
@@ -1519,8 +1524,8 @@ class Page(Window):
 
     def loud(self, slider, act, to=None):
         """The video's own sound, as its slider and its button do it. Gives the volume it ended up at."""
-        button = lambda: next((r for r in self.steady().body if r["role"] == "Button" and re.match(r"(?:un)?mute\b", r["label"], re.I)), None)
-        silent = lambda b: b["label"].casefold().startswith("unmute")
+        button = lambda: next((r for r in self.steady().body if r["role"] == "Button" and (QUIET.match(r["label"]) or LOUD.match(r["label"]))), None)
+        silent = lambda b: bool(LOUD.match(b["label"]))
 
         def switch(off):
             self.hover()

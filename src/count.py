@@ -1024,7 +1024,8 @@ class Count:
 
     def form(self, value):
         """A mark is written the way the others in that column are."""
-        return next((x.was for x in self.rows.all if x.was.casefold() == value), value) if isinstance(value, str) else written(value)
+        return next((x.was for x in self.rows.all if x.was.casefold() == value), value) if isinstance(value, str) else \
+            written(value).replace(".", ",") if any(re.search(r"\d,\d\d?$", x.was) for x in self.rows.all) else written(value)         # "12.5" typed into a German sheet is a day in May
 
     def put(self, row, value, now, mine=None):
         """mine: the number of his that this one puts right. Taking it back gives what was there before both."""

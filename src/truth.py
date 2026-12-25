@@ -31,7 +31,7 @@ FIRST = re.compile(MOVES + r"(?:top|front|start|beginning)\b|\b(?:be|go|goes|com
 LAST = re.compile(MOVES + r"(?:bottom|end|back)\b|\b(?:be|go|goes|come|comes|play|stand|move|put)\b[^,.;]*\blast\s*(?=$|[,.;!]|and\b)")
 SAVE = re.compile(r"(?i)\bsav(?:e|ed|ing)\b")
 RECKONED = re.compile(r"(?i)\b(?:half|quarter|dozen|couple|double|twice|more|less|fewer|plus|minus|earlier|later|longer|shorter|another|extra|today|tomorrow|tonight|yesterday|next|week\w*|month\w*|until|till)\b")       # a number that has to be worked out
-CELL = re.compile(r"\b(Row \d+)(?:,\D*)?$")            # a table made of cells: which row he means stands in the cells beside it
+CELL = re.compile(r"\b((?:Row|Zeile|Fila|Ligne|Linha|Riga) \d+)(?:,\D*)?$")            # a table made of cells: which row he means stands in the cells beside it
 SELECTS = re.compile(r"(?i)select\b")        # the box in front of a line in a list only picks it out
 SWITCH = re.compile(r"(?i)\b(?:un)?(?:tick|check|mark|select|turn|switch|enable|disable|set|put)\w*\b")
 NEXT = re.compile(r"(?i)[,;]?\s+(?:and|then)\s+(?:(?:then|also|please)\s+)*(?=(?:save|export|print|send|turn|switch|show|hide|close|open|add|remove|delete|move|rename|copy|pick|choose|select|(?:un)?(?:tick|check|mark)|set|make|change|put|start|stop|pin|filter|sort)\b)")

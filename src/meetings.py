@@ -486,7 +486,7 @@ class Meetings:
             a = page.client()
             for name, what in (("streamButton", "live"), ("recordButton", "recording")):
                 e = a.ElementFromHandle(h).FindFirst(4, a.CreatePropertyCondition(page.AUTO, OBS + name))
-                if e and (e.GetCurrentPropertyValue(page.TOGGLE) == 1 or re.match(r"Stop|Detener|Arr\u00eater|Parar|Interrompi|Ferma|.*beenden", e.CurrentName or "")):
+                if e and (e.GetCurrentPropertyValue(page.TOGGLE) == 1 or re.match(r"Stop|Detener|Arr\u00eater|Parar|Interromp(?:i|er)\b|Ferma|Termina\b|.*beenden", e.CurrentName or "")):
                     return what
 
     @staticmethod

@@ -440,9 +440,13 @@ def nth(n, rows, url):
     return list(found.values())[n] if n < len(found) else None
 
 
+FINDS = re.compile(r"(?i)\bsearch\b|\b(?:suchen?|suchfeld|suchbegriff\w*|buscar|b[u\u00fa]squeda|busca|pesquisar?|procurar|recherche[rz]?|chercher|cerca(?! de\b)|ricerca)\b")         # as sites write it in the languages of languages.toml
+WRITES = re.compile(r"(?i)\b(?:nachricht|kommentar|antwort\w*|mensaje|comentario|mensagem|coment\u00e1rio|commentaire|r\u00e9pon\w+|messaggio|commento)\b")           # "Nachricht an #suche" is a chat
+
+
 def box_of(rows):
     """The page's one search box, if it has exactly one."""
-    hits = [r for r in rows if r["role"] in ("Edit", "ComboBox") and r.get("web", True) and r.get("enabled") is not False and re.search(r"\bsearch\b", f"{r['label']} {r.get('hint') or ''}", re.I) and not effects.TALKS.search(re.split(r"(?i)\bsearch\b", r["label"] or "")[0])]       # "Message #search-team" is none
+    hits = [r for r in rows if r["role"] in ("Edit", "ComboBox") and r.get("web", True) and r.get("enabled") is not False and FINDS.search(f"{r['label']} {r.get('hint') or ''}") and not effects.TALKS.search(front := FINDS.split(r["label"] or "")[0]) and not WRITES.search(front)]       # "Message #search-team" is none
     return hits[0] if len(hits) == 1 else None
 
 

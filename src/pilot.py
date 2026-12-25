@@ -220,7 +220,10 @@ PRESSES = re.compile(r"(?i)\b(?:keys?|keyboard|(?:hot|short)cuts?|hotkeys?|type|
 KNOWN = re.compile(r"(?:^|\.)(?:google|bing|duckduckgo|youtube|wikipedia)\.(?:com|org|(?:com?\.)?[a-z]{2})$")      # where a search goes
 TIME = re.compile(r"(?i)\d|\b(?:timer?|alarm|remind\w*|wake|ping|second|minute|hour|half|quarter|noon|midnight|tonight|tomorrow|morning|" + "|".join(x for x in words.DIGITS) + r")s?\b")
 ROWS = {"ListItem", "DataItem", "TreeItem"}
-CAPTION = {"System", "Minimize", "Maximize", "Restore", "Close"}
+CAPTION = {"System", "Minimize", "Maximize", "Restore", "Close",               # and as a German, French, Spanish, Portuguese or Italian Windows calls them
+           "Minimieren", "Maximieren", "Wiederherstellen", "Verkleinern", "Schlie\u00dfen", "Syst\u00e8me", "R\u00e9duire", "Agrandir", "Restaurer", "Fermer",
+           "Sistema", "Minimizar", "Maximizar", "Restaurar", "Cerrar", "Fechar", "Riduci a icona", "Ingrandisci", "Ripristina", "Chiudi"}
+ARROW = {"Open", "Close", "\u00d6ffnen", "Schlie\u00dfen", "Ouvrir", "Fermer", "Abrir", "Cerrar", "Fechar", "Apri", "Chiudi"}         # of a drop-down
 
 
 OPENS = re.compile(r"(?i)(?:^|(?<=[.!?:\n]))\W*(?:the|this|that|these|those|it|its|there|here|they|their|he|she|his|her|you|your|we|our|my|and|but|so|or|yes|no|not|now|then|well|okay|right|sure|about|around|roughly|nearly|almost|over|under|some|most|many|several|all|both|each|approximately|approx|estimated|officially|originally|actually|reportedly|recently|probably|possibly|presumably|usually|generally|typically|historically|exactly|precisely|according|currently|today|yesterday|tomorrow|as|in|on|at|by|for|from|with|within|since|until|after|before|during|between|while|when|where|which|what|who|how|if|although|though|however|also|only|just|once|more|less|least|up|down|out|still|again|even|because)\b")        # begin a sentence and are no name
@@ -463,7 +466,7 @@ class Window(Fresh):
         """Nobody needs these to do anything: the title bar with Windows' own buttons (there is a step for that), and the little arrow of a drop-down.
         What an app puts there itself, such as a search box, is told like the rest."""
         inside = (self.rows.get(e.get("parent_index")) or {}).get("role")
-        return e["role"] == "TitleBar" or inside == "TitleBar" and e.get("label") in CAPTION or inside == "ComboBox" and e["role"] == "Button" and e.get("label") in ("Open", "Close")
+        return e["role"] == "TitleBar" or inside == "TitleBar" and e.get("label") in CAPTION or inside == "ComboBox" and e["role"] == "Button" and e.get("label") in ARROW
 
     def describe(self):
         """Every word less is read sooner: a model at home takes most of a second for a window of 1000 words."""
@@ -3336,7 +3339,7 @@ class TerpPilot:
                 if web:
                     page.hover()
                     page.steady()
-                button = [r for r in (page.body if web else []) if r["role"] == "Button" and re.match(r"(?:enter )?full ?screen", r["label"], re.I)]
+                button = [r for r in (page.body if web else []) if r["role"] == "Button" and re.match(r"(?:enter )?full ?screen|(?:vollbild|pantalla completa|(?:mode )?plein \u00e9cran|tela cheia|ecr\u00e3 (?:inteiro|completo)|schermo intero)(?!.*(?:beenden|verlassen))", r["label"], re.I)]
                 pressed, whole, known = True, lambda: pc.covers(page.at["window_id"]), undo.before(self, step, page)
                 if kind == "unfull":
                     page.leave_full(settle=False) if whole() and hasattr(page, "tap") else pc.frame("restore", page.at["window_id"])

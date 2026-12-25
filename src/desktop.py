@@ -472,7 +472,7 @@ class Desktop:
         if any(want in (plain(x["app_name"]), plain(x["app_name"]).removesuffix(" exe")) for x in self.windows()):
             return True
         self.installed()
-        return bool(want) and (want in self.apps or sum(k.endswith(" " + want) and self.fair(k, want) for k in self.apps) == 1)
+        return bool(want) and (want in self.apps or any(want in OWN.get(program_of(a), "").split("|") for a in self.apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in self.apps) == 1)
 
     def open(self, name):
         want, own = plain(name), self.titled(name)

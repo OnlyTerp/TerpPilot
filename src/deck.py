@@ -18,7 +18,7 @@ SKIP = {"next": "ytp-next-button", "previous": "ytp-prev-button"}
 VIDEO = re.compile(r"youtube\.com/(?:watch|shorts/|live/)")
 FILM = re.compile(r"youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/)([\w-]+)")
 TITLE = listen.TUBE                                     # while a page is drawn anew its address can be missing
-PLAIN = re.compile(r"(?i)(play|pause)(?: video| \(k\)| \(space\))?")       # a site's own button, when it has just the one
+PLAIN = re.compile(r"(?i)(play|pause|wiedergeben|wiedergabe|abspielen|pausieren|anhalten|reproducir|pausar|pausa|lire|lecture|mettre en pause|reproduzir|riproduci|metti in pausa)(?: video| \(k\)| \(space\))?")       # a site's own button, when it has just the one
 WINDOWS = "windows"
 TEST = os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"      # a test never presses anything in a browser window that is not its own
 last = None, None, False                               # what was done last, play or pause, by whom (Windows, or these videos), and whether they were in windows further back. "Play" goes on with what "pause" stopped

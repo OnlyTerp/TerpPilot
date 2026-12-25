@@ -232,14 +232,14 @@ def crowd(window, most=100):
     """Which rows not to tell, and which to tell first. Parts of scroll bars and the numbers beside a table are nothing to anybody, and of a long table or list
     the beginning is enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
     skip, first, lines, count = set(), set(), set(), {}
-    line = lambda e: (m := re.search(r"\bRow (\d+)\b", e.get("label") or "")) and m[1]
+    line = lambda e: (m := re.search(r"\b(?:Row|Zeile|Fila|Ligne|Linha|Riga) (\d+)\b", e.get("label") or "")) and m[1]
     for i, e in window.rows.items():
         if window.sought and window.sought in f"{e.get('label') or ''} {e.get('value') or ''}".casefold():
             first.add(i)
             lines.add(line(e))
     first |= {i for i, e in window.rows.items() if line(e) and line(e) in lines}
     for i, e in window.rows.items():
-        if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"Row \d+|Top Left Header Cell", e.get("label") or ""):
+        if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"(?:Row|Zeile|Fila|Ligne|Linha|Riga) \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
         elif i not in first and (line(e) or e["role"] in ("DataItem", "ListItem", "TreeItem")):
             group = "table" if line(e) else (e.get("parent_index"), e["role"])
@@ -1062,7 +1062,7 @@ def page_menu(page, path, r, check=lambda: None):
             for h in [] if rows else tops(page.at["pid"]):         # the browser's own menu is a window of its own
                 try:
                     if h not in before and (items := elements(uia()[0].ElementFromHandle(h), MENUITEM)):
-                        got = [(re.sub(r" (?:(?:Ctrl|Alt|Shift)\+\S.*|F\d+)$", "", e.CurrentName or ""), bool(e.CurrentIsEnabled), e) for e in items]
+                        got = [(re.sub(r" (?:(?:Ctrl|Strg|Alt|Shift|Umschalt(?:taste)?|Maj|May\u00fas|Maiusc)\s?\+\s?\S.*|F\d+)$", "", e.CurrentName or ""), bool(e.CurrentIsEnabled), e) for e in items]
                         before.append(h)
                         return got
                 except COMError:                    # a tip that went away again

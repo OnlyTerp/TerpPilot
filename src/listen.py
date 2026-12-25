@@ -39,7 +39,7 @@ MOST = 240_000                              # letters of a transcript, about fiv
 CLOCK = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d\d)")
 SPELLED = re.compile(r"(?=\d)(?:(\d+) hours?)?(?:,? ?(\d+) minutes?)?(?:,? ?(\d+) seconds?)?")       # how a transcript writes its times today
 MORE = "...more", "...more ", "more ", "\u2026more", "\u2026more "        # what unfolds the text under a video; YouTube shows two kinds of page at the moment
-PAUSES = re.compile(r"(?i)^(?:pau|anhalten|wstrzym|пауза|приостан|一時停止|暂停|暫停|일시중지|duraklat|pozastav|szünet)")      # what the button says while it plays, in YouTube's larger languages
+PAUSES = re.compile(r"(?i)^(?:pau|anhalten|mettre en pause|metti in pausa|wstrzym|пауза|приостан|一時停止|暂停|暫停|일시중지|duraklat|pozastav|szünet)")      # what the button says while it plays, in YouTube's larger languages
 TUBE = re.compile(r".\s-\sYouTube(?:\s-\s|\s(?:\w+\s){1,2}\d+\s|$)")            # a window with a video of YouTube. Edge writes "and 3 more pages" behind it, in its own language
 END = re.compile(r"(?i)(?:references|see also|notes|external links|further reading|related (?:articles|stories|posts|reading)|comments(?: \(\d+\))?|\d+ comments|"
                  r"more (?:from|stories|on|in) .{2,40}|read next|recommended(?: for you)?|sign up for .*|about the author|share this .*|filed under.*|tags?:.*)")
