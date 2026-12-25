@@ -9,6 +9,14 @@ They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md
 
 Switch them on in TerpPilot's settings, under **Add-ons**.
 
+### checklists
+
+Checklists to use again and again, such as packing or closing the shop: it reads out one thing after the other, you say done, and next time it starts with nothing ticked. While you go through one, an open call, with its microphone, stays open for up to 10 minutes between two words.
+
+- **Say:** *Make a checklist called packing: passport, charger, socks and toothbrush.* *I close the shop every evening. Make me a checklist for that: lights, till, back door, alarm, and go through it with me.*
+- **It may:** nothing but keep things in a folder of its own
+- **By:** TerpPilot, version 1\.0
+
 ### convert
 
 Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
@@ -120,6 +128,14 @@ Adds up, averages and compares the prices, ratings and other numbers that show i
 - **Say:** *Add up the prices on this page.* *What do these come to together?*
 - **It may:** read the window in front and work in it
 - **By:** TerpPilot, version 0\.1
+
+### turns
+
+Gives each person in a standup, an interview panel or a debate the same time to talk: it says who is on, when little time is left, and who comes next, and at the end how long each one took. An open call, with its microphone, stays open while it runs, so TerpPilot also hears what the others in the room say.
+
+- **Say:** *Give Anna, Ben and Cleo two minutes each.* *Our standup starts, we are six people and have twelve minutes. Make sure everybody gets the same time.*
+- **It may:** say things out loud
+- **By:** TerpPilot, version 1\.0
 
 ### worldclock
 

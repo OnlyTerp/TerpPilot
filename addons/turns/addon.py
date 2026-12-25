@@ -71,9 +71,9 @@ class Addon:
     DO = {"turns"}
     WHOLE = True                # capitals and commas say what is a name
     PROMPT = """
-    {"do":"turns","act":"start","who":["Anna","Ben"],"each":120}  equal time to talk for each person, called out: standup, panel, debate. Seconds. "who" may be a number of people; "total" instead of "each" splits that time
-    {"do":"turns","act":"next"}  the running one ends their turn early. Also "more" with "seconds" and "name", "away" with "name" for who is not there, "pause", "go", "left" who is still to come, "end"
-    One time that rings once is timer; points in a game are not this. Ask when they gave no time. End with done and no expect.
+    {"do":"turns","act":"start","who":["Anna","Ben"],"each":120}  equal time to talk, called out: standup, panel, debate. Seconds. "who" may be a number; "total" instead of "each" is split
+    {"do":"turns","act":"next"}  ends a turn early. Also "more" with "seconds" and "name", "away" with "name", "pause", "go", "left", "end"
+    One time that rings once is timer. Ask when they gave no time. End with done and no expect.
     """
 
     def __init__(self, host):

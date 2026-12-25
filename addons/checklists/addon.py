@@ -65,12 +65,11 @@ class Addon:
     DO = {"checklists"}
     WHOLE = True                                # the commas say where one thing ends
     PROMPT = """
-    Checklists used again and again (packing, closing the shop), gone through one by one. Shopping, to-do and other lists where things come off are "list", not this.
-    {"do":"checklists","act":"make","name":"packing","items":["passport","charger"]}  items only from the user, or shown to them first; ask when there are none
-    {"do":"checklists","act":"add","name":"packing","items":["umbrella"]}  or "remove"
-    {"do":"checklists","act":"start","name":"packing"}  goes through it. Then "done" (with "item" for another than the one read out), "skip", "back" unticks the last, "left", "over" unticks all, "end"
-    {"do":"checklists","act":"show","name":"packing"}  all that is on it. "lists": which there are. "drop" deletes one; the user is asked by itself
-    Tick only what they say is done. The answer is told by itself.
+    Checklists used again and again, gone through one by one. Shopping, to-do and other lists where things come off are "list".
+    {"do":"checklists","act":"make","name":"packing","items":["passport","charger"]}  items from the user; ask when there are none. Also "add", "remove"
+    {"do":"checklists","act":"start","name":"packing"}  goes through it. Then "done" (with "item" for another than the one read out), "skip", "back" unticks, "left", "over" unticks all, "end"
+    {"do":"checklists","act":"show","name":"packing"}  or "lists" for all, "drop" to delete one
+    Tick only what they say is done. Answers are told by themselves.
     """
 
     def __init__(self, host):

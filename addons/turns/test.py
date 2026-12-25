@@ -240,7 +240,7 @@ real.clock, n = a.module.Clock(), len(host.aloud)
 do("start", who=["Anna", "Ben"], each=60)
 one = real.thread
 do("next")
-end = time.monotonic() + 5
+end = time.monotonic() + 2                        # by itself it would come after five
 while len(host.aloud) == n and time.monotonic() < end:
     time.sleep(.005)
 assert host.aloud[n:] == ["Anna, 1 minute. Go."], host.aloud[n:]
