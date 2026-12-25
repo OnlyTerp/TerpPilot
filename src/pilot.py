@@ -1981,7 +1981,7 @@ class TerpPilot:
         return not there
 
     # ---- loop -------------------------------------------------------------
-    arrived = staticmethod(lambda: None)        # told of each step the brain has written: somebody may be waiting for the first one, see all_said in app.py
+    stepped = staticmethod(lambda: None)        # told of each step the brain has written: somebody may be waiting for the first one, see all_said in app.py
 
     def coming(self):
         """The first step the brain has written and that has not run yet."""
@@ -3387,7 +3387,7 @@ class TerpPilot:
             for step in found:
                 lines.put(("step", small.tidy(step, self.host and self.host.owner) if getattr(self.brain, "careful", False) else step))
             if found:
-                self.arrived()
+                self.stepped()
 
         def feed(text):
             if getattr(lines, "unwanted", False):       # given up while the question was on its way

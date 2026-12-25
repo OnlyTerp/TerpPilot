@@ -1797,7 +1797,7 @@ class Session:
             head.over(None)
 
     def all_said(self, head, known, slow):
-        self.terppilot.arrived = head.stir
+        self.terppilot.stepped = head.stir
         text, sure = head.wait(known, lambda: self.terppilot.halted, lambda: self.rested(head) if self.alone else self.mine(head))
         if text and sure:
             self.active, self.last, self.hush = text, None, False
