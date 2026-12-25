@@ -56,6 +56,10 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("agents-many", 1, 0, [dict(t="ready", learned=9)] + [dict(t="agent", app=a, id=n, name=n, do="answer", text="Done.", ok=True, why="") for a, n in (("Codex", "Fix the flaky upload test on Windows"), ("Claude Code", "Release notes"), ("Grok Bot", "Research"), ("Codex", "Docs"))], CALL),
     ("card-tabs", 1, 0, [], "card('Codex/Docs');1"), ("card-work", 1, 0, [dict(t="work", do="card", id="w1", name="Microphones under 200 dollars", state="working", step="Reading three reviews", result="", files=[])], "close();card('work/w1');1"),
     ("card-failed", 1, 0, [dict(t="agent", app="Codex", id="Docs", name="Docs", do="sent", ok=False, why="Codex is not open", text="Is it done?")], "close();card('Codex/Docs');1"),
+    # how much of it is done: a line where the end is known, none where it is not
+    ("far-list", 1, 0, [dict(t="job", text="Unsubscribe from all"), dict(t="bulk", text="4 of 12", item="Shop A sends you mail", n=4, of=12)], "close();1"), ("far-list-near", 1, 1, [], ""), ("far-list-last", 1, 0, [dict(t="bulk", text="12 of 12", item="Shop L sends you mail", n=12, of=12)], ""), ("far-unknown", 1, 0, [dict(t="bulk", text="3 of 5", item="Shop C sends you mail")], ""),
+    ("far-routine", 1, 0, [dict(t="habit", do="run", text="Open the stream dashboard", step=3, of=5), dict(t="job", text="Open the stream dashboard"), dict(t="step", text="Clicked Go live", ok=True)], ""), ("far-ran", 1, 0, [dict(t="result", status="done", text="Done: Open the stream dashboard", ms=900), dict(t="habit", do="ran", text="Stream mode is ready.", ok=True)], ""),
+    ("far-lesson", 1, 0, [dict(t="guide", do="step", n=2, of=6, say="Click Notifications, on the left")], ""), ("far-first", 1, 0, [dict(t="guide", do="step", n=1, of=6, say="Open the menu at the top")], ""),
 ]
 
 
