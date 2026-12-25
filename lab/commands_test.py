@@ -84,7 +84,26 @@ bad += [(t, "should end the call") for t in GOODBYE if not words.is_goodbye(t)] 
 ENDED = [("No wait. Make that for", "Set the monitor arm to 3.", "No wait. Make that four"), ("Make it to.", "volume to thirty", "Make it two"), ("Change it to for", "I need five lamps", "Change it to four"), ("Make that for", "Write a card", "Make that for"),
          ("Make that for Priya", "Set the monitor arm to 3.", "Make that for Priya"), ("What is that for", "Set it to 3", "What is that for"), ("Set the monitor arm to 3.", "", "Set the monitor arm to 3.")]
 bad += [(t, "after", before, words.ended(t, before), "should be", w) for t, before, w in ENDED if words.ended(t, before) != w]
+# is it something to do, or only talk that begins with the same words? No page is needed for that
+MEANT_AS_ORDER = ("I need my downloads folder.", "Would be great if you closed that.", "It'd be nice if you turned the music down.", "Um, I'd like to see my calendar.", "I want that window closed.", "Can we go back to the last page?", "Can I see my downloads?",
+                  "Would you mind closing that tab?", "Mind closing that?", "Any chance you could open Discord?", "Do me a favour, close the browser.", "I was wondering if you could send Anna an email.", "Let me see my inbox.", "You can close that now, thanks.",
+                  "I think you should close that tab.", "If you could close that, that'd be great.", "Look, just close it.", "Good morning, open my email.", "I told you to close it.", "Next, open the spreadsheet.", "In Chrome, open a new tab.", "My inbox, please.",
+                  "Remove that line.", "Hide the sidebar.", "Zoom in.", "Take a screenshot.", "Check if Tom replied.", "Turn dark mode on.", "Mark my emails as read.", "Stop and remove that line.",
+                  # these begin like the talk below
+                  "Close the friends tab.", "Open AI settings.", "Search is Pluto a planet.", "Play We Are the Champions.", "Text Mum dinner was lovely.", "Delete the files that were copied twice.", "When the download finishes tell me.", "If it rains tomorrow remind me to take an umbrella.",
+                  "Every morning at eight open my calendar.", "Whenever Sam emails, play a sound.", "From now on, open links in Firefox.")
+ONLY_TALK = ("Close enough.", "Close friends are hard to find.", "Open source is the future.", "Post Malone is so good live.", "Type two diabetes runs in the family.", "Google just fired a bunch of people.", "Search engines are all the same now.", "Cancel culture is out of control.",
+             "Delete was a bad idea.", "Push notifications are annoying.", "Cut me some slack.", "Launch was delayed again.", "Mark said he'd come.", "When I was a kid we used to play outside.", "If I tell her she'll be mad.", "Every night I read for an hour.", "From now on I'm going to bed early.",
+             "I need a vacation.", "I need to go to bed.", "I want to see my grandma this weekend.", "It would be great if it stopped raining.", "It would be nice if you came along.", "I was wondering if I should quit.", "I already closed that.", "You can close your eyes on that beach.",
+             "You can open up to me.", "Can we talk?", "Can we go to the beach?", "Can we play outside?", "Do you mind if I smoke?", "Look, it's complicated.", "On Mondays, I work late.", "My inbox is a mess.", "Let me finish my coffee.")
+bad += [(t, "is something to do") for t in MEANT_AS_ORDER if not words.has_order(t)] + [(t, "is only talk") for t in ONLY_TALK if words.has_order(t)]
+bad += [(t, "still stops") for t in ("Stop and close enough.", "Stop and every morning is the same.", "Stop and remove that line.", "Remove that line. Stop!", "I need my downloads folder. Stop!", "Can we close that? Stop!") if words.called_off(t) is None]
+# to be told or to be done, a picture or not, advice or not: yes, then no
+KINDS = {words.wants_words: (("is it raining", "Can you open Word? Is Bob online?", "Can you see if Bob replied?", "Mark that one read and tell me who wrote it", "Can we talk?"), ("Mark all as read", "Would you mind muting that?", "Can we go back?", "Um, can you open Word?")),
+         words.wants_drawing: (("Draw me a mouse", "I want you to draw a circle", "Show me a diagram of the engine"), ("Don't draw anything", "I can\u2019t draw", "Put the drawing in the folder", "Draw your own conclusions", "Open my sketch folder")),
+         words.wants_advice: (("Do you think I should quit my job?", "I can't decide between the blue and the red", "Which one would you pick for a beginner?"), ("Play Should I Stay or Should I Go", "Text Anna what should we bring tonight", "What time should I leave for the airport?"))}
+bad += [(t, rule.__name__, "should be", want) for rule, both in KINDS.items() for want, some in zip((True, False), both) for t in some if rule(t) != want]
 for b in bad:
     print("WRONG", *b)
-n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED)))
+n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED, MEANT_AS_ORDER, ONLY_TALK, *(some for both in KINDS.values() for some in both))))
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))

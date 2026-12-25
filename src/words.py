@@ -102,10 +102,17 @@ def more_to_do(text):
     return text[m.start(1):].strip(" .!?") if m and len(clean(text[:m.start()])) > 1 else ""
 
 
+# "Can we go back?" and "mind closing that?" end like questions and want nothing told. "Mark it as read" has nothing to do with reading aloud. "Is it raining" is a question, also when the listener leaves the mark out
+ASKED_KINDLY = re.compile(r"(?i)\W*(?:(?:hey|hi|terp ?pilot|terp|ok|okay|and|so|um|uh|er|oh|well|please|now|then|alright)\W+)*(?:(?:can|could|would|will) you|(?:can|could) we (?:open|close|go|get|have|play|turn|put|pause|mute|scroll|switch|move)\b|can i (?:have|get) |(?:(?:would|do) you )?mind \w+ing|(?:is there )?any chance you|do you think you c(?:an|ould))\b")
+AS_READ = re.compile(r"(?i)\b(?:mark|set)\b(?:(?!\b(?:and|then|read)\b)[^.,;:!?]){1,60}\bread\b")
+UNMARKED = re.compile(r"(?i)\W*(?:(?:hey|terp ?pilot|terp|ok|okay|and|so|um|uh|well)\W+)*(?:is|are|am i|was|were|does|did|has(?! an?\b)|have (?:i|we)|will (?:it|he|she|they|there|i|we)|any (?:new|more|unread))\b")
+
+
 def wants_words(text):
     """Is part of the request something to be told, or only something to be done?"""
-    return "?" in text and not re.match(r"(?i)\W*(?:(?:hey|terp ?pilot|terp|ok|okay|and|so)\W+)*(?:can|could|would|will) you\b", text) or bool(re.search(
-        r"(?i)\b(?:tell (?:me|us)|what|what'?s|which|who|who'?s|when|where|why|how|read|explain|summari[sz]e|sum up|short version|tldr|describe|check|is there|are there|do i|did|let me know|find out|look up|count|say(?! (?:hi|hello|hey|yo|thanks|thank|sorry|good|happy)\b))\b", text)) or tongue.has("asks", text)      # "tell him hi" is something to do
+    text = AS_READ.sub("", text.replace("\u2019", "'"))
+    return any("?" in x and not ASKED_KINDLY.match(x) or UNMARKED.match(x) for x in re.split(r"(?<=[.!?])\s+", text)) or bool(re.search(
+        r"(?i)\b(?:tell(?:ing)? (?:me|us)|see (?:if|whether)|headlines|what|what'?s|which|who|who'?s|when|where|why|how|read|explain|summari[sz]e|sum up|short version|tldr|describe|check|is there|are there|do i|did|let me know|find out|look up|count|say(?! (?:hi|hello|hey|yo|thanks|thank|sorry|good|happy)\b))\b", text)) or tongue.has("asks", text)      # "tell him hi" is something to do
 
 
 # Words that sound or look alike, or are small, and mean something else: one listener has the one, the other listener the other.
@@ -152,29 +159,75 @@ def truer(best, other):
         a[0] == b[0] or difflib.SequenceMatcher(None, "".join(a), "".join(b)).ratio() >= .5)
 
 
+# Words an order also begins with, that begin something else here: "close enough", "open source is the future", "Mark said he'd come", "delete was a bad idea".
+# Not behind search, type and play: "search is it raining" and "play Love Is Blind" are orders.
+_IS = r"(?:is|are|was|were|isn't|aren't|wasn't|weren't)"
+NO_ORDER = (r"(?!close (?:enough|call|friends?|family|by|not|but|to (?:midnight|noon|tears|home|the (?:edge|truth)|(?:a |one )?(?:\w+ )?(?:hundred|thousand|million|half)))\b|open (?:source|ai|bar|bars|minded|relationships?|wounds?) (?!settings|app|folder|page|tab|website|playground)\w+|"
+            r"post (?:malone|office|production) (?:is|are|was|closes|opens|took|has|makes|just)\b|message (?:received|in a bottle)\b|type (?:(?:one|two|1|2) diabetes|(?:a|b) personalit\w+|safety)\b|google (?:just|announced|fired|was down|is (?:evil|down|dying|getting|becoming))\b|"
+            r"(?:search (?:engines?|results?)|play (?:time|dates?)|(?:push|publish) (?:or|comes)|cancel culture|block ?(?:chain|parties|party)) (?!settings|app|folder|page|tab|for|from|on|in)\w+|cut (?:me|him|her|them) some slack$|kill me\b|text messages " + _IS + r"|search and rescue|clean (?:code|energy) (?!folder)\w+|zip (?:ties|codes) \w+|split (?:up with|screen gaming)|highlight of|circle of life|exit polls|refresh rate|(?:next|previous) (?:song|track|one) is|"
+            r"copy (?:cats|machines?) \w+|resume (?:writing|gaps)|reply guys|wake me up (?:before you go|inside$)|put it this way|"
+            r"join the club$|make (?:a wish|it make sense|it rain)$|get (?:it|that) out of your\b|don't let (?:it|them|him|her|that) get (?:to|under)\b|run for your (?:life|lives)\b|run of the\b|throw (?:up|in the towel)\b|tell you\b|show me the money$|give me strength$|"
+            r"add (?:insult|to that the)\b|(?:find|found) (?:it|that) (?:\w+ )?(?:hard|funny|weird|strange|odd|difficult|easy|annoying|interesting)\b|let me know how you(?:'re| are) (?:doing|feeling)\b|stop signs?\b|draw (?:your own |any )?conclusions?\b|"
+            r"mark (?:said|says|called|told|came|went|wants|thinks|has|had|and i|zuckerberg|" + _IS + r")\b|(?!(?:search|google|type|play|find|look|write|dictate|insert|text|message|tell|ask|send|reply|translate|explain|show|read)\b)\w+ (?:" + _IS + r"|didn't|doesn't|hasn't|(?!(?:what|who|which|that|this|it|we|you|they|there|where|all|these|those)\b)\w+ (?:are|were|was)) \w)")
+# In "when the build is done open the log" the second half is for TerpPilot, in "when I play guitar my neighbors complain" it is told about somebody.
+BIDDEN = "".join(rf"(?<!\b{w} )" for w in ("i", "we", "they", "he", "she", "to", "who", "if you", "when you", "whenever you", "i'll", "he'll", "she'll", "we'll", "they'll", "don't", "didn't", "can't", "would", "will", "never", "always", "used to")) + r"(?!(?:let|told) (?:us|him|her|them) (?:in|go)\b)"
+HABITS, MY_PLANS = r"(?! (?:is|was|counts?|we|he|she|they|i (?!want|need|would)\w+)\b)", r"(?! (?:i'm (?:going|gonna)|i'll|we're|we'll|he|she|they)\b)"         # "every night I read", "from now on I'm going to bed early"
+# What a request is about when nothing in it says what to do: "I need my downloads folder", "can I see my calendar?"
+THING = (r"(?:downloads?|documents?|pictures|photos?|desktop|calendar|calculator|inbox|e ?mails?|mail|messages|dms|notifications|settings|browser|tabs?|windows?|folders?|files?|pdfs?|spreadsheets?|slides|terminal|task manager|control panel|clipboard|screen ?shots?|"
+         r"web ?(?:site|page)|page|volume|youtube|spotify|music|songs?|playlists?|videos?|podcasts?|episodes?|trailers?|albums?|jazz|lo ?fi)")
+AFTER = r"(?: (?:open|up|back|closed|gone|down|louder|quieter|on|off|now|here|please|again|real quick|quickly|for me|too|thanks|thank you|terp ?pilot|terp|on (?:my|the) (?:other |second |first |left |right |main )?(?:screen|monitor)))*$"
+ITS = rf"(?:(?:the|my|this|that|these|those|all|all my|some|another|a (?:new|blank)) )(?:\w+ ){{0,3}}?{THING}"
+
 # Things only the hands can do. If the voice answers one of these itself, nothing has happened, whatever it says.
 ORDER = re.compile(r"^(?:(?:hey|hi|ok|okay|alright|terp ?pilot|terp|please|and|then|also|now|so|yo|just|quickly|actually|um|uh|uhm|er|hmm|like|well|oh|yeah|yep|yes|no|nice|cool|perfect|great|gotcha|thanks|thank you|sorry|here|can you|could you|would you|will you|"
-                   r"i want you to|i need you to|i'd like you to|go ahead and|let's|for me|do me a favor and|(?:two|three|a (?:couple|few)(?: of)?) things|first(?: of all| off| up)?|second|secondly|third|finally|"
-                   r"(?:number )?(?:one|two|three)(?= (?:open|close|go|pause|play|press|turn|find|switch|scroll|tell|read|start|stop|can you)\b)|go(?: and)?(?= (?:open|close|pause|play|press|click|turn|mute|scroll|search|read|type|write|delete|send)\b)) )*"
-                   r"(?:press (?!release|conference|coverage|is|was)|tap (?!water|dance)|hit (?:the|that|on) (?!gym|road|sack|hay|wall|jackpot)|exit|open(?: up)? \w+|close|launch|play (?!devil|along|it cool)|pause|resume|skip|next (?:song|track|one)|mute|unmute|volume|minimize|maximize|"
+                   r"(?:can|could) we(?! go (?:back )?to (?:the )?(?:beach|gym|doctors?|dentist|pub|cinema|movies|toilet|bathroom|park|dinner|lunch|church)\b)|let us|why don't you|do you think you c(?:an|ould)|(?:i was (?:just )?wondering|i wonder) (?:if|whether) you c(?:an|ould)|(?:is there )?any chance (?:that )?you c(?:an|ould)|(?:how about|maybe|perhaps) you(?: could| can)?|if you don't mind|be a dear|possibly|maybe|perhaps|kindly|please do|"
+                   r"i said|i (?:told|asked) you to|i meant|i guess|right|look|listen|quick|real quick|hey there|hello|good (?:morning|afternoon|evening)|awesome|sweet|excellent|lovely|sure|next|lastly|after that|while you're (?:at it|there)|"
+                   r"i want you to|(?:i|i'm (?:gonna|going to)) need you to|i'd like you to|go ahead and|let's|for me|do me a favou?r|(?:two|three|a (?:couple|few)(?: of)?) things|first(?: of all| off| up)?|second|secondly|third|finally|"
+                   r"(?:number )?(?:one|two|three)(?= (?:open|close|go|pause|play|press|turn|find|switch|scroll|tell|read|start|stop|can you)\b)|go(?: and)?(?= (?:open|close|pause|play|press|click|turn|mute|scroll|search|read|type|write|delete|send)\b)) )*" + NO_ORDER +
+                   r"(?:press (?!release|conference|coverage|is|was)|tap (?!water|dance)|hit (?:the|that|on) (?!gym|road|sack|hay|wall|jackpot)|exit|open(?: up)? \w+|close|launch|play (?!devil|along|it cool|outside)|pause|resume|skip|next (?:song|track|one)|mute|unmute|volume|minimize|maximize|"
                    r"turn (?:it|that|this|the|my|up|down|on|off)|set (?:a|an|the|my|it|volume)|(?:start|cancel|stop) (?:a|an|the|my) (?:timer|alarm|reminder)|"
                    r"wake me|remind me|remember (?!when|the time|how|what)|don't forget|forget (?:that|about|what) \w+|note (?:that|down)|(?:make|take) a note|"
                    r"write (?:that|this|it) down|search|google|look up|pull up|bring up|go (?:back )?to (?!sleep|bed|hell)|switch (?:to|back|over)|scroll|click|insert|"
                    r"clear (?:it|that|this|the)|continue scrolling|(?:keep|start) (?:\w+ )?scrolling|type|post|tweet|send|message|text|reply|delete|add|dictate|refresh|reload|erase|drag|full ?screen|(?:move|put) (?:it|this|that|the|my)|make (?:it|this) full|"
                    r"like (?:every|all)(?: \w+){0,3}? (?:posts?|videos?|comments?|photos?|pictures?|tweets?|replies|messages)\b(?! (?:he|she|they|i|we|is|are|was|were)\b)|unsubscribe|unfollow|"
                    r"(?:tick|untick|uncheck|archive|star|follow) (?:off|all|every|these|those|them)\b|check (?:off|all|every)\b|"
-                   r"draw|sketch|circle|underline|highlight|cross (?:out|off)|point (?:at|to)|mark (?!my)|label|solve|sign (?:this|that|it|here)|crop|resize|rotate|split|cut|"
-                   r"trim|export|explain (?:this|that|what|how|it)|show (?:me|where)|teach me|walk me through|take me|jump to|skip (?!lunch|it if)|read (?:me|this|that|it|what)|"
+                   r"draw|sketch|circle|underline|highlight|cross (?:out|off)|point (?:at|to)|mark (?!my (?!(?:e ?mails?|messages|inbox|notifications|tasks?)\b))|label|solve|sign (?:this|that|it|here)|crop|resize|rotate|split|cut|"
+                   r"trim|export|explain (?:this|that|what|how|it)|show (?:me|where)|teach me|walk me through|take me|jump to|skip (?!lunch|it if)|read (?:me|this|that|it|what|out|my)|"
                    r"translate|summari[sz]e|compare|find|look (?:for|at this)|grab|copy|paste|rename|zip|clean up|undo|put (?!simply|differently)|get rid|get (?:that|this|it) (?:\w+ ){0,3}(?:off|out|out of)|"
-                   r"bring back|fill (?:this|that|it|out)|tell (?!me (?:about|a|more|something|how|why))\w+|ask (?!me|you|yourself)\w+|have (?!you|to|a|an|fun|been|we|i)\w+ (?:\w+ )?(?:do|fix|make|write|check|run|look|clean|test|build)|"
+                   r"bring back|fill (?:this|that|it|out|in)|tell (?!me (?:about|a|more|something|how|why))\w+|ask (?!me|you|yourself)\w+|have (?!you|to|a|an|fun|been|we|i)\w+ (?:\w+ )?(?:do|fix|make|write|check|run|look|clean|test|build)|"
                    r"(?:(?:un)?install|update|upgrade) (?!(?:is|was|on|of|from|about|size|took|we|i|he|she|they)\b)\w+|spawn|spin up|run (?!that by|it by|out|into)|push|publish|start (?!over)|stop (?!it|that|being|lying)|end (?:the )?(?:stream|recording)|kill|make (?:it|this|that|me|a|all) (?!sense|sick|happy|laugh|think|feel)|"
                    r"clip (?:that|it|this)|record (?:this|that|my|the|it|me)|(?:write|save|upload|answer) (?:me|a|an|back|this|that|it|him|her|the|my|\w+ \w+ \w+ across)|keep (?:it|this|that) (?!real|up bro)|"
-                   r"don't (?:let|show)|what's (?:wrong with|eating|taking)|watch (?:this|what|my|the|for)|let me know|every (?:\d+ |morning|day|night|hour|minute|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|"
-                   r"from now on|when(?:ever)? .+ (?:tell|open|let|play|start|remind|stop) |(?:every|each|any|the next|next) ?time .+ (?:remind|tell|warn) me |next time i .+ the (?:fix|answer|solution|cause|reason|trick) (?:is|was) |(?:hide|(?:stick|pin) a|forget the|remove the) (?:my )?(?:sticky )?notes?\b|if .+ (?:tell|open|let|play|start|remind) |(?:do|run) \w+(?: \w+)? (?:but|again)|"
+                   r"don't (?:let|show)|what's (?:wrong with|eating|taking)|watch (?:this|what|my|the|for)|let me know|every (?:\d+ |(?:morning|day|night|hour|minute|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b" + HABITS + r")|"
+                   r"from now on" + MY_PLANS + r"|when(?:ever)? .+ " + BIDDEN + r"(?:tell|open|let|play|start|remind|stop) |(?:every|each|any|the next|next) ?time .+ (?:remind|tell|warn) me |next time i .+ the (?:fix|answer|solution|cause|reason|trick) (?:is|was) |(?:hide|(?:stick|pin) a|forget the|remove the) (?:my )?(?:sticky )?notes?\b|if .+ " + BIDDEN + r"(?:tell|open|let|play|start|remind) |(?:do|run) \w+(?: \w+)? (?:but|again)|"
                    r"bookmark|block|unfollow|follow (?!your|the money)\w+|repost|schedule|react|invite|hop in|join|cancel|unsubscribe|change (?:my|the|this|that|it)|fix (?:my (?!life)|this|that|it|the)|"
                    r"lock|clean|move|select|copy|throw|what(?:'d| did) (?:he|she|they|i miss)|what's (?:\w+ ){1,2}(?:working on|doing)|where(?:'d| did) (?:that|the|my)|give me (?!a (?:sec|second|minute|break))|"
-                   r"go (?:find|do|through|get|check))\b")
+                   r"go (?:find|do|through|get|check)|"
+                   r"(?:attach|bold|compress|convert|disconnect|download|eject|empty|enter|extract|hide|merge|print|remove|share|submit|swap|unzip|use|choose|pick|archive|forward|connect|sort|filter|report) (?:the|this|that|these|those|it|my|all|them|both|every)|"
+                   r"(?:sort|filter) by|try the|connect to|subscribe to|replace \w+(?: \w+){0,3} (?:with|by)|dim (?:the|my)|crank up|(?:restart|reboot|shut down|turn off) (?:the|my|this) \w+|unpause|previous (?:song|track|one|tab|page|video)|zoom (?:in|out)|(?:double|right) click|"
+                   r"set (?:brightness|up (?:a|an|the|my))|book (?:me |us )?a|order (?:me|us)|buy (?:this|that|it) ?(?:one)?$|create (?:a|an|the|this|another|me) (?!life)\w+|make (?:the|my) (?!most|best|bed|day)\w+|check (?:if|whether|for|(?:my|the) (?!oil|tires|tyres)\w+)|"
+                   r"take (?:a (?:screen ?shot|screen shot)|(?:that|this|it) (?:out|off|down|away)$)|call (?:my )?(?:mom|mum|dad|wife|husband)|call \w+ (?:on (?:whats ?app|discord|teams|zoom|skype|facetime)|back)|get (?!it |that |a |up )(?:\w+ ){1,3}?(?:up|open|going|running)$|bring (?:me (?:back )?to|(?:the|my) \w+ (?:to|up|back))|"
+                   r"head (?:over|back) to|go into (?:the|my) \w+|go into settings|go on (?:youtube|google|reddit|twitter|facebook|instagram|amazon|netflix|spotify|twitch|tik ?tok|discord)|go (?:up|down|left|right)(?: a (?:bit|little|little bit))?$|go home$|"
+                   r"log (?:me (?:in|out|into)|in to|into|out of)|sign (?:me (?:in|out)|in to|into|out)|(?:log|sign) (?:in|out)$|pop open|fire up (?!the (?:grill|barbecue|bbq))|boot up|rewind (?!to)|fast forward (?!to)|jump (?:ahead|back|forward)|leave (?:a|him a|her a) (?:comment|review|reply)|"
+                   r"turn (?:\w+ ){1,3}(?:on|off|up|down)$|"
+                   # wishes, and what is asked for by its name alone
+                   r"(?:(?:i|we) (?:really )?(?:need|want|wanna|gotta)(?: to)?|i'd (?:like|love)(?: to)?|i'm (?:gonna|going to) need|(?:can|could|may) (?:i|we)|let me|have|get me)(?: (?:see|have|get|get to|get into|get back to|open|close|watch|hear|listen to|(?:have|take) a look at))? (?:" + ITS + r"|(?:the|a) calculator|music|(?:my|the) \w+ (?:folder|page))" + AFTER + r"|"
+                   r"see " + ITS + AFTER + r"|have a look at " + ITS + AFTER + r"|(?:i (?:want|need) to|i wanna|i'd (?:like|love) to|can (?:i|we)|let me) listen to (?!you|your|me|him|her|them|it|what|people|both|reason|my (?!music|playlist|songs?|podcast|mix)|the (?:rain|birds|sea|ocean|wind|waves|kids))\w+|"
+                   r"(?:the|my) (?:\w+ ){0,3}?" + THING + r" please$|(?:downloads?|documents) folder please$|"
+                   r"(?:i think )?you (?:can|could|should|may) (?:just |also |now )?(?:go ahead and )?(?:open|close|delete|send|play|pause|mute|unmute|save|remove|hide|minimize|maximize|skip) (?:it|that|this|those|these|them|(?:that|this) one|" + ITS + r")" + AFTER + r"|time to (?:open|launch|close) (?:the |my )?(?!up)\w+$|feel free to (?:close|open|delete|send|save|remove) (?:it|that|this|" + ITS + r")|"
+                   r"(?:would you mind|do you mind|mind) (?:closing|opening|turning|muting|pausing|playing|scrolling|sending|saving|deleting|removing|moving|starting|stopping|searching|finding|reading|skipping|switching|changing|copying|minimi[sz]ing|checking) (?!up )\w+|how about opening (?!a |an |up )\w+|"
+                   r"(?:(?:it |that )?(?:would|'d|it'd|that'd) be (?:\w+ )?(?:great|nice|cool|good|lovely|awesome|amazing|helpful|perfect)|i'd (?:really )?(?:love|like|appreciate|prefer)(?: it)?) if you (?:c(?:an|ould) |would |just )*(?:open|close|turn|play|pause|mute|scroll|send|save|delete|remove|move|start|show|skip|copy|put|read|find)(?:ed|d|s|ped|ied)? (?:it|that|this|these|those|them|the|my|some|me)|"
+                   r"it'd be (?:great|nice|cool|good|lovely|awesome|helpful) if you \w+ed (?:it|that|this|the|my)|if you (?:could|would) (?:open|close|turn|play|pause|mute|scroll|send|save|delete|remove|move|show|skip) (?:it|that|this|the|my) .*\bbe (?:great|nice|cool|good|lovely|awesome|perfect)"
+                   r")\b")
 
+
+# Behind "stop and" the first word alone is enough, as it always was: a stop must not get harder because the rest of the sentence may be talk
+AFTER_STOP = re.compile(ORDER.pattern.replace(NO_ORDER, "").replace(BIDDEN, "").replace(HABITS, "").replace(MY_PLANS, ""))
+# "Remove that line. Stop!" stays a stop: in front of one only the plainest orders count, so without the lists of polite ways and of wishes
+_P = ORDER.pattern
+for _wide, _plain in (("favou?r|", "favor and|"), ("it|out|in)|tell", "it|out)|tell"), ("|what|out|my)", "|what)"), (r"mark (?!my (?!(?:e ?mails?|messages|inbox|notifications|tasks?)\b))", "mark (?!my)")):
+    assert _wide in _P
+    _P = _P.replace(_wide, _plain)
+PLAINEST = re.compile(_P[:_P.index("(?:can|could) we(?!")] + _P[_P.index("i want you to|"):_P.index("|(?:attach|bold|")] + r")\b")
 
 # "Priya actually wants five of those", "the lamps should be four": said like news, meant as a change. Only with a number in it, because without one it may be just talk.
 COUNT = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|fifty|a dozen|half a dozen|another|an extra)"
@@ -435,25 +488,33 @@ def breaks_off(text):
     return trails(text) and bool(re.search(r"(?i)\b(?:a|an|the|to|and|or|but|because|if|my|your|our|their|says|saying|called|named|titled|uh|um|uhm)\W*$", text)) and not AMOUNT.match(text)
 
 
-DRAWING = re.compile(r"(?<!do you )(?<!did you )(?<!\bi )(?<!the )(?<!a )\b(?:draw|sketch)\b(?! (?:a )?(?:conclusions?|attention|the line|the curtains?))|\b(?:make|create|give|do|show|build|put)\b(?: \w+){0,6} (?:diagram|flow ?chart|mind ?map|drawing|sketch)\b", re.I)
+DRAWING = re.compile(r"(?<!do you )(?<!did you )(?<!\bi )(?<!the )(?<!a )(?<!\bmy )(?<!that )(?<!this )(?<!comedy )(?<!don't )(?<!not )(?<!can't )(?<!i can )(?<!he can )(?<!\bhe )(?<!she )(?<!they )(?<!likes to )(?<!i like to )(?<!you like to )(?<!love to )(?<!used to )\b(?:draw|sketch)\b(?! (?:a |your own |any |some |the )?(?:conclusions?|attention|line$|curtains?|cash|money|blood|breath|short straw))|\b(?:make|create|do|show|build|(?:give|put)(?! (?:\w+ )?(?:the|that|this|his|her|their)\b))\b(?: \w+){0,6}(?<! my) (?:diagram|flow ?chart|mind ?map|drawing|sketch)\b", re.I)
 
 
 def wants_drawing(text):
-    return bool(DRAWING.search(text))
+    return bool(DRAWING.search(text.replace("\u2019", "'")))
 
 
-def has_order(text):
-    return any(ORDER.match(" ".join(clean(part))) for part in re.split(r"[.!?;\u2014]+\s*", text)) or tongue.has_order(text)
+# "In Chrome, open a new tab": where it is to be done comes first
+PLACED = re.compile(r"(?i)\W*(?:in|on|from) [^,]{2,40},\s*(?=\w)")
+
+
+def has_order(text, rule=ORDER):
+    return any(rule.match(" ".join(clean(part))) or rule is ORDER and (m := PLACED.match(part)) and ORDER.match(" ".join(clean(part[m.end():]))) for part in re.split(r"[.!?;\u2014]+\s*", text)) or tongue.has_order(text)
 
 
 # A decision or a plan of his. The live voice likes to answer these itself, and not nearly as well as the thinker behind it.
-ADVICE = re.compile(r"\b(?:(?:should|shall) (?:i|we)\b(?! (?:say|press|click|see|just say)\b)|(?:is|was|would|will) it (?:be )?(?:worth|better|smarter|smart|a good idea|a bad idea|a mistake)|(?:what|which)(?:'s| is| would be)? the (?:best|smartest|right|better) (?:way|move|option|strategy|approach|plan)|"
-                    r"what would you (?:do|pick|choose|go with)|help me (?:decide|choose|plan|figure out|think through)|pros and cons|(?:am i|are we) better off|how (?:should|would you|do) (?:i|we)? ?(?:grow|price|market|launch|monetize|position|prioriti[sz]e|decide)|"
+ADVICE = re.compile(r"\b(?:(?<!what time )(?:should|shall) (?:i|we)\b(?! (?:say|press|click|see|just say)\b)|(?:is|was|would|will) it (?:be )?(?:worth|better|smarter|smart|a good idea|a bad idea|a mistake)|(?:what|which)(?:'s| is| would be)? the (?:best|smartest|right|better) (?:way|move|option|strategy|approach|plan)|"
+                    r"do you think (?:that )?(?:i|we) should\b(?! (?:say|press|click)\b)|(?:what|which)(?: \w+){0,2} would you (?:do|pick|choose|go with)|would (?:i|we) be better off|do you think (?:it's|that's|it is) a (?:good|bad) idea|i can't decide|your (?:honest )?(?:opinion|take|advice) on|what (?:do|would) you (?:recommend|suggest)|help me (?:decide|choose|plan|figure out|think through)|pros and cons|(?:am i|are we) better off|how (?:should|would you|do) (?:i|we)? ?(?:grow|price|market|launch|monetize|position|prioriti[sz]e|decide)|"
                     r"make (?:me )?a (?:plan|strategy) (?:for|to))\b", re.I)
 
 
+# "Play Should I Stay or Should I Go", "text Anna what should we bring": the question is what is looked for or written, and nobody asks it here
+PASSED_ON = re.compile(r"(?i)\W*(?:(?:hey|terp ?pilot|terp|ok|okay|and|then|please|now|just|can you|could you)\W+)*(?:play|search|google|type|text|message|email|write|post|reply|put|(?:tell|ask) (?!me\b|us\b|you\b))\b(?!.*\b(?:and|then) (?:tell|help|give|show|advise|say)\b)")
+
+
 def wants_advice(text):
-    return bool(ADVICE.search(text)) and len(clean(text)) >= 6
+    return any(ADVICE.search(x) and not PASSED_ON.match(x) for x in re.split(r"(?<=[.!?])\s+", text.replace("\u2019", "'"))) and len(clean(text)) >= 6
 
 
 # He is telling TerpPilot it did something wrong, or how it should have been done.
@@ -847,7 +908,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         thing, word = FORGETS.match(said), front[-1] if front else ""
         if not joined and rest and not amiss and (is_complaint(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0])) and (again := called_off(rest, doing, asked, True)) is not None:
             return again
-        if joined and (word in ("cancel", "abort") or (word == "stop" or len(front) == 1) and not has_order(rest)) or word in ("stop", "cancel", "abort") and PIECE.match(" ".join(clean(rest))):
+        if joined and (word in ("cancel", "abort") or (word == "stop" or len(front) == 1) and not has_order(rest) and not has_order(rest, AFTER_STOP)) or word in ("stop", "cancel", "abort") and PIECE.match(" ".join(clean(rest))):
             continue                            # "cancel and refund it", "stop and think", and "Stop . the music", as the voice service writes it
         if is_stop(text[:m.start()]) and front[-2:] != ["hold", "on"] or not asked and (DROPS.match(said) or thing and set(thing[1].split()) <= set(clean(doing))):
             rest = re.sub(r"(?i)^(?:(?:and|then|so|just|instead)\b[\s,]*)+", "", rest)
@@ -860,7 +921,7 @@ def called_off(text, doing="", asked=False, amiss=False):
             return rest if re.search(rf"(?i)\b{WRITES}", rest) else re.sub(r"(?i)[\s,]+instead(?=\W*$)", "", rest)
     *front, end = [x for x in re.split(r"(?<=[.!?\u2026])\s+", text.strip()) if clean(x)] if whole else [""]
     before = " ".join(front)
-    if front and len(clean(before)) <= 10 and is_stop(end) and not has_order(before) and not re.search(rf"(?i)\b{WRITES}", before) and not STORY.match(" ".join(clean(front[-1]))) and not any(trails(x) for x in front):
+    if front and len(clean(before)) <= 10 and is_stop(end) and not has_order(before, PLAINEST) and not re.search(rf"(?i)\b{WRITES}", before) and not STORY.match(" ".join(clean(front[-1]))) and not any(trails(x) for x in front):
         return ""                               # "I don't like this at all. Stop!"
     m = not asked and len(text) < 500 and RATHER.match(" ".join(clean(text)))
     rest = re.sub(r"(?i)[\s,]+instead(?=\W*$)", "", tail(text, len(clean(text)) - len(m[1].split()))) if m else ""
