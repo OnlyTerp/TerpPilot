@@ -19,7 +19,7 @@ YES = {"yes", "yeah", "yep", "yup", "sure", "absolutely", "definitely", "confirm
 AFTER_YES = {"yes", "yeah", "yep", "do", "it", "go", "ahead", "for", "that", "that's", "thats", "fine", "right", "correct", "i'm",
              "im", "sure", "delete", "send", "remove", "them", "this", "one", "now", "ok", "okay"}
 AGAINST = {"no", "nope", "nah", "not", "don't", "dont", "stop", "cancel", "never", "wait", "hold", "actually", "but", "leave", "skip",
-           "forget", "abort", "undo", "instead"}
+           "forget", "abort", "undo", "instead", "naw", "nevermind"}
 # Names that every listener gets wrong in the same few ways. Mended before anything else looks at the words.
 NAMES = [(re.compile(p, re.I), n) for p, n in (
     (r"\b(?:(?:ex|x)[ -]?)?(?:c|k|sc|sk|g)ali?(?:e|i)?[ -]?draw\b|\b(?:a )?scal[ae] ?draw\b|\bexcal(?:i|a|e)?[ -]?(?:draw|dra|drawl)\b|\bex(?:tra)? cali ?draw\b", "Excalidraw"),
@@ -59,7 +59,7 @@ def is_enough(text):
 
 
 # "S-s-stop!", "sto- stop it", "c-cancel that": a first sound said more than once. Only in front of these words, so "T-shirt" and "e-mail" stay what they are
-STUTTER = re.compile(r"(?i)\b(?:(s|st|sto|c|canc|n|nev|ab|h|ho)(?:[-\u2013\u2014.\u2026]+\s*|\s+))+(?=(stop|cancel|never ?mind|abort|hold on)\b)")
+STUTTER = re.compile(r"(?i)(?<!['\u2019])\b(?:(s|st|sto|c|canc|n|nev|ab|h|ho)(?:[-\u2013\u2014.\u2026]+\s*|\s+))+(?=(stop|cancel|never ?mind|abort|hold on)\b)")
 
 
 def steady(text):
@@ -594,6 +594,24 @@ def tail(text, n):
 AGREES = re.compile(r"(?i)(?:^|[\s,.!]+)(?:why not|no (?:problem|worries)(?: at all)?)(?:[\s,]+(?:man|bro|dude|terp ?pilot|terp|thanks|thank you))?[\s.!?]*$")
 DOUBTS = re.compile(r"^(?:(?:um|uh|er|oh|hey|wait|what|well|okay|ok|so|and) )*(?:are )?you(?:'re)? (?:sure|send|delete|confirm)\b")       # "you sure?", and the word service leaves out the mark
 
+# Every word of these may stand in a yes, and together they are none, or a yes to something else. The question stays open, and he only has to say it again
+NOT_QUITE = re.compile(r"(?<!that's )(?<!thats )(?<!yes )\bright\b(?! now\b)|"               # "yeah, right", "do it right"
+                       r"\b(?:i'm|im)\b(?! sure\b)|(?<!thank )\byou\b|"                      # "yeah, I'm fine" and "you go ahead" are for somebody else in the room
+                       r"(?<!this )(?<!that )\bone\b|\bjust (?:for )?(?:this|that|them)\b(?!')|\bjust \w+ (?:this|that) one\b|"      # "yes, just that one" is less than what was asked
+                       r"(?<!go )\bfor\b(?! sure\b)|\bthem (?:this|that)\b(?!')|"            # "do it for them", "send them this"
+                       r"(?<!ahead) and\b(?! (?:yes|yeah|yep|thanks?)\b)|"                    # "yes, and delete that"
+                       r"\bsend\b.*\b(?:delete|remove)\b|\b(?:delete|remove)\b.*\bsend\b")
+GOES_ON = re.compile(r"\b(?:and|so|just|uh|um|er)$")                # "yes, and", "yeah, um"
+SURE_IT = re.compile(r"(?i)^\W*(?:(?:oh|uh|um|er|well|so|hey|and)\b\W*)*sure (?:that's|thats|that|this)\b(?! fine)")          # "sure that's right" without a comma asks him back
+# A yes that names the opposite of what was asked: "delete it" to "should I send it?"
+SENDS, DELETES = re.compile(r"\b(?:send|post|submit|publish|reply|forward)\b"), re.compile(r"\b(?:delete|remove|erase|discard|trash|uninstall)\b")
+
+
+def at_odds(text, what):
+    """Does he say "send it" when it is about deleting, or "delete it" when it is about sending? He has misheard the question, or means something else."""
+    said, label = " ".join(clean(text)), " ".join(clean(what.split(": ")[0].split(' "')[0]))
+    return any(mine.search(said) and theirs.search(label) and not mine.search(label) for mine, theirs in ((SENDS, DELETES), (DELETES, SENDS)))
+
 
 # How a yes goes on, in whole phrases. Each of these words belongs to a yes somewhere, but not in any order: "yeah, I'm fine, thanks", "yeah, go right" and "yes, delete one" are none.
 # "Right" only behind a plain yes: "yeah, right" is mostly said for the opposite.
@@ -635,7 +653,8 @@ def verdict(text):
     noes = {drawn(w) for w in said}
     if AGAINST & (noes if said[0] in AGAINST else noes - tongue.harmless()):
         return False
-    if "?" in text or not WHOLE.match(" ".join(clean(text))):
+    whole = " ".join(w for w in clean(text) if w not in ("uh", "um", "er", "oh", "well", "hey", "please", "man", "bro", "terp", "terppilot"))
+    if "?" in text or not WHOLE.match(" ".join(clean(text))) or NOT_QUITE.search(whole) or GOES_ON.search(whole) or SURE_IT.match(text):
         return None
     for n in (3, 2, 1):
         if " ".join(said[:n]) in YES and set(said[n:]) <= AFTER_YES:
@@ -645,6 +664,21 @@ def verdict(text):
 
 ASKS = re.compile(r"\b(?:should i|shall i|(?:do you |you )?want me to|can i|may i|okay to|ok to|good to|are you sure)\b")
 OPEN = re.compile(r"\b(?:where|which|what|how|who|when)\b")
+
+# A question about the same thing that wants something else, so that a yes to it is none to ours: "should I keep the order?", "should I open it first?"
+OTHERWISE = re.compile(r"^(?:(?:just|maybe|rather|first|go ahead and|do you|you|still|really) )*(not|don't|dont|keep|leave|stop|skip|wait|hold|cancel|undo|open|show|check(?! (?:out|in|off)\b)|read|look|find|search|explain)\b")
+PAST = re.compile(r"^(?:(?:and|so|but|ok|okay|sorry|oh|wait) )*(?:(?:did|have|had|do) you (?:already |just |really )*(?!want\b|already\b|just\b|really\b)|you mean|(?:is|was) (?:this|that|it) (?:the|about|your|an?)\b)")       # "did you mean the order?"
+WANTS = re.compile(r"^(?:.* )?(?:do|did) you (?:still |really )*want to ")
+
+
+def otherwise(words, what):
+    """Is this question about something else than doing it?"""
+    asked = [ASKS.split(words, 1)[1].strip()] if ASKS.search(words) else [words, WANTS.sub("", words)]
+    named = set(clean(what))
+    for m in filter(None, map(OTHERWISE.match, asked)):
+        if m[1] not in named and not (m[1] == "cancel" and DELETES.search(" ".join(named))):          # "cancel the order" is how it says "delete order"
+            return True
+    return not ASKS.search(words) and bool(PAST.match(words))
 
 
 def puts(said, what, own="", question=""):
@@ -662,7 +696,7 @@ def puts(said, what, own="", question=""):
         words = " ".join(clean(part))
         named = set(words.split()) | (set(last.split()) if len(words.split()) < 4 else set())      # "Delete the mat order. Should I?"
         last = words
-        if OPEN.search(ASKS.split(words)[0]) or " or " in words:
+        if OPEN.search(ASKS.split(words)[0]) or " or " in words or otherwise(words, what):
             continue
         if ASKS.search(words) and (len(label & named) > len(label) // 5 or re.search(r"\b(?:go ahead|do (?:it|that|this))\b", words)):
             return True
