@@ -62,6 +62,7 @@ Claude Code and Codex are programs of Anthropic and OpenAI. What they report abo
 - **A skill you name** (the SKILL.md folders of Claude Code and Codex on this PC, those of your Claude Code plugins, and those of the project whose folder, editor or terminal is open): after your yes its text goes to the brain, and to a background agent that works by it. Again only after a yes when a file in it has changed. The other skills' names go along when it is not clear which one you mean, without those you switched off.
 - **"Make a skill out of what we just did"** sends your last requests that belong together, with what was done, to the brain once more. Nothing older than half an hour, and nothing private. You see the text before it is saved. It is saved in the skill folders of Claude Code and Codex, not under `data/`, so it stays there until you delete it.
 - **Add-ons that others wrote** may only do what they asked for. The settings page shows it. Those with "web" can reach the internet.
+- **The add-on home**, off until you switch it on, talks to the one address of your Home Assistant that you wrote down. What it tells you about your home goes to your brain and your voice, and into no log.
 - **Servers you connected** (`[servers.NAME]` in `data/setup.toml`, none unless you write one there) get what you have them look up or do. They are programs of others with your rights, and what they send on is up to their makers, also with everything local.
 
 ## Never read, never written down

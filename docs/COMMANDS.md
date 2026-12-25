@@ -153,6 +153,8 @@ More: [Routines and reminders](ROUTINES.md).
 - "What's eating my space?" One list, one yes, and files only go into the Recycle Bin.
 - "Install VLC." "What needs updating?" It shows the exact program and asks first.
 
+With the add-on **home** and [your own Home Assistant](HOME.md): "Turn off the office lights." "Is the garage door open?" Doors and locks ask first.
+
 ## Files, windows and clips
 
 More: [Windows, files and clips](PC.md).
