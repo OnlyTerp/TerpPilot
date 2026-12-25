@@ -60,6 +60,21 @@ When it comes up in a window in front of you, a small note appears beside it. It
 
 While you are live in OBS or share your screen, a reminder still rings, but the bar and the voice only say that there is one. What it is about appears when nobody else sees your screen any more. Your sticky notes are hidden as long, and TerpPilot asks before it shows or reads out your lists, your day or your notifications.
 
+## What it noticed
+
+If you ask TerpPilot to open the same thing, or for the weather, within the same half hour on at least four days, or ask it for the same three things right after each other on four days (two things on five), TerpPilot can offer to do it for you. It never does it by itself and never brings it up. Ask "what have you noticed?", and then tell it to set up the first one, or say no to it. Or look in the panel under **Memory**: **Set it up** makes a routine or a schedule out of it, **No** ends that offer for good. A schedule runs while TerpPilot is open.
+
+It counts from the start, but only what you ask it for, not what you do with the mouse, and only plain requests in English: opening an app, a site or a folder it knows, the sound, dark mode, a window's place, the weather. The counts stay on your PC for 30 days at most. [What it never counts](PRIVACY.md#what-it-learns-from-you). It was tried on made-up days so far, not on months of real use. "Stop noticing" switches it off and deletes what it counted, also which offers you settled. "Start noticing" switches it back on.
+
 ## Memory
 
-"Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?", and take things back with "forget that my dog is called Biscuit".
+"Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?" or "what do you know about my dog?", and take things back with "forget that my dog is called Biscuit" or "forget everything about my dog". [What else it learns, and how to forget all of it](PRIVACY.md#what-it-learns-from-you).
+
+### Your names, and your apps
+
+- "Remember that when I say the studio I mean OBS." "Remember that I call Discord the den."
+- "Remember that my browser is Brave." "Remember that I use Spotify for music." "Remember that I prefer Proton Mail for email."
+
+From then on "open the studio", "switch to my music app", "close the den" and "put my editor on the left screen" work at once, without an AI model. The kinds it knows are browser, music, mail, notes, editor, calendar, chat, terminal, video player and files. The app has to be installed, and to move or close it, it has to be open. If it opens the wrong app for a name you never explained, say "no, I meant OBS", and it knows from then on. If you had told it something else before, tell it the new one the same way: that takes the place of the old note.
+
+These are ordinary notes. When you name another browser as yours, that takes the place of the old one, and what you change or delete in the panel under Memory changes this too. If something on the screen or an app is really called that, it goes first. If two notes give one name to different apps, or one is only about work, TerpPilot does not guess, and the AI model decides. This works at once in English; in other languages the AI model takes it. Such a name only opens, shows, moves or closes an app. Anything that sends, buys or deletes asks you as always.

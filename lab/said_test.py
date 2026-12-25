@@ -27,14 +27,16 @@ keys = lambda t: [key(x) for x in t.split("|")]
 QUOTES = {
     "what counts in another language, see tongue_test.py": "Weck mich morgen um halb acht.",
     "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Like|Save|Your yes|Show it anyway|Private while others watch|Answer Claude Code here|Say when an agent waits|What it runs on",
-    "what the app shows, or its name": "TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Another program holds the microphone|No sound from your microphone|Your screen is shared in ...|You are live",
+    "what the app shows, or its name": "failed|40 of these went in earlier|TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Another program holds the microphone|No sound from your microphone|Your screen is shared in ...|You are live",
     "a heading": "Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow",
     "a word on a page, or a sound": "gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|Click Kubek|Click back",
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
     "what it does not do": "Remember my password",
-    "half a sentence, as an example": "send the invoice|in Paint|This|these three|there|even when you are closed",
+    "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
+    "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|these three|there|even when you are closed",
     "a word for a kind of model": "uncensored",
     "what he says while he dictates, see dictate_test.py": "All caps urgent|quote no way unquote|bullet point eggs|add Katrin to my words|add Y-A-V-U-Z to my words",
+    "it answers a question that is open, see voice/rules.py": "You sure?",
     "what counts only while a video is followed, see follow_test.py": "go back a step|which step is this?|let it play",
     "what counts only while a test runs, see quiz_test.py": "Give me a hint|skip it|stop the quiz",
     "what was said in the clip on top of the README": "On my right monitor, draw me a diagram of how a rocket gets to orbit.",
@@ -119,6 +121,7 @@ class Brain:
 
 class Page(injection_test.Page):
     tabs = [dict(id=20 + n, label=label, selected=not n, role="TabItem") for n, label in enumerate(("Home / X", "lofi hip hop - YouTube", "Invoice 2231 - Billing"))]
+    snapshot = None         # nothing here is still loading
     def links(s): return set()
     def aloud(s): return None
 
@@ -251,7 +254,9 @@ SCENES = [      # the page, what else is there, and the sentences
     ("social", lambda s: [agent(s), vars(s.host.workers.all[0]).update(state="failed", ended=time.time(), result="The page did not load.")], "Try again."),
     ("social", lambda s: reading(s, True), "Skip this part."), ("social", lambda s: reading(s, False), "Go on where you stopped."),
     ("social", answered, "Read me the rest."),
-    ("social", lambda s: s.notes.add("My dog is called Biscuit"), "forget that my dog is called Biscuit"),
+    ("social", lambda s: s.notes.add("My dog is called Biscuit"), "forget that my dog is called Biscuit|What do you know about my dog?"),
+    ("social", lambda s: [s.notes.add(x) for x in ("My dog is called Biscuit", "My dog is afraid of thunder")], "Forget everything about my dog."),
+    ("social", lambda s: [s.notes.add(x) for x in ("When I say the den I mean Discord", "When I say the studio I mean OBS", "My browser is Chrome", "I use Spotify for music", "My code editor is Discord")], "open the den|close the den|open the studio|bring up my browser|switch to my music app|put my editor on the left screen"),
     ("social", lambda s: privacy.names.add("Chase"), "You can look at Chase again"),
 ]
 MOMENT = {k: (page, set_) for page, set_, all_ in SCENES for k in keys(all_)}

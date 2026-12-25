@@ -73,6 +73,9 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
+| `src/tastes.py` | the user's own names for things and the apps they prefer, read out of their notes |
+| `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
+| `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |
 | `src/tongue.py`, `src/languages.toml` | languages other than English. The words themselves are all in the second file |
 | `src/likely.py`, `src/speakers.py`, `src/whose.py`, `src/wake.py`, `src/aloud.py` | names on the screen as a help for hearing, telling the PC's own sound from the user, whether a yes came from another voice, the start phrase, how text is read out |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |

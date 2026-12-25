@@ -150,6 +150,7 @@ TESTS.insert(20, "onair_test.py words")
 
 TESTS.append("ways_test.py")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
+TESTS.append("recalls_test.py"); STRICT.add("recalls")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
 TESTS.insert(8, "silence_test.py"); STRICT.add("silence")          # with "window" the whole way by keys, on a hidden desktop
 
@@ -214,6 +215,8 @@ TESTS.append("given_back_test.py")
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
+TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
+TESTS.append("notices_test.py"); STRICT.add("notices")
 TESTS.append("order_test.py")
 
 

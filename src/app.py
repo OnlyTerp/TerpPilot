@@ -3380,6 +3380,7 @@ class Server:
         self.lost, self.held = "", False                       # what could not be read at the start, for him; is his file still as he left it, and only out of reach
         self.failed_start = None                               # why it is not up yet, as the bar was told: a page that starts anew has to hear it again
         self.settings.update(meter.LIMITS)
+        self.settings.update(notice=True)                      # may it count what he does often, see notices.py
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
         self.settings.update(news=True)                        # may it look for a new version of itself, see renew.py
@@ -3459,6 +3460,8 @@ class Server:
             return self.set(silent=m["on"])
         if m["t"] == "say steps":
             return self.set(steps=m["on"])
+        if m["t"] == "say notice":
+            return self.set(notice=m["on"])
         if m["t"] == "leave out":
             return self.set(skip="\n".join(x for x in (self.settings["skip"].strip(), m["name"]) if x))
         if m["t"] == "result":

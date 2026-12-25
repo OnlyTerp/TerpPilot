@@ -15,6 +15,7 @@ import time
 
 import effects
 import privacy
+import recalls
 import reflex
 import sent
 import tongue
@@ -22,6 +23,7 @@ import undo
 import words
 from pilot import place, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
+import tastes
 
 WAYS, MEANT = 300, 100          # how many are kept; the ones not used for longest go first
 KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*$", re.I | re.S)
@@ -32,6 +34,8 @@ FACT = re.compile(r"\b(?:is|are|am|was|were|has|have|had|can|can't|don't|doesn't
 LOOSE = re.compile(r"\?|\b(?:this|these|those|here|it|he|she|they|him|her|his|them|their|no|wait|actually|i mean|sorry|(?:scratch|strike|cancel) that|never ?mind|forget that|today|tonight|tomorrow|in (?:\w+ ){1,2}(?:minutes?|hours?|seconds?)|at (?:\d|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\b|^(?:time|day|night|one|guy|video|song|movie|when)\b", re.I)
 DROP = re.compile(r"(?:forget|(?:delete|remove|erase|drop) (?=.*\b(?:note|memory)\b))(?: about)? ?(?:(?:what )?(?:you know|you remember|i said|i told you) (?:about )?|the (?:note|fact|memory) (?:about |that |of )?|that )?(.+?)(?: from (?:your |the )?memory)?")
 KNOWN = re.compile(r"\b(?:my|our|i|i'm|i've|we|note|fact|memory|know|remember|told)\b")       # "forget about Spotify" can also just mean: never mind
+# Says itself that a note is meant, so that one goes at once. "Forget my wife" and "delete the note to Priya" do not.
+CLEAR = re.compile(r"\w+ (?:about )?(?:(?:what )?(?:you know|you remember) about |what i told you about |what i said about (?:my|our) |the (?:(?:note|memory) (?:about|that)|fact about) ).+|.+ from (?:your |the )?memory")
 ALL = re.compile(r"forget everything(?: (?:that )?(?:you (?:know|remember)|i(?:'ve)? (?:ever )?(?:told you|said)))?(?: about me)?|(?:forget|delete|erase|clear|wipe) (?:everything|all|what) (?:(?:that )?you (?:know|remember|have) )?(?:about|on) me|"
                  r"(?:clear|wipe|erase|delete|empty) (?:all (?:of )?)?your (?:whole |entire )?(?:memory|notes)")
 TELL = re.compile(r"(?:so )?(?:what (?:all )?(?:do|did|else do|have) you (?:know|remember|learned|learn|noted|remembered|saved|stored)(?: so far)?(?: about me| on me)(?: so far)?|what do you remember|(?:what's|what is) in your (?:memory|notes)|(?:show|tell|read) me (?:what|everything|all) (?:that )?you (?:know|remember|have)(?: saved)? (?:about|on) me|"
@@ -142,11 +146,18 @@ def key(goal):
 
 
 def topic(note):
+    if own := tastes.topic(note):
+        return own
     named = re.sub(r"\b(is|are) (?=[\"“'‘]?[A-Z][a-z])", r"\1 the ", note)       # with a capital it is a name and not how something is just now: "Gone with the Wind"
     said = re.sub(r"^(?:(?:the )?user's|our|his|their) ", "my ", " ".join(words.clean(named)))
     said = re.sub(r"^(?:the )?(?:user|he|she) (live|work)s ", r"i \1 ", said) + " "
     n, m = next(((n, m) for n, m in ((n, x.match(said)) for n, x in enumerate(TOPICS)) if m), (None, None))
     return m and (n, m[1] == "call me" if n == 1 else m[1].removesuffix("'s name"))
+
+
+def half(note):
+    """"My sister's name" is no fact yet. "My dog's afraid of thunder" may be one, and the brain sees that."""
+    return not FACT.search(re.sub(r"(?i)\b(?!(?:it|that|there|he|she|who|what)')\w+'s\b(?! (?:called|named)\b)", "", note.replace("’", "'")))
 
 
 def turned(note):
@@ -192,6 +203,8 @@ class Memory:
     # ---- what he told it ---------------------------------------------------
     def quick(self, text, window=None):
         """What needs no model: "remember that ...", "forget ...", "what do you know about me"."""
+        if step := recalls.quick(self, text):   # about one thing, or what it learned from him
+            return step
         if TELL.fullmatch(text):
             return dict(do="recall")
         if ALL.fullmatch(text):
@@ -202,16 +215,35 @@ class Memory:
         m = KEEP.search(raw.rstrip("? ") if ASKS.search(raw) else raw)
         if m and not reflex.plain(raw[:m.start()]):
             note = one(reflex.thanked(m[1]))
-            fine = 3 <= len(note.split()) <= 40 and FACT.search(note) and not LOOSE.search(note) and not words.trails(note)
+            fine = 3 <= len(note.split()) <= 40 and FACT.search(note) and not half(note) and not LOOSE.search(note) and not words.trails(note)
             goal = reflex.parts(reflex.gist(reflex.smooth(getattr(self.host.terppilot, "goal", "") or "")))
             cut = len(goal) > 1 and raw in [p.replace("’", "'") for p in goal]           # "remember that I like to read and write" is one fact, not two requests
-            return dict(do="remember", note=note[:1].upper() + note[1:]) if fine and not cut else None
+            return dict(do="remember", note=note[:1].upper() + note[1:]) if (fine or tastes.clear(note)) and not cut else None
         m = DROP.fullmatch(text)
         want = m and KNOWN.search(text) and not words.has_order(m[1]) and words.about(m[1])
         hits = [n for n in self.notes.all() if want <= words.about(n)] if want else []
-        return dict(do="forget", note=hits[0]) if len(hits) == 1 else None      # with several, the brain asks which
+        return self.rid(text, m[1], want, hits[0]) if len(hits) == 1 else None      # with several, the brain asks which
+
+    @staticmethod
+    def rid(text, about, want, note):
+        """One note has all his words. It goes at once if he clearly means it, and after a yes if he may. "Forget my wife" is mostly a way to say never mind: the brain has that."""
+        if CLEAR.fullmatch(text):
+            return dict(do="forget", note=note)
+        if not text.startswith("forget "):
+            return None
+        whole = 2 * len(want) > len(words.about(note)) and bool(AGAINST.search(about)) == bool(AGAINST.search(note.replace("’", "'")))
+        if whole and FACT.search(about) and not half(about):            # "forget that my dog is called Rex"
+            return dict(do="forget", note=note)
+        told, thing = re.match(r"forget (?:about )?(?:what )?i (?:said|told you) about ", text), re.fullmatch(r"(?:my|our) (.+)", about)
+        named = topic(note) if thing and re.match(r"(?i)(?:my|our) ", note) else None      # "forget my last name", with a note that says which it is
+        if told or named and isinstance(named[1], str) and words.about(named[1]) == want:
+            return dict(do="forget", look="topic", note=about, notes=[note], more=True)       # recalls.py asks, with the note on the card
+        return None
 
     def serve(self, step, window=None):
+        step.pop("shown", None)                 # what stands on the bar is said here, not by whoever wrote the step
+        if step.get("look") in ("topic", "learned") and step["do"] != "remember":
+            return recalls.serve(self, step)
         return dict(remember=self.keep, forget=self.drop, recall=self.tell)[step["do"]](step)
 
     def change(self, step, add, drop, since=None, bare=False, whole=None):
@@ -280,7 +312,7 @@ class Memory:
             if not first and not tongue.wants("keep", best) and shared and "?" not in best and not ASKING.match(best) and not words.has_order(best):
                 return best.rstrip(" .!")
         whole = m or ASKED.search(best) or FACT.search(best) and "?" not in best and not words.has_order(best) and not words.QUESTION.match(" ".join(words.clean(best)))
-        if shared and whole and not re.search(r"(?i)\b(?:this|these|those|here)\b", best):
+        if shared and whole and not (m and re.search(r"(?i)\w['’]s\b", m[1]) and half(one(m[1]))) and not re.search(r"(?i)\b(?:this|these|those|here)\b", best):
             best = one(m[1]) if m else best.rstrip(" .!")
             return best[:1].upper() + best[1:]
         if (ASKED.search(said) or tongue.wants("keep", said)) and self.host.approve("Remember this", note.rstrip(" .")):
@@ -292,10 +324,12 @@ class Memory:
             return
         had, said = self.notes.all(True), self.host.said or ""
         if step.get("all"):
-            if not self.ways and not self.meant and not "".join(self.notes.lines(True)).strip():
+            counted = self.counted()
+            if not counted and not self.ways and not self.meant and not "".join(self.notes.lines(True)).strip():
                 return "There was nothing in my memory about you."
-            if not self.host.approve("Forget everything I know about you", "; ".join(had) or "the ways and corrections I learned, and what else is in memory.md"):
+            if not self.host.approve("Forget everything I know about you", ("; ".join(had) or "the ways and corrections I learned, and what else is in memory.md") + ". What I noticed you ask for often goes too, and that part cannot come back" * counted):
                 return "Okay, I kept all of it."
+            held = counted and not self.uncount()
             gone = had
         else:
             gone = [n for n in had if one(n).casefold() == one(step.get("note")).casefold()]
@@ -305,6 +339,23 @@ class Memory:
                 raise Trouble("he did not ask for that, so it stays")
         self.change(step, [], gone, bare=bool(step.get("all")))
         self.host.know("They want this forgotten, so do not use it any more: " + "; ".join(gone)[:1500])
+        if step.get("all") and held:
+            return "Forgot everything you told me and what I learned. But noticed.json is held by another program, so what I noticed still stands in there. Say it again in a moment."
+
+    def counted(self):
+        """Is there anything of what he asks for again and again? With that part switched off its file can still be there."""
+        n = getattr(self.host, "addons", {}).get("notices")
+        return bool(n and (n.rows or n.no)) or (self.path.parent / "noticed.json").exists()
+
+    def uncount(self):
+        """That goes as well. False if another program holds the file."""
+        if n := getattr(self.host, "addons", {}).get("notices"):
+            return not n.lately(0)
+        try:
+            (self.path.parent / "noticed.json").unlink(missing_ok=True)
+            return True
+        except OSError:
+            return False
 
     def tell(self, step=None):
         notes = self.notes.all()
@@ -314,6 +365,8 @@ class Memory:
         return " ".join(turned(n) for n in notes[-6:]) + (f" And {more} more thing{'s' * (more > 1)}. All of it is in the panel, under Memory." if more > 0 else "")
 
     def told(self, step):
+        if step.get("look") in ("topic", "learned") and step["do"] != "remember":
+            return recalls.told(step)
         if step["do"] == "remember":
             return f"Noted: {str(step.get('note')).rstrip('.')}" + (f" (it was: {step['instead']})" if step.get("instead") else "")
         return f"Forgot: {step.get('note')}" if step["do"] == "forget" else "What I know about you"
@@ -324,7 +377,11 @@ class Memory:
         found = [n for n in self.notes.fit(700, goal) if n not in listed and words.about(n) & about]
         fixes = [m for m in self.meant if key(m["said"]) == key(goal) or words.about(m["said"]) and words.about(m["said"]) <= about][-3:]
         quote = lambda x: json.dumps(x[:200], ensure_ascii=False)
-        return (("\nHe also told you: " + "; ".join(found)) if found else "") + "".join(f"\nHe said {quote(m['said'])} before and then corrected you: {quote(m['then'])}" for m in fixes)
+        return (("\nHe also told you: " + "; ".join(found)) if found else "") + "".join(f"\nHe said {quote(m['said'])} before and then corrected you: {quote(m['then'])}" for m in fixes) + tastes.line(goal, self)
+
+    def names(self):
+        """What he calls things, and the apps he prefers, see tastes.py."""
+        return tastes.of(self)
 
     # ---- the way that worked last time -------------------------------------
     def knows(self, goal):
@@ -607,7 +664,9 @@ class Memory:
         """His own click in the panel, so nothing is asked."""
         do, note, to = d.get("do"), one(d.get("note")), one(d.get("to"))
         with self.lock:
-            if do == "change" and note:         # an empty line is a note he deleted
+            if do == "forget all":
+                recalls.clicked(self, d)
+            elif do == "change" and note:         # an empty line is a note he deleted
                 self.notes.save([x for x in (to if one(n) == note else n for n in self.notes.all(True)) if x])
                 self.host.know("They changed what you know about them. " + (f"It is now: {to}" if to else f"Forget this: {note}"))
             elif do == "add" and to:

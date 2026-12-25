@@ -47,6 +47,7 @@ import reflex
 import saves
 import sent
 import small
+import tastes
 import terminal
 import tongue
 import truth
@@ -2920,6 +2921,8 @@ class TerpPilot:
             if hit is None and web and reflex.aims(goal) and page.snapshot:     # not there: perhaps the page is still coming up
                 had = [r["label"] for r in page.body]
                 hit = reflex.find(goal, page) if had != [r["label"] for r in page.filled()] else None
+            if his := self.recollect("names"):  # "open the studio": what he calls it, and which app he prefers
+                hit = tastes.hit(goal, hit, page, look if page is not None and not game else lambda: [], desktop, his)
             if hit is None or hit is not extra and hit.kind in ("click", "app") and self.open and not reflex.aims(goal):     # "Kim Osei" after "Which Kim?" is not a row to press
                 return None
             sound = hit.kind == "pc" and (hit.value["act"] if isinstance(hit.value, dict) else hit.value) in pc.SOUND | pc.MEDIA
