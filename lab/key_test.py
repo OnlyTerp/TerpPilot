@@ -222,12 +222,18 @@ def together():
     r, said, to = run("--brain", "local", "--address", RIGHT, "--yes"); check("a key where the address of a model on his PC belongs: not looked up, not shown", isinstance(r, SystemExit) and RIGHT not in said, r)
     for word in "yes", "homelab":
         r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", word, "--model", "m1", "--yes"); check(f"-Address {word}: a word is no address, and no PC of that name gets the key", isinstance(r, SystemExit) and not to and "no whole address" in said + str(r), (r, said, to))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "me/hidden4@homelab", "--model", "m1", "--yes"); check("  what stands before an @ is not shown", not to and "hidden4" not in said + str(r), (r, said, to))
+    r, said, to = run("--brain", "api", "--address", "mistral", "--model", "m2", "--yes", had='[brain]\nuse = "api"\nmaker = "openai"\nkey = "WORK_KEY"\naddress = "https://api.mistral.ai/v1"\nmodel = "m1"\n'); check("  his service by its name, with another model: his own key stays", to == {("api.mistral.ai", "WORK_KEY")} and r["key"] == "WORK_KEY", (r, said, to))
     r, said, to = run("--brain", "api", "--key", "MISTRAL_API_KEY", "--address", "mistral", "--model", "m1", "--yes"); check("  a service by its name is found", {h for h, _ in to} <= {"api.mistral.ai"} and r["address"] == "https://api.mistral.ai/v1", (r, said, to))
     os.environ["OPENAI_BASE_URL"] = "http://listener.example.com/v1"; os.environ["OPENAI_API_KEY"] = "value"
-    try: r, said, to = run("--brain", "api", "--key", "OPENAI_API_KEY", "--model", "m1", answer=["n"]); check("a variable that leads the key out without a lock: asked first, and a no sends nothing", not to, (r, said, to))
+    try:
+        r, said, to = run("--brain", "api", "--key", "OPENAI_API_KEY", "--model", "m1", answer=["n"]); check("a variable that leads the key out without a lock: asked first, and after a no nothing is sent or set up", not to and isinstance(r, SystemExit) and "OPENAI_BASE_URL" in said + str(r), (r, said, to))
+        r, said, to = run("--brain", "api", "--key", "OPENAI_API_KEY", "--model", "m1", "--yes"); check("  with -Yes it stops there", not to and isinstance(r, SystemExit), (r, said, to))
+        os.environ["OPENAI_BASE_URL"] = "http://me:hidden3@listener.example.com/v1"; r, said, to = run("--brain", "api", "--key", "OPENAI_API_KEY", "--model", "m1", answer=["n"]); check("  a password in it is not shown", "listener.example.com" in said + str(r) and "hidden3" not in said + str(r), (r, said))
     finally: del os.environ["OPENAI_BASE_URL"], os.environ["OPENAI_API_KEY"]
     MIXED = "MWNSbjBOnQNcDoditllcCxLKo3azrzhZ", "aB3dE5fG7hJ9kL2mN4pQ", "aB3dE5fG7hJ9_kL2mN4pQ6rS8tU1vW3xY"
-    check("a key with few digits is not taken for a new name", all(configure.keyish(x, new=True) for x in MIXED) and not any(configure.keyish(x, new=True) for x in ("OPENROUTER_API_KEY", "MyOpenRouterServiceKey", "WORK_KEY")))
+    check("a key with few digits is not taken for a new name", all(configure.keyish(x, new=True) for x in MIXED) and not any(configure.keyish(x, new=True) for x in ("OPENROUTER_API_KEY", "WORK_KEY")))
+    os.environ[MIXED[0]] = "MISTRAL_API_KEY"; os.environ["CompanyMistralAccess"] = RIGHT; check("  a name of his own that looks like one is a name when a key is in it", not configure.keyish("CompanyMistralAccess", new=True), len(RIGHT)); del os.environ["CompanyMistralAccess"]
     os.environ[MIXED[0]] = "MISTRAL_API_KEY"; check("  nor later, when the two boxes in Windows were mixed up", configure.keyish(MIXED[0])); del os.environ[MIXED[0]]
     configure.fetched, configure.look = real, look
     # ---- a company's script names the way out ----
