@@ -16,6 +16,7 @@ def current():
     asked, there = [], {1: "One", 2: "Two"}
     row = lambda n: dict(window_id=n, pid=5, title=there[n], app_name="order.exe", is_on_screen=n not in small | hidden, minimized=n in small, bounds=dict(width=500), z_index=9 - n)
     d, small = desktop.Desktop(Fake(call=lambda tool, **k: (asked.append(tool), dict(ok=True, data=dict(windows=[row(n) for n in sorted(there)])))[1])), set(); hidden = set()
+    d.watching = False; time.sleep(.3)          # its own look at the window in front would change d.front in the middle of this
     was, native.shape, titles, native.titles = native.shape, lambda h: (h in small, h in hidden), native.titles, lambda: [(n, 5, there[n]) for n in sorted(there)]
     kind, desktop.page.modern = desktop.page.modern, lambda h: False
     def at(): n, w = len(asked), d.current(); return w and w.at["window_id"], len(asked) - n
