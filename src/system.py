@@ -134,7 +134,9 @@ def starts(path):
 
 
 def simple(name):
-    return " ".join(re.findall(r"[a-z0-9]+", re.sub(r"\.exe$", "", str(name).casefold())))
+    """Letters of every script stay, with the marks that belong to them: "Наушники" or "扬声器" is all the name that a device has on some PCs."""
+    name = re.sub(r"\.exe$", "", unicodedata.normalize("NFC", str(name)).casefold().replace("i\u0307", "i"))         # the last is a Turkish capital i
+    return " ".join(re.findall(r"[a-z0-9]+", name) if name.isascii() else "".join(x if x.isalnum() or unicodedata.category(x)[0] == "M" and x != "\ufe0f" else " " for x in name).split())
 
 
 def meant(name, open_):
@@ -2276,6 +2278,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return f"Sound plays on {listed(n for _, n, on in every if on)}." + (f" There is also {listed(n for _, n, on in every if not on)}." if len(every) > 1 else "")
         hits = [d for d in every if to in simple(d[1])] or [d for d in every if set(to.split()) & (set(simple(d[1]).split()) - {"audio", "device", "high", "definition"})] or \
                ([d for d in every if not d[2]] if to in ("other", "the other one", "other one") and len(every) == 2 else [])
+        if len(hits) > 1:                        # "микрофон USB" where every one is called a микрофон: the one that has more of his words
+            most = lambda d: len(set(to.split()) & set(simple(d[1]).split()))
+            hits = [d for d in hits if most(d) == max(map(most, hits))]
         if not flow and "hands" not in to:       # Windows 10 lists a Bluetooth headset twice: once for music, and once as "Hands-Free", which sounds like a telephone
             twin = lambda d: next((x for x in every if not PHONE.search(x[1]) and model(x[1]) == model(d[1])), d) if PHONE.search(d[1]) else d
             hits = list(dict.fromkeys(map(twin, hits)))

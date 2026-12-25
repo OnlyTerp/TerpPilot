@@ -126,7 +126,27 @@ def sliders():
             bar = next(c for c in vars(listen).values() if isinstance(c, type) and "bar" in vars(c)).bar(None, w); check(f"YouTube in {land}: how far the video is", bar and bar[0] is time_, bar)
 
 
-for part in (old_files, commands, dates, frames, sliders):
+def devices():
+    import system
+    from types import SimpleNamespace as N
+    def pick(every, to, flow=0):
+        now = [next((i for i, _, on in every if on), None)]; s = object.__new__(system.System)
+        s.sound, s.host = N(all=lambda f: [(i, n, i == now[0]) for i, n, _ in every], use=lambda i: now.__setitem__(0, i)), N()
+        with With(system.undo, setting=lambda *a, **k: None):
+            try: said = s.do_output(dict(to=to), None, flow)
+            except system.Trouble as e: return str(e)
+        return said or now[0]
+    for land, first, second, word in (("Russian", "Динамики (Realtek)", "Наушники", "наушники"), ("Greek", "Ηχεία (Realtek)", "Ακουστικά", "ακουστικά"), ("Chinese", "扬声器 (Realtek)", "耳机", "耳机"), ("Thai", "ลำโพง (Realtek)", "หูฟัง", "หูฟัง")):
+        got = pick([(1, first, True), (2, second, False)], word); check(f"{land} PC: a sound device by its name", got == 2, got)
+    got = pick([(1, "Микрофон (Realtek)", True), (2, "Микрофон (USB Device)", False)], "микрофон USB", 1); check("two microphones that begin alike: the one with more of his words", got == 2, got)
+    got = pick([(1, "Динамики (USB)", True), (2, "Наушники (USB)", False)], "usb"); check("and when nothing tells them apart he is asked", "more than one" in str(got), got)
+    check("a plain name stays as it was", [system.simple(x) for x in ("msedge.exe", "Realtek(R) Audio_2", "DualSense\u2122", None)] == ["msedge", "realtek r audio 2", "dualsense", "none"])
+    check("a Turkish capital i, and letters written in two pieces", system.simple("\u0130stanbul") == "istanbul" and system.simple("Mu\u0308ller") == system.simple("M\u00fcller") == "m\u00fcller")
+    s = object.__new__(system.System); s.windows = lambda: [(1, 1, "mystery.exe", "Блокнот"), (2, 2, "weixin.exe", "微信")]
+    got = [(s.match(x) or [None])[0] for x in ("блокнот", "微信", "Почта")]; check("a window by its Russian or Chinese name", got == [1, 2, None], got)
+
+
+for part in (old_files, commands, dates, frames, sliders, devices):
     try: part()
     except Exception as e:
         import traceback; traceback.print_exc(); check(part.__name__, False, repr(e))
