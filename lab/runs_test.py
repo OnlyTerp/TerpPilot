@@ -1,0 +1,238 @@
+"""Routines as he uses them by voice: a run that stops and goes on, waits and conditions, changes, a lesson, one long request. The real Habits with a host that writes down what it is asked to do.
+
+    python lab/runs_test.py
+"""
+from here import ROOT, SCRATCH
+import json, shutil, sys, time
+sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
+from pathlib import Path
+from habits import Declined, Habits, Trouble
+
+HOME, count = Path(SCRATCH + "/runs"), [0, 0]
+shutil.rmtree(HOME, ignore_errors=True); HOME.mkdir(parents=True)
+
+
+def ok(name, good, note=""):
+    count[0] += bool(good); count[1] += 1
+    print("PASS" if good else "FAIL", f"{name:70}", note)
+
+
+class Host:
+    def __init__(self, name):
+        self.data, self.said, self.yes, self.desktop, self.addons, self.pause = HOME / name, "", True, None, {}, 0
+        self.data.mkdir(exist_ok=True)
+        self.pushed, self.told, self.did, self.asked, self.answers = [], [], [], [], {}
+    def push(self, **d): json.dumps(d); self.pushed.append(d)
+    def say(self, text, exact=False): self.told.append(text)
+    def quote(self, text): self.told.append(text)
+    def log(self, kind, **d): pass
+    def approve(self, what, item=""): self.asked.append((what, item)); return self.yes
+    def do(self, text, **more):
+        self.said = text; self.did.append(text); time.sleep(self.pause)
+        r = self.answers.get(text, dict(status="done", say="Done.", steps=[dict(do="click")]))
+        return r.pop(0) if isinstance(r, list) and r else r or dict(status="done")
+
+
+class Mine(Habits):
+    window = ""
+    def shown(self, hwnd=None):
+        if self.window is None: raise Trouble("that window is private")
+        return self.window
+    def programs(self): return {"obs64.exe"}
+
+
+def begin(name, **routines):
+    host = Host(name); h = Mine(host)
+    h.state["routines"] = {n.replace("_", " "): dict(steps=s) for n, s in routines.items()}; h.names = {n: n for n in h.state["routines"]}
+    return host, h
+
+
+def over(h, limit=8):
+    end = time.time() + limit
+    while h.running and time.time() < end: time.sleep(.01)
+    end, had = time.time() + 1, -1
+    while time.time() < end and had != (had := len(h.host.told)) or h.running: time.sleep(.1)
+
+
+def say(h, text):
+    """As the program does it: the short way if there is one, and then he is told, and the request is noted."""
+    h.host.said, step = text, h.quick(text)
+    if not step: h.touched = False; h.noted(text, dict(status="done", steps=[dict(do="click")])); return None
+    try: back = h.serve(dict(step))
+    except Trouble as e: back = e
+    h.noted(text, dict(status="done", steps=[step]))
+    return back
+
+
+FAIL = dict(status="failed", say="Twitch did not load.")
+FOUR = ["open OBS", "start the recording", "open Twitch", "mute Discord"]
+
+# ---- it stops, and goes on
+host, h = begin("goes", stream_mode=["open OBS", "wait until it says Ready", "open Twitch"])
+h.window = "Loading"; say(h, "stream mode"); time.sleep(.2)
+ok("it waits for the text", host.did == ["open OBS"] and h.running)
+h.window = "OBS Ready"; over(h); ok("and goes on once it is there", host.did == ["open OBS", "open Twitch"], host.did)
+host, h = begin("retry", stream_mode=["open OBS", "if it says Offline, open Twitch, otherwise mute Discord", "say all set"])
+h.window = "you are Offline"; host.answers["open Twitch"] = [FAIL]; say(h, "stream mode"); over(h)
+ok("a condition that is true, and its request fails: it stops there", host.did == ["open OBS", "open Twitch"] and "stopped at step 2 of 3" in host.told[-1], host.told)
+say(h, "where did you stop"); ok("where did you stop", "step 2 of 3" in host.told[-1], host.told[-1])
+h.window = "Online"; say(h, "try again"); over(h)
+ok("try again looks anew, and does the rest", host.did == ["open OBS", "open Twitch", "mute Discord"] and "all set" in host.told, host.did)
+ok("nothing left: try again is not about it", h.quick("try again") is None and h.quick("go on") is None)
+h.close()
+host, h = begin("restart", stream_mode=FOUR)
+host.answers["open Twitch"] = dict(status="failed", say="too slow", late=True); say(h, "stream mode"); over(h); h.close()
+again = Host("restart"); g = Mine(again); say(g, "go on with stream mode"); over(g)
+ok("after a restart it goes on at that step", again.did == ["open Twitch", "mute Discord"], again.did)
+g.close()
+host, h = begin("skip", stream_mode=FOUR); host.answers["open Twitch"] = dict(FAIL, late=True); say(h, "stream mode"); over(h); say(h, "skip it"); over(h)
+ok("skip it", host.did == FOUR and host.did.count("open Twitch") == 1, host.did); h.close()
+host, h = begin("pause", stream_mode=FOUR); host.pause = .2; say(h, "stream mode"); time.sleep(.05); say(h, "pause the routine"); over(h)
+ok("pause the routine", host.did == ["open OBS"], host.did); say(h, "play some music"); had = h.quick("try again"); say(h, "go on"); over(h)
+ok("go on, also after he asked for something else; try again is about that", host.did == FOUR and had is None, (host.did, had)); h.close()
+host, h = begin("other", stream_mode=FOUR); host.answers["open Twitch"] = [FAIL]; say(h, "stream mode"); over(h); say(h, "try again"); over(h)
+ok("the rest ran on, so only the failed one is done again", host.did == FOUR + ["open Twitch"], host.did)
+host.yes = False; host.said = "read this page"
+for step in (dict(act="course", how="over"), dict(act="course", how="over", sign="x")):
+    try: h.serve(dict(do="habit", **step)); bad = True
+    except Trouble: bad = False
+    ok("a model that was told to by a page: he is asked", not bad and host.asked and not h.running, host.asked[-1:])
+for step in (dict(act="edit", edit=dict(act="remove", name="stream mode", step=0)), dict(act="long", steps=["delete all"]), dict(act="lesson", start="x")):
+    try: h.serve(dict(do="habit", **step)); bad = True
+    except Trouble: bad = False
+    ok(f"a model cannot do {step['act']}", not bad and h.steps("stream mode") == FOUR and "delete all" not in host.did)
+h.close()
+
+# ---- changed, taught, said in one go
+host, h = begin("edit", stream_mode=FOUR)
+say(h, "In stream mode, move step 4 to the start"); ok("move a step", h.steps("stream mode")[0] == "mute Discord", h.steps("stream mode"))
+say(h, "what are the steps of stream mode"); ok("read out", "Stream mode has 4 steps" in host.told[-1], host.told[-1:])
+say(h, "rename stream mode to Show Time"); ok("rename", list(h.state["routines"]) == ["Show Time"], list(h.state["routines"])); h.close()
+host, h = begin("lesson")
+say(h, "Let me teach you a routine called Podcast Setup"); say(h, "open Audacity"); say(h, "mute Discord"); say(h, "ignore that"); say(h, "turn the volume to 30"); say(h, "done")
+ok("a lesson becomes a routine", h.state["routines"].get("Podcast Setup", {}).get("steps") == ["open Audacity", "turn the volume to 30"], (h.state["routines"], host.told[-1:]))
+say(h, "podcast setup"); over(h); ok("and runs", host.did == ["open Audacity", "turn the volume to 30"], host.did); h.close()
+host, h = begin("long"); said = "First open OBS, then start the recording, after that open Twitch and finally mute Discord"
+host.answers["open Twitch"] = [FAIL]; ok("a long request may go on, so nobody cuts him off", h.quick(said).get("more")); say(h, said); over(h)
+ok("a long request stops where it fails", host.did == ["open OBS", "start the recording", "open Twitch"], host.did); say(h, "try again"); over(h)
+ok("and goes on from there", host.did[3:] == ["open Twitch", "mute Discord"], host.did)
+host.said = "remember what I just did as stream mode"; h.serve(dict(do="habit", act="keep", name="stream mode")); ok("then it can be kept", h.steps("stream mode") == FOUR, h.steps("stream mode")); h.close()
+host, h = begin("blanks", send_update=["open the chat with {who}", "write {topic} is ready"])
+say(h, "send update to Sam about the launch"); over(h); ok("two blanks", host.did == ["open the chat with Sam", "write the launch is ready"], host.did); h.close()
+host, h = begin("rest of it", find_recipe=["search for {it} recipe"], find_recipe_book=["look for {it} in the shop"])
+say(h, "Find recipe Mac and Cheese"); over(h); ok("the rest goes right into it", host.did == ["search for Mac and Cheese recipe"], host.did)
+ok("asked as a whole, so the and stays in", (h.whole("find recipe salt and vinegar") or {}).get("with") == dict(it="salt and vinegar"))
+say(h, "find recipe book pasta"); over(h); ok("the longer name first", host.did[-1:] == ["look for pasta in the shop"], host.did); h.close()
+host, h = begin("nested", morning=["open my mail", "run stream mode"], stream_mode=["open OBS", "repeat 2 times: next song"])
+h.begin("morning"); over(h); ok("a routine in a routine", host.did == ["open my mail", "open OBS", "next song", "next song"], host.did); h.close()
+host, h = begin("private", stream_mode=["if it says Offline, open Twitch", "mute Discord"]); h.window = None; say(h, "stream mode"); over(h)
+ok("a private window is not looked at, and nothing is guessed", host.did == [] and "private" in host.told[-1], host.told); h.close()
+host, h = begin("ends", stream_mode=["open OBS", "if it says Offline, stop", "open Twitch"]); h.window = "Offline"; say(h, "stream mode"); over(h)
+ok('"if it says Offline, stop" ends the routine', host.did == ["open OBS"] and "ended at step 2" in host.told[-1] and h.quick("go on") is None, (host.did, host.told))
+h.window = "Online"; say(h, "stream mode"); over(h); ok("and goes on where it does not say so", host.did[1:] == ["open OBS", "open Twitch"], host.did); h.close()
+host, h = begin("asks", stream_mode=["open OBS", "ask me before you go on", "open Twitch"]); host.yes = False; say(h, "stream mode"); over(h)
+ok("it asks, and without a yes it is paused", host.did == ["open OBS"] and len(host.asked) == 1, host.told); say(h, "go on"); over(h)
+ok("go on is that yes", host.did == ["open OBS", "open Twitch"] and len(host.asked) == 1, (host.did, host.asked)); h.close()
+# ---- what he is told is true, and nothing is left from the time before
+late, HELLO = dict(FAIL, late=True), "send hello to Sam"
+host, h = begin("early", stream_mode=["open OBS", "ask me before you go on", HELLO]); host.pause = .3; say(h, "stream mode"); time.sleep(.05); say(h, "pause the routine"); over(h)
+host.yes = False; say(h, "go on"); over(h); ok("paused before a question he never heard: go on asks it", len(host.asked) == 1 and HELLO not in host.did, (host.did, host.asked))
+say(h, "start over"); time.sleep(.05); say(h, "pause the routine"); over(h); say(h, "go on"); over(h); ok("also when he heard it in the run before", len(host.asked) == 2 and HELLO not in host.did, (host.did, host.asked)); h.close()
+host, h = begin("reason", stream_mode=["open OBS", "if it says Offline, open Twitch", "mute Discord"]); h.window = "Offline"; host.answers = {"open OBS": dict(FAIL, say="No such program."), "open Twitch": FAIL}; say(h, "stream mode"); over(h)
+ok("the reason is that of the step it stopped at", "Twitch did not load" in host.told[-1], host.told[-1]); h.close()
+host, h = begin("redo", stream_mode=FOUR); host.answers["open Twitch"] = [late]; say(h, "stream mode"); over(h); say(h, "do step 1 again"); over(h)
+ok("one step done again, and others still wait: not ready", "is ready" not in host.told[-1] and "step 3 of 4" in host.told[-1], host.told[-1])
+say(h, "rename stream mode to Show Time"); ok("the run has the new name, in the file as well", json.loads((host.data / "habits.json").read_text("utf-8"))["course"]["name"] == "Show Time"); h.close()
+host, h = begin("without"); host.answers["start the recording"] = [FAIL]; say(h, "First open OBS, then start the recording, after that open Twitch and finally mute Discord"); over(h); say(h, "skip it"); over(h)
+ok("a step he left out does not count as done", "3 of 4" in host.told[-1], host.told[-1]); h.close()
+host, h = begin("planned", stream_mode=["open OBS", "if it says Offline, stop", "open Twitch", "mute Discord"]); h.window = "Offline"; host.answers["open OBS"] = [FAIL]; say(h, "stream mode"); over(h)
+ok("nor do those after a planned end", "1 of 4 done" in host.told[-1], host.told[-1]); h.window = "Online"; say(h, "stream mode"); over(h); h.window = "Offline"; say(h, "do step 2 again"); over(h)
+ok("and what was done before stays done", h.state["course"]["state"] == ["done"] * 4, h.state["course"]["state"]); h.close()
+host, h = begin("two", stream_mode=FOUR, tea=["wait 5 seconds"]); host.answers["open Twitch"] = [late]; h.begin("tea"); say(h, "stream mode"); end = time.time() + 4
+while h.state["course"]["how"] != "late" and time.time() < end: time.sleep(.05)
+ok("the planner hears that it stopped, while another one runs", h.running and "Stream mode stopped at step 3" in h.around(), h.around()); over(h); h.close()
+host, h = begin("planner", stream_mode=FOUR); say(h, "let me teach you a routine called tea"); h.errands.append("what are the steps of stream mode"); say(h, h.errands[0]); h.errands.clear(); say(h, "open Audacity")
+ok("a step after something scheduled is noted", h.lesson.steps() == ["open Audacity"], h.lesson.steps()); h.close()
+host, h = begin("off", stream_mode=["if it says Offline, run tea", "mute Discord"], tea=[HELLO, "open Twitch"]); h.window, seen, do = "Offline", [], host.do
+host.do = lambda text: (seen.append((host.data / "habits.json").read_bytes()), do(text))[1]; say(h, "stream mode"); over(h); h.close()
+again = Host("off again"); (again.data / "habits.json").write_bytes(seen[1]); g = Mine(again); g.window = "Offline"; say(g, "go on with stream mode"); over(g)
+ok("the PC went off inside an if: what was sent is not sent again", again.did == ["open Twitch", "mute Discord"], again.did); g.close()
+
+# ---- other steps than usual, this once
+FIVE = FOUR + ["turn the volume to 30"]
+host, h = begin("once", stream_mode=FIVE); say(h, "Stream mode without Discord."); over(h)
+ok("without Discord", host.did == FOUR[:3] + FIVE[4:] and h.steps("stream mode") == FIVE and not host.asked, (host.did, host.asked))
+ok("he hears what is left out", any("without step 4, mute Discord" in x for x in host.told), host.told)
+ok("the panel shows it as left out", [x["state"] for x in [d for d in host.pushed if d.get("do") == "course"][-1]["steps"]] == ["done"] * 3 + ["skipped", "done"])
+back = say(h, "where did you stop with stream mode"); ok("and it is through", "4 of 5 steps. 1 left out" in str(back) and h.quick("go on") is None, back); host.did.clear()
+say(h, "start stream mode over"); over(h); ok("start over leaves it out again", host.did == FOUR[:3] + FIVE[4:], host.did); host.did.clear()
+say(h, "stream mode"); over(h); ok("the next time it is whole again", host.did == FIVE and "out" not in h.state["course"], host.did); host.did.clear()
+say(h, "only the first two steps of stream mode"); over(h); ok("only the first two", host.did == FOUR[:2], host.did); host.did.clear()
+say(h, "start stream mode but skip steps two and four"); over(h); ok("two left out", host.did == [FIVE[0], FIVE[2], FIVE[4]], host.did); h.close()
+host, h = begin("once_stops", stream_mode=FIVE); host.answers["open Twitch"] = [dict(FAIL, late=True)]; say(h, "start stream mode without Discord"); over(h); say(h, "where did you stop"); ok("it stops, and says where", "step 3 of 5" in host.told[-1], host.told[-1])
+h.close(); again = Host("once_stops"); g = Mine(again); say(g, "go on with stream mode"); over(g)
+ok("go on, after a restart: Discord stays left out", again.did == ["open Twitch", "turn the volume to 30"], again.did); again.did.clear()
+say(g, "go on with stream mode from step three"); over(g); ok("from step three as well", again.did == ["open Twitch", "turn the volume to 30"], again.did); again.did.clear()
+say(g, "go on with stream mode from step four"); over(g); ok("but not if he names it", again.did == FIVE[3:], again.did); g.close()
+host, h = begin("once_paused", stream_mode=FIVE); host.pause = .2; say(h, "stream mode from step two"); time.sleep(.05); say(h, "pause the routine"); over(h)
+ok("paused in the middle", host.did == FIVE[1:2] and "paused before step 3 of 5" in str(host.pushed), host.did); say(h, "go on"); over(h); ok("and on, without the first", host.did == FIVE[1:], host.did); h.close()
+host, h = begin("once_nested", morning=["open my mail", "run stream mode", "repeat 2 times: next song", "open my calendar"], stream_mode=FOUR[:2])
+say(h, "start morning without step two"); over(h); ok("a routine in it is one step of his", host.did == ["open my mail", "next song", "next song", "open my calendar"], host.did); host.did.clear()
+say(h, "start morning from step three"); over(h); ok("and so is a repeat", host.did == ["next song", "next song", "open my calendar"], host.did); h.close()
+host, h = begin("once_not", stream_mode=FOUR, send_update=["open the chat with {who}", "write {topic} is ready"]); h.state["routines"]["by hand"] = dict(steps=['Press "A"', 'Press "B"'], taught={'Press "A"': {}}); h.names["by hand"] = "by hand"
+back = say(h, "start by hand without step two"); ok("shown by hand: it says why not", isinstance(back, Trouble) and "shown by hand" in str(back) and not h.running, back)
+back = say(h, "send update without step two"); ok("a blank that nobody filled", isinstance(back, Trouble) and not host.did and not h.running, back)
+for more in ({}, dict(sign="x")):
+    try: h.serve(dict(do="habit", act="once", name="stream mode", steps=[0], says="", **more)); bad = True
+    except Trouble: bad = False
+    ok("a model cannot do once", not bad and not host.did)
+step = h.quick("stream mode without Discord"); host.said, host.yes = "read this page", False
+try: h.serve(step); bad = True
+except Trouble: bad = False
+ok("and without his words he is asked", not bad and host.asked and not host.did, host.asked); h.close()
+host, h = begin("once_step", stream_mode=FOUR, evening=["stream mode without Discord", "open Spotify"]); inner = host.do
+def tries(text, **more):
+    host.said = text
+    if step := h.quick(text):
+        try: h.serve(step)
+        except Trouble as e: return dict(status="failed", say=str(e))
+    return inner(text, **more)
+host.do = tries; h.begin("evening"); over(h); ok("as a step of another one: it says that it cannot, and nothing runs beside it", host.did == ["open Spotify"] and "cannot be a step" in host.told[-1], (host.did, host.told)); h.close()
+host, h = begin("asks_inside", stream_mode=["if it says Offline, ask me before you go on", "open Twitch"]); h.window = "Offline"; host.yes = False; say(h, "stream mode"); over(h)
+ok("ask me first inside an if: a no pauses it", not host.did and h.state["course"]["how"] == "paused", h.state["course"]); say(h, "go on"); over(h)
+ok("and go on is the answer to it", host.did == ["open Twitch"], (host.did, h.state["course"])); h.close()
+host, h = begin("other_window", stream_mode=["wait until it says Ready", "type hello", "open Twitch"]); h.window, at, inner, told = "Loading", [7], host.do, []
+h.front = lambda: at[0]; host.do = lambda text, **more: (told.append(more), inner(text, **more))[1]; say(h, "stream mode"); time.sleep(.2); at[0] = 9; h.window = "Ready"; over(h)
+ok("after a wait the next step is for the window he waited for, and only that one", [x.get("window") for x in told] == [7, None], told); h.close()
+for words_ in ("stop everything", "exit", "cancel everything", "don't continue"):
+    host, h = begin("ends", stream_mode=[f"if it says Offline, {words_}", "open Twitch"]); h.window = "Offline"; say(h, "stream mode"); over(h)
+    ok(f"if ..., {words_}: it ends there", not host.did and h.state["course"]["how"] == "finished", (host.did, h.state["course"])); h.close()
+host, h = begin("old", stream_mode=FOUR); host.answers["open Twitch"] = [FAIL]; say(h, "open OBS, then open Twitch, then mute Discord"); over(h); h.close()
+kept = json.loads((host.data / "habits.json").read_text("utf-8")); kept["course"]["when"] -= 13 * 3600; (host.data / "habits.json").write_text(json.dumps(kept), "utf-8"); g = Mine(host)
+ok("a run of yesterday is not kept", kept["course"].get("steps") and not g.state["course"], g.state["course"]); g.close()
+host, h = begin("two_questions", stream_mode=["ask me before you go on", "open OBS", "ask me if the scene is ready", "open Twitch"]); host.pause = .3; say(h, "stream mode"); time.sleep(.15); say(h, "pause the routine"); over(h)
+ok("paused before a second question", host.did == ["open OBS"] and len(host.asked) == 1 and h.state["course"]["how"] == "paused", (host.did, host.asked, h.state["course"])); say(h, "go on"); over(h)
+ok("a yes to the first question is none to the second", len(host.asked) == 2 and host.did == ["open OBS", "open Twitch"], (host.did, host.asked)); h.close()
+host, h = begin("over_changed", stream_mode=["open OBS", "open Twitch"]); host.answers["open Twitch"] = [FAIL]; say(h, "stream mode"); over(h); h.store("stream mode", ["open Paint", "run tea"]); h.store("tea", ["mute Discord"]); host.did.clear(); host.said, host.yes, host.asked = "read this page", False, []
+def planner(how):
+    try: h.serve(dict(do="habit", act="course", how=how)); return ""
+    except (Trouble, Declined) as e: return str(e)
+planner("over"); ok("start over after a change: he is shown the steps that would be done", host.asked == [("Start the last run over", "open Paint; mute Discord")] and not host.did, host.asked)
+approve = host.approve; host.approve = lambda *a: (h.store("tea", ["open Spotify"]), True)[1]; bad = planner("over"); time.sleep(.1)
+ok("and a routine that is changed behind the question is not run", "changed meanwhile" in bad and not host.did, (bad, host.did)); host.approve = approve; h.close()
+host, h = begin("rename_inner", audio_setup=["mute Discord"], stream_mode=["run audio setup", "repeat 2 times: audio setup", "if it says Offline, run the audio setup routine, otherwise open OBS", "write about audio setup"]); was = h.steps("stream mode")
+say(h, "rename audio setup to focus"); ok("a new name: the routines that run it follow, other words stay", h.steps("stream mode")[-1] == was[-1] and [x for x, _ in h.prepare(h.steps("stream mode"), None, h.plain())][:3] == ["mute Discord"] * 3 and "audio setup" not in " ".join(h.steps("stream mode")[:3]), h.steps("stream mode")); h.close()
+host, h = begin("two_blanks", briefing_mode=["open notes for {who}", "write about {topic}"], call_mode=["call {who}"]); say(h, "briefing mode for Sam about the launch"); over(h)
+ok("two blanks, and the first word behind the name is for", host.did == ["open notes for Sam", "write about the launch"], host.did); host.did.clear(); say(h, "call mode for Sam about it"); over(h); ok("one blank takes all of it", host.did == ["call sam about it"], host.did); h.close()
+host, h = begin("rename_taken", audio_setup=["mute Discord"], stream_mode=["audio setup"]); h.store("run focus", ["open Paint"]); say(h, "rename audio setup to focus")
+ok("the new name with run in front is another routine: the step still means this one", [x for x, _ in h.prepare(h.steps("stream mode"), None, h.plain())] == ["mute Discord"], (h.steps("stream mode"), host.told)); h.close()
+host, h = begin("rename_quote", stream_mode=["if it says Ready, run editor\u2019s setup, otherwise open OBS"]); h.store("editor\u2019s setup", ["mute Discord"]); say(h, "rename editor's setup to focus")
+ok("a curly apostrophe in the step", "focus" in h.names and "run focus" in h.steps("stream mode")[0], (h.state["routines"], host.told)); h.close()
+for mark in ("'", "\u2019"):
+    host, h = begin("rename_shown", stream_mode=[f'if it says "run editor{mark}s setup", run editor{mark}s setup, otherwise open OBS', f"if it says Ready, run editor{mark}s setup, otherwise run editor{mark}s setup"]); h.store(f"editor{mark}s setup", ["mute Discord"])
+    h.window = "press run editor's setup"; say(h, "rename editor's setup to focus"); say(h, "stream mode"); over(h)
+    ok(f"what an if looks for keeps its words, only the order gets the new name {mark!a}", host.did == ["mute Discord"] * 2 and "focus" in h.names, (host.did, h.steps("stream mode"), host.told)); h.close()
+host, h = begin("rename_odd", audio_check_twice=["mute Discord"], stream_mode=["run audio check twice, twice", "if it says Ready, run audio check twice, otherwise open OBS"]); say(h, "rename audio check twice to audio check"); h.window = "Ready"; say(h, "stream mode"); over(h)
+ok("the step with the new name reads like the old name", host.did == ["mute Discord"] * 3, (host.did, h.steps("stream mode"), host.told)); host.did.clear()
+say(h, "rename audio check to Editor\u2019s Setup"); say(h, "stream mode"); over(h); ok("a curly apostrophe in the new name", host.did == ["mute Discord"] * 3 and "editor's setup" in h.names, (host.did, h.state["routines"], host.told)); h.close()
+print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])
