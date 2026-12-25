@@ -270,13 +270,29 @@ function up() {
 }
 
 /* ---- the panel ---- */
+/* A small screen, or large text in Windows' settings (Electron adds it to the scale), can have less room than its smallest size, and while it was hidden its monitor may have gone:
+   its title bar with the way to close it is always somewhere he can reach. The 16 are for the edges Windows hides on a window that fills a side of the screen. */
+const least = a => [Math.min(720, a.width), Math.min(480, a.height)]
+function reach(b) {
+  const a = screen.getDisplayMatching(b).workArea
+  if (b.width <= a.width + 16 && b.height <= a.height + 16 && hits({ x: b.x + 60, y: b.y, w: b.width - 120, h: 40 }, { x: a.x, y: a.y, w: a.width, h: a.height })) return b
+  const width = Math.min(b.width, a.width), height = Math.min(b.height, a.height)
+  return { x: clamp(b.x, a.x, a.x + a.width - width), y: clamp(b.y, a.y, a.y + a.height - height), width, height }
+}
+function fitPanel() {
+  if (!panel || panel.isMaximized() || panel.isMinimized()) return
+  const b = panel.getBounds(), to = reach(b)
+  panel.setMinimumSize(...least(screen.getDisplayMatching(b).workArea))
+  if (to !== b) panel.setBounds(to)
+}
 function openPanel(page = '') {
-  if (panel) { if (page) panel.webContents.send('shell', { do: 'page', page }); panel.show(); return }
+  if (panel) { fitPanel(); if (page) panel.webContents.send('shell', { do: 'page', page }); panel.show(); return }
   const a = nearest(at || place()).workArea, size = { width: Math.min(1040, a.width), height: Math.min(720, a.height) }
   let b = { x: Math.round(a.x + (a.width - size.width) / 2), y: Math.round(a.y + (a.height - size.height) / 2), ...size }
   const p = saved[setup()]?.panel
   if (p) { const w = screen.getDisplayMatching(p).workArea; if (hits({ x: p.x + 60, y: p.y, w: p.width - 120, h: 40 }, { x: w.x, y: w.y, w: w.width, h: w.height })) b = p }
-  panel = make('panel', { ...b, minWidth: 720, minHeight: 480, titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 }, backgroundColor: DARK },
+  const [minWidth, minHeight] = least(screen.getDisplayMatching(b).workArea)
+  panel = make('panel', { ...b, minWidth, minHeight, titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 }, backgroundColor: DARK },
     url('/panel') + (page ? '#' + encodeURIComponent(page) : ''))
   panel.once('ready-to-show', () => { panel.show(); up() })
   let wait
@@ -394,7 +410,7 @@ Promise.all([secret, app.whenReady()]).then(([line]) => {
   s.on('will-download', e => e.preventDefault())
   connect(); openCapsule()
   let wait
-  const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (leaving || !capsule) return; home = place(); block = null; settle(false); mend(); full() }, 300) }
+  const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (leaving || !capsule) return; home = place(); block = null; settle(false); fitPanel(); mend(); full() }, 300) }
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, changed)
   if (TEST) require('./test/hooks.js')({ ORDER, DO, say, setCursor: f => { cursor = f }, stop: () => clearTimeout(looking), win: n => n === 'capsule' ? capsule : n === 'panel' ? panel : overlays[+n.slice(8)]?.w, state: () => ({ solid, held, drag: !!drag, at, home, block, box, marks, menu: !!tray, silent: !!capsule?.webContents.isAudioMuted() }), changed })
   setTimeout(openTray, 400)
