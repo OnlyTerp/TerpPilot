@@ -11,6 +11,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 
 from _ctypes import COMError                        # the window or the control went away meanwhile
 
@@ -332,7 +333,12 @@ def when(text, dot=False):
         out.update({k: int(v) for k, v in zip(("h", "mi", "s"), m.groups()) if v})
         text = text[:m.start()] + " " + text[m.end():]
     before = None
-    for word in re.findall(r"\d+|[^\W\d_]+", re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=\d)T(?=\s|$)", " ", text)):
+    line = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=\d)T(?=\s|$)", " ", text)
+    if not line.isascii():
+        for name in sorted((x for x in names if re.search(r"[.\u0970]", x) and not re.search(r"\d", x)), key=len, reverse=True):       # Thai "ม.ค." and Hindi "जन॰" are one word each
+            line = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", lambda _: f" {next(iter(k for k, n in names.items() if n == names[name]))} ", line)
+        line = "".join(x if x.isalpha() or x.isdecimal() or unicodedata.category(x)[0] == "M" else " " for x in line)         # their vowels are marks, and belong to the word
+    for word in re.findall(r"\d+|[^\W\d_]+" if line.isascii() else r"\d+|[^\d\s]+", line):
         key = word.casefold()
         if word.isdigit():
             spare.append(word)

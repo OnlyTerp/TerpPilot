@@ -164,7 +164,28 @@ def explorer():
         got = card(labels, marked); check(f"Explorer: {how}", got == want, got)
 
 
-for part in (old_files, commands, dates, frames, sliders, devices, explorer):
+def marks():
+    import knobs
+    knobs.months(); was, knobs.months.day_first = knobs.months.day_first, False
+    got = knobs.when("3.4.2026 г."); knobs.months.day_first = was; check("dots mean the day first, also with a letter of another script behind it", got == dict(d=3, m=4, y=2026), got)
+    thai = "มกราคม กุมภาพันธ์ มีนาคม เมษายน พฤษภาคม มิถุนายน กรกฎาคม สิงหาคม กันยายน ตุลาคม พฤศจิกายน ธันวาคม".split(), "ม.ค. ก.พ. มี.ค. เม.ย. พ.ค. มิ.ย. ก.ค. ส.ค. ก.ย. ต.ค. พ.ย. ธ.ค.".split(), "ก่อนเที่ยง", "หลังเที่ยง"
+    hindi = "जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्तूबर नवंबर दिसंबर".split(), "जन॰ फ़र॰ मार्च अप्रैल मई जून जुल॰ अग॰ सित॰ अक्तू॰ नव॰ दिस॰".split(), "पूर्वाह्न", "अपराह्न"
+    kept = {k: getattr(knobs.months, k) for k in ("names", "day_first", "noon") if hasattr(knobs.months, k)}
+    try:
+        for land, (long, short, am, pm) in (("Thai", thai), ("Hindi", hindi)):
+            def local(what): return long[what - 0x38] if 0x38 <= what < 0x44 else short[what - 0x44] if 0x44 <= what < 0x50 else long[what - 0x10000038] if what >= 0x10000038 else {0x1F: "d/m/yyyy", 0x28: am, 0x29: pm}[what]
+            if hasattr(knobs.months, "names"): del knobs.months.names
+            with With(knobs, local=local):
+                for kind, names in (("long", long), ("short", short)):
+                    got = [knobs.when(f"15 {n} 2027") for n in names]; check(f"{land}: every month, {kind}", got == [dict(d=15, m=i + 1, y=2027) for i in range(12)], got)
+                got = knobs.when(f"15/1/2027 2:30 {pm}"); check(f"{land}: the afternoon", got == dict(h=2, mi=30, pm=1, d=15, m=1, y=2027), got)
+                got = knobs.when("May 12, 2026 2 PM"); check(f"{land}: English still works", got == dict(m=5, d=12, y=2026, h=2, pm=1), got)
+    finally:
+        if hasattr(knobs.months, "names"): del knobs.months.names
+        for k, v in kept.items(): setattr(knobs.months, k, v)
+
+
+for part in (old_files, commands, dates, frames, sliders, devices, explorer, marks):
     try: part()
     except Exception as e:
         import traceback; traceback.print_exc(); check(part.__name__, False, repr(e))
