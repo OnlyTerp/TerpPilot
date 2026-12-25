@@ -47,7 +47,7 @@ UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w| (?:huh|oh)\b)"           # "uh-huh" and "u
 FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}(?:\.\.\.|…|[,.])?\s*)+(\w?)", re.I)
 MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+(?:\.\.\.|…|[,.])?(?=\s|$)", re.I)
 TWICE = re.compile(r"\b(the|a|an|to|of|and|i|we|my|your|for|with|our|their|he|she|they|if|but|because)(?:,? \1\b)+", re.I)
-TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;]))[.,!?;]*\s*", re.I)
+TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n])|(?<=\n-)|(?<=- \[ \]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;]))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )(?<!\bis no )(?<!\bwas no )(?<!\bfirst )(?<!\bsecond )(?<!\bthird )(?<!\blast )(?<!\bnext )(?<!\bother )"          # "the song's next line", "there was no new paragraph"
 LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
@@ -120,6 +120,7 @@ def last_of(kind, head):
 def swapped(head, middle, after, number):
     """After "no" or "actually" often comes a new thought: "I can't on Monday, actually Tuesday works better". It is a correction only when the sentence goes on as before."""
     clause = re.split(r"[.!?]\s+|\n", head)[-1]
+    clause = clause[len(outline.opens(clause)):]
     if re.search(r"\b(?:not|never)\b|n['\u2019]t\b", clause, re.I):
         return False
     then = [w.casefold() for w in re.match(r"[^,.!?;\n]*", after)[0].split()]
@@ -196,9 +197,10 @@ def corrected(text):
             middle, after = "", more.rstrip() + left + after[len(more.rstrip()):] if left else after
         if kind == "name" and m[1] == "." and "mean" in cue and len(middle.split()) > 4:
             continue                                    # "Only Owen ever saw it, and he was a real whaleman. I mean the captain" explains, it does not mend
-        if kind in (0, 1, 2) and pieced(kind, head[max(0, spot[0] - 1000):spot[0]], head[slice(*spot)], middle, rest[:size], after):
+        stop = rest[:size].endswith(".") and bool(re.match(r"\s*$|\s+[A-Z$\u20ac\u00a3(\"\u201c]|\n", after))          # "no, 6 pm. Then ...": that full stop ends the sentence as well
+        if kind in (0, 1, 2) and pieced(kind, head[max(0, spot[0] - 1000):spot[0]], head[slice(*spot)], middle, rest[:size], "." + after if stop else after):
             continue
-        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole else after or "." * rest[:size].endswith("."), kind == 2):
+        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole or stop else after, kind == 2):
             continue
         if m[1] == "," and not middle:
             again = head[spot[1]:].strip()
@@ -930,8 +932,9 @@ class Dictation:
     def all(self, raw):
         """Everything said so far as it should be written. What lies far back is never touched again."""
         far = max(0, len(self.old) - 400)
-        at = self.old.rfind("\n", 0, far) + 1 or self.old.rfind(". ", 0, far) + 2
-        at = 0 if at < 2 else at
+        at = self.old.rfind("\n", 0, far) + 1
+        if not outline.ITEM.match(self.old, at):         # from inside an item nobody could see that it is one, and the next would get no number
+            at = max([at] + [m.end() for m in re.finditer(r"\. (?=[A-Z])", self.old[:far + 1])])
         raw = re.sub(r"^\s*-+\s+", "", raw)       # the listener begins with a dash now and then. A list begins only with the words for it
         gap = " " if self.old and raw and not self.old.endswith("\n") else ""
         return self.old[:at] + written(self.old[at:] + gap + raw, self.own, self.ordinary)

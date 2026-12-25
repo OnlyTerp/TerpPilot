@@ -39,7 +39,7 @@ FREE = rf"(?=\s*(?:[.,;:!?)\"\u201d\u2014\n]|$)|\s+(?:and|or|to|until|till|from|
 
 FREE_SUM = FREE.replace("and|or|", "and|or|per|each|a|an|", 1)
 BEFORE = re.compile(rf"(?:\b(?:{ANY}|point|oh|double|triple)(?: (?:and|or|to|by))?[ -]|\d(?: [AP]M)? )$", re.I)
-HEADING = re.compile(r"\bheading (?:level )?(?:one|two|three) $", re.I)         # that number is the size of the heading
+HEADING = re.compile(r"\b(?:heading (?:level )?(?:one|two|three)|(?:bullet|sub|next)[ -]?point|check ?box) $", re.I)         # that number is the size of the heading, and that point is no decimal one
 BEHIND = re.compile(rf"[ -](?:(?:{ANY}|{ORD}|double|triple)\b|(?:oh|point) {ANY}\b|something|odd|ish\b|fold\b)", re.I)
 POINT = re.compile(r"\b(?:at|from|to|this|that|any|every|than|only|not|by|on|the|up|make|made|makes)(?: about)? $", re.I)       # "at one point five people left"
 START = re.compile(r"(?:^|[.!?]|\n|\n-)[\s\"'(\u201c]*$")
@@ -455,7 +455,7 @@ def age(m):
         return None
     cue = YEAR_CUE.search(before[-20:])
     if said.startswith("two "):
-        return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
+        return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|costs|sales|results|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
     first = said.split()[0].split("-")[0]
     if PRICE.search(before[-25:]) or first == "nineteen" and re.search(r"\b(?:for|at) $", before, re.I) or said in ("twenty twenty", "twenty-twenty") and re.search(r"\b(?:hindsight|vision|sight|foresight)\b", before[-30:], re.I):
         return None

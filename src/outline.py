@@ -271,7 +271,7 @@ def made(text):
                 continue
             new = "- [ ]"
         else:                                           # the next item, or a bullet point
-            noun = noun or re.match(rf" (?:{'|'.join(ONES)}|\d+)(?:[.,;:!?]|$| (?:and|or|on|in|to|{'|'.join(BEING)})\b)", rest, re.I)        # "bullet point three is wrong"
+            noun = noun or re.match(rf" (?:{'|'.join(ONES)}|\d+(?![.,:]\d))(?:[.,;:!?]|$| (?:and|or|on|in|{'|'.join(BEING)})\b| to (?:(?:{'|'.join(ONES)}|\d+)(?:[.,;:!?]|$| (?:{'|'.join(BEING)})\b)|(?!{'|'.join(ONES)}|\d)))", rest, re.I)        # "bullet point three is wrong"
             if not loose or noun or word(rest) == "number" and not pause or what == "next" and not inside and not POINT.search(m[0]):
                 continue
             new = here.main() if inside and (what == "next" or inside[0] != "-" and "next" in m[0].casefold()) else "-"

@@ -169,7 +169,7 @@ def named(text):
             continue
         head, left, mark, right = head[:far] + got[0], *got[1:]
         rest = tail.lstrip(" ")
-        if "." in (m[1], m[4]) and left != ". " and kind not in ("emoji", "stops", "tag", "before") and first(rest) in SMALL:
+        if "." in (m[1], m[4]) and "." not in left + right and kind not in ("emoji", "stops", "tag", "before") and first(rest) in SMALL:
             rest = rest[:1].lower() + rest[1:]
         if kind in ("tag", "number", "money") and rest[:1] == mark:             # the listener wrote it as well: "dollar sign $50"
             rest = rest[1:]
@@ -241,7 +241,7 @@ def bracketed(text):
             while open_[-1][0] != shape:
                 open_.pop()
             pre, tail, stop = open_.pop()[1], tail.lstrip(" "), m["post"]
-            stop = "" if stop == "," and pre == "," or stop == "." and tail and not tail[:1].isupper() else stop          # the commas on both sides were the listener's
+            stop = "" if stop == "," and pre == "," or stop == "." and tail[:1].isalnum() and not tail[0].isupper() else stop          # the commas on both sides were the listener's
             new = head + "." * (pre == stop == ".") + SHAPES[shape] + ("" if pre == "." else stop)          # a whole sentence keeps its full stop inside
             tail = (" " if tail and tail[0] not in ".,;:!?)]}\n" else "") + tail
         text, at = new + tail, len(new)
