@@ -168,6 +168,17 @@ OWN_WAY = [(("Go back.", BACK, FORTH), ("click", 1)), (("go forward", BACK, FORT
            (("go forward", row(1, "Button", "Back"), *(row(i, "Button", f"Message {i}") for i in range(2, 9)), row(9, "Button", "Forward")), None), (("go forward", row(1, "Button", "Back"), row(2, "Button", "Forward"), row(3, "Button", "Up")), None)]
 bad += [(t[0], [r["label"] for r in t[1:]], goes_back(*t), "should be", w) for t, w in OWN_WAY if (got := goes_back(*t)) != w and not (w is None and got and got[0] != "click")]
 bad += [("go forward", "in Explorer is its button Forward")] if goes_back("go forward", row(1, "Button", "Back"), row(2, "Button", "Forward"), app="explorer.exe") != ("click", 2) else []
+# in any language: what it is called inside is the same everywhere, and Explorer in Windows 10 has the keys behind it
+IDS = lambda back, forth, up="Up to \"Temp\" (Alt + Up Arrow)", a="backButton", b="forwardButton": (row(4, "Button", "Help"), dict(row(1, "Button", back), automation_id=a), dict(row(2, "Button", forth), automation_id=b), row(5, "Button", "Recent locations"), dict(row(3, "Button", up), automation_id=a and "upButton"))
+TEN = lambda back, forth, up: IDS(back, forth, up, None, None)
+IN_EXPLORER = [("go back", IDS("Zurück", "Vorwärts"), ("click", 1)), ("go forward", IDS("Zurück", "Vorwärts"), ("click", 2)), ("go back", IDS("戻る", "進む"), ("click", 1)), ("go back", IDS("Back", "Forward"), ("click", 1)), ("go forward", IDS("Back", "Forward"), ("click", 2)),
+               *((t, TEN(*names), ("click", at)) for t, at in (("go back", 1), ("go forward", 2)) for names in (("Back to Photos (Alt + Left Arrow)", "Forward to Harbor (Alt + Right Arrow)", 'Up to "Temp" (Alt + Up Arrow)'), ("Zurück zu \"Fotos\" (ALT+NACH-LINKS)", "Vorwärts (ALT+NACH-RECHTS)", "Nach oben (ALT+NACH-OBEN)"))),
+               ("go back", TEN("Zurück", "Vorwärts", "Nach oben"), None), ("go back", TEN("Zurück (ALT+NACH-LINKS)", "Vorwärts", "Nach oben"), None),
+               ("go back", tuple(dict(r, enabled=r["id"] != 1) for r in TEN("Back (Alt + Left Arrow)", "Forward (Alt + Right Arrow)", "Up (Alt + Up Arrow)")), None)]
+bad += [(t, [r["label"] for r in rows], got, "in Explorer should be", w) for t, rows, w in IN_EXPLORER if (got := goes_back(t, *rows, app="explorer.exe")) != w and not (w is None and got and got[0] != "click")]
+bad += [("go back", "in the Windows settings, in German", x) for x in ("NavigationViewBackButton", "Back") if goes_back("go back", dict(row(1, "Button", "Zurück"), automation_id=x)) != ("click", 1)]
+bad += [("go back", "with keys behind the names is for Explorer only")] if (goes_back("go back", *TEN("Undo (Ctrl+Z)", "Redo (Ctrl+Y)", "Save (Ctrl+S)")) or [""])[0] == "click" else []
+bad += [("go forward", "in a mail program sends nothing on")] if (goes_back("go forward", dict(row(1, "Button", "Weiterleiten"), automation_id="ForwardButton")) or [""])[0] == "click" else []
 bad += [("go back", "in a browser is the page before, whatever is called that on it")] if goes_back("go back", BACK, tabs=[tab(20, "Home / X", True)]) != ("page", "back") else []
 bad += [("go back", "in a browser window without tabs a button of the page is no way back")] if any((goes_back("go back", BACK, FORTH, app=x) or [""])[0] == "click" for x in ("chrome.exe", "Firefox.exe", "DuckDuckGo.exe")) else []
 for b in bad:
