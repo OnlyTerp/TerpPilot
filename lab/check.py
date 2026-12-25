@@ -84,6 +84,7 @@ TESTS.append("gamefeed_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.append("glimpse_test.py")
 TESTS.append("openline_test.py")
+TESTS.append("handedon_test.py")
 TESTS.append("gaps_test.py")
 TESTS.append("opening_test.py")
 TESTS.insert(12, "oddpcs_test.py")

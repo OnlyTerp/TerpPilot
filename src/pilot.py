@@ -2438,6 +2438,8 @@ class TerpPilot:
                         self.stuck = step, step.get("called") or (self.saw[1].get(step.get("id")) or ("", step.get("name")))[1], e if isinstance(e, Stop) else "I did not get that step right"
                 finally:
                     self.lap("steps")
+                if ending and ending.get("do") == "think" and not guard and not trouble:
+                    break                       # somebody else thinks about it, so nobody waits for what it still writes behind that. Its thread reads that to the end, and the next question waits for it there
                 if trouble and desktop:         # it may have guessed how that step is written
                     manual = self.more(step.get("do"))
             if self.halted and not ending:      # the answer ended because he said stop
