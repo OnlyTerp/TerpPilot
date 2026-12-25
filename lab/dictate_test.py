@@ -255,6 +255,21 @@ def windows():
     check("one that can only be read is left as it is", native_box(Edit(his, style=0x800), "Call me."), (his, ["That box can only be read. It is copied"], ["Call me."]))
 
 
+def emoji():
+    """Browsers take a heart, a family or a flag away with one backspace, however many characters it is made of. They come from his saved texts."""
+    import styles
+    heart, family, flag, thumb = "\u2764\ufe0f", "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f1e9\U0001f1ea", "\U0001f44d\U0001f3fd"; his = "This is his own text. "; reads = dictate.Box.before
+    def scratched(ends, looks):
+        s, d, p = pad(); p.text = his
+        def key(k): p.keys += 1; p.text = p.text[:-len(next((x for x in (heart, family, flag, thumb, "\U0001f600") if p.text.endswith(x)), "x"))]
+        p.key = key; dictate.Box.before = (lambda b, k: p.text[-k:] if k else "") if looks else (lambda b, k: None); hands, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
+        out, styles.outward = styles.outward, lambda *a: None; real, styles.kept.marked = styles.kept.marked, lambda text, had, whole=True: (text.replace("Signature", chr(styles.SIGN)), [ends])
+        try: d.add("Signature."); full = p.text; d.add("Scratch that."); return ends in full, p.text
+        finally: styles.outward = out; styles.kept.marked, dictate.Box.before, dictate.Box.untouched = real, reads, hands; d.drop()
+    for name, x in dict(heart=heart, family=family, flag=flag, thumb=thumb, smile="\U0001f600", many=("Best, Terp " + heart + family + flag + thumb) * 4).items():
+        for looks in (True, False): check(f"a saved text with emoji is taken back, and nothing of his: {name}, {'a box that can be read' if looks else 'one that cannot'}", scratched("Best " + x, looks), (True, his))
+
+
 def streams():
     """A long text goes into a usual window while it is still being written, and he may click somewhere else in that window meanwhile."""
     import pilot, steps
@@ -450,7 +465,7 @@ def main():
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); go(); windows(); streams(); pages()
+    else: rules(); go(); windows(); emoji(); streams(); pages()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 

@@ -319,6 +319,10 @@ def focused(window_id):
     return g.focus
 
 
+PART = "[\u00a9\u00ae\u203c-\u3299\U0001f000-\U0001faff]\ufe0f?[\U0001f3fb-\U0001f3ff]?"
+ONCE = re.compile(f"[\U0001f1e6-\U0001f1ff]{{2}}|[0-9#*]\ufe0f?\u20e3|{PART}(?:\u200d{PART})*[\U000e0020-\U000e007f]*|.", re.S)       # what a browser takes away with one backspace: a flag, a family and a red heart are several characters
+
+
 class NoBox(RuntimeError):
     """There is nowhere to type right now. The text says why, for him."""
 
@@ -492,7 +496,9 @@ class Box:
             return False
         while n:
             part = min(n, 32)
-            self.erase(part)
+            if self.page:                       # not half a flag: the other half would go with it
+                part = sum(map(len, ONCE.findall(self.typed[-n:])[-32:]))
+            self.erase(self.typed[-part:])
             n, self.typed, self.due, was = n - part, self.typed[:-part], (was[:-part], was, min(n - part, 32) + 8), was[:-part]
             if not self.caught_up():
                 self.whole = ""                 # nobody knows what stands there now, so all he said counts as not typed
@@ -535,7 +541,7 @@ class Box:
             if self.at_once:
                 return self.at_a_stroke(text, same)
             if not self.reads:
-                self.erase(back)
+                self.erase(self.typed[-back:])
                 self.typed = self.typed[:same]
             elif not self.take_back(back):
                 return False
@@ -591,8 +597,9 @@ class Box:
         start, end = c.c_uint(), c.c_uint()
         return None if self.ask(0xB0, c.addressof(start), c.addressof(end)) is None else (start.value, end.value)
 
-    def erase(self, n):
-        for i in range(n):
+    def erase(self, text):
+        """This much is taken back, whatever it says."""
+        for i in range(len(ONCE.findall(text)) if self.page else len(text)):
             if self.page:
                 self.window.key("backspace")
             elif self.hwnd:
