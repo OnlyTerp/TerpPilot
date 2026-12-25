@@ -31,7 +31,7 @@ ONWARD = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just) ){0,4}(?:send|
 AND_THEN = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just|maybe|quickly) ){0,4}(?!(?:the|a|an|my|then)\b)[\w']+ (?:it|them|me|us|one|the|a|an|my|that|this|these|both|all|two)\b|"          # by its shape, for the verbs that nobody listed
                       r"\band (?:i'll|i'm|if|we|maybe|quickly|report|bring|pull|get|look|scroll|work out|take|count|rank) \w")
 # He takes it back, says when or how, or tells what became of it
-BACK = re.compile(r"(?<=\w )(?:no (?:wait|not|don't|i)|wait (?:no|not|that)|actually|never ?mind|scratch that|cancel (?:it|that)|forget (?:it|that)|i (?:mean|meant)|or (?:rather|no)|make that|hold on|sorry|instead|but|because|unless|while (?:i|you|we)|if|so (?:i|we|that|you)|as soon as|"
+BACK = re.compile(r"(?<=\w )(?:no (?:wait|not|don't|i)|wait (?:no|not|that)|actually|never ?mind|scratch that|cancel (?:it|that)|forget (?:it|that)|i (?:mean|meant)|or (?:rather|no)|make that|hold on|sorry|instead|after (?:lunch|dinner|breakfast|work|school)$|before (?:lunch|dinner|bed|work|school)$|but|because|unless|while (?:i|you|we)|if|so (?:i|we|that|you)|as soon as|"
                   r"(?:when(?:ever)?|once|before|after) (?:i|i'm|you|we|the|it|he|she|that)|every (?:morning|evening|night|day|week|month|hour|\w+day)|at (?:\d+$|\d.*(?:am|pm|a m|p m|o'clock)|noon|midnight)|in (?:\w+ ){1,2}(?:minutes?|hours?|seconds?)|later|tonight|tomorrow|yesterday|"
                   r"(?:from|since|next|last) (?:last|this|week|month|\w+day)|in (?:a|the|another) (?:\w+ )?(?:background|window|tab)|without opening|sorted by|using the|(?:he|she|they) (?:said|says|told|wanted)|(?:didn't|doesn't|did not|isn't|won't) work|is (?:what|broken|terrible|a))\b")
 # He points at a thing in place of naming it
@@ -353,7 +353,8 @@ class Appbook:
             for j in range(i + 1, len(his) + 1):
                 if spoken(words.pluses(" ".join(his[i:j]))) == said:
                     man = " ".join(his[j:]).strip(" .!?") if his[j - 1][-1:].isalnum() else ""
-                    return " ".join(his[i:j]).strip(" .,!?;:\"") + (" " + man if man in ("man", "Man", "Now", "Please", "Too", "There", "If You Can") else "")        # Iron Man: at the end it counts as a manner of speaking
+                    kept = " ".join(his[i:j]).strip(" .,!?;:")
+                    return (kept if kept.count('"') % 2 == 0 else kept.strip('"')) + (" " + man if man in ("man", "Man", "Now", "Please", "Too", "There", "If You Can") else "")        # Iron Man: at the end it counts as a manner of speaking
         return said
 
     def around(self):
@@ -383,7 +384,7 @@ class Appbook:
             to = account(step["go"], here)
             if was and here != to:
                 was = (*was[:2], "")            # another search is another page, though only the words behind the question mark changed
-            same = urlsplit(here).hostname == urlsplit(step["go"]).hostname      # Maps does not take the place of a document, though both are Google's
+            same = urlsplit(here).hostname == urlsplit(to).hostname      # Maps does not take the place of a document, though both are Google's
             pilot.window = desktop.go(to, False, window if same else None)
             undo.went(pilot, desktop, was)
             return None
