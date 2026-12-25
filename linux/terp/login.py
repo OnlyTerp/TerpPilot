@@ -56,5 +56,9 @@ def hint() -> str:
     if os.environ.get("SWAYSOCK"):
         return "Sway starts nothing by itself. Add this line to ~/.config/sway/config: exec terppilot --quiet"
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        hypr = _at("XDG_CONFIG_HOME", ".config") / "hypr"
+        if (hypr / "hyprland.lua").is_file() and not (hypr / "hyprland.conf").is_file():
+            target = "~/.config/hypr/autostart.lua" if (hypr / "autostart.lua").is_file() else "~/.config/hypr/hyprland.lua"
+            return f'Hyprland starts nothing by itself. Add this line to {target}: hl.exec_cmd("terppilot --quiet")'
         return "Hyprland starts nothing by itself. Add this line to ~/.config/hypr/hyprland.conf: exec-once = terppilot --quiet"
     return ""

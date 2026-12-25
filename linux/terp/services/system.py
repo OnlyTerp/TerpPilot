@@ -389,9 +389,15 @@ class System:
                 tool("kscreen-doctor", "--dpms", "off")
             return ""
         if d == "hyprland":                 # without these two only a restart would bring the picture back
-            for k in ("misc:key_press_enables_dpms", "misc:mouse_move_enables_dpms"):
-                tool("hyprctl", "keyword", k, "true")
-            tool("hyprctl", "dispatch", "dpms", "off")
+            try:
+                for k in ("misc:key_press_enables_dpms", "misc:mouse_move_enables_dpms"):
+                    if tool("hyprctl", "keyword", k, "true").strip() not in ("", "ok"):
+                        raise Trouble("Hyprland did not take that keyword")
+                if tool("hyprctl", "dispatch", "dpms", "off").strip() not in ("", "ok"):
+                    raise Trouble("Hyprland did not turn off the screen")
+            except Trouble:
+                tool("hyprctl", "eval", "hl.config({ misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true } })")
+                tool("hyprctl", "dispatch", 'hl.dsp.dpms("off")')
             return ""
         if d == "sway":
             if not there("swayidle"):
@@ -577,8 +583,15 @@ class System:
         if a != "log out":
             self._login("Reboot" if a == "restart" else "PowerOff")
             return ""
-        if d in ("sway", "i3", "hyprland"):
-            tool(*{"sway": ("swaymsg", "exit"), "i3": ("i3-msg", "exit"), "hyprland": ("hyprctl", "dispatch", "exit")}[d])
+        if d in ("sway", "i3"):
+            tool(*{"sway": ("swaymsg", "exit"), "i3": ("i3-msg", "exit")}[d])
+            return ""
+        if d == "hyprland":
+            try:
+                if tool("hyprctl", "dispatch", "exit").strip() not in ("", "ok"):
+                    raise Trouble("Hyprland did not exit")
+            except Trouble:
+                tool("hyprctl", "dispatch", "hl.dsp.exit()")
             return ""
         try:
             self.system.call(LOGIN, LOGIN_AT + "/session/auto", LOGIN + ".Session.Terminate", wait=10, ask=True)

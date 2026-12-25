@@ -327,11 +327,21 @@ class Spaces:
         if d == "hyprland":
             def now() -> Any:
                 return json.loads(tool("hyprctl", "activeworkspace", "-j")).get("id")
+
+            def hypr_do(old: tuple[str, ...], lua: str) -> None:
+                try:
+                    if tool("hyprctl", "dispatch", *old).strip() not in ("", "ok"):
+                        raise Trouble("Hyprland did not take that dispatch")
+                except Trouble:
+                    tool("hyprctl", "dispatch", lua)
+
             was, where = now(), {"next": "r+1", "previous": "r-1"}.get(str(to), str(to))
-            tool("hyprctl", "dispatch", "movetoworkspacesilent" if carry else "workspace", where)
+            old = ("movetoworkspacesilent" if carry else "workspace", where)
+            lua = f"hl.dsp.window.move({{ workspace = {json.dumps(where)}, follow = false }})" if carry else f"hl.dsp.focus({{ workspace = {json.dumps(where)} }})"
+            hypr_do(old, lua)
             if not carry and (now() == was) != (str(was) == where):
                 raise Trouble("the workspace did not change")
-            return None if carry else lambda: tool("hyprctl", "dispatch", "workspace", str(was)) and None
+            return None if carry else lambda: hypr_do(("workspace", str(was)), f"hl.dsp.focus({{ workspace = {json.dumps(str(was))} }})")
         if not on_wayland() and os.environ.get("DISPLAY"):
             return self._x11(to, carry, screen)
         if d == "kde":

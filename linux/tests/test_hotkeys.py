@@ -115,15 +115,70 @@ def test_gnome_and_cinnamon(tmp_path, monkeypatch):
 
 
 def test_hyprland(tmp_path, monkeypatch):
-    fake(tmp_path, monkeypatch, "hyprctl", json.dumps([dict(modmask=12, key="L", dispatcher="exec", arg="hyprlock"), dict(modmask=64, key="Q", dispatcher="killactive", arg="")]))
-    assert h.used("hyprland") == {"ctrl+alt+l": "locks the screen", "super+q": "is in use here already (killactive )"} or h.used("hyprland")["ctrl+alt+l"] == "locks the screen"
+    fake(tmp_path, monkeypatch, "hyprctl", json.dumps([
+        dict(modmask=12, key="L", dispatcher="exec", arg="hyprlock"),
+        dict(modmask=64, key="Q", dispatcher="killactive", arg=""),
+        dict(modmask=12, key="space", dispatcher="HL.Dispatcher(event)", arg="42", description="terppilot-talk-down"),
+    ]))
+    got = h.used("hyprland")
+    assert got["ctrl+alt+l"] == "locks the screen" and "super+q" in got and "ctrl+alt+space" not in got
 
 
-def test_lines_for_a_config_file():
+@pytest.mark.parametrize("lua", (False, True))
+def test_hyprkeys_bind_and_unbind(monkeypatch, lua):
+    said = []
+
+    def say(self, *args):
+        said.append(args)
+        if lua:
+            return args[0] == "eval"
+        return args[0] == "keyword"
+
+    monkeypatch.setattr(h.HyprKeys, "_listen", lambda self: setattr(self, "sock", object()))
+    monkeypatch.setattr(h.HyprKeys, "_say", say)
+    k = h.HyprKeys(lambda name, down: None)
+    assert k.bind("talk", "ctrl+alt+l") == "ctrl+alt+l"
+    assert k.lua is lua
+    if lua:
+        assert any(a[0] == "eval" and 'hl.bind("CTRL + ALT + l", hl.dsp.event("terppilot-talk-down")' in a[1] and 'description = "terppilot-talk-down"' in a[1] for a in said)
+        assert any(a[0] == "eval" and "release = true, transparent = true" in a[1] and 'description = "terppilot-talk-up"' in a[1] for a in said)
+    else:
+        assert ("keyword", "bind", "CTRL ALT, l, event, terppilot-talk-down") in said
+    k.unbind("talk")
+    if lua:
+        assert said[-1] == ("eval", 'hl.unbind("CTRL + ALT + l")')
+    else:
+        assert said[-1] == ("keyword", "unbind", "CTRL ALT, l")
+
+
+def test_lines_for_a_config_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     assert h.lines("sway", "ctrl+alt+l", "terppilot") == ["bindsym Ctrl+Mod1+l exec terppilot talk"]
     assert h.lines("i3", "ctrl+alt+space", "terppilot") == ["bindsym Ctrl+Mod1+space exec --no-startup-id terppilot talk"]
     assert h.lines("hyprland", "super+alt+space", "terppilot") == ["bind = SUPER ALT, space, exec, terppilot talk"]
+    assert "hyprland.conf" in h.advice("hyprland")
     assert "Custom Shortcuts" in h.advice("gnome")
+    hypr = tmp_path / "hypr"
+    hypr.mkdir()
+    (hypr / "hyprland.lua").write_text("")
+    assert h.lines("hyprland", "super+alt+space", "terppilot") == ['hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("terppilot talk"))']
+    assert "hyprland.lua" in h.advice("hyprland")
+    (hypr / "bindings.lua").write_text("")
+    assert "bindings.lua" in h.advice("hyprland")
+
+
+def test_login_hint_hyprland(tmp_path, monkeypatch):
+    from terp import login
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("SWAYSOCK", raising=False)
+    monkeypatch.setenv("HYPRLAND_INSTANCE_SIGNATURE", "sig")
+    assert "hyprland.conf: exec-once = terppilot --quiet" in login.hint()
+    hypr = tmp_path / "hypr"
+    hypr.mkdir()
+    (hypr / "hyprland.lua").write_text("")
+    assert 'hyprland.lua: hl.exec_cmd("terppilot --quiet")' in login.hint()
+    (hypr / "autostart.lua").write_text("")
+    assert 'autostart.lua: hl.exec_cmd("terppilot --quiet")' in login.hint()
 
 
 # ---- real desktops ----

@@ -729,3 +729,44 @@ def test_nothing_piles_up(pc, bus):
     while (have()[1] > threads or have()[0] > files_ + 5) and time.monotonic() < end:
         time.sleep(.05)
     assert have()[1] <= threads and have()[0] <= files_ + 5
+
+
+def test_hyprland_lua_system_and_spaces(pc, monkeypatch):
+    import json
+    from terp.services import looks, system as sys_mod
+    calls, ws = [], [1]
+
+    def fake_tool(*args, **k):
+        calls.append(args)
+        if args == ("hyprctl", "activeworkspace", "-j"):
+            return json.dumps({"id": ws[0]})
+        if args[:2] == ("hyprctl", "keyword"):
+            return "unknown request\n"
+        if args[:2] == ("hyprctl", "dispatch") and not args[2].startswith("hl.dsp."):
+            raise Trouble("lua syntax error")
+        if args == ("hyprctl", "dispatch", 'hl.dsp.focus({ workspace = "r+1" })'):
+            ws[0] = 2
+        elif args == ("hyprctl", "dispatch", 'hl.dsp.focus({ workspace = "1" })'):
+            ws[0] = 1
+        return "ok\n"
+
+    monkeypatch.setattr(looks, "desk", lambda: "hyprland")
+    monkeypatch.setattr(looks, "tool", fake_tool)
+    monkeypatch.setattr(sys_mod, "tool", fake_tool)
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    monkeypatch.delenv("DISPLAY", raising=False)
+
+    pc.do("next workspace", {})
+    assert ws[0] == 2 and ("hyprctl", "dispatch", 'hl.dsp.focus({ workspace = "r+1" })') in calls
+    pc.undo[-1]()
+    assert ws[0] == 1 and ("hyprctl", "dispatch", 'hl.dsp.focus({ workspace = "1" })') in calls
+
+    pc.do("move to workspace", {"to": "3"}, Window(bundle="kitty"))
+    assert ("hyprctl", "dispatch", 'hl.dsp.window.move({ workspace = "3", follow = false })') in calls
+
+    pc.do("screen off", {})
+    assert ("hyprctl", "eval", "hl.config({ misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true } })") in calls
+    assert ("hyprctl", "dispatch", 'hl.dsp.dpms("off")') in calls
+
+    pc.do("log out", {})
+    assert ("hyprctl", "dispatch", "hl.dsp.exit()") in calls

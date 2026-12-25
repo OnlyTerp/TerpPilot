@@ -155,7 +155,7 @@ def used(where: str | None = None) -> dict[str, str]:
     elif where == "hyprland":
         try:
             for b in json.loads(_out(["hyprctl", "binds", "-j"]) or "[]"):
-                if str(b.get("arg", "")).startswith("terppilot-"):
+                if str(b.get("arg", "")).startswith("terppilot-") or str(b.get("description", "")).startswith("terppilot-"):
                     continue                            # our own
                 m = int(b.get("modmask", 0))
                 put("+".join([n for bit, n in ((4, "ctrl"), (8, "alt"), (1, "shift"), (64, "super")) if m & bit] + [str(b.get("key", ""))]), f"{b.get('dispatcher', '')} {b.get('arg', '')}")
@@ -247,7 +247,7 @@ class HyprKeys:
         return bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")) and shutil.which("hyprctl") is not None
 
     def __init__(self, on: Callable[[str, bool], None]):
-        self.on, self.bound, self.sock = on, {}, None
+        self.on, self.bound, self.sock, self.lua = on, {}, None, None
 
     def _listen(self) -> None:
         me = os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
@@ -280,17 +280,33 @@ class HyprKeys:
         if self.sock is None:
             self._listen()
         *mods, key = re.split(r"\+(?=.)", combo)
-        keys = " ".join(self.MODS[m] for m in mods) + ", " + _xkb(key)
-        if not (self._say("keyword", "bind", f"{keys}, event, terppilot-{name}-down") and self._say("keyword", "bindrt", f"{keys}, event, terppilot-{name}-up")):
+        old_keys = " ".join(self.MODS[m] for m in mods) + ", " + _xkb(key)
+        lua_keys = " + ".join([self.MODS[m] for m in mods] + [_xkb(key)])
+        down, up = f"terppilot-{name}-down", f"terppilot-{name}-up"
+        for way in (False, True) if self.lua is None else (self.lua,):
+            if way:
+                ok = (self._say("eval", f"hl.bind({json.dumps(lua_keys)}, hl.dsp.event({json.dumps(down)}), {{ description = {json.dumps(down)} }})")
+                      and self._say("eval", f"hl.bind({json.dumps(lua_keys)}, hl.dsp.event({json.dumps(up)}), {{ release = true, transparent = true, description = {json.dumps(up)} }})"))
+            else:
+                ok = self._say("keyword", "bind", f"{old_keys}, event, {down}") and self._say("keyword", "bindrt", f"{old_keys}, event, {up}")
+            if ok:
+                self.lua = way
+                entry = (way, lua_keys if way else old_keys)
+                break
+        else:
             raise Trouble("Hyprland did not take that key")
-        if name in self.bound and self.bound[name] != keys:
+        if name in self.bound and self.bound[name] != entry:
             self.unbind(name)
-        self.bound[name] = keys
+        self.bound[name] = entry
         return combo
 
     def unbind(self, name: str) -> None:
-        if keys := self.bound.pop(name, None):
-            self._say("keyword", "unbind", keys)
+        if got := self.bound.pop(name, None):
+            way, keys = got
+            if way:
+                self._say("eval", f"hl.unbind({json.dumps(keys)})")
+            else:
+                self._say("keyword", "unbind", keys)
 
     def close(self) -> None:
         for n in list(self.bound):
@@ -484,6 +500,13 @@ def program() -> str:
     return shutil.which("terppilot") or (str(own) if own.exists() else f"env PYTHONPATH={own.parent} {sys.executable} -m terp")
 
 
+def _hypr_lua() -> Path | None:
+    hypr = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hypr"
+    if (hypr / "hyprland.lua").is_file() and not (hypr / "hyprland.conf").is_file():
+        return hypr / "bindings.lua" if (hypr / "bindings.lua").is_file() else hypr / "hyprland.lua"
+    return None
+
+
 def lines(where: str, combo: str = CHOICES[0], run: str = "") -> list[str]:
     """The lines for the config file of a desktop that has one, or [] if it has none."""
     run, (*mods, key) = run or program(), re.split(r"\+(?=.)", combo)
@@ -492,6 +515,9 @@ def lines(where: str, combo: str = CHOICES[0], run: str = "") -> list[str]:
         start = "exec" if where == "sway" else "exec --no-startup-id"
         return [f"bindsym {k} {start} {run} talk"]
     if where == "hyprland":
+        if _hypr_lua():
+            k = " + ".join([HyprKeys.MODS[m] for m in mods] + [_xkb(key)])
+            return [f"hl.bind({json.dumps(k)}, hl.dsp.exec_cmd({json.dumps(f'{run} talk')}))"]
         return [f"bind = {' '.join(HyprKeys.MODS[m] for m in mods)}, {_xkb(key)}, exec, {run} talk"]
     if where == "niri":
         return [f"{pretty(combo)} {{ spawn {' '.join(json.dumps(w) for w in run.split())} \"talk\"; }}"]
@@ -505,7 +531,8 @@ def advice(where: str | None = None, combo: str = "") -> str:
     """How to bind a key by hand, in one or two sentences."""
     where, combo = kind() if where is None else where, combo or CHOICES[0]
     if got := lines(where, combo):
-        return f"Add this line to {FILES[where]}: {got[0]}"
+        target = f"~/.config/hypr/{p.name}" if where == "hyprland" and (p := _hypr_lua()) else FILES[where]
+        return f"Add this line to {target}: {got[0]}"
     at = {"gnome": "Settings, Keyboard, View and Customize Shortcuts, Custom Shortcuts", "kde": "System Settings, Shortcuts, Add New, Command", "xfce": "Settings, Keyboard, Application Shortcuts",
           "cinnamon": "System Settings, Keyboard, Shortcuts, Custom Shortcuts", "mate": "Control Center, Keyboard Shortcuts, Add"}.get(where, "the keyboard settings of your desktop")
     return f"In {at}, add one for this command: {program()} talk"
