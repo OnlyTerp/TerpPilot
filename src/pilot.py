@@ -2384,11 +2384,11 @@ class TerpPilot:
                         step["do"] == "undo" and step.pop("who", None)       # whose work goes back is his to say, in his own words
                         self.serve(step, self.window)
                         self.stuck = None
-                        if step["do"] == "skill" and not step.get("act"):         # that only opened a text to go by, so nothing is done yet
+                        if way := skills if step["do"] == "skill" and not step.get("act") else getattr(self.host and self.host.owner(step["do"]), "recipe", None):         # that only opened a text to go by, so nothing is done yet
                             self.steps.pop()
                             self.served -= 1
-                            if skills.page:     # what came after it was written without knowing it
-                                opened, skills.page, ending = skills.page, "", dict(do="look")
+                            if way.page:        # what came after it was written without knowing it
+                                opened, way.page, ending = way.page, "", dict(do="look")
                             continue
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
                     elif step.get("do") == "window" and not step.get("say") and step.get("window") in self.near:      # read already, so the brain goes straight on there

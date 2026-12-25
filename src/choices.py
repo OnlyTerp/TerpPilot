@@ -32,6 +32,7 @@ import nearby
 import options
 import parts
 import pc
+import recipe
 import scribe
 import silent
 import sites
@@ -542,7 +543,7 @@ def working(addon):
 
 def says(m):
     """Three sentences that the add-on says are its own."""
-    some = m.get("try")
+    some = recipe.tries(m)
     return [options.line(x["say"], 120) for x in (some if isinstance(some, list) else []) if isinstance(x, dict) and x.get("do") and isinstance(x.get("say"), str) and x["say"].strip()][:3]
 
 
@@ -726,8 +727,9 @@ class Choices:
         """An add-on that somebody else wrote, as the page shows it. All its texts are its author's, so each is one line that can be read."""
         fields, wrong = self.options(name, m, file)
         needs, wants = lacks(m)
+        steps = [options.line(x, 600) for x in recipe.lines(m, self.now(name, m, file)[1])] if recipe.is_one(m) else []        # one in words: the user reads all of it before switching it on
         return dict(id=name, name=name.replace("_", " ").capitalize(), about=options.line(m["about"], 500), on=on and not news, by=options.line(m["author"], 80), version=options.line(m["version"], 20), shipped=extras.find(name).parent == extras.PLACES[0],
-                    says=says(m), may=extras.may(m), all="programs" in m["may"], options=fields, wrong=wrong if not failed else "", needs=needs, wants=wants, either=sum(bool({"key", "address"} & set(r)) for r in (m.get("sites") or {}).values()) > 1, seal=seal,
+                    says=says(m), steps=steps, may=extras.may(m), all="programs" in m["may"], options=fields, wrong=wrong if not failed else "", needs=needs, wants=wants, either=sum(bool({"key", "address"} & set(r)) for r in (m.get("sites") or {}).values()) > 1, seal=seal,
                     fix="" if not on else f"It is off now: {news}. If you know why, read what it may do and switch it on again" if news else f"It could not start, so it does nothing: {failed}" if failed else "")
 
     def options(self, name, m, file):

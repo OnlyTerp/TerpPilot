@@ -359,7 +359,8 @@ function addon(x){const id='addon '+x.id,ask=sure===x.id,o=ask||open.has(id),bus
  title.id='t-'+x.id;e.setAttribute('role','group');e.setAttribute('aria-labelledby',title.id);if(!o)return e;
  const inside=el('div','in');e.append(inside);
  inside.append(bit('What it may do',list(x.may.length?x.may.map(cap):['Look at what you say to TerpPilot, and keep things in a folder of its own. Nothing else']),x.all&&el('p','need','Starting programs is the widest of all: with it an add-on can do whatever you can do on this PC, also what is not in this list.')));
- if(x.says.length)inside.append(bit(ty('You can say'),list(x.says)));
+ if(x.steps.length)inside.append(bit('What it does then, in its author\u2019s words',list(x.steps)));
+  if(x.says.length)inside.append(bit(ty('You can say'),list(x.says)));
  if(x.needs.length)inside.append(bit('What it needs from you',x.either&&el('p','','It can use more than one site. You need only what belongs to the one you use.'),...x.needs.map(variable)));
  if(x.options.length)inside.append(bit('Set it up',settle(x,last,busy)));
  inside.append(el('p','o foot','By '+x.by+', version '+x.version+(x.shipped?'. It came with TerpPilot.':'. It was put into data/addons on this PC.')));return e}

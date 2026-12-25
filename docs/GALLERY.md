@@ -149,6 +149,14 @@ A focus timer that switches Windows' notifications off while it runs, puts them 
 - **It may:** start programs and use Windows directly; say things out loud
 - **By:** TerpPilot, version 1\.0
 
+### followup
+
+Writes a short, polite reminder as a reply to the mail or chat in front, when somebody has not answered you. You send it yourself.
+
+- **Say:** *write a follow up to this* *nudge them about this*
+- **It may:** read the window in front and work in it
+- **By:** your name, version 0\.1
+
 ### player
 
 Tells you what is playing, and jumps, shuffles, repeats or pauses in the player you name: Spotify, a video in the browser, anything that shows up in Windows' media controls.
@@ -156,3 +164,19 @@ Tells you what is playing, and jumps, shuffles, repeats or pauses in the player 
 - **Say:** *What song is this?* *Pause Spotify but leave the video running.*
 - **It may:** start programs and use Windows directly
 - **By:** TerpPilot, version 1\.0
+
+### proofread
+
+Reads what you have written in the window in front and says what to put right before it goes out. It changes nothing.
+
+- **Say:** *check this before I send it* *proofread what I wrote*
+- **It may:** read the window in front and work in it
+- **By:** your name, version 0\.1
+
+### standup
+
+Asks you three short questions and writes your daily update from the answers into the box in front. You send it yourself.
+
+- **Say:** *write my standup* *help me with my daily update*
+- **It may:** read the window in front and work in it
+- **By:** your name, version 0\.1

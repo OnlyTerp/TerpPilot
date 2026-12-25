@@ -200,7 +200,7 @@ def run(f, *a):
         try: r = f(*a)
         except SystemExit as e: r, _ = False, print(e)
     return r, out.getvalue()
-r, w = run(kit.new, "Focus Timer"); check("a name that cannot be gets a better one", "such as focus_timer" in w, w); r, w = run(kit.new, "media"); check("nor the name of a part", "of its own" in w, w); r, w = run(kit.new, "x1", "nothing"); check("an example that is not there", "There are clips, focus, player" in w, w)
+r, w = run(kit.new, "Focus Timer"); check("a name that cannot be gets a better one", "such as focus_timer" in w, w); r, w = run(kit.new, "media"); check("nor the name of a part", "of its own" in w, w); r, w = run(kit.new, "x1", "nothing"); check("an example that is not there", "There are clips, focus, followup, player, proofread, standup" in w, w)
 run(kit.new, "coin2"); r, w = run(kit.check, "coin2", False, 1); check("a name with a number in it works too", r, w[-600:])
 run(kit.new, "coin"); r, w = run(kit.check, "coin", False, 1); check("new makes one that passes at once, and says how to switch it on", r and "[addons]" in w and '"coin"]' in w, w)
 r, w = run(kit.attempt, "coin", ["Flip", "a", "coin,", "please."]); check("try: a sentence", '"sides": 2' in w and ("Heads" in w or "Tails" in w), w)
