@@ -100,7 +100,7 @@ one, two = git("rev-parse", "HEAD~1", at=top), git("rev-parse", "HEAD", at=top)
 
 class Site(http.server.SimpleHTTPRequestHandler):
     """GitHub, from outside. The second time somebody asks for a release whose tag has arrived, it is there."""
-    asked, spoil, main_then = 0, False, None
+    asked, spoil, main_then, extra = 0, False, None, None
 
     def do_GET(self):
         tags = git("tag", at=hub).split()
@@ -110,6 +110,8 @@ class Site(http.server.SimpleHTTPRequestHandler):
                 Site.main_then = git("rev-parse", "main", at=hub)
                 git("checkout", "-q", "v1.2.0", at=top); release.make(top, site / "releases/download/v1.2.0"); git("checkout", "-q", "main", at=top)
                 if Site.spoil: (site / "releases/download/v1.2.0/TerpPilot-1.2.0.zip").write_bytes(b"something else")
+                if Site.extra:
+                    at = site / "releases/download/v1.2.0"; made = at / "TerpPilot-1.2.0.zip"; Site.extra(made); (at / "SHA256SUMS.txt").write_text(f"{hashlib.sha256(made.read_bytes()).hexdigest()} *{made.name}\n")
         super().do_GET()
 
     def log_message(self, *_): pass
@@ -139,7 +141,26 @@ check("not from another branch", "This is the branch side" in go() and there() =
 Site.spoil = True
 said = go()
 check("a ZIP that does not fit its checksum: main stays where it was", "do not belong together" in said and there() == ("v1.2.0", one), (said, there()))
-Site.spoil, Site.asked = False, 0; shutil.rmtree(site / "releases")
+Site.spoil = False
+
+
+def not_from_here(change):
+    """The published ZIP is changed, and its checksum with it."""
+    Site.extra, Site.asked = change, 0; shutil.rmtree(site / "releases", ignore_errors=True); said = go(); Site.extra = None; return said
+
+
+def one_more(made):
+    with zipfile.ZipFile(made, "a") as z: z.writestr("TerpPilot/src/more.py", "")
+
+
+def one_other(made):
+    with zipfile.ZipFile(made) as z: had = [(i.filename, z.read(i)) for i in z.infolist()]
+    with zipfile.ZipFile(made, "w") as z: [z.writestr(n, b"other\n" if n == "TerpPilot/README.md" else raw) for n, raw in had]
+
+
+for change, name in (one_more, "src/more.py"), (one_other, "README.md"), (lambda made: made.write_bytes(b"no zip"), "VERSION"):
+    said = not_from_here(change); check(f"a ZIP that is not this commit, with a checksum that fits it: main stays, and {name} is named" if name != "VERSION" else "no ZIP at all, with a checksum that fits it: main stays", "not what this commit holds" in said and (name in said or name == "VERSION") and there() == ("v1.2.0", one), (said, there()))
+Site.asked = 0; shutil.rmtree(site / "releases")
 asked = len(questions)
 said = go(most=0)
 check("GitHub is not finished: it says so, and main stays", "Not published yet" in said and there()[1] == one, said)
