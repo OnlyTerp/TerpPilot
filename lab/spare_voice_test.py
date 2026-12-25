@@ -100,6 +100,8 @@ def beside():
     s = session(); live = s.voice; was, spare_voice.there = spare_voice.there, lambda: time.sleep(1.5) or True; t = time.perf_counter()
     check("a slow look holds up no ordinary call", s.start("v=0", None) == "v=1" and time.perf_counter() - t < .5, time.perf_counter() - t); s.end()
     spare_voice.there = lambda: time.sleep(.3); check("nor does a wrong one take it away once it is open", s.start("v=0", None) == "v=1" and not until(lambda: s.alone, .6) and as_live(s, live) and live.live and not live.left and not notes()); s.end(); spare_voice.there = was
+    NET[0] = False; s.ears.up.clear(); s.call, box = 5, []; t = threading.Thread(target=lambda: box.append(s.start("v=0", None)), daemon=True); t.start(); time.sleep(.2); e = threading.Thread(target=s.end, args=("", s.call), daemon=True); e.start(); time.sleep(.1); s.ears.up.set(); t.join(3); e.join(3)
+    check("he hangs up while it changes over: it opens, ends at once, and nothing of it stays", box == ["local"] and s.state == "idle" and as_live(s, live) and s.start("v=0", None) == "local", box); s.end(); live.left = 0
     NET[0] = False; start, Quiet.start = Quiet.start, lambda *a, **k: 1 / 0
     try: s.start("v=0", None); check("a voice that breaks as it starts is told", False)
     except ZeroDivisionError: check("this PC's voice breaks as it starts: put back as well", as_live(s, live) and s.state == "idle")
