@@ -495,10 +495,13 @@ More: jump in the video, read on or from a part.'''
             try:
                 skip, due, thin = self.skip, 0.0, Thin()
                 tap, self.failed = Tap(skip, full=True), None
-                self.flows = True
+                self.flows, came = True, time.monotonic()
                 while skip == self.skip and (time.monotonic() < due or self.wanted()):
                     due = due if time.monotonic() < due else time.monotonic() + .25     # by the clock: where nothing plays, a look can take half a second
-                    new = tap.take()
+                    new, now = tap.take(), time.monotonic()
+                    if not len(new) and now - came > .4:        # where nothing plays, Windows sends nothing at all, not even silence. It is put in here, or a video that was paused long ago would count as just heard
+                        new = np.zeros((int(min(now - came, AGAIN) * FULL), 2), np.float32)
+                    came = now if len(new) else came
                     self.full.put(new)
                     self.ring.put(thin(new))
             except Exception as e:              # no sound card right now, or a Windows too old for this
