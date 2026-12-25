@@ -100,6 +100,7 @@ def disk():
         def read(self): return self
         def settle(self, *a): return self
         def click(self, *a): pass
+        def visit(self, *a): pass         # so it is a page that can be read, and not only a window
     class Process:
         def __init__(self, pid, born, reads): self.pid, self.born, self.reads = pid, born, reads
         def create_time(self): return self.born

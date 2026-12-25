@@ -11,6 +11,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+import psutil
+
 import gaming
 import handover
 import java
@@ -25,6 +27,7 @@ from fresh import changes, owner
 from pilot import TABLE, Private, Stop, Window
 
 BROWSERS = reflex.BROWSERS
+SLOW = 33               # seconds more for an app that is visibly still starting
 FOLDERS = {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video",
                                             music="My Music").items()}
 HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "searchapp.exe", "shellhost.exe", "startmenuexperiencehost.exe", "lockapp.exe"}      # searchapp is the search of Windows 10, shellhost the quick settings since 24H2
@@ -48,6 +51,7 @@ def site(host):
 
 
 class Desktop:
+    quit = staticmethod(lambda: False)      # did he say stop? Then what starts slowly is not waited for any longer
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
 
     def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
@@ -283,6 +287,32 @@ class Desktop:
             time.sleep(.05)
         raise Stop(f"the tab {hit['label'][:60]!r} did not come up")
 
+    def starting(self, since):
+        """Is something that began after that still at work? An app that has not been open for days comes from a hard disk in 20 to 40 seconds, and reads all that time.
+        Looks twice, a second apart. An app that is up, and only has no window to show, stands still by then."""
+        def work():
+            done = 0
+            for p in psutil.process_iter():
+                try:
+                    if p.create_time() >= since and self.allowed(p.pid):
+                        m, t = p.memory_info(), p.cpu_times()
+                        done += getattr(m, "num_page_faults", 0) + 50 * (t.user + t.system)
+                except (psutil.Error, OSError):         # gone again, or not for us to see
+                    pass
+            return done
+        was = work()
+        time.sleep(1)
+        return work() - was > 30
+
+    def waits(self, since):
+        """For a window to come up: 12 seconds, and longer only while something is still starting. There is always one more look after the last wait."""
+        end, on = time.perf_counter() + 12, True
+        while time.perf_counter() < end:
+            yield
+        while on and time.perf_counter() < end + SLOW and not self.quit():
+            on = self.starting(since)
+            yield
+
     def go(self, url, stay=True, current=None):
         """Open an address in the user's own browser and wait for the page. A new tab, unless this site is the one in front."""
         parts = urlsplit(url if "//" in url else "https://" + url)
@@ -301,9 +331,9 @@ class Desktop:
         mute = {x["window_id"]: shows(x) for x, ts in open_ if not ts}       # some do not tell their tabs: Vivaldi draws them itself, an older Firefox. Where the others of a program do, it is a site opened as an app
         import deck
         deck.leave(current)
+        since = time.time()
         self.opener(parts.geturl())
-        end = time.perf_counter() + 12
-        while time.perf_counter() < end:
+        for _ in self.waits(since):
             time.sleep(.05)
             for x in browsers():
                 known = page.tabs(x["window_id"])
@@ -315,7 +345,8 @@ class Desktop:
                     return looked(made)
                 if new and not any(t["selected"] for t in new):     # a browser that just started may bring old tabs back, too
                     made.click(new[-1])
-                while time.perf_counter() < end:        # the address appears once the site has answered
+                end = time.perf_counter() + 12
+                while time.perf_counter() < end or time.perf_counter() < end + 13 and not self.quit() and getattr(made, "loading", bool)():        # the address appears once the site has answered
                     try:
                         made.read()
                     except Private:
@@ -409,9 +440,9 @@ class Desktop:
         if not near:
             raise Stop(f"no installed app is called {name!r}")
         app, before = self.apps[near[0]], {x["window_id"] for x in self.windows()}
+        since = time.time()
         self.start(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
-        end = time.perf_counter() + 12
-        while time.perf_counter() < end:
+        for _ in self.waits(since):
             for x in self.windows():
                 if x["window_id"] not in before and (want in plain(x["title"]) or want in plain(x["app_name"]) or
                                                      near[0] in plain(x["title"])):
