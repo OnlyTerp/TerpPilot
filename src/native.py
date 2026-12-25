@@ -138,11 +138,12 @@ u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [w.HWND, w.DWORD], w
 
 
 def stretch(hwnd):
-    """How much Windows enlarges an app that ignores display scaling. 1.0 for apps that handle it themselves."""
+    """How much Windows enlarges an app that cannot follow the scaling of its screen itself. 1.0 for apps that can.
+    Some ignore scaling. Many others take the one Windows had when he signed in, and are blown up like those on a second screen with more, or once he changes it."""
     x, y = w.UINT(), w.UINT()
     c.windll.shcore.GetDpiForMonitor(w.HMONITOR(u.MonitorFromWindow(hwnd, 2)), 0, c.byref(x), c.byref(y))
     own = u.GetDpiForWindow(hwnd)               # nothing for a window that is gone
-    return max(1.0, x.value / own) if own == 96 else 1.0
+    return max(1.0, x.value / own) if own else 1.0
 
 
 def zoom(hwnd):

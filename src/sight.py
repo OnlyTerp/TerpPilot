@@ -56,7 +56,7 @@ def capture(window):
             high, wide = (round(v / stretch) for v in image.shape[:2])
             rest = image[:, wide + 4:]
             if rest.size and (rest == rest[0, 0]).all():
-                image, k, size = image[:high, :wide], stretch, 1.0
+                image, k, size = image[:high, :wide], stretch, size / stretch
     return image, corner, k, size
 
 
