@@ -159,6 +159,19 @@ def rules():
         finally: workers.k, workers.end = real_k, real_end
         check("an agent's dir and its Python: both can be read, umlauts too", got == (0, old.decode("oem") + "\r\nGrüße, 東京\r\n"), got)
 
+        # a box with arrows that writes 1250 as this PC writes it
+        import knobs
+        names = ("java", "own", "uia", "send", "text_of", "local", "u"); real_knobs = {n: getattr(knobs, n) for n in names}; box = {}
+        spinner = Fake(ElementFromHandle=lambda h: Fake(CurrentControlType=knobs.SPINNER)); page_ = Fake(at={}, snapshot=1, hands=Fake(call=lambda *a, **k: dict(ok=True)))
+        for n, f in dict(java=lambda h: False, own=lambda w, r, kind: 7 if kind == "edit" else None, uia=lambda: [spinner], send=lambda *a: 0, text_of=lambda h: box["text"], local=lambda what: box["mark"] if what == 0xF else "", u=Fake(GetParent=lambda h: 8)).items(): setattr(knobs, n, f)
+        def turned(text, mark, value):
+            box.update(text=text, mark=mark); page_.at = dict(window_id=1)
+            try: return knobs.put(page_, dict(role="Edit", element_index=1), value)
+            except ValueError as e: return str(e)
+        try: got = [turned(*x) for x in (("1.250", ".", "1250"), ("1.250,50", ".", "1250,50"), ("1\u202f250", "\u202f", "1250"), ("1,250", ",", "1250"), ("1.5", ".", "1.5"), ("1.300", ".", "1250"))]
+        finally: [setattr(knobs, n, f) for n, f in real_knobs.items()]
+        check("a number box that shows 1250 as 1.250 has taken it, and one that shows 1.300 has not", got[:5] == [True] * 5 and "1.300" in str(got[5]), got)
+
         # the mouse
         pressed, mouse = [], strokes.u
         for swapped in 0, 1:
