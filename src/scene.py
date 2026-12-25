@@ -918,7 +918,8 @@ class Scene:
         e, (X, Y, W, H), kind, parts = self.e, self.area(s, .8, .74), str(s.get("type") or "bar").casefold(), []
         data = s.get("data")
         data = list(data.items()) if isinstance(data, dict) else [d if isinstance(d, (list, tuple)) else (d.get("label", d.get("name", "")), d.get("value", d.get("y"))) if isinstance(d, dict) else ("", d) for d in data]
-        data = [(str(d[0]), [num(v, 0) for v in d[1:]], next((TONE_WORDS[str(t)] for t in d[2:] if str(t) in TONE_WORDS), None)) for d in data if len(d) > 1 and num(d[1]) is not None][:40]
+        num_ = lambda v, other=None: num(v.strip().rstrip("%") if isinstance(v, str) else v, other)          # for a place "40%" is 400 of 1000, but here it is 40
+        data = [(str(d[0]), [num_(v, 0) for v in d[1:]], next((TONE_WORDS[str(t)] for t in d[2:] if str(t) in TONE_WORDS), None)) for d in data if len(d) > 1 and num_(d[1]) is not None][:40]
         if not data:
             return None
         if s.get("title") or s.get("text"):
