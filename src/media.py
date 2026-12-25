@@ -478,7 +478,10 @@ class Job:
             if p.wait():
                 self.check()
                 err.seek(0)
-                raise RuntimeError("ffmpeg: " + err.read().decode(errors="replace")[-400:])
+                said = err.read().decode(errors="replace")
+                bad = RuntimeError("ffmpeg: " + said[-400:])
+                bad.said = said                 # all of it: what went wrong first stands at the top, and what fell over because of it below
+                raise bad
 
 
 def obs():
@@ -852,7 +855,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         try:
             job.ffmpeg(line("-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-temporal-aq", "1", *rate), seconds, step, tmp)
         except RuntimeError as err:             # no such graphics card, or it has too many videos to make already
-            if not re.search(r"nvenc|nvcuda|encode session|no capable devices", str(err), re.I):
+            if not re.search(r"nvenc|nvcuda|encode session|no capable devices", getattr(err, "said", str(err)), re.I):
                 raise
             job.ffmpeg(line("-c:v", "libx264", "-preset", "veryfast", *(rate if rate[0] == "-b:v" else ["-crf", rate[1]])), seconds, step, tmp)
 
