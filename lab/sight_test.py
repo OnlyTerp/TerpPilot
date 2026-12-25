@@ -47,6 +47,50 @@ class Hand:
     def close(self): pass
 
 
+def letters():
+    """From the words that text recognition gives to the labels. The boxes are made up, so this says nothing about how well Windows reads."""
+    word, names = lambda t, x, high, wide=40: (t, x, 20 - high, wide, high), lambda *line: [t for t, _ in sight.pieces([list(line)])]
+    check("the tail of a letter does not join two things: Reply and Copy, 12 pixels apart in letters of 14", names(word("Reply", 0, 13), word("Copy", 52, 13)) == ["Reply", "Copy"], names(word("Reply", 0, 13), word("Copy", 52, 13)))
+    check("words of one label stay together, whatever their height", names(word("see", 0, 7), word("more", 45, 7), word("(Try", 90, 13), word("it)", 135, 13)) == ["see more (Try it)"])
+    check("words that come from right to left are cut where the gap is, too", names(word("קובץ", 200, 12), word("עריכה", 120, 12)) == ["עריכה", "קובץ"], names(word("קובץ", 200, 12), word("עריכה", 120, 12)))
+    for said in ("تسجيل الخروج", "שמירה בשם", "הורדת Google Chrome עכשיו", "פתח Windows 11 עכשיו"):          # as it stands on the screen, from the left
+        seen = {"הורדת Google Chrome עכשיו": "עכשיו Google Chrome הורדת", "פתח Windows 11 עכשיו": "עכשיו Windows 11 פתח"}.get(said) or " ".join(said.split()[::-1])
+        line = [word(t, 45 * i, 12) for i, t in enumerate(seen.split())]; check(f"{said}: read from the right, in whatever order it comes", names(*line) == names(*line[::-1]) == [said], names(*line))
+    check("Chinese beside Latin, and Korean, keep their spaces", names(word("打", 0, 12, 12), word("开", 14, 12, 12), word("PDF", 32, 12)) == ["打开 PDF"] and names(word("파일", 0, 12), word("열기", 45, 12)) == ["파일 열기"])
+
+    def read(plain, large, wide=900):
+        """lines_in() with a text recognition that gives this for the picture and that for the one twice as large. All places are those in the picture."""
+        def words(png):
+            k, e = (1, 0) if cv2.imdecode(np.frombuffer(png, np.uint8), 1).shape[1] == wide else (2, 40)
+            return [[(t, e + k * x, e + k * y, k * a, k * b) for t, x, y, a, b in line] for line in (plain if k == 1 else large)]
+        return sight.lines_in(np.zeros((150, wide, 3), np.uint8), Fake(words=words), 1)
+    got = read([], [[("Save", -14, 10, 40, 12), ("as", 30, 10, 14, 12)], [("ll", -9, 40, 12, 12)], [("Close", 870, 70, 40, 12)]])
+    check("nothing is outside of the picture, also what was seen in the border around it", got == [[("Save", 0, 10, 26, 12), ("as", 30, 10, 14, 12)], [("Close", 870, 70, 30, 12)]], got)
+    said, wrong = "File Edit Reply Forward Settings Archive Close Privacy Invoice Kettle Honey March".split(), {}
+    for what in ("the larger picture loses words", "it also gives each label as a line", "it reads only the beginning of some"):
+        for n in range(40):
+            rng = np.random.default_rng(n); page, plain, large, i = [], [], [], 0
+            for y in range(4):
+                x, lines = 10, []
+                page.append([])
+                for _ in range(rng.integers(1, 4)):
+                    label = []
+                    for _ in range(rng.integers(1, 4)):
+                        t = f"{said[rng.integers(len(said))]}{i}"; i += 1; label.append((t, x, 10 + 30 * y + int(rng.integers(-1, 2)), 7 * len(t), 12)); x += 7 * len(t) + 4
+                    page[-1].append(label); x += int(rng.choice([14, 20, 60]))
+                plain.append([t for label in page[-1] for t in label])
+                for label in page[-1]:
+                    left = [t if rng.random() > .25 else (t[0][:1], *t[1:3], 9, 12) if "beginning" in what else None for t in label]; left = [t for t in left if t]
+                    lines.append(left) if "label" in what or not lines else lines[-1].extend(left)
+                large += [x for x in lines if x]
+            got = read(plain, large)
+            if sorted(t for t, _ in sight.pieces(got)) != sorted(" ".join(t[0] for t in label) for row in page for label in row) or [t[0] for line in got for t in line] != [t[0] for line in plain for t in line]: wrong.setdefault(what, []).append(n)
+        check(f"two readings of 40 made-up pages become one, with every label whole and in order, when {what}", what not in wrong, (len(wrong.get(what, ())), "of 40 are wrong"))
+    w = Window(None, 0, 0); w.text, w.ocr = "", "Reload all\nPage12 of 30\nTotal: 4O5"
+    for text, there in {"10": False, "1": False, "0": False, "3": False, "2 of 3": False, "30": True, "12": True, "page 12": True, "405": True, "reloadall": True, "Total 405": True, "+": False}.items():
+        check(f"{text!r} is {'there' if there else 'not there'}: a number is the whole number", w.holds(dict(shows=text)) == there and w.holds(dict(gone=text)) != there)
+
+
 def rules():
     for text, step in {'point "the star" 12': dict(do="point", target="the star", id=12), 'point "a 5" at 412,300': dict(do="point", target="a 5", at=[412, 300]),
                        'point "the star" [412, 300]': dict(do="point", target="the star", at=[412, 300]), 'point "the printer icon"': dict(do="point", target="the printer icon")}.items():
@@ -54,11 +98,17 @@ def rules():
     line = lambda *w: [(t, x, 10, wide, 12) for t, x, wide in w]
     check("a wide gap parts a menu", [t for t, _ in sight.pieces([line(("File", 0, 20), ("Edit", 40, 20), ("Save", 80, 25), ("as", 109, 12))])] == ["File", "Edit", "Save as"])
     check("0 and O, 1 and l are the same in a picture", sight.loose("Bin: O I1") == sight.loose("bin: 0 il") or sight.loose("Count: 10") == sight.loose("Count: lO"))
+    letters()
     w = Window(None, 0, 0); w.painted = w.rows = {n: dict(id=n, role=r, label=t, value="", seen=True, look=0) for n, (r, t) in enumerate([("Button", "Send"), ("Text", "Delete"), ("Text", "Ada"), ("Icon", ""), ("Edit", "Send to")])}
     L = TerpPilot(None, None, None); L.typed = None; w.at = dict(window_id=0); w.app = "x"
     ask = lambda **s: bool(L.risk(s, w))
     check("painted words that send or delete ask first", ask(do="click", id=0) and ask(do="click", id=1) and not ask(do="click", id=2) and not ask(do="click", id=4))
     check("so do icons, by what the brain calls them", all(ask(do="point", id=3, target=t) for t in ("the bin", "the trash can", "the paper plane", "the arrow that sends", "the cross that removes Ada", "the shopping cart to check out")) and not ask(do="point", id=3, target="the gear"))
+    row = lambda *names, high=12: [(t, x, 10, high, high) for t, x in names]         # Windows gives Chinese and Japanese character by character
+    for text, name in (("删除", "Delete"), ("削除", "Delete"), ("送信", "Send")):
+        label = sight.pieces([row(*((t, 10 + 14 * i) for i, t in enumerate(text)))])[0][0]; w.painted[5] = dict(id=5, role="Button", label=label, value="", seen=True, look=0)
+        check(f"{text}, {name}, is one word again, and asks first", label == text and ask(do="click", id=5), label)
+    del w.painted[5]
     check("a harmless name does not hide what is written there", ask(do="point", id=1, target="the second button"))
     w.painted[4]["value"] = "Delete this conversation"
     check("nor does a wide button that looks like a box", ask(do="click", id=4) and ask(do="point", id=4, target="the wide one"))
