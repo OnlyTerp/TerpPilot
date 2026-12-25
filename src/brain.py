@@ -13,6 +13,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -532,6 +533,49 @@ class CodexBrain(Numbered):
         threading.Thread(target=leave, daemon=True).start() if self.hooks and any(s.busy for s in self.sides) else self.kill()
 
 
+DONE = re.compile(rb"(?:^|\n)data: ?\[DONE\]")
+
+
+def kept_open(lib):
+    """The line to a service with a key, open for a minute after each answer. The library hangs up after five seconds, and he mostly takes longer than that until his next request:
+    then each one waited for a new line first, which is three trips to the service and back instead of one."""
+    usual = lib.DEFAULT_CONNECTION_LIMITS
+    web = sys.modules[type(usual).__module__.partition(".")[0]]         # httpx, or what a newer library has in its place
+
+    class ToTheEnd(web.SyncByteStream):
+        """OpenAI's library stops reading at the word DONE, just before the very end, and a line that was not read to its end cannot be used again.
+        So the last few bytes are read here, beside everything else. An answer that is cut off before that word is closed at once, as ever: the service has to stop writing."""
+
+        def __init__(self, inner):
+            self.inner, self.bits, self.tail, self.over = inner, iter(inner), b"", False
+
+        def __iter__(self):
+            for bit in self.bits:
+                self.tail = self.tail[-16:] + bit
+                self.over = self.over or bool(DONE.search(self.tail))
+                yield bit
+
+        def close(self):
+            if self.over:
+                threading.Thread(target=self.finish, daemon=True).start()
+            else:
+                self.inner.close()
+
+        def finish(self):
+            try:
+                for _ in self.bits:
+                    pass
+            except Exception:                   # the line is gone, then the next question opens another one
+                pass
+            finally:
+                self.inner.close()
+
+    def whole(response):
+        response.stream = ToTheEnd(response.stream)
+    return lib.DefaultHttpxClient(limits=type(usual)(max_connections=usual.max_connections, max_keepalive_connections=usual.max_keepalive_connections, keepalive_expiry=60),
+                                  event_hooks=dict(response=[whole]))
+
+
 class Web(Warm):
     """What the two brains that are reached over HTTP have in common. They start nothing and keep the conversation here."""
     dead, stream, rules, asking, dropped, guess = False, None, "", False, False, False
@@ -573,7 +617,7 @@ class AnthropicBrain(Web):
         system = wording(system, self.short)
         import anthropic
         self.lib, self.name, self.effort, self.talk = anthropic, model, effort, []
-        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1), system
+        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1, http_client=kept_open(anthropic)), system
         self.system = [dict(type="text", text=system, cache_control=dict(type="ephemeral", ttl="1h"))]        # long, and the same all day
         self.tools = dict(tools=[dict(type="web_search_20260318", name="web_search", max_uses=2)]) if web else {}
 
@@ -649,7 +693,7 @@ class OpenBrain(Web):
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
-                                              **({} if key and not parts.at_home(dict(use="api", address=address or "")) else dict(http_client=openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))))      # a model at home: past every proxy, and nowhere else
+                                              http_client=kept_open(openai) if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
         self.guess = bool(key and effort)       # not every service knows that word: see ask
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, not key, 0
