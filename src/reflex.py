@@ -480,7 +480,7 @@ WRITES = re.compile(r"(?i)\b(?:nachricht|kommentar|antwort\w*|mensaje|comentario
 
 def box_of(rows):
     """The page's one search box, if it has exactly one."""
-    hits = [r for r in rows if r["role"] in ("Edit", "ComboBox") and r.get("web", True) and r.get("enabled") is not False and FINDS.search(f"{r['label']} {r.get('hint') or ''}") and not effects.TALKS.search(front := FINDS.split(r["label"] or "")[0]) and not WRITES.search(front)]       # "Message #search-team" is none
+    hits = [r for r in rows if r["role"] in ("Edit", "ComboBox") and r.get("web", True) and r.get("enabled") is not False and FINDS.search(f"{r['label']} {r.get('hint') or ''}") and not effects.TALKS.search(front := FINDS.split(r["label"] or "")[0]) and not WRITES.search(front) and not effects.sends(r["label"] or "")]       # "Message #search-team" is none, nor "Search or send a message": enter is pressed there without asking
     return hits[0] if len(hits) == 1 else None
 
 

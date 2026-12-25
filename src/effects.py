@@ -325,13 +325,19 @@ def sentences(text):
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|(?<=[\u3002！？])|\n", str(text)) if s.strip()]
 
 
-# In a box with one of these words anywhere, Enter may send: "Nachricht an #suche", "Rechercher ou envoyer un message". Only for searchy(): that somebody said one is no order to send.
-SENDS = re.compile(r"(?<!\w)(?:(?:an|zu|dans|a|\u00e0|para) #|(?:nachricht|antwort|kommentar) an\b|(?:senden|schreiben|envoyer|\u00e9crire|r\u00e9pondre|enviar|escribir|escrever|responder|inviare|invia|scrivi|scrivere|rispondi)\b)", re.I)
+# In a box with one of these words anywhere, Enter may send: "Nachricht an #suche", "Rechercher ou envoyer un message". Only for boxes: that somebody said one is no order to send.
+SENDS = re.compile(r"(?<!\w)(?:(?:an|zu|dans|a|\u00e0|para) #|(?:nachricht|antwort|kommentar) (?:an|zu)\b|antworten auf\b|(?:senden|schreiben|kommentieren|posten|envoyer|\u00e9crire|r\u00e9pondre|commenter|publier|enviar|escribir|escrever|responder|comentar|publicar|"
+                   r"inviare|invia|scrivi|scrivere|rispondi|commentare|commenta|pubblicare|pubblica)\b)", re.I)
+
+
+def sends(name):
+    """Can Enter in a box of this name send something, although its name speaks of searching first?"""
+    return bool(SENDS.search(name) or " or " in name and TALKS.search(name))
 
 
 def searchy(box):
     """Does Enter in this box only look something up, however its name is read? "Search messages" does. "Message #search-team" and "Search or send a message" send."""
-    return all((m := SEARCHY.search(x)) and not (TALKS.search(x) and (m.start() or " or " in x)) and not SENDS.search(x) for x in words.readings(box))
+    return all((m := SEARCHY.search(x)) and not (TALKS.search(x) and m.start()) and not sends(x) for x in words.readings(box))
 
 
 def form(rows, row):

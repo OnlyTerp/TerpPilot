@@ -68,7 +68,7 @@ for play, pause in (("Play", "Pause"), ("Wiedergeben", "Pausieren"), ("Abspielen
 # ---- the search box of a page
 box = lambda label, **more: dict(role="Edit", label=label, web=True, enabled=True, **more)
 for name in ("Search", "Search Amazon", "Suche", "Suchen", "Wikipedia durchsuchen – Suchbegriff", "Rechercher", "Buscar en Amazon.es", "Búsqueda", "Pesquisar", "Cerca", "Ricerca"): check(f"{name} is the search box", reflex.box_of([box("E-Mail"), box(name)]))
-for name in ("Message #search-team", "Nachricht an #suche", "Mensaje para #buscar", "E-Mail", "Restaurantes cerca de ti"): check(f"{name} is none", not reflex.box_of([box(name)]))
+for name in ("Message #search-team", "Nachricht an #suche", "Mensaje para #buscar", "E-Mail", "Restaurantes cerca de ti", "Search or send a message", "Rechercher ou envoyer un message", "Buscar o enviar un mensaje", "Suchen oder Nachricht schreiben"): check(f"{name} is none", not reflex.box_of([box(name)]))
 
 for name in ("Search", "Suchen", "Rechercher", "Buscar", "Pesquisar", "Cerca"): check(f"{name} on YouTube is typed into, and nothing is chosen from what it suggests", not knobs.page_put(None, dict(role="ComboBox", label=name, hint=""), "cats"))
 
