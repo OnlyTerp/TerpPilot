@@ -14,6 +14,7 @@ import threading
 import time
 
 import effects
+import privacy
 import reflex
 import sent
 import tongue
@@ -563,7 +564,7 @@ class Memory:
             return                              # he got what he asked for and changed his mind
         if path and at == last["place"] and named and not exact and self.lasts(last["goal"], path) and (self.leads(last["goal"], path) or self.covers(last["goal"], path)):
             self.learn(last["goal"], at, path, fixed=True)
-        if words.about(goal) - words.about("the other one meant mean wrong not that instead"):
+        if not privacy.secret(last["goal"] + "\n" + goal) and words.about(goal) - words.about("the other one meant mean wrong not that instead"):
             with self.lock:
                 self.meant = [m for m in self.meant if key(m["said"]) != key(last["goal"])][1 - MEANT:] + [dict(said=one(last["goal"], 200), then=one(goal, 200), at=round(time.time()))]
                 self.save()

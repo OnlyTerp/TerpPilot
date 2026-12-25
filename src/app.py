@@ -2974,9 +2974,9 @@ class Session:
                      calls=r.get("calls"), why=r.get("why"))
             quiet, came = self.asked
             since = lambda t: round(1000 * (t - quiet))
-            self.log("trace", goal=goal[:80], **(dict(whole=goal) if len(goal) > 80 else {}), way="here" if early and upto < 0 else "early" if early else "reflex" if r.get("calls") == 0 else "brain", last_word=since(self.wrote), passed_on=since(came), started=since(start),
+            self.log("trace", goal=privacy.scrub(goal)[:80], **(dict(whole=goal) if len(goal) > 80 else {}), way="here" if early and upto < 0 else "early" if early else "reflex" if r.get("calls") == 0 else "brain", last_word=since(self.wrote), passed_on=since(came), started=since(start),
                      acted=since(start + r["first_action_ms"] / 1000) if r.get("first_action_ms") else None, finished=since(start + took / 1000), status=r["status"], **(dict(rounds=self.terppilot.clock) if r.get("calls") else {}))
-            self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else goal[:200], sent.SHUT if shut else "(not kept)" if self.hush else str(r["say"])[:200], took)
+            self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else privacy.scrub(goal)[:200], sent.SHUT if shut else "(not kept)" if self.hush else privacy.scrub(str(r["say"]))[:200], took)
             self.moved = self.moved if errand else time.time()          # quiet begins after his work, not during it
             self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
             self.goals += 1

@@ -152,7 +152,7 @@ def listed(some):
 
 def title(text, most=70):
     """What somebody called it, in quotes: one line, without links, codes and tricks."""
-    text = re.sub(r"(?:https?://|www\.)\S+", "a link", words.shown(privacy.scrub(text))).replace(privacy.GONE, "something private").replace('"', "'")
+    text = re.sub(r"(?:https?://|www\.)\S+", "a link", words.shown(privacy.scrub(text[:2000]))).replace(privacy.GONE, "something private").replace('"', "'")
     return text if len(text) <= most else text[:most].rsplit(" ", 1)[0].rstrip(".,;: ") + "..."
 
 
