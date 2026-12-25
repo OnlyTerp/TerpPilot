@@ -41,7 +41,7 @@ RULE = re.compile(r"(?i)^(?:so|and|also|ok|okay|hey|please)?,? ?(?:when(?:ever)?
 AGAINST = re.compile(r"(?i)\b(?:not|never|no|hates?|\w+n't)\b")            # "I like it" may not turn into "he never likes it"
 ONE = r"(?:name|birthday|address|number|email|city|time ?zone|handle|username)"
 # How something is just now, and not which one it is: "my favourite restaurant is closed on Mondays", "my email is down".
-STATE = r"(?!(?:not|no|never|closed|open|down|broken|full|empty|gone|on|off|out|late|back|busy|free|away|too|very|so|only|also|always|usually|already|really|quite|getting|under|near|next to|expensive|cheap|cheaper)\b)"
+STATE = r"(?!(?:not|no|never|closed|open|down|broken|full|empty|gone|on|off(?! white)|out|late|back|busy|free|away|too|very|so|only|also|always|usually|already|really|quite|getting|under|near|next to|expensive|cheap|cheaper)\b)"
 # Things there can only be one of: a new fact about them takes the place of the old one. Not "my wife is" or "my car is": "Ana" and "allergic to nuts" are two facts.
 TOPICS = [re.compile(x) for x in (r"my (.+?)(?:'s name is|'s called| is called| is named|'s named) ", r"(call me|my name is|i'm called|i am called) ", r"(i live) (?:in|at) (?!home\b|an? )", r"(i work) (?:at|for) (?!home\b|nights?\b|least\b|an? |\d|\w+ (?:hours|days)\b)", rf"my ((?:[\w']+ )*{ONE}) is {STATE}", rf"my ((?:favou?rite|default|usual|main) .+?) (?:is|are) {STATE}")]
 # Ways that do something to what is in front, a person or a thing, and do not only lead somewhere: "call Priya" pressed "Call", and the next time somebody else may be showing.
@@ -141,7 +141,8 @@ def key(goal):
 
 
 def topic(note):
-    said = re.sub(r"^(?:(?:the )?user's|our|his|their) ", "my ", " ".join(words.clean(note)))
+    named = re.sub(r"\b(is|are) (?=[\"“'‘]?[A-Z][a-z])", r"\1 the ", note)       # with a capital it is a name and not how something is just now: "Gone with the Wind"
+    said = re.sub(r"^(?:(?:the )?user's|our|his|their) ", "my ", " ".join(words.clean(named)))
     said = re.sub(r"^(?:the )?(?:user|he|she) (live|work)s ", r"i \1 ", said) + " "
     n, m = next(((n, m) for n, m in ((n, x.match(said)) for n, x in enumerate(TOPICS)) if m), (None, None))
     return m and (n, m[1] == "call me" if n == 1 else m[1].removesuffix("'s name"))

@@ -133,9 +133,26 @@ def alone(base):
         k.CloseHandle(h)
 
 
+def folders(top, name, aside):
+    """The folders for this file. Where one of them was a file until now, that one goes out of the way first. The uppermost is the folder of the backup itself."""
+    for up in list(reversed(Path(name).parents))[2:]:
+        if os.path.isfile(long(os.path.join(top, up))):
+            aside(str(up))
+    os.makedirs(os.path.dirname(long(os.path.join(top, name))), exist_ok=True)
+
+
+def keep(base, name):
+    """What stands there now goes to the earlier versions. A file and a folder of one name are both kept there."""
+    top = os.path.join(base, EARLIER)
+    free = lambda path: next(x for n in range(2, 999) if not os.path.lexists(x := f"{path} {n}"))
+    folders(top, name, lambda up: os.replace(old := long(os.path.join(top, up)), free(old)))
+    old = long(os.path.join(top, name))
+    swap(long(os.path.join(base, name)), free(old) if os.path.isdir(old) else old)
+
+
 def copy(src, dst, base, name, part):
     """One file: whole or not at all. What stood there before goes to the earlier versions. False when another backup has brought it there meanwhile."""
-    part, old = long(os.path.join(base, part)), long(os.path.join(base, EARLIER, name))
+    part = long(os.path.join(base, part))
     for _ in range(2):
         before = os.stat(long(src))
         if (there := look(dst)) and like(before, there):
@@ -149,22 +166,21 @@ def copy(src, dst, base, name, part):
             break
     else:
         raise OSError(0, "it was being written to")
-    os.makedirs(long(os.path.dirname(dst)), exist_ok=True)
     with alone(base):                           # two backups with a folder in common can run at the same hour: the second must not put the first one's new copy over the version before
         if (there := look(dst)) and (like(after, there) or there.st_mtime > after.st_mtime + 2):
             os.chmod(part, stat.S_IWRITE)
             os.remove(part)
             return False
         if os.path.lexists(long(dst)):
-            os.makedirs(os.path.dirname(old), exist_ok=True)
-            swap(long(dst), old)
+            keep(base, name)
+        folders(base, name, lambda up: keep(base, up))
         os.replace(part, long(dst))
     return True
 
 
 def run(plan, tell=lambda **more: None):
     """Gives what came of it. Raises Away when nothing could be copied, or no more."""
-    (root, base), r, left, links, todo, need = find(plan), dict(new=0, changed=0, same=0, newer=0, cloud=0, bytes=0), [], [], [], 0
+    (root, base), r, left, links, todo, need, stayed = find(plan), dict(new=0, changed=0, same=0, newer=0, cloud=0, bytes=0), [], [], [], 0, []
     for top, name in plan["from"]:
         if not os.path.isdir(long(top)):
             left.append((top, "the folder was not there"))
@@ -178,8 +194,9 @@ def run(plan, tell=lambda **more: None):
                 continue
             if there and like(s, there):
                 r["same"] += 1
-            elif there and there.st_mtime > s.st_mtime + 2:         # he worked on the copy: that one stays
+            elif there and there.st_mtime > s.st_mtime + 2:         # he worked on the copy: that one stays. Or an older file has taken the name here, and only he can tell
                 r["newer"] += 1
+                stayed.append(os.path.join(top, rel))
             elif s.st_file_attributes & 0x401000:                   # only in the cloud: copying would download it
                 r["cloud"] += 1
             else:
@@ -216,13 +233,18 @@ def run(plan, tell=lambda **more: None):
         if time.time() - said > 5:
             said = time.time()
             tell(done=r["new"] + r["changed"], of=len(todo))
-    return dict(r, left=left[:50], missing=len(left))
+    return dict(r, left=left[:50], missing=len(left), stayed=stayed[:50])
 
 
 def cloudy(plan, r):
     """Are more of the files only in the cloud than he was told, and not just a few more? Then he has to hear of this run."""
     told = plan.get("cloud", 0)
     return r.get("cloud", 0) > told + (told and max(9, told // 10))
+
+
+def behind(plan, r):
+    """Are there more files here than he was told whose copy is newer? What they say now is in no backup, so he has to hear of this run."""
+    return r.get("newer", 0) > plan.get("newer", 0)
 
 
 def write(path, d):
@@ -255,10 +277,11 @@ def main(file):
     now.pop("pid")
     write(out, dict(now, ended=time.time()))
     bad = "trouble" in now or now["missing"]
-    if (bad or cloudy(plan, now)) and plan.get("bell"):         # in a minute, unless TerpPilot runs and says it aloud: then it takes this off Windows' list
+    if (bad or cloudy(plan, now) or behind(plan, now)) and plan.get("bell"):         # in a minute, unless TerpPilot runs and says it aloud: then it takes this off Windows' list
         import bell
-        text = now.get("trouble") or (f"{now['missing']:,} files could not be copied" if bad else "only in the cloud, not on this PC")
-        title = f"The backup of {plan['what']} " + ("did not work" if bad else f"left out {now['cloud']:,} file{'s' * (now['cloud'] != 1)}")
+        far, n = cloudy(plan, now), now.get("newer", 0)
+        text = now.get("trouble") or (f"{now['missing']:,} files could not be copied" if bad else "only in the cloud, not on this PC" if far else "the copy there is newer, so it stayed")
+        title = f"The backup of {plan['what']} " + ("did not work" if bad else f"left out {now['cloud'] if far else n:,} file{'s' * ((now['cloud'] if far else n) != 1)}")
         bell.Bell(Path(file).parent.parent, "backup").keep({f"{plan['id']}-{int(now['began'])}"[-16:]: (time.time() + 60, title, text[:1].upper() + text[1:] + ".", False)}, f"{plan['id']}-")
     return 2 if "trouble" in now else 1 if now["missing"] else 0
 
