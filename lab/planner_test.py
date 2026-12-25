@@ -173,6 +173,105 @@ def full(sent, window, key=None):
 seen = [full(sent, window) for sent, window in ((29_000, 1500), (31_000, 1500), (60_000, 25_000), (101_000, 25_000), (161_000, 60_000))]
 check("a model at home gets a clean conversation early, but not after every request in a big window", seen == [False, True, False, True, True], seen)
 check("and one with a key as late as before", not full(159_000, 1500, "PATH") and full(161_000, 1500, "PATH"))
+# ---- which part of a huge window is told ----------------------------------------------
+class Huge:
+    """Makes the list of controls of one window, as the driver gives it. true: what can really be seen in it, asked: what he most likely means there."""
+    def __init__(self): self.all, self.true, self.asked = [], set(), set(); self.top = self.add("Window", "Huge", (0, 0, 1200, 800), None)
+    def add(self, role, label, at, up=0, seen=False, asked=False, **more):
+        n = len(self.all); frame = at and dict(zip("xywh", at)); self.all.append(dict(dict(element_index=n, role=role, label=label, value=None, frame=frame, parent_index=up, enabled=True), **more))
+        (self.true.add(n) if seen else None, self.asked.add(n) if asked else None); return n
+    def list(self, role, name, count, at, first=0, item="ListItem", high=25, up=0, chosen=None, cells=(), frames=None, label="{} {}", asked=True):
+        """A list that has been scrolled so far that row `first` is on top."""
+        x, y, w, h = at; box = self.add(role, name, at, up)
+        for i in range(count):
+            top = y + (i - first) * high; seen = y <= top < y + h; here = (x, top, w, high)
+            r = self.add(item, label.format(name, i), frames(here, seen) if frames else here, box, seen, seen and asked or i == chosen, selected=i == chosen)
+            for k, c in enumerate(cells): self.add("Edit", c, (x + k * w // len(cells), top, w // len(cells), high), r, seen, value=f"{c} of {i}")
+        return box
+    def buttons(self, *names, x=20, y=760, up=0): return [self.add("Button", n, (x + 110 * i, y, 100, 30), up, True, True) for i, n in enumerate(names)]
+    def window(self, **more):
+        hands = Fake(call=lambda tool, **k: dict(ok=True, ms=1, text="", data=dict(snapshot_id="s", window_title="Huge", tree_markdown="", elements=[dict(e) for e in self.all[:k["max_elements"]]])))
+        w = pilot.Window(hands, 1, 1); vars(w).update(more); return w.read()
+
+
+def mail(first=0, **k):
+    h = Huge(); [h.add("Button", n, (90 * i, 0, 80, 30), 0, True, True) for i, n in enumerate(("New mail", "Reply", "Archive"))]
+    h.list("List", "Mail", 2000, (300, 60, 500, 690), first, high=23, label="{} {}, from a colleague, about the meeting next week and what has to be ready by then", **k); h.buttons("Send", "Discard"); return h
+def tree(first=0):
+    """An old tree: each folder's box is its own line only, and what is in it stands below."""
+    h = Huge(); box = h.add("Tree", "Folders", (0, 0, 300, 700)); n = 0
+    for a in range(40):
+        up = [box]
+        for name, deep in [(f"Folder {a}", 0)] + [(f"Folder {a}.{b}", 1) for b in range(30)]:
+            top = (n - first) * 20; seen = 0 <= top < 700; up[deep + 1:] = [h.add("TreeItem", name, (20 * deep, top, 200, 20), up[deep], seen, seen, selected=False)]; n += 1
+    h.buttons("OK", "Cancel"); return h
+def grid():
+    h = Huge(); h.list("Table", "Properties", 400, (0, 0, 400, 700), 200, "DataItem", 20, cells=("Name", "Setting")); h.buttons("Apply"); return h
+def orders(first=0):
+    h = Huge(); [h.add("Header", c, (200 * i, 0, 200, 25), 0, True, True) for i, c in enumerate(("Customer", "Item", "Price", "Status"))]
+    h.list("Table", "Orders", 900, (0, 25, 800, 700), first, "DataItem", cells=("Customer", "Item", "Price", "Status")); h.buttons("Refund", "Ship"); return h
+def two(first=0):
+    h = Huge(); h.list("List", "Free", 600, (0, 0, 400, 700), first); h.list("List", "Taken", 600, (500, 0, 400, 700), first); h.buttons("Add", "Remove", "OK"); return h
+def forms():
+    """Two tables as Windows Forms tells them: all cells of a line are called after it. Only what is in view is told."""
+    h = Huge()
+    for t in range(2):
+        box = h.add("Table", f"Table {t}", (600 * t, 0, 580, 700))
+        for i in range(28):
+            row = h.add("Custom", f"Row {i}", (600 * t, 25 * i, 580, 25), box)
+            for k, c in enumerate(("Name", "Price", "State")): h.add("Edit", f"{c} Row {i}", (600 * t + 190 * k, 25 * i, 190, 25), row, i < 8, i < 8, value="x")
+    h.buttons("Close"); return h
+def nested(first=0):
+    """Long lists in the parts of a page that is itself scrolled: every list shows its rows, but only one of the lists is in view."""
+    h = Huge(); page = h.add("Pane", "Page", (0, 0, 1200, 750), 0, actions=["scroll"])
+    for i in range(12): h.list("List", f"List {i}", 100, (0, 800 * (i - 9) + 20, 600, 700), first, up=page, asked=i == 9)
+    out = {e["element_index"] for e in h.all if e["frame"] and e["role"] == "ListItem" and "List 9" not in e["label"]}; h.true -= out; h.asked -= out; h.buttons("Save"); return h
+def dialog():
+    h = mail(1200); h.asked.clear(); box = h.add("Window", "Delete this?", (300, 200, 400, 200)); h.buttons("Yes", "No", x=320, y=350, up=box); return h
+def none(): return mail(frames=lambda at, seen: None)
+def empty(): return mail(1000, frames=lambda at, seen: at if seen else (0, 0, 0, 0))
+def wrapped():
+    """Each row stands in a part without a size of its own."""
+    h = Huge(); box = h.add("List", "Feed", (0, 0, 600, 700))
+    for i in range(500): top = (i - 300) * 35; h.add("ListItem", f"Post {i}", (0, top, 600, 35), h.add("Group", "", (0, 0, 0, 0), box), 0 <= top < 700, 0 <= top < 700)
+    h.buttons("Post"); return h
+def wordy():
+    h = Huge(); [h.list("List", name, 300, (x, 0, 400, 700), 100, label="{} {} " + "word " * 70) for name, x in (("Left", 0), ("Middle", 400), ("Right", 800))]; h.buttons("OK", "Cancel"); return h
+
+
+def told_of(h, **more):
+    w = h.window(**more); text = w.describe(); return w, text, {json.loads(x)["id"] for x in text.split("\n") if x.startswith('{"id"')}
+
+
+def share(got, of): return f"{len(got & of)}/{len(of)}"
+
+
+HUGE = {"a mail list of 2000": mail(), "the same, scrolled to the middle": mail(1000), "a row that is chosen and out of view": mail(1000, chosen=400), "a tree with folders": tree(), "the same, scrolled": tree(600),
+        "a property grid": grid(), "a table with buttons under it": orders(), "the same, scrolled ": orders(500), "two lists side by side": two(), "both scrolled": two(300), "two tables of Windows Forms": forms(),
+        "lists in a page that scrolls": nested(), "a dialog over a long list": dialog(), "rows without a place, out of view": empty(), "rows in parts without a size": wrapped(), "three lists with long rows": wordy()}
+for name, h in HUGE.items():
+    w, text, ids = told_of(h); print(f"     {name}: visible {share(ids, h.true)}, meant {share(ids, h.asked)}, {len(text)} characters")
+    check(f"{name.strip()}: what he can see there is told", h.asked <= ids and h.true <= ids, sorted((h.asked | h.true) - ids)[:20])
+
+w, text, ids = told_of(HUGE["the same, scrolled to the middle"]); left = 2000 - sum(w.rows[i]["role"] == "ListItem" for i in ids)
+check("how many rows are left out is said, and which ones he sees", f"\n{left} more rows of a long table or list are not listed" in text and "he sees these numbers now: 1005 to 1034." in text, (left, text[-400:]))
+check("     and where nothing is scrolled, nothing is said of that", "he sees" not in told_of(HUGE["a mail list of 2000"])[1])
+h = Huge(); [h.add("Button", f"Tool {i}", (0, 0, 9, 9)) for i in range(240)]; h.list("List", "Mail", 2000, (0, 100, 500, 600)); text = told_of(h)[1]; check("     also when only a few of the rows were near enough to be kept", "\n1976 more rows" in text, text[-300:])
+h = Huge(); box = h.add("Pane", "Settings", (0, 0, 800, 700), 0, actions=["scroll"]); [h.add("CheckBox", f"Option {i}", (0, 30 * i, 300, 20), box, 30 * i < 700, 30 * i < 700) for i in range(400)]; h.buttons("Save")
+w, text, ids = told_of(h); check("other controls that are left out are counted as well", h.asked <= ids and "\n152 more controls that are out of view are not listed" in text, text[-300:])
+h = Huge(); h.list("List", "Log", 6000, (0, 0, 500, 700)); check("more than the driver gives: that is said", "more in it than can be read" in told_of(h)[1] and "than can be read" not in told_of(mail())[1])
+w, text, ids = told_of(none()); check("a list that does not tell where its rows are: the beginning, the buttons, and how many are missing", {0, 1, 2, 3, 4, 5, 2004 + 1, 2004 + 2} <= ids | {0} and "\n1900 more rows" in text, (sorted(ids)[-3:], text[-300:]))
+w, text, ids = told_of(HUGE["the same, scrolled to the middle"], sought="colleague", most=5000); check("words that stand in every row do not push out what he sees", HUGE["the same, scrolled to the middle"].asked <= ids and len(text) < 50_000 and "more controls are not listed" in text, (len(ids), len(text)))
+h = mail(1000); [e.update(selected=True) for e in h.all if e["role"] == "ListItem"]; w, text, ids = told_of(h); check("all rows chosen: still not all of them are told", h.asked <= ids and len(w.rows) < 320, len(w.rows))
+at = lambda role, *frame, up=None, **more: dict(role=role, frame=frame and dict(zip("xywh", frame)) or None, parent_index=up, **more)
+R = {0: at("Window", 0, 0, 900, 900), 1: at("Pane", 0, 0, 900, 300, up=0, actions=["scroll"]), 2: at("List", 0, 280, 500, 500, up=1), 3: at("ListItem", 0, 290, 500, 20, up=2), 4: at("ListItem", 0, 400, 500, 20, up=2), 5: at("Button", 400, 400, 50, 20, up=4),
+     6: at("ComboBox", 0, 270, 200, 25, up=1), 7: at("List", 0, 295, 200, 400, up=6), 8: at("ListItem", 0, 500, 200, 20, up=7), 9: at("Tree", 500, 0, 300, 250, up=1), 10: at("TreeItem", 500, -40, 300, 20, up=9), 11: at("TreeItem", 520, 20, 280, 20, up=10), 12: at("TreeItem", 520, 260, 280, 20, up=10),
+     13: at("Group", 0, 0, 0, 0, up=1), 14: at("Button", 0, 50, 90, 20, up=13), 15: at("Button", up=1), 16: at("Button", 0, 0, 9, 9, up=17), 17: at("Pane", 0, 0, 9, 9, up=16)}
+sees = lambda **k: [i for i in range(3, 17) if pilot.in_view(R[i], R, **k)]
+check("scrolled out with the list it stands in; an open drop-down and what is under a folder are not", [i for i in sees() if i not in (6, 9)] == [3, 8, 11, 14, 16], sees())
+check("and what stands in a part without a size is told, but not pressed", set(sees()) - set(sees(sure=True)) == {14}, sees(sure=True))
+
+
 # ---- the right press, told in other words than its check ----------------------------
 import proof
 proof.native = Fake(u=Fake(IsWindow=lambda h: True), popups=lambda h: [], title=lambda h: "", message=lambda h: ("",), says=lambda h: False)

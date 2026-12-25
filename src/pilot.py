@@ -53,6 +53,7 @@ import undo
 import when
 import words
 from fresh import Fresh, owner
+from knobs import in_view
 from roll import Roll
 from steps import Flow, Steps, brief, mend         # mend: for lab/parts_test.py
 
@@ -302,22 +303,18 @@ class Unsure(Stop):
     """An add-on looked and it is not that simple. Nothing was done, so the brain takes it."""
 
 
+ALL = 5000          # so many controls the driver is asked for at most
 TABLE = 1500        # rows in a classic table: with more, the driver gives up after a second and a half and the app hangs for ten. Then only its picture is read
-
-
-def in_view(row, frames):
-    """Can this control be seen in the list it stands in, or has it been scrolled out?"""
-    a, b = row.get("frame"), frames.get(row.get("parent_index"))
-    return bool(a and a["w"] > 0 and a["h"] > 0) and (not b or a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
 
 
 class Window(Fresh):
     """What the driver sees in one window, as rows the brain can address."""
-    kept, most = "title rows options labels text snapshot blind canvas app term".split(), 250       # most: so many controls are always given, further on only what is in view
+    kept, most = "title rows options labels text snapshot blind canvas app term cut".split(), 250       # most: so many controls are always given, further on only what is in view
 
     ticks = ()                          # which entries of the menu that was opened last are on, see knobs.menu
     title = ""                          # until it is read. A private window or a game never is
     canvas = None                       # the part of a page that paints itself
+    cut = 0, 0, False                   # what of it is not even in rows: lines of lists, other controls, and whether there was more than the driver gives
     term, ran = None, ""                # what a terminal shows, see terminal.py; what was typed there last, with the prompt before it
     short = sees = shown = False        # the brain it is described to: writes the short way, sees pictures, gets the picture this time
 
@@ -331,7 +328,7 @@ class Window(Fresh):
         self.sought = ""                        # what was looked for in a long list
 
     def read(self):
-        begun = self.now()
+        begun, self.cut = self.now(), (0, 0, False)
         if self.eyes and native.table(self.at["window_id"]) > TABLE:
             name = native.c.create_unicode_buffer(300)
             native.u.GetWindowTextW(native.w.HWND(self.at["window_id"]), name, 300)
@@ -346,13 +343,13 @@ class Window(Fresh):
             self.rows, self.labels, self.text, self.blind = dict(self.painted), [], "", True        # look() reads its picture. Its scroll bar is all that Windows knows of it
             return self
         # it fetches all the controls in any case, and with less than 5000 the buttons under a long list were missing
-        r = self.hands.call("get_window_state", **self.at, include_screenshot=False, tree_format="both", max_elements=5000, timeout_ms=3000 if self.sought else 2000)
+        r = self.hands.call("get_window_state", **self.at, include_screenshot=False, tree_format="both", max_elements=ALL, timeout_ms=3000 if self.sought else 2000)
         if not r["ok"]:
             raise (Private if r.get("private") else Stop)("cannot read the window: " + r["text"][:200])
         d, self.old = r["data"], False
         self.snapshot, self.tree, all_ = d["snapshot_id"], d.get("tree_markdown", ""), d.get("elements", [])
-        frames = {e["element_index"]: e.get("frame") for e in all_}
-        self.rows = {e["element_index"]: dict(e, value="") if e.get("is_password") else e for n, e in enumerate(all_) if n < self.most or e["role"] == "TabItem" or in_view(e, frames)}      # a tab can be pressed also where the row of them has no room for it
+        self.rows, *cut = knobs.kept_rows(all_, self.most)
+        self.rows, self.cut = {i: dict(e, value="") if e.get("is_password") else e for i, e in self.rows.items()}, (*cut, len(all_) >= ALL)
         self.title = d.get("window_title", "")
         self.app = d.get("app_name", "")
         self.home = native.home(self.at["window_id"])
@@ -451,7 +448,7 @@ class Window(Fresh):
 
     def describe(self):
         """Every word less is read sooner: a model at home takes most of a second for a window of 1000 words."""
-        lines, fields, trees, (skip, first, more) = [], set(), False, knobs.crowd(self)
+        lines, far, fields, trees, (skip, first, more, spans) = [], [], set(), False, knobs.crowd(self)
         for i, e in sorted(self.rows.items(), key=lambda x: x[0] not in first):
             if e.get("is_password") or i in skip or self.spare(e) or e["role"] == "Icon" and not self.sees:
                 continue
@@ -467,12 +464,14 @@ class Window(Fresh):
                 row["options"] = self.options[i][:60] + [f"({len(self.options[i]) - 60} more, set takes them too)"] * (len(self.options[i]) > 60)
             trees = trees or "open" in row
             lines.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
-        size = 0
-        for n, line in enumerate(lines):            # a huge window: keep the first part, and say so
-            size += len(line)
-            if size > 48000:
-                lines[n:] = [f"({len(lines) - n} more controls are not listed)"]
-                break
+            far.append(e.get("frame") is not None and not in_view(e, self.rows))
+        size, out = 0, set()
+        if sum(map(len, lines)) > 48000:            # a huge window: keep the first part, and rather what he can see. And say so
+            for n in sorted(range(len(lines)), key=lambda n: far[n]):
+                size += len(lines[n])
+                if size > 48000:
+                    out.add(n)
+            lines = [line for n, line in enumerate(lines) if n not in out] + [f"({len(out)} more controls are not listed)"]
         if not self.term and self.ocr and native.kind(self.at["window_id"]) == terminal.MINTTY:
             return f"Window: {json.dumps(self.title, ensure_ascii=False)}, read from its picture, so single letters can be wrong" + terminal.drawn(self).told(self.short)
         if self.term:
@@ -480,6 +479,9 @@ class Window(Fresh):
         return (f"Window: {json.dumps(self.title, ensure_ascii=False)}\nControls:\n" + "\n".join(lines) +
                 self.about_painted() +
                 (f"\n{more} more rows of a long table or list are not listed. scroll to the words of the one you need goes there." if more else "") +
+                (f"\nOf those rows he sees these numbers now: {', '.join(spans)}." if spans else "") +
+                (f"\n{self.cut[1]} more controls that are out of view are not listed. scroll may bring them." if self.cut[1] else "") +
+                ("\nThis window has more in it than can be read, so more may be missing here." if self.cut[2] else "") +
                 ('\nSet an item that has "open" to "open" or "closed" to show or hide what is under it.' if trees else "") +
                 "\nOther text: " + json.dumps([t for t in self.labels if t not in fields], ensure_ascii=False)[:8000] +      # a field's name stands on the field
                 "".join("\nMenu command: " + json.dumps(p, ensure_ascii=False) for p in self.known()))
