@@ -13,7 +13,7 @@ from practice import ROOT, load
 a, host = load(__file__)
 import reflex
 from terminal import Shown, refused
-real, J, S = a.real, sys.modules["addon_shell.judge"], sys.modules["addon_shell.spoken"]
+real, J, S = a.real, sys.modules["addon_terminal.judge"], sys.modules["addon_terminal.spoken"]
 ORDINARY = re.search(r'ORDINARY = """(.*?)"""', (ROOT / "kit" / "kit.py").read_text("utf-8"), re.S)[1].replace("\n", "|").split("|")        # read and not imported: kit.py needs all of Windows
 bad, good = [], 0
 

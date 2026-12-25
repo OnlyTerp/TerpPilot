@@ -362,7 +362,7 @@ p = show(Pane(work, "⠂ Shop")); do("watch"); a.stop(); p.title, p.body = "✳ 
 p = show(Pane(work, "⠂ Shop")); do("watch"); reads = p.reads; host.desktop.panes = []; until(lambda: host.aloud); check("the window is gone", host.aloud and "not there any more" in host.aloud[0], host.aloud)
 p = show(Pane(work, "⠂ Shop", "WindowsTerminal.exe")); p.tab = 0; do("watch"); p.tab, p.title, p.body = 1, "✳ Shop", GOLD["claude_ready"][1]; time.sleep(.4)
 check("another tab is not mistaken for it", not host.aloud and a.busy()); p.tab = 0; check("and back again", until(lambda: host.aloud))
-real.pause = 5; p = show(Pane(work, "⠂ Shop")); do("watch"); time.sleep(.3); check("it looks seldom", p.reads < 4, p.reads); a.close(); check("close ends it", until(lambda: not a.busy()))
+real.pause = 5; p = show(Pane(work, "⠂ Shop")); do("watch"); time.sleep(.3); check("it looks seldom", p.reads < 4, p.reads); real.close(); check("close ends it", until(lambda: not a.busy()))
 real.pause = .03; real.longest = .1; show(Pane(work, "⠂ Shop")); do("watch"); check("not for ever", until(lambda: host.aloud) and "I stop watching" in host.aloud[0]); real.longest = 9e9
 show(gold("claude_ready")); check("nothing to wait for", "is finished" in do("watch") and not a.busy())
 

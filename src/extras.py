@@ -227,9 +227,10 @@ def needs(folder, seen=None):
             raise Bad(f"{folder.name}: {path.name} is not valid Python: {str(e)[:100]}")
         if seen is not None and seen.get(path.relative_to(folder).as_posix()) not in (None, hashlib.sha256(raw).hexdigest()):
             raise Bad(f"{folder.name}: {path.name} changed while it was read")
-        called = names(tree)
-        plainly = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
-        for n in more(tree):
+        every = list(ast.walk(tree))            # once: a long add-on has a hundred thousand of them
+        called = names(every)
+        plainly = {id(n.func) for n in every if isinstance(n, ast.Call)}
+        for n in more(every):
             at = f"{path.name}:{getattr(n, 'lineno', 0)}"
             if isinstance(n, ast.Name) and n.id == "super" and id(n) not in plainly:
                 never.append(f"{at} hands on super. Call it where it stands: super()....")
@@ -294,9 +295,9 @@ def needs(folder, seen=None):
     return used, never + gone
 
 
-def more(tree):
+def more(every):
     """All of the code, and what it says in another way: getattr(x, "name") and case Thing(name=y) are x.name as well."""
-    for n in ast.walk(tree):
+    for n in every:
         yield n
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("getattr", "setattr") and len(n.args) > 1 and isinstance(n.args[1], ast.Constant) and not str(n.args[1].value).startswith("__"):
             yield ast.Attribute(n.args[0], str(n.args[1].value), ast.Load() if n.func.id == "getattr" else ast.Store(), lineno=n.lineno)
@@ -304,10 +305,10 @@ def more(tree):
             yield from (ast.Attribute(ast.Name("", ast.Load()), a, ast.Load(), lineno=n.lineno) for a in n.kwd_attrs)
 
 
-def names(tree):
+def names(every):
     """What its imports are called in it: {"np": "numpy", "loads": "json.loads"}."""
     out = {}
-    for n in ast.walk(tree):
+    for n in every:
         if isinstance(n, ast.Import):
             out.update((a.asname or a.name.split(".")[0], a.name if a.asname else a.name.split(".")[0]) for a in n.names)
         elif isinstance(n, ast.ImportFrom) and not n.level:

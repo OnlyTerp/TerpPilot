@@ -194,7 +194,7 @@ def in_chrome():
             end = time.time() + 12              # a name that does not exist (.invalid is a search to Chrome) can take a machine some seconds to give up on
             while (got := kind(g)) != want and time.time() < end: time.sleep(.3)
             check(f"{where}: {want}", got == want, f"{got} {g.title!r} {g.url!r} {[(r['role'], r['label'][:60]) for r in g.body[:12]]}")
-        d = desktop.Desktop.__new__(desktop.Desktop); s.show("arrived.html"); g = lab.page.Page(h, s.pid, s.hwnd); g.app = lab.APP; g.read(); g.visit(at + "/200"); g = d.go(at + "/502/once", True, g); check("a 502 is loaded once more by itself", tries["/502/once"] == 2 and kind(g) is None, tries)
+        d = desktop.Desktop.__new__(desktop.Desktop); d.front = None; s.show("arrived.html"); g = lab.page.Page(h, s.pid, s.hwnd); g.app = lab.APP; g.read(); g.visit(at + "/200"); g = d.go(at + "/502/once", True, g); check("a 502 is loaded once more by itself", tries["/502/once"] == 2 and kind(g) is None, tries)
         g = d.go(at + "/502/more", True, g); check("and only once", tries["/502/more"] == 2 and kind(g) == "server", tries)
     finally: s.tab.close(); lab.lc.stop(); h.close()
 
