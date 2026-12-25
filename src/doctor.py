@@ -56,7 +56,9 @@ def packages():
         except Exception as e:                  # a broken one counts as missing
             missing.append(f"{name} ({type(e).__name__})")
             ruled = ruled or stage.refusal(e)
-            held = held or sys.version_info >= (3, 11) and importlib.import_module("parts").stopped(e)
+            if not held and sys.version_info >= (3, 11):            # parts cannot be read by an older Python
+                import parts
+                held = parts.stopped(e)
     own = HERE.parent / ".venv"
     if ruled:
         fix = ruled

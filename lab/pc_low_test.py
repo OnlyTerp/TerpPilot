@@ -166,7 +166,7 @@ def window():
         except Up: return "up", clock.at - begun
         except RuntimeError as e: return str(e), clock.at - begun
         finally: app.subprocess.run = run
-    app.time, app.native = clock, types.SimpleNamespace(ahead=lambda: None, u=None); app.find_window = lambda *a: None
+    app.time, app.native = clock, types.SimpleNamespace(ahead=lambda: None, u=None, k=app.native.k); app.find_window = lambda *a: None
     try:
         for needs in 1, 35: got = tried(needs); check(f"a window that needs {needs} s opens, and nobody waits longer", got[0] == "up" and got[1] < needs + 1, got)
         got = tried(999); check("one that never comes is given up", "did not open" in got[0] and got[1] < 62, got)

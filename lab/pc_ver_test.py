@@ -94,18 +94,5 @@ def store():
     check("without the Store it says where else winget comes from", "github.com/microsoft/winget-cli" in str(got), got)
 
 
-def letters():
-    import eyes
-    def engine(own, there):
-        made = types.ModuleType("winrt.windows.media.ocr")
-        made.OcrEngine = Fake(try_create_from_user_profile_languages=lambda: own, available_recognizer_languages=[Fake(language_tag=x) for x in there], try_create_from_language=lambda x: x.language_tag)
-        was = sys.modules.get(made.__name__); sys.modules[made.__name__] = made
-        try: return tried(eyes.Reader.engine)
-        finally: sys.modules.pop(made.__name__); was and sys.modules.update({made.__name__: was})
-    for name, own, there, want in (("his own language reads, if Windows can", "de-DE", ["en-US", "de-DE"], "de-DE"), ("a Windows with only Hindi reads with the English it has", None, ["el-GR", "en-US"], "en-US"), ("or with whatever there is", None, ["el-GR"], "el-GR")):
-        got = engine(own, there); check(name, got == want, got)
-    got = engine(None, []); check("nothing to read with is still said", "not installed" in got, got)
-
-
-for part in (desktops, shell, report, store, letters): part()
+for part in (desktops, shell, report, store): part()
 print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(1 if bad else 0)

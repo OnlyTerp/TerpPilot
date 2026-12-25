@@ -80,7 +80,7 @@ def anywhere():
 
 
 def pages():
-    p = page.Page.__new__(page.Page); p.at, p.stir, sent, states, typed = dict(window_id=5), lambda: None, [], [], []; p.chars = typed.append
+    p = page.Page.__new__(page.Page); p.at, p.stir, sent, states, typed = dict(window_id=5), lambda: None, [], [], []; p.chars = lambda text, *more: typed.append(text)
     def state(out): out[0x14] = 1; return 1
     with instead(u, AttachThreadInput=lambda *a: 1, GetKeyboardState=state, SetKeyboardState=lambda s: states.append(bytes(s)), GetWindowThreadProcessId=lambda h, x: 77, SendMessageTimeoutW=lambda h, m, a, *more: sent.append((m, a)) or 1):
         p.writes_in = lambda: False
