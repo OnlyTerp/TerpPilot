@@ -115,7 +115,7 @@ def last_of(kind, head):
         found = []
         for m in NAME.finditer(head, since):
             a, b, first = m.start(), m.end(), m[0].split()[0]
-            if first.casefold() in STARTS or a in [0, since] + ends and " " in m[0]:      # "Ask Tom": the first word of a sentence is no name for that
+            if first.casefold() in STARTS or a in [0, since] + ends and " " in m[0] and first != "Miss":      # "Ask Tom": the first word of a sentence is no name for that
                 a += len(first) + 1
             if a < b and unit(head[a:b])[0] is None:
                 found.append((a, b))
@@ -204,7 +204,11 @@ def corrected(text):
                 spot, size = (offset + (same[-1] if same else back[-len(clause)]).start(), len(head)), len(" ".join(clause))
         if not spot:
             continue
+        if kind == "name" and head[:spot[0]].split()[-1:] == rest.split()[:1]:
+            spot = (head.rindex(rest.split()[0], 0, spot[0]), spot[1])          # "Uncle Bob, no, Uncle Jim"
         middle, after, twice = head[spot[1]:], rest[size:], False
+        if middle.strip() in ("or", "and"):
+            continue                                    # "whether it's Friday or, no, Saturday"
         more = re.match(r"[^,.!?;\n]*", after)[0]
         was, now = ([re.sub(r"\W", "", w).casefold() for w in x.split()] for x in (middle, more))
         if was and now and head[slice(*spot)].casefold() in ("one", "1") and now[0] == was[0] + "s":
@@ -229,7 +233,7 @@ def corrected(text):
         new, old = rest[:size], head[slice(*spot)]
         if kind == 2 and re.fullmatch(r"\d[\d,]*(?:[.:]\d+)?", new) and re.match(figures.FREE_SUM, after):          # "$50, no, 60" is money still
             new = (old[0] if old[0] in "$\u20ac\u00a3" else "") + new + (sign[0] if (sign := re.search(r"%$| ?[ap]\.?m\b\.?$", old, re.I)) else "")
-        if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]):
+        if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]) and not TITLE.search(head[:spot[0]].rstrip()):
             new = new[0].upper() + new[1:]
         text = head[:spot[0]] + new + middle + after
         at = spot[0] + len(new)

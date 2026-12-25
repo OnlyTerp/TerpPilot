@@ -222,6 +222,8 @@ def figures_read(m):
     if said.casefold() in WELL_KNOWN and not BEHIND.match(text, m.end()):
         return None if starts(m) or name(m) or m["plus"] else WELL_KNOWN[said.casefold()]
     n, cue = run(said), RUN_CUE.search(text[max(0, m.start() - 40):m.start()])
+    if not cue and (was := re.search(rf"(?<![\w.,:$-])(\d{{3,}}|{D}(?: {D}){{2,}}){WRONG}$", before := text[max(0, m.start() - 80):m.start()], re.I)):
+        cue = was[1].isdigit() or RUN_CUE.search(before[:was.start()])          # "the code is four two one, no, four two two"
     count = "".join(str(int(n[0]) + i) for i in range(len(n)))[:len(n)]
     if len(n) < (3 if cue else 4) or said.count(",") > len(n) // 3 or not cue and (n == count or n[::-1] == "".join(str(int(n[-1]) + i) for i in range(len(n)))[:len(n)]):
         return None                                 # somebody counts, up or down

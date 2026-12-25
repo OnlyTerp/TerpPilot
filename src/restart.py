@@ -204,6 +204,8 @@ def swap(old, new, sure):
             i = next((i for i in range(len(a) - 2, comma - 1, -1) if a[i:i + n] == b[:n]), None) if len(b) > n else None
             if i is None:
                 continue
+            if i and a[i - 1] in ("half", "quarter", "twice", "once", "times", "such", "quite"):
+                return None                     # "half a tablet, no, a whole tablet"
             gone = a[i:]
             if gone != b and len(gone) < 7 and abs(len(gone) - len(b)) < 2 and not set(b[1:]) & (WHO | AUX) and (b[0] in PREP or gone[-1] == b[-1] or len(gone) == len(b) == 2):
                 return len(gone), new
@@ -229,7 +231,7 @@ def swapped(text):
         put, rest = like(head[spot:], " ".join(put)), text[m.end():]
         if head[spot].islower() and put[:1].isupper() and flat(put.split()[0]) in PREP | DET:
             put = put[0].lower() + put[1:]
-        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and (n < len(old) or flat(re.match(r",?\s*([\w'’]*)", rest)[1]) in AUX | {"called", "said", "says", "came", "went", "wants", "needs", "has", "looks", "gets", "asks"}) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
+        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and (n < len(old) or flat(re.match(r",?\s*([\w'’]*)", rest)[1]) in AUX | {"called", "said", "says", "came", "went", "wants", "needs", "has", "looks", "gets", "asks", "won", "lost", "left", "wins"}) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
             rest = rest[1:]
         text, at = head[:spot] + put + rest, spot + 1
     return text

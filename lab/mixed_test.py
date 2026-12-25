@@ -36,6 +36,10 @@ MIXED = {          # as the listener writes it down -> as it should stand in the
     "Dear Sam comma. Thank you.": "Dear Sam, Thank you.",
     "materials colon new line sand comma cement comma and gravel": "Materials:\nsand, cement, and gravel",
     "patch notes colon bullet point shotgun damage down ten percent bullet point new map": "Patch notes:\n- Shotgun damage down 10%\n- New map",
+    "The code is four two one, no, four two two.": "The code is 422.",
+    "Miss Lane, I mean Mrs. Lane, is out.": "Mrs. Lane, is out.",
+    "Uncle Bob, I mean Uncle Jim, is here.": "Uncle Jim is here.",
+    "The dose, i.e. two, no, three pills.": "The dose, i.e. three pills.",
     "Trust is a big question mark question mark": "Trust is a big question mark?",
     # numbers and signs
     "The discount is fifty percent sign off.": "The discount is 50% off.",
@@ -81,7 +85,7 @@ MIXED = {          # as the listener writes it down -> as it should stand in the
 MEANT = (          # none of these is a command or a correction
     "The budget is $5,000, actually $4,000 of it is spent.", "Come at five, no, ten minutes early.", "Tomorrow is a seven start. No, actually, make that six thirty. Bring boots.", "Two for one, no, three for two.", "Move bed four, no, bed five needs it.",
     "First of all, no, second of all, how dare you.", "Sell half at one twenty, keep the rest.", "Euro dollar at one oh eight.", "May the fourth be with you.", "Question one is worth five and question two is worth ten.", "On page one and page two people see it.", "One two, one two, is this on?",
-    "Put comma after however.", "Comma or no comma?", "The man I gave it to to keep safe.", "Tell me what it's for for example.", "Obs at ten were fine.", "If you just, you just ask.", "Take a t-test on D-Day with a C-clamp.",
+    "Put comma after however.", "Comma or no comma?", "The man I gave it to to keep safe.", "Tell me what it's for for example.", "Obs at ten were fine.", "If you just, you just ask.", "Half a tablet, no, a whole tablet.", "Whether it's Friday or, no, Saturday.", "Take a t-test on D-Day with a C-clamp.",
     "I saw five cats, well, six cats came.", "Monday morning is bad, actually Tuesday morning is good.", "At 3 PM, no, 4 people came.", "I paid $40, no, 45 people paid.", "Bullet point three to five are wrong.",
     "I have one bullet point and twenty slides.", "The dollar sign is missing.", "Send it to John Smith at nine, no, Jane Smith at ten.")
 for said, want in MIXED.items():
