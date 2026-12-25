@@ -313,8 +313,9 @@ class Clock:
         num = lambda k: int(self.numbers.get(m[k], m[k])) if m.groupdict().get(k) else 0
         h, more = num("h"), num("m")
         at = 60 * h + (more if plus in ("0", "m") else -more if plus == "-m" else int(plus))
-        if h > 23 or more > 59 or part and (not 0 < h < 13 or h == 12 or part == "evening" and h < 5):
+        if at < 0 or h > 23 or more > 59 or part and (not 0 < h < 13 or h == 12 or part == "evening" and h < 5):
             return None                         # "las doce de la noche" is midnight and "la una de la noche" is early: whoever thinks takes those
+                                                # and "fünf vor null" is late on the day before. "-1:55" was read as 1:55
         at += 720 * (at < 60 and h == 1)        # "halb eins" is half past twelve
         clock = f"{at // 60}:{at % 60:02}" if at % 60 or at >= 780 or at < 60 else str(at // 60)
         return f"{day + ' ' if day else ''}at {clock}{' am' if part == 'am' else ' pm' if part else ''}"
