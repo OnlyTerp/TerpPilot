@@ -3018,7 +3018,7 @@ class Session:
             self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else goal[:200], sent.SHUT if shut else "(not kept)" if self.hush else str(r["say"])[:200], took)
             self.moved = self.moved if errand else time.time()          # quiet begins after his work, not during it
             self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
-            self.goals += 1
+            self.goals += r.get("calls") != 0           # what needed no model left nothing in the planner's memory. A clean one has to read all its instructions again
             if r["status"] != "turn":
                 self.host.noted(goal, dict(r, steps=went.steps + r["steps"]) if went else r)
             routine = bool(errand) and door.ask(self.host, "habits", "busy")
@@ -3049,7 +3049,7 @@ class Session:
                         self.tell(gaming.brief(self, text) if r["status"] in ("done", "answer") else text)
                 if (r["status"] == "done" or getattr(getattr(self.terppilot, "kept", None), "state", "no") != "no") and not errand and getattr(self.terppilot, "pressed", None):
                     threading.Thread(target=self.look_on, args=(epoch,), daemon=True).start()
-            if self.goals >= FRESH or self.goals > 0 and full(self.terppilot):
+            if self.goals >= FRESH or self.goals >= 0 and full(self.terppilot):
                 self.goals = -10 ** 6
                 self.refresh()
             else:

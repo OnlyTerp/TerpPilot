@@ -3404,17 +3404,16 @@ class TerpPilot:
             more, sheet = {}, self.sheet
             if sheet and sheet != self.pictured:        # never the same picture twice
                 more = dict(picture=sheet[2].drawn(self.window.painted))
-            self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow
             with self.busy:             # one answer after the other: the old one ends first, and with some brains it runs on to its end
                 told, extra = getattr(lines, "telling", None), "" if prompt.startswith("Problem") else getattr(self.brain, "hurry", "")
                 if told and self.shown and told[:5] == self.shown[:5]:
                     told = self.shown           # "as described before"
                 if told and told[5] is not None and self.brain.forgets(told[5], len(prompt + extra) + 6000 * bool(more)):       # to make room for this question it would forget the window that the changes belong to
                     prompt, told = f"{prompt}\nAll of the window, as it is now:\n{told[3]}\n", told[:4] + (0, None)
-                    self.sent += len(told[3])
                 with self.posing:
                     if getattr(lines, "unwanted", False):
                         return lines.put(("end", 0))
+                    self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow. Only now: a question that is never put makes none longer
                     self.posed, self.pictured = lines, sheet if more else self.pictured
                     self.shown = told and told[:5] + (getattr(self.brain, "place", None) if told[5] is None else told[5],)       # only now: one that is never put tells the brain nothing
                 self.thought = self.brain.ask(prompt + extra, feed, **more)
