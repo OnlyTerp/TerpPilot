@@ -452,12 +452,13 @@ class Filler(bulk.Bulk):
         labels = [called(d) for d in plan.first + plan.then]
         items = [dict(row=dict(label=labels[-1]), n=n, cells=cells, parts=tuple(x for f, x in zip(plan.fields, cells) if x and f.way) or ("(empty)",)) for n, cells in plan.items]
         self.total, self.where, self.wrong = len(items), self.place(), 0
+        self.booked(items, where, labels[-len(plan.then):])
         self.notes = [f"{plan.out} {'was' if plan.out == 1 else 'were'} left out, as the card said."] if plan.out else []
         self.notes += [Rest.besides(plan).strip()] * bool(Rest.besides(plan))
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
             some = [f"Rows {at + 1} to {at + len(group)} of {len(items)}. I ask again before the next ones"] * (len(items) > CARD)
-            self.ask_all("Press " + ", then ".join(f'"{pilot.whole(x, 200)}"' for x in labels) + (f" for each of these {len(group)} rows" if len(group) > 1 else " for this row"), group, labels, some + plan.notes + [plan.head])
+            self.ask_all("Press " + ", then ".join(f'"{pilot.whole(x, 200)}"' for x in labels) + (f" for each of these {len(group)} rows" if len(group) > 1 else " for this row"), group, labels, some + self.earlier(items, at) + plan.notes + [plan.head])
             for x in group:
                 self.ahead(self.called(x))
                 before, why = len(self.pressed), "stopped"
@@ -530,7 +531,7 @@ class Filler(bulk.Bulk):
 
     def saved(self, here, item, before):
         why = super().saved(here, item, before)
-        if why == "the form did not react" and self.plan.stays:         # it keeps what was typed, so nothing tells
+        if why == bulk.SILENT and self.plan.stays:         # it keeps what was typed, so nothing tells
             self.silent, why = True, None
         return why
 

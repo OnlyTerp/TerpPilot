@@ -16,6 +16,8 @@ import comtypes
 import effects
 import pilot
 import page
+import rowbook
+import sent
 import tongue
 import undo
 from pc import Trouble
@@ -34,6 +36,7 @@ SOLID = "\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af"       # Thai, Jap
 LETTER = rf"[^\W{SOLID}]"
 AGO = re.compile(r"\b(?:just now|\d+ ?(?:s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?)(?: ago)?)\b", re.I)
 COUNT = re.compile(r"[\d.,]+ ?[KMB]?%?(?: \w+)?", re.I)
+SILENT = "the form did not react"
 GONE = "not there any more, or it says something else now"
 CARD = 30                                   # as many lines as fit on the card at once
 MOST = 200
@@ -63,6 +66,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
     def fresh(self):
         self.done, self.left, self.total, self.unfit, self.notes, self.pressed = [], [], 0, 0, [], []       # left: (name, why)
         self.was = {}                       # how each button was before its press
+        self.book, self.silent = None, False                    # which rows went into this form, on the disk; silent: a form that never says whether it took one
         self.himself = {}                   # was this row in already, because he did it by hand? What he said to that
         self.stood = None                   # what the form said before the first row was saved: its own words, whatever they are
         self.usual = {}                     # what a list to choose from shows when nobody has chosen, by its field
@@ -810,6 +814,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         skip = step.get("skip") or []
         out = [self.meant(x, items) for x in (skip if isinstance(skip, list) else [skip])]
         items = [x for x in items if not any(x is o for o in out) and not any(x["parts"] == parts for parts, _ in self.pressed)]         # already in, before something went wrong
+        self.booked(items, where, then)     # before the empty cells get what the form shows
         stood, chose = self.empties(items, where)
         line = lambda n: f"Press {', then '.join(chr(34) + pilot.whole(t, 200) + chr(34) for t in then)} for {f'each of these {n} rows' if n > 1 else 'this row'}"
         if not out and (one := self.his_own(items, stood, line(1))):
@@ -822,7 +827,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.where, self.wrong = self.place(), 0
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
-            self.ask_all(line(len(group)), group, then, [f"From {self.source}:"] * bool(self.source) + [beyond] * bool(self.beyond_it) + [left] * bool(out) + [", ".join(r["label"] or r.get("hint") or "field" for r, _ in where) + ":"])
+            self.ask_all(line(len(group)), group, then, self.earlier(items, at) + [f"From {self.source}:"] * bool(self.source) + [beyond] * bool(self.beyond_it) + [left] * bool(out) + [", ".join(r["label"] or r.get("hint") or "field" for r, _ in where) + ":"])
             for x in group:
                 self.ahead(self.called(x))
                 try:
@@ -832,6 +837,21 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 if self.ended(self.called(x, 30), why, 3):
                     return
         L.draft = None
+
+    def booked(self, items, where, then):
+        """Looks up which of these rows went into this form earlier, before a crash or a restart, and gets the book ready for the others. At a private window nothing is written."""
+        data, fields = getattr(self.host, "data", None), [r["label"] or r.get("hint") or "" for r, _ in where]
+        self.book = rowbook.Book(data, rowbook.where(self.window, self.web, fields, then[0])) if data and not sent.BOOK.here() else None
+        for x in items if self.book else ():
+            x["mark"] = rowbook.row(fields, x["cells"])
+        for x, known in zip(items, self.book.look([x["mark"] for x in items]) if self.book else ()):
+            x["known"] = known
+
+    @staticmethod
+    def earlier(items, at):
+        """What the card says about that. It only tells him: the same row a second time can be what he wants."""
+        known = [x.get("known", "") for x in items]
+        return [t for t in (not at and len(items) > CARD and rowbook.told(known, len(items)), rowbook.told(known[at:at + CARD])) if t]
 
     def meant(self, said, items):
         """The one row that has this in it, or this number."""
@@ -930,6 +950,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 raise pilot.Stop("the form did not keep what was typed") if all(row for row, _ in here) else Trouble("the form is not there any more")
             L.check()
             time.sleep(.01)
+        press = None                        # its line in the book
         for n, label in enumerate(then):
             before, hits, end = self.seen(), [], time.perf_counter() + 2
             while len(hits) != 1:           # a button can light up only when everything is filled in
@@ -942,15 +963,20 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             if not n:
                 self.pressed.append((item["parts"], label))
                 self.half = self.called(item, 30)
+                press = self.book.start(item["mark"]) if self.book else None         # on the disk before the press: after a crash this is all that is left of it
             self.tap(hits[0])
             if not n:
                 why = self.saved(here, item, before)
                 if why:
+                    if press:
+                        self.book.end(press, rowbook.UNKNOWN if why == SILENT else rowbook.REFUSED)
                     return why
             else:
                 end = time.perf_counter() + .6
                 while self.seen().keys() == before.keys() and time.perf_counter() < end:
                     time.sleep(.03)
+        if press:
+            self.book.end(press, rowbook.UNKNOWN if self.silent else rowbook.SENT)
 
     def buttons(self, label):
         """What can be pressed under that name."""
@@ -1032,6 +1058,6 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 if any(not (r := self.now(row, rows)) or not self.holds(r, value) for row, value in full) or self.listed(item, [x for x in said if not ASKS.search(x)]):
                     return None
             if t > 3:
-                return next((x[:100] for x in said if x not in old and ASKS.search(x)), "the form did not react")
+                return next((x[:100] for x in said if x not in old and ASKS.search(x)), SILENT)
             self.terppilot.check()
             time.sleep(.04)

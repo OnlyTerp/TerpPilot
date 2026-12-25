@@ -18,6 +18,7 @@ import meter
 import parts
 import pc
 import reflex
+import rowbook
 import words
 from native import k, u
 from pc import Trouble
@@ -37,6 +38,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
+FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 
 # ---- secrets --------------------------------------------------------------
@@ -302,6 +304,7 @@ class Privacy:
     def daily(self):
         while True:
             try:
+                rowbook.tidy(self.host.data)    # these go after two weeks, also where logs are kept for good
                 n = tidy(Path(self.host.data), self.days())
                 if n:
                     self.host.log("tidy", gone=n)
@@ -512,6 +515,10 @@ class Privacy:
         import agentlog, sent                   # here, because they need this file
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
+        try:
+            rowbook.forget(data, since)
+        except Trouble:
+            held.append(rowbook.BOOK)
         if s.file:                              # Windows does not let go of a file that is open
             path = self.writing()
             s.file.close()
