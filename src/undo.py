@@ -115,6 +115,7 @@ def big(text):
 QUIET["pointer"] = None         # moving the mouse changes nothing, and what it pressed counts by itself
 QUIET["dwell"] = None           # a switch with its own words for off
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
+QUIET["scrolls"] = None         # a scroll changes nothing
 
 
 def until(test, wait, every=.02):

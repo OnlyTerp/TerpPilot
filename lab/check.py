@@ -99,6 +99,7 @@ TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
 TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
 TESTS.append("users_sound_test.py")
 TESTS.append("barsize_test.py")
+TESTS.append("scrolls_test.py")
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 

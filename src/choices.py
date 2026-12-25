@@ -86,6 +86,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
 PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in Gmail or Outlook in the browser, and adds to your calendar. Asks before anything is deleted or ended"
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
+PARTS["scrolls"] = "Scrolling", "Half a page or three, sideways, or only the sidebar or a list. A little more goes on from there"
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
 
 

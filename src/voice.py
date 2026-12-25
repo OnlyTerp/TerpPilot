@@ -82,6 +82,7 @@ CAN = {
     "rest": "When they put a row of a list into a form by hand and say you do the rest, you do the other rows the same way, after their yes.",
     "teach": "When they say watch me do this, you watch what they do by hand once and can do it again later, also for somebody else. You never keep passwords.",
     "lesson": "You make a lesson file out of what they showed you, for somebody else, and play a lesson they were given: you point at each step, they press.",
+    "scrolls": "You scroll by any amount and in any direction, also only the sidebar or one list, and go on when they say a little more, too far or back up a bit. Hand all of that over.",
     "media": "You cut recordings, make vertical clips with small subtitles, GIFs and zips, and rename files in bulk.",
     "obs": "While OBS is open you run it: scenes, sources, its microphone, a clip of what just happened, and whether they are live. Going live and ending a stream always asks them first.",
     "onair": "You change the title and category of their stream on Twitch, YouTube or Kick, read its chat and write in it. They are asked with the exact words first.",

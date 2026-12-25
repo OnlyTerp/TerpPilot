@@ -57,6 +57,7 @@ ADDONS["dwell"] = "Dwell"
 
 ADDONS["gamefeed"] = "Gamefeed"
 ADDONS["veil"] = "Veil"
+ADDONS["scrolls"] = "Scrolls"
 
 
 def craft():
