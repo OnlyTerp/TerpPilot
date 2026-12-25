@@ -109,6 +109,23 @@ PROSE = """Thanks for the call yesterday. I went over the numbers again and I th
 measure them, no matter how long it takes. My sister is coming on Sunday and we will make it a long weekend. If you want, I can change it to two rooms. That's all right for me, either way. No worries if not, I mean, we have time.
 The new line at the airport was very long. We were told to make that turn at the bridge, and in quotes from the paper they said the same. The period after the war was hard. She is not only right, but also kind."""
 
+# the words of the commands, where nobody gives a command
+WRITTEN |= {stays: stays for stays in (
+    "There is still a big question mark over the funding.", "The missing question mark at the end changes the meaning.", "He drew a red question mark on the wall.", "There is no question mark in that sentence.", "An odd exclamation point here and there does no harm.",
+    "What a big full stop that is.", "The first semicolon is fine, the other one is not.", "That tattoo is a small semicolon on her wrist.",
+    "We use the Oxford comma in all our letters.", "A missing comma cost the company a lot of money.", "The file is comma separated.", "Save it as comma-separated values, please.", "It is a classic comma splice.", "I would drop the second comma.", "Remove the extra comma from the last line.",
+    "Comma after the city, no comma after the street.", "The parser stops at the first colon.", "Cancer of the liver and colon.", "Tests of the breast, liver, colon, and lung came back clean.", "The pain is in the lower colon.",
+    "The first bullet point on slide 3 is wrong.", "On to the next bullet point, then.", "Bullet point lists are easy to scan.", "There was no new paragraph in the story of his life.", "The song's next line always makes me cry.", "New line managers get two days of training.",
+    "Why is the word fresh in quotes?", "She said it in quotes, with her fingers in the air.", "I sent a quote on Monday and they said the end quote was too high.", "Open quote requests are on page 2. Close quotes with the same mark.",
+    "All caps must be tightened by hand.", "All caps on the shelf are from last year.", "Uh-oh, I think I broke it.", "Uh-huh, that's what she told me too.", "Uh huh, I heard you.",
+    "So do I, I think.", "You and I, I believe, are the only ones left.", "Neither do we, we just hide it better.", "Who do I talk to to cancel a transfer?", "There's nothing I look forward to, to be honest.", "That is what friends are for, for better or worse.", "The things I'm proud of, of course, are not for sale.",
+    "He got an A, a B and two Cs.", "Plan A, a picnic in the park, is off.", "My, my, look at you!", "I have to go to to-do lists for that.", "See Vol. 12, No. 4, page 30.", "Yahoo! mail is down.",
+    "Only Owen ever saw it, and he was a real whaleman. I mean Captain Hardy.", "We use a .NET service and a small .PDF viewer.", "I like grok but it is slow.", "My name is j a c o b s.", "- Milk\n- Eggs")}
+WRITTEN |= {        # and these are still commands
+    "Is that the last question mark": "Is that the last?", "Should I take the red one or the blue question mark": "Should I take the red one or the blue?", "Is anything missing question mark": "Is anything missing?", "Monday the second full stop we meet at noon": "Monday the second. We meet at noon",
+    "I like the red comma the green comma and the blue.": "I like the red, the green, and the blue.", "The answer is no comma we can't": "The answer is no, we can't", "What we need colon, milk": "What we need: milk", "Thanks. And then .So": "Thanks. And then. So",
+    "So I, I think we should go.": "So I think we should go.", "And we, we went for for a walk with with Tom.": "And we went for a walk with Tom.", "I want to to go.": "I want to go.", "We need to, to go.": "We need to go.", "Open grok but please.": "Open Grokbot please.", "Start o b s now.": "Start OBS now.",
+}
 
 def rules():
     for heard, want in WRITTEN.items():
@@ -139,6 +156,8 @@ def rules():
                  "The file is linked in the footer.", "What's app development like?", "Tick tock goes the clock.", "I need to scale draw the kitchen.", "a short-term pilot"):
         check(f"no app name: {said}", words.names(said), said)
     slow = time.perf_counter(); words.names("search for a on " * 190); words.names("x " * 1500); check("app names: a very long text takes no time", time.perf_counter() - slow < 1)
+    d = dictate.Dictation(Fake()); d.old = "- Milk\n- " + flat + "\n- Eggs"; check("a list goes on: no point loses its dash", d.all("and bread"), d.old + " and bread")
+    d.old = ""; check("a dash the listener puts in front is still taken away", d.all("- Hello there."), "Hello there.")
     for word, heard, want in (("Yavuz", "Yavuz is here.", "Yavuz is here."), ("Kubernetes", "Kubernetes is down in Kubernetes on Azure.", "Kubernetes is down in Kubernetes on Azure."), ("Astrid", "I see it as Astrid does.", "I see it as Astrid does."), ("Kubernetes", "The kubernete is down.", "The Kubernetes is down."),
                               ("Anna Berg", "Tell Anna Berg to call me, and Anna Burg as well.", "Tell Anna Berg to call me, and Anna Berg as well."), ("Excalidraw", "Open Excali draw to sketch.", "Open Excalidraw to sketch."), ("Yavuz", "Ask Yovuz to come.", "Ask Yavuz to come.")):
         check("no small word beside his own is swallowed: " + heard, written(heard, dictate.word_list(word)), want)
@@ -172,6 +191,7 @@ def pad(tidy=None, **settings):
         def lines(p, box): return True
         def write(p, text, many): p.text += text
         def key(p, k): p.text, p.keys = p.text[:-1], p.keys + 1
+        def hears(p): return True
     page, pushed, over = Page(), [], []
     s = Fake(desktop=Fake(current=lambda: page), hands=None, terppilot=Fake(risk=lambda step, w: None), push=lambda **m: pushed.append(m), log=lambda *a, **k: pushed.append(dict(t="log", a=a, **k)), dictated=over.append, pushed=pushed, over=over,
              host=Fake(brain=lambda kind: Fake(ask=lambda text: dict(final=tidy(text))), system=Fake(clip=Fake(text=lambda t: pushed.append(dict(t="clip", text=t))))))
@@ -276,6 +296,130 @@ def go():
     check("he presses the key a second after a new window came up: he means that one, but not one that has only just come, and by voice it stays as it was", got, [2, 1, 1])
 
 
+class Edit:
+    """An edit box of Windows' own, as far as it is written to here. stall: for so many ms its program answers nobody. most: how much it takes in. What was sent too early is still done afterwards."""
+    def __init__(e, text="", most=30000, stall=0, style=0): e.text, e.a, e.b, e.most, e.stall, e.style = text, len(text), len(text), most, stall, style
+
+    def __call__(e, hwnd, message, a, b, how, wait, out):
+        late, e.stall = e.stall > wait, max(0, e.stall - wait); c, size = dictate.c, len(e.text)
+        if message == 0xB0 and not late: c.c_uint.from_address(a).value, c.c_uint.from_address(b).value = e.a, e.b
+        elif message == 0xB1: at = [size if x < 0 or x > size else x for x in (a, b)]; e.a, e.b = min(at), max(at)
+        elif message == 0xC2: new = c.wstring_at(b)[:max(0, e.most - size + e.b - e.a)]; e.text = e.text[:e.a] + new + e.text[e.b:]; e.a = e.b = e.a + len(new)
+        out._obj.value = size if message == 0xE else 0; return int(not late)
+
+
+def native_box(edit, *said):
+    """These sentences into such a box. Gives what stands in it, what he was told at the end, and what was copied."""
+    u, B = dictate.native.u, dictate.Box; was = u.SendMessageTimeoutW, u.GetWindowLongW, B.native, B.before, B.here
+    def into(b, hwnd): b.hwnd, b.rich, b.at_once, b.many, b.el = 7, False, True, False, None; return False
+    u.SendMessageTimeoutW, u.GetWindowLongW, B.native, B.before, B.here = edit, lambda *a: edit.style, into, lambda b, k: edit.text[max(0, edit.b - k):edit.b], lambda b, s: True
+    s, d, p = pad(); keep = type(p).tap; del type(p).tap
+    try:
+        for t in said: d.add(t)
+        d.add("Done."); return edit.text, s.over, [m["text"] for m in s.pushed if m["t"] == "clip"]
+    finally: type(p).tap = keep; d.drop(); u.SendMessageTimeoutW, u.GetWindowLongW, B.native, B.before, B.here = was
+
+
+def windows():
+    his = "All of this is his own text, and it was here first. "; two = "We meet on Tuesday.", "No, make that Friday."
+    check("a usual box: a word is put right", native_box(Edit(his), *two)[0], his + "We meet on Friday.")
+    class Slow(Edit):
+        def __call__(e, hwnd, message, a, b, how, wait, out):
+            if message == 0xB0 and "Tuesday" in e.text and not hasattr(e, "was"): e.was, e.stall = True, 400        # busy for a moment, right when the word is to be put right
+            return Edit.__call__(e, hwnd, message, a, b, how, wait, out)
+    check("the program is busy for a moment: his own text stays, and the word is still put right", native_box(Slow(his), *two)[0], his + "We meet on Friday.")
+    class Stuck(Edit):
+        def __call__(e, hwnd, message, *more): e.stall = 10 ** 6 if message == 0xB0 else 0; return Edit.__call__(e, hwnd, message, *more)
+    check("it answers no more: nothing is touched, he is told, and it is copied", native_box(Stuck(his), "Call me."), (his, ["The program did not keep up. It is copied"], ["Call me."]))
+    check("a box that takes only so many letters: the rest is not lost, and he is told", native_box(Edit(most=20), "We meet on Friday at the old harbour."), ("We meet on Friday at", ["No more fits into that box. The rest is copied"], ["the old harbour."]))
+    check("  the same in the middle of a word", native_box(Edit(most=22), "We meet on Friday at the old harbour.")[2], ["the old harbour."])
+    check("a full one: all of it is copied", native_box(Edit(his, most=len(his)), "Call me."), (his, ["No more fits into that box. It is copied"], ["Call me."]))
+    check("one that can only be read is left as it is", native_box(Edit(his, style=0x800), "Call me."), (his, ["That box can only be read. It is copied"], ["Call me."]))
+
+
+def emoji():
+    """Browsers take a heart, a family or a flag away with one backspace, however many characters it is made of. They come from his saved texts."""
+    import styles
+    heart, family, flag, thumb = "\u2764\ufe0f", "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f1e9\U0001f1ea", "\U0001f44d\U0001f3fd"; his = "This is his own text. "; reads = dictate.Box.before
+    def scratched(ends, looks):
+        s, d, p = pad(); p.text = his
+        def key(k): p.keys += 1; p.text = p.text[:-len(next((x for x in (heart, family, flag, thumb, "\U0001f600") if p.text.endswith(x)), "x"))]
+        p.key = key; dictate.Box.before = (lambda b, k: p.text[-k:] if k else "") if looks else (lambda b, k: None); hands, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
+        out, styles.outward = styles.outward, lambda *a: None; real, styles.kept.marked = styles.kept.marked, lambda text, had, whole=True: (text.replace("Signature", chr(styles.SIGN)), [ends])
+        try: d.add("Signature."); full = p.text; d.add("Scratch that."); return ends in full, p.text
+        finally: styles.outward = out; styles.kept.marked, dictate.Box.before, dictate.Box.untouched = real, reads, hands; d.drop()
+    for name, x in dict(heart=heart, family=family, flag=flag, thumb=thumb, smile="\U0001f600", many=("Best, Terp " + heart + family + flag + thumb) * 4).items():
+        for looks in (True, False): check(f"a saved text with emoji is taken back, and nothing of his: {name}, {'a box that can be read' if looks else 'one that cannot'}", scratched("Best " + x, looks), (True, his))
+
+
+def halfway():
+    """The browser stops answering between two lines. What is there already is not typed again when it goes on."""
+    s, d, p = pad(); p.text, reads, write, broke = "Mine. ", dictate.Box.before, p.write, []; dictate.Box.before = lambda b, k: p.text[-k:] if k else ""
+    def once(text, many):
+        if "\n" in text and not broke: broke.append(1); write(text.split("\n")[0], many); raise RuntimeError("the browser did not keep up")
+        write(text, many)
+    p.write = once
+    try: d.add("Dear Ada. New line. The lamp is here."); half = p.text; d.add("Call me."); check("the browser stops in the middle of a text and goes on: nothing stands there twice, and nothing is missing", (half, p.text), ("Mine. Dear Ada.", "Mine. Dear Ada.\nThe lamp is here. Call me."))
+    finally: dictate.Box.before = reads; d.drop()
+    s, d, p = pad(); p.text, late, write, broke = "Mine. ", [], p.write, []; dictate.Box.before = lambda b, k: p.text[-k:] if k else ""
+    def stuck(text, many):
+        if "\n" in text and not broke: broke.append(1); late.append(text.split("\n")[0]); raise RuntimeError("the browser did not keep up")
+        through(); write(text, many)        # what waits in the browser comes before anything newer
+    def through():
+        while late: write(late.pop(), True)
+    p.write, p.hears = stuck, through
+    try: d.add("Dear Ada. New line. The lamp is here."); half = p.text; d.add("Call me."); check("  also when what was typed before it stopped only shows once it goes on", (half, p.text), ("Mine. ", "Mine. Dear Ada.\nThe lamp is here. Call me."))
+    finally: dictate.Box.before = reads; d.drop()
+
+
+def streams():
+    """A long text goes into a usual window while it is still being written, and he may click somewhere else in that window meanwhile."""
+    import pilot, steps
+    real, text = pilot.chords.focus, "Dear Ada, the lamp is here and it works. " * 6
+    def typed(focus):
+        """focus: the box with the cursor, for each look at it."""
+        got, seen = {}, []; pilot.chords.focus = lambda hwnd: (seen.append(1), focus[min(len(seen), len(focus)) - 1])[1]
+        flow = steps.Flow(""); flow.pieces = lambda check=None: ((time.sleep(.13), text[i:i + 40])[1] for i in range(0, len(text), 40))
+        send = lambda window, tool, **a: (got.update({focus[min(len(seen), len(focus)) - 1]: got.get(focus[min(len(seen), len(focus)) - 1], "") + a["text"]}), dict(ok=True, text="", ms=1))[1]
+        r = pilot.TerpPilot.pour(Fake(check=lambda: None, send=send, first=None, began=0.0, waited=0.0), dict(do="type", text=flow), Fake(at=dict(window_id=5), rows={}), flow); return got, r["ok"]
+    try:
+        check("a usual window: a text that is still being written goes in piece by piece", typed([7]), ({7: text}, True)); check("  also in one that does not say where its cursor is", typed([None]), ({None: text}, True))
+        got, ok = typed([7, 7, 7, 8]); check("he clicks into another box of it meanwhile: nothing lands there, and it is no success", (8 in got, bool(got.get(7)) and text.startswith(got[7]), ok), (False, True, False))
+    finally: pilot.chords.focus = real
+
+
+def pages():
+    """Letters are posted and a chord is sent, and Windows gives a window what was sent first."""
+    import threading, collections, page
+    class Browser:
+        def __init__(b, stall): b.sent, b.posted, b.text, b.on, b.until, b.shift = collections.deque(), collections.deque(), "", True, time.perf_counter() + stall, False; threading.Thread(target=b.pump, daemon=True).start()
+        def PostMessageW(b, hwnd, message, a, x): b.posted.append((message, a)); return 1
+        def SendMessageTimeoutW(b, hwnd, message, a, x, how, wait, out): done = threading.Event(); b.sent.append((message, a, done)); return int(done.wait(wait / 1000))
+        def pump(b):
+            while b.on:
+                if time.perf_counter() < b.until: time.sleep(.001); continue
+                if b.sent: message, a, done = b.sent.popleft(); b.take(message, a, True); done.set()
+                elif b.posted: b.take(*b.posted.popleft(), False)
+                else: time.sleep(.0005)
+        def take(b, message, a, sent): b.text = b.text[:-1] if message == 0x100 and a == 8 else b.text + "\n" if message == 0x100 and a == 13 else b.text + chr(a) if message == 0x102 and a >= 32 else b.text
+        def __getattr__(b, name): return lambda *a: 1
+    def typed(text, many=True, stall=0.0, then=None):
+        P = page.Page.__new__(page.Page); P.at, P.fox, P.quit, P.body, P.stir = dict(window_id=5), False, lambda: False, [], lambda: None; b = Browser(stall); real, page.u = page.u, b
+        try:
+            P.write(text, many)
+            if then: P.chord("end"); b.until = time.perf_counter() + .3; then(P)
+        finally:
+            end = time.time() + 3
+            while (b.sent or b.posted) and time.time() < end: time.sleep(.005)
+            time.sleep(.01); b.on, page.u = False, real
+        return b.text
+    page.Page.fox, fox = False, page.Page.__dict__["fox"]
+    try:
+        text = "The first line of it, which is long enough to be posted in pieces.\nThe second one.\nAnd the third."
+        check("a page takes lines as they are", typed(text), text); check("a browser that is busy for a moment gets the new lines where they belong", typed(text, stall=.3), text)
+        check("a tab is no letter to a page, so the words beside it do not grow together", (typed("Name\tCity", False), typed("def f():\n\treturn 1")), ("Name City", "def f():\n    return 1"))
+        redo = lambda P: (P.key("backspace"), P.key("backspace"), P.chord("shift+enter"), P.chars("b", True)); check("letters are taken back and a new line follows while it is busy: the new line does not come first", typed("aXY", then=redo), "a\nb")
+    finally: page.Page.fox = fox
 def onward():
     """All of it is read again with every sentence that is added. What is right already has to stay as it is."""
     def said(*all_, **settings):
@@ -287,13 +431,14 @@ def onward():
         check("a word of his that ends in signs does not get more of them with every sentence", said("I write C++ on my MV7+ at Yahoo!", "See you.", "Bye.", words="C++\nMV7+\nYahoo!"), "I write C++ on my MV7+ at Yahoo! See you. Bye. ".strip())
         check("nor of signs in front of it, or when they were heard small", said("I use .NET at @home.", "And c++ and mv7+.", "Bye.", words=".NET\n@home\nC++\nMV7+"), "I use .NET at @home. And C++ and MV7+. Bye.")
         check("two words of his that differ in their signs stay two", said("I write C++ and C#.", "Bye.", words="C++\nC#"), "I write C++ and C#. Bye.")
-        check("a list that he begins with keeps its first dash", said("Bullet point milk.", "Next bullet point eggs."), "- Milk.\n- Eggs.")
-        check("and also when he takes a breath behind it", said("Bullet point.", "Milk.", "Next bullet point.", "Eggs."), "- Milk.\n- Eggs.")
+        check("a list that he begins with keeps its first dash", said("Bullet point milk.", "Next bullet point eggs."), "- Milk\n- Eggs")
+        check("and also when he takes a breath behind it", said("Bullet point.", "Milk.", "Next bullet point.", "Eggs."), "- Milk\n- Eggs")
         check("a new paragraph as the first thing he says stays", said("New paragraph.", "See you."), "\n\nSee you.")
         points = [f"Next bullet point {w} is a fairly long point about the lamp and the table in the kitchen." for w in "Anna Ben Carl Dora Emil Fay Gus Hal".split()]
         check("a long list keeps its dashes, however far back they are", [x[:2] for x in said("To do:", *points).split("\n")[1:]], ["- "] * 8)
-        check("a scratched point leaves nothing of it", said("Bullet point milk.", "Scratch that.", "Hello Sam."), "Hello Sam.")
-        check("marks at the start of what was only heard still go", said(". And then", "- we go."), "And then - we go.")
+        check("what is said for a scratched point takes its place", said("Bullet point milk.", "Scratch that.", "Bread."), "- Bread")
+        check("and with the list ended nothing of it is left", said("Bullet point milk.", "Scratch that.", "End list.", "Hello Sam."), "Hello Sam.")
+        check("marks at the start of what was only heard still go", said(". And then", "- we go."), "And then we go.")
     finally:
         dictate.Box.untouched = was
 
@@ -446,7 +591,7 @@ def main():
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); onward(); go()
+    else: rules(); go(); windows(); emoji(); halfway(); streams(); pages(); onward()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 

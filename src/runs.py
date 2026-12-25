@@ -108,7 +108,7 @@ class Runs:
         self.state["course"] = {}
         self.lesson, self.which, self.lately, self.sign = tutor.Lesson(), None, ("", 0), secrets.token_hex(8)
         self.errands = []               # what a schedule or a watcher has handed in and is not through yet
-        self.pausing, self.since_run, self.own, self.doing = False, False, False, ""        # doing: the step of a run that is being done. since_run: he asked for something else after the run. own: this request was about a routine
+        self.pausing, self.since_run, self.own, self.at_step = False, False, False, ""        # at_step: the step of a run that is being done. since_run: he asked for something else after the run. own: this request was about a routine
 
     # ---- his words ---------------------------------------------------------
     def sure(self, act, **more):
@@ -142,7 +142,7 @@ class Runs:
         said = " ".join(words.clean(raw))
         if self.which and time.time() - self.which[1] < ANSWER and (edit := amend.pick(self.which[0], said)):
             return self.sure("edit", edit=edit, aloud=True)
-        if self.lesson.open() and said != self.doing and not self.showing(raw) and (edit := self.lesson.take(said, raw)) and not (edit["act"] == "done" and not edit.get("name") and self.elsewhere() and not OURS.search(said)):
+        if self.lesson.open() and said != self.at_step and not self.showing(raw) and (edit := self.lesson.take(said, raw)) and not (edit["act"] == "done" and not edit.get("name") and self.elsewhere() and not OURS.search(said)):
             return self.sure("lesson", edit=edit, aloud=True)
 
     def showing(self, raw=None):
@@ -369,12 +369,12 @@ class Runs:
 
     def ask(self, text, phone=False):
         """One step, as a request of its own."""
-        self.doing, hwnd = " ".join(words.clean(text)), self.follow()
+        self.at_step, hwnd = " ".join(words.clean(text)), self.follow()
         before = self.standing() if hwnd else set()
         try:                                    # he may be in another window by now, and "type hello" is not for that one
             r = self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}), **(dict(phone=True) if phone else {}))
         finally:
-            self.doing = ""
+            self.at_step = ""
         if hwnd:
             now, front = self.standing(), self.front()
             if any(isinstance(x, dict) and (x.get("do") in MOVES or x.get("do") == "pc" and x.get("app")) for x in (r or {}).get("steps") or ()) or now and hwnd not in now:
@@ -590,7 +590,7 @@ class Runs:
         """A routine with other steps than usual, this once."""
         if not self.certain(step):
             raise Trouble("he did not ask for this himself, so it was not done")
-        if self.doing:                          # as a step of another one it would run beside it
+        if self.at_step:                          # as a step of another one it would run beside it
             raise Trouble("a part of a routine cannot be a step of another one yet")
         self.own = True
         self.run(dict(name=step["name"]), None, step["steps"])
@@ -634,6 +634,8 @@ class Runs:
         except ValueError as e:
             raise trouble(e)
         shown = {k: v for k, v in self.state["routines"][name].items() if k != "steps"}
+        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Change {name}", "; ".join([*([edit["new"]] if edit["act"] in ("rename", "copy") else []), *new])):       # what runs later runs as his own word
+            raise Declined("he said no, so it stays as it is")
         if edit["act"] in ("rename", "copy"):
             self.store(edit["new"], new, shown=shown, instead=name if edit["act"] == "rename" else None, also=self.callers(name, edit["new"]) if edit["act"] == "rename" else {})
             if edit["act"] == "rename" and self.state["course"].get("name") == name and name not in self.running:
@@ -651,6 +653,8 @@ class Runs:
         self.own = True
         if not self.certain(step):
             raise Trouble("he did not ask for this himself, so it was not done")
+        if getattr(self.host, "by_phone", False):              # what he teaches runs later as his own word
+            raise Trouble("a routine is taught at the PC, not from the phone")
         if "start" in step:
             return self.aloud(step, self.lesson.begin(step["start"]))
         text = self.lesson.do(step["edit"])
@@ -673,7 +677,7 @@ class Runs:
         own, self.own = self.own, False
         steps = [x for x in (result or {}).get("steps") or [] if isinstance(x, dict)]
         started = next((x.get("name") for x in steps if x.get("do") == "habit" and x.get("act") == "run"), None)
-        if own or self.running and not started or " ".join(words.clean(request)) == self.doing:
+        if own or self.running and not started or " ".join(words.clean(request)) == self.at_step:
             return
         self.which = None                       # "the second one" and "remove step two" are about something else by now
         if not started:

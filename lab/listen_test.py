@@ -63,7 +63,7 @@ class Host:
 
 class Fixed:                                    # a brain that gives one answer
     def __init__(s, text): s.text, s.asked = text, []
-    def ask(s, text, *a): s.asked.append(text); return dict(text=s.text)
+    def ask(s, text, *a, over=""): s.asked.append(over + text); return dict(text=s.text)
 
 
 BLOCKS = [(True, "Opening day"), (False, "The doors opened at seven. Nobody came until nine, and Dr. Weiss was the first to buy anything at all. He paid $4.20 for a filter coffee. That receipt still hangs behind the bar today."),
@@ -155,15 +155,42 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
     H.said = "read me this whole article"; H.voice.said.clear(); read(); until(lambda: H.voice.said); H.s.raw = "Read me this hole article."; H.s.wrote = P()
     check("the request's own words come in late: it just reads on", lambda: until(lambda: not L.reading, 20) and text() == full); H.said = ""
     page, piece, parts_ = type(L.book), type(L.book).piece, []
-    def between(book, most):        # the reader fetches the second part: the first is over, and this one has not begun
+    def between(book, most, *stop):        # the reader fetches the second part: the first is over, and this one has not begun
         parts_.append(most)
         if len(parts_) == 2: H.s.raw = "Wait, who is that?"; H.s.recent = [("user", H.s.raw)]; H.s.wrote = P()
-        return piece(book, most)
+        return piece(book, most, *stop)
     H.voice.said.clear(); page.piece = between; read()
     check("a word exactly between two parts is not missed", lambda: until(lambda: not L.reading, 15) and len(parts_) == 2 and len(H.voice.said) <= 2 and L.book.at); page.piece = piece; time.sleep(.5)
     check('"a bit louder" in between: it goes on', lambda: cut("A bit louder.") == (True, True)); L.stop(); time.sleep(.5)
     check("a question in between: it waits for him", lambda: cut("Who is Dr. Weiss?") == (False, False) and L.book.at); time.sleep(.3)
     H.voice.dumb = True; read(); check("the voice stays silent: it lets go", lambda: until(lambda: not L.reading, 20) and H.notes); H.voice.dumb = False
+    key = "sk-" + "a1B2" * 6
+    def picked(marked, **k):
+        H.voice.said.clear(); L.marked = lambda window: marked; L.cursor = lambda window: ("", marked, (True, True)); refused = ""
+        try: L.serve(dict(do="listen", act="read", **k), page_); until(lambda: not L.reading, 9)
+        except pc.Trouble as e: refused = str(e)
+        L.stop(); return text(), refused
+    page_.title = "Notes"
+    for name, secret_ in (("a key", key), ("a password", "The password is Tulip 4 garden."), ("a key of many lines", "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQabc\nQJKoZIhv\n-----END PRIVATE KEY-----")):
+        for how, k in (("read what I selected", {"from": "marked"}), ("read this paragraph", dict(to="this paragraph"))):
+            check(f"{how}: {name} is not said", lambda: (lambda got: not got[0] and "password or a key" in got[1])(picked(secret_, **k)))
+    check("reading on from here leaves only the key out", lambda: (lambda got: key not in got[0] and "Second line." in got[0])(picked(f"First line.\nThe key is {key}\nSecond line.", **{"from": "here"})))
+    def refused_(f):
+        try: f()
+        except pc.Trouble as e: return e
+        finally: L.stop()
+    pem = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQabc\nQJKoZIhv\n-----END PRIVATE KEY-----"
+    def around_key(before, after, **k):
+        H.voice.said.clear(); L.cursor = lambda window: (before, after, (True, True))
+        try: L.serve(dict(do="listen", act="read", **k), page_); until(lambda: not L.reading, 9)
+        except pc.Trouble as e: return str(e)
+        finally: L.stop()
+        return text()
+    check("a key elsewhere does not keep a clean paragraph from being read", lambda: around_key(pem + "\n", "We meet at nine.", to="this paragraph") == "We meet at nine.")
+    check("a key whose first line is in small letters is not said either", lambda: "password or a key" in around_key("", pem.lower(), to="this paragraph"))
+    check("back from a clean paragraph to a key: he is told why it is not read", lambda: around_key(pem + "\n", "We meet at nine.", to="this paragraph") == "We meet at nine." and "password or a key" in str(refused_(lambda: L.serve(dict(do="listen", act="read", to="previous paragraph"), page_))))
+    check("reading on leaves a key of many lines out", lambda: (lambda got: "First line." in got and "Last line." in got and "MII" not in got and "QJK" not in got)(around_key("", f"First line.\n{pem}\nLast line.", **{"from": "here"})))
+    check("anything else that is selected is read", lambda: picked("We meet at nine.", **{"from": "marked"}) == ("We meet at nine.", ""))
     H.live = False; check("no call, no voice", lambda: refuses(L.serve, dict(act="read"), page_)); L.book = None
 
     # ---- "stop" while the page is only being looked at: nothing was going yet that it could end

@@ -15,13 +15,25 @@ import queue
 import re
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
+import figures
 import gaming
+import helper
+import joins
+import lastsaid
+import lazy
+import meant
 import native
 import nearby
+import outline
 import privacy
+import spelling
+import restart
+import shapes
+import signs
 import styles
 import tongue
 import undo
@@ -38,33 +50,39 @@ IDLE = 5600                                 # quiet frames, three minutes, until
 
 # ---- from what was heard to what is written -------------------------------------
 UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w| huh\b| oh\b)"        # "uh-huh" and "uh oh" are words
-FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}[,.]?\s*)+(\w?)", re.I)
-MORE_UM = re.compile(rf"(?:[,.]?\s++{UM})+[,.]?(?=\s|$)", re.I)
+FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}(?:\.\.\.|…|[,.])?\s*)+(\w?)", re.I)
+MORE_UM = re.compile(rf"(?:[,.]?\s++{UM})+(?:\.\.\.|…|[,.])?(?=\s|$)", re.I)
 # "To, to go" is one "to". But "the people I live with, with no exception" and "is it for, for example, Sam?" are whole, "vitamin A a day" has a letter in it, and "he, he said" two people. "Between you and I, I trust him", "the one I thought of, of course" and the band The The keep both
-TWICE = re.compile(r"\b(?!(?<=[\w,;:] )(?-i:A|The The)\b)(?!(?<=\w )of, of course\b)(?!(?<=\band )i, i\b)(the|a|an|to|of|and|i|we|my|your)(?:,? \1\b)+|\b(for|with)(?: \2\b(?! (?:example|instance)\b))+|\b(he|she|they|i['\u2019]m)(?: \3\b)+(?= [a-z])", re.I)
+TWICE = re.compile(r"\b(?!(?<=[\w,;:] )(?-i:A|The The)\b)(?!(?<=\w )of, of course\b)(?!(?<=\band )i, i\b)(the|a|an|to|of|and|i|we|my|your|for|with|our|their|he|she|they|if|but|because|(?:i|we|you|they|he|she|it|that|there)['\u2019](?:m|re|ve|ll|s))(?:,? \1\b(?! (?:example|instance)\b))+(?!(?<=\bhe)(?! [a-z]))", re.I)
 # "B-b-because". Once is not enough: "t-test" and "C-clamp" are words. And the word begins with that sound: "B-B-C", "A-A-A batteries", "w-w-w" and the name "L-L-O-Y-D" are spelled out
 BROKEN = re.compile(r"(?<![\w-])([a-z]|[cstw]h)-(?:\1-)+(?=\1\w|i\b(?!-)|(?<=(?-i:a)-)(?-i:a) \w)", re.I)
-TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*+(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
+TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n])|(?<=\n-)|(?<=- \[ \]))\s*+(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;]))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
-NOT_THIS += "".join(rf"(?<!\b{a} {how} )" for a in ("a", "the") for how in ("big", "huge", "large", "giant", "massive", "complete", "sudden", "trailing", "missing", "serial")) + r"(?<!\ban abrupt )(?<!\ban extra )(?<!\boxford )"       # "it's a big question mark for us". Not after any word: "is that a good idea question mark"
-LINE = re.compile(rf"([,.]?)\s*+{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
-GREETS = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|sincerely|love)\b[^\n,.!?]{0,40}$", re.I)
+THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )(?<!\bis no )(?<!\bwas no )(?<!\bfirst )(?<!\bsecond )(?<!\bthird )(?<!\blast )(?<!\bnext )(?<!\bother )"          # "the song's next line", "there was no new paragraph"
+LINE = re.compile(rf"([,.]?)\s*+{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|up|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
+GREETS = re.compile(r"(?:^|\n|[.!?] )(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom it may concern|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|(?:yours )?(?:sincerely|faithfully|truly)|yours(?=,?$)|love)\b(?: (?:dr|mrs?|ms|prof|st)\.)?[^\n,.!?]{0,40}$", re.I)
+HELLO = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n,!?]{0,40}$", re.I)
+CALLED, I_ASK = re.compile(r"(?:^|\n|[.!?] )(?!(?:so|and|but|well|then|now|if|when|because|or|like|as|that|what|who|how|where|why|which|i|we|you|they|he|she|it|the|my|his|her|our|your|their|this|these|those|there|with|for|from|just|not|are|was|were|is|can|did|does)\b)[^\W\d_]{3,}$", re.I), re.compile(r" (?:(?:can|could|may|will|would|do|did|are|have) (?:i|you|we)|i|we|he|she|they|where(?:'s| is)|what(?:'s| is))\b", re.I)          # "Nurse, uh, can I get some water": the comma belongs to the name
+DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*dash\b[,.:]? (?!(?:it|to|out|off|into|through|of|away|home|back|over|for|across|past|along|down|up|and|or|is|was)\b)(?=\w)", re.I)           # "new line, dash, milk" is a list
+DASHES = re.compile(r"(?:\bnew line\b[,.:]?|\n)\s*dash[,.:] (?:(?!\bnew (?:line|paragraph)\b)[^.!?\n])*", re.I)
+SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
 MARKS = [(re.compile(rf"[,.?!]*\s*+{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          ((r"(?<!\btype )(?<!\bpress )(?<!\bneeds another )(?<!\badd another )question mark", "?"), (r"(?<!\bneeds another )(?<!\badd another )exclamation (?:mark|point)", "!"), (r"full stop(?! or\b)", "."), (r"(?<!\banother )semi[- ]?colon", ";"))]
-MARKS += [(re.compile(rf",?(?<!oxford)\s*+{NOT_THIS}(?<!\banother )(?<!\bbe no )(?<!\bor )(?<!-)\bcomma\b(?![- ](?:separated|delimited|splices?)\b)[,.]*", re.I), ","), (re.compile(rf",?\s*+{NOT_THIS}(?<!\bof )(?<!\bfor )(?<!\band )(?<!-)\bcolon(?:[,:.]|(?= (?:new (?:line|paragraph)|bullet point)\b))", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
+MARKS += [(re.compile(rf",?\s*{NOT_THIS}\bcolon(?=,? (?:new (?:line|paragraph)|(?:first |next )?bullet point)\b)", re.I), ":"), (re.compile(rf",?(?<!oxford)\s*+{NOT_THIS}(?<!\banother )(?<!\bbe no )(?<!\bor )(?<!-)\bcomma\b(?![- ](?:separated|delimited|splices?)\b)[,.]*", re.I), ","), (re.compile(rf",?\s*+{NOT_THIS}(?<!\bof )(?<!\bfor )(?<!\band )(?<!-)\bcolon(?:[,:.]|(?= (?:new (?:line|paragraph)|bullet point)\b))", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
           (re.compile(r"(?:^|,?[ \t]+)(?<!\bthe )(?<!\ban )(?<!\bthis )(?<!\bevery )\bopen paren(?:s|thes[ie]s)?\b,? (?!(?:and|or),? close)(.+?),?\s+(?<!\bthe )(?<!\ba )closed? paren(?:s|thes[ie]s)?\b", re.I), r" (\1)")]
 # "Five dogs, uh, no, six dogs": the comma before the "uh" stays, since corrected() looks for it
 MORE_UM = re.compile(rf"(?!,(?:\s+{UM},?)+\s+(?:(?:no|sorry|wait|actually|i mean),|(?:no|oh),? wait\b|make that\b))" + MORE_UM.pattern, re.I)
 QUOTES = [re.compile(p, re.I) for p in (
-    r",?\s*\b(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*+\b(?:un-?quote|end (?:of )?quote|close quotes?)\b,?",
+    r",?\s*\b(?<!\bin )(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*+\b(?<!\bthe )(?<!\ban )(?<!\bthat )(?:un-?quote|end (?:of )?quote|close quotes?(?! (?:with|around|after|before|from|of)\b))\b,?",
     r"(?:,|(?<= says)|(?<= said)|(?<= called)|(?<= titled)|(?<= named)|(?<= word)|(?<= words)|(?<= phrase)) in quotes,? (?!and\b|or\b|but\b|on\b|at\b|for\b|with\b|to\b|when\b|because\b|please\b)((?:[^\s,.!?;]+ ?){1,5}),?(?=[\s.!?;]|$)")]
-AFTER = re.compile(r"\b(says?|said|called|titled|named|words?|phrase) ((?:[^\s,.!?;]+ ){0,3}[^\s,.!?;]+) in quotes(?=[.,!?;]|$)", re.I)
+AFTER = re.compile(r"\b(says?|said|called|titled|named|words?|phrase) (?!(?:it|that|this|so|them) in quotes)((?:[^\s,.!?;]+ ){0,3}[^\s,.!?;]+) in quotes(?=[.,!?;]|$)", re.I)
 QUOTED = re.compile(r"\bquote,? un-?quote,? (\w[\w'’-]*)", re.I)
-CAPS = [(re.compile(r"(?<!\bin )\ball caps on\b[,.]?\s*(.+?)(?:[,.]?\s*\ball caps off\b|$)", re.I | re.S), 1),
-        (re.compile(r"(?<!\bin )\ball caps,? (?!(?:and|or|is|are|was|but|with|for|in|on|off|to|text|letters|please|lock)\b)([\w'’-]+)", re.I), 1)]
+CAPS = [(re.compile(r"(?<!\bin )\ball caps,? (?!(?:on|off|and|or|is|are)\b)([^.!?\n]{1,200}?)[,.]?\s*\ball caps off\b", re.I), 1),
+        (re.compile(r"(?<!\bin )\ball caps on\b(?! (?:the|these|this|my|our|your|his|her|their|sale|it|them)\b(?!.{0,400}?\ball caps off))[,.]?\s*(.+?)(?:[,.]?\s*\ball caps off\b|$)", re.I | re.S), 1),
+        (re.compile(r"(?<!\bin )\ball caps(?!,(?: [\w'’-]+,)* ?(?:[\w'’-]+,? )(?:and|or)\b),? (?!(?:and|or|is|are|was|but|with|for|in|on|off|to|text|letters|please|lock|must|may|might|should|can|could|will|would|has|have|had|do|does|did|feels?|looks?|means?|makes?|at|from|under|as|like)\b)([\w'’-]+)", re.I), 1)]
 
 # "Tuesday, no, make that Thursday". A day replaces a day, a number a number, a name a name; anything else only when it is plain which words are meant.
-CUE = re.compile(r"([,.;!\u2014-]|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather)[,.]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
+CUE = re.compile(r"([,.;!\u2014]|(?<![\n\t])-|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change|correction)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather|correction)[,.:]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
 NUMBER = r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?)"
 KINDS = [re.compile(p + r"(?![\w-])", re.I) for p in (
     r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|yesterday)",
@@ -79,10 +97,13 @@ JOINS = {"at", "in", "on", "for", "to", "from", "with", "and", "or", "of", "per"
 VERBS = {"is", "are", "was", "were", "will", "would", "can", "could", "should", "must", "may", "might", "do", "does", "did", "has", "have", "had", "came", "went", "works", "worked", "work", "seems", "sounds", "looks"}
 
 
+TITLE = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|vs|e\.g|i\.e)\.$")
+
+
 def cut_last(text):
     """Without its last sentence."""
-    text = text.rstrip()
-    found = list(re.finditer(r"(?<=[.!?])\s+|\n", text))
+    text, english = text.rstrip(), tongue.code == "en"
+    found = [m for m in re.finditer(r"(?<=[.!?])(?!(?<=\.\.) [a-z])\s+|\n" if english else r"(?<=[.!?])\s+|\n", text) if not english or not TITLE.search(text[:m.start()]) and not outline.marker(text, m)]
     return text[:found[-1].end()].rstrip(" ") if found else ""
 
 
@@ -99,41 +120,53 @@ def unit(text, name=False):
 def last_of(kind, head):
     """Where the last thing of that kind stands in the last two sentences."""
     ends = [m.end() for m in re.finditer(r"[.!?]\s+|\n", head)]
-    since = ends[-2] if len(ends) > 1 else 0
+    since = max(ends[-2] if len(ends) > 1 else 0, len(head) - 1000)          # without a full stop anywhere it would read all of it again for each "no"
     if kind != "name":
         found = [m.span() for m in KINDS[kind].finditer(head, since)]
     else:
         found = []
         for m in NAME.finditer(head, since):
             a, b, first = m.start(), m.end(), m[0].split()[0]
-            if first.casefold() in STARTS or a in [0, since] + ends and " " in m[0]:      # "Ask Tom": the first word of a sentence is no name for that
+            if first.casefold() in STARTS or a in [0, since] + ends and " " in m[0] and first != "Miss":      # "Ask Tom": the first word of a sentence is no name for that
                 a += len(first) + 1
             if a < b and unit(head[a:b])[0] is None:
                 found.append((a, b))
     return found[-1] if found else None
 
 
-def swapped(head, middle, after, number):
+AGO = {f"{a} {b}" for a in ("years", "months", "weeks", "days", "hours", "minutes", "miles") for b in ("old", "ago", "away", "late", "early", "long")}
+
+
+def swapped(head, middle, after, number, twice=False):
     """After "no" or "actually" often comes a new thought: "I can't on Monday, actually Tuesday works better". It is a correction only when the sentence goes on as before."""
     clause = re.split(r"[.!?]\s+|\n", head)[-1]
+    clause = clause[len(outline.opens(clause)):]
     if re.search(r"\b(?:not|never)\b|n['\u2019]t\b", clause, re.I):
         return False
     then = [w.casefold() for w in re.match(r"[^,.!?;\n]*", after)[0].split()]
+    if not then and not after.strip():
+        return False                                    # it may still go on: "Tuesday, no, Thursday works better"
+    if len(then) > 2 and then[0] == "of" and (then[1] in ("it", "that", "this", "which") or then[1] in ("them", "these", "those", "us", "you") and then[2] in VERBS):
+        return False                                    # "$5,000, actually $4,000 of it is spent": a part of it, and both are meant
     if not then or not clause.strip() and not middle.split():
         return True
-    if then[0] == "of" and len(then) > 2 and (then[1] in ("it", "that", "this", "which") or then[1] in ("them", "these", "those", "us", "you") and then[2] in VERBS):
-        return False                                    # "$5,000, actually $4,000 of it is spent": a part of it, and both are meant
+    if twice:
+        return True                                     # "one more, no, two more people"
     if middle.split():
         return False                                    # what goes on the same way in both was taken out before
+    if number and " ".join(then[:2]) in AGO and not re.search(r"\b(?:at|by|until|till|before|after|around|since) $", head, re.I):
+        return True                                     # "he is ten, no, eleven years old", but "come at five, no, ten minutes early"
     return then[0] in JOINS or number and then[0] not in VERBS and (len(then) == 1 or then[1] in JOINS)
 
 
-JOINT = re.compile(r" (?:to|and|or|by|of|out of|through|until|till) | ?[\u2013-] ?", re.I)
+JOINT = re.compile(r" (?:to|and|or|by|for|in|of|out of|through|until|till) | ?[\u2013-] ?", re.I)
 
 
 def pieced(kind, left, old, middle, new, after):
     """Would only one piece of a date, a phone number or a range be changed? Out comes a number that nobody said: "5/12/2027, no, 5/13/2027" was 5/12/5/13/2027. When in doubt it stays as he said it."""
     near, joint = last_of(kind, left), JOINT.match(after)
+    if kind == 2 and middle.strip() and re.match(rf" {NUMBER}\b", after, re.I):
+        return True                                     # "a seven start, make that six thirty": the time is longer than what gives way
     if near and joint and JOINT.fullmatch(left, near[1]) and KINDS[kind].match(after, joint.end()):
         return True                                     # "9 to 5, no, 9 to 6"
     if kind != 2:
@@ -168,14 +201,20 @@ def corrected(text):
     while m := CUE.search(text, at):
         at = m.end()
         head, rest, cue = text[:m.start()], text[m.end():], (m[3] or "").casefold()
-        lead = re.sub(r"[,. ]+", " ", m[2]).casefold().strip()
-        sure = cue.startswith(("make", "change")) and lead or cue in ("i mean", "i meant", "that should be")
+        lead = re.sub(r"[,.: ]+", " ", m[2]).casefold().strip()
+        sure = cue.startswith(("make", "change")) and lead or cue in ("i mean", "i meant", "that should be") or not cue and lead.removeprefix("oh ") in ("no wait", "wait no", "no sorry", "sorry no", "correction")
         if not head or not rest or not (sure or lead and m[1] in ",\u2014-") or cue in ("it's", "that's") and not lead:
+            continue
+        if re.match(r"\s*No\.\s*$", m[2], re.I) and rest[0].isdigit():
+            continue                                    # "Volume 6, No. 3"
+        if not sure and m[1] == "," and re.search(r"\bno\.\s*$", m[2], re.I) and re.match(r"[^.!?\n]*,", rest):
+            continue                                    # "One, yes. Two, no. Three, ask Rita" answers three questions
+        if re.match(r"one\b", rest, re.I) and re.search(r"\bno $", m[2], re.I):       # "There is no one, no one at all"
             continue
         kind, size = unit(rest, bool(sure))
         spot = last_of(kind, head) if kind is not None else None
         clause = re.match(r"[^,.!?;\n]*", rest)[0].split()
-        if not spot and sure and "mean" not in cue and m[1] == "," and clause:
+        if not spot and sure and cue and "mean" not in cue and m[1] == "," and clause:
             back = [w for w in re.finditer(r"\S+", re.split(r"[.!?]\s+|\n", head)[-1])][-8:]
             offset = len(head) - len(re.split(r"[.!?]\s+|\n", head)[-1])
             same = [w for w in back if words.clean(w[0]) == words.clean(clause[0])]                # "the red one, no, make that the blue one"
@@ -183,58 +222,130 @@ def corrected(text):
                 spot, size = (offset + (same[-1] if same else back[-len(clause)]).start(), len(head)), len(" ".join(clause))
         if not spot or lead == "no" and re.search(r"(?i)\bno $", head[:spot[0]]):       # "there is no 4, no 5 and no 6"
             continue
-        middle, after = head[spot[1]:], rest[size:]
-        if middle.split() and after.split() and words.clean(middle.split()[0]) == words.clean(after.split()[0]):
-            middle = ""                                 # "five chairs, no, make that six chairs"
-        if kind in (0, 1, 2) and pieced(kind, head[:spot[0]], head[slice(*spot)], middle, rest[:size], after):
+        if kind == "name" and head[:spot[0]].split()[-1:] == rest.split()[:1]:
+            spot = (head.rindex(rest.split()[0], 0, spot[0]), spot[1])          # "Uncle Bob, no, Uncle Jim"
+        middle, after, twice = head[spot[1]:], rest[size:], False
+        if middle.strip() in ("or", "and"):
+            continue                                    # "whether it's Friday or, no, Saturday"
+        more = re.match(r"[^,.!?;\n]*", after)[0]
+        was, now = ([re.sub(r"\W", "", w).casefold() for w in x.split()] for x in (middle, more))
+        if was and now and head[slice(*spot)].casefold() in ("one", "1") and now[0] == was[0] + "s":
+            was[0] = now[0]                             # "one kill, no, two kills"
+        whole = bool(was and now[:len(was)] == was and (len(now) == len(was) or now[len(was)] in JOINS))      # "25 Oak Street, no, 26 Oak Street"
+        if VERBS.intersection(was) and not whole and not cue or re.search("00$|hundred$|thousand$|illion$", rest[:size]) and after.strip() in ("and", "point"):
+            continue                                    # "Monday morning is bad, actually Tuesday morning is good" says two things, and "one hundred and" is half a number
+        if was and now and was[0] == now[0]:            # "five chairs, no, make that six chairs". And "five chairs in the hall, no, six chairs" are still in the hall
+            left = "" if len(now) >= len(was) or was[:len(now)] != now else " " + " ".join(middle.split()[len(now):])
+            middle, after = "", more.rstrip() + left + after[len(more.rstrip()):] if left else after
+            twice = kind == 2 and not left and not VERBS.intersection(now)
+        if kind == "name" and m[1] == "." and "mean" in cue and len(middle.split()) > 4:
+            continue                                    # "Only Owen ever saw it, and he was a real whaleman. I mean the captain" explains, it does not mend
+        stop = rest[:size].endswith(".") and bool(re.match(r"\s*$|\s+[A-Z\d$\u20ac\u00a3(\"\u201c]|\n", after))          # "no, 6 pm. Then ...": that full stop ends the sentence as well
+        if kind in (0, 1, 2) and pieced(kind, head[max(0, spot[0] - 1000):spot[0]], head[slice(*spot)], middle, rest[:size], "." + after if stop else after):
             continue
-        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, after, kind == 2):
+        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole or stop else after, kind == 2, twice):
             continue
-        if m[1] == "," and not middle and not ((once := CUE.match(after)) and once[2]):          # "ten, no, eleven, no, twelve": the next one needs its comma
+        if m[1] == "," and not middle and not ((more := CUE.match(after)) and more[2]):          # "ten, no, eleven, no, twelve": the next one needs its comma
             again = head[spot[1]:].strip()
-            after = re.sub(rf"^((?: {re.escape(again)})?),(?= )", r"\1", after)       # the comma only closed the remark
-        new = rest[:size]
-        if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]):
+            after = re.sub(rf"^((?: {re.escape(again)})?),(?= )(?! (?:i|we|you|he|she|they|it|ring|knock|ask|call|text|bring|mind|check|don't|but|so)\b)", r"\1", after, flags=re.I)       # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
+        new, old = rest[:size], head[slice(*spot)]
+        if kind == 2 and re.fullmatch(r"\d[\d,]*(?:[.:]\d+)?", new) and re.match(figures.FREE_SUM, after):          # "$50, no, 60" is money still
+            new = (old[0] if old[0] in "$\u20ac\u00a3" else "") + new + (sign[0] if (sign := re.search(r"%$| ?[ap]\.?m\b\.?$", old, re.I)) else "")
+        if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]) and not TITLE.search(head[:spot[0]].rstrip()):
             new = new[0].upper() + new[1:]
         text = head[:spot[0]] + new + (middle if middle.strip() else "") + after
         at = spot[0] + len(new)
     return text
 
 
+SAYS = re.compile(r"\s*(?:he|she|they|we|i|(?!Then|Now|So|But|And)[A-Z][\w'\u2019-]+|the \w+|(?:my|his|her|their|our) \w+) (?:said|says|asked|asks|wrote|replied|answered|shouted|whispered|told|added)\b")
+
+
+def quote(m):
+    """What somebody said. At the beginning of a sentence it has a capital, and before "she said" a comma."""
+    said, begins = m[1].strip(" ,"), not m.start() or m.string[:m.start()].rstrip(" ")[-1:] in (".", "!", "?", "\n")
+    says = SAYS.match(m.string, m.end())
+    ends = "," if says and said[-1:].isalnum() and not re.search(r"\b(?:question|exclamation) (?:mark|point)$", said, re.I) else ""
+    return ' "' + (said[:1].upper() + said[1:] if begins and says else said) + ends + '"'
+
+
+def dashes(text):
+    """"New line, dash, milk, dash, eggs" is a list, and the second dash begins an item like the first one did."""
+    return DASHED.sub(r"\1 bullet point ", DASHES.sub(lambda m: re.sub(r", dash, (?=\w)", " new line, dash, ", m[0], flags=re.I), text))
+
+
 def lines(m):
-    """A new line, a new paragraph or a point in a list. The comma that Whisper puts before the command stays only behind a greeting."""
+    """A new line or a new paragraph. The comma that Whisper puts before the command stays only behind a greeting."""
     before, what = m.string[:m.start()], m[2].casefold()
     mark = m[1] if m[1] == "." or m[1] and GREETS.search(before) else ""
-    return mark + ("\n\n" if "paragraph" in what else ("\n" if before.strip() else "") + "- " if "bullet" in what else "\n")
+    return mark + ("\n\n" if "paragraph" in what else "\n")
 
 
-def written(text, own=(), ordinary=lambda word: False, stands=""):
-    """What was heard, as it should be written. stands: the line breaks and the dash of a list that he has said already, right before it. Of what is only heard, such marks at the start are thrown away."""
-    text = stands + words.names(text)
+slips = set()                               # rules that broke, for the log: see Dictation.tripped()
+
+
+def slip(e):
+    """What the log gets of an exception. Some of them carry the text they were about, and what is dictated or marked is in no log: of those only the kind and the place."""
+    if not isinstance(e, (ValueError, LookupError, TypeError, AssertionError, AttributeError, re.error)):          # a UnicodeEncodeError is a ValueError, and has all of the text in it
+        return repr(e)[:200]
+    at = e.__traceback__
+    while at and at.tb_next:
+        at = at.tb_next
+    return type(e).__name__ + (f", {Path(at.tb_frame.f_code.co_filename).name} {at.tb_lineno}" if at else "")
+
+
+def safely(rule, text, *more, instead=None):
+    """A rule that breaks costs its own work and not the words: then the text stays as it was before it. instead: what a rule that gives no text gives then."""
+    try:
+        return rule(text, *more)
+    except Exception as e:
+        slips.add(slip(e))
+        return text if instead is None else instead
+
+
+def written(text, own=(), ordinary=lambda word: False):
+    """What was heard, as it should be written."""
+    return safely(by_rules, text, own, ordinary)
+
+
+def by_rules(text, own, ordinary):
+    text = re.sub(r"\n{9,}", "\n" * 8, text)      # nobody wants more, and the rules below take long over hundreds
+    text = outline.kept(text) + words.names(text[len(outline.kept(text)):])          # it takes stray marks from the beginning, and that of a list is none
     if tongue.code != "en":                     # the rules below are English: elsewhere "um" is a word, and "a a" as well
         text = tongue.breaks(mended(text, own, ordinary))
         return re.sub(r" *\n", "\n", re.sub(r"(\n)([^\W\d_])", lambda m: m[1] + m[2].upper(), text)).strip(" ")
-    text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), text)
-    text = BROKEN.sub(lambda m: "" if m[1][0].islower() else "\0", text)
-    text = re.sub("\0(.)", lambda m: m[1].upper(), text)
-    text = TWICE.sub(lambda m: m[1] or m[2] or m[3], MORE_UM.sub(lambda m: "." if m[0][-1] == "." else "", text))
+    on = styles.kept.writing                    # what they switched off is not done: see [writing] in dictation.toml
+    text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), safely(restart.um, text) if on["slips"] else text)
+    text = safely(restart.smooth if on["slips"] else str, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "," if m[0][0] == "," and (HELLO.search(m.string, 0, m.start()) or CALLED.search(m.string, max(0, m.start() - 30), m.start()) and I_ASK.match(m.string, m.end())) else "", text)))
+    if on["slips"]:
+        text = re.sub("\0(.)", lambda m: m[1].upper(), BROKEN.sub(lambda m: "" if m[1][0].islower() else "\0", text))
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
-        head = cut_last(head) if head else ""
+        was, head = head, cut_last(head) if head else ""
+        gone = was[len(head):].lstrip(" ")
+        if late := outline.latest(gone):                # "bullet point milk bullet point eggs, scratch that": only the eggs go
+            head, gone = was[:len(was) - len(gone) + late].rstrip(), gone[late:]
+        item = outline.opens(gone, bool(late)) if on["lists"] or re.match(r"\s*(?:\t?-|(?:next |new )?bullet)", gone, re.I) else ""
+        if item and gone[len(item):].strip(" .,") and (outline.END.match(rest) or not outline.opens(rest)) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
+            head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = mended(corrected(text), own, ordinary)
+    signed, mind = lambda t: signs.put(t, on["signs"]), restart.mind if on["slips"] else str
+    shaped = shapes.put if on["numbers"] else str
+    text = safely(figures.settled, safely(signed, dashes(text) if on["lists"] else text), lambda t: mind(corrected(shaped(signed(t)))), [x for pair in own for x in pair] + [*styles.kept.texts], on["numbers"])
+    text = safely(mended, text, own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
-        text = rule.sub(lambda m: ' "' + m[1].strip(" ,") + '"', text)
-    text = AFTER.sub(r'\1 "\2"', text)
+        text = rule.sub(quote, text)
+    text = AFTER.sub(lambda m: m[0] if re.search(r"\bwhy (?:is|are|was|were)\b[^.!?\n]*$", m.string[max(0, m.start() - 60):m.start()], re.I) else f'{m[1]} "{m[2]}"', text)
     for rule, n in CAPS:
         text = rule.sub(lambda m: m[n].upper(), text)
     for rule, mark in MARKS:
-        text = rule.sub(mark, text)
-    text = LINE.sub(lines, text)
-    text = re.sub(r"(\n\n|- |^)([a-z])", lambda m: m[1] + m[2].upper(), text) if "\n" in text else text
-    text = re.sub(r"([?!]) ([a-z])", lambda m: f"{m[1]} {m[2].upper()}", text)
-    return re.sub(r" *\n", "\n", re.sub(r"[ \t]{2,}", " ", text)).strip(" ")
+        text = rule.sub(lambda m: m[0] if meant.noun(m) else m.expand(mark) + "\0" * (mark in (".", "?", "!")), text)
+    text = re.sub(r"\0( [a-z])?", lambda m: (m[1] or "").upper(), text)          # a capital only behind a mark that was said: "Yahoo! mail" was heard that way
+    text = safely(outline.made, LINE.sub(lines, text), on["lists"])
+    text = re.sub(r"(\n\n|^)([a-z])", lambda m: m[1] + m[2].upper(), text) if "\n" in text else text
+    text = re.sub(r" *\n", "\n", re.sub(r"[ \t]{2,}", " ", text)).strip(" ")
+    return SIGNED.sub(lambda m: re.sub(r"\.(?=\n|$)", "", m[0]), text) if "\n" in text and text[-1:] == "." else text
 
 
 # ---- his own words ----------------------------------------------------------------
@@ -266,16 +377,25 @@ def both_lists(first, more):
 def mended(text, own, ordinary):
     """Names and words of his that the listener writes the way they sound. An everyday word is never taken for one of them."""
     for heard, right in own:
-        if heard:
+        if heard and heard.casefold() in text.casefold():
             there = re.escape(right) + "|" if heard.casefold() in right.casefold() else ""         # "acme = Acme Corp": this is read again with every sentence, and must not grow each time
             text = re.sub(rf"(?<!\w)(?:{there}{re.escape(heard)})(?!\w)", lambda _: right, text, flags=re.I)
-    flat = lambda t: re.sub(r"[\W_]", "", t).casefold()
+    flat, heads, seen = lambda t: re.sub(r"[\W_]", "", t).casefold(), {}, None
+    longest = max((len(right.split()) for heard, right in own if not heard), default=0) + 1
     for heard, right in own:
         key, size = flat(right), len(right.split())
         if heard or not key:
             continue
         if key != right.casefold() and (len(key) < 2 or key.isdigit()):          # "vitamin C" is not C++, and 911 not 9/11. "c++" is
             text = re.sub(rf"(?<!\w){re.escape(right)}(?![\w+#])", lambda _: right, text, flags=re.I)
+            continue
+        if seen != text:                                                # what stands in the text is looked up once, not once for each of 500 words: this runs at every reading
+            seen, heads, spots = text, {}, [m.span() for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
+            for i in range(len(spots)):
+                for n in range(1, min(longest, len(spots) - i) + 1):
+                    if got := flat(re.sub(r"['’]s$", "", text[spots[i][0]:spots[i + n - 1][1]])):
+                        heads.setdefault(got[0], {}).setdefault(got, n)
+        if not any(n <= size + 1 and (got == key or len(key) > 4 and abs(len(got) - len(key)) < 3 and difflib.SequenceMatcher(None, got, key).quick_ratio() >= .77) for got, n in heads.get(key[0], {}).items()):
             continue
         parts = [m for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
         i, out, last = 0, [], 0
@@ -373,8 +493,15 @@ def focused(window_id):
     return g.focus
 
 
+
+
 class NoBox(RuntimeError):
     """There is nowhere to type right now. The text says why, for him."""
+
+
+def private(why):
+    """Is it a place whose words must not be kept or copied: a password box, or a window he wants left alone?"""
+    return "password" in str(why) or "left alone" in str(why)
 
 
 class NoPlace(NoBox):
@@ -382,8 +509,12 @@ class NoPlace(NoBox):
 
 
 class Box:
-    own, open_end = (), ()          # words he wants written just so; the window and the end of the last text that was left without its full stop
+    el, own, open_end = None, (), ()          # words he wants written just so; the window and the end of the last text that was left without its full stop
     bars = {}                       # the address bar of each browser window
+    latest = ()                     # the window and the end of what was typed last, and when: the page may not show it yet
+    stood, trail, inner, sealed = "", "", False, False          # what stood before the cursor, the space behind his words, is it the middle of a sentence, is the box only to be read
+    vague = None                    # the window that did not show what was typed as it was typed. Nobody waits for that a second time
+    dots = False                    # does the program turn "..." into one letter
     barred = False                  # it is the address bar
     left = staticmethod(lambda: False)          # in Firefox: has he gone to another tab since?
 
@@ -420,8 +551,10 @@ class Box:
             raise NoBox("Not into a terminal")
         self.reads = self.before(1) is not None
         self.typed, self.whole, self.fresh, self.wrote = "", "", True, 0        # what stands in it, what that was written from, and when
+        self.broke = None                       # the typing broke off: the text it was, and from where on. See landed()
         self.due = None                         # letters were taken back, and the page has not shown it yet: see caught_up()
-        self.style, self.had, self.lead, self.small, self.first = styles.kept.style(window, *self.called()), {}, "", False, True
+        self.style, self.had, self.lead, self.small, self.first = styles.kept.style(window, *self.called(), (self.row or {}).get("role") or ""), {}, "", False, True
+        self.led, self.line, self.sort = "", "", outline.place(*styles.kept.place(window))         # what stood before the cursor on its line, and how lists are written here
 
     @classmethod
     def bar(cls, window):
@@ -458,7 +591,9 @@ class Box:
             return self.hidden()                        # it is typed into as before, but nothing can be looked up there
         self.hwnd = focus
         self.rich, self.at_once = "RICHEDIT" in kind, "EDIT" in kind and "SCINTILLA" not in kind
-        self.many = "RICHEDIT" in kind or "EDIT" not in kind or bool(native.u.GetWindowLongW(native.w.HWND(focus), -16) & 4)
+        look = native.u.GetWindowLongW(native.w.HWND(focus), -16)
+        self.many = "RICHEDIT" in kind or "EDIT" not in kind or bool(look & 4)
+        self.sealed = self.at_once and bool(look & 0x800)          # it takes what a program puts there, although nobody may type in it
         try:
             self.el = page.client().ElementFromHandle(focus)
             return bool(self.el.CurrentIsPassword)
@@ -493,6 +628,38 @@ class Box:
         except Exception:
             return None
 
+    def beside(self, n=200):
+        """What stands before the cursor or what is marked, and what behind it. Nothing for the second one when the box does not tell, and then all is as if there were none."""
+        if not self.el or not self.reads:
+            return (self.before(n) or "") if self.reads else "", None
+        had = then = None
+        try:
+            import page
+            words = self.el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+            marked, every = words.GetSelection().GetElement(0), words.DocumentRange
+            plain = lambda r: r.GetText(-1).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")
+            r = marked.Clone()                          # as in before(), and not by it: each question to the box takes time, and his words wait for this one
+            if marked.GetText(1):                       # his words go in its place, so what counts is what stands on both sides of it
+                r.MoveEndpointByRange(1, marked, 0)
+            r.MoveEndpointByUnit(0, 0, -2 * n)
+            if r.CompareEndpoints(0, every, 0) < 0:
+                r.MoveEndpointByRange(0, every, 0)
+            had = plain(r)[-n:]
+            r = marked.Clone()
+            r.MoveEndpointByRange(0, marked, 1)
+            r.MoveEndpointByUnit(1, 0, 60)
+            if r.CompareEndpoints(1, every, 1) > 0:
+                r.MoveEndpointByRange(1, every, 1)
+            then = plain(r)[:60]
+            if then and not had and self.page:          # some show "Write a message" in an empty box, and that is no text of his
+                row, inside = self.row or {}, self.window.value_of(self.row)
+                says = joins.fold(" ".join(str(row.get(k) or "") for k in ("label", "hint")))
+                if not (inside or "").strip() or joins.fold(then).strip() in says:
+                    then = None
+        except Exception:
+            then = None
+        return (self.before(n) or "") if had is None else had, then
+
     def here(self, session):
         """Is the cursor still in it?"""
         if in_front(session) not in (None, self.window.at["window_id"]):
@@ -509,36 +676,103 @@ class Box:
     def fit(self, text, held=None, whole=True):
         """What he says as it goes into this box: behind "I think we" it begins with a space and a small letter, a name in a one-line box has no full stop, and
         each kind of program has a style of its own. held: saved texts that have their signs in the text already. whole: he has come to a rest."""
+        text = signs.bare(text)
         if self.fresh:
-            had = (self.before(40) or "") if self.reads else ""
-            line = had.rstrip(" ")
-            self.lead = " " if had and not had[-1].isspace() and had[-1] not in "([{\"'“‘/@#" and text[:1] not in ",.;:!?)" else ""
+            self.wait_for_last()
+            had, then = self.beside()
+            line = joins.last_line(had)
+            self.lead = safely(joins.lead, had, text, instead=" " * had[-1:].isalnum())
             if self.lead and Box.open_end and Box.open_end[0] == self.window.at["window_id"] and had.endswith(Box.open_end[1]):      # the full stop that was left out comes back, now that more follows
                 self.lead = ". "
                 line += "."
-            self.small = bool(line) and line[-1] not in ".!?\n:\"”" and line.strip() != "-"
-            self.first, self.fresh = not line, False
-        if held is None:
+            self.small = not safely(joins.begins, line, len(line) > 190, instead=True)
+            self.first, self.fresh, self.stood, self.then, self.line = not had.rstrip(" "), False, had, then or "", line
+            if self.style == "code" and self.reads and (rest := styles.formboxes.remark(self.before(300))) is not None:       # a comment in code is for sentences
+                self.style, self.small = "plain", self.small and bool(rest.strip())
+        said, reaches = held is None, "That formula can reach outside the sheet. Paste it, and I ask you first"
+        if said:
             text, held = styles.kept.marked(text, self.had, whole)
-            if any(styles.outward(self.brain, x, self.window, self.row) for x in held):
-                raise NoBox("That formula can reach outside the sheet. Paste it, and I ask you first")
+            plain = spelling.real(text)
+            if any(styles.outward(self.brain, x, self.window, self.row) for x in [*held, *[plain] * (plain != text)]):
+                raise NoBox(reaches)
+        lead, text = safely(outline.laid, text, self.lead, self.line, self.many and self.style not in styles.ONE_LINE, self.sort, instead=(self.lead, text))
         first = re.match(r"[A-Za-z']+", text)
-        if self.small and first and first[0].casefold() in STARTS and not re.match(r"i\b", first[0], re.I):
+        self.inner = bool(self.then) and safely(joins.inner, self.line, self.then, self.small, text, STARTS, instead=False)
+        if self.small and lead == self.lead and first and (first[0].casefold() in STARTS or re.fullmatch(NUMBER, first[0], re.I) or self.inner and self.loose(first[0])) and (len(first[0]) < 2 or first[0][1:].islower()) and not re.match(r"i\b", first[0], re.I):      # "IT" is no "it"
             text = text[0].lower() + text[1:]
         if self.many or self.style != "mail":
-            text = styles.shape(text, self.style, self.own, self.first)
-        if self.page and not self.many:
+            text = safely(styles.shape, text, self.style, self.own, self.first)
+        if not self.many:
             text = " ".join(text.split())
-            if len(re.findall(r"[.!?](?=\s|$)", text)) == 1 and text.endswith("."):
+            if self.page and len(re.findall(r"[.!?](?=\s|$)", text)) == 1 and text.endswith("."):
                 text = text[:-1]
-        return self.lead + styles.back(text, held, self.style == "search" or self.page and not self.many) if text else ""
+        if self.inner:
+            text = safely(joins.unstopped, text, self.then)
+        text = spelling.real(styles.back(text, held, self.style in styles.ONE_LINE or self.page and not self.many).translate(joins.BITS)) if text else ""
+        if said and re.search(r"[=|(]", text) and any(styles.outward(self.brain, x, self.window, self.row) for x in (text, self.line.lstrip() + text)):          # a formula can be said as well. Looked at as it goes in: a mark that nobody sees, and that is gone by now, would hide it
+            raise NoBox(reaches)
+        self.trail = safely(joins.trail, self.line, self.then, text, instead="") if whole and self.style != "code" else ""          # while he speaks it would only go in and out again
+        self.led, text = lead, lead + text + self.trail if text else ""
+        return text if whole or self.at_once or not self.reads else safely(joins.steady, self.typed, text, instead=text)
 
-    def owns(self, n):
+    @staticmethod
+    def loose(word):
+        """A word that has a capital only because the listener began a sentence with it, and is no name."""
+        import rewrite                          # here, because it needs this file
+        return word.casefold() in rewrite.OPENS and word.casefold() not in ("may", "will", "march", "august")
+
+    def wait_for_last(self):
+        """Two of them right behind each other: the page may not show the end of the first one yet, and the second would join what stood there before it."""
+        window, end, at = Box.latest or (None, "", 0)
+        until = time.perf_counter() + .4
+        while self.reads and window == self.window.at["window_id"] != Box.vague and until - at < 1.4 and time.perf_counter() < until and not joins.fold(self.before(40)).endswith(end):
+            time.sleep(.01)
+
+    def shows(self):
+        """Does the box show what was typed? Most do at once, and nobody waits for the others: see late()."""
+        good = not self.reads or not self.typed or self.owns(min(60, len(self.typed)), .02)
+        if good and self.reads and Box.vague == self.window.at["window_id"]:
+            Box.vague = None
+        return good
+
+    def standing(self):
+        """Is all of it in the box? Nothing if it is, or if that is not certain. Else how many letters of it stand there, see joins.standing(). Only while nobody has touched a key since."""
+        if not self.reads or not self.typed or not self.untouched() or self.owns(min(60, len(self.typed))):
+            return None
+        end, last, moved = time.perf_counter() + 3, None, time.perf_counter()
+        n = then = None
+        while (at := time.perf_counter()) < end and at - moved < (.4 if n != 0 else 1.5):        # until it has come to rest: a slow page is no full box, above all when it shows nothing yet
+            now, then = self.beside(len(self.typed) + 80)
+            if now != last:
+                last, moved = now, at
+                n = joins.standing(self.typed, last or "", self.stood, then)
+            time.sleep(.02)
+        if n is None and at < end and self.untouched():
+            Box.vague = self.window.at["window_id"]
+        return n if at < end and self.untouched() else None
+
+    def lacks(self, text):
+        """After typing: did the box take all of it? One that is full, or that lost the first letters while it opened, must not cost him a word."""
+        n = self.standing()
+        if n is None:
+            return
+        if n < 0:
+            self.whole = ""
+            raise NoBox(HEADLESS)
+        self.keep_to(n, text)
+        raise NoBox(FULL if n else NOTHING_IN)
+
+    def keep_to(self, n, text):
+        """Only the first n letters of what was typed really stand there. text: what that was written from."""
+        self.whole = text if n >= len(self.typed) else joins.same_start(self.typed[len(self.led):n], text)
+        self.typed = self.typed[:n]
+
+    def owns(self, n, wait=.4):
         """Are the last n letters before the cursor the ones that were typed here? Pages take a moment to show them."""
-        want, end = self.typed[-n:], time.perf_counter() + .4
+        want, end = joins.fold(self.typed[-n:]), time.perf_counter() + wait
         if not self.many:
             want = want.replace("\n", " ")
-        while self.before(n) != want:
+        while not joins.fold(self.before(n)).endswith(want):
             if time.perf_counter() > end:               # nothing at all for a moment is usual while a page changes
                 return False
             time.sleep(.01)
@@ -546,24 +780,41 @@ class Box:
 
     def take_back(self, n):
         """The last n letters that were typed here go, a few at a time, and only those that are seen to stand there. A slow page gets no more before it has caught up: it would lose what is typed next, or take letters of his. False: they do not stand there, and nothing was touched."""
-        was, want = self.before(n + 40) or "", self.typed[-n:]
-        if not was.endswith(want if self.many else want.replace("\n", " ")):
+        was, want = self.before(n + 40) or "", joins.fold(self.typed[-n:])
+        if not joins.fold(was).endswith(want if self.many else want.replace("\n", " ")):
             return False
-        while n:
-            part = min(n, 32)
-            self.erase(part)
+        while n > 0:
+            part = joins.odd(self.typed)
+            if part > 1:                        # an emoji of several letters: a page takes it with one backspace, and a second one would take a letter of his
+                self.one_emoji(was, part)
+            else:
+                part = joins.single(self.typed, min(n, 32))
+                self.erase(part)
             n, self.typed, self.due, was = n - part, self.typed[:-part], (was[:-part], was, min(n - part, 32) + 8), was[:-part]
             if not self.caught_up():
                 self.whole = ""                 # nobody knows what stands there now, so all he said counts as not typed
                 raise NoBox(SLOW)
         return True
 
+    def one_emoji(self, was, size):
+        """One backspace, and another one only when a piece of it is seen to be left."""
+        now = joins.fold(was[-48:])
+        for _ in range(size):
+            self.erase(1)
+            had, end = now, time.perf_counter() + 2
+            while (now := joins.fold(self.before(48))) == had and time.perf_counter() < end:
+                time.sleep(.01)
+            if now == had or now.endswith(joins.fold(was[:-size])[-40:]):
+                return
+            if now[-20:] not in [joins.fold(was[:-k])[-20:] for k in range(1, size)]:       # nobody knows what this is: caught_up() finds out
+                return
+
     def caught_up(self, wait=2.0):
         """Has the page taken back what it was told to? It gets time as long as it is still at it."""
         want, was, sure = self.due              # what should stand before the cursor now, what stood there, and how many of these letters have to be right
-        tight, last = lambda text: "".join(text.split()), None
+        tight, last, want, was = lambda text: "".join(text.split()), None, joins.fold(want), joins.fold(was)
         begun = moved = time.perf_counter()
-        while (now := self.before(48)) is None or now[-40:] != want[-40:]:
+        while (now := self.before(48)) is None or (now := joins.fold(now))[-40:] != want[-40:]:
             at = time.perf_counter()
             if now != last:
                 last, moved = now, at
@@ -582,41 +833,114 @@ class Box:
         last = (c.c_uint * 2)(8)
         return bool(native.u.GetLastInputInfo(last)) and c.c_int(last[1] - self.wrote).value <= 0
 
-    def show(self, text):
-        """Make the box say this in place of what was typed so far. Only the part that differs is touched. False when his own letters may be in the way."""
+    def show(self, text, said=""):
+        """Make the box say this in place of what was typed so far. Only the part that differs is touched. False when his own letters may be in the way. said: what this was written from."""
+        if self.sealed:
+            raise NoBox("That box is only to be read")
         if self.due and not self.caught_up(.4):
             raise NoBox(SLOW)
-        same = next((i for i, (a, b) in enumerate(zip(self.typed, text)) if a != b), min(len(self.typed), len(text)))
+        if self.broke:
+            self.landed()
+        text = self.three_dots(text)
+        same = joins.whole(self.typed, next((i for i, (a, b) in enumerate(zip(self.typed, text)) if a != b), min(len(self.typed), len(text))))
         back = len(self.typed) - same
         if back:
             if not (self.owns(min(back + 8, len(self.typed))) if self.reads else self.untouched()):
                 return False
             if self.at_once:
-                self.swap(self.typed[same:], text[same:])
-                self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
-                return True
+                return self.at_a_stroke(text, same)
             if not self.reads:
-                self.erase(back)
+                self.erase(joins.presses(self.typed[same:]))
                 self.typed = self.typed[:same]
             elif not self.take_back(back):
                 return False
         if len(text) > same:
-            self.put(text[same:])
+            if self.at_once:
+                return self.at_a_stroke(text, same)
+            try:
+                self.put((outline.quiet(text) if self.sort == "forms" else text)[same:])
+            except Exception:                   # broken off in the middle: what stands there already must not go in once more
+                if self.page and self.reads:                       # it is tried again with the next words, see landed()
+                    self.typed, self.broke = text[:same + self.arrived(text, same)], (text, same)
+                    raise
+                had, self.typed, self.wrote = self.typed, text, c.windll.kernel32.GetTickCount()
+                n = len(text) if self.reads and self.owns(min(60, len(text))) else self.standing()
+                if n and n >= len(had):
+                    self.keep_to(n, said)
+                else:
+                    self.typed = had
+                raise
         self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
+        Box.latest = (self.window.at["window_id"], joins.fold(text[-20:]), time.perf_counter()) if text else ()
         return True
+
+    def landed(self):
+        """The typing broke off, and now it goes on. What stands there already must not come twice, and a browser that was stuck shows some of it only now: what was sent waits there until it goes on."""
+        self.window.hears()                     # still stuck: then nothing is typed now either
+        n, since, end = 0, time.perf_counter(), time.perf_counter() + 2
+        while n < len(self.broke[0]) - self.broke[1] and (at := time.perf_counter()) < end and at - since < .3:
+            if (now := self.arrived(*self.broke)) != n:
+                n, since = now, at
+            time.sleep(.01)
+        self.typed, self.broke = self.broke[0][:self.broke[1] + n], None
+
+    def arrived(self, text, same):
+        """How many letters of this text behind `same` stand before the cursor, after the typing broke off."""
+        had = self.reads and self.before(len(text) - same + 8) or ""
+        return next((n for n in range(len(text) - same, 0, -1) if had.endswith(text[max(0, same - 8):same + n])), 0)
+
+    def at_a_stroke(self, text, same):
+        """For edit boxes: what stands there is the beginning of this text already, as far as `same`. A box that is full takes in only a part, and says nothing."""
+        if native.u.GetWindowLongW(native.w.HWND(self.hwnd), -16) & 0x800:
+            raise NoBox("That box can only be read")
+        new, went = text[same:], self.swap(self.typed[same:], text[same:])
+        self.wrote = c.windll.kernel32.GetTickCount()
+        if went is None:
+            self.typed = text
+            return True
+        n = 0
+        while n < len(new) and self.size(new[:n + 1]) <= went:
+            n += 1
+        self.typed = text[:same + n]
+        self.whole = (self.typed if text[same + n].isspace() else re.sub(r"\S+\Z", "", self.typed)).strip()       # half a word is not there yet
+        raise NoBox("No more fits into that box")
+    def three_dots(self, text):
+        """Word makes one letter of "..." as soon as a space follows. From then on it is written that way here as well: with two letters too many nothing could be taken back."""
+        one = joins.DOTS.sub("\u2026", self.typed)
+        if not self.dots and one != self.typed and self.reads:
+            self.dots = joins.fold(self.before(len(one))) == joins.fold(one)
+        if self.dots:
+            self.typed, text = one, joins.DOTS.sub("\u2026", text)
+        return text
 
     def size(self, text):
         """How many places an edit box counts for this text."""
         return len(text.replace("\n", ("\r" if self.rich else "\r\n") if self.many else " ").encode("utf-16-le")) // 2
 
     def swap(self, old, new):
-        """Edit boxes do it in one step: mark the old letters, put the new ones in their place."""
-        start, end = c.c_uint(), c.c_uint()
-        native.send(self.hwnd, 0xB0, c.addressof(start), c.addressof(end))
+        """Edit boxes do it in one step: mark the old letters, put the new ones in their place. Gives how many places of the new ones are there if that is not all of them, else nothing."""
+        spot, long = self.cursor(), self.ask(0xE)
+        if spot is None:                                # taken for 0, the marking would reach over all of his text
+            raise NoBox("The program did not keep up")
+        first = spot[0] - self.size(old)
         if old:
-            native.send(self.hwnd, 0xB1, start.value - self.size(old), end.value)
+            self.ask(0xB1, max(0, first), spot[1])
         text = c.create_unicode_buffer(new.replace("\n", "\r\n" if self.many else " "))
-        native.send(self.hwnd, 0xC2, 1, c.addressof(text))
+        self.ask(0xC2, 1, c.addressof(text))
+        now, longer, size = self.cursor(), self.ask(0xE), self.size(new)
+        if None in (now, long, longer) or now[1] - first >= size or longer - long >= size - (spot[1] - first):       # one of the two is enough: not every box tells both
+            return None
+        return max(0, now[1] - first)
+
+    def ask(self, message, a=0, b=0):
+        """One message to the edit box, with the time that a busy program needs. Nothing: no answer. It can still do it later, so nothing is sent twice."""
+        out = c.c_size_t()
+        return out.value if native.u.SendMessageTimeoutW(self.hwnd, message, a, b, 2, 2000, c.byref(out)) else None
+
+    def cursor(self):
+        """From where to where it is marked, or nothing if the program does not answer."""
+        start, end = c.c_uint(), c.c_uint()
+        return None if self.ask(0xB0, c.addressof(start), c.addressof(end)) is None else (start.value, end.value)
 
     def holds(self):
         """For write(), in Firefox: how to ask before each piece whether the cursor is still in this box, and not in the address bar by now, or the other way round."""
@@ -650,17 +974,18 @@ class Box:
         if not self.hwnd:                               # enter may send there, so a new line is only a space
             r = self.hands.call("type_text", **self.window.at, text=re.sub(r"[\r\n\t]", " ", text))
             if not r["ok"]:
-                raise NoBox("Could not type there. Click into the box")
+                raise NoBox(getattr(self.hands, "lack", "") or "Could not type there. Click into the box")
             return
         raw = text.replace("\n", "\r").encode("utf-16-le")
         for i in range(0, len(raw), 2):
-            native.u.PostMessageW(native.w.HWND(self.hwnd), 0x102, raw[i] | raw[i + 1] << 8, 1)
+            if native.u.PostMessageW(native.w.HWND(self.hwnd), 0x102, raw[i] | raw[i + 1] << 8, 1) == 0 and c.get_last_error() == 5:
+                raise NoBox("That program runs as administrator, so I cannot type there")
             if i % 64 == 62:
                 time.sleep(.004)
 
 
 # ---- listening --------------------------------------------------------------------
-WAITS = {"new", "next", "scratch", "strike", "no", "make", "open", "quote", "question", "exclamation", "full", "all", "in", "close", "end", "um", "uh", "wait", "sorry", "actually", "bullet", "caps", "quotes", "i", "semi", "or", "change", "well", "oh"}
+WAITS = {"new", "next", "scratch", "strike", "no", "make", "open", "quote", "question", "exclamation", "full", "all", "in", "close", "end", "um", "uh", "wait", "sorry", "actually", "bullet", "caps", "quotes", "i", "semi", "or", "change", "well", "oh"} | outline.WAITS
 
 
 def agreed(first, then):
@@ -685,13 +1010,15 @@ def hear(model, sound):
 
 def newest(text):
     """What fits into the bar, and there the last words matter."""
-    flat = " ".join(text.split())
+    flat = " ".join(spelling.real(text).split())
     return flat if len(flat) < 32 else "\u2026" + flat[-30:].partition(" ")[2]
 
 
 STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$|(?:(?:okay|ok|alright) )*(?:(?:please )?(?:stop|end|finish|quit) (?:dictating|dictation|typing)(?: now)?(?: please)?|i'm (?:done|finished)(?: (?:dictating|typing|with dictation))?(?: now)?)$")
 AWAY, CARD = "Another window came up. Click back into the box", "Yes or no first, on the card"
 SLOW, STAYS = "The page did not keep up", "I could not change it. It stays as it was"
+FULL, HEADLESS = "The box took only part of it", "The box lost the first letters"
+NOTHING_IN = "The box took none of it"
 
 
 def in_front(session):
@@ -712,17 +1039,26 @@ def touched(session):
 
 class Dictation:
     """One go of it, from "type what I say" or a key to "done" or letting go."""
+    dashed = False                              # is this a list whose items begin with the word "dash"?
+    waits = ""                                  # the mark of an item that was taken back: what is said next goes behind it
 
     def __init__(self, session):
         self.s, self.on, self.key, self.own, self.count, self.wrong, self.neat = session, False, False, [], 0, "", False
         self.box, self.old, self.raw, self.text = None, "", "", ""       # old: written and settled; raw: the last sentences as heard; text: all of it as it should stand in the box
         self.sound, self.model, self.ending, self.simple = queue.Queue(), None, 0.0, {}
+        self.onto = None                            # the text that was changed a moment ago, if "even shorter" could be about it here: see onward.py
         self.mark, self.looked, self.asked = None, None, ""          # what is marked while the key is down, the look at it, and "undo that" or an order said after a tap
         self.where, self.before_that, self.lock = None, None, threading.RLock()     # the window he is in, and the one before it; add() and watch() are two threads
         self.kept = ""                              # all of it up to the last sentence that had to wait
+        self.sofar, self.earlier, self.shy = "", [], False          # the last sentences as they were heard while he still speaks; what went into boxes before this one; it was meant for a password box, and is never kept
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
+        self.due = False                            # an order after a tap, that ends with his next long pause
         self.latest = None                          # what was read last, and what was heard in it
+        self.checked = None                         # the look at a slow box after the end, see late()
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
+        self.speller, self.reading = spelling.Speller(self), ""       # "spell t e r p", and what the last reading made of all of it
+        self.picked, self.amend = False, None                         # see retouch.py: he selected something by voice; the last change by voice, for "undo that"
+        self.noted, self.unkept = set(), False      # rules that broke, see tripped(); "forget everything" was said meanwhile, so this one is not kept either
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
     def start(self, key=False, settings=None, model=None, after=None, more=()):
@@ -731,10 +1067,12 @@ class Dictation:
         self.own, self.neat = word_list(settings.get("words")), settings.get("tidy") is True
         knows = hasattr(model, "hf_tokenizer")      # that file was for calls so far, where a "Will" in it never touches "I will". Here it would, so a single everyday word is left out, and any single word when nobody can tell
         self.own = both_lists(self.own, [(heard, right) for heard, right in more if heard or len(right.split()) > 1 or knows and not self.ordinary(right.casefold())])
+        styles.kept.look()                      # what they switched off a moment ago counts from the first word
         now, d, at = self.front(), self.s.desktop, time.monotonic()         # it looks five times a second, and he may have changed windows just before he pressed the key
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
         self.where = now if new else getattr(d, "front", None)          # what he says is meant for this window, however long the one before it takes
         threading.Thread(target=self.watch, daemon=True).start()
+        lazy.todo and threading.Thread(target=lazy.warm, daemon=True).start()          # so that the first words written do not wait for the rules
         if after and after.on:
             self.after = after
             threading.Thread(target=self.begin, args=(key, new), daemon=True).start()
@@ -762,24 +1100,30 @@ class Dictation:
         import rewrite
         try:
             mark = rewrite.Marked(self.s)
+            if not mark.text:
+                import onward
+                self.onto = onward.further(self.s, mark)
             if mark.text:
                 self.mark = mark
                 if self.on and self.key and not self.text:
                     self.tell("Listening", "Say what to change")
                 threading.Thread(target=self.ready, daemon=True).start()
         except Exception as e:
-            self.s.log("note", text=f"marked: {e!r}"[:200])
+            self.s.log("note", text=f"marked: {slip(e)}")
 
     def ready(self):
         try:
+            lazy.warm()                             # those of rewrite.py, which is only loaded by now
             self.s.host.brain("fast").warm()
         except Exception as e:                      # then the order itself will say so
-            self.s.log("note", text=f"rewrite: {e!r}"[:200])
+            self.s.log("note", text=f"rewrite: {slip(e)}")
 
     def order(self, text):
         """Is this an order about what is marked, and not words to type?"""
         import rewrite
-        return bool(self.mark and text and rewrite.order(text, self.mark.text))
+        import onward
+        text = signs.bare(text or "")
+        return bool(text and (self.mark and (rewrite.order(text, self.mark.text) or onward.step(self.s, self.mark, text)) or not self.mark and self.onto and self.onto.order(text)))
 
     def front(self):
         return in_front(self.s)
@@ -823,19 +1167,34 @@ class Dictation:
         if self.on:
             said, one = self.text or self.after, self
             while one:                          # and the one before it, if that is still being written
-                one.on, one = False, one.after
+                one.on = False
+                if one.text or one.raw or one.sofar:
+                    threading.Thread(target=one.remember, args=(True,), daemon=True).start()
+                one = one.after
             self.s.dictated(why or ("Stopped" if said else ""))
 
     # ---- words ------------------------------------------------------------
     def all(self, raw):
         """Everything said so far as it should be written. What lies far back is never touched again."""
         far = max(0, len(self.old) - 400)
-        at = self.old.rfind("\n", 0, far) + 1 or self.old.rfind(". ", 0, far) + 2
-        at = 0 if at < 2 else at
-        gap = " " if self.old and raw and not self.old.endswith("\n") else ""
-        last = self.old[at:] + gap
-        stands = re.match(r"\n*(?:-(?: |$))?", last)[0]
-        return self.old[:at] + written(last[len(stands):] + raw, self.own, self.ordinary, stands)
+        at = self.old.rfind("\n", 0, far) + 1
+        if not outline.ITEM.match(self.old, at):         # from inside an item nobody could see that it is one, and the next would get no number
+            at = max([at] + [m.end() for m in re.finditer(r"\. (?=[A-Z])", self.old[:far + 1])])
+        if tongue.code == "en" and self.dashed and re.match(r"dash[,.:] ", raw, re.I):         # the list goes on as it began, behind a pause
+            raw = "new line, " + raw
+        raw = re.sub(r"^\s*-+\s+", "", raw)       # the listener begins with a dash now and then. A list begins only with the words for it
+        if self.waits and raw and (outline.END.match(raw) or not outline.opens(raw)) and not LINE.match(raw) and not outline.OPEN.match(raw):          # "Two, eggs", "scratch that", "bread": that is number two now
+            raw = self.waits + raw
+        gap = " " if self.old and raw and not self.old.endswith(("\n", spelling.marked(" "))) else ""
+        return self.old[:at] + written(self.old[at:] + gap + raw, self.own, self.ordinary)
+
+    def tripped(self):
+        """Rules that broke are in the log, each once: what kind of mistake and where, and nothing of what was said."""
+        for what in list(slips):                # two of them can do this at once, and pop() breaks when the other one was quicker
+            slips.discard(what)
+            if what not in self.noted:
+                self.noted.add(what)
+                self.s.log("note", text=f"dictate: a rule broke, {what}")
 
     def ordinary(self, word):
         """Is it an everyday word? The listener knows those as one piece and spells the others out."""
@@ -855,13 +1214,16 @@ class Dictation:
 
     def settle(self):
         """The last sentences stay as they are now."""
-        self.text = self.old = self.all(self.raw)
-        self.raw, self.cur = "", []
+        listed, was = tongue.code == "en" and (self.dashed or bool(DASHED.search(self.old[-200:] + " " + self.raw))), self.all(self.raw)
+        self.text, self.old, self.waits = was, was, "" if self.raw else self.waits
+        self.dashed = listed and was.rsplit("\n", 1)[-1].startswith("- ")         # they say "dash" for each item
+        self.raw, self.cur, self.sofar = "", [], ""
         self.show(self.text, True)
+        self.tripped()
 
     def command(self, text):
         """Words said on their own, between two pauses, that are meant for the dictation and not for the box."""
-        said, word = " ".join(words.clean(tongue.en(text))), new_word(text)
+        said, word = " ".join(words.clean(tongue.en(words.steadied(text)))), new_word(text)
         ends = re.sub(r"\b(\w+)(?: \1\b)+", r"\1", re.sub(r"\b(\w) (?=\1)", "", said))         # "stop stop", "s-stop"
         back = self.looked and not (self.old or self.raw) and undo.asked(said) or dict(n=0)
         if "n" not in back and "undo" not in said:      # "put it back" can be an answer to somebody, unless a text was changed just now
@@ -869,15 +1231,16 @@ class Dictation:
             back = back if rewrite.last(self.s, 60) else dict(n=0)
         if getattr(self.s, "pending", None) and words.verdict(text) is not None:
             self.tell(CARD)                             # meant for the card, and not typed. It is no answer either: that has its buttons
+        elif self.speller.take(text):
+            pass
         elif (words.DONE.match(ends) or STOP.match(ends)) and not self.key:     # with the key, letting go is the end, and "Done." an answer to somebody
             self.finish()
         elif "n" not in back and back.get("what", "text") == "text":
             self.asked = said                   # nothing of this one to take back, so he means the text he had changed
             self.key or self.finish()
-        elif words.SCRATCH.match(said):
+        elif not (self.old or self.raw) and not self.shy and (one := lastsaid.asked(said, True)):
+            self.raw = one.text                 # as if he had said it again
             self.settle()
-            self.text = self.old = cut_last(self.old)
-            self.show(self.text, True, True)
         elif re.match(r"(?:please )?(?:tidy|clean) (?:that|it|this) up$", said):
             self.settle()
             self.tell(self.tidy() or "Nothing to tidy up here")
@@ -886,20 +1249,34 @@ class Dictation:
             self.own.append(("", word))
             self.s.push(t="learn word", word=word)
             self.tell(f"{word} is in your words")
+        elif not self.key and self.edits(text):
+            pass
+        elif words.SCRATCH.match(said):
+            self.settle()
+            left = cut_last(self.old)
+            item = outline.ITEM.fullmatch(self.old[len(left):].strip(" \n"))
+            self.text = self.old = left
+            self.show(self.text, True, True)
+            self.waits = item[1] + " " if item and self.old == left else ""         # it could not be taken back in every box
         else:
             return False
         return True
 
+    def edits(self, text):
+        """"Delete the last word", "replace Tuesday with Thursday": is it about the text that stands there?"""
+        import retouch
+        return retouch.spoken(self, text)
+
     def tell(self, text, sub=None):
         if self.on and not self.shut:           # stopped in the middle of a reading, or the call is gone: this would open the microphone again
-            self.s.push(t="mode", to="dictate", text=text, sub=("Let go to type it" if self.key else "Say \"done\" to end") if sub is None else sub)
+            self.s.push(t="mode", to="dictate", text=spelling.real(signs.bare(text)), sub=("Let go to type it" if self.key else "Say \"done\" to end") if sub is None else sub)
 
     # ---- the box ----------------------------------------------------------
     def show(self, text, whole=False, back=False):
         """Bring the box in step. Words that cannot go anywhere yet are kept until he has clicked into a box."""
-        if self.asked:
+        if self.asked or not self.on:           # stopped while a sentence was still being read: it is not typed any more
             return
-        if self.key or self.mark and not whole and not self.box:
+        if self.key or (self.mark or self.picked) and not whole and not self.box:
             return self.tell(newest(text) or "Listening", "Let go to change it" if self.key and self.order(text) else None)
         try:
             box = self.box
@@ -909,7 +1286,7 @@ class Dictation:
             if box and box.here(self.s):
                 if not (whole or box.reads):
                     return self.tell(newest(text))
-                if box.show(box.fit(text, whole=whole)):
+                if box.show(box.fit(text, whole=whole), text):
                     box.whole = text
                     if self.wrong:
                         self.wrong = ""
@@ -921,9 +1298,12 @@ class Dictation:
                     self.tell(STAYS)
                 if not whole or back:
                     return
+                if box.here(self.s):
+                    box.lacks(box.whole)
                 n = len(box.whole.split())
                 if self.wrong in (AWAY, CARD) and text.startswith(self.kept):       # that was said for the first box, and has no business here
                     self.text = self.kept
+                    self.earlier.append(self.kept)
                     self.rest() and self.tell(self.copied("Going on here"))
                     text = text[len(self.kept):].lstrip(" ")
                     self.wrong = ""
@@ -932,32 +1312,63 @@ class Dictation:
                     if words.clean(self.text)[:len(there)] != there:        # he put a word right, and that did not get there
                         self.tell(STAYS)
                     text = self.rest()
+                    self.earlier.append(self.text[:len(self.text) - len(text)])
                 self.count += n
                 self.box, self.text, self.old, self.raw, self.cur = None, text, text, "", []
             if text:
                 self.box = box = Box(self.s, self.where)
                 box.own = [right for _, right in self.own]
                 if whole or box.reads:
-                    box.show(box.fit(text, whole=whole))
+                    box.show(box.fit(text, whole=whole), text)
                     box.whole = text
                 if self.wrong:
                     self.wrong = ""
                     self.tell("Dictating")
         except Exception as e:
             why = str(e) if isinstance(e, NoBox) else "Could not type there. Click into the box"
+            self.shy = self.shy or private(why)
             if not isinstance(e, NoBox):
-                self.s.log("note", text=f"dictate: {e!r}"[:200])
+                self.s.log("note", text=f"dictate: {slip(e)}")
             if why != self.wrong:
                 self.wrong = why
                 self.tell(why)
 
+    def waiting(self):
+        """Is an order after a tap still waiting for his long pause to be over?"""
+        return bool(words.extra() and self.raw and not self.key and not self.box and self.order(self.text))
+
     def rest(self):
         """What the box does not have yet."""
-        whole = self.box.whole if self.box else ""
-        return (self.text[len(whole):] if self.text.startswith(whole) else " ".join(self.text.split()[len(whole.split()):])).lstrip(" ")
+        return joins.left(self.box.whole if self.box else "", self.text)
+
+    def remember(self, lost=False):
+        """For "paste what I said". Never what was meant for a password box, also when he stopped before anything was typed there."""
+        try:
+            if self.sofar:
+                self.text = self.all(self.sofar)
+            away = self.box and not self.box.here(self.s)          # he went on to another place, and the last words were said there
+            if self.shy or self.unkept or (away or not self.box and not self.earlier) and self.secret(away and self.front()):
+                return False
+            return lastsaid.keep(spelling.real(" ".join(filter(None, (*(x.strip(" ") for x in self.earlier), self.text)))), lost)
+        except Exception as e:
+            self.s.log("note", text=f"dictate: {slip(e)}")
+            return False
+
+    def secret(self, where=None):
+        """Is the cursor in a box whose words must not be kept?"""
+        try:
+            Box(self.s, where or self.where)
+        except NoBox as e:
+            self.shy = self.shy or private(e)
+        except Exception:                       # that window is gone, or does not tell
+            pass
+        return self.shy
 
     def finish(self):
         """All of it is in the box, or on the clipboard when there is none."""
+        self.speller.word()
+        if self.waiting():                      # he ends it himself before the pause is over: an order all the same, and never words over what is marked
+            self.asked = self.asked or self.text
         self.settle()
         by_key, self.key = self.key, False
         if by_key:
@@ -968,52 +1379,89 @@ class Dictation:
                 self.looked.join(2)
             self.asked = self.asked or self.text * self.order(self.text)
         if self.asked:
+            import onward
             import rewrite
-            said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark, self.text)) or ("", "")
+            if self.asked == self.text and rewrite.tells(self.text):
+                self.remember()                 # "Explain that we are closed." can also be meant for the page: "paste what I said" has it then. "Make it more formal" is not kept: it would push out what he dictated before
+            said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark or self.onto, spelling.real(signs.bare(self.text)))) or ("", "")
             if self.on:
+                if said[0] == onward.LOST:      # perhaps it was no order at all, so "paste what I said" still has it
+                    self.remember(True)
                 self.on = False
                 self.s.dictated(*said)
             return
+        if self.text:
+            self.s.changed = None               # they go on with other words, so "shorter" is no longer about the text that was changed
         over = by_key and self.mark and self.mark.same()
         if by_key:
             self.show(self.text, True)
         said = ""
-        if self.text and (not (self.box and self.box.whole) or self.wrong and self.rest()):
-            said = self.copied(self.wrong or "No box to type into")
+        late = self.on and not self.wrong and self.box and self.box.whole and self.box.here(self.s) and not self.box.shows()
+        if late and (self.neat or over):            # these go on with what stands there
+            late = self.short()
+        lost = bool(self.on and self.text and (not (self.box and self.box.whole) or self.wrong and self.rest()))
+        kept = self.on and self.remember(lost)
+        if lost:
+            said = self.copied(self.wrong or "No box to type into", kept)
         elif self.neat:
             said = self.tidy()
         if over and self.box and self.box.typed:        # "undo that" brings back what he dictated over, too
             self.mark.box = self.box
             self.mark.keep(self.box.typed)
         n, typed = self.count + len(self.text.split()), self.box.typed if self.box else ""
-        Box.open_end = (self.box.window.at["window_id"], typed[-40:]) if typed and self.box.style in ("chat", "casual") and typed[-1].isalnum() and self.text.endswith(".") else ()
+        Box.open_end = (self.box.window.at["window_id"], typed[-40:]) if typed and self.box.style in ("chat", "casual") and typed[-1].isalnum() and self.text.endswith(".") and not self.box.inner else ()
         if self.on:
             self.on = False
             self.s.dictated(said or ("" if by_key else f"Done. {n} word{'s' * (n != 1)} typed"))
+            if late:
+                self.checked = threading.Thread(target=self.late, args=(lastsaid.last() if kept else None,), daemon=True)
+                self.checked.start()
 
-    def copied(self, why):
-        """What could not be typed is on the clipboard then, but a password has no business there."""
+    def short(self):
+        """Did the box take less than all of it? Then self.wrong says so."""
         try:
-            if "password" not in why:
-                self.s.host.system.clip.text(styles.kept.filled(self.rest(), {}))
+            self.box.lacks(self.text)
+        except NoBox as e:
+            self.wrong = str(e)
+
+    def late(self, kept):
+        """The box did not show his words at once. Most often it is only slow, so he is not kept waiting for the answer: only when something really is missing he hears of it, a moment later."""
+        try:
+            import page
+            page.client()                           # each thread that asks Windows' accessibility begins with this
+            self.short()
+            if self.wrong and self.text and (not kept or any(x is kept for x in lastsaid.said)):            # else he said "forget everything" meanwhile
+                if kept:
+                    kept.lost = True
+                self.s.push(t="note", text=self.copied(self.wrong, kept))
+        except Exception as e:                      # that window is gone
+            self.s.log("note", text=f"dictate: {slip(e)}")
+
+    def copied(self, why, kept=False):
+        """What could not be typed is on the clipboard then, but a password has no business there. kept: he can also ask for it."""
+        try:
+            if "password" not in why and not self.shy:
+                self.s.host.system.clip.text(styles.kept.filled(spelling.real(signs.bare(outline.plain(self.rest()))), {}))
                 why += ". The rest is copied" if self.box and self.box.whole else ". It is copied"
-        except Exception as e:
-            self.s.log("note", text=f"dictate: {e!r}"[:200])
+        except Exception as e:                  # another program holds the clipboard
+            self.s.log("note", text=f"dictate: {slip(e)}")
+            why += ". Say: paste what I said" if kept else ""
         return why
 
     def tidy(self):
         """A model mends the wording. What it gives is only used when the program itself finds the same facts in it. Says what came of it."""
-        text = self.text
+        text = spelling.real(signs.bare(self.text))
         if not (self.box and self.box.reads) or len(text.split()) < 4:
             return ""
         self.tell("Tidying up", "")
         try:
-            neat = self.s.host.brain("fast").ask(TIDY % text)["final"].strip()
+            neat = helper.ask(self.s.host, TIDY % text, lambda new: same_meaning(text, new), wanted=lambda: self.on)["final"].strip()
         except Exception as e:
-            self.s.log("note", text=f"tidy: {e!r}"[:200])
+            self.s.log("note", text=f"tidy: {slip(e)}")
             return "Could not tidy it up. It is as you said it"
         try:
-            if self.on and same_meaning(text, neat) and self.box.here(self.s) and self.box.show(self.box.fit(neat)):
+            neat = same_meaning(text, neat) and spelling.again(neat, self.text)
+            if self.on and neat and self.box.here(self.s) and self.box.show(self.box.fit(neat)):
                 self.text = self.old = self.box.whole = neat
                 return "Tidied up"
         except NoBox as e:
@@ -1026,15 +1474,24 @@ class Dictation:
         try:
             self.follow()
         except Exception as e:
-            self.s.log("note", text=f"dictate: {e!r}"[:300])
+            self.s.log("note", text=f"dictate: {slip(e)}")
             if self.on:
+                try:                                # also what he was saying right then
+                    self.text = self.all(self.sofar or self.raw) or self.text
+                except Exception:
+                    pass
+                self.sofar, lost = "", bool(self.text and self.rest())
+                if lost and not self.box:
+                    self.secret()                   # with the key down nobody has looked yet where he is
+                kept = self.remember(lost)
+                said = self.copied("Dictation broke off", kept) if lost and not self.shy else "Dictation broke off" + ". What is typed stays" * (not lost)
                 self.on = False
-                lost = self.text and not (self.box and self.box.whole)
-                self.s.dictated(self.copied("Dictation broke off") if lost else "Dictation broke off. What is typed stays")
+                self.s.dictated(said)
 
     def follow(self):
         before, rest = collections.deque(maxlen=8), np.zeros(0, np.float32)
         lately, everything = collections.deque(maxlen=110), []          # how loud the last 3.5 s were; and with a key, all of it, for a voice too soft to stand out
+        longer = round(words.extra() * RATE / FRAME)                      # quiet frames that he gets on top, if he asked for time
         loud, quiet, still, last, read_at, took, ended = 0, 0, 0, "", 0.0, .15, False
         while self.on and not ended:
             self.again()
@@ -1054,8 +1511,11 @@ class Dictation:
                     before.append(frame)
                     loud, still = loud + 1 if talking else 0, still + 1
                     if loud >= 2:
-                        self.now, quiet = list(before), 0
-                    elif self.raw and not self.key and still > (94 if self.box and self.box.reads else REST):
+                        self.now, quiet, self.due = list(before), 0, False
+                    elif self.due and still > longer:
+                        self.asked = self.text
+                        self.finish()
+                    elif self.raw and not self.key and not self.due and still > (94 if self.box and self.box.reads else REST) + longer:
                         self.settle()                                   # a long rest: these sentences are finished
                         last = ""
                     elif still > IDLE and not self.key:                 # he forgot it: the microphone closes
@@ -1068,15 +1528,19 @@ class Dictation:
                     if loud > 4:                                        # and not a click
                         self.cur.append([still, piece])
                         self.breath(loud)
+                        self.due = self.due or self.on and self.waiting()       # a cough takes nothing from the order that waits
+                    elif self.waiting():
+                        self.due = True
                     still, loud, last = 0, 0, self.raw
                     before.clear()
             at = time.perf_counter()
             if self.on and self.now and loud > 8 and at - read_at > max(.3, 1.5 * took) and self.sound.qsize() < 8 and (not self.ending or sum(len(p[1]) for p in self.cur) + FRAME * len(self.now) > MOST):       # once he has let go only the end counts, and a look at the middle would hold it up
                 got = self.heard(np.concatenate([p[1] for p in self.cur] + self.now))
-                read_at, took = time.perf_counter(), time.perf_counter() - at
+                read_at, took, self.reading = time.perf_counter(), time.perf_counter() - at, got
                 sure, last = got if self.key else agreed(last, got), got
+                self.sofar = got
                 new = self.all(sure)
-                if self.key or len(new) > len(self.text):
+                if self.key or len(new) > len(self.text) and not self.speller.hides(got):
                     self.show(new)
                 if sum(len(p[1]) for p in self.cur) + FRAME * len(self.now) > MOST:
                     self.split()
@@ -1102,11 +1566,14 @@ class Dictation:
     def breath(self, loud):
         """He took a breath. Everything since the last settled sentence is read once more, all of it together, so a pause in the middle makes no full stop."""
         self.s.moved = time.time()              # the call stays open while he dictates
-        piece, short = self.cur[-1][1], len(self.cur[-1][1]) < 2.8 * RATE
-        alone = self.heard(piece) if short or len(self.cur) == 1 else None
+        piece, short = self.cur[-1][1], self.picked or len(self.cur[-1][1]) < 2.8 * RATE
+        long = not short and self.speller.wants(self.reading)                # ten letters take longer than any other command
+        alone = self.heard(piece) if short or long or len(self.cur) == 1 else None
+        long = long or not short and self.speller.wants(alone)
         if alone == "" or alone and loud < 9 and (NOTHING.fullmatch(alone) or tongue.has("nothing", alone)):          # out of silence or a cough it hears "Thank you."
+            self.sofar = ""
             return self.cur.pop()
-        if short:
+        if short or long:
             self.cur.pop()                      # a command is no part of the text
             if self.command(alone):
                 return
@@ -1119,8 +1586,11 @@ class Dictation:
             self.cur, self.raw = left, self.heard(np.concatenate([p[1] for p in left]))
         else:
             self.raw = alone if len(self.cur) == 1 else self.heard(np.concatenate([p[1] for p in self.cur]))
-        self.text = self.all(self.raw)
+        self.text, self.sofar = self.all(self.raw), ""
         if not self.key and not self.box and self.order(self.text):         # after a tap nobody lets go, so the first breath ends the order
+            if words.extra():
+                self.due = True
+                return self.tell(newest(self.text), "Go on, or wait a moment")
             self.asked = self.text
             return self.finish()
         self.show(self.text, True)

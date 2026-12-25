@@ -24,6 +24,11 @@ def shell(hwnd):
     return bool(hwnd) and native.kind(hwnd) in SHELL
 
 
+def bare(hwnd):
+    """The taskbar, the Start menu and the bare desktop are no window to work in: when he clicked there, the one he worked in is still the one he means."""
+    return shell(hwnd) or native.kind(hwnd) in ("Progman", "WorkerW")
+
+
 def pointer():
     at = w.POINT()
     u.GetCursorPos(c.byref(at))

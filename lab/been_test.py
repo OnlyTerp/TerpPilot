@@ -283,7 +283,7 @@ def run(goal, steps, say, quick=0, slow=False):
         if not left[0]: return None
         left[0] -= 1; M.steps.append(dict(do="go", ms=1)); return dict(status="done", quick=True, say="")
     def act(step, w, meant=None):               # what the real one keeps of a press
-        M.landed(); M.leads = object.__new__(proof.Press); M.leads.url = w.url
+        M.landed(); M.leads = object.__new__(proof.Press); M.leads.url, M.leads.rows, M.leads.step, M.leads.name = w.url, {}, {}, ""
         to = leads.pop(0) or w.url; M.steps.append(dict(step, ms=1))
         if slow: w.steady = lambda: setattr(w, "url", to)
         else: w.url = to
@@ -324,7 +324,7 @@ def visits(url, loads=(), after=None, title_after=None):
     def key(k, stay=None):
         if k == "enter": bar.text = "en.wiki.example/wiki/Cat"; after and p.__dict__.update(url=after, title=title_after)
     p.key, p.steady = key, lambda: p
-    kept, pages.tabs = (pages.client, pages.tabs), lambda hwnd: []; pages.client = lambda: NS(edit=1, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
+    kept, pages.tabs = (pages.client, pages.tabs), lambda hwnd: []; pages.client = lambda: NS(edit=1, tab=2, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
     try: how = "the same" if p.visit(url) else "there"
     except pages.Stop as e: how = str(e)
     finally: pages.client, pages.tabs = kept

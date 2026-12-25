@@ -1,0 +1,31 @@
+# For Arch. Not tried yet: written from the Arch packaging guidelines. Before it goes to the AUR, pkgver needs a published version, and sha256sums its sum (updpkgsums).
+pkgname=terppilot
+pkgver=0.5.0
+pkgrel=1
+pkgdesc='Voice assistant that works in your own apps'
+arch=(any)
+url='https://github.com/OnlyTerp/TerpPilot'
+license=(Apache-2.0)
+depends=(python python-gobject python-cairo python-dbus python-numpy python-xlib at-spi2-core gtk3)
+optdepends=('gtk-layer-shell: the bar above other windows on Wayland'
+            'grim: pictures of a window on Sway and Hyprland'
+            'wl-clipboard: the clipboard on Wayland'
+            'xclip: the clipboard on X11'
+            'python-pillow: pictures of a window for a brain'
+            'pipewire: the microphone'
+            'espeak-ng: a simple voice without a download'
+            'libpulse: volume and mute'
+            'playerctl: pause and next song'
+            'brightnessctl: brightness'
+            'tesseract-data-eng: words in windows without readable text'
+            'libayatana-appindicator: the icon next to the clock'
+            'libsecret: a key in the keyring'
+            'libnotify: messages when the bar is hidden')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('PUT-THE-SUM-HERE')
+
+package() {
+  cd "TerpPilot-$pkgver"
+  bash linux/packaging/stage.sh "$pkgdir"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

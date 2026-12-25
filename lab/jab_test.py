@@ -446,17 +446,17 @@ def writing():
     line.states.discard("showing"); check("but not the field itself", "no box" in (why(b.type, "x") or ""))
 
 
-def menus():
+def menus():          # Java gives a letter as its key, so always a capital: a small a is the 1 of the number pad
     item = lambda name, *keys, states="enabled,visible": Node("menu item", name, keys=keys, states=states, acts=["click"])
-    save, twin, grey = item("Save\u2026", ("s", 2)), item("Same"), item("Undo", ("\x1a", 2), states="visible")
-    b, java = bridge(Node("root pane", "", Node("layered pane", "", Node("menu bar", "", Node("menu", "File", save, Node("separator", "x"), item(""), Node("menu", "Export", item("As picture...", ("E", 11)), item("As text", ("t", 8)))),
-                     Node("menu", "Edit", grey, item("Run", ("\x05", 256)), item("Run all", ("\x0c", 257)), twin, item("same"), item("Both", ("b", 8), ("c", 2)))))))
+    save, twin, grey = item("Save\u2026", ("S", 2)), item("Same"), item("Undo", ("\x1a", 2), states="visible")
+    b, java = bridge(Node("root pane", "", Node("layered pane", "", Node("menu bar", "", Node("menu", "File", save, Node("separator", "x"), item(""), Node("menu", "Export", item("As picture...", ("E", 11)), item("As text", ("T", 8)))),
+                     Node("menu", "Edit", grey, item("Run", ("\x05", 256)), item("Run all", ("\x0c", 257)), twin, item("same"), item("Both", ("B", 8), ("C", 2)))))))
     all_ = b.menus(HWND)
     check("the whole menu bar, with its shortcuts", all_ == [[["File", "Save"], True, "ctrl+s"], [["File", "Export", "As picture"], True, "ctrl+alt+shift+e"], [["File", "Export", "As text"], True, ""], [["Edit", "Undo"], False, "ctrl+z"], [["Edit", "Run"], True, "f5"],
           [["Edit", "Run all"], True, "shift+f12"], [["Edit", "Same"], True, ""], [["Edit", "same"], True, ""], [["Edit", "Both"], True, "ctrl+c"]], all_)
-    b2, _ = bridge(Node("menu bar", "", *[item(f"k{n}", (chr(n), held)) for n, held in ((127, 514), (127, 512), (40, 514), (34, 515), (155, 513), (8, 520), (225, 514), (3, 514), (40, 2))], item("two", ("k", 8), ("\x7f", 514))))
+    b2, _ = bridge(Node("menu bar", "", *[item(f"k{n}", (chr(n), held)) for n, held in ((127, 514), (127, 512), (40, 514), (34, 515), (155, 513), (8, 520), (225, 514), (3, 514), (40, 2))], item("two", ("K", 8), ("\x7f", 514))))
     said = [x[2] for x in b2.menus(HWND)]
-    check("keys without a letter have their names, one that is not known has none, and a bracket stays a bracket", said == ["ctrl+delete", "delete", "ctrl+down", "ctrl+shift+pagedown", "shift+insert", "alt+backspace", "ctrl+down", "", "ctrl+(", "ctrl+delete"], said)
+    check("keys without a letter have their names, one that is not known or stands alone has none, and a bracket stays a bracket", said == ["ctrl+delete", "", "ctrl+down", "ctrl+shift+pagedown", "shift+insert", "alt+backspace", "ctrl+down", "", "ctrl+(", "ctrl+delete"], said)
     b.press(HWND, ["file", " SAVE "]); check("an entry is pressed by its words", save.did == ["click"])
     check("a greyed out one is not", "greyed out" in (why(b.press, HWND, ["Edit", "Undo"]) or "") and not grey.did)
     check("nor one of two with the same words", "2 entries fit" in (why(b.press, HWND, ["Edit", "Same"]) or "") and not twin.did)

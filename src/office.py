@@ -42,6 +42,7 @@ BLANK = re.compile(r"'?\s*|=\s*\"\s*\"\s*")       # a cell with this in it is as
 ADDED = re.compile(r"(?i)^(?:grand |sub)?(?:total|sum|average|gesamt|summe)\b")
 MANY = 10                                   # replacing more filled cells than this is asked first, as a "Replace all" button is
 PIECE = 6000                                # letters of a long text the planner gets at once
+PLAIN = str.maketrans("\u2018\u2019\u201a\u201c\u201d\u201e\u2010\u2011\u2013\u2014\u00a0\u202f", "'''\"\"\"----  ")      # what Word makes of plain quotes, lines and spaces, and what a model makes of those again
 
 Ask = collections.namedtuple("Ask", "what item state")      # a question for him. state is what it was about: a yes counts only while that is still so
 
@@ -257,7 +258,10 @@ class Calc(Libre):
         if new:
             self.doc.getSheets().insertNewByName(name, len(self.names()))
         self.on(name)
+        if hidden := getattr(self.sheet, "IsVisible", None) is False:
+            self.sheet.IsVisible = True
         self.ctl.setActiveSheet(self.sheet)
+        return hidden
 
     def showing(self):
         return self.ctl.getActiveSheet().getName() == self.title()
@@ -373,6 +377,15 @@ class Calc(Libre):
     def shut(self):
         return self.sheet.isProtected()
 
+    def free(self, box):
+        return False                                # nobody has tried yet what Calc says about cells of both kinds
+
+    def home(self, at):
+        return at                                   # what is put under merged cells is kept there
+
+    def filtered(self):
+        return False
+
 
 class Writer(Libre):
     STYLES = {"title": "Title", "subtitle": "Subtitle", "heading 1": "Heading 1", "heading 2": "Heading 2", "heading 3": "Heading 3"}
@@ -481,7 +494,9 @@ class Excel:
             try:
                 has = self.cells("A1").Formula2
                 self.way = "Formula" if has is None or callable(has) else "Formula2"          # a name that Excel does not know can come back as something to call
-            except (AttributeError, pythoncom.com_error):       # 2019 and older
+            except (AttributeError, pythoncom.com_error) as e:  # 2019 and older
+                if busy(e):
+                    raise
                 self.way = "Formula"
         return self.way
 
@@ -534,7 +549,12 @@ class Excel:
             self.book.Worksheets.Add(pythoncom.ArgNotFound, self.book.Worksheets(self.book.Worksheets.Count)).Name = name
         self.saved.append(None)                     # deleting a sheet is never done without asking, so this is not taken back
         self.on(name)
+        if (seen := self.sheet.Visible) == 2:       # not in the list of hidden sheets either
+            raise Trouble(f"whoever made this file keeps the sheet {name} hidden")
+        if hidden := seen == 0:
+            self.sheet.Visible = -1
         self.sheet.Activate()
+        return hidden
 
     def showing(self):
         return self.win.ActiveSheet.Name == self.title()
@@ -566,7 +586,7 @@ class Excel:
 
     def values(self, box):
         def one(v):
-            return day(v) if isinstance(v, dt.datetime) else ERRORS.get(v, v) if isinstance(v, int) else "" if v is None else float(v) if type(v).__name__ == "Decimal" else v
+            return day(v, v.timetuple()[:3] != (1899, 12, 30)) if isinstance(v, dt.datetime) else ERRORS.get(v, v) if isinstance(v, int) else "" if v is None else float(v) if type(v).__name__ == "Decimal" else v
         return [[one(v) for v in row] for row in rows_of(self.cells(box).Value)]
 
     def write(self, box, rows):
@@ -654,10 +674,22 @@ class Excel:
 
     def show(self, box):
         if self.showing():
-            self.cells(box).Select()
+            with contextlib.suppress(pythoncom.com_error):      # the work is done; that they cannot be marked is no reason to take it back
+                self.cells(box).Select()
 
     def shut(self):
         return bool(self.sheet.ProtectContents)
+
+    def free(self, box):
+        """May these cells be filled in although the sheet is protected? That is how a form is made."""
+        return self.cells(box).Locked is False      # nothing at all when only some are locked
+
+    def home(self, at):
+        """The first of the cells that this one is merged with, or itself."""
+        return self.place(self.cells((*at, *at)).MergeArea)[:2]
+
+    def filtered(self):
+        return self.sheet.FilterMode is True
 
 
 class Word:
@@ -803,11 +835,16 @@ DOORS = {"SALFRAME": libre, "XLMAIN": lambda _, h: microsoft(h, Excel, "XLDESK",
 BUSY = {-2147418111, -2147417846, -2146777998}      # it is in the middle of something, or a cell is being typed in
 
 
+def busy(e):
+    """Was the call turned away, so that nothing came of it?"""
+    return isinstance(e, pythoncom.com_error) and bool(e.hresult in BUSY or e.excepinfo and e.excepinfo[5] in BUSY)
+
+
 def plainly(e, app):
     """Why it did not work, in words."""
     if not isinstance(e, pythoncom.com_error):
-        return f"that did not work in {app} ({type(e).__name__}: {str(e)[:100]})"
-    if e.hresult in BUSY or e.excepinfo and e.excepinfo[5] in BUSY:
+        return f"that did not work in {app} ({type(e).__name__}: {str(e)[:100]})" + (". A cell or a question may still be open there, or a chart is in front" if isinstance(e, AttributeError) else "")
+    if busy(e):
         return f"{app} is busy. Finish the cell or answer the question that is open there first"
     more = " ".join(str(x) for x in (e.excepinfo or ())[1:3] if x and "com.sun.star" not in str(x) and "automation bridge" not in str(x))
     return f"{app} did not allow that" + (f": {more[:140]}" if more else "")
@@ -825,15 +862,22 @@ class Line(threading.Thread):
         pythoncom.CoInitializeEx(0)
         while not self.left and (job := self.jobs.get()):
             h, f, out = job
-            name = "the program"
-            try:
-                app = DOORS[native.kind(h)](self, h)
-                name = app.app if app else name
-                out.put((True, f(app)))
-            except Trouble as e:
-                out.put((False, e))
-            except Exception as e:
-                out.put((False, Trouble(plainly(e, name))))
+            name, end = "the program", time.monotonic() + 3
+            while True:
+                try:
+                    app = DOORS[native.kind(h)](self, h)
+                    name = app.app if app else name
+                    out.put((True, f(app)))
+                except Trouble as e:
+                    out.put((False, e))
+                except Exception as e:
+                    # While it saves or works something out it turns calls away, or knows none of its own names (that is the AttributeError). As long as nothing was changed, it is asked again.
+                    if getattr(f, "begun", True) or not (busy(e) or isinstance(e, AttributeError)) or time.monotonic() > end:
+                        out.put((False, Trouble(plainly(e, name))))
+                    else:
+                        time.sleep(.2)
+                        continue
+                break
             f = app = None                          # what they handed out is given back at once
 
 
@@ -892,13 +936,21 @@ They are checked here, so end with done and no checks. Answer questions about th
         try:
             ok, got = out.get(timeout=wait)
         except queue.Empty:
-            line.left = True
-            if self.line is line:
+            ok, got = self.longer(out) if getattr(f, "begun", False) else (False, Trouble("the program does not answer. It may be waiting for something in another window"))
+            line.left = not ok
+            if self.line is line and not ok:
                 self.line = Line(line.jobs)
-            ok, got = False, Trouble("the program does not answer. It may be waiting for something in another window")
         if not ok and not soft:
             raise got
         return got if ok else None
+
+    def longer(self, out):
+        """The change has begun, and a big file is worked out again after each one. To say now that it failed would get it done twice."""
+        for _ in range(180):
+            self.host.terppilot.check()
+            with contextlib.suppress(queue.Empty):
+                return out.get(timeout=.5)
+        return False, Trouble("it was begun, but the program is still not done with it. Do not do it again; look at it first")
 
     # ---- what the planner is told -----------------------------------------
     def around(self):
@@ -982,7 +1034,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 if not (name := self.sheet(app, step["on"])):
                     raise Trouble(f"there is no sheet called {step['on']}")
                 app.on(name)
-            if sheet and act not in ("read", "sheet") and app.shut():
+            if sheet and act not in ("read", "sheet", "put") and app.shut():        # put looks at the cells themselves
                 raise Trouble("this sheet is protected")
             plan = getattr(self, f"{step['do']}_{act}")(app, step[act], step)          # it looks at everything first and changes nothing yet
             if isinstance(plan, str):
@@ -995,10 +1047,12 @@ They are checked here, so end with done and no checks. Answer questions about th
                 return question
             if late:                                    # he was told already that it did not work, so it must not happen later on
                 raise Trouble("nobody waits for this any more")
+            work.begun = True                           # from here on it is never tried again, and he waits for as long as it takes
             with app.turn(title):
                 back = go()
             undo.note(self.host, "text", f"the {kind}", lambda kept=app.kept(): self.undo(window, title, kept), job=job)
             return back
+        work.begun = False
         while True:
             try:
                 got = self.ask(window, work)
@@ -1115,7 +1169,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             after = [v for v, in app.values(column)]
             order = [v for v in after if isinstance(v, (int, float))]
             if order != sorted(order, reverse=down) or len(after) - after.count("") != len(now) - now.count(""):
-                raise Trouble("it did not come out sorted. There may be merged cells, or formulas that point at other rows")
+                raise Trouble("a filter hides some of the rows, and those would stay where they are. Clear the filter first, then sort" if app.filtered() else
+                              "it did not come out sorted. There may be merged cells, or formulas that point at other rows")
             return f"Sorted {last - first + 1} rows by {name}." + " The first row stayed on top as the heading." * guessed
         return None, go
 
@@ -1156,6 +1211,9 @@ They are checked here, so end with done and no checks. Answer questions about th
             rows = [rows[0] * wide] * (at[2] - at[0] + 1)
         box = at[0], at[1], at[0] + len(rows) - 1, at[1] + wide - 1
         new, was = [[cooked(v) for v in r + [None] * (wide - len(r))] for r in rows], app.formulas(box)
+        shut = app.shut()
+        if shut and not all(app.free((box[0] + y, box[1] + x, box[0] + y2, box[1] + x2)) for y, x, y2, x2 in self.pieces(new)):
+            raise Trouble("this sheet is protected")
         pairs = [(str(old), v) for a, b in zip(was, new) for old, (v, _) in zip(a, b) if v is not None and str(old) != v]
         lost, empty, reaches = [old for old, v in pairs if old], [old for old, v in pairs if not BLANK.fullmatch(old) and BLANK.fullmatch(v)], [v for _, v in pairs if effects.reaches(v)]
         cells = lambda them: f"{len(them)} filled cell{'s' * (len(them) != 1)} in {called(box)}"
@@ -1172,14 +1230,39 @@ They are checked here, so end with done and no checks. Answer questions about th
                     kind, start = new[r][x][1], r
                     while r < len(new) and new[r][x][1] == kind:
                         r += 1
-                    if kind:
+                    if kind and not shut:       # there only what is in the cells can be changed
                         app.shown_as((box[0] + start, box[1] + x, box[0] + r - 1, box[1] + x), kind, True)
             wrong = any(v[:1] == "=" for _, v in pairs) and app.wrong(box)
             if wrong:
                 raise Trouble(f"the formula does not work, it gives {wrong}. Nothing was changed")
+            def merged(y, x):                       # one title for all the cells that are merged into one: the first of them has it
+                r, c = app.home((box[0] + y, box[1] + x))
+                return (r, c) != (box[0] + y, box[1] + x) and r >= box[0] and c >= box[1] and new[r - box[0]][c - box[1]] == new[y][x]
+            if missing := [at for at in self.missing(new, was, app.formulas(box)) if not merged(*at)]:
+                y, x = missing[0]
+                raise Trouble(f"{called((box[0] + y, box[1] + x) * 2)} did not take what was put in, so nothing was changed. It may be inside merged cells, where only the first one holds something, or a filter hides its row")
             app.show(box)
             return f"{called(box)} is now {said(app.values(box)[0][0])}." if len(new) == wide == 1 and new[0][0][0][:1] == "=" else f"Filled in {called(box)}."
         return question, go
+
+    @staticmethod
+    def missing(new, was, now):
+        """The cells that do not have what was written: Excel says nothing when it drops a value inside merged cells, or in a row that a filter hides."""
+        def there(v, old, have):
+            if have in ("", None) or have != old:
+                return have not in ("", None)
+            v, have = (" ".join(str(x).removeprefix("'").split()) for x in (v, have))         # it is as it was before: is that what was asked for?
+            if v == have or "=" in (v[:1], have[:1]):
+                return v[:1] == have[:1]            # a formula can come back written in another way
+            try:
+                have = float(have)
+            except ValueError:                      # other words
+                return False
+            try:
+                return any(abs(have - x) <= 1e-9 * abs(x) for x in (float(v), float(v) / 100))         # 5 in a cell for percents can be 5%
+            except ValueError:
+                return bool(re.search(r"\d", v))    # a date is a number in there
+        return [(y, x) for y, row in enumerate(zip(new, was, now)) for x, ((v, _), old, have) in enumerate(zip(*row)) if v is not None and not BLANK.fullmatch(v) and not there(v, old, have)]
 
     @staticmethod
     def pieces(new):
@@ -1224,8 +1307,7 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble(f"{name!r} cannot be the name of a sheet")
 
         if old:
-            app.bring(old, False)
-            return f"Showing {old}."
+            return f"Showing {old}{', which was hidden' if app.bring(old, False) else ''}."
 
         def go():
             app.bring(name, True)
@@ -1254,14 +1336,24 @@ They are checked here, so end with done and no checks. Answer questions about th
             return "Wrote it."
         return None, go
 
+    @staticmethod
+    def spots(app, words):
+        """Where these words stand: exactly so, or else with other quotes, lines and spaces than the model wrote."""
+        if not words.strip() or (hits := app.find(words)):
+            return hits if words.strip() else []
+        want = re.compile(re.escape(words.translate(PLAIN)))
+        ways = {p[m.start():m.end()] for p in app.text() for m in want.finditer(p.translate(PLAIN))}
+        hits = [r for way in sorted(ways) for r in app.find(way)]
+        return sorted(hits, key=lambda r: r.Start) if app.app == "Word" else hits
+
     def doc_change(self, app, old, step):
         old, new = str(old), str(step.get("to") if step.get("to") is not None else "")
-        hits = app.find(old) if old.strip() else []
+        hits = self.spots(app, old)
         if not hits:
             raise Trouble(f"{old[:80]!r} is not in the text. Use words of one paragraph, exactly as they stand there")
         if len(hits) > 1 and not step.get("all"):
             raise Trouble(f"{old[:80]!r} is there {len(hits)} times. Give more of the words around the right one, or all")
-        times = f" in {len(hits)} places" if len(hits) > 1 else ""
+        old, times = app.words(hits[0]), f" in {len(hits)} places" if len(hits) > 1 else ""
         question = (Ask(f"Delete these words{times}", old, str(app.text())) if not new.strip() else
                     Ask(f"Replace{times}", f"{cut(old, 250)} becomes {cut(new, 250)}", str(app.text())) if len(hits) > 1 else None)
 
@@ -1273,7 +1365,7 @@ They are checked here, so end with done and no checks. Answer questions about th
 
     def doc_look(self, app, how, step):
         how, on = looks(how, {"bold", "italic", "underline", "color", "fill", "size", "align", "as"}, set(Word.STYLES)), step.get("on")
-        spots = [app.everything()] if on == "all" else app.find(str(on)) if on else app.marked() or [app.here()]
+        spots = [app.everything()] if on == "all" else self.spots(app, str(on)) if on else app.marked() or [app.here()]
         if not spots:
             raise Trouble(f"{str(on)[:80]!r} is not in the text")
 
