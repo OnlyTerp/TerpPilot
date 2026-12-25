@@ -163,7 +163,7 @@ def right():
     s.say("right click Budget", w); s.say("choose send to", w); s.say("the second one", w); check("a menu behind it", w.did[-1] == ("menu", "Budget.xlsx", "Send to", "Mail"), w.did)
     s.say("right click Budget", w); w.files.remove("Budget.xlsx"); st, text = s.say("rename", w); check("the file is gone: nothing is chosen", st == "fail" and "not there any more" in text and w.did[-1][-1] == "Mail", (text, w.did)); w.files.append("Budget 2.xlsx"); w.files.append("Budget 3.xlsx"); w.read()
     st, text = s.say("right click budget", w); check("two that fit: he is told", st == "fail" and "Budget 2.xlsx, Budget 3.xlsx" in text, text)
-    w.on = {"Letter.docx"}; w.read(); check("right click that", s.say("right click that", w)[1].startswith("The menu of Letter.docx")); w.on = set(); w.read(); s.m.now = None; check("that is nothing when nothing is selected", not s.m.quick("right click that", w))
+    w.on = {"Letter.docx"}; w.read(); check("right click that", s.say("right click that", w)[1].startswith("The menu of Letter.docx")); w.on = {"Photos"}; w.read(); s.say("read the list", w); w.on = {"Letter.docx"}; w.read(); s.m.mine = False; s.m.noted("click 2", dict(steps=[dict(do="click")])); check("an old list does not say what that is", s.say("right click that", w)[1].startswith("The menu of Letter.docx")); w.on = set(); w.read(); s.m.now = None; check("that is nothing when nothing is selected", not s.m.quick("right click that", w))
     was, menuing.runs = menuing.runs, lambda *a: True; n = len(w.did); st, text = s.say("right click Letter", w); menuing.runs = was; check("never in a terminal", st == "fail" and "terminal" in text and len(w.did) == n, text)
 
 

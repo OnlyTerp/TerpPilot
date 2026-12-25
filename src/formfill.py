@@ -724,6 +724,8 @@ def put(host, form, f, value, ask=None):
         ask()
     partly, alike = f.kind == "tick" and form.ticked(f) is None, lambda: [g for g in form.all if g.kind == f.kind and flat(g.name) == flat(f.name)]
     alone = f.kind == "tick" and f.name and len(alike()) == 1
+    rest = lambda box: [(g.kind, flat(g.name)) for g in form.all if g.key != box.key]
+    others = rest(f)
     L.act(step, form.window)
     says = lambda g: flat(form.value(g))
     if f.kind == "tick":
@@ -736,6 +738,8 @@ def put(host, form, f, value, ask=None):
     if now is None and alone and len(anew := alike()) == 1:         # the page drew it anew, and there is only one of that name
         now = form.later(anew[0].key, want)
     if partly and now and form.ticked(now) is (not value):         # the first press went the other way, so one more
+        if now.key != f.key and not (others and rest(now) == others):       # a box of that name among other fields can be of the next list
+            raise Trouble("the form changed when that went in, so look at it again")
         f = form.bring(now)
         if form.ticked(f) is (not value):
             L.act(step_for(form, f, value), form.window)

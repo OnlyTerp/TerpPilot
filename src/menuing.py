@@ -377,7 +377,7 @@ class Menuing:
         self.outcome, act, self.mine = "", step["act"], True
         if window is None:
             raise Trouble("no window is open in front")
-        if act != "right" and self.now and not (self.now.holds(window) and (act == "close" or not self.now.old)):
+        if self.now and (self.now.old and act != "close" or act != "right" and not self.now.holds(window)):
             self.now = None
         try:
             if act != "close":
