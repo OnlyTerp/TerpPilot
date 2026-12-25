@@ -82,6 +82,10 @@ def number(text, mark):
     if not m:
         return None
     before, _, cents = m[2].rpartition(mark) if m[2].count(mark) == 1 else (m[2], "", "")
+    if re.search(r"(?:^|\W)[.,]$", m[1]):    # .75 is no 75
+        if m[1][-1] != mark or not m[2].isdigit():
+            return None
+        before, cents = "0", m[2]
     if not re.fullmatch(r"\d+|\d{1,3}(?:([^\d])\d{3})(?:\1\d{3})*", before) or not re.fullmatch(r"\d*", cents):
         return None
     minus = re.search(r"(?:^|[^\w\s]|\s)[-\u2212]\W*$", m[1]) or m[1].endswith("(") and m[3].startswith(")") or m[3][:1] in ("-", "\u2212")
