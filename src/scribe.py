@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 
 import numpy as np
 
+import nearby
 import privacy
 import words
 
@@ -144,9 +145,13 @@ class Scribe:
 
     async def open(self):
         import aiohttp
-        if self.line and not self.line[0].closed:
-            return self.line[0]
-        await self.hang_up()
+        if self.line and not self.line[0].closed and self.line[2] == self.language:
+            try:
+                await self.sweep(self.line[0])
+                return self.line[0]
+            except Exception:               # it hung up since the last phrase. That is no reason to lose this one
+                pass
+        asyncio.ensure_future(self.hang_up())       # saying goodbye can take seconds
         ask = dict(model_id=MODEL, audio_format=f"pcm_{RATE}", commit_strategy="manual", no_verbatim="true", language_code=self.language, keepalive_interval_ms=5000)
         web = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=3))
         try:
@@ -154,10 +159,32 @@ class Scribe:
         except BaseException:
             await web.close()
             raise
-        self.line, self.told = (ws, web), []
+        self.line, self.told = (ws, web, ask["language_code"]), []
         return ws
 
+    async def answer(self, ws, wait=None):
+        """The next thing it says. Raises when that is an error, or the end."""
+        said = await ws.receive(wait)
+        if said.type.name != "TEXT":
+            raise ConnectionError("ElevenLabs hung up")
+        said = said.json()
+        kind = said.get("message_type")
+        if kind != "committed_transcript" and "error" in said:
+            raise ConnectionError(f"ElevenLabs: {kind}")        # its own text might have the key in it
+        return said
+
+    async def sweep(self, ws, begun=False):
+        """Takes away what lies there before he is through. Words among it belong to the phrase before, sent twice or late: read as the answer to this one, every
+        later sentence would get the words of the one before it. begun: they may as well be the first half of this one, so nothing on this line can be trusted."""
+        try:
+            while True:
+                if (await self.answer(ws, .001)).get("message_type") == "committed_transcript" and begun:
+                    raise ConnectionError("ElevenLabs sent words too early")
+        except TimeoutError:
+            pass
+
     async def send(self, p, names):
+        ws = None
         try:
             opening, hinting = asyncio.ensure_future(self.open()), asyncio.ensure_future(asyncio.to_thread(names))
             ws = await opening
@@ -171,25 +198,24 @@ class Scribe:
             while not over:
                 piece = await p["sound"].get()
                 over, some = piece is None, some + (piece or b"")
+                if over:
+                    await self.sweep(ws, begun=True)
                 if over or len(some) >= 2 * PIECE:
                     await ws.send_json(dict(message_type="input_audio_chunk", audio_base_64=base64.b64encode(some).decode(), commit=over, sample_rate=RATE))
                     some = b""
             while True:
-                said = await ws.receive()
-                if said.type.name != "TEXT":
-                    raise ConnectionError("ElevenLabs hung up")
-                said = said.json()
-                kind = said.get("message_type")
-                if kind == "committed_transcript":
-                    p["text"] = re.sub(r"\s*[(\[][^)\]]*[)\]]\s*", " ", said.get("text") or "").strip()     # "(laughs)" is not a word of his
+                said = await self.answer(ws)
+                if said.get("message_type") == "committed_transcript":
+                    if not isinstance(said.get("text"), str):           # "" is that he said nothing. This is that it does not say
+                        raise ConnectionError("ElevenLabs sent no words")
+                    p["text"] = nearby.plain(said["text"]).strip()      # "(laughs)" is not a word of his
                     self.failed = None
                     return p["done"].set()
-                if "error" in said:
-                    raise ConnectionError(f"ElevenLabs: {kind}")        # its own text might have the key in it
         except asyncio.CancelledError:
-            asyncio.ensure_future(self.hang_up())
+            if ws:                          # else nothing was sent, and the line may be the next phrase's by now
+                asyncio.ensure_future(self.hang_up())
             raise
         except Exception as e:
             self.note(e)
+            p["done"].set()                 # with no text: the model on this PC is asked, and at once, not after the goodbye
             await self.hang_up()
-            p["done"].set()                 # with no text: the model on this PC is asked

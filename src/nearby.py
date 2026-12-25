@@ -7,7 +7,9 @@ A server can be asleep, restarted or out of reach at any moment. Then the speech
 import gc
 import http.client
 import json
+import math
 import re
+import select
 import socket
 import ssl
 import struct
@@ -82,6 +84,8 @@ class Line:
         late.start()
         try:
             while True:
+                if self.on and self.stale():
+                    self.drop()
                 kept = self.on
                 try:
                     self.on = on = kept or self.open()
@@ -110,6 +114,13 @@ class Line:
         finally:
             late.cancel()
             self.one.release()
+
+    def stale(self):
+        """Did something come in while nobody asked? That is a goodbye, or an answer sent twice, and it would be read as the answer to the next sentence."""
+        try:
+            return bool(select.select([self.sock], [], [], 0)[0])
+        except (OSError, ValueError, TypeError):        # it is closed already
+            return True
 
     def drop(self):
         on, self.on = self.on, None
@@ -248,6 +259,22 @@ class Watch:
 
 
 # ---- hearing ----------------------------------------------------------------
+TAG = re.compile(r"\s*[(\[（【]([^()\[\]（）【】]{1,60})[)\]）】]\s*([,.;:!?、。，]?)")
+TAGS = re.compile(r"(?i)blank[_ ]audio|(?:background )?(?:music|silence|noise|sound|laughter|applause)|inaudible|no (?:speech|audio|sound)")
+# In brackets as well, and yet his: "(415) 555", "(but not to Bob)", "(the live one)", "file(s)"
+HIS = re.compile(r"(?i)\d|^\W*[a-z]{0,2}\W*$|(?:\S+\s+){4}\S|n['’]t\b|\b(?:not|no|never|only|just|except|without|unless|nicht|kein\w*|nur|ohne|pas|sans|sauf|seulement|nunca|sin|solo|sólo|não|sem|só|non|senza|mai)\b"
+                 r"|^\s*(?:the|an?|my|your|his|her|our|their|this|that|these|those|for|from|to|in|on|at|of|with|by|and|or|but|if|when|as|is|it|i|we|you)\b")
+
+
+def plain(text, sure=False):
+    """The words without "(laughs)" or "[music]", which speech models write down for noises. sure: only those that nobody would say."""
+    def tag(m):
+        noise = TAGS.fullmatch(m[1].strip()) or not sure and not HIS.search(m[1])
+        return (m[2] or " ") if noise else m[0]
+    out = TAG.sub(tag, text)
+    return text if out == text else out.lstrip(" ,.;:!?、。，").rstrip()
+
+
 def clip(sound):
     data = (np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes()
     return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, RATE, 2 * RATE, 2, 16) + b"data" + struct.pack("<I", len(data)) + data
@@ -296,8 +323,8 @@ class Hears:
     def slow(self):
         return not self.watch.why and (self.took or 0) > SLOW
 
-    def ask(self, sound, language="", wait=0):
-        """The server's own answer: (the parts a WhisperModel would give, which language that was or ""). Raises what went wrong."""
+    def ask(self, sound, language="", wait=0, *, timed=False):
+        """The server's own answer: (the parts a WhisperModel would give, which language that was or ""). Raises what went wrong. timed: when each part was said matters more than its words."""
         wait, start = wait or (COLD if self.took is None else 6 + len(sound) / RATE), time.perf_counter()
         for sure, tongue in [(s, t) for s in (True, False) for t in (True, False) if s <= self.sure and t <= (self.tongues and bool(language))]:        # not every server knows both
             status, out = self.send(sound, dict(response_format="verbose_json" if sure else "json", **(dict(language=language) if tongue else {})), wait)
@@ -319,24 +346,32 @@ class Hears:
             self.sure, self.tongues, self.less = sure, tongue if language else self.tongues, 0
         rows = got["segments"] if isinstance(got.get("segments"), list) else []
         rows = [r for r in rows if isinstance(r, dict) and isinstance(r.get("text"), str)]
-        sure = [r["avg_logprob"] for r in rows if isinstance(r.get("avg_logprob"), (int, float))]
+        for r in rows:
+            if not isinstance(r.get("avg_logprob"), (int, float)) or math.isnan(r["avg_logprob"]):       # JSON from Python can say NaN, and nothing is less than that: it made an unsure sentence sure
+                r["avg_logprob"] = None
+        sure, parted, bare = [r["avg_logprob"] for r in rows if r["avg_logprob"] is not None], " ".join(r["text"] for r in rows), lambda text: set(re.findall(r"\w+", text.casefold()))
         if not got["text"].strip() and len(sure) < len(rows):       # all of it is nothing, and the parts are something: half of them would be worse than none
             rows = []
         elif not sure and got["text"].strip():  # no word on how sure it is
             rows = [dict(text=got["text"])]
+        elif not timed and got["text"].strip() and got["text"].split() != parted.split() and not bare(got["text"]) < bare(parted):     # a part is missing, there twice or in the wrong place, or cut in the middle of a word. Only where the parts say more they count
+            rows = [dict(rows[0], text=got["text"], avg_logprob=min(sure))]
         for r in rows:                          # a part that says nothing of it still counts, and is as sure as the weakest: without its "Do not", "Do not send" was "send"
-            if not isinstance(r.get("avg_logprob"), (int, float)):
+            if r.get("avg_logprob") is None:
                 r["avg_logprob"] = min(sure, default=0)
+        if not re.search(r"\w", re.sub(r"\*[^*\d]{3,40}\*", " ", plain(" ".join(r["text"] for r in rows)))):       # whisper.cpp writes "[BLANK_AUDIO]", "(wind blowing)" or "*coughs*" when nobody talks
+            rows = []
+        rows = [r for r in rows if plain(r["text"], True).strip() or not r["text"].strip()]
         number = lambda r, key: r[key] if isinstance(r.get(key), (int, float)) else 0
         # Some put every part on a line of its own. Dictated, that is a new line nobody asked for, and in some boxes the enter key
-        found = [SimpleNamespace(text=re.sub(r"\s+", " ", r["text"]), avg_logprob=r["avg_logprob"], tokens=[], **{k: number(r, k) for k in ("no_speech_prob", "compression_ratio", "start")}) for r in rows]
-        return found, got["language"].casefold() if isinstance(got.get("language"), str) else ""
+        found = [SimpleNamespace(text=re.sub(r"\s+", " ", plain(r["text"], True)), avg_logprob=r["avg_logprob"], tokens=[], **{k: number(r, k) for k in ("no_speech_prob", "compression_ratio", "start")}) for r in rows]
+        return found, re.sub(r"^([a-z]{2,3})[-_].*", r"\1", got["language"].strip().casefold()) if isinstance(got.get("language"), str) else ""         # "de-DE" is "de"
 
-    def write(self, sound, language, instead):
+    def write(self, sound, language, instead, **how):
         """The same, but somebody always answers. instead(model): how the one on this PC is asked."""
         if not self.watch.why:
             try:
-                got = self.ask(sound, language)
+                got = self.ask(sound, language, **how)
                 if not self.stays or not self.mine:
                     self.free()                 # what stood in for it goes
                 return got
@@ -359,7 +394,7 @@ class Hears:
 
     def transcribe(self, sound, language=None, **how):
         """As a WhisperModel does it, for what this PC plays."""
-        return self.write(sound, language or "", lambda mine: mine.transcribe(sound, language=language, **how))
+        return self.write(sound, language or "", lambda mine: mine.transcribe(sound, language=language, **how), timed=True)
 
 
 def shut(model):

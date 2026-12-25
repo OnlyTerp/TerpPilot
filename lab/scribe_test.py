@@ -22,6 +22,7 @@ async def server(request):
         if m["message_type"] == "update_keyterms":
             seen.append(("hints", m["keyterms"], size)); await ws.send_json(dict(message_type="keyterms_updated", keyterm_count=len(m["keyterms"]))); continue
         size += len(base64.b64decode(m["audio_base_64"]))
+        if mode.get("early"): await ws.send_json(dict(message_type="committed_transcript", text=mode.pop("early")))
         if m["commit"]:
             seen.append(("sound", size)); size = 0
             if mode["way"] == "silent": continue
@@ -30,6 +31,8 @@ async def server(request):
             if mode["way"] == "key": await ws.send_json(dict(message_type="auth_error", error="x")); continue
             if mode["way"] == "quota": await ws.send_json(dict(message_type="quota_exceeded", error="x")); continue
             if not ws.closed: await ws.send_json(dict(message_type="committed_transcript", text=mode.get("text", "Click Kubek.")))
+            if mode["way"] == "twice": await ws.send_json(dict(message_type="committed_transcript", text=mode.get("text")))
+            if mode["way"] == "goes": await ws.close(); break
     return ws
 
 
@@ -66,6 +69,17 @@ mode["text"] = "(laughs) Open YouTube."; check("noises are no words", once(s) ==
 mode["way"] = "late"; t = time.perf_counter(); check("too late: None", once(s) is None and time.perf_counter() - t < 1.1); mode["way"], mode["text"] = "good", "Next one."; check("late words are never taken for the next ones", once(s) == "Next one."); mode.pop("text")
 s.begin(frames, lambda: []); s.drop(); check("a dropped noise, then a request", once(s) == "Click Kubek.")
 mode["way"] = "cut"; check("hung up: None", once(s) is None); mode["way"] = "good"; check("and back again", once(s) == "Click Kubek.")
+# whose words: an answer belongs to one phrase, whatever else is on the line
+def wrote(text, way="good", **more):
+    mode.update(way=way, text=text, **more)
+    try: return once(s)
+    finally: mode.update(way="good"); mode.pop("text")
+got = [wrote("First.", "twice")]; time.sleep(.05); got += [wrote("Second."), wrote("Third.")]; check("whose words: an answer that came twice is not the answer to the next phrase, and nothing after it is one behind", got == ["First.", "Second.", "Third."], got)
+got = [wrote("send it.", early="Do not"), wrote("Next one.")]; check("whose words: half of them came too early: this PC's count, not \"send it\", and the next are his next", got == [None, "Next one."], got)
+got = [wrote("One.", "goes")]; time.sleep(.1); got += [wrote("Two.")]; check("whose words: it hung up between two phrases, and nobody notices", got == ["One.", "Two."], got)
+got = [wrote(None), wrote("")]; check("whose words: null is no answer, and nothing is one", got == [None, ""], got)
+for text in ("Call (415) 555-0123.", "Send it (but not to Bob).", "Post that (don't send it yet).", "Schick es (nicht an Bob).", "Play it (the live one)", "Pay it (up to a hundred and fifty dollars)", "Delete the file(s)", "Open :) please"): check(f"whose words: his own in brackets stay: {text}", wrote(text) == text)
+for text, want in (("Open it (laughs).", "Open it."), ("Well (sighs), send it.", "Well, send it."), ("[phone ringing] Hello", "Hello"), ("（笑）開いて", "開いて"), ("[no speech]", "")): check(f"whose words: a noise in brackets goes: {text}", wrote(text) == want)
 mode["way"] = "quota"; check("no credits: None", once(s) is None); t = time.perf_counter(); check("then it is not asked at every sentence", once(s) is None and time.perf_counter() - t < .1)
 mode["way"] = "refused"; s = new(); check("wrong key: None, and it says so", once(s) is None and "does not accept the key" in s.trouble() and "test-key" not in s.failed + s.trouble(), s.failed)
 mode["way"] = "good"
