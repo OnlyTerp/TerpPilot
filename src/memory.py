@@ -212,26 +212,34 @@ class Memory:
     def serve(self, step, window=None):
         return dict(remember=self.keep, forget=self.drop, recall=self.tell)[step["do"]](step)
 
-    def change(self, step, add, drop, since=None, bare=False):
-        """One change of the notes, kept so that "undo" can put it back. since: how old those are that come back. bare: his headings go as well."""
+    def change(self, step, add, drop, since=None, bare=False, whole=None):
+        """One change of the notes, kept so that "undo" can put it back. since: how old those are that come back.
+        bare: all of it goes, his headings and what I learned as well. whole: what such a one took, to bring it back as it was."""
         with self.lock:
             had = self.notes.all(True)
+            took = (bytes_of(self.notes.path) or b"", self.ways, self.meant) if bare else bool(whole)
             add = [n for n in add if n.casefold() not in [x.casefold() for x in had if x not in drop]]
             old = {n: self.notes.new.get(n) for n in drop}
-            self.notes.save([n for n in had if n not in drop] + add, bare)
+            if whole and not "".join(self.notes.lines(True)).strip():
+                keep(self.notes.path, whole[0])
+            else:                               # he has told something new since then: only the notes come back, below it
+                self.notes.save([n for n in had if n not in drop] + add, bare)
+            if bare or whole:
+                self.ways, self.meant = ({**whole[1], **self.ways}, whole[2] + self.meant) if whole else ({}, [])
+                self.save()
             self.notes.new = {n: at for n, at in {**self.notes.new, **{n: since[n] for n in add if n in (since or ())}}.items() if at}
-            self.changed.append((add, drop, time.time(), old))
+            self.changed.append((add, drop, time.time(), old, took))
             mark = step["mark"] = len(self.changed) - 1
-        said = f"Forgot that again: {'; '.join(add)}." if add else f"Remembered that again: {'; '.join(drop)}."
-        undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop else undo.gone("I knew that before you said it, so there is nothing to forget."))
+        said = "Everything I knew about you is back." if bare else "Forgot all of it again." if whole else f"Forgot that again: {'; '.join(add)}." if add else f"Remembered that again: {'; '.join(drop)}."
+        undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop or bare or whole else undo.gone("I knew that before you said it, so there is nothing to forget."))
         self.show()
 
     def back(self, step):
         mark = step.get("mark")
         if not isinstance(mark, int) or not 0 <= mark < len(self.changed) or not self.changed[mark]:
             return False
-        came, went, _, old = self.changed[mark]
-        self.change(step, went, came, old)
+        came, went, _, old, took = self.changed[mark]
+        self.change(step, went, came, old, took is True, took or None if took is not True else None)
         return True
 
     def keep(self, step):
@@ -286,8 +294,7 @@ class Memory:
                 return "There was nothing in my memory about you."
             if not self.host.approve("Forget everything I know about you", "; ".join(had) or "the ways and corrections I learned, and what else is in memory.md"):
                 return "Okay, I kept all of it."
-            gone, self.ways, self.meant = had, {}, []
-            self.save()
+            gone = had
         else:
             gone = [n for n in had if one(n).casefold() == one(step.get("note")).casefold()]
             if not gone:

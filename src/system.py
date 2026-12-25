@@ -842,6 +842,18 @@ class Files:
             k.CancelIoEx(int(h), None)
 
 
+PROGRESS = c.WINFUNCTYPE(w.DWORD, *[c.c_longlong] * 4, w.DWORD, w.DWORD, w.HANDLE, w.HANDLE, P)
+pc.k.CopyFileExW.argtypes, pc.k.CopyFileExW.restype = [w.LPCWSTR, w.LPCWSTR, PROGRESS, P, P, w.DWORD], w.BOOL
+
+
+def poured(a, b, stopped):
+    """One file, copied by Windows: with its dates and with what hangs on it, such as the mark that it came from the internet. Never over one that is there. stopped is asked all the time."""
+    if stopped() or not pc.k.CopyFileExW(a, b, PROGRESS(lambda *_: bool(stopped())), None, None, 1):         # 1: only if there is none yet
+        why = 1235 if stopped() else c.get_last_error()
+        raise Trouble("stopped; the original is untouched") if why == 1235 else Trouble("there is not enough room for it there") if why in (39, 112) else c.WinError(why)
+    return b
+
+
 def round_and_round(top, to):
     """For copying a folder: which links in it to leave out, because they lead back to a folder they lie in, or into the copy, and there would be no end."""
     real = lambda p: os.path.normcase(os.path.realpath(p))
@@ -2036,8 +2048,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.save()
         return lost, why, count
 
-    def carry(self, a, b, move, did=None, new=None):
-        """Move, rename or copy one thing. What is already there is never replaced without a yes, and then it goes to the Recycle Bin."""
+    def carry(self, a, b, move, did=None, new=None, stopped=None):
+        """Move, rename or copy one thing. What is already there is never replaced without a yes, and then it goes to the Recycle Bin. stopped: has he called it off, for who has a stop of its own."""
+        bring = lambda x, y: poured(x, y, stopped or (lambda: self.halt))
         real, ours = lambda p: os.path.normcase(os.path.realpath(p)), False
         same = os.path.normcase(a) == os.path.normcase(b) or os.path.exists(b) and real(a) == real(b)       # the second: one of them is said through a short name or a linked folder
         if same and not move:                   # it lies there already: the copy gets a name of its own beside it
@@ -2061,20 +2074,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         try:
             if move and not far:
                 os.rename(a, b)
-            elif os.path.isdir(a):
-                ours = not os.path.lexists(b)
-                shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=self.bring)
             else:
-                with open(a, "rb") as x, open(b, "xb") as y:
-                    ours = True
-                    self.pour(x, y)
-                shutil.copystat(a, b)
+                ours = not os.path.lexists(b)
+                shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring) if os.path.isdir(a) else bring(a, b)
         except (OSError, Trouble) as e:
             if ours and not isinstance(e, FileExistsError):         # only the half copy that was begun here goes away again, never what was there before
                 shutil.rmtree(b, True) if os.path.isdir(b) else os.path.exists(b) and os.remove(b)
             if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
                 bad = [os.path.basename(x[0]) for x in e.args[0]]
                 raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + ", so I took the half copy away again")
+            if isinstance(e, FileExistsError):
+                raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
             raise e if isinstance(e, Trouble) else Trouble("another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}")
         if not os.path.exists(b) or os.path.isfile(b) and os.path.getsize(b) != size_ or move and not far and not same and os.path.exists(a):
             raise Trouble("it did not arrive as it should")
@@ -2091,27 +2101,6 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         else:
             undo.made(self.host, b, "the copy")
         self.files.dirty |= {os.path.dirname(a), os.path.dirname(b)}
-
-    def pour(self, x, y):
-        """What is in one open file into another. He can say stop while it runs."""
-        while piece := x.read(1 << 23):
-            if self.halt:
-                raise Trouble("stopped; the original is untouched")
-            y.write(piece)
-
-    def bring(self, a, b):
-        """One file of a folder that is being copied."""
-        if self.halt:
-            raise Trouble("stopped; the original is untouched")
-        try:
-            if os.path.getsize(a) < 1 << 26:
-                return shutil.copy2(a, b)       # Windows' own way, twice as fast for small ones
-            with open(a, "rb") as x, open(b, "xb") as y:
-                self.pour(x, y)
-            shutil.copystat(a, b)
-        except OSError as e:                    # the next file would not fit, either
-            raise Trouble("there is not enough room for it there") if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else e
-        return b
 
     def show(self, path):
         """Its folder, with the file picked out."""

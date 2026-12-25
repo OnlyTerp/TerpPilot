@@ -1572,7 +1572,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             raise Declined("the user said no, so nothing was moved")
         for p in paths:
             self.going()
-            s.carry(p, os.path.join(folder, os.path.basename(p)), move)
+            s.carry(p, os.path.join(folder, os.path.basename(p)), move, stopped=lambda: self.halt)
 
     def rect(self, window):
         r = w.RECT()
