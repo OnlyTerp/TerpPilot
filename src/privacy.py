@@ -509,7 +509,7 @@ class Privacy:
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
-        import agentlog, sent                   # here, because they need this file
+        import agentlog, extras, sent           # here, because they need this file
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
         if s.file:                              # Windows does not let go of a file that is open
@@ -568,6 +568,8 @@ class Privacy:
                 a.draft = a.fresh = None        # what he showed and has not kept
             elif name == "servers":
                 a.forget()
+            elif isinstance(a, extras.Extra) and not a.forget(since):
+                held.append(f"what the add-on {name} keeps")
         held += self.notes(since)
         out = s.outside                         # what other programs asked for, and what they saw
         if not out.now:
