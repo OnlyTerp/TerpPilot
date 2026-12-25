@@ -6,7 +6,7 @@ What is not as it was on the card stays open, and so does whatever may still be 
 import re
 import time
 from types import SimpleNamespace as Tab
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 import page as pages
 import pilot
@@ -46,7 +46,10 @@ def of_site(url, name):
     """Is this address one of that site? Google's mail and documents are not "Google"."""
     host, home = ((urlsplit(x).hostname or "").casefold().removeprefix("www.") for x in (url, reflex.HOMES[name]))
     host = host.replace("twitter.com", "x.com")
-    return host == home or name != "google" and host.endswith("." + home)
+    if home in ("google.com", "docs.google.com"):       # several of Google's live at one address, and only what comes behind it tells them apart: a search about Google Maps is not Google Maps
+        place = lambda x: urlsplit(x).path.split("/")[1:2]
+        return host == home and (name == "google" or place(url) == place(reflex.HOMES[name]))
+    return host == home or host.endswith("." + home)
 
 
 def twins(a, b):
@@ -59,12 +62,13 @@ def twins(a, b):
 
 def typed(rows, url):
     """Is there something in a box that may be his? A search the address has as well is not lost with the tab."""
-    there = unquote_plus(url).casefold()
+    flat, at = lambda x: " ".join(x.split()).casefold(), urlsplit(url)
+    there = {flat(x) for x in [v for _, v in parse_qsl(at.query) + parse_qsl(at.fragment)] + [unquote_plus(p) for p in at.path.split("/")]}       # as a whole: "yes" is not in it because of "yesterday"
     for r in rows:
         if r["role"] == "Edit" and not r["plain"] and r["el"].GetCachedPropertyValue(pages.READONLY) is True:
             continue
         text = r["value"] if r["role"] == "Edit" else pages.written(r["el"]) if r["role"] == "ComboBox" else ""       # a list to choose from has a value too, but no text
-        if r.get("filled") or text and " ".join(text.split()).casefold() not in there:
+        if r.get("filled") or text and flat(text) not in there:
             return True
     return False
 
@@ -73,6 +77,7 @@ class Closer:
     """One such request, in one browser window."""
     def __init__(self, surf, page):
         self.surf, self.host, self.page, self.hwnd, self.at = surf, surf.host, page, page.at["window_id"], None         # at: the tab that is showing because of us
+        self.docs = {}                      # which page belongs to which tab
 
     def now(self):
         return self.page.glance().tabs
@@ -95,6 +100,9 @@ class Closer:
         try:
             self.show(tab)
             page = self.page.read()
+            # The tab can be up a moment before its page is, and two of the same name and address cannot be told apart by what they say
+            if not undo.until(lambda: self.own(tab["id"]) or page.read() and False, 1.5):
+                raise pages.Stop("its page did not come up")
             if page.asks:
                 out.url, out.why = page.url, "it asks something"
                 return out
@@ -109,6 +117,14 @@ class Closer:
         if not out.why and not re.match(r"https?://", out.url):
             out.why = "I could not open it again"
         return out
+
+    def own(self, id):
+        """Is the page that was read this tab's, and not still the one of the tab before?"""
+        doc = self.page.which()
+        if doc and doc in [d for other, d in self.docs.items() if other != id]:
+            return False
+        self.docs[id] = doc
+        return True
 
     def back(self, id):
         """To the tab he had, unless he has gone to another one himself."""
@@ -160,6 +176,7 @@ class Closer:
         here = self.at = self.front(tabs)
         if here is None:
             raise Trouble("I cannot see which tabs are open here")
+        self.docs[here] = self.page.which()
         twice, L = of == "duplicates", self.host.terppilot
         try:
             out, stay, cut = self.doubles(tabs, here) if twice else self.on_site(tabs, of, here)
@@ -235,7 +252,11 @@ class Closer:
         tabs = self.now()
         if self.front(tabs) != t.id or len(tabs) < 2:
             raise Trouble("you went to another tab")
-        self.page.close_tab()
+        try:
+            self.page.close_tab(t.id)
+        except (pages.Stop, comtypes.COMError):
+            if not undo.until(lambda: (ids := {x["id"] for x in self.now()}) and t.id not in ids, 1):
+                raise                       # and if it did go, it belongs to those that can come back
         self.done.append(now.url)
         undo.until(lambda: self.front(self.now()), 1)       # the browser says a moment later which one it shows instead
         self.at = self.front(self.now())
@@ -243,13 +264,14 @@ class Closer:
 
     # ---- and back ---------------------------------------------------------------
     def reopen(self, front):
-        """The way back: the browser itself brings them back, the last one first, each in its place. If he closed one himself since, it would bring that one; then they are opened by their addresses."""
+        """The way back: the browser itself brings them back, the last one first, each in its place. If he closed one himself since, it would bring that one; then they are opened by their addresses, in this same window."""
         left, page, todo = {t["id"] for t in self.now()}, self.page, self.done
+        bare = lambda url: url.partition("#")[0]
 
         def back():
             if not undo.there(self.hwnd):
                 raise undo.Left("That browser window is closed, so I did not open its tabs again.")
-            his, total = bool(left - {t["id"] for t in self.now()}), len(todo)
+            his, bad = bool(left - {t["id"] for t in self.now()}), []
             self.at = was = self.front(self.now())
             while todo and not his:
                 self.surf.check()
@@ -258,14 +280,32 @@ class Closer:
                 if not undo.until(lambda: {t["id"] for t in self.now()} - before, 3):
                     break
                 self.at = self.front(self.now())
-                undo.until(lambda: pages.address(self.hwnd).startswith("http"), 4, .1)
-                if (came := pages.address(self.hwnd)) and urlsplit(came).hostname != urlsplit(todo[-1]).hostname:
-                    break                   # not one of these
+                if not undo.until(lambda: bare(pages.address(self.hwnd)) == bare(todo[-1]), 4, .1) and pages.address(self.hwnd):
+                    break                   # not one of these, though it may be of the same site
                 todo.pop()
             while todo:                     # what is opened is off the list, so "undo that" once more goes on from there
                 self.surf.check()
-                self.host.desktop.go(todo[-1], stay=False)
+                try:
+                    self.open(todo[-1])
+                except pages.NoBar as e:    # kept, so that "undo that" once more tries it again
+                    raise undo.Held(f"I could not open {len(todo)} of the tabs again: {str(e).rstrip('.')}.")
+                except (pages.Stop, comtypes.COMError):
+                    bad.append(f"{urlsplit(todo[-1]).hostname} is in a tab again, but it did not load.")
                 todo.pop()
                 self.at = self.front(self.now())
             self.back(was)
+            return bad
         return back
+
+    def open(self, url):
+        """This address in a new tab of this window. Handed to Windows it would open in the browser that is set there, and that may be another one."""
+        try:
+            if self.page.fox:               # it takes an address only while it is in front
+                self.host.desktop.view(self.host.desktop.numbers.get(self.hwnd), True)
+            before = {t["id"] for t in self.now()}
+            self.page.chord("ctrl+t")
+        except pages.Stop as e:
+            raise pages.NoBar(str(e))
+        if not undo.until(lambda: self.front(self.now()) not in before | {None}, 3):
+            raise pages.NoBar("the browser did not open another tab")
+        self.page.visit(url)
