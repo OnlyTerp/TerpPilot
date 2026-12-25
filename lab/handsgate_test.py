@@ -95,6 +95,7 @@ REVIEWED = {
     "strokes.Strokes.undo": "harmless: the drawing board's own undo or redo",
     "surf.Surf.show": "harmless: the tab he named",
     "gather.Gather.visit": "harmless: opens the address of a page of results again that he was on a moment ago",
+    "manytabs.Closer.open": "harmless: opens again the tabs it closed a moment ago, when he says undo that",
     "manytabs.Closer.close": "asked before: the card names every tab, and each is looked up again right before it is closed",
     "surf.Surf.zoom": "harmless: the browser's zoom",
     "surf.Surf.by_keys": "harmless: the browser's zoom, by its own keys",
