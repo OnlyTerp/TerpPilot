@@ -113,6 +113,14 @@ WRONG = [
     ("I doubt that it works.", "shorter", "It works."), ("It is the worst film of the year.", "shorter", "The best film of the year."),
     ("The class is in the evening.", "more formal", "The class takes place in the morning."), ("Tom told Ella about the job.", "shorter", "Ella told Tom about the job."),
     ("The water isn't safe to drink.", "shorter", "The water is safe to drink."), ("You don't have to pay.", "shorter", "You have to pay."),
+    ("All of the tests passed.", "shorter", "Most tests passed."), ("The last chapter is boring.", "more formal", "The first chapter is boring."),
+    ("Only the owner can open it.", "shorter", "Everyone can open it."), ("Exercise before you eat.", "shorter", "Exercise after you eat."),
+    ("The bank opens at 9.", "shorter", "The bank closes at 9."), ("I don't trust him.", "more polite", "I trust him."),
+    ("Take the exit on the left.", "more formal", "Take the exit on the right."), ("My ex-boss called.", "shorter", "My boss called."),
+    ("We almost won.", "shorter", "We won."), ("She isn't here.", "more formal", "She is here."),
+    ("The file must not be deleted.", "shorter", "The file must be deleted."), ("We didn't pay.", "more formal", "We have paid."),
+    ("I will not sign it.", "more formal", "I will sign it."), ("Tom isn't coming, but Lena is.", "shorter", "Tom and Lena are coming."),
+    ("The shop is open until 8.", "shorter", "The shop is open from 8."),
 ]
 # marked, order, a good text. None of these may be refused: they would be told that their order did not work
 GOOD = [
@@ -240,6 +248,21 @@ GOOD = [
     ("The first draft is ready.", "more formal", "The initial draft is ready."), ("Every student got a book.", "shorter", "The students all got a book."),
     ("The train stops here.", "more formal", "The train makes a stop here."), ("It finished better than it started.", "shorter", "It ended better than it began."),
     ("The evening was fun, see you in the morning.", "shorter", "Fun evening, see you in the morning."),
+    ("Everyone at the office was very kind.", "shorter", "The whole office was very kind."), ("I have some questions about all the changes.", "shorter", "I have questions about all the changes."),
+    ("Some of you asked about parking. All staff can park here.", "shorter", "All of you can park here."), ("The first time I called, nobody answered.", "shorter", "My first call went unanswered."),
+    ("On the first day we hike, on the second day we rest.", "shorter", "Hike the first day, rest the second."), ("The project started late but finished on time.", "shorter", "Late start, finished on time."),
+    ("We only have two chairs left.", "shorter", "Two chairs left."), ("I only wanted to ask if you got the file.", "more formal", "I wanted to ask whether you received the file."),
+    ("You can only pay by card.", "more formal", "Payment is possible by card only."), ("Only the manager can approve this.", "shorter", "The manager must approve this."),
+    ("It's almost 5, we should go.", "shorter", "It's 5, we should go."), ("I was almost done when the power went out.", "shorter", "The power went out just before I was done."),
+    ("We close at noon on Saturdays.", "friendlier", "We're open until noon on Saturdays."), ("The best thing would be to wait.", "shorter", "It would be best to wait."),
+    ("Let's do it in the morning, the evening is too busy.", "shorter", "Morning is better, evenings are busy."), ("The price is higher than I expected.", "more polite", "I expected the price to be lower."),
+    ("After you sign the form, send it back.", "shorter", "Sign the form and send it back."), ("Please sign the form before you send it back.", "shorter", "Sign the form, then send it back."),
+    ("Several people have complained.", "more formal", "We have received several complaints."), ("I doubt we can make it.", "more formal", "It is doubtful that we can make it."),
+    ("I will start on Monday and stop on Friday.", "shorter", "I work Monday to Friday."), ("The show starts in the evening.", "shorter", "It's an evening show."),
+    ("He's not wrong.", "more formal", "He is right."), ("Mix the flour and the eggs, do not add salt.", "shorter", "Mix flour and eggs without salt."),
+    ("It wasn't expensive.", "shorter", "It was cheap."), ("Within a week you'll get an answer.", "shorter", "You'll get an answer within a week."),
+    ("You have to be there within 10 minutes.", "more formal", "You must be there in 10 minutes."), ("Turn right at the bank, the house is on your left.", "shorter", "Right at the bank, house on the left."),
+    ("Each guest gets a badge.", "more formal", "All guests receive a badge."), ("We tried to open it, but it stayed closed.", "shorter", "We couldn't open it."),
 ]
 
 

@@ -40,7 +40,7 @@ SOME, ALL = r"(?:some|most|many|several|a few|half|part)", r"(?:all|every|each)"
 OWNED = r"(?: of)?(?: (?:the|our|my|your|their|these|those))?"
 ONLY = re.compile(r"(?i)\b(?:only|just|solely|exclusively|alone|nobody|no one|none|nothing|unless|must|need\w*|limited|reserved|restricted|requir\w+|except|but|without)\b")
 FORMER = re.compile(r"(?i)\b(?:former\w*|ex|previous\w*|old|used to|was|were|past|once|at the time|back then|no longer)\b")
-ALMOST = re.compile(r"(?i)\b(?:almost|nearly|close to|about|practically|virtually|not quite|soon|as good as|like|barely|mostly|nearing|around|roughly|approximately|shortly|essentially|basically|hardly|few|little)\b")
+ALMOST = re.compile(r"(?i)\b(?:almost|nearly|close to|about|practically|virtually|not quite|soon|as good as|like|barely|mostly|nearing|around|roughly|approximately|shortly|essentially|basically|hardly|few|little|before)\b")
 KEY = r"(?:the )?(\d[\d:.,]*|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:january|february|march|april|june|july|august|september|october|november|december)(?: \d+)?|may \d+|noon|midnight|lunch|christmas|" + dictate.NUMBER + r")(?!\w)"
 IF = re.compile(r"(?i)\b(?:(?:only |but only )?if|unless|provided(?: that)?|providing|as long as|on (?:the )?condition(?: that)?|assuming|except(?: if| when)?|only when|subject to)\b(?P<rest>[^.!?;\n]*)")
 IFS = re.compile(r"(?i)\b(?:if|unless|provided|providing|as long as|condition\w*|assuming|except\w*|when|whenever|once|until|without|otherwise|or|depend\w*|subject to|should (?:you|we|i|they|it|the)|in case|in that case|whether|only|but|requir\w+|must|need\w*|first|pending|cancel|before|after|then|to avoid|any(?:one|body)? (?:who|that))\b")
@@ -85,8 +85,12 @@ def denied(sentence):
     return out
 
 
+BENT = dict(paid="pay", sent="send", sold="sell", bought="buy", made="make", told="tell", came="come", went="go", gone="go", wrote="write", written="write", met="meet", spoke="speak", spoken="speak", took="take", taken="take", gave="give", given="give", found="find", chose="choose", chosen="choose", broke="break", broken="break", ate="eat", eaten="eat", done="do", won="win", lost="lose", kept="keep", heard="hear", knew="know", known="know")
+
+
 def stem(word):
     """"mix", "mixed" and "mixing" are one word."""
+    word = BENT.get(word, word)
     word = re.sub(r"(?<=\w{3})(?:ing|ed|es|s|e)$", "", word)
     return word[:-1] if len(word) > 3 and word[-1] == word[-2] else word
 
@@ -115,7 +119,7 @@ def flips(old, new):
 PAIRS = [(re.compile(rf"(?i)\b(?:{a})\b"), re.compile(rf"(?i)\b(?:{b})\b")) for a, b in (("agree[sd]?", "disagree[sd]?"), ("safe(?:ly)?", "unsafe|dangerous"), ("includ(?:e[sd]?|ing)", "exclud(?:e[sd]?|ing)"), ("able", "unable"), ("accept(?:s|ed)?", "reject(?:s|ed)?|refus(?:e[sd]?)"), ("possible", "impossible"), ("available", "unavailable"),
                                                                                                          ("allowed", "forbidden|prohibited|disallowed"), ("open", "closed"), ("won", "lost"), ("increas\\w+|rose|went up|risen", "decreas\\w+|fell|went down|dropped|fallen"), ("valid", "invalid"), ("legal", "illegal"), ("likely", "unlikely"), ("always", "never"), ("optional", "mandatory|required"), ("buy(?:s|ing)?|bought", "sell(?:s|ing)?|sold"),
          (r"(?:on|to|turn) (?:the |your |my )?left", r"(?:on|to|turn) (?:the |your |my )?right(?! (?:away|now|person|people|place|time))"), ("starts|begins|started|began", "ends|ended|finish(?:es|ed)|stops|stopped"), ("opens|open (?:on|at)", "closes|close (?:on|at)"), ("positive", "negative"), ("best", "worst"),
-         (r"(?:(?:is|are|was|were|be)|(?<='s)|(?<='re)) right", "wrong|mistaken"), ("approve[sd]?", "reject(?:s|ed)?|disapprove[sd]?|declined?"), ("cheap(?:er|est)?", "expensive"), ("higher|highest", "lower|lowest"), ("north(?:ern)?", "south(?:ern)?"), ("upstairs", "downstairs"), ("(?<!good )morning", "evening|afternoon"), ("hire[sd]?", "fire[sd]?"))]
+         (r"(?:(?:is|are|was|were|be)|(?<='s)|(?<='re)) right", "wrong|mistaken"), ("approve[sd]?", "reject(?:s|ed)?|disapprove[sd]?|declined?"), ("cheap(?:er|est)?", "expensive"), ("(?:higher|highest)(?! than)", "(?:lower|lowest)(?! than)"), ("north(?:ern)?", "south(?:ern)?"), ("upstairs", "downstairs"), ("(?<!good )morning", "evening|afternoon"), ("hire[sd]?", "fire[sd]?"))]
 
 
 def opposite(old, new):
@@ -196,7 +200,7 @@ def less(old, new):
     for one, other in ((SOME, ALL), (ALL, SOME)):
         for m in re.finditer(rf"(?i)\b{one}{OWNED} (\w{{3,}})", old):
             word = rf"{OWNED} {re.escape(m[1].rstrip('s'))}s?\b"
-            if re.search(rf"(?i)\b{other}{word}", new) and not re.search(rf"(?i)\b{one}\b", new) and not re.search(rf"(?i)\b{other}{word}", old) and not NO.search(old + " " + new):
+            if re.search(rf"(?i)\b{other}{word}", new) and not re.search(rf"(?i)\b{one}\b", new) and not re.search(rf"(?i)\b{other}\b", old) and not NO.search(old + " " + new):
                 out.append(m[0])
     for m in re.finditer(rf"(?i)\b{ORDINAL} (\w{{3,}})", old):
         if (x := re.search(rf"(?i)\b{ORDINAL} {re.escape(m[2])}\b", new)) and not re.search(rf"(?i)\b{m[1]}\b", new) and not re.search(rf"(?i)\b{x[1]}\b", old):
@@ -210,7 +214,7 @@ def less(old, new):
     # "Tom will not be there" has no word that flips() goes by
     for m in re.finditer(r"(?i)\b(\w+)(?: (?:will|can|is|are|do|does|did|was|were|has|have|would|could|should))?(?:(?<=\w)n't| not| cannot| can't| won't)((?: \w+)+)", old):
         said = m[2].split()[:3]
-        if all(x.casefold() in STEP for x in said) and len(said) > 1 and re.search(rf"(?i)\b{re.escape(m[1])}(?:'\w+| \w+) {' '.join(map(re.escape, said))}\b", new) and not SOFT.search(new):
+        if all(x.casefold() in STEP for x in said) and (len(said) > 1 or said[0] in ("here", "there")) and re.search(rf"(?i)\b{re.escape(m[1])}(?:'\w+| \w+) {' '.join(map(re.escape, said))}\b", new) and not SOFT.search(new):
             out.append(m[0])
     return out
 
