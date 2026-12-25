@@ -1,10 +1,10 @@
 """Alarms and reminders at clock times: what he says, when it rings, and what he answers. No model, no window, no sound, and nothing on Windows' list.
 
-    python lab/alarms_test.py [part ...]      parts: words clock ringing answers habits planner down
+    python lab/alarms_test.py [part ...]      parts: words clock ringing answers habits planner down odd moved
 """
 from here import LAB, ROOT, SCRATCH
 import datetime as dt, json, os, shutil, subprocess, sys, threading, time
-sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+sys.path[:0] = [ROOT, LAB]; LAB_DIR = LAB; sys.stdout.reconfigure(encoding="utf-8")
 from pathlib import Path
 from types import SimpleNamespace as Fake
 LAB = os.environ.setdefault("TERPPILOT_LAB", "alarms"); HOME = Path(SCRATCH + "/alarms-test") / LAB
@@ -63,6 +63,30 @@ BRAIN = ["remind me at nine to call Ana in the evening", "remind me at 9 to wate
          "remind me at five", "remind me to buy four tickets", "remind me at five to call mom tomorrow", "remind me on Friday at midnight to post", "remind me every other day at nine to run", "set the time to 7", "wake me when it is done", "what is a wake word"]
 
 
+def odd_():
+    """What a planner writes besides the forms it was shown, and the quarter hour before twelve."""
+    at = lambda r: dt.datetime.fromtimestamp(r["at"]).strftime("%m-%d %H:%M")
+    with Clock(2026, 12, 23, 9, 0) as c:
+        for text, want in {"wake me at quarter to 12 pm": "12-23 11:45", "remind me at 10 minutes to 12 am to lock up": "12-23 23:50", "remind me at quarter to twelve at night to lock up": "12-23 23:45", "remind me at quarter to 1 pm to eat": "12-23 12:45"}.items():
+            hit = reflex.find(text, PAGE); got = hit and at(when.row(hit.value, c.at)); ok(text, got == want, got)
+        for days, want in (("mon, wed", [0, 2]), ("Mon-Fri", [0, 1, 2, 3, 4]), ("monday through thursday", [0, 1, 2, 3]), (["fri-mon"], [0, 4, 5, 6]), (["weekdays"], [0, 1, 2, 3, 4]), (["weekends", "wed"], [2, 5, 6]), ("every day", list(range(7))), ("Tuesdays and Thursdays", [1, 3]), ([0, 6], [0, 6]), ("mon", [0])):
+            try: got = when.row(dict(at="09:00", days=days), c.at)["days"]
+            except ValueError as e: got = str(e)
+            ok(f"days {days!r}", got == want, got)
+        for days in ("monthly", ["mon", "someday"], "sometimes", ["mon", 9]):
+            try: got = when.row(dict(at="09:00", days=days), c.at)["days"]
+            except ValueError as e: got = ""
+            ok(f"days {days!r}: refused, not half of it", not got, got)
+        ok("7 AM needs no minutes", at(when.row(dict(at="7 AM"), c.at)) == "12-24 07:00")
+        host = Fake(data=HOME / "odd", said="open my calendar every weekday at five past six", desktop=None, push=lambda **k: None, log=lambda *a, **k: None, approve=lambda *a, **k: True, private=lambda: None); (HOME / "odd").mkdir(parents=True, exist_ok=True); h = habits.Habits(host)
+        for step, want in ((dict(at="6:05 PM", days="weekdays"), ("18:05", [0, 1, 2, 3, 4])), (dict(at="09:00", days="mon, wed"), ("09:00", [0, 2])), (dict(at="09:00:00", days=["Mon-Fri"]), ("09:00", [0, 1, 2, 3, 4]))):
+            h.state["schedules"].clear()
+            try: h.schedule(dict(step, request="open my calendar"), None); got = [(x["at"], x["days"]) for x in h.state["schedules"]]
+            except (pc.Trouble, KeyError) as e: got = str(e)
+            ok(f"a request on a schedule: {step}", got == [want], got)
+        h.close(); import backup; got = backup.Backup.times(dict(at="7 PM", days="mon, wed")); ok("a backup reads them the same way", got == dict(at="19:00", days=[0, 2]), got)
+
+
 def words_():
     find = lambda text: reflex.find(text, PAGE)
     def took(do, *a): t = time.perf_counter(); do(*a); return time.perf_counter() - t
@@ -104,6 +128,37 @@ def clock_():
     env = dict(os.environ, TZ="EST5EDT"); r = subprocess.run([sys.executable, "-c", CHANGE, os.path.dirname(os.path.abspath(when.__file__))], capture_output=True, text=True, env=env).stdout.strip()
     ok("every day at nine stays nine when the clocks change, both ways", "'13 09:00', '14 09:00', '15 09:00', '16 09:00'" in r and "'31 09:00', '01 09:00', '02 09:00', '03 09:00'" in r and "92, " in r and "94, " in r, r)
     ok("half past two on the night without one still rings", "'14 03:30'" in r or "'14 01:30'" in r, r)
+
+
+MOVED = r"""
+import sys, os, json, time, datetime as dt; sys.path[:0] = sys.argv[1:3]; import pc, when
+f = lambda t: dt.datetime.fromtimestamp(t["at"]).strftime("%d %H:%M")
+from pathlib import Path
+class Clock:
+    at = dt.datetime(2027, 3, 1, 20).timestamp()
+    def time(self): return self.at
+    def __getattr__(self, name): return getattr(time, name)
+when.time = pc.time = Clock()
+file = Path(sys.argv[3]); file.parent.mkdir(parents=True, exist_ok=True); file.unlink(missing_ok=True); t = pc.Timers(file, lambda *a: None, waits=True)
+t.set(dict(at="07:00", on="2027-03-02", alarm=True)); t.set(dict(at="09:00", days="daily")); t.add(3600, "pasta"); was = t.list[2]["at"]
+t = pc.Timers(file, lambda *a: None, waits=True)            # from the file, as after a start
+real = dt.datetime.fromtimestamp
+class There(dt.datetime):
+    # three hours further west: Windows takes a new zone while a program runs, Python here does not
+    @classmethod
+    def fromtimestamp(cls, at, *a): return real(at - 10800, *a)
+    def timestamp(self): return dt.datetime(*self.timetuple()[:6]).timestamp() + 10800
+    @classmethod
+    def combine(cls, d, x): return cls(d.year, d.month, d.day, x.hour, x.minute)
+when.dt = type("dt", (), dict(datetime=There, date=dt.date, time=dt.time, timedelta=dt.timedelta))
+local = time.localtime; Clock.localtime = lambda self, at: local(at - 10800)
+t.moved(); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list[:2]], t.list[2]["at"] == was)
+"""
+
+
+def moved_():
+    r = subprocess.run([sys.executable, "-c", MOVED, ROOT, LAB_DIR, str(HOME / "moved.json")], capture_output=True, text=True, encoding="utf-8"); out = r.stdout.strip()
+    ok("another time zone: the alarm for seven tomorrow rings at seven there, and the pasta stays", out == "['02 07:00', '02 09:00'] True" or out == "['02 07:00', '01 09:00'] True", out or r.stderr[-300:])
 
 
 def timers(name, rang, **more):
@@ -209,6 +264,8 @@ def habits_():
         t.add(3600, "to call mom"); ok("cancel the pasta timer, and only another reminder is left: he is asked", drop("pasta") is None and len(asked) == 1 and asked[0].startswith("at ") and len(t.list) == 1, (asked, t.list)); ok("he says yes: gone", drop("pasta", True) == "to call mom" and not t.list)
         t.add(3600, "to call mom"); asked.clear(); ok("by its own name it just goes", drop("mom") == "to call mom" and not asked, asked); t.add(3600, "to call mom"); ok("and as the reminder", drop("my reminder") == "to call mom" and not asked, asked)
         t.add(600, None); ok("one without a name, by its length", drop("the 10 minute timer") == "Timer" and not asked, asked); t.add(600, None); ok("but not by the name of another", drop("pasta") is None and len(asked) == 1, asked); t.put([])
+        t.add(600, "steak"); asked.clear(); ok("cancel the tea timer does not end the steak without a word", drop("tea") is None and len(asked) == 1 and len(t.list) == 1, (asked, t.list)); t.add(300, "tea"); asked.clear(); ok("with both of them it is the tea", drop("tea") == "tea" and not asked and [x["what"] for x in t.list] == ["steak"], (asked, t.list)); t.put([])
+        t.add(600, "eggs"); ok("one egg is enough for the eggs", drop("egg") == "eggs" and not asked, asked); t.put([])
         t.set(dict(at="07:00", alarm=True)); asked.clear(); ok("an alarm at another time than he said", drop("6 am") is None and len(asked) == 1 and drop("7 am") == "Alarm" and len(asked) == 1, asked)
         import tongue; tongue.use("de"); t.set(dict(at="07:00", alarm=True)); ok("the same while he speaks German", drop("6 am") is None and len(asked) == 2 and drop("7 am") == "Alarm", asked)
     finally: t.close(); tongue.use("en")
@@ -254,6 +311,6 @@ def down_():
 
 if __name__ == "__main__":
     shutil.rmtree(HOME, ignore_errors=True); HOME.mkdir(parents=True)
-    for part in ("words", "clock", "ringing", "answers", "habits", "planner", "down"):
+    for part in ("words", "clock", "ringing", "answers", "habits", "planner", "down", "odd", "moved"):
         if not PARTS or part in PARTS: globals()[part + "_"]()
     print(f"{count[0]}/{count[1]}", flush=True); os._exit(count[0] != count[1])

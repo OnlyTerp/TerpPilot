@@ -520,10 +520,10 @@ class Timers:
             return next((t for t in self.list if dict(t, at=int(t["at"])) == dict(new, at=int(new["at"]))), None) or self.again(new)
 
     def moved(self):
-        """The PC is in another time zone: an alarm for seven every day rings at seven there."""
+        """The PC is in another time zone: an alarm for seven rings at seven there, every day or once. "In an hour" stays in an hour."""
         with self.lock:
             off = [t for t in self.list if t.get("days") and t["at"] > time.time() and time.strftime("%H:%M", time.localtime(t["at"])) != t["clock"]]
-            new = [dict(t, at=when.following(t, time.time())) if t in off else t for t in self.list]
+            new = [dict(t, at=when.following(t, time.time())) if t in off else dict(t, at=when.there(t)) if t["at"] > time.time() else t for t in self.list]
             if [t["at"] for t in new] != [t["at"] for t in self.list]:
                 self.put(new)
 
@@ -545,7 +545,7 @@ class Timers:
 
     def drop(self, t):
         """This very one, whatever it is called. False if it has rung already."""
-        same = lambda x: x == t or when.often(t) and dict(x, at=0) == dict(t, at=0)         # one that comes back has another moment by now
+        same = lambda x: x == t or (when.often(t) or t.get("on")) and dict(x, at=0) == dict(t, at=0)         # one that comes back has another moment by now, and so has one that moved to another time zone
         with self.lock:
             had = any(same(x) for x in self.list)
             if had:
@@ -555,9 +555,10 @@ class Timers:
     def cancel(self, what, sure=lambda t: True):
         """sure: asks him first, for one that comes back, and for the only one left when he named another."""
         with self.lock:
-            hit = [t for t in self.list if str(what).casefold() in t["what"].casefold()] or [t for t in self.list if when.called(t, " ".join(words.clean(str(what))))]
-            named = set() if hit else set(words.clean(str(what))) - ANY_TIMER
-            hit = hit or (self.list if len(self.list) == 1 and ("alarm" not in str(what).casefold() or self.list[0].get("kind") == "alarm") else [])
+            text = str(what).casefold().strip()
+            hit = [t for t in self.list if text == t["what"].casefold() and text not in ANY_TIMER] or [t for t in self.list if re.search(rf"(?<!\w){re.escape(text)}", t["what"].casefold())] or [t for t in self.list if when.called(t, " ".join(words.clean(text)))]
+            named = set() if hit else set(words.clean(text)) - ANY_TIMER
+            hit = hit or [t for t in self.list if text in t["what"].casefold()] or (self.list if len(self.list) == 1 and ("alarm" not in str(what).casefold() or self.list[0].get("kind") == "alarm") else [])
             if len(hit) != 1:
                 raise Trouble("I could not tell which timer you mean" if self.list else "no timer is running")
         other = named and not named & set(words.clean(hit[0]["what"])) and not (hit[0]["what"] in ("Timer", "Reminder") and A_LENGTH.search(str(what)))

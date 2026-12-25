@@ -71,9 +71,11 @@ class Roll:
             return
 
         def why_not(now):                       # he went to another tab, or the page is over: then this is done
-            nonlocal ended
-            if not u.IsWindow(w.HWND(hwnd)) or u.IsIconic(w.HWND(hwnd)) or shown() != tab:
+            nonlocal ended, tab
+            there = shown()                     # nothing while the browser is drawing its tabs anew: that is no other tab
+            if not u.IsWindow(w.HWND(hwnd)) or u.IsIconic(w.HWND(hwnd)) or None not in (there, tab) and there != tab:
                 return "the page is no longer showing"
+            tab = tab or there
             if now - begun > LONGEST:
                 return "it has been going for twenty minutes"
             at = pages.depth(page.doc)

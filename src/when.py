@@ -19,7 +19,7 @@ import words
 DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 MONTHS = "january february march april may june july august september october november december".split()
 SPANS = dict(daily=[0, 1, 2, 3, 4, 5, 6], weekdays=[0, 1, 2, 3, 4], weekends=[5, 6])
-KEYS = ("kind", "days", "clock", "every", "rang")       # what a line may have besides its moment and what it is about
+KEYS = ("kind", "days", "clock", "on", "every", "rang")       # what a line may have besides its moment and what it is about
 FAR = 5 * 366 * 86400
 
 # ---- reading ---------------------------------------------------------------
@@ -72,13 +72,15 @@ def of_time(m):
         return (0, 0, "midnight", True) if m["noon"] == "midnight" else (12, 0, "", True)
     n = lambda x: reflex.number(re.sub(r"^oh? ", "", x))
     raw = m["h"] or m["h2"] or m["both"][:-2]
-    h, minute, exact = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0"), bool(m["m"]) and raw[0] == "0"
+    h, minute, exact, part = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0"), bool(m["m"]) and raw[0] == "0", m["part"] or ""
     if m["off"]:
         off = 30 if m["off"] == "half" else 15 if "quarter" in m["off"] else n(m["off"])
         if not off or off > 59 or h > 12 or m["off"] == "half" and m["way"] != "past":
             return None
+        if h == 12 and m["way"] not in ("past", "after"):
+            part = dict(am="pm", pm="am").get(part, part)       # "a quarter to 12 pm" is before noon
         h, minute = (h, off) if m["way"] in ("past", "after") else (h - 1 if h > 1 else 12, 60 - off)
-    return None if h > 23 or minute > 59 or m["oc"] and h > 12 else (h, minute, m["part"] or "", exact or h > 12 or h == 0)
+    return None if h > 23 or minute > 59 or m["oc"] and h > 12 else (h, minute, part, exact or h > 12 or h == 0)
 
 
 def usual(h, alarm):
@@ -211,6 +213,41 @@ def asked(said, now=None):
 
 
 # ---- the line for the list -------------------------------------------------
+def on_clock(text):
+    """"18:05" for "18:05", "6:05 PM", "18:05:00" and "6 PM", or nothing."""
+    m = re.fullmatch(r"(\d\d?)(?::(\d\d)(?::00)?)?(?: ?([ap])\.?m\.?)?", str(text or "").strip().casefold())
+    if not m or not (m[2] or m[3]):
+        return ""
+    h, minute = int(m[1]), int(m[2] or 0)
+    if m[3] and 1 <= h <= 12:
+        h = h % 12 + 12 * (m[3] == "p")
+    return f"{h:02}:{minute:02}" if h < 24 and minute < 60 else ""
+
+
+def week(days):
+    """The days in "weekdays", "mon, wed", ["Mon-Fri"] or [0, 2], 0 is Monday. Nothing if a word of it is no day: half of what he wants is worse than being asked again."""
+    days = list(days) if isinstance(days, (list, tuple)) else [days]
+    if days and all(type(d) is int for d in days):
+        return sorted(set(days)) if set(days) <= set(range(7)) else []
+    text = re.sub(r" ?(?:[-\u2013]|\b(?:to|through|thru|until|till)\b) ?", " - ", re.sub(r"\bevery ?day\b|\beach day\b", "daily", " , ".join(map(str, days)).casefold()))
+    out, last, to = set(), None, False
+    for x in re.findall(r"[^\W_]+|-", text):
+        if x in ("every", "each", "on", "and"):
+            continue
+        if x == "-":
+            if last is None or to:
+                return []
+            to = True
+            continue
+        n = next((n for n, d in enumerate(DAYS) if len(x) > 1 and d.startswith(x) or x == d + "s"), None)
+        span = SPANS.get(x) or SPANS.get(x + "s")
+        if n is None and (not span or to):
+            return []
+        out |= set(span) if n is None else {(last + k) % 7 for k in range((n - last) % 7 + 1)} if to else {n}
+        last, to = n, False
+    return [] if to else sorted(out)
+
+
 def row(step, now):
     """What he or the planner wants, as {at, what, kind, and days with clock, or every}. Raises ValueError with words for him."""
     what = str(step.get("for") or "").strip()[:120].encode("utf-8", "ignore").decode()
@@ -220,25 +257,20 @@ def row(step, now):
         if not 1 <= float(step["every"]) <= 60 * 24 * 60:
             raise ValueError("that is not a time I can set")
         return dict(out, at=now + 60 * float(step["every"]), every=float(step["every"]))
-    m = re.fullmatch(r"(\d\d?):(\d\d)(?::00)?(?: ?([ap])\.?m\.?)?", str(step.get("at") or "").strip().casefold())
-    h = int(m[1]) if m else 99
-    if m and m[3] and 1 <= h <= 12:
-        h = h % 12 + 12 * (m[3] == "p")
-    if h > 23 or int(m[2]) > 59:
+    if not (clock := on_clock(step.get("at"))):
         raise ValueError("it needs a time, such as 18:30")
-    clock = f"{h:02}:{m[2]}"
-    if days := step.get("days"):
-        some = [x[:3] for x in re.findall(r"[a-z]+", " ".join(map(str, days)).casefold())] if isinstance(days, list) else [str(days).casefold()[:3]]
-        days = SPANS.get(days) if isinstance(days, str) and days in SPANS else sorted({x for x in days if x in range(7)} if isinstance(days, list) and all(type(x) is int for x in days) else {n for n, d in enumerate(DAYS) if d[:3] in some})
+    if step.get("days"):
+        days = week(step["days"])
         if not days:
             raise ValueError("it needs days, such as daily, weekdays or mon")
-        out.update(days=list(days), clock=clock)
+        out.update(days=days, clock=clock)
         return dict(out, at=following(out, now))
     try:
         date = dt.date.fromisoformat(str(step["on"])) if step.get("on") else None
     except ValueError:
         raise ValueError("that is not a date")
     out["at"] = at(date, clock) if date else following(dict(clock=clock, days=SPANS["daily"]), now)
+    out.update(on=dt.datetime.fromtimestamp(out["at"]).date().isoformat() if not date else date.isoformat(), clock=clock)        # so that seven is seven o'clock in another time zone as well, see pc.Timers.moved
     if out["at"] <= now:
         raise ValueError("that time is already over")
     if out["at"] > now + FAR:
@@ -248,6 +280,11 @@ def row(step, now):
 
 def at(date, clock):
     return dt.datetime.combine(date, dt.time(*map(int, clock.split(":")))).timestamp()
+
+
+def there(t):
+    """When a line that rings once is due by the clock of the time zone the PC is in now. One that was set as "in an hour" has no such clock."""
+    return at(dt.date.fromisoformat(t["on"]), t["clock"]) + t["at"] % 1 if t.get("on") else t["at"]
 
 
 def following(t, after):
@@ -285,6 +322,8 @@ def sound(t):
     out = dict(at=float(t["at"]), what=str(t["what"]), **{k: t[k] for k in KEYS if t.get(k)})
     if out.get("days") or out.get("every"):
         following(out, time.time())
+    elif out.get("on"):
+        there(out)
     if out.get("every", 1) < 1:
         raise ValueError("again and again without a pause")
     if "rang" in out:
