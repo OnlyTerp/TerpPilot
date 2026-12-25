@@ -6,17 +6,6 @@ sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.j
 note = "Its addresses take a ticker symbol, not a company name: /quote/AAPL, /chart/AAPL, /quote/AAPL/profile, /calendar/earnings?symbol=AAPL. If only the company is named and the symbol is not certain, look it up in the site's search box first."
 
 [[find]]
-say = ["symbols", "tickers", "quotes"]
+say = ["symbols", "tickers"]
 url = "https://finance.yahoo.com/quote/{}"
 
-[[find]]
-say = ["charts"]
-url = "https://finance.yahoo.com/chart/{}"
-
-[[find]]
-say = ["company profiles", "profiles"]
-url = "https://finance.yahoo.com/quote/{}/profile"
-
-[[find]]
-say = ["earnings dates", "earnings"]
-url = "https://finance.yahoo.com/calendar/earnings?symbol={}"

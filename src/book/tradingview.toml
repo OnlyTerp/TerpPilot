@@ -38,5 +38,5 @@ say = ["ideas", "trading ideas"]
 url = "https://www.tradingview.com/ideas/"
 
 [[find]]
-say = ["symbols", "tickers", "charts"]
+say = ["symbols", "tickers"]
 url = "https://www.tradingview.com/chart/?symbol={}"

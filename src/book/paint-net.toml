@@ -26,11 +26,6 @@ keys = "ctrl+shift+d"
 told = "Duplicated the layer"
 
 [[do]]
-say = ["open the layer properties", "show the layer properties", "rename this layer", "change the layer opacity"]
-keys = "f4"
-told = "Opened the layer properties"
-
-[[do]]
 say = ["adjust the levels", "open the levels", "change the levels"]
 keys = "ctrl+l"
 told = "Opened the levels"

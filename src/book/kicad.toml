@@ -21,11 +21,6 @@ keys = "ctrl+f5"
 told = "Started the zoom to an area"
 
 [[do]]
-say = ["center on the cursor", "center the view on the cursor"]
-keys = "f4"
-told = "Centered the view on the cursor"
-
-[[do]]
 say = ["switch the units", "toggle the units", "change the units"]
 keys = "ctrl+u"
 told = "Switched the units"

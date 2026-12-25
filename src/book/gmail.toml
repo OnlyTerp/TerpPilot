@@ -1,5 +1,5 @@
 name = "Gmail"
-says = ["gmail", "google mail"]
+says = ["gmail"]
 site = ["mail.google.com"]
 tried = false
 # The first is the list of Gmail's own # addresses, the third shows that a + in them is a space

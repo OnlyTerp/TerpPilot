@@ -42,6 +42,8 @@ Whole add-ons in `kit/examples`, each with its test. `python kit/kit.py new play
 
 Often it is not needed. TerpPilot already works any window by its buttons and fields. An add-on is worth it when it is **faster** than clicking (a call instead of six clicks), when it does something **no window shows**, or when it **knows** something the planner cannot see.
 
+If all you want is a page, a search or a shortcut of an app by name, that is no add-on but a small text file for TerpPilot itself: [Add an app](../CONTRIBUTING.md#add-an-app).
+
 ## addon.py
 
 | | |

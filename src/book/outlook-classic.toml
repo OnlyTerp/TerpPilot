@@ -15,7 +15,7 @@ keys = "ctrl+3"
 told = "Went to the contacts"
 
 [[do]]
-say = ["go to my tasks", "switch to tasks", "show my tasks"]
+say = ["go to my tasks", "switch to tasks"]
 keys = "ctrl+4"
 told = "Went to the tasks"
 

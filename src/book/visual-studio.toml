@@ -45,11 +45,6 @@ keys = "ctrl+alt+o"
 told = "Opened the Output window"
 
 [[do]]
-say = ["open the properties window", "show the properties window"]
-keys = "f4"
-told = "Opened the Properties window"
-
-[[do]]
 say = ["open the breakpoints window", "show all breakpoints"]
 keys = "ctrl+alt+b"
 told = "Opened the Breakpoints window"

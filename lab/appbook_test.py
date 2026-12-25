@@ -67,7 +67,7 @@ check("a part of a site", appbook.on("https://www.google.com/maps/@1,2", "google
 
 # ---- his words ----------------------------------------------------------------------
 github, slack = (tomllib.loads((appbook.BOOK / f"{n}.toml").read_text("utf-8")) for n in ("github", "slack"))
-acts, went, notes = [], [], []
+acts, went, notes, ways = [], [], [], []
 class Window:
     def __init__(self, app, url="", works=True, web=True):
         self.app, self.url, self.title, self.text, self.works, self.at = app, url, "a", "b", works, dict(window_id=1)
@@ -75,8 +75,8 @@ class Window:
     def read(self): return self
     def describe(self): return self.text
 def act(step, window): acts.append(step); window.text += "!" * window.works
-H = Fake(asked="", log=lambda *a, **k: notes.append(k), desktop=Fake(go=lambda url, stay, w: went.append(url) or "new page"), terppilot=Fake(act=act, check=lambda: None, window=None))
-A = appbook.Appbook(H); A.book = appbook.Book([github, slack])
+H = Fake(asked="", log=lambda *a, **k: notes.append(k), desktop=Fake(go=lambda url, stay, w: went.append((url, w)) or NEW), terppilot=Fake(act=act, check=lambda: None, window=None, past=Fake(add=lambda *a: ways.append(a))))
+NEW = Window("chrome.exe", "https://github.com/new"); NEW.at = dict(window_id=2); A = appbook.Appbook(H); A.book = appbook.Book([github, slack])
 def says(text, window=None): H.asked = text; return A.quick(text, window)
 GH, SL, PAD = Window("chrome.exe", "https://github.com/a/b"), Window("Slack.exe"), Window("notepad.exe", web=False)
 check("a page from anywhere", says("Can you open my GitHub pull requests?", PAD)["go"] == "https://github.com/pulls")
@@ -102,16 +102,37 @@ G = "https://mail.google.com/mail/u/"; check("the account that is in front stays
 shop = appbook.Book([dict(base, find=[dict(say=["orders"], url="https://thing.com/s?q={}", main=True)])]); check("a whole site", shop.find("search thing for blue mugs")[2] == "blue mugs" and shop.find("look for blue mugs on thing")[2] == "blue mugs" and not shop.find("search thing for it"))
 check("not two main searches", appbook.wrong(dict(base, find=[dict(say=[x], url="https://thing.com/{}", main=True) for x in ("a", "b")])))
 
+every = appbook.Book(list(apps.values()))
+for text in ("search google maps for coffee near me and text the best one to Sam", "search gmail emails for invoices and delete them", "search google drive for the budget then email it to Ana", "search google calendar for dentist and delete it", "search github issues for login and apply the label",
+             "directions to the airport from my hotel", "directions to work by bus", "directions to the airport on apple maps", "give me directions to assemble the desk from the pdf", "directions to install python", "directions to my next meeting", "directions to where Sam lives",
+             "search google drive for what Sam sent me yesterday", "search google drive for the file I was working on last night", "check my gmail messages for anything from Sam", "check github issues for anything new", "go to home on x"):
+    t = reflex.plain(text); check(f"left to the planner: {text!r}", not every.find(t) and (not every.place(t) or reflex.home_of(t)), every.find(t))
+for text, what in {"search google maps for bed bath and beyond": "bed bath and beyond", "directions to the airport": "the airport", "directions to salt and pepper grill": None, "search google drive for the budget": "the budget", "search the target store for lamps": "lamps"}.items():
+    hit = every.find(reflex.plain(text)); check(f"{text!r} is {what!r}", (hit and hit[2]) == what, hit)
+check("a trick address", not any(appbook.on(x, "github.com") for x in ("https://evil.com\\.github.com/", "https://github.com/a/../b", "https://github.com/%2e%2e/x")))
+check("the Wikipedia in front keeps its language", appbook.account("https://en.wikipedia.org/w/index.php?search=x", "https://de.wikipedia.org/wiki/A") == "https://de.wikipedia.org/w/index.php?search=x")
+check("the program in front is not left for a page", not appbook.Appbook(Fake(asked="", log=None)).runs(github, SL) and A.runs(slack, SL))
+hasty = Window("chrome.exe"); hasty.hasty = True; check("his ears do not wait for a browser", A.where(hasty)() == "")
+
 # ---- doing it, and telling the planner --------------------------------------------------
 def fails(f):
     try: f(); return ""
     except Exception as e: return str(e)
 if os.name == "nt":
-    A.serve(says("open my github issues"), PAD); check("the page is opened in his browser", went == ["https://github.com/issues"] and H.terppilot.window == "new page")
+    A.serve(says("open my github issues"), PAD); check("the page is opened in his browser", went == [("https://github.com/issues", None)] and H.terppilot.window is NEW and ways[0][0] == "went", (went, ways))
+    A.serve(says("open my github issues"), GH); check("in the same tab when the site is in front", went[-1] == ("https://github.com/issues", GH), went)
+    GD = Window("chrome.exe", "https://docs.google.com/document/d/1"); A.serve(says("open my github issues"), GD); check("a document in front stays", went[-1][1] is None)
     A.serve(says("open my threads", SL), SL); check("the key goes through the pilot, which asks where it has to", acts == [dict(do="key", keys="ctrl+shift+t")], acts)
-    check("nothing changed: then it does not say that it worked", "nothing changed" in fails(lambda: A.serve(dict(do="appbook", keys="ctrl+k"), Window("slack.exe", works=False))))
-    n = len(acts); check("no other key", "no such shortcut" in fails(lambda: A.serve(dict(do="appbook", keys="ctrl+w"), SL)) and len(acts) == n)
-    check("no other address", "not in the book" in fails(lambda: A.serve(dict(do="appbook", go="https://evil.com/"), SL)) and len(went) == 1)
+    check("nothing changed: then it does not say that it worked", "nothing changed" in fails(lambda: A.serve(appbook.Sure(do="appbook", keys="ctrl+k"), Window("slack.exe", works=False))))
+    n = len(acts); check("no other key", "no such shortcut" in fails(lambda: A.serve(appbook.Sure(do="appbook", keys="ctrl+w"), SL)) and len(acts) == n)
+    check("no other address", "not in the book" in fails(lambda: A.serve(appbook.Sure(do="appbook", go="https://evil.com/"), SL)) and len(went) == 3)
+    check("nor a key of another app", "no such shortcut" in fails(lambda: A.serve(appbook.Sure(do="appbook", keys="ctrl+shift+t"), GH)) and len(acts) == n)
+    check("what a model wrote is never done here", all("only for what he said" in fails(lambda: A.serve(dict(do="appbook", **x), SL)) for x in (dict(go="https://github.com/issues"), dict(keys="ctrl+k"))) and len(acts) == n and len(went) == 3)
+    def no(step, window): raise PermissionError("Press f6")
+    import pc; H.terppilot.act = no
+    try: A.serve(says("open my threads", SL), SL); got = None
+    except Exception as e: got = e
+    check("his no is a no, and no fault", isinstance(got, pc.Declined), got); H.terppilot.act = act
 H.terppilot.window = GH; check("the planner hears about the app in front", "About GitHub" in A.around() and "ctrl+k" in A.around() and "Slack" not in A.around())
 H.terppilot.window = PAD; check("and nothing about any other", A.around() == "")
 H.terppilot.window = None; check("nor without a window", A.around() == "")

@@ -102,6 +102,7 @@ def big(text):
     return text[:1].upper() + text[1:]
 
 
+QUIET["appbook"] = None         # a page it opened goes back like any other, and a key is noted by the step it is
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 
 

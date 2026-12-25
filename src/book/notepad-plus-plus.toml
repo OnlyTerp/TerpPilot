@@ -36,11 +36,6 @@ keys = "shift+f2"
 told = "Went to the previous bookmark"
 
 [[do]]
-say = ["next find in files result", "go to the next find in files result"]
-keys = "f4"
-told = "Went to the next Find in Files result"
-
-[[do]]
 say = ["go to the matching brace", "go to the matching bracket", "jump to the matching brace"]
 keys = "ctrl+b"
 told = "Went to the matching brace"
