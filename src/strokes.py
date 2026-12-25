@@ -112,7 +112,8 @@ class Pen:
         """Posted, unless keys are to be held with it, or he holds one that must not count: then the window is told so for that moment only. A trip has told it already."""
         if self.trip or not hold and not self.stuck and not any(u.GetAsyncKeyState(m) & 0x8000 for m in MODS[:3]):
             for m in messages:
-                u.PostMessageW(self.hwnd, *m)
+                if m[0] != 0x102:               # from a key that waits in its queue the window makes the letter by itself. Only one that is sent past the queue needs it
+                    u.PostMessageW(self.hwnd, *m)
             return
         them, me, out = u.GetWindowThreadProcessId(self.hwnd, None), k.GetCurrentThreadId(), c.c_size_t()
         was = (c.c_ubyte * 256)()
@@ -222,7 +223,7 @@ class Pen:
                 time.sleep(.01)
         except BaseException:
             if aim and mine:                    # he said stop: it goes back to where it was, and so does a list that has scrolled, else another row lies there by now
-                at = aim.home
+                at = aim.aside if aim.lift and aim.lies else aim.home
                 try:
                     aim.back()
                 except comtypes.COMError:       # the page is gone
@@ -248,16 +249,17 @@ class Aim:
     Called with where the hand is, gives where it goes next, or None: let go. place: where the target is by now. inner: a few points from there further into it.
     lift: brings a target that is out of sight into view, once the thing is held, and says whether it is to be seen.
     back: puts a list that has scrolled meanwhile back. home: where it is let go when it is given up. once: he was asked about it, so there is no second try.
+    aside: for a thing that did not even come along (lies): let go where it was pressed, that would be a click on it.
     own: where the thing itself lay. That it looks pressed there is no news of a target beside it."""
 
     def __init__(self, hwnd, start, place, inner, lift=None, own=None):
         self.hwnd, self.start, self.place, self.inner, self.raises, self.goal, self.own = hwnd, start, place, inner, lift, place(), own
         self.begin()
-        self.source, self.back, self.home, self.once = self.look(start), lambda: None, start, False
+        self.source, self.back, self.home, self.aside, self.once = self.look(start), lambda: None, start, start, False
         self.before = None if lift else self.look(self.goal, own)
 
     def begin(self):
-        self.slow, self.there, self.first, self.turn, self.last, self.seen, self.carried, self.gone, self.lift = 0.0, 0.0, 0.0, 0, None, False, False, 0.0, self.raises
+        self.lies, self.slow, self.there, self.first, self.turn, self.last, self.seen, self.carried, self.gone, self.lift = True, 0.0, 0.0, 0.0, 0, None, False, False, 0.0, self.raises
 
     def look(self, at, own=None):
         """The window around this place. own: a part of it that is left blank."""
@@ -281,13 +283,16 @@ class Aim:
     def __call__(self, at, trip=None):
         now = time.perf_counter()
         self.there, self.first = self.there or now, self.first or now
-        if now - self.first > 6:                # it never comes to rest; where it lies then is read afterwards
+        if now - self.first > 6:                # it never comes to rest; where it lies then is read afterwards. But on the way there it lies over something else
+            if self.lift or math.dist(at, self.goal) > 4.5:
+                raise Trouble("this PC is too busy to bring it there, so I put it back")
             return None
         if self.lift:
             if not trip and self.still():
                 if now - self.there > 1.5:
                     raise Trouble("I dragged it, but nothing on the page moved")
                 return at
+            self.lies = False
             try:
                 there = self.lift()
             except comtypes.COMError:           # it answers nobody just now
@@ -1193,9 +1198,10 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if b and effects.icon(b[0][2].get("label") or "") in ("delete", "send", "buy", "post"):
             return f"Drag {a[0][2].get('label') or 'this' if a else 'this'} to {b[0][2]['label']}"
 
-    def nowhere(self, window, start, end):
-        """Where a drag that he said yes to is let go when he stops it after all: where it began, but not when that is a press he has to be asked for. Then close by, where nothing lies."""
-        if not self.meant(window, start, start):
+    def nowhere(self, window, start, end, beside=False):
+        """Where a drag that he said yes to is let go when he stops it after all: where it began, but not when that is a press he has to be asked for. Then close by, where nothing lies.
+        beside: there in any case."""
+        if not beside and not self.meant(window, start, start):
             return start
         r = self.rect(window)
         l, t, r, b = pages.box_of(window.doc) if window.doc else (r.left, r.top, r.right, r.bottom)
@@ -1289,9 +1295,12 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         aim.back = rolled.back
         if asked:
             aim.once, aim.home = True, self.nowhere(window, a, b)
+        if far:
+            aim.aside = self.nowhere(window, a, b, True)
         way = "across" if abs(b[0] - a[0]) > abs(b[1] - a[1]) else "down"
-        landed = self.landed(window, row, target, step.get("edge"), way, aim)
-        first = [a, tuple(p + 14 * (q - p) / long for p, q in zip(a, b))] if far else points
+        landed = self.landed(window, row, target, step.get("edge"), way, aim, bool(far))
+        pull = far and 14 * native.zoom(window.at["window_id"])         # a page counts in points of its own, and many wait for 8 or 10 of them
+        first = [a, tuple(p + pull * (q - p) / long for p, q in zip(a, b))] if far else points
         got = self.stroke(window, first, min(long, 500) if far else long, button, hold, aim, row)
         if why := landed(got):
             raise Trouble(why)
@@ -1385,9 +1394,10 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         now.back = lambda: [p.SetScrollPercent(*at) for (_, p), at in zip(parts, was) if stands(p) != at]
         return now
 
-    def landed(self, window, row, target, edge, way, aim):
+    def landed(self, window, row, target, edge, way, aim, far=False):
         """Looks at the page now. Asked after the drag, it reads where the thing really is and gives nothing when that is where it was meant to go, else what to tell him.
-        It keeps looking for most of a second, because many pages show the new order only after a slide."""
+        It keeps looking for most of a second, because many pages show the new order only after a slide.
+        far: the list was scrolled on the way. Then a thing that is out of sight has not gone into anything: it is brought into view, and only what is seen beside the target counts."""
         name = lambda r: " ".join((r.get("label") or "").split())
         same = lambda r, x: r["role"] == x["role"] and name(r) == name(x)
         mid = lambda r, n: (r["at"][n] + r["at"][n + 2]) / 2
@@ -1400,10 +1410,19 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         many, was, before = {id(x): sum(same(r, x) for r in rows) for x in (row, target)}, inner(rows), rolled()
         moved = lambda r: max(abs(r["at"][i] - row["at"][i] + rolled()[i % 2] - before[i % 2]) for i in range(4)) > 5       # by itself, and not with the list
 
+        def seen():
+            rows = window.steady().body
+            return rows, *[next((r for r in rows if r["id"] == x["id"] and same(r, x)), None) or next((r for r in rows if same(r, x)), None) if many[id(x)] < 2 else None for x in (row, target)]
+
         def look(got, late):
             """None: it is there. Else what is wrong."""
-            rows = window.steady().body
-            me, it = [next((r for r in rows if r["id"] == x["id"] and same(r, x)), None) or next((r for r in rows if same(r, x)), None) if many[id(x)] < 2 else None for x in (row, target)]
+            rows, me, it = seen()
+            if far and late and not (me and it):
+                try:
+                    self.fetch(row)
+                except (comtypes.COMError, ValueError, AttributeError):         # the page has made its rows anew
+                    pass
+                rows, me, it = seen()
             if edge and me and it:
                 line = sorted((r for r in rows if r["role"] == it["role"] and over(r, it, 1 - n)), key=lambda r: mid(r, n))
                 if len(line) > 1 and any(r is me for r in line):
@@ -1414,12 +1433,16 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                         beside = " and ".join(f"{'after' if k < i else 'before'} {name(line[k])[:60]!r}" for k in (i - 1, i + 1) if 0 <= k < len(line) and abs(line[k]["at"][1 - n] - it["at"][1 - n]) < 3)
                         return f"it did not land there: it is now {beside or 'somewhere else on the page'}"
                     return self.nothing(got)
+            if far and late and not edge and got and not me and many[id(row)] == 1:
+                return None                     # the page took it, and it is in no list any more: it has gone into that
+            if far and not (me and it):
+                return self.nothing(got) if got is False or me and not moved(me) else f"I let it go, but I do not see it {'beside' if edge else 'at'} that now"
             if edge and many[id(row)] == many[id(target)] == 1 and not (me and it):      # one of them is out of sight by now
                 self.fetch(target)
                 return "I let it go, but I do not see it beside that now"
             if me and moved(me):
                 return None if not it or by(me, it) else "it did not land there: it is somewhere else on the page now"
-            there = late and (inner(rows) != was or not me and many[id(row)] == 1 or aim.before is not None and aim.differ(aim.look(aim.goal), aim.before))
+            there = late and not far and got is not False and (inner(rows) != was or not me and many[id(row)] == 1 or aim.before is not None and aim.differ(aim.look(aim.goal), aim.before))
             return None if there else self.nothing(got)     # else: it has gone into it, or something new stands there
 
         def landed(got):
@@ -1591,7 +1614,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         goal, tick = low + max(0, min(100, want)) / 100 * span, max(q.CurrentSmallChange or 0, span / 100)
         r = row["el"].CurrentBoundingRectangle
         wide, high_ = r.right - r.left, r.bottom - r.top
-        whole, way = max(wide, high_) > max(3 * min(wide, high_), 60 * (u.GetDpiForWindow(window.at["window_id"]) or 96) / 96), row["el"].CurrentOrientation         # a handle can be thin and high, but not that high
+        long, way = max(wide, high_), row["el"].CurrentOrientation
+        # A handle can be thin and high, but not that high. A short one is the whole track only when it lies the way the page says that the slider goes: a handle stands across it
+        whole = long > 3 * min(wide, high_) and (long > 60 * (u.GetDpiForWindow(window.at["window_id"]) or 96) / 96 or way == (1 if wide >= high_ else 2))
         flat = wide >= high_ if whole or not way else way == 1          # only its handle: the form of that says nothing, and a square one is a point higher than wide at scaling 125. So the page is asked
         thumb = min(wide, high_)
         spot = lambda v: (r.left + thumb / 2 + v * (wide - thumb), r.top + high_ / 2) if flat else (r.left + wide / 2, r.bottom - thumb / 2 - v * (high_ - thumb))

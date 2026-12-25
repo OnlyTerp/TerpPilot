@@ -70,6 +70,17 @@ def answers():
     check("answered in the same moment: the card is gone, 150 times", late == 0, late)
 
 
+def again():
+    """The bar lost its connection while something waited for him to do his part."""
+    s = Quiet(); s.showing, s.active, turn = threading.RLock(), None, types.SimpleNamespace(say="Sign in, then I go on"); part = types.SimpleNamespace(turn=turn); s.host = types.SimpleNamespace(addons=dict(handover=part), log=lambda *a, **k: None)
+    s.back_again(); check("it still waits: the bar hears of it again", s.sent == [dict(t="turn", text=turn.say)], s.sent); part.turn = None; s.sent.clear(); s.back_again(); check("it is over: nothing brings it back", s.sent == [], s.sent)
+    part.turn = turn
+    def push(**m): s.sent.append(m); part.turn = None
+    s.push = push; s.back_again(); check("over in that very moment: the last word is that it is over", [m["text"] for m in s.sent] == [turn.say, ""], s.sent)
+    bar = (Path(app.__file__).parent / "ui/capsule.html").read_text("utf-8"); check("and the bar forgets it with the connection", re.search(r"ws\.onclose=[^\n]+?\byours=''[^\n]+?paint\(\)", bar))
+    check("Silent closes the sound, and nothing touches it afterwards", re.search(r"function silence\(m\)[^\n]+clearTimeout\(nap\);if\(ctx\)\{ctx\.close\(\);ctx=null", bar))
+
+
 def jobs():
     """The buttons, as the panel sends them, down to the agent and the video job themselves."""
     workers.WORK = OUT / "work"; workers.Workers.ready = lambda team: None; s = Quiet()
@@ -97,6 +108,7 @@ def pages():
     """Every button of the list on the left has its page, and every page its button. A merge lost one once, and nobody saw it."""
     text = (Path(app.__file__).parent / "ui/panel.html").read_text("utf-8"); buttons = re.findall(r'<button data-page="(\w+)"', text); drawn = re.findall(r"(?m)^(\w+)\(\)\{", text[text.index("const V={"):]); known = re.findall(r"'(\w+)'", re.search(r"page=\[(.+?)\]\.includes", text)[1])
     check("each button of the settings window has its page, and each page its button", len(buttons) > 5 and sorted(buttons) == sorted(drawn) == sorted(known), (buttons, drawn, known))
+    shy = re.findall(r"(\w+):'", re.search(r"const SHY=\{(.+?)\}", text)[1]); check("live, or with the screen shared, every page with his words on it is hidden", sorted([*shy, "settings", "usage"]) == sorted(drawn), (shy, drawn))
     opened = {x: "panel.html" for x in re.findall(r"page==='(\w+)'|location\.hash='(\w+)'", text) for x in x if x} | {x: f.name for f in Path(app.__file__).parent.glob("*.py") for x in re.findall(r'(?:"open-panel", |act="show", )page="(\w+)"', f.read_text("utf-8"))}
     check("and whatever opens a page or fills one finds it", len(opened) > 5 and not set(opened) - set(drawn), {k: v for k, v in opened.items() if k not in drawn})
 
@@ -136,4 +148,4 @@ def opening():
 
 
 if __name__ == "__main__":
-    pages(); opening(); rows(); answers(); jobs(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    pages(); opening(); rows(); answers(); again(); jobs(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

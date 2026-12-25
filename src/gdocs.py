@@ -97,6 +97,7 @@ def held(want, got):
 
 class Sheet(Table):
     """The sheet that is showing, as Google's plain copy has it. Its rows and columns are called what they are called in the sheet."""
+    beyond = ""                             # which rows are not in the list that block() gave, in words
 
     def __init__(self, home, key, grid, doc):
         self.home, self.key, self.el, self.where, self.name, self.sheet, self.part, self.first = home, key, None, "", "", True, False, 0
@@ -159,7 +160,7 @@ class Sheet(Table):
         return [" | ".join(["row"] + [letters(c) for c in cols])] + [f"{n} | " + " | ".join(x) for n, x in rows if any(x)]
 
     def block(self, at=1):
-        """The list in this sheet, its headings first, as (row, texts): the one around that row, or the first one. Two empty rows end a list."""
+        """The list in this sheet, its headings first, as (row, texts): the one around that row, or the first one. Two empty rows end a list. What stands beyond them is told in beyond."""
         rows, lists, gap = [(n, [self.text(n, c) for c in range(self.wide)]) for n in range(1, self.high)], [[]], 0
         for n, texts in rows:
             gap = 0 if any(texts) else gap + 1
@@ -167,10 +168,13 @@ class Sheet(Table):
                 lists.append([])
             if not gap:
                 lists[-1].append((n, texts))
-        lettered = lambda texts: sum(bool(re.search(r"[^\W\d_]", x)) for x in texts) > 1
+        every, lettered = lists, lambda texts: sum(bool(re.search(r"[^\W\d_]", x)) for x in texts) > 1
         lists = [some[next((i for i, (_, texts) in enumerate(some[:10]) if lettered(texts)), len(some)):] for some in lists]        # what stands above the headings is a title
         lists = [some for some in lists if len(some) > 1]
-        return next((some for some in lists if some[0][0] <= at <= some[-1][0]), lists[0] if lists else [])
+        one = next((some for some in lists if some[0][0] <= at <= some[-1][0]), lists[0] if lists else [])
+        other = sorted({n for some in lists if some is not one for n, _ in some} | {n for some in every for n, _ in some if one and n > one[-1][0]})
+        self.beyond = f"The sheet has {len(other)} more row{'s' * (len(other) != 1)}, from row {other[0]} on. Two empty rows end a list, so {'they are' if len(other) > 1 else 'it is'} not in this one" if other else ""
+        return one
 
     # what fill in across.py needs of a table that it writes to
     same = staticmethod(held)
@@ -366,7 +370,9 @@ For a question about the text use page."""
             names = ", ".join(json.dumps(s[2][:60], ensure_ascii=False) for s in (hits or found)[:6])
             raise Trouble(f"{'more than one Google sheet fits that' if hits else 'no Google sheet of that name is open'}: {names}. Ask him which one" if found else "I see no Google sheet that is open")
         x, tab, title = hits[0]
-        return self.read_tab(x, tab["id"]).all().block(), title
+        sheet = self.read_tab(x, tab["id"]).all()
+        rows, self.beyond = sheet.block(), sheet.beyond
+        return rows, title
 
     def read_tab(self, x, id):
         """The sheet in this tab of a window, all of it."""

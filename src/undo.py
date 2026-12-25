@@ -255,6 +255,8 @@ def take(me, step):
                 continue                # he may still want it later, as after a stop in the middle
             except Exception as e:
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {str(e).rstrip('.')[:160]}.")
+                if d.kind == "note" and isinstance(e, pc.Trouble):
+                    continue            # his notes are in one file, and another program holds it just now: this may be the only way back to all of them, so it stays on the list
             past.drop(d)
         if theirs:                      # he hears whose it was
             done, things = good[had[0]:], [x for x in good[had[0]:] if x and not x.endswith(".")]

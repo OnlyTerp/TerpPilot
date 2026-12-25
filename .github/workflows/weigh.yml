@@ -1,8 +1,6 @@
 name: how heavy it is
-# How long TerpPilot loads, what it holds and what it costs while nothing happens: lab/weigh.py. By hand, for a change that is about that.
+# This branch beside next. How long TerpPilot loads, what it holds and what it costs while nothing happens: lab/weigh.py. By hand, for a change that is about that.
 on:
-  push:
-    branches: ['claude/project-thread-*']
   workflow_dispatch:
 permissions:
   contents: read

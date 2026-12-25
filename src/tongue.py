@@ -108,12 +108,25 @@ class Words:
         d = ALL[of]
         self.says, self.cards, self.about, self.gaps = ([(re.compile(re.escape(k).replace(r"\{\}", "(.+?)"), re.S), v) for k, v in sorted(d.get(kind, {}).items(), key=lambda x: -len(x[0].replace("{}", "")))] for kind in ("says", "cards", "about", "gaps"))
         polite, yes = row(d["please"]), either(d["yes"])
+        self.polite = {plain(x) for x in d["please"]}
         self.front, self.back = re.compile(rf"(?:(?:{polite}) )+(?=\S)"), re.compile(rf"(?: (?:{polite}))+$")
         self.yes, self.no = re.compile(rf"(?=(?:.* )?(?:{yes})(?: |$))(?:(?:{row(d['yes'] + d['please'])})(?: |$))+"), re.compile(rf"\b(?:{either(d['no'])})\b")
         self.nay = re.compile(rf"(?:(?:{row(d['no'] + d['stop'] + d['please'] + d.get('sounds', []) + [*CALLS])})(?: |$))+")
         self.sounds = re.compile(rf"^(?:(?:{row(d.get('sounds', []))}) )+")
+        self.lead = re.compile(rf"^(?:(?:{row(d.get('sounds', []) + d.get('heads', []))}) )+")
+        self.behind = re.compile(rf"(?: (?:{row(d.get('tails', []))}))+$")
+        self.before = re.compile(rf"(?:(?:{row(d['yes'] + d['no'] + d['stop'] + d['please'] + d.get('sounds', []) + d.get('heads', []) + d.get('amiss', []) + [*CALLS])})(?: |$))+")
+        self.amiss = re.compile(rf"(?:{either(d.get('amiss', []))})$")
+        self.because = re.compile(rf"(?:{either(d.get('because', []))}) \S")
         self.agrees = re.compile(rf"(?:^| )(?:{either(d.get('agrees', []))})$")
+        self.yea = re.compile(rf"\b(?:{yes})\b")
+        self.halfway = re.compile(rf"(?:^| )(?:{either(d.get('opens', []))})(?: (?:{polite}))*$")
+        self.unsure = re.compile(rf"(?:^| )(?:{either(d.get('unsure', []))})(?: |$)")
         self.nope = re.compile(rf"(?:{re.escape(plain(d['no'][0]))} )+")
+        no, before = either(d["no"]), either(d.get("before", []))
+        self.back_out = re.compile(rf"(?:\S+ ){{0,2}}(?:{no})(?: |$)|.* (?:{no})$")             # "mach das nicht", but not "sag Anna, dass ich nicht komme"
+        self.sooner = re.compile(rf"(?:.* )?(?!(?:{either(d['the'])}) )\S+ (?:{before})(?: |$)|(?:{before})(?: |$)")          # "leggi prima", but not "leggi la prima"
+        self.also = re.compile(rf"(?:(?:{either(d['and'])}) )+")
         self.instead = re.compile(rf"(?:{either(d.get('instead', []))})(?: |$)")
         self.hail = re.compile(rf"^(?:(?:{polite}) )*?(?P<hey>(?:{either(CALLS)}) )?(?P<name>{NAME})(?: |$)")
         self.between = re.compile(rf"(?: (?:{row(d['please'] + d.get('amid', []))}))+(?= )")
@@ -124,15 +137,25 @@ class Words:
         self.asking = re.compile(rf"(?:{either(d['asks'])})(?: |$)")
         self.more = re.compile(rf"(?:^| )(?:{either(d['more'])})$")
         self.nothing = re.compile("|".join(re.escape(plain(x)) + (".*" if x.endswith("*") else "") for x in d["nothing"]))
+        # what only stands around a command and never belongs to a yes: "könnten Sie", "euh", and behind it "stp", "pra mim"
+        self.opens, self.closes = re.compile(rf"(?:(?:{either(d['please'] + d.get('openers', []))}) )+(?=\S)"), re.compile(rf"(?: (?:{either(d['please'] + d.get('closers', []))}))+$")
+        self.forms = {plain(k): v for k, v in d.get("forms", {}).items()}         # "abrí" is "abre", "öffnen Sie" is "öffne"
+        self.formed = re.compile(rf"({either(self.forms)}) (?=\S)")
+        self.unsought = re.compile("|".join((".* " if x.startswith("...") else "") + re.escape(plain(x)) + (r"$" if x[0] in ".=" else r"(?: |$)") for x in d.get("unsought", [])) or "(?!)")
+        self.remarks, self.few = (re.compile(rf"(?:{either(d.get(k, []))})(?: |$)") for k in ("remarks", "some"))
+        self.apart = re.compile(rf"(?:^|, ?| )(?:(?:{either(d['and'])}) )?(?:{either(d.get('apart', []))})(?: |$)")
         self.the = re.compile("(?:" + "|".join(re.escape(plain(x)) + ("" if x.endswith("'") else " ") for x in d["the"]) + ")")
         self.then = re.compile(rf" (?:{either(d['and'])}) (?=(?:(?:{polite}) )*(?:{either(d['orders'] + d['asks'])})(?: |$))")
         self.join = re.compile(rf"\b(?:{either(d['and'])})\b")
         self.numbers = {plain(w): n for n, w in enumerate(d["numbers"]["words"])} | {plain(w): n for w, n in d["numbers"]["more"].items()}
         self.breaks = [(re.compile(rf"[ ,.]*\b(?:{'|'.join(re.escape(x) for x in d[k])})\b[,.]? *", re.I), mark) for k, mark in (("paragraph", "\n\n"), ("line", "\n"))]
+        self.many = re.compile(rf"\b(?:\d+|{either(w for w, n in self.numbers.items() if n != 1)})\b")             # without "un" and "ein": "für die Nudeln und ein Ei" is one timer
+        self.does = re.compile(rf"(?:{either(d['orders'])})(?:me|mi|te|le|les|lo|la|los|las|li|nos|gli)?(?: |$)")          # "mándale" as well
         self.clock = Clock(d["when"], self.numbers) if "when" in d else None
         slots = dict(n=rf"(?P<n>\d+|{either(self.numbers)})", x=r"(?P<x>\S+(?: \S+){0,4})", words=r"(?P<words>\S.*)", site=rf"(?P<site>{reflex.WHERE})",
                      items=r"(?P<items>\S+(?: \S+){0,19}?)", when=rf"(?P<when>{self.clock.words})" if self.clock else "(?!)")
         self.amid = re.compile(rf" (?:{either(d.get('amid', []))})(?: (?:{either(d.get('amid', []))}))*(?= )")
+        self.trail = re.compile(rf" (?:{either(d.get('amid', []))})$")
         self.some = re.compile("(?:" + "|".join(re.escape(plain(x)) + ("" if x.endswith("'") else " ") for x in sorted(d["the"] + d.get("some", []), key=len, reverse=True)) + ")")
         self.through = {plain(x) for x in d.get("through", [])}
         self.unsung = re.compile(rf"\b(?:{either(d.get('unsung', []))})\b")
@@ -177,6 +200,7 @@ class Words:
             return None
         if (left := self.uncalled(text)) and (done := self.command(left)):
             return done
+        text = self.shorter(text)
         done = self.exactly(text)
         if not done:
             said, where = flat(text)
@@ -185,7 +209,21 @@ class Words:
             done = None if done in ("volume up", "volume down") else done        # "mach bitte die Musik lauter" is the brain's, lab/tongue_test.py holds that
         return done or None
 
+    def shorter(self, text):
+        """The same without what only stands around it, and with the usual form of its verb: "Könnten Sie bitte Excel öffnen?" is "Excel öffnen", "Cerrá esta pestaña" is "Cierra esta pestaña"."""
+        said, where = flat(text)
+        if not said or said in self.fixed or self.peel(said)[0] in self.fixed:
+            return text
+        a = m.end() if (m := self.opens.match(said)) else 0
+        b = m.start() if (m := self.closes.search(said, a)) and m.start() > a else len(said)
+        m = self.formed.match(said, a, b)
+        if m or self.peel(said) != (said[a:b], a):
+            text, said, where = text[where[a]:where[b - 1] + 1], said[a:b], [x - where[a] for x in where[a:b]]
+        m = self.formed.match(said)
+        return self.forms[m[1]] + " " + text[where[m.end() - 1]:] if m and "," not in text[:where[m.end()]] else text         # "Cherche Moi, moche et méchant" is a film
+
     def exactly(self, text):
+        import reflex
         whole, where = flat(text)
         said, first = self.peel(whole)
         if whole in self.fixed or said in self.fixed:           # "ya está" as well, though "ya" is only polite elsewhere
@@ -195,6 +233,7 @@ class Words:
             if not m:
                 continue
             fill = {}
+            hunts, notes = english.startswith("search "), english.startswith(("set a timer", "remind me"))
             for slot, got in m.groupdict().items():
                 a, b = (first + i for i in m.span(slot))
                 if slot == "when":
@@ -211,16 +250,28 @@ class Words:
                     fill[slot] = self.numbers.get(got, got)
                     continue
                 if slot == "x":                 # "the browser" is the browser
-                    if self.amid.match(f" {got} ") or english.startswith("play {x}") and self.unsung.search(got):
+                    if self.amid.match(f" {got} ") or self.trail.search(f" {got}") or english.startswith("play {x}") and self.unsung.search(got):
                         return None             # "drück bitte auf Teilen" is asked again without the "bitte". "Spiel meine Playlist" and "metti pausa su YouTube" name no song
+                    if english in ("click {x}", "go to {x}") and self.few.match(got):
+                        return None             # "toca algo de jazz" presses nothing
                     skip = re.match(rf"(?:{self.front.pattern}|{self.the.pattern})*", got).end()
                     a, got = a + skip, got[skip:]
                     if self.no.search(got) or self.join.search(got) or self.points.search(got):
                         return None             # more than a name, or a name that is none
+                elif "when" in fill and a == first + m.end("when") + 1 and self.clock.loose.search(said, m.start("when"), m.end("when")) and not re.search(r"\d[:.]\d", text[where[first + m.start("when")]:where[a]]):
+                    return None                 # "a las ocho una reunión", "a las 8 10 minutos de yoga": is the second number still the time, or what it is about?
                 elif "when" in fill and (self.join.match(got) or self.clock.left.match(got)):
                     return None                 # some of the time is still in there: "y a las 9 ...", "marzo a las 9 ...", "... mañana"
                 elif self.asking.match(got) or english == "search for {words}" and (self.the.match(got) or self.no.match(got)):
                     return None                 # he wants an answer or a thing of his, not a page of results, or no search at all
+                elif hunts and (self.unsought.match(got) or self.refers.match(got) and len(got.split()) < 2 or self.points.match(got) and len(got.split()) < 4 or self.no.match(got) and len(got.split()) < 2):
+                    return None                 # "cerca di aprire Discord" is "try to", and "cherche ça sur Google" is for who knows what "ça" is
+                elif hunts and f"{fill.get('site', 'google')} {got.split()[0]}" in reflex.HOMES:
+                    return None                 # Google Maps is a place of its own, and no search for "maps una farmacia"
+                elif english.startswith("search google") and self.remarks.match(got):
+                    return None                 # "Google ist heute langsam", and "Google öffnen" is no search either
+                elif notes and (self.second(got) or self.apart.search(", ".join(plain(x) for x in text[where[a]:].split(",")))):
+                    return None                 # "... für die Nudeln und 5 Minuten für die Soße", "... pour les pâtes, non, douze", "... se piove": a second one, another time or a condition
                 if not got or self.more.search(got):
                     return None                 # he is not done
                 fill[slot] = text[where[a]:where[b] if b < len(where) else None].rstrip(" .,!?;:\u2026\"")      # as he wrote it: "C++" stays that
@@ -228,6 +279,12 @@ class Words:
                 continue                        # no time of day, or nothing for a list: another way of saying it may fit
             return english.format(**fill)
         return None
+
+    def second(self, said):
+        """Is there another timer in what the first one is for, or another time? "Die Nudeln und 5 Minuten für die Soße", "les pâtes non attends douze"."""
+        no = self.no.search(said)
+        rests = [said[m.end():].strip() for m in self.join.finditer(said)]
+        return bool(no and self.many.search(said, no.end()) or any(not x or self.does.match(x) for x in rests) or rests and self.many.search(rests[0]))
 
     def things(self, said, text, where):
         """"Milch und die Eier" as "Milch, Eier", written the way he wrote it."""
@@ -240,6 +297,16 @@ class Words:
                 out += [piece.strip(" .!?")] if bare else []
             at = b + 1
         return ", ".join(out) or None
+
+    def recalls(self, text):
+        """Does what he says next take back what stands in front of it, or belong before it? "Nein, doch nicht", "Moment!", "speicher vorher". So does anything that is no order and no question."""
+        if plain(text) in self.polite or self.nothing.fullmatch(plain(text)):          # "Mach lauter. Danke."
+            return False
+        said = plain(text) + " "
+        for front in (self.front, self.sounds, self.also) * 2:
+            said = said[m.end():] if (m := front.match(said)) else said
+        said = said.strip()
+        return not (self.orders.match(said) or self.asking.match(said)) or bool(self.back_out.match(said) or self.sooner.match(said))
 
     def pieces(self, text):
         """One request after the other, each in English if it is a command here, and whether it is."""
@@ -279,10 +346,11 @@ class Clock:
             for k, how in (("every", d["every"]), ("on", d["on"])):
                 self.days.update({plain(p.replace("{d}", n)): f"{k} {day}" for p in how for n in names.split("|")})
         self.part = {p: k for k in ("am", "pm", "evening") for p in some(d[k])}
-        self.numbers, word = numbers, either(numbers)
+        self.numbers, word = numbers, dict(h=either(w for w, n in numbers.items() if n < 24), m=either(w for w, n in numbers.items() if n < 60))
         self.first = re.compile(rf"({either([*self.days, *self.part])})(?: |$)")
+        self.loose = re.compile(rf"(?:^| )(?:\d\d?|{word}) (?:\d\d?|{word})$")
         self.at = re.compile(rf"(?:{'|'.join(re.escape(x) for x in sorted(some(d['at']), key=len, reverse=True))})(?: |(?<=')|$)")
-        self.clocks = [(re.compile(re.sub(r"\\\{([hm])\\\}", rf"(?P<\1>\\d\\d?|{word})", re.escape(" ".join(p.casefold().split()))) + r"(?: |$)"), plus)
+        self.clocks = [(re.compile(re.sub(r"\\\{([hm])\\\}", lambda m: rf"(?P<{m[1]}>\d\d?|{word[m[1]]})", re.escape(" ".join(p.casefold().split()))) + r"(?: |$)"), plus)
                        for plus, p in sorted(((k, p) for k, ps in d["clock"].items() for p in ps), key=lambda x: -len(x[1]))]
 
         one = "|".join([either([*self.days, *self.part]), *(re.sub(r"\(\?P<\w>", "(?:", rule.pattern.removesuffix("(?: |$)")) for rule, _ in self.clocks), *(re.escape(x) for x in sorted(some(d["at"]), key=len, reverse=True))])
@@ -337,11 +405,26 @@ def en(text):
     return " and ".join(p for p, _ in got) if got and all(ok for _, ok in got) else text
 
 
+def finished(text):
+    """Is this all of a command, though its last word is one that others go on behind? "Mach den Tab zu", "halt das Video an". With a name or a time at its end more of it may come."""
+    if code == "en" or not (got := turned(code, text)) or not all(ok for _, ok in got):
+        return False
+    w, last = known(code), ENDS.split(tidy(text).strip())[-1]
+    said, where = flat(last)
+    said = flat(w.shorter(last[where[max((m.end() for m in w.then.finditer(said)), default=0)]:]))[0]
+    ways = {x for y in (said, w.amid.sub("", said, 1)) for x in (y, w.peel(y)[0])}
+    return not ways.isdisjoint(w.fixed) or any((m := rule.fullmatch(x)) and m.end(m.lastindex) < m.end() for x in ways for rule, _ in w.open)
+
+
 def parts(text):
     """What was asked for, one thing after the other. In another language only if the first one is a command; what comes behind a search has to be one too."""
     import reflex
     if code != "en":
         got = turned(code, text)
+        if got and got[0][1] and any(p == "hold on a second" or not ok and known(code).recalls(p) for p, ok in got[1:]):
+            return [text]                       # "Schließ Word. Nein, doch nicht." and "Cierra Word y guarda antes": the brain hears all of it before anything is done
+        if len(got) > 1 and any(not ok and known(code).no.match(plain(p)) for p, ok in got[1:]):
+            return [text]                       # "Fecha essa aba. Não, espera.": nothing of it is done before all of it is understood
         if got and got[0][1] and (all(ok for _, ok in got) or not reflex.HUNT.match(got[0][0])):
             return [p for p, _ in got]
     return reflex.parts(reflex.gist(text)) or [text]
@@ -367,20 +450,47 @@ def stops(text):
     w = known(code)
     once = lambda x: re.sub(r"^(\S.*?)(?: \1)+$", r"\1", x)             # "para para para"
     ends = lambda x: not STOPS.isdisjoint(map(once, (w.peel(x)[0], w.peel(w.between.sub("", x))[0])))         # "hör bitte auf"
-    said, last = w.sounds.sub("", said), w.sounds.sub("", last)         # "äh stopp"
-    return ends(said) or ends(last) and all(map(w.nay.fullmatch, front))
+    if len(said) > 90:
+        return False
+    said, last = w.lead.sub("", said), w.lead.sub("", last)         # "äh stopp", and "nein stopp", "mais arrête" where that cannot be "don't stop"
+    kept = lambda x: ends(x) or bool(w.behind.search(x)) and ends(w.behind.sub("", x))        # "para tío"
+    return kept(said) or kept(last) and all(map(w.before.fullmatch, front))
+
+
+def reason(rest):
+    """Do these words behind a stop say why, "stopp du löschst alles"?"""
+    return code != "en" and bool(known(code).because.match(plain(rest)))
+
+
+def amiss(text, mark):
+    """Is this what he says in front of a stop, "das ist falsch", "¿qué haces?"?"""
+    if code == "en":
+        return False
+    w = known(code)
+    return bool(w.amiss.match(w.lead.sub("", plain(text)))) or "?" in mark and bool(w.asking.match(re.sub(r"^¿", "", plain(text)))) and len(plain(text).split()) < 7
 
 
 def verdict(text):
     """True and False for a yes and a no of the language in force, None for everything else."""
-    said = plain(text) if code != "en" else ""
-    if not said or len(said.split()) > 8:
+    whole = plain(text) if code != "en" else ""
+    if not whole or len(whole.split()) > 20:
         return None
-    w, text = known(code), spared(text)
+    w = known(code)
+    if len(whole.split()) > 8:                  # "Nein, bitte lösch die nicht, ich brauche die Dateien": only a no with a mark behind it, and only without any word of a yes
+        first = plain(re.split(r"[,.;:!\u2026\u2014]", tidy(text), maxsplit=1)[0]) + " "
+        return False if w.nope.fullmatch(first) and not w.yea.search(whole) else None
+    text = spared(text)
     said = plain(text)
-    if w.no.search(said):
+    if w.no.search(said) or w.no.search(plain(re.sub(r"([^\W\d_])\1{2,}", r"\1", tidy(text).casefold()))):          # "Neeein", "nãããão"
         return False
+    if w.halfway.search(said) or w.unsure.search(whole):          # "ja, kannst du kurz" goes on, and "mach's gut" is a goodbye
+        return None
     return True if w.yes.fullmatch(said) and not w.join.fullmatch(said.split()[-1]) and "?" not in text else None      # "¿Sí?" is a question, and "sí, y" is not over
+
+
+def harmless():
+    """Words that are a no in English and something else in the language in force: "sim, manda no grupo"."""
+    return set(ALL[code].get("harmless", ())) if code != "en" else set()
 
 
 def asks(text):
@@ -559,6 +669,8 @@ def named(table, text):
 # ---- what it says ----------------------------------------------------------
 def say(text):
     """One of the program's own lines, in his language. Anything else is the brain's, and that answers in his language by itself."""
+    if code != "en" and text.startswith("Okay, "):       # "Okay, 1 hour 30 minutes." has no line of its own, "Okay, 90 minutes." has one
+        text = re.sub(r"^(Okay, (?:in )?)(\d+) (hour|minute)s? (\d+) (?:minute|second)s?\b(?! \d)", lambda m: f"{m[1]}{60 * int(m[2]) + int(m[4])} {'minutes' if m[3] == 'hour' else 'seconds'}", text)
     for rule, line in known(code).says if code != "en" else ():
         m = rule.fullmatch(text)
         if m:
