@@ -474,6 +474,8 @@ def refit(s, new, halt):
             with s.terppilot.busy:
                 gone.append(s.terppilot.brain)
                 s.terppilot.brain, s.goals, s.terppilot.sent = planner, 0, 0
+            if short := getattr(s, "limited", None):
+                short.nudge.set()               # after many vain looks it sleeps for a minute, and the bar would go on about the old one
             s.outside.goals = 99                # other programs' planner is made anew at their next request
         if thinker:
             gone += [s.thinker, s.searcher]

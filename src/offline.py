@@ -13,6 +13,7 @@ import brain as brains
 import choices
 import line
 import parts
+import spare
 
 LOOK, MOST = 4, 60                 # seconds between two looks; and at most, once something answered there and it was still no use
 GLANCE = 1.5                       # so long a request waits to hear whether it has come back this very moment
@@ -35,7 +36,7 @@ def place(role, s=None):
 def unless(gone, role, build):
     """Builds this part, but not where it is known already that nothing answers: finding that out once more takes seconds."""
     def built():
-        if (at := place(role)) in gone:
+        if (at := place(role, spare.setup(role))) in gone:
             raise line.Away(at)
         return build()
     return built
@@ -46,12 +47,20 @@ def later(who, how, gone):
     return how in ("out", "key") and (parts.VOICE if who == "chatgpt" else parts.where(dict(use=who))) in gone
 
 
+def spares(s, role):
+    """Is there a second model, see spare.py, that can stand in for this part now?"""
+    if spare.setup(role):
+        return True
+    return bool(s.spare.could(role, line.Away(place(role)))) and line.reaches(*parts.where(parts.now()["spare"])[1:])
+
+
 def lacks(s, gone):
     """The planner is there, and another part is not. One line for him."""
     if not gone or s.limited:
         return ""
-    out = ["hard questions have to wait"] * (place("thinker") in gone) + ["the live voice does too" if place("thinker") in gone else "there is no live voice yet, but you can type"] * (place("voice") in gone)
-    return f"{home(parts.now()['thinker']) or gone[0][0]} does not answer, so {' and '.join(out)}" if out else ""
+    waits = place("thinker") in gone and not spares(s, "thinker")
+    out = ["hard questions have to wait"] * waits + ["the live voice does too" if waits else "there is no live voice yet, but you can type"] * (place("voice") in gone)
+    return f"{home(parts.now()['thinker']) or place('thinker')[0] if waits else place('voice')[0]} does not answer, so {' and '.join(out)}" if out else ""
 
 
 class Absent(brains.Warm):
@@ -80,6 +89,7 @@ class Limited:
         self.s, self.brain, self.mine = session, Absent(self), None         # mine: his own TerpPilot. Another program's can stand in its place for a while
         self.over, self.nudge, self.back, self.news = threading.Event(), threading.Event(), threading.Event(), threading.Condition()
         self.coming, self.looks, self.failed = False, 0, 0      # is the planner starting; how often it was looked; how often something answered and it was still no use
+        self.vain = 0.0                 # until when a spare that did not work is not tried again: each time says so on the bar
         self.why = self.fix = ""        # what is wrong besides the connection, and whose sign-in would help
 
     def begin(self):
@@ -115,11 +125,14 @@ class Limited:
     def watch(self):
         while not self.over.is_set() and self.absent():
             self.nudge.clear()                  # before the look: who asks from now on gets another one
-            there, joined = line.reaches(*place("brain")[1:]), False
+            usual, joined = line.reaches(*place("brain")[1:]), False
+            there = usual or time.monotonic() >= self.vain and spares(self.s, "brain")
             self.set(coming=there)
+            if not there and self.why:          # it was there and is gone again: what was wrong with it is no longer what is wrong
+                self.trouble("", "")
             if there and not self.over.is_set():
                 try:
-                    joined = self.join()
+                    joined = self.join(usual)
                 except Exception as e:          # it has to go on looking whatever happens
                     self.trouble("", "", e)
             self.set(coming=False, looks=self.looks + 1, failed=0 if joined or not there else self.failed + 1)
@@ -129,16 +142,18 @@ class Limited:
         if not self.over.is_set():
             self.done()
 
-    def join(self):
-        """Something answers there. Starts the real planner and puts it in its place. Gives whether that is settled."""
+    def join(self, usual=True):
+        """Something answers there, or if not usual, where the spare is. Starts the real planner and puts it in its place. Gives whether that is settled."""
         s, setup, addons = self.s, parts.now(), self.s.host.addons
         who = setup["brain"]["use"]
-        if who in accounts.NAMES and (how := accounts.state(who)) not in ("in", "unknown"):
+        if usual and who in accounts.NAMES and (how := accounts.state(who)) not in ("in", "unknown"):
             head, _, click = accounts.words(who, how)
             return self.trouble(head + ".", who if click else "")
         try:
-            fresh = s.new_brain()
+            fresh = s.new_brain() if time.monotonic() < self.vain else s.spare.first(unless(() if usual else (place("brain"),), "brain", s.new_brain))
         except Exception as e:
+            if s.spare.bad > time.monotonic() > self.vain:
+                self.vain = time.monotonic() + spare.MOST
             return self.trouble("" if isinstance(e, line.Away) else brains.plainly(e), "", e)
         with self.mine.busy:
             late = parts.now() is not setup or s.host.addons is not addons          # he chose something else on the settings page meanwhile
@@ -161,10 +176,11 @@ class Limited:
 
     def done(self):
         """The planner is there, or he picked another one. What else could not start is tried now."""
-        s, s.limited = self.s, None
-        name = parts.where(parts.now()["brain"])[0]
+        s, mine, stands = self.s, parts.now()["brain"], spare.setup("brain")
+        name = parts.where(stands["brain"] if stands else mine)[0]
+        s.limited = None
+        s.push(t="limited", on=False, text="Your spare model has taken over" if stands else "Everything works again", sub=f"Until {parts.called(mine['model'])} works again" if stands else "", fix="")
         s.log("note", text=f"the brain is there: {name}")
-        s.push(t="limited", on=False, text="Everything works again", sub="", fix="")
         self.back.set()
         for what, do in (("searcher", lambda: s.searcher or s.warm_search()), ("thinker", self.thinker), ("voice", self.voice)):
             try:
@@ -175,7 +191,7 @@ class Limited:
     def thinker(self):
         s, setup = self.s, parts.now()
         new = None if s.thinker else s.new_thinker()
-        if new and (s.thinker or parts.now() is not setup or self.over.is_set()):       # a request was faster, or he chose another one
+        if new and (s.thinker or parts.now() is not setup or self.over.is_set() or s.spare.closed.is_set()):       # a request was faster, he chose another one, or the program was closed: close() does not know this one any more
             new.close()
         elif new:
             s.thinker = new
