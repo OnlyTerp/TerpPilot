@@ -401,8 +401,8 @@ class Session:
     # ---- brains -----------------------------------------------------------
     def new_brain(self, setup=None, addons=None):
         """setup, addons: others than those in force, for choices.py."""
-        return brains.make("brain", instructions(self.host.addons if addons is None else addons, setup), setup=setup).warm('Warm up. He has not asked for anything yet, and this is not from him: never speak of it. Reply with {"do":"look"} only.')
         setup = setup or spare.setup("brain")
+        return brains.make("brain", instructions(self.host.addons if addons is None else addons, setup), setup=setup).warm('Warm up. He has not asked for anything yet, and this is not from him: never speak of it. Reply with {"do":"look"} only.')
 
     def new_thinker(self, setup=None):
         setup = setup or spare.setup("thinker")

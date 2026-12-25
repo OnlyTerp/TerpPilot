@@ -89,7 +89,7 @@ def away():
     check("the internet goes away after the first step: the spare goes on", r[1] == "Both are written down." and s.terppilot.brain.use == "local", r); check("and no step ran twice", s.notes.all() == ["one", "two"], s.notes.all())
     check("it is told what was done already", len(asked("local", "Steps that already ran (do not repeat them blindly)")) == 1); check("he is told once, who and why", told() == ["Claude cannot be reached. Until it works again, q, on your own PC, takes over."], told())
     HOW["local"] = {}; check("the next one goes straight to it", soak.ask(s)[1] == "From local." and len(told()) == 1 and old.gone(), told()); n = len(asked("claude")); soak.ask(s); check("and nobody bothers the other one", len(asked("claude")) == n)
-    fresh = s.new_brain(); check("a planner made anew meanwhile is the spare as well, and knows what it is", fresh.use == "local" and "planning q, on their own PC" in fresh.system, fresh.system[-400:]); fresh.close()
+    fresh = s.new_brain(); check("a planner made anew meanwhile is the spare as well, and knows what it is", fresh.use == "local" and "This copy: q, on their own PC" in fresh.system, fresh.system[-400:]); fresh.close()
     check("so are the small jobs beside it", s.host.brain("fast").ask("tidy this")["final"] == "Thought by local."); return s
 
 
