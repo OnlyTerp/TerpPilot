@@ -1,6 +1,6 @@
 """One part of the program is broken, and everything else goes on. Each part is broken on purpose, one after the other, in every way there is. No model, no window, no sound.
 
-    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | held_layouts | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
+    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | held_layouts | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
 import importlib.util, json, os, sys, threading, time
 from pathlib import Path
@@ -263,6 +263,18 @@ def held_layouts():
         x.kept["done"].append(["a", "b"]); x.save(); now = json.loads((h.data / "system.json").read_text("utf-8")); check(f"his layouts are held {name} at the start: a file that is moved then does not wipe them", "work" in now["layouts"] and len(now["done"]) == (tries == 1), now)
 
 
+def full_disk():
+    """A small thing cannot be written down: what he asked for is done all the same."""
+    import meetings, onair
+    h, was = bare("full"), pc.keep; x, m = onair.Onair(h), meetings.Meetings(h)
+    def full(*a): raise pc.Busy("the disk is full")
+    pc.keep = full
+    try:
+        r = within(5, lambda: x.note(site="twitch", name="robin")); check("the disk is full: where he streams is known until it closes, and his title is still changed", r is None and x.state == dict(site="twitch", name="robin"), r)
+        r = within(5, lambda: m.save(["zoom"])); check("  and that it may talk in Zoom holds as long, which he is told", "it holds until I am closed" in str(r) and m.aloud == ["zoom"], r)
+    finally: pc.keep = was
+
+
 def doctor():
     """doctor.py names a part that cannot be used, and one whose shape is wrong."""
     at = next(p for p in (Path(app.__file__).parent / "doctor.py", Path(app.__file__).parent / "release/public/src/doctor.py") if p.is_file()); spec = importlib.util.spec_from_file_location("doctor", at); d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d); d.SHORT = True
@@ -281,7 +293,7 @@ def speed():
     mid = [sorted(x)[3] for x in zip(*rows)]; print("7 rounds of 400, middle one, ms: 45 parts asked directly %.3f, through the door %.3f, busy %.3f, one part %.3f" % tuple(mid)); check("a round of all parts costs less than 5 ms", mid[1] < 5, mid); return s
 
 
-ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, half_emoji=half_emoji, held_layouts=held_layouts, doctor=doctor, speed=speed)
+ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, half_emoji=half_emoji, held_layouts=held_layouts, full_disk=full_disk, doctor=doctor, speed=speed)
 if __name__ == "__main__":
     args = sys.argv[1:]; mine, ways = [a for a in args if a in REAL], [a for a in args if a in WAYS]
     if mine or ways or not args or "every" in args: every(mine or list(REAL) if "every" in args or mine else [n for i, n in enumerate(REAL) if i % 6 == 0], ways or WAYS)
