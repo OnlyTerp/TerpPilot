@@ -138,6 +138,9 @@ class Keys:
         """Is it a control he means and no key? "Press delete" is the button called Delete, if there is one. In a text box it is the key, and so is enter."""
         if not it["verb"]:
             return False
+        menu = getattr((getattr(self.host, "addons", None) or {}).get("menuing"), "now", None)
+        if menu and menu.kind != "rows" and menu.holds(window) and any(" ".join(words.clean(x)) in (it["name"], it["keys"]) for x in menu.names):
+            return True                         # it was just read out to him: "press delete" is that entry, and not the key for what is selected
         try:
             getattr(window, "hasty", False) or getattr(window, "recent", window.read)()          # hasty: his ears ask, and cannot wait
         except pilot.Stop:                      # it cannot be read just now, so what is known of it has to do

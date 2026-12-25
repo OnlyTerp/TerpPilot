@@ -117,6 +117,8 @@ gate = Page(dict(label="Enter"), dict(label="Leave")); check("a page with a butt
 check("in a text box it is the key", got("press enter", box) == ("enter", 1) and got("press delete", box) == ("delete", 1)); check("unless he clicks it", not q("click enter", box))
 row = Page(dict(label="Delete"), dict(role="ListItem", label="Mail")); check("Delete on a page is the button, twice is the key", not q("press delete", row) and got("press delete twice", row) == ("delete", 2)); check("home in a text box is the key", got("press home", box) == ("home", 1))
 check("a box of its own for all of a list is that box", not q("select all", Page(dict(role="Button", label="Select all"))))
+heard = Fake(kind="menu", names=["Open", "Delete"], holds=lambda w: True); it.host.addons = dict(menuing=Fake(now=heard)); plain = Page(dict(role="ListItem", label="Mail"))
+check("Delete in a menu that was just read out is that entry", not q("press delete", plain) and got("press the delete key", plain) == ("delete", 1) and got("press enter", plain) == ("enter", 1)); heard.holds = lambda w: False; check("until that menu is over", got("press delete", plain) == ("delete", 1)); it.host.addons = {}
 hit = reflex.find("press enter", gate); check("and it is found by the usual way", hit and hit.kind == "click" and hit.name == "Enter", hit)
 for c, said in dict(de="Drück Enter", es="pulsa enter").items():
     if c in tongue.ALL: tongue.use(c); check(f"{c}: {said}", got(tongue.en(said)) == ("enter", 1), tongue.en(said)); tongue.use("en")
@@ -166,6 +168,17 @@ p = form(); g = Rig(p); p.does = Count(3, lambda: setattr(g.L, "halted", True));
 p = form(); g = Rig(p); p.does = Count(3, g.it.stop); r = g("press tab twenty times"); check("and from the add-on's own stop", r["did"] == ["tab"] * 3 and r["status"] == "stopped", see(r)); check("the way to ask is put back then as well", g.L.approve == g.approve)
 a = note(); g = Rig(a, lambda: (setattr(g.L, "halted", True), True)[1]); r = g("press enter twice"); check("a yes and a stop is a stop", not r["did"] and r["status"] == "stopped", see(r))
 a = note(); g = Rig(a, lambda: (a.rows[1].update(label="Delete all"), True)[1]); r = g("press enter twice"); check("what changed while he was asked is not pressed", not r["did"], see(r, g.asked))
+
+# ---- 4b. one yes, and for nothing else ------------------------------------------------------------------------------------------------------------
+def breaks(): raise RuntimeError("broken")
+for n, then in {"something breaks": breaks, "the hands say no": lambda: (_ for _ in ()).throw(pilot.Stop("gone")), "he is asked to do it himself": lambda: (_ for _ in ()).throw(pilot.His())}.items():
+    a = note(); g = Rig(a); a.does = Count(2, then)
+    try: r = g("press backspace five times")
+    except RuntimeError: r = {}
+    check(f"{n} in the middle: the next key asks again", g.L.approve == g.approve and (setattr(a, "does", lambda k: None), g("press backspace"))[1]["did"] == ["backspace"] and len(g.asked) == 1, (g.asked, a.did))
+a = note(); a.rows[2] = dict(a.rows[1], id=2, role="ListItem", label="One", selected=True, focused=False); g = Rig(a); a.does = Count(1, lambda: a.rows[2].update(label="Two")); r = g("press delete three times"); check("another file is selected after the first: the yes was not about that one", r["did"] == ["delete"] and len(g.asked) == 1 and "something else" in r["say"], see(r, g.asked))
+a = note(); g = Rig(a); was = []; a.does = lambda k: was.append(g.L.approve("Send the letter", [])); g.yes = lambda: not g.asked[1:]; r = g("press backspace twice"); check("a question from elsewhere meanwhile is a question of its own", was == [False, False] and g.asked.count("Send the letter") == 2, (was, g.asked))
+check("no other program gets here: that needs OPEN, see outside.py", not hasattr(keys.Keys, "OPEN") and not hasattr(__import__("menuing").Menuing, "OPEN"))
 
 # ---- 5. copy, paste, save ---------------------------------------------------------------------------------------------------------------------------
 p = form(); g = Rig(p); p.does = lambda k: WIN.update(clip=2); r = g("copy that"); check("copied", r["did"] == ["ctrl+c"] and r["say"] == "Copied.", see(r)); p.does = lambda k: None

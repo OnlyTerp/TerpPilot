@@ -139,6 +139,8 @@ def classic():
     n = len(w.did); s.say("the next one", w); s.say("choose it", w); check("that one", w.did[n:] == [("menu", None, "Edit", "Cut")], w.did[n:])
     s.say("open the file menu", w); st, text = s.say("the twentieth one", w); check("no such place", st == "fail" and "only 13" in text, text); st, text = s.say("choose e", w); check("nothing is guessed from a letter", st == "to the brain", text)
     st, text = s.say("close the menu", w); check("closed", text == "The menu is closed." and not s.m.now, text); check("and nothing left to close", not q("close the menu"))
+    for t in ("next song", "next message", "the second song", "open the last email", "the last message", "the first photo", "open the first file"): check(f"no entry of a menu: {t}", not q(t), q(t))
+    s.say("open the file menu", w); n = len(w.did); st, text = s.say("highlight the last one", w); check("highlight only goes there", text == "Exit, 13 of 13." and len(w.did) == n, (text, w.did[n:])); s.say("go to the third one", w); check("and so does go to", len(w.did) == n); s.say("choose it", w); check("until he chooses it", w.did[-1] == ("menu", None, "File", "Save"), w.did)
     # what asks
     s.say("open the file menu", w); s.yes[0] = False; n = len(w.did); st, text = s.say("the twelfth one", w); check("Delete asks, also by its place, and a no leaves it", len(s.asked) == 1 and "Delete file" in s.asked[0] and len(w.did) == n and st == "declined" and not s.m.now, (st, s.asked, w.did[n:]))
     s.yes[0] = True; s.say("open the file menu", w); s.say("delete file", w); check("and is done after a yes", len(s.asked) == 1 and w.did[-1] == ("menu", None, "File", "Delete file"), (s.asked, w.did[-1]))
@@ -171,12 +173,18 @@ def lists():
     s.say("select the last two", w); check("the last two", w.on == {"Plan.pdf", "Taxes.xlsx"}, w.on); s.say("select items two to four", w); check("two to four", w.on == {"Letter.docx", "Photos", "Plan.pdf"}, w.on); st, text = s.say("select the first nine", w); check("more than there are", st == "fail" and "only 5" in text, text)
     st, text = s.say("read the list", w); check("the list, with what is selected", text == "The list, 5 entries: Budget.xlsx, Letter.docx (selected), Photos (selected), Plan.pdf (selected), Taxes.xlsx.", text)
     w.dull = True; s.m.now = None; st, text = s.say("last item", w); check("what is not seen is not said", "does not say that it is selected" in text, text); w.dull = False
+    # the third one is the third of what he heard
+    w = Desk().read(); s.m.now = None; s.say("read the list", w); check("the next song is not a line of it", not q("next song"), q("next song")); w.files.insert(0, "New.exe"); st, text = s.say("open the third one", w); check("a line came: still the one that was read out", w.rows[s.picks[-1]["at"]]["label"] == "Photos", (text, s.picks[-1]))
+    s.m.now = None; w.files.remove("New.exe"); s.say("read the list", w); w.files.insert(0, "New.exe"); s.say("the third one", w); s.say("the fourth one", w); check("and the next one he names as well", w.on == {"Plan.pdf"}, w.on)
+    s.m.now = None; s.say("read the list", w); w.files.remove("Budget.xlsx"); n, d = len(s.picks), len(w.did); st, text = s.say("open the second one", w); check("a line has gone: nothing else is opened in its place", st == "fail" and "has changed" in text and (len(s.picks), len(w.did)) == (n, d), text)
+    s.say("read the list", w); w.files.insert(0, "Another.txt"); w.on = set(); s.say("the first one", w); check("nor selected", w.on == {"New.exe"}, w.on); s.m.now = None; s.say("read the list", w); w.files.insert(0, "More.txt"); s.say("select the first two", w); check("nor several", w.on == {"Another.txt", "New.exe"}, w.on)
     w = Desk(multi=True).read(); s.m.now = None; st, text = s.say("next item", w); check("two lists: he is asked for one", st == "fail" and "more than one list" in text.lower() and not w.did, text); w.on = {"Photos"}; w.read(); check("the one with a selection counts", s.say("next item", w)[1] == "Plan.pdf, 4 of 5.")
 
 
 def tree():
     s, w = stage(), Desk().read()
     st, text = s.say("expand Documents", w); check("opened, and what is in it", w.open["Documents"] is True and text == "Documents is open, 2 entries: Documents 2025, Documents 2026.", text); st, text = s.say("expand Documents", w); check("open already is no second press", w.did.count(("set", "Documents", "open")) == 1 and "2 entries" in text, (text, w.did))
+    n = len(w.did); st, text = s.say("the second one", w); check("the second of what is under it, and not of the list beside it", w.did[n:] == [("click", "Documents 2026")], (text, w.did[n:]))
     s.say("collapse documents", w); check("closed", w.open["Documents"] is False); st, text = s.say("collapse documents", w); check("closed already", text == "Documents is closed already.", text); st, text = s.say("expand Empty", w); check("nothing under it", st == "fail" and "nothing to open" in text, text)
 
 

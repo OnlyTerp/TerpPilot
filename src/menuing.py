@@ -8,6 +8,7 @@ the choice goes through TerpPilot.act with the whole name, which looks it up aga
 import json
 import re
 import time
+import types
 
 import chords
 import gaming
@@ -51,6 +52,8 @@ OPEN = re.compile(rf"(?P<verb>open|choose|pick|take|select|click|press)(?: on)? 
 CHOOSE = re.compile(r"(?:(?P<loose>choose|pick|select|click|press|tap|hit)|open|take|go to|go into)(?: on)?(?: the)? (?P<what>.+?)(?: (?:in|from) (?:the|this|that) menu)?")
 KIND = re.compile(r" (?:folder|file|icon|button|item|row|link|entry|section|branch|group|option|command)$")
 MEANT = re.compile(THIS + r"|the selection|them|these|those")
+ELSEWHERE = re.compile(r".*\b(?:file|folder|message|mail|email|picture|photo|song)(?: (?:in|on|from|of) .+)?")          # no entry of a menu is called that: "open the last email" is about something else
+SONG = re.compile(r".*\bsong")            # the next one is the player's
 LEAVE = {"close", "exit", "quit", "stop", "back", "cancel", "yes", "no", "ok", "okay"}         # these alone mean something without any menu
 
 
@@ -104,6 +107,7 @@ class Offer:
         path: the menus on the way there. row: what was right-clicked, as (number, role, name). ids: the numbers of the entries, where they have some. on: which have a tick."""
         self.hwnd, self.kind, self.names, self.title, self.path = window.at["window_id"], kind, list(names), title, list(path)
         self.row, self.ids, self.on, self.at, self.told, self.time = row, list(ids), set(on), None, 0, time.time()
+        self.heard = []                     # what was read out to him of a list, which can change afterwards
         self.word = "selected" if kind == "rows" else "on"
         self.place = place(window, kind)
 
@@ -142,8 +146,10 @@ class Menuing:
             return do("close")
         if (hits := fits(t, now.names)) and bare(said(now.names[hits[0]])) == bare(t) and t not in LEAVE:       # "save as", and nothing else
             return do("choose", name=t)
+        if ELSEWHERE.fullmatch(t) and (STEP.fullmatch(t) or NTH_ONE.fullmatch(t)):
+            return None
         if (m := NTH_ONE.fullmatch(t)) and not ENDS.fullmatch(t):
-            return do("choose", n=ORD[m["nth"]] if m["nth"] else number(m["n"]))
+            return do("step" if m["verb"] in ("go to", "highlight", "mark") else "choose", n=ORD[m["nth"]] if m["nth"] else number(m["n"]))
         if m := STEP.fullmatch(t):
             return do("step", way=self.way(m))
         if OPEN.fullmatch(t):
@@ -157,7 +163,7 @@ class Menuing:
         do = lambda act, **k: dict(do="menuing", act=act, **k)
         if MORE.fullmatch(t):
             return do("more") if now.told < len(now.names) else None
-        if m := STEP.fullmatch(t):
+        if (m := STEP.fullmatch(t)) and not SONG.fullmatch(t):
             return do("step", way=self.way(m))
         if m := OPEN.fullmatch(t):
             return do("open" if m["verb"] == "open" else "select") if now.at is not None else None
@@ -331,7 +337,7 @@ class Menuing:
                 some.setdefault(self.nest(window, r), []).append((i, r))
         if now and now.kind == "rows":
             for x in some.values():
-                if len({r["label"] for _, r in x} & set(now.names)) > len(x) / 2:
+                if len({r["label"] for _, r in x} & set(now.names)) > min(len(x), len(now.names)) / 2:          # what is under one folder is a part of its tree
                     return x
         if not some:
             raise Unsure("there is no list here that I can read")
@@ -393,7 +399,7 @@ class Menuing:
     # ---- reading out
     def offer(self, now, more=False):
         """Keeps it as what he means from now on, and says what is in it."""
-        self.now, now.time, start = now, time.time(), now.told if more else 0
+        self.now, now.time, now.heard, start = now, time.time(), now.names, now.told if more else 0
         some, now.told = now.names[start:start + SOME], min(len(now.names), start + SOME)
         names = ", ".join(said(tidy(x)) + f" ({now.word})" * (x in now.on) for x in some)
         rest = len(now.names) - now.told
@@ -688,7 +694,7 @@ class Menuing:
         now = Offer(window, "rows", [r["label"] for _, r in some], "The list" if some[0][1]["role"] != "TreeItem" else "The tree", ids=[i for i, _ in some])
         on = [k for k, (_, r) in enumerate(some) if r.get("selected")]
         now.at = on[0] if on else now.names.index(old.names[old.at]) if old and old.at is not None and now.names.count(old.names[old.at]) == 1 else None
-        now.told = old.told if old and old.names == now.names else 0
+        now.told, now.heard = old.told if old and old.names == now.names else 0, old.heard if old else []
         return now, some, on
 
     def do_list(self, step, window):
@@ -698,13 +704,15 @@ class Menuing:
 
     def do_step(self, step, window):
         """In a menu only his place moves. In a list the next one is selected."""
-        way = step["way"]
+        way = step.get("way")
         move = lambda at, many, last: 0 if way == "first" else many - 1 if way == "last" else (0 if at is None else at + 1) if way == "next" else many - 1 if at is None else (at if last is None else last) - 1
         if self.now and self.now.kind != "rows":
             now = self.now
-            k = self.edge(move(now.at, len(now.names), None), now)
+            k = self.entry(step, now) if "n" in step else self.edge(move(now.at, len(now.names), None), now)
             now.at, now.time = k, time.time()
             return f"{said(tidy(now.names[k]))}{' (on)' * (now.names[k] in now.on)}, {k + 1} of {len(now.names)}."
+        if not way:
+            raise Trouble("no menu is open any more. Open it again first")
         now, some, on = self.rows_now(window)
         at = on[-1] if on and way == "next" else now.at
         return self.press(window, now, some, self.edge(move(at, len(some), on[0] if on else None), now))
@@ -730,9 +738,20 @@ class Menuing:
             time.sleep(.05)
         return f"I pressed {row['label'][:60]}, but the window does not say that it is selected."
 
+    def heard(self, step, now):
+        """Which line he means. "The third one" is the third of what was read out to him, also when a line has come or gone since, or when only a part of a tree was read."""
+        old = self.now
+        if step.get("n") is None or not old or old.kind != "rows" or not old.heard or old.heard == now.names:
+            return self.entry(step, now)
+        name = old.heard[self.entry(step, types.SimpleNamespace(names=old.heard))]
+        if now.names.count(name) != 1:
+            self.now = None
+            raise Trouble(f"The list has changed, and I am not sure which one is {name[:60]} now. Say read the list")
+        return now.names.index(name)
+
     def do_select(self, step, window):
         now, some, on = self.rows_now(window)
-        k = self.entry(step, now)
+        k = self.heard(step, now)
         if on == [k]:
             self.now, now.at = now, k
             return f"{now.names[k][:80]} is selected."
@@ -741,7 +760,7 @@ class Menuing:
     def do_some(self, step, window):
         """Several at once, the way a hand does it."""
         now, some, _ = self.rows_now(window)
-        a, b = sorted(self.entry(dict(n=x), now) for x in (step["a"], step["b"]))
+        a, b = sorted(self.heard(dict(n=x), now) for x in (step["a"], step["b"]))
         if b - a >= 60:
             raise Trouble("I can select up to 60 at once. Say select all for everything")
         return self.pick(window, now, some, range(a, b + 1), "")
@@ -754,7 +773,7 @@ class Menuing:
             if k is None:
                 raise Trouble("that is in another list")
         else:
-            k = self.entry(step, now)
+            k = self.heard(step, now)
         if (k in on) == want:
             self.now = now
             return f"{now.names[k][:80]} {'is selected already' if want else 'was not selected'}."
@@ -781,7 +800,7 @@ class Menuing:
     def enter(self, step, window):
         """Opens the line he is on, or the third one."""
         now, some, _ = self.rows_now(window)
-        k = self.entry(step, now)
+        k = self.heard(step, now)
         id, row = some[k]
         name, was, had = row["label"][:60], self.state(window), self.tops(window)
         if row["role"] == "TreeItem" and self.is_open(window, row) is not None:
