@@ -172,7 +172,7 @@ When the model that plans or the one that thinks cannot be reached, or its limit
 - **Its server has to be running.** TerpPilot does not start it. It asks the model only when it is needed, so until then a server like Ollama keeps nothing in memory for it. The first answer takes longer, because the model is loaded then.
 - **It is not asked** when a model turned your request down, when you said stop, or when you are signed out.
 - **If the spare does not answer either,** it is as without one: TerpPilot waits up to ten minutes for the usual one, or tells you that the limit is reached.
-- **To start,** TerpPilot still needs the usual one to be reachable. A used-up limit does not keep it from starting.
+- **It takes over from a model that was there.** If the usual one cannot be reached when TerpPilot starts, only short commands work until it is back. At a used-up limit, the spare is there from the start.
 - **A spare that is not on this PC** gets what you ask while it stands in: [what goes where](PRIVACY.md#what-goes-where).
 
 ## When it does not work

@@ -12,17 +12,17 @@ It looks at your setup and at what is really on the disk, and says for each part
 
 | | Everything on this PC | Claude or ChatGPT plans, with a local voice | With ChatGPT's live voice |
 |---|---|---|---|
-| Starting TerpPilot | yes | **no**: it waits for the internet. Start it before | **no**: it waits for the internet. Start it before |
-| Short commands, such as "scroll down" or "volume to thirty" | yes | yes, once it runs | typed, once it runs |
+| Starting TerpPilot | yes | yes | yes |
+| Short commands, such as "scroll down" or "volume to thirty" | yes | yes | yes |
 | Anything it has to plan, questions, pages, your documents | yes | no | no |
-| A call | yes | yes, for the short commands | no |
-| Dictation with **Ctrl+Alt+D** | yes | yes, once it runs | yes, once it runs |
+| A call | yes | yes, for the short commands | yes, for the short commands, on this PC's own voice and ears |
+| Dictation with **Ctrl+Alt+D** | yes | yes | yes |
 
 **Everything on this PC** means a local brain at an address on this PC, no other `[thinker]`, and the local voice or none. [Run it on your own models](LOCAL.md) shows how to get there. A model on another PC at home stays at home. So does one of Ollama's `cloud` models: it stands in the same list, and runs on Ollama's servers.
 
-One part in the cloud is enough to hold up the start: with a local brain and Claude for hard questions, TerpPilot waits for Claude before it does anything.
+TerpPilot starts without its models too, and each one joins by itself once it answers. With a local brain and Claude for hard questions, only the hard questions have to wait.
 
-[Short commands](COMMANDS.md#at-once-without-an-ai-model) need no model. Something that needs one waits up to ten minutes for the internet, and is then given up. You are told both.
+[Short commands](COMMANDS.md#at-once-without-an-ai-model) need no model. If the internet goes while TerpPilot runs, something that needs a model waits up to ten minutes for it, and is then given up. If TerpPilot was started without internet, it says at once that only short commands work: ask again once it is back. Speaking to it takes a speech model on this PC.
 
 ## Before you go
 
@@ -32,9 +32,9 @@ One part in the cloud is enough to hold up the start: with a local brain and Cla
 4. Run the check above until it says "Ready for the plane".
 5. Try it once for real: switch Wi-Fi off, close TerpPilot, start your model server, start TerpPilot, and ask it something.
 
-On the plane, start your model server first and TerpPilot after it.
+On the plane, it is quickest to start your model server first and TerpPilot after it.
 
-You want to stay with Claude or ChatGPT? Start TerpPilot while you still have internet, and leave it running. The short commands and dictation then go on without. After a restart of the PC it waits for the internet again.
+You want to stay with Claude or ChatGPT? The short commands and dictation go on without internet. For the rest, name a model on this PC as your [spare](LOCAL.md#a-second-model-that-takes-over). Start TerpPilot while you still have internet, and leave it running: the spare takes over from a model that was there, not from one that was missing at the start.
 
 ## What does not work
 

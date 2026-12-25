@@ -34,7 +34,7 @@ Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card 
 Click it. That opens Claude Code's or Codex's own sign-in in your browser. TerpPilot never sees your password, and goes on by itself afterwards.
 
 **It says "No connection to Claude".**
-It started without the internet, or that service does not answer. [Short commands](COMMANDS.md) work all the same, typed, or spoken if the voice runs on your PC: "scroll down", "open Discord", "set a timer for ten minutes". What needs the model works again by itself once it is back.
+It started without the internet, or that service does not answer. [Short commands](COMMANDS.md) work all the same, typed, or spoken if there is a speech model on your PC: "scroll down", "open Discord", "set a timer for ten minutes". What needs the model works again by itself once it is back.
 
 ### Setting it up by hand
 

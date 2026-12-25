@@ -56,11 +56,11 @@ def mind(m, models, command):
 
 
 def starts(s):
-    """TerpPilot itself. It waits at the start until everything in the setup answers, so without the internet it would do nothing at all, not even what needs no model."""
+    """TerpPilot itself. It starts without its models too, see offline.py."""
     out = list(dict.fromkeys(name for name, host, _ in parts.reaches(s) if not parts.at_home(dict(address=f"//{host}"))))
     if out:
-        return "if", f"it waits for {' and '.join(out)} before it does anything. Once it runs, it goes on without", r".\start.cmd while you still have internet. Leave it running: after a restart it waits again"
-    return "yes", "it waits for nothing outside this PC", ""
+        return "yes", f"also while {' and '.join(out)} cannot be reached. Then only short commands work, and the rest joins by itself", ""
+    return "yes", "it needs nothing outside this PC", ""
 
 
 def own_ears(s, language, kept, card):
@@ -91,6 +91,11 @@ def hears(s, model, language):
     return "yes", f"{first}{'this PC hears by itself, with ' if first else ''}the speech model {model}, which is on the disk", ""
 
 
+def stands_in(s):
+    """Does a call go on with this PC's own voice while the live one cannot be reached? See spare_voice.py. Whether a speech model is here is told under Ears."""
+    return s["voice"].get("spare") is not False and s["ears"]["use"] != "off"
+
+
 def talks(s, sample):
     """sample(table, tell): the name of the voice that this PC talks with, after it has said a word into memory. tell(why): the better one that he wanted is not there. Raises when there is none."""
     v = s["voice"]
@@ -109,7 +114,9 @@ def talks(s, sample):
     except Exception as e:
         title, why = "", str(e) or type(e).__name__
     if v["use"] == "chatgpt":
-        return "no", "the live voice is ChatGPT's, so there are no calls without internet. You can still type" + (f". This PC has a voice of its own: {title}" if title else ""), r".\install.cmd -Voice local"
+        if title and stands_in(s):
+            return "yes", f"the live voice is ChatGPT's. Without internet a call runs on this PC's own voice, {title}, and its own ears", ""
+        return "no", "the live voice is ChatGPT's, and nothing here stands in for it, so there are no calls without internet. You can still type" + (f". This PC has a voice of its own: {title}" if title else ""), r".\install.cmd -Voice local"
     if not title:
         return "if", f"no voice on this PC talks: {why}"[:200], "Windows Settings, Time and language, Speech: add an English voice"
     import speech
@@ -126,7 +133,7 @@ def phrase(s, model, switches):
     called = f"\"{switches.get('phrase') or 'Hey Terp'}\""
     if not model or s["ears"]["use"] == "off":
         return "if", f"{called} is always listened for with this PC's own ears, and they are not ready", "See Ears"
-    if s["voice"]["use"] == "chatgpt":
+    if s["voice"]["use"] == "chatgpt" and not stands_in(s):
         return "if", f"this PC hears {called}, but no call can begin. A short command in the same breath is done", r".\install.cmd -Voice local"
     return "yes", f"{called} is heard by this PC itself", ""
 
@@ -217,6 +224,7 @@ def show(as_json=False):
             print(f"    {SAYS[r['works']]}  {r['name']}{': ' + r['seen'] if r['seen'] else ''}{chr(10) + '           ' + r['fix'] if r['fix'] else ''}")
         if cloudy:
             print("\n    What the planner does not get to, a short command still does, once TerpPilot runs. Type it" + (", or say it: " if parts.now()["voice"]["use"] == "local" else ": ") + " ".join(f'"{x}"' for x in SHORT) +
-                  "\n    Anything that needs the planner waits ten minutes for the internet, and is then given up.")
+                  "\n    Anything that needs the planner waits up to ten minutes for the internet. If TerpPilot was started without it, you are told at once that it cannot be done."
+                  "\n    Then ask again once it is back.")
         print("\n" + ("Ready for the plane." if ok else "Not ready for the plane yet. Do what stands under IF and NOT, then run this again.") + " docs/OFFLINE.md has the whole of it.", flush=True)
     os._exit(0 if ok else 1)                    # some libraries keep a thread running
