@@ -12,6 +12,7 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - restarts the PC, starts a program file, or ends an app by force
 - repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, and only you can answer that
 - replaces a file, puts one in the Recycle Bin, or copies, moves or renames many
+- closes several browser tabs at once, or unlocks, opens or closes a door through [your Home Assistant](HOME.md)
 - drops a file on a page, or uploads one you did not name
 - empties cells, deletes rows, or replaces more than ten filled cells of a spreadsheet
 
