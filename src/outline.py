@@ -51,6 +51,8 @@ SHORT = re.compile(r"(?:^|[\s(])(?:dr|mr|mrs|ms|st|prof|vs|etc|e\.g|i\.e|no|appr
 WHO = r"(?:i|we|you|he|she|it|they|this|that|there|who|the \w+(?: \w+)?|(?:my|our|your|his|her|their) \w+(?: \w+)?|[A-Z][a-z]+)"
 SENTENCE = re.compile(rf"^(?!(?:to|please|always|never|then) )(?:{WHO}(?:'(?:s|re|ll|ve|m|d) \S+| (?:is|isn't|are|aren't|was|wasn't|were|will|won't|would|can|can't|cannot|could|should|must|may|might|has|have|had|do|does|doesn't|don't|did|didn't|need|needs|want|wants|think|like|looks|works) ))", re.I)
 
+ASKS = re.compile(r"(?:where|when|who|why|how|what|which) (?:is|are|was|were|will|would|can|could|should|has|have|do|does|did)\b", re.I)
+
 
 def ends(text):
     """Where its first sentence ends and another one begins, or None. "Dr. Smith" is one."""
@@ -326,7 +328,7 @@ def neat(text):
         long = long or bool(stop)
         if rest is not None or not last:
             body = unstopped(body.rstrip(" ,;"))
-            body += "." * bool(SENTENCE.match(body) and body[-1:].isalnum())
+            body += ("?" if ASKS.match(body) else ".") * bool(SENTENCE.match(body) and body[-1:].isalnum())
         out.append(f"{m[1]} {capital(body)}" if body or last else m[1])
         if rest is not None:
             out += ["", rest[:1].upper() + rest[1:]]
@@ -357,6 +359,8 @@ def quiet(text):
 def laid(text, lead="", before="", many=True, sort=""):
     """(what goes before it, the text) as it goes into a box. before: what stands on the line of the cursor. many: it takes several lines."""
     lines = text.split("\n")
+    if sum(bool(ITEM.fullmatch(x)) for x in lines) == 1 and not before.strip() and re.match(r"(?!1\.)\d{1,3}\. ", text):          # "12. That's all": a number that was said, and no list begins with it
+        return lead, text
     if not any(ITEM.fullmatch(x) or HEAD.fullmatch(x) for x in lines):
         return lead, text
     if not many:

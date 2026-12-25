@@ -223,7 +223,7 @@ def swapped(text):
         put, rest = like(head[spot:], " ".join(put)), text[m.end():]
         if head[spot].islower() and put[:1].isupper() and flat(put.split()[0]) in PREP | DET:
             put = put[0].lower() + put[1:]
-        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and n < len(old) and not re.match(r", [\w'’]+,", rest):         # the comma only closed the remark
+        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and n < len(old) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
             rest = rest[1:]
         text, at = head[:spot] + put + rest, spot + 1
     return text

@@ -52,7 +52,10 @@ TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n])|(?<=\n-)|(?<=- \[ \]))\s*(?:(?:no|
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )(?<!\bis no )(?<!\bwas no )(?<!\bfirst )(?<!\bsecond )(?<!\bthird )(?<!\blast )(?<!\bnext )(?<!\bother )"          # "the song's next line", "there was no new paragraph"
 LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
-GREETS = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|sincerely|love)\b[^\n,.!?]{0,40}$", re.I)
+GREETS = re.compile(r"(?:^|\n|[.!?] )(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom it may concern|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|(?:yours )?(?:sincerely|faithfully|truly)|yours(?=,?$)|love)\b(?: (?:dr|mrs?|ms|prof|st)\.)?[^\n,.!?]{0,40}$", re.I)
+HELLO = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n,!?]{0,40}$", re.I)
+DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*dash\b[,.:]? (?!(?:it|to|out|off|into|through|of|away|home|back|over|for|across|past|along|down|up|and|or|is|was)\b)(?=\w)", re.I)           # "new line, dash, milk" is a list
+SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
 MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
 MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b,?", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
@@ -118,7 +121,7 @@ def last_of(kind, head):
     return found[-1] if found else None
 
 
-def swapped(head, middle, after, number):
+def swapped(head, middle, after, number, twice=False):
     """After "no" or "actually" often comes a new thought: "I can't on Monday, actually Tuesday works better". It is a correction only when the sentence goes on as before."""
     clause = re.split(r"[.!?]\s+|\n", head)[-1]
     clause = clause[len(outline.opens(clause)):]
@@ -129,6 +132,8 @@ def swapped(head, middle, after, number):
         return False                                    # it may still go on: "Tuesday, no, Thursday works better"
     if not then or not clause.strip() and not middle.split():
         return True
+    if twice:
+        return True                                     # "one more, no, two more people"
     if middle.split():
         return False                                    # what goes on the same way in both was taken out before
     return then[0] in JOINS or number and then[0] not in VERBS and (len(then) == 1 or then[1] in JOINS)
@@ -174,6 +179,8 @@ def corrected(text):
             continue
         if re.match(r"\s*No\.\s*$", m[2], re.I) and rest[0].isdigit():
             continue                                    # "Volume 6, No. 3"
+        if not sure and m[1] == "," and re.search(r"\bno\.\s*$", m[2], re.I) and re.match(r"[^.!?\n]*,", rest):
+            continue                                    # "One, yes. Two, no. Three, ask Rita" answers three questions
         if re.match(r"one\b", rest, re.I) and re.search(r"\bno $", m[2], re.I):       # "There is no one, no one at all"
             continue
         kind, size = unit(rest, bool(sure))
@@ -187,7 +194,7 @@ def corrected(text):
                 spot, size = (offset + (same[-1] if same else back[-len(clause)]).start(), len(head)), len(" ".join(clause))
         if not spot:
             continue
-        middle, after = head[spot[1]:], rest[size:]
+        middle, after, twice = head[spot[1]:], rest[size:], False
         more = re.match(r"[^,.!?;\n]*", after)[0]
         was, now = ([re.sub(r"\W", "", w).casefold() for w in x.split()] for x in (middle, more))
         whole = bool(was and now[:len(was)] == was and (len(now) == len(was) or now[len(was)] in JOINS))      # "25 Oak Street, no, 26 Oak Street"
@@ -196,16 +203,17 @@ def corrected(text):
         if was and now and was[0] == now[0]:            # "five chairs, no, make that six chairs". And "five chairs in the hall, no, six chairs" are still in the hall
             left = "" if len(now) >= len(was) or was[:len(now)] != now else " " + " ".join(middle.split()[len(now):])
             middle, after = "", more.rstrip() + left + after[len(more.rstrip()):] if left else after
+            twice = kind == 2 and not left and not VERBS.intersection(now)
         if kind == "name" and m[1] == "." and "mean" in cue and len(middle.split()) > 4:
             continue                                    # "Only Owen ever saw it, and he was a real whaleman. I mean the captain" explains, it does not mend
         stop = rest[:size].endswith(".") and bool(re.match(r"\s*$|\s+[A-Z\d$\u20ac\u00a3(\"\u201c]|\n", after))          # "no, 6 pm. Then ...": that full stop ends the sentence as well
         if kind in (0, 1, 2) and pieced(kind, head[max(0, spot[0] - 1000):spot[0]], head[slice(*spot)], middle, rest[:size], "." + after if stop else after):
             continue
-        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole or stop else after, kind == 2):
+        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole or stop else after, kind == 2, twice):
             continue
         if m[1] == "," and not middle:
             again = head[spot[1]:].strip()
-            after = re.sub(rf"^((?: {re.escape(again)})?),(?= )", r"\1", after)       # the comma only closed the remark
+            after = re.sub(rf"^((?: {re.escape(again)})?),(?= )(?! (?:i|we|you|he|she|they|it)\b)", r"\1", after, flags=re.I)       # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
         new, old = rest[:size], head[slice(*spot)]
         if kind == 2 and re.fullmatch(r"\d[\d,]*(?:[.:]\d+)?", new) and re.match(figures.FREE_SUM, after):          # "$50, no, 60" is money still
             new = (old[0] if old[0] in "$\u20ac\u00a3" else "") + new + (sign[0] if (sign := re.search(r"%$| ?[ap]\.?m\b\.?$", old, re.I)) else "")
@@ -214,6 +222,17 @@ def corrected(text):
         text = head[:spot[0]] + new + middle + after
         at = spot[0] + len(new)
     return text
+
+
+SAYS = re.compile(r"\s*(?:he|she|they|we|i|(?!Then|Now|So|But|And)[A-Z][\w'\u2019-]+|the \w+|(?:my|his|her|their|our) \w+) (?:said|says|asked|asks|wrote|replied|answered|shouted|whispered|told|added)\b")
+
+
+def quote(m):
+    """What somebody said. At the beginning of a sentence it has a capital, and before "she said" a comma."""
+    said, begins = m[1].strip(" ,"), not m.start() or m.string[:m.start()].rstrip(" ")[-1:] in (".", "!", "?", "\n")
+    says = SAYS.match(m.string, m.end())
+    ends = "," if says and said[-1:].isalnum() and not re.search(r"\b(?:question|exclamation) (?:mark|point)$", said, re.I) else ""
+    return ' "' + (said[:1].upper() + said[1:] if begins and says else said) + ends + '"'
 
 
 def lines(m):
@@ -257,7 +276,7 @@ def by_rules(text, own, ordinary):
         text = tongue.breaks(mended(text, own, ordinary))
         return re.sub(r" *\n", "\n", re.sub(r"(\n)([^\W\d_])", lambda m: m[1] + m[2].upper(), text)).strip(" ")
     text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), safely(restart.um, text))
-    text = safely(restart.smooth, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "", text)))
+    text = safely(restart.smooth, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "," if m[0][0] == "," and HELLO.search(m.string, 0, m.start()) else "", text)))
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         was, head = head, cut_last(head) if head else ""
@@ -268,11 +287,11 @@ def by_rules(text, own, ordinary):
         if item and gone[len(item):].strip(" .,") and not outline.opens(rest) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
             head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = safely(figures.settled, safely(signs.put, text), lambda t: restart.mind(corrected(signs.put(t))), [x for pair in own for x in pair] + [*styles.kept.texts])
+    text = safely(figures.settled, safely(signs.put, DASHED.sub(r"\1 bullet point ", text)), lambda t: restart.mind(corrected(signs.put(t))), [x for pair in own for x in pair] + [*styles.kept.texts])
     text = safely(mended, text, own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
-        text = rule.sub(lambda m: ' "' + m[1].strip(" ,") + '"', text)
+        text = rule.sub(quote, text)
     text = AFTER.sub(lambda m: m[0] if re.search(r"\bwhy (?:is|are|was|were)\b[^.!?\n]*$", m.string[max(0, m.start() - 60):m.start()], re.I) else f'{m[1]} "{m[2]}"', text)
     for rule, n in CAPS:
         text = rule.sub(lambda m: m[n].upper(), text)
@@ -281,7 +300,8 @@ def by_rules(text, own, ordinary):
     text = re.sub(r"\0( [a-z])?", lambda m: (m[1] or "").upper(), text)          # a capital only behind a mark that was said: "Yahoo! mail" was heard that way
     text = safely(outline.made, LINE.sub(lines, text))
     text = re.sub(r"(\n\n|^)([a-z])", lambda m: m[1] + m[2].upper(), text) if "\n" in text else text
-    return re.sub(r" *\n", "\n", re.sub(r"[ \t]{2,}", " ", text)).strip(" ")
+    text = re.sub(r" *\n", "\n", re.sub(r"[ \t]{2,}", " ", text)).strip(" ")
+    return SIGNED.sub(lambda m: re.sub(r"\.(?=\n|$)", "", m[0]), text) if "\n" in text and text[-1:] == "." else text
 
 
 # ---- his own words ----------------------------------------------------------------
@@ -588,7 +608,7 @@ class Box:
         lead, text = safely(outline.laid, text, self.lead, self.line, self.many and self.style not in styles.ONE_LINE, self.sort, instead=(self.lead, text))
         first = re.match(r"[A-Za-z']+", text)
         self.inner = bool(self.then) and safely(joins.inner, self.line, self.then, self.small, text, STARTS, instead=False)
-        if self.small and lead == self.lead and first and (first[0].casefold() in STARTS or self.inner and self.loose(first[0])) and (len(first[0]) < 2 or first[0][1:].islower()) and not re.match(r"i\b", first[0], re.I):      # "IT" is no "it"
+        if self.small and lead == self.lead and first and (first[0].casefold() in STARTS or re.fullmatch(NUMBER, first[0], re.I) or self.inner and self.loose(first[0])) and (len(first[0]) < 2 or first[0][1:].islower()) and not re.match(r"i\b", first[0], re.I):      # "IT" is no "it"
             text = text[0].lower() + text[1:]
         if self.many or self.style != "mail":
             text = safely(styles.shape, text, self.style, self.own, self.first)
