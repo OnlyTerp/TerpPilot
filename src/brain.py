@@ -12,6 +12,7 @@ import collections
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -534,6 +535,7 @@ class CodexBrain(Numbered):
 
 
 DONE = re.compile(rb"(?:^|\n)data: ?\[DONE\]")
+REST = 2                                        # seconds for the few bytes behind it
 
 
 def kept_open(lib):
@@ -542,12 +544,15 @@ def kept_open(lib):
     usual = lib.DEFAULT_CONNECTION_LIMITS
     web = sys.modules[type(usual).__module__.partition(".")[0]]         # httpx, or what a newer library has in its place
 
+    unread = set()                              # answers whose last few bytes are still to come
+
     class ToTheEnd(web.SyncByteStream):
         """OpenAI's library stops reading at the word DONE, just before the very end, and a line that was not read to its end cannot be used again.
         So the last few bytes are read here, beside everything else. An answer that is cut off before that word is closed at once, as ever: the service has to stop writing."""
 
-        def __init__(self, inner):
-            self.inner, self.bits, self.tail, self.over = inner, iter(inner), b"", False
+        def __init__(self, inner, wire):
+            self.inner, self.wire, self.bits, self.tail, self.over = inner, wire, iter(inner), b"", False
+            self.lock, self.ended = threading.Lock(), False
 
         def __iter__(self):
             for bit in self.bits:
@@ -557,23 +562,46 @@ def kept_open(lib):
 
         def close(self):
             if self.over:
-                threading.Thread(target=self.finish, daemon=True).start()
+                unread.add(self)
+                late = threading.Timer(REST, self.cut)
+                late.daemon = True
+                late.start()
+                threading.Thread(target=self.finish, args=(late,), daemon=True).start()
             else:
                 self.inner.close()
 
-        def finish(self):
+        def cut(self):
+            """The service said DONE and then never ended. Closing the line does not wake the thread that reads from it. This does."""
+            with self.lock:                     # not a line that is whole again: the next question may be on it
+                if not self.ended:
+                    try:
+                        self.wire.get_extra_info("socket").shutdown(socket.SHUT_RDWR)
+                    except Exception:           # gone already
+                        pass
+
+        def finish(self, late):
             try:
                 for _ in self.bits:
                     pass
             except Exception:                   # the line is gone, then the next question opens another one
                 pass
             finally:
+                late.cancel()
+                with self.lock:
+                    self.ended = True
+                unread.discard(self)
                 self.inner.close()
 
+    class Client(lib.DefaultHttpxClient):
+        def close(self):                        # the brain is closed: nothing goes on reading
+            for s in list(unread):
+                s.cut()
+            super().close()
+
     def whole(response):
-        response.stream = ToTheEnd(response.stream)
-    return lib.DefaultHttpxClient(limits=type(usual)(max_connections=usual.max_connections, max_keepalive_connections=usual.max_keepalive_connections, keepalive_expiry=60),
-                                  event_hooks=dict(response=[whole]))
+        response.stream = ToTheEnd(response.stream, response.extensions.get("network_stream"))
+    return Client(limits=type(usual)(max_connections=usual.max_connections, max_keepalive_connections=usual.max_keepalive_connections, keepalive_expiry=60),
+                  event_hooks=dict(response=[whole]))
 
 
 class Web(Warm):

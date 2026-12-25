@@ -56,6 +56,22 @@ def cut():
     return ended
 
 
+def endless(closed):
+    """A service that says DONE and then neither ends its answer nor hangs up. Nothing may wait for it: no thread, and no line once the brain is closed."""
+    gone = threading.Event()
+    class Stays(Service):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"])); self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
+            body = b'data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"x","choices":[{"index":0,"delta":{"content":"look"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(body), body)); self.connection.settimeout(20)
+            try: self.connection.recv(1) or gone.set()
+            except OSError: pass
+            self.close_connection = True
+    s = Server(("127.0.0.1", 0), Stays); threading.Thread(target=s.serve_forever, daemon=True).start()
+    b = others(f"http://127.0.0.1:{s.server_port}"); start = time.time(); said = b.ask("one")["text"]; quick = time.time() - start < 1.5; b.kill() if closed else time.sleep(getattr(brain, "REST", 2)); ended = gone.wait(1); b.kill(); time.sleep(.2); s.shutdown()
+    return said == "look" and quick and ended and not [t for t in threading.enumerate() if "finish" in t.name]
+
+
 def claude(address):
     os.environ["ANTHROPIC_BASE_URL"] = address
     return brain.AnthropicBrain("x", "rules", key="OPENLINE_KEY")
@@ -72,4 +88,5 @@ got = {}; crew = [threading.Thread(target=lambda f=f: got.update({f.__name__: ca
 for name in ("claude", "others"):
     ok = got.get(name) == (1, 2, ["look\n", "look\n"]); bad += not ok; print("ok   " if ok else "WRONG", name, "(calls, requests, answers):", got.get(name))
 ended = cut(); bad += not ended; print("ok   " if ended else "WRONG", "an answer that is given up is cut off at the service too")
+for closed in (True, False): ended = endless(closed); bad += not ended; print("ok   " if ended else "WRONG", "a service that never ends its answer holds neither a thread nor a line,", "once the brain is closed" if closed else "after a moment")
 print("all good" if not bad else "not good"); sys.exit(bool(bad))
