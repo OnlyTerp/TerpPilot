@@ -3,7 +3,7 @@ No window, no model, nothing of his: main.js runs in plain node, and shell_stand
 
     python lab/shell_test.py
 """
-import asyncio, functools, json, os, shutil, subprocess, sys, tempfile, threading, time
+import asyncio, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 LAB = Path(__file__).resolve().parent
 sys.path[:0] = [str(LAB.parent / "src")]; sys.stdout.reconfigure(encoding="utf-8")
@@ -58,6 +58,32 @@ def crashed():
     check("and once the page is back, it takes them again", out.get("again") is False and out.get("loads") == 2, out)
 
 
+def stood_still():
+    """The windows' program does not answer for half a minute: the PC was waking up, or had no memory left. Its line is cut, and it comes back by itself."""
+    import aiohttp, socket
+    import app
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    real, beat = app.web.WebSocketResponse, [.4]
+    app.web.WebSocketResponse = lambda **k: real(**dict(k, heartbeat=beat.pop() if beat else 20))          # only the first line: 20 seconds are too long for a test
+    server = app.Server(port=port, logs=OUT / "calls"); server.shelled = True; server.run()
+
+    async def go():
+        async with aiohttp.ClientSession() as web:
+            line = lambda **k: web.ws_connect(f"http://127.0.0.1:{port}/live?k={server.key}&role=shell", headers={"Origin": f"http://127.0.0.1:{port}"}, **k)
+            still = await line(autoping=False)              # hears that it is asked, and says nothing
+            for _ in range(100):
+                await asyncio.sleep(.1)
+                if not server.others: break
+            check("a line that does not answer is cut", not server.others, server.others)
+            check("TerpPilot does not end for it", not server.closed.is_set())
+            back = await line(); await asyncio.sleep(.6)
+            check("the windows are back, and it goes on", not server.closed.is_set() and list(server.others.values()) == ["shell"], server.others)
+            await still.close(); await back.close()
+            check("windows that really go still end it at once", await asyncio.to_thread(server.closed.wait, 5))
+    asyncio.run(go()); app.web.WebSocketResponse = real
+
+
 if NODE: held_file(); crashed()
 else: print("skip  there is no node here to run main.js in")
-print(f"{bad} wrong"); sys.exit(bool(bad))
+stood_still()
+print(f"{bad} wrong", flush=True); os._exit(bool(bad))

@@ -3680,6 +3680,11 @@ class Server:
         self.others.pop(ws, None)
         beats and beats.cancel()
         if role == "shell":
+            if isinstance(ws.exception(), asyncio.TimeoutError):       # it did not answer: the PC was waking up, or had no memory left. It comes back by itself, and if it is gone for good, main() sees that. Counted, as above
+                for _ in range(240):
+                    await asyncio.sleep(.25)
+                    if "shell" in self.others.values() or self.closed.is_set():
+                        return ws
             self.closed.set()
         return ws
 
