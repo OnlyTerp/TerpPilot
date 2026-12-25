@@ -131,6 +131,10 @@ def plans():
     said = h.ask("back up my documents", **dict(step, days=["fri"])); check("the same with another day takes its place, and the question says so", "Until now it was every Sunday at 8 PM" in h.cards[-1][1] and len(W.rows) == 1 and "<Friday/>" in W.rows["1"]["text"], h.cards[-1]); h.back(); check("undo brings the old day back", "<Sunday/>" in W.rows["1"]["text"] and b.plans["1"]["days"] == [6])
     h.ask("and pictures", what="pictures", to=to, days="daily"); check("which one? is asked", refuses(lambda: h.ask("Stop my backup"), "which one", pilot.Unsure)); said = h.ask("What backups do I have?"); check("all of them are listed", "Documents to" in said and "Pictures to" in said and "every day at 7 PM" in said, said)
     n = len(h.cards); h.yes = False; h.ask("stop backing up my pictures"); check("stopping one asks, and a no keeps it", len(h.cards) == n + 1 and len(W.rows) == 2 and "Stop backing up Pictures" in h.cards[-1][0], h.cards[-1]); h.yes = True; h.ask("stop backing up my pictures"); check("a yes takes it off Windows' list", list(W.rows) == ["1"] and list(b.plans) == ["1"]); h.back(); check("and undo puts it back", set(W.rows) == {"1", "2"})
+    h.ask("back up my desktop tomorrow", what="desktop", to=to, on=(dt.date.today() + dt.timedelta(1)).isoformat(), at="17:00"); late = next(p for p in b.plans.values() if p.get("on")); h.ask("stop it", act="drop", what="desktop"); n = len(W.rows); late["on"] = (dt.date.today() - dt.timedelta(1)).isoformat()
+    try: h.back(); why = "it says backed up as before"
+    except undo.Left as e: why = str(e)
+    check("undo of stopping a backup whose time is over by now: he hears that it does not run", "is over" in why and len(W.rows) == n, (why, W.rows.keys()))
     twin = put(top / "Work/Documents/a.txt", b"work").parent; h.ask("and these", what=str(twin), to=to, days="daily"); check("two folders of one name, from two plans, do not end up in one, and the question says which is meant", b.plans[max(b.plans)]["from"] == [[str(twin), "Documents 2"]] and f"From {twin}" in h.cards[-1][1] and "From " not in h.cards[0][1], (b.plans, h.cards[-1])); b.drop(dict(what="work"))
     n = len(h.cards); h.ask("run the documents backup now"); h.ask("back up my documents"); check("one that is set up runs at once when he says so", W.ran == ["1", "1"] and len(h.cards) == n, W.ran)
     check("stop all my backups", (h.ask("stop all my backups"), not W.rows and not b.plans)[1])
@@ -196,7 +200,15 @@ def halves():
     check("the old one cannot be moved out of the way: no half file stays there", refuses(lambda: copied("Documents/film.mkv"), "", OSError) and (to / "Documents/film.mkv").read_bytes() == b"old" and not (to / half).exists(), os.listdir(to))
     real = copies.k; copies.k = Fake(**{x: getattr(real, x) for x in ("CreateMutexW", "WaitForSingleObject", "ReleaseMutex", "CloseHandle")}, CopyFileExW=lambda a, b, *_: real.CopyFileExW(a, b, *_) and src.open("ab").write(b"more"))
     check("a recording that is still being written: nor here", refuses(lambda: copied("Documents/new.mkv"), "being written", OSError) and not (to / "Documents/new.mkv").exists() and not (to / half).exists(), os.listdir(to))
-    copies.k = real; copied("Documents/new.mkv"); check("and when it is done, it is copied", (to / "Documents/new.mkv").read_bytes() == src.read_bytes()); copies.long, copies.k = was
+    copies.k = real; copied("Documents/new.mkv"); check("and when it is done, it is copied", (to / "Documents/new.mkv").read_bytes() == src.read_bytes())
+    in_way.rmdir(); in_way.parent.rmdir(); real = copies.os.replace
+    def scanned(a, b):
+        if str(a).endswith(half): raise PermissionError(13, "a virus scanner is looking at the new copy")
+        real(a, b)
+    copies.os.replace = scanned
+    try: said = refuses(lambda: copied("Documents/film.mkv"), "virus scanner", OSError)
+    finally: copies.os.replace = real
+    film = to / "Documents/film.mkv"; check("the new copy cannot take its place: the one from before is back in it", said and film.is_file() and film.read_bytes() == b"old" and not (to / half).exists(), sorted(tree(to))); copies.long, copies.k = was
 
 
 def kept():

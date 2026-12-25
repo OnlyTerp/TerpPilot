@@ -910,9 +910,9 @@ After these, end with done and no expect.'''
                 raise Trouble("that time is already over")
         self.his("schedule", f"{cap(self.when(x))}, do this", ask)
         if what := self.only_words(ask):
-            what = dict(step, **{"for": what})
+            what, had = dict(step, **{"for": what}), self.timers.list
             new = self.timers.add(60 * float(step["in"]), what["for"], "reminder") if step.get("in") is not None and not step.get("every") else self.timers.set(what)
-            undo.note(self.host, "timer", f"Cancelled: {when.told(new)}.", lambda: self.timers.drop(new) and None)
+            undo.rings(self.host, self.timers, had, new, f"Cancelled: {when.told(new)}.")
             return f"Okay, {when.told(new)}."
         closed, base = bool(CLOSED.search(self.host.said or "")), lambda y: self.when(dict(y, wakes=False))
         old = [y for y in self.state["schedules"] if key(y["request"]) == key(ask) and base(y) == base(x)]

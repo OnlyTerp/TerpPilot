@@ -101,6 +101,9 @@ def lines():
     while b.queue: t += .05; b.tick(t)
     check("however much comes at once, it can be read", 15 < t < 30, f"600 letters in {t:.0f} s"); check("Japanese is cut without spaces", captions.split("今日は、いい天気です。") == list("今日") + ["は、"] + list("いい天気で") + ["す。"])
     text = captions.srt([[1.0, "Hello there"], [2.0, "Übung – 日本"], [3700.5, "Bye"]]); check("the file", text.startswith("1\n00:00:01,000 --> 00:00:02,000\nHello there\n\n2\n00:00:02,000 --> ") and "3\n01:01:40,500 --> 01:01:42,000\nBye\n" in text, text)
+    # a translated sentence that fills three lines at once: in the file each has its turn, and the next sentence begins on time
+    text = captions.srt([[1.0, "a" * 40], [1.0, "b" * 40], [1.0, "c" * 20], [7.0, "d"]]); at = [[sum(float(n) * 60 ** (2 - i) for i, n in enumerate(x.replace(",", ".").split(":"))) for x in row.split(" --> ")] for row in text.splitlines() if "-->" in row]
+    check("saved: the lines of one translated sentence come one after the other", len(at) == 4 and all(b - a > 1 for a, b in at) and all(abs(x[1] - y[0]) < .01 for x, y in zip(at, at[1:])) and at[3][0] == 7, at)
     for x in ("Thank you.", "Thanks for watching!", "Subtitles by the Amara.org community", "you", ""): check(f"not a caption: {x!r}", captions.EMPTY.fullmatch(x))
     check("but this is", not captions.EMPTY.fullmatch("Thank you for coming tonight"))
 

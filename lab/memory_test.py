@@ -64,6 +64,7 @@ def notes():
     r.says("Remember that my sister is Anna"); r.says("Remember that my sister is a doctor"); check("two facts about one person both stay", len(n.all()) == 3, n.all())
     r.says("Remember that my favorite color is lime"); r.says("Remember that my favorite color is amber"); check("a new favourite replaces the old one", "My favorite color is amber" in n.all() and len(n.all()) == 4, n.all())
     _, told = r.says("What do you know about me?"); check("he can ask, and hears it about himself", told == "Your dog is called Rex. Your sister is Anna. Your sister is a doctor. Your favorite color is amber.", told)
+    check("a note with a Turkish İ in a name is told as well", memory.turned("My doctor is İ. Kaya") == "Your doctor is İ. Kaya.")
     check("which one is not clear: the brain asks", r.host.quick("forget about my sister", None) is None)
     s, _ = r.says("Forget what I said about my dog"); check("forgotten, and the voice is told", "Rex" not in str(n.all()) and "Rex" in r.known[-1], (n.all(), r.known))
     r.back(); check("and back again", "My dog is called Rex" in n.all(), n.all())
@@ -241,6 +242,11 @@ def whole():
     try: [t.start() for t in both]; [t.join() for t in both]
     finally: pc.os.fsync = real
     check("two that write the same small file at once: both get through, and it is always whole", not wrong and not list(HOME.glob("both.json.new")), (len(wrong), wrong[:2]))
+    go, real = threading.Event(), pc.os.fsync; pc.os.fsync = lambda fd: (go.wait(5) if threading.current_thread().name == "asleep" else None, real(fd))         # a lesson goes to his documents, and the drive they are on has to wake up first
+    slow = threading.Thread(target=pc.keep, args=(HOME / "far" / "lesson.html", "x"), name="asleep"); slow.start(); time.sleep(.2); rang = []; x = pc.Timers(HOME / "alarm.json", lambda *a: rang.append(time.time())); at = time.time() + 1; x.again(dict(at=at, what="tea"))
+    try: end = time.time() + 3; [time.sleep(.05) for _ in range(60) if not rang and time.time() < end]; held_up = not rang
+    finally: go.set(); slow.join(); pc.os.fsync = real; x.close()
+    check("a timer rings on time while another file waits for a slow drive", not held_up and rang[0] - at < 1.5, [round(y - at, 2) for y in rang])
 
 
 def broken_off():

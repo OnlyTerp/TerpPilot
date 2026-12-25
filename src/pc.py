@@ -41,12 +41,12 @@ class Busy(Trouble):
     """A small file could not be read or written just now, because another program holds it or the disk is full. A moment later it may work."""
 
 
-KEEPS = threading.Lock()            # one small file at a time: two that write the same one at once share its .new, and one takes it away from under the other
+KEEPS = {}                      # small file -> its lock: two that write the same one at once share its .new, and one takes it away from under the other. Each has its own: a lesson saved on a drive that has to wake up must not hold up an alarm, which is written down before it rings
 
 
 def keep(path, text):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
-    with KEEPS:
+    with KEEPS.setdefault(os.path.normcase(path), threading.Lock()):
         new = path.with_name(path.name + ".new")
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -103,8 +103,8 @@ def news(host, text, exact=False, of=None):
 UNSURE = "unsure"
 
 
-def held(host, text, exact=False, of=None):
-    return door.ask(host, "meetings", "hold", text, exact, of, broke=UNSURE)
+def held(host, text, exact=False, of=None, still=None):
+    return door.ask(host, "meetings", "hold", text, exact, of, *[still] * bool(still), broke=UNSURE)
 
 
 def others(host):
@@ -114,7 +114,7 @@ def others(host):
 
 def later(host, text, still):
     """Before work in the background asks him something: not into his call. It waits until he is done, or asks what came in."""
-    item = held(host, text)
+    item = held(host, text, still=still)
     while item and still() and door.ask(host, "meetings", "keeps", item):
         time.sleep(.5)
 

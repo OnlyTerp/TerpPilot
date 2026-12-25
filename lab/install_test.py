@@ -30,7 +30,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 PUBLIC = Path(__file__).resolve().parents[1]                    # the public tree, or release/public in the project itself
 FLAT = PUBLIC.parents[1] if PUBLIC.name == "public" else None
-HOME = Path(tempfile.mkdtemp(prefix="install-", dir=os.environ.get("INSTALL_TEST")))
+HOME = Path(os.path.realpath(tempfile.mkdtemp(prefix="install-", dir=os.environ.get("INSTALL_TEST"))))         # by its long name: on GitHub's machines the temp folder is given as RUNNER~1, and the setup says it in full
 WINDOWS = os.environ["SystemRoot"]
 SYSTEM = WINDOWS + r"\System32"
 POWERSHELL = SYSTEM + r"\WindowsPowerShell\v1.0\powershell.exe"

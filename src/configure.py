@@ -199,6 +199,13 @@ def host(address):
         return ""
 
 
+def whose(key, address="", maker=""):
+    """The service that a key belongs to, by its name, or by where it goes now. "" when neither says it. TOGETHER_API_KEY is named after one that is not on the list here."""
+    if address:
+        return next((name for name, at in SERVICES.items() if base(at) == base(address)), "OPENAI" if "//api.openai.com" in address else "elsewhere")
+    return "ANTHROPIC" if maker == "anthropic" else next((name for name in (*SERVICES, "OPENAI", "ANTHROPIC") if name in key.upper()), "OPENAI" if maker else (re.match(r"(?:([A-Z\d]+)_API_(?:KEY|TOKEN))?", key.upper())[1] or ""))
+
+
 def api(a):
     usual = "ANTHROPIC_API_KEY" if not a.address or a.maker == "anthropic" else next((name + "_API_KEY" for name, at in dict(SERVICES, OPENAI="").items() if host(at) == host(a.address)), "")       # a key goes to nobody but its own service
     key = a.key or (input(f"\n    Name of the environment variable that holds your key, never the key itself{f' [{usual}]' if usual else ''}: ").strip() if not a.yes else "") or usual
@@ -361,10 +368,15 @@ def main():
                                ("local", f"A model on your own PC or network. {fits}"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes) if asked else source)
     rest = {}
     if more and not a.brain and had:                        # the same service, with something else about it. What he did not name stays
-        moved = a.address and base(a.address) != was.get("address", "") or a.maker and a.maker != parts.read()["brain"]["maker"]
-        if source == "api" and not (a.address or a.maker) and a.key in ("", was.get("key", "")):              # and so does the model, which another service may not have
-            a.model, a.maker = a.model or was.get("model", ""), parts.read()["brain"]["maker"]
-        if a.key in ("", was.get("key", "")) and (a.key or not a.address or host(a.address) == host(was.get("address", ""))):       # another key, or another service: the old one of the other two does not belong to it
+        force = parts.read()["brain"]                       # with what he left out of the file filled in
+        same = a.maker in ("", force.get("maker")) and (not a.address or host(a.address) == ("api.anthropic.com" if force.get("maker") == "anthropic" else host(was.get("address", ""))))        # the service it goes to now
+        other = source == "api" and a.key and a.key != force["key"] and not (a.address or a.maker) and whose(a.key) not in ("", whose(force["key"]), whose(force["key"], was.get("address", ""), force["maker"]))      # the name of the key says which service it is for, and no other one gets to see it
+        moved = other or a.address and base(a.address) != was.get("address", "") or a.maker and a.maker != force.get("maker")
+        if source == "api" and not a.key and same:          # the usual name for that maker, which may not be the one that api() would take
+            a.key = force["key"]
+        if source == "api" and not (a.address or a.maker or other):     # and so does the model, which another service may not have
+            a.model, a.maker = a.model or was.get("model", ""), force["maker"]
+        if not other and (a.key and a.key == force.get("key") or same and not (a.key and a.address)):        # a key goes to nobody but its own service, unless he says both
             a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
         rest = {k: v for k, v in was.items() if k in ("effort", "rules", *(() if moved else ("sees", "context", "extra"))) and (brain, k, v) != ("local", "effort", "none")}         # that one was measured, for the model he had. And what one service wants to be sent, another may refuse, every time
     voices = [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"), ("none", "Typing only")]

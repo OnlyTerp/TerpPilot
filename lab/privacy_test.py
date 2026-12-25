@@ -56,6 +56,17 @@ def rules():
     for secret, line in SECRETS.items():
         check(f"not written down: {line[:44]}", secret not in privacy.scrub(line) and privacy.GONE in privacy.scrub(line), privacy.scrub(line))
     check("everything else is written as it was", all(privacy.scrub(x) == x for x in PLAIN), [privacy.scrub(x) for x in PLAIN if privacy.scrub(x) != x])
+    class Laptop:                               # open three hours a day and never switched off. A wait only counts while it is awake, the clocks run on
+        def __init__(self): self.awake, self.seen = 0.0, None
+        def __getattr__(self, name): return getattr(time, name)
+        def time(self): return began + 8 * self.awake
+        def monotonic(self): return 8 * self.awake
+        def wait(self, seconds): self.seen = self.seen or not late.exists() and 8 * self.awake / 86400; self.awake += seconds; return self.awake > 5 * 86400
+    late, began = HOME / "laptop/calls/late.jsonl", time.time(); late.parent.mkdir(parents=True); late.write_text("{}"); (HOME / "laptop/settings.json").write_text('{"keep": 2}')
+    p = privacy.Privacy.__new__(privacy.Privacy); p.host, p.off = Fake(data=HOME / "laptop", log=lambda *a, **k: None), Laptop(); privacy.time = p.off
+    try: p.daily()
+    finally: privacy.time = time
+    check("a laptop that sleeps most of the day: a log that stays two days is gone after three, and not after eight", 2 <= p.off.seen <= 3.5, p.off.seen)
     s = session(privacy); p = privacy.Privacy(s.host); s.host.addons["privacy"] = p
     text = lambda: "".join(f.read_text("utf-8") for f in s.data.rglob("*") if f.is_file())
     s.logs.mkdir(parents=True, exist_ok=True); s.file = open(s.logs / "2026-01-01_000000.jsonl", "a", encoding="utf-8")

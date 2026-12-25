@@ -65,13 +65,19 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **A question can be judged in a second.** What it does, to whom and for how much stand out, and it says how many lines there are still to read.
 - Short sounds when a call is open and nobody says it aloud: it needs you, it is done, it did not work.
 - In TerpPilot's window, Remove and Forget ask once more, long lists start short, and History can show only what went wrong. All of it can be read with a screen reader, in a contrast theme and at twice the size.
-- **A hunt through the whole program for mistakes.** About a hundred were made to happen first and then repaired, each with a test of its own. The ones you would have noticed most:
+- **A hunt through the whole program for mistakes.** More than a hundred and fifty were made to happen first and then repaired, each with a test of its own. The ones you would have noticed most:
 - Settings, routines, plans, timers, calendars, window layouts and sticky notes could be gone, or start again from the first day, when a virus scanner looked at their file just as the PC started. It tries again for a moment now, and never writes over a file that it could not read.
 - "Stop", a yes or no, and what you type work while a call is still coming up. What you had asked for before a call dropped is no longer let go when the next one is slow to start.
 - "No cookies" pressed "Allow essential and optional cookies" on some pages.
 - On a PC in Russian, Japanese or another script that is not Latin, apps, windows, headphones and videos were mixed up, and the wrong file could be attached.
 - Numbers as half of the world writes them: 3,5 in a chart was drawn as 35, a right sum such as "1.25 x 1.25 = 1.5625" was marked as wrong in a letter, and a sheet that turned 1,5 into 15 was told as filled in.
 - "Tomorrow from six to ten am" is the morning, "1:20 h" of a recording is an hour and twenty minutes, and a "stop" at the very end of a job no longer slows down the next one.
+- "Am I free tonight from one to seven" is about the coming night, and a total that lacks a zero is not "corrected" to nonsense.
+- "You do the rest" writes a birthday of 85 as 1985, and a price of .75 stays .75.
+- "Start recording" tells you when the recording is paused, and "unmute my mic" opens every microphone it had muted in OBS.
+- A backup keeps the copy it had when a virus scanner holds the new one, and undo says so when a backup's time is over.
+- A key of another service that you name to the setup moves to that service. In a hotel's Wi-Fi you are told to sign in there first, not to switch the router off.
+- "What came in" shows all of it, without what is settled by now. The Usage page counts no night with the lid closed as a call.
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
 - Without Cua Driver, the part that clicks and types, TerpPilot did not start at all. Now it talks, and says what is missing when a window is needed.

@@ -81,6 +81,22 @@ def words_alone():
     t = clock(); [m.quick("could you please tell me what the weather will be like in the mountains", None) for _ in range(500)]; check("and that costs nothing", (each := (clock() - t) / 500 * 1000) < 2, f"{each:.3f} ms each")
 
 
+def afterwards():
+    """What was written during his call, and what is left of it to say when that is over. The real part on a stand-in for the host."""
+    import pc; told, busy = [], [("call", "Zoom")]
+    him = Fake(addons={}, data=OUT / "none", said="x", live=True, s=Fake(mode=""), push=lambda **k: None, log=lambda *a, **k: None, private=lambda: None, say=lambda text, exact=False, of=None: told.append(text), quote=lambda text, secret=False: told.append(text))
+    m = him.addons["meetings"] = meetings.Meetings(him); m.EVERY = .02; m.busy = lambda: busy[0]
+    def over(): busy[0] = None; until(lambda: not m.waiting); time.sleep(.1); busy[0] = ("call", "Zoom"); return told[:]
+    needs = [True]; asks = threading.Thread(target=pc.later, args=(him, "Scout needs your yes to go on.", lambda: needs[0]), daemon=True); asks.start(); until(lambda: m.kept); needs[0] = False; asks.join(3)
+    check("an agent he stopped during his call does not need his yes any more", over() == [] and not m.kept, (told, m.kept)); told.clear()
+    needs[0] = True; [m.hold(x) for x in ("Tea.", "Eggs.")]; m.hold("Scout needs your yes to go on.", still=lambda: needs[0]); over(); needs[0] = False; many = told[:]; told.clear(); m.serve(dict(act="missed"))
+    check("nor once he has answered it after the call", many and many[0].startswith("Three") and "yes" not in " ".join(told) and "Tea" in " ".join(told), (many, told)); told.clear()
+    answer = dict(heard=False); pc.news(him, "Scout says: it is built.", of=answer); answer["heard"] = True; check("an agent's answer that he has heard meanwhile is not told a second time", over() == [] and not m.kept, (told, m.kept)); told.clear()
+    answer["heard"] = False; pc.news(him, "Scout says: it is built.", of=answer); check("one that he has not heard is", "it is built" in " ".join(over()), told); told.clear()
+    [m.hold(x) for x in ("Tea.", "Eggs.")]; him.live = False; over(); told.clear(); m.serve(dict(act="missed")); check("typed without a call he reads all that came in, not only the last of it", all(x in m.outcome and x in told[-1] for x in ("Tea.", "Eggs.")) and not m.kept, (told, getattr(m, "outcome", "")))
+    him.live = True; m.serve(dict(act="write")); check("and what is asked next says its own", not m.outcome); m.aloud = []
+
+
 # (what is so, how the program and Windows say it). Nobody's real programs are looked at: these rows take their place.
 STATES = {"a Zoom call": dict(mic=["zoom.exe"]), "a Teams call, through its helper": dict(mic=["msedgewebview2.exe", "ms-teams.exe"]), "a Discord call": dict(mic=["discord.exe"]), "a Slack huddle": dict(mic=["slack.exe"]), "a call in Chrome": dict(mic=["chrome.exe"]), "a call in Edge": dict(mic=["msedge.exe"]),
           "a WhatsApp call": dict(mic=["whatsapp.exe"]), "Zoom, muted, with the microphone closed": dict(windows=[("zoom.exe", "Zoom Meeting", "ConfMultiTabContentWndClass")]), "live in OBS": dict(windows=[("obs64.exe", "OBS", "Qt")], obs="live"), "recording in OBS": dict(windows=[("obs64.exe", "OBS", "Qt")], obs="recording"),
@@ -223,5 +239,5 @@ def desk():
 
 
 if __name__ == "__main__":
-    desk() if "desk" in sys.argv else (words_alone(), news())
+    desk() if "desk" in sys.argv else (words_alone(), afterwards(), news())
     print("FAILED: " + ", ".join(bad) if bad else "meetings: all good", flush=True); sys.stdout.flush(); os._exit(bool(bad))

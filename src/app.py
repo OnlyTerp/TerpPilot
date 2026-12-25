@@ -294,6 +294,7 @@ class Session:
         self.moved = time.time()
         self.goes_on, self.opened, self.tick, self.full_at, self.odd = False, 0.0, None, 0.0, {}     # goes_on: the call dropped, but what he asked for goes on
         self.ringing = False                # a call that dropped is about to come back by itself
+        self.fell = 0.0                     # when the last call ended
         self.hands = Hands("terppilot-live")
         handless = ""
         try:
@@ -540,14 +541,10 @@ class Session:
         if step.get("cancel"):
             old = self.timers.cancel(step["cancel"], lambda t: self.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]))
             return undo.note(self, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None) and None
-        alarm = step.get("alarm") is True
+        alarm, had = step.get("alarm") is True, self.timers.list
         new = self.timers.set(step) if step.get("at") or step.get("days") or step.get("every") else \
             self.timers.add(60 * float(step.get("minutes") or 0) + float(step.get("seconds") or 0), step.get("for"), "alarm" if alarm else None)
-
-        def back():
-            if not self.timers.drop(new):
-                raise undo.Gone(f"{new['what']} has rung already, or is cancelled.")
-        undo.note(self, "timer", f"Cancelled: {when.told(new)}." if new.get("kind") else f"Cancelled the timer {new['what']}.", back)
+        undo.rings(self, self.timers, had, new, f"Cancelled: {when.told(new)}." if new.get("kind") else f"Cancelled the timer {new['what']}.")
         loud = pc.volume() if alarm else None
         return " ".join(filter(None, (new.get("kind") and f"Okay, {when.told(new)}.", self.timers.trouble, alarm and silent.on and "It will show and make no sound, so it will not wake you." or loud and (loud[1] or not loud[0]) and "The PC is muted, so you would not hear it."))) or None
 
@@ -791,7 +788,7 @@ class Session:
             f["text"] = "(dictated)"
         if self.mode == "count" and kind == "here" and door.ask(self.host, "count", "held", broke=True):
             f["text"] = "(not kept)"                    # he talks to somebody else
-        line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str) + "\n"
+        line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str).encode("utf-8", "replace").decode("utf-8") + "\n"        # half an emoji, as in a title that was cut off, cannot be written, and what was just done must not fail over that
         try:
             with self.PEN:
                 self.file.write(line)
@@ -867,7 +864,7 @@ class Session:
             return self.open(sdp, voice)
 
     def open(self, sdp, voice):
-        again = self.goes_on                    # one that dropped and comes back is still the same call
+        again = self.goes_on and time.time() - self.fell < LATE         # one that dropped and comes back is still the same call. One that he opens an hour later is not, and goes_on alone would say so for ever if none came back
         if not again:
             meter.book.begin()
         self.moved = time.time()
@@ -924,6 +921,7 @@ class Session:
         if self.state != "live":
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
+        self.fell = time.time()
         if count := getattr(self.host, "count", None):          # also when he dictates in the middle of it
             count.stop()
         p = self.pending
@@ -937,6 +935,7 @@ class Session:
             while one:                          # and the one before it, if that is still being written
                 one.shut, one = True, one.after
         held.let_go()                           # nobody hears his "stop" any more
+        self.ears.feed(bytes(12 * 1024))        # the microphone went in the middle of his sentence, and no quiet comes after it. Its first half would wait there and stand in front of the first words of the next call
         self.voice.hang_up()
         self.mode = ""
         meter.book.stop()
@@ -3820,6 +3819,11 @@ class Server:
         beats and beats.cancel()
         hears and hears.cancel()
         if role == "shell":
+            if isinstance(ws.exception(), asyncio.TimeoutError):       # it did not answer: the PC was waking up, or had no memory left. It comes back by itself, and if it is gone for good, main() sees that. Counted, as above
+                for _ in range(240):
+                    await asyncio.sleep(.25)
+                    if "shell" in self.others.values() or self.closed.is_set():
+                        return ws
             self.closed.set()
         return ws
 

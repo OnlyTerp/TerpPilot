@@ -386,7 +386,7 @@ def called(t, name):
 def yours(what):
     """His words, said back to him: "to call my mom" is "to call your mom"."""
     turn = {"my": "your", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "me": "you", "mine": "yours", "myself": "yourself", "am": "are"}
-    return re.sub(r"(?i)\b(?:i'm|i've|i'll|myself|mine|my|me|i(?! am\b)|i am)\b", lambda m: "you are" if m[0].casefold() == "i am" else turn[m[0].casefold()], what)
+    return re.sub(r"(?i)\b(?:i'm|i've|i'll|myself|mine|my|me|i(?! am\b)|i am)\b", lambda m: "you are" if m[0].casefold() == "i am" else turn.get(m[0].casefold(), m[0]), what)        # "call İ. Kaya": without case that letter is an i to a pattern, but not one of these words
 
 
 # ---- his answer ---------------------------------------------------------------

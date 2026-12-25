@@ -268,10 +268,13 @@ def mended(text, own, ordinary):
             most = min(size + 1, len(parts) - i)
             n = max(range(1, most + 1), key=lambda n: near(i, n))           # the nearest, not the longest: a little word beside his own is no part of it
             like = near(i, n)
-            if like and not (n > 1 and near(i + 1, n - 1) >= like):         # nor is one before it
-                a, b = parts[i].start(), parts[i + n - 1].end()
+            a, b = parts[i].start(), parts[i + n - 1].end()
+            if (front := re.match(r"\W*", right)[0]) and text[last:a].endswith(front):         # ".NET" is there with its dot
+                a -= len(front)
+            there = text[a:a + len(right)].casefold() == right.casefold()
+            if like and not (n > 1 and near(i + 1, n - 1) >= like) and (there or text[b:b + 1] not in ("+", "#")):         # nor is one before it. And the "C" of "C#" is no "C++"
                 out += [text[last:a], right]
-                last, i = a + (len(right) if text.startswith(right, a) else len(re.sub(r"['’]s$", "", text[a:b]))), i + n - 1        # "C++" is there already: its "C" alone would get two more with every sentence
+                last, i = a + (len(right) if there else len(re.sub(r"['’]s$", "", text[a:b]))), i + n - 1        # "C++" is there already: its "C" alone would get two more with every sentence
             i += 1
         text = "".join(out) + text[last:]
     return text

@@ -185,6 +185,9 @@ def proper(step):
     if do in ("click", "set", "menu", "point", "scroll", "tab", "window"):
         number(step, "id")
         number(step, "window")
+    if do == "menu":                                        # always a list of names. Left out, or "File" for ["File"], is put right further on, and until then everybody looks at its last one
+        path = step.get("path")
+        step["path"] = [str(x) for x in path] if isinstance(path, list) else [] if path in (None, "") else [str(path)]
     if do in ("done", "ask", "fail", "answer", "tab", "window", "go", "open") and "say" in step and not isinstance(say := step["say"], str):
         if say is None:                                     # nothing to say
             del step["say"]

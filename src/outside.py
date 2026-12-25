@@ -485,7 +485,7 @@ class Outside:
             path = self.s.data / "agents.jsonl"
             if path.exists() and path.stat().st_size > 2_000_000:
                 path.replace(path.with_suffix(".old.jsonl"))
-            with open(path, "a", encoding="utf-8") as f:
+            with open(path, "a", encoding="utf-8", errors="replace") as f:       # half an emoji, where a script cut its goal off: the work is done by now, and must not be told as broken
                 f.write(json.dumps(dict(at=time.strftime("%Y-%m-%d %H:%M:%S"), who=job.who, says=str(job.ask.get("who") or "")[:40], verb=job.verb, asked=privacy.scrub(job.text)[:300], status=r["status"], ms=took), ensure_ascii=False) + "\n")
         except OSError as e:
             self.s.log("note", text=f"agents.jsonl: {e}")

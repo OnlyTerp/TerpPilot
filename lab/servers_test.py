@@ -1,6 +1,6 @@
 """Other people's MCP servers: what asks, what is found, and that nothing happens without a yes. Real processes, only stand-ins, a scripted brain. No window, no model.
 
-    python lab/servers_test.py [part ...]      parts: risk find calls faults app forgets
+    python lab/servers_test.py [part ...]      parts: risk either find calls faults app forgets
     python lab/servers_test.py claude          whether the real planner takes the right tool, eight sentences
 """
 import json, os, shutil, sys, tempfile, threading, time, tomllib
@@ -103,6 +103,14 @@ def find():
     t = time.perf_counter(); [r.s.quick("open the shop and look", None) for _ in range(200)]; took = (time.perf_counter() - t) * 5; check("listening costs nothing", took < .5, took); r.s.close()
     r = Rig(shop="many"); r.s.quick("find it in the shop", None); shop = r.s.all["shop"]; check("its name while he is still talking starts it", until(lambda: shop.up)); p = shop.run.p; r.s.close(); check("and it ends with TerpPilot", until(lambda: p.poll() is not None, 3))
     check("without a server there is nothing at all", Rig().s.PROMPT == Rig().s.around() == "" and "servers" not in parts.addons(host.ADDONS))
+
+
+def either():
+    """Boxes that take one thing or another. Pydantic and zod write them that way for an id that is a text or a number."""
+    kinds = lambda *t, **k: {k.get("way", "anyOf"): [dict(type=x) for x in t]}
+    tool = dict(name="get_issue", inputSchema={"$defs": dict(Id=kinds("string", "integer")), "properties": dict(id=kinds("string", "integer"), window=kinds("integer", "string", "null"), to=dict(oneOf=[dict(type="string"), dict(type="array")]), at={"$ref": "#/$defs/Id"}, state=dict(oneOf=[dict(enum=["open"]), dict(enum=["closed"])]))})
+    no = [a for a in (dict(id=5), dict(id="5"), dict(window="Notes"), dict(window=2), dict(window=None), dict(to=["ada"]), dict(at=5), dict(state="closed")) if servers.wrong(tool, a)]
+    check("a box that takes a text or a number takes both", not no, no); yes = [a for a in (dict(id=[5]), dict(id=True), dict(window=["x"]), dict(to=5), dict(at={}), dict(state="x")) if not servers.wrong(tool, a)]; check("  and nothing else", not yes, yes)
 
 
 # ---- calls -----------------------------------------------------------------
@@ -222,7 +230,7 @@ def claude():
     check(f"the right tool, {hits} of {len(LIVE)}", hits == len(LIVE))
 
 
-WAYS = dict(risk=risk, find=find, calls=calls_, faults=faults, app=app_, forgets=forgets, claude=claude)
+WAYS = dict(risk=risk, either=either, find=find, calls=calls_, faults=faults, app=app_, forgets=forgets, claude=claude)
 if __name__ == "__main__":
     for part in sys.argv[1:] or list(WAYS)[:-1]: print("--", part); WAYS[part]()
     print(f"{good}/{good + bad}", flush=True); shutil.rmtree(HOME, ignore_errors=True); os._exit(bad > 0)

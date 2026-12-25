@@ -64,6 +64,10 @@ def stretch(a, b, part, floor=None):
     x = clock(a, part, floor)
     if re.search(r"[ap] ?m$", b) and not re.search(r"[ap] ?m$|noon|midnight", a):
         y = clock(b, part)
+        if part in ("evening", "night") and y < 46800:  # "tonight from one to six am" is over tomorrow, and "tonight from nine to 12 pm" at midnight
+            y += 86400 if y < 43200 else 43200
+        elif part == "morning" and not y:               # "tomorrow morning from nine to 12 am" is until noon
+            y = 43200
         y += 86400 * (y <= x % 43200)                   # "from ten to two am"
         return range(x % 43200, y, 43200)[-1], y
     y = clock(b, part, x)
@@ -126,7 +130,7 @@ def span(said, now):
         if how:
             past = (now - day).total_seconds() if day == today else None
             x, y = stretch(a, b, part) if b else (clock(a, part, past), None)
-            if b and past is not None and y <= past:    # "from nine to five", said at ten, is the one that is still going on. Only when it is over he means the evening
+            if b and past is not None and (y <= past or b == "midnight"):    # "from nine to five", said at ten, is the one that is still going on. Only when it is over he means the evening, and with "nine to midnight"
                 x, y = stretch(a, b, part, past)
             t, u = day + timedelta(seconds=x), day + timedelta(seconds=y or x)
             if how == "at":

@@ -1827,7 +1827,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             to, count = tidy.unzip(paths[0], lambda: self.halt)
             self.files.dirty |= {os.path.dirname(to), to}
             self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
-            return f"Unpacked {count} files into {os.path.basename(to)}."
+            return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
         if how == "show":
             return self.show(paths[0])
         if how == "copy" and not to:
@@ -2480,7 +2480,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if about == "battery":
             import psutil
             b = psutil.sensors_battery()
-            return "This PC has no battery." if b is None else f"The battery is at {b.percent:.0f} percent" + (", charging." if b.power_plugged else f", good for about {b.secsleft // 3600} hours and {b.secsleft // 60 % 60} minutes." if b.secsleft > 0 else ".")
+            return "This PC has no battery." if b is None else f"The battery is at {b.percent:.0f} percent" + (", charging." if b.power_plugged else f", good for about {reflex.lasting(max(1, b.secsleft // 60) * 60)}." if b.secsleft > 0 else ".")
         if about in ("network", "internet", "wifi"):
             page.client()
             net = page.comtypes.client.CreateObject("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}", dynamic=True)
@@ -2488,7 +2488,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if about == "uptime":
             k.GetTickCount64.restype = c.c_ulonglong
             m = k.GetTickCount64() // 60000
-            return "The PC has been on for " + (f"{m // 1440} days and {m // 60 % 24} hours." if m >= 2880 else f"{m // 60} hours and {m % 60} minutes." if m >= 60 else f"{m} minutes.")
+            return "The PC has been on for " + (f"{m // 1440} days" + (f" and {reflex.lasting(m // 60 % 24 * 3600)}" if m // 60 % 24 else "") if m >= 2880 else reflex.lasting(max(1, m) * 60)) + "."
         hung = self.pulse.hung()
         try:
             card = " " + self.graphics()

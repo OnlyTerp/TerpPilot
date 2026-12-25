@@ -9,6 +9,7 @@ import errno
 import os
 import re
 import shutil
+import stat
 import threading
 import time
 from types import SimpleNamespace as Deed
@@ -276,8 +277,9 @@ def take(me, step):
             except pc.Busy as e:            # as with Held: the file is as it was, and the way back is still good
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {e}.")
                 continue
-            except PermissionError:
-                bad.append("You said no, so I left it.")
+            except PermissionError as e:
+                # his no has no number of an error, Windows' no has one: a file that another program holds, mostly
+                bad.append("You said no, so I left it." if e.errno is None else f"I could not put back {'it' if d.said.endswith('.') else d.said}: Windows did not let me. If it is open in another program, close it there and say undo that again.")
                 continue                # he may still want it later, as after a stop in the middle
             except Exception as e:
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {str(e).rstrip('.')[:160]}.")
@@ -429,6 +431,17 @@ def setting(host, kind, said, was, read, write, same=lambda a, b: a == b, now=No
         if not until(lambda: same(read(), was), 1):
             raise pc.Trouble("it did not change")
     note(host, kind, said, back)
+
+
+def rings(host, timers, had, new, said):
+    """A timer, a reminder or an alarm was set. had: the list before that. The same one asked for twice is one, see Timers.set, and the first request wanted it already."""
+    if any(t is new for t in had):
+        return note(host, "timer", "", gone("That was set already before you asked, so it stays."))
+
+    def back():
+        if not timers.drop(new):
+            raise Gone(f"{big(new['what'])} has rung already, or is cancelled.")
+    return note(host, "timer", said, back)
 
 
 # ---- windows ------------------------------------------------------------------
@@ -839,12 +852,19 @@ def carry(b, a):
     except OSError as e:
         if e.errno != errno.EXDEV:      # another drive: only there it has to be copied
             raise
+    mark = os.path.isfile(b) and not os.stat(b).st_mode & stat.S_IWRITE         # read-only: Windows removes no such file, so he had it twice. It gets the mark again, wherever it is then
     try:
+        if mark:
+            os.chmod(b, stat.S_IREAD | stat.S_IWRITE)
         shutil.move(b, a)
     except OSError:
         if os.path.isfile(b) and os.path.isfile(a):         # it could not go from there, so the copy is one too many
             os.remove(a)
         raise
+    finally:
+        if mark:
+            with contextlib.suppress(OSError):
+                os.chmod(b if os.path.exists(b) else a, stat.S_IREAD)
 
 
 def files(host, pairs, said, ask=None, **more):

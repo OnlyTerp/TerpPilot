@@ -1858,6 +1858,9 @@ class TerpPilot:
         try:
             self.serving = extra
             back = call(step, window)
+            if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
+                extra and self.host.stop(extra)
+                self.roll.stop()
             if step["do"] == "pick":
                 self.saves = {}                 # a file window: it has looked for the file itself
             getattr(window, "stir", int)()
@@ -2400,6 +2403,7 @@ class TerpPilot:
                     elif desktop and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
                         step["do"] == "undo" and step.pop("who", None)       # whose work goes back is his to say, in his own words
+                        step = door.Given(step)     # only what the brain wrote: a part knows the steps of its own by which object they are
                         self.serve(step, self.window)
                         self.stuck = None
                         if step["do"] == "skill" and not step.get("act"):         # that only opened a text to go by, so nothing is done yet
@@ -3210,6 +3214,7 @@ class TerpPilot:
             elif kind == "roll":
                 step, pressed = dict(do="scroll", way=value[0] or self.roll.way, on=True), True
                 self.roll.start(page, *value)
+                self.halted and self.roll.stop()        # he said it while the page was only being looked at
                 text = "Scrolling by itself until you say stop"
             elif kind == "pace":
                 step, pressed = dict(do="scroll", way=value, on=True), True

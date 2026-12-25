@@ -91,7 +91,7 @@ def held(want, got):
         return "".join(want.split()).casefold() == "".join(got.split()).casefold()
     if DAYS.fullmatch(want) and KEPT.fullmatch(got):
         there = [int(x) for x in re.findall(r"\d+", got)]
-        return all(int(x) in there or int(x) + 2000 in there for x in re.findall(r"\d+", want))
+        return all(int(x) in there or int(x) + (1900 if len(x) == 2 and int(x) > 29 else 2000) in there for x in re.findall(r"\d+", want))
     return False
 
 

@@ -56,6 +56,24 @@ def rules():
     code = "import sys; sys.path.insert(0, sys.argv.pop(1)); import terppilot as t; t.follow = lambda verb, who, tell, **more: dict(status='done', say=ascii(more['steps'][0]['value'])); t.main()"
     r = subprocess.run([sys.executable, "-c", code, str(ROOT), "act", "-"], input='[{"do":"set","name":"City","value":"Z\u00fcrich"}]'.encode(), capture_output=True, env=dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252"))
     check("steps from a pipe keep their umlauts", b"Z\\xfcrich" in r.stdout, r.stdout + r.stderr[-300:])
+    halves()
+    o.s = Fake(data=HOME, log=lambda *a, **k: None); job = Fake(who="Codex", ask=dict(who="x"), verb="task", text="write to Ada \ud83d")
+    try: o.note(job, dict(status="done"), 5); told = (HOME / "agents.jsonl").read_text("utf-8"); (HOME / "agents.jsonl").unlink()
+    except Exception as e: told = repr(e)
+    check("a goal with half an emoji is written down like any other", '"asked": "write to Ada ?"' in told, told)
+
+
+def halves():
+    """Windows cuts a long title off after so many letters, and that can be in the middle of an emoji."""
+    import http.server
+    answer = json.dumps(dict(status="done", say="ok", view='Window "Trip \U0001f600 and \ud83d"')).encode()
+    class Stand(http.server.BaseHTTPRequestHandler):
+        def do_POST(s): s.rfile.read(int(s.headers["Content-Length"])); s.send_response(200); s.send_header("Content-Length", str(len(answer))); s.end_headers(); s.wfile.write(answer)
+        def log_message(s, *a): pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stand); threading.Thread(target=server.serve_forever, daemon=True).start()
+    (HOME / "agents.key").write_text("k", "utf-8"); was, terppilot.port = terppilot.port, lambda: server.server_port
+    said = terppilot.words(terppilot.ask("look", "x")); terppilot.port = was; server.shutdown(); server.server_close(); (HOME / "agents.key").unlink()
+    check("half an emoji on the screen does not end the MCP server", said.encode("utf-8", "replace").decode() == said and "\U0001f600 and ?" in said, ascii(said))
 
 
 def main():
