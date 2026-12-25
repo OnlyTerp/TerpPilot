@@ -2331,6 +2331,8 @@ class TerpPilot:
                     step = item
                     if step.get("say", "") is None:         # "say": null is nothing to say
                         del step["say"]
+                    elif not isinstance(step.get("say", ""), str):      # {"do":"answer","say":4}, for "how much is two and two"
+                        step["say"] = json.dumps(step["say"], ensure_ascii=False)
                     barred = self.guest and step.get("do") not in ("look", "done", "ask", "fail", "answer", "more") and self.guest.barred(step)
                     if barred:
                         trouble = barred

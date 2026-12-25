@@ -342,7 +342,27 @@ def desk():
     check("fewer wrong changes, even from a model that never listens", harm[True] < harm[False], harm)
 
 
+def planned(*lines, careful=True):
+    """One request to a brain that writes these lines, in a window with one button."""
+    class Script:
+        long, name, short, slow, sees = 10 ** 9, "script", False, False, False
+        def __init__(s): s.careful, s.lines = careful, list(lines)
+        def ask(s, text, on_text=None, picture=None): on_text(s.lines.pop(0) + "\n"); return dict(text="", final="")
+        def drop(s): return True
+    class W(pilot.Window):
+        def __init__(s): super().__init__(None, 1, 1)
+        def read(s): s.rows, s.options, s.title, s.snapshot, s.labels, s.text = {5: dict(role="Button", label="Save", value="")}, {}, "Desk", "s", [], "Save"; return s
+    return pilot.TerpPilot(None, Script(), lambda *a: False).run("help me here", W(), desktop=Fake(describe=lambda w: "", known=lambda h: None))
+
+
+def answers():
+    """An answer that is a bare number or a list, as JSON allows. It used to end the whole request with an error."""
+    for line, want in (('{"do":"answer","say":4}', "4"), ('{"do":"answer","say":-1.5}', "-1.5"), ('{"do":"answer","say":true}', "true"), ('{"do":"ask","say":7}', "7"), ('{"do":"answer","say":"4"}', "4")):
+        r = planned(line)
+        check(f"a bare value is said like a text: {line}", r["say"] == want and r["status"] in ("answer", "ask"), r)
+
+
 if "desk" in sys.argv: desk()
-else: servers(); instructions(); nearly(); second(); whole_run()
+else: servers(); instructions(); nearly(); second(); whole_run(); answers()
 print(f"{good}/{good + bad}")
 sys.stdout.flush(); sys.exit(bad > 0)
