@@ -40,6 +40,9 @@ MIXED = {          # as the listener writes it down -> as it should stand in the
     "Miss Lane, I mean Mrs. Lane, is out.": "Mrs. Lane, is out.",
     "Uncle Bob, I mean Uncle Jim, is here.": "Uncle Jim is here.",
     "The dose, i.e. two, no, three pills.": "The dose, i.e. three pills.",
+    "I work here from two thousand nineteen.": "I work here from 2019.",
+    "From two thousand to three thousand people came.": "From 2,000 to 3,000 people came.",
+    "P-p-pass the s-salt and the t-test to S-Sam.": "Pass the salt and the t-test to Sam.",
     "Trust is a big question mark question mark": "Trust is a big question mark?",
     # numbers and signs
     "The discount is fifty percent sign off.": "The discount is 50% off.",

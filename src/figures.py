@@ -280,7 +280,7 @@ def date(m):
 
 def of(m):
     n, before = nth(m["nth"]), m.string[max(0, m.start() - 12):m.start()]
-    if n > 31 or re.search(r"\ba $", before, re.I) or re.match(r"(?:\w+ )*?may$", m[0], re.I) and " of " not in m[0].casefold() or " of " not in m[0].casefold() and not re.search(r"\b(?:the|on|by|until) $", before, re.I):
+    if n > 31 or re.search(rf"\b{ORD} (?:and|or|to) $", m.string[max(0, m.start() - 24):m.start()], re.I) or re.search(r"\ba $", before, re.I) or re.match(r"(?:\w+ )*?may$", m[0], re.I) and " of " not in m[0].casefold() or " of " not in m[0].casefold() and not re.search(r"\b(?:the|on|by|until) $", before, re.I):
         return None                                 # "a fifth of March", "the first may be"
     return th(n) + (" of " if " of " in m[0].casefold() else " ") + m["month"].capitalize() + (" " + year(m["year"]) if m["year"] else "")
 
@@ -442,7 +442,7 @@ def label(m):
     if m["x"]:
         return m["what"] + " " + DIGITS[m["x"].casefold()] + str(value(m["y"])) if what in ("room", "flight", "route", "suite", "apartment", "extension", "highway", "building") else None
     n = value(m["n"])
-    if n is None or n < 13 and what == "number" or n == 1 and (what in ("number", "level", "room", "floor", "question") or re.match(r" (?:of|has|is)\b", after)) or what == "question" and re.search(r"\bquestion one\b", m.string, re.I):
+    if n is None or n < 13 and what == "number" or n == 1 and (what in ("number", "level", "room", "floor", "question") or re.match(r" (?:of|has|is)\b", after)) or re.search(r"\bquestion one\b" if what == "question" else rf"\b{what} one (?:is|has|of)\b", m.string, re.I):
         return None                                 # "number two" is a rank or a point in a list, "to the question one has"
     if m["to"]:
         n2 = value(m["n2"])
@@ -454,7 +454,7 @@ SHORT = rule(rf"{B}twenty[- ]four seven\b(?! (?:{ANY}|people|of|times)\b)")
 DECADE = rule(r"\b(?P<a>eighteen|nineteen|twenty) (?P<b>twent|thirt|fort|fift|sixt|sevent|eight|ninet)ies\b")
 AGE = rule(rf"{B}{YEAR}{E}")
 PRICE = re.compile(r"\b(?:costs?|paid|pay|(?:price|bid|offer) (?:is|was|of)|charged?|charges|worth|only|just|it's|sells? for|for (?=\Z))(?: (?:about|around|me|you|us))? ?$", re.I)
-YEAR_CUE = re.compile(r"\b(?:in|since|year|spring|summer|autumn|fall|winter|early|late|mid|until|during|class of|back in|of|before|after|around|and)[ -]$", re.I)
+YEAR_CUE = re.compile(r"\b(?:in|since|from|till|year|spring|summer|autumn|fall|winter|early|late|mid|until|during|class of|back in|of|before|after|around|and)[ -]$", re.I)
 NO_YEAR = re.compile(rf" (?:vision|hindsight|cricket|people|persons?|dollars?|euros?|pounds?|cents|percent|minutes|hours|days|times|{LONG_UNITS})\b", re.I)
 
 
@@ -463,7 +463,7 @@ def age(m):
     said, before, after = m[0].casefold(), m.string[:m.start()], m.string[m.end():]
     if starts(m) or name(m) or BEHIND.match(after) or NO_YEAR.match(after) or re.match(rf" slash\b|[- ]by[- ]{ANY}", after, re.I):
         return None
-    cue = YEAR_CUE.search(before[-20:])
+    cue = YEAR_CUE.search(before[-20:]) and not (said == "two thousand" and re.search(r"\bfrom $", before, re.I))          # "from two thousand to three thousand people"
     if said.startswith("two "):
         return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|costs|sales|results|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
     first = said.split()[0].split("-")[0]

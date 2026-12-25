@@ -18,7 +18,7 @@ COUNTED = re.compile(rf"\b{ONE} (?:{NTH}) $", re.I)
 SMALL_TO = r"(?:want|wants|wanted|need|needs|needed|have|has|had|going|try|trying|tried|like|able|got|ready|time|ways?|how)"
 # What stands before "to", "for", "of" or "with" when that word belongs to it: "who do I talk to to cancel it"
 OWN = dict(to=r"(?:talk|speak|spoke|listen|refer|reply|write|wrote|belong|forward|used|go|next|look|turn|relate|respond|object|return|move|moved|send|sent|give|gave|show)(?:s|ed|ing|en)?",
-           of=r"\w+", **{"for": r"(?:wait|ask|look|pay|paid|care|vote|fight|stand|hope|known|here|there|are|is|live|search|apply|applied|run|sit)(?:s|ed|ing)?", "with": r"(?:come|came|go|went|gone|live|work|talk|deal|agree|play|spoke|met|meet|start|end|left|stay|fine|okay)(?:s|ed|ing)?"})
+           of=r"\w+", **{"for": r"(?:wait|ask|die|look|pay|paid|care|vote|fight|stand|hope|known|here|there|are|is|live|search|apply|applied|run|sit)(?:s|ed|ing)?", "with": r"(?:come|came|go|went|gone|live|work|talk|deal|agree|play|spoke|met|meet|start|end|left|stay|fine|okay)(?:s|ed|ing)?"})
 
 
 def twice(m):
@@ -39,7 +39,7 @@ def twice(m):
         stay = start and bool(re.match(r",? (?:what|how|look|you|aren|isn|that|this|it)", after))
     elif word == "if":
         stay = said in ("big", "an", "the", "what", "no")
-    elif word == "for" and re.match(r" (?:example|instance)\b", after) or word == "to" and re.search(r"\b(?:give|gave|given|sen[dt]|show|showed|told|took|hand|handed|lent|sold) (?:it|them|this|that) $", before):
+    elif word == "for" and re.match(r" (?:example|instance)\b", after) or word == "to" and re.search(r"\b(?:give|gave|given|sen[dt]|show|showed|told|took|hand|handed|lent|sold) (?:it|them|this|that) $|\blook(?:s|ed|ing)? (?:up|forward) $", before):
         stay = True                                                 # "the thing it's for for example", "the man I gave it to to keep safe"
     elif word in OWN:
         if word == "for" and said in ("is", "are") and not re.search(r"\b(?:what|who|which|that|all|everything)\b", before):
