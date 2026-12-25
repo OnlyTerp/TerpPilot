@@ -37,7 +37,7 @@ WHY = {"stop you're deleting my essay": "you're deleting my essay", "stop it it'
 NOT = """stop sign|look up what a stop sign means|don't stop|please don't stop|stop the music|I said stop the music|fucking stop the music|holy shit stop the video|stop the timer|can you stop the timer|press cancel|click cancel|I can't stop laughing|Should I stop?
 stop and think about it|Stop at row ten|stop when the tests are done|Stop when you're done|stop loss at 40|Stop hitting your brother|stop reading chat|stop everybody from leaving|Type never mind.|The note should say: stop.|Write to Sam: what are you doing? Stop!
 If it's not working, stop.|If it's not working. Stop.|Wait for it to load, then stop.|Never mind, keep going.|never mind keep going|Never mind the noise and add a lamp.|never mind don't stop|forget that I said tomorrow and add the lamp|cancel the order for Priya|cancel my alarm|cancel my dear friends list
-Hold on, add the lamp too.|Hold on to that file.|hold on just open discord|Hold on, I want the other one.|No wait, make that four.|No, the other one.|no no the other one|No problem.|don't worry|Wait for it to load.|that's the wrong bus stop|what the fuck is this|T-shirt|e-mail Sam|search for t-test
+Hold on, add the lamp too.|Hold on to that file.|hold on just open discord|Hold on, I want the other one.|No wait, make that four.|No, the other one.|no no the other one|No problem.|don't worry|Wait for it to load.|that's the wrong bus stop|what the fuck is this|One minute.|One second.|T-shirt|e-mail Sam|search for t-test
 Actually, make it six instead.|open discord|never mind the raincoat""".replace("\n", "|").split("|")
 
 
@@ -76,7 +76,7 @@ OTHERS = dict(
     pt=("para mano|para cara|para, cara|ô para|tá, para|para, meu|Sim, para.|Beleza, para|Não é isso, para|tá errado, para|O que você está fazendo? Para!",
         "Não para|Não pare|para o cara do suporte|Sim, para a Ana|para a música|não cancela"),
     it=("No fermati|No ferma|Aspetta fermati|Ah no fermati|Ma basta|Ma fermati|Va bene basta|Stop va bene|Uffa basta|Sì, basta.|Sì, fermati|È sbagliato, fermati!|Non quello, stop|Cosa fai? Fermati!",
-        "Non fermarti|Non basta|No basta|Ma non fermarti|Ferma la musica"))
+        "Un attimo|Non fermarti|Non basta|No basta|Ma non fermarti|Ferma la musica"))
 REASONS = dict(de=("Stopp du löschst alles", "du löschst alles"), fr=("Arrête tu effaces tout", "tu effaces tout"), it=("Fermati stai cancellando tutto", "stai cancellando tutto"))
 
 
@@ -92,6 +92,16 @@ def others():
     tongue.use("en")
 
 
+def passed_on():
+    """The program keeps what stands behind "be quiet", and hands it on."""
+    import app
+    from types import SimpleNamespace as Fake
+    for t, was, want in (("Be quiet and open YouTube", "", ("hush", "open YouTube")), ("be quiet", "", ("hush", "")), ("You can talk again and open YouTube", "hush", ("", "open YouTube")), ("hold on a second", "", ("hold", "")), ("shut up Kyle", "", ("", "")), ("hold on just open discord", "", ("", ""))):
+        s = app.Session.__new__(app.Session); s.mode, s.active, s.pending, s.turned, s.besides, s.terppilot, s.host = was, None, None, 0.0, "left over", Fake(roll=Fake(on=False)), Fake(addons={})
+        s.silent_now, s.set_mode = lambda text: False, lambda to, *a, **k: setattr(s, "mode", to)
+        dealt = s.moded(t, "typed"); ok(f"{t!r}: how it listens then, and what is left to do", (s.mode, s.besides) == want and dealt is (want[0] != was), (dealt, s.mode, s.besides))
+
+
 def quick():
     """Long and odd words must not take long: this is asked while he speaks."""
     for t in ("no " * 60 + "stop the music", "oh my god " * 30 + "x", "s s s s s s " * 20 + "x", "hold on " * 40 + "x", "stop you " * 30, "fucking " * 40 + "x", "that's enough " * 20 + "x", "what the fuck " * 20 + "y", "damn it " * 20 + "y"):
@@ -99,4 +109,4 @@ def quick():
 
 
 if __name__ == "__main__":
-    english(); others(); quick(); print(f"{n - bad} of {n} right"); sys.exit(bool(bad))
+    english(); others(); passed_on(); quick(); print(f"{n - bad} of {n} right"); sys.exit(bool(bad))

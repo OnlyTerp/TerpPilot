@@ -696,9 +696,10 @@ RATHER = re.compile(rf"^((?:{HEDGE})*(?:no|nah|nope|wait|actually) (?:{HEDGE})*)
 PIECE = re.compile(r"(?!(?:this|that|these|those) (?:is|was|are|were|isn't|wasn't|aren't|looks|does|doesn't|did|didn't|won't|can't)\b|the wrong\b|(?:the|that) other one\b)(?:the|an?|my|your|this|that|these|those|all|\w+ing)\b(?!')")
 # "Uh, hold on" stops a job. It is no stop for everybody else: while he counts aloud it is only a pause
 HOLDS = re.compile(rf"^{EVEN_SO}*(?:hold|hang) on$")
-# The same with how long, or why: "hold on a second", "give me a sec", "hang on, somebody's at the door". For a question of ours it is no answer
-MOMENT = re.compile(rf"^{EVEN_SO}*(?:(?:(?:(?:hold|hang) on|give me|wait)(?: (?:for )?(?:a|one|just a))? |(?:just )?(?:a|one) )(?:second|sec|minute|min|moment)|(?:hold|hang) on)(?: (?:please|wait|man|bro|dude|terp ?pilot|terp))*"
+# The same with how long, or why: "hold on a second", "give me a sec", "hang on, somebody's at the door". For a question of ours it is no answer. "One minute" alone can be the end of "set a timer for"
+MOMENT = re.compile(rf"^{EVEN_SO}*(?:(?:(?:hold|hang) on|give me|wait)(?: (?:for )?(?:a|one|just a))? (?:second|sec|minute|min|moment)|(?:one|just a) sec|just a (?:second|moment)|(?:hold|hang) on)(?: (?:please|wait|man|bro|dude|terp ?pilot|terp))*"
                     r"(?: (?:(?:somebody|someone)(?:'s| is)\b.*|let me (?:check|think|see|look)\b.*|i (?:gotta|have to|need to|got to) (?:take|get) (?:this|that|the (?:door|phone))\b.*))?$")
+WAITS = re.compile(r"(?:hold|hang|wait|give|per[ao]|esper|calma|agu|attend|aspett|dammi|dame|warte)")          # "un momento" alone is no stop
 # Nothing else than a stop can be meant by these while it works
 PANIC = re.compile(rf"^(?:(?:(?:no|wait|whoa|oh) ){{2,}}(?:no|wait|whoa)|(?:(?:no|oh|wait|please) )*(?:don't|quit it)|(?:{EVEN_SO})*(?:that's enough|enough enough))(?: (?:please|now|thanks|thank you|terp ?pilot|terp))*$")
 # In front of a stop: "that's not it, stop", "wrong one, stop"
@@ -753,7 +754,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         return ""
     text = breathless(steady(text)) if len(text) < 500 else text
     whole = " ".join(clean(tongue.en(text))) if len(text) < 200 else ""
-    if HOLDS.match(whole) or WRONG_STOP.match(whole) or not asked and (MOMENT.match(whole) or PANIC.match(whole) or "?" not in text[:-1] and same_work(whole, doing)):
+    if HOLDS.match(whole) or WRONG_STOP.match(whole) or not asked and (MOMENT.match(whole) and (tongue.code == "en" or WAITS.match(tongue.plain(text))) or PANIC.match(whole) or "?" not in text[:-1] and same_work(whole, doing)):
         return ""
     joint = r"and|then" if tongue.code == "en" else tongue.known(tongue.code).join.pattern
     for m in re.finditer(rf"[.!?,;:\u2026\u2014]+\s+|\s+(?:{joint})\s+|$", text, re.I):
@@ -837,5 +838,5 @@ def is_stop(text):
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):
         return True
-    once = AGAIN.sub(r"\1", said) if len(said) < 80 else said       # "never mind never mind", "can you can you stop"
+    once = AGAIN.sub(r"\1", said) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort")) else said       # "never mind never mind", "can you can you stop"
     return once != said and bool(STOP.match(once))
