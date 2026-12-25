@@ -138,8 +138,9 @@ def size(address, model):
                 return found                # nobody there yet: asked again next time
             try:                            # Ollama
                 found = get(re.sub(r"/v1/?$", "", address) + "/api/show", dict(model=model))["model_info"]["general.parameter_count"] / 1e9
-            except Exception:
-                pass
+            except Exception as e:
+                if getattr(e, "code", 0) == 503:
+                    return found                # llama.cpp says so while it loads: asked again next time as well
         KNOWN[address, model] = found
     return KNOWN[address, model]
 

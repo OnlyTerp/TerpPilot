@@ -223,9 +223,9 @@ class ClaudeBrain(Numbered):
             with self.door:
                 self.p.stdin.write(line)
                 self.p.stdin.flush()
-        except OSError:
-            if not fresh:
-                raise
+        except OSError as e:
+            if not fresh:                       # it has ended, though Windows may take a moment to say so. In these words lost() knows it
+                raise RuntimeError(f"claude exited: {e}") from e
         while True:
             got = self.p.stdout.readline()
             if not got and fresh:       # it now and then dies at the start, when another Claude is just writing the shared settings file
@@ -532,6 +532,29 @@ class CodexBrain(Numbered):
         threading.Thread(target=leave, daemon=True).start() if self.hooks and any(s.busy for s in self.sides) else self.kill()
 
 
+class Empty(Down):
+    """It answered without a word."""
+
+
+class Cut(RuntimeError):
+    """The line broke in the middle of an answer. In the words that line.py knows, so that a request can go on from where it is."""
+
+    def __init__(self):
+        super().__init__("connection closed before the answer was over")
+
+
+PAUSES, PATIENT, LOADS = (.5, 1, 2, 4, 8), 60, 300         # seconds: between two tries, for all of them together, and for a model that is only being loaded
+LOADING = re.compile(r"(?i)(?<!error )(?<!failed )\bloading\b.{0,20}\bmodel\b|\bmodel\b.{0,80}\bis (?:currently |still )?loading\b")
+FULL = re.compile(r"(?i)context.{0,12}(?:length|size|window)|context_length|too many tokens|prompt is too long")
+UNPAID = re.compile(r"(?i)insufficient[_ ](?:quota|credits?|balance|funds)|credit balance|billing_hard_limit")
+BLIND = re.compile(r"(?i)(?=.*(?:image|vision|multi-?modal|picture))(?:.*(?:not? support|n't support|unsupported|no endpoints|unknown variant|not a (?:vision|multi-?modal)|at most 0|mmproj|text[- ]only))|content must be a string")
+
+
+def broken(e, lib):
+    """Did the line break, and not the service say something? The libraries pass on what happens in the middle of an answer as it is."""
+    return isinstance(e, (lib.APIConnectionError, Cut, OSError)) or type(e).__module__.split(".")[0].startswith(("httpx", "httpcore"))
+
+
 class Web(Warm):
     """What the two brains that are reached over HTTP have in common. They start nothing and keep the conversation here."""
     dead, stream, rules, asking, dropped, guess = False, None, "", False, False, False
@@ -557,6 +580,60 @@ class Web(Warm):
         self.dropped = self.asking
         return self.keeps
 
+    def patient(self, t, once):
+        """The answer of once(), asked again where that may help. Only while not one word has come in: after that a step of it may have run, and it is for the planner to go on from there.
+        Gives nothing when nobody waits for it any more."""
+        start, tries = time.monotonic(), collections.Counter()
+        while True:
+            try:
+                return once()
+            except Exception as e:
+                if self.dead:
+                    raise RuntimeError("stopped") from e
+                wait = None if t.out or self.dropped or isinstance(e, Refused) else 0 if self.without(e, tries) else self.passes(e, tries, time.monotonic() - start)
+                if wait is None:
+                    known = Cut() if t.out and not self.dropped and not isinstance(e, Down) and (broken(e, self.lib) or self.midway(e)) else self.trouble(e)
+                    raise known from (e if known is not e else None)
+            end = time.monotonic() + wait
+            while time.monotonic() < end and not self.dead and not self.dropped:
+                time.sleep(.05)
+            if self.dead:
+                raise RuntimeError("stopped")
+            if self.dropped:
+                return None
+
+    def midway(self, e):
+        """Did the service itself break off an answer that had begun well?"""
+        return isinstance(e, self.lib.APIError) and getattr(e, "status_code", 200) == 200
+
+    def passes(self, e, tries, gone):
+        """In how many seconds to ask again after this, or nothing if that is no use."""
+        if isinstance(e, Empty):
+            kind, most, wait = "empty", 1, 0
+        elif isinstance(e, self.lib.APITimeoutError) or "Timeout" in type(e).__name__:
+            kind, most, wait = "slow", 1, 0
+        elif broken(e, self.lib):
+            kind, most, wait = "line", 2, None
+        elif isinstance(e, self.lib.APIError):
+            code, said = getattr(e, "status_code", 200), f"{e} {getattr(e, 'body', '')}"
+            head = getattr(getattr(e, "response", None), "headers", None) or {}
+            if UNPAID.search(said) or code not in (200, 408, 409, 429) and code < 500:
+                return None
+            if code == 503 and LOADING.search(said):
+                return 1 if gone < LOADS else None
+            if head.get("x-should-retry") == "false":
+                return None
+            try:
+                wait = float(head.get("retry-after-ms") or "") / 1000 if head.get("retry-after-ms") else float(head.get("retry-after") or "")
+            except ValueError:                  # not said, or as a date
+                wait = None
+            kind, most = "busy", len(PAUSES) if code in (429, 503, 529) else 2
+        else:
+            return None
+        n, tries[kind] = tries[kind], tries[kind] + 1
+        wait = PAUSES[n] if wait is None and n < most else wait
+        return wait if n < most and 0 <= wait and gone + wait <= PATIENT else None
+
     @staticmethod
     def key(name):
         value = os.environ.get(name, "")
@@ -573,7 +650,7 @@ class AnthropicBrain(Web):
         system = wording(system, self.short)
         import anthropic
         self.lib, self.name, self.effort, self.talk = anthropic, model, effort, []
-        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1), system
+        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=0, timeout=anthropic.Timeout(180, connect=10)), system
         self.system = [dict(type="text", text=system, cache_control=dict(type="ephemeral", ttl="1h"))]        # long, and the same all day
         self.tools = dict(tools=[dict(type="web_search_20260318", name="web_search", max_uses=2)]) if web else {}
 
@@ -582,36 +659,49 @@ class AnthropicBrain(Web):
         content = [dict(type="text", text=text)]
         if picture:
             content.insert(0, dict(type="image", source=dict(type="base64", media_type="image/png", data=picture)))
-        before, a = len(self.talk), self.lib
+        before = len(self.talk)
         self.asking, self.dropped = True, False
         self.talk.append(dict(role="user", content=content))
         try:
-            while True:
-                with self.client.messages.stream(model=self.name, max_tokens=32000, system=self.system, messages=self.talk, cache_control=dict(type="ephemeral"),
-                                                 output_config=dict(effort=self.effort), **self.tools) as self.stream:
-                    for piece in self.stream.text_stream:
-                        if self.dropped:
-                            raise RuntimeError("dropped")
-                        t.add(piece)
-                    m = self.stream.get_final_message()
-                if u := getattr(m, "usage", None):
-                    old, new = (getattr(u, k, 0) or 0 for k in ("cache_read_input_tokens", "cache_creation_input_tokens"))
-                    self.spent(u.input_tokens + new + old, old, u.output_tokens)
-                if m.stop_reason == "refusal":
-                    raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
-                self.talk.append(dict(role="assistant", content=m.content))         # as it came, thinking included: the service checks that
-                if m.stop_reason != "pause_turn":
-                    break
-            at = max((i for i, b in enumerate(m.content) if b.type.endswith("tool_result")), default=-1)      # what it says after its last search
+            said = self.patient(t, lambda: self.read(t))
+            if said is None:
+                raise RuntimeError("dropped")
             before = None
-            return t.done("".join(b.text for b in m.content[at + 1:] if b.type == "text"))
-        except Exception as e:
-            known = self.trouble(e)
-            raise known from (e if known is not e else None)
+            return t.done(said)
         finally:
             self.stream, self.asking = None, False
             if before is not None:              # a question without an answer does not stay in the conversation
                 del self.talk[before:]
+
+    def read(self, t):
+        while True:
+            with self.client.messages.stream(model=self.name, max_tokens=32000, system=self.system, messages=self.talk, cache_control=dict(type="ephemeral"),
+                                             **(dict(output_config=dict(effort=self.effort)) if self.effort else {}), **self.tools) as self.stream:
+                for piece in self.stream.text_stream:
+                    if self.dropped:
+                        raise RuntimeError("dropped")
+                    t.add(piece)
+                m = self.stream.get_final_message()
+            if u := getattr(m, "usage", None):
+                old, new = (getattr(u, k, 0) or 0 for k in ("cache_read_input_tokens", "cache_creation_input_tokens"))
+                self.spent(u.input_tokens + new + old, old, u.output_tokens)
+            if m.stop_reason == "refusal":
+                raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
+            if m.stop_reason is None:           # it ended without an end: half an answer
+                raise Cut()
+            if m.stop_reason != "pause_turn" and not t.out:         # kept, it would make the service turn down every question after it
+                raise Empty("Claude gave no answer.")
+            self.talk.append(dict(role="assistant", content=m.content))         # as it came, thinking included: the service checks that
+            if m.stop_reason != "pause_turn":
+                break
+        at = max((i for i, b in enumerate(m.content) if b.type.endswith("tool_result")), default=-1)      # what it says after its last search
+        return "".join(b.text for b in m.content[at + 1:] if b.type == "text")
+
+    def without(self, e, tries):
+        """Not every Claude takes a word about effort. Is this about that? Then it is asked without from now on."""
+        if self.effort and getattr(e, "status_code", 0) == 400 and re.search(r"(?i)\beffort\b|output_config", str(e)):
+            self.effort = None
+            return True
 
     def trouble(self, e):
         a = self.lib
@@ -624,13 +714,12 @@ class AnthropicBrain(Web):
         except a.RateLimitError:
             return Down("Anthropic says that is too much for this key right now.")
         except a.APIStatusError:
-            return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({e.status_code}).")
-        except a.APIConnectionError:
-            return Down("Anthropic cannot be reached.")
+            return Down("The key's account has no credit left." if "credit balance" in str(e) else "Anthropic is overloaded right now." if "overloaded" in str(e).lower() or e.status_code == 529 else f"Anthropic had a problem ({e.status_code}).")
         except Exception:
-            return e
+            return Down("Anthropic cannot be reached.") if broken(e, a) else e
 
 
+UNSEEN = "\n(There is a picture with this, but you cannot see pictures. If the answer needs it, say so.)"
 ENDING = re.compile(r'^[ \t]*\{"do": ?"(?:done|ask|fail|look)".*\}[ \t]*$', re.M)
 
 
@@ -648,10 +737,11 @@ class OpenBrain(Web):
         system = wording(system, self.short)
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
-        self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
+        self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=0, timeout=openai.Timeout(180, connect=5),
                                               **({} if key and not parts.at_home(dict(use="api", address=address or "")) else dict(http_client=openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))))      # a model at home: past every proxy, and nowhere else
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
-        self.guess = bool(key and effort)       # not every service knows that word: see ask
+        self.guess = bool(key and effort)       # not every service knows that word: see without
+        self.counts, self.ends = True, False    # is it asked how many tokens it took, and has it ever said that an answer was over
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, not key, 0
         self.careful, self.plans, self.form, self.muses = not key, False, None, False       # does it write steps, what keeps it to them, and does it think first
         self.room = 3 * context if context else 4 * LONG        # characters; a little under what fits, so an answer still does
@@ -677,7 +767,7 @@ class OpenBrain(Web):
         small.FORM[self.where, self.name], self.form = False, None
 
     def at_once(self):
-        """Without thinking first, unless the setup says how much. Not every server knows that word: see ask."""
+        """Without thinking first, unless the setup says how much. Not every server knows that word: see without."""
         if "reasoning_effort" not in self.more:
             self.more["reasoning_effort"], self.guess = "none", True
 
@@ -700,7 +790,7 @@ class OpenBrain(Web):
 
     def ask(self, text, on_text=None, picture=None):
         if picture and not self.sees:
-            text, picture = text + "\n(There is a picture with this, but you cannot see pictures. If the answer needs it, say so.)", None
+            text, picture = text + UNSEEN, None
         self.talk.append(dict(role="user", content=[dict(type="image_url", image_url=dict(url="data:image/png;base64," + picture)), dict(type="text", text=text)] if picture else text))
         while len(self.talk) > 2 and sum(map(self.size, self.talk)) > self.room:
             del self.talk[1:3]                  # the oldest question and its answer
@@ -708,72 +798,96 @@ class OpenBrain(Web):
         t = Timed(on_text)
         self.asking, self.dropped = True, False
         try:
-            try:
-                self.read(t)
-            except Down as e:
-                if not self.guess or getattr(e.__cause__, "status_code", 0) not in (400, 422):
-                    raise
-                del self.more["reasoning_effort"]       # it does not take that word, so it is asked without
-                self.guess = False
-                self.read(t)
+            self.patient(t, lambda: self.read(t))
         except BaseException:
             self.talk.pop()                     # a question without an answer does not stay in the conversation
             raise
         finally:
-            self.asking = False
+            self.stream, self.asking = None, False
         self.talk.append(dict(role="assistant", content="".join(t.out) or "..."))        # cut short, the question stays: what was read once is not read again
         return t.done()
 
+    def without(self, e, tries):
+        """Not every service takes everything that goes along with a question. Is there something this may be about? Then it is asked without that from now on. Nothing has come in yet."""
+        code, said = getattr(e, "status_code", 0), str(e)
+        if code < 400 or code in (401, 402, 408, 429, 503) or FULL.search(said):
+            return False
+        if code != 404 and self.form:           # some say 400 to a form they cannot use, some 500, and that can also be a hiccup
+            tries["form"] += 1
+            if code >= 500 and tries["form"] == 1:
+                return False
+            self.unformed()
+            return True
+        if self.sees and BLIND.search(said) and any(isinstance(m["content"], list) for m in self.talk):
+            self.sees = False
+            for m in self.talk:
+                if isinstance(m["content"], list):
+                    m["content"] = m["content"][-1]["text"] + UNSEEN
+            return True
+        if self.counts and code in (400, 422) and "stream_options" in said:
+            self.counts = False
+            return True
+        if self.guess and code in (400, 422):       # it does not take that word
+            del self.more["reasoning_effort"]
+            self.guess = False
+            return True
+        return False
+
+    def trouble(self, e):
+        o, code, said = self.lib, getattr(e, "status_code", 0), str(e)
+        if isinstance(e, o.AuthenticationError):
+            return Down(f"{self.where} did not accept the key.")
+        if code == 402 or UNPAID.search(said) and isinstance(e, o.APIError):
+            return Down(f"{self.where} says that there is no credit left.")
+        if isinstance(e, o.NotFoundError):
+            return Down(f"{self.where} has no model called {self.name}.")
+        if isinstance(e, o.RateLimitError):
+            return Down(f"{self.where} says that is too much right now.")
+        if code == 503 and LOADING.search(said):
+            return Down(f"{self.name} is still loading. Ask me again in a minute.")
+        if isinstance(e, o.APIStatusError) and FULL.search(said):
+            return Down(f"That was more than {self.name} can take in at once. Give it a longer context, 32,000 tokens or more.")
+        if isinstance(e, o.APITimeoutError) or "Timeout" in type(e).__name__:
+            return Down(f"{self.name} took too long to answer.")
+        if broken(e, o):
+            return Down(f"Nothing answers at {self.where}. Is it running?")
+        if isinstance(e, o.APIError):
+            return Down(f"{self.where} had a problem" + (f" ({code})." if code else "."))
+        return e
+
     def read(self, t):
-        o, sent, used, why, hidden = self.lib, sum(map(self.size, self.talk)), None, None, Hidden(t.add)
-        wrote, looked, mused = "", 0, False     # everything it writes, its thoughts as well
-        try:
-            self.stream = self.client.chat.completions.create(model=self.name, messages=self.talk, stream=True, stream_options=dict(include_usage=True), **self.more, **(dict(response_format=self.form) if self.form else {}))
-            for chunk in self.stream:
-                if self.dropped:                # only now: a server that is cut off while it reads has to read all of it again
+        sent, used, why, hidden = sum(map(self.size, self.talk)), None, None, Hidden(t.add)
+        wrote, looked, mused, start = "", 0, False, time.perf_counter()      # everything it writes, its thoughts as well
+        self.stream = self.client.chat.completions.create(model=self.name, messages=self.talk, stream=True, **(dict(stream_options=dict(include_usage=True)) if self.counts else {}), **self.more, **(dict(response_format=self.form) if self.form else {}))
+        for chunk in self.stream:
+            if self.dropped:                    # only now: a server that is cut off while it reads has to read all of it again
+                self.stream.close()
+                return
+            used = chunk.usage or used
+            for c in chunk.choices:
+                if getattr(c.delta, "refusal", None):
+                    raise Refused(c.delta.refusal[:600], self.name)
+                hidden.add(c.delta.content or "")
+                thought = getattr(c.delta, "reasoning_content", None) or getattr(c.delta, "reasoning", None)
+                wrote += c.delta.content or thought or ""
+                mused = mused or bool(thought) or hidden.inside
+                why = c.finish_reason or why
+            if len(wrote) - looked > 300:
+                looked = len(wrote)
+                if circles(wrote):
                     self.stream.close()
-                    return
-                used = chunk.usage or used
-                for c in chunk.choices:
-                    if getattr(c.delta, "refusal", None):
-                        raise Refused(c.delta.refusal[:600], self.name)
-                    hidden.add(c.delta.content or "")
-                    thought = getattr(c.delta, "reasoning_content", None) or getattr(c.delta, "reasoning", None)
-                    wrote += c.delta.content or thought or ""
-                    mused = mused or bool(thought) or hidden.inside
-                    why = c.finish_reason or why
-                if len(wrote) - looked > 300:
-                    looked = len(wrote)
-                    if circles(wrote):
-                        self.stream.close()
-                        if self.plans and (m := ENDING.search("".join(t.out))):       # it wrote its ending and then again and again: up to the first one it is a good answer, and nothing runs after that
-                            t.out[:] = [m.string[:m.end()]]
-                            return
-                        raise Down(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
-                if time.perf_counter() - t.start > self.most:
-                    self.stream.close()
-                    raise Down(f"{self.name} took too long to answer.")
-        except o.AuthenticationError:
-            raise Down(f"{self.where} did not accept the key.")
-        except o.NotFoundError:
-            raise Down(f"{self.where} has no model called {self.name}.")
-        except o.RateLimitError:
-            raise Down(f"{self.where} says that is too much right now.")
-        except o.APIStatusError as e:
-            if self.form:                   # asked again without it. Nothing has come in yet. Some say 400 to a form they cannot use, some 500
-                self.unformed()
-                return self.read(t)
-            raise Down(f"{self.where} had a problem ({e.status_code}).") from e
-        except o.APITimeoutError as e:
-            raise Down(f"{self.name} took too long to answer.") from e
-        except o.APIConnectionError as e:
-            if self.dead:
-                raise RuntimeError("stopped") from e
-            raise Down(f"Nothing answers at {self.where}. Is it running?") from e
-        finally:
-            self.stream = None
+                    if self.plans and (m := ENDING.search("".join(t.out))):       # it wrote its ending and then again and again: up to the first one it is a good answer, and nothing runs after that
+                        t.out[:] = [m.string[:m.end()]]
+                        return
+                    raise Down(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
+            if time.perf_counter() - start > self.most:
+                self.stream.close()
+                raise Down(f"{self.name} took too long to answer.")
         if self.dead:
             raise RuntimeError("stopped")
+        self.ends = self.ends or bool(why)
+        if self.ends and not why and not self.dropped:      # it always says when an answer is over, and this one just stopped
+            raise Cut()
         if used:
             self.spent(used.prompt_tokens, getattr(getattr(used, "prompt_tokens_details", None), "cached_tokens", 0), getattr(used, "completion_tokens", 0))
         hidden.end()
@@ -788,7 +902,7 @@ class OpenBrain(Web):
         if used and used.prompt_tokens and used.prompt_tokens < sent / 9:       # some servers silently drop the beginning, and with it every rule it has
             raise Down(f"{self.name} only read a part of what I sent. Give it a longer context, 32,000 tokens or more.")
         if not t.out:
-            raise Down(f"{self.name} gave no answer" + (" before it ran out of room." if why == "length" else "."))
+            raise Down(f"{self.name} gave no answer before it ran out of room.") if why == "length" else Empty(f"{self.name} gave no answer.")
 
 
 class Hidden:

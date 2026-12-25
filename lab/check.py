@@ -69,6 +69,7 @@ TESTS.append("react_test.py"); STRICT.add("react")
 
 TESTS.append("held_test.py plain")
 TESTS.append("onway_test.py")
+TESTS.append("retries_test.py")
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
