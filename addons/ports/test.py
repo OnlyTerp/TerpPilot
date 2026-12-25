@@ -492,8 +492,11 @@ if os.name == "nt":
     code = "import socket,time\ns=socket.socket();s.bind(('127.0.0.1',0));s.listen();print(s.getsockname()[1],flush=True);time.sleep(120)"
     p = subprocess.Popen([sys.executable, "-c", code], cwd=folder, stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
     try:
-        port, yes = int(p.stdout.readline()), []
+        port, yes, a.real.root = int(p.stdout.readline()), [], str(folder.parent)
         host.approve = lambda what, item="", who="": yes.append(what) or len(yes) > 1
+        r = fails("free", port=port)            # this test is TerpPilot here: what it started in TerpPilot's own folder is a part of it
+        ok("real: a part of TerpPilot is not even asked about", "TerpPilot itself" in r and not yes and p.poll() is None, r)
+        a.real.root = str(folder.parent / "TerpPilot")                  # and now a project beside it. lab/check.py puts the temp folder inside TerpPilot's own, so this has to be said
         r = do("who", port=port)
         ok("real: found with its folder", "Python in practice-shop" in r and "Only this PC" in r, r)
         r = do("free", port=port)
