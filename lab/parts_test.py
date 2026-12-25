@@ -4,7 +4,7 @@
     python lab/parts_test.py live claude,chatgpt the real ones, on the owner's own plans
     python lab/parts_test.py live http://HOST:PORT/v1=MODEL        a real model that runs somewhere at home
 """
-import base64, io, json, os, sys, tempfile, threading, time
+import base64, io, json, os, re, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -107,6 +107,8 @@ class Pretend(BaseHTTPRequestHandler):
         put(dict(type="content_block_start", index=1, content_block=dict(type="text", text="")), "content_block_start")
         for w in words:
             put(dict(type="content_block_delta", index=1, delta=dict(type="text_delta", text=w)), "content_block_delta")
+            if plan.get("breaks"):
+                return put(dict(type="error", error=dict(type=plan["breaks"], message="Overloaded")), "error")
         put(dict(type="content_block_stop", index=1), "content_block_stop")
         put(dict(type="message_delta", delta=dict(stop_reason=plan.get("end", "end_turn"), stop_sequence=None), usage=dict(output_tokens=2)), "message_delta")
         put(dict(type="message_stop"), "message_stop")
@@ -172,6 +174,11 @@ def pretend():
     P.plan.update(end="refusal"); n = len(a.talk); check("Claude refuses", raises(brain.Refused, lambda: a.ask("Hi")) == "Claude turned that one down" and len(a.talk) == n, len(a.talk) - n)
     P.plan.clear(); P.plan.update(status=401, kind="authentication_error"); check("a wrong Claude key", "did not accept the key" in raises(brain.Down, lambda: a.ask("Hi")))
     P.plan.update(status=400, kind="invalid_request_error", why="Your credit balance is too low"); check("no credit left", "no credit left" in raises(brain.Down, lambda: a.ask("Hi"))); P.plan.clear()
+    P.plan.update(breaks="overloaded_error"); n, app = len(a.talk), (Path(brain.__file__).with_name("app.py")).read_text("utf-8")
+    busy = re.compile(re.search(r're\.search\(r"(\S.*?)", str\(broke\.get\("brain"\)\)\)', app)[1])          # a new version that meets this at its start is not taken back for it
+    why = raises(brain.Down, lambda: a.ask("Hi")); check("Claude is overloaded in the middle of an answer: that is what he hears, and not a number that means all is well", "is overloaded" in why and busy.search(why) and len(a.talk) == n, why)
+    P.plan.update(breaks="api_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or it breaks there", "problem (500)" in why and busy.search(why), why)
+    P.plan.update(breaks="rate_limit_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or that was too much for the key", "too much for this key" in why, why); P.plan.clear()
     os.environ.pop("TERP_NO_KEY", None); check("no key set", "There is no key in TERP_NO_KEY" in raises(brain.Down, lambda: brain.AnthropicBrain("m", "r", "TERP_NO_KEY")))
 
 

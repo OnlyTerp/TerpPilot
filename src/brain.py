@@ -625,7 +625,15 @@ class AnthropicBrain(Web):
         except a.RateLimitError:
             return Down("Anthropic says that is too much for this key right now.")
         except a.APIStatusError:
-            return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({e.status_code}).")
+            code, body = e.status_code, e.body if isinstance(e.body, dict) else {}
+            if code < 400:                      # it broke off in the middle of the answer: the number is still that of a good one, and only the kind says what it was
+                kind = body["error"].get("type") if isinstance(body.get("error"), dict) else ""
+                code = dict(rate_limit_error=429, overloaded_error=529, timeout_error=504).get(kind, 500)
+            if code == 429:
+                return Down("Anthropic says that is too much for this key right now.")
+            if code == 529:
+                return Down("Anthropic is overloaded right now.")
+            return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({code}).")
         except a.APIConnectionError:
             return Down("Anthropic cannot be reached.")
         except Exception:
