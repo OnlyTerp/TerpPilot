@@ -217,6 +217,9 @@ def waits(name, *steps, does=None, moves=None):
 ok("also the ones after the next", waits("keeps", "type hello", "press Enter", "type bye") == [7, 7, 7])
 ok("and behind a short wait", waits("keeps_wait", "type hello", "wait 1 second", "press Enter") == [7, 7])
 ok("until one goes somewhere", waits("goes_on", "type hello", "open Twitch", "press Enter", does={"open Twitch": dict(status="done", steps=[dict(do="open")])}) == [7, 7, None])
+ok("also by bringing a program to another monitor, but not by moving this window there", [waits(f"monitor_{len(app)}", "type hello", "open Twitch", "press Enter", does={"open Twitch": dict(status="done", steps=[dict(do="pc", act="move", to="other", **app)])}) for app in (dict(app="Twitch"), {})] == [[7, 7, None], [7, 7, 7]])
+import native; home, native.home = native.home, {12: 11, 11: 7, 13: 0, 9: 0}.get
+ok("a dialog of a dialog belongs to the window, a second window of the program does not", [Habits.kin(n, 7) for n in (11, 12, 13, 9)] == [True, True, False, False]); native.home = home
 ok("a window that a step opened takes its place", waits("opens", "press save", "press Enter", moves={"press save": (12, {7, 9, 12})}) == [7, None])
 ok("and that one is kept when he goes away again", waits("opens_away", "press save", "type a", "type b", moves={"press save": (12, {7, 9, 12}), "type a": (9, {7, 9, 12})}) == [7, None, 12])
 ok("a window that is closed is let go", waits("shuts", "press close", "press Enter", moves={"press close": (9, {9})}) == [7, None])

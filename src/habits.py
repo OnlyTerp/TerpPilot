@@ -826,7 +826,11 @@ After these, end with done and no expect.'''
 
     @staticmethod
     def kin(hwnd, other):
-        return bool(owner(hwnd)) and owner(hwnd) == owner(other)
+        """Does this window belong to the other one, as a dialog does? A second window of the same program does not: he may have opened that himself."""
+        for _ in range(9):
+            if not (hwnd := native.home(hwnd)) or hwnd == other:
+                break
+        return bool(hwnd) and hwnd == other
 
     def shown(self, hwnd=None):
         """All the text of the window in front, or of that one."""
