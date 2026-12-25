@@ -26,7 +26,7 @@ class PC:
         self.lists, self.open, self.then, self.now, self.begun, self.started, self.asked = [BASE + list(apps)] + ([BASE + list(later)] if later else []), list(open_), list(then), 0.0, None, [], 0
         self.gone = gone
         D = self.D = desktop.Desktop.__new__(desktop.Desktop)
-        D.apps, D.front, D.windows, D.front_of, D.hands = None, None, self.windows, self.front, NS(call=self.call)
+        D.apps, D.front, D.only, D.windows, D.front_of, D.hands = None, None, None, self.windows, self.front, NS(call=self.call)
 
     def call(self, tool):
         self.asked += 1; return dict(ok=True, data=dict(apps=self.lists[min(self.asked, len(self.lists)) - 1]))
@@ -102,6 +102,15 @@ opens("a window that only its program tells", "Windows Terminal Classic", [exe("
 pc = PC(shop, open_=[win(3, "Photoshop.exe", "cat.psd @ 100% (RGB/8)")]); got = pc.says("Adobe Photoshop")
 check("one that is open under another title comes to the front, and is not started again", got == 3 and not pc.started, (got, pc.started))
 pc = PC([rechner], open_=[win(3, "ApplicationFrameHost.exe", "Rechner")]); got = pc.says("Calculator"); check("so does the Rechner", got == 3 and not pc.started, (got, pc.started))
+STEAM = r"C:\Program Files (x86)\Steam\steam.exe"
+life, steam = exe("Half Life", STEAM, "-applaunch 70"), win(3, "steam.exe", "Friends List")
+pc = PC([life], open_=[steam], then=[(1, 99, win(4, "steam.exe", "Launching")), (5, 99, win(7, "hl.exe", "Half-Life"))]); got = pc.says("Half Life")
+check("a game that Steam starts is not the window of Steam, open or new", got == 7 and pc.started == [life["launch_path"]], (got, pc.started))
+pc = PC([life], open_=[steam]); got = pc.says("Steam"); check("  and Steam itself comes to the front", got == 3 and not pc.started, (got, pc.started))
+games = [exe("Red Game", r"C:\red\launcher.exe"), exe("Blue Game", r"C:\blue\launcher.exe")]
+pc = PC(games, open_=[win(3, "launcher.exe", "Red Game")], then=[(1, 99, win(7, "launcher.exe", "Blue Game"))]); got = pc.says("Blue Game"); check("two programs that are both called launcher.exe are two", got == 7, (got, pc.started))
+vlc = [exe("VLC media player", r"C:\v\vlc.exe"), exe("VLC media player reset preferences", r"C:\v\vlc.exe", "--reset-config vlc://quit")]
+pc = PC(vlc, open_=[win(3, "vlc.exe", "song.mp3")]); got = pc.says("VLC media player"); check("an entry that resets VLC takes no window from VLC", got == 3 and not pc.started, (got, pc.started))
 DISCORD = exe("Discord", r"C:\d\Update.exe", "--processStart Discord.exe")
 updater, real = win(5, "Discord.exe", "Discord Updater"), win(7, "Discord.exe", "Friends - Discord")
 pc = PC([DISCORD], then=[(1, 25, updater), (26, 99, real)]); got = pc.says("Discord"); check("Discord Updater is not Discord yet, however long it takes", got == 7, got)

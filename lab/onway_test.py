@@ -242,7 +242,7 @@ def strips():
 def folders():
     """shell:Downloads: Explorer opens a window, a tab, or brings up the one that shows it already."""
     def ask(plot, front=5, title="Letters", takes=99):
-        now, d = Clock(), desktop.Desktop.__new__(desktop.Desktop); wins, up, t = {5: title, 6: "Photos"}, [front], []
+        now, d = Clock(), desktop.Desktop.__new__(desktop.Desktop); d.only = None; wins, up, t = {5: title, 6: "Photos"}, [front], []
         def rows():
             if t and now.t - t[0] > plot[0]: wins.update(plot[1]); up[0] = plot[2]
             return [dict(window_id=h, pid=1, app_name="explorer.exe", title=x) for h, x in wins.items()]

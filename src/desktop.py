@@ -440,18 +440,26 @@ class Desktop:
         return next(iter(difflib.get_close_matches(want, [k for k in fair if k[0] == want[0]], 1, .8)), None)         # Steam is not a misheard Teams
 
     @staticmethod
-    def of_app(x, name, app):
+    def starts(name, app, apps):
+        """The program whose windows are this app's, or nothing where it is that of others too: a game that Steam starts is not Steam, and many a program is called launcher.exe. An entry that only gives its program something more, as "VLC (reset settings)" does, takes nothing from VLC itself."""
+        prog, bare = program_of(app), lambda a: "--processstart" in str(a["launch_path"]).casefold() or str(a["launch_path"]).strip(' "').casefold().endswith(program_of(a))
+        path, kin = (lambda a: str(a["launch_path"]).replace('"', "").strip().casefold()), lambda k: [w for w in k.split() if not w.isdecimal()]        # of two versions either will do
+        same = [o for k, o in apps.items() if program_of(o) == prog and path(o) != path(app) and kin(k) != kin(name)]
+        return "" if any(not bare(app) or bare(o) for o in same) else plain(prog)
+
+    @staticmethod
+    def of_app(x, name, app, starts):
         """Is this window one of that app, whatever he called it? By its program, or as Windows' own apps are called in his language or another."""
-        title, prog, starts, calls = plain(x["title"]), plain(x["app_name"]), plain(program_of(app)), OWN.get(program_of(app), "").split("|")
+        title, prog, calls = plain(x["title"]), plain(x["app_name"]), OWN.get(program_of(app), "").split("|")
         flat = lambda t: t.replace(" ", "")
         if x["app_name"].casefold() in BROWSERS or prog in SHARED:
             return False
-        return flat(prog) in (flat(name), calls[0] or None) or prog == starts or bool(title) and (title in calls or str(app["launch_path"]).casefold().startswith("shell:") and len(title) > 2 and name.endswith(" " + title))        # Microsoft Photos calls its window Photos
+        return flat(prog) in (flat(name), calls[0] or None) or bool(starts) and prog == starts or bool(title) and (title in calls or str(app["launch_path"]).casefold().startswith("shell:") and len(title) > 2 and name.endswith(" " + title))        # Microsoft Photos calls its window Photos
 
-    def shows(self, x, want, name, app):
+    def shows(self, x, want, name, app, starts):
         """Did this new window come from the app that was started?"""
         title, prog = plain(x["title"]), plain(x["app_name"])
-        return want in title or want in prog or name in title or prog == plain(program_of(app)) and prog not in SHARED - {"explorer"} or self.of_app(x, name, app)
+        return want in title or want in prog or name in title or bool(starts) and prog == starts and prog not in SHARED - {"explorer"} or self.of_app(x, name, app, starts)
 
     def elsewhere(self, pick, here=None):
         """A tab in another browser window, as (window number, tab). With several, the window that was used last."""
@@ -480,8 +488,8 @@ class Desktop:
         want = plain(name)
         if any(want in (plain(x["app_name"]), plain(x["app_name"]).removesuffix(" exe")) for x in self.windows()):
             return True
-        self.installed()
-        return bool(want) and (want in self.apps or any(want in OWN.get(program_of(a), "").split("|") for a in self.apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in self.apps) == 1)
+        apps = self.installed()                 # and not self.apps: another thread may want the list anew just now
+        return bool(want) and (want in apps or any(want in OWN.get(program_of(a), "").split("|") for a in apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in apps) == 1)
 
     def open(self, name):
         want, own = plain(name), self.titled(name)
@@ -505,8 +513,8 @@ class Desktop:
             if not near:
                 raise Stop(f"no installed app is called {name!r}")
             app = apps[near]
-        there = self.windows()
-        if up := [x for x in there if self.of_app(x, near, app) and (not native.LATE.search(x["title"]) or native.LATE.search(near))]:       # open under another name than his: "VS Code", or Calculator where Windows calls it Rechner
+        there, starts = self.windows(), self.starts(near, app, apps)
+        if up := [x for x in there if self.of_app(x, near, app, starts) and (not native.LATE.search(x["title"]) or native.LATE.search(near))]:       # open under another name than his: "VS Code", or Calculator where Windows calls it Rechner
             return self.front_of(up[0])
         before = {x["window_id"] for x in there}
         try:
@@ -520,7 +528,7 @@ class Desktop:
         begun, splash = time.perf_counter(), 0.0
         while (now := time.perf_counter()) < begun + 20 or now < splash + 3 and now < begun + 45:           # while it shows that it is starting, it gets longer
             for x in self.windows():
-                if x["window_id"] in before or not self.shows(x, want, near, app):
+                if x["window_id"] in before or not self.shows(x, want, near, app, starts):
                     continue
                 late = not native.LATE.search(near) and native.passing(x["window_id"], x["title"])
                 if late and (late == "says so" or now < begun + 8):     # the real one comes after it
