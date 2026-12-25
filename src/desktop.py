@@ -51,12 +51,12 @@ def site(host):
 
 class Desktop:
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
+    listed = [], [], 0.0            # the last list of windows: what Windows said then, what the driver said, and when
 
     def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
         self.hands, self.memory, self.eyes, self.mine = hands, memory, eyes, mine
         self.only = only            # tests: the only processes that may be seen or touched, and then nothing else is started either
         self.front, self.numbers, self.apps, self.counting = None, {}, None, threading.Lock()
-        self.listed = [], [], 0.0           # the last list of windows: what Windows said then, what the driver said, and when
         self.rolling = lambda: False    # is a page scrolling by itself right now
         self.seen = {}              # when each title was last in front, to know which of two Twitch tabs he means
         self.watching, self.opener = True, self.start
