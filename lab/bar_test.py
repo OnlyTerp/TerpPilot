@@ -202,7 +202,7 @@ def main():
         push(t="held", yes=False); push(t="result", status="stopped", text="Left it.", ms=900)
         # one thing for a whole list: how far it is, and a yes with every item on it
         push(t="job", text="Unsubscribe from all"); push(t="bulk", text="4 of 12", item="Shop A sends you mail"); check("a list: how far it is", "4 of 12" in "".join(cap()[2]) and "Shop A" in js("$('cap').innerText"), js("$('cap').innerText")); shot("list-running")
-        far = lambda: js("(()=>{const b=$('far'),r=b.getBoundingClientRect();return b.hidden?null:[b.firstChild.style.width,b.ariaValueNow,b.ariaValueMax,b.ariaValueText,r.height>0]})()")
+        far = lambda: js("(()=>{const b=$('far'),r=b.getBoundingClientRect();return b.hidden?null:[100+parseFloat(b.firstChild.style.transform.slice(11))+'%',b.ariaValueNow,b.ariaValueMax,b.ariaValueText,r.height>0]})()")
         check("  no line without the numbers themselves", far() is None, far())
         push(t="bulk", text="4 of 12", item="Shop A sends you mail", n=4, of=12); check("  with them: three of twelve are done", far() == ["25%", "3", "12", "4 of 12", True], far()); shot("list-line")
         push(t="hold", what='Press "Unsubscribe" on each of these 30', item="\n".join(f"{k}. Shop number {k} sends you mail" for k in range(1, 31)), many=True); time.sleep(.3)
