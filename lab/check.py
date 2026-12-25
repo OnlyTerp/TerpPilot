@@ -171,6 +171,7 @@ def scripts(path, text):
 
 
 TESTS.append("digits_test.py")
+TESTS.append("order_test.py")
 
 
 def javascript(job):

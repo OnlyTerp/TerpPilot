@@ -310,6 +310,14 @@ def unpacked(path):
         return False
 
 
+def alike(a, b):
+    """The same to the last byte? One that nobody can read right now, open in another program or stopped by the virus scanner, is not said to be: and it does not hold up the rest."""
+    try:
+        return filecmp.cmp(a, b, False)
+    except OSError:
+        return False
+
+
 def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, stopped=lambda: False):
     """What putting this folder in order would do: ([(from, to)], [(what for the Recycle Bin, why)]). Only what lies right in it: his own folders stay as they are.
     Into the bin goes only what he has twice or can get again: the same file a second time, an unpacked zip, an installer from more than a month ago.
@@ -332,7 +340,7 @@ def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, 
         if ext in HALF or now - max(s.st_mtime, s.st_ctime) < (5 if photos else 120):        # it may still be arriving. Photos just copied from a phone are what he means
             continue
         first = bin and not away(e.path) and (m := AGAIN.match(stem)) and files.get((m[1] + "." + ext if ext else m[1]).casefold())
-        if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and filecmp.cmp(first.path, e.path, False):
+        if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and alike(first.path, e.path):
             out.append((e.path, "the same file twice"))
             continue
         kind = next((k for k in FOLDERS if k and ext in kinds.get(k, ())), "")
