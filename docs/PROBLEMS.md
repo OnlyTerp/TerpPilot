@@ -36,6 +36,9 @@ Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card 
 **It says "Sign in".**
 Click it. That opens Claude Code's or Codex's own sign-in in your browser. TerpPilot never sees your password, and goes on by itself afterwards.
 
+**It says "Claude Code cannot run here".**
+Claude Code needs a processor with AVX. Most PCs from before about 2012 lack it, and so do cheap ones until about 2020 (Celeron, Pentium) and some virtual machines. Choose something else to think with, such as an API key. In a virtual machine, switch AVX on in its settings.
+
 ### Setting it up by hand
 
 `install.cmd` does this for you:

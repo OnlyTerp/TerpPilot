@@ -120,6 +120,8 @@ def signed_in(use):
     how = accounts.state(use)
     if use == "claude" and accounts.billed():
         row("Claude runs on your plan", False, "", accounts.HOW, needed=False)
+    if how == "unfit":
+        return row(app, False, "this PC's processor lacks AVX, which it needs", "Run .\\install.cmd and choose something else to think with, such as an API key. Is this a virtual machine? Then switch AVX on in its settings")
     if row(app, how != "missing", "", AGAIN + ". It offers to install it"):
         row(f"Signed in to {name}", how in ("in", "unknown"), "it does not say, so the first call will tell" if how == "unknown" else "",
             f"Run start.cmd and click Sign in{'. Codex uses an API key now, which costs per use' if how == 'key' else ''}")
