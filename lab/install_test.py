@@ -209,9 +209,18 @@ def no_way_through():
     for text, want in [("ERROR: Could not install packages due to an OSError: [WinError 5] Access is denied", "Another program holds"), ("OSError: [Errno 28] No space left on device", "disk is full"),
                        ("ProxyError('Cannot connect to proxy.', OSError('Tunnel connection failed: 407 Proxy Authentication Required'))", "proxy"),
                        ("SSLError(SSLCertVerificationError(1, 'CERTIFICATE_VERIFY_FAILED", "encrypted"), ("NewConnectionError: getaddrinfo failed\nERROR: No matching distribution found for x", "internet"),
-                       ("ERROR: No matching distribution found for x", "Python 3.11"), ("(from versions: none)\nERROR: No matching distribution", "pypi.org did not answer"), ("NameResolutionFailure Der Remotename", "internet"), ("[WinError 225] the file contains a virus", "security software"), ("what is this", "lines above")]:
+                       ("ERROR: No matching distribution found for x", "Python 3.11"), ("(from versions: none)\nERROR: No matching distribution", "pypi.org did not answer"), ("NameResolutionFailure Der Remotename", "internet"), ("SendFailure Die zugrunde liegende Verbindung", "internet"),
+                       ("ERROR: Could not install packages due to an OSError: [Errno 13] Permission denied: 'x'", "Another program holds"),
+                       ("Dieses Skript wurde blockiert.\n    + FullyQualifiedErrorId : ScriptContainedMaliciousContent", "security software"), ("OSError: [WinError 4551] Eine Richtlinie hat diese Datei blockiert", "security software"), ("[WinError 225] the file contains a virus", "security software"), ("what is this", "lines above")]:
         r = subprocess.run([POWERSHELL, "-NoProfile", "-Command", body + "\nGet-Why $env:SAID"], env=dict(os.environ, SAID=text), **HIDDEN)
         check(f"  {text[:46]!r}: {want}", want in r.stdout, r.stdout + r.stderr)
+    for number, want in (0x80070070, "disk is full"), (0x800700E1, "security software"), (0x80070020, "Another program holds"):          # what .NET says is in the language of the PC, its number is not
+        r = subprocess.run([POWERSHELL, "-NoProfile", "-Command", f"{body}\nGet-Why (@(Get-Codes (New-Object Exception 'Fehler', (New-Object IO.IOException 'Das ging nicht.', ({number - 2 ** 32})))) -join ' ')"], **HIDDEN)
+        check(f"  0x{number:X} in another language: {want}", want in r.stdout, r.stdout + r.stderr)
+    r = subprocess.run([POWERSHELL, "-NoProfile", "-Command", body + "\nGet-Why (@(Get-Codes (New-Object Exception ('Fehler: ' + (New-Object ComponentModel.Win32Exception 225).Message))) -join ' ')"], **HIDDEN)
+    check("  only Windows' own words for a virus, whatever the language", "security software" in r.stdout, r.stdout + r.stderr)
+    said, _, _ = setup(first, "-Keep", "-Yes", more="function global:powershell { 'Dieses Skript wurde blockiert.'; '    + FullyQualifiedErrorId : ScriptContainedMaliciousContent'; $global:LASTEXITCODE = 1 }")
+    check("a scanner that stops the script and leaves the file: said, on a German Windows too, and not tried again", "security software on this PC stopped" in said and "Trying the newest one" not in said, said)
     said, _, _ = setup(first, "-Keep", "-Yes", more="function global:powershell { Remove-Item -LiteralPath $args[[array]::IndexOf($args, '-File') + 1]; 'gone' }")          # what it looks like when a virus scanner takes the script
     check("security software stops a step: said, with the maker's own page", "security software on this PC stopped" in said and "https://cua.ai/docs/cua-driver" in said, said)
     check("  and no other version is tried after that", "Trying the newest one" not in said, said)

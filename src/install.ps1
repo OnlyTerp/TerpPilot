@@ -53,17 +53,22 @@ function Ask-Yes($text) {       # Enter alone is a yes, as the big Y says. Anyth
 }
 function Get-Why($text) {       # what usually stands behind a failed download, and what to do about it
     switch -Regex ($text) {
-        'No space left|ENOSPC|WinError 112|not enough space' { return 'The disk is full. Make room and run this again.' }
+        'No space left|ENOSPC|WinError 112|not enough space|0x80070070|0x80070027' { return 'The disk is full. Make room and run this again.' }
         '\b407\b|ProxyError|Tunnel connection failed|ProxyNameResolution' { return 'The proxy of your network said no. Set the variable HTTPS_PROXY to its address (your IT knows it), open a new window and run this again.' }
-        'CERTIFICATE_VERIFY|SSLError|TrustFailure|SecureChannel' { return 'Something on the way opens the encrypted connection: a company network or an antivirus. Try another network, or ask whoever manages this PC.' }
-        'WinError 225|0x800700E1|contains a virus|potentially unwanted' { return $Stopped }
+        'CERTIFICATE_VERIFY|SSLError|TrustFailure|SecureChannel' { return 'Something on the way opens the encrypted connection: a company network, an antivirus, or a Wi-Fi that wants you to sign in first. Open any page in your browser to see. If that is not it, try another network, or ask whoever manages this PC.' }
+        'WinError (225|226|1260|4551)\b|0x800700E[12]|0x800704EC|0x800711C7|ScriptContainedMaliciousContent|malicious content|contains a virus|potentially unwanted' { return $Stopped }
         'WinError 206|WinError 3\]|Long Path' { return "The folder's name is too long for Windows. Move the folder to $User\TerpPilot and run install.cmd there." }
-        'WinError 5\]|WinError 32\]|PermissionError|being used by another' { return 'Another program holds a file in this folder, often an antivirus that is still looking at it. Wait a minute and run this again.' }
-        'NewConnectionError|getaddrinfo|timed out|ConnectionError|NameResolution|ConnectFailure|Timeout|ConnectionReset|IncompleteRead' { return 'The download did not get through. Check the internet connection and run this again: what is here already stays.' }
+        'WinError 5\]|WinError 32\]|Errno 13\]|0x80070005|0x80070020|PermissionError|being used by another' { return 'Another program holds a file in this folder, often an antivirus that is still looking at it. Wait a minute and run this again.' }
+        'NewConnectionError|getaddrinfo|timed out|ConnectionError|NameResolution|ConnectFailure|Timeout|ConnectionReset|IncompleteRead|SendFailure|ReceiveFailure|ConnectionClosed|KeepAliveFailure' { return 'The download did not get through. Check the internet connection and run this again: what is here already stays.' }
         'from versions: none' { return 'pypi.org did not answer, or has nothing for this Python. Check the internet connection and run this again. If it stays like this, install Python 3.11 (64-bit), delete the folder .venv and try once more.' }
         'No matching distribution|Microsoft Visual C\+\+' { return 'There is no ready-made package for this Python. Install Python 3.11 (64-bit) next to it, delete the folder .venv and run this again.' }
     }
     return 'The lines above say why. Run this again once that is solved: what is here already stays.'
+}
+function Get-Codes($e) {        # Windows says it in his language, so the numbers behind it tell Get-Why what it was
+    $said = "$($e.Message)"
+    foreach ($n in 225, 226, 1260, 4551) { if ($said.Contains((New-Object ComponentModel.Win32Exception $n).Message)) { "[WinError $n]" } }          # some errors carry only the words
+    while ($e) { '0x{0:X8}' -f $e.HResult; $e = $e.InnerException }
 }
 function Update-Path {      # a program that was installed a moment ago is not on this window's path yet. Each folder once: cmd ignores a path that is too long
     $all = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:Path) -join ';') -split ';'
@@ -81,7 +86,7 @@ function Get-File($url, $to) {
     try { Invoke-WebRequest -UseBasicParsing $url -OutFile $temp -ErrorAction Stop; Move-Item -LiteralPath $temp $to -Force -ErrorAction Stop; return $true }
     catch {
         Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue
-        Note "$url : $($_.Exception.Message)"; Warn (Get-Why "$($_.Exception.Status) $($_.Exception.Message)"); return $false }
+        Note "$url : $($_.Exception.Message)"; Warn (Get-Why "$($_.Exception.Status) $(Get-Codes $_.Exception) $($_.Exception.Message)"); return $false }
 }
 # A big file, fetched while other things go on. It runs inside this process and ends with it, and what has come so far stays for the next time
 $Fetch = {
@@ -260,7 +265,7 @@ if (-not $good) {
     if (-not $found) { Stop-Here "Python 3.11 is needed, next to any other Python you have. Get the 'Windows installer (64-bit)' from https://www.python.org/downloads/release/python-3119/, click Install Now (no administrator needed), then run this again." }
     if (Test-Path -LiteralPath $Venv) { Say 'Its own Python was cut off halfway, or the one it came from is gone. Making it again' } else { Say 'Making a Python of its own, in .venv' }
     & $found -m venv --clear $Venv
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $Py)) { Stop-Here "That did not work. The lines above say why. If they say 'access denied': move the folder to $User\TerpPilot and try there. Windows protects some folders, such as Documents." }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $Py)) { Stop-Here "That did not work. The lines above say why. If they say 'WinError 5' or 'Permission denied': move the folder to $User\TerpPilot and try there. Windows protects some folders, such as Documents." }
 }
 
 # ---- which parts. First, so that all questions come before the long wait ----
