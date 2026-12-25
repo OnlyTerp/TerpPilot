@@ -1664,8 +1664,8 @@ class Page(Window):
             u.SetKeyboardState(now)
             down, up = (0x104, 0x105) if 18 in held and 17 not in held else (0x100, 0x101)
             u.SendMessageTimeoutW(hwnd, down, code, 1 | scan << 16 | wide, 2, 800, c.byref(out))
-            if code == 13 and held in ([], [16]):
-                u.SendMessageTimeoutW(hwnd, 0x102, 13, 1 | scan << 16, 2, 800, c.byref(out))
+            if code == 13 and held in ([], [16]) or code in (32, 8, 27, 9) and not held:
+                u.SendMessageTimeoutW(hwnd, 0x102, code, 1 | scan << 16, 2, 800, c.byref(out))
             elif sign:
                 u.SendMessageTimeoutW(hwnd, 0x102, ord(sign), 1 | scan << 16, 2, 800, c.byref(out))
             elif held in ([], [16]) and len(last) == 1 and (last.isalpha() or not held):       # as a keyboard does it: some pages wait for the letter and not for the key. One that took the key is sent no letter, Chrome sees to that
@@ -1673,6 +1673,16 @@ class Page(Window):
             u.SendMessageTimeoutW(hwnd, up, code, 1 | scan << 16 | wide | 3 << 30, 2, 800, c.byref(out))
         finally:
             u.SetKeyboardState(was)
+            u.AttachThreadInput(me, them, False)
+
+    def leaning(self):
+        """Does ctrl, shift or alt count as held in this window? What is only posted would come with it, and ctrl+enter sends where enter makes a new line."""
+        me, them, was = c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None), (c.c_ubyte * 256)()
+        if not u.AttachThreadInput(me, them, True):
+            return False
+        try:
+            return bool(u.GetKeyboardState(was)) and any(was[m] & 0x80 for m in (16, 17, 18))
+        finally:
             u.AttachThreadInput(me, them, False)
 
     def lines(self, r):
@@ -1901,6 +1911,8 @@ class Page(Window):
             raise Stop(f"the key {name!r} cannot be pressed here")
         if code == 13:
             self.left = self.url, self.loading(), overlay.waiting(self.body)
+        if self.leaning():
+            return self.chord(name)
         hwnd, scan = self.at["window_id"], u.MapVirtualKeyW(code, 0)
         wide = 1 << 24 if code in (33, 34, 35, 36, 37, 38, 39, 40, 46) else 0
         u.PostMessageW(hwnd, 0x100, code, 1 | scan << 16 | wide)
