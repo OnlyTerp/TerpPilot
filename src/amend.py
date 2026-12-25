@@ -510,7 +510,7 @@ def found_again(text, left, mine, right, near=0):
 # ---- in the box ---------------------------------------------------------------------
 squeezed = lambda text: "".join(text.split())
 BLIND = "That box does not let me read its text"
-WEIGHT = dict(b=40007, i=40014, u=40031)        # what a program says of its letters: how fat they are, whether they lean, which line is under them
+WEIGHT = dict(b=40007, i=40014, u=40030)        # what a program says of its letters: how fat they are, whether they lean, which line is under them
 STYLES = dict(b="bold", i="italic", u="underlined")
 
 
