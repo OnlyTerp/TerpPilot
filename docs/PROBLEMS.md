@@ -28,7 +28,7 @@ Not for TerpPilot itself: it lives in one folder of yours. Windows may ask when 
 Windows can be set to run only programs that somebody has approved. At work or school that is AppLocker or App Control, and only whoever manages the PC can allow TerpPilot. On your own PC it is Windows' Smart App Control. TerpPilot does not work around either, and installing it again changes nothing.
 
 **Can two people who share this PC both use it?**
-Yes, also when both are signed in at the same time. Give each their own copy, in a folder of their own: settings, memory and calls are kept in that folder. Two at once from one folder are refused.
+Yes, also when both are signed in at the same time. Give each their own copy, in a folder of their own: settings, memory and calls are kept in that folder. Two at once from one folder are refused. What an agent or Claude Code asks goes only to the one of whoever it runs for, never to the other.
 
 **Does it run on Windows 10? On a Mac or Linux?**
 It was built and measured on Windows 11. The health check accepts 64-bit Windows 10 from version 2004 on, but nobody has measured it there. Mac and Linux: no.
