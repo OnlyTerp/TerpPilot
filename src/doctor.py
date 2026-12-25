@@ -357,7 +357,7 @@ def this_pc():
     """What kind of PC it is. Python's own means only, because the packages may be what is missing."""
     import parts
     git = subprocess.run(["git", "-C", str(HERE.parent), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, creationflags=0x08000000).stdout.strip() if (HERE.parent / ".git").exists() and shutil.which("git") else ""
-    v, (name, small) = sys.getwindowsversion(), registry(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion", "UBR")
+    v, (small, kind, name, old) = sys.getwindowsversion(), (registry(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", n)[0] for n in ("UBR", "EditionID", "DisplayVersion", "ReleaseId"))        # one by one: version 2004 has no DisplayVersion yet
     has = ctypes.windll.kernel32.IsProcessorFeaturePresent
     arm, guest = real_pc()
     chip = registry(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")[0].strip()
@@ -371,7 +371,7 @@ def this_pc():
             cards += [f"NVIDIA memory {gb}" if gb else "nvidia-smi does not answer"]
         except (OSError, subprocess.TimeoutExpired):
             cards += ["nvidia-smi does not answer"]
-    return [f"TerpPilot {parts.version()}{f', git {git}' if git else ''}", f"Windows {11 if v.build >= 22000 else 10} {name}, build {v.build}.{small}",
+    return [f"TerpPilot {parts.version()}{f', git {git}' if git else ''}", f"Windows {11 if v.build >= 22000 else 10} {name or old} {kind}, build {v.build}.{small}",
             f"Processor: {chip}{arm}, {os.cpu_count()} threads, AVX2 {'yes' if has(40) else 'no'}, AVX-512 {'yes' if has(41) else 'no'}",
             f"Memory: {ram[1] / 2 ** 30:.0f} GB", *guest, *(f"Graphics: {c}" for c in dict.fromkeys(cards)), f"Screens: {screens()}", f"Python {sys.version.split()[0]}"]
 
