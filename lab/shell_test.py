@@ -46,6 +46,18 @@ def held_file():
     check("held all the time: nothing is written over what could not be read", now.get("at the office") == kept["at the office"], (out, now))
 
 
-if NODE: held_file()
+def crashed():
+    """The page of the bar dies while he has the mouse on it."""
+    die = "bar.webContents.emit('render-process-gone', {}, { reason: 'crashed' }); await x.later(150);"
+    out, _ = play("crash", "x.S.mouse = { x: 960, y: 1000 }; await x.later(150); out.before = bar.through; x.tell(bar, 'held', true); x.tell(bar, 'drag'); await x.later(30);" + die +
+                  "x.S.mouse = { x: 960, y: 700 }; await x.later(150); out.moved = x.middle(bar); out.through = bar.through; x.S.mouse = { x: x.middle(bar)[0], y: x.middle(bar)[1] - 20 }; await x.later(150); out.there = bar.through;"
+                  "x.tell(bar, 'rects', [{ x: 275, y: 642, w: 210, h: 54 }]); await x.later(150); out.again = bar.through; out.loads = bar.loads.length")
+    check("before that it takes his clicks", out.get("before") is False, out)
+    check("the page crashed while he dragged the bar: it does not run after the mouse any more", out.get("moved") == [960, 1018], out)
+    check("while nothing is to be seen of it, clicks go to what lies under it", out.get("through") is True and out.get("there") is True, out)
+    check("and once the page is back, it takes them again", out.get("again") is False and out.get("loads") == 2, out)
+
+
+if NODE: held_file(); crashed()
 else: print("skip  there is no node here to run main.js in")
 print(f"{bad} wrong"); sys.exit(bool(bad))

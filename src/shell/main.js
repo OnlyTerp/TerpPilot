@@ -72,6 +72,7 @@ function make(name, options, url, prefs) {
   page.on('render-process-gone', (_, d) => {
     if (leaving || w.isDestroyed()) return
     for (const o of overlays) if (o.w === w) { o.busy = false; w.hide() }
+    if (w === capsule) { held = false; endDrag(); force = null; rects = []; look() }       // nothing is there to click or to drag until the new page says so
     const again = !(Date.now() - w.crashed < 60000); w.crashed = Date.now()
     say({ t: 'shell crash', window: name, why: d.reason, again })
     setTimeout(() => w.isDestroyed() || w.loadURL(w.address), again ? 50 : 30000)          // twice in a minute: not at once, but never for good
