@@ -17,6 +17,7 @@ cut = lambda text, pace=.008: aloud.opening(text, pace, 25)
 check("a slow voice begins with the first half", cut(LONG) == [LONG[:74], LONG[75:]], cut(LONG))
 check("a quick voice says it in one go", cut(LONG, .0004) == [LONG] and cut(LONG, 0) == [LONG])
 check("a voice too slow to be there in time with the rest does not stop in the middle", cut(LONG, .2) == [LONG])
+check("a voice that he has set to talk twice as fast is through with the beginning before the rest is there", aloud.opening(LONG, .05, 25, 45) == [LONG] and len(aloud.opening(LONG, .05, 25, 15)) == 2)
 check("not a word or two alone", cut("Okay, I moved the meeting with Priya to Thursday and told everybody in the team about that.") == ["Okay, I moved the meeting with Priya to Thursday and told everybody in the team about that."])
 for text in ("Max Verstappen won the season finale in Abu Dhabi on December 6, 2026 with a pass very late in the race.", "It comes to more than a hundred dollars, 1,250 to be exact with all of the taxes in it today."):
     check("a date and a number stay whole", cut(text) == [text], cut(text))
@@ -49,6 +50,7 @@ check("the first sound comes sooner", after[0][0] < .8 * before[0][0], (before[0
 length = (len(base64.b64decode(after[0][1]["wav"])) - 44) / 16000
 check("the rest is there before the beginning is over", after[1][0] < after[0][0] + length, (after[1][0], length))
 check("what counts as said is the whole sentence", [d["text"] for k, d in told if k == "said" and d["final"]] == [LONG, LONG], told)
+check("how fast it talks is measured", 17 < v.quick < 19, v.quick)
 sent.clear(); question = "Delete the standing mat order from Priya Nair in the list, and the note about it as well. Should I?"; v.say(question); time.sleep(1.2)
 check("a question that waits for his yes is not cut", [s[1] for s in v.saying] == aloud.pieces(question, least=25, whole=True), v.saying)
 v.hush(); check("and he can cut it off", not v.saying and sent[-1][1].get("stop"))

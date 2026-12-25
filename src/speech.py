@@ -54,6 +54,7 @@ class LocalVoice(Silent):
     """Talks sentence by sentence, so it starts at once however long the answer is."""
     kind, want, engine = "local", None, None
     pace = 0.0                                  # the seconds this voice needs to make a letter, as last measured. 0: not known yet
+    quick = 0.0                                 # and how many of them it says in a second
 
     def __init__(self, on_event, push, want=None):
         """want: another [voice] table than the one in force."""
@@ -100,7 +101,7 @@ class LocalVoice(Silent):
         with self.lock:                         # all of it or nothing: a hush in between would leave its end
             lines = aloud.pieces(text, least=self.least, whole=whole)
             if lines and not whole and not self.saying:         # he waits for the first of them
-                lines[:1] = aloud.opening(lines[0], self.pace, self.least)
+                lines[:1] = aloud.opening(lines[0], self.pace, self.least, self.quick)
             for line in lines:
                 if aloud.tidy(line):
                     self.n += 1
@@ -141,6 +142,7 @@ class LocalVoice(Silent):
                     wav = engine.wav(line, whole)
                 if len(line) >= 25 and engine is was:           # a new voice, or one that has just failed, says nothing about how fast it is
                     self.pace = (time.perf_counter() - begun) / len(line)
+                    self.quick = len(line) * struct.unpack("<I", wav[28:32])[0] / max(1, len(wav) - 44)         # wav[28:32]: its bytes a second
                 gap = 0 if not before else .3 if before[-1] in ".!?\"'”" else .12        # for a breath, and the rest was cut off the sound
                 with self.lock:                 # nothing of it may arrive after the word to stop
                     if any(s[0] == n for s in self.saying):
