@@ -386,16 +386,21 @@ def change(said):
     return None
 
 
-def which(rows, name):
-    """The timers he can mean by this name, all of them without one. Not the alarms and reminders at a time on the clock: those have no time that runs."""
+def which(rows, name, still=None):
+    """The timers he can mean by this name, all of them without one. Not the alarms and reminders at a time on the clock: those have no time that runs.
+    still: he wants one that stands, or one that runs, and gets another only if there is none like that."""
     rows = [t for t in rows if not t.get("kind") and not often(t)]
-    if not name:
-        return [t for t in rows if not t["what"].startswith("to ")] or rows
-    said = set(name.split())
-    if hit := [t for t in rows if said <= set(words.clean(t["what"]))]:
+
+    def fit(name):
+        said = words.clean(name)
+        hit = [t for t in rows if set(said) <= set(words.clean(t["what"]))] if said else [t for t in rows if not t["what"].startswith("to ")] or rows
+        hit = said and [t for t in hit if words.clean(t["what"]) == said] or hit         # "pasta", beside "pasta sauce"
+        return [t for t in hit if still is None or ("left" in t) == still] or hit
+    order, _, rest = name.partition(" ")
+    if (hit := fit(name)) or order not in ("first", "next", "last"):
         return hit
-    rows.sort(key=lambda t: t.get("left") or t["at"] - time.time())
-    return rows[:1] if name in ("first", "next") else rows[-1:] if name == "last" else []
+    hit = sorted(fit(rest), key=lambda t: t.get("left") or t["at"] - time.time())       # "the first timer", "the first pasta timer"
+    return hit[-1:] if order == "last" else hit[:1]
 
 
 # ---- his answer ---------------------------------------------------------------
@@ -410,10 +415,14 @@ SNOOZE = 600
 
 
 def unnamed(text, ringing):
-    """"Five more minutes on the pasta", while the pasta and nothing else rings, is "five more minutes"."""
-    if len(ringing) != 1 or not (c := change(" ".join(words.clean(text)))) or c["act"] != "more" or not c["name"] or not set(c["name"].split()) <= set(words.clean(ringing[0]["what"])):
+    """"Five more minutes on the pasta", while the pasta and nothing else rings, is "five more minutes". So is "add five minutes to the timer" while a timer rings, whatever else still runs."""
+    if not ringing or not (c := change(" ".join(words.clean(text)))) or c["act"] != "more" or c.get("every"):
         return text
-    return f"{c['seconds']} seconds"
+    if c["name"]:
+        his = len(ringing) == 1 and set(c["name"].split()) <= set(words.clean(ringing[0]["what"]))
+    else:
+        his = any(not t.get("kind") for t in ringing)
+    return f"{c['seconds']} seconds" if his else text
 
 
 def answer(text, plain=True):
