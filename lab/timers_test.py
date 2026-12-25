@@ -107,6 +107,31 @@ w("carry on with the timer"); ok("only one stands: that is the one", not w.timer
 r = w("pause all timers"); ok("all of them", {t["what"] for t in w.timers.paused} == {"pasta", "rice"} and near(w.timers.list[0]["at"] - time.time(), 3300), w.timers.all); w("resume both timers"); ok("and on again", not w.timers.paused and set(w.box.rows) == w.names()); w.timers.put([])
 w.timers.add(300, None); w.timers.add(900, None); r = w("add a minute to the timer"); ok("two without a name: by which rings first", "the first timer" in r, r); w(r.split('"')[1]); ok("the first timer", sorted(round((t["at"] - time.time()) / 60) for t in w.timers.list) == [6, 15], w.timers.list); w("pause the last timer"); ok("the last timer", near(w.timers.paused[0]["left"], 900)); w.close()
 
+# ---- the wrong one of several ---------------------------------------------------------------
+def some(name, *rows):
+    x = World(name); [x.timers.add(s, what) for s, what in rows]; return x
+
+
+def follow(x, text): return x(x(text).split('"')[1])                 # he says what it proposes
+stand = lambda x: [(t["what"], round(t["left"])) for t in x.timers.paused]
+w = some("exact", (600, "pasta"), (1200, "pasta sauce")); w("pause the pasta timer"); ok("pasta, beside pasta sauce: the one with just that name", stand(w) == [("pasta", 600)], stand(w)); w.close()
+w = some("twins", (600, "pasta"), (1200, "pasta"), (300, "rice")); r = follow(w, "pause the pasta timer"); ok("two pastas and a rice: the first pasta, not the first of all", stand(w) == [("pasta", 600)], r); w.close()
+w = some("stood", (100, None), (600, None), (900, None)); w("pause the first timer"); r = follow(w, "pause the timer"); ok("one stands, two run: the first that runs", stand(w) == [("Timer", 100), ("Timer", 600)], r); w.close()
+w = some("mom", (100, "to call mom"), (600, None), (900, None)); r = follow(w, "pause the timer"); ok("the first timer is not a reminder", stand(w) == [("Timer", 600)], r); w.close()
+w = some("meanwhile", (600, "pasta"), (900, "rice")); step = w.step("pause the timer"); w.timers.put(w.timers.list[1:])
+try: r = w.h.serve(step)
+except pc.Trouble as e: r = str(e)
+ok("one of two rings before it is done: the other is not touched", "changed nothing" in r and not w.timers.paused, r); w.close()
+w = some("back", (600, "pasta"), (900, "rice")); w("pause all timers"); w.past.begin(); w("resume both timers"); w.timers.put([t for t in w.timers.list if t["what"] == "rice"]); r = ""
+try: w.back()
+except undo.Left as e: r = str(e)
+ok("undo for two, one has rung: the other goes back, and he hears it", [t["what"] for t in w.timers.paused] == ["rice"] and near(w.left("rice"), 900) and "Pasta: it has rung since" in r, (r, w.timers.all)); w.close()
+w = some("half", (600, "pasta"), (900, "rice")); w.past.begin(); keep, writes = pc.keep, []; pc.keep = lambda *a: keep(*a) if not writes.append(1) and len(writes) < 2 else (_ for _ in ()).throw(pc.Trouble("the file is held"))
+try: r = w("pause all timers")
+except pc.Trouble as e: r = f"trouble: {e}"
+finally: pc.keep = keep
+ok("the second cannot be written down: he hears which one stands, and can undo it", "Okay" in r and "is as it was" in r and len(stand(w)) == 1 and w.past.jobs() and not w.back()[0] and not w.timers.paused, r); w.close()
+
 # ---- beside the shopping list -----------------------------------------------------------------
 import lists
 w = World("beside"); L = lists.Lists(w.host); w.host.addons = dict(habits=w.h); L.serve(L.quick("add milk to my shopping list")); hers = lambda text: (setattr(w.host, "asked", text), L.quick(text))[1]
@@ -130,8 +155,12 @@ except pc.Trouble as e: r = "refused"
 ok("a step that a model wrote pauses nothing", r == "refused" and not w.timers.paused, r); w.close()
 off = World("off"); off.timers.bell.on = False; off.timers.add(600, "pasta"); r = off("pause the timer"); ok("a PC without such a list: no word about it", habits.UNSURE not in r and off.timers.paused, r); off.close()
 
+w = some("deaf", *[(600 + n, f"egg {n}") for n in range(4)]); until(lambda: len(w.box.rows) == 4); w.box.deaf = True; t = time.time(); r = w("pause all timers"); ok("four at once, and Windows takes none: he waits once, not four times", habits.UNSURE in r and time.time() - t < 3, time.time() - t); w.close()
+
 # ---- while it rings --------------------------------------------------------------------------
 rings = lambda *what: [dict(at=1, what=x) for x in what]; later = lambda text, *what: when.answer(when.unnamed(text, rings(*what)))
 ok("five more minutes on the pasta, while it rings: it rings again then", later("Five more minutes on the pasta!", "pasta") == 300 and later("add two minutes to the pasta timer", "pasta") == 120)
 ok("not when something else rings, or two do", later("five more minutes on the pasta", "rice") is None and later("five more minutes on the pasta", "rice", "pasta") is None and later("take two minutes off the pasta", "pasta") is None); ok("the other answers are as they were", (later("okay", "pasta"), later("snooze", "pasta"), later("five more minutes", "pasta"), later("open YouTube", "pasta")) == (0, 600, 300, None))
+ok("the timer that rings is meant, not the one that still runs", all(later(x, "pasta") == 300 for x in ("add five minutes to the timer", "five more minutes on the timer", "add five minutes")) and later("add five minutes to all timers", "pasta") is None)
+ok("but a reminder that rings is no timer", when.answer(when.unnamed("add five minutes to the timer", [dict(at=1, what="to take my pills", kind="reminder")])) is None)
 print(f"{count[0]}/{count[1]}", flush=True); os._exit(count[0] != count[1])
