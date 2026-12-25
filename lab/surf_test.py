@@ -24,6 +24,9 @@ def words_alone():
         got = said([T(ask), B("Accept all"), B("Cookie settings"), B(no)], "no"); check(f"the no is {no}", got == no, got if got != no else "")
     for yes in ("Accept all", "Allow all cookies", "I agree", "Got it", "OK", "Alle akzeptieren", "Accept & continue"):
         check(f"{yes} is no no", said([T(ask), B(yes)], "no") is None and said([T(ask), B(yes)], "yes") == yes)
+    for both in ("Allow essential and optional cookies", "Accept necessary & analytics", "Accept required, functional and marketing cookies"):          # it was pressed as the no
+        got = said([T(ask), B("Only allow essential cookies"), B(both)], "no"); check(f"all of them is no no: {both}", got == "Only allow essential cookies" and said([T(ask), B(both)], "no") is None, got)
+    for no in ("Accept necessary and close", "Accept essential and continue", "Allow necessary and functional cookies"): check(f"still a no: {no}", said([T(ask), B("Accept all"), B(no)], "no") == no)
     check("the settings", said([T(ask), B("Accept"), B("Manage options")], "more") == "Manage options" and said([T(ask), B("Accept"), B("Cookie settings")], "more") == "Cookie settings")
     check("a saved choice", said([T("Your cookie choices"), B("Allow all"), B("Accept selected")], "save") == "Accept selected" and said([T("Your cookie choices"), B("Allow all"), B("Confirm my choices")], "save") == "Confirm my choices")
     check("a section of the settings is no no", said([T(ask), B("Accept all"), B("Strictly Necessary Cookies")], "no") is None)
