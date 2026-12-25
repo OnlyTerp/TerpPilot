@@ -194,12 +194,13 @@ def printed(raw):
 
 
 def follow(out, p, job, seconds):
-    got = []
+    got, cut = [], []
 
     def read():
         with open(out, "rb", 0) as f:
             while piece := f.read(65536):
                 got.append(piece)
+                cut[:] = cut or got[200:-200]
                 del got[200:-200]                   # a command that never stops printing must not fill the memory
     t = threading.Thread(target=read, daemon=True)
     t.start()
@@ -210,6 +211,8 @@ def follow(out, p, job, seconds):
     t.join(5)
     for h in (p.thread, p.process):
         k.CloseHandle(w.HANDLE(h))
+    if cut:                     # half a letter on either side of the gap would make a whole line of UTF-8 look like the console's own way of writing
+        got[199], got[200] = re.sub(rb"[\xc0-\xff][\x80-\xbf]{0,3}$", b"", got[199]), got[200].lstrip(bytes(range(0x80, 0xc0)))
     return None if late else code.value, printed(b"".join(got))
 
 

@@ -53,6 +53,11 @@ def commands():
         WaitForSingleObject = GetExitCodeProcess = CloseHandle = staticmethod(lambda *_: 0)
     with With(workers, k=K, end=lambda job: None): got = workers.follow(r, type("P", (), dict(process=0, thread=0))(), None, 1)
     check("what comes out of the box", got[1] == oem, got)
+    import tempfile
+    line = "ü" * 50 + "é日本"; long = tempfile.mktemp()
+    with open(long, "wb") as f: f.write(b"x" + (line + "\n").encode() * (40_000_000 // len((line + "\n").encode())))
+    with With(workers, k=K, end=lambda job: None): got = workers.follow(long, type("P", (), dict(process=0, thread=0))(), None, 1)[1]
+    os.remove(long); odd = {x for x in got.lstrip("x").split("\n") if set(x) - set(line)}; check("so much that the middle is left out: no letter beside the gap turns into others", len(got) < 14e6 and not odd, odd)
 
 
 class Box:
