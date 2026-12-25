@@ -3,6 +3,7 @@
     python lab/first_test.py
 """
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -10,7 +11,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, app, parts
+import accounts, app, offer, parts, tongue
 good = bad = 0
 
 
@@ -95,6 +96,56 @@ def until(ok, wait=12):
     return ok()
 
 
+def language():
+    """A PC whose Windows speaks German, and somebody new on it. No model is loaded, and the process that would fetch one is a stand-in."""
+    import json
+    real = offer.windows, offer.model, offer.subprocess.Popen, app.Server.other_ears, app.parts.shown
+    fetched, hears, on = [], [None], dict(ears=dict(use="auto", device="auto"), voice=dict(use="local"), brain=dict(use="claude"))
+    offer.windows, offer.model, app.Server.other_ears, app.parts.shown = lambda: "de", lambda: "small", lambda self: hears[0], lambda: on
+
+    class Job:
+        def __init__(self, line, **k): fetched.append(line); self.over, self.env = None, k["env"]; jobs.append(self)
+        def poll(self): return self.over
+        def kill(self): self.over = 1
+    jobs, offer.subprocess.Popen = [], Job
+
+    def new(folder=None):
+        home = Path(folder or tempfile.mkdtemp()); s = app.Server(port=47799, logs=home / "calls"); s.home, s.seen_, pushed = home, [], s.push
+        s.push = lambda **m: (s.seen_.append(m), pushed(**m)); s.offer.begin(s.new); return s
+    kept = lambda s: json.loads((s.home / "settings.json").read_text("utf-8")) if (s.home / "settings.json").exists() else {}
+    told = lambda s: next((m for m in reversed(s.seen_) if m["t"] == "tongue"), {}).get("offer") or {}
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    try:
+        s = new(); check("a German Windows: asked in German, and nothing has changed yet", told(s).get("text") == "Wollen wir Deutsch sprechen?" and not told(s)["more"] and tongue.code == "en" and "language" not in kept(s), told(s))
+        check("the bar itself still speaks English", s.offer.told()["lines"] == {})
+        s.offer.clicked(True); check("yes: German, kept", tongue.code == "de" and kept(s)["language"] == "de" and s.offer.told()["lines"]["Sign in"] == "Anmelden" and not told(s), kept(s))
+        check("and not asked again", not told(new(s.home))); tongue.use("en")
+        s = new(); s.offer.clicked(False); check("no: English, and never asked again", tongue.code == "en" and kept(s)["language"] == "en" and not told(s) and not told(new(s.home)))
+        s.offer.clicked(True); check("a second click on a button that is gone does nothing", tongue.code == "en")
+        s = new(); s.set(steps=True); check("whoever has changed a setting is not asked at the next start", not told(new(s.home)))
+        old = Path(tempfile.mkdtemp()); (old / "calls").mkdir(); (old / "calls/2026.jsonl").write_text("{}", "utf-8"); check("nor is anybody who has used it before", not told(new(old)))
+        (old / "learned").write_text("1", "utf-8"); (old / "hints.json").write_text("[]", "utf-8"); check("not in his first three things either", not told(new(old)))
+        bad_ = Path(tempfile.mkdtemp()); (bad_ / "settings.json").write_text("{", "utf-8"); check("nor one whose settings could not be read", not told(new(bad_)))
+        offer.windows = lambda: ""; check("an English Windows, or a language that is not here: nothing", not told(new())); offer.windows = lambda: "de"
+        s = new(); s.set(language="es"); check("he chooses one himself meanwhile: the question goes away", tongue.code == "es" and not told(s) and s.offer.state == ""); tongue.use("en")
+
+        hears[0] = False; s = new()
+        check("its own ears need another model: the size is in the question, and nothing is fetched", "480 MB" in told(s)["more"] and told(s)["yes"] == "Ja, laden" and not fetched, told(s))
+        s.offer.clicked(True); until(lambda: jobs)
+        check("yes: only then, only that one, and English until it is here", fetched[0][-2:] == ["--load", "small"] and "HF_HUB_OFFLINE" not in jobs[0].env and tongue.code == "en" and kept(s)["coming"] == "de" and "480 MB" in told(s)["text"], (fetched, told(s)))
+        hears[0], jobs[0].over = None, 0; check("it is here: German by itself", until(lambda: tongue.code == "de" and not told(s)) and kept(s)["coming"] == "" and kept(s)["language"] == "de", kept(s)); tongue.use("en")
+        hears[0] = False; s = new(); s.offer.clicked(True); until(lambda: len(jobs) == 2); jobs[1].over = 1
+        check("no internet: it says so and offers it once more", until(lambda: told(s).get("yes") == "Noch einmal") and tongue.code == "en", told(s))
+        s.offer.clicked(True); until(lambda: len(jobs) == 3); s.offer.clicked(False)
+        check("English while it loads: called off for good", jobs[2].over == 1 and not told(s) and kept(s)["coming"] == "" and tongue.code == "en" and not told(new(s.home)))
+        s = new(); s.offer.clicked(True); until(lambda: len(jobs) == 4); s.closed.set(); check("closed in the middle: it stops", until(lambda: jobs[3].over == 1))
+        n = len(jobs); again = new(s.home); check("and the next start goes on with it, because he said yes", until(lambda: len(jobs) == n + 1) and "480 MB" in told(again)["text"]); again.closed.set()
+        on["ears"]["use"] = "off"; check("ears that he switched off: nothing is offered for them", not told(new()))
+    finally:
+        os.environ.pop("HF_HUB_OFFLINE", None); tongue.use("en")
+        offer.windows, offer.model, offer.subprocess.Popen, app.Server.other_ears, app.parts.shown = real
+
+
 def server():
     home, now, opened = Path(tempfile.mkdtemp()), dict(claude="out", chatgpt="out"), []
     accounts.state, accounts.start = lambda who: now[who], lambda who: opened.append(who) or True
@@ -126,7 +177,31 @@ def server():
     check("somebody who made calls before is not taught", app.Server(port=47799, logs=old / "calls").learned == 3)
     now["chatgpt"] = "out"; opened.clear(); time.sleep(5.2); s.sign_in("chatgpt"); time.sleep(.2); now["chatgpt"] = "in"
     check("signed out later on: a click, and it notices when it is done", until(lambda: last("signed in").get("who") == "ChatGPT") and opened == ["chatgpt"], (opened, last("signed in")))
-    parts.NOW = setup
+    parts.NOW = setup; SHOWN.extend(seen)
+
+
+SHOWN = []             # every message of these starts, for translated()
+
+
+class Kept(list):
+    def append(self, m): SHOWN.append(m); super().append(m)
+
+
+def translated():
+    """What the bar said in all of these starts: a line that somebody new reads is there in each language."""
+    s, seen, last, _ = rig([], {}, dict(brain=dict(use="api", key="NO_SUCH_KEY_HERE"))); s.pause = lambda n: s.closed.set(); s.prepare()
+    for gone in ([("http://127.0.0.1:11434/v1", "127.0.0.1", 11434)], [("http://127.0.0.1:9/v1", "127.0.0.1", 9)], [("the internet", "x", 443)]):
+        for brain in ("local", "claude"):
+            s, *_ = rig([], {}, dict(brain=dict(use=brain, model="x"))); app.missing = lambda *_, gone=gone: gone; s.pause = lambda n, s=s: s.closed.set(); s.prepare()
+    for how in ("missing", "key", "out"):
+        for getter in (None, "npm"):
+            accounts.getter = lambda who, getter=getter: getter
+            for who in accounts.NAMES: line, under, _ = accounts.words(who, how); SHOWN.append(dict(t="broken", head=line, why=under))
+    lines = {x for m in SHOWN if m["t"] in ("broken", "failed") for x in (m.get("head"), m.get("why")) if x and not x.startswith("The brain took")}
+    check("the starts said what they say", len(lines) > 20 and {"Your key is missing", "Waiting for your model"} <= lines, sorted(lines))
+    for c in tongue.ALL:
+        left = [x for x in lines if tongue.bar(x, c) == x or re.search(r"\b(Sign|press|type|Start|pick|Settings|again|for the voice)\b", tongue.bar(x, c))]
+        check(f"{c}: all {len(lines)} of them are translated", not left, left)
 
 
 class Window:
@@ -137,7 +212,7 @@ class Window:
 
 def rig(use, now, setup, begins=None):
     """A start with stand-ins. Gives (server, what was pushed, the last of a kind, the windows that were opened)."""
-    seen, windows = [], []
+    seen, windows = Kept(), []
     accounts.used, accounts.state = lambda s=None: use, lambda who: now[who]
     accounts.start = lambda who: windows.append(Window()) or windows[-1]
     app.missing, app.Session, parts.NOW = lambda *_: [], begins or (lambda *a: Fake(own=set(), host=Fake(addons={}), wake=Fake(use=lambda *a: None))), parts.read(said=setup)
@@ -227,10 +302,12 @@ def other_plan():
 
 says()
 billed()
+language()
 server()
 voice()
 refused()
 crossed()
 other_plan()
+translated()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))

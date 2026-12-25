@@ -63,6 +63,7 @@ Do not edit `src/` for a new ability. Make an add-on: `python kit/kit.py new NAM
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
 | `src/deck.py` | play, pause and next: the video in front first, then Windows' media controls |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
+| `src/tongue.py`, `src/languages.toml`, `src/offer.py` | other languages: what is understood and said, and the offer to somebody new |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
 | `src/host.py`, `src/extras.py` | built-in abilities, and add-ons from others |
 | `src/configure.py`, `src/doctor.py`, `src/install.ps1`, `get.ps1` | setup, update and health check |

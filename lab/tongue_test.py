@@ -8,7 +8,7 @@ import queue, re, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import app, bulk, dictate, ears, gaming, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, when, words
+import accounts, app, bulk, chatgpt, dictate, ears, gaming, hello, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, voice, when, words
 import quiz
 
 import gamefeed
@@ -63,7 +63,15 @@ for c, d in tongue.ALL.items():
     for k in ("do", "says", "cards", "about", "gaps"): ok(f"{c}.{k}: missing {set(whole[k]) - set(d[k])}, unknown {set(d[k]) - set(whole[k])}", set(whole[k]) == set(d[k]))
     ok(f"{c}: numbers from 0 to 20 are needed", len(d["numbers"]["words"]) == 21)
     for english, line in [x for k in ("says", "cards", "about", "gaps") for x in d[k].items()]: ok(f"{c}: {line!r} needs {english.count('{}')} times {{}}", line.count("{}") == english.count("{}"))
+    # what the bar itself says in the first minutes
+    ok(f"{c}.bar: missing {set(whole['bar']) - set(d['bar'])}, unknown {set(d['bar']) - set(whole['bar'])}", set(whole["bar"]) == set(d["bar"]))
+    for english, line in d["bar"].items(): ok(f"{c}.bar: {line!r} needs {english.count('{}')} times {{}}", line.count("{}") == english.count("{}") and line.strip())
+    for x in set(d["bar"]) & set(d["says"]): ok(f"{c}: {x!r} is said in two ways", d["bar"][x] == d["says"][x])
     tongue.use(c)
+    for x, does_ in (("Say \u201ckeep scrolling\u201d and it moves until you say stop", "keep scrolling"), ("Not right? Say \u201cundo that\u201d", "undo"), ("That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.", "")):
+        said = re.search("[«„“] ?(.+?) ?[»“”]", tongue.bar(x))[1]; ok(f"{c}: the bar says to say {said!r}, and that gives {tongue.en(said)!r}", tongue.en(said) == does_ if does_ else hello.asks("help", said))
+    ok(f"{c}: what is put into a line is translated too", "your model" not in tongue.bar("Waiting for your model") and "Ollama" in tongue.bar("Waiting for Ollama"))
+    for q in ("Sign in to GitHub. Should I?", "Press Send, then say it. Should I?"): ok(f"{c}: a line of the bar got into a question: {tongue.say(q)!r}", tongue.say(q) == d["says"]["{}. Should I?"].format(q[:-11]))
     ok(f"{c}.wants: a list is missing", {"routine", "watch", "schedule"} <= set(d.get("wants", ())))
     for kind in set(d.get("wants", ())) - {"not"}:
         for said in [p for x in d["wants"][kind] for p in tongue.spread(x)]: ok(f"{c}.wants: {said!r} does not find itself", tongue.wants(kind, said.replace("{n}", "7").replace("...", " x ").replace("*", "a")))
@@ -378,6 +386,22 @@ for what, text in (("no file", None), ("no TOML", good + "\n[nl\n")):
 got, why = spoiled(good + '\n[nl]\nname = "Nederlands"\nstop = "stop"\n'); ok(f"half a language: {why}", set(got) == set(tongue.ALL) and "[nl]" in why and "stop" in why)
 nl = tongue.ALL["nl"] = dict(whole, do={"open {x}": ["open {y}"]}); tongue.use("nl"); ok("a command with a hole nobody knows", tongue.code == "en" and "nl" not in tongue.ALL and "[nl]" in tongue.WRONG[-1])
 was, tongue.ALL = tongue.ALL, {}; none = tongue.Risky(pilot.STRONG.english, "risky", "first"); ok("without languages the English rule stands", none.search("Send") and not none.search("Weiter")); tongue.ALL = was
+
+# the lines of the first minutes: each one that the bar writes itself is translated, or stands here because it comes later; and each translation belongs to a line that there still is
+LATER = """Terp|TerpPilot, |Alt + O or Alt + S|Clear drawing|Waiting|Next: |Then: |Skip|Type instead|On hold|Say \u201cI\u2019m back\u201d|Step |That was quick. Read it first|To |Not in your request: |It says: |Files: |It is this one: |Selected: |Yes, do it|No, leave it|Answered over there|Left it
+It did not arrive|It needs you in the app before it can go on.|It is done, but wrote nothing back.|It stopped and needs you in the app.|It is done.|Background agent|Agent|Done.|It failed.|Open |Stop it|Open the result|Answer |Unmute|Mute|Rest the mouse on your answer|You are live|Somebody else can be heard|Say|Say yes or no|Say yes or no, or press |Tab|KeyY|KeyN|PageUp|PageDown|NotAllowedError|NotFoundError|NotReadableError
+Muted. Unmute first|Silent is on|Enter|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Escape""".replace("\n", "|").split("|")
+src = Path(app.__file__).parent; unescaped = lambda t: re.sub(r"\\u([0-9a-f]{4})", lambda m: chr(int(m[1], 16)), t)
+page = unescaped((src / "ui/capsule.html").read_text("utf-8")); script = re.sub(r"/\*.*?\*/", "", page[page.index("<script>"):], flags=re.S)
+lines = dict.fromkeys(m[1] for m in re.finditer(r"'([^'\n]*)'", script) if re.match(r"\u201c?[A-Z][a-z ']", m[1])); bar = whole["bar"]
+ok(f"only {len(lines)} lines found in the bar", len(lines) > 60)
+for x in lines: ok(f"the bar writes {x!r}, and languages.toml has no [xx.bar] line for it. If nobody sees it in the first minutes, put it into LATER", x in LATER or x in bar or x[-1] in " \u201c" and any(k.startswith(x) for k in bar))
+hints = [x for x in re.findall(r'return "\w+", "([^"]+)"', unescaped(Path(hello.__file__).read_text("utf-8")))]
+ok("the hints of hello.py are not found", len(hints) == 4)
+for x in hints + [accounts.BILLED, chatgpt.OUT, chatgpt.BILLED, voice.OUT] + [voice.plainly(RuntimeError(x)) for x in (chatgpt.OUT, chatgpt.BILLED, "the voice service did not answer", "the voice is not connected", "thread/realtime/start: x")]: ok(f"no [xx.bar] line for {x!r}", x in bar)
+code_ = " ".join(page.split()) + " ".join(re.sub(r'" \+ "', "", unescaped((src / f"{x}.py").read_text("utf-8"))) for x in ("app", "accounts", "chatgpt", "voice", "hello", "offer"))
+for k in bar:
+    for part in re.split(r"\{\}|, or (?=press|click)|(?= is missing)|, (?=for the voice)|(?<=model) (?=for hard)|\bOr (?=press|click)", k): ok(f"[xx.bar] {k!r}: nothing says {part!r} any more", part.strip(" .,\u201c\u201d") in code_)
 
 # English is as it was
 for x in (["es"], {"a": 1}, None, 5): tongue.use(x); ok(f"{x!r} in the settings", tongue.code == "en")

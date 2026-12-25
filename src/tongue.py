@@ -580,6 +580,21 @@ def about(text):
     return said if said != text or code == "en" else ". ".join(card(x, "about") for x in text.split(". "))
 
 
+@functools.lru_cache(None)
+def lines(of):
+    """What the bar says in the first minutes: whole lines first, then those with something to fill in, the longest first."""
+    both = sorted(ALL.get(of, {}).get("bar", {}).items(), key=lambda x: ("{}" in x[0], -len(x[0].replace("{}", ""))))
+    return [(re.compile(re.escape(k).replace(r"\{\}", "(.+?)"), re.S), v) for k, v in both]
+
+
+def bar(text, of=None):
+    """One of those lines in his language, or in another one. The bar does the same with what it writes itself (capsule.html). Apart from say(), because "Sign in to {}" would fit a question that waits for a yes."""
+    for rule, line in lines(of or code):
+        if m := rule.fullmatch(text):
+            return line.format(*(bar(x, of) for x in m.groups()))
+    return text
+
+
 def note():
     """What the brain is told with a request. Nothing for English, so nothing gets longer there."""
     return "" if code == "en" else f"\n(The user speaks {ALL[code]['english']}. Write everything meant for them in {ALL[code]['english']}. Names on the screen stay as they are.)"

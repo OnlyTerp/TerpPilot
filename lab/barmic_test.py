@@ -1,7 +1,7 @@
 """The bar's page alone, in a Chrome without a window, while something is missing: the microphone is blocked, held or silent, or the program itself still waits. Windows and the microphone are made up here; nothing is opened and nothing is heard.
     python lab/barmic_test.py [folder for pictures]"""
 from here import ROOT
-import os, re, sys
+import os, re, sys, tomllib
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 good = bad = 0; PAGE = Path(ROOT) / "ui/capsule.html"; MAIN = (Path(ROOT) / "shell/main.js").read_text("utf-8"); SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -94,6 +94,26 @@ def early(chrome):
     b = Bar(chrome); b.say(t="warming").say(t="toggle").ready("none"); check("without a voice it opens the box to type in", b.wait("typing") and b.js("!mic"), b.seen()); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
+def spoken(chrome):
+    """The same trouble in each language, and the line that offers one. Every line is longer there, and has to be readable all the same."""
+    for c, d in tomllib.loads((Path(ROOT) / "languages.toml").read_text("utf-8")).items():
+        bar = d["bar"]; of = dict(of=c, text=bar["Shall we speak English?"], more=bar["That downloads {} once."].format("480 MB"), yes=bar["Yes, download"], no="English"); fill = lambda x, *w: bar[x].format(*w)
+        b = Bar(chrome, 0).say(t="tongue", lines={}, offer=of).say(t="broken", head="Sign in to Claude", why="Once, in its own window. Then I start", waiting=True, fix="claude"); b.picture(f"{c}-offer")
+        check(f"{c}: the offer stands over the bar, and the bar is still English", b.js("$('tongue').innerText.replace(/\\s+/g,' ')") == " ".join((of["text"], of["more"], of["yes"], "English")) and b.seen()[0] == "Sign in to Claude", b.js("$('tongue').innerText")); b.js("$('tongue').querySelector('.yes').click()")
+        check("  a click says yes", b.js("OUT").count(dict(t="tongue", yes=True)) == 1, b.js("OUT")); b.say(t="tongue", lines=bar, offer=None)
+        check("  then it is gone, and the bar speaks it", b.js("!$('tongue')") and b.seen() == [fill("Sign in to {}", "Claude"), bar["Once, in its own window. Then I start"], bar["Sign in"]] and b.whole(), b.seen())
+        for head, why, fix, want in (("Your key is missing", "Click New there, name it OPENROUTER_API_KEY", "key", [bar["Your key is missing"], fill("Click New there, name it {}", "OPENROUTER_API_KEY"), bar["Set key"]]),
+                                     ("Sign in to Claude", "First of two, in its own window. ChatGPT is next, for the voice", "claude", [fill("Sign in to {}", "Claude"), fill("First of two, in its own window. {} is next, for the voice", "ChatGPT"), bar["Sign in"]]),
+                                     ("Waiting for your model", "Start Ollama, or pick another model for hard questions", "", [fill("Waiting for {}", bar["your model"]), fill("Start {}, or pick another model for hard questions", "Ollama"), bar["Settings"]])):
+            b.say(t="broken", head=head, why=why, waiting=True, fix=fix); b.p.wait_for_timeout(350); check(f"  {head}", b.seen() == want and b.whole(), (b.seen(), want))
+        b.say(t="warming").say(t="toggle"); check("  the key while it wakes up", b.seen()[:2] == [bar["Waking up"], bar["I start as soon as I am ready"]], b.seen()); b.say(t="toggle").ready(); b.say(t="tip", text=d["hello"]["try"]["open YouTube"]); b.picture(f"{c}-tip")
+        check("  the first thing to try", b.seen() == [fill("Try \u201c{}\u201d", d["hello"]["try"]["open YouTube"]), fill("Press {}, then say it", "Ctrl + Alt + J"), bar["Talk"]] and b.whole(), b.seen())
+        b.js("WRONG='NotReadableError';1"); b.say(t="toggle"); b.wait("ill()"); check("  the microphone is held", b.seen() == [bar["Another program holds the microphone. Close it, then try again."], fill("Or press {} and type", "Ctrl + Alt + K"), bar["Talk"]] and b.whole(), b.seen())
+        b.js("STATUS='denied';WRONG='NotAllowedError';1"); check("  blocked: the button is there in his language as well", b.wait("ails(text[0])==='microphone'") and b.seen() == [bar["Windows blocked the microphone. Allow it in Settings, then try again."], fill("Or press {} and type", "Ctrl + Alt + K"), bar["Settings"]] and b.whole(), b.seen()); b.picture(f"{c}-blocked")
+        b.js("$('main').click()"); check("  and it opens the settings of Windows", b.js("ASKED") == ["microphone"], b.js("ASKED"))
+        b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); b.p.wait_for_timeout(200); check("  a question that waits for a yes is never one of these lines", b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
+
+
 def window(chrome):
     """The part of main.js that opens a page of Windows, with a made-up Windows."""
     names, act = re.search(r"^const WINDOWS = .*$", MAIN, re.M)[0], re.search(r"^  settings: (\(w, m\) => .*),$", MAIN, re.M)[1]; p = chrome.new_page()
@@ -105,6 +125,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (blocked, held, silent, waiting, refused, early, window): part(chrome)
+        for part in (blocked, held, silent, waiting, refused, early, spoken, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

@@ -73,6 +73,7 @@ import line
 import meter
 import native
 import extras
+import offer
 import outside
 import parts
 import pc
@@ -3190,9 +3191,12 @@ class Server:
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
         self.settings.update(news=True)                        # may it look for a new version of itself, see renew.py
+        self.settings.update(coming="")                        # the language he said yes to, while its speech model is still on the way
+        self.offer, new = offer.Offer(self), False
         try:
             kept = json.loads(path.read_text("utf-8-sig")) if path.exists() else {}
             self.settings.update({k: v for k, v in kept.items() if type(v) is type(self.settings.get(k))})       # an older file may hold settings that are gone
+            new = "language" not in kept        # every change writes all of the settings, so he has made none
             if "keep" not in kept:              # logs from before they had an end stay: nobody asked him
                 self.settings["keep"] = 0 if any(Path(logs).glob("*.jsonl")) else privacy.KEEP
                 pc.keep(path, json.dumps(dict(kept, keep=self.settings["keep"]), indent=1))
@@ -3213,6 +3217,7 @@ class Server:
         silent.use(self.settings)
         # how many of the first three things to try are behind him. Somebody who has made calls before needs none of them
         self.learned = 3 if clips or any(Path(logs).glob("*.jsonl")) and not any((self.data / x).exists() for x in ("learned", "hints.json")) else self.lessons()
+        self.new = new and not clips and not self.learned and not any(Path(logs).glob("*.jsonl"))         # nothing asked, nothing chosen: only somebody like that is offered another language
 
     def lessons(self):
         try:
@@ -3316,8 +3321,10 @@ class Server:
                 self.push(t="note", text=str(e))
         if "language" in new:
             tongue.use(self.settings["language"])
+            self.offer.over()
             if self.session:
                 self.session.language()
+            self.offer.show()                   # the bar speaks it too
         if "silent" in new and silent.use(self.settings):
             self.push(t="silent", on=silent.on, text=silent.told(access.beside.write, bool(s) and any(t.get("kind") == "alarm" for t in s.timers.list)) if silent.on else tongue.say("The microphone and the sounds are back."))
             s and threading.Thread(target=s.silence, daemon=True).start()
@@ -3492,6 +3499,8 @@ class Server:
         if self.session and self.session.wake:  # this page knows nothing yet
             self.session.wake.told = None
         await ws.send_json(dict(t="silent", on=silent.on))
+        if tongue.code != "en" or self.offer.state:     # before anything it could show in English
+            await ws.send_json(self.offer.told())
         await ws.send_json(dict(t="ready" if self.session else "warming", shut=bool(native.locked()), voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
         await ws.send_json(access.told())
         if self.session and (rings := self.session.rings()):
@@ -3514,7 +3523,7 @@ class Server:
             if d["t"] == "size":
                 self.wanted = int(d["w"]), int(d["h"])
                 self.fit()
-            elif d["t"] in ("signin", "panel"):     # these have to work also while nothing else does
+            elif d["t"] in ("signin", "panel", "tongue"):     # these have to work also while nothing else does
                 self.asks(d)
                 continue
             if s is None:
@@ -3664,6 +3673,8 @@ class Server:
             return threading.Thread(target=lambda: asyncio.run_coroutine_threadsafe(self.send(dict(self.told(d), t="sent")), self.loop), daemon=True).start()
         if kind == "signin":
             return self.sign_in(d.get("who"))
+        if kind == "tongue":
+            return threading.Thread(target=self.offer.clicked, args=(d.get("yes") is True,), daemon=True).start()
         if kind == "choose":
             return threading.Thread(target=self.choices.asked, args=(d,), daemon=True).start()
         if s is None:
@@ -3793,6 +3804,7 @@ class Server:
         return ask() if ahead is None or ahead.exception() else ahead.result()
 
     def prepare(self, window_pid=None):
+        threading.Thread(target=self.offer.begin, args=(self.new,), daemon=True).start()          # also while he still has to sign in
         while not self.closed.is_set():         # a slip in the setup file: he sees where it is, and it goes on once that is put right
             try:
                 parts.now()
