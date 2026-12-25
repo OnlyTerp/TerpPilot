@@ -8,7 +8,7 @@ import json, os, shutil, subprocess, sys, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 os.environ.setdefault("TERPPILOT_LAB", "barsize")
-import access, app, barsize, digits, host, scene
+import access, app, barsize, digits, host, scene, undo
 from pc import Trouble
 OUT = Path(SCRATCH + "/barsize-test"); shutil.rmtree(OUT, ignore_errors=True); OUT.mkdir(parents=True); bad, n = [], 0
 UI, SHELL = Path(ROOT) / "ui", Path(ROOT) / "shell"
@@ -56,6 +56,8 @@ def setting():
     say("make your bar 200 percent"); b.changed -= 9999; check("much later the bare words are not taken for it", say("normal size again") is None and access.wants["size"] == 200)
     r = say("stronger contrast on the bar"); check("strong contrast", access.wants["contrast"] == kept()["contrast"] == "strong", r); check("twice: it says so", "already" in say("stronger contrast on the bar")); check("asked: size and contrast", say("how big is the bar") == "My bar and my text are at 200 percent, with strong contrast.")
     for f in (dict(size=130), dict(size=0), dict(size=1000), dict(size="big"), dict(size=None), dict(contrast="extreme"), dict(contrast=1)): server.set(**f)
+    past = undo.Past(); b.host.terppilot = types.SimpleNamespace(past=past); say("usual contrast on the bar"); say("how big is the bar"); step = dict(do="barsize", act="tell"); undo.after(types.SimpleNamespace(past=past, host=b.host), step, None, (past.count, None))
+    check("undo that: back to what it was, also after he asked for its size", len(past.done) == 1 and (past.done[-1].back(), access.wants["contrast"])[1] == "strong", [vars(x) for x in past.done])
     check("what is no choice is refused", (access.wants["size"], access.wants["contrast"], kept()["size"], kept()["contrast"]) == (200, "strong", 200, "strong"), access.wants)
     for step in (dict(size="enormous"), dict(size=None), dict(contrast="x"), dict()):
         try: b.serve(step); check(f"a planner's nonsense is told to it: {step}", False)

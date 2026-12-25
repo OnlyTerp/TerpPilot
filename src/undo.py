@@ -119,6 +119,7 @@ QUIET["ease"] = None            # ease.py notes down what it changed, and a page
 QUIET["spell"] = None           # what it types it writes down itself
 QUIET["amend"] = None           # it notes each change with its way back; selecting is none
 QUIET["keyboard"] = None        # keys.py: every key it presses counts by itself
+QUIET["barsize"] = None         # it writes down what it was, and telling its size is nothing to put back
 QUIET["windowing"] = None       # it writes down itself what can go back
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 QUIET["scrolls"] = None         # a scroll changes nothing

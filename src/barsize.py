@@ -9,6 +9,7 @@ import time
 
 import access
 import reflex
+import undo
 import words
 from pc import Trouble
 
@@ -107,9 +108,11 @@ class Barsize:
 
     def keep(self, what, to):
         """The same way in as the settings page: checked, kept, and told to every window."""
-        self.host.push(t="limit", what=what, to=to)
-        if access.wants[what] != to:
+        was, read, write = access.wants[what], lambda: access.wants[what], lambda x: self.host.push(t="limit", what=what, to=x)
+        write(to)
+        if read() != to:
             raise Trouble("I could not change that setting")
+        undo.setting(self.host, "setting", f"my {what}", was, read, write)
 
     def told(self, step):
         return "Changed how I look" if step.get("act") != "tell" else "Told you my size"

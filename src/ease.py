@@ -5,6 +5,7 @@ are programs: they are started and ended the way Microsoft documents it for ever
 colour of the pointer and mono sound there is no such way, only values in the registry that Windows does not notice. So their page of the settings opens, and he is told.
 He is asked first, unless he said it in so many words himself: a page or a model cannot change how he sees and types.
 """
+import contextlib
 import ctypes as c
 import os
 import re
@@ -335,8 +336,12 @@ class Ease:
         if id == "filters" and not value(COLOURS, "HotkeyEnabled", 0):
             self.open(thing.page)
             return "Windows lets me switch the colour filter only while its keyboard shortcut is allowed, and that is off. Its page is open: the switch is there, and so is the one for the shortcut."
-        self.set(thing, new)
-        undo.setting(self.host, "setting", thing.title, was, thing.read, thing.write, thing.same)
+        self.set(thing, new, was)
+
+        def back(old):                          # some take longer than undo.py waits
+            thing.write(old)
+            undo.until(lambda: thing.same(thing.read(), old), thing.wait, .05)
+        undo.setting(self.host, "setting", thing.title, was, thing.read, back, thing.same)
         return " ".join(x for x in (f"{undo.big(thing.title)}: {thing.word(thing.read())} now{short}.", thing.more if not isinstance(thing, Dial) and to != "off" or id in ("animations", "caret") else "", self.reader(id, to)) if x)
 
     @staticmethod
@@ -367,13 +372,16 @@ class Ease:
         if thing.read() != was:
             raise Trouble("something else changed that while I asked, so I left it")
 
-    def set(self, thing, new):
-        """And read back. What Windows does not take is said, with its own page for it."""
+    def set(self, thing, new, was):
+        """And read back. What Windows does not take is said, with its own page for it, and nothing stays half changed."""
         try:
             thing.write(new)
         except OSError as e:
             self.host.log("note", text=f"ease {thing.title}: {e!r}"[:200])
         if not undo.until(lambda: thing.same(thing.read(), new), thing.wait, .05):
+            if not thing.same(thing.read(), was):       # one of two parts took
+                with contextlib.suppress(OSError):
+                    thing.write(was)
             raise Trouble(f"Windows did not change {thing.title}. Say open {thing.page} settings, and it can be done there")
 
     @staticmethod
@@ -390,14 +398,21 @@ class Ease:
         if not self.his(dict(what="magnifier", to=to)):
             self.agreed(dict(what="magnifier", to=to), Thing("Magnifier", THINGS["magnifier"].read, None), was, 1)
         if not was:
-            self.set(THINGS["magnifier"], 1)
+            self.set(THINGS["magnifier"], 1, was)
             undo.setting(self.host, "setting", "Magnifier", was, THINGS["magnifier"].read, THINGS["magnifier"].write)
             return "Magnifier: on now. Say magnifier zoom in to go closer."
         level = lambda: value(r"Software\Microsoft\ScreenMagnifier", "Magnification", 0)
         before, keys_ = level(), {"in": 0xBB, "out": 0xBD}
         press(WIN, keys_[to])
-        undo.note(self.host, "setting", "Magnifier's zoom", lambda: press(WIN, keys_["out" if to == "in" else "in"]))
-        return f"Magnifier: {level()} percent." if undo.until(lambda: level() != before, 1) else f"I told Magnifier to zoom {to}. It does not tell me how far it is."
+        moved = undo.until(lambda: level() != before, 1)
+
+        def back():
+            if not runs("magnifier"):           # closed since, and zooming in would open it again
+                raise undo.Gone("Magnifier is closed by now, so there is nothing to put back.")
+            press(WIN, keys_["out" if to == "in" else "in"])
+        if moved or before != (1600 if to == "in" else 100):         # at its end already, nothing happened that could go back
+            undo.note(self.host, "setting", "Magnifier's zoom", back)
+        return f"Magnifier: {level()} percent." if moved else f"I told Magnifier to zoom {to}. It does not tell me how far it is."
 
     # ---- Windows' own pages -----------------------------------------------------
     def page(self, id, to):

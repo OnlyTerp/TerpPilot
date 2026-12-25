@@ -5,7 +5,7 @@
 Windows is a stand-in here, behind the same call with the same structures, so nothing of his changes. On his own Windows the settings are only read.
 """
 from here import LAB, ROOT, SCRATCH
-import ctypes as c, inspect, json, os, sys, tempfile, time, types
+import ctypes as c, inspect, json, os, sys, tempfile, threading, time, types
 from ctypes import wintypes as w
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -60,7 +60,7 @@ class Pretend:
         for id, (exe, keys) in APPS.items():
             if codes == keys: s.apps ^= {id} if id != "magnifier" else s.apps & {id}
         if codes == (ease.WIN, ease.CTRL, 0x43): s.filter ^= s.shortcut
-        if codes[-1] in (0xBB, 0xBD): s.zoomed += 100 if codes[-1] == 0xBB else -100
+        if codes[-1] in (0xBB, 0xBD): s.zoomed = max(100, min(1600, s.zoomed + (100 if codes[-1] == 0xBB else -100)))
     def launch(s, what):
         s.launched.append(what)
         if not s.deaf: s.apps |= {id for id, (exe, _) in APPS.items() if what.casefold().endswith(exe)}
@@ -71,6 +71,7 @@ def start():
     global W
     W = Pretend(); ease.u = types.SimpleNamespace(SystemParametersInfoW=W.call, GetDoubleClickTime=lambda: W.double); ease.press, ease.native = W.press, types.SimpleNamespace(launch=W.launch); ease.tweaks = types.SimpleNamespace(look=W.look, Tweaks=types.SimpleNamespace(build=lambda: 26100))
     ease.runs, THINGS["double"].read = lambda id: int(id in W.apps), lambda: W.double; S.asked.clear(); S.said.clear(); S.yes = True; S.terppilot.past.__init__(); S.opened.clear()
+REALLY = undo.until
 ease.undo.until = lambda test, wait, every=.02, real=undo.until: real(test, min(wait, .15), .01)
 
 
@@ -154,6 +155,26 @@ def locked():
     ease.press = lambda *codes: n.append(1) or len(n) > 1 and press(*codes); return go("magnifier off")["status"] == "done" and len(n) == 2
 check("Magnifier locked to a screen needs the key twice", locked)
 check("magnifier zoom in, and undo", lambda: (start(), W.apps.add("magnifier"), go("magnifier zoom in"))[2]["status"] == "done" and W.zoomed == 300 and "300 percent" in S.said[-1] and go("undo that") and W.zoomed == 200)
+check("undo a zoom when Magnifier was closed since: it is not opened again", lambda: (start(), W.apps.add("magnifier"), go("magnifier zoom out"), W.apps.clear(), W.pressed.clear(), go("undo that")) and not W.pressed and "closed" in S.said[-1])
+check("zoomed out as far as it goes: undo does not zoom in", lambda: (start(), W.apps.add("magnifier"), setattr(W, "zoomed", 100), go("magnifier zoom out"), go("undo that")) and W.zoomed == 100)
+def half():
+    """Windows takes the first of the two parts of its animations, and not the second."""
+    start(); real, W.held[0x48].move = ease.set_moving, 1; was = THINGS["animations"].read()
+    THINGS["animations"].write = lambda to: real((to[0], 1))
+    try: r = go("turn off animations")
+    finally: THINGS["animations"].write = real
+    return r["status"] != "done" and THINGS["animations"].read() == was
+check("only half of it took: it is put back, and not called done", half)
+def slow():
+    """The way back takes longer than a second is long for the stand-in."""
+    start(); real, at = THINGS["filters"].write, []
+    def later(on): at.append(threading.Timer(.4, real, (on,))); at[-1].start()
+    wait, ease.undo.until = ease.undo.until, lambda test, wait, every=.02: REALLY(test, wait / 4, .01)
+    THINGS["filters"].write = later
+    try: go("turn on color filters"); go("undo that")
+    finally: THINGS["filters"].write, ease.undo.until = real, wait
+    return not W.filter and "Put back" in S.said[-1]
+check("a way back that takes its time is waited for", slow)
 check("zoom out while it is closed would open it, so nothing is pressed", lambda: (start(), go("magnifier zoom out"))[1]["status"] != "done" and not W.pressed)
 check("colour filters with their shortcut off: the page, and why; nothing pressed or written", lambda: (start(), setattr(W, "shortcut", 0), go("turn on color filters"))[2]["status"] == "done" and S.opened == ["color filter"] and "shortcut" in S.said[-1] and not W.pressed)
 for id, t in {"text": "set the text size to 150 percent", "pointer": "bigger mouse pointer", "mono": "mono audio on", "all": "make everything bigger"}.items():
