@@ -163,6 +163,9 @@ KNOWN = [(kind, name, {x if "." in x else flat(x) for x in also.split(", ")}) fo
             front: app.frontapp.com"""}).items() for name, also in (line.strip().split(": ") for line in lines.splitlines())]
 SITES = [(a, i) for i, x in enumerate(KNOWN) for a in x[2] if "." in a]
 ONE_LINE = {"search", "cell"}               # a new line in a cell is the next cell
+# What dictation does with the words themselves, each with a switch: its title and an example, as the settings page shows them.
+WRITING = dict(numbers=("Numbers as digits", '"Twenty five dollars" becomes $25. Off: numbers stay as they are heard.'), signs=("Signs by their names", '"Open bracket", "hashtag release", "thumbs up emoji". A comma and a question mark always work.'),
+               lists=("Numbered lists, to-do items and headings", '"Numbered list, buy milk, next item, call Sam". "Bullet point" and "new line" always work.'), slips=("Mend slips of the tongue", '"To the marketing team, no, to the sales team" keeps only the sales team. "Um" always goes, and "no, make that Thursday" always works.'))
 MOST, LONG = 200, 5000                      # how many texts, and how long one may be
 HEAD = """# How dictation writes in each kind of program, and your saved texts.
 # Change it here, in Settings or by voice. It counts from the next dictation. Lines like this one are not kept.
@@ -170,6 +173,8 @@ HEAD = """# How dictation writes in each kind of program, and your saved texts.
 # [programs]  chat = "casual"  is for all chats, and  slack = "plain"  or  "news.example.com" = "chat"  for one program or site.
 #             There is: %s
 #             Groups are: %s
+# [writing]   numbers = false  leaves numbers as they are heard. signs, lists and slips are the others: signs by their names,
+#             numbered lists and headings, and slips of the tongue that are mended. Each is true if nothing is said about it.
 # [texts]     "my address" = "12 Oak Street"  goes in when you say "insert my address". {date}, {time} and {clipboard} are filled in.
 """ % (", ".join(KINDS), ", ".join(GROUPS))
 
@@ -271,7 +276,7 @@ def quoted(text):
 class Kept:
     def __init__(self, path=None, clip=lambda: ""):
         self.path, self.clip, self.lock, self.stamp = path and Path(path), clip, threading.RLock(), None
-        self.programs, self.texts, self.wrong, self.rule = {}, {}, "", None
+        self.programs, self.texts, self.wrong, self.rule, self.writing = {}, {}, "", None, dict.fromkeys(WRITING, True)
 
     def look(self):
         """As it is now. A slip in the file costs him nothing: what was good before it still counts, and he is told where it is."""
@@ -285,12 +290,13 @@ class Kept:
                 return self
             try:
                 d = tomllib.loads(self.path.read_text("utf-8-sig")) if stamp else {}
-                programs, texts = d.get("programs", {}), d.get("texts", {})
-                if not isinstance(programs, dict) or not isinstance(texts, dict):
-                    raise ValueError("[programs] and [texts] stand in brackets")
-                odd = [str(n) for n, v in programs.items() if not isinstance(v, str) or v not in KINDS or n in GROUPS and v not in GROUPS[n][1]] + [n for n, v in texts.items() if not isinstance(v, str) or not squash(n)]
+                programs, texts, writing = d.get("programs", {}), d.get("texts", {}), d.get("writing", {})
+                if not isinstance(programs, dict) or not isinstance(texts, dict) or not isinstance(writing, dict):
+                    raise ValueError("[programs], [writing] and [texts] stand in brackets")
+                odd = [str(n) for n, v in programs.items() if not isinstance(v, str) or v not in KINDS or n in GROUPS and v not in GROUPS[n][1]] + [n for n, v in texts.items() if not isinstance(v, str) or not squash(n)] + [n for n, v in writing.items() if n not in WRITING or not isinstance(v, bool)]
                 self.programs = {Styles.key(n): v for n, v in programs.items() if n not in odd}
                 self.texts = {n: v[:LONG] for n, v in list(texts.items())[:MOST] if n not in odd}
+                self.writing = {n: writing.get(n) is not False for n in WRITING}
                 self.wrong = f"In dictation.toml I do not understand {', '.join(odd[:3])}" if odd else ""
             except OSError:                     # an editor has it open right now
                 return self
@@ -299,13 +305,14 @@ class Kept:
             self.stamp, self.rule = stamp, self.phrases()
         return self
 
-    def write(self, programs=None, texts=None):
+    def write(self, programs=None, texts=None, writing=None):
         with self.lock:
             self.look()
             if self.wrong:                      # writing it anew would throw away what he wrote there
                 raise Trouble(f"{self.wrong}. Mend that first")
             programs, texts = self.programs if programs is None else programs, self.texts if texts is None else texts
-            text = (HEAD + "\n[programs]\n" + "".join(f"{quoted(n)} = {quoted(v)}\n" for n, v in programs.items()) + "\n[texts]\n" + "".join(f"{quoted(n)} = {quoted(v)}\n" for n, v in texts.items()))
+            writing = self.writing if writing is None else writing
+            text = (HEAD + "\n[programs]\n" + "".join(f"{quoted(n)} = {quoted(v)}\n" for n, v in programs.items()) + "\n[writing]\n" + "".join(f"{n} = {str(v).lower()}\n" for n, v in writing.items()) + "\n[texts]\n" + "".join(f"{quoted(n)} = {quoted(v)}\n" for n, v in texts.items()))
             try:
                 pc.keep(self.path, text)
             except Trouble:                     # what he wanted saved does not stay behind in a half-finished file either
@@ -433,6 +440,19 @@ PUT = re.compile(rf"(?:insert|paste|put in|type|write) (?:the |my )?(?P<sure>{_S
 KEEP = re.compile(rf"(?:save|keep|store|add|make) (?P<what>this|that|it|(?:the |my )?(?:marked|selected|highlighted) text|(?:what's on )?(?:the|my) clipboard|what i copied) (?:as )?(?:a |an |the |my )?(?:new )?{_S}(?:{_N})?|(?:add|make|create) (?:a |a new )?{_S}{_N.replace('name', 'name2')}")
 DROP = re.compile(rf"(?:delete|remove|forget) (?:the |my )?{_S}{_N}|(?:delete|remove|forget) (?:the |my )?(?P<name2>.+) {_S}")
 LIST = re.compile(rf"(?:what|which) {_S}s (?:do i have|are there|have i saved)|(?:list|show|read|tell) (?:me )?(?:all )?(?:of )?(?:my |the )?{_S}s|what are my {_S}s")
+# "Write numbers as words when I dictate". Always with "when I dictate", or it could be about the text in front of them.
+_WHEN, _LISTS = r"(?:when(?:ever)?|while) (?:i(?:'m| am)? dictat(?:e|ing)|dictating)|(?:in|for|during) (?:my |the )?dictation", r"(?:(?:numbered|automatic) )?lists"
+_SIGNS, _SLIPS, _NO = r"(?:signs|symbols)(?: (?:by|from) (?:their )?names?)?", r"(?:my )?(?:slips(?: of the tongue)?|false starts)", r"(?:stop|don't|do not|never)"
+SWITCH = [(re.compile(p), what, on) for what, on, p in (
+    ("numbers", False, r"(?:write|spell|put) (?:my |all |the )?numbers (?:as|in|out as|out in) words|spell (?:out )?(?:my |all |the )?numbers(?: out)?|(?:leave|keep) (?:my |all |the )?numbers as (?:i say them|words|they are)"),
+    ("numbers", False, rf"{_NO} (?:writ(?:e|ing)|put(?:ting)?|turn(?:ing)?) (?:my |all |the )?numbers (?:as|in|into) (?:digits|figures)"),
+    ("numbers", True, r"(?:write|put) (?:my |all |the )?numbers (?:as|in|into) (?:digits|figures|numerals)|turn (?:my |all |the )?numbers into (?:digits|figures)"),
+    ("numbers", True, rf"{_NO} (?:(?:writ(?:e|ing)|put(?:ting)?) (?:my |all |the )?numbers (?:as|in) words|spell(?:ing)? (?:out )?(?:my |all |the )?numbers(?: out)?)"),
+    ("lists", False, rf"{_NO} (?:mak(?:e|ing)|writ(?:e|ing)) (?:any )?{_LISTS}|(?:make|write) no {_LISTS}"), ("lists", True, rf"(?:make|write|start making) {_LISTS}(?: again)?"),
+    ("signs", False, rf"{_NO} (?:writ(?:e|ing)|mak(?:e|ing)|put(?:ting)? in) (?:any )?{_SIGNS}|(?:write|leave|keep) (?:signs|symbols|the names of (?:signs|symbols)) as words"), ("signs", True, rf"(?:write|make|put in|start writing) {_SIGNS}(?: again)?|write (?:signs|symbols) as (?:signs|symbols)"),
+    ("slips", False, rf"{_NO} (?:mend(?:ing)?|fix(?:ing)?|correct(?:ing)?|remov(?:e|ing)|tak(?:e|ing) out) {_SLIPS}|(?:leave|keep) {_SLIPS}(?: in)?"), ("slips", True, rf"(?:mend|fix|correct|remove|take out|leave out|start fixing) {_SLIPS}(?: again)?"))]
+SWITCHED = dict(numbers=("I leave numbers as I hear them", "I write numbers as digits"), signs=("I leave the names of signs as words", "I write signs by their names"), lists=("I make no lists, only bullet points when you say so", "I make lists when you say so"),
+                slips=("I leave slips of the tongue in", "I mend slips of the tongue"))          # off, on
 HERE = {"", "here", "this app", "this program", "this site", "this one", "this window"}
 MANY = {"chat": "chat", "chats": "chat", "all chats": "chat", "chat apps": "chat", "mail": "mail", "mails": "mail", "email": "mail", "emails": "mail", "all mails": "mail", "search boxes": "search", "code editors": "code", "editors": "code",
         "spreadsheets": "cell", "sheets": "cell", "social posts": "social posts", "social media": "social posts", "posts": "social posts", "ai chats": "ai chats", "documents": "documents and notes", "documents and notes": "documents and notes", "work tools": "work tools"}
@@ -463,6 +483,8 @@ class Styles:
                 key = "" if app in HERE else MANY.get(app) or self.called(app)
                 way = WAY[m["way"]]
                 return None if key is None or key in GROUPS and way not in GROUPS[key][1] or not key and window is None else dict(do="saved", act="style", way=way, **({"in": key} if key else {}))
+        if m := re.fullmatch(rf"(?:{_WHEN}),? (?P<a>.+)|(?P<b>.+?),? (?:{_WHEN})", text):
+            return next((dict(do="saved", act="writing", what=what, on=on) for rule, what, on in SWITCH if rule.fullmatch(m["a"] or m["b"])), None)
         if HOW.fullmatch(text):
             return dict(do="saved", act="how") if window is not None else None
         if LIST.fullmatch(text):
@@ -490,7 +512,7 @@ class Styles:
         if step.get("act") in ("again", "where"):
             import lastsaid
             return lastsaid.bring(self.host, step, window)
-        do = dict(put=self.put, keep=self.keep, drop=self.drop, list=self.list, style=self.style, how=self.how).get(str(step.get("act") or "put"))
+        do = dict(put=self.put, keep=self.keep, drop=self.drop, list=self.list, style=self.style, how=self.how, writing=self.writing).get(str(step.get("act") or "put"))
         if do is None:
             raise Trouble(f"{step.get('act')!r} is not something I can do here")
         return do(step, window)
@@ -594,6 +616,15 @@ class Styles:
         self.change(programs=kept.programs | {key if key in GROUPS else self.key(key): way}, said=f"the style for {key}")
         return f"Okay. When you dictate in {GROUPS[key][0].lower() if key in GROUPS else key}, I write it {'with ' * (way != 'plain')}{KINDS[way]}."
 
+    def writing(self, step, _=None):
+        """One of the kinds of rules on or off, everywhere."""
+        what, on = step.get("what"), step.get("on")
+        if what not in WRITING or not isinstance(on, bool):
+            raise Trouble("say what to switch: numbers, signs, lists or slips")
+        if kept.writing[what] != on:
+            self.change(writing=kept.writing | {what: on}, said=f"how dictation writes {what}")
+        return f"Okay. When you dictate, {SWITCHED[what][on]}."
+
     def how(self, step, window):
         getattr(window, "read", int)()
         row = window.cursor() if hasattr(window, "cursor") else None
@@ -604,7 +635,7 @@ class Styles:
     # ---- the settings page
     def show(self, wrong=""):
         self.host.push(t="styles", do="list", wrong=wrong or kept.look().wrong, kinds=KINDS, texts=list(kept.texts.items()), groups=[[n, title, kept.programs.get(n, "plain" if n in WHOLE else n), ways] for n, (title, ways) in GROUPS.items()],
-                       programs=[[n, v] for n, v in kept.programs.items() if n not in GROUPS])
+                       writing=[[n, *told, kept.writing[n]] for n, told in WRITING.items()], programs=[[n, v] for n, v in kept.programs.items() if n not in GROUPS])
 
     def clicked(self, d):
         do, name = d.get("do"), str(d.get("name") or "").strip()
@@ -616,6 +647,8 @@ class Styles:
                 self.change(texts={n: v for n, v in kept.texts.items() if n != name}, said=f"the saved text {name}")
             elif do == "style" and d.get("way") in KINDS and flat(name):
                 self.change(programs=kept.programs | {name if name in GROUPS else self.key(self.called(name) or name): d["way"]}, said=f"the style for {name}")
+            elif do == "writing" and name in WRITING and isinstance(d.get("on"), bool):
+                self.writing(dict(what=name, on=d["on"]))
             elif do == "unstyle":
                 self.change(programs={n: v for n, v in kept.programs.items() if n != name}, said=f"the style for {name}")
             else:
@@ -633,7 +666,7 @@ class Styles:
         return f'Saved texts, typed at the cursor by {{"do":"saved","name":"..."}}: {names}' if names else ""
 
     def told(self, step):
-        return dict(keep="Saved it", drop="Deleted it", list="Your saved texts", style="Changed how dictation writes there", how="How dictation writes here", again="Typed what you dictated", where="Looked for your text").get(str(step.get("act")), f"Typed {step.get('name')}")
+        return dict(keep="Saved it", drop="Deleted it", list="Your saved texts", style="Changed how dictation writes there", writing="Changed how dictation writes", how="How dictation writes here", again="Typed what you dictated", where="Looked for your text").get(str(step.get("act")), f"Typed {step.get('name')}")
 
     def stop(self):
         pass
@@ -641,4 +674,4 @@ class Styles:
     def close(self):
         """Switched off: everything is written as he says it again."""
         if kept.clip == self.copied:            # and not already somebody else's
-            kept.path, kept.programs, kept.texts, kept.rule, kept.stamp = None, {}, {}, None, None
+            kept.path, kept.programs, kept.texts, kept.rule, kept.stamp, kept.writing = None, {}, {}, None, None, dict.fromkeys(WRITING, True)

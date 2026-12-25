@@ -294,10 +294,15 @@ HINT = re.compile(r"\b(?:sign|symbol|dash|hyphen|ellipsis|dot|slash|backslash|ha
 LEAD = re.compile(r"^(?=[.,;:!?\u2014-])")
 
 
-def put(text):
-    """What was heard, with the signs that were said by name."""
+MARKS = re.compile(r"(?:comma|(?:semi ?)?colon|question mark|exclamation|full stop|period|new|next|bullet|(?:open |close |end )?quotes?|un-?quote|all caps|(?:open|close) paren)", re.I)
+
+
+def put(text, on=True):
+    """What was heard, with the signs that were said by name. on: False when they want the names left as words. "Literal comma" is still the word, because a comma is still a comma then."""
     if not HINT.search(text):                   # nearly all that is ever said
         return text
+    if not on:
+        return WORD.sub(lambda m: meant(m) if MARKS.match(m["name"]) else m[0], text)
     was, text = text, WORD.sub(meant, text)
     text = LETTER.sub(lambda m: m[0] if last(m.string[:m.start()]) in DETS | {"with", "raise", "raising", "working", "human", "and", "or", "of"} else m[1].upper(), text)
     text = TITLE.sub(titled, CASE.sub(cased, text))

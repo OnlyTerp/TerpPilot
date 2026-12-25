@@ -10,7 +10,7 @@ import ctypes, ctypes.wintypes, json, os, shutil, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import dictate, dictate_test, pc, reflex, styles, tongue, undo
+import dictate, dictate_test, pc, reflex, styles, tongue, undo, words
 from styles import kept
 bad, n = [], 0
 HOME = Path(tempfile.mkdtemp(prefix="styles-"))
@@ -261,6 +261,45 @@ def spoken():
     A.close(); check("switched off: as he says it, everywhere", (kept.style(page, "Search"), kept.filled("Insert mail address.", {})), ("plain", "Insert mail address."))
 
 
+OFF = [("I paid twenty five dollars, um, on the the Monday.", "I paid $25 on the Monday.", "numbers", "I paid twenty five dollars on the Monday."), ("Twenty dollars, no, make that thirty dollars.", "$30.", "numbers", "Thirty dollars."),
+       ("The file is app dash one and open bracket note close bracket, question mark", None, "signs", "The file is app dash one and open bracket note close bracket?"), ("We say hashtag release, new line, bye.", None, "signs", "We say hashtag release\nbye."), ("Use a literal comma here.", "Use a literal comma here.", "signs", "Use a literal comma here."),
+       ("Numbered list. Buy milk. Next item, call Sam. End list. Thanks.", "1. Buy milk\n2. Call Sam\n\nThanks.", "lists", "Numbered list. Buy milk. Next item, call Sam. End list. Thanks."), ("We need bullet point milk, bullet point eggs, new paragraph, bye.", "We need:\n- Milk\n- Eggs\n\nBye.", "lists", "We need:\n- Milk\n- Eggs\n\nBye."),
+       ("Bullet point milk, bullet point eggs, scratch that, bullet point tea.", "- Milk\n- Tea.", "lists", "- Milk\n- Tea."), ("Heading plans. New paragraph. We go.", "# Plans\n\nWe go.", "lists", "Heading plans.\n\nWe go."),
+       ("Send it to the marketing team, no, to the sales team.", "Send it to the sales team.", "slips", "Send it to the marketing team, no, to the sales team."), ("Um, lunch in the the park on Tuesday, no, make that Thursday.", "Lunch in the park on Thursday.", "slips", "Lunch in the park on Thursday.")]
+
+
+def switches():
+    """The kinds of rules that can be switched off: in the file, by voice, on the page, and what is written then."""
+    kept.path, kept.stamp = HOME / "switches.toml", 0; kept.path.unlink(missing_ok=True); kept.look(); plain = lambda t: dictate.signs.bare(dictate.written(t)); every = dict.fromkeys(styles.WRITING, True)
+    check("no file: all on", kept.writing, every)
+    for said, on, what, off in OFF:
+        kept.writing = every
+        if on: check("on: " + said, plain(said), on)
+        kept.path.write_text(f"[writing]\n{what} = false\n", "utf-8"); kept.look(); check(f"no {what}: " + said, (plain(said), kept.writing), (off, every | {what: False})); once = dictate.written(said); check("the same when it is read again", dictate.written(once), once)
+    kept.writing = dict.fromkeys(every, False); check("all four off", plain("Um, I paid twenty dollars, new line, bullet point tea comma milk question mark"), "I paid twenty dollars\n- Tea, milk?"); check("and no rule broke", dictate.slips, set())
+    kept.path.write_text('[programs]\nchat = "casual"\n[texts]\n"my mail" = "a"\n', "utf-8"); check("a file from before: all on, and the rest is there", (kept.look().writing, kept.programs, kept.texts, kept.wrong), (every, {"chat": "casual"}, {"my mail": "a"}, ""))
+    kept.write(writing=every | {"lists": False}); kept.write(texts={"b c": "d"}); kept.write(programs={"slack": "plain"}); fresh = styles.Kept(kept.path).look(); check("saving something else keeps it", (fresh.writing, fresh.programs, fresh.texts), (every | {"lists": False}, {"slack": "plain"}, {"b c": "d"}))
+    for text, told, writing in (('[writing]\nnumbers = "off"\nsigns = false\n', "do not understand numbers", every | {"signs": False}), ("[writing]\nemoji = false\n", "do not understand emoji", every), ("writing = false\n", "stand in brackets", every)):
+        kept.path.write_text(text, "utf-8"); kept.look(); check("a mistake is told: " + text, (told in kept.wrong, kept.writing), (True, writing))
+        try: kept.write(texts={}); lost = True
+        except pc.Trouble: lost = False
+        check("and not written over", (lost, kept.path.read_text("utf-8")), (False, text))
+    shutil.rmtree(HOME / "host", ignore_errors=True); (HOME / "host").mkdir(); h = host(); A = styles.Styles(h); page = Page("notepad.exe")
+    order = lambda t, w=page: A.quick(reflex.plain(reflex.gist(t)), w); say = lambda t: A.serve(dict(order(t)), page)
+    for t, what, on in (("Write numbers as words when I dictate", "numbers", False), ("When I dictate, write numbers as words.", "numbers", False), ("Please don't write numbers as digits when I'm dictating", "numbers", False), ("Leave numbers as I say them in dictation", "numbers", False), ("Write numbers as digits when I dictate", "numbers", True), ("Stop spelling out numbers while I dictate", "numbers", True),
+                        ("Stop making lists when I dictate", "lists", False), ("Don't make numbered lists when I dictate", "lists", False), ("Make lists again when I dictate", "lists", True), ("Stop writing symbols when I dictate", "signs", False), ("Write signs by name when I dictate", "signs", True), ("Stop fixing my slips when I dictate", "slips", False), ("Mend my slips when I dictate", "slips", True)):
+        check("by voice: " + t, order(t), dict(do="saved", act="writing", what=what, on=on)); check("no stop for all that runs: " + t, (bool(words.is_stop(t)), bool(words.stops_all(t))), (False, False))
+    for t in ("write numbers as words", "write the numbers as digits", "stop making lists", "make a list", "make a list of what I say when I dictate", "stop when I dictate", "write a mail when I dictate", "what do you do when I dictate", "write numbers as words in this document", "write the numbers from the invoice when I dictate", "make lists of numbers in dictation", "type everything I say", "turn the numbers in this table into words", "add numbers when I dictate", "write signs", "stop making noise when I dictate"):
+        check("not for here: " + t, order(t), None)
+    check("said, and in the file at once", (say("write numbers as words when I dictate"), styles.Kept(kept.path).look().writing), ("Okay. When you dictate, I leave numbers as I hear them.", every | {"numbers": False})); s, d = dictation(page); d.add("It costs twenty five dollars."); check("the next dictation honours it", page.text, "It costs twenty five dollars."); d.finish()
+    stamp = kept.stamp; check("said twice, saved once", (say("write numbers as words when I dictate")[:4], kept.look().stamp == stamp), ("Okay", True))
+    kept.path.write_text("[writing]\nsigns = false\n", "utf-8"); w = Page("notepad.exe"); s, d = dictation(w); d.add("It costs twenty five dollars, hashtag cheap."); check("changed by hand in the file: it counts from the next dictation", w.text, "It costs $25, hashtag cheap."); d.finish()
+    A.clicked(dict(t="styles", do="writing", name="lists", on=False)); check("a click on the page, and what it is shown", ([(x[0], x[3]) for x in h.pushed[-1]["writing"]], kept.writing["lists"]), ([("numbers", True), ("signs", False), ("lists", False), ("slips", True)], False))
+    past = undo.Past(); h.terppilot.past = past; A.clicked(dict(t="styles", do="writing", name="slips", on=False)); past.done[-1].back(); check("and it can be taken back", kept.look().writing, every | {"signs": False, "lists": False})
+    for d in (dict(name="lists", on="yes"), dict(name="nothing", on=True), dict(name="lists")): A.clicked(dict(t="styles", do="writing", **d))
+    check("nonsense changes nothing", kept.look().writing, every | {"signs": False, "lists": False}); A.close(); check("Styles switched off: all as from the start", kept.writing, every); kept.path = None
+
+
 class Script:
     """The planner: it writes what the test tells it, and fails if it is asked when it need not be."""
     def __init__(s): s.lines, s.prompts = [], []
@@ -373,7 +412,7 @@ def main():
     if "before" in sys.argv: table(True)
     elif "desk" in sys.argv: desk()
     elif "panel" in sys.argv: panel()
-    else: table(); rules(); places(); talk(); mails(); texts(); file(); spoken()
+    else: table(); rules(); places(); talk(); mails(); texts(); file(); spoken(); switches()
     shutil.rmtree(HOME, ignore_errors=True)
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
