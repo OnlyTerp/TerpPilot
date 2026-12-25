@@ -313,7 +313,13 @@ class Tree:
         tall = not item["off"] and item["at"] and item["at"][1] < self.view[1] - 2          # he is in the middle of it, such as the main part, and its beginning is further up
         there = lambda: not el.CurrentIsOffscreen and (not tall or el.CurrentBoundingRectangle.top >= self.view[1] - 2)
         self.window.stir()
-        for way in ((lambda: self.range(item).ScrollIntoView(True)) if self.doc else None, lambda: el.GetCurrentPattern(10017).QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()):
+
+        def start():
+            r = self.range(item)
+            if tall:                            # a page shows the end of what is larger than the window, so it is asked for the beginning alone
+                r.MoveEndpointByRange(1, r, 0)
+            r.ScrollIntoView(True)
+        for way in (start if self.doc else None, lambda: el.GetCurrentPattern(10017).QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()):
             with contextlib.suppress(page.comtypes.COMError, ValueError, AttributeError):
                 if way:
                     way()
