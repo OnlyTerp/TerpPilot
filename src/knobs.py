@@ -290,8 +290,9 @@ def crowd(window, most=100):
         if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"Row \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
         elif i not in first and (line_no(e) or e["role"] in LINES):
-            up = e.get("parent_index")          # the list, and not the folder or the day that this one stands under
-            while (box := window.rows.get(up)) and (box["role"] in LINES | {"Group"} or line_no(box)):
+            up, way = e.get("parent_index"), {i}          # the list, and not the folder or the day that this one stands under
+            while up not in way and (box := window.rows.get(up)) and (box["role"] in LINES | {"Group"} or line_no(box)):
+                way.add(up)
                 up = box.get("parent_index")
             groups.setdefault((up, "table" if line_no(e) else e["role"]), []).append(i)
     left = set()

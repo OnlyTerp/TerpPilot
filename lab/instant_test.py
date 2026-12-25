@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "lab")]; sys.stdout.reconfigure(encoding="utf-8")
+import threading
 import byname, draw, effects, pilot, reflex, words
 good = bad = 0
 
@@ -229,6 +230,26 @@ check("a key that he was asked about, and nothing else happened: it is pressed",
 check("another line is selected by then: it is not", not deleted(9, 3, 4))
 check("nor when both stand so far down that the brain is not told of them", "Mail 300" not in Mails(400, 300).read().describe() and not deleted(400, 300, 301))
 
+class Scrolled(pilot.Window):
+    """A list of 150 with two buttons of one name beside it, scrolled by so much."""
+    def __init__(self): super().__init__(self, 1, 1); self.did, self.top, self.on, self.last = [], 0, 3, "x"
+    def read(self):
+        at = lambda x, y, w=300: dict(frame=dict(x=x, y=y, w=w, h=20), enabled=True)
+        rows = [dict(role="List", label="Mail", frame=dict(x=0, y=0, w=300, h=400)), dict(role="ScrollBar", label="Vertical", value=str(self.top), parent_index=0), *(dict(role="ListItem", label=f"Mail {i}", parent_index=0, selected=i == self.on, **at(0, 20 * i - self.top)) for i in range(149)),
+                dict(role="ListItem", label="Mail 149", value=self.last, parent_index=0, **at(0, 2980 - self.top)), dict(role="Button", label="Delete", **at(400, 0, 50)), dict(role="Button", label="Delete", **at(400, 50, 50))]
+        self.rows, self.title, self.app, self.labels, self.options, self.snapshot, self.tree, self.old = dict(enumerate(rows)), "Mail", "mail.exe", [], {}, "s", "", False
+        self.text = "\n".join(r["label"] for r in rows); return self
+    def call(self, tool, **a): self.did.append(tool); return dict(ok=True, ms=1, text="", data={})
+def meanwhile(step, **then):
+    """He is asked, and before his yes this happens. Is it done?"""
+    w = Scrolled().read(); L = pilot.TerpPilot(w, None, lambda *_: w.__dict__.update(then) or True); L.steps, L.served, L.typed, L.prior, L.first, L.began, L.waited = [], 0, None, {}, None, 0, 0
+    try: L.act(step, w)
+    except pilot.Stop: pass
+    return bool(w.did)
+for step in (dict(do="click", id=152), dict(do="key", keys="delete", careful="Delete the mail")):
+    check(f"he scrolls the list while he is asked, to look: his yes to the {step['do']} holds", meanwhile(step) and meanwhile(step, top=1000))
+    check("  but not if another line was selected as well, or one says something else", not meanwhile(step, top=1000, on=60) and not meanwhile(step, top=2700, last="y") and not meanwhile(step, last="y", top=400))
+
 # ---- a number the brain gave before the window was read again, and several controls have that name -----------------------------
 def aimed(was, now, id, name="Open"):
     """Which number is pressed, or nothing."""
@@ -242,6 +263,14 @@ check("a line above is gone", aimed(table(ana, bob, zoe), table(bob, zoe), 6) ==
 check("one went and one came, so there are as many as before", aimed(table(ana, bob, zoe), table(bob, zoe, ("Kim", "7", False)), 6) == 2)
 check("its own line is gone, and the next one stands in its place: not pressed", aimed(table(ana, bob, zoe), table(ana, zoe), 6) is None and aimed(table(ana, bob, zoe), table(ana, zoe, ("Kim", "7", False)), 6) is None)
 check("only the number beside it changed: still that one", aimed(table(ana, bob), table(ana, ("Bob", "21", False)), 6) == 6 and aimed(table(ana, bob), table(("Ana", "11", True), ("Bob", "20", False)), 6) == 6)
+kim = "Kim", "7", False
+check("its own line became another one, and all the others stayed: not pressed", aimed(table(ana, bob, zoe), table(ana, kim, zoe), 6) is None, aimed(table(ana, bob, zoe), table(ana, kim, zoe), 6))
+check("one line is left of several: only pressed if it is that one", aimed(table(ana, bob), table(ana), 6) is None and aimed(table(ana, bob), table(bob), 6) == 2 and aimed(table(ana, bob), table(bob), 2) is None, [aimed(table(ana, bob), table(x), n) for x, n in ((ana, 6), (bob, 6), (bob, 2))])
+check("the last line moved up, so its old number is none at all: still found", aimed(table(ana, bob, zoe), table(bob, zoe), 10) == 6)
+check("there was one line, and now there are two", aimed(table(bob), table(bob, kim), 2) == 2 and aimed(table(bob), table(kim, bob), 2) == 6 and aimed(table(bob), table(ana, kim), 2) is None, [aimed(table(bob), table(*x), 2) for x in ((bob, kim), (kim, bob), (ana, kim))])
 flat = lambda n, *more: native([*more, *[dict(role="Button", label="Open")] * n]); check("nothing tells them apart: the number holds as long as nothing came or went", aimed(flat(3), flat(3), 1) == 1 and aimed(flat(3), flat(2), 1) is None and aimed(flat(3), flat(3, dict(role="Button", label="New")), 1) is None)
 big = lambda n: table(*[(f"Name {i}", str(i), False) for i in range(n)]); one, two = big(100), big(101); t = time.perf_counter(); got = aimed(one, two, 6); ms = 1000 * (time.perf_counter() - t); check("a hundred of them take no time", got == 6 and ms < 200, (got, ms)); print(f"     {ms:.0f} ms to tell which of 100 it is")
+one, two = big(1200), big(1201); t = time.perf_counter(); got = aimed(one, two, 4798); ms = 1000 * (time.perf_counter() - t); check("nor do as many as a window can have", got == 4798 and ms < 500, (got, ms))
+round_ = native([dict(role="Group", label="A", parent_index=1), dict(role="Group", label="B", parent_index=0), dict(role="ListItem", label="C", parent_index=0)]); round_.sought, round_.cut = "", (0, 0, False); done = []
+threading.Thread(target=lambda: done.append((pilot.as_it_was(round_), pilot.knobs.crowd(round_))), daemon=True).start(); time.sleep(.3); check("two controls that say they stand in each other do not hold it up", done)
 print(f"{good}/{good + bad}", flush=True); sys.exit(bool(bad))

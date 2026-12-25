@@ -706,7 +706,11 @@ def twins(window, row):
 def as_it_was(window):
     """A normal window, to see after his yes whether it is still the same one: all that has to stay, the lines of its lists, each with what stands in it, where one more may come, and its words. All in their order."""
     def line(i):
+        way = set()
         while (e := window.rows.get(i)) and e["role"] not in ("ListItem", "DataItem", "TreeItem"):
+            if i in way:                        # two that say they stand in each other
+                return None
+            way.add(i)
             i = e.get("parent_index")
         return i if e else None
     stays, rows = [], {}
@@ -714,6 +718,12 @@ def as_it_was(window):
         what = e["role"], e.get("label"), e.get("value"), e.get("selected"), e.get("enabled"), e.get("open"), str(e.get("range"))
         (stays if (at := line(i)) is None else rows.setdefault(at, [])).append(what)
     return stays, list(map(tuple, rows.values())), effects.lines("\n".join([getattr(window, "title", "") or ""] + list(getattr(window, "labels", ()))))
+
+
+def contents(window):
+    """All of a normal window but where things stand in it. While he is asked he may scroll a list, to look at what it is about: then the brain would be told other lines of it, and nothing has changed."""
+    rows = {i: (e["role"], e.get("label"), e.get("parent_index"), e.get("value"), e.get("selected"), e.get("enabled"), e.get("open"), str(e.get("range"))) for i, e in window.rows.items() if e["role"] not in ("ScrollBar", "Thumb")}
+    return (rows, *(getattr(window, x, None) for x in ("title", "labels", "options", "cut")))
 
 
 def added(was, now):
@@ -737,9 +747,10 @@ def only_more(was, now):
     return (not came or bool(was[1]) and len(came) < 4) and not any(x[3] for x in came) and all(any(text in str(x[1]) for x in came) for text in words)
 
 
-def beside(rows, same):
-    """For every control that has the same name (same: their numbers): what stands in its line, or in its part of the window. That goes as far up as there is no other one of that name."""
-    above, out = {}, {}
+def beside(rows, same, high=None):
+    """For every control that has the same name (same: their numbers): what stands in its line, or in its part of the window, and how many steps up that begins.
+    That goes as far up as there is no other one of that name, or as many steps as high says."""
+    above, tops, parts = {}, {}, {}
     for n in rows:
         way, up = [], n
         while up in rows and up not in way:
@@ -748,23 +759,38 @@ def beside(rows, same):
         above[n] = way
     many = Counter(x for n in same for x in above[n])
     for n in same:
-        top = next((x for x in reversed(above[n]) if many[x] == 1), n)
-        out[n] = [(r["role"], r.get("label"), r.get("value")) for i, r in rows.items() if top in above[i]]
-    return out
+        way = above[n]
+        tops[n] = min(high, len(way) - 1) if high is not None else max((k for k, x in enumerate(way) if many[x] == 1), default=0)
+        parts[way[tops[n]]] = []
+    for i, r in rows.items():
+        for x in above[i]:
+            if x in parts:
+                parts[x].append((r["role"], r.get("label"), r.get("value")))
+    return {n: (parts[above[n][tops[n]]], tops[n]) for n in same}
 
 
 def moved(had, now, i, name):
     """Several controls have the same name, the brain gave the number of one of them, and the window was read again since. Which number has it now? Nothing if that is not certain.
     had, now: the controls as the brain was told them, and as they are; name: gives role and name of one, to compare."""
     old, new = ([n for n, r in rows.items() if name(r) == name(had[i])] for rows in (had, now))
-    was, is_ = beside(had, old), beside(now, new)
+    then = beside(had, old)
+    was, is_ = ({n: x for n, (x, _) in some.items()} for some in (then, beside(now, new)))
     alone, level = list(was.values()).count(was[i]) == 1, len(old) == len(new)
-    if is_[i] == was[i] and (alone or level) and all(name(r) == name(now.get(n)) for n, r in had.items() if n < i):
+    if is_.get(i) == was[i] and (alone or level) and all(name(r) == name(now.get(n)) for n, r in had.items() if n < i):
         return i                                # nothing came or went above it, so no number up to there has moved
     fits = [n for n in new if is_[n] == was[i]]
+    if not fits and len(old) == 1:              # there was one line, and now there are more: what was beside it then went further up
+        fits = [n for n, (x, high) in beside(now, new).items() if len(x) > 1 and beside(had, old, high)[i][0] == x]
+    if not fits and len(new) == 1 and len(was[i]) > 1 and beside(now, new, then[i][1])[new[0]][0] == was[i]:       # and the other way round
+        fits = new
     if alone and len(fits) == 1:
         return fits[0]
-    return i if level and not fits and is_[i] not in was.values() else None        # what stands beside it says something else now, as a number does after a press on its plus
+    if fits or not level or i not in is_ or is_[i] in was.values():
+        return None
+    # what stands beside it says something else now, as a number does after a press on its plus. But where nothing is left of what only its line said, it is another line
+    says = lambda part: {re.sub(r"[\W\d_]+", "", str(x)) for row in part for x in row[1:]} - {"", "None"}
+    own = says(was[i]) - {x for n in old if n != i for x in says(was[n])}
+    return i if not own or own & says(is_[i]) else None
 
 
 def looks(row):
@@ -1314,14 +1340,16 @@ class TerpPilot:
             (window.look if getattr(window, "painted", None) else window.read)()
         now = {i: name(r["role"], r.get("label")) for i, r in window.rows.items()}
         same = [i for i, n in now.items() if n == name(*meant)]
-        if step["id"] in same:
-            if len(same) > 1 and self.names and self.names.mixed(window, meant, step):
-                raise Stop(f"the dialog that came up has a {meant[1]!r} too, so it is not certain which one that number means")
-            if len(same) > 1 and "called" not in step and self.names and window.at["window_id"] == self.names.at and (had := self.names.rows) is not window.rows and had.get(step["id"]) and name(had[step["id"]]["role"], had[step["id"]].get("label")) == name(*meant):
-                id = moved(had, window.rows, step["id"], lambda r: r and name(r["role"], r.get("label")))
+        if step["id"] in same and len(same) > 1 and self.names and self.names.mixed(window, meant, step):
+            raise Stop(f"the dialog that came up has a {meant[1]!r} too, so it is not certain which one that number means")
+        if same and "called" not in step and self.names and window.at["window_id"] == self.names.at and (had := self.names.rows) is not window.rows:
+            label = lambda r: r and name(r["role"], r.get("label"))
+            if label(had.get(step["id"])) == name(*meant) and (len(same) > 1 or sum(label(r) == name(*meant) for r in had.values()) > 1):         # also when one is left of several: it can be that of another line
+                id = moved(had, window.rows, step["id"], label)
                 if id is None:
                     raise Stop(f"the window has changed since, so it is not certain which {meant[1]!r} that number means")
                 return step if id == step["id"] else dict(step, id=id)
+        if step["id"] in same:
             return step
         if len(same) != 1:
             raise Stop(f"that control now says {now[step['id']][1]!r}" if step["id"] in now else "that control is gone")
@@ -1467,7 +1495,7 @@ class TerpPilot:
             if page and do == "click" and effects.effect(row.get("label")) == "delete":
                 chosen = door.ask(self.host, "mailweb", "marked", window, wait=6, broke=[*chosen, "whatever else is ticked: I cannot read that just now"], right=lambda x: isinstance(x, list)) or chosen          # also the ticked mails that do not show
             term = getattr(window, "term", None) or native.kind(window.at["window_id"]) == terminal.MINTTY
-            was, of, before = None, [], None if page or painted or term else as_it_was(window)
+            was, of, before = None, [], None if page or painted or term else (as_it_was(window), not has() and contents(window))
             if do == "click" and not painted and step["id"] not in window.rows:
                 raise Stop("that control is gone")
             if do == "click" and not painted and hasattr(window, "whose"):
@@ -1500,7 +1528,9 @@ class TerpPilot:
                 if there and id != step["id"]:
                     step = dict(step, id=id)
                     now = window.signature(step), *now[1:]
-            elif before and now != seen and only_more(before, as_it_was(window)):        # numbers move when a line comes
+            elif before and now != seen and before[1] and not has() and contents(window) == before[1]:
+                now = seen                      # he only scrolled
+            elif before and now != seen and only_more(before[0], as_it_was(window)):        # numbers move when a line comes
                 same = twins(window, row) if row else []
                 if not row or len(same) == 1:
                     now, step = seen, dict(step, id=same[0]) if row else step

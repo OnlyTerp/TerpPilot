@@ -7,6 +7,7 @@ whether he has to be asked is told by what the control itself says at that momen
 Nothing is pressed unless exactly one control has that name, and that one was not there before: the "Save" behind a dialog is not the "Save" in it.
 """
 import difflib
+import functools
 import re
 import time
 import unicodedata
@@ -31,14 +32,24 @@ LETTER = re.compile(r"\s*\([^\W\d_]\)$")
 
 def flat(name):
     """A name as it is compared. A dialog writes "File &name:" for what everybody calls File name."""
-    text = unicodedata.normalize("NFKC", str(name or "").translate(SIGNS))
+    return plain(str(name or ""))
+
+
+@functools.lru_cache(20000)             # a window of 5000 controls is gone through many times while something is awaited
+def plain(name):
+    text = unicodedata.normalize("NFKC", name.translate(SIGNS))
     text = knobs.flat(ICON.sub(" ", text).strip() or text).replace("i\u0307", "i").rstrip(" :*")            # the small form of a Turkish capital is an i with one more dot
     return re.sub(r"^\*\s*(?=\w)", "", text)
 
 
 def less(name):
     """The same name without what a program hangs on it: the shortcut, the letter to press with Alt, "(required)". Only one of two names is ever read this way, so "Plan (A)" is not "Plan (B)"."""
-    one = flat(re.sub(r"\s*[(\uff08]&\w[)\uff09]", "", str(name or "")))
+    return shorter(str(name or ""))
+
+
+@functools.lru_cache(20000)
+def shorter(name):
+    one = flat(re.sub(r"\s*[(\uff08]&\w[)\uff09]", "", name))
     return {x for x in (one, knobs.bare(one).rstrip(" :*"), ASKED.sub("", one).rstrip(" :*")) if x}
 
 
