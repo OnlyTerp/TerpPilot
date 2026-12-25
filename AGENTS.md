@@ -64,7 +64,6 @@ Do not edit `src/` for a new ability. Make an add-on: `python kit/kit.py new NAM
 | `src/scribe.py` | ElevenLabs as the ears: what is sent, and when this PC hears by itself |
 | `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
-| `src/deck.py` | play, pause and next: the video in front first, then Windows' media controls |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
