@@ -95,6 +95,14 @@ def paper():
     T = pdfpage.Form(made.pdf([("q 0 1 -1 0 595 0 cm\n" + made.text((50, 500, "Name")) + made.line(100, 498, 400) + "Q\n", [], "/Rotate 90")])); check("a wide page that is stored on its side reads as he sees it", [b.label for b in T.blanks] == ["Name"], [(b.label, b.spots) for b in T.blanks])
     if T.blanks: (OUT / "t.pdf").write_bytes(T.write({1: "Ada Lovelace"})); check("and is written the right way up", pdfpage.Form((OUT / "t.pdf").read_bytes()).reads(1, T) == "Ada Lovelace"); see = made.drawn(OUT / "t.pdf", OUT / "t.png"); check("in Windows' drawing too", see.width > see.height and dark(see, (102, 500, 160, 510), 595) > .02, see.size)
 
+    # what a program took out leaves a number that leads nowhere, and an empty page has nothing to draw with
+    name, bare = made.text((50, 700, "Name")) + made.line(100, 698, 400), lambda raw: (lambda at: raw[:at] + raw[at:].replace(b"<</Font<</F1 3 0 R/ZaDb 4 0 R>>>>", b"<<>>"))(raw.rindex(b"/Type/Page/")); one = made.pdf([(name, [made.box(100, 698, 400, 712, "Name")])])
+    for what, raw in (("a field that was taken out", one.replace(b"/Annots[", b"/Annots[99 0 R ")), ("a page without entries of its own", made.pdf([(name, [made.box(100, 698, 400, 712, "Name")]), ("", [])]).replace(b"/Annots[]", b"/Annots null")), ("a page whose words were taken out", bare(made.pdf([(name, []), ("", [])])).replace(b"/Contents 9 0 R", b"/Contents 99 0 R")),
+                      ("a last page with only a line on it", bare(made.pdf([(name, []), (made.line(50, 700, 300), [])])))):
+        try: F = pdfpage.Form(raw); got = [b.label for b in F.blanks], pdfpage.Form(F.write({1: "Ada"})).reads(1, F)
+        except pdfpage.Closed as e: got = e
+        check(f"nothing where something was does not make a form unreadable: {what}", got == (["Name"], "Ada"), got)
+
     # circles 1 to 5 that are called 0 to 4 inside, and a list like that
     said = [("HE SAYS NOW", "a 4")]; p, asked = pdfform.Pdfform(None), []; p.host = Fake(brain=lambda name: Fake(ask=lambda text: (asked.append(text.split("THE BLANKS:")[1]), dict(final="[]"))[1]))
     rate = made.pdf([(made.text((50, 700, "How satisfied were you?"), *((235 + 60 * i, 700, str(i + 1)) for i in range(5))), [("<</FT/Btn/Ff 49152/T(rate)/V/Off/Kids[{KIDS}]>>", [made.dot(220 + 60 * i, 698, str(i)) for i in range(5)])])], more=made.LOOKS)

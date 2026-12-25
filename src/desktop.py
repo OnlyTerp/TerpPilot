@@ -22,6 +22,7 @@ import sent
 import went
 import words
 from fresh import changes, owner
+from hands import MISSING
 from pilot import TABLE, Private, Stop, Window
 
 BROWSERS = reflex.BROWSERS
@@ -32,7 +33,8 @@ HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "sea
 
 def plain(name):
     """Notepad++ is not Notepad, and "notepad plus plus" is what he says for it."""
-    return re.sub(r"[^a-z0-9]+", " ", words.pluses(re.sub(r"\.exe$", "", name.casefold()))).strip()
+    text = words.pluses(re.sub(r"\.exe$", "", name.casefold()))
+    return re.sub(r"[^a-z0-9]+", " ", text).strip() if text.isascii() else " ".join(" ".join(words.clean(text)).replace("'", " ").split())          # with Windows in Russian or Japanese the names of its own programs have none of our letters
 
 
 def looked(window):
@@ -52,12 +54,12 @@ class Desktop:
 
     def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
         self.hands, self.memory, self.eyes, self.mine = hands, memory, eyes, mine
-        self.only = only            # tests: the only processes that may be seen or touched
+        self.only = only            # tests: the only processes that may be seen or touched, and then nothing else is started either
         self.front, self.numbers, self.apps, self.counting = None, {}, None, threading.Lock()
         self.listed = [], [], 0.0           # the last list of windows: what Windows said then, what the driver said, and when
         self.rolling = lambda: False    # is a page scrolling by itself right now
         self.seen = {}              # when each title was last in front, to know which of two Twitch tabs he means
-        self.watching, self.opener = True, native.launch
+        self.watching, self.opener = True, self.start
         self.eager, self.warmed = False, None       # during a call: get each page read as soon as it is in front
         self.talking, self.idle = lambda: False, lambda: True       # is he saying something right now; is nothing being done or thought about for him
         self.spoke, self.ahead, self.next = 0.0, threading.Lock(), 0.0      # when he last did; one reader ahead at a time, and not before then
@@ -67,6 +69,12 @@ class Desktop:
         self.begun, self.said = 0.0, -9.0       # when he began to say something, and when he was last heard
         self.more = None            # anything else worth knowing, added by the call
         threading.Thread(target=self.watch, daemon=True).start()
+
+    def start(self, command):
+        """Hand a program or an address to Windows. An address opens in the browser somebody uses every day, so a test that lost its practice browser stops here."""
+        if self.only is not None:
+            raise Stop("a test may only use its own windows, so nothing else is started")
+        native.launch(command)
 
     def allowed(self, pid):
         return pid in self.only if self.only is not None else not self.mine(pid)
@@ -196,7 +204,13 @@ class Desktop:
         """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed."""
         now, (names, listed, when) = [(*x, *native.shape(x[0])) for x in native.titles()], self.listed
         if now != names or not listed or time.perf_counter() - when > 2 or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
-            when, r = time.perf_counter(), self.hands.call("list_windows")
+            when = time.perf_counter()
+            try:
+                r = self.hands.call("list_windows")
+            except RuntimeError as e:
+                if str(e) != MISSING:
+                    raise
+                r = dict(ok=True, data=dict(windows=[]))         # without the driver no window can be worked in, but a question, a timer and his lists need none
             if not r["ok"]:
                 raise Stop("cannot list the windows: " + r["text"][:200])
             listed = [x for x in r["data"]["windows"] if x.get("title")]
@@ -335,7 +349,7 @@ class Desktop:
 
     def folder(self, name):
         before = {x["window_id"] for x in self.windows()}
-        native.launch(FOLDERS[name])
+        self.start(FOLDERS[name])
         end = time.perf_counter() + 6
         while time.perf_counter() < end:
             for x in self.windows():
@@ -403,7 +417,7 @@ class Desktop:
         if not near:
             raise Stop(f"no installed app is called {name!r}")
         app, before = self.apps[near[0]], {x["window_id"] for x in self.windows()}
-        native.launch(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
+        self.start(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
         end = time.perf_counter() + 12
         while time.perf_counter() < end:
             for x in self.windows():

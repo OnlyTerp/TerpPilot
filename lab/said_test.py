@@ -25,13 +25,22 @@ keys = lambda t: [key(x) for x in t.split("|")]
 
 # ---- what stands in quotes and is not for saying to it --------------------------
 QUOTES = {
-    "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again",
-    "what the app shows, or its name": "TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work",
+    "what counts in another language, see tongue_test.py": "Weck mich morgen um halb acht.",
+    "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Like|Save|Your yes|Show it anyway|Private while others watch|Answer Claude Code here|Say when an agent waits|What it runs on",
+    "what the app shows, or its name": "TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Another program holds the microphone|No sound from your microphone|Your screen is shared in ...|You are live",
     "a heading": "Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow",
     "a word on a page, or a sound": "gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|Click Kubek|Click back",
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
     "what it does not do": "Remember my password",
-    "half a sentence, as an example": "send the invoice|in Paint|This|these three|there",
+    "half a sentence, as an example": "send the invoice|in Paint|This|these three|there|even when you are closed",
+    "a word for a kind of model": "uncensored",
+    "what he says while he dictates, see dictate_test.py": "All caps urgent|quote no way unquote|bullet point eggs|add Katrin to my words|add Y-A-V-U-Z to my words",
+    "what counts only while a video is followed, see follow_test.py": "go back a step|which step is this?|let it play",
+    "what counts only while a test runs, see quiz_test.py": "Give me a hint|skip it|stop the quiz",
+    "what was said in the clip on top of the README": "On my right monitor, draw me a diagram of how a rocket gets to orbit.",
+    "what needs OBS, which is not here: obs_test.py has one": "Switch to the gaming scene.|Hide the webcam in OBS.|Mute my mic in OBS.|Start the replay buffer|Clip that|Clip that and make it vertical with subtitles|Any dropped frames?|Go live|End the stream|Start recording.|Stop recording.",
+    "what counts only in or after a call, see meetings_test.py": "What came in?|Talk anyway",
+    "what counts only once there is a timer, a backup, a note or a lesson: alarms_test.py, backup_test.py, pins_test.py, lesson_test.py": "Cancel the timer.|Run my backup now.|Stop my backup.|Hide my sticky notes.|Forget the note on Maria Lopez|Copy the lesson|open the lesson",
     "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me",
 }
 QUOTES = {k: why for why, all_ in QUOTES.items() for k in keys(all_)}
@@ -163,7 +172,7 @@ def found(s, *names): s.host.system.found = s.host.system.every = [str(soak.OUT 
 def routine(s, name, **more): h = s.host.habits; h.state["routines"][name] = dict(dict(steps=["open OBS", "open Discord"]), **more); h.names = {" ".join(words.clean(n)): n for n in h.state["routines"]}
 def timer(s, what, **k): s.timers.put(s.timers.list + [dict(dict(at=time.time() + 600, what=what), **k)])
 def ringing(s): s.timers.ringing = [dict(at=time.time(), what="tea", rang=time.time())]; s.rang = 0
-def lesson(s): s.host.guide.lesson = Fake(open=True, lending=None, request="", n=2, goal="turn on dark mode", step=None, finish=lambda *a: None)
+def lesson(s): s.host.guide.lesson = Fake(open=True, lending=None, request="", past=["Settings"], n=2, goal="turn on dark mode", step=None, finish=lambda *a: None)
 def reading(s, on): b = listen.Book("Candles", "https://a.example/", [(True, "Wax"), (False, "Wax melts. It burns."), (True, "Price"), (False, "Four euros.")]); b.at = 2; s.host.listen.book, s.host.listen.reading = b, on
 def drawing(s): d = s.host.draw; d.made, d.drawn_at = [dict(k="ring", batch=1, glue=None, id="a"), dict(k="arrow", batch=1, glue=None, id="b")], time.time()
 def agent(s): s.host.workers.all = [Fake(id="a", name="laptop", state="working", boss=None, ended=None, private=False, step="reading", result="", files=[], begun=time.time(), stop=lambda *a: None, fields=dict)]

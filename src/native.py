@@ -2,6 +2,7 @@
 import base64
 import contextlib
 import ctypes as c
+import functools
 import io
 import itertools
 import os
@@ -14,7 +15,8 @@ u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_er
 PROC = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 u.EnumChildWindows.argtypes = [w.HWND, PROC, w.LPARAM]
-u.GetForegroundWindow.restype = w.HWND
+u.GetForegroundWindow.restype = u.GetLastActivePopup.restype = w.HWND
+u.GetLastActivePopup.argtypes = u.IsWindowEnabled.argtypes = [w.HWND]
 for f in (u.SetForegroundWindow, u.IsWindow, u.GetWindowThreadProcessId):
     f.argtypes = [w.HWND] + ([c.POINTER(w.DWORD)] if f is u.GetWindowThreadProcessId else [])
 u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
@@ -24,6 +26,25 @@ CB_GETCOUNT, CB_GETLBTEXT, CB_GETLBTEXTLEN = 0x146, 0x148, 0x149
 
 
 LOOKS, PRESSES, TOLD = threading.Lock(), {}, {}
+HANDS = (16, 17, 18, 91, 92, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)          # shift, ctrl, alt and the Windows key, on either side
+FED = {}                        # window: when it last took a key that was handed over to it. Whoever posts something there takes it out, because what is handed over overtakes that
+JOINED = threading.RLock()      # while a browser shares its keyboard with one of our threads. A second one would press its keys with the ctrl of the first
+
+
+def single(do):
+    """One of these at a time."""
+    @functools.wraps(do)
+    def alone(*a, **more):
+        with JOINED:
+            return do(*a, **more)
+    return alone
+
+
+def as_held(state):
+    """This state of a keyboard, with shift, ctrl, alt and the Windows key as his own hands have them now."""
+    for k in HANDS:
+        state[k] = 0x80 if u.GetAsyncKeyState(k) & 0x8000 else 0
+    return state
 
 
 def since(key, who, ask=None):

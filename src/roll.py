@@ -17,6 +17,7 @@ class Roll:
     def start(self, page, way="down", how=None):
         """Begins, and makes sure the page moves. While it is already moving, only the direction or the speed changes."""
         import page as pages
+        way = way or self.way                   # "keep scrolling" while it goes up already
         self.pace = self.pace if self.on else PACE
         if how:
             self.change(how)

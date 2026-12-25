@@ -117,7 +117,7 @@ def again(row, boxes, main):
     size = lambda b: (b[2] - b[0], b[3] - b[1])
     if tuple(row["screen"]) in boxes:
         return boxes.index(tuple(row["screen"]))
-    if row["main"] or row["n"] >= len(boxes):
+    if row["main"] or row["n"] >= len(boxes) or len(boxes) < 2:        # with one screen left there is no other: a laptop that stood to the left of the main screen was number 0
         return main
     others = [i for i in range(len(boxes)) if i != main]
     return next((i for i in others if size(boxes[i]) == size(row["screen"])), row["n"] if row["n"] != main else others[0])

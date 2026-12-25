@@ -45,12 +45,12 @@ class Box:
 
 DIES = """import sys, time; sys.path.insert(0, sys.argv[1]); import held
 from native import u
-h = int(sys.argv[2]); post = lambda ms: [u.PostMessageW(h, *m) for m in ms]
+h = int(sys.argv[2]); post = lambda ms, **_: [u.PostMessageW(h, *m) for m in ms]
 held.Held(h, h, "space", post, [(0x100, 32, 1)], [(0x101, 32, 1)], [(0x100, 32, 1)]); print("down", flush=True); time.sleep(30)"""
 
 
 def plain():
-    b = Box(); send = lambda ms: [u.PostMessageW(b.hwnd, *m) for m in ms]
+    b = Box(); send = lambda ms, unless=None: unless and unless.is_set() or [u.PostMessageW(b.hwnd, *m) for m in ms]
     hold = lambda **more: (b.got.clear(), held.Held(b.hwnd, b.hwnd, "space", **{**dict(send=send, down=[(0x100, 32, 1)], up=[(0x101, 32, 1)], again=[(0x100, 32, 1)]), **more}))[1]
     p = subprocess.Popen([sys.executable, "-c", DIES, str(SRC), str(b.hwnd)], stdout=subprocess.PIPE, creationflags=0x08000000)
     p.stdout.readline(); was = until(lambda: b.has(0x100)) and not b.has(0x101); p.kill(); p.wait(); t = time.perf_counter()
@@ -62,7 +62,7 @@ def plain():
     h = hold(); time.sleep(.1); check("until he says stop", held.on() and held.let_go() == "space" and not held.on() and until(lambda: b.has(0x101) == 1)); check("the helper has gone too", h.helper.poll() == 0)
     h = hold(); h2 = hold(); check("a second one lets the first go", not h.thread.is_alive() and held.now is h2); held.let_go()
     check("another window's does not", (hold(), held.let_go(b.hwnd + 1), held.on())[1:] == ("", True)); held.let_go()
-    def broken(ms, n=[0]):
+    def broken(ms, n=[0], **_):
         n[0] += 1
         if n[0] > 1: raise Trouble("gone")
         send(ms)
@@ -79,6 +79,8 @@ def plain():
     def fails(ms, hold=()):
         if ms[0][0] == 0x202: raise Trouble("no")
         real(pen, ms, hold)
+    pen.look(); b.got.clear(); over = threading.Event(); pen.gone = lambda: time.sleep(.05) or over.set(); real(pen, [(0x100, 32, 1)], unless=over); time.sleep(.05); n = b.has(0x100); pen.gone = lambda: False; real(pen, [(0x100, 32, 1)], unless=threading.Event())
+    check("he says stop while the window is looked at, just before it repeats: that one is not sent", n == 0 and until(lambda: b.has(0x100) == 1), b.got); b.got.clear()
     pen.send = fails
     try: pen.press(1, 1); ok = False
     except Trouble: ok = until(lambda: [m for _, m in b.got if m != 0x200] == [0x201, 0x202])

@@ -82,6 +82,14 @@ def words(T):
     def told(line): b.seen = lambda: {1: field, 9: dict(id=9, role="Text", label=line)}; return b.saved([(field, who)], dict(parts=[who]), {1: 0})
     no = [f"{who} is already registered", f"A user with {who} already exists", f"{who} has already been invited", f"Duplicate entry '{who}' for key", f"The invitation to {who} was not sent", f"{who} ist bereits registriert"]; check("a form that says it has that one already did not take it", [told(x) for x in no] == no, [told(x) for x in no])
     yes = [f"Saved: {who}", f"{who} has been added", f"{who} Graz Edit Duplicate Delete", f"{who} Invoice: not sent"]; check("and a row that it took is saved", [told(x) for x in yes] == [None] * 4, [told(x) for x in yes])
+    def drawn(*rounds):
+        """A form that empties itself and is drawn anew: for each row what it said before the press, and what it says after."""
+        b.holds, b.stood, out = lambda row, value: False, None, []
+        for was, now in rounds: b.seen = lambda: {9: dict(id=9, role="Text", label=now)}; out.append(b.saved([(field, who)], dict(parts=[who]), {1: field, 8: dict(id=8, role="Text", label=was)}))
+        b.holds, b.stood = lambda row, value: True, None; return out
+    got = [drawn((x, x), (x, x)) for x in ("Name * Pflichtfeld", "Nombre (obligatorio)", "Name * required")]; check("a mark that stood in the form all along is no refusal, in any language", got == [[None, None]] * 3, got)
+    got = [drawn(("Name", x)) for x in ("Gespeichert. Keine Fehler", "Guardado. No hay errores", "Enregistr\u00e9. Aucune erreur", "Salvato. Nessun errore", "Saved. No error")]; check("nor is a line that says there was no error", got == [[None]] * 5, got)
+    no = ["Fehler", "Keine Verbindung. Fehler", "Error: no hay sitio", "10 errors, invalid"]; got = [drawn(("Name", x), (x, x)) for x in no]; check("and a refusal is one, also when it stands there still from the row before", got == [[x, x] for x in no], got)
     shown = lambda cells, *said: bulk.Bulk.listed(dict(parts=cells), said); ben, al = ("2", "Ben Nair"), ("Al", "al@x.example")
     got = [shown(al, "Please enter a valid email address"), shown(ben, "step 2 of 3"), shown(ben, "2"), shown(al, "al@x.example is no address"), shown(("Max", "max@x.example"), "Max 20 letters")]; check("a short name or a number that is only a part of what is said does not show that row", not any(got), got)
     got = [shown(al, "Al", "al@x.example"), shown(al, "Al al@x.example Edit"), shown(al, "Al"), shown(ben, "2", "Ben Nair"), shown(("4711023",), "Customer 4711023 was created"), shown(("\u674e\u660e",), "\u5df2\u6dfb\u52a0\u674e\u660e")]; check("and a list that has it does", all(got), got)
@@ -91,19 +99,25 @@ def words(T):
 def alone(T):
     """A form in memory, with a list to choose from. What is said about it comes from the rows alone."""
     class Form:
-        app = title = "Members"; blind, painted, text = False, None, ""
+        app = title = "Members"; breaks = None; blind, painted, text = False, None, ""
         def __init__(s, now, clears): s.now, s.clears, s.saved, s.at, s.snapshot = now, clears, [], dict(window_id=0), 0; s.read()
         def read(s): s.labels, s.rows = [], {i: dict(role="ComboBox" if k == "Diet" else "Edit", label=k, value=v) for i, (k, v) in enumerate(s.now.items(), 1)} | {9: dict(role="Button", label="Register", value=None)}; return s
         def call(s, what, element_token, value=None, **at):
             row = s.rows[int(element_token.split(":")[1])]
+            if what == "set_value" and value == s.breaks: s.breaks = None; raise bulk.Trouble("the form is not there any more")
             if what == "set_value": s.now[row["label"]] = value
             else: s.saved.append(tuple(s.now.values())); s.now = {k: s.now[k] if k == "Diet" and not s.clears else "No preference" if k == "Diet" else "" for k in s.now}
             return dict(ok=True, text="")
-    def fill(now, rows, goal="put these into the form", clears=True, yes=lambda what: True, options=None, **more):
+    def fill(now, rows, goal="put these into the form", clears=True, yes=lambda what: True, options=None, breaks=None, beyond="", **more):
         form, asked, L, sheet = Form(now, clears), [], object.__new__(TerpPilot), [["Name", "Email", "Diet"], *rows]
         vars(L).update(guest=None, host=None, brain=Fake(knows="ben.nair@x.example"), spoken=goal, order=goal, goal=goal, steps=[], warned=set(), out=["", ""], lately=[], waited=0, began=1, first=0, report="", draft=None, check=lambda: None)
-        form.options = options or {}; host = Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: None, approve=lambda what, item="", many=(): (asked.append((what, list(many))), yes(what))[1], private=lambda: None, shown=0, addons={}, said=goal, system=None, gdocs=Fake(rows=lambda name: (list(enumerate(sheet)), "Members")))
-        try: said = bulk.Bulk(host).serve(dict(do="each", rows="sheet Members", then=[9], **more), form)
+        form.options, form.breaks = options or {}, breaks; host = Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: None, approve=lambda what, item="", many=(): (asked.append((what, list(many))), yes(what))[1], private=lambda: None, shown=0, addons={}, said=goal, system=None, gdocs=Fake(beyond=beyond, rows=lambda name: (list(enumerate(sheet)), "Members")))
+        hand, step = bulk.Bulk(host), dict(do="each", rows="sheet Members", then=[9], **more)
+        try:
+            if breaks:
+                try: hand.serve(step, form)
+                except bulk.Trouble: pass                # and the planner tries once more
+            said = hand.serve(step, form)
         except Exception as e: said = f"{type(e).__name__}: {e}"
         return form.saved, asked, said
     ada, ben, cy = ("Ada Ort", "ada@x.example", "Vegan"), ("Ben Nair", "ben@x.example", ""), ("Cy Lund", "cy@x.example", "Halal"); heads = ("Name", "Email", "Diet")
@@ -116,8 +130,10 @@ def alone(T):
     r = fill(typed(), [cy, ("Ada Ort", "ada@x.example", ""), ben]); check("the row that stands in the form goes first and keeps what he chose", r[0] == [ada, cy, bens], r)
     every, no = "Do this for everybody in that sheet.", lambda what: "for this row" not in what
     r = fill(empty(), [ada, ben, cy], every, yes=no); check("he did the first one and saved it: he is asked about that one, and it is left out", r[0] == [bens, cy] and len(r[1]) == 2 and "1. Ada Ort, ada@x.example, Vegan" in r[1][0][1] and "Left out: Ada Ort." in r[1][1][1] and "Left out: Ada Ort." in r[2], r)
+    di = ("Di Marsh", "di@x.example", "Vegan"); r = fill(empty(), [ada, ben, cy, di], every, yes=no, breaks="Halal"); check("the try breaks while a later row is typed in: the next one still leaves out the row he did himself", r[0] == [bens, cy, di] and "Left out: Ada Ort." in r[1][-1][1] and "Left out: Ada Ort." in r[2], r)
     r = fill(typed(), [ada, ben, cy], every, yes=no); check("it still stands in the form: it is saved with the others, without a question", r[0] == [ada, bens, cy] and len(r[1]) == 1, r)
     r = fill(empty(), [ada, ben, cy], "I did Ada and the third one, do the others", skip=["Ada", 3]); check("he says which ones he did", r[0] == [bens] and len(r[1]) == 1 and "Left out: Ada Ort, Cy Lund." in r[1][0][1], r)
+    r = fill(empty(), [ada, cy], beyond="The sheet has 2 more rows"); check("the sheet has more than this list: the card says so, and so does he hear at the end", "The sheet has 2 more rows." in r[1][0][1] and r[2].endswith("The sheet has 2 more rows."), r)
     r = fill(empty(), [ada, ben, cy], skip=["Zoe"]); check("a name that is in no row: nothing is saved", r[0] == [] and not r[1] and "Zoe" in r[2], r)
     his = ("Ben Nair", "ben.nair@x.example", "None"); r = fill(empty(), [ada, his, cy]); check("the address of his own account stood on the card and had its yes: that row goes in like any other", r[0] == [ada, his, cy] and len(r[1]) == 1, r)
     r = fill(empty(), [ada, ("Ben Nair " * 20, *his[1:]), cy]); check("one that the card had no room for is left out, and the others go in", r[0] == [ada, cy] and "address of your Claude account" in r[2], r)
@@ -175,6 +191,7 @@ def stops(T):
     T.open("todo"); T.host.push = lambda **m: (T.bar.append(m), m.get("text") == "6 of 27" and setattr(T.L, "halted", True))
     T.run("mark all of these as done", dict(do="each", id=T.id("Task number 1 for the shop"))); time.sleep(.3)
     check("stop: nothing more is pressed, and it says how far it got", T.log == [f"tick {i}" for i in range(1, 6)] and T.r["status"] == "stopped" and "5 of 27" in T.r["say"], (T.log, T.r))
+    rows = [m for m in T.bar if m.get("t") == "bulk"]; check("the bar gets the count as numbers too, the same as in the words", len(rows) > 5 and all(m["text"] == f"{m['n']} of {m['of']}" for m in rows[-6:]), rows[-6:])
     T.host.push = lambda **m: T.bar.append(m); T.run("undo that"); check("undo works after a stop as well", T.log[5:] == [f"untick {i}" for i in (5, 4, 3, 2, 1)], T.log)
     T.open("todo"); T.run("just the first two", dict(do="each", id=[T.id("Task number 1 for the shop"), T.id("Task number 2 for home")])); T.js("document.querySelectorAll('input')[0].click();S.log.length=0"); T.run("undo that")
     check("undo leaves what he changed himself, and says so", T.log == ["untick 2"] and "1 of 2" in T.r["say"], (T.log, T.r["say"]))

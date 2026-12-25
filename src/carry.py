@@ -452,12 +452,15 @@ class Trip:
                 self.release()
 
     def release(self):
-        """The app's own carrying ends: over our window if it was taken, else given up as with the escape key. On a full PC it can miss that, and would let go later over whatever he points at: so it is told again."""
-        for _ in range(4):
+        """The app's own carrying ends: over our window if it was taken, else given up as with the escape key. On a full PC it can miss that, and would let go later over whatever he points at: so it is told again.
+        But not while it answers nobody: then the first one still waits there, and the others would come to the page behind it, where escape closes what is open."""
+        gone = lambda: not carried(self.hwnd)
+        for again in range(4):
             self.follow()
-            taken = self.came and self.pump(self.safe, .3)
-            u.PostMessageW(self.hwnd, *((0x202, 0, 0) if taken else (0x100, 27, 1)))
-            if self.pump(lambda: not carried(self.hwnd), 1.5):
+            if not again or u.SendMessageTimeoutW(self.hwnd, 0, 0, 0, 2, 300, None) and not self.pump(gone, .3):         # asked overtakes posted, so a moment more
+                taken = self.came and self.pump(self.safe, .3)
+                u.PostMessageW(self.hwnd, *((0x202, 0, 0) if taken else (0x100, 27, 1)))
+            if self.pump(gone, 1.5):
                 break
 
     def where(self):

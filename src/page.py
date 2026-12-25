@@ -47,7 +47,7 @@ ROLES = {50000: "Button", 50002: "CheckBox", 50003: "ComboBox", 50004: "Edit", 5
 WRAP = {"ListItem", "Group", "DataItem", "TreeItem"}                    # often just boxes around the real controls
 RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, OFF, VALUE, PICKED, TOGGLE = \
     30000, 30001, 30003, 30005, 30008, 30010, 30011, 30019, 30022, 30045, 30079, 30086
-SCROLLS, UNFOLDED, READONLY, CLASS, ABOUT, DEEP, SHARE = 30058, 30070, 30046, 30012, 30159, 30055, 30056
+SCROLLS, UNFOLDED, READONLY, CLASS, ABOUT, DEEP, SHARE, LISTS = 30058, 30070, 30046, 30012, 30159, 30055, 30056, 30104
 ERRORS = ("chrome-error", "about:neterror", "about:certerror")          # where a browser is when a page did not load
 CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, VALID, HASTEXT = 30036, 30031, 30149, 30009, 30103, 30040
 BITS = re.compile(r"[^\n@]{1,32}|\B@[\w.-]{0,31}|@|\n")        # what is typed at once, before it is looked whether the cursor is still there: a name is not cut in two
@@ -159,20 +159,83 @@ TURNS = re.compile(rf"(?P<emoji>{EMOJI})|(?P<who>(?<![^\s(])@\w[\w.-]*)", re.I)
 NAMED = re.compile(r"((?<![^\s(])@\w[\w.-]*\w)")
 
 
+# "- milk", "2. eggs": many editors make a list of that by themselves, show a dot instead of the dash, and begin the next line with a sign of their own.
+SIGN = r"(?:[-+*\u2022\u25e6\u25aa\u2023]|\d{1,3}[.)])"
+TICK = r"(?:[ \t]+\[[ xX]\](?=\s|$))?"               # "- [ ] milk": one to tick off
+LISTED = re.compile(rf"([ \t]*){SIGN}({TICK})[ \t]+(?=\S)")
+READY = re.compile(rf"(?:^|\n)[ \t]*{SIGN}({TICK})\s*$")         # a sign with nothing behind it yet
+BARE = re.compile(rf"\s*(?:(?:{SIGN})?\s*(?:\[[ xX]?\]?)?|#{{1,6}}|>)\s*")          # nothing but a sign
+HIS = "the cursor is in another line of that box by now, so I stopped there. The end of the text may be missing"
+HEADS = re.compile(rf"(?m)^[ \t]*(?:{SIGN}{TICK}|#{{1,6}}|>)[ \t]+(?=\S)")
+TWICE = re.compile(rf"(?<!\S){SIGN}{TICK}(?=\s+{SIGN}\s)")          # "• - milk"
+DOT = r"(?>[\u2022\u25e6\u25aa\u2023]|[-+*](?=\s)|)"       # a dash is only a sign with a space behind it: of "- -5 degrees" a box can show "-5 degrees" beside a dot that nobody can read
+SHOWN = {"\ue000": DOT, "\ue001": r"(?>(\d{1,3})[.)]|)", "\ue002": r"(?>(?:#{1,6}|>)(?=\s)|)",
+         "\ue003": DOT + r"\s*+(?>\[[ xX]\]|)"}       # what can stand there for a dash, a number, a mark of a heading and a box to tick, if anything does. "?>": once found it stays, see same(). Not "(...)?+": Python 3.11 does not go back to where it was if only the beginning of that fits
+AS_SHOWN = re.compile(rf"{TURNS.pattern}|(?P<head>[\ue000-\ue003])", re.I)
+HALF = re.compile(rf"(?:^|\n)[ \t]*(?:{SIGN}{TICK}|{SIGN}[ \t]+\[[ xX]?|\d{{1,3}})?[ \t]*(?:@[\w.-]*)?$|(?:^|\s)@[\w.-]*$")         # half a name, or the sign of a list
+numbered = lambda sign: any(x.isdigit() for x in sign)
+
+
+PRESSED = 50000, 50002, 50005, 50007, 50011, 50013, 50019, 50031        # buttons, ticks, links, lines of a list or a menu, tabs
+
+
+class Astray(Stop):
+    """The cursor is not in the box any more that is being written in."""
+
+
+def beyond(had, now):
+    """What stands behind what was in the box before, if that is still there."""
+    had = " ".join(had.split()).casefold()
+    if not now.casefold().startswith(had):
+        return now
+    n = len(had)
+    while len(now[:n].casefold()) > len(had):           # "ß" becomes two letters there
+        n -= 1
+    return now[n:]
+
+
+def skips(text):
+    """Are its lines numbered, and not just 1, 2, 3?"""
+    said = [int(re.search(r"\d+", m[0])[0]) for m in HEADS.finditer(text) if numbered(m[0])]
+    return any(n not in (before + 1, 1) for before, n in zip([0] + said, said))
+
+
+def counted(want, now, part=False):
+    """Does the box show the numbers that were typed? An editor can count for itself: 1, 2, 3 for 1, 1, 1 is what was meant, and 1, 2 for 1, 3 is not. One that only draws them says nothing.
+    part: something stands in front of it. If that is a list, 1 and 2 go on from there as 3 and 4."""
+    before = last = None
+    on = int(now[0]) - 1 if part and now and now[0] and want[0] == 1 else 0
+    for one, its in zip(want, now):
+        if its and int(its) != one + on and not (one == before == 1 and int(its) == (last or 0) + 1):
+            return False
+        before, last = one, its and int(its)
+    return True
+
+
 def same(want, now, part=False):
-    """Is this the text that was typed, apart from emoji that became pictures and names that were filled in? Gives it with the names as they are now."""
-    want, now = (" ".join(x.split()) for x in (want, now))
-    if want.casefold() == now.casefold() or part and want.casefold() in now.casefold():
-        return want or " "
-    letters = lambda t: r"\s*".join(map(re.escape, "".join(t.split())))         # a picture leaves empty lines where it is
-    rule, at = [], 0
-    for m in TURNS.finditer(want):
-        rule += [letters(want[at:m.start()]), f"(@?{re.escape(m[0][1:])}(?:[ .]?[\\w'-]++){{0,2}}?)" if m["who"] else ""]
-        at = m.end()
-    if not rule:
+    """Is this the text that was typed, apart from emoji that became pictures, names that were filled in, and dashes that became the dots of a list? Gives it with the names as they are now.
+    part: it can be a part of what stands there. "start": but nothing may stand in front of it."""
+    if HEADS.search(want) and len(TWICE.findall(now)) > len(TWICE.findall(want)):
         return ""
-    hit = (re.search if part else re.fullmatch)(r"\s*".join(filter(None, rule + [letters(want[at:])])), re.sub(EMOJI + "|\ufffc", "", now, flags=re.I).strip(), re.I)
-    names = iter(hit.groups()) if hit else ()
+    heads = " ".join(HEADS.sub(lambda m: "\ue001 " if numbered(m[0]) else "\ue002 " if m[0].strip()[0] in "#>" else "\ue003 " if "[" in m[0] else "\ue000 ", want).split())
+    typed, (want, now) = want, (" ".join(x.split()) for x in (want, now))
+    if want.casefold() == now.casefold() or part and (now.casefold().startswith(want.casefold()) if part == "start" else want.casefold() in now.casefold()):
+        return want or " "
+    letters = lambda t: r"\s*+".join(map(re.escape, "".join(t.split())))        # a picture leaves empty lines where it is. "+": what is behind a gap never changes how long it was, and to try that out takes for ever with a long list
+    rule, at, kinds = "", 0, []
+    for m in AS_SHOWN.finditer(heads):
+        rule = r"\s*+".join(filter(None, (rule, letters(heads[at:m.start()]))))
+        if not m["emoji"]:                      # the next line of a list does not stick to the one before
+            rule += (r"\s++" if m["head"] else r"\s*+") * bool(rule) + (SHOWN[m["head"]] if m["head"] else f"(@?{re.escape(m[0][1:])}(?:[ .]?[\\w'-]++){{0,2}}?)")
+        kinds += ["number"] * (m["head"] == "\ue001") + ["name"] * bool(m["who"])
+        at = m.end()
+    if not at:
+        return ""
+    rule = r"\s*+".join(filter(None, (rule, letters(heads[at:]))))
+    hit = (re.match if part == "start" else re.search if part else re.fullmatch)(rule, re.sub(EMOJI + "|\ufffc", "", now, flags=re.I).strip(), re.I)
+    if hit and not counted([int(re.search(r"\d+", m[0])[0]) for m in HEADS.finditer(typed) if numbered(m[0])], [x for x, kind in zip(hit.groups(), kinds) if kind == "number"], part):
+        return ""
+    names = iter([x for x, kind in zip(hit.groups(), kinds) if kind == "name"]) if hit else ()
     return TURNS.sub(lambda m: next(names) if m["who"] else m[0], want) if hit else ""
 
 
@@ -1155,7 +1218,6 @@ def bubbles(hwnd):
     return found + [(hwnd, e) for e in in_front(root, hwnd)[1]]
 
 
-HANDS = (16, 17, 18, 91, 92, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)          # shift, ctrl, alt and the Windows key, on either side
 
 
 class Moved(Stop):
@@ -1166,14 +1228,22 @@ class NoBar(Stop):
     """There is no address field here that takes an address. Nothing was opened, so it can go into a new tab."""
 
 
+class Deaf(Stop, pc.Trouble):
+    """The window took no key. For whoever expects a step to stop, and for whoever expects trouble with a list or a sheet."""
+
+
 class Page(Window):
     """Same as a Window for the brain: rows with ids. Only what is visible on the page is listed."""
     settle_for = 2.5
+    in_bar = False                              # an address is being typed, so it is right that the address field has the cursor
     kept, keeps = "title doc tabs body url rows options labels text snapshot blind canvas asks".split(), Known
     url, title, body, tabs, doc = "", "", (), (), None              # until it has been read
     home = None                 # a browser window belongs to no other, see onward() in pilot.py
     loudness = None             # what the video's sound was before it was changed, for undo
     spaced, lists = False, True             # did the app put a space behind the name it filled in; does it offer names at all
+    further = None                      # how much further the numbers of a list are in the box than in what is typed: 2 when "1. milk" went on behind "2. older"
+    line, mine, signs, as_typed, dots, was_in = "", None, None, True, frozenset(), False       # see begins(). What was typed into this line so far; did the editor begin it with the sign of a list by itself; does the box show what was typed as it was typed; which kinds of list are only drawn; was the cursor seen in it
+    topbar = False              # its address field. False: not looked for yet
     quit = staticmethod(lambda: False)      # did he say stop? Then a slow page is not waited for any longer
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
     cleared = ""                # what was closed on the way to a control
@@ -1838,6 +1908,7 @@ class Page(Window):
         if was:
             time.sleep(.03)                     # pressed at once, it still hits what was there
 
+    @native.single
     def tap(self, x, y, hwnd=None, pause=.012, top=False):
         """top: it is a part of the browser itself and not of the page, such as a line of the list under the address field."""
         self.stir()
@@ -1856,7 +1927,7 @@ class Page(Window):
                 if keys and not top and self.other_tab():       # both of these take a moment
                     raise Moved("you went to another tab, so nothing was pressed there")
                 try:
-                    self.tell(message, keys, spot, hwnd, keys)
+                    self.tell(hwnd, message, keys, spot)
                 except Stop:
                     if keys:                    # once it answers again it must not believe that the button is still down
                         u.PostMessageW(hwnd, 0x202, 0, spot)
@@ -1866,7 +1937,7 @@ class Page(Window):
         if u.AttachThreadInput(me, them, True):
             try:
                 u.GetKeyboardState(was)
-                held = [k for k in (16, 17, 18, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5) if was[k] & 0x80]
+                held = [k for k in native.HANDS if was[k] & 0x80]
                 if held:                # he holds ctrl, or the browser never saw him let go of it: a link would open in a new tab
                     free = (c.c_ubyte * 256)(*was)
                     for k in held:
@@ -1874,12 +1945,13 @@ class Page(Window):
                     u.SetKeyboardState(free)
                     for message, keys in ((0x200, 0), (0x201, 1), (0x202, 0)):
                         u.SendMessageTimeoutW(hwnd, message, keys, spot, 2, 800, c.byref(out))
-                    u.SetKeyboardState(was)
+                    u.SetKeyboardState(native.as_held(was))
                     return
             finally:
                 u.AttachThreadInput(me, them, False)
         for message, keys in ((0x200, 0), (0x201, 1), (0x202, 0)):
-            self.tell(message, keys, spot, hwnd)
+            u.PostMessageW(hwnd, message, keys, spot)
+            native.FED.pop(self.at["window_id"], None)
             time.sleep(pause)
 
     def aimed(self):
@@ -1895,34 +1967,26 @@ class Page(Window):
         """Firefox takes no press and no key for a page that has only been there for a tenth of a second, so that nobody hits what he has not seen yet. Nothing says that they are lost."""
         time.sleep(max(0, Known.of(self.at["window_id"]).since + .15 - time.perf_counter()))
 
-    def tell(self, message, a, b, hwnd=None, button=None):
-        """A press or a letter for the window. It waits in the window's queue, except in Firefox: that looks through its queue for the letter of each key, does not find it yet,
-        and then takes one enter for two. So Firefox gets each one straight away, and has taken it when this is over.
-        button: for his mouse, and says whether the left one is down. Firefox asks Windows for that and does not go by the message; and shift, ctrl and alt do not count then."""
-        hwnd = hwnd or self.at["window_id"]
-        if not fox(hwnd):
-            u.PostMessageW(hwnd, message, a, b)
-            return
+    def tell(self, hwnd, message, keys, spot):
+        """Firefox: a movement or a press, taken at once. It asks Windows whether the button is down and does not go by the message; and shift, ctrl and alt of his do not count."""
         self.ripe()
-        if button is None:                      # last of all: he can go to another window while it waits
-            self.aimed()
-        me, them, was = c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(hwnd, None), (c.c_ubyte * 256)()
-        joined = button is not None and u.AttachThreadInput(me, them, True)
+        me, them, now = c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(hwnd, None), (c.c_ubyte * 256)()
+        joined = u.AttachThreadInput(me, them, True)
         try:
             if joined:
-                u.GetKeyboardState(was)
-                now = (c.c_ubyte * 256)(*was)
-                now[1] = 0x80 if button else 0
-                for k in (16, 17, 18, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5):
+                u.GetKeyboardState(now)
+                now[1] = 0x80 * keys
+                for k in native.HANDS:
                     now[k] = 0
                 u.SetKeyboardState(now)
-            took = u.SendMessageTimeoutW(hwnd, message, a, b, 2, 3000, c.byref(c.c_size_t()))
+            took = u.SendMessageTimeoutW(hwnd, message, keys, spot, 2, 3000, c.byref(c.c_size_t()))
         finally:
             if joined:
-                u.SetKeyboardState(was)
+                now[1] = 0x80 if u.GetAsyncKeyState(1) & 0x8000 else 0
+                u.SetKeyboardState(native.as_held(now))
                 u.AttachThreadInput(me, them, False)
         if not took and u.IsWindow(w.HWND(hwnd)):
-            raise Stop("Firefox is not answering right now")
+            raise Deaf("Firefox is not answering right now")
 
     def hover(self, x=None, y=None):
         """Point at the upper middle of the page, where a video is, so that it shows its buttons. His own mouse stays where it is."""
@@ -1934,6 +1998,7 @@ class Page(Window):
                 p.x, p.y = x - step, y - step
                 u.ScreenToClient(self.at["window_id"], c.byref(p))
                 u.PostMessageW(self.at["window_id"], 0x200, 0, (p.y & 0xFFFF) << 16 | p.x & 0xFFFF)
+                native.FED.pop(self.at["window_id"], None)
                 time.sleep(.015)
             time.sleep(.09)
 
@@ -1962,7 +2027,7 @@ class Page(Window):
                 return makes_sound(e)
         return False
 
-    def loud(self, slider, act, to=None):
+    def loud(self, slider, act, to=None, by=None):
         """The video's own sound, as its slider and its button do it. Gives the volume it ended up at."""
         button = lambda: next((r for r in self.steady().body if r["role"] == "Button" and re.match(r"(?:un)?mute\b", r["label"], re.I)), None)
         silent = lambda b: b["label"].casefold().startswith("unmute")
@@ -1990,7 +2055,7 @@ class Page(Window):
         now = lambda: 100 * (q.CurrentValue - low) / ((high - low) or 1)
         was = now()
         self.loudness = was, now
-        want = max(0, min(100, was + 10 if act == "louder" else was - 10 if act == "quieter" else float(to)))
+        want = max(0, min(100, was + (by or 10) if act == "louder" else was - (by or 10) if act == "quieter" else float(to)))
 
         def settled(old, wait):
             end = time.perf_counter() + wait
@@ -2058,15 +2123,10 @@ class Page(Window):
         """A video on YouTube is opened by its link, and by its address when that link leads somewhere else by now. Never by the place where it lies: an advert that slides in there would get the press. Gives whether it was one."""
         if not r.get("web") or r["role"] != "Hyperlink" or not OF_YOUTUBE.match(getattr(self, "url", "") or "") or not A_VIDEO.match(r.get("value") or ""):
             return False
+        still = self.staying()
+        if not self.still_there():              # he can have gone to another tab. The link would open the video in the one behind it, and the address in the one he is in now
+            raise Moved("another page is in front by now, so I did not open the video there. Say it again where you want it")
         if not self.press(r):
-            still = self.staying()
-            try:                                # that the link leads somewhere else can also mean that he went to another tab, and the address would open in that one
-                now = showing(client().ElementFromHandle(self.at["window_id"]), self.at["window_id"])
-                mine = bool(now and self.doc and client().CompareElements(now, self.doc))
-            except comtypes.COMError:
-                mine = False
-            if not mine:
-                raise Moved("another page is in front by now, so I did not open the video there. Say it again where you want it")
             self.visit(r["value"], still)
         return True
 
@@ -2088,6 +2148,117 @@ class Page(Window):
         except (comtypes.COMError, ValueError, AttributeError):
             return False
 
+    def wandered(self):
+        """A function that says whether he went to another tab, or to another box in this window. For while he holds a key in this browser: it can be ctrl+tab or ctrl+l, and what waits for him to let go would land there."""
+        a, hwnd = client(), self.at["window_id"]
+        tab = next((t["el"] for t in self.tabs or () if t["selected"]), None)
+
+        def cursor():
+            """What has it in this window, and whether that is the address field."""
+            try:
+                bar = ask_field(hwnd, lambda e: e.CurrentHasKeyboardFocus and e)
+                if bar:
+                    return bar, True
+                return self.with_cursor() if self.fox else self.doc and self.doc.FindFirst(4, a.CreatePropertyCondition(FOCUS, True)) or None, False
+            except comtypes.COMError:           # that page is gone
+                return None, False
+        had, _ = cursor()
+
+        def is_it():
+            try:
+                if tab is not None and not tab.GetCurrentPropertyValue(PICKED):
+                    return True
+                now, bar = cursor()
+                return bar and not self.in_bar or bool(had) and not (now and a.CompareElements(had, now))
+            except comtypes.COMError:           # that tab is closed, or what had the cursor is gone
+                return True
+        return is_it
+
+    def let_go(self, them, minds, stay):
+        """He presses something in this very browser: all its windows share one keyboard, and there it has to count. So it waits until he lets go, and then looks again where a key would land."""
+        busy = lambda: u.GetWindowThreadProcessId(u.GetForegroundWindow(), None) == them and any(u.GetAsyncKeyState(k) & 0x8000 for k in minds)
+        if not busy():
+            return
+        went, end, free = self.wandered(), time.perf_counter() + 2, None
+        while free is None or time.perf_counter() - free < .12:        # the browser needs a moment to do what he pressed, and he can press the next one
+            time.sleep(.01)
+            free = None if busy() else free or time.perf_counter()
+            if time.perf_counter() > end:
+                raise Deaf("he is holding shift, ctrl or alt in this browser right now, so this was not pressed")
+        if went():
+            raise Moved("you went to another tab or box in that browser meanwhile, so this was not pressed")
+        stay and stay()
+
+    @contextlib.contextmanager
+    def held(self, keys=(), minds=native.HANDS[:5], stay=None):
+        """Meanwhile this window believes that these keys are held, and no others. It would count in what he holds for something else, also while he types in another program: shift for a capital there makes shift+enter of enter and ctrl+shift+a of ctrl+a, and ctrl for a copy there makes ctrl+enter, which sends in many mails and chats. His own keyboard never sees it."""
+        me, them = c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None)
+        self.let_go(them, minds, stay)
+        with native.JOINED:
+            if not u.AttachThreadInput(me, them, True):
+                raise Deaf("the window does not take shortcuts right now")
+            now = (c.c_ubyte * 256)()
+            try:
+                u.GetKeyboardState(now)
+                for k in native.HANDS:
+                    now[k] = 0x80 if k in keys else 0
+                u.SetKeyboardState(now)
+                yield
+            finally:
+                u.SetKeyboardState(native.as_held(now))
+                u.AttachThreadInput(me, them, False)
+
+    def hears(self, again=False):
+        """Does the window take what is handed over to it? That overtakes what still waits in its queue, such as a click, so those have their turn first. No: it is gone.
+        again: they had it, and this is only about now."""
+        hwnd, out = w.HWND(self.at["window_id"]), c.c_size_t()
+        again = again or time.perf_counter() - native.FED.get(self.at["window_id"], 0) < .3
+        for _ in range(1 if again else 4):
+            again or time.sleep(.001)
+            if not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 5000, c.byref(out)):
+                if u.IsWindow(hwnd):
+                    raise Deaf("the window does not answer right now, so nothing was pressed")
+                return False
+        return True
+
+    def stroke(self, code, letter=0, held=()):
+        """A key, its letter, and the key up again. Handed over: from a key in its queue a browser makes the letter by itself, and with one beside it enter sent a form twice. Firefox makes that of enter, tab, escape and backspace in any case."""
+        hwnd, scan, out = w.HWND(self.at["window_id"]), u.MapVirtualKeyW(code, 0), c.c_size_t()
+        wide = 1 << 24 if code in (33, 34, 35, 36, 37, 38, 39, 40, 46) else 0
+        down, up = (0x104, 0x105) if 18 in held and 17 not in held else (0x100, 0x101)
+        left = [(down, code, 1 | scan << 16 | wide), *[(0x102, letter, 1 | scan << 16)] * (letter > 0 and not (self.fox and letter in (8, 9, 13, 27))), (up, code, 1 | scan << 16 | wide | 3 << 30)]
+        gone, begun = "that window is closed by now, so this was not pressed", False
+        if not self.hears():
+            raise Deaf(gone)
+        if self.fox:
+            self.ripe()
+            self.aimed()                        # last of all: he can go to another window while it waits
+        takes = lambda m, ms: u.SendMessageTimeoutW(hwnd, *m, 2, ms, c.byref(out))
+        try:
+            with self.held(held):
+                if not self.hears(True):
+                    raise Deaf(gone)
+                for n, m in enumerate(left):
+                    begun = True
+                    if takes(m, 800):
+                        continue
+                    native.FED.pop(self.at["window_id"], None)
+                    if not u.IsWindow(hwnd):    # the key closed it
+                        return
+                    took, last = takes((0, 0, 0), 200), m is left[-1]
+                    if took or n:
+                        u.PostMessageW(hwnd, *left[-1])         # no key stays down
+                    if last or took and (not u.IsWindowEnabled(hwnd) or u.GetLastActivePopup(hwnd) not in (None, 0, self.at["window_id"])):        # the key did arrive: it opened a question, and that keeps the window busy
+                        return
+                    raise Deaf("the window was busy just then, so perhaps that key did not arrive" if took else "the window stopped answering, so perhaps that key did not arrive")       # what it does not take in that time is dropped
+        except Deaf:
+            if u.IsWindow(hwnd):
+                raise
+            if not begun:
+                raise Deaf(gone) from None
+            return                              # the key closed it
+        native.FED[self.at["window_id"]] = time.perf_counter()
+
     def chord(self, keys):
         """A key with ctrl, shift or alt held, for this window only: the user's own keyboard never sees it."""
         self.stir()
@@ -2096,32 +2267,12 @@ class Page(Window):
         code = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isalnum() else None)
         if None in held or code is None:
             raise Stop(f"the keys {keys!r} cannot be pressed here")
-        hwnd, me = w.HWND(self.at["window_id"]), c.windll.kernel32.GetCurrentThreadId()
-        them, scan, out = u.GetWindowThreadProcessId(hwnd, None), u.MapVirtualKeyW(code, 0), c.c_size_t()
-        wide = 1 << 24 if code in (33, 34, 35, 36, 37, 38, 39, 40, 46) else 0
-        self.ripe()
-        self.aimed()
-        if not u.AttachThreadInput(me, them, True):
-            raise Stop("the window does not take shortcuts right now")
-        was, now = (c.c_ubyte * 256)(), (c.c_ubyte * 256)()
-        try:
-            u.GetKeyboardState(was)
-            u.GetKeyboardState(now)
-            for k in HANDS:                     # joined like this, it has every key as his hands have it: shift for a capital in another program would make ctrl+shift+a of ctrl+a, and that opens something else
-                now[k] = 0
-            for h in held:
-                now[h] = 0x80
-            u.SetKeyboardState(now)
-            down, up = (0x104, 0x105) if 18 in held and 17 not in held else (0x100, 0x101)
-            u.SendMessageTimeoutW(hwnd, down, code, 1 | scan << 16 | wide, 2, 800, c.byref(out))
-            if code == 13 and held in ([], [16]):
-                fox(hwnd.value) or u.SendMessageTimeoutW(hwnd, 0x102, 13, 1 | scan << 16, 2, 800, c.byref(out))
-            elif held in ([], [16]) and len(last) == 1 and (last.isalpha() or not held):       # as a keyboard does it: some pages wait for the letter and not for the key. One that took the key is sent no letter, Chrome sees to that
-                u.SendMessageTimeoutW(hwnd, 0x102, ord(last.upper() if held else last), 1 | scan << 16, 2, 800, c.byref(out))
-            u.SendMessageTimeoutW(hwnd, up, code, 1 | scan << 16 | wide | 3 << 30, 2, 800, c.byref(out))
-        finally:
-            u.SetKeyboardState(was)
-            u.AttachThreadInput(me, them, False)
+        letter = 0
+        if code == 13 and held in ([], [16]):
+            letter = 13
+        elif held in ([], [16]) and len(last) == 1 and (last.isalpha() or not held):       # as a keyboard does it: some pages wait for the letter and not for the key. One that took the key is sent no letter, Chrome sees to that
+            letter = ord(last.upper() if held else last)
+        self.stroke(code, letter, held)
 
     def lines(self, r):
         """Does this box hold more than one line? Firefox says it only in the language of screen readers. If it does not say it there either, it is one that has a line break in it, or an editor of the
@@ -2163,33 +2314,278 @@ class Page(Window):
             pass
         return 0
 
-    def write(self, text, many, more=False, still=None, bar=False):
+    def begins(self, line="", mine=None, had_it=False):
+        """A text of its own begins here. line: what the last line of the box has in it already. mine: the part of it that has the cursor, from aim().
+        signs: the one that its editor has just put there; unsigned: which kinds of list are left to him to go on with. had_it: did the box have the cursor when it was pressed?"""
+        self.line, self.mine, self.signs, self.unsigned, self.as_typed, self.dots, self.was_in, self.further = line, mine, None, set(), True, set(), had_it, None
+
+    def write(self, text, many, more=False, box=None, line="", still=None, bar=False, had_it=False):
         """Type. A new line is shift+enter where the box has lines, because a bare enter sends in many chats; elsewhere it is a space.
         more: this goes on where the last piece ended, and whoever says so looks whether the cursor is still there. Else that is done here, in Firefox, before each piece.
-        still: says whether it is where it has to be. Without that it has to stay where it is now. bar: that is the address field, which all tabs share, so there it is asked before each letter."""
+        box: this is typed at the end of that one, so it can be read what its editor puts there by itself. line: what its last line has in it already.
+        still: says whether the cursor is where it has to be. Without that it has to stay where it is now. bar: that is the address field, which all tabs share, so there it is asked before each letter. had_it: see begins()"""
         if self.fox and not more:
             still, bar = (still, bar) if still else self.rooted()
-            if (sent := self.pieces(text if bar else BITS.findall(text), many, still)) < len(text):
+            self.begins(line)
+            if (sent := self.pieces(text if bar else BITS.findall(text), many, still, box=box)) < len(text):
                 raise Moved(f"{'only a part of the text was typed' if sent else 'nothing was typed'}: the cursor went on to another box")
             return
         self.spaced = more and self.spaced
+        if not more:
+            self.begins(line, had_it=had_it)
         parts = text.replace("\r", "").split("\n")
         if not many:
+            if box and had_it and self.gone_from(box):
+                raise Astray("the cursor went somewhere else before I could type, so nothing was typed")
             return self.chars(" ".join(parts))
         over = self.quit()                      # a stop from before is not about this: he may be dictating by now
         for n, part in enumerate(parts):
             if n:
                 if self.quit() and not over:
                     raise Stop("he said stop in the middle of the text")
+                if self.signs:                  # an empty line ends the list
+                    self.unsign(box)
+                listed, last, self.line, self.signs = LISTED.match(self.line), self.line, "", None
+                kind = listed and (numbered(listed[0]), listed[1] > "", listed[2] > "")      # an editor can take a dash for a list, and not one that is set in, or one to tick off
+                asks = box and listed and kind not in self.unsigned
+                before = asks and self.by_now(box, last[listed.end():])
+                if box and self.gone_from(box):
+                    raise Astray("the cursor went to another box while I was typing, so I stopped there")
                 time.sleep(.05)
                 self.chord("shift+enter")
                 time.sleep(.03)
+                if asks and (kind in self.dots or not (sign := self.signed(box, before))):
+                    end, sign = before.rpartition("\n")[2].strip().casefold(), ""
+                    if end and end in (last[listed.end():].strip().casefold(), last[listed.start(2):].strip().casefold()):       # it took the sign for itself and draws a dot that is no letter, or a number. The next line has one, too
+                        self.dots.add(kind)
+                        sign = re.sub(r"\d+", lambda m: str(int(m[0]) + 1), last[:listed.start(2)]) + (listed[2] if not end.startswith("[") else "")
+                    else:
+                        self.unsigned.add(kind)
+                self.signs = asks and sign and (sign, listed[1]) or None
+            sign, there = LISTED.match(part), self.signs or not n and READY.search(self.line) and (self.line, None)
+            number = lambda x: int((re.search(r"\d+", x) or [0])[0])
+            if sign and numbered(sign[0]) and self.further is None:
+                self.further = max(0, number(there[0]) - number(sign[0])) if there and number(sign[0]) == 1 else 0
+            if part and there:                  # the editor has begun this line with a sign already, or it stood there before
+                box_ = "[" in there[0]
+                if sign and numbered(sign[0]) == numbered(there[0]) and there[1] in (sign[1], None) and number(sign[0]) in (number(there[0]), 1, number(there[0]) - (self.further or 0)) and (not box_ or sign[2] and ("[ ]" in sign[2]) == ("[ ]" in there[0])):
+                    part = part[sign.end():] if box_ or not sign[2] else part[sign.start(2):].lstrip(" \t")
+                    self.line = sign[0] if box_ or not sign[2] else part[:0] + sign[0][:sign.start(2)] + " "
+                elif box and (self.signs or sign):          # another kind of list begins, or none
+                    self.unsign(box)
+                    self.line = ""
+                self.signs = None
+            if box and part and self.gone_from(box):
+                raise Astray("the cursor went to another box while I was typing, so I stopped there")
+            self.line += part
             for bit in filter(None, NAMED.split(part)):
                 old = {r["id"] for r in self.body}
                 self.chars(bit[1:] if self.spaced and bit[0] == " " else bit)
                 self.spaced = bool(NAMED.fullmatch(bit)) and self.mention(bit[1:], old)
+        if self.signs and not more:             # it ended with a new line, and the editor began that one
+            self.unsign(box)
 
-    def pieces(self, bits, many, still, spaced=False):
+    def by_now(self, box, end):
+        """What is in the box, once it shows this at its end: it can need a moment for the last letters. One that shows them in its own way, such as a name as a button, is not waited for at every line."""
+        till, end = time.perf_counter() + .3 * self.as_typed, end.strip().casefold()
+        while not (now := self.value_of(box)).strip().casefold().endswith(end):
+            if time.perf_counter() > till:
+                self.as_typed = False
+                break
+            time.sleep(.01)
+        return now
+
+    def signed(self, box, before):
+        """The next dash or number of the list, if the editor began the new line with that by itself. Nothing: this one does not do that. before: what was in the box, for one that shows the new line itself late."""
+        end = time.perf_counter() + .4
+        while time.perf_counter() < end:
+            now = self.value_of(box)
+            if now != before:
+                if there := READY.search(now):
+                    return there[0].strip()
+                before, end = now, min(end, time.perf_counter() + .2)
+            time.sleep(.01)
+        return ""
+
+    def astray(self, box):
+        """Is the cursor on something else than this box, a part of it or what stands around it? He may have clicked there by now, and a letter or a mail of his would go with the next backspace.
+        Only a yes that lasts is one: a page can need a moment to say where the cursor is."""
+        el, end = box["el"], time.perf_counter() + .3
+        while True:
+            try:
+                away = self.up_there() or not self.cursor_in(box, self.mine) if self.fox else self.up_there() or not el.CurrentHasKeyboardFocus and (not (e := self.focused()) or not self.kin(el, e))
+            except comtypes.COMError:           # the page has taken it away
+                away = True
+            if not away or time.perf_counter() > end:
+                return away
+            time.sleep(.03)
+
+    def gone_from(self, box):
+        """The same before what is typed, where only another box counts, or the address field: a page can put a new box in the place of this one while it is written in."""
+        try:
+            if self.up_there():
+                return True
+            if self.fox:                        # each key goes to whatever has the cursor there
+                return self.astray(box)
+            if box["el"].CurrentHasKeyboardFocus:
+                self.was_in = True
+                return False
+            e = self.writes_in()
+            if e is False:                      # in no box at all: on a button, the next new line would press it. Unless the page says that he goes through a list, that is about what is typed
+                e = self.focused()
+                if e and self.kin(box["el"], e):        # the page calls it a group, and it is what is written in inside this box
+                    self.was_in = True
+                    return False
+                return (bool(e.CurrentIsKeyboardFocusable) if e else self.was_in) and self.astray(box)
+            if e and self.kin(box["el"], e):
+                self.was_in = True
+                return False
+            return bool(e) and self.astray(box)
+        except comtypes.COMError:
+            return False
+
+    def got_it(self, box):
+        """Does this box, or a part of it, say that it has the cursor? Some never say it."""
+        self.was_in = False
+        self.gone_from(box)
+        return self.was_in
+
+    def up_there(self):
+        """Is the cursor in the address field? The page goes on saying that it is in a box of its own."""
+        try:
+            self.topbar = field(self.at["window_id"]) if self.topbar is False else self.topbar
+            return bool(self.topbar and self.topbar.CurrentHasKeyboardFocus)
+        except comtypes.COMError:
+            self.topbar = False
+            return False
+
+    def focused(self):
+        return self.doc and self.doc.FindFirst(4, client().CreatePropertyCondition(FOCUS, True))
+
+    def kin(self, el, e):
+        """Is e this box, a part of it that takes letters, an editor around it, or what is chosen in the list under it? The page as a whole is not, nor is a dialog around it or a button in it: they would take the keys for themselves."""
+        a, kind = client(), e.CurrentControlType
+        if kind == 50030 and e.GetCurrentPropertyValue(READONLY) is True:
+            return False
+        if kind in (50007, 50011) and self.under(el, e):
+            return True
+        writes = kind in (50003, 50004, 50030) or bool(e.GetCurrentPropertyValue(CANTYPE)) and e.GetCurrentPropertyValue(READONLY) is not True
+        for up, other in ((e, el), (el, e)):
+            if not writes and (up is el or kind in PRESSED):
+                return a.CompareElements(e, el)
+            for _ in range(12):
+                if not up:
+                    break
+                if a.CompareElements(up, other):
+                    return True
+                up = a.RawViewWalker.GetParentElement(up)
+        return False
+
+    @staticmethod
+    def under(el, e):
+        """Is this an entry of the list that has opened under this box? While he goes through one with the arrows, the page says that the cursor is on the entry, and it is in the box all the same.
+        The box names its list. If it does not, then it says that one is open, or that it offers one and the entry is one that cannot have the cursor itself."""
+        a = client()
+        try:
+            its = el.GetCurrentPropertyValue(LISTS).QueryInterface(U.IUIAutomationElementArray)
+        except (AttributeError, ValueError):
+            its = None
+        if not (its and its.Length):
+            up = a.RawViewWalker.GetParentElement(e)
+            if not up or not re.search("expanded=true" if e.CurrentIsKeyboardFocusable else r"expanded=true|haspopup=(?!false)", el.CurrentAriaProperties or ""):
+                return False
+            b, r = el.CurrentBoundingRectangle, up.CurrentBoundingRectangle
+            return r.left < b.right and r.right > b.left and min(abs(r.top - b.bottom), abs(b.top - r.bottom)) < b.bottom - b.top + 60
+        for i in range(its.Length):
+            up = e
+            for _ in range(8):
+                if not up:
+                    break
+                if a.CompareElements(up, its.GetElement(i)):
+                    return True
+                up = a.RawViewWalker.GetParentElement(up)
+        return False
+
+    def wipe(self, box, had, all_of_it=False):
+        """What is selected goes. Only needed when nothing takes its place, or when it is a list: in many editors its first sign would stay, and the new text would begin behind it."""
+        listed = LISTED.match(had + " x")
+        if listed or all_of_it:
+            if self.astray(box):
+                raise Astray("the cursor went somewhere else at that moment, so nothing was typed")
+            self.key("backspace")
+            if listed:
+                time.sleep(.05)
+                self.unsign(box)
+
+    def unsign(self, box):
+        """What comes now does not belong to the list any more: the sign goes away again. Where it is made of letters, all of its line is marked first. Where it is drawn, there is nothing to mark, and backspace ends the list."""
+        inside = self.bare_line(box)[:1] in (" ", "\t")
+        for n in range(4):
+            last = self.bare_line(box)
+            if not (READY.search(self.value_of(box)) or n and inside and last and not last.strip(" \t") or not n and self.signs and not last):
+                break
+            if self.astray(box):
+                raise Astray("the cursor went somewhere else while I was typing, so I stopped there")
+            if self.further_up(box):
+                raise Stop(HIS)
+            self.chord("shift+home")
+            if not self.only_a_sign(box):
+                self.key("right")               # what was marked is not any more, and the cursor is where he put it
+                raise Stop(HIS)
+            self.key("backspace")
+            time.sleep(.05)
+        self.signs = None
+
+    def marked(self, box):
+        """What is marked in this box, and what stands behind that or behind the cursor. Nothing: the box does not say it."""
+        with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+            text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            its, rest = text.GetSelection(), text.DocumentRange
+            if its.Length:
+                rest.MoveEndpointByRange(0, its.GetElement(0), 1)
+                return tuple(re.sub("[\u200b\ufeff\ufffc]", "", x.GetText(-1) or "") for x in (its.GetElement(0), rest))
+        return None
+
+    def further_up(self, box):
+        """Did he click into an earlier line of this very box? What would be marked and taken away then are words of his. Only a yes that lasts is one: the page can be late to say where the cursor is."""
+        end = time.perf_counter() + .3
+        while (now := self.marked(box)) and self.words_behind(box, now):
+            if time.perf_counter() > end:
+                return True
+            time.sleep(.02)
+        return False
+
+    def words_behind(self, box, now):
+        """Does any of the text of this box stand behind what is marked? Else that is a part of the editor, such as its buttons."""
+        flat = lambda t: "".join(t.split())
+        return bool(flat(now[1])) and flat(self.all_of(box)).endswith(flat(now[1]))
+
+    def only_a_sign(self, box):
+        """Is nothing marked but the sign of a list, and spaces, in the last line? A dot that is drawn cannot be marked, so then it is nothing at all."""
+        end = time.perf_counter() + .08
+        while (now := self.marked(box)) and not now[0] and time.perf_counter() < end:
+            time.sleep(.01)
+        return not now or bool(BARE.fullmatch(now[0])) and not self.words_behind(box, now)
+
+    def bare_line(self, box):
+        """The last line of a box with the spaces in it, if it says those."""
+        with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+            text = box["el"].GetCurrentPropertyValue(VALUE)
+            if self.fox and box.get("plain"):   # of an editor Firefox gives only the beginning, and that without its lines
+                text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(-1)
+                text = written(box["el"], -1) + text[len(text.rstrip()):].replace("\n", "")
+            return re.sub("[\u200b\ufeff\r]", "", text or "").rpartition("\n")[2]
+        return ""
+
+    def waits(self, box, had):
+        """Does it end with the sign of a list and nothing behind it, so that what comes belongs there? "5." alone is only that if a space follows, and the box says whether one does."""
+        return bool(READY.search(had)) and (self.bare_line(box)[-1:].isspace() or had[-1] in "\u2022\u25e6\u25aa\u2023")
+
+    def so_far(self, box, had):
+        """What its last line has in it already. An editor can leave out the space behind a sign that waits."""
+        return re.sub(r"\s*$", " ", self.bare_line(box) or had.rpartition("\n")[2]) if self.waits(box, had) else had.rpartition("\n")[2]
+
+    def pieces(self, bits, many, still, spaced=False, box=None):
         """Type them one after the other, as long as still() says that the cursor is where it was. Gives how many letters were sent."""
         sent, self.spaced, over, named = 0, spaced, self.quit(), False
         for bit in bits:
@@ -2200,7 +2596,10 @@ class Page(Window):
                 time.sleep(.02)
             if not here:
                 break
-            self.write(bit, many, True)
+            try:
+                self.write(bit, many, True, box)
+            except Astray:
+                break
             sent, named = sent + len(bit), bit[0] == "@"
         return sent
 
@@ -2277,6 +2676,13 @@ class Page(Window):
         hit, many = same(text, now, part), len(re.findall(EMOJI, text, re.I))
         return hit if hit and (not many or len(re.findall(EMOJI, now, re.I)) + self.pictures(r) - less >= many) else ""
 
+    def keeps_numbers(self, r, text):
+        """It is all there. But an editor can put a number of its own in the place of his a moment later, and with "1, 3, 7" that matters."""
+        if not skips(text):
+            return True
+        time.sleep(.25)
+        return bool(self.took(r, text, None, True))
+
     def mixed(self, r):
         """Firefox: would this box lose something if it were given its text anew? Of an editor of the page's own only the beginning is read."""
         try:
@@ -2284,31 +2690,51 @@ class Page(Window):
         except comtypes.COMError:
             return True
 
+    def exact(self, r):
+        """All that is in a box, with the spaces and empty lines at both ends, for giving it back whole. When it cannot be read that is said: it may be full."""
+        try:
+            if r.get("is_password") or knobs.says(self, r) is not None:
+                return self.value_of(r)
+            text = r["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(-1) if r.get("plain") else r["el"].GetCurrentPropertyValue(VALUE)
+            return str(text or "").replace("\u200b", "").replace("\ufeff", "")
+        except (comtypes.COMError, ValueError, AttributeError):
+            raise Stop("Firefox does not say what is in that box just now, and it only takes the whole text anew. So nothing was changed")
+
     def add(self, r, value):
         """Type after what is already in the box."""
-        had, seen, many, said = self.all_of(r), self.pictures(r), self.lines(r), value
-        value = ("" if not (had or seen) or had[-1:].isspace() or value[:1] in "\n ,.;:!?" else "\n" if many else " ") + value
+        had, seen, many, more = self.all_of(r), self.pictures(r), self.lines(r), value
+        waits = self.waits(r, had)              # a sign with nothing behind it waits for this
+        gap = lambda had: "" if not (had or seen) or had[-1:].isspace() or more[:1] in "\n ,.;:!?" or waits else "\n" if many else " "
+
+        def whole():
+            """For giving it back all at once: with the spaces and empty lines at both ends of it."""
+            full = self.exact(r) if self.fox else had
+            full = full if full.strip() else had
+            return full + " " * (waits and not full[-1:].isspace()) + gap(full) + more
+        value, said = gap(had) + value, value
         plain = lambda: not ((had.strip() or seen) and self.mixed(r))       # else it would lose its links and pictures
         if self.apart():
             plain() or self.aimed()
-            return self.set(r, had + value)
+            return self.set(r, whole())
         if not (mine := self.aim(r)):           # typed now, it would end up where he was writing
             if plain():
-                return self.anew(r, had + value)
+                return self.anew(r, whole())
             raise Stop(f"{r['label']!r} did not take the cursor, so nothing was typed")
+        had_it = not self.fox and self.got_it(r)          # else it may be late to say it: asked once more below
         if had or seen:
             self.chord("ctrl+end")
             time.sleep(.15)
-        if (sent := self.letters(r, mine, value, many)) < len(value):
+        had_it = had_it or not self.fox and self.got_it(r)
+        if (sent := self.letters(r, mine, value, many, self.so_far(r, had), had_it)) < len(value):
             return self.finish(r, had, said, max(0, sent - len(value) + len(said)), many, seen)
-        flat = lambda t: " ".join(t.split()).casefold()
-        was, end = flat(had), time.perf_counter() + 1.2 + len(value) / 1000
+        was, end = " ".join((had.rpartition("\n")[0] if waits else had).split()), time.perf_counter() + 1.2 + len(value) / 1000          # was: a sign that waits can go, or become another one
         while time.perf_counter() < end:
             time.sleep(.03)
             shown = " ".join(self.all_of(r).split())
-            now = flat(shown)
-            new = now[len(was):] if now.startswith(was) else None if self.fox else now         # the same words can have stood there before
-            if new is not None and self.took(r, value, new, True, seen) and len(now) >= len(was):
+            new = beyond(had, shown)            # the same words can have stood there before
+            if waits and new == shown:
+                new = beyond(was, shown)
+            if (new != shown or not was or not self.fox) and self.took(r, value, new, True if new == shown else "start", seen) and len(shown) >= len(was) and self.keeps_numbers(r, value):
                 return
         raise Stop(f"the box shows {shown[-80:]!r} at its end, not what was typed")
 
@@ -2335,31 +2761,53 @@ class Page(Window):
                     time.sleep(.25)
                 except (comtypes.COMError, ValueError, AttributeError):
                     return self.set(r, flow.whole(check))
-        gap = "" if here or not add or not had or had[-1:].isspace() or flow.text[:1] in "\n ,.;:!?" else "\n" if many else " "
-        last, held, self.spaced, done, before = 0.0, "", False, -len(gap), gap
+        waits = not here and add and self.waits(r, had)
+        was = had.rpartition("\n")[0] if waits else had        # see add()
+        gap = "" if here or not add or not had or had[-1:].isspace() or waits else "\n" if many else " "
+        last, held, self.spaced, done, before, still = 0.0, "", False, None, "", self.stays_in(r, mine)
+        self.begins("" if here or not add else self.so_far(r, had), mine)
+        try:
+            if had and not here and not add and not lost:
+                self.wipe(r, had)
+        except Astray:
+            lost = True
         for piece in itertools.chain(flow.pieces(check), [""]):
             piece, held = held + piece, ""
-            if piece and (half := re.search(r"(?:^|\s)@[\w.-]*$", piece)) and not flow.over:         # half a name: wait for the rest of it
+            if piece and (half := HALF.search(piece)) and not flow.over:         # half a name, or the sign of a list: wait for the rest of it
                 piece, held = piece[:half.start()], piece[half.start():]
             if lost or not piece:
                 continue
             time.sleep(max(0, last + .03 - time.perf_counter()))
             last = time.perf_counter()
-            sent = self.pieces(BITS.findall(gap + piece), many, lambda: self.cursor_in(r, mine), self.spaced)
+            if done is None:                    # known only now: at the beginning there may be no letter of it yet
+                gap = before = "" if piece[0] in "\n ,.;:!?" else gap
+                done = -len(gap)
+            sent = self.pieces(BITS.findall(gap + piece), many, still, self.spaced, None if here else r)
             done, lost, gap = done + sent, sent < len(gap + piece), ""
+        if done is None:                        # it never had the cursor, so none of it was typed
+            done, before = 0, "" if flow.text[:1] in tuple("\n ,.;:!?") else gap
+        try:
+            if self.signs and not lost:         # it ended with a new line, and the editor began that one
+                self.unsign(r)
+        except Astray:
+            lost = True
         text = flow.text
         end = time.perf_counter() + 1.2 + len(text) / 1000
         while not lost and time.perf_counter() < end:
-            now = flat(self.all_of(r))
-            new = now if here or not add else now[len(flat(had)):] if now.startswith(flat(had)) else None        # the same words can have stood there before, or he writes in it as well
-            if new is not None and self.took(r, text, new, True, seen if add and not here else 0) and (add or len(now) <= len(flat(text)) + 2 or self.took(r, text, now)):
+            shown = " ".join(self.all_of(r).split())
+            now, new = flat(shown), beyond(had, shown) if add and not here else shown        # the same words can have stood there before, or he writes in it as well
+            if waits and new == shown:
+                new = beyond(was, shown)
+            if (new != shown or here or not add or not was.strip() or not self.fox) and self.took(r, text, new, True if new == shown else "start", seen if add and not here else 0) and \
+                    (add or len(now) <= len(flat(text)) + 2 or self.took(r, text, shown)) and self.keeps_numbers(r, text):
                 return
             time.sleep(.03)
         if here:
             raise Stop("not all of the text arrived where the cursor was")
         if add and (had or self.pictures(r)):
             if self.fox and done <= 0 and flat(self.all_of(r)) == flat(had) and not self.mixed(r):       # it never had the cursor, and loses nothing when it is given its whole text
-                return self.anew(r, had + before + text)
+                full = self.exact(r)
+                return self.anew(r, (full if full.strip() else had) + before + text)
             return self.finish(r, had, text, max(0, done), many, seen)
         self.set(r, text)
 
@@ -2368,14 +2816,14 @@ class Page(Window):
         of the text were sent. If that is all of them, they are only waited for: a busy page takes them seconds later and shows nothing meanwhile, and typed again they would be there
         twice. If the cursor went to another box, all that was sent before is in this one by then, so what is missing goes behind it. When it cannot be told what that is, nothing."""
         flat = lambda t: " ".join(t.split()).casefold()
-        was, long = flat(had), 3 + len(text) * .03
+        was, bare, long = flat(had), flat(had.rpartition("\n")[0]) if READY.search(had) else None, 3 + len(text) * .03         # bare: a sign that waited can have become another one
 
         def behind(want, wait):
             """What stands behind the old text once all of `want` is there, or nothing has come for so long. None: the old text is another one by now, or it does not come to rest."""
             last, since, end = None, time.perf_counter(), time.perf_counter() + wait + 12
             while (t := time.perf_counter()) < end and not self.quit():
                 now = flat(self.all_of(r))
-                now = now[len(was):].strip() if now.startswith(was) else None
+                now = now[len(was):].strip() if now.startswith(was) else now[len(bare):].strip() if bare is not None and now.startswith(bare) else None
                 if now != last:
                     last, since = now, t
                 if now and self.took(r, want, now, less=seen) or t - since > (min(2, wait) if now and len(now) > .9 * len(flat(want)) else wait):        # so long, but not the same: the editor writes it in its own way
@@ -2396,8 +2844,9 @@ class Page(Window):
             self.chord("ctrl+end")
             time.sleep(.15)
             old = self.all_of(r)                # the new line can be there already
-            rest = ("" if done or not had or old[-1:].isspace() or text[:1] in "\n ,.;:!?" else "\n" if many else " ") + text[done:]
-            if self.pieces(BITS.findall(rest), many, lambda: self.cursor_in(r, mine)) < len(rest):         # in every browser: by now it is known that something went wrong
+            rest = ("" if done or not had or old[-1:].isspace() or self.waits(r, old) or text[:1] in "\n ,.;:!?" else "\n" if many else " ") + text[done:]
+            self.begins(self.so_far(r, old), mine)
+            if self.pieces(BITS.findall(rest), many, self.stays_in(r, mine), box=r) < len(rest):         # in every browser: by now it is known that something went wrong
                 raise Stop(f"only a part of the text is in {r['label']!r}: the cursor went on to another box")
             if (now := behind(text, long)) and self.took(r, text, now, less=seen):
                 return
@@ -2412,28 +2861,44 @@ class Page(Window):
         except comtypes.COMError:
             return False
 
-    def chars(self, text):
+    def chars(self, text, sure=False, stay=None):
+        """sure: whoever calls has just seen the cursor in the right box. stay: looks before each letter whether it is still there.
+        Every letter is taken before the next one goes. Left in the window's queue, they would come after the enter that is handed over behind them.
+        With ctrl, alt or the Windows key down a letter is none: one that he holds, one that hangs in the browser, or the one of a shortcut that another part of the app presses there at this moment."""
+        sure or self.aimed()
         self.stir()
-        raw, his = text.encode("utf-16-le"), fox(self.at["window_id"])
-        units, half = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)], None
-        for i, x in enumerate(units):
-            if his and 0xD800 <= x < 0xDC00:
-                half = x
-            elif half:
-                half = self.emoji(half, x)
-            else:
-                self.tell(0x102, x, 1)
-                if i % 32 == 31 and not his:
-                    time.sleep(.004)
+        hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.quit(), self.fox
+        some = 1 if stay or his else 20
+        for n in range(0, len(text), some):
+            stay and stay()
+            if self.quit() and not over:
+                raise Stop("he said stop in the middle of the text")
+            if his:                             # all windows of a Firefox share one cursor, and he may be in another of them by now
+                self.ripe()
+                self.aimed()
+            raw = text[n:n + some].encode("utf-16-le")
+            units = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
+            try:
+                with self.held(minds=native.HANDS[1:5], stay=stay):
+                    if his and units[1:]:
+                        self.emoji(*units)
+                    else:
+                        taken = taken and all(u.SendMessageTimeoutW(hwnd, 0x102, x, 1, 2, 5000, c.byref(out)) for x in units)
+            except (Deaf, Moved) as e:
+                if n and taken:
+                    raise type(e)(f"{e}. Only the beginning of the text is there") from None
+                raise
+            if not taken:
+                raise Deaf("the window stopped taking letters, so perhaps not all of the text has arrived")
+        if taken:
+            native.FED[self.at["window_id"]] = time.perf_counter()
 
     def digits(self, text):
         """A number, into one field of a date. Firefox goes by the keys there, and those of the number block are the same on every keyboard."""
         if not self.fox:
-            return self.chars(text)
+            return self.chars(text, True)
         for x in text:
-            code = 0x60 + int(x)
-            for message, up in ((0x100, 0), (0x101, 3 << 30)):
-                self.tell(message, code, 1 | u.MapVirtualKeyW(code, 0) << 16 | up)
+            self.stroke(0x60 + int(x))
 
     def emoji(self, high, low):
         """For Windows an emoji is two letters. Firefox drops a half that comes alone, and takes both when they wait behind a key in its queue. So they have to be there before it gets to that key:
@@ -2451,7 +2916,7 @@ class Page(Window):
             native.k.SetThreadPriority(me, was)
         for _ in range(40):                     # each answer means that it has been at its queue once more
             if not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 3000, out):
-                raise Stop("Firefox is not answering right now")
+                raise Deaf("Firefox is not answering right now")
 
     def writes_in(self):
         """The box on this page that has the cursor, also while another window is in front. False: the cursor is in no box. Nothing: nobody knows."""
@@ -2469,9 +2934,10 @@ class Page(Window):
         """Firefox: what has the cursor in this window, a box or not, on the page or around it. Quick while the window is in front. Nothing: nobody knows."""
         hwnd = self.at["window_id"]
         if gecko.front() == hwnd:
-            e = client().GetFocusedElement()
-            if gecko.front() == hwnd:           # else that may be a part of the program he just went to
-                return e or None
+            e, pid = client().GetFocusedElement(), w.DWORD()
+            u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
+            if e and e.CurrentProcessId == pid.value and gecko.front() == hwnd:           # else that is a part of the program he just went to
+                return e
         return ask_field(hwnd, lambda e: e.CurrentHasKeyboardFocus and e) or self.doc and (
             self.doc.CurrentHasKeyboardFocus and self.doc or self.doc.FindFirst(4, client().CreatePropertyCondition(FOCUS, True))) or None
 
@@ -2514,12 +2980,7 @@ class Page(Window):
             raise Stop(f"the key {name!r} cannot be pressed here")
         if code == 13:
             self.left = self.url, self.loading(), overlay.waiting(self.body)
-        scan = u.MapVirtualKeyW(code, 0)
-        wide = 1 << 24 if code in (33, 34, 35, 36, 37, 38, 39, 40, 46) else 0
-        self.tell(0x100, code, 1 | scan << 16 | wide)
-        if code == 32 or code in (13, 8, 27, 9) and not fox(self.at["window_id"]):     # Firefox makes the letters of these by itself
-            self.tell(0x102, code, 1 | scan << 16)
-        self.tell(0x101, code, 1 | scan << 16 | wide | 3 << 30)
+        self.stroke(code, code if code in (13, 32, 8, 27, 9) else 0)
 
     def value_of(self, r):
         if r.get("is_password"):
@@ -2541,7 +3002,7 @@ class Page(Window):
         """Select all that is in a box the cursor is in. Where names were filled in or emoji are pictures, Windows would select only a part of it. mine: from aim()"""
         if again and not (mine := self.aim(r, self.point(r))):
             raise ValueError("it did not take the cursor")
-        if again or NAMED.search(had) or self.pictures(r):
+        if again or NAMED.search(had) or LISTED.match(had) or self.pictures(r):          # of a list it would come a moment too late
             if self.fox and not self.cursor_in(r, mine):
                 raise ValueError("the cursor went on to another box")
             return self.chord("ctrl+a")
@@ -2572,6 +3033,7 @@ class Page(Window):
         want, first, now = " ".join(flat.split()), text(), None
         if not mine or not self.fox and self.elsewhere(r):          # the page moved the cursor on by itself: what is typed now would end up in another box
             return self.put(r, value)
+        had_it = not self.fox and self.got_it(r)
         for pause in (.04, .25):                # some editors notice a selection only a moment later
             had = text()
             if had or self.pictures(r):         # a box with nothing but an emoji in it says that it is empty
@@ -2580,25 +3042,36 @@ class Page(Window):
                     time.sleep(pause)
                 except (comtypes.COMError, ValueError, AttributeError):
                     return self.put(r, value)
-            if self.fox and not self.cursor_in(r, mine) or self.letters(r, mine, flat, many) < len(flat):         # he went to another box meanwhile
+            try:
+                if self.fox and not self.cursor_in(r, mine):
+                    raise Astray("the cursor went on to another box")
+                self.begins(mine=mine)
+                self.wipe(r, had, not flat and bool(had or self.pictures(r)))
+                whole = self.letters(r, mine, flat, many, had_it=had_it) == len(flat)
+            except Astray:
+                if not self.fox:
+                    raise
+                whole = False
+            if not whole:                       # he went to another box meanwhile
                 return self.anew(r, value)
-            if not flat and (had or self.pictures(r)):
-                self.key("backspace")
             now, since, end = None, 0, time.perf_counter() + 1 + len(flat) / 1000
             while time.perf_counter() < end:
                 time.sleep(.03)
                 seen = text()
-                if seen == want or self.took(r, want, seen):
-                    return
+                if seen == want or self.took(r, flat, seen):
+                    if self.keeps_numbers(r, flat):
+                        return
+                    seen = text()               # it shows other numbers by now
                 if seen != now:
                     now, since = seen, time.perf_counter()
                 elif time.perf_counter() - since > .3 and now != had:
                     break                       # it settled on something else
             if now == first and not had:
                 break
-        if now == first and not self.pictures(r):
+        apart = lambda t: re.sub(r"\d+", "", t)
+        if now == first and not self.pictures(r) and not (skips(flat) and apart(now) == apart(want)):       # that one took the keys, and counts by itself
             return self.put(r, value)
-        if not want or want.casefold() not in now.casefold() or first and first.casefold() in now.casefold() and first.casefold() not in want.casefold():
+        if not want or want.casefold() not in now.casefold() or len(TWICE.findall(now)) > len(TWICE.findall(want)) or first and first.casefold() in now.casefold() and first.casefold() not in want.casefold():
             raise Stop(f"the box shows {now[:80]!r} instead of just what was typed")
 
     def anew(self, r, value):
@@ -2612,11 +3085,21 @@ class Page(Window):
 
     def aim(self, r, spot=None):
         """Press on a box, so that it gets the cursor. In Firefox a press can be lost while a page is busy, and then the cursor is still where he was writing. So there it is tried once more, and only a yes is
-        a yes. Gives the box that has the cursor now, for cursor_in()."""
+        a yes. Gives the box that has the cursor now, for cursor_in(). But the first press can also have opened something over the box, such as a calendar or a list of places, and the second one would pick
+        a line of that. So it is only pressed again if the same thing lies there as before."""
         if self.fox and not gecko.wake(self.at["window_id"]):
             return None
         spot, had, old = spot or self.reach(r), self.fox and self.writes_in(), {x["id"] for x in self.body}
-        for _ in range(1 + self.fox):
+
+        def there():
+            try:
+                return self.lands(box_of(r["el"]), *spot)
+            except (comtypes.COMError, OSError, ValueError, AttributeError, TypeError):
+                return None
+        lay = self.fox and there()
+        for again in (False, True)[:1 + self.fox]:
+            if again and (now := there()) is not True and (now is None or now != lay):
+                break
             self.tap(*spot)
             time.sleep(.06)
             end = time.perf_counter() + .6
@@ -2626,22 +3109,40 @@ class Page(Window):
                 return True if not self.fox else mine
         return None
 
+    def at_entry(self, r):
+        """Firefox: does the page say that the cursor is on an entry of the list that has opened under this box? Then it is in the box all the same."""
+        with contextlib.suppress(comtypes.COMError):
+            e = self.focused()
+            return bool(e) and e.CurrentControlType in (50007, 50011) and self.under(r["el"], e)
+        return False
+
     def cursor_in(self, r, mine):
         """Is the cursor still in this box? In Firefox it can also be in a part of it, or in the one that aim() found in its place. Asked before each thing that is typed."""
         if self.holds_cursor(r) and (not self.fox or gecko.active(self.at["window_id"])):
             return True
         e = self.fox and self.writes_in()
+        if self.fox and e is False:
+            return self.at_entry(r)
         try:
             return bool(e) and (mine not in (True, False, None) and bool(client().CompareElements(e, mine)) or self.part_of(e, r))
         except comtypes.COMError:
             return False
 
-    def letters(self, r, mine, text, many):
-        """Type it, in Firefox word by word and only as long as the cursor stays there. Gives how many letters were sent."""
+    def stays_in(self, r, mine):
+        """A function that says whether the cursor is still in this box. In Firefox only a yes counts: each key goes to whatever has it."""
+        return (lambda: self.cursor_in(r, mine)) if self.fox else lambda: not self.astray(r)
+
+    def letters(self, r, mine, text, many, line="", had_it=False):
+        """Type it, in Firefox word by word and only as long as the cursor stays there. Gives how many letters were sent. line: what the last line of the box has in it already."""
         if not self.fox:
-            self.write(text, many)
+            self.write(text, many, box=r, line=line, had_it=had_it)
             return len(text)
-        return self.pieces(BITS.findall(text), many, lambda: self.cursor_in(r, mine))
+        self.begins(line, mine)
+        sent = self.pieces(BITS.findall(text), many, self.stays_in(r, mine), box=r)
+        with contextlib.suppress(Astray):       # then it stands there, and whoever reads the box again says so
+            if self.signs and sent == len(text):
+                self.unsign(r)
+        return sent
 
     @staticmethod
     def part_of(e, r):
@@ -2732,7 +3233,7 @@ class Page(Window):
         end = time.perf_counter() + .6
         while time.perf_counter() < end:
             time.sleep(.03)
-            if self.value_of(r).casefold() == clean(value).casefold():
+            if self.value_of(r).casefold().split() == clean(value).casefold().split():         # an editor of the page's own has its own way with empty lines
                 return
         raise Stop(f"{r['label']!r} did not keep the text")
 
@@ -2832,6 +3333,14 @@ class Page(Window):
         """Is it another page than that one? No as long as one of them cannot be told."""
         return bool(old) and self.which() not in (old, None)
 
+    def still_there(self):
+        """Is the page that was read here the one that shows?"""
+        try:
+            now = showing(client().ElementFromHandle(self.at["window_id"]), self.at["window_id"])
+            return bool(now and self.doc and client().CompareElements(now, self.doc))
+        except comtypes.COMError:
+            return False
+
     def staying(self):
         """See pilot.staying()."""
         gone = turned(self.at["window_id"])
@@ -2844,21 +3353,30 @@ class Page(Window):
     def visit(self, url, still=None):
         """Go to an address in the tab that is showing. True if it led to the very page he was on: then nothing on it will change any more. still: from staying(), asked for earlier."""
         still = still or self.staying()
+        self.tabs, self.in_bar = tabs(self.at["window_id"]), True       # that tab can have been opened just now, for this
+        try:
+            return self.go_there(url, still)
+        finally:
+            self.in_bar = False
+
+    def go_there(self, url, still):
+        over = self.quit()
         bars = list(filter(None, [field(self.at["window_id"])]))
         if not bars:
             raise NoBar("this window has no address bar")
         if self.apart():
             raise NoBar("he is in another window of Firefox, and that one gets everything that is typed")
         b, was, old = bars[0].CurrentBoundingRectangle, (self.url, self.title), self.which()
-        if A_VIDEO.match(url):
-            import deck
-            deck.begun(self)
         there = lambda: url.split("//")[-1] in (bars[0].GetCurrentPropertyValue(VALUE) or "")
 
         def stays():
             """Before each thing that is typed: all tabs share this field, and he can have gone to another one meanwhile, or into the page. There enter could send what he writes."""
             still()
-            return not self.fox or self.has_cursor(bars[0], 0)
+            on = not self.fox or self.has_cursor(bars[0], 0)
+            if self.quit() and not over:
+                on and self.key("escape")
+                raise Stop("he said stop before the address was opened")
+            return on
         for again in (self.fox, False):         # Firefox can still be busy with the page before, and then the first press is lost
             stays()
             self.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2, top=True)
@@ -2889,6 +3407,9 @@ class Page(Window):
         for key in ("delete", "enter"):         # the first one drops what the browser would like to add to it
             if not stays():
                 raise NoBar("the cursor did not stay in the address bar")
+            if key == "enter" and A_VIDEO.match(url):
+                import deck
+                deck.begun(self)                # only now: until here he can have gone to another tab, and then none begins
             self.key(key)
         began, came = time.perf_counter(), False
         while time.perf_counter() < began + 10 or time.perf_counter() < began + 25 and not self.quit() and self.loading():
@@ -2975,7 +3496,7 @@ class Page(Window):
             return e is not False               # there the keys wait behind the press, so one that nobody can tell is no danger
         try:
             if not e:
-                return False
+                return e is False and self.at_entry(r) and r["el"]
             new = lambda: not (had and client().CompareElements(e, had)) and self.known_page.number(tuple(e.GetRuntimeId())) not in old
             return e if self.part_of(e, r) or new() and self.instead(e, r) else False
         except comtypes.COMError:

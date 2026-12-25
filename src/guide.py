@@ -84,7 +84,7 @@ IT = r"(?:it|this|that|(?:this|that) (?:one|step|part|bit))"
 SAID = [(k, re.compile(f"^{SOFT}(?:{x})(?: (?:please|now|terp|bro|man|for now))*$")) for k, x in (
     ("next", rf"next(?: one| step)?|(?:already )?done|(?:i )?(?:already )?did {IT}(?: already)?|im done|thats done|its done|whats next|(?:now|then) what|what now|go on|continue|keep going|its already (?:on|off|there|done|filled in)"),
     ("skip", rf"skip(?: (?:{IT}|the step))?|i dont (?:need|want) (?:that|this)(?: one| step)?"),
-    ("back", r"back|(?:go )?back (?:a|one) step|(?:one|a) step back|(?:go (?:back )?to )?(?:the )?(?:previous|last) (?:step|one)|previous"),
+    ("back", r"(?:go )?back(?: (?:a|one) step)?|(?:one|a) step back|(?:go (?:back )?to )?(?:the )?(?:previous|last) (?:step|one)|previous"),
     ("again", r"(?:say|show me) (?:that|it) again|again|repeat(?: (?:that|it))?|where|where is (?:it|that(?: button)?)|wheres (?:it|that(?: button)?)|i (?:still )?(?:dont|cant) (?:see|find) (?:it|that)|which one|im (?:lost|stuck)|what was that"),
     ("why", rf"why(?: (?:{IT}|though))*|how come|what(?:s| is) {IT} for|what(?:s| does) {IT} do|why (?:do|should|would|am) i (?:need to |have to )?(?:do|doing|click|press) {IT}|why do i need {IT}"),
     ("rest", r"(?:you )?(?:do|finish) (?:the rest|all of it|it all|everything)(?: for me)?|(?:you )?(?:finish (?:it|this)|take over)(?: for me| from here)?"),
@@ -119,6 +119,13 @@ def line_of(text, most=14):
         return " ".join(words)
     cut = next((n for n in range(most - 1, 3, -1) if words[n - 1][-1:] in ".,;:!?"), most - 1)
     return " ".join(words[:cut]).rstrip(",;:") + ("" if words[cut - 1][-1:] in ".!?" else ".")
+
+
+def sound(raw):
+    """Is each part of a brain's line what it has to be? Small models write "on":[14] now and then. Such a line is left out like one that is no JSON, else it would end the whole guide."""
+    fits = lambda k, *kinds: raw.get(k) is None or isinstance(raw[k], kinds)
+    return (fits("on", int, float, str) and fits("at", list) and all(isinstance(v, (int, float)) for v in raw.get("at") or ()) and fits("seen", list) and all(fits(k, str) for k in ("act", "way", "warn"))
+            and (not isinstance(raw.get("then"), dict) or sound(raw["then"])))
 
 
 MINE, ODD = "Do the step of the guide", "Do the step of the guide with some thought"      # the lead's requests: pressed at once; or left to its model, which finds the step in around(). No "this" in them: that would mean his mouse
@@ -186,9 +193,11 @@ class Mind:
                 x = x.strip().strip("`").strip()
                 if x.startswith("{"):
                     try:
-                        self.hear(key, json.loads(x))
+                        raw = json.loads(x)
                     except ValueError:
-                        pass
+                        return
+                    if sound(raw):
+                        self.hear(key, raw)
             try:
                 with self.one[self.kind]:
                     if self.waiting:        # something newer came while the brain was busy
@@ -1100,9 +1109,9 @@ If the goal belongs in another app or site, use open, tab or go first (without "
         text = text.replace("'", "").replace("\u2019", "").strip()
         if self.lesson and self.lesson.lending and text == self.lesson.request:       # also when he was faster and the guide is through: then nothing is left to press
             return dict(do="guide", act="press")
-        if self.going():
+        if g := self.going():
             for act, x in SAID:
-                if x.match(text):
+                if x.match(text) and (g.past or not text.endswith("go back")):        # at the first step there is none to go back to, so that means the page
                     return dict(do="guide", act=act, **(dict(text=text) if act == "says" else {}))
         if window is None:
             return None

@@ -4,7 +4,7 @@
     python lab/aside.py lab/gecko_test.py window    a stand-in for Firefox (gecko_stand.cs): Windows' own accessibility, real window messages, the real planner
 The real browsers are tried by the part "browsers" of lab/real_test.py, on a machine of GitHub's.
 """
-import json, os, re, subprocess, sys, tempfile, time
+import contextlib, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
@@ -137,6 +137,7 @@ class Null:
 
 class El:
     """A part of a window, as page.py asks for it."""
+    CurrentBoundingRectangle = Fake(left=0, top=0, right=9, bottom=9)
     def __init__(self, kind, name="", kids=(), url="", cls="", id="", off=False):
         self.CurrentControlType, self.CurrentName, self.kids, self.url, self.CurrentClassName, self.id, self.off, self.up, self.CurrentHasKeyboardFocus = kind, name, list(kids), url, cls, id, off, None, False
         for k in kids: k.up = self
@@ -162,11 +163,25 @@ def adding():
             gecko.elsewhere = lambda _: apart; did, now, P = [], [had], page.Page.__new__(page.Page); P.at = dict(window_id=5)
             P.value_of, P.pictures, P.lines, P.reach, P.tap, P.chord, P.set = lambda r: now[-1], lambda r: 0, lambda r: lines, lambda r: (1, 1), lambda *_: did.append("tap"), did.append, lambda r, v: did.append("anew " + v)
             P.put, P.body, P.writes_in, P.took_cursor = P.set, [], lambda: None, lambda *_: did.count("tap") > (lost + [0])[0]
-            P.cursor_in, P.letters = lambda *_: True, lambda r, mine, v, many: (did.append(v), now.append(lost[1] if lost[1:] else now[-1] + v), len(v))[2]
-            try: P.add(dict(id=1, role="Edit", label="Message", plain=False, el=El(50004, "Message", kids)), more)
+            P.lands, P.cursor_in, P.letters = lambda *_: True, lambda *_: True, lambda r, mine, v, many, *_: (did.append(v), now.append(lost[1] if lost[1:] else now[-1] + v), len(v))[2]
+            try: P.add(dict(id=1, role="Edit", label="Message", plain=False, at=(0, 0, 400, 20), el=El(50004, "Message", kids, had)), more)
             except pilot.Stop as e: did.append("Stop" if "another window of Firefox" in str(e) else str(e))
             check(f"words added to a box: {what}", did == want, did)
     finally: page.gecko.ours, page.client, gecko.elsewhere, gecko.wake = was
+
+
+def opened_by_it():
+    """A press can open a calendar or a list of places over the box, and Firefox can be slow to say that the box has the cursor. The second press is only for a box that still lies there as it did before."""
+    was = page.gecko.ours, gecko.wake; page.gecko.ours = gecko.wake = lambda _: True
+    try:
+        for what, seen, takes, want in (("nothing lies over it", [True, True], 0, 2), ("the first one opened something over it", [True, False], 0, 1), ("something always lay over it", [False, False], 0, 2), ("a list lay over it, and now it is another one", ["a list", "a calendar"], 0, 1),
+                                        ("nothing says what lies there", [None, None], 0, 1), ("it takes the cursor at once", [True, True], 1, 1), ("it takes the cursor at the second", [True, True], 2, 2)):
+            P, taps, looks = page.Page.__new__(page.Page), [], iter(seen); P.at, P.body, P.reach, P.writes_in, P.tap = dict(window_id=5), [], lambda r: (1, 1), lambda: None, lambda *_: taps.append(1); P.took_cursor = lambda *_: takes and len(taps) >= takes
+            def lands(*_):
+                if (x := next(looks)) is None: raise ValueError("nothing there")
+                return x
+            P.lands = lands; got = P.aim(dict(id=1, el=El(50004, "Day"))); check(f"a box is pressed on, and {what}: {want} press{'es' * (want > 1)}", len(taps) == want and bool(got) == bool(takes), (taps, got))
+    finally: page.gecko.ours, gecko.wake = was
 
 
 def lost():
@@ -189,9 +204,10 @@ def lost():
                     def tap(*_):
                         taps.append(1)
                         if len(taps) > misses: draft.CurrentHasKeyboardFocus, (want if "written" in way else inner).CurrentHasKeyboardFocus = False, True         # the page gives it to a part of the box
-                    def write(v, many, sure=False):
+                    def write(v, many, *_, **more):
                         e = holder(); e = want if e is inner else e; e.text = ("" if marked else e.text) + v; marked.clear(); sent.append(e.n)
                         if leaves and len(sent) == 1 + ("add" in way): want.CurrentHasKeyboardFocus = inner.CurrentHasKeyboardFocus = False; draft.CurrentHasKeyboardFocus = True           # he clicks into his letter now
+                    P.lands = lambda *_: True
                     P.value_of, P.pictures, P.lines, P.reach, P.point, P.tap, P.chord, P.write, P.put, P.steady, P.stir, P.quit = lambda r: r["el"].text, lambda r: 0, lambda r: True, lambda r: (1, 1), lambda r: (1, 1), tap, lambda k: (sent.append((k, holder().n)), k == "ctrl+a" and marked.append(1)), write, lambda r, v: setattr(r["el"], "text", v), lambda: P, lambda: None, lambda: False
                     said_ = "see you at the bridge tomorrow, and bring the blue kite" if leaves else "see you"; flow = Fake(text=said_, over=True, pieces=lambda _: [said_[:4], said_[4:]], whole=lambda _: said_)
                     if way == "set while it is written": want.text = ""
@@ -219,22 +235,22 @@ def wanders():
         def CurrentHasKeyboardFocus(self): self.n += 1; self.has = self.has and self.n != self.k; self.told = self.has; return self.has
         def GetCurrentPropertyValue(self, _): return self.text
     try:
-        for how in ("he stays", "he clicks into the page", "he goes to another tab"):
+        for how in ("he stays", "he clicks into the page", "he goes to another tab", "he says stop"):
             odd, k, more = [], 0, True
             while more and k < 60:
-                k += 1; did, wrong, looks = [], [], [0]; bar = Bar(k if "page" in how else 0); gone = lambda: looks.__setitem__(0, looks[0] + 1) or "tab" in how and looks[0] >= k; page.field, page.turned = lambda *_: bar, lambda *_: gone
+                k += 1; did, wrong, looks, asked = [], [], [0], [0]; bar = Bar(k if "page" in how else 0); gone = lambda: looks.__setitem__(0, looks[0] + 1) or "tab" in how and looks[0] >= k; page.field, page.turned = lambda *_: bar, lambda *_: gone
                 def do(x):
-                    if x != "tap" and not bar.told or "tab" in how and looks[0] >= k: wrong.append(x)
+                    if x != "tap" and not bar.told or "tab" in how and looks[0] >= k or "stop" in how and asked[0] > k and x != "escape": wrong.append(x)
                     did.append(x)
                     if x == "tap": bar.has = True
                     elif x == "ctrl+a": bar.text = ""
                     elif len(x) == 1: bar.text += x
                     elif x == "enter": P.url = "https://a.test/"
-                P = page.Page.__new__(page.Page); P.at, P.url, P.title, P.asks, P.body, P.doc = dict(window_id=5), "https://old.test/", "Old", "", [dict(hint="")], None; P.tap, P.chord, P.chars, P.key, P.steady, P.which, P.loading, P.quit = lambda *_, **__: do("tap"), do, do, do, lambda: P, lambda: None, lambda: False, lambda: False
+                P = page.Page.__new__(page.Page); P.at, P.url, P.title, P.asks, P.body, P.doc = dict(window_id=5), "https://old.test/", "Old", "", [dict(hint="")], None; P.tap, P.chord, P.chars, P.key, P.steady, P.which, P.loading, P.quit = lambda *_, **__: do("tap"), do, do, do, lambda: P, lambda: None, lambda: False, lambda: "stop" in how and asked.__setitem__(0, asked[0] + 1) is None and asked[0] > k
                 try: P.visit("a.test"); said = None
                 except pilot.Stop as e: said = e
-                more = how != "he stays" and (bar.n >= k if "page" in how else looks[0] >= k); kind = type(said).__name__
-                ok = did == whole and not said if not more else kind == "Moved" and whole[:len(did)] == did if "tab" in how else (did[-len(whole):] == whole and not said) or kind == "NoBar" and "enter" not in did
+                more = how != "he stays" and (bar.n >= k if "page" in how else asked[0] > k and P.url == "https://old.test/" if "stop" in how else looks[0] >= k); kind = type(said).__name__
+                ok = did == whole and not said if not more else "said stop" in str(said) and did[-1:] in ([], ["escape"]) and whole[:max(0, len(did) - 1)] == did[:-1] if "stop" in how else kind == "Moved" and whole[:len(did)] == did if "tab" in how else (did[-len(whole):] == whole and not said) or kind == "NoBar" and "enter" not in did
                 if wrong or not ok: odd.append((how, k, did, wrong, said))
             if "tab" in how:                # both presses are lost, and he goes at one of the looks between
                 for at in range(1, 6):
@@ -276,7 +292,7 @@ def leaves():
     spot = lambda n, *at: Fake(n=n, text="", CurrentHasKeyboardFocus=False, CurrentBoundingRectangle=Fake(left=at[0], top=at[1], right=at[2], bottom=at[3]))
     def opened(after):
         P = page.Page.__new__(page.Page); mine, his = spot(1, 0, 0, 300, 80), spot(2, 0, 100, 300, 180); mine.CurrentHasKeyboardFocus = True; P.at, P.spaced, P.doc, P.body, P.bits = dict(window_id=5), False, None, [], 0; P.quit, P.point = lambda: False, lambda r: (1, 1)
-        def chars(x):
+        def chars(x, sure=False, stay=None):
             P.bits += 1; next(e for e in (mine, his) if e.CurrentHasKeyboardFocus).text += x
             if P.bits == after: mine.CurrentHasKeyboardFocus, his.CurrentHasKeyboardFocus = False, True
         P.chars, P.chord, P.tap, P.writes_in = chars, lambda keys: chars({"shift+enter": "\n"}.get(keys, f"[{keys}]")), lambda *_, **__: None, lambda: next(e for e in (mine, his) if e.CurrentHasKeyboardFocus); return P, mine, his
@@ -314,7 +330,7 @@ def leaves():
             P, mine, his = opened(after); M = mailweb.Mailweb.__new__(mailweb.Mailweb); box = dict(id=1, label="Reply", el=mine); M.wait, M.editor = lambda w, f, _: True, lambda w: box; P.steady, P.value_of, P.aim = lambda: P, lambda r: "Yours, Tom", lambda r: mine
             why = said(lambda: M.type(P, long)); check(f"a reply over the signature, {what}", mine.text == want and not his.text and bool(why) == bool(after), (why, mine.text, his.text))
         for what, after, ready, want in (("he stays", 0, False, "Blackcurrant tea[tab]"), ("he goes to another box meanwhile", 1, False, "Blackcur"), ("the same in the next cell, which is not pressed first", 1, True, "Blackcur"), ("right before the tab", 2, False, "Blackcurrant tea")):
-            P, mine, his = opened(after); A = across.Across.__new__(across.Across); A.on, A.letters = mine if ready else None, lambda w, t, stay: w.chars(t); cell = dict(box=False, el=spot(3, 0, 0, 100, 20)); why = said(lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", 0, ready, False, lambda: None))
+            P, mine, his = opened(after); A = across.Across.__new__(across.Across); A.on = mine if ready else None; cell = dict(box=False, el=spot(3, 0, 0, 100, 20)); why = said(lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", 0, ready, False, lambda: None))
             check(f"a cell of a table on a page, {what}", mine.text == want and not his.text and bool(why) == bool(after), (why, mine.text, his.text))
         def pops(P, mine, his): P.tap = lambda *_, **__: (setattr(mine, "CurrentHasKeyboardFocus", False), setattr(his, "CurrentHasKeyboardFocus", True))
         P, mine, his = opened(0); pops(P, mine, his); A.on = None; why = said(lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", 0, False, False, lambda: None)); check("  another box takes the cursor with the press: nothing is typed", "did not take the cursor" in why and not mine.text + his.text, (why, mine.text, his.text))
@@ -391,14 +407,14 @@ def covered():
     try:
         for what, y, top, closes, want in (("a press on the page", 300, False, True, ["escape", "press"]), ("a press on a line of the list itself", 300, True, True, ["press"]), ("a press on the address field", 20, False, True, ["press"]), ("a list that does not close", 300, False, False, ["escape", "no press"]), ("then Firefox does not say whether it is closed", 300, False, None, ["escape", "no press"]), ("he goes to another tab while it closes", 300, False, "tab", ["escape", "no press"])):
             did, bar = [], Fake(CurrentBoundingRectangle=Fake(bottom=40), CurrentHasKeyboardFocus=True); page.unfolded = lambda _: (None if closes is None else False if closes else bar) if "escape" in did else bar
-            P = page.Page.__new__(page.Page); P.at, P.stir, P.key, P.tell = dict(window_id=5), lambda: None, did.append, lambda message, *_: message == 0x201 and did.append("press")
+            P = page.Page.__new__(page.Page); P.at, P.stir, P.key, P.tell = dict(window_id=5), lambda: None, did.append, lambda _, message, *__: message == 0x201 and did.append("press")
             P.tabs = [dict(selected=True, el=Fake(GetCurrentPropertyValue=lambda _: not (closes == "tab" and "escape" in did)))]
             try: P.tap(50, y, pause=0, top=top)
             except pilot.Stop as e: did.append("no press" if re.search("in the way|does not say|another tab", str(e)) else str(e))
             check(f"the list under the address field is open, {what}", did == want, did)
         page.unfolded = lambda _: False
         for what, which in (("while the window is woken", "wake"), ("while a page that has just come takes no press yet", "ripe"), ("not at all", "")):
-            did, away = [], []; P = page.Page.__new__(page.Page); P.at, P.stir, P.tell = dict(window_id=5), lambda: None, lambda message, *_: message == 0x201 and did.append("press")
+            did, away = [], []; P = page.Page.__new__(page.Page); P.at, P.stir, P.tell = dict(window_id=5), lambda: None, lambda _, message, *__: message == 0x201 and did.append("press")
             gecko.wake, P.ripe = lambda _: which == "wake" and away.append(1) or True, lambda: which == "ripe" and away.append(1); P.tabs = [dict(selected=True, el=Fake(GetCurrentPropertyValue=lambda _: not away))]
             try: P.tap(50, 300, pause=0); why = ""
             except page.Moved as e: why = str(e)
@@ -435,6 +451,20 @@ def sleeping():
         try: check("  and the page of the tab he is in now is read", page.awake(None, 5) is second)
         finally: page.showing, page.fox, gecko.rouse, page.behind = was
     finally: native.lit, gecko.AWAKE = kept, idle
+
+
+def keys():
+    """Firefox makes the letter of enter, tab, escape and backspace by itself, also when the key is handed over to it. With one beside it, enter sent a form twice."""
+    was = page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir
+    P = page.Page.__new__(page.Page); P.at, P.url, P.body, P.writes_in, P.loading, P.ripe, P.aimed = dict(window_id=5), "", [], lambda: None, lambda: False, lambda: None, lambda: None
+    page.Page.held, page.Page.stir, page.u.SendMessageTimeoutW = lambda self, held=(): contextlib.nullcontext(), lambda self: None, lambda h, message, a, b, *_: message and did.append((message, a)) or 1
+    try:
+        for whose, own in (("Firefox", True), ("Chrome", False)):
+            page.gecko.ours = lambda _: own
+            for what, do, code, letter in (("enter", lambda: P.key("enter"), 13, 0 if own else 13), ("shift+enter", lambda: P.chord("shift+enter"), 13, 0 if own else 13), ("tab", lambda: P.key("tab"), 9, 0 if own else 9), ("backspace", lambda: P.key("backspace"), 8, 0 if own else 8),
+                                           ("space", lambda: P.key("space"), 32, 32), ("a letter that is a shortcut", lambda: P.chord("j"), 74, 106), ("left", lambda: P.key("left"), 37, 0)):
+                did = []; do(); check(f"{whose} gets {what} once", did == [(0x100, code), *[(0x102, letter)] * bool(letter), (0x101, code)], did)
+    finally: page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir = was
 
 
 def boxed(text="", high=20, front=True, aria="", keeps=True, mine=True, stays=True, **more):
@@ -849,5 +879,5 @@ def window():
 
 
 if "window" in sys.argv: window()
-else: names(); filling(); came(); patience(); first(); ways(); adding(); lost(); pictured(); wanders(); another(); leaves(); covered(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
+else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); another(); leaves(); covered(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
 print(f"{len(bad)} wrong: {bad}" if bad else "gecko: all good"); sys.stdout.flush(); os._exit(bool(bad))

@@ -24,7 +24,7 @@ now = None                      # what is held at the moment, by whichever part.
 
 
 class Held:
-    """window: the whole window, hwnd: the part of it that gets the messages. send: how the press is put to it. again: what is sent over and over meanwhile.
+    """window: the whole window, hwnd: the part of it that gets the messages. send: how the press is put to it; unless: is that set by the time it is about to go, it does not. again: what is sent over and over meanwhile.
     same: is it still the page it was, asked twice a second. gone: a quicker question for the same, asked each time before it is sent again. over: told why, when it ends by itself before anybody said so."""
 
     def __init__(self, window, hwnd, what, send, down, up, again=(), seconds=None, same=lambda: True, over=lambda why: None, gone=lambda: False):
@@ -87,7 +87,7 @@ class Held:
                     return
                 if self.end.is_set():           # to look for the cursor can take a moment, and he may have said stop
                     return
-                self.send(self.again)
+                self.send(self.again, unless=self.end)
             last = t
 
 

@@ -99,6 +99,10 @@ def words_():
     for text, want in (("what did you tell codex", ("told", "Codex/x1")), ("what exactly did you send to codex", ("told", "Codex/x1")), ("what did you tell the flaky test one in codex", ("told", "Codex/x1")), ("what did you tell the bakery agent", ("told", "work/1")), ("what did you tell the agent", ("told", "work/1")), ("what did you tell grok bot", ("told", "")), ("show me what you told codex", ("told", "Codex/x1")),
                        ("what did you tell sam", {}), ("what did you tell me about codex", {}), ("what did you tell the flaky one in claude", ("told", "")), ("what did my agents do today", ("day", None)), ("what have the agents done", ("day", None)), ("what do agents do", {}), ("tell codex what you told me", {}), ("what did you say", {})):
         got = of(text); check(f'"{text}"', got == want or not want and (not got or got[0] not in ("told", "day")), got)
+    BOOK.add("work/2", "", "document", agentlog.Turn("c")).tell("c")
+    for text, want in (("what did you write in the document", {}), ("what did you say on the document just now", {}), ("what did you write for the document", {}), ("what did you tell document", ("told", "work/2")), ("what did you tell the document agent", ("told", "work/2")), ("what did you write in the document chat", ("told", "work/2")), ("what did you write in codex", ("told", "Codex/x1"))):
+        got = of(text); check(f'an agent called "document": "{text}"', got == want or not want and not got, got)
+    BOOK.drop("work/2")
     said = lambda text: (h.spoken.clear(), a.serve(dict(a.quick(text), aloud=True), None))[1] or " ".join(h.spoken)
     r = said("what is claude working on"); check("what Claude works on: the one at work, and the one that waits for him", "Roblox economy" in str(r) and "Video edit" in str(r) and "wait" in str(r), r)
     r = said("what is codex doing"); check("nothing at work is said as it is", "Nothing is working in Codex" in str(r), r); check("what he asks about somebody else is not for this", not a.quick("what is sam working on") and not a.quick("what are you doing"))

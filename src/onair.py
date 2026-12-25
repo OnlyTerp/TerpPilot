@@ -237,7 +237,7 @@ class Onair:
             self.state = now
             try:
                 pc.keep(self.file, json.dumps(now))
-            except OSError as e:                # it is known until he closes the program
+            except (OSError, Trouble) as e:     # it is known until he closes the program
                 self.host.log("note", text=f"stream.json: {e!r}"[:200])
 
     def over(self):

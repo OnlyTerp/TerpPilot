@@ -171,6 +171,7 @@ class Answers(http.server.BaseHTTPRequestHandler):
 
 
 def start(hands, *urls):
+    lc.aside.unseen()
     global line
     import psutil
     for p in psutil.process_iter(["name", "cmdline"]):          # one from an earlier test, on a desktop that is gone

@@ -157,7 +157,7 @@ def give(hwnd, to):
     native.u.PeekMessageW(c.byref(m), None, 0, 0, 0)    # without a queue of its own a thread cannot be joined
     if native.u.AttachThreadInput(me, them, True):
         try:
-            if not owner(hwnd, front()):                # he can have come back to it just now
+            if not owner(hwnd, front()) and not elsewhere(hwnd):        # he can have come back to it just now, or gone to another window of this Firefox: that one would lose the keyboard
                 native.u.SetActiveWindow(w.HWND(to))
         finally:
             native.u.AttachThreadInput(me, them, False)

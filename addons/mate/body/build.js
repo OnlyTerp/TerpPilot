@@ -8,6 +8,8 @@ const { id, stuff, same, natural, built, KEEPS, SIDES } = shapes, { OPEN, FREE, 
 const MANY = 100, REACH = 4.2, PILLAR = ['dirt', 'cobblestone', 'planks']
 const STONY = /stone|brick|ore$|andesite|diorite|granite|tuff|concrete$|terracotta|prismarine|blackstone|basalt|quartz|furnace/          // with bare hands it would take minutes and give nothing
 const HELP = /^(dirt|grass_block|cobblestone|crafting_table|furnace|door)$|planks$/          // what it stands on or walls itself in with. What he put in its place stays
+const LOOSE = /^(sand|red_sand|gravel)$|concrete_powder$/          // falls when nothing is under it
+const SHEEP = /^(white|black|gray|light_gray|brown|pink)$/          // the colours they come in. The others would have to be dyed
 const middle = (p, c) => Math.hypot(c.x - p.x, c.y + .5 - p.y - 1.62, c.z - p.z)          // from its eyes, when it stands at p, to the middle of that block
 
 module.exports = {
@@ -71,7 +73,7 @@ module.exports = {
         const old = thing(), b = shapes.bounds(old), land = this.looked(q => !(q.x >= b.x[0] - 1 && q.x <= b.x[1] + 1 && q.z >= b.z[0] - 1 && q.z <= b.z[1] + 1))?.free; if (!land) return 'does not see where he looks'
         const outside = shapes.ground(w, b.x[0] - 1, b.z[0] - 1, b.y[0]); Object.assign(p, { kind: 'copy', old, at: land, right: [1, 0], away: [0, 1], base: outside ? Math.max(b.y[0], Math.min(b.y[0] + 3, outside.y)) : b.y[0] })
       } else Object.assign(p, { kind: g.do, old: thing(), part: m.part })
-      if (g.do === 'remake' && !of) return 'does not know what that is'
+      if (g.do === 'remake' && !(of === 'air' || of && w.block(of))) return 'does not know what that is'          // coal is no block: his old roof would be gone and nothing in its place
       return this.sets(g, p, { laid: new Map(), marked: new Set() })
     } catch (e) { return e.message }
   },
@@ -90,6 +92,9 @@ module.exports = {
     for (const c of low.values()) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (let y = c.y - 3; y < c.y; y++) all.add(id(c.x + a, y, c.z + b))
     return all
   },
+
+  /* What it built for him is not for digging afterwards either, neither for a way nor for stone. Its pillars and the corners that were only there to show him are. */
+  keeps (g) { const w = this.w; for (const [k, c] of g.plan.cells) if (c.of !== 'air' && (g.laid.has(k) && !g.marked.has(k) || this.is(c) && w.placed.has(w.key(c)))) w.given.add(k) },
 
   /* "Higher", "not there", "a bit to the left": the same thing, only so. What stands already and has no place in it any more goes away again. Gives why it cannot be, or nothing. */
   change (m, g = this.goal) {
@@ -198,8 +203,9 @@ module.exports = {
     const w = this.w, me = s.me
     if (this.perch && (me.x !== this.perch.x || me.z !== this.perch.z)) this.perch = null
     const item = j => j.any ? PILLAR.find(x => w.stock(x) > 0) : j.of !== 'air' && w.stock(j.of) > 0 && j.of
-    const owes = j => j.of && j.of !== 'air' && g.plan.told.has(j.k) && !w.stock(j.of)          // his old wall stays until it has what the new one is made of
-    const can = j => j.do === 'dig' ? !w.holds(j.at) && !owes(j) : item(j) && w.fits(j.at, item(j)) && !(/^(sand|red_sand|gravel)$|concrete_powder$/.test(j.of) && w.open(j.at.x, j.at.y - 1, j.at.z))
+    const drops = j => LOOSE.test(j.of) && w.open(j.at.x, j.at.y - 1, j.at.z)
+    const owes = j => j.of && j.of !== 'air' && g.plan.told.has(j.k) && (!w.stock(j.of) || drops(j) || g.sour)          // his old wall stays until it has what the new one is made of, where that would fall, and when one before it could not be put back
+    const can = j => j.do === 'dig' ? !w.holds(j.at) && !owes(j) : item(j) && w.fits(j.at, item(j)) && !drops(j)
     const able = jobs.filter(can), free = able.filter(j => j.do === 'dig' || !w.taken(j.at)), next = free.find(j => j.k === g.next) || free[0]          // one after the other: which is nearest changes with every step
     if (!able.length) return false
     this.part('building')
@@ -212,7 +218,7 @@ module.exports = {
     g.held = 0; g.next = next.k
     const mine = j => j.at.x === me.x && j.at.z === me.z && (j.do === 'dig' || j.at.y >= me.y && j.at.y <= me.y + 1), here = free.find(j => !mine(j) && middle(me, j.at) <= REACH && (j.of !== 'door' || j.do === 'dig' || this.front(j.at).some(p => p.x === me.x && p.y === me.y && p.z === me.z)))
     if (!here) return this.goes(s, g, next, free)
-    if ((g.tried[here.k] = (g.tried[here.k] || 0) + 1) > 6) { g.left.add(here.k); return true }
+    if ((g.tried[here.k] = (g.tried[here.k] || 0) + 1) > 6) { g.left.add(here.k); if (here.do === 'place' && g.plan.told.has(here.k)) g.sour = true; return true }
     this.aim = { ...here.at, key: this.key(here.at) }; this.tries = this.fails = 0
     if (here.do === 'dig') { g.dug.add(here.k); this.start({ do: 'dig', at: here.at, house: true, told: g.plan.told.has(here.k) || natural(w, here.at) }) } else { if (here.any) { g.laid.set(here.k, item(here)); g.marked.add(here.k) } this.start({ do: 'place', at: here.at, what: item(here) }) }
     return true
@@ -288,7 +294,16 @@ module.exports = {
       if (this.comes(s)) return of
       if (!g.wanted?.has(of)) { (g.wanted ??= new Set()).add(of); this.event('stage', { what: 'fetch', of, n: all - have }) }
       const kind = of.match(/^(.+)_(planks|log)$/)?.[1]
-      if (!kind) { if (!plan_.known(of)) { g.miss.set(of, 'does not know how'); continue } if (this.want(s, of, plan_.count(s.bag, of) + n - have)) return of; continue }
+      if (!kind) {
+        const dye = of.match(/^(.+)_wool$/)?.[1]; if (!plan_.known(of) || dye && !SHEEP.test(dye)) { g.miss.set(of, 'does not know how'); continue }
+        if (dye) {          // counted as wool of any kind in the bag, but only sheep of that colour have it
+          w.only = dye; const on = this.want(s, 'wool', plan_.count(s.bag, 'wool') + n - have); w.only = ''
+          if (on) return of
+          g.miss.delete('wool'); g.miss.set(of, 'there is none near'); continue
+        }
+        if (this.want(s, of, plan_.count(s.bag, of) + n - have)) return of
+        continue
+      }
       const logs = w.stock(kind + '_log'), left = of.endsWith('_log') ? n - have : Math.ceil((n - have) / 4) - logs
       if (left > 0 && !g.miss.has(kind)) {
         w.only = kind; const on = this.want(s, 'log', plan_.count(s.bag, 'log') + left); w.only = ''

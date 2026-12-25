@@ -83,6 +83,10 @@ def words_():
     try: got = o.do_chat(dict(act="chat", sum=True))
     except Exception as e: got = repr(e)
     check("a long chat is summed up, with the answer as a brain really gives it", got == "They ask for your rank.", got)
+    logged, o = [], bare(); o.host, o.file = Fake(log=lambda *a, **k: logged.append(k)), Path(tempfile.mkdtemp()) / "a file" / "stream.json"; o.file.parent.write_text("where the folder should be")
+    try: got = o.do_check(dict(on=False))
+    except Exception as e: got = repr(e)
+    check("the disk takes nothing: it still does what he said, until the program ends", got.startswith("Okay") and o.state == dict(check=False) and len(logged) == 1, (got, logged)); shutil.rmtree(o.file.parent.parent, True)
     fox, chrome = (Fake(at=dict(window_id=n), fox=n == 5) for n in (5, 6)); o.browsers, was = lambda: [fox, chrome], (page.tabs, page.address, page.u.GetForegroundWindow); page.tabs, page.address, page.u.GetForegroundWindow = lambda _: [1], lambda h: url if h == 5 else "", lambda: front
     try:
         for what, front, url, want in (("a Firefox behind other windows comes after Chrome", 9, "", chrome), ("a Firefox in front does not", 5, "", fox), ("nor the one with his dashboard", 9, "https://dashboard.twitch.tv/u/terptest/stream-manager", fox)): check(f"which window to work in: {what}", o.window("twitch") is want)

@@ -145,7 +145,7 @@ def lost():
     finally: P.tap = tap
     check("  a search box that lies over what he is writing, also one of the same size: the same", took == [(False, "Dear Tom", "")] * 2, took); T.js("h.remove()")
     clear(); gecko.front = real; gecko.rest(mine); gecko.rest(his); time.sleep(.2); give, gecko.give = gecko.give, lambda *_: None; box = row("Name"), row("Note")
-    try: why = [said(f) for f in (lambda: P.key("x"), lambda: P.chord("ctrl+a"), lambda: P.write("secret", True), lambda: Across.letters(P, "secret"))]; none = has(T) == has(H) == ("",) * 4; P.add(box[1], "by itself")
+    try: why = [said(f) for f in (lambda: P.key("x"), lambda: P.chord("ctrl+a"), lambda: P.write("secret", True), lambda: P.chars("secret", True))]; none = has(T) == has(H) == ("",) * 4; P.add(box[1], "by itself")
     finally: gecko.give = give
     check("Windows does not make it the active window: no key is sent, and he hears why", all("does not take keys" in x for x in why) and none, why)
     check("  a box is given its text itself, which needs none", has(T)[2] == "by itself" and has(H) == ("",) * 4, (has(T), has(H)))
@@ -155,10 +155,10 @@ def meanwhile():
     """He goes to another window of the same Firefox while something is typed here."""
     clear(); comes_back(his); O.tap(*O.reach(row("Message", O))); time.sleep(.2); comes_back(mine); T.js("c.innerText=''"); T.js("c.focus()"); time.sleep(.2); n = []
     def leaves(): n.append(1); len(n) == 6 and comes_back(his)
-    why = said(lambda: Across.letters(P, "4711 Main Street", leaves)); time.sleep(.2)
+    why = said(lambda: P.chars("4711 Main Street", True, leaves)); time.sleep(.2)
     check("he leaves while a cell is filled in: the rest of it does not land where he is typing", "another window of Firefox" in why and T.js("c.innerText.trim()") == "4711" and has(H) == ("",) * 4, (why, T.js("c.innerText"), has(H)))
-    comes_back(mine); T.js("c.innerText=''"); T.js("c.focus()"); time.sleep(.2); Across.letters(P, "Tea \U0001F375 caf\u00e9"); time.sleep(.2); check("  he stays: all of it is there, also an emoji", T.js("c.innerText") == "Tea \U0001F375 caf\u00e9", T.js("c.innerText"))
-    T.js("c.innerText=''"); T.js("c.focus()"); time.sleep(.2); Across.letters(P, "\U0001F375\U0001F33F" * 100); end = time.time() + 2
+    comes_back(mine); T.js("c.innerText=''"); T.js("c.focus()"); time.sleep(.2); P.chars("Tea \U0001F375 caf\u00e9"); time.sleep(.2); check("  he stays: all of it is there, also an emoji", T.js("c.innerText") == "Tea \U0001F375 caf\u00e9", T.js("c.innerText"))
+    T.js("c.innerText=''"); T.js("c.focus()"); time.sleep(.2); P.chars("\U0001F375\U0001F33F" * 100); end = time.time() + 2
     while time.time() < end and len(T.js("c.innerText")) < 200: time.sleep(.05)
     check("  and none of 200 emoji is lost", T.js("c.innerText") == "\U0001F375\U0001F33F" * 100, len(T.js("c.innerText"))); T.js("c.innerText=''")
     old = "See this. " + " ".join(f"This is sentence {i} of a long note." for i in range(150)); T.js("e.innerHTML='See <a href=x>this</a>. '+" + repr(old[10:])); new = "And one more thing that is long enough to be typed in several pieces, one after the other."
@@ -218,7 +218,7 @@ def elsewhere():
         P.tap((bar.left + bar.right) // 2, (bar.top + bar.bottom) // 2); time.sleep(.2); P.key("escape"); time.sleep(.1); P.key("escape"); P.tap(*P.reach(row("Message"))); time.sleep(.2)
     T.js("b.style.cssText=go.style.cssText=''"); clear(); T.js("c.innerText='x'"); T.js("c.focus()"); time.sleep(.3); cell = dict(box=False, el=P.writes_in()); T.js("b.focus()"); time.sleep(.2); A = Across(None); fill = lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", .05, False, False, lambda: None)
     why = said(fill); time.sleep(.2); check("a cell of a table", not why and "Blackcurrant tea" in T.js("c.innerText") and has(T) == ("",) * 4, (why, T.js("c.innerText"), has(T)))
-    clear(); T.js("c.innerText='x'"); time.sleep(.2); T.js("b.focus()"); letters, A.letters = A.letters, lambda *a: (letters(*a), n.append(1), len(n) == 1 and (T.js("b.focus()"), time.sleep(.3))); n.clear(); why = said(fill)
+    clear(); T.js("c.innerText='x'"); time.sleep(.2); T.js("b.focus()"); chars, P.chars = P.chars, lambda *a: (chars(*a), n.append(1), len(n) == 1 and (T.js("b.focus()"), time.sleep(.3))); n.clear(); why = said(fill); del P.chars
     check("  he clicks into another box meanwhile: the rest does not follow him", "went on to another box" in why and "Blackcur" in T.js("c.innerText") and "rant" not in T.js("c.innerText") and has(T) == ("",) * 4, (why, T.js("c.innerText"), has(T)))
     clear(); T.js("k=document.body.insertBefore(document.createElement('input'),document.body.firstChild);k.setAttribute('aria-label','Article');k.onfocus=()=>{if(!window.m){m=document.body.appendChild(document.createElement('input'));m.setAttribute('aria-label','Your e-mail');m.style.cssText='position:fixed;left:300px;top:300px;width:200px'}m.focus()}"); time.sleep(.3)
     took = P.seek(row("Article"), "tea"); first = took, T.js("m.value"), T.js("k.value"); why = said(lambda: P.set(row("Article"), "milk")); check("a box for his mail address opens by itself: nothing is typed into that one", first == (False, "", "") and not why and T.js("m.value") == "" and T.js("k.value") == "milk", (first, why, T.js("m.value"), T.js("k.value"))); T.js("k.remove();m.remove()")
