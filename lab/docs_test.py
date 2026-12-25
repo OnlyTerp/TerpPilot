@@ -200,7 +200,7 @@ for name, text in {"setup.example.toml": find("setup.example.toml").read_text("u
         if name == "kit/GUIDE.md" and not server and table != "addons":
             continue                            # that is an addon.toml, which the loader reads: lab/kit_test.py
         server = server.lower() if table == "options" else server               # NAME stands for the add-on's
-        beside = dict(command="x") if server else dict(model="x", address="http://127.0.0.1:1/v1") if table in ("brain", "thinker", "voice", "ears") else {}
+        beside = dict(command="x") if server else dict(model="x", address="http://127.0.0.1:1/v1") if table in ("brain", "thinker", "voice", "ears") else dict(use="local", model="x") if table in ("spare", "helper") else {}
         for value in values:
             one = {**beside, key: value}
             try:

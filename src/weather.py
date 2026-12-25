@@ -17,6 +17,7 @@ from collections import Counter, namedtuple
 from pathlib import Path
 from urllib.parse import urlencode
 
+import helper
 import parts
 import pc
 import reflex
@@ -383,7 +384,8 @@ class Weather:
             raise
         if tongue.code != "en":
             try:
-                text = self.host.brain("fast").ask(f"Say this to the user in {tongue.ALL[tongue.code]['english']}, with the same numbers and nothing else: {text}")["final"].strip() or text
+                numbers = lambda t: sorted(re.findall(r"\d+", t))
+                text = helper.ask(self.host, f"Say this to the user in {tongue.ALL[tongue.code]['english']}, with the same numbers and nothing else: {text}", lambda new: new and numbers(new) == numbers(text))["final"].strip() or text
             except Exception as e:              # better in English than not at all
                 self.host.log("note", text=f"weather: {e!r}"[:200])
         if not his:                             # that is told, and not what the brain expected

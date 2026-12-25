@@ -60,6 +60,9 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/pilot.py` | runs a request: plan, act, check. The approval rules are here |
 | `src/accounts.py`, `src/chatgpt.py` | whether Claude Code and Codex are signed in, and starting their own sign-in |
 | `src/brain.py`, `src/parts.py` | the models, and which part is used |
+| `src/busy.py` | a model server that is busy, loading or set up a little wrong: whether to ask once more, and what to say. Keeps a model in Ollama loaded while it is used |
+| `src/offline.py` | started without its model: short commands work, and the brain joins when it is back |
+| `src/spare.py` | the second model that takes over while the first cannot be reached or its limit is used up |
 | `src/steps.py` | reads what a model writes, step by step and while it is still writing: short lines from Claude and ChatGPT, JSON from the rest |
 | `src/small.py`, `src/line.py` | help for small local models, and noticing that the internet or a model server went away |
 | `src/effects.py`, `src/envelope.py`, `src/disguise.py`, `src/toolrisk.py` | what the approval rules ask: what a press does, what the user never named, hidden tricks, tools of MCP servers |
@@ -80,6 +83,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
+| `src/sums.py` | sums, units, dates and the time, answered without a model |
 | `src/tastes.py` | the user's own names for things and the apps they prefer, read out of their notes |
 | `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
 | `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |
@@ -126,6 +130,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/outside.py`, `src/callers.py`, `src/terppilot.py`, `src/servers.py` | other programs using this PC through TerpPilot, and TerpPilot using MCP servers |
 | `src/rewrite.py`, `src/styles.py`, `src/digits.py`, `src/access.py`, `src/narrate.py` | changing marked text, saved texts, numbers on controls, screen readers, saying again what happened |
 | `src/media.py`, `src/tunes.py`, `src/listen.py`, `src/captions.py`, `src/hearsay.py`, `src/meetings.py`, `src/obs.py`, `src/onair.py`, `src/gaming.py`, `src/gamefeed.py` | editing recordings, music, what the PC plays, live captions, listening for a name, calls, OBS and streams, games |
+| `src/planes.py` | `doctor.py --offline`: what works without the internet |
 | `src/configure.py`, `src/doctor.py`, `src/install.ps1`, `get.ps1` | setup, update and health check |
 | `src/renew.py`, `src/swap.py` | "update yourself": it fetches and checks a release, and puts it in place or back |
 | `src/ui/`, `src/shell/` | what is on the screen |

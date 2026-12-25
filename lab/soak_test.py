@@ -85,6 +85,7 @@ def net_():
     time.sleep(1); how(steps=TWO); net.on(); t = time.time(); r = r(20); check("it comes back: the request goes on by itself", r and r[1] == "Both are written down.", (r, f"{time.time() - t:.1f} s after"))
     check("and no step ran twice", s.notes.all() == ["one", "two"], s.notes.all()); check("he was told once", sum("cannot be reached" in x for x in texts("step")) == 1)
     seen.clear(); how(claude="offline"); net.off(); r = later(s, "wait"); until(lambda: any("cannot be reached" in x for x in texts("step")), 20); t = time.time(); s.stop(); r = r(10); check("Stop ends the waiting at once", r and r[0] == "stopped" and time.time() - t < 2, (r, round(time.time() - t, 2)))
+    n = len(got("claude")); r = ask(s, "set a timer for ten minutes for the pasta", 10); check("a short command needs no internet, as docs/OFFLINE.md says", r[0] == "done" and len(got("claude")) == n, r)
     app.LATE, was = 3, app.LATE; r = ask(s, "too long"); app.LATE = was; check("it does not wait for ever", r[0] == "error" and "Ask me again" in r[1], r); net.on(); how(); check("and the next one works", ask(s)[1] == "Fine.")
     how(claude="drops"); threading.Timer(1, how).start(); r = ask(s); check("a connection that broke for a moment costs nothing", r[1] == "Fine.", r)
     n = {m["pid"] for m in got("claude")}; seen.clear(); how(claude="drops"); app.LATE, was = 8, app.LATE; r = ask(s, "hotel"); app.LATE = was; n = len({m["pid"] for m in got("claude")} - n)

@@ -58,18 +58,17 @@ Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card 
 **It says "Sign in".**
 Click it. That opens Claude Code's or Codex's own sign-in in your browser. If Claude Code or Codex is missing, it offers to install it first. You closed the window, or none came? Click again. TerpPilot never sees your password, and goes on by itself afterwards. If only the live voice is missing its ChatGPT sign-in, everything else runs already: type meanwhile, or choose another voice in Settings.
 
+**It says "No connection to Claude".**
+It started without the internet, or that service does not answer. [Short commands](COMMANDS.md) work all the same, typed, or spoken if there is a speech model on your PC: "scroll down", "open Discord", "set a timer for ten minutes". What needs the model works again by itself once it is back.
+
 **It says "Claude Code cannot run here".**
 Claude Code needs a processor with AVX. Most PCs from before about 2012 lack it, and so do cheap ones until about 2020 (Celeron, Pentium) and some virtual machines. Choose something else to think with, such as an API key. In a virtual machine, switch AVX on in its settings.
 
 **It says "Could not start", or a box says "TerpPilot could not start".**
 Run the health check above and do what stands behind FIX. Without Cua Driver, which does the clicking, TerpPilot starts and talks, but presses and types nothing in your apps. If it was there before, your security software may have taken it away.
 
-**It says "Waiting for the internet", but the internet works.**
-It cannot reach the service you chose, such as Claude or ChatGPT, and starts by itself when it can. If your browser opens other pages, run the health check: it says so when a proxy in the way does not answer, often one that a VPN or a filter left behind.
-
 **It says "Claude is billed to your API key, not to your plan".**
 Windows has a key in the variable `ANTHROPIC_API_KEY`, and Claude Code takes that before your plan. To use your plan, search Windows for "environment variables", delete that variable and start TerpPilot again.
-
 ### Setting it up by hand
 
 `install.cmd` does this for you:
@@ -111,6 +110,9 @@ With the local voice, a whole sentence ends after a third to half a second of qu
 
 **The call ended by itself.**
 After three minutes in which nobody asks for anything, it hangs up. You can choose up to 30 minutes in Settings, under Limits. A call that you began with the start phrase or by holding the key ends after 45 seconds of quiet. If the connection drops, it calls back within two minutes when it can. After sleep, press the keys again.
+
+**It suddenly sounds different.**
+When you start a call and ChatGPT cannot be reached, or your plan's live voice is used up, that call runs on this PC's own voice and ears, and it says so. The next call tries the live voice again. A call that is already open does not change over: when it drops, press the keys. Without internet, short commands work; what needs a brain in the cloud waits for it. It needs the speech model on this PC. If that is missing, it tells you and downloads nothing: `.\install.cmd -Keep` gets it. To switch this off, write `spare = false` under `[voice]` in `data/setup.toml`.
 
 **It says that something else answers in place of Claude, or that the secure connection fails.**
 In a hotel, a train or a café, open any page in your browser and sign in to the Wi-Fi first. If the date or time is wrong, put it right in Windows Settings, Time and language. On a company PC, ask whoever manages it whether the filter's certificate is in Windows. With a virus scanner that looks into encrypted connections, its own help can tell you why its certificate is not there. TerpPilot goes by the certificates that Windows trusts, never skips that check, and tries again by itself.
@@ -194,6 +196,8 @@ That is a part of Microsoft Defender that lets only programs it knows write into
 **How do I change what it runs on?** On the settings page: it looks for what you have, tries your choice, and switches while it runs. Or run `install.cmd` again, or edit `data/setup.toml`.
 
 **How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program, your settings and calls, the speech models, the second names in Ollama, Cua Driver, and the copies of Python and Node that background agents worked with. Python, Claude Code and Codex stay, because other programs may need them. Windows Settings, Apps lists what can be uninstalled there.
+
+**It says that Claude cannot be reached, or that my limit is reached.** When it cannot be reached, your request waits up to ten minutes and goes on by itself. At a limit it stops and says until when, if the service told it. With a second model, for example one on your own PC, it goes on with that one instead: [how to name it](LOCAL.md#a-second-model-that-takes-over).
 
 **Where is what I said?** In the `data` folder, as plain text. Call logs go after 30 days, and "forget the last ten minutes" works at once. [Everything about it](PRIVACY.md).
 

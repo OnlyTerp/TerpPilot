@@ -22,13 +22,20 @@ class Down(RuntimeError):
     """The model cannot be used right now. The text is for him."""
 
 
+class Broke(Down):
+    """It stopped in the middle of an answer, and may be there again already. guard() makes an Away of it, so that the request goes on: with what is left of it, never with what ran already."""
+
+    def __init__(self, name, why=""):
+        super().__init__(why or f"The connection to {name} broke off in the middle of an answer.")
+
+
 class Away(Down):
     """Nothing answers there, or something that is not it. That passes, so whoever asked may wait for back()."""
 
     def __init__(self, where, e=None):
         name, self.host, self.port = where
         name = name if name in whynot.PROGRAM else whynot.called(self.host, self.port)
-        super().__init__(parts.unsealed(e, name) or (f"Nothing answers at {name}." if self.host in HOME else f"{name[:1].upper() + name[1:]} cannot be reached."))
+        super().__init__((str(e) if isinstance(e, Broke) else parts.unsealed(e, name)) or (f"Nothing answers at {name}." if self.host in HOME else f"{name[:1].upper() + name[1:]} cannot be reached."))
 
     def back(self, wait, enough=lambda: False):
         """Waits until it answers again. Gives up after so many seconds, or as soon as enough() says so."""
@@ -183,7 +190,7 @@ def guard(brain, where):
             e.asked = where[0]                  # so that he is told the right name
             if q.lease and q.lease.state == "killed":
                 raise                           # ended here, so it says nothing about the other end
-            if q.missed > 1 or not getattr(e, "who", None) and (not isinstance(e, Down) and parts.unsealed(e, where[0]) or BROKEN.search(str(e)) and not STAYS.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
+            if q.missed > 1 or isinstance(e, Broke) or not getattr(e, "who", None) and (not isinstance(e, Down) and parts.unsealed(e, where[0]) or BROKEN.search(str(e)) and not STAYS.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
                 raise Away(where, e) from e
             raise
         finally:

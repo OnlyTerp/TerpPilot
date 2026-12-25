@@ -30,7 +30,6 @@ import configure
 import doctor
 import ears
 import extras
-import light
 import line
 import native
 import nearby
@@ -95,6 +94,7 @@ PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in G
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
+PARTS["sums"] = "Sums and dates", "Answers sums, units, dates and the time at once, without a model"
 PARTS["appbook"] = "Knowing your apps", "Pages, searches and shortcuts of certain apps and sites, done at once when you name them"
 
 
@@ -304,15 +304,7 @@ def heard_by(use):
     """Is the speech model for this on the PC? None are downloaded here. ElevenLabs needs his key instead."""
     if use == "elevenlabs":
         return parts.has(scribe.KEY)
-    download_model = light.whisper(".utils").download_model
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    for name in dict(auto=("distil-large-v3", "base.en")).get(use) or (ears.MODELS[use],):
-        try:
-            download_model(name, local_files_only=True)
-            return True
-        except Exception:
-            pass
-    return False
+    return any(map(ears.kept, dict(auto=("distil-large-v3", "base.en")).get(use) or (ears.MODELS[use],)))
 
 
 def together(**jobs):
@@ -529,7 +521,7 @@ def refit(s, new, halt, redo=()):
     old, h, made = parts.now(), s.host, []
     plans = any(new[r] != old[r] for r in ("brain", "thinker"))
     speaks = new["voice"] != old["voice"]
-    hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != s.alone
+    hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != (old["voice"]["use"] == "local")          # not s.alone: a call may just run on this PC's own voice for once, see spare_voice.py
     want = wanted(new)
     again = [*dict.fromkeys((*anew(h, old), *redo))]
     was = [n for n in wanted(old) if n not in again]
@@ -547,7 +539,9 @@ def refit(s, new, halt, redo=()):
             if "listen" in mine and s.shell_pid:
                 mine["listen"].skip = s.shell_pid           # the voice comes out of that window; it must not hear itself
             mine = {n: mine[n] for n in want if n in mine}          # in their order: the first one that is sure of a request gets it
-        if plans or adds:
+        waits = getattr(s, "limited", None)             # started without its model, see offline.py: that one brings the planner by itself, and with what is chosen here
+        keeps = waits and new["brain"] == old["brain"]
+        if plans or adds and not keeps:
             got, wrong, late = {}, [], None
 
             def build(name, do):
@@ -555,13 +549,14 @@ def refit(s, new, halt, redo=()):
                     got[name] = do()
                     got[name].close() if late else made.append(got[name])
                 except Exception as e:
-                    wrong.append(e)
-            both = [threading.Thread(target=build, args=x) for x in [("planner", lambda: s.new_brain(new, mine))] + [("thinker", lambda: s.new_thinker(new))] * plans]
+                    if not (waits and name == "thinker" and isinstance(e, line.Away)):         # what is not there now is tried again when it is needed
+                        wrong.append(e)
+            both = [threading.Thread(target=build, args=x) for x in [("planner", lambda: s.new_brain(new, mine))] * (not keeps) + [("thinker", lambda: s.new_thinker(new))] * plans]
             [t.start() for t in both]
             late = wait(both, 300 if "local" in (new["brain"]["use"], new["thinker"]["use"]) else 60, halt)        # as long as at a start
             if wrong or late:
                 raise wrong[0] if wrong else late
-            planner, thinker = got["planner"], got.get("thinker")
+            planner, thinker = got.get("planner"), got.get("thinker")
         if hears:
             listens = s.new_ears(new)
             made.append(listens)
@@ -594,6 +589,8 @@ def refit(s, new, halt, redo=()):
             with s.terppilot.busy:
                 gone.append(s.terppilot.brain)
                 s.terppilot.brain, s.goals, s.terppilot.sent = planner, 0, 0
+            if short := getattr(s, "limited", None):
+                short.nudge.set()               # after many vain looks it sleeps for a minute, and the bar would go on about the old one
             s.outside.goals = 99                # other programs' planner is made anew at their next request
         if thinker:
             gone += [s.thinker, s.searcher]
@@ -615,8 +612,8 @@ def refit(s, new, halt, redo=()):
                     break
             time.sleep(.3)
         s.introduce()
-        if speaks and not plans:
-            s.refresh()                         # it knows which voice it has, for when somebody asks
+        if speaks and not plans or keeps and not planner and (plans or adds):
+            s.refresh()                         # it knows which voice it has, for when somebody asks. And one that joined just now does not know the new add-ons yet
         idle(s)
         for x in gone:
             if x:

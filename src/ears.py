@@ -58,30 +58,32 @@ MODELS = dict(large="distil-large-v3", small="small.en", tiny="tiny.en")
 MANY = dict(large=("large-v3-turbo", "large-v3", "small", "base"), small=("small", "base", "tiny"), tiny=("tiny", "base"))
 
 
+def kept(name):
+    """The folder of a speech model that is on this PC, all of it, or nothing. A download that was cut off leaves the small files behind and a folder that looks like a model. Never asks the internet."""
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    try:
+        at = light.whisper().download_model(name, local_files_only=True)
+    except Exception:                       # not here
+        return None
+    return None if os.path.isdir(at) and not os.path.isfile(os.path.join(at, "model.bin")) else at
+
+
 def many(use="auto", device="auto", english=False):
     """Where the model for other languages is on this PC, or nothing. english: it has to translate into English. The turbo model was never taught that, and the smallest ones get next to nothing right (lab/captions_test.py)."""
-    download_model = light.whisper().download_model
-    for name in MANY.get(use, MANY["small" if device == "cpu" else "large"]):
-        if english and name in ("large-v3-turbo", "base", "tiny"):
-            continue
-        try:
-            return download_model(name, local_files_only=True)
-        except Exception:                   # not here
-            pass
+    names = MANY.get(use, MANY["small" if device == "cpu" else "large"])
+    return next(filter(None, map(kept, (n for n in names if not english or n not in ("large-v3-turbo", "base", "tiny")))), None)
+
+
+def usually(device):
+    """Which models "auto" looks for, the best one first."""
+    return ("base.en", "small.en", "tiny.en") if device == "cpu" else ("distil-large-v3", "small.en", "base.en", "tiny.en")
 
 
 def whisper(use, device):
     """The model for English: the one asked for. For "auto" the best one on this PC: with ElevenLabs, or after another choice, that need not be the usual one."""
     if use in MODELS:
         return MODELS[use]
-    usual = ("base.en", "small.en", "tiny.en") if device == "cpu" else ("distil-large-v3", "small.en", "base.en", "tiny.en")
-    for name in usual:
-        try:
-            light.whisper().download_model(name, local_files_only=True)
-            return name
-        except Exception:                   # not here
-            pass
-    return usual[0]
+    return next(filter(kept, usually(device)), usually(device)[0])
 
 
 def hands_free():
@@ -131,14 +133,14 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
             raise RuntimeError("not on the graphics card")
         if not whole:                                       # with NVIDIA's CUDA Toolkit alone there is one library and not the other, and then the speech model's program raises nothing: it ends, and TerpPilot with it
             raise RuntimeError("NVIDIA's library cuDNN is not on this PC")
-        model = WhisperModel(many(use, "auto", english) if other else whisper(use, "gpu"), device="cuda", compute_type=exact())
+        model = WhisperModel(many(use, "auto", english) if other else whisper(use, "gpu"), device="cuda", compute_type=exact(), local_files_only=True)      # by itself it would ask Hugging Face for a newer one, each time
         model.many = other
         read(model, np.zeros(RATE, np.float32))
     except Exception as e:
         if device == "gpu":
             raise
         why = str(e)
-        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=hands_free())
+        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=hands_free(), local_files_only=True)
         model.many, model.why = other, why                  # for the health check
         if not other and whisper(use, "cpu") in BRISK:
             brisk(model)

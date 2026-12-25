@@ -124,6 +124,11 @@ EARS = "My ears on this PC did not start. You can type to me"
 HELP = {OUT: dict(fix="chatgpt"), BILLED: dict(fix="chatgpt"), USED: dict(page="settings/voice"), GONE: dict(page="settings/voice"), TOOLS: dict(page="settings/voice"), EARS: dict(page="type")}       # the button on the bar that helps, where Talk does not
 
 
+def used_up(e):
+    """Does ChatGPT say that the plan has nothing left for a call?"""
+    return bool(re.search(r"(?i)\b429\b|usage.?limit|rate.?limit", str(e)))
+
+
 def helps(why):
     """The button for one of these, also for the one that says when it is over."""
     return next((h for t, h in HELP.items() if why == t or t == USED and why.startswith(t)), {})
@@ -136,7 +141,7 @@ def plainly(e):
         return OUT
     if text == chatgpt.BILLED:
         return BILLED
-    if re.search(r"(?i)\b429\b|usage.?limit|rate.?limit", text):
+    if used_up(e):
         back = whynot.when(text)
         return USED + (f". It is back {back}" if back else "")
     if "codex app is not installed" in text:
@@ -250,6 +255,17 @@ class Voice:
                 self.new_thread()       # nothing of this call carries over to the next one
             except RuntimeError:
                 pass
+
+    def give_up(self, why):
+        """Whoever waits for an answer from it need not wait any longer. See spare_voice.py."""
+        for box in list(self.waiting.values()):
+            box.put(dict(error=dict(message=why)))
+        self.answers.put(("error", why))
+
+    def leave(self):
+        """Nothing it was asked may still happen, so this process ends. The next call sees that it is lost() and begins a new one."""
+        old, self.p, self.thread, self.live = self.p, None, None, False
+        threading.Thread(target=self.end, args=(old,), daemon=True).start()
 
     def plan(self):
         """How much of the plan is used, a call included. Asking costs nothing."""

@@ -82,6 +82,9 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 - "Show the desktop." "Lock the PC." "Turn Spotify down." "What is using my memory?" "What's on my screen?"
 - "Mute me." "Camera off." "Leave the call." In Zoom, Teams, Meet, Discord or Slack, whatever window is in front.
 - "Say that again." "Go on." "What did you just do?" "What time is it?"
+- **Sums, units and dates**, also without the internet: "What's 17 times 23?" "What's 15 percent of 80?" "What's a 20 percent tip on $45?"
+- "How many ounces in a pound?" "Convert 5 miles to km." "72 Fahrenheit in Celsius." A gallon or a cup is not the same everywhere, so it says which one it took.
+- "How many days until Easter?" "What day is March 3rd?" "What's the date in three weeks?" "How long until 5:30?" In English only. The time in other cities, exchange rates and anything about your window go to the model.
 
 ## Pages and searches by name
 

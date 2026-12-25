@@ -105,6 +105,8 @@ The text of your windows then travels over your network without encryption, and 
 
 It sends your model a request as long as a real one and checks that it saw the beginning. That catches the usual problem: a context that is too short.
 
+**Going on a plane?** `.venv\Scripts\python src\doctor.py --offline` says which parts work without internet, and what is still missing. [On a plane](OFFLINE.md) has the rest.
+
 ## 4. Give it a better voice, or other ears
 
 Windows' own voice needs nothing and is quick, but plain. A voice model on your graphics card sounds better, and the small ones fit beside the model that plans. It runs in a program of its own, a speech server. TerpPilot looks for one on this PC and shows it in **Settings** under **Voice** and **Ears**. Press **Hear it** or **Try**, then click the row.
@@ -170,14 +172,52 @@ use = "auto"                    # "large" is the most accurate, "small" and "tin
 device = "auto"                 # "gpu" or "cpu"
 ```
 
+**A small model for small jobs.** A part called `[helper]`, with the same settings as `[brain]`, gives a second model the jobs that are only about a piece of text: tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about. Everything else stays with the brain and the thinker. Without `[helper]` nothing changes.
+
+```toml
+[helper]
+use = "local"
+address = "http://127.0.0.1:11434/v1"
+model = "a-small-one"
+```
+
+TerpPilot looks at what it answers. If nothing comes, the text is too long for it, or its answer changes a number in your dictation, the brain does that job. What it turns down is not put to another model. So with a brain in the cloud and a helper on this PC, most of those texts stay here, but not every one. With a helper somewhere else, they go there. Settings says which. There is no switch for it on the settings page yet: write it into `data/setup.toml` and start TerpPilot again. How well small models do these jobs has not been measured.
+
 You can mix. A local brain with ChatGPT's live voice sounds better and keeps your screen's text at home, except for what is said about it and the title of the window in front. OpenAI also gets what you told it to remember: [the whole table](PRIVACY.md#what-goes-where). A local brain with a Claude thinker is quick at home and strong on hard questions.
+
+## A second model that takes over
+
+Your plan can reach its limit, and the internet can go. Name a model for that time in `data/setup.toml`, then start TerpPilot again:
+
+```toml
+[spare]                         # anything that [brain] can be: a model at home, your other plan, a key
+use = "local"
+address = "http://127.0.0.1:11434/v1"
+model = "terppilot-gemma4-12b"
+context = 32768
+```
+
+When the model that plans or the one that thinks cannot be reached, or its limit is used up, the request goes on with the spare, and what was done already is not done again. The bar says once who took over. The usual one gets its place back by itself: TerpPilot looks for it after half a minute, or two at a limit, and then less and less often, or when your plan starts again, if the service said when that is.
+
+- **Its server has to be running.** TerpPilot does not start it. It asks the model only when it is needed, so until then a server like Ollama keeps nothing in memory for it. The first answer takes longer, because the model is loaded then.
+- **It is not asked** when a model turned your request down, when you said stop, or when you are signed out.
+- **If the spare does not answer either,** it is as without one: TerpPilot waits up to ten minutes for the usual one, or tells you that the limit is reached.
+- **At the start,** when neither the usual one nor the spare can be reached, only short commands work until one is back. A used-up limit does not keep TerpPilot from starting.
+- **A spare that is not on this PC** gets what you ask while it stands in: [what goes where](PRIVACY.md#what-goes-where).
 
 ## When it does not work
 
 | What you see | Why, and what to do |
 |---|---|
 | "only read a part of what I sent" | The context is too short. Ollama: run `install.cmd` again. LM Studio and llama.cpp: load the model again with 32768 |
-| "Waiting for Ollama" (or another name), "Nothing answers at ..." | The server is not running, or on another port. `.venv\Scripts\python src\configure.py --servers` shows what it finds |
+| "That was too much at once for ..." | The same: the server itself says that the context is too short |
+| "has no model loaded" | LM Studio runs without a model. Load it there, then ask again |
+| "is still loading" | It waits up to three minutes and goes on by itself. Say "stop" if you do not want to wait |
+| "There is not enough memory" | Close what else uses the graphics card, such as a game, or pick a smaller model |
+| "no model is asked at that address" | The server runs, but the address is not the one for questions. Most end in `/v1`: `http://127.0.0.1:1234/v1` |
+| "is busy", "that is too much right now" | Another program uses the same server. It asks once more after a few seconds. If the server wants a longer wait, it tells you how long |
+| "Ollama does not answer" (or another name), "Nothing answers at ..." | The server is not running, or on another port. Short commands work meanwhile, and the rest joins by itself once it runs. `.venv\Scripts\python src\configure.py --servers` shows what it finds |
+| After a pause the first answer takes long | Ollama lets a model go five minutes after its last question. On this PC, TerpPilot keeps it loaded for half an hour after your last request, but not while you play a game. For longer, set `OLLAMA_KEEP_ALIVE` for Ollama |
 | Ten seconds before anything happens | The model thinks first, or part of it is on the processor. Check `ollama ps`, try `effort = "low"`, or use a smaller model |
 | It says done, but it is not | Too small a model, or thinking is off and yours needs it. Delete the `effort` line, or go one size up |
 | It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card (GTX 10 series or newer). Without one, write `use = "large"` under `[ears]` and run `install.cmd -Keep`, which downloads that model. It is more accurate, and slower |

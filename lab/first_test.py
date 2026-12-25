@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, app, offer, parts, tongue, voice as calls
+import accounts, app, offer, parts, tongue, voice as calls, whynot
 good = bad = 0
 
 
@@ -202,7 +202,7 @@ def translated():
             accounts.getter = lambda who, getter=getter: getter
             for who in accounts.NAMES: line, under, _ = accounts.words(who, how); SHOWN.append(dict(t="broken", head=line, why=under))
     lines = {x for m in SHOWN if m["t"] in ("broken", "failed") for x in (m.get("head"), m.get("why")) if x and not x.startswith("The brain took")}
-    check("the starts said what they say", len(lines) > 20 and {"Your key is missing", "Waiting for your model"} <= lines, sorted(lines))
+    check("the starts said what they say", len(lines) > 20 and "Your key is missing" in lines, sorted(lines))
     for c in tongue.ALL:
         left = [x for x in lines if tongue.bar(x, c) == x or re.search(r"\b(Sign|press|type|Start|pick|Settings|again|for the voice)\b", tongue.bar(x, c))]
         check(f"{c}: all {len(lines)} of them are translated", not left, left)
@@ -219,7 +219,7 @@ def rig(use, now, setup, begins=None):
     seen, windows = Kept(), []
     accounts.used, accounts.state = lambda s=None: use, lambda who: now[who]
     accounts.start = lambda who: windows.append(Window()) or windows[-1]
-    app.missing, app.Session, parts.NOW = lambda *_: [], begins or (lambda *a: Fake(own=set(), host=Fake(addons={}), wake=Fake(use=lambda *a: None))), parts.read(said=setup)
+    app.missing, app.Session, parts.NOW = lambda *_: [], begins or (lambda *a: Fake(own=set(), spare=Fake(could=lambda *a: ""), host=Fake(addons={}), wake=Fake(use=lambda *a: None))), parts.read(said=setup)
     s = app.Server(port=47799, logs=Path(tempfile.mkdtemp()) / "data/calls"); s.push = lambda **m: seen.append(m)
     return s, seen, lambda kind: next((m for m in reversed(seen) if m["t"] == kind), {}), windows
 
@@ -299,23 +299,19 @@ def crossed():
 
 def no_way():
     """The internet, or what of it can be seen from here."""
-    away, own = ("Claude", "api.anthropic.com", 443), ("127.0.0.1:9", "127.0.0.1", 9); wait = app.Server.pause
-    s, seen, last, _ = rig([], {}, dict(brain=dict(use="claude"), voice=dict(use="none"))); app.missing = lambda *_: [away]; s.pause = lambda n: wait(s, .05)
-    threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken").get("fix"))
-    first = next(m for m in seen if m["t"] == "broken"); check("no internet: at first it only says that it starts by itself", first["why"] == "I start by myself when it is back" and "fix" not in first, first)
-    check("  after a while it says who does not answer, and lets him try anyway", last("broken")["why"].startswith("No answer from Claude.") and last("broken")["fix"] == "anyway" and "Claude" in s.waits, (last("broken"), s.waits)); SHOWN.append(last("broken"))
-    app.missing = lambda *_: [] if app.line.reaches(*away[1:]) else [away]; real, app.line.socket.create_connection = app.line.socket.create_connection, lambda *a, **k: (_ for _ in ()).throw(TimeoutError())
-    time.sleep(.3); early = last("ready"); s.sign_in("anyway"); check("  a click: it starts, and nothing here says any more that there is no way", not early and until(lambda: bool(last("ready")), 5) and app.line.reaches(*away[1:]) and not app.line.reaches("127.0.0.1", 9, .2), seen[-2:])
+    away, own = ("Claude", "api.anthropic.com", 443), ("127.0.0.1:9", "127.0.0.1", 9); 
+    s, seen, last, _ = rig([], {}, dict(brain=dict(use="claude"), voice=dict(use="none"))); app.missing = lambda *_: [away]; s.prepare()
+    check("no internet: it starts all the same, and says what has to wait", bool(last("ready")) and not last("broken") and "Claude does not answer" in last("note").get("text", ""), seen)
+    real, app.line.socket.create_connection = app.line.socket.create_connection, lambda *a, **k: (_ for _ in ()).throw(TimeoutError()); s.session.limited = Fake(nudge=threading.Event())
+    early = app.line.reaches(*away[1:]); s.sign_in("anyway"); check("  a click on Try anyway: nothing here says any more that there is no way, and the model is looked for at once", not early and s.session.limited.nudge.is_set() and app.line.reaches(*away[1:]) and not app.line.reaches("127.0.0.1", 9, .2), early)
     app.line.sees([away]); check("  while none can be seen from here that stays, also when everything runs", app.line.blind)
     look, app.line.outside = app.line.outside, lambda *a: True; app.line.sees([own]); still = app.line.blind; app.line.sees([own, away]); app.line.outside = look; check("  and once one is seen it waits for the internet again, as ever", still and not app.line.blind)
     app.line.socket.create_connection, app.line.blind = real, False
     look, app.line.outside = app.line.outside, lambda *a: True; app.line.blind = True; app.missing = lambda *_: []; s, seen, last, _ = rig([], {}, dict(brain=dict(use="claude"), voice=dict(use="none"))); s.prepare()
     check("  that look is taken as soon as everything runs", bool(last("ready")) and until(lambda: not app.line.blind, 5)); app.line.outside, app.line.blind = look, False
-    s, seen, last, _ = rig([], {}, dict(brain=dict(use="local", model="m", address="http://127.0.0.1:9/v1"), thinker=dict(use="claude"), voice=dict(use="chatgpt"))); app.missing = lambda *_: [away, parts.VOICE]; s.pause = lambda n: s.closed.set(); s.prepare()
-    check("the model that plans is on this PC: no internet for the rest holds it up", bool(last("ready")) and not last("broken"), seen)
-    s, seen, last, _ = rig([], {}, dict(brain=dict(use="local", model="m", address="http://127.0.0.1:9/v1"), thinker=dict(use="claude"))); app.missing = lambda *_: [parts.where(parts.now()["brain"]), away]; s.pause = lambda n: s.closed.set(); s.prepare()
-    check("  and when that model is off, it is what he is asked to start", last("broken")["head"] == "Waiting for your model", last("broken"))
-    for why, passes in ((app.whynot.of_plan("certificate", "Claude"), True), ("Claude cannot be reached.", True), ("Your network wants you to sign in first. Do that in the browser, then ask me again.", True), ("The brain took too long to start.", False)):
+    s, seen, last, _ = rig([], {}, dict(brain=dict(use="local", model="m", address="http://127.0.0.1:9/v1"), thinker=dict(use="claude"), voice=dict(use="chatgpt"))); app.missing = lambda *_: [away, parts.VOICE]; s.prepare()
+    check("the model that plans is on this PC: no internet for the rest does not hold it up either", bool(last("ready")) and not last("broken") and "no live voice" in last("note")["text"] or "live voice does too" in last("note")["text"], seen)
+    for why, passes in ((whynot.of_plan("certificate", "Claude"), True), ("Claude cannot be reached.", True), ("Your network wants you to sign in first. Do that in the browser, then ask me again.", True), ("The brain took too long to start.", False)):
         s, seen, last, _ = rig([], {}, {}); tries = []; again = lambda: tries.append(1); s.closed = Fake(wait=lambda t: False, is_set=lambda: False); s.failed(RuntimeError(why), again); time.sleep(.2)
         check(f"it could not start: {why[:30]}: {'tried again by itself' if passes else 'left alone'}", tries == [1] * passes and next(m for m in seen if m["t"] == "broken").get("fix") == ("again" if passes else None) and ("date and time" in last("broken").get("head", "")) == ("date and time" in why), (tries, seen))
     s, seen, last, _ = rig([], {}, {}); tries = []; again = lambda: tries.append(1); s.failed(RuntimeError("Claude cannot be reached."), again); s.sign_in("again"); s.sign_in("again"); time.sleep(.2); check("  or at once with a click, and two clicks are one", tries == [1], tries); s.closed.set()

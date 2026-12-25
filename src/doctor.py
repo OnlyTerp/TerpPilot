@@ -3,6 +3,7 @@
     .venv/Scripts/python src/doctor.py            looks only. Costs nothing, opens nothing, never listens
     .venv/Scripts/python src/doctor.py --ask      also asks the chosen model one small question
     .venv/Scripts/python src/doctor.py --json     the same for a program: {"ok": ..., "checks": [{"name", "ok", "needed", "seen", "fix"}], "next": the one to start with, {"name", "fix", "also"}, or null}
+    .venv/Scripts/python src/doctor.py --offline  something else: what of the setup in force works without the internet, see planes.py. Goes with --json
     .venv/Scripts/python src/doctor.py --report   a short text for asking for help: the checks and what kind of PC this is, without names, folders, addresses or keys. It is sent nowhere
 
 Ends with 0 when nothing that is needed is missing, 2 when only a sign-in is, and 1 otherwise. A local model is always asked, because it costs nothing.
@@ -35,10 +36,11 @@ TAKEN = ". Was it there before? Then security software may have taken it away, a
 THEIRS = "Windows' app control or the security software on this PC does not let it start, and TerpPilot does not work around that. Look in Windows Security under Protection history, or in the history of your own scanner, to see what was stopped and why. On a company's PC, ask whoever manages it"
 
 
-MINE = threading.local()          # rows: where a check that runs beside the others keeps its lines until it is their turn
+MINE = threading.local()          # rows: where a check that runs beside the others keeps its lines until it is their turn; extra: is this about a part that it can do without
 
 
 def row(name, ok, seen="", fix="", needed=True):
+    needed = needed and not getattr(MINE, "extra", False)
     one = dict(name=name, ok=bool(ok), needed=needed, seen=str(seen), fix="" if ok else fix)
     kept = getattr(MINE, "rows", None)
     if kept is None:
@@ -248,6 +250,19 @@ def within(seconds, do):
     return got[0][0]
 
 
+def spare(m, name):
+    """The model that takes over. Only advice: nothing needs it today."""
+    import accounts
+    import configure
+    import parts
+    if m["use"] in accounts.NAMES:
+        row(f"Spare, {name}", accounts.state(m["use"]) == "in", "", f"Sign in to {accounts.NAMES[m['use']]}, or it cannot take over", needed=False)
+    elif m["use"] == "api":
+        row(f"Spare, {name}", parts.key(m["key"], fresh=True), "", configure.set_it(m["key"]) + ". Never write the key into a file here", needed=False)
+    else:
+        row(f"Spare, {name}", configure.models(m["address"]) is not None, "", f"Start the server at {m['address']}. It can only take over while that runs", needed=False)
+
+
 def on_card(m):
     """How much of it Ollama has on the graphics card, from 0 to 1: what `ollama ps` shows. None where nobody says."""
     import configure
@@ -289,7 +304,7 @@ def mind(role, m, ask):
     import configure
     import parts
     import whynot
-    name = dict(brain="Brain", thinker="Thinker")[role] + f", {parts.called(m['model'])}"
+    name = dict(brain="Brain", thinker="Thinker", helper="Helper")[role] + f", {parts.called(m['model'])}"
     if m["use"] == "api":
         if not row(f"Key in {m['key']}", parts.key(m["key"], fresh=True), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
             return
@@ -739,6 +754,12 @@ def main():
             for r, m in minds.values():
                 mind(r, m, ARGS.ask)
             its_parts(s)
+            if s.get("helper"):
+                MINE.extra = True                    # without it the usual model does its jobs
+                mind("helper", s["helper"], ARGS.ask)
+                MINE.extra = False
+            if s.get("spare"):
+                spare(s["spare"], told["spare"])
             microphone(s)
             sound(s)
             heard()
@@ -765,8 +786,15 @@ if __name__ == "__main__":
     how = p.add_mutually_exclusive_group()
     how.add_argument("--json", action="store_true")
     how.add_argument("--report", action="store_true")
+    p.add_argument("--offline", action="store_true")
     p.add_argument("--patience", type=float, default=180, metavar="SECONDS", help="how long a model may take for its first two answers")
     ARGS = p.parse_args()
+    if ARGS.offline:
+        if ARGS.ask or ARGS.report:
+            p.error("--offline goes with --json, and with nothing else")
+        sys.stdout.reconfigure(encoding="utf-8")
+        import planes
+        planes.show(ARGS.json)
     SHORT, OUT = ARGS.json or ARGS.report, sys.stdout
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if SHORT:

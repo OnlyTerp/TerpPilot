@@ -208,8 +208,8 @@ const LESSONS=3;let learned=LESSONS,trying='open YouTube',done=false;      // wh
 const tip=()=>learned<LESSONS?'Try \u201c'+trying+'\u201d':'';
 let yours='';       // what only he can do; it stays until it is done
 /* What stands there while nothing goes on. With the microphone open for his start phrase it says so, all the time. */
-const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='';
-function rest(){if(!busy)trail=blank();calmed=calm();if(fix&&ready&&full)fix='';if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
+const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':lacks?'Short commands only':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='',lacks=false;      // lacks: it started without its model, see offline.py
+function rest(){if(!busy)trail=blank();calmed=calm();if(fix&&ready&&full)fix='';if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=lacks?'':tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null,poked=null,unpoke=0;     // kind: you = his words, it = its own, quiet = in passing
 function say(line,sub='',as='',took='',partly){if(!sub&&!live()&&ails(line)){sub='Or '+(writeKey?'press '+writeKey:'click the keyboard here')+' and type';as='it'}
  if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
@@ -405,6 +405,7 @@ function on(m){counted(m);switch(m.t){
  case'warming':mood='warming';fix=cure='';retry=false;say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;if(m.shut)soonOff();unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';rest();arm();break;
  case'silent':silence(m);break;
+ case'limited':lacks=m.on;fix=m.fix||'';if(!live()&&!holding&&!busy)say(m.text,m.sub||'','quiet');else paint();break;
  case'key':keyName=m.name||'';writeKey=m.write||'';if(afar!==(m.far||'')){afar=m.far||'';knew=false}paint();$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
  case'tongue':speaks(m);break;
  case'tip':trying=m.text;if(kind==='tip')rest();break;
@@ -415,8 +416,8 @@ function on(m){counted(m);switch(m.t){
  case'line':lined(m.rows);break;
  case'replay':replay(m);break;
  case'speak':m.stop?hushed():m.go?goOn():aloud(m);break;
- case'answer':if(pc&&pc.here){tries=0;mood='listening';if(!catching)say('Listening','','quiet');send({t:'open'});listen();break}pc&&pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(fail);break;
- case'failed':fix=quiet?'':m.fix||'';if(m.page)withAid(m.why,m.page);fail(m.why);if(!quiet)kind='it';paint();break;      // it: all of it, how to go on stands at its end
+ case'answer':if(m.of&&m.of!==dialed)break;if(pc&&!pc.here&&m.sdp==='local')stays();if(pc&&pc.here){tries=0;mood='listening';if(!catching)say('Listening','','quiet');send({t:'open'});listen();break}pc&&pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(fail);break;
+ case'failed':if(m.of&&m.of!==dialed)break;fix=quiet?'':m.fix||'';if(m.page)withAid(m.why,m.page);fail(m.why);if(!quiet)kind='it';paint();break;      // it: all of it, how to go on stands at its end
  case'signed in':fix='';say('Signed in to '+m.who,byHand()?'':'Click Talk and go on','it');break;
  case'again':if(quiet)break;if(m.back){if(shy)say('The connection is back','Press Talk to go on');else call();break}send({t:'end'});recall();say('One second, reconnecting',m.fresh?'With a clean memory':'Please say that again');break;
  case'toggle':pc?end():ready?call():early();break;
@@ -626,10 +627,11 @@ function spokenCard(){const box=$('item').innerText.trim(),long=box.length>1200;
 let leave;const near_=on=>{clearTimeout(leave);if(on&&!over){over=true;paint();crews()}else if(!on&&over)leave=setTimeout(()=>{over=false;last=Math.max(last,now()-1500);paint();crews()},350)};
 addEventListener('mousemove',e=>e.target===wipe||e.target===undo?clearTimeout(leave):near_(!!e.target.closest('#cap,.chip')));document.documentElement.addEventListener('mouseleave',()=>near_(false));
 /* ---- the call ------------------------------------------------------------------------------------------------------ */
-async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!quiet){opening=true;await plugged().catch(none);opening=false}if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
+let dialed=0;        // which call this is: the answer to one that he hung up meanwhile is not for the next
+async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!quiet){opening=true;await plugged().catch(none);opening=false}if(byHand())return byKey();opening=true;dialed++;mood='calling';if(!catching)pass('Connecting');
  try{sound().catch(none);        // not waited for: it takes 20 ms after a rest, and without speakers it may never answer
   if(waiting){waiting=false;hush(false)}else{mic=await mike();near=tap(mic);known()}ear=meter(mic);if((keyed||still)&&!talking)hush(true);
-  if(how==='local'){pc={here:1,close:hushed};out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn();send({t:'offer',sdp:'here'});return}
+  if(how==='local'){stays();send({t:'offer',of:dialed,sdp:'here'});return}
   pc=new RTCPeerConnection();const me=pc;pc.addTrack(mic.getAudioTracks()[0],mic);voiced();
   const dc=pc.createDataChannel('oai-events');dc.onopen=()=>{if(me===pc){tries=0;mood='listening';if(!catching)pass(muted?'':'Listening');send({t:'open'});listen()}};
   setTimeout(()=>{if(me!==pc||dc.readyState==='open')return;send({t:'slow',ice:pc.iceConnectionState,state:pc.connectionState,answered:!!pc.remoteDescription});if(tries++){tries=0;fail('The voice did not connect. Press Talk to try again')}else{lost();recall('',true)}},8000);
@@ -637,13 +639,15 @@ async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!qu
   pc.onconnectionstatechange=()=>{const s=me.connectionState,gone=()=>{if(me===pc&&['failed','disconnected'].includes(me.connectionState)){lost(!muted);hang('The connection dropped'+(muted?'. Press Talk to go on':''),true);cue('fail')}};if(s==='failed')gone();else if(s==='disconnected')setTimeout(gone,5000)};      // a short gap in the wireless heals by itself
   await pc.setLocalDescription(await pc.createOffer());
   await gathered(pc);
-  send({t:'offer',sdp:pc.localDescription.sdp,voice:localStorage.voice||null})
+  if(me!==pc)return;send({t:'offer',of:dialed,sdp:pc.localDescription.sdp,voice:localStorage.voice||null})
  }catch(e){fail(deafWhy(e))}finally{opening=false}}
 /* This PC's own addresses for the voice. Windows names them all at once, but on some PCs Chrome never says that these were all: then a fifth of a second without a new one is enough, not a second and a half. */
 const gathered=p=>new Promise(r=>{let t;const more=()=>{clearTimeout(t);t=setTimeout(r,200)};if(p.iceGatheringState==='complete')return r();p.onicecandidate=e=>e.candidate?more():r();p.onicegatheringstatechange=()=>p.iceGatheringState==='complete'&&r();if(/^a=candidate/m.test(p.localDescription.sdp))more();setTimeout(r,1500)});
 const deafWhy=e=>e.name==='NotAllowedError'?withAid(BARRED,'windows'):e.name==='NotFoundError'?(deaf=true,afar||'No microphone found. Plug one in, or '+(writeKey?'press '+writeKey+' and type':'click the keyboard here and type')):e.name==='NotReadableError'||e.name==='AbortError'?'Another program holds the microphone. Close it, then try again.':e.name==='Error'&&e.message?e.message:odd(e);
 /* What the browser says about it helps nobody, so that goes into the log */
 const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e.message||e).slice(0,300)});return 'That did not start. Try once more'};
+/* A call with this PC's own voice. Also where the live one was asked for and cannot be had (spare_voice.py): that connection is given up before a sound went out */
+function stays(){const was=pc;pc={here:1,close:hushed};if(was)was.close();out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn()}
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
 let aside=false,newest={};
 let apart=false;      // "hold on a second": he talks to somebody else, and this PC's own ears wait for "I'm back"

@@ -2403,7 +2403,8 @@ class TerpPilot:
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
-        guard = small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches) if getattr(self.brain, "careful", False) else None
+        twice = lambda: small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches) if getattr(self.brain, "careful", False) else None
+        guard = twice()
         repairs = calls = readings = 0          # readings: how often the brain read up on an ability
         tried = None                            # how many steps had run when a check failed last
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
@@ -2702,7 +2703,7 @@ class TerpPilot:
                 prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{now}"
                 continue
             if broke:                       # a new brain knows nothing of this goal: it is told all of it, and what is done already
-                broke, calls = None, calls - 1
+                broke, calls, guard = None, calls - 1, guard or twice()          # the new one can be a small spare
                 try:
                     view = look()
                 except Stop as e:
@@ -3682,17 +3683,16 @@ class TerpPilot:
             more, sheet = {}, self.sheet
             if sheet and sheet != self.pictured:        # never the same picture twice
                 more = dict(picture=sheet[2].drawn(self.window.painted))
-            self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow
             with self.busy:             # one answer after the other: the old one ends first, and with some brains it runs on to its end
                 told, extra = getattr(lines, "telling", None), "" if prompt.startswith("Problem") else getattr(self.brain, "hurry", "")
                 if told and self.shown and told[:5] == self.shown[:5]:
                     told = self.shown           # "as described before"
-                if told and told[5] is not None and self.brain.forgets(told[5], len(prompt + extra) + 6000 * bool(more)):       # to make room for this question it would forget the window that the changes belong to
+                if told and told[5] is not None and self.brain.forgets(told[5], getattr(self.brain, "weigh", len)(prompt + extra) + 6000 * bool(more)):       # to make room for this question it would forget the window that the changes belong to
                     prompt, told = f"{prompt}\nAll of the window, as it is now:\n{told[3]}\n", told[:4] + (0, None)
-                    self.sent += len(told[3])
                 with self.posing:
                     if getattr(lines, "unwanted", False):
                         return lines.put(("end", 0))
+                    self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow. Only now: a question that is never put makes none longer
                     self.posed, self.pictured = lines, sheet if more else self.pictured
                     self.shown = told and told[:5] + (getattr(self.brain, "place", None) if told[5] is None else told[5],)       # only now: one that is never put tells the brain nothing
                 self.thought = self.brain.ask(prompt + extra, feed, **more)

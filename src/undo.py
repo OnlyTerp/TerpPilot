@@ -53,6 +53,7 @@ QUIET["onair"] = {"look", "chat", "listen", "check"}
 QUIET["chore"] = None           # it writes down itself what can go back
 QUIET["inbox"] = {"", "missed", "read", "from"}
 QUIET["pointed"] = None         # pointat.py: what it does goes down by itself, and copying needs no way back
+QUIET["sums"] = None            # it only answers
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
 QUIET |= dict(mail=None, event=None)        # mailweb.py says itself what it did
 QUIET["lesson"] = None              # the file it makes is noted down by itself

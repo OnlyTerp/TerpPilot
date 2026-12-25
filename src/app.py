@@ -57,6 +57,7 @@ import accounts
 import agentlog
 import bell
 import brain as brains
+import busy
 import callers
 import chatgpt
 import ears
@@ -77,10 +78,12 @@ import line
 import meter
 import native
 import extras
+import offline
 import offer
 import fault
 import outside
 import parts
+import spare_voice
 import pc
 import plain
 import privacy
@@ -89,6 +92,7 @@ import saves
 import renew
 import sent
 import sheet
+import spare
 import speech
 from speakers import Speakers
 from whose import Whose
@@ -98,7 +102,6 @@ import tongue
 import undo
 import veil
 import wake
-import whynot
 import when
 import words
 from host import ADDONS, Host, instructions
@@ -121,7 +124,6 @@ MINE = "What the user just said was a request for the PC, and it is being done n
 THINKS = "What the user is asking right now goes to the stronger thinker, already and without you. Say nothing about it and give no view of your own. You are given the answer to say in a few seconds."
 PASSES = re.compile(r"^(.+?) cannot be reached|does not trust the connection to (.+?)\. |network wants you to sign in first")       # the sentences of whynot.py and line.py for what can end without him saying so here
 LATE = 600          # seconds a request may wait for the internet. After that nobody expects it any more
-ANEW = 15           # seconds until a start that did not reach the model is tried again
 BACK = 120          # seconds in which a call that dropped comes back by itself
 AGAIN = 2.5         # seconds of thinking after which what he says still goes on with his request
 EARLY = .1, .35                          # seconds since the voice service's latest words until a short command among them is done: finished words, and ones that may still go on
@@ -234,6 +236,7 @@ class Errand(queue.Queue):
     window, still = None, staticmethod(lambda: True)        # the window it is about; is it still wanted when its turn comes
     waits = False                                           # he did not ask for it just now, so what he dictates comes first
     begun, late, over = False, False, False                 # it has begun; it was ended because it took too long; whoever waited was told that it is over
+    held = None                                             # does it wait for the model that was not there at the start, see offline.py; False: it has
     off = False                                             # whoever asked for it ended it, and it alone: see call_off
     phone = False                                           # it came from his phone: its words are never his yes, or his "done", to something that waits at the PC
 
@@ -281,15 +284,19 @@ class Session:
     counted, warned, planned = 0.0, None, -1e9      # since when this call counts against his limit; for which of those the bar said that the end is near; when the plan was looked up
     data, away, worker = "", False, None      # his folder; is a request waiting for the internet; the thread that does what is asked for
     fell = "", 0.0                  # the speech server that failed last, and when
+    limited = None                  # there until the model is, when it could not be reached at the start. See offline.py
+    instead = None                  # what this PC's own voice stands in for during this call, see spare_voice.py
     phones = None                   # the phones he paired, if that is switched on: see phones.py
     Errand = Errand                 # for phonedesk.py: this file runs as __main__, and imported there it would be here twice
 
-    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None):
+    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=()):
+        """gone: what did not answer just now, see missing()."""
         self.data = Path(logs).parent
         privacy.names = privacy.Names(self.data / "private.txt")
         meter.book.open(self.data)
         gaming.games = gaming.Games(self.data / "games.txt")
         deaf.path = self.data / "deaf.json"
+        busy.tell, busy.spare = self.model_away, lambda: not gaming.games.at(self.desktop.front)
         self.told_front = self.seen_front = ""
         self.alone = parts.now()["voice"]["use"] == "local"      # no voice service: this PC's ears hear everything he says
         self.whose = Whose(self.mixed)
@@ -331,8 +338,8 @@ class Session:
         self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()])      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()
-        self.voice, up, broke = speech.make(self.on_voice, push), {}, {}
-        over = []                               # nobody waits for them any more
+        self.voice, up, broke, self.spare = speech.make(self.on_voice, push), {}, {}, spare.Spare(self)
+        over = []                               # which of them nobody waits for any more
 
         def make(key, build):
             try:
@@ -340,34 +347,35 @@ class Session:
             except Exception as e:
                 broke[key] = e
                 self.log("note", text=f"no {key} yet: {e!r}"[:300])
-            if over and hasattr(x := up.pop(key, None), "close"):       # it comes after all, and the next try has its own: this one would stay in memory for good
+            if key in over and hasattr(x := up.pop(key, None), "close"):       # it comes after all, and the next try has its own: this one would stay in memory for good
                 x.close()
 
         def call_up():                      # without it he can still type; Talk tries again
             self.voiced()
             return True
         self.thinker, self.gone = None, False
-        self.warm_thinker()                 # nobody waits for this one: Talk and everyday requests do without it
-        builds = dict(voice=call_up, brain=self.new_brain)
+        self.warm_thinker(gone)             # nobody waits for this one: Talk and everyday requests do without it
+        builds = dict(voice=offline.unless(gone, "voice", call_up), brain=lambda: self.spare.first(offline.unless(gone, "brain", self.new_brain)))
         threads = [threading.Thread(target=make, args=kv, daemon=True) for kv in builds.items()]
         [t.start() for t in threads]
-        end = time.time() + (300 if parts.now()["brain"]["use"] == "local" else 60)      # a model on his own PC is loaded from disk first
+        end = time.time() + (300 if "local" in (parts.now()[r].get("use") for r in ("brain", "spare") if parts.now().get(r)) else 60)      # a model on his own PC is loaded from disk first
         [t.join(max(0, end - time.time())) for t in threads]
         if self.alone and not silent.on:
             self.ears.up.wait(90)               # nobody else listens, so there is no Talk without them
+        if "brain" not in up and "brain" not in broke and not brains.BUSY and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
+            broke["brain"] = line.Away(parts.where(parts.now()["brain"]))
+        if isinstance(broke.get("brain"), line.Away):        # that passes. Until then short commands work
+            over.append("brain")
+            self.limited = offline.Limited(self)
+            up["brain"] = self.limited.brain
         if "brain" not in up:
-            over.append(True)
+            over.extend(builds)
             self.gone, self.desktop.watching = True, False
             self.timers.close()                 # Windows rings meanwhile, and the next start reads them from the file
             for x in (self.voice, self.host, self.ears, self.hands, self.speakers, self.thinker, up.pop("brain", None)):         # he can choose another brain now, and then all of this starts anew
                 x and x.close()
             if "brain" not in broke and brains.BUSY or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5|problem of its own", str(broke.get("brain"))):
                 renew.up()                      # a plan that is used up or a busy service is no fault of a new version, so that one stays
-            e = broke.get("brain")
-            if e is None and not brains.BUSY and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
-                e = line.Away(parts.where(parts.now()["brain"]))
-            if isinstance(e, line.Away):        # that passes, so prepare() tries again
-                raise e
             raise RuntimeError(brains.plainly(broke["brain"]) if "brain" in broke else "The brain took too long to start.")
         self.searcher = None
         self.terppilot, self.goals = TerpPilot(self.hands, up["brain"], self.approve, self.on_step), 0
@@ -385,7 +393,7 @@ class Session:
         self.terppilot.services = dict(pc=self.pc, timer=self.timer, feedback=self.feedback,
                                     remember=self.memory.serve, forget=self.memory.serve)
         self.wake = wake.Wake(self)
-        self.warm_search()
+        self.limited.begin() if self.limited else self.warm_search()
         threading.Thread(target=self.work, daemon=True).start()
         threading.Thread(target=self.watch_idle, daemon=True).start()
         threading.Thread(target=self.watch_orders, daemon=True).start()
@@ -436,9 +444,11 @@ class Session:
     # ---- brains -----------------------------------------------------------
     def new_brain(self, setup=None, addons=None):
         """setup, addons: others than those in force, for choices.py."""
+        setup = setup or spare.setup("brain")
         return brains.make("brain", instructions(self.host.addons if addons is None else addons, setup), setup=setup).warm('Warm up. He has not asked for anything yet, and this is not from him: never speak of it. Reply with {"do":"look"} only.')
 
     def new_thinker(self, setup=None):
+        setup = setup or spare.setup("thinker")
         return brains.make("thinker", THINK + parts.about(setup), setup=setup).warm()
 
     def new_ears(self, setup=None):
@@ -457,11 +467,11 @@ class Session:
         if bad and (before[0] != bad or before[1] + 60 < time.monotonic()):
             self.push(t="note", text=text)
 
-    def warm_thinker(self):
+    def warm_thinker(self, gone=()):
         def warm():
             setup, new = parts.now(), None
             try:
-                new = self.new_thinker()
+                new = offline.unless(gone, "thinker", self.new_thinker)()
             except Exception as e:              # without it the short things still work; it is tried again when it is needed
                 self.log("note", text=f"no thinker yet: {e!r}"[:300])
             if new and (self.gone or self.thinker or parts.NOW["thinker"] != setup["thinker"]):       # too late: all of this has ended, or there is another one
@@ -487,7 +497,7 @@ class Session:
 
     def introduce(self):
         """What the voice knows about itself, from the next call on."""
-        self.voice.about = ABOUT + "".join(f"- {CAN[name]}\n" for name in self.host.addons if name in CAN) + RUNS_ON % parts.told(whose="their own")
+        self.voice.about = ABOUT + "".join(f"- {CAN[name]}\n" for name in self.host.addons if name in CAN) + RUNS_ON % (told := parts.told(whose="their own")) + parts.takes_over(told)
 
     names = None
 
@@ -780,16 +790,18 @@ class Session:
 
     def refresh(self):
         """Swap in a planner with a clean memory, between goals."""
+        if short := getattr(self, "limited", None):
+            return short.nudge.set()            # it brings the first one
         mine = self.terppilot                      # another program's can stand in its place by the time the new one is ready
         def swap():
-            setup, addons = parts.now(), self.host.addons
+            setup, addons, seat = parts.now(), self.host.addons, spare.setup("brain")
             try:
                 fresh = self.new_brain()
             except Exception as e:
                 self.goals = FRESH - 5          # tried again a few requests from now
                 return self.log("note", text=f"kept the old planner: {e!r}"[:200])
             with mine.busy:
-                late = parts.now() is not setup or self.host.addons is not addons        # he chose something else on the settings page meanwhile
+                late = parts.now() is not setup or self.host.addons is not addons or spare.setup("brain") != seat        # he chose something else on the settings page meanwhile
                 if not late:
                     old, mine.brain, self.goals, mine.sent = mine.brain, fresh, 0, 0
             if late:
@@ -911,14 +923,7 @@ class Session:
         try:
             if self.alone and not self.ears.model:
                 raise RuntimeError(EARS)
-            try:
-                answer = self.voice.start(sdp, voice, before)
-            except RuntimeError as e:
-                if not self.voice.lost(e):
-                    raise
-                self.log("note", text=f"new connection, because: {e}"[:300])
-                self.renew_voice()
-                answer = self.voice.start(sdp, voice, before)
+            answer = spare_voice.start(self, lambda: self.ring_up(sdp, voice, before))
         except Exception as e:                  # also when Codex could not even be started: whatever it was, this call is over and its log is closed
             self.log("failed", why=str(e)[:500])
             self.desktop.eager = False
@@ -936,7 +941,18 @@ class Session:
             self.moved_by = "here"              # there is no service that could be deaf
         self.log("start", voice=voice if not self.alone else "local")
         self.rests()
+        spare_voice.tell(self)
         return answer
+
+    def ring_up(self, sdp, voice, before):
+        try:
+            return self.voice.start(sdp, voice, before)
+        except RuntimeError as e:
+            if not self.voice.lost(e):
+                raise
+            self.log("note", text=f"new connection, because: {e}"[:300])
+            self.renew_voice()
+            return self.voice.start(sdp, voice, before)
 
     def end(self, why="", call=None, kept=False):
         """Ends the call that is open. Given a call number, only that one: a late goodbye must not cut off the next call. kept: see finish."""
@@ -965,6 +981,7 @@ class Session:
         held.let_go()                           # nobody hears his "stop" any more
         self.ears.feed(bytes(12 * 1024))        # the microphone went in the middle of his sentence, and no quiet comes after it. Its first half would wait there and stand in front of the first words of the next call
         self.voice.hang_up()
+        spare_voice.over(self)
         self.mode = ""
         meter.book.stop()
         self.log("end", why=why)
@@ -1129,7 +1146,7 @@ class Session:
             m.close()
 
         def fresh():                                # so that the first request of the morning does not wait for it
-            if not isinstance(self.terppilot.brain, brains.Web) and line.Away(parts.where(parts.now()["brain"])).back(LATE):
+            if not isinstance(self.terppilot.brain, brains.Web) and line.Away(parts.where((spare.setup("brain") or parts.now())["brain"])).back(LATE):
                 self.refresh()
         threading.Thread(target=fresh, daemon=True).start()
 
@@ -1580,7 +1597,7 @@ class Session:
             self.head.until = until
             return
         order = words.has_order(text) or words.has_change(text)
-        if not order and (parts.now()["brain"]["use"] == "api" or len(words.clean(text)) < 3 or words.is_remark(text) or words.only_complaint(text) or words.only_answer(text) or words.is_goodbye(text)):
+        if not order and ((spare.setup("brain") or parts.now())["brain"]["use"] == "api" or len(words.clean(text)) < 3 or words.is_remark(text) or words.only_complaint(text) or words.only_answer(text) or words.is_goodbye(text)):
             return                              # most of these the voice answers by itself, and with a key every thought costs something
         self.head = head = Head(text)
         head.until, self.asked = until, (ended, now)
@@ -2951,7 +2968,7 @@ class Session:
             except queue.Empty:
                 if back.begun and got != self.terppilot.checked:       # it has begun, or got on
                     left, got = wait, self.terppilot.checked
-                elif not (self.pending or self.away or self.his_part() or waits and self.dictation.on):
+                elif not (self.pending or self.away or back.held or self.his_part() or waits and self.dictation.on):
                     left -= min(2, time.monotonic() - t)        # not more, because this clock runs on while the PC sleeps
         return self.give_up(back)
 
@@ -3051,10 +3068,19 @@ class Session:
                 if self.job and isinstance(self.job[3], queue.Queue):       # somebody waits for what comes of it
                     self.job[3].put(dict(status="error", say=say))
 
-    def wait_for(self, e, end=None, failed=0):
+    def model_away(self, text, aloud=False):
+        """The model is there, but busy or being loaded, and what he asked for waits. See busy.py."""
+        self.log("away", why=text)
+        if self.active:
+            self.push(t="step", text=text, ok=True)
+            aloud and threading.Thread(target=self.speak, args=(text,), daemon=True).start()
+
+    def wait_for(self, e, end=None, failed=0, passes=False):
         """The model cannot be reached. The request waits for it, until he says stop. Gives whether it is back.
-        failed: how often something answered there and it was still no use, as in a hotel's network before the sign-in. Then it tries less and less often."""
-        end, stopped = end or time.monotonic() + LATE, lambda: self.terppilot.halted
+        failed: how often something answered there and it was still no use, as in a hotel's network before the sign-in. Then it tries less and less often.
+        passes: it is only a question, nothing is half done, so it ends as soon as he asks for something else: a timer must not stand in line behind it for ten minutes."""
+        other = lambda: passes and any(not (getattr(j[3], "waits", False) or isinstance(j[3], outside.Job) or not j[1]) for j in list(self.jobs.queue))
+        end, stopped = end or time.monotonic() + LATE, lambda: self.terppilot.halted or other()
         if failed < 3 and e.back(.5, stopped):              # it was only a moment
             return True
         if failed <= 3:
@@ -3074,6 +3100,8 @@ class Session:
             if failed < 3:
                 self.push(t="step", text="It is back. Going on", ok=True)
             return True
+        if not self.terppilot.halted and other():
+            raise brains.Down(f"{e} You asked for something else, so I let the question before it go. Ask me again later.")
         if not stopped():
             raise brains.Down(f"{e} I waited ten minutes and let it go. Ask me again if you still want it.")
         return False
@@ -3081,8 +3109,13 @@ class Session:
     def mend(self, e):
         """The planner broke off in the middle of a request. Gives one that can go on with it, or nothing if that would not help."""
         old, end, failed = self.terppilot.brain, time.monotonic() + LATE, 0
+        if isinstance(old, offline.Absent):
+            return old.limited.follow(lambda: self.terppilot.halted)
+        e = self.spare.gave_up("brain", e, old)
         window, was = self.terppilot.window, undo.spot(self.terppilot.window)
         while True:
+            if (fresh := self.spare.planner(e, failed, old, lambda: not (was and was[1]) or undo.same_page(window, was))) is not None:
+                return fresh
             if isinstance(e, line.Away):
                 if not self.wait_for(e, end, failed):
                     return None
@@ -3095,8 +3128,10 @@ class Session:
             self.log("note", text=f"a new planner, because: {e!r}"[:300])
             try:
                 fresh = self.new_brain()
-            except line.Away as again:
-                e, failed = again, failed + 1
+            except Exception as again:
+                e, failed = self.spare.gave_up("brain", again), failed + 1
+                if not isinstance(e, line.Away) and not self.spare.could("brain", e):
+                    raise e
                 continue
             old.kill()
             self.goals, self.terppilot.sent = 0, 0
@@ -3177,6 +3212,10 @@ class Session:
                         continue
                 if more:
                     self.active = goal = more.text or goal
+                if r and errand and errand.waits and r.get("untouched") and (short := self.limited) and short.keeps(self.job, LATE):
+                    slow.cancel()
+                    self.active = None
+                    continue
                 if r and r.get("broke"):
                     self.goals = FRESH          # a broken session never gets a second question
                     r = {k: v for k, v in r.items() if k not in ("broke", "untouched")}
@@ -3231,7 +3270,7 @@ class Session:
             self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else privacy.scrub(goal)[:200], sent.SHUT if shut else "(not kept)" if self.hush else privacy.scrub(str(r["say"]))[:200], took)
             self.moved = self.moved if errand else time.time()          # quiet begins after his work, not during it
             self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
-            self.goals += 1
+            self.goals += r.get("calls") != 0           # what needed no model left nothing in the planner's memory. A clean one has to read all its instructions again
             if r["status"] != "turn":
                 self.host.noted(goal, dict(r, steps=went.steps + r["steps"]) if went else r)
             if errand:
@@ -3262,7 +3301,7 @@ class Session:
                         self.tell(gaming.brief(self, text) if r["status"] in ("done", "answer") else text)
                 if (r["status"] == "done" or getattr(getattr(self.terppilot, "kept", None), "state", "no") != "no") and not errand and getattr(self.terppilot, "pressed", None):
                     threading.Thread(target=self.look_on, args=(epoch,), daemon=True).start()
-            if self.goals >= FRESH or self.goals > 0 and full(self.terppilot):
+            if self.goals >= FRESH or self.goals >= 0 and full(self.terppilot):
                 self.goals = -10 ** 6
                 self.refresh()
             else:
@@ -3317,24 +3356,25 @@ class Session:
         self.pondering = True
         self.push(t="thinking", web=needs == "web", picture=needs == "picture")
         self.speak(random.choice(LOOK if needs == "web" else PONDER))
-        for again in (True, True, False):       # thinking changes nothing, so it can simply be done over
-            brain = None
+        for again in (2, 1, 0):                 # thinking changes nothing, so it can simply be done over
+            brain, role = None, "brain" if self.looks_up(needs) else "thinker"
             try:
                 brain = self.mind_for(needs)
                 return self.thought(brain, question, talk, needs)
-            except line.Away as e:
-                brain and brain.kill()
-                if not again or not self.wait_for(e):
-                    raise
             except Exception as e:
-                if getattr(self.terppilot, "gone", bool)():        # some brains call a dropped answer an error
+                if not isinstance(e, line.Away) and getattr(self.terppilot, "gone", bool)():        # some brains call a dropped answer an error
                     return ""
-                if not again or brain is None or not brains.lost(brain, e):
-                    raise
-                brain.kill()
+                why = self.spare.gave_up(role, e, brain)
+                if not (again and self.spare.thinks(role, why, again < 2)):
+                    if not again or not (self.wait_for(why, passes=True) if isinstance(why, line.Away) else brain and brains.lost(brain, why)):
+                        raise why
+                brain and brain.kill()
+
+    def looks_up(self, needs):
+        return needs == "web" and brains.searches(setup=spare.setup("brain"))
 
     def mind_for(self, needs):
-        look = needs == "web" and brains.searches()
+        look = self.looks_up(needs)
         if look:                            # this one can search the web, so it never sees what is in a window
             self.warming.join(15)
             if self.searcher is None or self.searcher.gone():
@@ -3347,9 +3387,12 @@ class Session:
                     if getattr(self.terppilot, "gone", bool)():       # he said stop, and what he asks next does not wait for it
                         raise Halt("stop")
             if self.thinker is None or self.thinker.gone():
-                new = self.new_thinker()
-                old, self.thinker = self.thinker, new
-                old and old.close()             # the first one may have come after all
+                was, new = self.thinker, self.new_thinker()
+                if self.thinker is was:
+                    self.thinker = new
+                    was and was.close()
+                else:                       # the first one came after all, or offline.py brought one: two would stay alive
+                    new.close()
         return self.searcher if look else self.thinker
 
     def thought(self, brain, question, talk, needs):
@@ -3392,16 +3435,20 @@ class Session:
         return "" if over() else answer
 
     def search_brain(self):
-        return brains.make("brain", THINK + ONCE, web=True).warm() if brains.searches() else None
+        setup = spare.setup("brain")
+        return brains.make("brain", THINK + ONCE, web=True, setup=setup).warm() if brains.searches(setup=setup) else None
 
     def renew(self):
         old, self.searcher = self.searcher, None        # that one is started again when it is needed
         if old and not old.gone():
             old.close()
-        setup, new = parts.now(), self.new_thinker()
-        while parts.now() is not setup:         # he chose another one meanwhile
-            new.close()
-            setup, new = parts.now(), self.new_thinker()
+        try:
+            setup, seat, new = parts.now(), spare.setup("thinker"), self.new_thinker()
+            while parts.now() is not setup or spare.setup("thinker") != seat:         # he chose another one meanwhile
+                new.close()
+                setup, seat, new = parts.now(), spare.setup("thinker"), self.new_thinker()
+        except Exception as e:                  # nobody is there: it is tried again when it is needed
+            return self.log("note", text=f"no thinker yet: {e!r}"[:200])
         old, self.thinker = self.thinker, new
         while self.pondering and self.active:   # his next question may have gone to the old one meanwhile: it finishes that answer, or it would break off and be thought out all over again
             time.sleep(.1)
@@ -3411,6 +3458,9 @@ class Session:
     def close(self):
         self.gone = True
         self.end()
+        if short := self.limited:
+            short.close()
+        self.spare.close()
         meter.book.save()
         self.desktop.watching = False
         self.host.close()
@@ -3866,6 +3916,8 @@ class Server:
         if self.failed_start and not self.session:
             await ws.send_json(self.failed_start)
         await ws.send_json(access.told())
+        if short := getattr(self.session, "limited", None):
+            await ws.send_json(short.card())
         if self.session and (rings := self.session.rings()):
             await ws.send_json(rings)
         if self.session and self.session.line.shown:
@@ -3893,10 +3945,10 @@ class Server:
             elif d["t"] == "offer":
                 s.call += 1
                 try:
-                    await ws.send_json(dict(t="answer", sdp=await run(None, s.start, d["sdp"], d.get("voice"))))
+                    await ws.send_json(dict(t="answer", of=d.get("of"), sdp=await run(None, s.start, d["sdp"], d.get("voice"))))
                 except Exception as e:
                     who, why = accounts.whose(str(e)), plainly(e)
-                    self.push(t="failed", why=why[:300], **(dict(fix=who) if who else helps(why)))
+                    self.push(t="failed", of=d.get("of"), why=why[:300], **(dict(fix=who) if who else helps(why)))
             elif d["t"] == "ear":           # the user's microphone went loud or quiet
                 now = time.perf_counter()
                 if d.get("on"):
@@ -4163,6 +4215,8 @@ class Server:
         """He clicked "Sign in". The program itself does it, in a window of its own; here it is only noticed when it is done, or when he closed it. Another click after a moment opens it again."""
         if who == "anyway":                     # "Try anyway", while it waits for the internet
             line.blind = True
+            if short := getattr(self.session, "limited", None):
+                short.nudge.set()
             return self.hurry.set()
         if who == "again":                      # the same after a start that failed because of the connection
             return self.once_more(self.stuck)
@@ -4288,23 +4342,9 @@ class Server:
             self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, fix="key")
             self.pause(2)
             self.first.clear()                  # that was asked for what he had chosen before
-        looks = 0
-        away = []
-        while not self.closed.is_set() and (gone := holds_up(away := self.answer(missing))):         # it starts by itself once there is a connection
-            looks += 1
-            at, host, port = gone[0]
-            name, own = choices.SERVERS.get(f"http://{host.replace('localhost', '127.0.0.1')}:{port}/v1"), all(":" in label for label, _, _ in gone)         # only a model server of his own is called by its port
-            hard = own and parts.where(parts.now()["brain"]) not in gone         # planning is fine, it is the other one
-            who = whynot.called(host) if at not in whynot.PROGRAM else at
-            self.waits = "" if own else f"No answer from {who} yet."
-            still = not own and looks > 2       # by now it is more than a moment. What is looked at here is not all there is: he may know better
-            self.push(t="broken", why=f"Start {name or 'the one at ' + at}, or pick another model" + " for hard questions" * hard if own else f"No answer from {who}. Hotel Wi-Fi? Sign in to it" if still else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"), **(dict(fix="anyway") if still else {}))
-            self.pause(4)
-            self.first.clear()                  # asked before that wait
-        if parts.VOICE in away:                 # as with a model at home and no internet: he can type all the same
-            self.lost = " ".join(filter(None, (self.lost, "ChatGPT cannot be reached, so there is no voice yet. You can type, and Talk tries again.")))
+        gone = [] if self.closed.is_set() else self.answer(missing)         # it starts all the same: short commands need nobody, and the rest joins by itself. See offline.py
         wanting = []
-        while not self.closed.is_set() and (wanting := self.answer(accounts.wanting)):       # a new PC: he signs in once, and it goes on by itself
+        while not self.closed.is_set() and (wanting := [w for w in self.answer(accounts.wanting) if not offline.later(*w, gone)]):       # a new PC: he signs in once, and it goes on by itself
             needs = {parts.now()[role]["use"] for role in ("brain", "thinker")}
             if not (first := [x for x in wanting if x[0] in needs]):
                 break                           # the voice alone does not hold up the rest
@@ -4321,23 +4361,18 @@ class Server:
             self.halted, self.waits = False, ""
             self.push(t="warming", local=parts.now()["brain"]["use"] == "local")
         self.early = []
-        while not self.session:
-            try:
-                with self.choices.starts:       # what he chooses while this is built comes after it, not half into it
-                    self.session = Session(self.push, self.only, self.logs, window_pid)
-            except line.Away as e:              # something answers there and still it is no use, as in a hotel's network before the sign-in, or while the clock is wrong
-                self.waits = str(e)
-                self.push(t="broken", why=f"{e} I try again by myself", waiting=True, head="Waiting for your model" if e.host in line.HOME else "")
-                end, was = time.monotonic() + ANEW, parts.now()
-                while time.monotonic() < end and parts.now() is was:           # or he chose another brain
-                    if self.closed.wait(.5):
-                        return
+        with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
+            self.session = Session(self.push, self.only, self.logs, window_pid, gone)
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
         self.fails = 0
         threading.Thread(target=lambda: line.sees(parts.reaches()), daemon=True).start()
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
         self.push(t="ready", shut=bool(native.locked()), voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
+        if short := getattr(self.session, "limited", None):
+            self.push(**short.card())
+        elif lacks := offline.lacks(self.session, gone):
+            self.push(t="note", text=lacks)
         self.waits_for()
         if self.settings["phone"] is True:
             self.phone_line()
@@ -4357,12 +4392,6 @@ class Server:
     @property
     def url(self):
         return f"http://127.0.0.1:{self.port}/?k={self.key}"
-
-
-def holds_up(gone):
-    """Of what does not answer, what the start has to wait for: the model that plans, and a model server on this PC. Without the internet for the hard questions or for the voice it starts all the same."""
-    brain = parts.where(parts.now()["brain"])
-    return [n for n in gone if n == brain or parts.at_home(dict(address=f"//{n[1]}")) or ":" in n[0]]
 
 
 def missing(needed=None):

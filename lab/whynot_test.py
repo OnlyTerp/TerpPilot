@@ -8,7 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import anthropic, httpx2, openai
-import brain, chatgpt, line, sent, voice, whynot
+import brain, busy, chatgpt, line, sent, voice, whynot
+busy.SHORT = busy.LOAD = 0           # what is said is tried here. How long it waits before that is busy_test's
 good = bad = 0
 SECRET = "sk-" + "never0read0this0out0loud"
 MARK = "Zebra"                      # stands in every text of a server. It may never come through
@@ -128,7 +129,7 @@ for who, make, table in (("Anthropic", maker, CLAUDE), ("a service", paid, OPEN)
     for status in (400, 401, 403, 404, 429, 500, 503): Service.plan = dict(status=status, raw=f"<html>{MARK}</html>"); speakable(f"{who} {status}, a page instead", wrong(make())[0])
     after = claude("overloaded_error", "Overloaded") if make is maker else dict(says("Provider is overloaded", code=503), choices=[])
     Service.plan = dict(status=200, after=after); said, log = wrong(make()); check(f"{who}: overloaded in the middle of an answer", ("busy" if make is own else "overloaded") in said and SECRET not in log, (said, log)); speakable(f"{who}, in the middle", said)
-    Service.plan = dict(status=200, after=None); said = wrong(make())[0]; check(f"{who}: the line breaks in the middle", "broke off in the middle. Ask me once more." in said, said)
+    Service.plan = dict(status=200, after=None); said = wrong(make())[0]; check(f"{who}: the line breaks in the middle", "broke off in the middle" in said, said)
 
 # nobody there, a certificate nobody trusts, a proxy that wants a name
 request = httpx2.Request("POST", AT)

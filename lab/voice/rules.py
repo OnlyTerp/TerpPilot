@@ -491,7 +491,7 @@ def stopping_a_drawing_lets_the_model_go():
     made = []
     class Slow:                                 # thinks for a while before the first word, like a model on his own PC
         long = 10 ** 9
-        def __init__(b, *_): b.dead, b.asked, b.fed = threading.Event(), threading.Event(), []; made.append(b)
+        def __init__(b, *_, **__): b.dead, b.asked, b.fed = threading.Event(), threading.Event(), []; made.append(b)
         def warm(b): return b
         def gone(b): return False
         def ask(b, text, feed, picture=None):

@@ -21,6 +21,7 @@ import numpy as np
 
 import figures
 import gaming
+import helper
 import joins
 import lastsaid
 import lazy
@@ -1379,7 +1380,7 @@ class Dictation:
             return ""
         self.tell("Tidying up", "")
         try:
-            neat = self.s.host.brain("fast").ask(TIDY % text)["final"].strip()
+            neat = helper.ask(self.s.host, TIDY % text, lambda new: same_meaning(text, new), wanted=lambda: self.on)["final"].strip()
         except Exception as e:
             self.s.log("note", text=f"tidy: {slip(e)}")
             return "Could not tidy it up. It is as you said it"
