@@ -8,6 +8,7 @@ the picture has to change after it: outside of what moves by itself anyway, or t
 import base64
 import contextlib
 import ctypes as c
+import functools
 import itertools
 import json
 import re
@@ -395,35 +396,46 @@ def put_numbers(page, boxes, keep):
     full = np.zeros((high, wide), np.uint8)
     for x0, y0, x1, y1 in keep:
         full[max(0, y0):y1, max(0, x0):x1] = 1
-    full = cv2.integral(full)
-    under = lambda what, b: what[b[3], b[2]] - what[b[1], b[2]] - what[b[3], b[0]] + what[b[1], b[0]]
-    def both(b):
-        l, t, r, o = b[:, :, None]
-        return ((np.minimum(r, taken[:, 2]) - np.maximum(l, taken[:, 0])).clip(0) * (np.minimum(o, taken[:, 3]) - np.maximum(t, taken[:, 1])).clip(0)).sum(axis=1)
+    full, some, sizes = cv2.integral(full), [], []
     for (i, (x0, y0, x1, y1)), colour in zip(boxes.items(), itertools.cycle(NUMBER_COLOURS)):
         cv2.rectangle(page, (x0 - 1, y0 - 1), (x1, y1), colour, 1)
         (tw, th), _ = cv2.getTextSize(str(i), cv2.FONT_HERSHEY_SIMPLEX, .4, 1)
-        tw, th = tw + 3, th + 5
-        if tw > wide or th > high:
-            continue
-        x, y = np.array([(x, y) for n in range(5) for y in (y0 - 1 - th - n * (th + 1), y1 + 1 + n * (th + 1)) for x in (x0 - 1, (x0 + x1 - tw) // 2, x1 + 1 - tw)] +
-                        [(x, (y0 + y1 - th) // 2) for n in range(3) for x in (x1 + 1 + n * (tw + 1), x0 - 1 - tw - n * (tw + 1))]).T
-        x, y = x.clip(0, wide - tw), y.clip(0, high - th)
-        spot = np.stack([x, y, x + tw, y + th])
-        # The line between the two, one pixel wide: straight down or across, because they always share some of their height or width.
-        level = (y < y1) & (y + th > y0)
-        mx, my = ((np.maximum(x, x0) + np.minimum(x + tw, x1)) // 2).clip(0, wide - 1), ((np.maximum(y, y0) + np.minimum(y + th, y1)) // 2).clip(0, high - 1)
-        line = np.where(level, [np.minimum(x + tw, x1), my, np.maximum(x, x0), my + 1], [mx, np.minimum(y + th, y1), mx + 1, np.maximum(y, y0)])
-        away = np.where(level, line[2] - line[0], line[3] - line[1]).clip(0)
-        line[2:] = np.maximum(line[2:], line[:2])
-        line = line.clip(0, np.array([[wide], [high]] * 2))
-        lost = 50 * (both(spot) + both(line)) + under(full, spot) + 10 * under(full, line)
-        best = np.argmin(20 * lost + 10 * under(edges, spot) + 40 * under(edges, line) + 4 * away)
+        if tw + 3 <= wide and th + 5 <= high:
+            some.append((i, colour))
+            sizes.append((x0, y0, x1, y1, tw + 3, th + 5))
+    if not some:
+        return []
+    # Every place for every number at once: one number after the other takes three times as long. Only which places are taken goes by the numbers before.
+    x0, y0, x1, y1, tw, th = np.array(sizes).T[:, :, None]
+    x = np.hstack([x0 - 1, (x0 + x1 - tw) // 2, x1 + 1 - tw] * 10 + [v for n in range(3) for v in (x1 + 1 + n * (tw + 1), x0 - 1 - tw - n * (tw + 1))])
+    y = np.hstack([v for n in range(5) for v in (y0 - 1 - th - n * (th + 1), y1 + 1 + n * (th + 1)) for _ in range(3)] + [(y0 + y1 - th) // 2] * 6)
+    x, y = np.minimum(np.maximum(x, 0), wide - tw), np.minimum(np.maximum(y, 0), high - th)
+    spots = np.stack([x, y, x + tw, y + th])
+    # The line between the two, one pixel wide: straight down or across, because they always share some of their height or width.
+    level = (y < y1) & (y + th > y0)
+    mx, my = ((np.maximum(x, x0) + np.minimum(x + tw, x1)) // 2).clip(0, wide - 1), ((np.maximum(y, y0) + np.minimum(y + th, y1)) // 2).clip(0, high - 1)
+    line = np.where(level, [np.minimum(x + tw, x1), my, np.maximum(x, x0), my + 1], [mx, np.minimum(y + th, y1), mx + 1, np.maximum(y, y0)])
+    away = np.where(level, line[2] - line[0], line[3] - line[1]).clip(0)
+    line[2:] = np.maximum(line[2:], line[:2])
+    line = line.clip(0, np.array([wide, high] * 2)[:, None, None])
+    under = lambda what, b: what[b[3], b[2]] - what[b[1], b[2]] - what[b[3], b[0]] + what[b[1], b[0]]
+    hides = under(full, spots) + 10 * under(full, line)
+    costs = 10 * under(edges, spots) + 40 * under(edges, line) + 4 * away
+    both = np.concatenate([spots, line], axis=2)            # first all places of a number, then the line to each
+    low, top = both[:2].min(axis=2).T.tolist(), both[2:].max(axis=2).T.tolist()
+    for n, (i, colour) in enumerate(some):
+        lost = hides[n]
+        near = taken[(taken[:, 0] < top[n][0]) & (taken[:, 2] > low[n][0]) & (taken[:, 1] < top[n][1]) & (taken[:, 3] > low[n][1])]
+        if len(near):
+            l, t, r, o = both[:, n, :, None]
+            over = (np.maximum(np.minimum(r, near[:, 2]) - np.maximum(l, near[:, 0]), 0) * np.maximum(np.minimum(o, near[:, 3]) - np.maximum(t, near[:, 1]), 0)).sum(axis=1)
+            lost = lost + 50 * (over[:len(over) // 2] + over[len(over) // 2:])
+        best = np.argmin(20 * lost + costs[n])
         if lost[best] > 48:                     # an eighth of a small icon does no harm
             continue
-        spot, line = spot[:, best], line[:, best]
-        taken = np.vstack([taken, spot, line])
-        marks.append((i, spot.tolist(), line.tolist() if away[best] > 3 else None, colour))
+        spot, way = spots[:, n, best], line[:, n, best]
+        taken = np.vstack([taken, spot, way])
+        marks.append((i, spot.tolist(), way.tolist() if away[n, best] > 3 else None, colour))
     for i, (l, t, r, b), line, colour in marks:             # on top of all frames
         if line:
             cv2.rectangle(page, line[:2], (line[2] - 1, line[3] - 1), colour, -1)
@@ -520,28 +532,37 @@ def follow(old, new, had, now, s, scale=1.0):
     went = np.full((len(old), 2), np.nan)       # how far everything went whose name is there only once
     for i, j in lone.items():
         went[i] = to[j] - mid[i]
-    far = lambda x, y: [np.maximum(np.maximum(x[..., k] - y[..., k + 2], y[..., k] - x[..., k + 2]), 0) for k in (0, 1)]
-    level = lambda boxes, mids, box, y: (mids[:, 1] > box[1] - 6 * s) & (mids[:, 1] < box[3] + 6 * s) | (boxes[:, 1] < y) & (boxes[:, 3] > y)
-    along = lambda i: np.flatnonzero(np.abs(went - went[i]).max(axis=1) < 3 * s)       # what went the same way, itself too. Nothing is close to nan
+    l, t, r, o = a.T.copy()
+    across = mid[:, 1].copy()
+    level = lambda i: (across > t[i] - 6 * s) & (across < o[i] + 6 * s) | (t < across[i]) & (o > across[i])
+    ways = {}
+
+    def along(i):
+        """What went the same way, itself too. Nothing is close to nan. In a list that was scrolled it is the same for nearly all."""
+        x, y = way = tuple(went[i].tolist())
+        if way not in ways:
+            ways[way] = np.flatnonzero((np.abs(went[:, 0] - x) < 3 * s) & (np.abs(went[:, 1] - y) < 3 * s))
+        return ways[way]
     stirs = [i for i in lone if np.abs(went[i]).max() > 3 * s]
     calm = same_size and not any(len(along(i)) > 1 for i in stirs)         # nothing was scrolled or pushed aside. One thing alone may move by itself
     out, take = {}, {}
 
+    @functools.cache
     def common(q):
         """"Open" and "active" stand on every line, below each other, so they do not tell one line from another."""
         return any(k != q and abs(old[k][2][0] - old[q][2][0]) < near for k in first[names[q]])
 
     def beside(i):
         """What stands in one line with it, the nearest first, and what is right above or below: [(distance, which, is it in the line)]."""
-        dx, dy = far(a, a[i])
-        row, close = level(a, mid, a[i], mid[i][1]), np.maximum(dx, dy)
+        row, close = level(i), np.maximum(np.maximum(np.maximum(l - r[i], l[i] - r), np.maximum(t - o[i], t[i] - o)), 0)
         found = [(close[q], q, True) for q in np.flatnonzero(row).tolist() if q != i and old[q][:2] != old[i][:2] and (old[q][1] or len(first[names[q]]) == 1)]
         others = [(close[q], q, False) for q in np.flatnonzero(~row & (close < 60 * s)).tolist() if old[q][1] and not common(q)]
         return sorted(found + ([min(others)] if others else []))
 
-    def there(q, by):
+    @functools.cache
+    def there(q, right, down):
         """Is the same thing in the new picture, so far from where it was?"""
-        x, y = mids[q][0] + by[0], mids[q][1] + by[1]
+        x, y = mids[q][0] + right, mids[q][1] + down
         return any(abs(ends[j][0] - x) < near and abs(ends[j][1] - y) < near for j in then.get(names[q], ()))
     for i, j in lone.items():
         if calm and np.abs(went[i]).max() < near or len(along(i)) > 1:
@@ -555,9 +576,9 @@ def follow(old, new, had, now, s, scale=1.0):
             out[j] = i
     rest, kinds, plain = [i for i in range(len(old)) if i not in lone and scale == 1], {}, lambda t: re.sub(r"[\W\d]+", "", t)
     for i in rest:
-        around, still = beside(i), np.zeros(2)
+        around = beside(i)
         tell = [q for _, q, _ in around if not common(q)]
-        gone = [q for q in tell if not there(q, still)]
+        gone = [q for q in tell if not there(q, 0, 0)]
         if calm and not any(q in lone for q in gone):
             number = lambda q: any(plain(new[j][1]) == plain(old[q][1]) for j in np.flatnonzero(np.abs(to - mid[q]).max(axis=1) < near))       # only its digits are others: a counter
             if all(number(q) for q in gone):
@@ -572,8 +593,8 @@ def follow(old, new, had, now, s, scale=1.0):
         lead = lines[:1] or [q for q, _ in known]
         if not lead or any(not row and abs(went[q] - went[lead[0]]).max() > near for q, row in known):
             continue                            # nothing tells where it went, or two things tell it differently
-        by = went[lead[0]]
-        if all(there(q, by) or q in lone for _, q, _ in around):
+        by = went[lead[0]].tolist()
+        if all(there(q, *by) or q in lone for _, q, _ in around):
             take[i] = by
     for all_ in kinds.values():                 # one counter ran on, but where the numbers are others on several lines, it is the next page of a list
         many = sum(other for _, other in all_) > 1
@@ -584,7 +605,7 @@ def follow(old, new, had, now, s, scale=1.0):
         off = sorted((float(np.abs(to[j] - mid[i] - by).max()), j) for j in free)
         if off and off[0][0] < near and (len(off) < 2 or off[1][0] > 2 * off[0][0] + 2):
             wanted.setdefault(off[0][1], []).append(i)
-        elif len(free) == 1 and not calm and sum(old[q][:2] == old[i][:2] for q in np.flatnonzero(level(a, mid, a[i], mid[i][1]))) == 1:
+        elif len(free) == 1 and not calm and sum(old[q][:2] == old[i][:2] for q in np.flatnonzero(level(i))) == 1:
             wanted.setdefault(free[0], []).append(i)        # the only one in its line, further left or right in a window of another size
     out.update({j: v[0] for j, v in wanted.items() if len(v) == 1})
     return out

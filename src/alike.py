@@ -6,6 +6,7 @@ because then the wrong one gets pressed with confidence: where the tree can be r
 """
 import re
 from bisect import bisect_left
+from functools import lru_cache
 
 LINE = re.compile(r'(\s*)- (?:\[(\d+)\] )?(\w+)(?: "(.*?)")?(?= \[| = "|\s*$)')
 ROWS = {"ListItem", "DataItem", "TreeItem"}
@@ -14,6 +15,7 @@ PRESSED = {"Button", "SplitButton", "MenuItem", "CheckBox", "RadioButton", "Hype
 SHORT, MOST = 60, 6000              # characters: of what is said about one; about all together
 
 
+@lru_cache(4096)                    # the same names are compared again and again
 def flat(text):
     return " ".join(str(text or "").replace("&", "").split()).rstrip(" :*").casefold()
 
@@ -33,8 +35,9 @@ class Lines:
         for n in open_:
             self.all[n]["end"] = len(self.all)
         self.at = {x["id"]: n for n, x in enumerate(self.all) if x["id"] is not None}
-        self.named = {}
+        self.named, self.level = {}, {}
         for n, x in enumerate(self.all):
+            self.level.setdefault(x["deep"], []).append(n)
             self.named.setdefault((x["role"], x["name"]), []).append(n)
         self.fields = {flat(x["name"]) for x in self.all if x["role"] in FIELDS}
 
@@ -54,11 +57,16 @@ class Lines:
 
     def words(self, some, field):
         """What these lines call something. The name of a field says nothing about the field itself."""
-        out = []
+        out = {}
         for x in (self.all[n] for n in some):
-            if x["role"] not in PRESSED and re.search(r"\w", x["name"]) and not (field and flat(x["name"]) in self.fields) and flat(x["name"]) not in map(flat, out):
-                out.append(x["name"])
-        return out
+            if x["role"] not in PRESSED and (key := flat(x["name"])) not in out and re.search(r"\w", x["name"]) and not (field and key in self.fields):
+                out[key] = x["name"]
+        return list(out.values())
+
+    def among(self, deep, up):
+        """What stands so deep inside of that one, or in the whole tree."""
+        there = self.level[deep]
+        return there if up is None else there[bisect_left(there, up + 1):bisect_left(there, self.all[up]["end"])]
 
     def inside(self, n, part, told, field):
         """The names of what it is in, then the text beside it there. For a row itself: what is written in it, unless that is told right after it anyway."""
@@ -73,10 +81,9 @@ class Lines:
         if len(level) != 1:
             return None
         (deep, up), out, last = level.pop(), [], -1
-        first, end = (0, len(self.all)) if up is None else (up + 1, self.all[up]["end"])
         taken = set(parts)
-        beside = [n for n in range(first, end) if self.all[n]["deep"] == deep and n not in taken]
-        if self.words([n for n in beside if n > parts[-1]], field):
+        beside = [n for n in self.among(deep, up) if n not in taken]
+        if any(self.words([n], field) for n in beside if n > parts[-1]):
             return None
         for p in parts:
             out.append(self.words(beside[bisect_left(beside, last + 1):bisect_left(beside, p)], field))
@@ -168,9 +175,8 @@ def labels(lines, ids):
         x = lines.all[lines.at[i]]
         groups.setdefault((x["deep"], x["up"]), []).append(i)
     for (deep, up), some in groups.items():
-        first, end = (0, len(lines.all)) if up is None else (up + 1, lines.all[up]["end"])
-        level = [n for n in range(first, end) if lines.all[n]["deep"] == deep]
-        before = [lines.all[level[k - 1]] if (k := level.index(lines.at[i])) else None for i in some]
+        level = lines.among(deep, up)
+        before = [lines.all[level[k - 1]] if (k := bisect_left(level, lines.at[i])) else None for i in some]
         if not all(b and b["role"] == "Text" and re.search(r"\w", b["name"]) for b in before):
             continue
         last = level.index(max(lines.at[i] for i in some))

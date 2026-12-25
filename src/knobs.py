@@ -232,11 +232,14 @@ SLIDES = {"List", "Table", "DataGrid", "Tree"}       # these cut off what is scr
 DROPS = {"ComboBox", "Menu", "MenuBar", "MenuItem"}       # what opens from one of these lies over everything around it
 
 
+def sized(e):
+    return (f := e.get("frame")) and f["w"] > 0 and f["h"] > 0 and (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"])
+
+
 def in_view(row, rows, sure=False):
     """Can this control be seen where it stands, or has it been scrolled out? A list can stand in a part that scrolls as well, so not only the nearest one counts. rows: the others, by number.
     sure: it is about to be pressed, so what stands in a part without a size counts as hidden."""
-    sized, clips = lambda e: (f := e.get("frame")) and f["w"] > 0 and f["h"] > 0 and (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]), False
-    a, up, done = sized(row), rows.get(row.get("parent_index")), {id(row)}
+    a, up, done, clips = sized(row), rows.get(row.get("parent_index")), {id(row)}, False
     while a and up and id(up) not in done:
         done.add(id(up))
         # in a tree the box of a folder is often only its own line, with what is in it below. And a part without a size of its own hides nothing, as far as telling goes
@@ -255,7 +258,8 @@ def in_view(row, rows, sure=False):
 
 def line_no(e):
     """Windows Forms calls every cell of a table after its line."""
-    return (m := re.search(r"\bRow (\d+)\b", e.get("label") or "")) and m[1]
+    text = e.get("label") or ""
+    return "Row " in text and (m := re.search(r"\bRow (\d+)\b", text)) and m[1] or None         # it is asked of every control several times, and hardly any has such a name
 
 
 def kept_rows(controls, most):

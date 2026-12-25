@@ -1,5 +1,6 @@
 """What counts as a spoken yes, no or stop. Decided here, never by a model."""
 import difflib
+import functools
 import re
 import unicodedata
 import tongue
@@ -405,6 +406,12 @@ def pluses(text):
 
 
 def clean(text):
+    """The words, in small letters and without marks."""
+    return list(cleaned(text) if len(text) < 100 else cleaned.__wrapped__(text))
+
+
+@functools.lru_cache(4096)
+def cleaned(text):                          # one short command compares the name of every control several times
     text = pluses(text.casefold().replace("’", "'"))
     if not text.isascii():                  # letters of every script stay, and the marks that belong to them
         return "".join(c if c == "'" or c.isdecimal() or unicodedata.category(c)[0] in "LM" else " " for c in unicodedata.normalize("NFC", text)).split()
