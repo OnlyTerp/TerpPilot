@@ -232,7 +232,8 @@ $card = $Gpu -eq 'on'
 if ($uses -contains 'ears') {
     if ($Gpu -eq 'auto' -and (Test-Path -LiteralPath (Join-Path $Venv 'Lib\site-packages\nvidia'))) { $card = $true }          # as it was
     elseif ($Gpu -eq 'auto' -and -not $Keep -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
-        $mb = 0; $null = [int]::TryParse("$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1)".Trim(), [ref]$mb)
+        $mb = 0         # of several cards the largest; a broken driver writes a sentence instead
+        foreach ($line in @(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null)) { $one = 0; if ([int]::TryParse("$line".Trim(), [ref]$one) -and $one -gt $mb) { $mb = $one } }
         if ($uses -contains 'home' -and $mb -ge 6000 -and $mb -lt 14000) { Say 'Speech recognition'; Note "Your card has $([Math]::Round($mb / 1024)) GB, and the model needs all of it. So the processor does the hearing. -Gpu on changes that." }
         elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = Ask-Yes 'Hear with your NVIDIA card? More accurate, about 1.3 GB more to download and 2.5 GB of its memory' }
     }

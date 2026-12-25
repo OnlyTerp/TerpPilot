@@ -20,6 +20,7 @@ import sys
 import tomllib
 import urllib.error
 import urllib.request
+import winreg
 from urllib.parse import urlsplit
 
 import parts
@@ -100,13 +101,26 @@ def sizes(root):
         return {}
 
 
-def card():
-    """Memory of the NVIDIA card in GB, or 0. Other makers' cards are not seen here."""
+def nvidia():
+    """Memory of the NVIDIA card in GB, of the largest if there are several, or 0."""
     try:
         r = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10, creationflags=0x08000000)
-        return round(int(r.stdout.split()[0]) / 1024)
-    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return round(max((int(x) for x in r.stdout.split() if x.isdecimal()), default=0) / 1024)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return 0
+
+
+def card():
+    """The same for a card of any maker, because a model server uses AMD's and Intel's as well. Those tell Windows how much they have. Graphics inside the processor have next to nothing of their own, and do not count."""
+    found = [0]
+    for i in range(12):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"SYSTEM\CurrentControlSet\Control\Class\{{4d36e968-e325-11ce-bfc1-08002be10318}}\{i:04}") as k:
+                has = winreg.QueryValueEx(k, "HardwareInformation.qwMemorySize")[0]
+            found.append(round((int.from_bytes(has, "little") if isinstance(has, bytes) else int(has)) / 2 ** 30))
+        except (OSError, ValueError, TypeError):
+            pass
+    return nvidia() or (max(found) if max(found) > 2 else 0)
 
 
 def quick(address, model):
@@ -335,7 +349,7 @@ def main():
             return print("    data/setup.toml stays as it is")
     asked = not a.brain and not (had and (a.voice or more))
     gb = 0 if a.yes or not asked else card()
-    fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and no NVIDIA card was found"
+    fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and none was found"
     brain = a.brain or (choose("Who should do the thinking?", [("claude", "Your Claude plan. Best tested, fastest"), ("chatgpt", "Your ChatGPT plan"),
                                ("local", f"A model on your own PC or network. {fits}"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes) if asked else source)
     if more and not a.brain and had:                        # the same service, with something else about it
