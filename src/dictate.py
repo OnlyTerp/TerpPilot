@@ -36,19 +36,19 @@ IDLE = 5600                                 # quiet frames, three minutes, until
 
 
 # ---- from what was heard to what is written -------------------------------------
-UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w)"                                      # "uh-huh" and "uh-oh" are words
+UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w| huh\b| oh\b)"        # "uh-huh" and "uh oh" are words
 FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}[,.]?\s*)+(\w?)", re.I)
 MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+[,.]?(?=\s|$)", re.I)
-# "To, to go" is one "to". But "the people I live with, with no exception" and "is it for, for example, Sam?" are whole, "vitamin A a day" has a letter in it, and "he, he said" two people
-TWICE = re.compile(r"\b(?!(?<=[a-z,] )(?-i:A)\b)(the|a|an|to|of|and|i|we|my|your)(?:,? \1\b)+|\b(for|with)(?: \2\b)+|\b(he|she|they|i['\u2019]m)(?: \3\b)+(?= [a-z])", re.I)
-# "B-b-because". Once is not enough: "t-test" and "C-clamp" are words
-BROKEN = re.compile(r"(?<![\w-])((?:[a-z]|[cstw]h)-)\1+(?=(\w))", re.I)
+# "To, to go" is one "to". But "the people I live with, with no exception" and "is it for, for example, Sam?" are whole, "vitamin A a day" has a letter in it, and "he, he said" two people. "Between you and I, I trust him", "the one I thought of, of course" and the band The The keep both
+TWICE = re.compile(r"\b(?!(?<=[a-z,] )(?-i:A|The The)\b)(?!(?<=\w )of, of course\b)(?!(?<=\band )i, i\b)(the|a|an|to|of|and|i|we|my|your)(?:,? \1\b)+|\b(for|with)(?: \2\b)+|\b(he|she|they|i['\u2019]m)(?: \3\b)+(?= [a-z])", re.I)
+# "B-b-because". Once is not enough: "t-test" and "C-clamp" are words. And the word begins with that sound: "B-B-C", "A-A-A batteries" and "w-w-w" are spelled out
+BROKEN = re.compile(r"(?<![\w-])([a-z]|[cstw]h)-(?:\1-)+(?=\1\w|i\b)", re.I)
 TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 NOT_THIS += "".join(rf"(?<!\b{a} {how} )" for a in ("a", "the") for how in ("big", "huge", "large", "giant", "massive", "complete", "sudden", "trailing", "missing", "serial")) + r"(?<!\ban abrupt )(?<!\ban extra )(?<!\boxford )"       # "it's a big question mark for us". Not after any word: "is that a good idea question mark"
 LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
 GREETS = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|sincerely|love)\b[^\n,.!?]{0,40}$", re.I)
-MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
+MARKS = [(re.compile(rf"[,.{mark if mark in '?!' else ''}]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
 MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
           (re.compile(r",? open paren(?:thes[ie]s)?,? (.+?),? close paren(?:thes[ie]s)?\b", re.I), r" (\1)")]
@@ -171,7 +171,7 @@ def corrected(text):
             same = [w for w in back if words.clean(w[0]) == words.clean(clause[0])]                # "the red one, no, make that the blue one"
             if same or len(clause) <= 2 and len(back) > len(clause):
                 spot, size = (offset + (same[-1] if same else back[-len(clause)]).start(), len(head)), len(" ".join(clause))
-        if not spot:
+        if not spot or lead == "no" and re.search(r"(?i)\bno $", head[:spot[0]]):       # "there is no 4, no 5 and no 6"
             continue
         middle, after = head[spot[1]:], rest[size:]
         if middle.split() and after.split() and words.clean(middle.split()[0]) == words.clean(after.split()[0]):
@@ -622,7 +622,7 @@ def newest(text):
     return flat if len(flat) < 32 else "\u2026" + flat[-30:].partition(" ")[2]
 
 
-STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$|(?:(?:okay|ok|alright) )*(?:(?:please )?(?:stop|end|finish|quit) (?:dictating|dictation|typing)(?: now)?(?: please)?|i'm (?:done|finished)(?: (?:dictating|typing|with (?:that|it|dictation)))?(?: now)?)$")
+STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$|(?:(?:okay|ok|alright) )*(?:(?:please )?(?:stop|end|finish|quit) (?:dictating|dictation|typing)(?: now)?(?: please)?|i'm (?:done|finished)(?: (?:dictating|typing|with dictation))?(?: now)?)$")
 AWAY, CARD = "Another window came up. Click back into the box", "Yes or no first, on the card"
 SLOW, STAYS = "The page did not keep up", "I could not change it. It stays as it was"
 
