@@ -2,8 +2,9 @@
 Pretend model servers on this PC, so it costs nothing, and no real sign-in, key or setup file is touched.
 
     python lab/choices_test.py
+    python lab/choices_test.py window     the page itself, clicked through in a Chrome without a window
 """
-import json, os, psutil, socket, subprocess, sys, tempfile, threading, time
+import json, os, psutil, socket, subprocess, sys, tempfile, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 HOME = Path(tempfile.mkdtemp()); FILE = HOME / "data" / "setup.toml"; os.environ["TERPPILOT_SETUP"] = str(FILE)
@@ -11,7 +12,7 @@ SECRET = "sk-" + "test-0123456789abcdef-not-a-key"
 for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "AIMLAPI_API_KEY"): os.environ.pop(k, None)
 os.environ["OPENROUTER_API_KEY"] = SECRET
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, app, choices, parts
+import accounts, app, choices, parts, speech
 good = bad = 0
 
 
@@ -235,6 +236,57 @@ def rules():
     check("one that hangs is given up, and nothing goes on", "too long" in w.last["last"]["wrong"] and time.time() - start < 8 and w.last["doing"] is None, (w.last["last"], time.time() - start))
 
 
+def helper(text):
+    """Stands in for a program that the page starts, and answers with this at once."""
+    return lambda *a, **k: subprocess.Popen([sys.executable, "-c", text], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+
+
+def mend():
+    """What was not brought by the installer, or is not right on this PC, and putting it right from the page."""
+    held = {n: getattr(choices, n) for n in ("variable", "heard_by", "native", "subprocess")}; state, program = accounts.state, accounts.program; here = {}; opened, started = [], []; real = subprocess.Popen
+    choices.SERVERS, choices.SPEECH = {}, []; accounts.state = lambda who: "missing"; choices.heard_by = lambda use: use in here; choices.native = types.SimpleNamespace(launch=opened.append)
+    popen = types.SimpleNamespace(**{n: getattr(subprocess, n) for n in ("PIPE", "DEVNULL", "STDOUT")}, Popen=lambda a, **k: (started.append((a, k)), helper(popen.says)())[1]); popen.says = "pass"; choices.subprocess = popen
+    write('[brain]\nuse = "chatgpt"\n[voice]\nuse = "none"\n'); w = Quiet(); page = choices.Choices(w); page.asked(dict(do="look")); m, rows = w.last, {r["id"]: r for r in w.last["brains"]}
+    check("a plan whose program is missing is there, and says what is missing", rows["claude"]["fix"] == "Claude Code is not on this PC" and rows["chatgpt"]["fix"] == "Codex is not on this PC", rows)
+    check("the keys he could have are named, and the one he has is not", "OPENAI_API_KEY" in m["keys"] and "OPENROUTER_API_KEY" not in m["keys"], m["keys"])
+    # a program that he goes to get
+    accounts.program = lambda who: who in here; t = threading.Thread(target=page.asked, args=(dict(do="open", id="claude"),), daemon=True); t.start(); until(lambda: opened); here["claude"] = accounts.state = lambda who: "out" if who == "claude" else "missing"; t.join(8)
+    check("Get it opens the maker's page, and once it is there the row offers the sign-in by itself", opened == ["https://code.claude.com/docs/en/setup"] and next(r for r in w.last["brains"] if r["id"] == "claude")["fix"] == "Sign in to Claude", (opened, w.last["brains"]))
+    n = len(opened), len(started); [page.asked(dict(do="open", id=x)) for x in ("https://example.com", "C:/x.exe", "", None)]; check("nothing else can be opened from there", (len(opened), len(started)) == n, (opened, started))
+    # a key that he puts into Windows while it runs
+    key = SECRET + "-new"; choices.variable = lambda name: key if name == "OPENAI_API_KEY" else SECRET + "-other" if name == "OPENROUTER_API_KEY" else ""; page.asked(dict(do="look", wide=True)); row = [r for r in w.last["brains"] if r["id"] == "key OPENAI_API_KEY"]
+    check("a new key counts without a new start", row and row[0]["fix"] == "" and "OPENAI_API_KEY" not in w.last["keys"], w.last["keys"]); check("one that was set for this start alone is left as it is", os.environ["OPENROUTER_API_KEY"] == SECRET)
+    choices.variable = lambda name: key + "2" if name == "OPENAI_API_KEY" else ""; page.asked(dict(do="look", wide=True)); check("and one that he corrects there is taken as well", os.environ["OPENAI_API_KEY"] == key + "2"); check("no key is on the page or in a file", key not in json.dumps(w.out) + "".join(p.read_text("utf-8") for p in HOME.rglob("*") if p.is_file())); del os.environ["OPENAI_API_KEY"]
+    # the speech model
+    size = next(h for h in w.last["hears"] if h["id"] == "auto"); check("a speech model that is not here says how big it is", size["fix"] == "Not on this PC" and size["size"] == "145 MB", size); before = FILE.read_text("utf-8"); popen.says = "print('MB 60', flush=True); import time; time.sleep(.3)"; here["auto"] = 1; started.clear(); page.asked(dict(do="get", what="voice", id="local"))
+    check("fetched after a click: that model and no other, and it may go to the internet for once", len(started) == 1 and started[0][0][-1] == "base.en" and "HF_HUB_OFFLINE" not in started[0][1]["env"], started); check("it says how far it is", any((x.get("doing") or {}).get("say") == "Downloading, 60 MB of 145 MB" for x in w.out)); check("then it can be used, and nothing was switched", next(h for h in w.last["hears"] if h["id"] == "auto")["fix"] == "" and "Click it" in w.last["note"] and w.last["at"] == "voice" and FILE.read_text("utf-8") == before, w.last.get("note"))
+    popen.says = "print('No space left on device'); raise SystemExit(1)"; page.asked(dict(do="get", what="ears", id="large")); check("a download that fails says why and what to do", "No space left on device" in w.last["last"]["wrong"] and "press it again" in w.last["last"]["wrong"] and w.last["doing"] is None, w.last["last"])
+    popen.says = "import time; time.sleep(60)"; t = threading.Thread(target=page.asked, args=(dict(do="get", what="ears", id="large"),), daemon=True); at = time.time(); t.start(); until(lambda: w.last["doing"]); time.sleep(.3); page.asked(dict(do="stop")); t.join(10); check("Stop ends it", not t.is_alive() and time.time() - at < 8 and "Stopped" in w.last["last"]["wrong"], w.last["last"]); started.clear(); page.asked(dict(do="get", what="ears", id="../x")); page.asked(dict(do="get", what="ears", id="elevenlabs")); check("nothing else can be fetched", not started, started)
+    for n, v in held.items(): setattr(choices, n, v)
+    accounts.state, accounts.program = state, program
+
+
+def window():
+    """The real page in front of the real choices: only with `python lab/choices_test.py window`. Pictures of it go to the folder in TERPPILOT_PICTURES, if there is one."""
+    from playwright.sync_api import sync_playwright
+    choices.SERVERS, choices.SPEECH = {"http://127.0.0.1:9/v1": "Ollama"}, []; accounts.state = lambda who: dict(claude="out", chatgpt="missing")[who]; choices.heard_by = lambda use: False; choices.card = lambda: None; speech.Engine = lambda: types.SimpleNamespace(names=["Microsoft Zira - English", "Microsoft Mark - English"]); write('[brain]\nuse = "claude"\n[voice]\nuse = "none"\n'); w = Quiet(); p = choices.Choices(w); sent, came, wrong = [], [0], []; pictures = os.environ.get("TERPPILOT_PICTURES")
+    with sync_playwright() as play:
+        own = os.environ.get("TERPPILOT_CHROME"); chrome = play.chromium.launch(headless=True, **(dict(executable_path=own) if own else dict(channel="chrome"))); g = chrome.new_page(viewport=dict(width=1000, height=900)); g.on("pageerror", lambda e: wrong.append(str(e))); g.expose_function("heard", lambda t: sent.append(json.loads(t)))
+        g.goto((Path(__file__).resolve().parents[1] / "src/ui/panel.html").as_uri() + "?preview#settings"); g.evaluate("ws={readyState:1,send:t=>heard(t)};on({t:'key',name:'Ctrl+Alt+L',write:'Ctrl+Alt+K'});0"); k = lambda x: g.locator(f'[data-k="{x}"]')
+        def pump():
+            while came[0] < len(w.out): m = w.out[came[0]]; came[0] += 1; g.evaluate("m=>on(m)", m)
+            g.wait_for_timeout(120)
+        def picture(name, of=None): pictures and (of or g).screenshot(path=str(Path(pictures) / f"{name}.png"))
+        last = lambda **f: any(all(m.get(a) == b for a, b in f.items()) for m in sent[-4:])
+        p.asked(dict(do="look")); pump(); picture("settings")
+        k("open brain").click(); check("a missing program: Get it, and what is signed out: Sign in", "Codex is not on this PC" in g.locator(".picks").inner_text() and k("sign brain claude").count() == 1, g.locator(".picks").inner_text()); k("go chatgpt ChatGPT plan").click(); g.wait_for_timeout(50); check("  asks for that page", last(do="open", id="chatgpt"), sent[-3:]); k("go keys for an API key, brain").click(); g.wait_for_timeout(50); check("a key: the window for variables", last(do="open", id="keys") and "OPENAI_API_KEY" in g.locator(".picks").inner_text(), sent[-3:]); picture("brain"); k("open brain").click()
+        k("open voice").click(); check("no speech model: the voice on this PC can be fetched, with its size", k("get voice local").inner_text() == "Download, 145 MB", k("get voice local").count()); k("get voice local").scroll_into_view_if_needed(); k("get voice local").click(); g.wait_for_timeout(50); check("  and that is what it asks for", last(do="get", what="voice", id="local"), sent[-3:]); picture("voice")
+        p.doing = dict(what="voice", id="local", say="Downloading, 60 MB of 145 MB"); p.show(); pump(); check("while it comes: how far, and Stop", k("get voice local").inner_text() == "Stop" and "60 MB of 145 MB" in g.locator(".picks").inner_text(), g.locator(".picks").inner_text()); picture("voice-loading"); p.doing = None; p.show(); pump(); k("open voice").click(); k("open ears").click(); picture("ears"); check("ElevenLabs without a key has the window for it, and each model its size", k("go keys for ElevenLabs").count() == 1 and k("get ears large").inner_text() == "Download, 1.5 GB"); k("open ears").click()
+        g.set_viewport_size(dict(width=720, height=800)); g.wait_for_timeout(100)
+        out = g.evaluate("""()=>{const c=[...document.querySelectorAll('.page button,.page input,.page select,.page textarea')].filter(e=>e.offsetWidth),ks=c.map(e=>e.dataset.k).filter(Boolean);return {wide:document.documentElement.scrollWidth-innerWidth,out:c.filter(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth+1||r.left<0}).map(e=>e.dataset.k||e.textContent),twice:ks.filter((x,i)=>ks.indexOf(x)!==i),mute:c.filter(e=>!(e.getAttribute('aria-label')||e.textContent.trim())).map(e=>e.outerHTML.slice(0,120))}}"""); check("on a small window nothing sticks out, and every control has a name and a key of its own", out["wide"] <= 0 and not (out["out"] or out["twice"] or out["mute"]), out); g.locator("#main").evaluate("e=>e.scrollTop=e.scrollHeight"); picture("small"); check("the page never made a mistake", not wrong, wrong); chrome.close()
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["others"]: others(); sys.exit()
-    told(); nearby(); rules(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    if sys.argv[1:] == ["window"]: window(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    told(); nearby(); mend(); rules(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

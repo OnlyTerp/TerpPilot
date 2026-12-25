@@ -12,11 +12,14 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 import tomllib
 import urllib.request
 import wave
+import winreg
 from urllib.parse import urlsplit
 
 import numpy as np
@@ -24,10 +27,12 @@ import psutil
 
 import accounts
 import brain as brains
+import configure
 import ears
 import extras
 import light
 import line
+import native
 import nearby
 import parts
 import pc
@@ -102,6 +107,57 @@ PARTS["backup"] = "Backups", "Copies your folders to another drive on a schedule
 
 class No(RuntimeError):
     """Why it was not switched. The text is for him."""
+
+
+# ---- putting right what is missing --------------------------------------------
+PLACES = dict(claude="https://code.claude.com/docs/en/setup", chatgpt="https://learn.chatgpt.com/docs/codex/cli")         # the same two pages as in install.ps1
+FETCH = """import os, sys, threading, time
+from pathlib import Path
+from faster_whisper import download_model
+from huggingface_hub.constants import HF_HUB_CACHE
+def size():
+    n = 0
+    for f in Path(HF_HUB_CACHE).glob("models--*whisper*/**/*"):
+        try: n += f.lstat().st_size if f.is_file() else 0
+        except OSError: pass
+    return n
+def tell(had):
+    while True:
+        time.sleep(1)
+        print(f"MB {(size() - had) // 1000000}", flush=True)
+threading.Thread(target=tell, args=(size(),), daemon=True).start()
+download_model(sys.argv[1])
+os._exit(0)"""
+
+
+def python():
+    """TerpPilot's own Python, for a helper whose words are read."""
+    return sys.executable.replace("pythonw.exe", "python.exe")
+
+
+def model_for(use):
+    """The speech model that these ears need at least."""
+    return "base.en" if use in ("auto", "off") else ears.MODELS.get(use, "")
+
+
+def variable(name):
+    """A variable as it stands in Windows now. This program still has the one from when it was started."""
+    for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, at) as k:
+                return str(winreg.QueryValueEx(k, name)[0]).strip(" \t\r\n\"'")          # copied with quotes or the end of the line
+        except OSError:
+            pass
+    return ""
+
+
+def end(p):
+    """This helper and whatever it started itself."""
+    try:
+        for one in [*psutil.Process(p.pid).children(recursive=True), p]:
+            one.kill()
+    except psutil.Error:                        # gone already
+        pass
 
 
 # ---- what is there ----------------------------------------------------------
@@ -547,6 +603,8 @@ class Choices:
         self.starts, self.halt = threading.Lock(), threading.Event()        # starts: held while the session is built, see app.py
         self.found, self.tried, self.doing, self.wish, self.lists = None, {}, None, {}, {}
         self.at, self.near, self.offers, self.engine = dict(ears=[], voice=[]), [], {}, None       # speech servers: the addresses he typed, those found at a port of their own, what is at each, and which engine talked on this PC before one did
+        self.watched = {}                       # what he went to get, and until when it is looked for
+        self.follow = {k for k in (*KEYS, scribe.KEY) if os.environ.get(k) and os.environ[k] == variable(k)}         # keys that came from Windows' own settings. One that somebody set for this start alone stays
         self.good = raw() or {}
         self.file = parts.FILE.with_name("choices.json")            # what each source was set to when he last used it, so going back is one click too
         try:
@@ -564,14 +622,18 @@ class Choices:
         do = d.get("do")
         try:
             if do == "look":
+                if d.get("wide") is True:
+                    self.new_keys()
                 self.look(d.get("wide") is True)
+            elif do == "open":
+                self.open(str(d.get("id")))
             elif do == "models":
                 self.list(str(d.get("id")))
             elif do == "hear":
                 self.sample(str(d.get("name") or ""))
             elif do == "stop":
                 self.halt.set()
-            elif do in ("try", "use", "address"):
+            elif do in ("try", "use", "address", "get"):
                 self.change(do, d)
         except Exception as e:                  # a page that asks for something odd
             self.show(note=why(e))
@@ -610,9 +672,9 @@ class Choices:
         f, out = self.found, []
         usual = lambda id, kind: {r: parts.called(s[r]["model"] if source(s[r]) == id else parts.MODELS[kind][i]) for i, r in enumerate(("brain", "thinker"))}
         for who, sub in (("claude", "Goes to Anthropic, on your plan"), ("chatgpt", "Goes to OpenAI, on your plan")):
-            if s["brain"]["use"] == who or s["thinker"]["use"] == who or f and f[who] != "missing":
+            if s["brain"]["use"] == who or s["thinker"]["use"] == who or f:
                 how = f and f[who]
-                out.append(dict(id=who, name=f"{accounts.NAMES[who]} plan", about=sub if who != "claude" or not accounts.billed(s) else accounts.BILLED, usual=usual(who, who), fix=accounts.words(who, how)[0] if how in ("out", "key") else ""))
+                out.append(dict(id=who, name=f"{accounts.NAMES[who]} plan", about=sub if who != "claude" or not accounts.billed(s) else accounts.BILLED, usual=usual(who, who), fix=accounts.words(who, how)[0] if how in ("out", "key") else f"{accounts.PROGRAMS[who]} is not on this PC" if how == "missing" else ""))
         for address, name in (f["places"] if f else {}).items():
             have, id, u = f[address], "at " + address, urlsplit(address)
             if have is None and id not in self.known and id not in (source(s["brain"]), source(s["thinker"])):
@@ -624,7 +686,7 @@ class Choices:
                             fix="" if have else "Not running" if have is None else "Has no model yet"))
         for key in dict.fromkeys([*KEYS, *(m["key"] for m in (s["brain"], s["thinker"]) if m["use"] == "api")]):
             there, now = bool(os.environ.get(key)), next((m for m in (s["brain"], s["thinker"]) if m.get("key") == key), None)
-            if there or now:
+            if there or now:                    # the others are named in one line below, see `keys`
                 goes = parts.goes(self.table("brain", "key " + key, "?") if key in KEYS else now)
                 out.append(dict(id="key " + key, name=KEYS.get(key, (key,))[0], about=f"Goes to {goes}. Costs per use. Key in {key}", types=key != "ANTHROPIC_API_KEY", models=self.lists.get((key, self.at_key(key)), []), model=self.model(s, "key " + key),
                                 fix="" if there else f"No key in {key}", **(dict(usual=usual("key " + key, "anthropic")) if key == "ANTHROPIC_API_KEY" else {})))
@@ -678,8 +740,8 @@ class Choices:
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
                          absent=[SERVERS[a] for a in SERVERS if f and f[a] is None and not any(r["id"] == "at " + a for r in rows)],
                          live=accounts.words("chatgpt", f["chatgpt"])[0] if f.get("chatgpt") in ("out", "key", "missing") else "",
-                         card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
-                         hears=[dict(id=n, name=name, about=about, fix="" if have.get(n, True) else f"Put your key in the Windows variable {scribe.KEY}, then start again" if n == "elevenlabs" else "Not on this PC") for n, name, about in EARS],
+                         keys=[k for k in KEYS if not os.environ.get(k)], card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
+                         hears=[dict(id=n, name=name, about=about, fix="" if have.get(n, True) else f"Put your key in the Windows variable {scribe.KEY}" if n == "elevenlabs" else "Not on this PC", size="" if n in ("elevenlabs", "off") else configure.WEIGHT[model_for(n)]) for n, name, about in EARS],
                          addons=[dict(id=n, name=part(n)[0], about=part(n)[1], on=n in on, fix="Needs a Claude plan" if n == "workers" and n not in on and not claude else "Name one in data/setup.toml, then start again" if n == "servers" and not s.get("servers") else failed.get(n, "") if n in on else "") for n in ADDONS] +
                                 [dict(id=n, name=n, about=m["about"], on=n in s["addons"].get("extra", []) and not news[n], by=m["author"], may=[extras.MAY[p][0] for p in m["may"]], seal=seals[n],
                                       fix=(news[n] or failed.get(n, "")) if n in s["addons"].get("extra", []) else "") for n, m in others.items()],
@@ -702,6 +764,66 @@ class Choices:
         if silent.on:
             return
         self.server.push(t="sample", wav=base64.b64encode(speech.Engine(name).wav(SOUNDS)).decode())
+
+    # ---- what is missing ----------------------------------------------------
+    def new_keys(self):
+        """A key that he has just put into Windows' variables, so that he need not start again. Gives whether there is one. Its value stays where all variables of this program are."""
+        came = False
+        for k in {*KEYS, scribe.KEY, *(m["key"] for m in (parts.shown()["brain"], parts.shown()["thinker"]) if m["use"] == "api")}:
+            if (not os.environ.get(k) or k in self.follow) and (now := variable(k)) and now != os.environ.get(k):
+                os.environ[k], came = now, True
+                self.follow.add(k)
+                self.lists = {at: have for at, have in self.lists.items() if at[0] != k}
+                if k == scribe.KEY and (self.found or {}).get("ears"):
+                    self.found["ears"]["elevenlabs"] = True
+        return came
+
+    def open(self, id):
+        """The place where he can put it right himself: a page of Windows or of the maker. Then it is looked whether he did, so that the page shows it."""
+        if id == "keys":
+            subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"])
+        elif id in PLACES:
+            native.launch(PLACES[id])
+        there = self.new_keys if id == "keys" else (lambda: accounts.program(id)) if id in accounts.NAMES else None
+        if not there:
+            return
+        watching, self.watched[id] = time.time() < self.watched.get(id, 0), time.time() + 900
+        while not watching and time.time() < self.watched[id] and not self.server.closed.wait(2):
+            if there():
+                self.watched.pop(id)
+                return self.look(id in accounts.NAMES)          # that one also waits for a look that has begun before it was there
+
+    def fetch(self, what, id):
+        """A speech model that the installer had no reason to bring, because he had chosen otherwise there. Only after a click on a button that says how big it is."""
+        use = parts.shown()["ears"]["use"] if what == "voice" else id
+        name = model_for(use)
+        if what not in ("voice", "ears") or not name:
+            raise No("There is no such choice.")
+        size, said = configure.WEIGHT[name], []
+        env = {k: v for k, v in os.environ.items() if k != "HF_HUB_OFFLINE"} | parts.way_out() | dict(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", HF_HUB_DISABLE_PROGRESS_BARS="1")
+        self.say(f"Downloading {size}")
+        p = subprocess.Popen([python(), "-c", FETCH, name], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", creationflags=0x08000000)
+
+        def read():
+            for x in p.stdout:
+                if not x.startswith("MB "):
+                    said.append(x.strip())
+                elif (mb := x[3:].strip()) not in ("", "0"):
+                    self.say(f"Downloading, {mb} MB of {size}")
+        t = threading.Thread(target=read, daemon=True)
+        t.start()
+        try:
+            if late := wait([t], 4 * 3600, self.halt):
+                raise No("Stopped. What is here already is kept for the next time." if self.halt.is_set() else str(late))
+            wrong = p.wait(20)
+        finally:
+            end(p)
+        if wrong:
+            why_ = next((x for x in reversed(said) if x), "")
+            raise No(f"The download did not work: {why_[:160]}. Check the internet connection and the free space, then press it again. It goes on where it stopped")
+        if self.found:
+            self.found["ears"] = {**(self.found.get("ears") or {}), **{n: heard_by(n) for n, _, _ in EARS if n not in ("off", "elevenlabs")}}
+        return "It is on this PC now. Click it to use it"
 
     # ---- changing ---------------------------------------------------------
     def table(self, role, id, model=""):
@@ -740,6 +862,7 @@ class Choices:
                 return
         if not self.one.acquire(blocking=waited):           # another voice and other ears, both chosen during the call: one after the other
             return self.show(note="One moment, the last change is still being made", at=what)
+        more = {}
         mark, of = f"{what} {id}", [str(d.get(x) or "") for x in ("model", "speaker")]
         try:
             self.tried.pop(mark, None)
@@ -748,6 +871,9 @@ class Choices:
             self.show()
             if do == "address":
                 return self.serve(what, id) if what in ("ears", "voice") else self.address(id)
+            if do == "get":
+                more = dict(note=self.fetch(what, id), at=what)
+                return
             got = getattr(self, "to_" + dict(brain="mind", thinker="mind", voice="voice", ears="ears", addons="addons")[what])(d, do == "try")
             if got:
                 self.tried[mark] = dict(got, of=of)
@@ -758,7 +884,7 @@ class Choices:
         finally:
             self.doing = None
             self.one.release()
-            self.show(last=self.tried.get(mark, {}))
+            self.show(last=self.tried.get(mark, {}), **more)
 
     def address(self, typed):
         """A model server on another PC. It is looked at, and then it is a row like the others."""
