@@ -2,7 +2,7 @@
 
     python lab/fault_test.py
 """
-import importlib.util, os, re, sys, tempfile, threading
+import os, re, sys, tempfile, threading
 from pathlib import Path
 from types import SimpleNamespace as Fake
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -78,7 +78,7 @@ check("what is no exception gives nothing", [fault.code(x) for x in (None, "Bert
 
 
 # a real app.py: the hook for threads that die, and what gets into the report
-import app, sent
+import app
 kept, seen = threading.excepthook, []; threading.excepthook = seen.append; server = Fake(data=OUT, NOTING=threading.Lock()); server.note_down = lambda text: app.Server.note_down(server, text)
 try:
     app.Server.watch_threads(server)
