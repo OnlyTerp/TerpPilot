@@ -129,6 +129,7 @@ class Words:
         self.forms = {plain(k): v for k, v in d.get("forms", {}).items()}         # "abrí" is "abre", "öffnen Sie" is "öffne"
         self.formed = re.compile(rf"({either(self.forms)}) (?=\S)")
         self.unsought = re.compile("|".join((".* " if x.startswith("...") else "") + re.escape(plain(x)) + (r"$" if x.startswith("...") else r"(?: |$)") for x in d.get("unsought", [])) or "(?!)")
+        self.remarks, self.few = (re.compile(rf"(?:{either(d.get(k, []))})(?: |$)") for k in ("remarks", "some"))
         self.apart = re.compile(rf"(?:^|, ?| )(?:(?:{either(d['and'])}) )?(?:{either(d.get('apart', []))})(?: |$)")
         self.the = re.compile("(?:" + "|".join(re.escape(plain(x)) + ("" if x.endswith("'") else " ") for x in d["the"]) + ")")
         self.then = re.compile(rf" (?:{either(d['and'])}) (?=(?:(?:{polite}) )*(?:{either(d['orders'] + d['asks'])})(?: |$))")
@@ -203,7 +204,8 @@ class Words:
             return text
         a = m.end() if (m := self.opens.match(said)) else 0
         b = m.start() if (m := self.closes.search(said, a)) and m.start() > a else len(said)
-        if self.peel(said) != (said[a:b], a):
+        m = self.formed.match(said, a, b)
+        if m or self.peel(said) != (said[a:b], a):
             text, said, where = text[where[a]:where[b - 1] + 1], said[a:b], [x - where[a] for x in where[a:b]]
         m = self.formed.match(said)
         return self.forms[m[1]] + " " + text[where[m.end() - 1]:] if m and "," not in text[:where[m.end()]] else text         # "Cherche Moi, moche et méchant" is a film
@@ -238,6 +240,8 @@ class Words:
                 if slot == "x":                 # "the browser" is the browser
                     if self.amid.match(f" {got} ") or self.trail.search(f" {got}") or english.startswith("play {x}") and self.unsung.search(got):
                         return None             # "drück bitte auf Teilen" is asked again without the "bitte". "Spiel meine Playlist" and "metti pausa su YouTube" name no song
+                    if english in ("click {x}", "go to {x}") and self.few.match(got):
+                        return None             # "toca algo de jazz" presses nothing
                     skip = re.match(rf"(?:{self.front.pattern}|{self.the.pattern})*", got).end()
                     a, got = a + skip, got[skip:]
                     if self.no.search(got) or self.join.search(got) or self.points.search(got):
@@ -250,6 +254,8 @@ class Words:
                     return None                 # "cerca di aprire Discord" is "try to", and "cherche ça sur Google" is for who knows what "ça" is
                 elif hunts and f"{fill.get('site', 'google')} {got.split()[0]}" in reflex.HOMES:
                     return None                 # Google Maps is a place of its own, and no search for "maps una farmacia"
+                elif english.startswith("search google") and self.remarks.match(got):
+                    return None                 # "Google ist heute langsam", and "Google öffnen" is no search either
                 elif notes and (self.second.match(got) or self.apart.search(", ".join(plain(x) for x in text[where[a]:].split(",")))):
                     return None                 # "... für die Nudeln und 5 Minuten für die Soße", "... pour les pâtes, non, douze", "... se piove": a second one, another time or a condition
                 if not got or self.more.search(got):
@@ -373,7 +379,8 @@ def finished(text):
     if code == "en" or not (got := turned(code, text)) or not all(ok for _, ok in got):
         return False
     w, last = known(code), ENDS.split(tidy(text).strip())[-1]
-    said = flat(w.shorter(last))[0]
+    said, where = flat(last)
+    said = flat(w.shorter(last[where[max((m.end() for m in w.then.finditer(said)), default=0)]:]))[0]
     ways = {x for y in (said, w.amid.sub("", said, 1)) for x in (y, w.peel(y)[0])}
     return not ways.isdisjoint(w.fixed) or any((m := rule.fullmatch(x)) and m.end(m.lastindex) < m.end() for x in ways for rule, _ in w.open)
 
@@ -602,6 +609,8 @@ def named(table, text):
 # ---- what it says ----------------------------------------------------------
 def say(text):
     """One of the program's own lines, in his language. Anything else is the brain's, and that answers in his language by itself."""
+    if code != "en" and text.startswith("Okay, "):       # "Okay, 1 hour 30 minutes." has no line of its own, "Okay, 90 minutes." has one
+        text = re.sub(r"^(Okay, (?:in )?)(\d+) (hour|minute)s? (\d+) (?:minute|second)s?\b(?! \d)", lambda m: f"{m[1]}{60 * int(m[2]) + int(m[4])} {'minutes' if m[3] == 'hour' else 'seconds'}", text)
     for rule, line in known(code).says if code != "en" else ():
         m = rule.fullmatch(text)
         if m:

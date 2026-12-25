@@ -32,9 +32,10 @@
 #   sounds    may be left out, as the next two. What people say in front of a stop without thinking: "äh, stopp", "oddio, fermati". Nothing that changes what the stop means
 #   agrees    what has a "no" in it and is none at the end of a yes: "ja, warum nicht", "oui, pas de problème". Alone it is no answer
 #   instead   behind a no, how something else begins that he wants: "ich meinte", "das andere", "nur die". Commands, names and most of "the" are known without
-#   openers   may be left out, as the next five. What else stands in front of a command: "könnten Sie", "euh", "me puedes". It never belongs to a yes, as "please" does. closers: behind it, "stp", "pra mim"
+#   openers   may be left out, as the next six. What else stands in front of a command: "könnten Sie", "euh", "me puedes". It never belongs to a yes, as "please" does. closers: behind it, "stp", "pra mim"
 #   forms     other forms of the first words of a command, with the one that the patterns below use: "poné" is "pon", "öffnen Sie" is "öffne", "cherche-moi" is "cherche"
 #   unsought  what is not looked for, though it stands behind "search": "cerca di aprire" is "try to open", "cherche pas" is "don't". With ... in front only at the end
+#   remarks   what stands behind "Google" when it is no search: "Google ist heute langsam", "Google öffnen"
 #   apart     how a second thing, another time or a condition begins in what a timer is for: "y otro de 5", "si llega", ", anzi dodici". The planner takes all of it then
 #   some      what stands in front of a thing on a list, besides "the": "du lait"
 #   through   what else means "I did my part" while a request waits for him, and only then: "c'est bon"
@@ -1026,7 +1027,7 @@ the = ["der", "die", "das", "den", "dem", "mein", "meine", "meinen", "ein", "ein
 orders = ["öffne", "öffnen", "mach", "mache", "machen", "schließ", "schließe", "schließen", "such", "suche", "suchen", "geh", "gehe", "gehen", "wechsle", "wechsel", "klick", "klicke", "klicken", "drück", "drücke", "drücken", "schreib", "schreibe", "schreiben", "schick", "schicke", "schicken", "sende", "senden", "lösch", "lösche", "löschen", "spiel", "spiele", "spielen", "stell", "stelle", "stellen", "setz", "setze", "dreh", "scroll", "scrolle", "scrollen", "zeig", "zeige", "zeigen", "lies", "lese", "vorlesen", "erklär", "erkläre", "erklären", "fass", "übersetz", "übersetze", "übersetzen", "erinnere", "erinner", "merk", "merke", "kopier", "kopiere", "kopieren", "verschieb", "verschiebe", "füg", "füge", "erstell", "erstelle", "erstellen", "zeichne", "zeichnen", "starte", "start", "starten", "stoppe", "pausiere", "sag", "finde", "finden", "prüf", "prüfe", "nimm", "bring", "antworte", "poste", "kauf", "ändere", "ändern", "speicher", "speichere", "lad", "lade", "markier", "markiere", "wähle"]
 asks = ["was", "welche", "welcher", "welches", "wer", "wen", "wem", "wie", "wann", "wo", "wohin", "wieso", "warum", "wieviel", "sag", "lies", "erklär", "erkläre", "fass", "beschreib", "beschreibe", "prüf", "gibt es", "ob"]
 tells = ["ich", "wir", "mein", "meine", "es", "das", "er", "sie", "eigentlich"]
-points = ["das hier", "das da", "was ist das", "dies", "diese", "dieser", "dieses", "diesen", "hier", "markierte", "markierten", "ausgewählt", "maus"]
+points = ["das hier", "das da", "was ist das", "dies", "diese", "dieser", "dieses", "diesen", "diesem", "hier", "markierte", "markierten", "ausgewählt", "maus"]
 refers = ["=das", "=die", "=den", "=es", "=sie", "=ihn", "=beides", "alles", "das gleiche", "dasselbe", "den rest", "zutaten"]
 more = ["der", "die", "den", "dem", "ein", "eine", "einen", "von", "zu", "zum", "zur", "in", "im", "mit", "für", "nach", "und", "oder", "aber", "dass", "weil", "wenn", "mein", "meine", "äh", "ähm", "namens"]
 nothing = ["danke", "vielen dank", "danke schön", "vielen dank fürs zuschauen*", "danke fürs zuschauen*", "untertitel der amara*", "untertitel im auftrag*", "untertitel von stephanie*", "untertitelung*", "bis zum nächsten mal", "copyright wdr*", "das war's für heute*"]
@@ -1037,6 +1038,7 @@ openers = ["könnten sie", "können sie", "würden sie", "würdest du", "kannst 
 closers = ["für mich", "danke schön"]
 forms = { "öffnen sie" = "Öffne", "öffnen sie mir" = "Öffne", "öffne mir" = "Öffne", "oeffne" = "Öffne", "schließen sie" = "Schließ", "schliessen sie" = "Schließ", "schliess" = "Schließ", "schliesse" = "Schließ", "machen sie" = "Mach", "machen sie mir" = "Mach", "mach mir" = "Mach", "stellen sie" = "Stell", "setzen sie" = "Setz", "drehen sie" = "Dreh", "spielen sie" = "Spiel", "spiel mir" = "Spiel", "suchen sie" = "Such", "such mir" = "Such", "gehen sie" = "Geh", "klicken sie" = "Klick", "drücken sie" = "Drück", "zeigen sie" = "Zeig", "zeigen sie mir" = "Zeig", "schalten sie" = "Schalt", "starten sie" = "Starte", "scrollen sie" = "Scroll", "wecken sie mich" = "Weck mich", "erinnern sie mich" = "Erinner mich", "setz einen timer" = "Stell einen Timer", "setze einen timer" = "Stell einen Timer", "setz mir einen timer" = "Stell einen Timer", "stell den timer" = "Stell einen Timer", "stelle den timer" = "Stell einen Timer", "stell nen timer" = "Stell einen Timer", "stell ein timer" = "Stell einen Timer", "mach nen timer" = "Mach einen Timer" }
 unsought = ["nichts", "ihm", "ihn", "ihr", "ihnen", "etwas anderes", "was anderes", "...auf dieser seite", "...auf der seite", "...in diesem dokument"]
+remarks = ["öffnen", "aufmachen", "starten", "schließen", "zumachen", "aufrufen", "ist", "hat", "hatte", "geht", "ging", "spinnt", "mag", "sagt", "weiß", "war", "wird", "kann", "findet", "funktioniert", "läuft", "macht", "zeigt", "kennt", "meint", "lügt", "nervt", "hängt", "lädt", "braucht", "antwortet", "und", "oder", "auch"]
 apart = ["noch einen", "noch einer", "noch eine", "einen anderen", "einen zweiten", "wenn", "falls", "ob", "sobald", "nein", "nee", "doch lieber", "ach nein"]
 amid = ["bitte", "mal", "eben", "kurz", "doch"]
 some = ["etwas", "ein paar", "ein bisschen"]
@@ -1811,6 +1813,7 @@ openers = ["vous pouvez", "pouvez-vous", "pourriez-vous", "vous pourriez", "est-
 closers = ["stp", "svp", "s'te plaît", "ste plaît", "pour moi", "s'il te plait", "vite"]
 forms = { "ouvrez-moi" = "Ouvre", "m'ouvrir" = "Ouvre", "tu peux m'ouvrir" = "Ouvre", "tu m'ouvres" = "Ouvre", "fermez-moi" = "Ferme", "mets-moi" = "Mets", "mettez-moi" = "Mets", "mettez" = "Mets", "faites" = "Fais", "cherche-moi" = "Cherche", "cherche-nous" = "Cherche", "cherchez-moi" = "Cherche", "recherche-moi" = "Cherche", "recherchez-moi" = "Cherche", "jouez" = "Joue", "rappelez-moi" = "Rappelle-moi", "affichez" = "Affiche", "coupez" = "Coupe", "remettez" = "Remets", "descendez" = "Descends", "remontez" = "Remonte", "actualisez" = "Actualise", "réduisez" = "Réduis", "agrandissez" = "Agrandis" }
 unsought = ["à", "pas", "rien", "partout", "autre chose", "celui-là", "celle-là", "sur la page", "dans la page", "sur cette page", "dans cette page", "...sur cette page", "...dans cette page", "...sur la page"]
+remarks = ["est", "a", "était", "va", "dit", "sait", "trouve", "marche", "fonctionne", "bug", "rame", "plante", "connaît", "propose", "affiche", "et", "ou", "ne", "m'a", "m'affiche", "m'énerve", "n'est", "n'a", "n'arrive", "ouvre"]
 apart = ["un autre", "une autre", "si", "s'il", "s'ils", "non", "quand", "dès que", "plutôt", "attends", "en fait"]
 amid = ["s'il te plaît", "s'il vous plaît", "stp"]
 some = ["du", "de la", "de l'", "des", "un peu de", "de", "d'"]
@@ -2582,7 +2585,7 @@ nothing = ["obrigado", "obrigada", "muito obrigado", "obrigado por assistir*", "
 line = ["nova linha", "próxima linha"]
 paragraph = ["novo parágrafo", "próximo parágrafo"]
 edits = ["mais (curto|curta|longo|longa|educado|educada|formal|informal|simples|claro|direto|profissional|amigável)", "menos (formal|agressivo|longo)", "(deixa|deixe|faz|faça|coloca|coloque|transforma|transforme) (isso|isto|o texto|esse texto|este texto) (mais|menos|em|como|numa|uma)", "(traduz|traduza|encurta|encurte|resume|resuma|simplifica|simplifique|reescreve|reescreva|corrige|corrija) (isso|isto|o texto|esse texto|este texto|os erros|a ortografia)", "em (inglês|alemão|francês|italiano|espanhol|português)", "como [uma ]lista"]
-openers = ["dá pra", "dá para", "consegue", "você consegue", "pode me", "podes me", "tá", "olha", "o senhor pode", "a senhora pode", "é", "hum"]
+openers = ["dá pra", "dá para", "valeu", "consegue", "você consegue", "pode me", "podes me", "tá", "olha", "o senhor pode", "a senhora pode", "é", "hum"]
 closers = ["pra mim", "para mim", "valeu", "se faz favor", "faz favor", "por gentileza", "pra gente", "rapidinho"]
 forms = { "abre-me" = "Abre", "me abre" = "Abre", "abra-me" = "Abre", "fecha-me" = "Fecha", "me fecha" = "Fecha", "procura-me" = "Procura", "me procura" = "Procura", "toca-me" = "Toca", "me toca" = "Toca", "aumente" = "Aumenta", "diminua" = "Diminui", "rola a página" = "Rola" }
 unsought = ["nada", "algo", "outra coisa", "na página", "nesta página", "nessa página", "...nesta página", "...nessa página", "...na página"]
