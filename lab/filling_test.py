@@ -44,18 +44,37 @@ was = ears.os.cpu_count
 for cores, want in ((2, 2), (4, 4), (6, 6), (16, 6), (None, 6)):
     ears.os.cpu_count = lambda: cores; ears.hands_free() == want or bad.append(f"{cores} cores: {ears.hands_free()} threads, not {want}")
 ears.os.cpu_count = was
-for said, want in (("Next tab. Next tab. Next tab", True), ("stop stop", True), ("Open it. Open it. Open", True), ("Go to home.", False), ("", False), ("Stop.", False), ("no no wait make that four", False)):
+for said, want in (("Next tab. Next tab. Next tab", True), ("stop stop", True), ("Open it. Open it. Open", True), ("Go to home.", False), ("", False), ("Stop.", False), ("no no wait make that four", False),
+                   ("Next tab. Next tap.", True), ("Close tab. Close tabs.", True), ("Turn it up. Turn it down.", False), ("Open the first tab. Open the third tab.", False), ("yes yeah", False)):
     ears.over_again(said) == want or bad.append(f"{said!r}: said over again? {not want}")
 
 
 class Writer(Model):
     """Writes a phrase down twice when it gets less filling."""
     many, wrong = False, True
-    def transcribe(self, sound, **how): return (Fake(text="Next tab. Next tab." if self.encode(phrase(1)).shape[1] < 3000 and self.wrong else "Next tab.") for _ in range(1)), None
+    twice, once = "Next tab. Next tab.", "Next tab."
+    def transcribe(self, sound, **how): return (Fake(text=self.twice if self.encode(phrase(1)).shape[1] < 3000 and self.wrong else self.once, no_speech_prob=0, avg_logprob=0, tokens=[]) for _ in range(1)), None
 
 
 w = Writer(); ears.brisk(w); found, _ = ears.take(w, np.zeros(16000, np.float32)); (found[0].text, w.given) == ("Next tab.", [1500, 3000]) or bad.append(f"written twice: {found[0].text} {w.given}")
 w.wrong, w.given = False, []; ears.take(w, np.zeros(16000, np.float32)); w.given == [1500] or bad.append(f"read again without a reason: {w.given}")
+for twice, given in (("Next tab. Next tap.", [1500, 3000]), ("Stop. Stop. Stop!", [1500]), ("Don't stop. Don't stop.", [1500, 3000])):
+    w.wrong, w.given, w.twice = True, [], twice; ears.read(w, np.zeros(16000, np.float32)); w.given == given or bad.append(f"{twice}: read with {w.given}, not {given}")
+w.given, w.twice = [], "Stop. Stop."; ears.take(w, np.zeros(16000, np.float32)); w.given == [1500, 3000] or bad.append("dictated, two stops are two words, and were not read again")
+
+
+class Judged(Writer):
+    model = Fake(device="cpu", is_multilingual=False); hf_tokenizer = None
+w = Judged(); ears.brisk(w); j = likely.Judge.__new__(likely.Judge)
+import faster_whisper.tokenizer as ft; was, ft.Tokenizer = ft.Tokenizer, lambda *a, **k: None
+j.__init__(w); ft.Tokenizer = was
+ears.take(w, np.zeros(16000, np.float32)); j.last.sound.shape[1] == 3000 or bad.append("the judge weighs names on the first reading, and the words are from the second")
+w.wrong = False; ears.take(w, np.zeros(16000, np.float32)); j.last.sound.shape[1] == 1500 or bad.append("the judge has another sound than the one that was read")
+class Broken(Writer):
+    def transcribe(self, *a, **k): return (1 / 0 for _ in range(1)), None
+w = Broken(); ears.brisk(w)
+try: ears.take(w, np.zeros(16000, np.float32)); bad.append("what went wrong was kept quiet, and the model would not be loaded again")
+except ZeroDivisionError: pass
 w.short.on and bad.append("the others get less filling as well")
 for b in bad: print("WRONG", b)
 print("good" if not bad else "not good"); sys.exit(bool(bad))

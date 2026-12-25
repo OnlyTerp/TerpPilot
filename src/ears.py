@@ -5,6 +5,7 @@ a quarter of a second of quiet. The model starts reading halfway through that qu
 """
 import collections
 import ctypes
+import difflib
 import importlib.util
 import os
 from pathlib import Path
@@ -138,11 +139,19 @@ def brisk(model):
 def over_again(said):
     """Is it the same words two times or more? With less filling a model now and then writes a phrase down twice. He may also have said it twice: that is for all of the filling to tell."""
     said = words.clean(said)
-    return any(all(x == y for x, y in zip(said, said[n:])) for n in range(1, len(said) // 2 + 1))
+    if any(all(x == y for x, y in zip(said, said[n:])) for n in range(1, len(said) // 2 + 1)):
+        return True
+    half = len(said) // 2                   # "Close tab. Close tabs.": the second time it need not come out the same, and then it would be two orders
+    return 1 < half < 13 and len(said) == 2 * half and difflib.SequenceMatcher(None, " ".join(said[:half]), " ".join(said[half:]), autojunk=False).ratio() > .85
 
 
-def take(model, sound):
-    """What the model writes down, in the language he speaks, and which one that is."""
+def only_stop(said):
+    """"Stop" is as good as "stop stop stop", so that is not read again: nothing he says is more urgent."""
+    return set(words.clean(said)) == {"stop"}
+
+
+def take(model, sound, enough=lambda said: False):
+    """What the model writes down, in the language he speaks, and which one that is. enough: words that need not be read again, even if they are there twice."""
     if isinstance(model, nearby.Hears):
         return there(model, sound)
     write = lambda language: model.transcribe(sound, language=language, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
@@ -153,7 +162,8 @@ def take(model, sound):
                 found = list(write("en")[0])
             finally:
                 short.on = False
-            if not over_again(" ".join(p.text for p in found)):
+            said = " ".join(p.text for p in found)
+            if not over_again(said) or enough(said):
                 return found, "en"
         return list(write("en")[0]), "en"
     if tongue.pick == "any" and not tongue.asked and len(sound) > 1.2 * RATE:       # which language that is; a word or two are too little to tell
@@ -182,7 +192,7 @@ def own(model):
 def read(model, sound, likely=None):
     """What was said. likely: the names on the screen, for words the model is not sure of. How they sound is only known for English."""
     start = time.perf_counter()
-    parts, language = take(model, sound)
+    parts, language = take(model, sound, only_stop)
     if not parts or parts[0].no_speech_prob > .6 or min(p.avg_logprob for p in parts) < -.8:
         return ""
     said = " ".join(p.text.strip() for p in parts)
