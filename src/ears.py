@@ -443,7 +443,7 @@ class Ears:
                 near, held = sum(list(lately)[-3:]) / 3, min(list(lately)[-4:])     # held: loud for an eighth of a second, as a voice is and a bump on the desk is not
                 if talks:                       # far behind the voice of this phrase somebody else goes on, or a television: that does not keep it open. Nor does a nearer one for long. With a very quiet microphone his own soft endings are below what a phrase has to begin with
                     talking = talks(frame) > (.35 if phrase else .5) and level > (max(.0007, .25 * top) if phrase else .002) and behind < BEHIND
-                    behind = behind + 1 if phrase and near < .6 * top else 0
+                    behind = behind + 1 if phrase and near < .45 * top else 0          # at .6 a sentence that began a bit louder was cut in two
                 else:
                     floor = sorted(lately)[len(lately) // 8]    # even while somebody talks there are gaps, so this is the room
                     talking = level > max(.006, 2.5 * floor)

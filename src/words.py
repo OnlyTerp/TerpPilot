@@ -447,7 +447,7 @@ CALLS = re.compile(r"\b(?:talk|talking) (?:in|during) (?:my )?(?:calls|meetings)
 
 
 # "Be quiet. After the meeting.": a piece that is no sentence of its own belongs to the one before it. A question or an order is one.
-LEFTOVER = re.compile(r"(?:(?:after|before|at|in|on)(?: (?!(?:i|we|you|he|she|they|it|let's)\b|\w+'(?:ll|m|re|ve)\b)[\w']+){1,4}|(?:once|when(?:ever)?(?! (?:does|do|did|is|are|was|were|would|can|could|should|has|have)\b| will(?! (?!this|his|us)\w*s\b))|if)(?: [\w']+){2,4}|(?:not now|later|tomorrow|tonight)(?: (?:morning|afternoon|evening|night|at [\w ]+))?)")
+LEFTOVER = re.compile(r"(?:(?:after|before|at|in|on)(?: (?!(?:i|we|you|he|she|they|it|let's)\b|\w+'(?:ll|m|re|ve)\b)[\w']+){1,4}|(?:once|when(?:ever)?(?! (?:does|do|did|is|are|was|were|would|can|could|should|has|have)\b| will(?! (?!this|his|us)\w*s\b))|if|as soon as(?! (?:you can|possible)\b))(?: [\w']+){2,4}|(?:not now|later|tomorrow|tonight)(?: (?:morning|afternoon|evening|night|at [\w ]+))?)")
 
 ASKED = re.compile(r"(?i)\b(?:what|which|who|whose|how|where|why|is|are|was|were|does|do|did|can|could|would|should|has|have)\b|\bwill (?!(?!this|his|us)\w*s\b)")       # Will calls is a name
 
@@ -465,16 +465,21 @@ def hushed(text):
 
 def mode(text):
     """The way of listening he asks for with these words: hush, loud, hold, back, dictate, or nothing."""
+    return heard_mode(text)[0]
+
+
+def heard_mode(text):
+    """mode(), the words it goes by, without his "um" and what comes after the quiet, and the match in them."""
     said = re.sub(r"(?<=\w) (?:uh|um|uhm|erm)(?= \w)", "", " ".join(clean(tongue.en(steady(text)))))         # "hold on, uh, a second"
     if CALLS.search(said):
-        return None
+        return None, said, None
     name, m = next(((name, m) for name, rule in (("dictate", DICTATE), ("loud", LOUD), ("hush", HUSH), ("hold", HOLD), ("back", BACK)) if (m := rule.match(said))), (None, None))
     if not name and (first := hushed(text)):
         said = " ".join(clean(first))
         name, m = "hush", HUSH.match(said)
     if name == "hush" and (OTHERS.match(said[m.end():].strip()) or SOMEBODY.search(text)) or name == "hold" and (wants := MEANS.match(said)) and (wants["else"] or has_order(said[wants.end():])):
-        return None
-    return name
+        return None, said, None
+    return name, said, m
 
 
 # "Shut up Kyle", "be quiet guys I hear footsteps", "stop talking shit": that is for somebody else
@@ -502,11 +507,10 @@ def besides(text):
 
 def turns_to(text):
     """mode(), once what stands behind it is weighed as well: may it really fall silent or stop hearing him? mode() is broader, because either way it has to be quiet for a moment."""
-    ask, said = mode(text), " ".join(clean(tongue.en(text)))
+    ask, said, m = heard_mode(text)
     if ask not in ("hush", "hold"):
         return ask
     if ask == "hush":
-        m = HUSH.match(said)
         rule, left = m[0], said[m.end():].strip()
         return None if (A_THING if rule.endswith(("mode", "hush")) else WOW if rule.endswith(" up") else HOW).match(left) else ask
     left = re.sub(rf"^(?:(?:{EASED}|hold on|give me|bear with me|an?|for|one|two|few|couple|of|(?:sec|second|minute|min|moment)s?) )*", "", said + " ").strip()
