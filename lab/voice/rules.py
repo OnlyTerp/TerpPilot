@@ -736,7 +736,7 @@ def remark_after_the_deed():
 def complaint_is_not_a_request():
     import words
     s = fresh(); s.complaint = lambda t: None; hear(s, "That was wrong. You should have just clicked the home button."); hand(s, "You should have just clicked the home button."); nothing = s.jobs.empty()
-    hear(s, "That was wrong, go back"); hand(s, "That was wrong, go back"); return nothing and s.jobs.qsize() == 1 and not words.only_complaint("That's not what I asked for. Open Discord")
+    hear(s, "That was wrong, go back"); hand(s, "That was wrong, go back"); return nothing and s.jobs.qsize() == 1 and not words.only_complaint("That's not what I asked for. Open Discord") and not words.only_complaint("That's wrong, it should be forty") and not words.only_complaint("Find the mistake in this") and words.called_off("My mistake, never mind") == ""
 def heard_here_stops_at_once():
     s = fresh(); s.active = "job"; here(s, "Stop."); idle = fresh(); here(idle, "Stop."); return s.terppilot.halted and not idle.terppilot.halted
 def heard_here_is_no_yes():             # approvals wait for the voice service's words, after the question was heard

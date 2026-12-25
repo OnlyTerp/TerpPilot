@@ -283,8 +283,8 @@ DONE = re.compile(r"^(?:(?:okay|ok|alright|and|now|yeah|terp ?pilot|terp) )*(?:(
 
 # What people say while somebody else talks, or once they have heard it. It asks for nothing.
 NOD = re.compile(r"^(?:(?:m+(?:h+m+)*h*|(?:h+m+)+|uh+ ?huh+|ah|a(?:ha)+|oh|okay|ok|k|yeah|yep|yup|right|cool|nice|great|wow|gotcha|got it|i see|all ?right|alright|interesting|perfect|thanks|thank you|makes sense|fair enough)(?: |$))+$")
-UM = re.compile(r"^(?:(?:u+h*m+|u+h+|er+m*|(?:h+m+)+|m+(?:h+m+)*|ah|oh|well|so|like)(?: |$))+$")
-OFFERS = re.compile(r"\?|\b(?:want me to|should i|shall i|i (?:can|could)|would you|let me know|if you (?:want|like|say)|tell me)\b", re.I)
+UM = re.compile(r"^(?:(?:u+h*m+|u+h+|e+h+m*|er+m*|(?:h+m+)+|m+(?:h+m+)*|ah|oh|well|so|like)(?: |$))+$")
+OFFERS = re.compile(r"\?|\b(?:want me to|should i|shall i|i (?:can|could)(?!'t|not)|would you|let me know|if you (?:want|like|say)|tell me)\b", re.I)
 
 
 def is_nod(text, during=False):
@@ -298,8 +298,8 @@ def is_um(text):
 
 
 def offers(text):
-    """Does the end of what the voice said want an answer? Then "okay" is one."""
-    return bool(OFFERS.search(" ".join(re.split(r"(?<=[.!?])\s+", text.strip())[-2:])))
+    """Does the end of what the voice said want an answer? Then "okay" is one. "I can't find it" offers nothing."""
+    return bool(OFFERS.search(" ".join(re.split(r"(?<=[.!?])\s+", text.translate(TICKS).strip())[-2:])))
 
 
 def says_no(text):
@@ -529,30 +529,72 @@ def wants_advice(text):
     return any(ADVICE.search(x) and not PASSED_ON.match(x) for x in re.split(r"(?<=[.!?])\s+", text.replace("\u2019", "'"))) and len(clean(text)) >= 6
 
 
-# He is telling TerpPilot it did something wrong, or how it should have been done.
-COMPLAINT = re.compile(r"\b(?:(?<!is there a )(?<!did i make a )(?<!do you see a )mistake|you (?:should|could) (?:have|ve|of)|you shouldn't|shouldn't have|wouldn't (?:do|have done|have) (?:it|that)|(?:that's|that was|this is|it's) (?:\w+ ){0,2}(?:annoying|wrong|not what i)|"
-                       r"not what i (?:asked|said|meant|wanted)|don't (?:ever )?do that again|you (?:messed|screwed|fucked) (?:it |that )?up|"
-                       r"skydive (?:would|wouldn't|does|doesn't|can)|didn't work)\b", re.I)
+TICKS = str.maketrans(dict.fromkeys("\u2019\u2018\u201b\u02bc\u2032\u00b4\uff07`", "'"))         # all that is written for the ' of "don't"
+QUOTED = re.compile(r"(?<![^\W_])'+|'+(?![^\W_])")        # around a word, not in it
+
+
+def unquoted(text):
+    """The words with every kind of ' in them read as one, and none left around them: 'cause is cause. Not for clean() itself: an answer to a question goes through that, and nothing may turn into a yes on the way."""
+    return " ".join(clean(QUOTED.sub(" ", text.translate(TICKS))))
+
+
+# He is telling TerpPilot it did something wrong, or how it should have been done. "You should have two tabs" and "it's wrong to lie" are about something else.
+COMPLAINT = re.compile(r"\b(?:(?:that|this|it)(?:'s| is| was) (?:(?!not\b|my\b)\w+ ){0,3}mistake|you(?:'ve| have)? (?:\w+ )?(?:made|making) (?:\w+ ){1,2}mistakes?|you \w+ (?:\w+ ){0,3}by mistake|"
+                       r"(?:(?<!what )(?<!if )(?<!when )you (?:should|could)|^should)(?:'ve| have| of|ve)\b(?! (?:an?|the|my|your|some|any|no|it|access|more|enough|" + COUNT + r")\b)|you (?:\w+ )?shouldn't(?! have to\b)|(?:you|that|this|it|^) ?(?:shouldn't|should not) have\b(?! to\b)|"
+                       r"wouldn't (?:do|have done|have) (?:it|that)|(?:that's|that is|that was|this is|it's) (?:(?!not\b)\w+ ){0,2}(?:annoying|wrong(?! to\b)|not what i)|"
+                       r"(?:not|isn't|wasn't) what i (?:asked|said|meant|wanted)|don't (?:ever )?do that again|you (?:messed|screwed|fucked) (?:\w+ ){0,3}up|you (?:did|got|had) (?:it|that|this|them) (?:all )?wrong|"
+                       r"skydive (?:would|wouldn't|does|doesn't|can)|(?:^|\b(?:that|it|this|still) )(?:\w+ )?(?:didn't|did not) work)\b", re.I)
+# The same with less care, for what stands in front of a stop: "my mistake, never mind" and "the video didn't work, stop" have to end it, whoever was to blame.
+BLAMES = re.compile(r"\bmistake\b|\bdidn't work\b|\bshouldn't have\b|\byou (?:should|could) (?:have|ve|of)\b|\b(?:that's|that was|this is|it's) (?:\w+ ){0,2}(?:annoying|wrong|not what i)\b", re.I)
+CLAUSE = re.compile(r"[.!?,;:\u2013\u2014\u2026]+|\s-+\s")
+HESITATES = re.compile(r"(?i)(?:^|[\s,]+)(?:uh+|um+|uhm|er+m?)\b[,.\s\u2026]*")
+# "Tell me if", "explain why", "do you think": what stands behind it is asked, or is part of what he wants done.
+TOLD_OF = re.compile(r"\b(?:if|whether|why|how|when|what|where|who|says?|saying)$|^(?:e?mail|dm)\b")
+JOINS = re.compile(r"\b(?:and|but|so|now|then|because) ")
+# What stands beside a complaint and adds nothing to it. "It should be forty" adds something.
+BESIDE = re.compile(r"^(?:(?:no|nope|nah|not good|wrong|sorry|okay|ok|alright|well|hey|oh|ah|ugh|hmm+|yeah|yes|wait|come on|seriously|really|please|thanks|thank you|and|but|so|just|man|bro|dude|(?:my )?(?:god|gosh)|jesus|shit|crap|damn|dammit|fuck|terp ?pilot|terp|what the (?:hell|heck|fuck))(?: |$))*$|^(?:not|instead of|rather than|when i) ")
+
+
+def wants_it_done(said):
+    """Do these words, or what stands behind an "and" or a "so" in them, begin like an order?"""
+    return any(ORDER.match(x) or BIDS.match(x) or x.startswith("go ") for x in [said] + [said[m.end():] for m in JOINS.finditer(said)])
+
+
+def complains(said):
+    """One clause: is it a complaint of his own? "Find the mistake", "tell me if this is wrong" and "do you think it's wrong" are not."""
+    m = COMPLAINT.search(said)
+    before = said[:m.start()].strip() if m else ""
+    return bool(m) and not (before and (QUESTION.match(before) or TOLD_OF.search(before) or ORDER.match(before) or BIDS.match(before + " x")))
 
 
 def is_complaint(text):
-    return bool(COMPLAINT.search(" ".join(clean(text))))
+    return any(complains(unquoted(p)) for p in CLAUSE.split(HESITATES.sub(" ", text)))
 
 
-REMARK = re.compile(r"\balready\b|^(?:there's|there is|there are|it's|it is|because|cause|since)\b")
+REMARK = re.compile(r"\balready\b|^(?:there's|there is|there are|it's|it is|because|cause|cuz|since)\b")
 QUESTION = re.compile(r"^(?:what|who|how|why|where|when|which|is|are|do|does|did|can|could|will|would|should|tell|read)\b")
+# "It's not playing", "it's too loud", "it's the blue one": he says what is still wrong with it, and waits for it to be put right.
+AMENDS = re.compile(r"n't\b|\b(?:no|not|nothing|never|too|still|only|instead|other|another|different|wrong|broken|stuck|frozen|loading|missing|empty|muted|gone|loud|quiet|slow|small|blurry|the (?:\w+ )?(?:one|ones))\b|^(?:was|were|has|have|had)\b")
 
 
 def is_remark(text):
     """"There's already a tab open", said behind "go to Hacker News": nothing more to do."""
-    said = " ".join(clean(text))
-    return bool(REMARK.search(said)) and "?" not in text and not QUESTION.match(said) and not has_order(text) and len(said.split()) < 10
+    said = unquoted(text)
+    return (bool(REMARK.search(said)) and "?" not in text and not QUESTION.match(said) and not AMENDS.search(said) and not has_order(text) and len(said.split()) < 10
+            and not any(wants_it_done(unquoted(p)) for p in CLAUSE.split(text)))
+
+
+def blames(text):
+    return is_complaint(text) or bool(BLAMES.search(unquoted(text)))
 
 
 def only_complaint(text):
-    """Nothing in it asks for anything: "That was wrong, you should have clicked Home" is about before, "that was wrong, go back" is not."""
-    parts = [p for p in re.split(r"[.!?,;:\u2014]+", text) if p.strip()]
-    return is_complaint(text) and not any(has_order(p) or p.strip().casefold().startswith("go ") for p in parts if not is_complaint(p))
+    """Nothing in it asks for anything: "That was wrong, you should have clicked Home" is about before. "That was wrong, go back" is not, nor is "that's wrong, it should be forty":
+    nobody answers what this lets go, so every part of it has to be a complaint or an empty word."""
+    if "?" in text or not is_complaint(text):
+        return False
+    parts = [unquoted(p) for p in CLAUSE.split(HESITATES.sub(" ", text))]
+    return not has_order(text) and not any(wants_it_done(p) for p in parts) and all(complains(p) or BESIDE.match(p) for p in parts if p)
 
 
 COMMON = SMALL | FILLER | set("he she they his her their him them user user's called named name you your are was were has have had get go open close show play put make take look find want wants need needs know tell said say please again".split())
@@ -560,18 +602,23 @@ COMMON = SMALL | FILLER | set("he she they his her their him them user user's ca
 
 def about(text):
     """The words that say what it is about, for finding a note again: "my dogs" and "my dog's name" are both about the dog."""
-    said = {x.removesuffix("'s") for x in numbers(text) if x not in COMMON} - COMMON
-    return {x[:-1] if len(x) > 3 and x[-1] == "s" and x[-2] != "s" else x for x in said}
+    said = {x.removesuffix("'s") for x in numbers(unquoted(text)) if x not in COMMON} - COMMON
+    return {one_of(x[:-1] if len(x) > 3 and x[-1] == "s" and x[-2] != "s" else x) for x in said}
+
+
+def one_of(x):
+    """What is left when the s is gone, written one way for one and for many: boxe and box, batterie and battery, movie and movie."""
+    return re.sub(r"(?<=\w\w)ie$", "y", re.sub(r"(?<=\w)(ss|x|ch|sh)e$", r"\1", x))
 
 
 def stem(text):
     """Lamps and lamp are the same here, for picking one of a few choices. O- and O+ are not, nor are C and C++."""
-    return [x[:-1] if re.search(r"\w\w[^\W_s]s$", x) else x for x in str(text).casefold().replace("’", "'").split()]
+    return [one_of(x[:-1] if re.search(r"\w\w[^\W_s]s$", x) else x) for x in str(text).casefold().translate(TICKS).split()]
 
 
 def pluses(text):
     """Notepad++, C++: without this, "close Notepad++" is "close notepad", and that is another program."""
-    return re.sub(r"(?<=\w)\+\+(?!\w)", " plus plus", text)
+    return re.sub(r"(?<=\w) ?\+\+(?!\w)", " plus plus", text)
 
 
 def clean(text):
@@ -921,7 +968,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         if len(front) > 10:
             break
         thing, word = FORGETS.match(said), front[-1] if front else ""
-        if not joined and rest and not amiss and (is_complaint(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0])) and (again := called_off(rest, doing, asked, True)) is not None:
+        if not joined and rest and not amiss and (blames(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0])) and (again := called_off(rest, doing, asked, True)) is not None:
             return again
         if joined and (word in ("cancel", "abort") or (word == "stop" or len(front) == 1) and not has_order(rest) and not has_order(rest, AFTER_STOP)) or word in ("stop", "cancel", "abort") and PIECE.match(" ".join(clean(rest))):
             continue                            # "cancel and refund it", "stop and think", and "Stop . the music", as the voice service writes it
@@ -968,7 +1015,7 @@ def goes_on(first, second):
     said = " ".join(clean(second))
     dont = "?" not in second and DONT.match(said)
     kept = dont or len(said.split()) > 2 and re.match(r"(?:(?:but|and|no|actually|please|just) )*(?:don't|dont|not)\b", said)       # "but don't send it": no answer to anything, and the most important half
-    if not said or any(is_stop(" ".join(said.split()[:n])) for n in range(1, 5)) or only_answer(second) and not kept or is_um(second) or is_nod(second) or is_goodbye(second) or mode(second) or only_complaint(second):
+    if not said or any(is_stop(" ".join(said.split()[:n])) for n in range(1, 5)) or only_answer(second) and not kept or is_um(second) or is_nod(second) or is_goodbye(second) or mode(second) or only_complaint(second) or blames(second) and called_off(second) is not None:
         return False
     if settles(first) >= 1.8:
         return True                             # "find me a", "the invoice in": whatever comes is the rest of it

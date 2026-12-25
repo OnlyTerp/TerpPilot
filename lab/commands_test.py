@@ -5,6 +5,7 @@
 Add your own way of saying something to one of the lists below. If it fails, the rule to change is in reflex.py or words.py.
 """
 import sys
+import time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import reflex, words
@@ -103,7 +104,23 @@ KINDS = {words.wants_words: (("is it raining", "Can you open Word? Is Bob online
          words.wants_drawing: (("Draw me a mouse", "I want you to draw a circle", "Show me a diagram of the engine"), ("Don't draw anything", "I can\u2019t draw", "Put the drawing in the folder", "Draw your own conclusions", "Open my sketch folder")),
          words.wants_advice: (("Do you think I should quit my job?", "I can't decide between the blue and the red", "Which one would you pick for a beginner?"), ("Play Should I Stay or Should I Go", "Text Anna what should we bring tonight", "What time should I leave for the airport?"))}
 bad += [(t, rule.__name__, "should be", want) for rule, both in KINDS.items() for want, some in zip((True, False), both) for t in some if rule(t) != want]
+# ---- what is let go without an answer: a complaint, and a remark on what was just done ----
+ONLY_COMPLAINS = ["That was wrong. You should have just clicked the home button.", "Um, that's not what I said.", "That wasn't what I wanted. Come on.", "You could've just asked.", "Bro, that did not work", "You should have waited, not closed it.", "Don\u2018t do that again!",
+                  "You should have, uh, clicked Home.", "Okay, you made a mistake there"]
+STILL_ASKS = ["Find the mistake in this paragraph.", "Highlight every mistake in red", "There's a mistake on line four.", "Tell Sam it was a mistake", "Explain why this is wrong.", "Do you think it's wrong to lie to him?", "Say this is wrong in German", "That's wrong, it should be forty.", "That's wrong. The meeting is at 3.",
+              "That was wrong - go back", "That was wrong so go back", "That didn't work, try again", "That didn't work. One more time.", "That's not what I meant, I meant the other tab", "You should have two copies in the folder", "You should have a look at this", "He shouldn't have said that", "The installer didn't work", "If it didn't work, restart it"]
+REMARKS = ["There's already a tab open.", "It's already open", "We already have that", "'Cause it's faster", "There's one open already"]
+NO_REMARKS = ["It's not playing.", "It's still loading", "There's no sound.", "It's too loud", "It's the blue one", "It's frozen", "There's an ad on it, skip it", "I already paid, so delete the reminder", "It isn't already there", "Has it already been sent"]
+bad += [(t, "asks for nothing") for t in ONLY_COMPLAINS if not words.only_complaint(t)] + [(t, "must not be let go as a complaint") for t in STILL_ASKS if words.only_complaint(t)]
+bad += [(t, "is a remark") for t in REMARKS if not words.is_remark(t)] + [(t, "must not be let go as a remark") for t in NO_REMARKS if words.is_remark(t)]
+ALIKE = [("the boxes", "my box"), ("batteries", "the battery"), ("a movie", "movies"), ("the watch", "watches"), ("my 'dogs'", "my dog's name")]
+bad += [(a, b, "are about the same") for a, b in ALIKE if not words.about(a) & words.about(b)] + [(a, b, "are two choices") for a, b in (("Plan", "Plane"), ("C", "C++"), ("Cars", "Cares")) if words.stem(a) == words.stem(b)]
+bad += [(t, "still stops it") for t in ("My mistake, never mind.", "The video didn't work. Stop.", "That's wrong, cancel that") if words.called_off(t) != "" or words.goes_on("Open the report", t)]
+bad += [(t, "offers nothing") for t in ("I can't find it.", "I couldn\u2019t open that.") if words.offers(t)] + [(t, "is an offer") for t in ("I can send it too.",) if not words.offers(t)]
+bad += [("yes, in quotes or with a heart", "is no plainer a yes than before") for t in ("'Yes.'", "Yes \u2764\ufe0f") if words.verdict(t) is True]
+start = time.perf_counter(); [f((x * 3000)[:3000]) for f in (words.only_complaint, words.is_remark, words.about) for x in ("yeah no ", "that's so ", "uh, ", "' ")]
+bad += [("3,000 letters", "take too long to read")] if time.perf_counter() - start > 2 else []
 for b in bad:
     print("WRONG", *b)
-n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED, MEANT_AS_ORDER, ONLY_TALK, *(some for both in KINDS.values() for some in both))))
+n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED, MEANT_AS_ORDER, ONLY_TALK, *(some for both in KINDS.values() for some in both), ONLY_COMPLAINS, STILL_ASKS, REMARKS, NO_REMARKS, ALIKE)))
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))
