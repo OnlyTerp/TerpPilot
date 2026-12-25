@@ -61,8 +61,9 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Pause the music", "next song" and "louder" work at once while something else is being done, instead of after it.
 - "Doom scroll for me" and "scroll through my feed" begin at once, without asking a model.
 - **The bar says how it ended and what helps.** A check, a question mark when it could not see whether it worked, a cross, or a square when you stopped it. Every failure has the button for just that: Windows' microphone page, Try again, Sign in, Type or the voices. A thin line shows how far a list, a routine or a lesson is, and with the mouse on the bar you see what you asked and the last steps.
-- **A small Undo beside the bar** for a few seconds after something that can be taken back. It does what "undo that" does.
+- **A small Undo beside the bar** for a few seconds after something that can be taken back. It does what "undo that" does, says what it takes back, and says so when it did nothing.
 - **A question can be judged in a second.** What it does, to whom and for how much stand out, and it says how many lines there are still to read.
+- **A click that was meant for Stop no longer answers a question.** Yes stands where Stop was, so a click there counts only once the mouse has moved. "Be quiet" together with something else leaves an open question open as well.
 - Short sounds when a call is open and nobody says it aloud: it needs you, it is done, it did not work.
 - In TerpPilot's window, Remove and Forget ask once more, long lists start short, and History can show only what went wrong. All of it can be read with a screen reader, in a contrast theme and at twice the size.
 - **A hunt through the whole program for mistakes.** More than a hundred and fifty were made to happen first and then repaired, each with a test of its own. The ones you would have noticed most:

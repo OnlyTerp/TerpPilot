@@ -168,7 +168,7 @@ TESTS.append("lesson_test.py"); STRICT.add("lesson")          # its page, desk a
 def lint(path, text):
     """Only what is certainly wrong. An import that is there for its effect, or for another file, says so in a comment on its line."""
     from pyflakes import checker, messages as m
-    try: tree = ast.parse(text)
+    try: tree = compile(text, str(path), "exec", ast.PyCF_ONLY_AST); compile(tree, str(path), "exec")          # the second finds more: an argument given twice, a return outside of a function
     except SyntaxError as e: return [(e.lineno or 0, f"does not compile: {e.msg}")]
     lines, out = text.splitlines(), []
     for x in checker.Checker(tree, str(path)).messages:

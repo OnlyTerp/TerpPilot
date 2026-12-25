@@ -279,6 +279,12 @@ def button():
     offers(0); between.append(lambda: (p.begin(), p.add("files", "b.txt", lambda: None))); click(first); out.append(len(wrote) == 1 and "nothing back" in sent[-1]["text"])
     return all(out) or print("    ", out, wrote, sent)
 check("Undo on the bar: offered only for what this request left, taken once, and never for something else", button)
+def only_folder():
+    """An older request, then one that only made a folder, and by now there is something in it: he hears that, and the older one stays as it is."""
+    NS, older, p = types.SimpleNamespace, [], undo.Past(); top = Path(SCRATCH) / "only-folder"; shutil.rmtree(top, ignore_errors=True); top.mkdir(parents=True); (top / "his.txt").write_text("x")
+    p.begin(); p.add("files", "older.txt", lambda: older.append(1)); p.begin(); undo.folder(NS(terppilot=NS(past=p)), str(top))
+    r = undo.take(NS(past=p, goal="undo that", check=lambda: None), dict(do="undo")); return not older and r and "something in it" in r[1] and top.is_dir()
+check("a request that only made a folder, and the folder is full by now: nothing older goes back for it", only_folder)
 def carried(): go("volume to 60"); P = S.terppilot.past; n = P.job; there = P.offer(n); go("undo that"); return there and P.job != n and not P.offer(n) and not P.offer(P.job) and his[0] == 20
 fresh(); his[:] = [20, False]; check("  after a request there is something, after undo that there is not", carried); fresh()
 

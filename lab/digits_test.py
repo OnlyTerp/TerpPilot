@@ -45,6 +45,10 @@ def words_alone():
         out = digits.lay(marks, [], (0, 0, 1000 * k, 400 * k), k); far = max(max(marks[n]["at"][0] - x, y - marks[n]["at"][1] - (marks[n]["at"][3] - marks[n]["at"][1])) for n, x, y in out)
         apart = min(max(abs(a[1] - b[1]) / 7, abs(a[2] - b[2]) / 12) for a in out for b in out if a[0] < b[0]) / k
         check(f"each beside its own, none over another, at {round(100 * k)} percent", len(out) == 59 and far < 26 * k and apart >= .99, f"{far / k:.0f} px away at most, {apart:.1f} apart")
+        row = lambda n, many, y, wide, gap: {n + i: dict(at=tuple(round(k * v) for v in (40 + i * (wide + gap), y, 40 + i * (wide + gap) + wide, y + 20))) for i in range(many)}
+        menu, tools = row(1, 9, 5, 56, 2), row(10, 24, 27, 20, 1); under = lambda marks, texts=(): {n for n, x, y in digits.lay(marks, list(texts), (0, 0, 1000 * k, 400 * k), k) if y - 10.1 * k >= marks[n]["at"][3]}
+        check(f"small icons under a menu: each number just under its own, at {round(100 * k)} percent", under(menu | tools) == set(range(11, 34)), under(menu | tools))
+        check("but not over words, nor where something else to press is close below, nor in a table", not under(menu | tools, [(60 * k, 50 * k, 300 * k, 62 * k)]) and not under(menu | tools | row(40, 24, 72, 20, 1)) and not under(row(1, 8, 20, 20, 1) | row(11, 8, 41, 20, 1) | row(21, 8, 62, 20, 1)))
     s = digits.Shown.__new__(digits.Shown); s.__dict__.update(grid=None, laid=None, frame=(-2000, 100, -500, 900), marks={1: dict(at=(-1900, 200, -1800, 230), role="Button", label="Save"), 2: dict(at=(-1700, 200, -1600, 230), role="Button", label="")})
     d.shown = s; d.paint(s, types.SimpleNamespace(body=[])); m = sent[-1]; check("on the second screen, in its own pixels", m["screen"] == 1 and len(m["marks"]) == 2 and 635 < m["marks"][0][1] < 660 and 400 < m["marks"][0][2] < 430, m["marks"])
     check("the brain is told which one he means", "2 is button" in d.around() and "Save" not in d.around(), d.around())

@@ -17,11 +17,44 @@ If another program has one of these already, TerpPilot takes the next: Ctrl+Alt+
 
 You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
 
-**What the short sounds mean**, for when you look at a game and not at the bar: one short blip, it took your request. Two equal knocks, it needs you. Three notes up, it is done, after more than four seconds of work. Two notes down, it did not work or it cannot tell, so have a look. You only hear the last three when nobody says it aloud anyway, and only once a call or a dictation was open since TerpPilot started.
+**What the short sounds mean**, for when you look at a game and not at the bar: one short blip, it took your request. Two equal knocks, it needs you. Three notes up, it is done, after more than four seconds of work. Two notes down, it did not work or it cannot tell, so have a look. You only hear the last three when nobody says it aloud anyway, and not while your mouse is on the bar or a screen reader is running. None of the four comes before the first call, dictation or alarm since TerpPilot started, and none with **Silent** on.
 
 ### Without a microphone, without a sound
 
 Switch on **Silent** at the top of Settings, or tell it **"Be silent from now on"**. No part opens the microphone and none makes a sound, and the voice needs no sign-in. Press **Ctrl+Alt+K** and type; everything it says is on the bar, and its hints say "type". What rings shows there with a bright edge until you press **Ctrl+Alt+K**, then **Alt+O** (okay) or **Alt+S** (ten more minutes). So an alarm cannot wake you. It stays that way after a restart, until **"Talk to me again"**.
+
+### What the bar shows
+
+The five dots on the left say what is going on. They grow into moving bars while somebody talks or it works.
+
+| The dots | |
+|---|---|
+| Lime | It listens, talks or works. During a call without words the bar shrinks to the dots. Lime beside "Say Hey Terp": it waits for that phrase |
+| Amber | It needs you. With an amber edge: a yes or no. Without one: something only you can do, such as typing a password |
+| Grey | It is starting, no call is open, you put it on hold, or it waits for the internet |
+| Red | It is not running yet. The words beside them say why |
+| A crossed-out microphone | You are muted |
+
+When a request ends, a sign takes their place. In a call it goes after a few seconds.
+
+| The sign | |
+|---|---|
+| Check | Done |
+| Question mark | It cannot tell whether it worked, so have a look |
+| Cross | It did not work |
+| Square | It stopped before the end, for example because you said stop or no |
+
+An answer or a question back to you has no sign.
+
+**While it works** you see the step, the seconds and **Stop**. A thin line under the words fills up when it knows how many there are: a list, a routine, a lesson. Rest the mouse on the bar to see what you asked and the last steps, with "failed" at those that did not work. The mouse also brings the keyboard for typing, the three lines for history, agents and settings, and in a call the microphone, which mutes you, and **End**, which hangs up.
+
+**Undo** stands beside the bar for about eight seconds, longer while your mouse is near, and goes when something new comes up. Over a full screen program, and for what another program did through TerpPilot, it shows only with the mouse on the bar. In quiet mode and after a routine there is no button; "undo that" still works. **Clear drawing** stands there instead while something is drawn on your screen.
+
+**When something goes wrong**, the button is the one that helps: **Sign in**, **Try again**, **Type** when it cannot hear you, or **Settings**, which opens the right page. For a blocked microphone that is Windows' own page: allow it there, then press **Talk**.
+
+**The small dot on its corner** is about your [agents](TEAM.md): lime, one has something for you; a ring, one is still working; amber, one needs you; red, one failed. Click it to read.
+
+The signs, Undo, the line and the sounds are new. They were checked in automatic tests; how they do in daily use is not known yet.
 
 ## At once, without an AI model
 

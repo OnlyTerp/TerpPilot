@@ -263,6 +263,7 @@ class Session:
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
     besides, soft = "", None    # soft: put_off, when it holds no stop
+    turns, agreed = 0, (-9.0, -1)       # how many turns have closed; when he last said yes, and in which of them
     off, over, put_off = (0.0, ""), 0.0, []     # when he last ended something, and what that was; which of the voice service's words are done with because of it; those it has not written down yet
     counted, warned, planned = 0.0, None, -1e9      # since when this call counts against his limit; for which of those the bar said that the end is near; when the plan was looked up
     data, away, worker = "", False, None      # his folder; is a request waiting for the internet; the thread that does what is asked for
@@ -832,7 +833,6 @@ class Session:
         self.taken, self.since, self.handed = 0, [], []         # words not yet part of a request, and the last request
         self.raw, self.kept, self.recent = "", "", []           # the open turn as written, a request left over from the last one, who said what lately
         self.wrote = self.spoke = self.closed = 0.0             # when the last word came in, the voice began a reply, the turn closed
-        self.turns, self.agreed = 0, (-9.0, -1)                 # how many turns have closed; when he last said yes, and in which of them
         self.breaths = collections.deque(maxlen=6)      # how long he paused after words that sounded finished, before he went on; 0 for a request said in one go
         self.loud, self.heard_from, self.moved_by = 0.0, 0.0, None      # seconds of speech at the microphone; the first sign of life
         self.dealt = None                       # the short command that goes on for minutes, see under_way
@@ -2856,11 +2856,13 @@ class Session:
 
     def unwanted(self, job):
         """A click on Undo beside a result. It is what he would say, word for word, and goes the same way; only that the button is about that one result and nothing else.
-        A second click finds nothing offered any more. While something runs, or he counts or dictates, "undo that" would be about that, so then the button does nothing."""
+        A second click finds nothing offered any more. While something runs, or he counts or dictates, "undo that" would be about that, so then the button only says that it did nothing."""
         with self.lane:
             ours, self.offered = job == self.offered, None if job == self.offered else self.offered
-        if not ours or type(job) is not int or self.mode or self.active or self.pending or not self.jobs.empty():
+        if not ours or type(job) is not int:
             return
+        if self.mode or self.active or self.pending or not self.jobs.empty():
+            return self.push(t="note", text="I was busy, so I took nothing back")
         late = []
 
         def still():                            # asked when its turn comes: something else can have been in between
@@ -2888,7 +2890,7 @@ class Session:
                 self.push(t="result", status="stopped", text=f"Stopped before it began: {text}"[:200], ms=0)
                 return dict(status="stopped", say="Stopped before it began.")
         if not (waits and (self.active or self.pending)):       # otherwise the bar would show it as if it were being done, see late.Line
-            self.push(t="job", text=text)
+            self.push(t="job", text=text, **(dict(waits=True) if waits else {}))
         if not self.alone:
             self.no_head()
         self.asked = (time.perf_counter(),) * 2
@@ -3371,6 +3373,7 @@ class Server:
         self.choices, self.stuck = choices.Choices(self), None       # stuck: starts over, when the start did not work out
         self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
         self.lost, self.held = "", False                       # what could not be read at the start, for him; is his file still as he left it, and only out of reach
+        self.failed_start = None                               # why it is not up yet, as the bar was told: a page that starts anew has to hear it again
         self.settings.update(meter.LIMITS)
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
@@ -3439,6 +3442,8 @@ class Server:
             self.early.append((m["text"], veil.why(getattr(self.session, "host", None))))
         if m["t"] == "ready" or m.get("waiting"):       # it is up, or knows what it waits for: a new version that was put in place stays
             renew.up()
+        if m["t"] in ("broken", "warming", "ready"):
+            self.failed_start = m if m["t"] == "broken" else None
         if m["t"] == "renewed":                 # the new version is there, and waits for this one to end
             return self.closed.set()
         if m["t"] == "learn word":
@@ -3688,6 +3693,8 @@ class Server:
             self.session.wake.told = None
         await ws.send_json(dict(t="silent", on=silent.on))
         await ws.send_json(dict(t="ready" if self.session else "warming", voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
+        if self.failed_start and not self.session:
+            await ws.send_json(self.failed_start)
         await ws.send_json(access.told())
         if self.session and (rings := self.session.rings()):
             await ws.send_json(rings)

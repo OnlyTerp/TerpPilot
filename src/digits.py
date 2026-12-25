@@ -122,7 +122,7 @@ def cell(b, k):
 
 
 def lay(marks, texts, box, k):
-    """Where each number stands: in front of its control if that is free, else over it, else on its corner. [(number, x, baseline)]"""
+    """Where each number stands: in front of its control if that is free, else over it, else under a row of small icons, else on its corner. [(number, x, baseline)]"""
     step, taken, out, high = 4 * k, {}, [], 12 * k
 
     def lines(a, b, x, y):                      # which squares of a fine raster it covers: a row of bits for each line
@@ -133,18 +133,40 @@ def lay(marks, texts, box, k):
     def take(*rect):
         for j, bits in lines(*rect):
             taken[j] = taken.get(j, 0) | bits
+
+    def free(x, y, wide):
+        return box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high))
     for b in texts + [m["at"] for m in marks.values()]:
         if b[3] - b[1] < 70 * k:
             take(b[0] + 1, b[1] + 1, b[2] - 1, b[3] - 1)
+    under = below(marks, free, box[3], high, k)
     for n, m in marks.items():
         l, t, r, b = m["at"]
         wide, large = 7.6 * k * len(str(n)), b - t >= 70 * k
-        for x, y in ([] if large or m.get("tight") else [(l - wide - 3 * k, (t + b - high) / 2), (l, t - high - k)]) + [(l + 3 * k, t + 2 * k) if large else (l - 3 * k, t - 5 * k)]:
-            if box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high)):
-                break
+        corner = (l + 3 * k, t + 2 * k) if large else (l - 3 * k, t - 5 * k)
+        spots = [corner, (corner[0], corner[1] + high + 2 * k)] if large else [] if m.get("tight") else [(l - wide - 3 * k, (t + b - high) / 2), (l, t - high - k)]
+        x, y = next((q for q in spots if free(*q, wide)), under[n] if n in under and free(under[n][0], under[n][1] + 2 * k, wide) else corner)
         x, y = min(max(x, box[0] + k), box[2] - wide - k), min(max(y, box[1] + k), box[3] - high - k)
         take(x, y, x + wide, y + high)
         out.append((n, x, y + .84 * high))
+    return out
+
+
+def below(marks, free, floor, high, k):
+    """The places under a toolbar's small icons, which a number on the corner would cover. The whole row or none of it, and only where nobody could take
+    the numbers for those of something underneath: not in a table or a list, and with nothing else to press close below."""
+    rows, out, small = {}, {}, [m["at"] for m in marks.values() if m["at"][3] - m["at"][1] < 70 * k]
+    for n, m in marks.items():
+        if m["at"][3] - m["at"][1] <= 26 * k:
+            rows.setdefault((m["at"][1], m["at"][3]), []).append(n)
+    for (t, b), row in rows.items():
+        at = {n: marks[n]["at"] for n in row}
+        left, right, sides = min(q[0] for q in at.values()), max(q[2] for q in at.values()), {(q[0], q[2]) for q in at.values()}
+        if len(row) < 3 or b + 3 * k + high > floor or any(b <= q[1] < b + 3 * high and q[0] < right and left < q[2] or q[3] <= t and (q[0], q[2]) in sides for q in small):
+            continue
+        spots = sorted(((q[0] + q[2] - 7.6 * k * len(str(n))) / 2, 7.6 * k * len(str(n)), n) for n, q in at.items())
+        if all(free(x, b + 4 * k, wide) for x, wide, _ in spots) and all(p[0] + p[1] + 2 * k <= q[0] for p, q in zip(spots, spots[1:])):
+            out.update({n: (x, b + 2 * k) for x, _, n in spots})
     return out
 
 
