@@ -900,7 +900,7 @@ class TerpPilot:
             if row:
                 asks = asks or any(STRONG.search(p) or FIRST.search(p) for p in said) or self.pressing(step["id"], window)
             asks = asks or saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save"))
-            return whole(words.plain(" > ".join(path))) + (f': {words.plain(row.get("label"))[:120]}' if row else "") if asks else None
+            return whole(words.plain(" > ".join(path)) or "Right click") + (f': {words.plain(row.get("label"))[:120]}' if row else "") if asks else None
         if do == "key":
             keys = key_name(step["keys"], page)
             if page and (len(keys) == 1 or pastes(step, window)) and secret(window.read().cursor(), window):
@@ -1472,7 +1472,7 @@ class TerpPilot:
                 return self.act(given, window, meant)
         done = undo.about(self, step, window, row, bool(what))
         press = proof.Press(step, name or step.get("keys") or step.get("target") or " > ".join(step.get("path", ())), window, self.steps) if \
-            do in ("key", "menu", "point") or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None
+            do in ("key", "point") or do == "menu" and step["path"] or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None
         if do in ("click", "set") or painted:
             self.touch(window.rows.get(step.get("id")) or row)
         held.let_go(window.at["window_id"])         # a key that stays down would go on into whatever this opens
@@ -1674,6 +1674,8 @@ class TerpPilot:
     def learn(self, row, window, asked=None, step=None):
         """For memory.py: which control that was, whether it was the only one of its name, and what went into it. What needed his yes is never learned."""
         do, step = (step or {}).get("do", "click"), step or {}
+        if do == "menu" and not step["path"]:       # it only looked what is in there
+            return
         if do in ("key", "menu"):
             name = step["keys"] if do == "key" else " > ".join(step["path"])
             sure = do == "menu" or hasattr(window, "tap") or "+" in name         # a normal window is filled in without moving the cursor, and then nobody knows where Enter goes the next time
@@ -1694,7 +1696,7 @@ class TerpPilot:
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) if do == "point" else row if row.get("seen") else None
             if do == "menu":                    # as it stands in the menu, where nothing else is pressed
                 path = [step["path"]] if isinstance(step["path"], str) else step["path"]
-            label = read_as(seen) if seen else str(path[-1]) if do == "menu" else str(step["value"]) if do == "set" and row.get("role") == "ComboBox" else called(row) if do == "click" else ""
+            label = read_as(seen) if seen else str(path[-1]) if do == "menu" and path else str(step["value"]) if do == "set" and row.get("role") == "ComboBox" else called(row) if do == "click" else ""
             files = window.app.casefold() == "explorer.exe" and do in ("key", "click", "menu")
             picked = [r["label"] for r in window.rows.values() if files and r.get("selected") and r["role"] in ("ListItem", "DataItem") and r.get("label")]
             picked = picked or [row["label"]] * (do == "menu" and row.get("role") in ("ListItem", "DataItem", "TreeItem") and bool(row.get("label")))

@@ -1,9 +1,10 @@
 """Small numbers on everything that can be pressed or filled in, for whatever has no name or one that is hard to say: "show numbers", "click 14",
-"type hello into 7". A window that paints itself has nothing to count, so there a grid goes over it: "grid", "4", "2", "click".
+"type hello into 7", "right click 14", "drag 5 to 12". A window that paints itself has nothing to count, so there a grid goes over it: "grid", "4", "2", "click",
+or "drag from here", then to another square and "drop it here". "Keep the numbers on" brings them back in every window, until "hide the numbers".
 
 A number belongs to a control, not to a place: Windows gives each control an identity that stays while it moves, and a number is never given out twice
 while the numbers are up. What says something else than a moment ago, or is gone, is not pressed. No model is asked for any of it, and everything
-is pressed through TerpPilot.act, which asks him about the same things as ever.
+is pressed through TerpPilot.act, or dragged and double-clicked through strokes.py, which ask him about the same things as ever.
 """
 import json
 import re
@@ -11,7 +12,10 @@ import threading
 import time
 from ctypes import wintypes as w
 
+import gaming
+import handover
 import native
+import overlay
 import page
 import reflex
 import words
@@ -29,11 +33,25 @@ SMALL = 9                # points: a square with less has no room for a number
 STALE = "The numbers changed, say show numbers again"
 KEEN = 1.5              # seconds: a control that said something else so short ago is not the one he read the number on
 AFTER = 30              # seconds in which "click 14" still means the numbers that have just gone
+NEW = 3                 # seconds after numbers came up by themselves: until then he may still have read the ones before
+KEPT = 300              # seconds a marked spot waits for "drop it here"
+SIZES = (.8, 1, 1.3, 1.7, 2.2)
+KINDS = dict(links={"Hyperlink"}, buttons={"Button", "SplitButton", "MenuItem", "TabItem"}, boxes=FILL | {"CheckBox", "RadioButton"})
+HEARD = {"for": 4, "fore": 4, "to": 2, "too": 2, "ate": 8, "won": 1, "tree": 3}        # what "click four" is written down as
 
 N = r"(?:number |box |button |link |field )*(\d{1,3}|(?:(?:a|and|hundred|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
 SHOW = re.compile(r"(?!show me the numbers$)(?:show|put|turn on|display|give me)(?: me)?(?: the)? numbers(?: (?:on|for|over) (?:everything|the (?:screen|page|window|buttons)))?(?: again| here)?|(?:(?:turn|switch|put) (?:the )?)?numbers on|number everything")        # "the numbers" can be those of his business
 GRID = re.compile(r"(?:(?:show|put|open|turn on|give me)(?: me)? )?(?:the |a )?(?:mouse )?grid(?: on| again)?|(?:turn|switch|put) (?:the )?(?:mouse )?grid on")
-HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|switch off|close)(?: all)?(?: the| these| those)? (?:numbers|grid)|(?:turn|switch|take) (?:the |these |those )?(?:numbers|grid) (?:off|away)|(?:numbers|grid) off|no more numbers")
+HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|switch off|close)(?: all)?(?: the| these| those)? (?:numbers|grid)|(?:turn|switch|take) (?:the |these |those )?(?:numbers|grid) (?:off|away)|(?:numbers|grid) off|no more numbers|(?:stop (?:showing|keeping)|(?:don't|do not) keep)(?: me)?(?: the| these)? numbers(?: (?:on|up))?")
+KEEP = re.compile(r"(?:keep|leave)(?: the| these| those)? numbers (?:on|up|showing|visible|on (?:the |my )?screen)(?: (?:all the time|always|for good|from now on|everywhere|in every window))?|(?:always|keep) (?:show|showing)(?: me)?(?: the)? numbers|(?:show|put)(?: me)?(?: the)? numbers (?:all the time|always|from now on|in every window)|numbers always on")
+KIND = r"(?:the |all the )?(links|buttons|(?:text |input |check ?)?boxes|(?:text |input )?fields)"
+ONLY = re.compile(rf"(?:(?:show|put|turn on|display|give me)(?: me)? )?(?:the )?numbers (?:only |just )?(?:on|for|over) (?:only |just )?{KIND}(?: only| alone)?|(?:only |just )(?:show |put )?(?:the )?numbers (?:on|for|over) {KIND}")
+JUST = re.compile(rf"(?:only|just)(?: number)? {KIND}|{KIND} only|number (?:only |just )?{KIND}(?: only)?")          # said while numbers are up, else it can be anything
+SIZE = re.compile(r"(?:(?:make|show|give me|use|i want|i need)(?: me)? )?(?:the |these |those )?(?P<a>bigger|larger|smaller|tinier) numbers|(?:make |i want |i need )?(?:the |these |those )?numbers (?:a (?:bit|little|lot) |much |even )?(?P<b>bigger|larger|smaller|tinier)|(?:the |these |those )?numbers are (?:much |a (?:bit|little) |way )?too (?P<c>small|tiny|big|large)")
+HOW = r"(?P<how>right|left|double|middle)[ -]?(?:click|press|tap)|(?P<over>hover(?: the (?:mouse|pointer))?|point(?= (?:at|to) )|(?:put|move|bring) (?:the|my) (?:mouse|pointer|cursor))"
+POKE = re.compile(rf"(?:{HOW})(?: (?:on|over|above|at|to|onto|on top of))*(?: the)? (?P<n>.+?)(?: (?:and |then )+(?:choose|pick|select|click|press) (?P<pick>.+))?")
+MIS = re.compile(r"(?:click|tap|press)(?: on)?(?: number)? (" + "|".join(HEARD) + ")")
+DRAG = re.compile(r"(drag|pull|drop) (.+)")
 PRESS = re.compile(r"(click|press|tap|hit|push|open|select|choose|pick|go to|check|tick|untick|uncheck)(?: on)?(?: the)? " + N)
 FILLS = re.compile(r"(?:type|write|enter|put|choose|pick|select|set|change|fill)\b")
 TYPE = re.compile(r"(?i)\b(?:type|write|enter|put|choose|pick|select)\s+(.+?)\s+(?:in|into|from)\s+(?:the )?" + N + r"\W*(?:please\W*)?$")
@@ -41,6 +59,10 @@ LATER = re.compile(rf"(?i)\b(?:is|are|was|be|back|there|here|you|home|ready|done
 SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)[\s.,;:!?\u2026\"\u201c\u201d]*$")        # "50%" and "C++" keep what is behind them
 IN = re.compile(r"(?:(?:number|square) )?((?:[1-9] ?)+)")
 HERE = re.compile(r"(?:click|press|tap)(?: (?:it|here|there|that|on it))?(?: (?:(?:number|square) )?((?:[1-9] ?)+))?")
+AIM = r"(?: (?:in |on |at |to )?(?:(?:number|square) )?(?P<way>(?:[1-9] ?)+))?"
+THERE = re.compile(rf"(?:{HOW})(?: (?:it|here|there|that|on it|over it))?{AIM}")
+MARK = re.compile(rf"(?:mark(?: (?:it|this|that|here|this (?:spot|place|one)))?|(?:start (?:to )?(?:drag|dragging)|drag|pick (?:it |this |that )?up|grab)(?: (?:it|this|that))?(?: from)?(?: here| this| there)|drag from|grab (?:it|this)){AIM}")
+DROP = re.compile(rf"(?:(?:drop|release|put)(?: (?:it|that|this))? (?:here|there|down here)|drop(?: (?:it|that|this))?|(?:drag|move)(?: (?:it|that|this))? to (?:here|there)){AIM}")
 BACK = re.compile(r"back|(?:go )?(?:back )?(?:one|a) step(?: back)?|zoom out|bigger")
 
 
@@ -78,6 +100,8 @@ class Seen(Sight):
 class Shown:
     """What is up now: numbers, or a grid."""
 
+    only, auto, born, old = None, False, 0.0, ()         # which kind alone; came up by themselves; when; what the numbers before these were on
+
     def __init__(self, window, front):
         self.hwnd, self.app, self.front, self.grid = window.at["window_id"], getattr(window, "app", "") or "", front, None         # grid: the squares he went into, the whole window first
         self.frame = frame(self.hwnd)
@@ -110,6 +134,11 @@ def title(row):
     return called(row) if row["label"] or re.search(r"[A-Za-z]{3}", row.get("hint") or "") else ""
 
 
+def nameless(row):
+    """Nobody has told what this does, not he and not the window."""
+    return not title(row) and row["role"] not in FILL | SWITCH
+
+
 def middle(b):
     return (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
 
@@ -121,9 +150,9 @@ def cell(b, k):
     return b[0] + x * wide, b[1] + y * high, b[0] + (x + 1) * wide, b[1] + (y + 1) * high
 
 
-def lay(marks, texts, box, k):
+def lay(marks, texts, box, k, big=1):
     """Where each number stands: in front of its control if that is free, else over it, else on its corner. [(number, x, baseline)]"""
-    step, taken, out, high = 4 * k, {}, [], 12 * k
+    step, taken, out, high = 4 * k, {}, [], 12 * k * big
 
     def lines(a, b, x, y):                      # which squares of a fine raster it covers: a row of bits for each line
         left = max(0, int((a - box[0]) / step))
@@ -138,7 +167,7 @@ def lay(marks, texts, box, k):
             take(b[0] + 1, b[1] + 1, b[2] - 1, b[3] - 1)
     for n, m in marks.items():
         l, t, r, b = m["at"]
-        wide, large = 7.6 * k * len(str(n)), b - t >= 70 * k
+        wide, large = 7.6 * k * big * len(str(n)), b - t >= 70 * k
         for x, y in ([] if large or m.get("tight") else [(l - wide - 3 * k, (t + b - high) / 2), (l, t - high - k)]) + [(l + 3 * k, t + 2 * k) if large else (l - 3 * k, t - 5 * k)]:
             if box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high)):
                 break
@@ -156,13 +185,20 @@ class Digits:
     def __init__(self, host):
         self.host, self.lock, self.shown, self.gone = host, threading.RLock(), None, 0.0
         self.sent, self.seq, self.acks, self.outcome = {}, 0, {}, ""        # sent: what is on each monitor
+        self.old = ()                           # what the numbers that have just gone were on
+        self.big, self.keep, self.mark, self.acting = 1, None, None, False        # which of SIZES; {only, live} while they come back by themselves; where a drag begins; one of his orders is being carried out
 
     # ---- his words --------------------------------------------------------
     def quick(self, text, window):
         t, s = reflex.plain(text), self.shown
-        for act, rule in (("show", SHOW), ("grid", GRID), ("hide", HIDE)):
+        for act, rule in (("show", SHOW), ("grid", GRID), ("hide", HIDE), ("keep", KEEP)):
             if rule.fullmatch(t):
-                return dict(do="numbers", act=act)
+                return dict(do="numbers", act=act, **(dict(grid=True) if act == "hide" and "grid" in t else {}))
+        if m := ONLY.fullmatch(t) or s and JUST.fullmatch(t):
+            kind = next(x for x in m.groups() if x)
+            return dict(do="numbers", act="show", only=kind if kind in KINDS else "boxes")
+        if (s or self.keep) and (m := SIZE.fullmatch(t)):
+            return dict(do="numbers", act="size", way="bigger" if (m["a"] or m["b"] or m["c"]) in ("bigger", "larger", "small", "tiny") else "smaller")
         if not s and time.time() - self.gone > AFTER:
             return None
         if s and s.grid:
@@ -170,11 +206,22 @@ class Digits:
                 return dict(do="numbers", act="in", way=m[1].replace(" ", ""), more=True)
             if m := HERE.fullmatch(" ".join(words.numbers(t))):
                 return dict(do="numbers", act="press", way=(m[1] or "").replace(" ", ""), more=True)
+            for act, rule in (("press", THERE), ("mark", MARK), ("drop", DROP)):
+                if m := rule.fullmatch(" ".join(words.numbers(t))):
+                    return dict(do="numbers", act=act, way=(m["way"] or "").replace(" ", ""), **(self.how(m) if act == "press" else {}), more=True)
             return dict(do="numbers", act="back") if BACK.fullmatch(t) else None
         if re.fullmatch(r"(?:pick|choose) one", t):
             return None                             # "pick one for me" is no number
         if (m := PRESS.fullmatch(t)) and (n := number(m[2])) is not None:
             return dict(do="numbers", act="press", n=n, verb=m[1], **self.more(n))
+        if s and not getattr(getattr(self.host, "terppilot", None), "open", False) and (n := self.meant(t)) in s.marks:         # after a question of ours it is his answer
+            return dict(do="numbers", act="press", n=n, more=True)
+        if (m := MIS.fullmatch(t)) and (n := self.meant(m[1], True)):
+            return dict(do="numbers", act="press", n=n, more=True)
+        if (m := POKE.fullmatch(t)) and (n := self.meant(m["n"], True)) is not None:
+            return dict(do="numbers", act="press", n=n, **self.how(m), **(dict(pick=m["pick"], more=True) if m["pick"] else {} if m["n"] in HEARD else self.more(n))) if not m["pick"] or m["how"] == "right" else None
+        if (m := DRAG.fullmatch(t)) and (two := self.two(m[2], m[1] == "drop")):
+            return dict(do="numbers", act="drag", n=two[0], to=two[1], **self.more(two[1]))
         if not FILLS.match(t):
             return None
         if LATER.search(text):
@@ -183,6 +230,29 @@ class Digits:
             return dict(do="numbers", act="fill", n=n, value=m[1].strip(' "\u201c\u201d'), **self.more(n))
         if (m := SET.search(text)) and (n := number(m[1])) is not None:
             return dict(do="numbers", act="fill", n=n, value=m[2].strip(' "\u201c\u201d'), more=True)
+        return None
+
+    @staticmethod
+    def how(m):
+        return dict(how="hover") if m["over"] else dict(how=m["how"]) if m["how"] != "left" else {}
+
+    def meant(self, text, heard=False):
+        """The number these words are, and nothing else. heard: also what sounds like one, if there is such a number and nothing here is called that."""
+        if m := re.fullmatch(N, text):
+            return number(m[1])
+        s, n = self.shown, HEARD.get(text) if heard else None
+        return n if s and n in s.marks and not any((m["label"] or "").strip().casefold() == text for m in s.marks.values()) else None
+
+    def two(self, text, dropped=False):
+        """"5 to 12", "five onto twelve", also "for to ate" and "5 2 12"."""
+        x = text.split()
+        for i in range(1, len(x) - 1):
+            if x[i] not in (("on", "onto", "into", "in") if dropped else ("to", "onto", "on", "into", "over", "too", "two", "2")):
+                continue
+            rest = re.sub(r"^(?:top of |to )?(?:the )?", "", " ".join(x[i + 1:])) or x[-1]
+            a, b = self.meant(" ".join(x[:i]), True), self.meant(rest, True)
+            if a is not None and b is not None and (x[i] not in ("too", "two", "2") or self.shown and a in self.shown.marks and b in self.shown.marks):
+                return a, b
         return None
 
     def more(self, n):
@@ -200,39 +270,65 @@ class Digits:
 
     # ---- what he asked for ------------------------------------------------
     def serve(self, step, window):
-        self.outcome, act = "", step.get("act") or "press"
+        self.outcome, self.acting = "", True
+        try:
+            return self.order(step, window, step.get("act") or "press")
+        finally:
+            self.acting = False
+
+    def order(self, step, window, act):
         if act == "hide":
-            if not self.shown:
+            if not self.shown and not self.keep:
                 raise Trouble("no numbers are showing")
+            self.keep, self.mark = self.keep if step.get("grid") else None, None
             return self.hide()
+        if act == "size":
+            return self.resize(step.get("way") == "bigger")
         if window is None:
             raise Trouble("no window is open in front")
         if act in ("show", "grid"):
-            return self.show(window, act == "grid")
+            if self.keep and act == "show":
+                self.keep["only"] = step.get("only")
+            return self.show(window, act == "grid", step.get("only"))
+        if act == "keep":
+            return self.stay(window)
         s = self.shown
         if not s or window.at["window_id"] != s.hwnd or frame(s.hwnd) != s.frame and s.grid:
             self.hide(True)
             raise Trouble(STALE)
         try:
-            return self.on_grid(s, act, str(step.get("way") or ""), window) if s.grid else self.on_number(s, int(step["n"]), step, window)
+            return self.on_grid(s, act, str(step.get("way") or ""), window, step.get("how")) if s.grid else self.on_number(s, int(step["n"]), step, window)
         except PermissionError as e:
             raise No(str(e))
         except His as e:                        # the long way tells him what to do, and waits for him
             raise Unsure(str(e))
 
     def told(self, step):
-        return dict(show="Numbers are on", grid="Grid is on", hide="Took the numbers away").get(step.get("act"), "Done")
+        return dict(show="Numbers are on", grid="Grid is on", hide="Took the numbers away", keep="Numbers stay on", size="Changed the size of the numbers").get(step.get("act"), "Done")
 
-    def show(self, window, grid=False):
+    def show(self, window, grid=False, only=None, auto=None):
+        """auto: the "keep" that this is for. Then nobody said anything, and a window without controls simply has none."""
         with self.lock:
+            if auto and (self.keep is not auto or self.shown):
+                return False
             self.hide()
             s = Shown(window, getattr(self.host.desktop, "front", None))
+            s.only, s.auto = only, bool(auto)
             sight = self.sight(s, True)
-            if grid or not self.take(s, sight) or sight.canvas and not any(m["web"] for m in s.marks.values()):     # a page that paints itself: the browser's own buttons are not what he wants
+            if s.only and not grid:
+                if not self.take(s, sight):
+                    if auto:
+                        return False
+                    raise Trouble(f"there are no {s.only} here to put a number on")
+            elif grid or not self.take(s, sight) or sight.canvas and not any(m["web"] for m in s.marks.values()):     # a page that paints itself: the browser's own buttons are not what he wants
+                if auto:
+                    return False
                 s.grid, s.marks = [sight.canvas or native.inside(s.hwnd)], {}
+            s.old = self.old if auto else ()
             self.shown = s
             try:
-                self.host.terppilot.check()        # "stop" while the window was being read: then nothing comes up any more
+                if not auto:
+                    self.host.terppilot.check()        # "stop" while the window was being read: then nothing comes up any more
                 there = self.paint(s, sight, wait=True)
             except BaseException:
                 self.hide()
@@ -240,15 +336,68 @@ class Digits:
             if not there:
                 self.hide()
                 raise Trouble("the drawing window did not answer")
+            s.born = time.time()
         threading.Thread(target=self.watch, args=(s,), daemon=True).start()
-        self.outcome = "Grid is on." if s.grid else f"{len(s.marks)} numbers are on."
+        if not auto:                            # else it would be said about something he asked for meanwhile
+            self.outcome = "Grid is on." if s.grid else f"{len(s.marks)} numbers are on{f' the {s.only}' if s.only else ''}."
+        return None
 
     def hide(self, late=False):
         """late: not because he said so, so "click 14" is still answered for a while."""
         with self.lock:
+            if s := self.shown:                 # one that was up for a moment only: he may still go by those before it
+                self.old = (s.marks, *(s.old if time.time() - s.born < NEW else ())) if late else ()
             self.gone = time.time() if late and (self.shown or time.time() - self.gone < AFTER) else 0.0
             self.shown = None
             self.push({}, [])
+
+    def resize(self, up):
+        at = self.big + (1 if up else -1)
+        if not 0 <= at < len(SIZES):
+            return f"They do not get any {'bigger' if up else 'smaller'}."
+        with self.lock:
+            self.big = at
+            if s := self.shown:
+                s.laid = None
+                self.paint(s, s.sight)
+        self.outcome = f"The numbers are {'bigger' if up else 'smaller'} now."
+
+    # ---- kept on ----------------------------------------------------------
+    def stay(self, window):
+        """From now on they come back by themselves. Those he sees now stay as they are."""
+        s = self.shown
+        if not s or s.grid or window.at["window_id"] != s.hwnd:
+            self.show(window)
+            s = self.shown
+        if not self.keep:
+            self.keep = dict(only=s and s.only, live=bool(self.host.live))         # live: they go when he hangs up, and come back with the next call
+            threading.Thread(target=self.again, args=(self.keep,), daemon=True).start()
+        self.outcome = "Numbers stay on until you say hide the numbers."
+
+    def rests(self, mine):
+        return mine["live"] and not self.host.live
+
+    def again(self, mine):
+        """Brings them back: in the next window, on the next page, after a press. A window that has none is asked less and less often."""
+        page.client()
+        last, due, wait = None, 0.0, 1
+        while self.keep is mine:
+            time.sleep(.15)
+            front, now = getattr(self.host.desktop, "front", None), time.perf_counter()
+            if front != last:
+                last, due, wait = front, 0.0, 1
+            if self.shown or self.acting or not front or now < due or self.rests(mine):
+                continue
+            try:
+                if self.host.desktop.private(front) or gaming.closed(front):
+                    there = False
+                else:
+                    window = self.host.desktop.current()
+                    there = bool(window) and window.at["window_id"] == front and self.show(window, only=mine["only"], auto=mine) is None
+            except Exception as e:              # it is closing, or still coming up
+                self.host.log("numbers", trouble=repr(e)[:200])
+                there = False
+            due, wait = (0.0, 1) if there else (time.perf_counter() + wait, min(15, 2 * wait))
 
     # ---- numbers ----------------------------------------------------------
     def sight(self, s, first=False):
@@ -267,7 +416,7 @@ class Digits:
 
         def counts(r):
             x, y = middle(r["at"])
-            if r["role"] not in COUNT or not r["enabled"] or sight.his(r) or not r["web"] and r["label"] in CAPTION or r["web"] and r["role"] in ROWS and r["selected"] is None:
+            if r["role"] not in (KINDS[s.only] if s.only else COUNT) or not r["enabled"] or sight.his(r) or not r["web"] and r["label"] in CAPTION or r["web"] and r["role"] in ROWS and r["selected"] is None:
                 return False
             if r["at"][2] - r["at"][0] < 5 or r["at"][3] - r["at"][1] < 5 or not (box[0] <= x < box[2] and box[1] <= y < box[3]):
                 return False
@@ -297,25 +446,36 @@ class Digits:
         return sight
 
     def on_number(self, s, n, step, window):
+        to = step.get("to") if step.get("act") == "drag" else None
+        if n == to:
+            raise Trouble("that is the same number twice")
         with self.lock:
-            was, sight = s.marks.get(n), None
-            if n in s.numbers.values():
-                old = s.sight
-                sight = old if old.recent() is old and old.at_ == s.read and s.spots() == s.at else self.look(s)
-                if not sight:
-                    self.hide(True)
-            elif n:
-                raise Trouble(f"there is no number {n} here")
-            now = s.marks.get(n)
-            if not was or not sight or not now or says(was) != says(now) and not s.his(n) or time.time() - now["changed"] < KEEN:
-                raise Trouble(STALE)
+            sight, rows = self.sure(s, [n] if to is None else [n, int(to)])
             s.busy = True                       # nobody else reads the window meanwhile
         try:
-            return self.do(s, now, sight, step, window, n)
+            return self.do(s, rows[0], sight, step, window, n) if to is None else self.drag(s, rows, sight, window, (n, int(to)))
         except Stop as e:                       # the hands look at it once more, and it says something else
             raise Trouble(STALE) if str(e).startswith("that control ") else e
         finally:
             s.busy, s.read = False, 0.0         # what came of it is on the glass soon
+
+    def sure(self, s, ns):
+        """What these numbers are on, read again. Raises if one of them is not what he read it on."""
+        was, sight = [s.marks.get(n) for n in ns], None
+        if missing := [n for n in ns if n and n not in s.numbers.values()]:
+            raise Trouble(f"there is no number {missing[0]} here")
+        if all(ns):
+            old = s.sight
+            sight = old if old.recent() is old and old.at_ == s.read and s.spots() == s.at else self.look(s)
+            if not sight:
+                self.hide(True)
+        rows = [s.marks.get(n) for n in ns]
+        for n, then, now in zip(ns, was, rows):
+            if not then or not sight or not now or says(then) != says(now) and not s.his(n) or time.time() - now["changed"] < KEEN:
+                raise Trouble(STALE)
+            if s.auto and time.time() - s.born < NEW and any(n in x and says(x[n]) != says(now) for x in s.old):
+                raise Trouble("New numbers have just come up, so look again")
+        return sight, rows
 
     def do(self, s, row, sight, step, window, n=0):
         """The control is found and is the one he meant. The hands do the rest, and ask what they always ask."""
@@ -323,6 +483,8 @@ class Digits:
         sight.quit = lambda: L.halted           # a page that waits for something hears "stop", too
         window, id = (sight, row["id"]) if hasattr(window, "tap") else (window, self.classic(row, window))
         said = title(row)[:60] or name
+        if step.get("how"):
+            return self.poke(s, step["how"], row, sight, window, id, (n, name, said), step.get("pick"))
         if step.get("act") == "fill":
             old = str(row["value"] or "")
             L.act(dict(do="set", id=id, value=step["value"], **(dict(add=True) if row["role"] == "Edit" and len(old) > 60 else {})), window)     # more than a few words are his, and stay
@@ -335,17 +497,16 @@ class Digits:
             self.outcome = f"{said} was {'on' if on else 'off'} already."
             return None
         go = dict(do="click", id=id)
-        if not title(row) and row["role"] not in FILL | SWITCH:        # nobody has told what this does, not he and not the window
+        if nameless(row):
             go["careful"] = f"Press {name}, a {row['role'].lower()} without a name"
-        state = lambda: (sight.url, sight.title, [(r["id"], r["label"], r["value"], r["selected"], r["focused"]) for r in sight.body[:300]], len(sight.rows))
-        before, had, s.pressed = state(), L.pressed, (n, time.time())
+        before, had, s.pressed = self.state(sight), L.pressed, (n, time.time())
         L.act(go, window)
         s.pressed, end, self.outcome = (n, time.time()), time.perf_counter() + 1.5, f"Pressed {said}."
         while time.perf_counter() < end:
             L.check()
             try:
                 sight.steady()
-                if state() != before:
+                if self.state(sight) != before:
                     break
             except Exception:                   # it closed, or another page is coming
                 return None
@@ -358,6 +519,65 @@ class Digits:
             return None
 
     @staticmethod
+    def state(sight):
+        return sight.url, sight.title, [(r["id"], r["label"], r["value"], r["selected"], r["focused"]) for r in sight.body[:300]], len(sight.rows)
+
+    @staticmethod
+    def guard(window, rows=None):
+        """What TerpPilot.act looks at before every press, and a drag does not."""
+        if handover.above(window.at.get("pid")):
+            raise His("admin")
+        if hasattr(window, "tap"):
+            if (rows is None or any(r["web"] for r in rows)) and overlay.puzzle(window.body):
+                raise His("human")
+            if any(window.his(r) for r in rows or ()):
+                raise His()
+
+    def poke(self, s, how, row, sight, window, id, names, pick=None):
+        """Presses that are more than a click. strokes.py does them, and asks as before a click."""
+        L, (n, name, said) = self.host.terppilot, names
+        self.guard(window, [row])
+        if how == "right" and (pick or not hasattr(window, "tap")):      # a classic window's menu closes again once it is read, so he hears what is in it
+            L.act(dict(do="menu", id=id, path=[pick] if pick else []), window)
+            self.outcome = f"Chose {pick} for {said}." if pick else f"Right clicked {said}."
+            return None
+        go, before = dict(do="drag", act=how, at=id), self.state(sight)
+        if nameless(row) and how in ("double", "middle"):
+            go["careful"] = f"{how.capitalize()} click {name}, a {row['role'].lower()} without a name"
+        s.pressed = (n, time.time()) if how == "double" else s.pressed
+        L.serve(go, window)
+        self.outcome = f"The pointer is on {said}." if how == "hover" else f"{how.capitalize()} clicked {said}."
+        end = time.perf_counter() + .8
+        while how == "right":
+            L.check()
+            try:
+                sight.steady()
+                if self.state(sight) != before:
+                    break
+            except Exception:                   # another page is coming
+                break
+            if time.perf_counter() > end:
+                return f"I right clicked {said}, but I see no menu."
+            time.sleep(.05)
+        return None
+
+    def drag(self, s, rows, sight, window, ns):
+        """One onto the other. strokes.py asks when what lies there deletes, sends or buys, and looks whether anything came of it."""
+        names = [title(r)[:60] or f"number {n}" for r, n in zip(rows, ns)]
+        if hasattr(window, "tap"):
+            sight.quit, window, ids = lambda: self.host.terppilot.halted, sight, [r["id"] for r in rows]
+        else:
+            ids = [self.classic(r, window) for r in rows]
+            if self.classic(rows[0], window) != ids[0]:         # a line came in between, and all numbers moved
+                raise Trouble(STALE)
+        self.guard(window, rows)
+        go = {"do": "drag", "from": ids[0], "to": ids[1]}
+        if nameless(rows[1]):
+            go["careful"] = f"Drop that on number {ns[1]}, a {rows[1]['role'].lower()} without a name"
+        self.host.terppilot.serve(go, window)
+        self.outcome = f"Dragged {names[0]} to {names[1]}."
+
+    @staticmethod
     def classic(row, window):
         """The number the hands know this control by. They count the controls of a classic app in their own way."""
         near = lambda f: all(abs(a - b) < 5 for a, b in zip(middle(row["at"]), (f["x"] + f["w"] / 2, f["y"] + f["h"] / 2)))
@@ -367,7 +587,7 @@ class Digits:
         return same[0]
 
     # ---- the grid ---------------------------------------------------------
-    def on_grid(self, s, act, way, window):
+    def on_grid(self, s, act, way, window, how=None):
         if act == "back":
             s.grid = s.grid[:-1] or s.grid
             self.outcome = "One step back."
@@ -381,14 +601,62 @@ class Digits:
             s.grid, self.outcome = s.grid + [at], "Went into that square."
             return self.paint(s) and None
         x, y = middle(at)
+        if act == "mark":
+            self.mark = dict(hwnd=s.hwnd, frame=s.frame, at=(x, y), on=self.lies(self.sight(s), window, x, y), when=time.time())
+            s.grid, self.outcome = s.grid[:1], "Marked. Now go to where it belongs and say drop it here."
+            return self.paint(s) and None
+        if act == "drop":
+            return self.drop(s, x, y, window)
         sight = self.sight(s)
         hits = [r for r in sight.rows.values() if "at" in r and r["role"] in COUNT and r["enabled"] and r["at"][0] <= x < r["at"][2] and r["at"][1] <= y < r["at"][3]]
         row = min(hits, key=lambda r: (r["at"][2] - r["at"][0]) * (r["at"][3] - r["at"][1]), default=None)
         if row:
-            back = self.do(s, row, sight, dict(verb="click"), window)
+            back = self.do(s, row, sight, dict(verb="click", how=how), window)
+        elif how:
+            self.guard(window)
+            go = dict(do="drag", act=how, at=self.part(s, x, y))
+            if how != "hover" and self.wordless(window, x, y):
+                go["careful"] = f"{how.capitalize()} click that spot, which has no words on it"
+            back, self.outcome = self.host.terppilot.serve(go, window), "The pointer is there." if how == "hover" else f"{how.capitalize()} clicked there."
         else:
             back = self.painted(window, x, y)
         self.hide()                             # it has done its work, and what came of it lies under it
+        return back
+
+    @staticmethod
+    def part(s, x, y):
+        """A place as strokes.py takes it: in thousandths of the window."""
+        l, t, r, b = s.frame
+        return [1000 * (x - l) / (r - l), 1000 * (y - t) / (b - t)]
+
+    @staticmethod
+    def lies(sight, window, x, y):
+        """What is there, the smallest first: its kind and its words."""
+        rows = [r for r in (*sight.rows.values(), *(getattr(window.look(), "painted", None) or {}).values()) if "at" in r and r["at"][0] <= x < r["at"][2] and r["at"][1] <= y < r["at"][3]]
+        return [says(r) for r in sorted(rows, key=lambda r: (r["at"][2] - r["at"][0]) * (r["at"][3] - r["at"][1]))[:3]]
+
+    @staticmethod
+    def wordless(window, x, y):
+        """A spot in a picture that nothing is written on. Nobody can tell what lies there, so he is asked."""
+        rows = getattr(window.look(), "painted", None)
+        return bool(window.blind or rows) and not any(r["label"] and r["at"][0] <= x < r["at"][2] and r["at"][1] <= y < r["at"][3] for r in window.rows.values() if "at" in r)
+
+    def drop(self, s, x, y, window):
+        """The second half of a drag: from the marked spot to this one. What he marked has to be there still."""
+        m = self.mark
+        if not m or m["hwnd"] != s.hwnd or m["frame"] != s.frame or time.time() - m["when"] > KEPT:
+            self.mark = None
+            raise Trouble("Nothing is marked in this window, so go to what you want to move and say drag from here")
+        if self.lies(self.sight(s), window, *m["at"]) != m["on"]:
+            self.mark = None
+            raise Trouble("What you marked has changed, so nothing was moved. Mark it again")
+        self.guard(window)
+        go = {"do": "drag", "from": self.part(s, *m["at"]), "to": self.part(s, x, y)}
+        if self.wordless(window, x, y):
+            go["careful"] = "Drop that on a spot with no words on it"
+        back = self.host.terppilot.serve(go, window)
+        self.mark, self.outcome = None, "Dropped it there."
+        self.hide()
         return back
 
     def painted(self, window, x, y):
@@ -411,23 +679,26 @@ class Digits:
     # ---- on the glass -----------------------------------------------------
     def paint(self, s, sight=None, wait=False):
         """One small number for each control, or the lines of the grid, on the monitors they are on."""
-        marks, lines, size, screens = {}, [], 12, self.host.screens()
+        big, screens = SIZES[self.big], self.host.screens()
+        marks, lines, size = {}, [], 12 * big
         at = lambda x, y: next((z for z in screens if z["x"] <= x < z["x"] + z["w"] and z["y"] <= y < z["y"] + z["h"]), None)
         if s.grid:
             l, t, r, b = s.grid[-1]
             n = 3 if min(r - l, b - t) / 3 >= SMALL * self.scale(s) else 1        # the last square has only its middle marked, where the press goes
             lines = [[l + i * (r - l) / n, t, l + i * (r - l) / n, b] for i in range(n + 1)] + [[l, t + i * (b - t) / n, r, t + i * (b - t) / n] for i in range(n + 1)]
-            size = min(17, .85 * min(r - l, b - t) / n / self.scale(s))
+            size = min(17 * big, .85 * min(r - l, b - t) / n / self.scale(s))
             for k in range(1, 10) if n == 3 else "+":
                 x, y = middle(cell(s.grid[-1], k) if n == 3 else s.grid[-1])
                 if z := at(x, y):
                     marks.setdefault(z["id"], []).append((k, x - .3 * size * z["scale"], y + .36 * size * z["scale"]))
+            if (m := self.mark) and m["hwnd"] == s.hwnd and m["frame"] == s.frame and (z := at(*m["at"])):         # where the drag begins
+                marks.setdefault(z["id"], []).append(("+", m["at"][0] - .3 * size * z["scale"], m["at"][1] + .36 * size * z["scale"]))
         else:
             by = {n: m["at"] for n, m in s.marks.items()}, [r["at"] for r in sight.body if r["role"] == "Text"], s.frame
             if by == s.laid and self.sent and not wait:
                 return True                     # nothing has moved
             s.laid = by
-            for n, x, y in lay(s.marks, by[1], s.frame, self.scale(s)):
+            for n, x, y in lay(s.marks, by[1], s.frame, self.scale(s), big):
                 if z := at(x, y):
                     marks.setdefault(z["id"], []).append((n, x, y))
         return self.push(marks, lines, screens, wait, size)
@@ -472,7 +743,7 @@ class Digits:
             with self.lock:
                 if self.shown is not s:
                     return
-                if not there or s.grid and frame(s.hwnd) != s.frame:
+                if not there or s.grid and frame(s.hwnd) != s.frame or self.keep and self.rests(self.keep):
                     return self.hide(True)
                 if s.grid or s.busy:
                     continue
@@ -493,11 +764,12 @@ class Digits:
 
     # ---- the end ----------------------------------------------------------
     def busy(self):
-        return bool(self.shown)
+        return bool(self.shown) and not (self.keep and not self.shown.grid)        # what he wants to keep is nothing that "stop" ends
 
     def stop(self):
-        """At once: somebody may be reading a slow window under the lock, and everything else that has to stop comes after this."""
-        if self.shown:
+        """At once: somebody may be reading a slow window under the lock, and everything else that has to stop comes after this. Numbers that he keeps on stay."""
+        self.mark = None
+        if self.shown and not (self.keep and not self.shown.grid):
             self.shown, self.gone = None, 0.0
             threading.Thread(target=self.wipe, daemon=True).start()
 
@@ -507,4 +779,4 @@ class Digits:
                 self.push({}, [])
 
     def close(self):
-        self.shown = None
+        self.shown = self.keep = None

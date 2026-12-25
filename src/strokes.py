@@ -1006,6 +1006,7 @@ class Strokes:
 More: drop files, hold a button or key down, middle click, pick several rows, lines, pan and zoom a canvas or map, change the sketch.'''
     WHEN = re.compile(r"(?i)\b(?:drop\b.*\b(?:files?|pdf|pictures?|here|in there|onto|into)|(?:hold|keep)\b.*\b(?:down|pressed|until|seconds?|mouse|button|key)|press and hold|middle ?click|(?:pick|select|mark)\b.*\b(?:rows?|and the|through|except))\b")          # his words that need all of PROMPT at once
     WHERE = CANVAS                      # and so does this window
+    careful = None                      # an add-on knows that this step needs a yes, whatever lies there
     PROMPT = '''{"do":"drag","from":12,"to":15}  drag one thing onto another in this window. from, to and at: a control id, words on the page, or [x,y] in thousandths of the window. "edge":"before" or "after" drops it beside the target, to put a list in order. "by":[dx,dy] instead of "to" moves it that far. Only when needed: "hold":["shift"], "button":"middle"
 {"do":"drag","file":1,"to":"Drop files here"}  drop a file on this window, or "to" an open folder. file: a found number, a list, "all", "selected", or a name in an open folder window
 {"do":"drag","points":[[x,y],...]}  press, follow this line, release
@@ -1107,6 +1108,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             raise Trouble("there is no window in front to do that in")
         if window is not None and (shut := gaming.closed(window.at["window_id"])):       # this hand and this eye do not go through the driver, which would have refused
             raise Trouble(shut)
+        self.careful = step.get("careful") or None
         self.halt, me = False, k.GetCurrentThread()
         k.SetThreadPriority(me, 2)              # a busy PC must not make the hand stutter
         try:
@@ -1198,6 +1200,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 return r["label"]
         if b and effects.icon(b[0][2].get("label") or "") in ("delete", "send", "buy", "post"):
             return f"Drag {a[0][2].get('label') or 'this' if a else 'this'} to {b[0][2]['label']}"
+        return self.careful
 
     def nowhere(self, window, start, end, beside=False):
         """Where a drag that he said yes to is let go when he stops it after all: where it began, but not when that is a press he has to be asked for. Then close by, where nothing lies.

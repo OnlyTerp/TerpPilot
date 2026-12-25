@@ -643,7 +643,7 @@ After these, end with done and no expect.'''
         """The host tells every finished request here, so "remember what I just did" has something to remember."""
         mine, self.touched = self.touched, False
         if not mine and not self.running and (result or {}).get("status") == "done" and not sent.BOOK.here():
-            self.recent = [r for r in self.recent if time.time() - r[0] < 1800][-20:] + [(time.time(), one(request, 300), any(s.get("do") == "numbers" and s.get("act") in ("press", "fill") for s in result.get("steps") or []))]
+            self.recent = [r for r in self.recent if time.time() - r[0] < 1800][-20:] + [(time.time(), one(request, 300), any(s.get("do") == "numbers" and s.get("act") in ("press", "fill", "drag") for s in result.get("steps") or []))]
 
     def busy(self):
         return bool(self.running)
