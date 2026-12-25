@@ -28,7 +28,7 @@ class Model:
     long, slow = brain.LONG, False
     made = []
 
-    def __init__(s, role, system): s.role, s.asked, s.dropped, s.dead = role, [], False, False; Model.made.append(s)
+    def __init__(s, role, system, **_): s.role, s.asked, s.dropped, s.dead = role, [], False, False; Model.made.append(s)
     def warm(s): return s
     def gone(s): return s.dead
     def close(s): s.dead = True
@@ -77,7 +77,7 @@ def rules():
     check("the same service as before: nothing new to tell", parts.leaves(setup('[helper]\nuse="claude"')) == plain)
     s = setup(HOMELY); check("nobody waits for it at the start", parts.reaches(s) == parts.reaches(own)); check("it is told what it runs on", parts.told(s)["helper"] == "small-one, on your own PC" and "small-one" in parts.about(s), parts.told(s))
     s = setup(home + '[helper]\nuse="claude"'); parts.NOW = s; check("what went to it cannot be taken back, and that is said", "Claude" in privacy.Privacy.elsewhere(None))
-    was = accounts.env; accounts.env = lambda: dict(ANTHROPIC_API_KEY="x"); check("a Claude helper on a key in Windows costs money: told", accounts.billed(dict(s, addons=dict(use=["draw"])))); accounts.env = was
+    was = accounts.env; accounts.env = lambda: dict(ANTHROPIC_API_KEY="x"); check("a Claude helper on a key in Windows costs money: told", accounts.billed(dict(s, addons=dict(use=["draw"])))); check("and so does a Claude spare", accounts.billed(dict(s, helper={}, spare=dict(use="claude"), addons=dict(use=["draw"]))) and not accounts.billed(dict(s, helper={}, addons=dict(use=["draw"])))); accounts.env = was
 
 
 def sizes():
