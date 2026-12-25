@@ -147,7 +147,7 @@ def start(who):
         at = Path(__file__).resolve().parent            # Python looks for winget and npm in the folder it stands in first, and in here nobody puts one
     else:
         return None
-    return subprocess.Popen(do, cwd=at, env=os.environ | parts.way_out(), creationflags=0x10)
+    return subprocess.Popen(do, cwd=at, env=os.environ | parts.way_out(*["chatgpt.com"] * (who == "chatgpt")), creationflags=0x10)
 
 
 def get(who):

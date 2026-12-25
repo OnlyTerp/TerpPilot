@@ -91,6 +91,7 @@ import terppilot
 import tongue
 import undo
 import wake
+import whynot
 import when
 import words
 from host import ADDONS, Host, instructions
@@ -109,6 +110,7 @@ COMPANY = 7200      # and as long as an add-on says that somebody is still there
 BRIEF = 45          # seconds of silence before a call ends that a phrase or a held key began: the next one begins as easily
 MINE = "What the user just said was a request for the PC, and it is being done now. Ask nothing about it and add nothing. You are told how it went."
 THINKS = "What the user is asking right now goes to the stronger thinker, already and without you. Say nothing about it and give no view of your own. You are given the answer to say in a few seconds."
+PASSES = re.compile(r"^(.+?) cannot be reached|does not trust the connection to (.+?)\. |network wants you to sign in first")       # the sentences of whynot.py and line.py for what can end without him saying so here
 LATE = 600          # seconds a request may wait for the internet. After that nobody expects it any more
 BACK = 120          # seconds in which a call that dropped comes back by itself
 AGAIN = 2.5         # seconds of thinking after which what he says still goes on with his request
@@ -3184,6 +3186,7 @@ class Server:
         self.first = {}                         # what the start has to know before it goes on, asked ahead: the question -> its answer on the way
         self.early = None                       # reminders that came while the session was still being made
         self.data = Path(logs).parent
+        self.fails, self.retry = 0, threading.Lock()         # how many starts in a row failed because of the connection
         self.choices, self.stuck = choices.Choices(self), None       # stuck: starts over, when the start did not work out
         self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
         self.lost = ""                                         # what could not be read at the start, for him
@@ -3718,6 +3721,11 @@ class Server:
 
     def sign_in(self, who):
         """He clicked "Sign in". The program itself does it, in a window of its own; here it is only noticed when it is done, or when he closed it. Another click after a moment opens it again."""
+        if who == "anyway":                     # "Try anyway", while it waits for the internet
+            line.blind = True
+            return self.hurry.set()
+        if who == "again":                      # the same after a start that failed because of the connection
+            return self.once_more(self.stuck)
         if who not in (*accounts.NAMES, "key") or time.time() - self.signing.get(who, 0) < 5:
             return
         self.signing[who] = mine = time.time()
@@ -3784,7 +3792,27 @@ class Server:
         if who := accounts.whose(why):
             line, under, _ = accounts.words(who, "key" if "with a key" in why else "out")
             return self.push(t="broken", head=line, why=under, waiting=True, fix=who)
-        self.push(t="broken", why=why)
+        if not (passes := PASSES.search(why)):
+            return self.push(t="broken", why=why)
+        who = passes[1] or passes[2]            # two short lines are all the room there is
+        head, under = ("", f"No answer from {who}. Hotel Wi-Fi? Sign in to it") if passes[1] else ("Check the date and time", f"No safe way to {who}. Hotel Wi-Fi? Sign in to it") if who else ("Sign in to your network", "Do that in the browser. Then I start")
+        self.push(t="broken", head=head, why=under, waiting=True, fix="again")
+        self.fails += 1
+        n = self.fails
+
+        def wait():                             # a hotel's network before the sign-in, a clock that is wrong, a VPN that is still off: that is put right outside, and nobody tells this program
+            if not self.closed.wait(min(120, 15 * n)) and self.fails == n:
+                self.once_more(again)
+        threading.Thread(target=wait, daemon=True).start()
+
+    def once_more(self, again):
+        """Starts over, unless that has happened meanwhile."""
+        with self.retry:
+            if not again or self.stuck is not again:
+                return
+            self.stuck = None
+        self.push(t="warming")
+        threading.Thread(target=again, daemon=True).start()
 
     def voiceless(self, how, after=0):
         """Only the voice needs ChatGPT, and that sign-in is missing: everything else works, so he can type meanwhile. after: seconds for what stands on the bar to be read first."""
@@ -3818,11 +3846,16 @@ class Server:
             self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, fix="key")
             self.pause(2)
             self.first.clear()                  # that was asked for what he had chosen before
-        while not self.closed.is_set() and (gone := self.answer(missing)):         # it starts by itself once there is a connection
+        looks = 0
+        while not self.closed.is_set() and (gone := holds_up(self.answer(missing))):         # it starts by itself once there is a connection
+            looks += 1
             at, host, port = gone[0]
             name, own = choices.SERVERS.get(f"http://{host.replace('localhost', '127.0.0.1')}:{port}/v1"), all(":" in label for label, _, _ in gone)         # only a model server of his own is called by its port
             hard = own and parts.where(parts.now()["brain"]) not in gone         # planning is fine, it is the other one
-            self.push(t="broken", why=f"Start {name or 'the one at ' + at}, or pick another model" + " for hard questions" * hard if own else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"))
+            who = whynot.called(host) if at not in whynot.PROGRAM else at
+            self.waits = "" if own else f"No answer from {who} yet."
+            still = not own and looks > 2       # by now it is more than a moment. What is looked at here is not all there is: he may know better
+            self.push(t="broken", why=f"Start {name or 'the one at ' + at}, or pick another model" + " for hard questions" * hard if own else f"No answer from {who}. Hotel Wi-Fi? Sign in to it" if still else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"), **(dict(fix="anyway") if still else {}))
             self.pause(4)
             self.first.clear()                  # asked before that wait
         wanting = []
@@ -3847,6 +3880,7 @@ class Server:
             self.session = Session(self.push, self.only, self.logs, window_pid)
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = window_pid          # the voice comes out of that window; it must not hear itself
+        self.fails = 0
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
         self.push(t="ready", shut=bool(native.locked()), voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
         self.waits_for()
@@ -3862,6 +3896,12 @@ class Server:
     @property
     def url(self):
         return f"http://127.0.0.1:{self.port}/?k={self.key}"
+
+
+def holds_up(gone):
+    """Of what does not answer, what the start has to wait for: the model that plans, and a model server on this PC. Without the internet for the hard questions or for the voice it starts all the same."""
+    brain = parts.where(parts.now()["brain"])
+    return [n for n in gone if n == brain or parts.at_home(dict(address=f"//{n[1]}")) or ":" in n[0]]
 
 
 def missing(needed=None):

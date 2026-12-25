@@ -147,7 +147,7 @@ def the_way(s):
             script = ""
         try:
             for host in dict.fromkeys(needs if script else ()):
-                socket.create_connection((host, 443), 3).close()
+                parts.way_out(host) or socket.create_connection((host, 443), 3).close()          # what the script names is used, see parts.way_out
         except OSError:
             row("The proxy on the way to the internet", False, "Windows gets it from a script", "What TerpPilot works with may not read that script. If it cannot connect, ask whoever manages this PC for the proxy's address. Then search Windows for 'environment variables', and add one called HTTPS_PROXY with that address", needed=False)
 
