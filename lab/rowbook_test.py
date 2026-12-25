@@ -96,6 +96,25 @@ q = b.start(rows[2]); b.end(q, rowbook.SENT); check("one that may have, and then
 text = b"".join(p.read_bytes() for p in d.iterdir()).lower(); check("nothing of a row or a form stands in the files", not [w for w in (b"person", b"secret", b"example", b"members", b"email", b"save") if w in text], text[:300])
 other = new(); (other / rowbook.BOOK).write_bytes(whole); rowbook.Book(other, form).start(rows[0]); check("with another key the same row looks different", rowbook.Book(other, form).look(rows) == ["may"] + [""] * 5)
 
+at = lambda n, **more: rowbook.where(Fake(url=f"https://x.example/orders/{n}/edit"), True, HEADS, "Save", **more)
+check("a form that gets a new number with every save is still that form, where numbers do not count", at(57, numbers=False) == at(58, numbers=False) and at(57) != at(58))
+
+# ---- the same row twice, and the step once more
+import rest
+from collections import Counter
+check("that is so for \"you do the rest\", and not for a list", rest.Filler.numbers is False and bulk.Bulk.numbers is True)
+def twice():
+    """The form breaks off after the first of two rows that are the same. In the same request the list comes once more."""
+    L, form = object.__new__(TerpPilot), Form(); stop = [1]
+    vars(L).update(guest=None, host=None, brain=Fake(knows=""), spoken="", order="", goal="", steps=[], warned=set(), out=["", ""], lately=[], waited=0, began=1, first=0, report="", draft=None, check=lambda: None)
+    part = bulk.Bulk(Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: None, approve=lambda *a, **k: True, private=lambda: None, shown=0, addons={}, said="", system=None, data=new()))
+    real, part.enter = part.enter, lambda *a: real(*a) if not form.saved or not stop else (_ for _ in ()).throw(bulk.Trouble("the form is not there any more"))
+    step = dict(do="each", rows=[list(HEADS), ["Coffee", "3.50"], ["Coffee", "3.50"], ["Train", "20"]], then=[9])
+    try: part.serve(step, form)
+    except Exception: pass
+    first = len(form.saved); stop.clear(); part.serve(step, form); return first, Counter(form.saved)
+r = twice(); check("two rows that are the same both go in, also when the list is given once more", r == (1, Counter({("Coffee", "3.50"): 2, ("Train", "20"): 1})), r)
+
 # ---- files that cannot be used
 d = new(); (d / rowbook.BOOK).mkdir(); r = fill(d, ROWS[:3]); check("a file that cannot be written: the work goes on, and nothing is claimed", r[0] == ROWS[:3] and r[1] == [""] and "all 3" in r[2], r)
 d = new(); (d / rowbook.KEY).mkdir(); r = fill(d, ROWS[:3]); check("nor a key that cannot be", r[0] == ROWS[:3] and "all 3" in r[2] and not (d / rowbook.BOOK).exists(), r)
