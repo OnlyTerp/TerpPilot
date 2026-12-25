@@ -159,6 +159,7 @@ def trying():
     def rows(k): os.environ["K_KEY"] = k; doctor.rows.clear(); doctor.mind("brain", m, False); return [(r["ok"], r["needed"]) for r in doctor.rows]
     check("the health check: a refused key has to be put right", rows(WRONG) == [(True, True), (False, True)], doctor.rows); check("  a name that is not on the list is only a note", rows(RIGHT) == [(True, True), (True, True), (False, False)], doctor.rows)
     check("  and no key stands in it", RIGHT not in json.dumps(doctor.rows))
+    HIS["K_KEY"] = RIGHT; check("  a key that he has just replaced in Windows counts, not the old one of this window", rows(WRONG)[:2] == [(True, True)] * 2 and RIGHT not in json.dumps(doctor.rows), doctor.rows); HIS.clear()
 
 
 def together():

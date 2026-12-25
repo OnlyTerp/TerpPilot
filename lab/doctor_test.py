@@ -22,7 +22,7 @@ def line(name, fix="", needed=True):
 
 def first():
     """The one thing to do."""
-    sign, again = line("Signed in to Claude", "Run start.cmd and click Sign in"), d.AGAIN + ". It offers to install it"
+    sign, again = line("Signed in to Claude", "Click Sign in on TerpPilot's bar, as soon as it runs"), d.AGAIN + ". It offers to install it"
     check("nothing wrong: nothing to do, and how to start", d.first([line("Windows")]) is None and "start.cmd" in d.last_words([line("Windows")]))
     check("  advice alone is no reason to hold him up", d.first([line("Window", "x", needed=False)]) is None)
     one = d.first([line("Cua Driver", again), sign, line("Claude Code", d.AGAIN), line("Speech", d.AGAIN + ". It gets the speech models")])
@@ -32,7 +32,11 @@ def first():
     one = d.first([line("Speech", d.AGAIN + " -Gpu off. Then the processor does the hearing"), line("Cua Driver", again)])
     check("another way to run it is not the same repair", one["name"] == "Cua Driver" and not one["also"], one)
     text = d.last_words([line("Windows"), sign])
-    check("only the sign-in: said so, and nothing to check again", d.first([line("Windows"), sign])["fix"] == sign["fix"] and "All that is left" in text and "again" not in text, text)
+    check("only the sign-in: said so, how to start it, and nothing to check again", d.first([line("Windows"), sign])["fix"] == sign["fix"] and "All that is left" in text and "start.cmd" in text and "again" not in text and "start.cmd" not in d.last_words([sign], True), text)
+    out = []; d.print = lambda text, **k: out.append(text); d.SHORT = False; d.rows.clear()
+    try: d.show(dict(sign, seen="not yet")); d.show(line("Cua Driver", again)); d.show(line("Window", again, needed=False))
+    finally: del d.print
+    check("  in the list it is his turn and no fault; for a program it is needed and not there, as before", [x.split()[0] for x in out] == ["NEXT", "FIX", "NOTE"] and "start.cmd" not in out[0] and not d.rows[0]["ok"] and d.rows[0]["needed"], out)
     check("it runs: closed first, or the repair refuses", d.first([line("Cua Driver", again)], True)["fix"].startswith("Close TerpPilot") and not d.first([sign], True)["fix"].startswith("Close"))
     text = d.last_words([line("Cua Driver", again), sign, line("Claude Code", again)])
     check("the words at the end: what, how, and how many are left", "for: Cua Driver, Claude Code" in text and again in text and "1 more waits" in text, text)
@@ -82,12 +86,34 @@ def unseen():
     def knock(at, wait): knocked.append(at); return types.SimpleNamespace(close=lambda: None)
     try:
         gone = []
-        for around in "", "localhost,.anthropic.com": d.os.environ.update(HTTPS_PROXY="http://127.0.0.1:9", NO_PROXY=around); gone += [x["needed"] for x in rows(d.the_way, s)]
+        for around in "", "localhost,.anthropic.com,chatgpt.com": d.os.environ.update(HTTPS_PROXY="http://127.0.0.1:9", NO_PROXY=around); gone += [x["needed"] for x in rows(d.the_way, s)]
         check("a dead proxy that Claude Code goes around is only advice", gone == [True, False], gone)
         with Swap(d.socket, create_connection=knock):
             for way in "https://proxy.example", "http://proxy.example", "proxy.example:3128": d.os.environ["HTTPS_PROXY"] = way; rows(d.the_way, s)
     finally: [d.os.environ.pop(k, None) for k in had]; d.os.environ.update({k: v for k, v in had.items() if v})
     check("a proxy without a port: the usual one for its kind", [p for _, p in knocked] == [443, 80, 3128], knocked)
+    ways = {k: d.os.environ.pop(k, None) for k in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")}
+    def only(use, voice="none", **m): one = parts.read("none"); one["brain"] = one["thinker"] = dict(use=use, model="m", **m); one["voice"]["use"] = voice; return one
+    try:
+        d.os.environ["HTTPS_PROXY"] = "http://127.0.0.1:9"; gone = [[x["needed"] for x in rows(d.the_way, one)] for one in (only("chatgpt"), only("local", "chatgpt", address="http://127.0.0.1:1/v1"), only("api", key="K"), only("local", address="http://127.0.0.1:1/v1"))]
+        d.os.environ["NO_PROXY"] = "chatgpt.com"; gone.append([x["needed"] for x in rows(d.the_way, only("chatgpt"))])
+        check("a dead proxy stops ChatGPT too, also when it is only the voice, and a service with a key; nothing at home", gone == [[True], [True], [True], [], [False]], gone)
+        del d.os.environ["HTTPS_PROXY"], d.os.environ["NO_PROXY"]; import contextlib, winreg; asked, web = [], d.urllib.request; here = hasattr(web, "getproxies_registry")
+        if not here: web.getproxies_registry = dict          # only Windows' Python has it
+        def shut(at, wait): asked.append(at[0]); raise OSError
+        with Swap(winreg, OpenKey=lambda *a: contextlib.nullcontext(), QueryValueEx=lambda *a: ("http://pac.example/x.pac", 1)), Swap(d.urllib.request, getproxies_registry=dict), Swap(d.socket, create_connection=shut): r = rows(d.the_way, only("chatgpt"))
+        check("  a script for the proxy: asked whether ChatGPT is reached, not Claude", asked == ["chatgpt.com"] and [x["needed"] for x in r] == [False] and "Claude" not in r[0]["fix"], (asked, r))
+        if not here: del web.getproxies_registry
+    finally: [d.os.environ.pop(k, None) for k in ways]; d.os.environ.update({k: v for k, v in ways.items() if v})
+    def slowly(model, gb, share=None, at="http://127.0.0.1:11434/v1"):
+        def ps(url, *a, **k):
+            if share is None: raise OSError
+            return dict(models=[dict(name=model + ":latest", size=100, size_vram=share)])
+        with Swap(configure, card=lambda: gb, get=ps): return d.quicker(dict(use="local", model=model, address=at))
+    big, small = configure.BEST[0][1], configure.BEST[1][1]
+    texts = [slowly(*x) for x in (("other:70b", 24), ("other:70b", 24, 40), (big, 24, 100), ("terppilot-" + small.replace(":", "-"), 12, 100), (big, 12), (small, 0), ("other:14b", 8))]
+    check("a slow model: first whether it is on the graphics card", all("100% GPU" in x and x.index("100% GPU") < x.index("install.cmd") for x in texts) and "Only 40%" in texts[1] and "close games" not in texts[2].lower() and "ollama" not in slowly("m", 24, at="http://127.0.0.1:8080/v1"), texts)
+    check("  a smaller one only for him who has a bigger one than the guide names for his card", ["choose a smaller" in x for x in texts] == [True, True, False, False, True, False, False] and all("Claude or ChatGPT plan" in x for x in texts), texts)
     slow = socket.create_server(("127.0.0.1", 0))
     def later(): c, _ = slow.accept(); c.recv(4000); time.sleep(3); c.sendall(b'HTTP/1.0 200 OK\r\n\r\n{"data": [{"id": "other"}]}'); c.close()
     threading.Thread(target=later, daemon=True).start()
