@@ -304,4 +304,4 @@ def put(text):
     for rule, new in EVERYDAY:
         text = rule.sub(new, text)
     text = bracketed(owned(named(text)))
-    return text if text == was else LEAD.sub(KEEP, text)          # signs at the very front would be taken for noise the next time
+    return text if text == was or LEAD.match(was) else LEAD.sub(KEEP, text)          # signs at the very front would be taken for noise the next time

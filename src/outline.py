@@ -47,7 +47,7 @@ HERE_IS = re.compile(r"\b(?:here(?:'s| is| are)|as follows|we need|you need|to d
 GREETS = re.compile(r"^(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^,.!?]{0,40}$", re.I)
 # Where a sentence ends inside a line, and where it only looks so.
 STOP = re.compile(r"(?<=[.!?])\s+(?=\S)")
-SHORT = re.compile(r"(?:^|[\s(])(?:dr|mr|mrs|ms|st|prof|vs|etc|e\.g|i\.e|no|approx|inc|ltd|jr|sr|[a-z]|\d{1,3}|(?:[a-z]\.)+[a-z])\.$", re.I)
+SHORT = re.compile(r"(?:^|[\s(])(?:dr|mr|mrs|ms|st|prof|vs|etc|e\.g|i\.e|no|approx|inc|ltd|jr|sr|[a-z]|(?:[a-z]\.)+[a-z])\.$|^\d{1,3}\.$", re.I)
 WHO = r"(?:i|we|you|he|she|it|they|this|that|there|who|the \w+(?: \w+)?|(?:my|our|your|his|her|their) \w+(?: \w+)?|[A-Z][a-z]+)"
 SENTENCE = re.compile(rf"^(?!(?:to|please|always|never|then) )(?:{WHO}(?:'(?:s|re|ll|ve|m|d) \S+| (?:is|isn't|are|aren't|was|wasn't|were|will|won't|would|can|can't|cannot|could|should|must|may|might|has|have|had|do|does|doesn't|don't|did|didn't|need|needs|want|wants|think|like|looks|works) ))", re.I)
 
@@ -67,10 +67,24 @@ def kept(text):
     return re.match(r"\n*(?:\t?-(?: \[ \])?(?=\s|$)\s*)?", text)[0]
 
 
-def opens(text):
-    """The words, or the mark, that begin an item at the front of this text."""
+def opens(text, sure=False):
+    """The words, or the mark, that begin an item at the front of this text. sure: a number without a pause behind it is one as well."""
     m = re.match(rf"\n*(?:{MARK}(?= )|(?:(?:and|then) )?(?:{NEXT.pattern}|{POINT.pattern}|{SUB.pattern}|{NUMBER.pattern}|{BOX.pattern}|{END.pattern}))[,.:]?", text, re.I)
-    return m[0] if m and (m[0][-1] in "-.:,]" or word(text[m.end():]) not in RANK | TALK) else ""
+    return m[0] if m and (m[0][-1] in "-.:,]" or (sure or not NUMBER.search(m[0])) and word(text[m.end():]) not in RANK | TALK) else ""
+
+
+def latest(text):
+    """Where the last item begins in a sentence that has more than one of them, or 0."""
+    counted = list(numbered(text))
+    if not opens(text) and 0 not in counted:
+        return 0
+    return max([m.start() for rule in (NEXT, POINT, SUB, BOX) for m in rule.finditer(text) if not passing(text, m.start()) and opens(text[m.start():])] + counted, default=0)
+
+
+def within(text):
+    """Is an item the last thing in it, said or written?"""
+    line = re.split(r"\n|(?<=[.!?]) ", text.rstrip())[-1]
+    return bool(ITEM.fullmatch(text.rstrip().rsplit("\n", 1)[-1]) or opens(line))
 
 
 def edge(text, at):

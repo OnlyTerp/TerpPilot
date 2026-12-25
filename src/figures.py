@@ -39,6 +39,7 @@ FREE = rf"(?=\s*(?:[.,;:!?)\"\u201d\u2014\n]|$)|\s+(?:and|or|to|until|till|from|
 
 FREE_SUM = FREE.replace("and|or|", "and|or|per|each|a|an|", 1)
 BEFORE = re.compile(rf"(?:\b(?:{ANY}|point|oh|double|triple)(?: (?:and|or|to|by))?[ -]|\d(?: [AP]M)? )$", re.I)
+HEADING = re.compile(r"\bheading (?:level )?(?:one|two|three) $", re.I)         # that number is the size of the heading
 BEHIND = re.compile(rf"[ -](?:(?:{ANY}|{ORD}|double|triple)\b|(?:oh|point) {ANY}\b|something|odd|ish\b|fold\b)", re.I)
 POINT = re.compile(r"\b(?:at|from|to|this|that|any|every|than|only|not|by|on|the|up|make|made|makes)(?: about)? $", re.I)       # "at one point five people left"
 START = re.compile(r"(?:^|[.!?]|\n|\n-)[\s\"'(\u201c]*$")
@@ -140,7 +141,7 @@ def swap(rule, make, text):
     """Like re.sub, but where make() says None the text stays, and what comes one word later gets its turn."""
     out, last, at = [], 0, 0
     while m := rule.search(text, at):
-        new = None if BEFORE.search(text[max(0, m.start() - 20):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
+        new = None if BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
         if new is None:
             at = re.compile(r"\w+|\W").match(text, m.start()).end()
             continue

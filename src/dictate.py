@@ -232,8 +232,11 @@ def written(text, own=(), ordinary=lambda word: False):
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         was, head = head, cut_last(head) if head else ""
-        last_said = was[len(head):].lstrip(" ")
-        if (item := outline.opens(last_said)) and rest.strip(" .,") and not outline.opens(rest):          # "Number one, call Sam, scratch that, call Jane" is number one still
+        gone = was[len(head):].lstrip(" ")
+        if late := outline.latest(gone):                # "bullet point milk bullet point eggs, scratch that": only the eggs go
+            head, gone = was[:len(was) - len(gone) + late].rstrip(), gone[late:]
+        item = outline.opens(gone, bool(late))
+        if item and gone[len(item):].strip(" .,") and not outline.opens(rest) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
             head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
     text = mended(figures.settled(signs.put(text), lambda t: restart.mind(corrected(signs.put(t))), [x for pair in own for x in pair] + [*styles.kept.texts]), own, ordinary)
