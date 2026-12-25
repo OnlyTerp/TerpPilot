@@ -787,6 +787,8 @@ def steadied(text):
     what is typed, sent or written down is never taken from here. "No no", "bye bye" and "the next next tab" are said on purpose."""
     if len(text) > 600 or not FALTERS.search(text) or re.search(r'["\u201c\u201d]', text):
         return text
+    if tongue.code != "en":                     # "nous nous levons", "die die kommen", "a a direita": there a double may well be meant, and "e era" is no stutter. Only "s-s-schließ" is one everywhere
+        return CHOPPED.sub(lambda m: "" if m["more"] or m[1].islower() and m[1] not in "aeiouyàáâãéêèíìóôòúù" and "-" in m[0] else m[0], text)
     own = HIS_OWN.search(text)
     said, kept = (text[:own.end()], text[own.end():]) if own else (text, "")
     before = None
