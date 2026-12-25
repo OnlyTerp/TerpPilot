@@ -77,6 +77,8 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 .working.near #sub{white-space:nowrap;overflow:hidden}
 /* judged in a second: what it does and to whom reads as easily as the question, the price before all, and grey is only where it is, who asks and which keys there are */
 .ask #sub{line-height:20px}#sub b{color:var(--ink);font-size:15px;font-weight:550}#sub b.sum{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+/* the five stand beside the question itself, also when it is short */
+.ask:not(.long):has(#sub:not(:empty)) #row{align-items:flex-start}.ask:not(.long):has(#sub:not(:empty)) #mark{margin-top:8px}
 #sub .place{display:inline-block}.ask.long #line{font-weight:600}.ask #line .who{color:var(--dim);font-weight:400}
 #ask{position:relative}#rest{position:absolute;right:22px;bottom:70px;padding:0 9px;border-radius:10px;background:var(--solid);box-shadow:0 0 0 1px var(--hair);font-size:12px;line-height:20px;pointer-events:none}
 /* something rings: what, and the two answers to it, until he gives one */
