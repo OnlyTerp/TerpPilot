@@ -294,6 +294,9 @@ class ClaudeAdapter(Adapter):
     def landed(self, conv: dict, receipt: dict) -> str:
         """A session that skips its permission prompts keeps mail from a sender that has none of its own
         until its human lets it in. That is Claude's safeguard: report it, never talk round it."""
+        # A new session has no transcript before its first message is taken up, and that may be this one.
+        if not os.path.isfile(self._transcript_path(self._reg(conv))):
+            return ""
         return super().landed(conv, receipt) or ("held" if time.time() - receipt["at"] > 8 else "")
 
     def send(self, conv: dict, text: str, sender: Optional[str] = None, note: str = "", wait: bool = True) -> dict:

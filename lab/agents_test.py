@@ -626,5 +626,37 @@ def on_it():
     print("on it: all good")
 
 
+def claude_files(name, *rows):
+    """A made-up Claude session on the disk, for the real adapter: (the adapter, its conversation, its transcript). rows: what stands there already; none: there is no transcript yet."""
+    from agent_connect.adapters.claude import ClaudeAdapter
+    home = SCRATCH / f"claude-{name}-{time.time_ns()}"; os.environ["CLAUDE_CONFIG_DIR"] = str(home)
+    reg, there = home / "sessions" / "77.json", home / "projects" / "C--shop" / "s1.jsonl"
+    reg.parent.mkdir(parents=True); there.parent.mkdir(parents=True)
+    reg.write_text(json.dumps(dict(sessionId="s1", cwd="C:\\shop", status="idle")), "utf-8")
+    if rows: there.write_bytes("".join(rows).encode())
+    return ClaudeAdapter(), dict(app="claude", id="s1", title="Shop", status="idle", state=IDLE, updated=time.time(), extra="C:\\shop", _pid=77, _regfile=str(reg)), there
+
+
+def line(kind, content, **more):
+    """One row of a transcript, written the way Claude Code does it: only what JSON demands is escaped."""
+    return json.dumps(dict(type=kind, timestamp=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), message=dict(content=content), **more), ensure_ascii=False) + "\n"
+
+
+ASKS, SAYS = lambda text: line("user", text, origin=dict(kind="peer", name=ME, msg_id="m1", body=text)), lambda text: line("assistant", [dict(type="text", text=text)])
+
+
+def first_words():
+    """A session that was just opened has no transcript yet. It was handed the message, he was told that this failed, and nobody waited for the answer."""
+    ad, conv, there = claude_files("first")
+    ad.list, ad.send = lambda limit=20: [conv], lambda conv, text, **_: receipt_for(text, id="m1")      # everything is real but the pipe
+    h = Host("ask Claude if the tests passed"); a = Agents(h, Hub(dict(claude=ad)))
+    try:
+        assert "come by itself" in a.serve(dict(do="agent", act="ask", to="Claude", text="Did the tests pass?")) and a.open
+        there.write_bytes((ASKS("Did the tests pass?") + SAYS("All 41 passed.")).encode())
+        assert until(lambda: not a.open, 12) and h.spoken == ["Shop says: All 41 passed."], h.spoken
+    finally: a.close()
+    print("first words: all good")
+
+
 if __name__ == "__main__":
-    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (offline(), chief(), on_it())
+    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), offline(), chief(), on_it())
