@@ -33,6 +33,8 @@ FACT = re.compile(r"\b(?:is|are|am|was|were|has|have|had|can|can't|don't|doesn't
 LOOSE = re.compile(r"\?|\b(?:this|these|those|here|it|he|she|they|him|her|his|them|their|no|wait|actually|i mean|today|tonight|tomorrow|in (?:\w+ ){1,2}(?:minutes?|hours?|seconds?)|at (?:\d|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\b|^(?:time|day|night|one|guy|video|song|movie|when)\b", re.I)
 DROP = re.compile(r"(?:forget|(?:delete|remove|erase|drop) (?=.*\b(?:note|memory)\b))(?: about)? ?(?:(?:what )?(?:you know|you remember|i said|i told you) (?:about )?|the (?:note|fact|memory) (?:about |that |of )?|that )?(.+?)(?: from (?:your |the )?memory)?")
 KNOWN = re.compile(r"\b(?:my|our|i|i'm|i've|we|note|fact|memory|know|remember|told)\b")       # "forget about Spotify" can also just mean: never mind
+# Says itself that a note is meant, so that one goes at once. "Forget my wife" and "delete the note to Priya" do not.
+CLEAR = re.compile(r"\w+ (?:about )?(?:(?:what )?(?:you know|you remember) about |what i told you about |what i said about (?:my|our) |the (?:(?:note|memory) (?:about|that)|fact about) ).+|.+ from (?:your |the )?memory")
 ALL = re.compile(r"forget everything(?: (?:that )?(?:you (?:know|remember)|i(?:'ve)? (?:ever )?(?:told you|said)))?(?: about me)?|(?:forget|delete|erase|clear|wipe) (?:everything|all|what) (?:(?:that )?you (?:know|remember|have) )?(?:about|on) me|"
                  r"(?:clear|wipe|erase|delete|empty) (?:all (?:of )?)?your (?:whole |entire )?(?:memory|notes)")
 TELL = re.compile(r"(?:so )?(?:what (?:all )?(?:do|did|else do|have) you (?:know|remember|learned|learn|noted|remembered|saved|stored)(?: so far)?(?: about me| on me)(?: so far)?|what do you remember|(?:what's|what is) in your (?:memory|notes)|(?:show|tell|read) me (?:what|everything|all) (?:that )?you (?:know|remember|have)(?: saved)? (?:about|on) me|"
@@ -151,6 +153,11 @@ def topic(note):
     return m and (n, m[1] == "call me" if n == 1 else m[1].removesuffix("'s name"))
 
 
+def half(note):
+    """"My sister's name" is no fact yet. "My dog's afraid of thunder" may be one, and the brain sees that."""
+    return not FACT.search(re.sub(r"(?i)\b(?!(?:it|that|there|he|she|who|what)')\w+'s\b(?! (?:called|named)\b)", "", note.replace("’", "'")))
+
+
 def turned(note):
     """A note the way it is said back to him: "My dog" is his dog."""
     swap = {"my": "your", "mine": "yours", "me": "you", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "i'd": "you'd", "myself": "yourself", "am": "are"}
@@ -206,14 +213,30 @@ class Memory:
         m = KEEP.search(raw.rstrip("? ") if ASKS.search(raw) else raw)
         if m and not reflex.plain(raw[:m.start()]):
             note = one(reflex.thanked(m[1]))
-            fine = 3 <= len(note.split()) <= 40 and FACT.search(note) and not LOOSE.search(note) and not words.trails(note)
+            fine = 3 <= len(note.split()) <= 40 and FACT.search(note) and not half(note) and not LOOSE.search(note) and not words.trails(note)
             goal = reflex.parts(reflex.gist(reflex.smooth(getattr(self.host.terppilot, "goal", "") or "")))
             cut = len(goal) > 1 and raw in [p.replace("’", "'") for p in goal]           # "remember that I like to read and write" is one fact, not two requests
             return dict(do="remember", note=note[:1].upper() + note[1:]) if (fine or tastes.clear(note)) and not cut else None
         m = DROP.fullmatch(text)
         want = m and KNOWN.search(text) and not words.has_order(m[1]) and words.about(m[1])
         hits = [n for n in self.notes.all() if want <= words.about(n)] if want else []
-        return dict(do="forget", note=hits[0]) if len(hits) == 1 else None      # with several, the brain asks which
+        return self.rid(text, m[1], want, hits[0]) if len(hits) == 1 else None      # with several, the brain asks which
+
+    @staticmethod
+    def rid(text, about, want, note):
+        """One note has all his words. It goes at once if he clearly means it, and after a yes if he may. "Forget my wife" is mostly a way to say never mind: the brain has that."""
+        if CLEAR.fullmatch(text):
+            return dict(do="forget", note=note)
+        if not text.startswith("forget "):
+            return None
+        whole = 2 * len(want) > len(words.about(note)) and bool(AGAINST.search(about)) == bool(AGAINST.search(note.replace("’", "'")))
+        if whole and FACT.search(about) and not half(about):            # "forget that my dog is called Rex"
+            return dict(do="forget", note=note)
+        told, thing = re.match(r"forget (?:about )?(?:what )?i (?:said|told you) about ", text), re.fullmatch(r"(?:my|our) (.+)", about)
+        named = topic(note) if thing and re.match(r"(?i)(?:my|our) ", note) else None      # "forget my last name", with a note that says which it is
+        if told or named and isinstance(named[1], str) and words.about(named[1]) == want:
+            return dict(do="forget", look="topic", note=about, notes=[note], more=True)       # recalls.py asks, with the note on the card
+        return None
 
     def serve(self, step, window=None):
         if step.get("look") in ("topic", "learned") and step["do"] != "remember":
@@ -286,7 +309,7 @@ class Memory:
             if not first and not tongue.wants("keep", best) and shared and "?" not in best and not ASKING.match(best) and not words.has_order(best):
                 return best.rstrip(" .!")
         whole = m or ASKED.search(best) or FACT.search(best) and "?" not in best and not words.has_order(best) and not words.QUESTION.match(" ".join(words.clean(best)))
-        if shared and whole and not re.search(r"(?i)\b(?:this|these|those|here)\b", best):
+        if shared and whole and not (m and half(one(m[1]))) and not re.search(r"(?i)\b(?:this|these|those|here)\b", best):
             best = one(m[1]) if m else best.rstrip(" .!")
             return best[:1].upper() + best[1:]
         if (ASKED.search(said) or tongue.wants("keep", said)) and self.host.approve("Remember this", note.rstrip(" .")):

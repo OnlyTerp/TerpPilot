@@ -33,7 +33,7 @@ class Room:
         l = pilot.TerpPilot(None, None, lambda *a: False); s = Fake(push=lambda **k: self.pushed.append(k), log=lambda *a, **k: None, approve=self.approve, hands=None, desktop=Fake(current=lambda: None), data=HOME / name, terppilot=l, hush=False,
                                                                   voice=Fake(know=self.known.append))
         self.s, self.l, self.host = s, l, hosts.Host(s); self.m = self.host.addons["memory"] = l.memory = memory.Memory(self.host); l.host = self.host
-    def approve(self, what, item="", who=""): self.asked.append((what, item)); return self.yes
+    def approve(self, what, item="", who="", many=()): self.asked.append((what, item or "; ".join(many))); return self.yes
     def says(self, text, step=None):
         """His words, and what is done for them: the quick step, or the one a planner would write."""
         self.l.spoken = text; step = step or self.host.quick(text, None); self.l.past.begin()
@@ -55,7 +55,7 @@ def notes():
     for t, w in want.items():
         s = r.host.quick(t, None); check(f"kept without a model: {t}", (s or {}).get("note") == (w or "I hate autoplay"), s)
     for t in ("Remember to call mom", "Remember when we went to Miami?", "Remember this", "Remember that video we watched?", "Remember that my dentist is tomorrow at five", "Remember that my dog is called Rex, no, Max", "Remember that my", "Do you remember the video", "remember what I just did as chill mode",
-              "Remember that she likes tulips", "forget about Spotify", "forget that play my dog video", "forget it", "delete everything", "erase everything", "What do you know about whales?", "tell me about me", "clear all"):
+              "Remember that she likes tulips", "forget about Spotify", "forget that play my dog video", "forget it", "delete everything", "erase everything", "What do you know about whales?", "tell me about me", "clear all", "Don't forget my sister's name", "Remember my wife's birthday"):
         s = r.host.quick(t, None); check(f"left to the brain: {t}", s is None, s)
     check("a fact may go on, so it waits for a longer pause", not r.host.shaped("Remember that my dog is called Rex") and r.host.shaped("What do you know about me?"))
     s, _ = r.says("Remember that my dog is called Rex"); check("written down, and shown as he said it", n.all() == ["My dog is called Rex"] and m.told(s) == "Noted: My dog is called Rex" == m.told(dict(s, note=s["note"] + ".")), (n.all(), s))
@@ -81,6 +81,21 @@ def notes():
     try: r.l.host = None; r.l.serve(dict(do="forget", note=had[0], mark=len(m.changed) - 1), None)
     except pilot.Stop: pass
     r.l.host = r.host; check("a brain cannot name a change to take back", n.all() == had, n.all())
+
+
+def one_goes():
+    """One note with his word in it is no reason yet to erase it: "forget my wife" would cost what she is allergic to."""
+    r = Room("one goes"); had = ["My wife is allergic to peanuts", "I play chess on Sundays", "My editor's name is Priya", "My desk order is from Lamplight", "My dog is called Rex", "My last name is Reed", "I don't like jazz", "I work at Harbor"]; n = r.m.notes; n.save(had)
+    for t in ("Forget my wife", "Forget about my wife", "Forget I said Sunday", "Forget my order", "Delete the note to Priya", "Forget the note to Priya", "Forget my work", "Forget we have an order", "Forget that I like jazz", "Drop my order from Lamplight in the notes", "Forget you know my wife"):
+        s = r.host.quick(t, None); check(f"no note goes for it: {t}", s is None and n.all() == had, s)
+    for t, w in (("Forget the note about my wife", 0), ("Forget what I told you about my wife", 0), ("Forget what you remember about my wife", 0), ("Delete my editor's name from your memory", 2), ("Delete the note about Priya", 2), ("Forget what I said about my order", 3),
+                 ("Forget that my dog is called Rex", 4), ("Forget that I play chess on Sundays", 1), ("Forget that I don't like jazz", 6), ("Forget that I work at Harbor", 7)):
+        r.asked.clear(); r.says(t); check(f"he means the note, so it goes at once: {t}", n.all() == [x for x in had if x != had[w]] and not r.asked, (n.all(), r.asked)); n.save(had)
+    for t, w in (("Forget my dog", 4), ("Forget my last name", 5), ("Forget my editor's name", 2), ("Forget what I said about Sunday", 1), ("Forget what I said about the order", 3)):
+        r.asked.clear(); r.yes = False; r.says(t); check(f"it may be meant: he sees the note, and no keeps it: {t}", n.all() == had and len(r.asked) == 1 and r.asked[0][1] == had[w], (n.all(), r.asked))
+        r.yes = True; s, _ = r.says(t); check("  and yes erases it", n.all() == [x for x in had if x != had[w]] and r.m.told(s) == f"Forgot: {had[w]}", (n.all(), r.m.told(s))); r.back(); check("  and undo brings it back", sorted(n.all()) == sorted(had), n.all()); n.save(had)
+    check("such a sentence may go on, so it waits for a longer pause", not r.host.shaped("Forget my dog"))
+    r.yes = False; r.asked.clear(); r.l.spoken = "Don't forget my sister's name"; refused(lambda: r.m.serve(dict(do="remember", note="My sister's name is Ada"))); check("half a sentence is not kept in place of a planner's note: he sees that first", n.all() == had and "Ada" in str(r.asked), (n.all(), r.asked))
 
 
 def every_way():
@@ -304,5 +319,5 @@ def on_a_page(real):
 
 
 if "page" in sys.argv or "claude" in sys.argv: on_a_page("claude" in sys.argv)
-else: [f() for f in (notes, every_way, only_his, small, ways, corrections, whole, broken_off)]
+else: [f() for f in (notes, one_goes, every_way, only_his, small, ways, corrections, whole, broken_off)]
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)
