@@ -225,6 +225,9 @@ def hostile():
     shop = lambda price: [x for i in range(6) for x in (spot(3 * i, "Hyperlink", f"Lamp number {i}", f"https://shop.example/dp/lamp-{i}", 200 * i + 40), spot(3 * i + 1, "Text", price(i), y=200 * i + 72), spot(3 * i + 2, "Text", "4.5 out of 5 stars", y=200 * i + 104))]
     x = R.cards(shop(lambda i: f"$1\u200b{i}.50"), ()); check("a price with an invisible character in it is read whole", [i.price for i in x] == [10.5, 11.5, 12.5, 13.5, 14.5, 15.5], [i.price for i in x])
     x = R.cards([dict(r, label=r["label"] + "\u202e") for r in shop(lambda i: f"${i + 5}.00")], ()); check("nothing that turns the words around is said", x and not any("\u202e" in R.tell(i) for i in x))
+    chairs = [spot(3 * i + k, *x, y=200 * i + 40 + 32 * k) for i in range(5) for k, x in enumerate((("Hyperlink", f"Oak chair number {i}", f"https://shop.example/itm/{i}"), ("Text", f"${1 + 20 * i}.00"), ("Text", "3 bids" if not i else "Buy It Now")))]
+    x = R.cards(chairs, ()); check("a running auction is said to be one", [i.bid for i in x] == [True, False, False, False, False] and "$1 bid so far" in R.tell(x[0]) and "bid" not in R.tell(x[1]), [R.tell(i) for i in x])
+    check("and the cheapest fixed price is told beside it", "The cheapest with a fixed price is Oak chair number 1, $21." in (said := R.answer(x, dict(act="best", by="price"))), said)
     for bit in (" ", "404 ", "1,", "$1 ", "4.5 stars ", "(", "a1"):
         t = time.perf_counter(); R.cards(shop(lambda i: f"${i}.00 " + bit * (20000 // len(bit))), ()); t = time.perf_counter() - t; check(f"20,000 characters of {bit!r} hold nothing up", t < 4, f"{t:.2f} s")
 

@@ -383,6 +383,7 @@ for x in ("What is Premium Buy Premium", "How to cook pasta Buy recipe", "Purcha
     check(f"{x!r} does not ask", risk(Page(x)))
 for x in ("How to delete your account", "Purchase history", "Trade fairs"):
     p = Page(x, "CheckBox"); p.rows[1]["selected"] = False; check(f"a switch called {x} does not ask as before", x != "How to delete your account" or risk(p))
+for to in ("https://a.test/account#part", "https://a.test/x#!", "JavaScript:void(0)", "#part"): check(f"How to delete your account does not ask as a link to {to}", risk(Page("How to delete your account", "Hyperlink", to)))
 for x in ("What is Premium?", "How to delete your Google account", "Wie kann ich mein Konto l\u00f6schen?", "C\u00f3mo elimino mi cuenta", "\u00bfC\u00f3mo puedo cancelar mi pedido?"): check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what)
 def beside(x, *others):
     p = Page(x); p.rows |= {n: dict(id=n, role="Hyperlink", label=o, enabled=True, value=LINK, at=(0, 40 * n, 90, 40 * n + 30)) for n, o in enumerate(others, 2)}; return risk(p)

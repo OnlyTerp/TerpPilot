@@ -49,6 +49,7 @@ class Item:
     post: float = None              # what delivery costs
     ad: bool = False                # the page calls it sponsored
     sold: bool = False              # sold out
+    bid: bool = False               # an auction that goes on: its price is only what is bid so far
     minutes: int = None             # how long it takes: flights, trains
     stops: int = None               # how often one has to change
     when: str = ""                  # "6:15 AM - 10:20 AM"
@@ -399,6 +400,10 @@ def named(rows, title):
     return "", None
 
 
+BIDS = re.compile(r"\b\d[\d.,]* (?:bids?|gebote?|enchères?|pujas?|lances?)\b|\b(?:current|starting) bid\b|\baktuelles gebot\b", re.I)
+AT_ONCE = re.compile(r"\bbuy it now\b|\bbuy now\b|\bsofort.?kaufen\b|\bachat immédiat\b|¡?\bcómpralo ya\b|\bcompralo subito\b", re.I)
+
+
 def read_card(rows, title=None, edge=None):
     """One thing from its rows. Gives the item and whether all of it was clear."""
     parts = pieces(rows)
@@ -432,7 +437,7 @@ def read_card(rows, title=None, edge=None):
     address = str(link.get("value") or "") if link is not None and leads(link) else next((r["value"] for r in rows if leads(r)), "")
     around = box([r["at"] for r in rows])
     item = Item(home(address) if address else "", name, address, at=edge or around, row=link,
-                rating=stars, scale=scale, reviews=votes, free=free, post=post, ad=bool(ADVERT.search(address)) or any(AD.fullmatch(x) or re.match(r"(?:Sponsored|Promoted|Ad|Anzeige)\s*[·•|:]", x) for x, _ in parts), sold=bool(SOLD.search(text)),
+                rating=stars, scale=scale, reviews=votes, free=free, post=post, ad=bool(ADVERT.search(address)) or any(AD.fullmatch(x) or re.match(r"(?:Sponsored|Promoted|Ad|Anzeige)\s*[·•|:]", x) for x, _ in parts), sold=bool(SOLD.search(text)), bid=bool(BIDS.search(text) and not AT_ONCE.search(text)),
                 minutes=int(takes[1]) * 60 + int(takes[2] or 0) if takes and timed else None, stops=(0 if stops[1] else int(stops[2])) if stops else None, when=" ".join(clocks[0].split()) if clocks else "",
                 unit=next((p["text"] for p in found if p["kind"] == "unit"), ""))
     if price:
@@ -736,7 +741,7 @@ def merge(*lists):
             continue
         first, second = (i, old) if old.cut and not i.cut or old.price is None and i.price is not None else (old, i)
         gaps = {k: getattr(second, k) for k in ("rating", "scale", "reviews", "free", "post", "minutes", "stops") if getattr(first, "rating" if k in ("scale", "reviews") else k) is None}
-        out[i.key] = replace(first, ad=old.ad or i.ad, sold=old.sold or i.sold, cut=old.cut and i.cut, **gaps)
+        out[i.key] = replace(first, ad=old.ad or i.ad, sold=old.sold or i.sold, bid=old.bid or i.bid, cut=old.cut and i.cut, **gaps)
     return [replace(i, place=n) for n, i in enumerate(out.values(), 1)]
 
 
@@ -812,7 +817,7 @@ def tell(i, more=True):
     if i.price is not None and torn(i):
         out.append(f"several prices, the lowest {money_of(min(i.low, i.price), i.money)}")
     elif i.price is not None:
-        out.append(("from " if i.start or i.upto else "") + money_of(i.price, i.money) + (f" a {i.per}" if i.per and i.per != "hour" else " an hour" if i.per else "") + (f", down from {money_of(i.old, i.money)}" if i.old and more else ""))
+        out.append(("from " if i.start or i.upto else "") + money_of(i.price, i.money) + (f" a {i.per}" if i.per and i.per != "hour" else " an hour" if i.per else "") + " bid so far" * i.bid + (f", down from {money_of(i.old, i.money)}" if i.old and more else ""))
     elif not i.sold:
         out.append("no price shown")
     if i.rating is not None:
@@ -901,6 +906,8 @@ def answer(items, want, whole=False):
         more.append(f"{len(same)} more {'is' if len(same) == 1 else 'are'} the same there.")
     if best.ad and (real := pick([i for i in some if not i.ad], by)):
         more.append(f"The {BY[by]} that is not an advert is {tell(real[0], False)}.")
+    if best.bid and by == "price" and (real := pick([i for i in some if not i.bid], by)):
+        more.append(f"The {BY[by]} with a fixed price is {tell(real[0], False)}.")
     blank = sum(value(i, by) is None and not i.sold for i in some)
     if blank:
         more.append(f"{blank} {'shows' if blank == 1 else 'show'} no {dict(time='duration', rating='rating', reviews='reviews').get(by, 'price')}.")

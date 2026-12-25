@@ -151,6 +151,8 @@ def summed(sheets, want, than=None):
         out.append(f"Where you started it was {results.tell(than, False)}.")
     if best.ad and (real := results.pick([i for i in some if not i.ad], by)):
         out.append(f"The {results.BY[by]} that is not an advert is {results.tell(real[0], False)}, {named(stands(sheets, real[0]), sheets)}.")
+    if best.bid and by == "price" and (real := results.pick([i for i in some if not i.bid], by)):
+        out.append(f"The {results.BY[by]} with a fixed price is {results.tell(real[0], False)}, {named(stands(sheets, real[0]), sheets)}.")
     blank = sum(results.value(i, by) is None and not i.sold for i in some)
     if blank:
         out.append(f"{blank} {'shows' if blank == 1 else 'show'} no {dict(time='duration', rating='rating', reviews='reviews').get(by, 'price')}.")
