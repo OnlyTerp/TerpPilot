@@ -120,6 +120,22 @@ SAID = {"es": {"¿Puedes abrir YouTube, por favor?": ["open YouTube"], "Oye, sub
 for c, said in SAID.items():
     tongue.use(c)
     for text, want in said.items(): ok(f"{c}: {text!r} gives {tongue.parts(text)}", tongue.parts(text) == (want or [text]))
+# an order, and then he takes it back or puts something before it: nothing is done at once, the brain hears all of it
+for c, (orders, backs, sooner) in dict(
+        de=("Schließ Word|Lösch das|Sperr den PC|Mach das Mikro an|Streich Milch von der Einkaufsliste|Aktualisiere dich", "Nein, doch nicht.|Ach nein.|Warte, doch nicht|Warte.|Moment!|Doch nicht.|Stopp.|Okay, lieber nicht.|Äh, ich meinte das andere.|Mach das nicht.|Ich hab's mir anders überlegt.|Aber erst wenn ich fertig bin.", "speicher vorher|speicher bitte zuerst"),
+        es=("Cierra Word|Borra eso|Bloquea el ordenador", "No, espera, no he guardado.|Ay, no.|Espera, mejor no|Un momento.|En realidad no.|Para.|No lo hagas.|He cambiado de idea.", "guarda antes|guarda primero el documento"),
+        fr=("Ferme Word|Efface ça|Ferme l'onglet", "Non, attends, je n'ai pas enregistré.|Ah non.|Attends, finalement non|Un instant.|En fait non.|Ne le fais pas.|J'ai changé d'avis.", "enregistre avant|enregistre d'abord"),
+        pt=("Fecha o Word|Apaga isso|Bloqueia o computador", "Não, espera, não salvei.|Ah não.|Espera, melhor não|Um momento.|Pensando bem, não.|Para.|Mudei de ideia.", "salva antes|salva primeiro"),
+        it=("Chiudi Word|Cancella questo|Blocca il computer", "No, aspetta, non ho salvato.|Oh no.|Aspetta, meglio di no|Un attimo.|Anzi no.|Non farlo.|Ho cambiato idea.", "salva prima|prima salva")).items():
+    tongue.use(c); also = dict(de="und", es="y", fr="et", pt="e", it="e")[c]
+    for order in orders.split("|"):
+        ok(f"{c}: {order!r} alone is no command", tongue.en(order) != order)
+        for said in [f"{order}. {x}" for x in backs.split("|")] + [f"{order} {also} {x}" for x in sooner.split("|")]: ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == [said])
+# and what only looks like it: two things one after the other, the first of them at once
+for c, some in dict(de=["Öffne Discord und sag Anna, dass ich heute nicht komme", "Öffne Hacker News. Dann lies mir die erste Überschrift vor.", "Schließ Word. Mach YouTube auf."], es=["Abre Discord y escribe para Ana que llego tarde", "Abre Discord. Luego, escribe hola a Ana."],
+                    fr=["Ouvre Hacker News et lis le premier titre", "Ouvre YouTube. Descends un peu."], pt=["Abre o Discord e lê o primeiro email", "Fecha o Word. Abre o YouTube."], it=["Apri Discord e leggi la prima email", "Chiudi Word. Apri YouTube."]).items():
+    tongue.use(c)
+    for said in some: got = tongue.parts(said); ok(f"{c}: {said!r} gives {got}", len(got) == 2 and got[0] != said and got[0].split()[0] in ("open", "close"))
 SHORT = {"es": (["sí", "Sí, hazlo.", "Sí, bórralo.", "Vale, hazlo", "sí por favor"], ["si", "Vale.", "Claro.", "¿sí o qué?", "sí, el de la izquierda está abierto", "Si quieres", "gracias", "¿Sí?", "Sí, y...", "Bórralo."], ["No.", "No, déjalo", "sí, pero espera"]),
          "de": (["Ja.", "Ja, bitte.", "Okay, mach das."], ["Okay.", "Gut.", "Klar?", "Ja und das andere auch", "ja sagen", "Genau", "Ja?", "Ja, und", "Lösch es!"], ["Nein.", "Nee, lass mal", "Ja, aber noch nicht", "Bloß nicht"]),
          "fr": (["Oui.", "Oui, vas-y.", "Bon, vas-y"], ["D'accord.", "Bon.", "OK", "Oui et l'autre aussi", "Oui ?", "Supprime-le."], ["Non.", "Non merci", "Oui mais attends", "Surtout pas"]),

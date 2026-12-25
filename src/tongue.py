@@ -114,6 +114,10 @@ class Words:
         self.sounds = re.compile(rf"^(?:(?:{row(d.get('sounds', []))}) )+")
         self.agrees = re.compile(rf"(?:^| )(?:{either(d.get('agrees', []))})$")
         self.nope = re.compile(rf"(?:{re.escape(plain(d['no'][0]))} )+")
+        no, before = either(d["no"]), either(d.get("before", []))
+        self.back_out = re.compile(rf"(?:\S+ ){{0,2}}(?:{no})(?: |$)|.* (?:{no})$")             # "mach das nicht", but not "sag Anna, dass ich nicht komme"
+        self.sooner = re.compile(rf"(?:.* )?(?!(?:{either(d['the'])}) )\S+ (?:{before})(?: |$)|(?:{before})(?: |$)")          # "leggi prima", but not "leggi la prima"
+        self.also = re.compile(rf"(?:(?:{either(d['and'])}) )+")
         self.instead = re.compile(rf"(?:{either(d.get('instead', []))})(?: |$)")
         self.hail = re.compile(rf"^(?:(?:{polite}) )*?(?P<hey>(?:{either(CALLS)}) )?(?P<name>{NAME})(?: |$)")
         self.between = re.compile(rf"(?: (?:{row(d['please'] + d.get('amid', []))}))+(?= )")
@@ -241,6 +245,14 @@ class Words:
             at = b + 1
         return ", ".join(out) or None
 
+    def recalls(self, text):
+        """Does what he says next take back what stands in front of it, or belong before it? "Nein, doch nicht", "Moment!", "speicher vorher". So does anything that is no order and no question."""
+        said = plain(text) + " "
+        for front in (self.front, self.sounds, self.also) * 2:
+            said = said[m.end():] if (m := front.match(said)) else said
+        said = said.strip()
+        return not (self.orders.match(said) or self.asking.match(said)) or bool(self.back_out.match(said) or self.sooner.match(said))
+
     def pieces(self, text):
         """One request after the other, each in English if it is a command here, and whether it is."""
         out = []
@@ -342,6 +354,8 @@ def parts(text):
     import reflex
     if code != "en":
         got = turned(code, text)
+        if got and got[0][1] and any(p == "hold on a second" or not ok and known(code).recalls(p) for p, ok in got[1:]):
+            return [text]                       # "Schließ Word. Nein, doch nicht." and "Cierra Word y guarda antes": the brain hears all of it before anything is done
         if got and got[0][1] and (all(ok for _, ok in got) or not reflex.HUNT.match(got[0][0])):
             return [p for p, _ in got]
     return reflex.parts(reflex.gist(text)) or [text]
