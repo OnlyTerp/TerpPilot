@@ -1,6 +1,6 @@
 """backup.py, copies.py, scheduler.py: backups by Windows' own scheduler. Practice folders, and a folder of its own in the scheduler that is gone afterwards. No window, no model, no sound.
 
-    python lab/backup_test.py [part ...]      parts: words files plan kept windows app closed wake
+    python lab/backup_test.py [part ...]      parts: words files halves plan kept windows app closed wake
 """
 import ctypes, datetime as dt, hashlib, json, os, random, shutil, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -170,6 +170,19 @@ def plans():
     check("and so has each person on one PC: their Documents do not end up in one", b.plans["1"]["below"] != mine and "(Mara)" in b.plans["1"]["below"], (mine, b.plans["1"]["below"]))
 
 
+
+def halves():
+    """A copy that does not get to its place leaves nothing behind. Runs also where there is no Windows, with a stand-in for its copying."""
+    top = OUT / "halves"; src, to, half = put(top / "src/film.mkv", b"film" * 500), top / "to", "unfinished 1.terppilot"; put(to / "Documents/film.mkv", b"old"); was = copies.long, copies.k
+    if os.name != "nt": copies.long, copies.k = lambda p: p, Fake(CopyFileExW=lambda a, b, *_: bool(shutil.copy2(a, b)), CreateMutexW=lambda *a: 1, WaitForSingleObject=lambda *a: 0, ReleaseMutex=lambda h: 1, CloseHandle=lambda h: 1)
+    def copied(name): copies.copy(str(src), str(to / name), str(to), name, half)
+    in_way = to / copies.EARLIER / "Documents/film.mkv/folder"; in_way.mkdir(parents=True)          # the version before has no place to go
+    check("the old one cannot be moved out of the way: no half file stays there", refuses(lambda: copied("Documents/film.mkv"), "", OSError) and (to / "Documents/film.mkv").read_bytes() == b"old" and not (to / half).exists(), os.listdir(to))
+    real = copies.k; copies.k = Fake(**{x: getattr(real, x) for x in ("CreateMutexW", "WaitForSingleObject", "ReleaseMutex", "CloseHandle")}, CopyFileExW=lambda a, b, *_: real.CopyFileExW(a, b, *_) and src.open("ab").write(b"more"))
+    check("a recording that is still being written: nor here", refuses(lambda: copied("Documents/new.mkv"), "being written", OSError) and not (to / "Documents/new.mkv").exists() and not (to / half).exists(), os.listdir(to))
+    copies.k = real; copied("Documents/new.mkv"); check("and when it is done, it is copied", (to / "Documents/new.mkv").read_bytes() == src.read_bytes()); copies.long, copies.k = was
+
+
 def kept():
     """What must not get lost: the version before, a plan, and what he has to hear."""
     import bell
@@ -283,9 +296,9 @@ def wake():
 
 
 if __name__ == "__main__":
-    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "files", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
+    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "files", "halves", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
     try:
-        for name, part in dict(words=words, files=files, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
+        for name, part in dict(words=words, files=files, halves=halves, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
             if not PARTS or name in PARTS: part()
     finally:
         (OUT / "f/src/loop").exists() and os.rmdir(OUT / "f/src/loop")          # only the link
