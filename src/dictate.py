@@ -23,6 +23,7 @@ import figures
 import gaming
 import joins
 import lastsaid
+import lazy
 import meant
 import native
 import outline
@@ -431,6 +432,7 @@ class Box:
     bars = {}                       # the address bar of each browser window
     latest = ()                     # the window and the end of what was typed last, and when: the page may not show it yet
     stood, trail, inner, sealed = "", "", False, False          # what stood before the cursor, the space behind his words, is it the middle of a sentence, is the box only to be read
+    vague = None                    # the window that did not show what was typed as it was typed. Nobody waits for that a second time
     dots = False                    # does the program turn "..." into one letter
 
     def __init__(self, session, where=None):
@@ -541,21 +543,21 @@ class Box:
 
     def beside(self, n=200):
         """What stands before the cursor or what is marked, and what behind it. Nothing for the second one when the box does not tell, and then all is as if there were none."""
-        had, then = (self.before(n) or "") if self.reads else "", None
         if not self.el or not self.reads:
-            return had, then
+            return (self.before(n) or "") if self.reads else "", None
+        had = then = None
         try:
             import page
             words = self.el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
             marked, every = words.GetSelection().GetElement(0), words.DocumentRange
             plain = lambda r: r.GetText(-1).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")
+            r = marked.Clone()                          # as in before(), and not by it: each question to the box takes time, and his words wait for this one
             if marked.GetText(1):                       # his words go in its place, so what counts is what stands on both sides of it
-                r = marked.Clone()
                 r.MoveEndpointByRange(1, marked, 0)
-                r.MoveEndpointByUnit(0, 0, -2 * n)
-                if r.CompareEndpoints(0, every, 0) < 0:
-                    r.MoveEndpointByRange(0, every, 0)
-                had = plain(r)[-n:]
+            r.MoveEndpointByUnit(0, 0, -2 * n)
+            if r.CompareEndpoints(0, every, 0) < 0:
+                r.MoveEndpointByRange(0, every, 0)
+            had = plain(r)[-n:]
             r = marked.Clone()
             r.MoveEndpointByRange(0, marked, 1)
             r.MoveEndpointByUnit(1, 0, 60)
@@ -569,7 +571,7 @@ class Box:
                     then = None
         except Exception:
             then = None
-        return had, then
+        return (self.before(n) or "") if had is None else had, then
 
     def here(self, session):
         """Is the cursor still in it?"""
@@ -635,8 +637,15 @@ class Box:
         """Two of them right behind each other: the page may not show the end of the first one yet, and the second would join what stood there before it."""
         window, end, at = Box.latest or (None, "", 0)
         until = time.perf_counter() + .4
-        while self.reads and window == self.window.at["window_id"] and until - at < 1.4 and time.perf_counter() < until and not joins.fold(self.before(40)).endswith(end):
+        while self.reads and window == self.window.at["window_id"] != Box.vague and until - at < 1.4 and time.perf_counter() < until and not joins.fold(self.before(40)).endswith(end):
             time.sleep(.01)
+
+    def shows(self):
+        """Does the box show what was typed? Most do at once, and nobody waits for the others: see late()."""
+        good = not self.reads or not self.typed or self.owns(min(60, len(self.typed)), .02)
+        if good and self.reads and Box.vague == self.window.at["window_id"]:
+            Box.vague = None
+        return good
 
     def standing(self):
         """Is all of it in the box? Nothing if it is, or if that is not certain. Else how many letters of it stand there, see joins.standing(). Only while nobody has touched a key since."""
@@ -650,6 +659,8 @@ class Box:
                 last, moved = now, at
                 n = joins.standing(self.typed, last or "", self.stood, then)
             time.sleep(.02)
+        if n is None and at < end and self.untouched():
+            Box.vague = self.window.at["window_id"]
         return n if at < end and self.untouched() else None
 
     def lacks(self, text):
@@ -668,9 +679,9 @@ class Box:
         self.whole = text if n >= len(self.typed) else joins.same_start(self.typed[len(self.led):n], text)
         self.typed = self.typed[:n]
 
-    def owns(self, n):
+    def owns(self, n, wait=.4):
         """Are the last n letters before the cursor the ones that were typed here? Pages take a moment to show them."""
-        want, end = joins.fold(self.typed[-n:]), time.perf_counter() + .4
+        want, end = joins.fold(self.typed[-n:]), time.perf_counter() + wait
         if not self.many:
             want = want.replace("\n", " ")
         while not joins.fold(self.before(n)).endswith(want):
@@ -884,6 +895,7 @@ class Dictation:
         self.kept = ""                              # all of it up to the last sentence that had to wait
         self.heard, self.earlier, self.shy = "", [], False          # the last sentences as they were heard while he still speaks; what went into boxes before this one; it was meant for a password box, and is never kept
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
+        self.checked = None                         # the look at a slow box after the end, see late()
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.noted, self.unkept = set(), False      # rules that broke, see tripped(); "forget everything" was said meanwhile, so this one is not kept either
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
@@ -896,6 +908,7 @@ class Dictation:
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
         self.where = now if new else getattr(d, "front", None)          # what he says is meant for this window, however long the one before it takes
         threading.Thread(target=self.watch, daemon=True).start()
+        lazy.todo and threading.Thread(target=lazy.warm, daemon=True).start()          # so that the first words written do not wait for the rules
         if after and after.on:
             self.after = after
             threading.Thread(target=self.begin, args=(key, new), daemon=True).start()
@@ -936,6 +949,7 @@ class Dictation:
 
     def ready(self):
         try:
+            lazy.warm()                             # those of rewrite.py, which is only loaded by now
             self.s.host.brain("fast").warm()
         except Exception as e:                      # then the order itself will say so
             self.s.log("note", text=f"rewrite: {slip(e)}")
@@ -1189,11 +1203,9 @@ class Dictation:
         if by_key:
             self.show(self.text, True)
         said = ""
-        if self.on and not self.wrong and self.box and self.box.whole and self.box.here(self.s):
-            try:
-                self.box.lacks(self.text)
-            except NoBox as e:
-                self.wrong = str(e)
+        late = self.on and not self.wrong and self.box and self.box.whole and self.box.here(self.s) and not self.box.shows()
+        if late and (self.neat or over):            # these go on with what stands there
+            late = self.short()
         lost = bool(self.on and self.text and (not (self.box and self.box.whole) or self.wrong and self.rest()))
         kept = self.on and self.remember(lost)
         if lost:
@@ -1208,6 +1220,29 @@ class Dictation:
         if self.on:
             self.on = False
             self.s.dictated(said or ("" if by_key else f"Done. {n} word{'s' * (n != 1)} typed"))
+            if late:
+                self.checked = threading.Thread(target=self.late, args=(lastsaid.last() if kept else None,), daemon=True)
+                self.checked.start()
+
+    def short(self):
+        """Did the box take less than all of it? Then self.wrong says so."""
+        try:
+            self.box.lacks(self.text)
+        except NoBox as e:
+            self.wrong = str(e)
+
+    def late(self, kept):
+        """The box did not show his words at once. Most often it is only slow, so he is not kept waiting for the answer: only when something really is missing he hears of it, a moment later."""
+        try:
+            import page
+            page.client()                           # each thread that asks Windows' accessibility begins with this
+            self.short()
+            if self.wrong and self.text and (not kept or any(x is kept for x in lastsaid.said)):            # else he said "forget everything" meanwhile
+                if kept:
+                    kept.lost = True
+                self.s.push(t="note", text=self.copied(self.wrong, kept))
+        except Exception as e:                      # that window is gone
+            self.s.log("note", text=f"dictate: {slip(e)}")
 
     def copied(self, why, kept=False):
         """What could not be typed is on the clipboard then, but a password has no business there. kept: he can also ask for it."""

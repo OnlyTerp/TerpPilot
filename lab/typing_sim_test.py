@@ -8,8 +8,9 @@ import random, re, sys
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import dictate, joins, lastsaid, outline, signs, styles
-bad, n = [], 0
+import time
+import dictate, joins, lastsaid, lazy, outline, signs, styles
+bad, n, unmade = [], 0, len(lazy.todo)
 
 
 def check(name, got, want=True):
@@ -110,7 +111,10 @@ class Talk:
     def say(t, *said):
         for x in said: t.d.add(x); t.last = ""; clock.now += .5
         return t
-    def done(t): t.d.finish(); return t.e
+    def done(t):
+        t.d.finish()
+        if t.d.checked: t.d.checked.join(9); t.over += [m["text"] for m in t.pushed if m["t"] == "note"]          # what a slow box, or a full one, is told afterwards
+        return t.e
     def copied(t): return [m["text"] for m in t.pushed if m["t"] == "clip"]
     def logs(t): return [m for m in t.pushed if m["t"] == "log"]
 
@@ -190,11 +194,41 @@ def fixed():
     check("  in its own way", into("1) Tea\n2) |", items)[0], "1) Tea\n2) Buy milk\n3) Call the bank|"); check("  behind a dash with dashes", into("- Tea\n- |", items)[0], "- Tea\n- Buy milk\n- Call the bank|"); check("  and behind a dot with dots", into("\u2022 |", items)[0], "\u2022 Buy milk\n\u2022 Call the bank|")
     check("  a new list after it counts for itself", into("4. |", items + " End list.", items)[0], "4. Buy milk\n5. Call the bank\n\n1. Buy milk\n2. Call the bank|"); check("  and in an empty box all is as it was", into("|", items)[0], "1. Buy milk\n2. Call the bank|")
     check("a list in the middle of a cell: no new line, which would go to the next cell", into("I think|", items, style="cell")[0], "I think 1) Buy milk, 2) Call the bank|")
-    check("a box that was full already: he is told, and all of it is copied", into("My own words.|", "The lamp is here.", most=13), ("My own words.|", ["The box took none of it. It is copied"], ["The lamp is here."]))
+    check("a box that was full already: he is told, and all of it is copied", into("My own words.|", "The lamp is here.", most=13), ("My own words.|", ["Done. 4 words typed", "The box took none of it. It is copied"], ["The lamp is here."]))
     check("  a slow one is not full", into("My own words.|", "The lamp is here.", slow=.9)[1:], (["Done. 4 words typed"], []))
     check("Word makes one letter of three dots: what comes before them can still be put right", into("|", "We meet on Friday... or so.", "No, make that Monday.", "Scratch that.", fixes=True)[0], "|")
     e = Editor(); t = Talk(e); d = t.d; d.show("Well I think we should go home"); d.show("Well, I think we should go home now"); check("a comma far back waits for the rest", (e.shown(), e.presses), ("Well I think we should go home now|", 0))
     d.show("Well, I thought we should go home now"); check("  another word does not", e.shown(), "Well, I thought we should go home now|"); d.show("well I thought we should go home now", True); check("  and at the rest all of it is as it was read last", e.shown(), "well I thought we should go home now|")
+
+
+def speed():
+    """What he would feel. The waits are counted on the clock that only waiting moves, so a busy PC changes nothing; only the rules themselves are timed for real."""
+    def good(name, ok, what): check(name, ok or what)
+    def end(box="So. |", again=False, **how):
+        """From letting go to the text, and to "it is over", in ms; and how often the box was asked."""
+        e = Editor(box, **how); t = Talk(e); d, at = t.d, {}
+        if again: t.d.late = lambda _: None; t.say("The tea is cold."); t.done(); t.go_on(e); d = t.d
+        write, words, asked = e.write, e.words, []; e.write = lambda *a: (at.setdefault("text", clock.now), write(*a)); e.words = lambda: (asked.append(1), words())[1]
+        d.s.dictated = lambda *a: at.update(over=clock.now, asked=len(asked)); d.key, d.raw, begun = True, "I think we should meet on Friday.", clock.now; t.done()
+        return round(1000 * (at["text"] - begun)), round(1000 * (at["over"] - begun)), at["asked"]
+    for name, how in dict({"an empty box": dict(box="|"), "behind other words": {}, "before a signature": dict(box="Hi Sam,\n\n|\n\nBest"), "one line": dict(many=False), "a box that tells nothing": dict(tells=False)}).items():
+        text, over, asked = end(**how); good(f"{name}: no waiting at all, and the box is asked a few times only", text < 5 and over < 5 and asked <= 5, (text, over, asked))
+    for slow in (.05, .1, .3, .9): text, over, asked = end(slow=slow); good(f"the page is {1000 * slow:.0f} ms late: nobody waits for it", text < 5 and over < 50 and asked < 12, (text, over, asked))
+    text, over, _ = end(again=True); good("right behind the one before it", text < 5 and over < 5, (text, over))
+    text, over, _ = end(again=True, slow=.6); good("  on a slow page: until it shows the end of that, and no longer", 50 < text < 130 and over < 180, (text, over))
+    real = Editor.words
+    def silent(e): return Fake(GetSelection=lambda: Fake(GetElement=lambda _: Range("", 0, 0)), DocumentRange=Range("", 0, 0))          # an editor that says it can be read, and then shows nothing
+    Editor.words = silent; first, then = end("|"), end("|", again=True); Editor.words = real; dictate.Box.vague = None
+    good("an editor that never shows what is in it holds nobody up", first[1] < 50 and then[0] < 5 and then[1] < 50, (first, then))
+    good("most rules are only made when they are needed", unmade > 200, unmade); lazy.warm(); check("  and a dictation makes them all", lazy.todo, [])
+    whole, took = " ".join(LINES), {}
+    for size in (50, 200, 500):
+        some = [whole[whole.find(" ", at) + 1:][:size] for at in range(0, len(whole) - 600, 3000)]; took[size] = 0
+        for x in some: took[size] += min(cpu(dictate.written, x) for _ in range(3)) / len(some)
+    print("      ms for one reading of so many letters:", {k: round(v, 1) for k, v in took.items()}); good("the rules are quick, also on an old PC", took[50] < 10 and took[200] < 30 and took[500] < 80, took)
+
+
+def cpu(do, *a): t = time.perf_counter(); do(*a); return 1000 * (time.perf_counter() - t)
 
 
 def chance(many, first):
@@ -215,7 +249,7 @@ def cost(lines, r=None):
 
 if __name__ == "__main__":
     many, first = (int(x) for x in (sys.argv[1:] + ["400", "1"][len(sys.argv) - 1:])[:2])
-    fixed(); chance(many, first)
+    fixed(); speed(); chance(many, first)
     c, worst = cost(LINES[::5]); print(f"{c:.4f} backspaces for each letter; most: {worst[:3]}"); check("a listener that is sure of its words: hardly any", c < .01)
     c, worst = cost(LINES[::5], random.Random(5)); print(f"{c:.4f} when it changes its mind about marks and capitals; most: {worst[:3]}"); check("  one that is not: still few", c < .5)
     print(f"{n - len(bad)} of {n}   {'FAILED' if bad else 'all right'}"); sys.exit(bool(bad))

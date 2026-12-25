@@ -3,7 +3,7 @@
 They are done here, at once, and nothing leaves the PC. Each has one exact meaning. Where a text would need judgement, like which words in a line of capitals
 are names, changed() gives None, and the order goes to the model like any other.
 """
-import re
+from lazy import re
 import unicodedata
 
 THIS = r"(?:(?:all of |all )?(?:this|that|it|these|those|them|everything)(?: (?:text|part|bit|sentence|sentences|paragraph|paragraphs|line|lines|word|words|list|title))?|(?:the|my) (?:(?:whole|marked|selected|entire) )?(?:text|part|sentence|sentences|paragraph|paragraphs|line|lines|word|words|list|title|selection|thing))"

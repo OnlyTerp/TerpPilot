@@ -8,7 +8,7 @@ typed, and never reaches a model. Even a wrong pick does little: an address, a n
   remark()   in a code editor: does the cursor stand in a comment, where people write sentences?
 """
 import datetime
-import re
+from lazy import re
 from decimal import Decimal
 
 import tongue

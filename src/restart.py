@@ -7,7 +7,7 @@ The text is read again and again while it grows. So a rule waits for what proves
 When a sentence can be meant the way it was said, it stays.
 """
 import difflib
-import re
+from lazy import re
 
 NEVER = re.compile(r"\b(?:not|never|nobody|nothing|cannot)\b|n['’]t\b", re.I)
 ENDS = re.compile(r"(?<=[.!?])\s+|\n")

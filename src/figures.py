@@ -10,7 +10,7 @@ written() in dictate.py asks for it, before and after it puts right what was cor
 
 The words around a number stay as they were said: "to" becomes no dash and "kilometers" no "km". A number that is still growing only ever changes itself: 20, 25, $25, $25.50.
 """
-import re
+from lazy import re
 
 from words import DIGITS
 
