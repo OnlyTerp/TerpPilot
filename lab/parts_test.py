@@ -97,6 +97,9 @@ class Pretend(BaseHTTPRequestHandler):
             put(dict(id="1", object="chat.completion.chunk", created=1, model="m", choices=[], usage=dict(prompt_tokens=plan.get("read", 9999), completion_tokens=2, total_tokens=3)))
             return put(b"[DONE]")
         put(dict(type="message_start", message=dict(id="m", type="message", role="assistant", model="m", content=[], stop_reason=None, stop_sequence=None, usage=dict(input_tokens=1, output_tokens=1))), "message_start")
+        if plan.get("nothing"):
+            put(dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)), "message_delta")
+            return put(dict(type="message_stop"), "message_stop")
         put(dict(type="content_block_start", index=0, content_block=dict(type="thinking", thinking="", signature="")), "content_block_start")
         put(dict(type="content_block_delta", index=0, delta=dict(type="signature_delta", signature="sig")), "content_block_delta")
         put(dict(type="content_block_stop", index=0), "content_block_stop")
@@ -163,6 +166,8 @@ def pretend():
     check("Claude with a key", r["final"] == "Hello." and heard == ["Hel", "lo."], (r, heard))
     check("what it thought goes back unchanged", [c["type"] for c in sent["messages"][1]["content"]] == ["thinking", "text"] and sent["messages"][1]["content"][0]["signature"] == "sig", sent["messages"][1])
     check("low effort, and the rules are kept ready", sent["output_config"] == dict(effort="low") and sent["system"][0]["cache_control"]["ttl"] == "1h" and "thinking" not in sent and "tools" not in sent, sent)
+    P.plan.update(nothing=True); r = a.ask("Hi"); P.plan.clear(); a.ask("Again"); sent = P.got[-1][2]["messages"]
+    check("Claude ends without a word: no empty answer goes back, which the service would refuse from then on", r["final"] == "" and all(m["content"] and all(c.get("text", "x") for c in m["content"]) for m in sent), sent)
     P.plan.update(end="refusal"); n = len(a.talk); check("Claude refuses", raises(brain.Refused, lambda: a.ask("Hi")) == "Claude turned that one down" and len(a.talk) == n, len(a.talk) - n)
     P.plan.clear(); P.plan.update(status=401, kind="authentication_error"); check("a wrong Claude key", "did not accept the key" in raises(brain.Down, lambda: a.ask("Hi")))
     P.plan.update(status=400, kind="invalid_request_error", why="Your credit balance is too low"); check("no credit left", "no credit left" in raises(brain.Down, lambda: a.ask("Hi"))); P.plan.clear()
