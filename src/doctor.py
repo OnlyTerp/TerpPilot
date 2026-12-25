@@ -106,7 +106,7 @@ def hands():
     gone = not here and (h.DRIVER.parent.exists() or h.DRIVER.parent.parent.exists())          # its folder without it: it was here
     if not row("Cua Driver, for clicks and typing", here, "its folder is here, the program is not" if gone else "",
                AGAIN + (". Gone again after that? Then your security software takes it away: look in its history, leave the protection on, and tell us what it said: https://github.com/OnlyTerp/TerpPilot/issues" if gone else
-                        ". The maker's own page: https://cua.ai/docs/cua-driver")):
+                        ". Does that not bring it? Its maker's page shows how: https://cua.ai/docs/cua-driver")):
         return
     one = None
     try:
@@ -114,7 +114,7 @@ def hands():
         n = len(one.call("list_windows")["data"]["windows"])
         row("Cua Driver answers", n > 0, f"version {one.version}, sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
     except Exception as e:
-        row("Cua Driver answers", False, repr(e)[:160], "Restart the PC and check again. Still the same? Then run: cua-driver doctor")
+        row("Cua Driver answers", False, repr(e)[:160], "Restart the PC and check again. Still the same? Then ask us, with the report that this makes in the TerpPilot folder: .venv\\Scripts\\python src\\doctor.py --report")
     finally:
         if one:
             one.close()
@@ -184,7 +184,7 @@ def signed_in(use):
     if use == "claude" and accounts.billed():
         row("Claude runs on your plan", False, "", accounts.HOW, needed=False)
     if row(app, how != "missing", "", AGAIN + ". It offers to install it"):
-        row(f"Signed in to {name}", how in ("in", "unknown"), "it does not say, so the first call will tell" if how == "unknown" else "it uses an API key now, which costs per use" if how == "key" else "not yet",
+        row(f"Signed in to {name}", how in ("in", "unknown"), "it does not say, so the first call will tell" if how == "unknown" else "it uses an API key now, which costs per use" if how == "key" else "" if how == "in" else "not yet",
             "Click Sign in on TerpPilot's bar, as soon as it runs")
 
 
@@ -247,6 +247,7 @@ def mind(role, m, ask):
     import brain
     import configure
     import parts
+    import whynot
     name = dict(brain="Brain", thinker="Thinker")[role] + f", {parts.called(m['model'])}"
     if m["use"] == "api":
         if not row(f"Key in {m['key']}", parts.key(m["key"], fresh=True), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
@@ -262,9 +263,10 @@ def mind(role, m, ask):
             row(f"{who} has {m['model']}", m["model"] in have, "", "Check the name of the model in the settings, under Brain", needed=False)
     if m["use"] == "local":
         have = configure.models(m["address"], 10)          # one that is just answering or loading takes its time, and is not gone
-        if not row(f"Model server at {m['address']}", have is not None, "", "Start it. docs/LOCAL.md shows how for Ollama, LM Studio, llama.cpp and vLLM"):
+        if not row(f"Model server at {m['address']}", have is not None, "" if have is not None else "nothing answers", {"Ollama": "Start Ollama: press the Windows key, type Ollama and press Enter", "LM Studio": "Open LM Studio, load your model, and switch the server on in its Developer tab"}.get(whynot.at(m["address"]) if parts.at_home(m) else "", "Start the program that your model runs in" + ("" if parts.at_home(m) else ", on that PC"))
+                   + ". docs/LOCAL.md has more about it"):
             return
-        if not row(f"It has {m['model']}", not have or m["model"] in have or m["model"] + ":latest" in have, "", f"It has: {', '.join(have) or 'nothing'}. Run .\\install.cmd -Brain local, and choose one"):
+        if not row(f"It has {m['model']}", not have or m["model"] in have or m["model"] + ":latest" in have, "", f"It has: {', '.join(have) or 'nothing'}. Run in the TerpPilot folder: .\\install.cmd -Brain local, and choose one"):
             return
     if not (ask or m["use"] == "local"):
         return
@@ -288,7 +290,10 @@ def mind(role, m, ask):
             print(f"          Asking {parts.called(m['model'])} one long question. That takes seconds on a fast PC, and is given up after {ARGS.patience:.0f} s", flush=True)
         first, again = within(ARGS.patience, talk)
         row(name, "MANGO" in first["final"].upper(), f"first answer {first['total'] / 1000:.1f} s, next {again:.1f} s" if "MANGO" in first["final"].upper() else first["final"][:80],
-            f"It did not see the start of a long request. Give it a context of {m.get('context') or 32768:,} tokens or more in its server")
+            "It did not do as asked, though it has room enough. Run in the TerpPilot folder: .\\install.cmd -Brain local, and choose another model" if m["model"].startswith("terppilot-") else
+            "It did not see the start of a long request. Run in the TerpPilot folder: .\\install.cmd -Brain local, and choose the same model again. That gives it more room" if m["use"] == "local" and whynot.at(m["address"]) == "Ollama" else
+            f"It did not see the start of a long request. Load it again in its server with a context of {m.get('context') or 32768:,} tokens or more. docs/LOCAL.md shows how" if m["use"] == "local" else
+            "Choose another model in the settings, under Brain")
         if m["use"] == "local" and again > 6:
             row("Fast enough to talk to", False, f"{again:.1f} s for one word", quicker(m), needed=False)
     except TimeoutError:
@@ -297,7 +302,8 @@ def mind(role, m, ask):
         row(name, False, f"no answer within {ARGS.patience:.0f} s", "It is too slow for this model like this. " + quicker(m)
             if m["use"] == "local" else "Try again in a moment")
     except Exception as e:
-        row(name, False, brain.plainly(e) if not isinstance(e, ValueError) else repr(e)[:160], "Check the lines above and docs/LOCAL.md" if m["use"] == "local" else "Check the sign-in or the key, and the model name")
+        row(name, False, brain.plainly(e) if not isinstance(e, ValueError) else repr(e)[:160], "Check the name and the address of the model in the settings, under Brain" if isinstance(e, ValueError) else
+            "Do what it says there, then check again. " + ("Still the same? docs/LOCAL.md has the usual reasons" if m["use"] == "local" else "Still the same? Choose another model in the settings, under Brain"))
     finally:
         if made:
             made.pop().close()
@@ -459,13 +465,13 @@ def voice():
         why = []
         one = speech.choose(why.append)
         here = not isinstance(one, speech.Server)
-        row("Voice on this PC" if here else "A voice to talk with", len(one.wav("Ready.")) > 2000, one.title if here or not why else one.spare.title, "Windows Settings, Time and language, Speech: add an English voice")
+        row("Voice on this PC" if here else "A voice to talk with", len(one.wav("Ready.")) > 2000, one.title if here or not why else one.spare.title, "Windows Settings, Time and language, Speech: under Manage voices, click Add voices and take an English one")
         if why and not here:
             row("The voice of your speech server", False, why[0], "Start the server, or choose another voice in the settings. Until then Windows' own voice talks", needed=False)
         elif why:
-            row("The better voice", False, "; ".join(why)[:300], r".venv\Scripts\python src\configure.py --speaker kokoro", needed=False)
+            row("The better voice", False, "; ".join(why)[:300], r"Run in the TerpPilot folder: .venv\Scripts\python src\configure.py --speaker kokoro", needed=False)
     except Exception as e:
-        row("Voice on this PC", False, repr(e)[:160], "Windows Settings, Time and language, Speech: add an English voice")
+        row("Voice on this PC", False, repr(e)[:160], "Windows Settings, Time and language, Speech: under Manage voices, click Add voices and take an English one")
 
 
 # ---- what to do first ----
@@ -607,8 +613,8 @@ def main():
     v = sys.version_info
     if ARGS.report:
         print("Looking at everything once. That can take a minute.", flush=True)
-    row("Windows", sys.platform == "win32" and sys.getwindowsversion().build >= 19041, f"build {sys.getwindowsversion().build}" if sys.platform == "win32" else sys.platform, "TerpPilot needs Windows 10 (2004) or newer. It was built on Windows 11")
-    row("Python", v >= (3, 11) and sys.maxsize > 2 ** 32, sys.version.split()[0], "Delete the folder .venv and run install.cmd. It brings a Python that fits")
+    row("Windows", sys.platform == "win32" and sys.getwindowsversion().build >= 19041, f"build {sys.getwindowsversion().build}" if sys.platform == "win32" else sys.platform, "TerpPilot needs Windows 10, version 2004, or newer. Search Windows for 'Check for updates' and install what it offers")
+    row("Python", v >= (3, 11) and sys.maxsize > 2 ** 32, sys.version.split()[0], "Delete the folder .venv in the TerpPilot folder, then run there: .\\install.cmd -Keep. It brings a Python that fits")
     disk()
     runs = False
     if packages():
@@ -618,7 +624,7 @@ def main():
             told = parts.told(s)
             row("Settings", True, f"{told['brain']}; voice: {told['voice']}")
         except parts.Wrong as e:
-            row("Settings", False, e, "Correct data/setup.toml, or run .\\install.cmd and choose again")
+            row("Settings", False, e, "Run in the TerpPilot folder: .\\install.cmd, and choose again. Or correct the file data\\setup.toml yourself")
             s = None
         if s:                   # the slow ones that are programs of their own start now
             import accounts             # noqa: F401  here, so that two threads do not load it at once

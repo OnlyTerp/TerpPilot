@@ -68,6 +68,10 @@ def unseen():
         with Swap(accounts, program=lambda who: "claude", state=lambda who: "out", billed=lambda: False), Swap(d.subprocess, run=lambda *a, said=said, **k: types.SimpleNamespace(stdout=said)):
             r = rows(d.signed_in, "claude")
         check(f"  {said}: {'not asked for a sign-in that it cannot do' if len(want) == 1 else 'asked as before'}", [x["name"] for x in r] == want and (len(want) > 1 or "claude update" in r[0]["fix"] and "2.0.30" in r[0]["seen"]), r)
+    seen = []
+    for how in "in", "out", "key", "unknown":
+        with Swap(accounts, program=lambda who: "codex", state=lambda who, how=how: how): seen.append([(x["ok"], x["seen"]) for x in rows(d.signed_in, "chatgpt")][-1])
+    check("  signed in, not yet, with a key that costs, and one that does not say", seen[:2] == [(True, ""), (False, "not yet")] and not seen[2][0] and "costs" in seen[2][1] and seen[3][0], seen)
     check("half a speech model is said in words, anything else as it is", all("only a part" in d.unheard(x) for x in ("RuntimeError(\"RuntimeError: Unable to open file 'model.bin' in model 'x'\")", "To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.")) and d.unheard("CUDA out of memory") == "CUDA out of memory")
     check("muted, or turned down to nothing", [d.silent(*x) for x in ((.8, 1), (0, 0), (.004, 0), (.02, 0))] == ["it is muted"] + ["its volume is at zero"] * 2 + [""])
     check("the microphone's switches as each Windows calls them", "Let desktop apps" in d.allow_it(26100) and "Allow desktop apps" in d.allow_it(19045) and "Privacy, Microphone" in d.allow_it(19045))
@@ -114,6 +118,16 @@ def unseen():
     texts = [slowly(*x) for x in (("other:70b", 24), ("other:70b", 24, 40), (big, 24, 100), ("terppilot-" + small.replace(":", "-"), 12, 100), (big, 12), (small, 0), ("other:14b", 8))]
     check("a slow model: first whether it is on the graphics card", all("100% GPU" in x and x.index("100% GPU") < x.index("install.cmd") for x in texts) and "Only 40%" in texts[1] and "close games" not in texts[2].lower() and "ollama" not in slowly("m", 24, at="http://127.0.0.1:8080/v1"), texts)
     check("  a smaller one only for him who has a bigger one than the guide names for his card", ["choose a smaller" in x for x in texts] == [True, True, False, False, True, False, False] and all("Claude or ChatGPT plan" in x for x in texts), texts)
+    with Swap(configure, models=lambda *a: None):
+        r = [rows(d.mind, "brain", dict(use="local", model="m", address=at), False)[0] for at in ("http://127.0.0.1:11434/v1", "http://127.0.0.1:1234/v1", "http://127.0.0.1:8080/v1", "http://tower:11434/v1")]
+    check("no model server: how to start the one he has, and on which PC", [w in x["fix"] for w, x in zip(("type Ollama", "Open LM Studio", "Start the program that your model runs in.", "on that PC"), r)] == [True] * 4 and all(x["seen"] for x in r), r)
+    import brain; d.ARGS = types.SimpleNamespace(patience=5); short = types.SimpleNamespace(ask=lambda text: dict(final="No idea", total=9), close=lambda: None); r = []
+    for model, port in ("m", 11434), ("terppilot-m", 11434), ("m", 8080):
+        with Swap(configure, models=lambda *a, model=model: [model]), Swap(brain, make=lambda *a, **k: short): r.append(rows(d.mind, "brain", dict(use="local", model=model, address=f"http://127.0.0.1:{port}/v1"), False)[2])
+    check("it did not see the start of the question: Ollama gets a copy with room, one that has it gets another model", [w in x["fix"] for w, x in zip(("the same model again", "another model", "32,768 tokens"), r)] == [True] * 3 and not any(x["ok"] for x in r), r)
+    def down(*a, **k): raise brain.Down("Ollama is busy with something else. Ask me again in a minute.")
+    with Swap(configure, models=lambda *a: ["m"]), Swap(brain, make=down): r = rows(d.mind, "brain", dict(use="local", model="m", address="http://127.0.0.1:11434/v1"), False)[2]
+    check("  what it says itself comes first", "busy" in r["seen"] and r["fix"].startswith("Do what it says there") and "lines above" not in r["fix"], r)
     slow = socket.create_server(("127.0.0.1", 0))
     def later(): c, _ = slow.accept(); c.recv(4000); time.sleep(3); c.sendall(b'HTTP/1.0 200 OK\r\n\r\n{"data": [{"id": "other"}]}'); c.close()
     threading.Thread(target=later, daemon=True).start()
