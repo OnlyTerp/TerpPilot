@@ -111,7 +111,7 @@ class Judge:
     def weigh(self, said):
         """The total for a sentence, given as a list of words, and how sure each word of it is, 0 to 1."""
         ids = [self.tokens.encode(" " + w) for w in said]
-        got = self.net.align(self.last.sound, self.tokens.sot_sequence, [sum(ids, [])], [1500])[0].text_token_probs
+        got = self.net.align(self.last.sound, self.tokens.sot_sequence, [sum(ids, [])], [min(1500, 2 * self.last.sound.shape[1])])[0].text_token_probs
         got, at, each = [max(p, 1e-9) for p in got], 0, []
         for w, mine in zip(said, ids):
             marks = len(re.search(r"\W*$", w)[0])
@@ -123,7 +123,7 @@ class Judge:
         """From when to when each word of a sentence was said, in the sound that was heard last, which is so many seconds long."""
         ids = [self.tokens.encode(" " + w) for w in said]
         first = {}
-        for token, at in self.net.align(self.last.sound, self.tokens.sot_sequence, [sum(ids, [])], [min(3000, int(100 * seconds))])[0].alignments:
+        for token, at in self.net.align(self.last.sound, self.tokens.sot_sequence, [sum(ids, [])], [min(2 * self.last.sound.shape[1], int(100 * seconds))])[0].alignments:
             first.setdefault(token, .02 * at)
         ends = np.cumsum([0] + [len(x) for x in ids])
         return [(w, first[a], first.get(b, seconds)) for w, a, b in zip(said, ends[:-1], ends[1:])]

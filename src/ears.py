@@ -103,11 +103,29 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
             raise
         model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=6)
         model.many = other
+    if not other:
+        brisk(model)
     try:
         model.judge = Judge(model)
     except Exception:                           # another version of the speech model's program: he is heard all the same, only without the names
         pass
     return model
+
+
+SHORT, ROOM = 1000, 200                   # hundredths of a second the English models are given at least, and how much silence behind his last word
+
+
+def brisk(model):
+    """The model takes in thirty seconds of sound for every phrase, and behind his words that is nothing but filling. Without a graphics card reading the filling is most of the
+    time he waits. So most of it is left out: a phrase of two seconds is ten seconds long then and not thirty. Measured for the English models only."""
+    whole = model.encode
+
+    def encode(features):
+        if getattr(features, "ndim", 0) == 2 and features.shape[1] == 3000:
+            filled = np.flatnonzero(features.any(0))
+            features = features[:, :min(3000, max(SHORT, (int(filled[-1]) + 1 if len(filled) else 0) + ROOM + 49) // 50 * 50)]
+        return whole(features)
+    model.encode = encode
 
 
 def take(model, sound):
