@@ -31,14 +31,16 @@ lock = threading.Lock()
 flat = lambda text: " ".join(str(text or "").split()).casefold()
 
 
-def where(window, web, fields, button):
-    """What tells one form from another: the page or the program, its fields and its button. Not the title of a program, which often says what was typed last."""
+def where(window, web, fields, button, numbers=True):
+    """What tells one form from another: the page or the program, its fields and its button. Not the title of a program, which often says what was typed last.
+    numbers: do those in the address count? Not for a form that gets a new one with every save, such as /orders/57/edit."""
     if web:
         try:
             u = urlsplit(window.url)
         except ValueError:                      # an address that is none
             return json.dumps([window.url, sorted(map(flat, fields)), flat(button)])
-        site = [u.netloc.casefold(), u.path.rstrip("/"), sorted(x for x in parse_qsl(u.query, True) if not PASSING.fullmatch(x[0])), u.fragment if "/" in u.fragment else ""]       # "#/orders/new" is a page of its own, "#top" is not
+        path = u.path.rstrip("/")
+        site = [u.netloc.casefold(), path if numbers else re.sub(r"\d+", "0", path), sorted(x for x in parse_qsl(u.query, True) if not PASSING.fullmatch(x[0])), u.fragment if "/" in u.fragment else ""]       # "#/orders/new" is a page of its own, "#top" is not
     else:
         site = [flat(getattr(window, "app", ""))]
     return json.dumps([site, sorted(map(flat, fields)), flat(button)])

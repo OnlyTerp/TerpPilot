@@ -351,6 +351,8 @@ class Filler(bulk.Bulk):
     """bulk.py's way of filling in a form, for the fields and buttons he showed."""
     DO, PROMPT, last, swift, look = set(), "", None, True, (0, [])
 
+    numbers = False                             # it goes on in forms whose address is a new one after every save, see place()
+
     def __init__(self, host, window, plan):
         super().__init__(host)
         self.terppilot, self.window, self.web, self.plan, self.silent = host.terppilot, window, hasattr(window, "tap"), plan, False
