@@ -328,24 +328,10 @@ class Tree:
 
     def back_to(self, item):
         """The beginning of something larger than the window, such as the main part, while he is in the middle of it. Windows gives only the piece that shows as its place,
-        so nothing says where it begins: the page is sent there, first by its words and then by the first thing in it."""
-        was = self.depth()
-        if not was:                             # it is at the top, or does not say where it is
-            return True
-        self.window.stir()
-        inside = next((y for y in self.items[self.items.index(item) + 1:] if y["kind"] == "heading"), None)
-        for x in filter(None, (item, inside)):
-            with contextlib.suppress(page.comtypes.COMError, ValueError, AttributeError):
-                r = self.range(x)
-                r.MoveEndpointByRange(1, r, 0)          # its beginning alone
-                r.ScrollIntoView(True)
-                end = time.perf_counter() + .5
-                while time.perf_counter() < end:
-                    if self.depth() != was:
-                        self.window.stir()
-                        return True
-                    time.sleep(.025)
-        return not (inside and inside["off"])
+        and Chrome does not move for what shows already, so the first thing in it is brought into view."""
+        after = self.items[self.items.index(item) + 1:]
+        first = next((y for y in after if y["kind"] == "heading"), None) or next((y for y in after if y["kind"] != "part"), None)
+        return not first or not first["off"] or self.show(first)
 
     def link_in(self, item):
         """The link that a heading has in it, or stands in: the way news and search results are made."""
