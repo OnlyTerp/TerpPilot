@@ -1,6 +1,6 @@
 """His plan is used up in the middle of a request: another brain he has goes on with it, after his yes and never without. The real session, with stand-ins for Claude Code and for a model server.
 
-    python lab/fallback_test.py [part ...]        parts: words places yes no think key gone back page
+    python lab/fallback_test.py [part ...]        parts: words places yes no think key gone back page slept others
 """
 import json, os, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -52,7 +52,7 @@ def halfway(s):
 def words():
     yes = [LIMIT, "Claude AI usage limit reached|1766700000", "You're out of extra usage · resets 3pm", "You’ve hit your weekly limit · resets Dec 28 at 3pm", "5-hour limit reached ∙ resets 3pm", "You've hit your Opus limit · resets 3pm"]
     no = ["API Error: 429 Too many requests", "API Error: 529 Overloaded", "Context limit reached · /compact or /clear to continue", "Credit balance is too low", "rate_limit_error: This request would exceed your organization's rate limit", "Not logged in · Please run /login",
-          "Unable to connect to API", "prompt is too long", "claude exited: ", "You have reached your specified API usage limits", "You've hit your rate limit", "Tool said: You've hit your limit"]
+          "Unable to connect to API", "prompt is too long", "claude exited: ", "You have reached your specified API usage limits", "You've hit your rate limit", "You've reached your maximum context limit", "You've hit your API rate limit", "Tool said: You've hit your limit"]
     for x in yes: check(f"the plan is used up: {x}", fallback.used_up(RuntimeError(x), "claude"))
     for x in no: check(f"an ordinary error: {x}", not fallback.used_up(RuntimeError(x), "claude"))
     codex = RuntimeError(str(dict(message="You've hit your usage limit. Try again at 3:05 PM.", codexErrorInfo="usageLimitExceeded")))
@@ -128,7 +128,35 @@ def page():
     check("he chooses Claude himself: that holds", s.spare.keep(parts.read(said=was), was, was)["brain"]["use"] == "claude"); s.spare.chosen(was, dict(brain=own()["at x"])); check("he chooses a brain himself: nothing changes it back later", s.spare.home is None); return s
 
 
-ALL = dict(words=words, places=places, yes=yes, no=no, think=think, key=key, gone=gone, back=back, page=page)
+def slept():
+    """The old planner or thinker had ended, as after a sleep: only the new one hears that the plan is used up."""
+    s = begin(True); how(steps=TWO); s.terppilot.brain.kill(); until(s.terppilot.brain.gone); how(claude="limit"); r = ask(s, "after a sleep")
+    check("a planner that has to start anew meets the limit: he is asked, and the request goes on", len(asked) == 1 and r[1] == "Fine at home.", (asked, r)); s.close()
+    s = begin(False); s.terppilot.brain.kill(); until(s.terppilot.brain.gone); how(claude="limit"); r = ask(s); check("and after a no it says why, and nothing went anywhere", len(asked) == 1 and "resets 3pm" in r[1] and not M.asked, (asked, r)); s.close()
+    s = begin(True); how(steps=[dict(do="think", needs="")]); until(lambda: s.thinker, 5); s.thinker.kill(); until(s.thinker.gone); s.new_thinker, real = lambda setup=None: (_ for _ in ()).throw(RuntimeError(LIMIT)) if parts.now()["thinker"]["use"] == "claude" else real(setup), s.new_thinker
+    r = ask(s, "why is the sky blue"); check("the same for the thinker", len(asked) == 1 and "Fine at home" in r[1], (asked, r)); return s
+
+
+def others():
+    """What else goes on while another brain stands in."""
+    import choices
+    from types import SimpleNamespace as Fake
+    s = begin(True); how(claude="limit"); ask(s, "one"); s.spare.close(); time.sleep(1.2); how(); own_, mine = s.terppilot, s.terppilot.brain
+    guest = type(own_)(s.hands, None, lambda *a: False, lambda *a, **k: None); guest.host, guest.guest = s.host, Fake(now=None)
+    def looks(): s.spare.over = threading.Event(); s.spare.full["claude"] = time.time() - 60; threading.Thread(target=s.spare.back, args=(s.spare.home,), daemon=True).start()
+    s.terppilot = guest; looks(); time.sleep(3); check("another program is just being let in: nothing is swapped in its hands", guest.brain is None and s.spare.home and parts.now()["brain"]["use"] == "local", (guest.brain, parts.now()["brain"]["use"]))
+    s.terppilot = own_; check("then it goes back, with one planner that is his", until(lambda: s.spare.home is None) and own_.brain is not mine and own_.brain.name != "big-model" and parts.now()["brain"]["use"] == "claude"); s.close()
+    s = begin(True); parts.NOW = {**parts.now(), "brain": parts.mind(own()["at x"], 0, parts.FILE)}; s.spare.home = {r: parts.now()[r] for r in ("brain", "thinker")} | dict(of="claude"); s.new_thinker = lambda setup=None: (_ for _ in ()).throw(RuntimeError(LIMIT))
+    looks(); time.sleep(4); check("the plan does only the thinking: it is not back before the thinker answers", s.spare.home and not any("plan is back" in x for x in texts("note")), texts("note")); s.close()
+    s = begin(True); how(claude="limit"); ask(s, "one"); stands, home = parts.now(), {k: v for k, v in parts.now().items() if k != "away"} | {r: s.spare.home[r] for r in ("brain", "thinker")}; undone, refit = [], choices.refit
+    def slow(*a): parts.NOW, s.spare.home = home, None; return lambda: None, lambda: undone.append(1)
+    choices.refit = slow; page = choices.Choices(Fake(session=s, push=lambda **k: None, learned=None))
+    try: page.replace(parts.read(said=dict(voice=dict(use="none", speed=120))), dict(voice=dict(use="none", speed=120))); no = ""
+    except choices.No as e: no = str(e)
+    choices.refit = refit; check("the plan is back while he changes the voice: the one that stood in does not come back unseen", parts.now()["brain"]["use"] == "claude" and "Choose it once more" in no and undone and not parts.FILE.exists(), (parts.now()["brain"]["use"], no)); how(); parts.FILE.unlink(missing_ok=True); return s
+
+
+ALL = dict(words=words, places=places, yes=yes, no=no, think=think, key=key, gone=gone, back=back, page=page, slept=slept, others=others)
 if __name__ == "__main__":
     for part in sys.argv[1:] or ALL:
         print("==", part, flush=True); how(); s = None
