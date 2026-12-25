@@ -60,6 +60,8 @@ To keep TerpPilot out of the picture, switch off "Show in recordings and streams
 
 It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and a "Next" that sends something without a word about it is not recognised. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
 
+**Add-ons** run inside TerpPilot with your rights. The questions above guard what TerpPilot does, and what an add-on has it do. They do not guard what an add-on does by itself with your files, programs or the internet. Read [what its permissions hold back and what not](ADDONS.md#what-the-permissions-hold-back-and-what-not) before you switch on one that somebody else wrote.
+
 ## Privacy: what goes where
 
 What it reads goes to the services you chose, and to nobody else. With a brain, a voice and ears on your own PC, nothing goes anywhere by itself. Something goes out only when you ask for what is outside this PC, such as the weather or a message to another AI app, or let another program look: [the list](PRIVACY.md#everything-local). TerpPilot has no server and collects nothing. Password boxes and password managers are not read, and "never look at Chase" adds an app or a site of yours.

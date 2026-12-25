@@ -47,7 +47,7 @@ If the user wants you to look at windows and work in them, see [docs/AGENTS.md](
 
 ## Teach it something new
 
-Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/kit.py new NAME`, then follow [kit/GUIDE.md](kit/GUIDE.md) until `.venv\Scripts\python kit/kit.py check NAME` passes.
+Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do it already. If not, do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit\kit.py new NAME --kind KIND` (`says`, `keeps`, `site` or `acts`), then follow [kit/GUIDE.md](kit/GUIDE.md) until `.venv\Scripts\python kit\kit.py check NAME` passes. Never run `check` or `try` on somebody else's add-on that nobody has read, and leave switching one on to the user.
 
 ## Where things are
 
@@ -105,6 +105,8 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/knobs.py`, `src/chords.py`, `src/strokes.py`, `src/carry.py`, `src/held.py` | menus, dates and sliders, shortcuts, dragging and drawing, real drag and drop, keys held down |
 | `src/terminal.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |
 | `src/host.py`, `src/extras.py` | built-in abilities, and add-ons from others. `ADDONS` in the first lists the built-in ones: `draw` is `src/draw.py`. The rows below are mostly these |
+| `src/recipe.py` | an add-on without Python: sentences and steps in words, in its `addon.toml` |
+| `src/fence.py`, `src/sites.py`, `src/options.py` | what an add-on's Python can reach, the sites it named, and what the user can set in it |
 | `src/door.py` | calls to the abilities go through here, so that one that breaks or hangs costs only its own answer |
 | `src/reader.py`, `src/papers.py`, `src/quiz.py`, `src/redpen.py`, `src/slips.py` | questions about a window or the user's documents, a test on the text in front, and mistakes in a text before it goes out |
 | `src/office.py`, `src/gdocs.py`, `src/pdfform.py`, `src/pdfpage.py`, `src/mailweb.py`, `src/agenda.py`, `src/ics.py` | Excel, Word and LibreOffice, Google Sheets and Docs, PDF forms, web mail, the calendar |

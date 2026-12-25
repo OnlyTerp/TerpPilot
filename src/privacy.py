@@ -43,6 +43,8 @@ FILES.append(("phones.json", "which phones you paired", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
+FILES.append(("addons-removed", "add-ons you removed or replaced", False))
+FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 
 # ---- secrets --------------------------------------------------------------
 _PASS = r"passwor[dt]|kennwort|mots? de passe|contrase[nñ]a|senha|palavra-passe|parola d'ordine|clave (?:secreta|de acceso|del? wi-?fi)|passcode|passphrase"          # in the six languages he can speak

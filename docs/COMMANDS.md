@@ -197,6 +197,29 @@ More: [Routines and reminders](ROUTINES.md).
 - "Put 45 in C7." In the Google sheet that is open in your browser.
 - Mark some text, hold **Ctrl+Alt+D** and say "shorter", "more polite" or "make it a list". Then go on with "even shorter" or "back to the original". [How that works](APPS.md#changing-text-you-marked), and [numbers, signs and lists](APPS.md#dictating-numbers-signs-and-lists) while you dictate.
 
+## With an add-on
+
+These come with TerpPilot and are off until you switch them on, in Settings under Add-ons. [All of them, and what each may do](GALLERY.md).
+
+- *How many ounces is 250 grams?* (`convert`)
+- *Is it too late to call Sam in Sydney?* (`worldclock`)
+- *Keep score for Sam and Alex.* (`score`)
+- *I spent 12.50 on lunch.* *How much did I spend on food this month?* (`spending`)
+- *Eight rounds of forty seconds work and twenty rest.* (`rounds`)
+- *Track running for me as a habit.* (`streaks`)
+- *Add up the prices on this page.* (`tally`)
+- *Do I have anything not pushed?* (`repo`, needs Git)
+- *Tick all the boxes.* (`boxes`)
+- *I lent Sam my drill until Friday.* (`loans`)
+- *Make a checklist called packing: passport, charger, socks and toothbrush.* (`checklists`)
+- *Give Anna, Ben and Cleo two minutes each.* (`turns`)
+- *Walk me through the recipe on this page, one step at a time.* (`cook`)
+- *Keep track of when I water the plants, it should be about every ten days.* (`care`)
+- *Read me the file lighthouse.epub from my downloads.* (`bookmark`)
+- *How is the air quality in Lisbon?* (`air`, asks Open-Meteo.com)
+
+[How to switch one on](ADDONS.md#try-one-now). Those that [somebody else wrote](ADDONS.md#get-one-from-somebody-else) are worth reading first.
+
 ## When something is wrong with the PC
 
 - "My printer is offline." "Why is my PC slow?" It looks for the cause, says it, and repairs what it can after your yes.

@@ -1974,17 +1974,19 @@ class Session:
             self.log("beside", text=text)
             threading.Thread(target=self.sounded, args=(step,), daemon=True).start()
             return True
-        if not extras.those(self.host, "there"):
+        there = extras.those(self.host, "there")
+        if not there:
             return False
         step = self.host.quick(reflex.gist(text), self.desktop.current())
         mate = step and self.host.owner(step["do"])
-        if not isinstance(mate, extras.Extra) or not mate.there() or "windows" in mate.about["may"]:
+        if not isinstance(mate, extras.Extra) or mate not in there or "windows" in mate.about["may"]:
             return False
         self.log("beside", text=text)
 
         def go():
             try:
                 back = mate.serve(step, None)
+                undo.beside(self.terppilot, mate, step)
                 if asks and asks["who"] == f"The add-on {mate.name}":
                     self.answer(False, "later", asks)
             except Exception as e:
@@ -2575,7 +2577,7 @@ class Session:
         """What stands under a question that is not TerpPilot's. Nothing in it comes from the one who asks. own: an add-on's own words."""
         if who.startswith("The add-on "):
             a = self.host.addons.get(who.removeprefix("The add-on "))
-            may = [extras.MAY[p][0] for p in a.about["may"]] if isinstance(a, extras.Extra) else []
+            may = extras.may(a.about) if isinstance(a, extras.Extra) else []
             return "Somebody else wrote it" + (", and these are its own words" if own else "") + (f". It may {', '.join(may)}" if may else "")
         job = who and self.outside.now
         return self.outside.about(job) if job and job.who == who else ""

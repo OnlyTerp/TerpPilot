@@ -14,7 +14,7 @@ from pathlib import Path
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
 SRC = TOP / "src" if (TOP / "src").is_dir() else TOP
-HIDE, CI = 0x08000000, bool(os.environ.get("GITHUB_ACTIONS"))
+HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACTIONS"))
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
@@ -78,6 +78,7 @@ TESTS.append("afresh_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("filling_test.py")
 TESTS.append("winlist_test.py")
+TESTS.append("addon_together_test.py")
 TESTS.append("react_test.py"); STRICT.add("react")
 
 TESTS.append("held_test.py plain")
@@ -106,6 +107,7 @@ TESTS.append("gaps_test.py")
 TESTS.append("opening_test.py")
 TESTS.insert(12, "oddpcs_test.py")
 TESTS.append("madeup_test.py")
+TESTS.insert(12, "addon_escape_test.py"); STRICT.add("addon_escape")
 TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
 ELSEWHERE["card"] = ELSEWHERE["ordinary"] = "Chrome and a hidden desktop"
 ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short` takes five minutes, the whole day an hour"
@@ -113,6 +115,7 @@ TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 TESTS.append("meter_test.py")
 TESTS.append("fault_test.py"); STRICT.add("fault")          # where it went wrong, and never a word of what it was about
+TESTS.append("gallery_test.py")
 TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("saves_test.py")
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
@@ -141,6 +144,7 @@ TESTS.append("rowbook_test.py")          # rows that went into a form before a c
 TESTS.append("users_stops_test.py"); STRICT.add("users_stops")          # what simulated users say to stop, hold on and be quiet
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say
 TESTS.insert(21, "monitors_test.py")
+TESTS.insert(12, "addon_sites_test.py"); STRICT.add("addon_sites")
 
 
 TESTS.append("typing_sim_test.py")          # whole dictations into an editor with faults of its own
@@ -159,6 +163,8 @@ TESTS.insert(20, "onair_test.py words")
 TESTS.append("ways_test.py")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
+TESTS.append("addon_options_test.py")
+TESTS.append("addon_settings_test.py")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
 TESTS.insert(8, "silence_test.py"); STRICT.add("silence")          # with "window" the whole way by keys, on a hidden desktop
 
@@ -175,6 +181,8 @@ def files(top=TOP):
 
 TESTS.append("byname_test.py"); STRICT.add("byname")
 TESTS.append("bullets_test.py words")          # without "words" it types lists into a Chrome
+TESTS.append("addon_share_test.py")
+TESTS.append("addon_words_test.py"); STRICT.add("addon_words")          # those without Python
 TESTS.append("lesson_test.py"); STRICT.add("lesson")          # its page, desk and whole parts need Chrome and a hidden desktop
 
 
@@ -302,7 +310,8 @@ def read(paths, tmp, top=TOP, public=SRC != TOP):
             found = pool.map(javascript, [(x, tmp / f"js{n}") for n, (_, x) in enumerate(js)])
             bad += [(p, *x) for (p, _), x in zip(js, found) if x]
     elif js: print("LOOK  no Node.js here, so the windows' JavaScript was not read")
-    if ps:
+    if ps and not shutil.which("powershell"): print("LOOK  no PowerShell here, so the scripts were not read")
+    elif ps:
         r = subprocess.run(["powershell", "-NoProfile", "-Command", POWERSHELL], cwd=top, input="\n".join(ps), capture_output=True, encoding="utf-8", errors="replace", creationflags=HIDE)
         rows = [x.split("|", 2) for x in r.stdout.splitlines() if x.count("|") > 1]
         bad += [(top / f, int(n), "does not compile: " + why) for f, n, why in rows]
@@ -341,6 +350,7 @@ def settings(example, code, parts):
     """setup.example.toml shows every setting that parts.py takes, with every choice, and nothing else. And every one that the code reads can be set, and the other way round."""
     out, there, table = [], {}, None
     for n, line in enumerate(example.splitlines(), 1):
+        if re.match(r"(?:# )?\[options\.\w+\]", line): table = None; continue         # what stands there is for each add-on to say
         if head := re.match(r"(?:# )?\[(\w+)(?:\.\w+)?\]", line): table = there.setdefault(head[1], [n, {}, ""]); fields = {k: list for k in parts.SERVER} | dict(command=str) if head[1] == "servers" else parts.FIELDS.get(head[1]); continue
         if table is None: continue
         table[2] += line + "\n"; said = re.match(r"#?\s*(\w+) = (.+)", line)

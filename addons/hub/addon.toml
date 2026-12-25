@@ -1,0 +1,55 @@
+name = "hub"
+about = "Tells you what waits for you on GitHub: pull requests that want your review, whether the checks passed on your last one, new issues, and what is assigned to you. It only reads. It needs a key of yours that can only read: a fine-grained token in the Windows variable TERPPILOT_GITHUB_TOKEN."
+author = "TerpPilot"
+version = "0.1"
+
+# The key: on github.com, Settings, Developer settings, Personal access tokens, Fine-grained tokens. Give it an end date, choose the repositories, and under
+# Repository permissions set these four to "Read-only": Pull requests, Issues, Actions, Commit statuses. Metadata comes with them. Nothing else, and nothing with "write".
+# Such a key sees the private repositories of one owner, you or one organization, besides everything that is public.
+# Do not use a token here that can write: it would work, but this add-on has no use for it.
+#
+# sites: GitHub's own address for programs, and no other. Nothing is ever sent there but questions.
+# private: names of your repositories, titles and people stay out of TerpPilot's own logs. The model that answers you still reads them.
+may = ["sites", "private"]
+
+[sites]
+"api.github.com" = {key = "TERPPILOT_GITHUB_TOKEN", header = "Authorization", as = "Bearer {key}"}
+
+[options]
+repositories = {is = [], about = "Repositories of others that you ask about by their short name, each as owner/name"}
+
+[[try]]
+say = "Which pull requests wait for me?"
+do = "hub"
+
+[[try]]
+say = "Did the checks pass on my last pull request?"
+do = "hub"
+
+[[try]]
+say = "Any new issues in terppilot?"
+do = "hub"
+
+[[try]]
+say = "What is assigned to me on GitHub?"
+do = "hub"
+
+[[try]]
+say = "Is CI green on pull request 12 in terppilot?"
+do = "hub"
+
+[[try]]
+say = "Do I have anything not pushed in terppilot?"
+do = ""
+
+[[try]]
+say = "Merge my last pull request."
+do = ""
+
+[[try]]
+say = "Open GitHub."
+do = ""
+
+[[try]]
+say = "Are there any issues with my printer?"
+do = ""
