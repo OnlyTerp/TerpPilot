@@ -593,7 +593,11 @@ class Window(Fresh):
         if getattr(self, "ocr", "") and isinstance(check, dict) and ("shows" in check or "gone" in check):
             from sight import stands_in
             text = str(check.get("shows", check.get("gone")))
-            there = proof.stands_in(text, seen) or stands_in(text, self.ocr if new is None else "\n".join(new))       # text recognition takes 0 for O and loses spaces
+            read = self.ocr if new is None else "\n".join(new)
+            there = proof.stands_in(text, seen) or (proof.stands_in(text, read) if proof.flat(text) in proof.flat(read) else stands_in(text, read))       # text recognition takes 0 for O and loses spaces
+            is_on = (self.rows.get(check.get("id")) or {}).get("selected") if "selected" in check else None
+            if is_on is not None and bool(is_on) != bool(check["selected"]):       # the words stand there, but that one is not the chosen one
+                return False
             return there == ("shows" in check) and ("shows" in check or new is None or not self.busy())
         if isinstance(check, str):
             check = dict(shows=check)

@@ -72,6 +72,9 @@ check("and a line written so is not gone", not gone("Ada's list", "Ada\u2019s li
 check("Row 1 is gone though Row 10 is there, and 5 is not shown by 15 or 50", gone("Row 1", "Row 10", "Row 11") and not shows("5", "15", "50") and not gone("Row 1", "Row 10", "Row 1") and shows("5", "5.00") and shows("9:00", "09:00") and shows("5551234567", "+15551234567"))
 check("Connected is not in Disconnected, nor in Not connected", not shows("Connected", "Disconnected") and not shows("Connected", "Earbuds, Not connected") and gone("Connected", "Not connected") and gone("Installed", "Uninstalled") and shows("Connected", "Not connected", "Connected"))
 check("but a piece of a sentence or a word is still there", shows("forget the milk", "Do not forget the milk") and shows("Lovelace", "AdaLovelace") and not gone("report", "Reports") and shows("\u4fdd\u5b58", "\u5df2\u4fdd\u5b58"))
+painted = lambda x, ocr, on=None: pilot.Window.holds(Fake(text="", ocr=ocr, rows={1: dict(role="RadioButton", label="Large", selected=on)}), x)
+check("and so in a window that is read from its picture", painted(dict(gone="Row 1"), "Row 10\nRow 2") and not painted(dict(shows="Connected"), "Disconnected") and not painted(dict(shows="5"), "Total 15") and painted(dict(shows="Order 10"), "0rder1O") and painted(dict(shows="Large"), "Small Large"))
+check("there the one that is meant has to be chosen, too", not painted(dict(id=1, shows="Large", selected=True), "Small Large", False) and painted(dict(id=1, shows="Large", selected=True), "Small Large", True) and painted(dict(id=1, shows="Large", selected=True), "Small Large"))
 cut = "The minutes of the long meeting about the new kitchen " * 4
 check("a name that was told cut off is found by its beginning", not gone(cut[:160] + "...", cut) and shows(cut[:160] + "...", cut) and gone(cut[:160] + "...", "Another line"))
 v = lambda want, has: held(dict(id=1, value=want), value=has)
