@@ -666,9 +666,7 @@ class Files:
                 self.rest.setdefault(root, collections.deque()).extend(todo)
                 break
             d = todo.popleft()
-            rows = self.scan(d)
-            with self.lock:
-                self.dirs[d] = rows
+            rows = self.known(d)
             count += len(rows)
             if d[len(root):].count("\\") < 7:
                 todo += [os.path.join(d, r[0]) for r in rows if self.inside(r[0], r[1])]
@@ -689,6 +687,22 @@ class Files:
             pass
         return out
 
+    def known(self, d):
+        """What is in this folder now. A folder in it that was renamed, moved or thrown away takes along what was in it: Windows only tells of the folder itself, and says it here, where it was."""
+        rows = self.scan(d)
+        with self.lock:
+            now, was = {r[0] for r in rows if r[1] == "folder"}, self.dirs.get(d, ())
+            self.dirs[d] = rows
+        for p in [os.path.join(d, r[0]) for r in was if r[1] == "folder" and r[0] not in now]:
+            if rows or not os.path.isdir(p):        # nothing at all can also mean that this folder could not be read just now
+                self.forget(p)
+        return rows
+
+    def forget(self, d):
+        with self.lock:
+            for x in [x for x in self.dirs if x == d or x.startswith(d + "\\")]:
+                del self.dirs[x]
+
     def fresh(self):
         """Look again at the folders Windows said have changed."""
         time.sleep(.004)
@@ -697,14 +711,9 @@ class Files:
             if d.endswith("\\*"):
                 self.walk(d[:-2], d[:-2])
             elif root and not os.path.isdir(d):
-                with self.lock:
-                    for x in [x for x in self.dirs if x == d or x.startswith(d + "\\")]:
-                        del self.dirs[x]
+                self.forget(d)
             elif root and (d in self.dirs or not SKIP & set(d.casefold().split("\\"))):
-                rows = self.scan(d)
-                with self.lock:
-                    self.dirs[d] = rows
-                for r in rows:
+                for r in self.known(d):
                     p = os.path.join(d, r[0])
                     if self.inside(r[0], r[1]) and p not in self.dirs:
                         self.walk(p, root)
