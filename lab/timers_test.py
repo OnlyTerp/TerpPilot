@@ -94,6 +94,7 @@ w.past.begin(); w("cancel the timer"); ok("cancel one that stands", not w.timers
 w.h.clicked(dict(do="remove", id=w.h.listed()["timers"][0]["id"])); ok("removed in the panel", not w.timers.all and w.on_disk() == []); w.close()
 
 # ---- closed while it stands -----------------------------------------------------------
+w = World("hurry"); keep = w.box.keep; w.box.keep = lambda rows, only="": (time.sleep(.15), keep(rows))[1]; w.timers.add(60, "eggs"); time.sleep(.05); w("pause the timer"); w.close(); ok("paused and closed while Windows is still taking the one before: it does not ring for it", not w.box.rows, w.box.rows)
 w = World("restart"); w.timers.add(2, "eggs"); w("pause the timer"); box = w.box; ok("paused with two seconds to go", w.timers.paused and not w.rang, (w.timers.all, w.rang)); w.close(); ok("closed: nothing on Windows' list, the file has what is left", not box.rows and [("left" in t) for t in w.on_disk()] == [True], (box.rows, w.on_disk()))
 time.sleep(2.5); w = World("restart", box); time.sleep(.3); ok("opened after its time: still paused, not rung, not on Windows' list", len(w.timers.paused) == 1 and not w.timers.list and not w.rang and not box.rows, (w.timers.all, w.rang, box.rows))
 w("carry on with the timer"); ok("and goes on from where it was: it rings, once", until(lambda: w.rang) and w.rang == ["eggs"] and not time.sleep(.2) and len(w.rang) == 1 and w.on_disk() == [], w.rang); w.timers.add(600, "tea"); w("pause the timer"); w.close()

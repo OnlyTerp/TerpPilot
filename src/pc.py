@@ -651,6 +651,8 @@ class Timers:
 
     def watch(self):
         due, tries = list(self.ringing), 0      # these rang, and nobody answered before this program was closed. tries: how often Windows did not take the list
+        left, ahead = list(self.list), lambda rows: {self.name(dict(at=at)): (at + self.AFTER, "Time " + t["what"] if t["what"].startswith("to ") else t["what"][:1].upper() + t["what"][1:],
+                              clock(at, False) if t.get("kind") else f"Time's up. It was set for {clock(at, False)}.", "alarm" if t.get("kind") == "alarm" else True) for t in rows for at in when.ahead(t)}
         while not self.closed:
             now = time.time()
             with self.lock:
@@ -672,8 +674,7 @@ class Timers:
                     pass
             due = []
             if self.bell:
-                took = self.unread or self.bell.keep({self.name(dict(at=at)): (at + self.AFTER, "Time " + t["what"] if t["what"].startswith("to ") else t["what"][:1].upper() + t["what"][1:],
-                                                         clock(at, False) if t.get("kind") else f"Time's up. It was set for {clock(at, False)}.", "alarm" if t.get("kind") == "alarm" else True) for t in left for at in when.ahead(t)})
+                took = self.unread or self.bell.keep(ahead(left))
                 self.waker.set(min([t["at"] for t in left if t.get("kind") == "alarm"], default=None))
                 k.SetThreadExecutionState(0x80000003 if loud else 0x80000000)       # the PC and its screen stay on while an alarm rings
             if new:
@@ -681,6 +682,8 @@ class Timers:
             self.alarm.set(min([t["at"] for t in left] + loud, default=None))
             tries = 0 if not self.bell or took else tries + 1            # Windows can be too busy for it. Left like that, it would ring for a timer that he has called off
             k.WaitForMultipleObjects(2, (w.HANDLE * 2)(self.poke, self.alarm.handle), False, 1000 if 0 < tries < 20 and getattr(self.bell, "on", False) else 0xFFFFFFFF)
+        if self.bell and not self.unread and self.list != left:         # paused or called off in the very moment of closing: else Windows rings for it all the same
+            self.bell.keep(ahead(self.list))
 
     def close(self):
         self.closed = True
