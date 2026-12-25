@@ -18,7 +18,7 @@ import parts
 import when
 
 # Only what the two programs say about the plan itself. "Too many requests", an overloaded service, a full conversation and a key without credit are something else
-CLAUDE = re.compile(r"(?i)(?:claude exited:)?\s*(?:claude (?:ai )?usage limit reached|you['\u2019]ve (?:hit|reached) your (?!rate|context|spend|request)(?:[\w.-]+ ){0,3}limit\b|"
+CLAUDE = re.compile(r"(?i)(?:claude exited:)?\s*(?:claude (?:ai )?usage limit reached|you['\u2019]ve (?:hit|reached) your (?!(?:[\w.-]+ ){0,3}(?:rate|context|spend|spending|requests?|tokens?|output) )(?:[\w.-]+ ){0,3}limit\b|"
                     r"you['\u2019]re out of (?:extra )?usage\b|(?:5-hour|weekly|session|usage|opus|sonnet|fable) limit reached)")
 CHATGPT = re.compile(r"(?i)\busage_?limit_?(?:exceeded|reached)\b|you['\u2019]ve hit your usage limit")
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
@@ -185,22 +185,25 @@ class Spare:
     def back(self, home):
         """Waits for the plan, tries it with a question of our own, and only then goes back to it, between two requests."""
         s, at = self.s, self.full[home["of"]] + 30
-        free = lambda: not (s.active or s.pending or s.head or s.trying) and s.jobs.empty()
+        free = lambda: not (s.terppilot.guest or s.active or s.pending or s.head or s.trying) and s.jobs.empty()
         while self.home is home and not self.over.wait(min(1, max(.05, at - time.time()))):
             if time.time() < at or not free():
                 continue
-            now, fresh = parts.now(), None
+            now, fresh, mine = parts.now(), None, s.terppilot
             new = {k: v for k, v in now.items() if k != "away"} | {r: home[r] for r in ("brain", "thinker")}
             try:
                 fresh = s.new_brain(new)
+                if home["brain"]["use"] != home["of"]:          # the plan does only the thinking, so that is what has to answer
+                    s.new_thinker(new).close()
             except Exception as e:
                 at = max(until(e, home["of"]) + 30 if used_up(e, home["of"]) else 0, time.time() + AGAIN)
+                fresh and fresh.close()
                 s.log("note", text=f"not back yet: {e!r}"[:300])
                 continue
-            with s.terppilot.busy:
-                ok = self.home is home and parts.now() is now and free() and not self.over.is_set()
+            with mine.busy:
+                ok = s.terppilot is mine and self.home is home and parts.now() is now and free() and not self.over.is_set()
                 if ok:
-                    old, s.terppilot.brain, s.goals, s.terppilot.sent = s.terppilot.brain, fresh, 0, 0
+                    old, mine.brain, s.goals, mine.sent = mine.brain, fresh, 0, 0
                     self.home = None
                     self.full.pop(home["of"], None)
                     self.quiet.pop(home["of"], None)

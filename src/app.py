@@ -2850,24 +2850,29 @@ class Session:
                     raise brains.Down("It is back, but that window shows another page by now, so I stopped. Ask me again if you still want it.")
                 if isinstance(old, brains.Web) and not old.gone():
                     return old                  # it forgets a question that was not answered, and the rest it still knows
-            elif not brains.lost(old, e):
-                fresh = self.spare and self.spare.offer(e)         # his plan is used up, and he may have another brain
-                if not fresh:
+            stands = None                       # his plan is used up, and he may have another brain
+            if not isinstance(e, line.Away) and not brains.lost(old, e):
+                stands = self.spare and self.spare.offer(e)
+                if not stands:
                     return None
-                old.kill()
-                self.goals, self.terppilot.sent = 0, 0
+            if not stands:
+                self.log("note", text=f"a new planner, because: {e!r}"[:300])
+                try:
+                    fresh = self.new_brain()
+                except line.Away as again:
+                    e, failed = again, failed + 1
+                    continue
+                except Exception as no:         # the old one had ended, as after a sleep, and only the new one says it
+                    stands = self.spare and self.spare.offer(no)
+                    if not stands:
+                        raise
+            old.kill()
+            self.goals, self.terppilot.sent = 0, 0
+            if stands:                          # he took his time to answer
+                fresh = stands
                 if was and was[1] and not undo.same_page(window, was):
                     self.terppilot.brain = fresh
                     raise brains.Down("That window shows another page by now, so I stopped. Ask me again if you still want it.")
-                return fresh
-            self.log("note", text=f"a new planner, because: {e!r}"[:300])
-            try:
-                fresh = self.new_brain()
-            except line.Away as again:
-                e, failed = again, failed + 1
-                continue
-            old.kill()
-            self.goals, self.terppilot.sent = 0, 0
             return fresh
 
     def carry_out(self):
@@ -3088,7 +3093,8 @@ class Session:
             except Exception as e:
                 if brain and self.terppilot.gone():        # some brains call a dropped answer an error
                     return ""
-                if again and brain and (fresh := self.spare and self.spare.offer(e, "brain" if brain is self.searcher else "thinker")):
+                web = brain is self.searcher if brain else needs == "web" and brains.searches()          # no brain: it was to start only now, and could not
+                if again and (fresh := self.spare and self.spare.offer(e, "brain" if web else "thinker")):
                     if fresh is not True:
                         with self.terppilot.busy:
                             old, self.terppilot.brain, self.goals, self.terppilot.sent = self.terppilot.brain, fresh, 0, 0
