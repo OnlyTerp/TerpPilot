@@ -24,8 +24,10 @@ SAYS = [re.compile(x) for x in (
     rf"find (?:me )?(?:that|the) {NOUN} about (?P<words>.+?) (?:that )?i {SAW}(?: (?P<then>{WHEN}))?")]
 
 # His own words have to be about a page he was on. A page that he only has read to him cannot have his history looked up.
-ASKED = re.compile(r"\bhistory\b|\bi(?:'ve| have| had| did| just| already)?(?: \w+)? (?:see|saw|seen|read|visit(?:ed)?|look(?:ed)? at|was (?:on|at|reading|looking)|found|came across|opened|had open)\b"
-                   r"|\b(?:verlauf|gesehen|gelesen|historial|vi|le\u00ed|historique|vue?s?|lue?s?|hist\u00f3rico|li|cronologia|visto|letto)\b", re.I)
+ASKED = re.compile(r"\b(?:my|browser|browsing)(?: \w+)? history\b|\bi(?:'ve| have| had| did| just| already)?(?: \w+)? (?:see|saw|seen|read|visit(?:ed)?|look(?:ed)? at|was (?:on|at|reading|looking)|found|came across|opened|had open)\b"
+                   r"|\bverlauf\b|\bhabe? ich\b.*\b(?:gesehen|gelesen)\b|\bich\b.*\b(?:gesehen|gelesen) habe?\b|\bmi historial\b|\b(?:que|d\u00f3nde|donde) (?:vi|le\u00ed)\b|\bmon historique\b|\b(?:ai-je|j'ai) (?:vue?s?|lue?s?)\b"
+                   r"|\bmeu hist\u00f3rico\b|\b(?:que|onde)(?: eu)? (?:vi|li)\b|\bmia cronologia\b|\bho (?:visto|letto)\b", re.I)
+HERE = re.compile(r"(?:(?:please|can you|could you|now|just|and) )*(?:read|sum|summari[sz]e|explain|translate|lies|lee|lis|r\u00e9sume|leia|leggi)\b", re.I)        # about the page in front of him
 OPENS = re.compile(r"\b(?:yes|yeah|yep|sure|please|okay|ok|open|go|show|take|first|second|third|one|two|three|that|it|ja|\u00f6ffne|erste|zweite|dritte|s\u00ed|abre|oui|ouvre|sim|s\u00ec|apri)\b", re.I)
 READS = re.compile(r"\b(?:read|sum|summari[sz]e|explain|translate|what|page|lies|lee|lis|leia|leggi)\b", re.I)
 
@@ -89,7 +91,7 @@ class Addon:
         if act not in ("find", "open"):
             raise RuntimeError(f"seen cannot {act}")
         said = str(self.host.said or "")
-        if not ASKED.search(said) and not (act == "open" and not step.get("words") and OPENS.search(said) and not READS.search(said)):
+        if not (ASKED.search(said) and not HERE.match(said.strip())) and not (act == "open" and not step.get("words") and OPENS.search(said) and not READS.search(said)):
             raise RuntimeError("I only look in the browser history when you ask for a page you were on")
         return getattr(self, act)(step)
 

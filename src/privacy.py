@@ -536,6 +536,7 @@ class Privacy:
             held.append(s.notes.path.name)
         since or meter.book.forget()
         past = s.terppilot.past
+        s.terppilot.brought = [x for x in getattr(s.terppilot, "brought", ()) if x[0] < since]
         with past.lock:
             past.done = [d for d in past.done if d.at < since]
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
