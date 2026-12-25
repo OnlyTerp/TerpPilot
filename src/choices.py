@@ -539,6 +539,11 @@ def source(m):
     return dict(claude="claude", chatgpt="chatgpt", local=f"at {m.get('address')}", api=f"key {m.get('key')}")[m["use"]]
 
 
+def signed(who):
+    """With everything on this PC those programs are not started just because this page opens: they reach out by themselves. Then only whether they are there is known, and trying one says the rest."""
+    return accounts.state(who) if not parts.stays() else "unknown" if accounts.program(who) else "missing"
+
+
 class Choices:
     """What the page asks for, one thing after the other, and what it shows."""
 
@@ -595,7 +600,7 @@ class Choices:
                 places.update(dict.fromkeys(new, ""))
             heard = threading.Thread(target=lambda: self.offers.update(together(**{a: lambda a=a: nearby.offers(a) for a in theirs})), daemon=True)
             heard.start()
-            got = together(claude=lambda: accounts.state("claude"), chatgpt=lambda: accounts.state("chatgpt"), **{a: lambda a=a: models(a) for a in places if a not in new})
+            got = together(claude=lambda: signed("claude"), chatgpt=lambda: signed("chatgpt"), **{a: lambda a=a: models(a) for a in places if a not in new})
             heard.join(25)
             self.found = dict({k: had[k] for k in ("ears", "voices") if had.get(k)}, **got, **new, places=places, card=card())
             if "ears" not in self.found or "voices" not in self.found:         # those do not change while it runs, and the first time they take seconds
@@ -748,6 +753,8 @@ class Choices:
             self.show()
             if do == "address":
                 return self.serve(what, id) if what in ("ears", "voice") else self.address(id)
+            if id in accounts.NAMES and self.found and self.found.get(id) == "unknown":        # not asked when the page opened, see signed(). Now he wants it
+                self.found[id] = accounts.state(id)
             got = getattr(self, "to_" + dict(brain="mind", thinker="mind", voice="voice", ears="ears", addons="addons")[what])(d, do == "try")
             if got:
                 self.tried[mark] = dict(got, of=of)
