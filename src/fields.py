@@ -185,6 +185,8 @@ SCALES = {"thousand": 1000, "million": 10 ** 6, "billion": 10 ** 9}
 def number(text):
     """Digits for a number that was said, or nothing if it is not one single number: "nineteen ninety nine" is a year or a price, so it is neither here."""
     text = re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "", text.strip().casefold())
+    if re.match(r"0\d", text):                      # a postcode or a code, and its zero is part of it
+        return ""
     said = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text).split()
     minus = bool(said) and said[0] in ("minus", "negative")
     said = said[minus:]
@@ -244,6 +246,8 @@ COIN = re.compile(r"(?i)(-?)([$\u20ac\u00a3])? ?(.+?)(?: ?(%|\u20ac)| (percent|d
 def amount(text, only=None, sheet=False):
     """A number in digits, or nothing. only: the sign that the box has already, so it is not written again; " " for a box that takes no sign at all. sheet: with the signs a sheet understands."""
     m = COIN.fullmatch(re.sub(r"[.!]+$", "", text.strip()))
+    if sheet and re.fullmatch(r"\d[\d ,.]* ?pounds?[.!]?", text.strip(), re.I):          # a weight as well as money
+        return ""
     if not m or not (n := number(m[3])) or m[2] and m[4] or m[1] and n[0] == "-":
         return ""
     if m[6]:

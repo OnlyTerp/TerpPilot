@@ -121,8 +121,8 @@ def aim():
 # ---- what is kept, and how long --------------------------------------------------------
 def words_kept():
     s = texts.session(); doc = texts.Doc("Something else stands here now."); past = onward.Went(texts.look(s, doc), "a"); past.put(texts.look(s, doc), ("the red lamp", "Shorter.", "a")); s.changed = past; lastsaid.said.clear()
-    d = dictate.Dictation(s); told = []; d.on, d.key, d.held, d.tell, d.settle, d.text = True, True, lambda: "", lambda *a: None, lambda: None, "Another one."; d.box = texts.look(s, doc).box; d.onto = onward.Onward(s, past, texts.look(s, doc)); s.dictated = lambda *a: told.append(a)
-    d.finish(); check("words that sounded like going on, and there was nothing to go on with: not lost", (told, [x.text for x in lastsaid.said]), ([(onward.LOST, "Mark it and say that again")], ["Another one."]))
+    d = dictate.Dictation(s); told = []; d.on, d.key, d.held, d.tell, d.settle, d.text = True, True, lambda: "", lambda *a: None, lambda: None, "Another version."; d.box = texts.look(s, doc).box; d.onto = onward.Onward(s, past, texts.look(s, doc)); s.dictated = lambda *a: told.append(a)
+    d.finish(); check("words that sounded like going on, and there was nothing to go on with: not lost", (told, [x.text for x in lastsaid.said]), ([(onward.LOST, "Mark it and say that again")], ["Another version."]))
 
 
 def forgotten():

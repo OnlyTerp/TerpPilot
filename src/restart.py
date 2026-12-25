@@ -74,6 +74,7 @@ def opened(m):
 # ---- stutters and words that were cut off ------------------------------------------
 STUTTER = re.compile(r"(?<![\w-])(([^\W\d_]{1,2})-(?:\2-)+)(\2[a-z]+)(?![\w-])", re.I)
 MYSELF = re.compile(r"(?<![\w-])I-(?:I-)+I(?![\w-])")          # "I-I-I think so"
+AN_A = re.compile(r"(?<![\w-])[Aa]-(?:a-)+a(?= [a-z])")          # "I saw a-a-a dog", but "A-A-A batteries"
 SMALL = re.compile(r"(?<![\w-])([a-z]|[cstw]h)-(mean|me|make|maybe|coming|come|going|go|get|got|have|had|how|here|home|hello|help|please|people|really|right|said|say|see|she|should|some|something|sorry|stop|still|take|tell|thank|thanks|think|thing|today|tomorrow|too|two|want|way|well|why|who|yes|yeah|yesterday|no|never|need|now|like|let|look|last|just|very|did|does|for|from|find|feel|friend|but|because|and|the|this|that|they|there|then|we|what|when|where|was|were|with|will|would|you|your|is|it|i|so|can|could|my|he|she|do|don['’]t|not|to)(?![\w-])", re.I)
 ONCE = re.compile(r"(?<![\w-])(?!(?:t-tests?|t-tops?|c-clamps?|c-clefs?|d-days?|h-hour|b-ball|b-boys?)\b)([b-df-hj-np-tv-z]|[cstw]h)-(?=\1[a-z]{2})", re.I)          # only where they stutter elsewhere as well
 CUT = re.compile(r"(?<![\w'’-])((?:[\w'’]+ ){1,3})([^\W\d_]+)-,? \1([\w'’]+)(?![\w'’-])", re.I)
@@ -150,6 +151,7 @@ def smooth(text):
     if text != was:
         text = ONCE.sub(lambda m: m[0] if quoted(m.string, m.start()) else "", text)
     text = again(MYSELF, lambda m: "I", text)
+    text = again(AN_A, lambda m: m[0][0], text)
     text = again(CUT, lambda m: m[1] + m[3], text)
     text = again(CUT_ONE, lambda m: like(m[1], m[2]), text)
     text = again(FILL, filler, again(TWO, lambda m: m[1], text))
@@ -269,15 +271,21 @@ def spelled(m):
     return right + ("," if m[4] and sentence and flat(sentence[0]) in ASKS else "")
 
 
+GRADE = re.compile(r"\b(?:pass(?:ed|es|ing)?|fail(?:ed|s|ing)?|finish(?:ed|es|ing)?|graduat\w+|got|get|gets|getting|complet\w+|took|take|taking|grades?|graded|scor\w+|aced|ended)\b[^.!?\n]*$", re.I)          # "I passed German with an E"
+SILENT = set("ann lynn brown green clark thorn carolin katherin catherin kathryn christin jan joann leann roxann suzann diann corrin adrienn maryann lorrain charlott welsh dunn".split())
+
+
 def with_a(m):
     """"Eric with a K". Only when that letter mends the name, or stands apart: "Anne with an E" is a book."""
     word, letter, off = m[1], m[3], m[2] == "without"
+    if letter in "ABCDEF" and GRADE.search(m.string[:m.start()]):
+        return None
     low, apart = word.casefold(), ", with" in m[0]
     if letter == "H" and off:                   # Sarah, John, Thomas
         right = word[:-1] if low.endswith("ah") else re.sub(r"(?<=[JT])oh?(?=n$)|(?<=T)h(?=o)", lambda x: "o" if "o" in x[0] else "", word)
     elif letter == "H":
         right = word + "h" if low.endswith("a") else "John" + word[3:] if word == "Jon" else word
-    elif letter == "E":
+    elif letter == "E" and (off or low in SILENT):
         right = word[:-1] if off and low.endswith("ne") else word + "e" if not off and low.endswith("n") else word
     elif letter in WRONG and not off and letter.casefold() not in low:
         old = WRONG[letter]

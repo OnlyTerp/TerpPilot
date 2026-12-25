@@ -95,6 +95,10 @@ Back to the first question.|Less than an hour.|More people came.|More coffee.|Ma
 def going_on():
     for x in ("I like the first one.", "I like the second one."): check(f"no order: {x}", bool(onward.asked(x, ONE)), False)
     for x in GO_ON: check(f"goes on: {x}", bool(onward.asked(x, ONE)))
+    there = onward.Onward(None, Fake(text=ONE), None)
+    for x in ("Keep the old one.", "Another one.", "The third one.", "Again.", "Once more.", "Something else.", "The previous one.", "Give me a different one."): check(f"nothing marked, so it is the next sentence: {x}", there.order(x), False)
+    for x in ("Even shorter.", "Try again.", "Another version.", "The first version.", "Back to the original.", "Go back to the old one.", "My version."): check(f"nothing marked, and it goes on: {x}", there.order(x))
+    check("one blank line at a certain place is for the model", [bool(plainly.asked(x)) for x in ("Remove the blank line after the greeting", "Remove the blank lines after the greeting", "Remove the blank lines", "Remove every blank line", "Remove all blank lines between the paragraphs")], [False, False, True, True, True])
     for x in GO_TYPE: check(f"only words: {x}", onward.asked(x, ONE), None)
     s, doc = session(ONE, TWO), Doc("Before. " + OLD + " After.", 8, 8 + len(OLD))
     check("marked: changed", (say(s, doc, "Shorter."), doc.text), (CHANGED, "Before. " + ONE + " After."))
@@ -121,6 +125,9 @@ def going_on():
         lastsaid.said.clear(); lastsaid.keep("The tea is cold.", True); s, doc = session(ONE), Doc("Before. " + OLD + " After.", 8, 8 + len(OLD)); d = dictate.Dictation(s); d.on = d.key = True; d.settle = d.show = d.tell = lambda *a: None; d.held = lambda: ""; d.looked = None; d.text, d.mark = order, look(s, doc); d.box = d.mark.box
         s.dictated = lambda *a: None; hold, dictate.native.u.GetAsyncKeyState = dictate.native.u.GetAsyncKeyState, lambda k: 0; d.finish(); dictate.native.u.GetAsyncKeyState = hold
         check("the order went through, and what he can have back: " + order, (len(s.asked), lastsaid.last().text), (1, kept))
+    lastsaid.said.clear(); s, doc = session(ONE), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); d = dictate.Dictation(s); d.on = d.key = True; d.settle = d.show = d.tell = lambda *a: None; d.held = lambda: ""; d.looked = None
+    d.text, d.onto = "The third version.", onward.Onward(s, s.changed, look(s, doc)); d.box = d.onto.box; told = []; s.dictated = lambda *a: told.append(a[0]); hold, dictate.native.u.GetAsyncKeyState = dictate.native.u.GetAsyncKeyState, lambda k: 0; d.finish(); dictate.native.u.GetAsyncKeyState = hold
+    check("no such version, and nothing was marked: the words are kept", (told, lastsaid.last() and lastsaid.last().text), ([onward.NONE_SUCH], "The third version."))
     lastsaid.said.clear()
     s, doc = session(), Doc("A\U0001f600B", 1, 2); m = look(s, doc); m.box.page, m.box.hwnd = True, None; del m.box.erase
     def key(name): doc.a -= doc.a == doc.z; doc.put("")          # as a browser does it: what is marked goes, else the letter before the cursor

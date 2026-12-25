@@ -125,13 +125,13 @@ SIGNS = {          # as the listener writes it down -> as it should stand in the
     "Vitamin capital letter c helps.": "Vitamin C helps.",
     "I am reading, title case, the lord of the rings.": "I am reading, The Lord of the Rings.",
     "Title case a tale of two cities": "A Tale of Two Cities",
-    "Then call camel case get user name.": "Then call getUserName.",
-    "Then call camel case get user name and wait.": "Then call getUserName and wait.",
+    "Then call, camel case get user name.": "Then call, getUserName.", "Camel case get user name.": "getUserName.",
+    "Then call, camel case get user name and wait.": "Then call, getUserName and wait.",
     "Then call snake case get user name end case twice.": "Then call get_user_name twice.",
     "The branch, kebab case, fix login page, is ready.": "The branch, fix-login-page, is ready.",
     "Add pascal case user profile here.": "Add pascal case user profile here.",
-    "Open pascal case user profile.": "Open UserProfile.",
-    "Read constant case max retry count.": "Read MAX_RETRY_COUNT.",
+    "Pascal case user profile.": "UserProfile.",
+    "Read constant case max retry count end case.": "Read MAX_RETRY_COUNT.",
     "Say no space on hello world no space off now.": "Say helloworld now.",
     # the word itself
     "Put literal comma here.": "Put comma here.",
@@ -154,7 +154,7 @@ The pound rose today.|The euro fell and the dollar rose.|He saw dollar signs in 
 We own the copyright.|The trademark is ours.|The trademark sign is small.|It needs a copyright sign on it.|Keep an eye on the tab.|Press the tab key.|Open a new tab.|Put it on my tab.|The bullet train is fast.|Bite the bullet.|He dodged a bullet.
 An apostrophe is missing.|It needs an apostrophe s there.|Add apostrophe s to it.|The apostrophe marks a gap.|I love this emoji.|Send me a thumbs up emoji.|Which heart emoji do you like?|A red heart emoji came back.|He gave me a thumbs up.|She has a smiley face on her bag.|Emoji are fun.|The fire emoji is overused.|This is a cool emoji.|I like emoji.|We added wave emoji support.|We need more hashtag research.|He found the closing brace himself.|It ends with a line of backslash characters.|The use of backslash to escape is old.
 Paris is the capital of France.|We raise capital I think.|It is Art with a capital A.|We need venture capital by May.|Capital gains are taxed.|Put the cap on the bottle.|They cap prices in May.|A salary cap helps nobody.|Her case is open.|In any case get user names first.
-The title case is made of glass.|We use title case for headings.|Snake case is easier to read.|Is it camel case or snake case?|The camel case names look odd.|We prefer snake case names here.|Snake case everywhere please.|Camel case makes long names hard.
+The title case is made of glass.|We use title case for headings.|We filed the quiet title case against Smith.|We carry it in a snake case with holes.|He won a title case against the bank.|Only 30 percent sign up on the first day.|About 5 percent sign in at night.|40 percent sign the petition.|He ran the 100 m dash.|She won the 60 m dash yesterday.|Snake case is easier to read.|Is it camel case or snake case?|The camel case names look odd.|We prefer snake case names here.|Snake case everywhere please.|Camel case makes long names hard.
 There is no space on my disk.|There is no space between them.|No space left.|A period of time went by.|In that period we grew.|The word comma is short.|The word hashtag is new.|It was literally a new line for us.|He is a literal star.|The words were kind.|In a word, no.|The colon is part of the body.""".replace("\n", "|").split("|")
 
 

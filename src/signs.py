@@ -70,9 +70,14 @@ AT = re.compile(r"\b(?:look|wave|arrive|stop|point|star|stare|smile|laugh|shout|
 SPACED = split("home work school noon lunch the my our your a an night midnight least")          # "me @ home". Anything else behind an at sign is somebody: "thanks @jane"
 
 
+SIGN_UP = split("up in on out over away for the a an that their his her our my your it with at here first again petitions contracts")
+
+
 def sign(kind, mark, sure, name, head, tail, pre, post):
     """What stands in place of the name: blanks, the sign, blanks. None: it is not meant as the sign. head and tail: what stands before and behind."""
     was, then, near = last(head), first(tail), not pre and not (mark == "-" and re.search(r"-\w+$", head))          # near: it was said in one breath with the word before it
+    if near and (mark == "%" and re.search(rf"(?:\d|\b(?:{'|'.join(COUNTS)}))$", head, re.I) and (then in SIGN_UP or re.match(r" this (?!year|month|week|quarter|season|time)", tail)) or re.search(r"\d$", head) and re.fullmatch("[mn][- ]?dash", name, re.I)):
+        return None                                     # "30 percent sign up", "the 100 m dash"
     count, digit, begins = bool(re.search(r"\d$", head)), bool(re.match(r"\s*[$\u20ac\u00a3]?\d", tail)), not head or head[-1] == "\n"
     end = not tail.strip() or tail[:1] == "\n"
     if near and was in (DETS if sure or digit and kind in ("money", "plus") else TALK):
@@ -264,7 +269,14 @@ TITLE = re.compile(r"(?<![\w'\u2019-])title case(,?) ([^.,!?;:\n]+)(?:,? end tit
 LOW = split("a an and as at but by for from in nor of on or the to with")
 
 
+def ordered(m):
+    """Is it said as an order? At the start, or behind a comma or the end of a sentence, or with "end case". "The quiet title case against Smith" is none."""
+    return bool(re.search(r"(?:^|[.,!?:;\n(\"\u201c-])\s*$", m.string[:m.start()])) or bool(re.search(r"end (?:title )?case$", m[0], re.I))
+
+
 def cased(m):
+    if not ordered(m):
+        return m[0]
     how, whole = m[1].casefold(), m[3].split(" ")
     if not m[2] and (last(m.string[:m.start()]) in TALK | {"be", "to", "and", "prefer", "prefers", "from", "into", "not", "as", "use"} and not re.search(r"[.,!?:;]\s*$", m.string[:m.start()]) or whole[0].casefold() in NOT_CASE | {"is", "has", "can", "should"} and not (whole[0].casefold() in ("is", "has", "can") and m[0].casefold().endswith("end case"))):
         return m[0]
@@ -274,6 +286,8 @@ def cased(m):
 
 
 def titled(m):
+    if not ordered(m):
+        return m[0]
     words = re.sub(r",? end title case$", "", m[2], flags=re.I).split(" ")
     if not m[1] and (last(m.string[:m.start()]) in TALK | {"be", "to", "and", "or", "prefer", "not", "as"} and not re.search(r"[.,!?:;]\s*$", m.string[:m.start()]) or words[0].casefold() in (NOT_CASE - {"the", "a", "an", "all", "they", "we", "you", "i", "she", "he", "then", "here", "only", "never", "from", "at", "in", "on"}) | {"is", "has"}):
         return m[0]

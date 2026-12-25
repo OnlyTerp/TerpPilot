@@ -86,7 +86,10 @@ def run(said):
 def tail(said):
     """What stands behind the point. "Three point eleven" is 3.11, "three point one four" is 3.14."""
     ones = all(len(DIGITS.get(w, "0")) == 1 for w in re.findall(r"[a-z]+", said.casefold()))
-    return run(said) if ones else str(value(said))
+    if ones:
+        return run(said)
+    n = value(said)                             # "nineteen ninety" is no single number: 19 and 90
+    return str(n) if n is not None else "".join("0" if w.casefold() in ("oh", "zero") else str(value(w)) for w in re.findall(rf"\b(?:{TWO}|zero|oh)\b", said, re.I))
 
 
 HALF = re.compile(r" (?:point (.+?)|and (?:(a|one) (half|quarter)|(three) quarters))(?: (thousand|million|billion|trillion))?$", re.I)
@@ -138,11 +141,25 @@ def name(m, g=0):
     return m[g][0].isupper() and not starts(m) or bool(re.search(r"[ -][A-Z]", m[g]))
 
 
+TIED = re.compile(rf"\b{ANY} {ANY}-(?!{ANY}\b)[a-z]", re.I)          # "fifty five-dollar bills" are fifty of them, and "twenty five-year plans" twenty
+FEW = re.compile(rf"\b(?:{ONE}|{TEEN}), $", re.I)                   # "two, three hundred dollars" is a guess, and no row
+
+
+def split_up(m):
+    """Do these number words belong to two numbers? Then all of them stay as they were said."""
+    text = m.string
+    if (tied := TIED.search(text, m.start(), m.end() + 2)) and tied.start() < m.end():
+        return True
+    return bool(FEW.search(text[max(0, m.start() - 12):m.start()]) and re.match(rf"{ONE} (?:hundred|{SCALE})\b", m[0], re.I))
+
+
 def swap(rule, make, text):
     """Like re.sub, but where make() says None the text stays, and what comes one word later gets its turn."""
     out, last, at = [], 0, 0
     while m := rule.search(text, at):
         new = None if make is not label and BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not (last and ENDS.fullmatch(text, last, m.start())) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
+        if new is not None and make is not label and split_up(m):
+            new = None
         if new is None:
             at = re.compile(r"\w+|\W").match(text, m.start()).end()
             continue
@@ -176,14 +193,15 @@ def signs(said):
     said = re.sub(rf"(?: (?:{TWO}|zero|oh)\b)+$", lambda m: tail(m[0]), said, flags=re.I) if not re.search(r" (?:dash|hyphen|underscore|dot|plus) \w+$", said, re.I) else said
     for word, sign in (("dash|hyphen", "-"), ("underscore", "_"), ("dot", "."), ("plus", "+"), ("(?:forward )?slash", "/")):
         said = re.sub(rf" ?\b(?:{word})\b ?", sign, said, flags=re.I)
-    return re.sub(r"\s", "", said).lower()
+    said = re.sub(r"(?<![a-z\d])(?:[a-z]-){2,}[a-z](?![a-z\d-])", lambda m: m[0].replace("-", ""), re.sub(r"\s", "", said), flags=re.I)          # "J-O-H-N" was spelled out
+    return said.lower()
 
 
 def mail(m):
     me, before = m["me"], m.string[:m.start()]
     if NOT_HOST_AT.match(m["host"]) or me.split()[0].casefold() in NOT_HOST:
         return None
-    if not re.search(r"[a-z]", me, re.I) or re.fullmatch(rf"(?: ?{ANY}\b)+", me, re.I) or m["n"] and "None" in signs(me):
+    if not re.search(r"[a-z]", me, re.I) or re.fullmatch(rf"(?: ?{ANY}\b)+", me, re.I):
         return None
     if re.search(rf"(?: dot |\.)(?:{SURE})$", me, re.I) and not MAIL_CUE.search(before[-40:]):
         return None                                 # "example.com at example.org" are two places
@@ -313,10 +331,27 @@ def at_clock(m):
     return (clock(m["h0"], m["m0"]) + m["to"].lower() if m["h0"] else "") + clock(m["h"], m["m"]) + f" {m['ap'].upper()}M" + dot
 
 
+# "At three fifty" is also a price, a weight, blood sugar and an oven. It is a time where the sentence says so.
+WHEN = re.compile(rf"\b(?:meet\w*|met|see (?:you|him|her|them)|call\w*|phone\w*|ring|rings|rang|start\w*|begin\w*|began|end(?:s|ed)?|finish\w*|over|open\w*|close[sd]?|closing|leav\w+|left|depart\w*|arriv\w+|land(?:s|ed|ing)?|board(?:s|ing)?|come|comes|came|coming|go|goes|went|going|get (?:up|there|here|home|back)|got (?:up|there|here|home|back)|be (?:there|here|home|back|ready|done)|am|"
+                  rf"home|here|there|back|again|wake|woke|waking|alarm|remind\w*|reminder|sleep|bed|(?:lunch|dinner|breakfast|supper|brunch|coffee|drinks)|appointments?|meetings?|schedul\w+|booked|booking|reserv\w+|table|sessions?|interviews?|events?|party|concert|show|movie|film|game|match|kick ?off|church|mass|class|classes|school|lessons?|practice|training|train|bus|flight|plane|ferry|taxi|uber|cab|pick\w*|drop\w*|"
+                  rf"doctor|dentist|vet|due|deadline|delivery|deliver\w*|webinar|stand-?up|shift|works?|working|ready|join\w*|happen\w*|time|clock|o'clock|early|late|earlier|later|sharp|today|tomorrow|tonight|yesterday|morning|afternoon|evening|noon|midnight|night|every day|daily|{DAYS}|{MONTHS}|\d\d?:\d\d|[ap]\.?m)\b", re.I)
+NOT_WHEN = re.compile(r"\b(?:ovens?|bak(?:e|es|ed|ing)|roast\w*|preheat\w*|heat\w*|degrees|temperature|thermostat|fahrenheit|celsius|glucose|sugar|blood|pressure|cholesterol|pulse|heart rate|weigh\w*|weight|pounds|bench\w*|squat\w*|deadlift\w*|price[sd]?|costs?|valued|sits|sitting|stands at|speed|rpm|bids?|offers?|scores?|cars?|trucks?|driv(?:e|es|ing)|drove|mph)\b", re.I)
+
+
+def when(m):
+    """Does the sentence around it speak of a time?"""
+    text, a = m.string, max((m.string.rfind(c, 0, m.start()) for c in ".!?\n"), default=-1) + 1
+    b = min((i for c in ".!?\n" if (i := text.find(c, m.end())) >= 0), default=len(text))
+    around = text[a:m.start()] + " " + text[m.end():b]
+    return bool(WHEN.search(around)) and not NOT_WHEN.search(around)
+
+
 def at_time(m):
     said = f"{m['h']} {m['m']}".casefold()
     if said in ("seven eleven", "nine eleven") or m["cue"].casefold() == "from " and not re.search(r"(?:fifteen|thirty|forty[- ]five)$", said):
         return None
+    if m["cue"].casefold() in ("at ", "by ", "around ", "from ") and not when(m):
+        return None                                 # "his glucose is at one fifty"
     if m["cue"].casefold() in ("at ", "by ") and re.match(r" (?:for|than|or)\b", m.string[m.end():]):
         return None                                 # "at three fifty for two" may be a price
     if m["cue"].casefold() == "at " and re.search(r"\b(?:buy|bought|sell|sold|shares?|stocks?|profit|stop loss|limit|trading|trades|priced|futures)\b[^.!?\n]*$|\b(?:euro|dollar|pound|sterling|yen|bitcoin|gold|silver|oil|cover|target) $|\b(?:euro|dollar|pound|yen|bitcoin|gold|silver|oil) at .{0,30}\bstop $", m.string[max(0, m.start() - 60):m.start()], re.I):
@@ -472,6 +507,9 @@ NO_YEAR = re.compile(rf" (?:vision|hindsight|cricket|people|persons?|dollars?|eu
 SEES = re.compile(r"\b(?:eyesight|visual acuity|vision (?:is|was|has|got|went|improved|dropped|tested|from)|(?:left|right) eye)\b[^.!?\n]*$", re.I)          # "from twenty forty to twenty twenty" is no year there
 
 
+BORN = re.compile(rf"\b(?:born|founded|built|died|released|dated|vintage|{MONTHS}|\d\d?(?:st|nd|rd|th)?,?|\d{{4}}(?: (?:to|through|until|and|or)|,(?: and| or)?)) $", re.I)
+
+
 def age(m):
     """A year on its own: 1999, 2026."""
     said, before, after = m[0].casefold(), m.string[:m.start()], m.string[m.end():]
@@ -483,6 +521,8 @@ def age(m):
     first = said.split()[0].split("-")[0]
     if PRICE.search(before[-25:]) or first == "nineteen" and re.search(r"\b(?:for|at) $", before, re.I) or said in ("twenty twenty", "twenty-twenty") and re.search(r"\b(?:hindsight|vision|sight|foresight)\b", before[-30:], re.I):
         return None
+    if first == "nineteen" and not (cue or BORN.search(before) or re.search(r"\b(?:the|your|this|that|a|an) $", before, re.I) and re.match(r" [a-z]", after) or re.match(r" (?:to|through|until) nineteen ", after, re.I) or re.search(r"\bnineteen [\w-]+(?: \w+)? (?:to|through|until) $", before, re.I)):
+        return None                                 # "the shirt was nineteen ninety nine"
     if first == "twenty" and SEES.search(before):
         return None
     if first not in ("nineteen", "twenty") and not (cue and re.match(FREE, after, re.I)):
@@ -508,6 +548,8 @@ def ordinal(m):
     n, before, after = nth(m[0]), m.string[:m.start()], m.string[m.end():]
     if n < 13 or starts(m) or name(m) or re.search(r"\b(?:a|one) $", before, re.I) and re.match(r" of\b", after):
         return None
+    if " " in m[0] and re.match(r" (?:graders|[a-z]+ers|cousins|editions|prizes|graves|copies|houses|homes|dates|drafts|kisses|loves|impressions|names)\b", after) and not re.search(r"\bthe $", before, re.I):
+        return None                                 # twenty of the first graders
     if re.search(r"[ -]second$", m[0], re.I):       # "the twenty second of June", and "a twenty second video"
         if SECONDS.match(after) or re.search(r"\ban? $", before, re.I):
             return f"{n - 2}{m[0][-7]}second"
@@ -536,13 +578,15 @@ def plain(m):
         if row[-1] and not (None not in (had, one[2]) and (joint in (" to ", " by ", " through ") or min(had, one[2]) > 9 or joint == " or " and 1 not in (had, one[2]) or joint == " and " and re.search(r"\bbetween $", before, re.I))):
             row.append([])
         row[-1].append(one)
-    out, at = "", m.start()
+    out, at, was = "", m.start(), ""
     for group in row:
         end = at + sum(len(joint) + len(said) for joint, said, _ in group)
         year_or_not = group[0][1].casefold() == "two thousand" and at == m.start() and YEAR_CUE.search(before) and re.match(FREE, text[end:], re.I)          # "a crowd of two thousand", "the crisis of two thousand"
         clock_like = group[0][2] in (20, 25) and (len(group) == 2 and group[1][0].casefold() == " to " and (group[1][2] or 99) < 13 or len(group) == 1 and re.match(rf" (?:minutes )?(?:past|to|till|after) (?:{HOUR}|noon|midnight)\b", text[end:], re.I))
         # that one is "twenty past four" and "twenty to five"
-        stays = year_or_not or clock_like or any(one[0] and one[0][0] != "," and one[0].casefold() != " by " and shared(had[1], one[1]) for had, one in zip(group, group[1:])) or any(n is None or said[0].isupper() or re.search(r"[ -][A-Z]", said) or begins_with_a(said) and n in ROUND or "hundred" in said.casefold() and HOURS.match(text, end) for _, said, n in group) or \
+        guess = group[0][0][:1] == "," and shared(was, group[0][1])          # "two, three hundred people"
+        was = group[-1][1]
+        stays = guess or year_or_not or clock_like or any(one[0] and one[0][0] != "," and one[0].casefold() != " by " and shared(had[1], one[1]) for had, one in zip(group, group[1:])) or any(n is None or said[0].isupper() or re.search(r"[ -][A-Z]", said) or begins_with_a(said) and n in ROUND or "hundred" in said.casefold() and HOURS.match(text, end) for _, said, n in group) or \
             max(n for *_, n in group) < 13 or SAYING.match(text, at + len(group[0][0])) or BEHIND.match(text, end)
         out, at = out + "".join(joint + (said if stays else amount(said)) for joint, said, _ in group), end
     return out
