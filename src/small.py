@@ -95,6 +95,7 @@ More last lines:
 LINES = dict(
     tabkeeper='''{"do":"tabs","act":"close","which":"YouTube"}   closes several browser tabs. which can also be "others", "right", "left", "duplicates". It asks the user by itself. act can also be count, list''',
     results='''{"do":"results","act":"best","by":"price"}   the cheapest in a list of results. by can also be rating. act can also be open, compare. "under":100''',
+    gather='''{"do":"gather","act":"best","by":"price","pages":5}   the same through several pages of results''',
     trail='''{"do":"trail","act":"next"}   the next page of results. act can also be previous, more, results (back to them)''',
     sitesearch='''{"do":"sitesearch","text":"red shoes"}   searches the site in front''',
     sift='''{"do":"sift","act":"sort","by":"price"}   the site's own sort order. Or "act":"filter","text":"blue"''',

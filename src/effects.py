@@ -266,8 +266,6 @@ def titled(label, risky, goes=False):
     plain = bare(raw)
     if len(plain) != len(raw):
         return False
-    if goes and re.fullmatch(r"(?i)[^.;,&+/|:?!]{2,60}(?:[:?] ?learn more\W?| explained)", plain):
-        return True                             # on a button "Delete history: learn more" can be both at once
     m = TITLES.match(plain)
     if not m or len(plain) > 120 or not re.fullmatch(r"[ -]?(?:[A-Za-z0-9\u00df'\u2019]|(?<=\w)[ -](?=\w)|vs\.)*(?: ?\?)?", plain[m.end():]) or not goes and plain.isupper():
         return False

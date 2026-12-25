@@ -91,6 +91,7 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 - "Search this site for red shoes." It uses the site's own search box.
 - "Cheapest first." "Only show size 42." "Under 50 dollars." "Clear all filters." It uses the shop's own sorting and filters.
 - "What's the cheapest one with free delivery?" "Compare the first three." "Open the best rated under 100." On a page of results. It says how many it looked at.
+- "Go through all the pages and find the cheapest." "Is there a cheaper one on the other pages?" At most ten pages unless you say how many, and about a minute.
 - "Next page." "Load more." "Next result." "Back to the results." "Open the first three in new tabs."
 - "Check this order before I buy." It reads the items, fees and total, and says what to look at twice. It never buys by itself.
 - "What's still missing in this form?" It names the empty and wrong fields and shows the first.

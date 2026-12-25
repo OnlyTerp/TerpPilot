@@ -53,7 +53,7 @@ ADDONS["inbox"] = "Inbox"           # after the others: what they understand com
 ADDONS["hearsay"] = "Hearsay"
 
 # Web pages, after surf and tunes: what those understand comes first
-ADDONS |= dict(trail="Trail", sitesearch="Sitesearch", results="Results", sift="Sift", checkout="Checkout", webstate="Webstate", tabkeeper="Tabkeeper")
+ADDONS |= dict(trail="Trail", sitesearch="Sitesearch", results="Results", gather="Gather", sift="Sift", checkout="Checkout", webstate="Webstate", tabkeeper="Tabkeeper")
 
 
 ADDONS["gamefeed"] = "Gamefeed"
