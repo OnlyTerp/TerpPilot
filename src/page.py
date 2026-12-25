@@ -1548,8 +1548,16 @@ class Page(Window):
                 self.stir()
                 p.QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
                 return
-        if not self.press(r):
+        if not self.video(r) and not self.press(r):
             self.tap(*self.reach(r), r.get("win"))
+
+    def video(self, r):
+        """A video on YouTube is opened by its link, and by its address when that link leads somewhere else by now. Never by the place where it lies: an advert that slides in there would get the press. Gives whether it was one."""
+        if not r.get("web") or r["role"] != "Hyperlink" or not OF_YOUTUBE.match(getattr(self, "url", "") or "") or not A_VIDEO.match(r.get("value") or ""):
+            return False
+        if not self.press(r):
+            self.visit(r["value"])
+        return True
 
     def press(self, r):
         """A video on YouTube, or its play button, is pressed itself and not the place where it lies: an advert that slides in at that moment would get the press. Gives whether it was."""

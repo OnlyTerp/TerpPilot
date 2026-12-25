@@ -176,6 +176,20 @@ def writing(R):
     check("a formula that does not work is not called done", refuses("in C2 gives #DIV/0!", lambda: R.step(do="gsheet", put="=B2/0", at="C2")), R.raw()); R.undo(); check("and it can be taken back", R.raw() == was, R.raw())
     check("what is there already is not typed again", R.step(do="gsheet", put=[["Food", "420.5"]], at="A3").endswith("already.") and R.raw() == was)
     apart = [(2, 0), (4, 0), (3, 1), (9, 0)]; seen = [g.walk(R.at(), apart) for _ in range(8)]; check("cells that are not beside each other: each one is read, and never the one beside the last", all(x == {(2, 0): "Rent for the studio", (4, 0): "Travel", (3, 1): "$420.50", (9, 0): ""} for x in seen), [x for x in seen if x != seen[0]] or seen[0])
+    # the bar follows late, as on a slow PC, and nobody knows yet how late
+    full = R.raw(); some = {f"{letters(c)}{r}": f"{letters(c)}{r}" for r, c in ((20, 0), (22, 1), (25, 2), (27, 0), (28, 2))}; block = [(r, c) for r in range(20, 29) for c in range(3)]
+    for late in (4, 60, 300):
+        R.js(f"S.late = {late}; Object.assign(S.raw, {json.dumps(some)}); 1"); wrong, took = {}, {}
+        for name, which, want in (("apart", apart, {(2, 0): "Rent for the studio", (4, 0): "Travel", (3, 1): "$420.50", (9, 0): ""}), ("a block that is mostly empty", block, {at: some.get(f"{letters(at[1])}{at[0]}", "") for at in block}), ("nothing at all", [(r, c) for r, c in block if r in (23, 24)], None)):
+            g.lags.clear(); time.sleep(.6); t = time.perf_counter(); got = g.walk(R.at(), which); took[name] = round(time.perf_counter() - t, 2); want = want or dict.fromkeys(which, "")
+            if got != want: wrong[name] = {k: (v, want[k]) for k, v in got.items() if v != want[k]}
+        check(f"the bar is {late} ms late: every cell has its own text", not wrong, wrong); print("      ", took)
+    to = lambda r, c: R.js(f"S.at = [{r - 1}, {c}]; document.querySelector('#keys').dispatchEvent(new KeyboardEvent('keydown', {{key: 'ArrowDown', bubbles: true, cancelable: true}})); 1"); at = json.loads(R.js("JSON.stringify(S.at)"))
+    R.js("S.raw.B28 = 'Original'; S.late = 65; 1"); to(9, 4); time.sleep(.7); g.lags.clear(); n = len(R.asked); out = R.step(do="gsheet", put="New", at="B28"); had = R.raw().get("B28"); R.undo()
+    check("from an empty cell to a full one while the bar is late: undo brings back what stood there", had == "New" and R.raw().get("B28") == "Original", (out, had, R.raw().get("B28"), R.asked[n:]))
+    to(4, 5); time.sleep(.5); R.js("document.querySelector('#fx').className += ' disabled-input'; 1"); no = refuses("is locked", lambda: R.step(do="gsheet", put="Mine", at="B28")); R.js("document.querySelector('#fx').classList.remove('disabled-input'); 1")
+    check("the very first cell is locked: nothing typed, and he is back where he was", no and R.js("S.cell()") == "F4" and R.raw().get("B28") == "Original", (R.js("S.cell()"), R.raw().get("B28")))
+    to(*at); R.js("S.late = 0; Object.keys(S.raw).filter(k => /^[A-C]2\\d$/.test(k)).forEach(k => delete S.raw[k]); 1"); check("and the sheet is as it was", R.raw() == full, (R.raw(), full))
     check("null leaves a cell as it is", R.step(do="gsheet", put=[["Groceries", None], [None, 80]], at="A3") == "Filled in A3:B4." and R.raw() == {**was, "A3": "Groceries", "B4": "80"}, R.raw()); R.undo()
     # what asks
     full = cells([[f"n{i}"] for i in range(12)], 10, 3); R.js(f"Object.assign(S.raw, {json.dumps(full)}); 1"); was = R.raw(); many = [[f"x{i}"] for i in range(12)]

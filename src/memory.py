@@ -40,8 +40,10 @@ SAYS = set("user user's users his her their he she they has called named name na
 RULE = re.compile(r"(?i)^(?:so|and|also|ok|okay|hey|please)?,? ?(?:when(?:ever)?|if|(?:every|any|each) time) (?:i|we|you|somebody|someone)\b")      # "When I ask for a price. Just say the number." The ears put a stop where he took a breath
 AGAINST = re.compile(r"(?i)\b(?:not|never|no|hates?|\w+n't)\b")            # "I like it" may not turn into "he never likes it"
 ONE = r"(?:name|birthday|address|number|email|city|time ?zone|handle|username)"
+# How something is just now, and not which one it is: "my favourite restaurant is closed on Mondays", "my email is down".
+STATE = r"(?!(?:not|no|never|closed|open|down|broken|full|empty|gone|on|off|out|late|back|busy|free|away|too|very|so|only|also|always|usually|already|really|quite|getting|under|near|next to|expensive|cheap|cheaper)\b)"
 # Things there can only be one of: a new fact about them takes the place of the old one. Not "my wife is" or "my car is": "Ana" and "allergic to nuts" are two facts.
-TOPICS = [re.compile(x) for x in (r"my (.+?)(?:'s name is|'s called| is called| is named|'s named) ", r"(call me|my name is|i'm called|i am called) ", r"(i live) (?:in|at) (?!home\b|an? )", r"(i work) (?:at|for) (?!home\b|nights?\b|least\b|an? |\d|\w+ (?:hours|days)\b)", rf"my ((?:[\w']+ )*{ONE}) is ", r"my ((?:favou?rite|default|usual|main) .+?) (?:is|are) ")]
+TOPICS = [re.compile(x) for x in (r"my (.+?)(?:'s name is|'s called| is called| is named|'s named) ", r"(call me|my name is|i'm called|i am called) ", r"(i live) (?:in|at) (?!home\b|an? )", r"(i work) (?:at|for) (?!home\b|nights?\b|least\b|an? |\d|\w+ (?:hours|days)\b)", rf"my ((?:[\w']+ )*{ONE}) is {STATE}", rf"my ((?:favou?rite|default|usual|main) .+?) (?:is|are) {STATE}")]
 # Ways that do something to what is in front, a person or a thing, and do not only lead somewhere: "call Priya" pressed "Call", and the next time somebody else may be showing.
 DOES = re.compile(r"\b(?:click|press|hit|tap|call|ring|dial|follow|unfollow|add|join|leave|invite|like|block|mute|connect|subscribe|start|stop|record|save|apply|accept|pin|vote|book|order)\b")
 PLACES = set("page tab folder menu screen section view window panel list item setting preference option".split())      # "the billing page" is the button "Billing"

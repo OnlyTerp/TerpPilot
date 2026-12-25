@@ -78,12 +78,13 @@ def the_way(s):
     his, uses = os.environ.get("HTTPS_PROXY"), "claude" in (s["brain"]["use"], s["thinker"]["use"])
     way = his or urllib.request.getproxies_registry().get("https", "")
     if way:
-        u = urllib.parse.urlsplit(way if "://" in way else "http://" + way)
+        u, port = urllib.parse.urlsplit(way if "://" in way else "http://" + way), ""
         try:
-            socket.create_connection((u.hostname, u.port or 80), 3).close()
+            port = u.port or 80                 # ValueError: no number, or none a port can have
+            socket.create_connection((u.hostname, port), 3).close()
             row("The proxy on the way to the internet", True, "it answers")
         except (OSError, ValueError):
-            row("The proxy on the way to the internet", False, f"nothing answers at {u.hostname}, port {u.port or 80}", "Start the program it belongs to, often a VPN or a filter. Is that gone? " +
+            row("The proxy on the way to the internet", False, f"nothing answers at {u.hostname}, port {port}" if port else f"its address is not complete: {u.netloc.rpartition('@')[2]}", "Start the program it belongs to, often a VPN or a filter. Is that gone? " +
                 ("Then delete the variable HTTPS_PROXY: search Windows for 'environment variables'" if his else "Then switch it off: Windows Settings, Network and internet, Proxy"), needed=bool(his) and uses)
     elif uses:
         try:

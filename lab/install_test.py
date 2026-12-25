@@ -617,6 +617,9 @@ def the_health_check():
         os.environ["HTTPS_PROXY"] = "http://127.0.0.1:%d" % door.getsockname()[1]
         d.the_way(s)
     check("  one that answers: fine", d.rows[-1]["ok"], d.rows[-1])
+    os.environ["HTTPS_PROXY"] = "http://ada:s3cret@proxy.example:port"
+    d.the_way(s)
+    check("  one without a number for its port: said, and the password is not shown", not d.rows[-1]["ok"] and "not complete" in d.rows[-1]["seen"] and "s3cret" not in str(d.rows[-1]), d.rows[-1])
     del os.environ["HTTPS_PROXY"]
     if way is not None:
         os.environ["HTTPS_PROXY"] = way

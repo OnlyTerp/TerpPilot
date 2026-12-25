@@ -19,6 +19,7 @@ import queue
 import re
 import threading
 import time
+import urllib.parse
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 import brain as brains
@@ -193,6 +194,7 @@ THERE = re.compile(r"(?:\W*(?:okay|ok|hey|so|now|please|can you|could you|would 
 OPENS_ONE = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|nah|no|actually|please|can you|could you|would you|just|go to \w+ and|open \w+ and|pull up \w+ and)\b\W*)*(?:open|play|put on|start|watch|click|throw on)\b(?!.*\b(?:search|results?|find|look)\b)", re.I)
 # He wants to be somewhere, or to have something opened, played or looked up: whether that came can be told by the address. For "follow him" or "turn on dark mode" it cannot
 GOES = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|nah|no|then|and|actually|please|can you|could you|would you|will you|just|go ahead and|i want to|i'd like to|let's|let me)\b\W*)*(?:open|go|show|switch|bring|take me|pull up|jump|return|back|play|put on|throw on|start(?! \w+ing\b)|watch|click|pick|choose|select|scroll|search|look up|find)\b", re.I)
+SEES = re.compile(r"(?i)\W*(?:(?:and|then|please|just) )*(?:look up|search for|find|open|pull up|show me)\s+(.+?)(?:\s+(?:on|in) \w+)?\W*")
 # He wanted a tab gone, and one is gone
 SHUTS = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|then|and|please|can you|could you|just)\b\W*)*(?:close|shut|get rid of) (?:that|this|it|(?:that|this|the) (?:tab|page|site))\W*", re.I)
 shuts = lambda step: step.get("do") == "pc" and str(step.get("act")).replace("_", " ") == "close tab"
@@ -2606,7 +2608,7 @@ class TerpPilot:
                 if expect and not missing and (fresh or right or len(self.steps) == len(self.ahead)) and not no and (right or not idle):
                     return finish("done", ending.get("say", ""), proof=expect)
                 if self.steps and not missing and unproven and not no:      # asked once already; do not pretend
-                    if self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) and not self.honest():
+                    if (self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) or self.there(goal)) and not self.honest():
                         return finish("done", ending.get("say", ""), proof=["read back"])
                     return finish("unproven", self.honest() or plain.unshown(ending.get("say", "")))
                 if missing and tried == len(self.steps) and not no:         # nothing was done since, so a third way to say it proves no more
@@ -2705,6 +2707,20 @@ class TerpPilot:
         self.landed()
         steps, served, _ = self.sound
         return len(self.steps) > steps and self.served - served + self.opened == len(self.steps) - steps
+
+    def there(self, goal):
+        """"Go to Wikipedia and look up black holes", and that article was open in a tab already: nothing was left to press, and no change shows that it worked. What he wants to see has to stand in the address or the title."""
+        left, page = tongue.parts(goal)[self.sound[2]:], self.window
+        if not self.steps or len(self.steps) != self.sound[0] or not left or not hasattr(page, "url") or not self.only_goes(goal):
+            return False
+        bare = lambda x: set(words.stem(" ".join(words.clean(re.sub(r"[_\W]+", " ", x)))))
+        has = bare(urllib.parse.unquote(str(page.url or "")).split("?")[0] + " " + str(page.title or ""))
+        for part in left:
+            m = SEES.fullmatch(tongue.en(part))
+            wants = bare(m[1]) - {"the", "a", "an", "page", "article", "about"} if m else set()
+            if not wants or not wants <= has:
+                return False
+        return True
 
     def only_goes(self, goal):
         """Is all that is left of his request to be somewhere, or to have something open? "Dark mode is on" is not proven by the settings page."""
@@ -2925,7 +2941,7 @@ class TerpPilot:
                     self.emit("saving")
                 if hit.kind != "click":
                     page.click(hit.value)
-                elif not getattr(page, "press", lambda r: False)(hit.value):
+                elif not getattr(page, "video", lambda r: False)(hit.value) and not getattr(page, "press", lambda r: False)(hit.value):
                     page.tap(*spot)
                 self.pressed, self.first = press, spent()
                 self.follow(save, press) if press else None
@@ -3183,7 +3199,8 @@ class TerpPilot:
                     return None
                 step, pressed = dict(do="click", id=value["id"]), True
                 key = next(m[1] for _, item in reflex.ITEMS for m in [item.search(value["value"])] if m)
-                page.tap(*spot)
+                if not getattr(page, "video", lambda r: False)(value):
+                    page.tap(*spot)
                 self.first = spent()
                 if not until(lambda: key in page.steady().url, 1.5):
                     self.check()

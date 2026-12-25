@@ -8,6 +8,7 @@
 
 No sign-in, no key, no setting of his is touched, and the clipboard is not used.
 """
+import collections
 import functools
 import json
 import re
@@ -209,6 +210,7 @@ For a question about the text use page."""
         self.lock = threading.RLock()
         self.host, self.kept, self.last, self.loose = host, {}, "", None       # kept: what was read last in each window; loose: what was typed and not seen yet
         self.wrote = None, 0.0, {}              # the last cells that were filled in: in which sheet, when, what
+        self.lags, self.of, self.ended = collections.deque(maxlen=8), None, 0.0          # how late the bar with the text was the last few times, in which sheet, and when the last tour through its cells ended
 
     def stop(self):                     # the job itself is over then, and each cell asks for that first
         pass
@@ -442,7 +444,10 @@ For a question about the text use page."""
         name, bar = self.boxes(window)
         if not key or not name or not bar:
             raise Trouble("the cells cannot be reached. The bar with the formula may be hidden, or a box may lie over the sheet")
-        return dict(key=key, name=name, bar=bar, cells=None, title=title_of(window), was=says(name), late=.008)          # until it has been seen: some 15 ms on a quick PC
+        if self.of != key:                      # a big sheet is slower than a small one
+            self.of = key
+            self.lags.clear()
+        return dict(key=key, name=name, bar=bar, cells=None, title=title_of(window), was=says(name), same=0, calm=time.perf_counter() - self.ended > .5, hasty=[])
 
     def stay(self, window, on):
         """Is it still the same sheet that shows? If not, not one more key: in a mail or a chat every letter can be a command."""
@@ -477,17 +482,19 @@ For a question about the text use page."""
             raise Trouble("the box with the cell's name does not take the cursor")
         window.chord("ctrl+a")
         Across.letters(window.at["window_id"], ref)
-        if not undo.until(lambda: says(name) == ref, 1):        # any other name would be given to the cells instead
+        if not undo.until(lambda: says(name) == ref, 1, .003):        # any other name would be given to the cells instead
             back("the box with the cell's name did not take it")
-        on["before"], on["left"] = says(on["bar"]), time.perf_counter()         # leaving the last cell can have led to one beside it, and then the bar has that one's text up to now
+        if "gone" in on:                        # leaving the last cell can have led to one beside it. The bar has to have that one's text by now, or it is taken for this one's
+            time.sleep(max(0, on.pop("gone") + (2 * max(self.lags) if self.lags else .4) - time.perf_counter()))
+        on["before"] = says(on["bar"])
         window.chord("enter")
-        if not undo.until(arrived, 1.5):
+        if not undo.until(arrived, 1.5, .003):
             back(f"there is no cell {ref} of its own in this sheet")
 
     @alone
-    def tour(self, window, cells, do, leave=lambda at: ("tab", "down")):
+    def tour(self, window, cells, do, leave=lambda at: ("tab", "down"), again=False):
         """From cell to cell, and in the end back to where he was. leave: the keys that go on from a cell to the right and downwards.
-        A key to the cell beside it is three times as fast as going there by name, so it goes along the longer side."""
+        A key to the cell beside it is three times as fast as going there by name, so it goes along the longer side. again: cells that were read in haste may be read twice."""
         tall = len({r for r, _ in cells}) >= len({c for _, c in cells})
         undo.until(lambda: not habits.by_hand(window.at["window_id"], 400), 2)
         on, out, last = self.begin(window), {}, None
@@ -496,19 +503,28 @@ For a question about the text use page."""
         def away(at, key):
             """Leave a cell, so that what was typed into it is kept."""
             self.stay(window, on)
-            on["before"], on["left"] = says(on["bar"]), time.perf_counter()
+            on["before"] = says(on["bar"])
             window.chord(key)
-            undo.until(lambda: says(on["name"]) != named(at), .3)
+            undo.until(lambda: says(on["name"]) != named(at), .3, .003)
+            on["gone"] = time.perf_counter()
+
+        def visit(at):
+            nonlocal last
+            self.host.terppilot.check()
+            key = leave(last)[tall] if last and at == (last[0] + tall, last[1] + (not tall)) else ""
+            if last:
+                away(last, key or "tab")
+            if not key or not undo.until(lambda: there(at), .5, .003):
+                self.go(window, on, named(at))
+            on["at"] = last = at
+            out[at] = do(on, at)
         try:
             for at in sorted(cells, key=lambda at: at[::-1] if tall else at):
-                self.host.terppilot.check()
-                key = leave(last)[tall] if last and at == (last[0] + tall, last[1] + (not tall)) else ""
-                if last:
-                    away(last, key or "tab")
-                if not key or not undo.until(lambda: there(at), .5):
-                    self.go(window, on, named(at))
-                on["took"], last = min(.1, time.perf_counter() - on["left"]), at
-                out[at] = do(on, at)
+                visit(at)
+            if again and on["hasty"] and (max(self.lags) > .08 if self.lags else undo.until(lambda: says(on["bar"]) != on["before"], .4)):
+                on["same"], on["calm"], hasty = -MOST, False, on["hasty"][:]
+                for at in hasty:
+                    visit(at)
             if last:
                 away(last, "tab")
         except comtypes.COMError:
@@ -519,27 +535,38 @@ For a question about the text use page."""
                     self.go(window, on, on["was"])
             except (Trouble, Stop, comtypes.COMError):
                 pass
+            self.ended = time.perf_counter()
         return out
 
-    @staticmethod
-    def shows(on, want=None):
-        """What the bar says. It follows the cell within a few milliseconds, and later on a slow PC, so it has to say the same twice. want: what should be there; it gets a little longer then.
-        The same as in the cell before can be the cell before: then it gets as long as the way here took, and five times what the bar has needed at most so far."""
-        last, since, start, new = None, 0, time.perf_counter(), False
+    def shows(self, on, want=None):
+        """What the bar says. It follows the cell some 15 ms later, on a slow PC up to a few tenths of a second, so it has to say the same twice. want: what should be there; it gets a little longer then.
+        The same as in the cell before can be the cell before. How late the bar is can only be measured where nothing else is still on its way to it. Until then such a cell gets 0.4 seconds.
+        After three of them in a row it goes on faster, and tour reads those again if the bar turns out to be later than that."""
+        last, since, new, start, late = None, 0, False, time.perf_counter(), max(self.lags, default=0)
+        hasty = not late and on["same"] > 2
+        wait = min(.4, max(.02, 3 * late)) if late else .1 if hasty else .4
         while True:
-            now, gone = says(on["bar"]), time.perf_counter() - start
+            now, at = says(on["bar"]), time.perf_counter()
             if now != last:
-                last, since = now, gone
+                last, since = now, at
             if now != on["before"] and not new:
-                new, on["late"] = True, max(on.get("late", 0), gone)
-            sure = gone - since >= .01 and (new or gone >= min(.4, max(on["took"], 5 * on.get("late", 0))))
-            if sure and (want is None or held(want, now)) or gone > (.45 if want is None else .5):
-                return now
+                new = True
+                if late or on["calm"]:
+                    self.lags.append(max(.005, at - start))
+                    wait = 0
+                else:
+                    wait = .4                   # of this cell, or of one before it: when nothing comes any more it is this one's
+            if at - since >= .01 * (want is None or not new) and at - start >= wait * (not new or not wait or not late) and (want is None or held(want, now)) or at - start > (.45 if want is None else .5):
+                break
             time.sleep(.003)
+        on["same"], on["calm"] = 0 if new else on["same"] + 1, new or not hasty
+        if hasty and not new:
+            on["hasty"].append(on["at"])
+        return now
 
     def walk(self, window, cells, want=None):
         """What is in these cells right now, exactly: {(row, column): text}. want: what should be in them."""
-        return self.tour(window, cells, lambda on, at: self.shows(on, want and want[at]))
+        return self.tour(window, cells, lambda on, at: self.shows(on, want and want[at]), again=True)
 
     def write(self, window, want, was, kept):
         """Type these values into the cells and read each one back. was: what is in them as far as anybody knows; a cell with something else in it ends it there.
@@ -566,6 +593,9 @@ For a question about the text use page."""
             if slow:                                    # a sheet likes to finish a word from the cells above it: take that away again
                 time.sleep(.15)
                 window.chord("delete")
+            if not self.lags:                           # what was typed has to be in the bar before he goes on, or how late it is cannot be measured
+                time.sleep(.4)
+                on["calm"] = True
         for slow in (False, True):
             if todo := [at for at in want if not held(want[at], now[at])]:
                 self.wrote = self.fits(window), time.time(), want

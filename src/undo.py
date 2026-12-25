@@ -105,10 +105,10 @@ def big(text):
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 
 
-def until(test, wait):
+def until(test, wait, every=.02):
     end = time.perf_counter() + wait
     while not (ok := test()) and time.perf_counter() < end:
-        time.sleep(.02)
+        time.sleep(every)
     return ok
 
 
