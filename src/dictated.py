@@ -47,7 +47,7 @@ class Dictated:
     def __init__(self, host):
         self.host, self.lock = host, threading.Lock()
         self.list, self.wiped = [], 0.0         # the newest first; what began before he last had something forgotten is not taken any more
-        self.came, self.box, self.call = None, None, None       # the one that was brought back last, with its box, until he asks for something else
+        self.came, self.box = None, None       # the one that was brought back last, with its box, until he asks for something else
         self.other = 0.0                        # when he last asked for anything else
 
     # ---- what is kept
@@ -59,7 +59,7 @@ class Dictated:
         with self.lock:
             if began > self.wiped:
                 self.list = [one, *self.list][:MOST]
-                self.came = self.box = self.call = None
+                self.came = self.box = None
 
     def texts(self):
         """Those that may still be here. An app that he had left alone since then takes its texts with it."""
@@ -70,7 +70,7 @@ class Dictated:
     def forget(self, since=0):
         with self.lock:
             self.wiped, self.list = time.time(), [x for x in self.list if x.at < since]
-        self.came = self.box = self.call = None
+        self.came = self.box = None
         if past := undo.past(self.host):        # what takes one back again knows its letters
             past.forget("dictated", True)
 
@@ -91,7 +91,7 @@ class Dictated:
         if FORGET.fullmatch(text):
             return Sure(do="dictated", act="forget")
         if AGAIN.fullmatch(text) and (had := self.texts()) and had[0].at > self.other:          # else it means what somebody else typed
-            return Sure(do="dictated", act="put", n=1)
+            return Sure(do="dictated", act="put", n=next((i for i, x in enumerate(had, 1) if x is self.came), 1))       # the one he has just had back
         if self.came and OLDER.fullmatch(text):
             return Sure(do="dictated", act="older")
         return None
@@ -99,7 +99,7 @@ class Dictated:
     def noted(self, goal, r):
         """Another request is over: "that" and "the one before" are about something else now."""
         if not self.quick(reflex.plain(reflex.smooth(goal))):
-            self.other, self.came, self.box, self.call = time.time(), None, None, None
+            self.other, self.came, self.box = time.time(), None, None
 
     def serve(self, step, window):
         if not isinstance(step, Sure) or getattr(self.host.terppilot, "guest", None):
@@ -114,7 +114,7 @@ class Dictated:
         if act == "list":
             return f"{len(had)} text{'s' * (len(had) > 1)} from the last hour. " + ". ".join(f"{n}: {self.called(x)}" for n, x in enumerate(had, 1)) + ". Click where it belongs and say: type dictation 1."
         if act == "older":
-            n = next((i + 2 for i, x in enumerate(had) if x is self.came), 1)
+            n = next((i + 2 for i, x in enumerate(had) if x is self.came), 0) or next((i for i, x in enumerate(had, 1) if self.came and x.at < self.came.at), len(had) + 1)         # that one's hour may be over by now
             if n > len(had):
                 raise Trouble("that was the oldest one I have")
         else:
@@ -132,24 +132,24 @@ class Dictated:
     def put(self, had, n, window, instead):
         """Types it where his cursor is, after the same looks at the box as any dictation."""
         one, stays = had[n - 1], ""
-        if instead and self.box and not (self.box.here(self.call) and self.box.show("")):
-            stays = " The other one is still there."
-        self.box = None
         call = SimpleNamespace(desktop=SimpleNamespace(current=lambda: window, front=None), hands=self.host.hands, terppilot=self.host.terppilot)
         try:
             box = dictate.Box(call)
             box.own = [right for _, right in getattr(getattr(self.host.s, "dictation", None), "own", ())]
             if (what := styles.outward(self.host.terppilot, one.text, window, box.row)) and not self.host.approve(what):
                 raise Trouble("it was not typed")
+            old, self.box = self.box, None      # it goes only now that nothing keeps the next one from taking its place, and only where he is: he may be in another window by now
+            if instead and old and not (old.here(self.host.s) and old.show("")):
+                stays = " The other one is still there."
             box.show(box.fit(one.text))
         except dictate.NoBox as e:
             raise Trouble(f"{e}. I still have the text")            # with its capital: "click into" in small letters is an order to the brain, and plain.py takes it out
 
         def undone():
-            if not box.here(call) or not box.show(""):
+            if not box.here(self.host.s) or not box.show(""):
                 raise undo.Left("The cursor is not behind that text any more, so I left it.")
         undo.note(self.host, "text", "the text you dictated", undone, do="dictated")
-        self.came, self.box, self.call = one, box, call
+        self.came, self.box = one, box
         which = f" It is {'the last' if n == 1 else f'number {n}'} of {len(had)}: {self.called(one)}." if len(had) > 1 else ""
         more = " For an older one say: the one before that." if n < len(had) else ""
         if not (box.reads and box.owns(min(len(box.typed), 300))):
