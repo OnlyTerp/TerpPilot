@@ -826,7 +826,7 @@ class Session:
                 self.log("note", text=f"new connection, because: {e}"[:300])
                 self.renew_voice()
                 answer = self.voice.start(sdp, voice, before)
-        except RuntimeError as e:
+        except Exception as e:                  # also when Codex could not even be started: whatever it was, this call is over and its log is closed
             self.log("failed", why=str(e)[:500])
             self.desktop.eager = False
             self.shut()
