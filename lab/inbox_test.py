@@ -60,7 +60,34 @@ def words():
     panel = Path(inbox.__file__).with_name("ui").joinpath("panel.html").read_text("utf-8"); check("the switch and the list stand in the settings", "send({t:'set',inbox:on})" in panel and "send({t:'set',skip:skip.value})" in panel)
 
 
+class Listed:
+    """Stands for Windows' own list: (when, app, title, text) each."""
+    rows = []
+    def __enter__(self): return self
+    def __exit__(self, *_): pass
+    maker = result = lambda self, x, *_: x
+    get = lambda self, x, *_: x
+    text = lambda self, x: x
+    each = lambda self, x: list(x[2:]) if isinstance(x, tuple) else self.rows
+    read = lambda self, x, n: x[1] if isinstance(x, tuple) else x
+    number = lambda self, x, n, kind=None: round((x[0] + 11644473600) * 10 ** 7) if n == 9 else self.rows.index(x) if n == 8 else 1
+
+
+def twice():
+    """The phone has it as well, and Phone Link brings it a little later."""
+    real, lab, inbox.Look, bell.LAB = inbox.Look, bell.LAB, Listed, False
+    try:
+        edge = (int(NOW / 90) + .5) * 90        # wherever a clock is cut into pieces, two moments can lie on both sides of it
+        for gap in (0, 8, 40):
+            for start in (edge - 4, edge - 44, edge + 1):
+                Listed.rows = [(start, "WhatsApp", "Mum", "Call me"), (start + gap, "Phone Link", "Mum", "Call me")]
+                got = inbox.Board().read(0)[0]; check(f"the same message on the PC and {gap} s later from the phone is one", len(got) == 1, got)
+        Listed.rows = [(edge, "WhatsApp", "Mum", "Call me"), (edge + 600, "WhatsApp", "Mum", "Call me"), (edge + 601, "WhatsApp", "Mum", "Now")]; check("written again ten minutes later it is another one", len(inbox.Board().read(0)[0]) == 3)
+    finally: inbox.Look, bell.LAB = real, lab
+
+
 def list_():
+    twice()
     h = Host(); box = inbox.Inbox(h, Board(ROWS)); s = said(box, "What did I miss?"); check("30 are counted, the last is read", s.startswith("29 in the last eight hours: ") and "11 from Slack" in s.replace("12 from", "11 from") and 'The last one: Tom on Slack: "Note 9".' in s, s)
     check("he can have them all", "The last 12 of 29" in said(box, "read them"), ""); check("asked again: only what is new", said(box, "what did I miss").startswith("Nothing new since "), h.said_[-1])
     box.board.rows.append(dict(id=99, at=time.time() + 1, app="WhatsApp", who="Mum", text="Never mind")); check("one new: read whole", 'Mum on WhatsApp: "Never mind".' in said(box, "did I miss anything"), h.said_[-1])

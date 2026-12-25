@@ -483,6 +483,8 @@ class Mailweb:
             rule = REPLY_ALL if step.get("all") else REPLY
             last = lambda: next(reversed(buttons(rule, window.steady())), None)        # the one under the newest mail
             row = last() or not step.get("all") and window.find("Reply", self.terppilot.check, 4, True)
+            if not row and step.get("all") and buttons(REPLY, window):
+                raise Trouble("this mail has no button to reply to all, so probably only one person is in it. Without all it answers that one")
             if not row:
                 raise Trouble(f"there is no button to reply{' to all' * bool(step.get('all'))} here. Open the mail first")
             if not asked and self.terppilot.risk(dict(do="click", id=row["id"]), window):

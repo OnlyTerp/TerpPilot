@@ -212,6 +212,7 @@ def slow_pages(m, H, line):
                 gone = set(s.on); s.todo.append((clock.now + s.slow, lambda: (setattr(s, "list", [x for x in s.list if x not in gone]), setattr(s, "all", [x for x in s.all if x not in gone]), s.on.clear())))
             else:
                 n = s.all.index(r["label"]); read_ = re.sub(r"^(?:Unread|Nieprzeczytane) ", "", r["label"]); s.all[n] = read_; s.list = [read_ if x == r["label"] else x for x in s.list]; s.open_ = read_
+                if s.google: s.url, s.title = s.url + "/a1", f"{read_.split(' , ')[1].split(',')[0]} - me@x.com - Gmail"
     words_in = lambda q: q.casefold().replace("from:", " ").replace("(", " ").replace(")", " ").split()
     marked, m.marked = m.marked, lambda w: sorted(w.on)
     asked = []; H.approve = lambda what, item="", many=(): (asked.append((what, list(many))), True)[1]; H.terppilot.risk = lambda *a: None
@@ -238,6 +239,7 @@ def slow_pages(m, H, line):
         w = Box("Uber , Your trip, Dec 16", *inbox, slow=60); got = do(w, act="delete", **{"from": "Uber"}); check("Delete was pressed and the list does not move: it says just that", "pressed Delete" in got and "still shows" in got and "were not where" not in got and w.clicked.count("Delete") == 1, (got, w.clicked))
         w = Box("Uber , Your trip, Dec 16", "Nike , Sale, Dec 15", *inbox, slow=60); real_bin = m.bin; m.bin = lambda w, got, want: real_bin(w, got, want) if "Uber" in want[0] else 0
         got = do(w, act="delete", **{"from": ["Uber", "Nike"]}); del m.bin; check("both reasons are whole sentences", "try again. The others were not where they had been." in got, got)
+        w = Box("Theo Park , Dinner, Dec 20"); got = do(w, act="reply", words="dinner", text="Yes", all=True); check("no button to answer everybody in a mail to him alone: told so, and not to open it, which it is", "only one person" in got and "Open the mail" not in got, got)
         w = Box("Nieprzeczytane Katrin Berger Deposit for the flat Dec 21", "Bob Reed Party Dec 22", google=False); got = do(w, act="find", words="deposit"); check("Outlook in another language: a mail that was unread until it was opened did open", got.startswith("I opened it"), got)
         w = Box(*inbox); got = do(w, act="find", words=["deposit"], **{"from": ["Katrin"]}); check("a sender in a list of one is that sender", w.clicked == [inbox[1]], (w.clicked, got))
     finally: mailweb.time, m.marked = real, marked

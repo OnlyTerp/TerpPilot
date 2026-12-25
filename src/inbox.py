@@ -91,7 +91,7 @@ class Board:
                     v.result(v.get(there, 6))
                 if v.number(there, 7) != 1:
                     raise Trouble("Windows does not let programs see your notifications. That is in its own settings, under Privacy, Notifications")
-                found, nameless = {}, 0
+                found, nameless = [], 0
                 for x in v.each(v.get(v.result(v.get(there, 10, c.c_uint32(1))), 8)):
                     try:
                         at = v.number(x, 9, c.c_int64) / 10 ** 7 - 11644473600
@@ -105,11 +105,11 @@ class Board:
                             lines = [v.read(t, 6) for t in v.each(v.get(v.get(v.get(v.get(x, 6), 8), 9, v.text("ToastGeneric")), 11))]
                             who, text = lines[0] if lines else "", " ".join(lines[1:])
                             who, text = tidy(who, text), tidy(text, who)
-                            if (who or text) and not shut(app, who):
-                                found.setdefault((who, text, round(at / 90)), dict(id=v.number(x, 8, c.c_uint32), at=at, app=app, who=who, text=text))       # the phone and the PC often have the same one
+                            if (who or text) and not shut(app, who) and not any((e["who"], e["text"]) == (who, text) and abs(e["at"] - at) < 90 for e in found):       # the phone and the PC often have the same one
+                                found.append(dict(id=v.number(x, 8, c.c_uint32), at=at, app=app, who=who, text=text))
                     except OSError:                     # he closed it this very moment
                         pass
-                return sorted(found.values(), key=lambda e: e["at"]), nameless
+                return sorted(found, key=lambda e: e["at"]), nameless
         except (OSError, AttributeError) as e:
             raise Trouble(f"Windows' notifications cannot be read right now ({e})")
 
