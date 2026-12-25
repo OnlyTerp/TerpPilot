@@ -36,8 +36,23 @@ def python():
     check("the installer asks winget for that one by name", re.search(r"Get-Program 'Python\.Python\.3\.11'.*'--architecture', 'x64'", text) and text.count("@Always | Out-Host") == 2)
 
 
+def report():
+    real = doctor.registry, doctor.ctypes.windll.kernel32
+    def pc(made, machine):
+        def which(process, here, there): there._obj.value = machine; return 1
+        doctor.registry = lambda path, *names: list(made) if path.endswith("BIOS") else real[0](path, *names)
+        doctor.ctypes.windll.kernel32 = Fake(IsWow64Process2=which, IsProcessorFeaturePresent=real[1].IsProcessorFeaturePresent, GlobalMemoryStatusEx=real[1].GlobalMemoryStatusEx)
+        return "\n".join(map(doctor.clean, doctor.this_pc()))
+    try:
+        snapdragon, cloud, mac, plain = pc(("LENOVO", "21N1"), 0xAA64), pc(("Microsoft Corporation", "Virtual Machine"), 0x8664), pc(("Parallels International GmbH.", "Parallels ARM Virtual Machine"), 0xAA64), pc(("Microsoft Corporation", "Surface Pro 9"), 0x8664)
+    finally: doctor.registry, doctor.ctypes.windll.kernel32 = real
+    check("the report says that the processor is an ARM", ", ARM," in snapdragon and "virtual" not in snapdragon, snapdragon)
+    check("  and that a PC is a virtual one, and whose", "A virtual PC: Hyper-V, Windows 365 or Azure" in cloud and "A virtual PC: Parallels" in mac and ", ARM," in mac, (cloud, mac))
+    check("  an ordinary Surface is neither, and its model stays out", "ARM" not in plain and "irtual" not in plain and "Surface" not in plain, plain)
+
+
 if __name__ == "__main__":
-    for part in [python]:
+    for part in python, report:
         try: part()
         except Exception as e: check(part.__name__, False, repr(e))
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

@@ -337,12 +337,22 @@ def screens():
     return ", ".join(out) + (", over Remote Desktop" if u.GetSystemMetrics(0x1000) else "") + (", mouse for the left hand" if u.GetSystemMetrics(23) else "")
 
 
+def real_pc():
+    """What the names of the parts do not say: an ARM processor under a translated Python, and a PC that is only a window on another one."""
+    here, there = ctypes.c_ushort(), ctypes.c_ushort()
+    ctypes.windll.kernel32.IsWow64Process2(ctypes.c_void_p(-1), ctypes.byref(here), ctypes.byref(there))         # -1: this process. What Windows itself runs on, whatever it tells translated programs
+    made = " ".join(map(str, registry(r"HARDWARE\DESCRIPTION\System\BIOS", "SystemManufacturer", "SystemProductName")))
+    guest = re.search(r"(?i)vmware|virtualbox|parallels|qemu|kvm|\bxen\b|virtual machine", made)
+    return (", ARM" if there.value == 0xAA64 else ""), ([f"A virtual PC: {'Hyper-V, Windows 365 or Azure' if guest[0].casefold() == 'virtual machine' else guest[0]}"] if guest else [])
+
+
 def this_pc():
     """What kind of PC it is. Python's own means only, because the packages may be what is missing."""
     import parts
     git = subprocess.run(["git", "-C", str(HERE.parent), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, creationflags=0x08000000).stdout.strip() if (HERE.parent / ".git").exists() and shutil.which("git") else ""
     v, (name, small) = sys.getwindowsversion(), registry(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion", "UBR")
     has = ctypes.windll.kernel32.IsProcessorFeaturePresent
+    arm, guest = real_pc()
     chip = registry(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")[0].strip()
     ram = (ctypes.c_ulonglong * 8)(64)                      # MEMORYSTATUSEX: its own size, then all the memory there is
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ram)
@@ -354,8 +364,8 @@ def this_pc():
         except (OSError, subprocess.TimeoutExpired):
             cards += ["nvidia-smi does not answer"]
     return [f"TerpPilot {parts.version()}{f', git {git}' if git else ''}", f"Windows {11 if v.build >= 22000 else 10} {name}, build {v.build}.{small}",
-            f"Processor: {chip}, {os.cpu_count()} threads, AVX2 {'yes' if has(40) else 'no'}, AVX-512 {'yes' if has(41) else 'no'}",
-            f"Memory: {ram[1] / 2 ** 30:.0f} GB", *(f"Graphics: {c}" for c in dict.fromkeys(cards)), f"Screens: {screens()}", f"Python {sys.version.split()[0]}"]
+            f"Processor: {chip}{arm}, {os.cpu_count()} threads, AVX2 {'yes' if has(40) else 'no'}, AVX-512 {'yes' if has(41) else 'no'}",
+            f"Memory: {ram[1] / 2 ** 30:.0f} GB", *guest, *(f"Graphics: {c}" for c in dict.fromkeys(cards)), f"Screens: {screens()}", f"Python {sys.version.split()[0]}"]
 
 
 def copied(text):
