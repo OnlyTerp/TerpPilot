@@ -6,6 +6,7 @@ before = ["najpierw", "przedtem", "wcześniej"]
 name = "Polski"
 english = "Polish"
 windows = 0x15
+opens = ["możesz mi", "mógłbyś", "mógłbyś mi", "mogłabyś", "mogłabyś mi", "czy możesz mi", "czy mógłbyś", "czy mógłbyś mi", "czy mogłabyś", "czy mogłabyś mi", "czy możesz"]
 please = ["proszę", "proszę cię", "bardzo proszę", "poproszę", "hej", "terp", "ok", "okej", "dobra", "no dobra", "weź", "możesz", "możesz mi", "mógłbyś", "mogłabyś", "mógłbyś mi", "mogłabyś mi",
     "czy możesz", "czy mógłbyś", "czy mogłabyś", "czy mógłbyś mi", "czy mogłabyś mi", "czy możesz mi", "teraz", "już", "to teraz", "szybko", "szybciutko", "i", "dzięki", "dziękuję", "z łaski swojej",
     "bądź tak miły i", "bądź tak miła i"]
@@ -29,7 +30,7 @@ stop = ["stop", "stój", "przestań", "przestań to robić", "przestań z tym", 
     "stop natychmiast", "natychmiast stop", "natychmiast przestań", "przestań natychmiast", "w tej chwili przestań", "przestań w tej chwili",
     "przestańcie", "skończ", "skończ już", "skończ to", "skończ z tym", "kończ", "kończ już", "nie rób tego", "nic nie rób",
     "nic już nie rób", "nie klikaj", "nie klikaj tego", "przestań klikać", "przestań pisać", "przerwij wszystko", "przerwij natychmiast", "natychmiast przerwij", "zatrzymaj się natychmiast",
-    "zostaw to w spokoju", "zapomnij", "dosyć tego", "zastopuj", "stopuj", "wstrzymaj się", "odwołaj to", "rzuć to"]
+    "zostaw to w spokoju", "zapomnij", "dosyć tego", "zastopuj", "stopuj", "wstrzymaj się", "odwołaj to", "rzuć to", "nie rób"]
 sounds = ["o", "oj", "ojej", "och", "ach", "ej", "e", "eee", "y", "yy", "yyy", "um", "hm", "hmm", "no", "o nie", "no nie", "oj nie", "oh", "ah", "boże", "o boże", "mój boże", "matko", "o matko", "jezu", "o jezu",
     "rany", "o rany", "kurczę", "kurde", "cholera", "kurwa", "ups", "sorry", "sorki", "przepraszam", "wybacz", "chwila", "chwileczkę", "moment", "momencik", "sekunda", "czekaj czekaj",
     "ja pierdolę", "ja pierdzielę", "o kurwa", "kurna", "o kurde", "o cholera", "matko boska", "jezus maria", "o jezus",
@@ -60,7 +61,7 @@ risky = ["zawsze zezwalaj", "wyślij", "wyślij teraz", "usuń", "skasuj", "usuw
     "zacznij transmisję", "wylogować się", "wylogować", "wyrejestruj", "wyłącz konto", "zawieś konto", "przekaż własność", "zamknij komputer", "zrestartuj",
     "restartuj", "resetuj komputer", "zresetuj komputer", "zresetuj ustawienia", "resetuj ustawienia", "zresetuj hasło", "wymuś zatrzymanie", "wymuś zamknięcie", "wyczyść dysk",
     "wyczyść koszyk", "wyczyść listę", "odinstalować", "zainstalować", "przywróć kopię zapasową", "zakończ dla wszystkich", "zakończ spotkanie dla wszystkich", "zakończ ofertę", "rezygnuję z",
-    "zagłosuj", "oddaj głos", "zawsze pozwalaj"]
+    "zagłosuj", "oddaj głos", "zawsze pozwalaj", "obowiązkiem zapłaty", "obowiązek zapłaty"]
 first = ["=potwierdź", "potwierdzam", "potwierdź i", "zatwierdź", "zatwierdzam", "udostępnij", "odpowiedz", "=prześlij", "prześlij odpowiedź", "prześlij formularz", "=przekaż", "zainstaluj", "instaluj",
     "zaktualizuj teraz", "aktualizuj teraz", "zaktualizuj i", "aktualizuj i", "=uruchom", "uruchom teraz", "=zresetuj", "=resetuj", "=formatuj", "=sformatuj", "zezwól", "zezwalaj", "zezwalam", "pozwól",
     "udziel", "przyznaj", "akceptuj", "zaakceptuj", "akceptuję", "zgadzam się", "wyrażam zgodę", "ufaj", "zaufaj", "subskrybuj", "zasubskrybuj", "zapisz się", "złóż", "wesprzyj", "podaruj", "podpisz",
@@ -70,7 +71,7 @@ first = ["=potwierdź", "potwierdzam", "potwierdź i", "zatwierdź", "zatwierdza
     "=wykonaj", "=zaktualizuj", "=aktualizuj", "zaktualizuj wszystko", "aktualizuj wszystko", "=uśpij", "=hibernuj", "wyrzuć",
     "wymaż", "zniszcz", "wyłącz teraz", "odłącz konto", "wyraź zgodę", "przyjmij", "wspieram", "wspomóż",
     "dorzuć się", "=skomentuj", "=połącz", "=połączenie wideo", "=połączenie głosowe", "=rozmowa wideo", "=rozmowa głosowa", "rozpocznij połączenie", "rozpocznij rozmowę",
-    "potwierdź odbiór", "zwróć towar", "zwróć produkt", "przejmij kontrolę", "dodaj ogłoszenie"]
+    "potwierdź odbiór", "zwróć towar", "zwróć produkt", "przejmij kontrolę", "dodaj ogłoszenie", "=przejdź do płatności", "=przejdź do kasy", "=do kasy", "=zgoda", "=przelew", "=dodaj post", "=zamień"]
 link = ["usuń", "skasuj", "wypisz się", "anuluj subskrypcję", "zrezygnuj z subskrypcji", "zrezygnuj z newslettera", "wyloguj", "wyloguj się", "kup teraz", "kupuję i płacę", "zapłać", "zapłać teraz", "zamawiam",
     "złóż zamówienie", "potwierdzam", "dezaktywuj", "zamknij konto",
     "opłać", "opłać teraz", "kupuję", "anuluj zamówienie", "anuluj rezerwację", "odwołaj wizytę", "wypisz mnie", "zrezygnuj z otrzymywania"]
@@ -297,7 +298,7 @@ nouns = ["grupa", "grupę", "grupy", "serwer", "serwera", "kanał", "kanału", "
 writes = ["napisz", "napisać", "pisz", "wpisz", "wpisać", "dopisz", "powiedz", "powiedzieć", "szukaj", "poszukaj", "wyszukaj", "wyszukać", "znajdź", "wygoogluj", "przeczytaj", "czytaj", "odpisz", "odpowiedz",
     "przekaż", "zapytaj", "spytaj", "wyjaśnij", "wytłumacz", "przetłumacz", "zanotuj", "zapisz"]
 never = ["nie", "nigdy", "bez", "jak", "dlaczego", "czemu", "po co", "jeśli", "jeżeli", "gdyby", "kiedy", "co się stanie", "czy mogę", "czy można", "czy da się", "czy mam", "czy powinienem", "czy powinnam",
-    "czy warto", "czy on", "czy ona", "czy ktoś", "(zakaz|zabronione|zabrania się|unikaj|unikajcie|nie wolno|zamiast)"]
+    "czy warto", "czy on", "czy ona", "czy ktoś", "(zakaz|zabronione|zabrania się|unikaj|unikajcie|nie wolno|zamiast)", "czy zablokować", "mam", "przestań", "ani"]
 
 [pl.numbers]
 words = ["zero", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem", "osiem", "dziewięć", "dziesięć", "jedenaście", "dwanaście", "trzynaście", "czternaście", "piętnaście", "szesnaście", "siedemnaście",

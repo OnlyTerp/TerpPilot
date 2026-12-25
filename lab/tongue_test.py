@@ -367,6 +367,8 @@ ENGLISH_SAYS = "yes|no|okay|ok|done|wait|now|here|this|that|and|the|it|me|him|he
 for x in ENGLISH_SAYS: ok(f"the English {x!r} is a stop in {[c for c, d in tongue.ALL.items() if x in map(tongue.plain, d['stop'])]}", not tongue.stops(x))
 for c in OWN_FILE:
     its = CLIPS.get(c, {}); tongue.use(c)
+    ok(f"{c}: src/languages/{c}.toml needs `opens`: how he begins to ask for something, \"yes, could you ...\"", len(tongue.ALL[c].get("opens", ())) >= 3)
+    for said in (f"{y}, {o}" for y in tongue.ALL[c]["yes"][:2] for x in tongue.ALL[c].get("opens", ()) for o in tongue.spread(x)): ok(f"{c}: {said!r} is cut off and counts as a yes", words.verdict(said) is not True)
     if lacks := [k for k, least in NEEDS.items() if len(its.get(k, ())) < least]: ok(f"{c}: lab/languages/{c}.toml needs more of {', '.join(f'{k} ({NEEDS[k]})' for k in lacks)}", False); continue
     for text, want in its["said"].items(): ok(f"{c}: {text!r} gives {tongue.parts(text)} instead of {want}", tongue.parts(text) == (want or [text]))
     for k, want in dict(yes=True, unclear=None, no=False).items():
