@@ -112,6 +112,10 @@ def adding():
     odd = HOME / "Łódź 日本 $Work/src"; odd.mkdir(parents=True); shutil.copyfile(terppilot.__file__, odd / "terppilot.py")
     r = subprocess.run([sys.executable, str(odd / "terppilot.py"), "--help"], capture_output=True, env={**{k: v for k, v in os.environ.items() if k != "PYTHONUTF8"}, "PYTHONIOENCODING": "cp1252"})
     check("read by another program from a folder that Windows' old code page has no letters for: all of it comes, and PowerShell leaves the $ alone", r.returncode == 0 and f"'{(odd / 'terppilot.py').resolve()}' mcp" in r.stdout.decode("utf-8"), r)
+    had, terppilot.__file__ = terppilot.__file__, str(HOME / "O\u2019Neil's $Work/src/terppilot.py")
+    try: said = terppilot.connect()
+    finally: terppilot.__file__ = had
+    check("PowerShell ends such a text at a curly apostrophe as well, so each kind stands there twice", "O\u2019\u2019Neil''s $Work" in said, said)
     page = (Path(app.__file__).parent / "ui/panel.html").read_text("utf-8"); check("the settings page shows that line", "line=set.connect||" in page and "connect=terppilot.connect()" in Path(app.__file__).read_text("utf-8"))
 
 
