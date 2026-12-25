@@ -472,7 +472,7 @@ class Skills:
         except OSError:
             raise pc.Trouble(f"the skill {x.called} cannot be read")
         odd, runs, rest = x.odd(), x.programs(), [f for f in x.texts if f != "SKILL.md"]
-        to, body = parts.goes(parts.now()["brain"]), [y for y in split(x.texts["SKILL.md"])[1].split("\n") if y.strip()]
+        to, body = parts.asked(), [y for y in split(x.texts["SKILL.md"])[1].split("\n") if y.strip()]
         lines = [("It has changed since you said yes" if str(x.folder) in self.yes else "You have not used it with me yet"), *(["Look at this first: " + "; ".join(odd)] if odd else []), f"What it says it is for: {x.about}" if x.about else "It does not say what it is for",
                  *([f"It comes with programs, which I do not run: {', '.join(runs[:12])}"] if runs else []), *([f"More texts in it: {', '.join(rest[:12])}"] if rest else []),
                  *([f"It belongs to {x.of()}"] if x.of() else []), f"It lies in {x.folder}", *([f"When you use it, its text goes to {to}"] if to else []), "Its text:", *body[:60], *([f"... and {len(body) - 60} more lines in that file"] if len(body) > 60 else [])]

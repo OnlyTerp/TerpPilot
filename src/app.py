@@ -86,6 +86,7 @@ import saves
 import renew
 import sent
 import sheet
+import spare
 import speech
 from speakers import Speakers
 from whose import Whose
@@ -301,7 +302,7 @@ class Session:
         self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold")      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()
-        self.voice, up, broke = speech.make(self.on_voice, push), {}, {}
+        self.voice, up, broke, self.spare = speech.make(self.on_voice, push), {}, {}, spare.Spare(self)
 
         def make(key, build):
             try:
@@ -313,10 +314,10 @@ class Session:
         def call_up():                      # without it he can still type; Talk tries again
             self.voiced()
             return True
-        builds = dict(voice=offline.unless(gone, "voice", call_up), brain=offline.unless(gone, "brain", self.new_brain), thinker=offline.unless(gone, "thinker", self.new_thinker))
+        builds = dict(voice=offline.unless(gone, "voice", call_up), brain=offline.unless(gone, "brain", lambda: self.spare.first(self.new_brain), thinker=offline.unless(gone, "thinker", self.new_thinker))
         threads = [threading.Thread(target=make, args=kv, daemon=True) for kv in builds.items()]
         [t.start() for t in threads]
-        end = time.time() + (300 if "local" in (parts.now()["brain"]["use"], parts.now()["thinker"]["use"]) else 60)      # a model on his own PC is loaded from disk first
+        end = time.time() + (300 if "local" in (parts.now()[r].get("use") for r in ("brain", "thinker", "spare") if parts.now().get(r)) else 60)      # a model on his own PC is loaded from disk first
         [t.join(max(0, end - time.time())) for t in threads]
         if self.alone and not silent.on:
             self.ears.up.wait(90)               # nobody else listens, so there is no Talk without them
@@ -399,8 +400,10 @@ class Session:
     def new_brain(self, setup=None, addons=None):
         """setup, addons: others than those in force, for choices.py."""
         return brains.make("brain", instructions(self.host.addons if addons is None else addons, setup), setup=setup).warm('Warm up. He has not asked for anything yet, and this is not from him: never speak of it. Reply with {"do":"look"} only.')
+        setup = setup or spare.setup("brain")
 
     def new_thinker(self, setup=None):
+        setup = setup or spare.setup("thinker")
         return brains.make("thinker", THINK + parts.about(setup), setup=setup).warm()
 
     def new_ears(self, setup=None):
@@ -435,7 +438,7 @@ class Session:
 
     def introduce(self):
         """What the voice knows about itself, from the next call on."""
-        self.voice.about = ABOUT + "".join(f"- {CAN[name]}\n" for name in self.host.addons if name in CAN) + RUNS_ON % parts.told(whose="their own")
+        self.voice.about = ABOUT + "".join(f"- {CAN[name]}\n" for name in self.host.addons if name in CAN) + RUNS_ON % (told := parts.told(whose="their own")) + parts.takes_over(told)
 
     names = None
 
@@ -698,14 +701,14 @@ class Session:
             return short.nudge.set()            # it brings the first one
         mine = self.terppilot                      # another program's can stand in its place by the time the new one is ready
         def swap():
-            setup, addons = parts.now(), self.host.addons
+            setup, addons, seat = parts.now(), self.host.addons, spare.setup("brain")
             try:
                 fresh = self.new_brain()
             except Exception as e:
                 self.goals = FRESH - 5          # tried again a few requests from now
                 return self.log("note", text=f"kept the old planner: {e!r}"[:200])
             with mine.busy:
-                late = parts.now() is not setup or self.host.addons is not addons        # he chose something else on the settings page meanwhile
+                late = parts.now() is not setup or self.host.addons is not addons or spare.setup("brain") != seat        # he chose something else on the settings page meanwhile
                 if not late:
                     old, mine.brain, self.goals, mine.sent = mine.brain, fresh, 0, 0
             if late:
@@ -1483,7 +1486,7 @@ class Session:
             self.head.until = until
             return
         order = words.has_order(text) or words.has_change(text)
-        if not order and (parts.now()["brain"]["use"] == "api" or len(words.clean(text)) < 3 or words.is_remark(text) or words.only_complaint(text) or words.only_answer(text) or words.is_goodbye(text)):
+        if not order and ((spare.setup("brain") or parts.now())["brain"]["use"] == "api" or len(words.clean(text)) < 3 or words.is_remark(text) or words.only_complaint(text) or words.only_answer(text) or words.is_goodbye(text)):
             return                              # most of these the voice answers by itself, and with a key every thought costs something
         self.head = head = Head(text)
         head.until, self.asked = until, (ended, now)
@@ -2896,8 +2899,11 @@ class Session:
         old, end, failed = self.terppilot.brain, time.monotonic() + LATE, 0
         if isinstance(old, offline.Absent):
             return old.limited.follow(lambda: self.terppilot.halted)
+        e = self.spare.gave_up("brain", e, old)
         window, was = self.terppilot.window, undo.spot(self.terppilot.window)
         while True:
+            if (fresh := self.spare.planner(e, failed, old, lambda: not (was and was[1]) or undo.same_page(window, was))) is not None:
+                return fresh
             if isinstance(e, line.Away):
                 if not self.wait_for(e, end, failed):
                     return None
@@ -2910,8 +2916,10 @@ class Session:
             self.log("note", text=f"a new planner, because: {e!r}"[:300])
             try:
                 fresh = self.new_brain()
-            except line.Away as again:
-                e, failed = again, failed + 1
+            except Exception as again:
+                e, failed = self.spare.gave_up("brain", again), failed + 1
+                if not isinstance(e, line.Away) and not self.spare.could("brain", e):
+                    raise e
                 continue
             old.kill()
             self.goals, self.terppilot.sent = 0, 0
@@ -3128,24 +3136,25 @@ class Session:
         self.pondering = True
         self.push(t="thinking", web=needs == "web", picture=needs == "picture")
         self.speak(random.choice(LOOK if needs == "web" else PONDER))
-        for again in (True, True, False):       # thinking changes nothing, so it can simply be done over
-            brain = None
+        for again in (2, 1, 0):                 # thinking changes nothing, so it can simply be done over
+            brain, role = None, "brain" if self.looks_up(needs) else "thinker"
             try:
                 brain = self.mind_for(needs)
                 return self.thought(brain, question, talk, needs)
-            except line.Away as e:
-                brain and brain.kill()
-                if not again or not self.wait_for(e):
-                    raise
             except Exception as e:
-                if brain and self.terppilot.gone():        # some brains call a dropped answer an error
+                if brain and not isinstance(e, line.Away) and self.terppilot.gone():        # some brains call a dropped answer an error
                     return ""
-                if not again or brain is None or not brains.lost(brain, e):
-                    raise
-                brain.kill()
+                why = self.spare.gave_up(role, e, brain)
+                if not (again and self.spare.thinks(role, why, again < 2)):
+                    if not again or not (self.wait_for(why) if isinstance(why, line.Away) else brain and brains.lost(brain, why)):
+                        raise why
+                brain and brain.kill()
+
+    def looks_up(self, needs):
+        return needs == "web" and brains.searches(setup=spare.setup("brain"))
 
     def mind_for(self, needs):
-        look = needs == "web" and brains.searches()
+        look = self.looks_up(needs)
         if look:                            # this one can search the web, so it never sees what is in a window
             self.warming.join(15)
             if self.searcher is None or self.searcher.gone():
@@ -3194,16 +3203,17 @@ class Session:
         return "" if over() else answer
 
     def search_brain(self):
-        return brains.make("brain", THINK + ONCE, web=True).warm() if brains.searches() else None
+        setup = spare.setup("brain")
+        return brains.make("brain", THINK + ONCE, web=True, setup=setup).warm() if brains.searches(setup=setup) else None
 
     def renew(self):
         old, self.searcher = self.searcher, None        # that one is started again when it is needed
         if old and not old.gone():
             old.close()
-        setup, new = parts.now(), self.new_thinker()
-        while parts.now() is not setup:         # he chose another one meanwhile
+        setup, seat, new = parts.now(), spare.setup("thinker"), self.new_thinker()
+        while parts.now() is not setup or spare.setup("thinker") != seat:         # he chose another one meanwhile
             new.close()
-            setup, new = parts.now(), self.new_thinker()
+            setup, seat, new = parts.now(), spare.setup("thinker"), self.new_thinker()
         old, self.thinker = self.thinker, new
         if old:
             old.close()
@@ -3212,6 +3222,7 @@ class Session:
         self.end()
         if short := self.limited:
             short.close()
+        self.spare.close()
         meter.book.save()
         self.desktop.watching = False
         self.host.close()

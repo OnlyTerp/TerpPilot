@@ -2172,7 +2172,8 @@ class TerpPilot:
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
-        guard = small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches) if getattr(self.brain, "careful", False) else None
+        twice = lambda: small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches) if getattr(self.brain, "careful", False) else None
+        guard = twice()
         repairs = calls = readings = 0          # readings: how often the brain read up on an ability
         tried = None                            # how many steps had run when a check failed last
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
@@ -2461,7 +2462,7 @@ class TerpPilot:
                 prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{now}"
                 continue
             if broke:                       # a new brain knows nothing of this goal: it is told all of it, and what is done already
-                broke, calls = None, calls - 1
+                broke, calls, guard = None, calls - 1, guard or twice()          # the new one can be a small spare
                 try:
                     view = look()
                 except Stop as e:

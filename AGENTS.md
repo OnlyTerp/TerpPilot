@@ -58,6 +58,7 @@ Do not edit `src/` for a new ability. Make an add-on: `python kit/kit.py new NAM
 | `src/brain.py`, `src/parts.py` | the models, and which part is used |
 | `src/busy.py` | a model server that is busy, loading or set up a little wrong: whether to ask once more, and what to say. Keeps a model in Ollama loaded while it is used |
 | `src/offline.py` | started without its model: short commands work, and the brain joins when it is back |
+| `src/spare.py` | the second model that takes over while the first cannot be reached or its limit is used up |
 | `src/steps.py` | reads what a model writes, step by step and while it is still writing: short lines from Claude and ChatGPT, JSON from the rest |
 | `src/voice.py`, `src/speech.py`, `src/ears.py` | live voice, local voice, speech recognition |
 | `src/scribe.py` | ElevenLabs as the ears: what is sent, and when this PC hears by itself |

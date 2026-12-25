@@ -144,6 +144,18 @@ def within(seconds, do):
     return got[0][0]
 
 
+def spare(m, name):
+    """The model that takes over. Only advice: nothing needs it today."""
+    import accounts
+    import configure
+    if m["use"] in accounts.NAMES:
+        row(f"Spare, {name}", accounts.state(m["use"]) == "in", "", f"Sign in to {accounts.NAMES[m['use']]}, or it cannot take over", needed=False)
+    elif m["use"] == "api":
+        row(f"Spare, {name}", os.environ.get(m["key"]), "", configure.set_it(m["key"]) + ". Never write the key into a file here", needed=False)
+    else:
+        row(f"Spare, {name}", configure.models(m["address"]) is not None, "", f"Start the server at {m['address']}. It can only take over while that runs", needed=False)
+
+
 def mind(role, m, ask):
     """One brain. The question is as long as a real one, because that is where local servers go wrong."""
     import brain
@@ -409,6 +421,8 @@ def main():
                 EXTRA = True                    # without it the usual model does its jobs
                 mind("helper", s["helper"], ARGS.ask)
                 EXTRA = False
+            if s.get("spare"):
+                spare(s["spare"], told["spare"])
             microphone(s)
             ears(s)
             if s["voice"]["use"] == "local":

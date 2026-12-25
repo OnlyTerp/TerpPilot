@@ -155,6 +155,26 @@ TerpPilot looks at what it answers. If nothing comes, the text is too long for i
 
 You can mix. A local brain with ChatGPT's live voice sounds better and keeps your screen's text at home, except for what is said about it. A local brain with a Claude thinker is quick at home and strong on hard questions.
 
+## A second model that takes over
+
+Your plan can reach its limit, and the internet can go. Name a model for that time in `data/setup.toml`, then start TerpPilot again:
+
+```toml
+[spare]                         # anything that [brain] can be: a model at home, your other plan, a key
+use = "local"
+address = "http://127.0.0.1:11434/v1"
+model = "terppilot-gemma4-12b"
+context = 32768
+```
+
+When the model that plans or the one that thinks cannot be reached, or its limit is used up, the request goes on with the spare, and what was done already is not done again. The bar says once who took over. The usual one gets its place back by itself: TerpPilot looks for it after half a minute, or two at a limit, and then less and less often, or when your plan starts again, if the service said when that is.
+
+- **Its server has to be running.** TerpPilot does not start it. It asks the model only when it is needed, so until then a server like Ollama keeps nothing in memory for it. The first answer takes longer, because the model is loaded then.
+- **It is not asked** when a model turned your request down, when you said stop, or when you are signed out.
+- **If the spare does not answer either,** it is as without one: TerpPilot waits up to ten minutes for the usual one, or tells you that the limit is reached.
+- **To start,** TerpPilot still needs the usual one to be reachable. A used-up limit does not keep it from starting.
+- **A spare that is not on this PC** gets what you ask while it stands in: [what goes where](PRIVACY.md#what-goes-where).
+
 ## When it does not work
 
 | What you see | Why, and what to do |

@@ -112,6 +112,8 @@ That needs [ffmpeg](https://ffmpeg.org) on this PC.
 
 **How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program, your settings and calls, the speech models, the second names in Ollama, and Cua Driver. Python, Claude Code and Codex stay, and Windows Settings, Apps can remove them.
 
+**It says that Claude cannot be reached, or that my limit is reached.** When it cannot be reached, your request waits up to ten minutes and goes on by itself. At a limit it stops and says until when, if the service told it. With a second model, for example one on your own PC, it goes on with that one instead: [how to name it](LOCAL.md#a-second-model-that-takes-over).
+
 **Where is what I said?** In the `data` folder, as plain text. Call logs go after 30 days, and "forget the last ten minutes" works at once. [Everything about it](PRIVACY.md).
 
 **Can I use it at work, or build on it?** The code is Apache 2.0. For the accounts you run it on, their own terms count: [SAFETY.md](SAFETY.md#your-accounts).

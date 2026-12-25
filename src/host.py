@@ -15,6 +15,7 @@ import parts
 import pc
 import plain
 import reflex
+import spare
 import tongue
 import words
 from brain import make
@@ -120,8 +121,9 @@ class Mind:
 
     def ready(self):
         if self.real is None or self.real.gone():       # it may have ended while nobody asked it anything
-            brain = make(self.role, self.system)
-            if self.swift and parts.now()[self.role]["use"] == "local":
+            setup = spare.setup(self.role) or parts.now()
+            brain = make(self.role, self.system, setup=setup)
+            if self.swift and setup[self.role]["use"] == "local":
                 getattr(brain, "at_once", int)()
             self.real, self.sent = brain.warm(), 0
         return self.real

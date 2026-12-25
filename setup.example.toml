@@ -42,6 +42,12 @@
 # use = "local"                 # needs a model. The other settings are the same as for [brain]
 
 
+# A second model for when the first one cannot be reached or its limit is used up. The request goes on with it, and the usual one comes back by itself.
+# Without this part, TerpPilot waits up to ten minutes for the usual one. It can be anything that [brain] can be. What you ask then goes there: docs/PRIVACY.md
+# [spare]
+# use = "local"                 # its server has to be running: TerpPilot does not start it
+# address = "http://127.0.0.1:11434/v1"
+# model = "..."
 [voice]
 # use = "chatgpt"               # live voice on your ChatGPT plan
 # use = "local"                 # Windows' own voice, and this PC's ears. No sound leaves the PC

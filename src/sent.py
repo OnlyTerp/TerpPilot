@@ -562,7 +562,7 @@ def report(r, calls, marks):
     if r.over:
         rows.append((r.over, "ended: " + (r.status if r.status in ENDS else "another way")))
     return "\n".join(["What I asked for (please write it here): ", "What went wrong (please write it here): ", "", "TerpPilot, one request. No names, addresses or typed text in here.",
-                      f"Planning: {model(s['brain'])}. Hard questions: {model(s['thinker'])}.{small} Voice: {s['voice']['use']}. Ears: {s['ears']['use']}.",
+                      f"Planning: {model(s['brain'])}. Hard questions: {model(s['thinker'])}.{small} Voice: {s['voice']['use']}. Ears: {s['ears']['use']}." + (f" Spare: {model(s['spare'])}." if s.get("spare") else ""),
                       f"{len(r.goal.split())} words{', from another program' if r.who else ''}. App: {app if app in APPS else 'another one' if app else 'none'}."
                       + ("" if calls else " No model was asked."), *(at(t) + text for t, text in sorted(rows, key=lambda x: x[0]))])
 

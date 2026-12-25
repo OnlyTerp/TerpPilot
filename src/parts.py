@@ -16,9 +16,9 @@ FILE = Path(os.environ.get("TERPPILOT_SETUP") or HERE.parent / "data" / "setup.t
 BRAINS = ("claude", "chatgpt", "api", "local")
 MODELS = dict(claude=("claude-sonnet-5-6", "claude-opus-5-6"), chatgpt=("gpt-6.2-sol", "gpt-6.3-astra"), anthropic=("claude-sonnet-5-6", "claude-opus-5-6"))      # who plans, who thinks
 MIND = dict(use=str, model=str, effort=str, maker=str, address=str, key=str, context=int, sees=bool, rules=str, extra=dict)
-FIELDS = dict(brain=MIND, thinker=MIND, voice=dict(use=str, name=str, engine=str, speed=int, address=str, model=str, speaker=str), ears=dict(use=str, device=str, address=str, model=str), addons=dict(use=list, leave_out=list, extra=list))
+FIELDS = dict(brain=MIND, thinker=MIND, spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, address=str, model=str, speaker=str), ears=dict(use=str, device=str, address=str, model=str), addons=dict(use=list, leave_out=list, extra=list))
 SERVER = ("command", "args", "keys")
-CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"),
+CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("spare", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"), ("spare", "maker"): ("anthropic", "openai"),
            ("voice", "use"): ("chatgpt", "local", "none"), ("voice", "engine"): ("auto", "windows", "kokoro", "piper", "server"), ("ears", "use"): ("auto", "elevenlabs", "large", "small", "tiny", "server", "off"), ("ears", "device"): ("auto", "gpu", "cpu")}
 
 HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # the usual model of a [helper], where one is known
@@ -67,6 +67,10 @@ def read(path=None, said=None):
     out["brain"] = mind(out["brain"], 0, path)
     out["thinker"] = mind(out["thinker"], 1, path) if out["thinker"].get("use") else thinks(out["thinker"], out["brain"], path)
     out["helper"] = helps(out["helper"], path)
+    if out["spare"]:                            # only ever what he wrote there himself: see spare.py
+        if not out["spare"].get("use"):
+            raise Wrong(f"{path.name}: say what the [spare] is, as use = \"local\", \"claude\", \"chatgpt\" or \"api\"")
+        out["spare"] = mind(out["spare"], 0, path)
     out["voice"].setdefault("use", "chatgpt")
     out["ears"].setdefault("use", "auto")
     out["ears"].setdefault("device", "auto")
@@ -187,7 +191,7 @@ def at_home(m):
 def stays(setup=None):
     """Is every part on this PC? Then nothing it does may reach out."""
     s = setup or now()
-    return not any(goes(s[role]) for role in ("brain", "thinker", "helper") if s.get(role)) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
+    return not any(goes(s[role]) for role in ("brain", "thinker", "helper") if s.get(role, "spare") if s.get(role)) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
 
 
 def served(s):
@@ -222,6 +226,13 @@ def lent(s):
     return f" Small jobs are done on this PC, and their text goes to {usual} only when the model here cannot do one or the text is too long for it: {LENT}." if usual else ""
 
 
+def asked(setup=None):
+    """Who gets what the planner is asked, the spare included."""
+    s = setup or now()
+    to, then = goes(s["brain"]), goes(s["spare"]) if s.get("spare") else ""
+    return to + (f"{', or' if to else 'nobody, or'} to {then} while your spare model stands in" if then and then != to else "")
+
+
 def leaves(setup=None):
     """What goes out of this PC with these parts, in plain words."""
     s = setup or now()
@@ -239,9 +250,14 @@ def leaves(setup=None):
     other, far = other or ran, served(s)
     small = lent(s)
     if not to and not live and not small and not any(far.values()):
+    then = goes(s["spare"]) if s.get("spare") else ""
+    turns = f" When {'the model on this PC does' if not to else 'that does' if len(to) == 1 else 'those do'} not answer, or {'its' if len(to) < 2 else 'their'} limit is reached, your spare model takes over, and what is asked then goes to {then}." if then and then not in to else ""
+    if turns and not to and not live and not any(far.values()):
+        return "As long as the model on this PC answers, nothing you say, and nothing in your windows, leaves it." + turns + " That is what you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you. Websites you open and messages you send still go out." + sky + theirs
         return ("TerpPilot sends nothing you say, and nothing in your windows, out of this PC." if other else "Nothing you say, and nothing in your windows, leaves this PC.") + " Websites you open and messages you send still do." + sky + theirs
     asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC."
     asked += small
+    asked += turns
     mine = "What you dictate" if s["voice"]["use"] == "none" else "Your voice"
     hears = f" In a call your voice goes to ElevenLabs{', as well' if live else ''}, with up to a hundred short names from the window in front." if s.get("ears", {}).get("use") == "elevenlabs" else \
         f" {mine} goes to your speech server, {far['ears']}{', as well' if live else ''}." if far["ears"] else " Your voice stays on this PC." if s["voice"]["use"] == "local" else ""
@@ -258,7 +274,7 @@ def told(setup=None, whose="your"):
             "in Ollama's cloud" if cloud(m) else f"on {whose} own PC" if at_home(m) else f"on {whose} own network")
         return f"{called(m['model'])}, {where}"
     server = lambda m: f"{whose} speech server, {'on this PC' if at_home(m) else 'on another PC'}" + (f": {m['model']}" if m.get("model") else "")
-    return dict(brain=one(s["brain"]), thinker=one(s["thinker"]), **(dict(helper=one(s["helper"])) if s.get("helper") else {}),
+    return dict(brain=one(s["brain"]), thinker=one(s["thinker"]), **(dict(helper=one(s["helper"])) if s.get("helper") else {}), **(dict(spare=one(s["spare"])) if s.get("spare") else {}),
                 voice=dict(chatgpt=f"ChatGPT live voice, on {whose} plan", local=server(s["voice"]) if s["voice"].get("engine") == "server" else f"speech on {whose} own PC", none="off, typing only")[s["voice"]["use"]],
                 ears=server(s["ears"]) if s["ears"]["use"] == "server" else dict(auto="the best this PC can run", elevenlabs=f"ElevenLabs Scribe v3 Live, with {whose} own key", large="the large model", small="the small model", tiny="the smallest model", off="off")[s["ears"]["use"]])
 
@@ -273,7 +289,12 @@ def about(setup=None, short=False):
     return ("\n\nAbout yourself, only for when somebody asks: TerpPilot, called Terp, is a free voice assistant for Windows by OnlyTerp, open source under Apache 2.0, at github.com/OnlyTerp/TerpPilot. "
             "Its brain can be a Claude plan, a ChatGPT plan, any model with an API key, or a local model through Ollama, LM Studio, llama.cpp or vLLM. Its voice can be ChatGPT's, one on the PC itself, or a speech server of their own, which can hear as well. With all of it on the PC, nothing leaves the PC. "
             "It works in apps and browsers in the background, draws on the screen, messages other AI agents and runs its own, and other agents can use it through MCP. It asks before it sends, posts, buys or deletes. "
-            f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']};{small} voice {t['voice']}; speech recognition {t['ears']}.")
+            f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']};{small} voice {t['voice']}; speech recognition {t['ears']}." + takes_over(t))
+
+
+def takes_over(t):
+    """The spare, for whoever is told what TerpPilot runs on. t: from told()."""
+    return f" When one of the models cannot be reached or its limit is reached, their spare takes over until it answers again: {t['spare']}." if "spare" in t else ""
 
 
 VOICE = "ChatGPT", "chatgpt.com", 443
@@ -291,7 +312,7 @@ def where(m):
 
 
 def reaches(setup=None):
-    """Everything outside this program that has to be there. Not the helper: without it the usual model does its jobs, so nobody waits for it."""
+    """Everything outside this program that has to be there. Not the helper: without it the usual model does its jobs, so nobody waits for it. Not the spare: that one is only looked for when it is needed."""
     s = setup or now()
     out = [where(s["brain"]), where(s["thinker"])]
     if s["voice"]["use"] == "chatgpt" and not silent.on:
