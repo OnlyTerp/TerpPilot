@@ -64,6 +64,9 @@ cd src\shell; npm install; npx install-electron; cd ..\..           # the window
 
 For your plans you also need [Claude Code](https://code.claude.com/docs) and [Codex CLI](https://learn.chatgpt.com/docs/codex/cli), signed in by you. For speech on an NVIDIA card: `.venv\Scripts\python -m pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12>=9,<10"`.
 
+**The bar went away and came back, or it says that its window crashed.**
+Most often the driver of the graphics card did that. TerpPilot then starts the bar once more without the graphics card, until you close TerpPilot; the next start tries the card again. If it happens at every start, install the newest driver from the maker of the card or the PC. What went wrong is in `data/trouble.txt`.
+
 ## Talking to it
 
 **Nothing happens when I press Ctrl+Alt+L.**

@@ -176,6 +176,65 @@ def window():
         app.os._exit = exits
 
 
+def crash():
+    """The graphics driver ends the program behind the windows. The real main() and the real server; the windows are stand-ins that connect as main.js and its page do, and a number that Windows would give stands for the crash."""
+    import app, aiohttp, asyncio
+    names = "shell find_window hotkey film".split(); had, run, leave, box = {n: getattr(app, n) for n in names}, app.subprocess.run, app.os._exit, (app.Server.prepare, app.access.Watch)
+    class Over(Exception): pass
+    def windows(*ends, later=.6):
+        """Each windows' program in turn ends like that, some time after it is there; None: it says that it goes. Behind it the last one is quit."""
+        started, notes, calls = [], [], []; server = app.Server(port=0, logs=(home := Path(tempfile.mkdtemp(dir=SCRATCH))) / "calls", test=False)
+        import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); server.port = s.getsockname()[1]; s.close()
+        class Program:
+            def __init__(self, extra): self.pid, self.code, self.how = 5000 + len(started), None, ends[len(started)] if len(started) < len(ends) else None; self.extra = extra; started.append(self); threading.Thread(target=lambda: asyncio.run(self.live()), daemon=True).start()
+            def poll(self): return self.code
+            async def live(self):
+                at = f"ws://127.0.0.1:{server.port}/live?k={server.key}"; head = {"Origin": f"http://127.0.0.1:{server.port}"}
+                async with aiohttp.ClientSession() as c:
+                    shell = await c.ws_connect(at + "&role=shell", headers=head)
+                    if self.how == "early": self.code = 0x80000003; return
+                    page = await c.ws_connect(at, headers=head); end = time.time() + later
+                    while time.time() < end:
+                        if server.session and self is started[0]: server.session.state = "live"
+                        try: m = await page.receive_json(timeout=.1); m.get("t") == "note" and notes.append(m["text"])
+                        except (asyncio.TimeoutError, TypeError): pass
+                    if self.how in (None, "quit crash"): await shell.send_json(dict(t="shell gone", why="tray")); await asyncio.sleep(.1)
+                self.code = 1 if self.how is None else 0x80000003 if self.how == "quit crash" else self.how          # its connections go first, the number comes a moment later
+        class Session:
+            def __init__(self, pid): self.shell_pid, self.state, self.host, self.wake, self.drafting = pid, "idle", types.SimpleNamespace(addons={}), None, False; self.line = types.SimpleNamespace(shown=None); self.own = {pid}; self.dictation = types.SimpleNamespace(drop=lambda: None, on=False)
+            def end(self, why="", call=None): self.state == "live" and calls.append(why); self.state = "idle"
+            def rings(self): return None
+            def back_again(self): pass
+            def log(self, *a, **k): pass
+            def close(self): calls.append("closed")
+            def follow_window(self, pid): self.shell_pid = pid; calls.append(pid)
+        app.Server.prepare = lambda self, pid=None: setattr(self, "session", Session(pid)); app.shell = lambda *a, **k: Program(a[3:]); app.find_window = lambda *a: None; app.film = lambda was: None
+        app.access.Watch = lambda *a: types.SimpleNamespace(start=lambda: None); app.hotkey = lambda *a, **k: ""
+        app.subprocess.run = lambda *a, **k: None
+        def left(code): raise Over(code)
+        app.os._exit = left; said = "quiet"; server.pressed = lambda: None
+        stop = threading.Timer(25, server.closed.set); stop.start()
+        try: app.main(server, home)
+        except Over: pass
+        except RuntimeError as e: said = (type(e).__name__, str(e))
+        finally: late = not stop.is_alive(); stop.cancel()
+        text = (home / "trouble.txt").read_text("utf-8") if (home / "trouble.txt").exists() else ""
+        return types.SimpleNamespace(plain=["--disable-gpu" in p.extra for p in started], said=said, notes=notes, calls=calls, log=text, late=late)
+    try:
+        r = windows(0x80000003); check("a graphics driver ends the windows: they are back once, without the graphics card, and Quit still ends it", r.plain == [False, True] and r.said == "quiet" and not r.late, vars(r))
+        check("  the call that was open is over, so no microphone stays open", r.calls.count("the window closed") == 1, r.calls)
+        check("  the new ones are known as its own", 5001 in r.calls, r.calls)
+        check("  he is told, and what happened is written down", len(r.notes) == 1 and "graphics card" in r.notes[0] and "0x80000003" in r.log, (r.notes, r.log))
+        r = windows(0x80000003, 0xC0000005); check("they crash again: no third time, and a plain word", r.plain == [False, True] and r.said[0] == "Gone" and "crashed twice" in r.said[1] and r.calls[-1] == "closed" and not r.late, vars(r))
+        r = windows("early"); check("a crash before the bar is there: the same", r.plain == [False, True] and r.said == "quiet" and not r.late, vars(r))
+        r = windows("early", "early"); check("  and twice: it does not go on trying", r.plain == [False, True] and r.said[0] == "Gone" and not r.late, vars(r))
+        for name, how in ("Quit", None), ("Quit, and a crash on the way out", "quit crash"), ("ended in the Task Manager", 1), ("ended by another tool", 0xFFFFFFFF), ("the PC shuts down", 0xC000013A):
+            r = windows(how); check(f"{name}: it stays closed", r.plain == [False] and r.said == "quiet" and not r.late, vars(r))
+    finally:
+        for n, x in had.items(): setattr(app, n, x)
+        app.subprocess.run, app.os._exit, (app.Server.prepare, app.access.Watch) = run, leave, box
+
+
 if __name__ == "__main__":
-    for part in threads, behind, unfit, hearing, disk, window: part()
+    for part in threads, behind, unfit, hearing, disk, window, crash: part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

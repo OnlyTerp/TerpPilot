@@ -96,7 +96,7 @@ import wake
 import when
 import words
 from host import ADDONS, Host, instructions
-from stage import film, shell
+from stage import fell, film, shell
 from desktop import Desktop
 from ears import Ears
 from likely import Around
@@ -919,6 +919,13 @@ class Session:
                 self.ringing = False
                 return gone() and self.push(t="again", back=True)
             time.sleep(1)
+
+    def follow_window(self, pid):
+        """The windows crashed and are another program now: its sound is TerpPilot's own voice, and it is never a target."""
+        self.shell_pid = self.speakers.skip = pid
+        self.own.add(pid)
+        if "listen" in self.host.addons:
+            self.host.listen.skip = pid
 
     def renew_voice(self):
         self.voice.renew()
@@ -3186,6 +3193,7 @@ class Server:
         self.callers = concurrent.futures.ThreadPoolExecutor(12)       # other programs wait here for their answers, and nobody else does
         self.hooks = concurrent.futures.ThreadPoolExecutor(8)          # and here what Claude Code asks him waits, see waits.py
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
+        self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
@@ -3596,6 +3604,8 @@ class Server:
                 self.saw(dict(d, role=role))
             if d["t"] == "quit":
                 self.closed.set()
+            elif d["t"] == "shell gone":
+                self.left = True
             elif d["t"] == "shell up":
                 self.windows = d.get("windows") or {}
                 if self.session:
@@ -3605,10 +3615,16 @@ class Server:
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
                 self.asks(d)
+        p = self.program                        # by now, because main() starts another one only when this one is off the list
         self.others.pop(ws, None)
         beats and beats.cancel()
         if role == "shell":
-            self.closed.set()
+            for _ in range(12):                 # its end code comes a moment after its connection went
+                if not p or self.left or self.closed.is_set() or p.poll() is not None:
+                    break
+                await asyncio.sleep(.25)
+            if self.left or not p or not fell(p):           # one that crashed is brought back by main()
+                self.closed.set()
         return ws
 
     def trouble(self, d):
@@ -3779,7 +3795,7 @@ class Server:
                     if self.closed.wait(.5):
                         return
         if window_pid and "listen" in self.session.host.addons:
-            self.session.host.listen.skip = window_pid          # the voice comes out of that window; it must not hear itself
+            self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
         self.push(t="ready", voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
         self.waits_for()
@@ -3811,6 +3827,9 @@ def edge(url, profile, *extra):
                              "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--disable-extensions",
                              "--disable-sync", "--disable-background-networking", "--disable-component-update", "--window-size=400,700",
                              *([] if parts.now()["voice"]["use"] == "chatgpt" else ["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"]), *extra], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+BARE = "--disable-gpu"          # the windows draw without the graphics card: slower, and nothing in its driver can end them
 
 
 def find_window(pid=None):
@@ -3856,6 +3875,10 @@ def stay_on_top(hwnd):
 
 class Settled(RuntimeError):
     """It cannot start, and neither trying again nor installing again changes that."""
+
+
+class Gone(Settled):
+    """Its windows crashed, and once more without the graphics card."""
 
 
 def another(port):
@@ -3988,7 +4011,22 @@ def main(server=None, data=DATA, more=(), ready=None):
     except (OSError, pc.Trouble):
         pass
     up = lambda: shell(server.port, server.key, data / "shell.json", *more, captured=server.settings["record"])
-    window = up()
+
+    def anew():
+        """The windows crashed. Most often that is the graphics driver, so they come back once without the graphics card, for as long as this program runs: the next start tries it again, with a newer driver perhaps."""
+        nonlocal more
+        server.trouble(dict(t="shell crash", window="all of them", why=f"ended with {window.poll() & 0xFFFFFFFF:#x}", again=BARE not in more))
+        if BARE in more:
+            raise Gone("Its window crashed twice, the second time without the graphics card. A new driver for the graphics card may help, or restarting the PC. If it goes on, run install.cmd in its folder: it repairs what is missing.")
+        end = time.time() + 3
+        while (server.socket or "shell" in server.others.values()) and time.time() < end:         # until it is noticed that the page went, which ends a call and its microphone
+            time.sleep(.02)
+        more = *more, BARE
+        server.program = p = up()
+        if not p:
+            raise Gone("Its window crashed, and could not be started again. Run install.cmd in its folder: it repairs what is missing.")
+        return p
+    window = server.program = up()
     server.shelled = window is not None
     window = window or edge(server.url, data / "window")
     try:
@@ -3999,7 +4037,10 @@ def main(server=None, data=DATA, more=(), ready=None):
                 if window.poll() is not None:                   # it made room for an earlier one that was still closing, or for that of a second start, which goes in a moment
                     left -= 1
                     time.sleep(.3)
-                    window = up()
+                    if fell(window):
+                        window = anew()
+                    else:
+                        window = server.program = up()
                 time.sleep(.02)
             if server.socket is None:
                 raise RuntimeError("the TerpPilot window did not open")
@@ -4036,8 +4077,18 @@ def main(server=None, data=DATA, more=(), ready=None):
                 server.stuck = begin            # tried again once he has chosen something else
                 server.push(t="broken", why=f"{Path(e.filename).name} is missing, in {Path(e.filename).absolute().parent}" if isinstance(e, FileNotFoundError) and e.filename else stage.refusal(e) or str(e)[:300])
         begin()
-        full = None
-        while window.poll() is None and not server.closed.is_set():
+        full, due = None, 0
+        while (window.poll() is None or server.shelled and fell(window) and not server.left) and not server.closed.is_set():
+            if window.poll() is not None:
+                window, due = anew(), time.time() + 60
+            if due and server.socket:           # it is back, and knows nothing yet
+                due, full = 0, None
+                server.push(t="shell", do="reader", on=bool(access.mode()))
+                server.push(t="note", text="The bar crashed and is back. It draws without the graphics card now. If you were in a call, press Talk to go on")
+            elif due and time.time() > due:
+                raise Gone("Its window crashed and did not come back. Restart the PC, and if that does not help, run install.cmd in its folder: it repairs what is missing.")
+            if server.session and server.shelled and server.session.shell_pid != window.pid:
+                server.session.follow_window(window.pid)
             for _ in range(4):
                 time.sleep(.05)
                 server.shelled and server.pressed()
@@ -4062,4 +4113,5 @@ if __name__ == "__main__":
             sys.exit(1)
         ruled = stage.refusal(e)
         more = "" if ruled or isinstance(e, Settled) else "\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing."
-        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{ruled or e or repr(e)}{more}", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound
+        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot {'had to close' if isinstance(e, Gone) else 'could not start'}.\n\n{ruled or e or repr(e)}{more}", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound
+        os._exit(1)                     # whatever was already running, such as the server with its threads, must not keep it alive without a window

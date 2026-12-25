@@ -399,6 +399,9 @@ const secret = new Promise((ok, no) => {        // one line on stdin; a key on t
 })
 if (!app.requestSingleInstanceLock()) app.exit(0)
 app.on('second-instance', () => { if (capsule) { capsule.showInactive(); capsule.moveTop() } })
+app.on('child-process-gone', (_, d) => {        // the graphics part above all. Electron starts it again by itself; when that has failed a few times this whole program ends, and app.py brings it back without the graphics card
+  if (!leaving && d.reason !== 'clean-exit') odd(`${d.type}${d.name ? ` (${d.name})` : ''} went away: ${d.reason}, ${d.exitCode}`)
+})
 app.on('window-all-closed', () => leave('closed'))
 app.on('web-contents-created', (_, page) => page.on('will-attach-webview', e => e.preventDefault()))
 Promise.all([secret, app.whenReady()]).then(([line]) => {

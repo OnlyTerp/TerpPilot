@@ -47,6 +47,13 @@ def shell(port, key, data, *extra, captured=None):
     return p
 
 
+def fell(p):
+    """Did the program behind the windows crash? Windows gives one that does an end code of its own, such as 0x80000003 when Chromium gives up on the graphics driver.
+    Its own way out and the Task Manager leave a small number, other tools -1, and a PC that shuts down 0xC000013A: somebody wanted those."""
+    code = p.poll()
+    return code is not None and 0x80000000 <= code & 0xFFFFFFFF and code & 0xFFFFFFFF not in (0xFFFFFFFF, 0xC000013A)
+
+
 def rest():
     """Nobody needs those that were woken: without a key they end."""
     while AWAKE:

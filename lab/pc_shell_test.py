@@ -33,9 +33,10 @@ class BrowserWindow {
   getNativeWindowHandle() { return Buffer.alloc(8) }
 }
 const app = { requestSingleInstanceLock: () => true, whenReady: () => Promise.resolve(), commandLine: any(), exit: n => process.exit(n) }
-for (const k of ['setName', 'setAppUserModelId', 'setPath', 'on']) app[k] = () => {}
+for (const k of ['setName', 'setAppUserModelId', 'setPath']) app[k] = () => {}
+app.on = (e, f) => { heard[e] = f }
 Module._load = (name, ...more) => name === 'electron' ? { app, BrowserWindow, screen, Menu: any(), Tray: any(), ipcMain: any(), nativeImage: any(), nativeTheme: {}, session: any(), systemPreferences: any() } : load(name, ...more)
-globalThis.WebSocket = class { constructor() { socket = this; this.readyState = 1 } send() {} }
+globalThis.WebSocket = class { constructor() { socket = this; this.readyState = 1; this.sent = [] } send(m) { this.sent.push(JSON.parse(m)) } }
 process.getCreationTime = () => Date.now(); process.argv.push('--port=1', '--data=' + data)
 const panel = () => BrowserWindow.all.find(w => w.o.titleBarStyle), open = async () => { socket.onmessage({ data: JSON.stringify({ t: 'shell', do: 'open-panel' }) }); await wait(20) }
 const monitors = async (...d) => { all = d; heard['display-metrics-changed'](); await wait(400) }
@@ -54,6 +55,7 @@ require(main)
   await monitors(...row); panel().setBounds({ x: 900, y: 100, width: 2200, height: 800 }); await monitors(...row); await open(); out.across = panel().getBounds()
   await monitors(area(1, 0, 0, 910, 512)); out.enlarged = panel().getBounds()
   panel().big = true; panel().b = { x: -8, y: -8, width: 926, height: 488 }; await monitors(area(1, 0, 0, 800, 450)); out.maximised = panel().getBounds()
+  socket.onopen(); const part = (type, reason, exitCode) => heard['child-process-gone']?.(null, { type, reason, exitCode }); part('Utility', 'clean-exit', 0); part('GPU', 'crashed', 5); part('GPU', 'crashed', 5); out.told = socket.sent.filter(m => m.t === 'shell trouble').map(m => m.why)
   console.log(JSON.stringify(out)); process.exit(0)
 })().catch(e => { console.error(e.stack); process.exit(1) })
 """
@@ -75,6 +77,7 @@ def panel():
     check("he pulled it wide across two monitors: it stays like that", d["across"] == b(900, 100, 2200, 800), d["across"])
     check("a larger scale while it is open: it shrinks into the screen", d["enlarged"] == b(0, 0, 910, 472), d["enlarged"])
     check("a maximised one is left to Windows", d["maximised"] == b(-8, -8, 926, 488), d["maximised"])
+    check("the graphics driver ends a part of it: written down, once a minute, and nothing of a part that just went home", d["told"] == ["GPU went away: crashed, 5"], d["told"])
 
 
 # ---- the bar and the pages ----
