@@ -733,7 +733,8 @@ class Outside:
                 if old:
                     old.kill()
                 may = {n: a for n, a in self.s.host.addons.items() if getattr(a, "OPEN", None)}
-                self.brain = brains.make("brain", SYSTEM + DESK + self.s.host.prompt(may, parts.now()["brain"]["use"] == "local") + GUEST, setup=spare.setup("brain"))
+                setup = spare.setup("brain") or parts.now()
+                self.brain = brains.make("brain", SYSTEM + DESK + self.s.host.prompt(may, setup["brain"]["use"] == "local") + GUEST, setup=setup)
             g.brain, self.goals = self.brain, self.goals + 1
             r = g.run(job.text, w, 8, self.s.desktop)
             if not r.get("broke"):

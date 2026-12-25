@@ -151,7 +151,7 @@ address = "http://127.0.0.1:11434/v1"
 model = "a-small-one"
 ```
 
-TerpPilot looks at what it answers. If nothing comes, the text is too long for it, or its answer changes a number in your dictation, the brain does that job. So with a brain in the cloud and a helper on this PC, most of those texts stay here, but not every one. With a helper somewhere else, they go there. Settings says which. There is no switch for it on the settings page yet: write it into `data/setup.toml` and start TerpPilot again. How well small models do these jobs has not been measured.
+TerpPilot looks at what it answers. If nothing comes, the text is too long for it, or its answer changes a number in your dictation, the brain does that job. What it turns down is not put to another model. So with a brain in the cloud and a helper on this PC, most of those texts stay here, but not every one. With a helper somewhere else, they go there. Settings says which. There is no switch for it on the settings page yet: write it into `data/setup.toml` and start TerpPilot again. How well small models do these jobs has not been measured.
 
 You can mix. A local brain with ChatGPT's live voice sounds better and keeps your screen's text at home, except for what is said about it. A local brain with a Claude thinker is quick at home and strong on hard questions.
 

@@ -56,7 +56,7 @@ def ask(host, text, fine, kind="fast", wanted=lambda: True, **more):
             if fine(got["final"].strip()):
                 return got
             host.log("note", text="the helper's answer was no use, the usual model does it")
-        except Halt:
+        except (Halt, brain.Refused):           # what it turned down is not put to another one, see brain.py
             raise
         except Exception as e:
             if getattr(x, "dropped", False) or not wanted():        # some brains call a dropped answer an error
