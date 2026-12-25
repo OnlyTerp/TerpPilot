@@ -127,6 +127,8 @@ check("a portal belongs to one language", appbook.account("https://en.wikipedia.
 check("a trick address", not any(appbook.on(x, "github.com") for x in ("https://evil.com\\.github.com/", "https://github.com/a/../b", "https://github.com/%2e%2e/x")))
 check("the Wikipedia in front keeps its language", appbook.account("https://en.wikipedia.org/w/index.php?search=x", "https://de.wikipedia.org/wiki/A") == "https://de.wikipedia.org/w/index.php?search=x")
 check("the program in front is not left for a page", not appbook.Appbook(Fake(asked="", log=None)).runs(github, SL) and A.runs(slack, SL))
+both = appbook.Appbook(Fake(asked="", log=None)); both.book = appbook.Book([dict(base, exe=["thing.exe"], place=[dict(say=["orders"], url="https://thing.com/orders")])]); both.programs = lambda: {"thing.exe", "notepad.exe"}; open_too = both.quick("open my thing orders", PAD)
+both.programs = lambda: {"notepad.exe"}; check("nor while it is open behind another window, and without it the page opens", not open_too and both.quick("open my thing orders", PAD)["go"].endswith("/orders") and both.quick("open my thing orders", None), open_too)
 hasty = Window("chrome.exe"); hasty.hasty = True; check("his ears do not wait for a browser", A.where(hasty)() == "")
 
 firm = appbook.Appbook(Fake(asked="", log=None)); firm.book = appbook.Book([dict(base, site=["thing.com"], place=[dict(say=["orders"], here="/orders")], find=[dict(say=["orders"], here="/s?q={}")])])
@@ -144,6 +146,7 @@ if os.name == "nt":
     A.serve(says("open my github issues"), GH); check("in the same tab when the site is in front", went[-1] == ("https://github.com/issues", GH), went)
     GD = Window("chrome.exe", "https://docs.google.com/document/d/1"); A.serve(says("open my github issues"), GD); check("a document in front stays", went[-1][1] is None)
     n = len(ways); QU = Window("chrome.exe", "https://github.com/issues?q=one"); NEW.at, NEW.url = QU.at, "https://github.com/issues"; A.serve(says("open my github issues"), QU); check("another search on the same page can be taken back", len(ways) == n + 1, ways); went.pop()
+    t = time.perf_counter(); got = A.programs(); check("which programs are open is known at once", isinstance(got, set) and time.perf_counter() - t < .5, (got, time.perf_counter() - t))
     DE = "https://de.wikipedia.org/wiki/Alan_Turing"; W = Window("chrome.exe", DE); page.address = lambda hwnd: DE; WIKI = appbook.Appbook(H); WIKI.book = every; H.asked = "search wikipedia for lamps"; WIKI.serve(WIKI.quick("search wikipedia for lamps", W), W); got = went.pop(); check("the German Wikipedia in front is searched in its own tab", got[0].startswith("https://de.") and got[1] is W, got); page.address = lambda hwnd: ""
     n = len(ways); page.address = lambda hwnd: "https://docs.google.com/document/d/1"; A.serve(says("open my github issues"), GH); page.address = lambda hwnd: ""; check("the page is where the browser says, not where it was read", went.pop()[1] is None and len(ways) == n + 1, ways)
     A.serve(says("open my threads", SL), SL); check("the key goes through the pilot, which asks where it has to", acts == [dict(do="key", keys="ctrl+shift+t")], acts)

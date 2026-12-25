@@ -341,8 +341,16 @@ class Appbook:
         return target(x, here) if here.startswith("https://") and any(on(here, s) for s in app["site"]) else None
 
     def runs(self, app, window):
-        """Is the program itself in front? Then "open my Spotify queue" means the one in there, and not a page."""
-        return window is not None and getattr(window, "app", "").casefold() in app.get("exe", ())
+        """Is the program itself open, in front or behind? Then "open my Spotify queue" means the one in there, and not a page where he may not even be signed in."""
+        exe = app.get("exe", ())
+        return bool(exe) and (window is not None and getattr(window, "app", "").casefold() in exe or not self.programs().isdisjoint(exe))
+
+    @staticmethod
+    def programs():
+        """The programs that have a window open."""
+        import native
+        import privacy
+        return {privacy.program(pid).casefold() for _, pid, _ in native.titles()}
 
     def as_said(self, said):
         """"Memory leak in C++" as he wrote it: the plain words have lost the signs."""
