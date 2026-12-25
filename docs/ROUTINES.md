@@ -36,7 +36,7 @@ Your words are turned into one exact condition: a text appears or goes away, a n
 - "Remind me every thirty minutes to stretch." "Remind me on March 3 at noon to call the bank."
 - "Every weekday at nine, open my calendar."
 
-They ring for up to ten minutes and stay on the bar until you say "okay", "snooze" or "stop", type it, or press one of the two buttons. Without a call the microphone is closed, so then type or press. A time without am or pm is a guess, so listen to what it says back.
+They ring for up to ten minutes and stay on the bar until you say "okay", "snooze" or "stop", type it, or press one of the two buttons. "Snooze" alone is ten minutes; for another time, say the number of minutes behind it. Without a call the microphone is closed, so then type or press. A time without am or pm is a guess, so listen to what it says back.
 
 While you are in a call with other people, live, recording or presenting, timers and reminders ring without a sound, on the bar only. An alarm still sounds.
 
