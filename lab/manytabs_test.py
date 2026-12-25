@@ -24,8 +24,8 @@ class T:
 
 class Browser:
     """A stand-in for a browser window. It closes and brings back tabs as Chrome does: the next one shows, and the last one closed comes first."""
-    asks, known_page, app = "", None, "chrome.exe"
-    def __init__(self, *tabs, on=0): self.open, self.on, self.gone, self.shown, self.at = list(tabs), tabs[on], [], [], dict(window_id=5); self.doc = Fake(CurrentName="", FindAllBuildCache=lambda *_: self.on.rows)
+    asks, known_page, app, fox, lag = "", None, "chrome.exe", False, 0
+    def __init__(self, *tabs, on=0): self.open, self.on, self.gone, self.shown, self.at = list(tabs), tabs[on], [], [], dict(window_id=5); self.of, self.went, self.new = (tabs[on].id,), [], None; self.doc = Fake(CurrentName="", FindAllBuildCache=lambda *_: self.on.rows)
     def tap(self): pass
     def glance(self): return self
     def steady(self): return self
@@ -33,10 +33,17 @@ class Browser:
     tabs = property(lambda self: [dict(id=t.id, label="(private)" if t.private == "name" else t.name, selected=t is self.on, el=Fake(CachedName=t.name + t.more)) for t in self.open])
     def read(self):
         if self.on.private: raise page.Private("private")
+        self.lag -= 1
+        if self.lag < 0: self.of = (self.on.id,)
         self.asks, self.doc.CurrentName = self.on.asks, self.on.name; return self
     def click(self, tab): self.on = next(t for t in self.open if t.id == tab["id"]); self.shown.append(self.on.name)
-    def close_tab(self): n = self.open.index(self.on); self.gone.append((n, self.on)); self.open.pop(n); self.on = self.open[min(n, len(self.open) - 1)]
-    def chord(self, keys): n, t = self.gone.pop(); T.count += 1; t.id = T.count; self.open.insert(n, t); self.on = t
+    def which(self): return self.of
+    def close_tab(self, only=None):
+        if only not in (None, self.on.id): raise page.Stop("you went to another tab")
+        n = self.open.index(self.on); self.gone.append((n, self.on)); self.open.pop(n); self.on = self.open[min(n, len(self.open) - 1)]
+    def chord(self, keys):
+        n, t = (len(self.open), T("New Tab", "")) if keys == "ctrl+t" else self.gone.pop(); T.count += 1; t.id = T.count; self.open.insert(n, t); self.on = t
+    def visit(self, url): self.went.append(url); self.on.name, self.on.url = "again", url
 
 
 page.client = lambda: Fake(kinds=0, wanted=0); page.rows_of = lambda rows, *_: rows; page.written = lambda el: ""
@@ -89,6 +96,9 @@ b = tube(); b.on = b.open[1]; r = run(b, "youtube"); check("the one in front sta
 b = tube(box="My comment"); r = run(b, "youtube"); check("typed words are seen before it goes, and it stays", "Dogs - YouTube" in r.left and "Cats - YouTube" not in r.left and "typed" in r.said, (r.said, r.left))
 b = tube(more=" - Audio playing"); r = run(b, "youtube"); check("the one that plays is not among those", not any("Dogs" in x for x in r.lines) and "Dogs - YouTube" in r.left and "plays sound" in r.notes, r.asked)
 check("Google is not its mail", manytabs.of_site("https://www.google.com/search?q=a", "google") and not manytabs.of_site("https://mail.google.com/", "google") and manytabs.of_site("https://mail.google.com/mail", "gmail") and manytabs.of_site("https://music.youtube.com/", "youtube") and not manytabs.of_site("https://youtube.com.bad.test/", "youtube") and not manytabs.of_site("https://notyoutube.com/", "youtube"))
+check("a search about Google Maps is not Google Maps, and a table is no document", not manytabs.of_site("https://www.google.com/search?q=google+maps", "google maps") and manytabs.of_site("https://www.google.com/maps/place/x", "google maps") and manytabs.of_site("https://docs.google.com/document/d/1/edit", "google docs") and not manytabs.of_site("https://docs.google.com/spreadsheets/d/1/edit", "google docs"))
+box = lambda text, url: manytabs.typed([dict(role="Edit", plain=True, value=text, el=None)], url)
+check("words of his that only happen to be a part of the address are seen", box("yes", "https://a.test/yesterday") and box("ok", "https://facebook.com/") and box("cat", "https://a.test/category/4") and not box("Red  lamp", "https://a.test/find?q=red+lamp") and not box("red lamp", "https://a.test/red%20lamp/"))
 
 # between the card and the yes
 def later(what, card, of="youtube", stays="Dogs - YouTube"):
@@ -99,10 +109,15 @@ b, r = later("he went to it: it stays, and he stays there", lambda b: setattr(b,
 b = tube(); r = run(b, "youtube", card=lambda b: b.open.append(T("New - YouTube", V + "3"))); check("one that came after the card stays", "New - YouTube" in r.left, r.left)
 b = Browser(T("News", B), T("Lamp", A), T("Lamp", A)); r = run(b, "duplicates", card=lambda b: vars(b.open[2]).update(url=A + "9")); check("another address under the same name: it stays", len(b.open) == 3, (r.said, r.left))
 b = Browser(T("News", B), T("Lamp", A), T("Lamp", A)); r = run(b, "duplicates", card=lambda b: b.open.pop(1)); check("the one that was to stay is gone: so the other one stays", r.left == ["News", "Lamp"], (r.said, r.left))
-b = tube(); was = b.close_tab; b.close_tab = lambda: (was(), setattr(b, "on", b.open[-1]))[0]; r = run(b, "youtube"); check("the browser may show any other tab after one is closed", "Dogs - YouTube" not in r.left, (r.said, r.left))
-b = tube(); b.close_tab = lambda: (_ for _ in ()).throw(page.Stop("the page may be asking something first")); r = run(b, "youtube"); check("one that does not close ends it, and nothing is claimed", len(b.open) == 5 and r.said.startswith("I closed no tab. I stopped there") and not r.me.past.done, r.said)
+b = tube(); was = b.close_tab; b.close_tab = lambda only: (was(only), setattr(b, "on", b.open[-1]))[0]; r = run(b, "youtube"); check("the browser may show any other tab after one is closed", "Dogs - YouTube" not in r.left, (r.said, r.left))
+b = tube(); b.close_tab = lambda only: (_ for _ in ()).throw(page.Stop("the page may be asking something first")); r = run(b, "youtube"); check("one that does not close ends it, and nothing is claimed", len(b.open) == 5 and r.said.startswith("I closed no tab. I stopped there") and not r.me.past.done, r.said)
+b = tube(); was = b.close_tab; b.close_tab = lambda only: (was(only), (_ for _ in ()).throw(page.Stop("the tab is still open")))[0]; r = run(b, "youtube"); check("one that went after all, only late, is counted and can come back", r.said.startswith("Closed 2 tabs") and undo.take(r.me, {})[0] and len(b.open) == 5, (r.said, len(b.open)))
+b = tube(); was = b.close_tab; b.close_tab = lambda only: (setattr(b, "on", b.open[0]), was(only))[1]; r = run(b, "youtube"); check("he goes to another tab in the very moment before the press: his is not closed", len(b.open) == 5 and "you went to another tab" in r.said, (r.said, r.left))
+b = Browser(T("News", B), T("Lamp", A), T("Lamp", A)); b.of = (b.open[1].id,); b.open[2].rows = b.open[1].rows; c = manytabs.Closer(Fake(host=None, check=lambda: None, show=lambda p, t: p.click(t), there=lambda p: None), b); c.at = b.on.id
+c.docs = {b.open[1].id: b.of}; b.lag = 1; seen = c.look(b.tabs[2]); check("the page of the tab before is still up: it is waited for", not seen.why and b.of == (b.open[2].id,), seen)
+b.lag = 10 ** 9; b.of = (b.open[1].id,); seen = c.look(b.tabs[2]); check("  and when its own does not come, it stays", seen.why == "I could not read it", seen)
 def halt(b, n=2):
-    def close(was=b.close_tab): was(); b.me.check = lambda: (_ for _ in ()).throw(pilot.Halt())
+    def close(only, was=b.close_tab): was(only); b.me.check = lambda: (_ for _ in ()).throw(pilot.Halt())
     b.close_tab = close
 b = tube(); asked = []; me = Fake(check=lambda: None, waited=0, report="", past=undo.Past()); b.me = me; halt(b); s = surf.Surf(Fake(terppilot=me, approve=lambda *a, **k: True, desktop=None)); s.there = lambda _: None
 try: s.serve(dict(do="web", act="close tabs", of="youtube"), b); ended = False
@@ -110,7 +125,13 @@ except pilot.Halt: ended = True
 check("stop in the middle: the rest stays, and it says how far it came", ended and len(b.open) == 4 and me.report == "Closed 1 tab." and len(me.past.done) == 1, (ended, me.report, len(b.open)))
 
 # undo, private windows, other browsers
-b = tube(); r = run(b, "youtube"); b.open.pop(1); check("he closed one himself since: they are opened by their addresses, and his stays closed", undo.take(r.me, {})[0] and sorted(r.host.desktop.went) == [V + "1", V + "2"] and "How I left YouTube" not in [t.name for t in b.open], r.host.desktop.went)
+b = tube(); r = run(b, "youtube"); b.open.pop(1); check("he closed one himself since: they are opened by their addresses, and his stays closed", undo.take(r.me, {})[0] and sorted(b.went) == [V + "1", V + "2"] and "How I left YouTube" not in [t.name for t in b.open], b.went)
+check("  in the window they were in, not in the browser that Windows would take", r.host.desktop.went == [], r.host.desktop.went)
+b = tube(); r = run(b, "youtube"); b.gone.append((1, T("Mine - YouTube", V + "9"))); ok, said = undo.take(r.me, {}); urls = [t.url for t in b.open]
+check("he opened and closed another one of the same site since: that is not taken for one of these, and all of these are back", ok and V + "1" in urls and V + "2" in urls, (said, urls))
+b = tube(); r = run(b, "youtube"); b.open.pop(1); real, b.visit = b.visit, lambda url: (_ for _ in ()).throw(page.NoBar("the address bar did not take the address")); ok, said = undo.take(r.me, {}); b.visit = real
+check("they cannot be opened right now: it says so, and undo once more does it", not ok and "2 of the tabs" in said and undo.take(r.me, {})[0] and sorted(b.went) == [V + "1", V + "2"], (ok, said, b.went))
+b = tube(); r = run(b, "youtube"); b.open.pop(1); b.visit = lambda url: (_ for _ in ()).throw(page.Stop("the page did not load")); ok, said = undo.take(r.me, {}); check("one that does not load is told", "did not load" in said, (ok, said))
 sent.BOOK.shut = lambda h: True; b = tube(); r = run(b, "youtube"); check("a private window is left alone", len(b.open) == 5 and not r.asked and "private window" in r.said, r.said); sent.BOOK.shut = lambda h: False
 b = Browser(T("News", B), T("Bank", A, private="name"), T("Bank", A, private="name")); r = run(b, "duplicates"); check("private tabs are neither shown nor named", b.shown == [] and "Bank" not in str((r.said, r.asked)), (r.said, b.shown))
 b = Browser(T("News", B), T("Bank", A, private=True), T("Bank", A, private=True)); r = run(b, "duplicates"); check("one that turns out to be private is not named", len(b.open) == 3 and "Bank" not in str((r.said, r.asked)), r.said)

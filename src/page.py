@@ -1373,12 +1373,14 @@ class Page(Window):
             time.sleep(.03)
         return False
 
-    def close_tab(self):
-        """Close the tab that is showing. Never the window: with one tab left, that is a different request."""
+    def close_tab(self, only=None):
+        """Close the tab that is showing. Never the window: with one tab left, that is a different request. only: the number of the one that is meant, when he may go to another one meanwhile."""
         a, open_ = client(), tabs(self.at["window_id"])
         now = next((t for t in open_ if t["selected"]), None)
         if now is None:
             raise Stop("this window has no tabs")
+        if only is not None and now["id"] != only:
+            raise Stop("you went to another tab")
         if len(open_) < 2:
             raise Stop("it is the only tab, so closing it closes the window; use close for that")
         found = now["el"].FindAll(4, a.CreatePropertyCondition(KIND, 50000))
