@@ -4,10 +4,14 @@ import contextlib
 import ctypes as c
 import io
 import os
+import re
 import sys
 import threading
 import time
+import winreg
 from ctypes import wintypes as w
+
+import stage
 
 u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
 PROC = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -235,9 +239,29 @@ def program(command):
     return found[0] if found else None
 
 
+RULE = "a rule on this PC does not allow it. Only whoever manages the PC can change that"
+EXPLORER, SYSTEM = (r"Software\Microsoft\Windows\CurrentVersion\Policies" + x for x in (r"\Explorer", r"\System"))
+# These start all the same and then only show a box that says no, which has the title of the program and would pass for it
+SHUT = {"taskmgr.exe": (SYSTEM, "DisableTaskMgr"), "regedit.exe": (SYSTEM, "DisableRegistryTools"), "cmd.exe": (r"Software\Policies\Microsoft\Windows\System", "DisableCMD"), "control.exe": (EXPLORER, "NoControlPanel")}
+
+
+def policy(path, name):
+    """What a rule for this PC or for this user says there, for the PC first: [value, ...]."""
+    out = []
+    for root in winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER:
+        with contextlib.suppress(OSError), winreg.OpenKey(root, path) as key:
+            out.append(winreg.QueryValueEx(key, name)[0])
+    return out
+
+
+def shut(exe):
+    """Has whoever manages this PC switched this part of Windows off?"""
+    return exe in SHUT and any(isinstance(x, int) and x for x in policy(*SHUT[exe]))
+
+
 def launch(command):
     """Start an installed app from its Start menu entry, the way a click on it would."""
-    shell = c.windll.shell32
+    shell = c.WinDLL("shell32", use_last_error=True)
     if command.lower().startswith(("https://", "http://")) and (os.environ.get("TERPPILOT_LAB") or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"):
         raise OSError(f"a test wanted to open {command[:80]} in the browser of whoever uses this PC. Give its Desktop an opener of its own")
     if command.lower().startswith(("shell:", "https://", "http://")):
@@ -253,9 +277,17 @@ def launch(command):
         exe = parts[0]
         after = command[len(exe) + 2:] if command.startswith('"') else command[len(exe):]
         rest = after.strip() or None
+    if shut(re.split(r"[\\/]", exe)[-1].casefold()):
+        raise OSError(RULE)
     shell.ShellExecuteW.restype = c.c_ssize_t
+    c.set_last_error(0)
     code = shell.ShellExecuteW(None, "open", exe, rest, None, 1)
     if code <= 32:
+        why = c.get_last_error()
+        if why == 1223:
+            raise OSError("Windows asked for permission to start it and got no yes")
+        if why in stage.RULED:
+            raise OSError(RULE)
         raise OSError(f"Windows could not start it (code {code})")
 
 

@@ -96,6 +96,50 @@ def ruled_out(home):
 def raised_(e): raise e
 
 
+class Rules:
+    """The registry, as far as rules of whoever manages the PC stand in it. All other keys are not there."""
+    HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER = 1, 2
+
+    def __init__(self, **says): self.says = says
+    def OpenKey(self, root, path, *a): return Key(root, path)
+    def QueryValueEx(self, key, name):
+        if (root := self.says.get(name)) is None or root[0] != key.root: raise FileNotFoundError(2, name)
+        return root[1], 1
+
+
+class Key:
+    def __init__(self, root, path): self.root = root
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+
+
+def switched_off(home):
+    """A school PC: no Task Manager, no command prompt, some pages of the settings hidden."""
+    import native, system
+    ran, code, real = [], [42, 0], (native.winreg, native.c)
+    class Shell:
+        def __init__(self): self.ShellExecuteW, self.CommandLineToArgvW = self.start, ctypes.WinDLL("shell32").CommandLineToArgvW
+        class Start:
+            def __call__(self, _, verb, exe, *more): ran.append(exe); ctypes.set_last_error(code[1]); return code[0]
+        start = Start()
+    native.c = type("C", (), dict(WinDLL=lambda s, *a, **k: Shell(), __getattr__=lambda s, k: getattr(ctypes, k)))()
+    try:
+        native.winreg = Rules(DisableTaskMgr=(2, 1), DisableCMD=(2, 2), DisableRegistryTools=(2, 0))
+        for name in "taskmgr.exe", "cmd.exe":
+            r = raised(lambda: native.launch(rf"C:\Windows\System32\{name}")); check(f"{name} is switched off here: not started, and told why", isinstance(r, OSError) and str(r) == native.RULE and not ran, (r, ran))
+        r = raised(lambda: native.launch(r"C:\Windows\regedit.exe")); check("a rule that says 0 is none", r is None and len(ran) == 1, (r, ran))
+        native.winreg = Rules(); r = raised(lambda: native.launch(r"C:\Windows\System32\taskmgr.exe")); check("without a rule it starts", r is None and len(ran) == 2, (r, ran))
+        code[:] = 5, 1223; r = raised(lambda: native.launch(r"C:\Tools\setup.exe")); check("no yes to Windows' own question: said so, and no number", "got no yes" in str(r) and "code" not in str(r), r)
+        code[:] = 5, 1260; r = raised(lambda: native.launch(r"C:\Tools\setup.exe")); check("AppLocker refuses the program", str(r) == native.RULE, r)
+        code[:] = 2, 2; r = raised(lambda: native.launch(r"C:\Tools\setup.exe")); check("anything else as before", str(r) == "Windows could not start it (code 2)", r)
+        for says, page, want in (("hide:display;ms-settings:Bluetooth", "bluetooth", True), ("hide:display", "bluetooth", False), ("ShowOnly:about;display", "display", False), ("showonly:about", "display", True),
+                                 ("showonly:about", "", False), ("", "display", False), ("nonsense", "display", False)):
+            for root in 1, 2: native.winreg = Rules(SettingsPageVisibility=(root, says)); check(f"settings, {says!r}: {page or 'the first page'} is {'shut' if want else 'open'}", system.closed(page) == want)
+        native.winreg = Rules(NoControlPanel=(1, 1)); check("all of the settings are off", system.closed("") and system.closed("display"))
+        ran.clear(); s = object.__new__(system.System); r = raised(lambda: s.do_settings(dict(to="display"), None)); check("he asks for them: told, and nothing opened", isinstance(r, system.Trouble) and "a rule on this PC" in str(r) and not ran, (r, ran))
+    finally: native.winreg, native.c = real
+
+
 def main():
     home = Path(tempfile.mkdtemp(prefix="admin-"))
     try:
@@ -104,5 +148,5 @@ def main():
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
 
 
-PARTS = [two_people, ruled_out]
+PARTS = [two_people, ruled_out, switched_off]
 if __name__ == "__main__": main()

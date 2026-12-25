@@ -89,6 +89,17 @@ OBS = "OBSApp.OBSBasic.controlsDock.OBSBasicControls.controlsFrame."
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
 
 
+def closed(page):
+    """Is this page of the settings, or all of them, switched off by whoever manages this PC? Windows opens the first page then, or a box that says no, and neither is what he asked for."""
+    if native.shut("control.exe"):
+        return True
+    for said in native.policy(native.EXPLORER, "SettingsPageVisibility"):
+        m = re.fullmatch(r"(?is)\s*(showonly|hide)\s*:(.*)", str(said))
+        if page and m and (page in {x.strip().casefold().removeprefix("ms-settings:") for x in m[2].split(";")}) == (m[1].casefold() == "hide"):
+            return True
+    return False
+
+
 def until(test, wait, every=.008):
     """Wait for something to become true, and say whether it did."""
     end = time.perf_counter() + wait
@@ -2548,6 +2559,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         at = next((PAGES[x] for x in (name, name.removeprefix("windows "), name.removesuffix("s"), "windows" if not name else "") if x in PAGES), None)
         if at is None:
             raise Trouble(f"I do not know a settings page for {step.get('to')!r}")
+        if closed(at):
+            raise Trouble("a rule on this PC keeps that page of the settings shut. Only whoever manages the PC can change that")
         native.launch("ms-settings:" + at)
 
         def inside(h):                          # its title is in the language of Windows, and the frame belongs to another program: what is in it tells
