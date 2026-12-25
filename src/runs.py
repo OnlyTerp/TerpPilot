@@ -73,9 +73,11 @@ def renamed(step, old, new, have, will):
     for k in ("what", "then", "other") if cue.get("kind") in ("repeat", "if") else ():
         part = cue.get(k)
         if part and (now := renamed(part, old, new, have, will)) != part:
+            now = now.replace("\u2019", "'")
             cue = dict(cue, **{k: now})             # only this may change: the text that an "if" looks for can have the same words
             for text, m in ((text, m) for text in dict.fromkeys((step, step.replace("\u2019", "'"))) for m in re.finditer(re.escape(part), text)):        # with straight apostrophes cues.py reads it
-                if cues.parse(better := text[:m.start()] + now + text[m.end():], {*have, new}) == cue:
+                better = text[:m.start()] + now + text[m.end():]
+                if cue in (cues.parse(better, {*have, new}), cues.parse(better, will)):         # the other side may still have the old name
                     step = better
                     break
             else:
