@@ -194,6 +194,8 @@ def elevenlabs():
         one.close()
     with swapped(parts, proxy=lambda host, port=443: f"http://127.0.0.1:{gate.getsockname()[1]}"):
         opens("wss://ears.invalid/v1"); check("ElevenLabs is asked for through the proxy", asked == ["CONNECT ears.invalid:443 HTTP/1.1"], asked); asked.clear()
+        with swapped(parts, proxy=lambda host, port=443: f"socks4://127.0.0.1:{gate.getsockname()[1]}"): opens(f"ws://127.0.0.1:{straight.getsockname()[1]}/v1")
+        check("  a SOCKS proxy in Windows' settings, which aiohttp cannot speak: straight, as before", len(asked) == 1 and asked[0].startswith("GET /v1?"), asked); asked.clear()
         port = gate.getsockname()[1]; gate.close()
         with swapped(parts, proxy=lambda host, p=443: f"http://127.0.0.1:{port}"): opens(f"ws://127.0.0.1:{straight.getsockname()[1]}/v1")
         check("  and straight, when that proxy is gone", len(asked) == 1 and asked[0].startswith("GET /v1?"), asked)

@@ -151,6 +151,7 @@ class Scribe:
         ask = dict(model_id=MODEL, audio_format=f"pcm_{RATE}", commit_strategy="manual", no_verbatim="true", language_code=self.language, keepalive_interval_ms=5000)
         at = urlsplit(self.where)
         way = await asyncio.to_thread(parts.proxy, at.hostname, at.port or (443 if at.scheme == "wss" else 80))        # aiohttp looks for none by itself
+        way = way if way.startswith(("http://", "https://")) else ""         # it cannot speak SOCKS, as from Tor or an SSH tunnel, and would get no answer there. Then straight, as before
         web = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=3))
         try:
             for through in dict.fromkeys((way or None, None)):
