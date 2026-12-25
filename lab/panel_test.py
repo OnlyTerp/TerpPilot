@@ -50,6 +50,18 @@ def rows():
     check("what is private is taken out of the long form too", got[6]["again"] is False and "hunter2" not in json.dumps(got[6]), got[6])
 
 
+def order():
+    """What he typed on a day is in one file, and each call in its own."""
+    logs = OUT / "order"; logs.mkdir(); day, base = time.strftime("%Y-%m-%d"), time.time() - 600
+    line = lambda at, kind, **f: json.dumps(dict(at=base + at, kind=kind, **f)) + "\n"
+    ran = lambda at, goal: line(at, "step", text="Did " + goal, ok=True) + line(at + 1, "result", status="done", say="Done.", ms=9) + line(at + 1, "trace", goal=goal, way="brain")
+    (logs / f"{day}_typed.jsonl").write_text(ran(0, "open one") + line(30, "step", text="Began four", ok=True) + ran(200, "open five"), "utf-8")
+    (logs / f"{day}_100000.jsonl").write_text(ran(10, "open two") + ran(20, "open three") + line(40, "step", text="Did open four", ok=True) + line(41, "result", status="done", say="Done.", ms=9) + line(41, "trace", goal="open four", way="brain"), "utf-8")
+    got = app.Server.history(types.SimpleNamespace(logs=logs)); seen = [(x["goal"], [s["text"] for s in x["steps"]]) for x in got]
+    check("typed and spoken requests of one day stand in the order in which he asked, the newest first", [g for g, _ in seen] == ["open five", "open four", "open three", "open two", "open one"], seen)
+    check("one that was typed before a call and ended in it has all its steps, and the next one has only its own", dict(seen)["open four"] == ["Began four", "Did open four"] and dict(seen)["open five"] == ["Did open five"], seen)
+
+
 def answers():
     s = Quiet(); of = ("Run this on your PC", "npm install"); t, got = ask(s, *of); until(lambda: s.pending); shown = list(s.sent); first = s.pending
     check("Answer: the same question, word for word, once more", s.ask_again(of) is True and s.sent[-1] == dict(shown[0], again=True), s.sent)
@@ -102,4 +114,4 @@ def pages():
 
 
 if __name__ == "__main__":
-    pages(); rows(); answers(); jobs(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    pages(); rows(); order(); answers(); jobs(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

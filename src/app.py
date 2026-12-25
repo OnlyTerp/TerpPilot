@@ -3365,29 +3365,34 @@ class Server:
 
     def history(self, days=7, limit=300):
         """What was asked lately, what came of it and how long it took, from the call logs."""
-        rows = []
+        rows, said, found = [], [], 0
         for path in sorted(self.logs.glob("*.jsonl"), key=lambda p: p.name, reverse=True)[:60]:
-            if time.time() - path.stat().st_mtime > days * 86400 or len(rows) >= limit:
+            if time.time() - path.stat().st_mtime > days * 86400 or found >= limit:
                 break
-            steps, here, result = [], [], None
+            here = []
             for entry in path.read_text("utf-8", "replace").splitlines():
                 try:
                     e = json.loads(entry)
                 except ValueError:
                     continue
-                if e["kind"] == "step":
-                    steps.append(dict(text=e["text"][:140], ok=e["ok"]))
-                elif e["kind"] == "answer":
-                    steps.append(dict(text="You said yes" if e["yes"] else "You said no", ok=True))
-                elif e["kind"] == "result":
-                    result = e
-                elif e["kind"] == "trace" and result:
-                    goal = e.get("whole") or e["goal"]          # again: only what is there word for word can be asked once more, and an old "yes" (None) means nothing by itself
-                    here.append(dict(at=e["at"], goal=goal, again=None if goal == sent.SHUT or words.only_answer(goal) else privacy.GONE not in goal and ("whole" in e or len(goal) < 80) and len(goal) <= 4000, say=result["say"][:300], status=result["status"], ms=result["ms"],
-                                     first=e.get("acted"), way=e["way"], steps=steps))
-                    steps, result = [], None
-            rows += here[::-1]
-        return rows[:limit]
+                if e["kind"] in ("step", "answer", "result", "trace"):
+                    here.append(e)
+                    found += e["kind"] == "trace"
+            said = here + said
+        steps, result = [], None
+        for e in sorted(said, key=lambda e: e["at"]):           # what he typed on a day is in one file and each call in its own, and a request can begin in the one and end in the other
+            if e["kind"] == "step":
+                steps.append(dict(text=e["text"][:140], ok=e["ok"]))
+            elif e["kind"] == "answer":
+                steps.append(dict(text="You said yes" if e["yes"] else "You said no", ok=True))
+            elif e["kind"] == "result":
+                result = e
+            elif result:
+                goal = e.get("whole") or e["goal"]              # again: only what is there word for word can be asked once more, and an old "yes" (None) means nothing by itself
+                rows.append(dict(at=e["at"], goal=goal, again=None if goal == sent.SHUT or words.only_answer(goal) else privacy.GONE not in goal and ("whole" in e or len(goal) < 80) and len(goal) <= 4000, say=result["say"][:300], status=result["status"], ms=result["ms"],
+                                 first=e.get("acted"), way=e["way"], steps=steps))
+                steps, result = [], None
+        return rows[::-1][:limit]
 
     def metered(self):
         if self.session:
