@@ -441,13 +441,17 @@ for role in ("TreeItem", "Button", "TabItem", "CheckBox"):
     e.cursor = lambda: dict(role=role, label="main.py", focused=True)
     fails(f"the cursor is on a {role}", "not in the file", lambda: do(e, "try"))
 # nobody can say where the cursor is: beside a terminal he is asked, because there it would run
-for label, role, asks in (("Terminal 1, bash", "Edit", True), ("Terminal", "Button", False)):
+for label, role, asks in (("Terminal 1, bash", "Edit", True), ("Terminal", "Button", True)):        # the second does not say where its terminal is, and there each line would run
     e, host.yes = Editor(tabs=()), False
     host.asked.clear()
     e.cursor = None
     e.__class__ = type("Mute", (Editor,), dict(rows=property(lambda self: {1: dict(role="Edit", label="main.py", value=self.file), 2: dict(role=role, label=label, value="")})))
     said = do(e, "try")
     ok(f"no cursor to be seen, and a {role} called {label}", bool(host.asked) == asks == (not e.pasted) and (not asks or said == "Left as it was." and "terminal" in host.asked[0]), (said, host.asked))
+e, host.yes = Editor(), False
+host.asked.clear()
+e.cursor, e.__class__ = None, type("Mute", (Editor,), dict(rows=property(lambda self: {1: dict(role="Edit", label="main.py", value=self.file)})))
+ok("one line does not run by itself, so it needs no question", do(e, "comment", text="fix it", todo=True) and e.pasted and not host.asked, host.asked)
 e, host.yes = Editor(), False
 host.asked.clear()
 e.cursor = lambda: None

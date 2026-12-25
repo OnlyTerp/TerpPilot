@@ -646,6 +646,13 @@ def attacks():
     do("commit", str(at / "src"), message="x")
     ok("a hook is named, also from a folder below", "pre-commit hook" in str(host.asked), host.asked)
     ok("and from the top", "pre-commit hook" in (do("commit", at, message="x"), host.asked)[1][0], host.asked)
+    # and one that is not there yet, but comes with the other branch or with what is pulled
+    note, front = "comes along with it", git(at, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    git(at, "add", "-A"), git(at, "-c", "core.hooksPath=none", "commit", "-qm", "x"), git(at, "branch", "feature"), do("switch", at, branch="feature")
+    ok("a switch says that hooks can come along", note in host.asked[0], host.asked)
+    git(at, "config", "--unset", "core.hooksPath"), do("switch", at, branch="feature")
+    ok("and does not where they cannot", host.asked and note not in host.asked[0], host.asked)
+    ok("a program for the key counts as one that a setting names", all(map(sys.modules[a.module.__name__ + ".tool"].STARTS.fullmatch, ("gpg.ssh.defaultKeyCommand", "gpg.ssh.program", "gpg.program"))))
     # taking a file back runs post-checkout
     at = make("checkout")
     hook(at, "post-checkout", ran)

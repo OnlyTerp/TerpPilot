@@ -523,7 +523,7 @@ class Addon:
         far = ref.startswith("refs/remotes/")
         short = ref[13:].partition("/")[2] if far else name
         files = f". Your {count(len(s.files), 'changed file comes', 'changed files come')} along" if s.files else ""
-        if not self.ask(f"Switch {repo.name} from {s.branch or 'a single commit'} to {sure(short)}" + (f", which is only on {ref[13:].partition('/')[0]} so far" if far else "") + files + code(repo, "switch")):
+        if not self.ask(f"Switch {repo.name} from {s.branch or 'a single commit'} to {sure(short)}" + (f", which is only on {ref[13:].partition('/')[0]} so far" if far else "") + files + code(repo, "switch", True)):
             return f"Still on {s.branch}." if s.branch else "Nothing was switched."
         self.still(repo, s)
         if self.git.run(repo, "rev-parse", "--verify", "--quiet", ref).text != sha:
@@ -704,7 +704,7 @@ class Addon:
             raise RuntimeError(f"{on} follows no branch on a server, so there is nothing to pull")
         name, where = self.remote(repo, on)
         far = "" if there[11:] == on else f" from its branch {there[11:]}"
-        if not self.ask(f"Pull what is new on {where}{far} into {on} of {repo.name}, only if nothing has to be merged{code(repo, 'merge')}"):
+        if not self.ask(f"Pull what is new on {where}{far} into {on} of {repo.name}, only if nothing has to be merged{code(repo, 'merge', True)}"):
             return "Nothing was pulled."
         self.still(repo, s)
         self.get(repo, name, f"+{there}:{ref}")
@@ -777,7 +777,7 @@ class Addon:
         known = {x.casefold() for x in self.files(repo)} if new else ()
         if lost := [x for x in new if x.casefold() not in known and os.path.lexists(os.path.join(repo.top, x))]:          # Git asks nobody before it writes over a file that is ignored here
             raise RuntimeError(f"your own version of {some(lost)} would be overwritten. Move it away first")
-        if not self.ask(f"Merge {count(n, 'commit')} of {sure(name)} into {on} in {repo.name}. If there are conflicts I take it back{code(repo, 'merge')}"):
+        if not self.ask(f"Merge {count(n, 'commit')} of {sure(name)} into {on} in {repo.name}. If there are conflicts I take it back{code(repo, 'merge', True)}"):
             return "Nothing was merged."
         self.still(repo, s)
         if self.look(repo, "rev-parse", "--verify", ref).text != sha:

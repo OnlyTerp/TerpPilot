@@ -44,12 +44,12 @@ They go by the window in front: your editor or terminal says which project, file
 
 - **Everything that goes into a terminal window**, with the whole line in the question. For a line that `shell` knows can do harm, it first says what that would do and asks about that as well. A few it leaves out altogether, such as wiping a drive, or running a script straight from the internet.
 - **`build`:** each run, with the command and the folder. A test runs whatever somebody wrote into that project, so look at the question in a project you do not know.
-- **`git`:** everything but looking, also fetching. Taking a file back to the last commit puts a copy into the stash. The question says when hooks or other programs of the project run along.
+- **`git`:** everything but looking, also fetching. Taking a file back to the last commit puts a copy into the stash. The question says when hooks or other programs of the project run along, or can come with what is fetched.
 - **`hub`:** comments, issues, new pull requests, approving, merging, and running checks again. For a comment, an issue or a new pull request the question says whether the repository is public.
 - **`pair`:** each message to an agent, and once more before it is sent. Also stopping one.
 - **`ports`:** ending a program. One with a window gets five seconds to close. Otherwise it is ended by force, and what it had not saved is lost.
 - **`editor`:** starting and stopping the debugger, renaming to a name you said, and anything it has to choose from the editor's list of commands.
-- **`snippets`:** replacing text you have marked, replacing or deleting a saved snippet, and pasting when it cannot see whether the cursor is in a terminal.
+- **`snippets`:** replacing text you have marked, replacing or deleting a saved snippet, and pasting more than one line when it cannot see where the cursor is, because in a terminal each line would run. VS Code and its relatives show it, most other editors do not.
 - **`code`:** text with a new line in it.
 
 Otherwise `code`, `snippets` and most keys of `editor` change your file without a question, as typing does. Ctrl+Z takes it back. In JetBrains editors and Visual Studio, `code` cannot see whether the cursor is in the built-in terminal: click into your file first.

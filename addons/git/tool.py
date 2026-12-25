@@ -21,7 +21,7 @@ MOST = 40_000_000                           # letters of an answer
 KEEP = {"GIT_CEILING_DIRECTORIES", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"}     # of what is set for Git around us. The rest could lead it to another repository
 ALWAYS = {"core.fsmonitor": "false", "safe.bareRepository": "explicit", "core.quotePath": "false", "color.ui": "false", "gc.auto": "0", "maintenance.auto": "false", "submodule.recurse": "false", "fetch.recurseSubmodules": "false",
           "push.recurseSubmodules": "no", "push.followTags": "false", "log.showSignature": "false", "merge.autoStash": "false", "user.useConfigOnly": "true", "core.pager": ""}
-STARTS = re.compile(r"(?is)(?:filter\..*\.(?:clean|smudge|process)|merge\..*\.driver|core\.(?:sshcommand|askpass|gitproxy|alternaterefscommand)|credential\.(?:.*\.)?helper|gpg\.(?:.*\.)?program|remote\..*\.(?:uploadpack|receivepack|vcs)|hook\..*\.command)")
+STARTS = re.compile(r"(?is)(?:filter\..*\.(?:clean|smudge|process)|merge\..*\.driver|core\.(?:sshcommand|askpass|gitproxy|alternaterefscommand)|credential\.(?:.*\.)?helper|gpg\.(?:.*\.)?(?:program|defaultkeycommand)|remote\..*\.(?:uploadpack|receivepack|vcs)|hook\..*\.command)")
 RUN = dict(commit={"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"}, switch={"post-checkout"}, merge={"pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-merge"}, push={"pre-push"}, restore={"post-checkout"})
 DETOUR = re.compile(r"(?i)(?:http\.(?:.*\.)?(?:proxy|sslverify|sslcainfo|sslcapath|curloptresolve)|remote\..*\.proxy)", re.S)       # with these somebody else can sit in between, and his password goes there
 EVER = {"post-index-change", "reference-transaction"}
@@ -260,8 +260,17 @@ class Git:
         return repo
 
 
-def code(repo, what):
-    """What of the project's own runs along with this, for the question."""
+def within(path, folder):
+    try:
+        return os.path.commonpath([os.path.realpath(path), os.path.realpath(folder)]) == os.path.realpath(folder)
+    except ValueError:                          # another drive
+        return False
+
+
+def code(repo, what, brings=False):
+    """What of the project's own runs along with this, for the question. brings: other files come with it, and where the hooks lie among the project's files, so do hooks. Git runs those right away."""
+    if brings and repo.lies and within(repo.lies, repo.top) and not within(repo.lies, repo.dir):
+        return code(repo, what) + ". It can also run code that comes along with it"
     hooks = sorted(repo.hooks & (RUN.get(what, set()) | EVER))
     return (f". This runs the project's own code: its {hooks[0]} hook" + (f" and {len(hooks) - 1} more" if len(hooks) > 1 else "") + (" and programs in its settings" if repo.starts else "") if hooks else
             ". This may run programs that the project's own settings name" if repo.starts else "")

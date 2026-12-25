@@ -170,11 +170,11 @@ class Addon:
         """How many characters are selected, as the editor writes it, or "". """
         return next((x for r in self.bar(window) for m in MARKED.finditer(r) for x in m.groups() if x and x.strip("0,.")), "")
 
-    def unsure(self, window):
-        """Nobody can say where the cursor is, and there is a terminal it could be in."""
+    def unsure(self, window, text=""):
+        """Nobody can say where the cursor is, and there is a terminal it could be in. Not every editor tells of its terminal, so with more than one line that is enough: there each would run."""
         if self.focus(window):
             return False
-        return callable(getattr(window, "cursor", None)) or any(SHELL_BOX.search(str(r.get("label") or "")) and (r.get("selected") if r.get("role") == "TabItem" else r.get("role") not in PRESSED) for r in window.rows.values())
+        return "\n" in text or callable(getattr(window, "cursor", None)) or any(SHELL_BOX.search(str(r.get("label") or "")) and (r.get("selected") if r.get("role") == "TabItem" else r.get("role") not in PRESSED) for r in window.rows.values())
 
     def insert(self, text, what, window):
         """Paste it, and look whether it stands there. Says so only when it was seen."""
@@ -184,9 +184,9 @@ class Addon:
         if was and file() != was:
             raise RuntimeError("another file is open now, so I wrote nothing")
         self.fits(window)                       # he may have clicked somewhere else in the meantime
-        count, unsure = self.marked(window), self.unsure(window)
+        count, unsure = self.marked(window), self.unsure(window, text)
         if count or unsure:
-            state = lambda: (self.marked(window), PLACE.findall("\n".join(self.bar(window))), file(), self.unsure(window))
+            state = lambda: (self.marked(window), PLACE.findall("\n".join(self.bar(window))), file(), self.unsure(window, text))
             seen = state()
             if not self.host.approve("I cannot see whether the cursor is in the file or in a terminal, where it would run. " * unsure + (f"Replace the {count} selected characters with {what}" if count else f"Put in {what}"), text):
                 return ""
