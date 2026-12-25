@@ -333,6 +333,30 @@ function stand-pip {{ "pip was told: $args"; "pip was told: $args" | Out-Host; i
         check(f"a company opens the encrypted connection, pip {version}: " + ("once more with the certificates of Windows" if twice else "it has done what it can, so it is said"),
               said.count("pip was told") == 1 + twice and ("--use-feature=truststore -r x.txt" in said) == twice and ("worked: True" if twice else "worked: False") in said and "trusted-host" not in said, said)
 
+    start = (PUBLIC / "install.cmd").read_text("utf-8")
+    look = re.sub(r"exit ([0-9])", r"return 'ends with \1'", re.search(r'(?m)^"%ps%" -NoProfile -Command "(.+)"$', start)[1])
+    for machine, user, zone, want in (("RemoteSigned", "Undefined", 3, 8), ("RemoteSigned", "Undefined", None, 0), ("Undefined", "RemoteSigned", 3, 8), ("Undefined", "Undefined", 3, 0), ("AllSigned", "Undefined", None, 9),
+                                      ("RemoteSigned", "Restricted", None, 0), ("Undefined", "Restricted", None, 9), ("Unrestricted", "Undefined", 3, 0)):
+        said = go(f"rule {machine} {user} {zone}", f"""function Get-ExecutionPolicy($Scope) {{ if ($Scope -eq 'MachinePolicy') {{ '{machine}' }} else {{ '{user}' }} }}
+function Get-Content {{ {f"'[ZoneTransfer]'; 'ZoneId={zone}'" if zone else ""} }}
+$ErrorActionPreference = 'Continue'; & {{ trap {{ $_ }}; & ([scriptblock]::Create({quoted(look)})) }}""")
+        check(f"a rule of the company, {machine} and {user}, {'from the internet' if zone else 'not marked'}: {want}", f"ends with {want}" in said, said)
+    told = start[start.index("if %errorlevel%==8"):start.index("if %errorlevel%==9")]
+    check("  it says what the rule is and who can change it, and shows no way round it", "RemoteSigned" in told and "Only they can change" in told and not re.search("(?i)unblock|bypass|by hand", told), told)
+
+    theirs = script[script.index("if ($cua) {\n    Step"):script.index("$env:CODEX_NON_INTERACTIVE")]
+    for name, proxied, says, want, times in (("wants a sign-in", True, "The remote server returned an error: (407) Proxy Authentication Required.", "wants a sign-in", 1), ("has no such version", False, "The remote server returned an error: (404) Not Found.", "not there any more. Trying the newest one", 2),
+                                             ("does not say why", False, "Something else.", "did not go in. Trying the newest one", 2)):
+        root = HOME / f"company {name} [x]"
+        said = go(name, f"""function Step($t) {{ $t }}
+function Get-File($url, $to) {{ [IO.File]::WriteAllText($to, "param([switch]`$NoAutoStart, [switch]`$NoConnect)`n'ran: ' + `$NoAutoStart + `$NoConnect + (`$null -ne [Net.WebRequest]::DefaultWebProxy.Credentials); '{says}'"); $true }}
+function powershell {{ "started: $($args | Where-Object {{ $_ -like '*.ps1' }} | Split-Path -Leaf)" | Out-Host; & {quoted(POWERSHELL)} @args }}
+$cua = $true; $Proxied = ${str(proxied).lower()}; $driver = Join-Path $Root 'nowhere.exe'
+{theirs}""")
+        check(f"its maker's installer {name}: said as it is, and tried again only where that can help", said.count("started: ") == times and want in said and "not to be had" not in said, said)
+        ran = f"ran: TrueTrue{'True' if proxied else ''}"
+        check("  through a proxy it is started with the Windows sign-in, and with the same switches" if proxied else "  without a proxy it is started directly", ran in said and ("through-proxy.ps1 cua-driver.ps1" in said) == proxied and (root / "data/installers/through-proxy.ps1").exists() == proxied, said)
+
 
 def wrong_places():
     long = tree("a" * 60 + "/" + "b" * 60)

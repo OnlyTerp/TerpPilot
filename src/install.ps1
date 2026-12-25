@@ -161,14 +161,34 @@ function Wait-Fetch($it) {          # says how far it is: over and over in the s
     Note "$($it.url) : $($it.why)"; Warn (Get-Why $it.why)
     return $false
 }
+function Get-Known {        # why somebody else's installer failed, where that is known. Nothing for security software: Start-Theirs has said that
+    $why = Get-Why ($script:Told -join "`n")
+    if ($why -notin $Unknown, $Stopped) { return $why }
+}
 function Start-Theirs($name, $url, $page, [string[]]$More) {     # somebody else's own installer: saved where you can read it, then run from there
     $file = Join-Path $Root "data\installers\$name.ps1"
     $null = New-Item -ItemType Directory -Force (Split-Path $file)
-    if (Get-File $url $file) {
+    $script:Told = @()
+    $script:Came = Get-File $url $file
+    if ($script:Came) {
         Note "$url is saved as $file and runs from there. That can take a minute"
         $script = "$(Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue)"
         $known = @($More | Where-Object { $_ -and $script.Contains("[switch]`$$($_.TrimStart('-'))") })         # one that it does not know would stop it at once
-        $told = @(powershell -NoProfile -ExecutionPolicy Bypass -File $file @known *>&1 | ForEach-Object { "$_" })
+        $run = @($file)
+        if ($script:Proxied) {          # what this window may do at the proxy, a new one may not by itself
+            $run = @((Join-Path (Split-Path $file) 'through-proxy.ps1'), $file)
+            Set-Content -LiteralPath $run[0] -Encoding UTF8 @'
+# The proxy of this network may want the Windows sign-in. This allows that for the maker's own script, and then starts it as it is
+param($File)
+[Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials
+$with = @{}
+foreach ($one in $args) { $with["$one".TrimStart('-')] = $true }
+& $File @with
+exit $LASTEXITCODE
+'@
+        }
+        $told = @(powershell -NoProfile -ExecutionPolicy Bypass -File @run @known *>&1 | ForEach-Object { "$_" })
+        $script:Told = $told
         $told | Set-Content -LiteralPath "$file.txt" -Encoding UTF8
         if (-not (Test-Path -LiteralPath $file) -or (Get-Why ($told -join "`n")) -eq $Stopped) { Warn $Stopped; $script:Blocked = $true }
         $told | Select-Object -Last 12 | ForEach-Object { Note $_ }
@@ -304,7 +324,8 @@ if (-not (Test-Path -LiteralPath $Venv)) {
 try {
     [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials
     $way = "$([Net.WebRequest]::GetSystemWebProxy().GetProxy('https://pypi.org/'))".TrimEnd('/')
-    if ($way -and $way -ne 'https://pypi.org' -and -not $env:HTTPS_PROXY) {
+    $script:Proxied = $way -and $way -ne 'https://pypi.org'
+    if ($script:Proxied -and -not $env:HTTPS_PROXY) {
         $env:HTTPS_PROXY = $way; $env:HTTP_PROXY = $way
         if (-not $env:NO_PROXY) { $env:NO_PROXY = 'localhost,127.0.0.1,::1' }
         Note "This PC goes out through a proxy, $way, and so does this setup. Claude Code and Codex may need the variable HTTPS_PROXY set to it later on"
@@ -409,14 +430,14 @@ if ($cua) {
     if (-not $their) { $env:CUA_DRIVER_RS_VERSION = '0.85.0' }         # the one this version was tested with: a newer one may do things another way overnight
     Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')         # TerpPilot starts it when it needs it, and nobody said yes to adding it to Claude Code, Codex and Cursor
     if (-not $their) { Remove-Item Env:CUA_DRIVER_RS_VERSION -ErrorAction SilentlyContinue }
-    if (-not $their -and -not $script:Blocked -and -not (Test-Path -LiteralPath $driver)) {
-        Note 'That version is not to be had. Trying the newest one'
+    if (-not $their -and $Came -and -not $script:Blocked -and -not (Get-Known) -and -not (Test-Path -LiteralPath $driver)) {         # another version comes the same way: where that is closed, it would not help
+        Note "$(if ($Told -match '\(404\)|\b404 Not Found') { 'That version is not there any more' } else { 'That version did not go in' }). Trying the newest one"
         Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')
     }
     if (Test-Path -LiteralPath $driver) {
         Note 'done. By its own defaults it sends Cua anonymous usage counts, never what is on your screen. To stop that: cua-driver telemetry disable'
     }
-    else { Warn "It is not there yet. $Page" }
+    else { if ($why = Get-Known) { Warn $why }; Warn "It is not there yet. $Page" }
 }
 
 $env:CODEX_NON_INTERACTIVE = '1'        # or its installer asks whether to start Codex right away
@@ -428,7 +449,7 @@ foreach ($who in $get) {
     if ($p.easy -and -not (Ask-Yes "That did not work. Run its official installer, $($p.from), instead?")) { continue }
     Start-Theirs $who $p.from $p.page
     Update-Path
-    if ("$(& $Py $accounts $who)" -eq 'missing') { Warn "It is not there yet. $Page" } else { Note 'done' }
+    if ("$(& $Py $accounts $who)" -eq 'missing') { if ($why = Get-Known) { Warn $why }; Warn "It is not there yet. $Page" } else { Note 'done' }
 }
 
 if ($uses -contains 'ears') {
