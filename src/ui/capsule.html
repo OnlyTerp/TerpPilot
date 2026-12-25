@@ -279,7 +279,7 @@ function on(m){switch(m.t){
  case'failed':fail(m.why);fix=m.fix||'';paint();break;
  case'signed in':fix='';say('Signed in to '+m.who,byHand()?'':'Click Talk and go on','it');break;
  case'again':if(quiet)break;if(m.back){if(shy)say('The connection is back','Press Talk to go on');else call();break}send({t:'end'});recall();say('One second, reconnecting',m.fresh?'With a clean memory':'Please say that again');break;
- case'toggle':pc?end():call();break;
+ case'toggle':pc?end():ready?call():early();break;
  case'talk':byHold(m);break;
  case'wait':phrase=m.phrase;if(!phrase)unwait(m.on);arm();if(ready&&!live()&&!own&&(resting()||kind==='tip'))rest();break;
  case'woke':if(quiet)break;if(how!=='none')call();sound().catch(none);blip();break;
@@ -505,6 +505,9 @@ function fail(why){if(quiet)return hang('',true);lost();hang(cut(String(why&&why
 /* It was not him who ended it, so what he asked for goes on. back: the program may ring again once the connection is there. */
 function lost(back=false){send({t:'end',dropped:true,back})}
 function pass(s){if(!busy&&!holding)say(s,'','quiet')}
+/* The key while it is still waking up: that press counts, and the call begins once it can. Pressed again, or after half a minute, it does not: by then nobody expects an open microphone. */
+let soon=0;function early(){if(mood==='broken')return;const [line]=text,on=!soon;clearInterval(soon);soon=0;say(line,on?'I start as soon as I am ready':'','quiet');if(!on)return;const end=now()+30000;
+ soon=setInterval(()=>{const go=ready&&!pc;if(!go&&!ready&&mood!=='broken'&&now()<end)return;clearInterval(soon);soon=0;if(go)call();else if(mood==='warming')say(line,'','quiet')},100)}
 /* The microphone Windows uses. When it is unplugged, or he plugs in another one, the call goes on with the one that is there now. */
 const mike=async()=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();const s=await(test?pretend():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();return s};
 /* Silent begins or ends. A call that is just coming up is over too: whatever still waits for the microphone gets none */

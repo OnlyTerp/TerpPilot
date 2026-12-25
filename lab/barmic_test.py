@@ -71,6 +71,15 @@ def waiting(chrome):
     b.say(**dict(why, head="Sign in to ChatGPT", fix="chatgpt")); b.p.wait_for_timeout(500); check("something else is read, and shown", b.js("READ") == 2 and b.seen()[0] == "Sign in to ChatGPT", b.seen()); b.p.close()
 
 
+def early(chrome):
+    b = Bar(chrome); b.say(t="warming").say(t="toggle"); b.picture("early"); check("the key while it wakes up: it says that the press counts", b.seen()[:2] == ["Waking up", "I start as soon as I am ready"] and b.whole(), b.seen())
+    b.ready(); check("and the call begins once it is ready", b.wait("pc&&mic"), b.wrong); b.p.close()
+    b = Bar(chrome); b.say(t="warming").say(t="toggle").say(t="toggle"); check("pressed twice: it does not", b.seen()[1] == "", b.seen()); b.ready(); b.p.wait_for_timeout(600); check("the microphone stays closed", b.js("!pc&&!mic&&!opening")); b.p.close()
+    for name, code in (("half a minute later", "const real=performance.now.bind(performance);performance.now=()=>real()+31000;1"), ("after it could not start", "S.onmessage({data:JSON.stringify({t:'broken',why:'Sign in',waiting:true})});1")):
+        b = Bar(chrome); b.say(t="warming").say(t="toggle"); b.js(code); b.p.wait_for_timeout(300); b.ready(); b.p.wait_for_timeout(600); check(f"{name} nobody expects an open microphone any more", b.js("!pc&&!mic&&!opening"), b.seen()); b.p.close()
+    b = Bar(chrome); b.say(t="warming").say(t="toggle").ready("none"); check("without a voice it opens the box to type in", b.wait("typing") and b.js("!mic"), b.seen()); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
+
+
 def window(chrome):
     """The part of main.js that opens a page of Windows, with a made-up Windows."""
     names, act = re.search(r"^const WINDOWS = .*$", MAIN, re.M)[0], re.search(r"^  settings: (\(w, m\) => .*),$", MAIN, re.M)[1]; p = chrome.new_page()
@@ -82,6 +91,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (blocked, held, silent, waiting, window): part(chrome)
+        for part in (blocked, held, silent, waiting, early, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
