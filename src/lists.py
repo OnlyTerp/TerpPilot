@@ -140,8 +140,11 @@ def worth(said):
     return (WORTH[said] if said in WORTH else sum(WORTH[w] for w in said.split()) if said[0].isalpha() else float(said.replace(",", "."))) + half
 
 
+SHORT = {"kg", "g", "l", "ml", "oz", "dozen"}         # these are the same for one and for many
+
+
 def many(word):
-    return next((more for more, x in ODD.items() if x == word), word + ("es" if re.search(r"(?:x|ch)$", word) else "s"))
+    return word if word in SHORT else next((more for more, x in ODD.items() if x == word), word + ("es" if re.search(r"(?:x|ch)$", word) else "s"))
 
 
 def even(item):
@@ -155,7 +158,8 @@ def amount(item):
     m = AMOUNT.fullmatch(even(item))
     if not m:
         return None, "", False, item
-    return worth(m["n"]), single((m["unit"] or m["short"] or "").casefold()), bool(m["more"]), m["thing"]
+    unit = single((m["unit"] or m["short"] or "").casefold())
+    return worth(m["n"]), "lb" if unit == "lbs" else unit, bool(m["more"]), m["thing"]
 
 
 def key(item):
@@ -189,7 +193,8 @@ def less(old, want):
         return None
     tail = even(old)[at.end("n"):]
     if n - m == 1 and unit and at["unit"]:                      # 1.5 pounds without half a pound are 1 pound
-        tail = re.sub(r"\w+", unit, tail, count=1)
+        first, last = (x - at.end("n") for x in at.span("unit"))
+        tail = tail[:first] + unit + tail[last:]
     return f"{n - m:g}{tail}"
 
 
