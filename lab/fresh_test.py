@@ -208,8 +208,10 @@ def plain():
     dialog = dict(snapshot_id="s", window_title="Files", app_name="x.exe", tree_markdown='- Window "Files"\n  - Text "Delete 40 files for good?"\n  - [0] Button "OK"', elements=[dict(element_index=0, role="Button", label="OK", frame=None)])
     hands = type("H", (), dict(call=lambda s, tool, **a: dict(ok=True, data=dialog, text="")))(); pilot.Window(hands, 7, 5).read(); w = pilot.Window(hands, 7, 5); held = w.still(4)
     check("a dialog that was read ahead: the question beside its OK is known as well", held and "Delete 40 files" in w.around(0)[0], (held, w.around(0)))
-    P = page.Page(None, 7, 6); looks = []; P.coming, P.body, P.title, P.url = lambda: False, [1, 2, 3], "t", "u"; page.Known.of(6).last = (0, None, None, 0, {}); P.read = lambda: looks.append(1); made.SendMessageTimeoutW = lambda *a: 0; P.settle(2)
-    check("a window that cannot tell whether it changed is looked at once more, not less", len(looks) == 3, len(looks)); del made.SendMessageTimeoutW
+    P = page.Page(None, 7, 6); looks = []; P.coming, P.body, P.title, P.url = lambda: False, [1, 2, 3], "t", "u"; made.SendMessageTimeoutW = lambda *a: 0
+    def look(): now = time.perf_counter(); looks.append(now); time.sleep(.03); page.Known.of(6).last = (now, None, fresh.frame_of(6), time.perf_counter(), dict(rows={}))        # nothing about it is wrong but that the window did not say whether it changes
+    look(); looks.clear(); P.read, P.holds_still = look, lambda was: True; begun = time.perf_counter(); P.settle(2); took = time.perf_counter() - begun
+    check("a window that cannot tell whether it changed is looked at until three looks agree, and what it said before never counts", len(looks) >= 3 and looks[-1] - looks[0] > .2 and .3 < took < 1.5, (len(looks), round(took, 2))); del made.SendMessageTimeoutW
     S = object.__new__(digits.Seen); S.at, S.rows, S.frame = dict(window_id=6), {1: 1}, lambda: None; S.still = lambda old: (made.says(6), True)[1]; S.steady = lambda: "read"; modern, page.modern = page.modern, lambda hwnd: True
     S.first(); check("numbers over a page: what changed while the kept reading was taken over is not missed", S.recent() == "read"); page.modern = modern
     pilot.native.kind = real
