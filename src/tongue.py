@@ -118,6 +118,7 @@ class Words:
         self.before = re.compile(rf"(?:(?:{row(d['yes'] + d['no'] + d['stop'] + d['please'] + d.get('sounds', []) + d.get('heads', []) + d.get('amiss', []) + [*CALLS])})(?: |$))+")
         self.amiss = re.compile(rf"(?:{either(d.get('amiss', []))})$")
         self.because = re.compile(rf"(?:{either(d.get('because', []))}) \S")
+        self.vague = {plain(x) for x in d.get("vague", [])}
         self.agrees = re.compile(rf"(?:^| )(?:{either(d.get('agrees', []))})$")
         self.yea = re.compile(rf"\b(?:{yes})\b")
         self.halfway = re.compile(rf"(?:^| )(?:{either(d.get('opens', []))})(?: (?:{polite}))*$")
@@ -248,6 +249,8 @@ class Words:
                     continue
                 if slot in ("n", "site"):
                     fill[slot] = self.numbers.get(got, got)
+                    if slot == "n" and english in ("wake me at {n}", "set an alarm for {n}") and int(fill[slot]) > 24:
+                        fill[slot] = None       # "às vinte e cinco" is five past eight, and the pattern with {when} knows that
                     continue
                 if slot == "x":                 # "the browser" is the browser
                     if self.amid.match(f" {got} ") or self.trail.search(f" {got}") or english.startswith("play {x}") and self.unsung.search(got):
@@ -270,8 +273,8 @@ class Words:
                     return None                 # Google Maps is a place of its own, and no search for "maps una farmacia"
                 elif english.startswith("search google") and self.remarks.match(got):
                     return None                 # "Google ist heute langsam", and "Google öffnen" is no search either
-                elif notes and (self.second(got) or self.apart.search(", ".join(plain(x) for x in text[where[a]:].split(",")))):
-                    return None                 # "... für die Nudeln und 5 Minuten für die Soße", "... pour les pâtes, non, douze", "... se piove": a second one, another time or a condition
+                elif notes and (self.join.match(got) or self.second(got) or self.apart.search(", ".join(plain(x) for x in text[where[a]:].split(",")))):
+                    return None                 # "en una hora y media llamar a Paco", "... für die Nudeln und 5 Minuten für die Soße", "... pour les pâtes, non, douze", "... se piove": a second one, another time or a condition
                 if not got or self.more.search(got):
                     return None                 # he is not done
                 fill[slot] = text[where[a]:where[b] if b < len(where) else None].rstrip(" .,!?;:\u2026\"")      # as he wrote it: "C++" stays that
@@ -320,7 +323,7 @@ class Words:
                 out.append(part[where[at]:where[m.start()]])
                 at = m.end()
             left = part[where[at]:]
-            # "YouTube öffnen und nach unten scrollen": where the verb comes last, both halves have to be commands
+            # "YouTube öffnen und nach unten scrollen": where the verb comes last, both halves have to be commands.
             halves = next(((x, y) for m in self.join.finditer(said, at) if at < m.start() and m.end() < len(said)
                            for x, y in [(part[where[at]:where[m.start()]], part[where[m.end()]:])] if self.command(x) and self.command(y)), None) if len(left) <= 1000 and not self.command(left) else None
             out += halves or [left]
@@ -457,9 +460,9 @@ def stops(text):
     return kept(said) or kept(last) and all(map(w.before.fullmatch, front))
 
 
-def reason(rest):
-    """Do these words behind a stop say why, "stopp du löschst alles"?"""
-    return code != "en" and bool(known(code).because.match(plain(rest)))
+def reason(rest, front=""):
+    """Do these words behind a stop say why, "stopp du löschst alles"? Not if the stop is an ordinary word as well: "para eso no hace falta", "halt ich für falsch"."""
+    return code != "en" and bool(known(code).because.match(plain(rest))) and known(code).vague.isdisjoint(plain(front).split()[-1:])
 
 
 def amiss(text, mark):
@@ -468,6 +471,11 @@ def amiss(text, mark):
         return False
     w = known(code)
     return bool(w.amiss.match(w.lead.sub("", plain(text)))) or "?" in mark and bool(w.asking.match(re.sub(r"^¿", "", plain(text)))) and len(plain(text).split()) < 7
+
+
+def fine(text):
+    """Does this end a scrolling, and is content otherwise? "Tá bom", "c'est bon" and "voilà" are said all the time while something is done for him. "Das reicht" is not."""
+    return code != "en" and en(text) == "that's enough" and not amiss(text, "")
 
 
 def verdict(text):
