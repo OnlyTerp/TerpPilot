@@ -566,9 +566,9 @@ class Timers:
 
     @staticmethod
     def bare(what):
-        """Its name without a password or a card number in it, because it stands in a file and on Windows' own list. It rings all the same."""
+        """Its name without a key or a card number in it, because it stands in a file and on Windows' own list. All else stays, word for word: it is all he hears when it rings."""
         import privacy                          # here, because it needs this file
-        return privacy.scrub(str(what))
+        return privacy.sure(str(what))
 
     def add(self, seconds, what, kind=None):
         seconds = float(seconds)
