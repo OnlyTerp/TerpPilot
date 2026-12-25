@@ -30,7 +30,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS.append("scrub_test.py")
-TESTS.append("wordsdeep_test.py"); STRICT.add("wordsdeep")
+TESTS += ["wordsdeep_test.py", "wordsdeep_test.py nl pl sv da no fi cs sk hu ro tr ru uk", "wordsdeep_test.py el bg hr id vi ca he ar hi ja zh ko th"]; STRICT.add("wordsdeep")
 TESTS.append("harms_test.py")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
@@ -51,7 +51,7 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
              "install": "PowerShell and three minutes; the installer has a workflow of its own"}
 
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
-TESTS.append("quiz_test.py")
+TESTS += ["quiz_test.py", "quiz_test.py nl pl sv da no fi cs sk hu ro tr ru uk", "quiz_test.py el bg hr id vi ca he ar hi ja zh ko th"]
 TESTS.append("reasons_test.py")
 TESTS.append("stirred_test.py")
 TESTS.append("staysin_test.py")
@@ -429,7 +429,7 @@ ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes la
 
 
 # How long the long ones take on GitHub's machines, in seconds. It only decides what starts first and which machine gets it: a test that is not here runs just the same.
-SECONDS = {"quiz_test.py": 153, "wordsdeep_test.py": 149, "soak_test.py forgets net brain limit handless barred disk files sleep call lock ears over": 148, "voice/rules.py talk": 144, "agents_test.py": 140,
+SECONDS = {"wordsdeep_test.py nl pl sv da no fi cs sk hu ro tr ru uk": 70, "wordsdeep_test.py el bg hr id vi ca he ar hi ja zh ko th": 70, "quiz_test.py nl pl sv da no fi cs sk hu ro tr ru uk": 65, "quiz_test.py el bg hr id vi ca he ar hi ja zh ko th": 80, "wordsdeep_test.py": 40, "soak_test.py forgets net brain limit handless barred disk files sleep call lock ears over": 148, "voice/rules.py talk": 144, "agents_test.py": 140,
            "tongue_test.py ko": 132, "gecko_test.py": 113, "hearsay_test.py": 112, "tongue_test.py id vi": 96, "renew_test.py": 95, "mate_test.py": 92,
            "broken_test.py hangs": 85, "tongue_test.py ca he": 82, "longtalk_test.py es de fr pt it": 80, "far_test.py": 74, "tongue_test.py ru uk": 73, "been_test.py": 71, "pauses_test.py": 70, "sheet_test.py startup": 69,
            "tongue_test.py ja zh": 69, "tongue_test.py cs sk hu": 64, "longtalk_test.py ko": 63, "tongue_test.py nl pl sv": 63, "tongue_test.py el bg hr": 61, "narrate_test.py": 60, "tongue_test.py ar hi": 60,
