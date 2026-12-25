@@ -1,6 +1,6 @@
 """One part of the program is broken, and everything else goes on. Each part is broken on purpose, one after the other, in every way there is. No model, no window, no sound.
 
-    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
+    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
 import importlib.util, json, os, sys, threading, time
 from pathlib import Path
@@ -227,6 +227,20 @@ def held_habits():
         x.close()
 
 
+def held_settings():
+    """The same with his settings: what he switched off must not be on again, and the first click may not cost him the rest."""
+    text = json.dumps(dict(app.Server(port=soak.free(), logs=OUT / "reach/none/calls").settings, record=False, name="Robin", skip="Bank", keep=30))
+    for tries, name in (1, "for a moment"), (10**6, "all the time"):
+        data = bare("settings").data; (data / "settings.json").write_text(text, "utf-8"); back = out_of_reach("settings.json", tries)
+        try: server = app.Server(port=soak.free(), logs=data / "calls")
+        finally: back()
+        told = []; server.push = lambda **m: told.append(m.get("text")); s = server.settings
+        if tries == 1: check(f"his settings are held {name} at the start: they count", (s["record"], s["name"], s["skip"], s["keep"]) == (False, "Robin", "Bank", 30), s)
+        else: check(f"his settings are held {name} at the start: he is told", "Another program" in server.lost and s["keep"] == 0, server.lost)
+        server.set(name="Kim"); now = json.loads((data / "settings.json").read_text("utf-8"))
+        check("  a change does not take the others away", (now["record"], now["skip"]) == (False, "Bank") and now["name"] == ("Kim" if tries == 1 else "Robin") and (tries == 1 or any("until I am closed" in str(t) for t in told)), (now, told))
+
+
 def doctor():
     """doctor.py names a part that cannot be used, and one whose shape is wrong."""
     at = next(p for p in (Path(app.__file__).parent / "doctor.py", Path(app.__file__).parent / "release/public/src/doctor.py") if p.is_file()); spec = importlib.util.spec_from_file_location("doctor", at); d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d); d.SHORT = True
@@ -245,7 +259,7 @@ def speed():
     mid = [sorted(x)[3] for x in zip(*rows)]; print("7 rounds of 400, middle one, ms: 45 parts asked directly %.3f, through the door %.3f, busy %.3f, one part %.3f" % tuple(mid)); check("a round of all parts costs less than 5 ms", mid[1] < 5, mid); return s
 
 
-ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, doctor=doctor, speed=speed)
+ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, doctor=doctor, speed=speed)
 if __name__ == "__main__":
     args = sys.argv[1:]; mine, ways = [a for a in args if a in REAL], [a for a in args if a in WAYS]
     if mine or ways or not args or "every" in args: every(mine or list(REAL) if "every" in args or mine else [n for i, n in enumerate(REAL) if i % 6 == 0], ways or WAYS)

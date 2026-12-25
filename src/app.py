@@ -3198,13 +3198,18 @@ class Server:
         self.data = Path(logs).parent
         self.choices, self.stuck = choices.Choices(self), None       # stuck: starts over, when the start did not work out
         self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
-        self.lost = ""                                         # what could not be read at the start, for him
+        self.lost, self.held = "", False                       # what could not be read at the start, for him; is his file still as he left it, and only out of reach
         self.settings.update(meter.LIMITS)
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
         self.settings.update(news=True)                        # may it look for a new version of itself, see renew.py
         try:
-            kept = json.loads(path.read_text("utf-8-sig")) if path.exists() else {}
+            try:
+                raw = pc.bytes_of(path, 30)     # tries for a moment: a virus scanner looks at it just when the PC starts
+            except pc.Trouble:
+                self.held, self.lost = True, "Another program holds your settings, so they are as on the first day until you start me again"
+                raise
+            kept = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
             self.settings.update({k: v for k, v in kept.items() if type(v) is type(self.settings.get(k))})       # an older file may hold settings that are gone
             if "keep" not in kept:              # logs from before they had an end stay: nobody asked him
                 self.settings["keep"] = 0 if any(Path(logs).glob("*.jsonl")) else privacy.KEEP
@@ -3314,6 +3319,8 @@ class Server:
             self.push(t="note", text=f"{new.pop('press')} belongs to another program, so the key stays {self.settings['press']}")
         self.settings.update({k: v for k, v in new.items() if k in self.settings and type(v) in (str, int, float, bool)})
         try:
+            if self.held:                       # the others in here are not his: written now, they would take the place of all he ever chose
+                raise pc.Trouble("settings.json could not be read when I started")
             pc.keep(self.data / "settings.json", json.dumps(self.settings, indent=1))
         except pc.Trouble as e:
             self.push(t="note", text=f"That holds until I am closed: {e}")
