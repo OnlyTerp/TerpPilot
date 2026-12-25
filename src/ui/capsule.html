@@ -51,7 +51,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 .heals #mark i{background:var(--off)}@media(forced-colors:active){.heals #mark i{background:GrayText}}
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
 #main{grid-area:main;height:36px;margin-right:10px;min-width:58px;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
-.off #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.typed #main:hover{background:#c8ff6e}
+.off #main,.broken #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.broken #main:hover,.typed #main:hover{background:#c8ff6e}
 #main:disabled,#main:disabled:hover{background:var(--soft);color:var(--dim);font-weight:550}      /* not yet: grey, as lime is what works */
 #tools{grid-area:tools;display:flex;align-items:center;gap:2px;padding:9px 10px 0 45px}.inline #tools{padding:0 10px 0 0}
 #tools button{height:36px;border-radius:18px}
@@ -135,7 +135,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
  #ask p{border:1px solid CanvasText}::-webkit-scrollbar-thumb{forced-color-adjust:none;background:CanvasText}
  #mark i,.ask #mark i,.state,#dot i{forced-color-adjust:none;background:Highlight}.off #mark i,.stopped #mark i{background:GrayText}.broken #mark i,.state,#dot i{background:CanvasText}.state.replied,.state.needs,#dot i{background:Highlight;color:HighlightText}.state.waiting,#dot.waiting i{background:Canvas;box-shadow:inset 0 0 0 2px Highlight}
  #mark #ends,.failed #mark #ends{forced-color-adjust:none;color:CanvasText}.did #mark #ends{color:Highlight}.halted #mark #ends{color:GrayText}
- #pick #yes,#rang #okay,.off #main:enabled,.typed #main{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+ #pick #yes,#rang #okay,.off #main:enabled,.broken #main:enabled,.typed #main{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 @media (forced-colors:active){.yours #mark i{background:Highlight}#mark svg{color:CanvasText}.seen #cap{outline:3px solid Highlight}#tabs button[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}#reply{border:1px solid CanvasText}#reply:focus-within{outline:2px solid Highlight}
  :focus-visible{outline-color:CanvasText!important}#tabs button:focus-visible{outline:2px solid CanvasText;outline-offset:2px}#pick kbd{opacity:1}.resting:not(#yes,#okay){forced-color-adjust:none;background-color:Canvas!important;color:CanvasText!important}}
 @media (forced-colors:active){#far{forced-color-adjust:none;height:4px;bottom:4px;background:Canvas;box-shadow:inset 0 0 0 1px CanvasText}#far i{background:Highlight}}
