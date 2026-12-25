@@ -608,7 +608,7 @@ def network(p, f, wifi):
     if f["web"] == "login":
         return [Found("login", "This network wants you to sign in first. Open any page in the browser, and its sign-in page comes up.")]
     if f["out"]:
-        return [Found("web", "The internet answers and names are found, but pages do not load. A VPN, a firewall or a virus scanner can do that; switch it off for a moment to see.") if f["names"] else
+        return [Found("web", "The internet answers and names are found, but pages do not load. A VPN, a firewall or a virus scanner can do that. Close the VPN if you use one, and look in the list of the other two for what they have stopped.") if f["names"] else
                 Found("names", "The internet itself answers, but Windows cannot look up the names of websites.", "Empty the list of names Windows keeps", run=p.flush, helps=back, done="Websites are found again.", then="Then it is the router or the provider: switch the router off for ten seconds.")]
     answers, x = (f["router"] or (None, 0))[0], way(f, on)
     if answers:
