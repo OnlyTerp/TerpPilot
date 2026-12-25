@@ -133,6 +133,8 @@ try:
 finally: time.time = clock
 check("focus: over at its time, also when the PC slept over it", not f.real.end and q.value == 1, (f.real.end, q.value)); f.close()
 
+r, w = run(kit.new, "timer"); check("new does not take the name of a step, which could never be loaded", "a step called timer" in w and not (NEW / "timer").exists(), w)
+
 shutil.rmtree(NEW, True); extras.PLACES = (HOME,)
 parts.NOW = dict(parts.read("none"), addons=dict(extra=["fine", "net2", "draw"], leave_out=[n for n in host.ADDONS if n != "draw"])); put("net2", more="import socket\n"); put("draw")
 class S: pass

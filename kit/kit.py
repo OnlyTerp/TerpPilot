@@ -51,6 +51,8 @@ def new(name, like=""):
         sys.exit(f"There is an add-on called {name} already.")
     if name in hosts.ADDONS:
         sys.exit(f"TerpPilot has a part called {name} of its own. Take another name.")
+    if name in taken()[0]:                      # its step gets the same name, and then it could not be loaded
+        sys.exit(f"TerpPilot has a step called {name} already. Take another name.")
     ready = sorted(p.parent.name for p in EXAMPLES.glob("*/addon.toml"))
     like = like or (name if name in ready else "")
     if like and like not in ready:
