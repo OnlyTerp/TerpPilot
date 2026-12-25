@@ -4049,11 +4049,11 @@ def main(server=None, data=DATA, more=(), ready=None):
             try:
                 server.prepare(window.pid)
                 pc.player.glance(0)             # it takes a second to wake up, so now and not with his first request
-                server.push(t="key", **keys)
                 if ready:
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
                 server.failed(e, begin)
+        server.push(t="key", **keys)        # before all else: while it still waits for a sign-in or a key, the bar names the keys that get him there
         begin()
         full = None
         while window.poll() is None and not server.closed.is_set():
