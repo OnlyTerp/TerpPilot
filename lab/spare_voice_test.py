@@ -69,7 +69,7 @@ def session(model="a model", use="auto"):
     s.terppilot = Fake(been=[], halted=False, brain=Fake(slow=False, drop=lambda: None), roll=Fake(stop=lambda: None, on=False), clear=threading.Event(), coming=lambda: None); s.odd, s.outside = {}, None
     s.before, s.unasked, s.log = lambda: [], lambda: None, lambda kind, **k: seen.append(dict(k, t="log " + kind)); s.last = s.quiet = s.outcome = s.tick = None
     s.alone, s.speakers = False, Alone()
-    s.ears = Fake(want=dict(use=use), up=threading.Event(), model=model, talking=False, level=.1, peak=.1, names=None, best=False, **{k: ("short", k) for k in HEARS}); s.ears.up.set()
+    s.ears = Fake(want=dict(use=use), up=threading.Event(), model=model, talking=False, level=.1, peak=.1, feed=lambda data: None, names=None, best=False, **{k: ("short", k) for k in HEARS}); s.ears.up.set()
     s.voice = Live(s.on_voice); s.forget(); return s
 
 
@@ -166,7 +166,7 @@ def settings():
     """He changes the voice on the settings page while such a call is open."""
     s = session(); live = s.voice; NET[0] = False; s.start("v=0", None); made = []
     s.host.failed, s.host.minds, s.host.data = {}, {}, OUT; s.introduce = lambda: None; s.refresh = lambda: None
-    s.new_ears = lambda setup=None: made.append(setup) or Fake(up=Fake(wait=lambda n: True), model="new", want=setup["ears"], close=lambda: None); s.ears.here = None; s.ears.close = lambda: None
+    s.new_ears = lambda setup=None: made.append(setup) or Fake(up=Fake(wait=lambda n: True), model="new", feed=lambda data: None, want=setup["ears"], close=lambda: None); s.ears.here = None; s.ears.close = lambda: None
     choices.wanted = lambda setup: []; choices.anew = lambda h, setup: []; s.rests = s.warm_search = lambda: None
     new = parts.read(said=dict(voice=dict(use="local"))); swap, _ = choices.refit(s, new, threading.Event())
     check("to the local voice: ears for whole sentences are made, though this call has such already", len(made) == 1)

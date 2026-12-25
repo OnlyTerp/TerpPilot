@@ -63,7 +63,7 @@ class Narrate:
     def on(self):
         """The switch in the settings."""
         try:
-            return json.loads((self.host.data / "settings.json").read_text("utf-8")).get("steps") is True
+            return json.loads((self.host.data / "settings.json").read_text("utf-8-sig")).get("steps") is True
         except (OSError, ValueError, AttributeError):
             return False
 
@@ -130,6 +130,8 @@ class Narrate:
                 s.secrets = [*s.secrets, (time.time(), set(words.clean(text)))][-4:]
             return text
         if act == "steps":
+            if getattr(self.host, "by_phone", False):
+                raise RuntimeError("that is switched at the PC")
             self.host.push(t="say steps", on=step["on"])
             if self.on() != step["on"]:
                 raise RuntimeError("the setting could not be written")

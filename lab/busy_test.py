@@ -63,7 +63,7 @@ class Server(BaseHTTPRequestHandler):
 
 
 server = ThreadingHTTPServer(("127.0.0.1", 0), Server); threading.Thread(target=server.serve_forever, daemon=True).start()
-ROOT, S, AT = f"http://127.0.0.1:{server.server_port}", Server, f"127.0.0.1:{server.server_port}"
+ROOT, S, AT = f"http://127.0.0.1:{server.server_port}", Server, "Your model server"
 soon = lambda s: (datetime.now(timezone.utc) + timedelta(seconds=s)).isoformat()
 busy.tell = lambda text, aloud=False: TOLD.append(text)
 import os; os.environ["TERP_PRACTICE"] = "practice"
@@ -83,15 +83,15 @@ def ask(b, *plan, text="Hi"):
 def after(s, status=429, said=None): return dict(status=status, said=said or dict(error=dict(message="slow down")), head={"Retry-After": str(s)})
 
 
-def busy_(make=local, where=AT, much="says that is too much"):
+def busy_(make=local, where=AT, much="that is too much right now"):
     b = make(); r = ask(b, dict(status=429)); check("too much, and no word on how long: one short wait, and once more", r.say == "Hello." and r.n == 2 and 1.8 < r.s < 4, r)
     check("  he is told that it waits", r.told == [f"{where} is busy. I ask again in 2 seconds."], r.told)
     r = ask(b, after(1, 503)); check("a short wait is as long as the server says", r.say == "Hello." and .9 < r.s < 1.8, r)
     r = ask(b, after(0)); check("  or none", r.say == "Hello." and r.s < .8 and not r.told, r)
-    r = ask(b, after(40)); check("a long one is told instead of waited for", r.n == 1 and r.s < 1 and much in r.say and r.say.endswith("asked again in 40 seconds."), r)
+    r = ask(b, after(40)); check("a long one is told instead of waited for", r.n == 1 and r.s < 1 and much in r.say and r.say.endswith("Ask me again in 40 seconds."), r)
     r = ask(b, after(email.utils.format_datetime(datetime.now(timezone.utc) + timedelta(minutes=9, seconds=30), usegmt=True))); check("  also when it is a time on the clock", r.n == 1 and "about 10 minutes" in r.say, r)
-    r = ask(b, after(1), after(1)); check("after the second time it is told", r.n == 2 and much in r.say and "asked again" not in r.say, r)
-    r = ask(b, dict(status=503), dict(status=503)); check("the same for one that is overloaded", r.n == 2 and re.search("(?:overloaded|too busy) right now", r.say), r)
+    r = ask(b, after(1), after(1)); check("after the second time it is told", r.n == 2 and much in r.say and "seconds" not in r.say, r)
+    r = ask(b, dict(status=503), dict(status=503)); check("the same for one that is overloaded", r.n == 2 and re.search("overloaded right now|busy with something else", r.say), r)
     r = ask(b, dict(status=500)); check("a hiccup costs half a second and no word", r.say == "Hello." and r.s < 1.2 and not r.told, r)
     r = ask(b, dict([("hang up", 1)])); check("a connection that died while nobody used it as well", r.say == "Hello." and r.s < 1.2 and r.n == 2, r)
     talk = len(b.talk); threading.Timer(.4, b.drop).start(); r = ask(b, after(6)); check("stop ends the wait at once, and nothing more is asked", r.s < .9 and r.n == 1 and r.heard == "", r)
@@ -106,7 +106,7 @@ def quota():
 
     minute = "You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: free_tier_requests, limit: 15. Please retry in 36.7s."
     r = ask(local(key="TERP_PRACTICE"), *[dict(status=429, said=dict(error=dict(message=minute)))] * 2); check("  but Gemini's limit for a minute is, though it begins with the same words", "says that is too much right now" in r.say, r)
-    r = ask(local(), after(10 ** 300)); check("a wait without end is not read out digit by digit", r.n == 1 and r.say.endswith("asked again in more than two days."), r)
+    r = ask(local(), after(10 ** 300)); check("a wait without end is not read out digit by digit", r.n == 1 and r.say.endswith("Ask me again in more than two days."), r)
     zone = busy.hint(Fake(response=Fake(headers={"retry-after": email.utils.format_datetime(datetime.now(timezone(timedelta(hours=9))).astimezone(timezone.utc).replace(tzinfo=None) + timedelta(seconds=600))}))); check("a time without a zone is UTC, wherever this PC is", 590 < zone <= 600, zone)
 
 
@@ -117,13 +117,13 @@ def drop():
     try: g.ask("Hi"); e = None
     except Exception as x: e = x
     check("  the request may go on with it, because something answers there", isinstance(e, line.Away) and e.back(1), e)
-    r = ask(b, dict(say=["click 3\n"], fails=dict(message="the model runner has unexpectedly stopped"))); check("a server that says in the middle that it cannot go on", r.n == 1 and "a problem of its own" in r.say, r)
+    r = ask(b, dict(say=["click 3\n"], fails=dict(message="the model runner has unexpectedly stopped"))); check("a server that says in the middle that it cannot go on", r.n == 1 and "broke off in the middle" in r.say, r)
 
 
 def loading():
     said = dict(error=dict(code=503, message="Loading model", type="unavailable_error"))
     r = ask(local(), *[dict(status=503, said=said)] * 3); check("llama.cpp loads its model: it is waited for, and said once", r.say == "Hello." and r.n == 4 and r.told == [f"{AT} is still loading the model. I go on when it is ready."], r)
-    was, busy.LOAD = busy.LOAD, 1.5; r = ask(local(), *[dict(status=503, said=said)] * 9); busy.LOAD = was; check("  not for ever", "still loading the model" in r.say and r.s < 4, r)
+    was, busy.LOAD = busy.LOAD, 1.5; r = ask(local(), *[dict(status=503, said=said)] * 9); busy.LOAD = was; check("  not for ever", "is still loading qwen" in r.say and r.s < 4, r)
     r = ask(local(), dict(say=[], fails=dict(message="Error loading model: the file is damaged"))); check("  nor is one that failed to load asked for again and again", r.n == 1 and r.s < 1, r)
     b = local(); b.form = dict(type="json_object"); r = ask(b, dict(status=503, said=said)); check("  and the form of a step has nothing to do with it", r.say == "Hello." and "response_format" in S.got[-1], S.got[-1])
     check("Ollama says nothing while it loads: five minutes are allowed", local().client.timeout.read == 300 and local(key="TERP_PRACTICE").client.timeout.read == 180)
@@ -132,11 +132,11 @@ def loading():
 def wrong():
     none = dict(error=dict(message="No models loaded. Please load a model in the developer page or use the 'lms load' command.", code="model_not_found"))
     for status in (400, 404):
-        b = local(); b.at_once(); r = ask(b, dict(status=status, said=none)); check(f"LM Studio without a model says so ({status}), and nothing else is tried", r.n == 1 and r.say == f"No model is loaded at {AT}. Load qwen there, then ask me again." and "reasoning_effort" in b.more, r)
-    r = ask(local(), dict(status=404, said="404 page not found")); check("an address without /v1 is not a missing model", "/v1" in r.say and "has no model" not in r.say, r)
-    r = ask(local(), dict(status=404, said=dict(error=dict(message='model "qwen" not found, try pulling it first')))); check("a missing model still is", r.say == f"{AT} has no model called qwen.", r)
-    r = ask(local(), dict(status=500, said=dict(error=dict(message="model requires more system memory (21.4 GiB) than is available (9.8 GiB)")))); check("a model that is too large for the card", r.n == 1 and "does not fit into the free memory" in r.say, r)
-    r = ask(local(), dict(status=400), dict(status=400)); check("anything else as before", r.n == 1 and r.say == f"{AT} had a problem (400).", r)
+        b = local(); b.at_once(); r = ask(b, dict(status=status, said=none)); check(f"LM Studio without a model says so ({status}), and nothing else is tried", r.n == 1 and r.say == f"{AT} has no model loaded. Load qwen there, then ask me again." and "reasoning_effort" in b.more, r)
+    r = ask(local(), dict(status=404, said="404 page not found")); check("an address without /v1 is not a missing model", "no model is asked at that address" in r.say and "has no model" not in r.say, r)
+    r = ask(local(), dict(status=404, said=dict(error=dict(message='model "qwen" not found, try pulling it first')))); check("a missing model still is", r.say == f"{AT} has no model called qwen. Choose another one in the settings.", r)
+    r = ask(local(), dict(status=500, said=dict(error=dict(message="model requires more system memory (21.4 GiB) than is available (9.8 GiB)")))); check("a model that is too large for the card", r.n == 1 and "not enough memory for qwen" in r.say, r)
+    r = ask(local(), dict(status=400), dict(status=400)); check("anything else as before", r.n == 1 and r.say == f"{AT} does not take what I send it. Choose another model in the settings.", r)
 
 
 def room():
@@ -168,7 +168,7 @@ def odd():
 
 
 def claude_():
-    busy_(claude, "Anthropic", "too much for this key")
+    busy_(claude, "Anthropic")
     b = claude(); r = ask(b, dict(status=529)); check("Claude is overloaded for a moment", r.say == "Hello." and r.n == 2, r)
     r = ask(b, dict(say=["click 3\n"], breaks=True)); check("Claude breaks off in the middle", r.n == 1 and "broke off in the middle" in r.say and len(b.talk) == 2, (r, b.talk))
 

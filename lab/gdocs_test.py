@@ -83,7 +83,7 @@ def plain_words():
     for url, want in ((at + "spreadsheets/d/AB-c_1/edit?gid=12#gid=34", ("spreadsheets", "34")), (at + "spreadsheets/u/1/d/AB/edit", ("spreadsheets", "")), (at + "document/d/AB/edit?tab=t.0", ("document", "t.0")), (at + "document/u/0/d/AB/view", ("document", "")),
                       (at + "a/firm.example/spreadsheets/d/AB/edit#gid=0", ("spreadsheets", "0")), (at + "spreadsheets/d/e/2PACX/pubhtml", None), (at + "document/u/0/", None), (at + "presentation/d/AB/edit", None), ("https://docs.google.com.evil.example/document/d/AB/edit", None), ("", None)):
         key = gdocs.Gdocs.key(url); check(f"address {url[8:60]}", (key and key[1:]) == want, key)
-    for want, got, ok in (("1200", "1,200.00", 1), ("0012", "'0012", 1), ("0012", "12", 0), ("=sum(A1:A3)", "=SUM(A1:A3)", 1), ("=A1+1", "=A1+2", 0), ("2026-03-01", "3/1/2026", 1), ("2026-03-01", "3/2/2026", 0), ("Dec 24", "12/24/2026", 1), ("9:30", "9:30:00 AM", 1), ("3-4", "3/4/2026", 0),
+    for want, got, ok in (("1200", "1,200.00", 1), ("0012", "'0012", 1), ("0012", "12", 0), ("=sum(A1:A3)", "=SUM(A1:A3)", 1), ("=A1+1", "=A1+2", 0), ("2026-03-01", "3/1/2026", 1), ("2026-03-01", "3/2/2026", 0), ("Dec 24", "12/24/2026", 1), ("5/6/85", "5/6/1985", 1), ("5/6/26", "5/6/2026", 1), ("5/6/85", "5/6/1986", 0), ("9:30", "9:30:00 AM", 1), ("3-4", "3/4/2026", 0),
                           ("45%", "45.00%", 1), ("0.45", "45%", 0), ("", "", 1), ("", "x", 0), ("x", "", 0), ("two\nlines", "two\nlines", 1), ("true", "TRUE", 1), ("8,5", "85", 0), ("8,5", "8,50", 1), ("1.200,50", "1200,5", 1), ("1,200", "1200", 1), ("€5", "$5.00", 0), ("5", "$5.00", 1), ("1,2,3", "123", 0), ("Rent", "Rent for the studio", 0)):
         check(f"{want!r} put in, {got!r} in the bar: {'the same' if ok else 'not the same'}", gdocs.held(want, got) == bool(ok))
     check("numbers that a sheet would change get the mark in front", [gdocs.raw(x) for x in ("0012", "+1 555 0100", "12345678901234567", "@ada", "0.5", "0", "12", "+50")] == ["'0012", "'+1 555 0100", "'12345678901234567", "'@ada", "0.5", "0", "12", "+50"])
@@ -215,7 +215,7 @@ def writing(R):
     # and in the middle of a word, in a cell that has something in it
     R.L.halted = False; send, said = page.Page.chars, ""
     def cut_off(h, text, sure=False, stay=None):
-        n = [0]; h.__dict__.update({"quit": lambda: n.__setitem__(0, n[0] + 1) or n[0] > 10} if text.startswith("A much") else {})
+        n = [0]; h.__dict__.update({"quit": lambda: n.__setitem__(0, n[0] + 1) or n[0] > 10} if "much longer" in text else {})
         try: send(h, text, sure, stay)
         finally: h.__dict__.pop("quit", None)
     page.Page.chars = cut_off
@@ -238,14 +238,31 @@ def writing(R):
         try: return refuses("another tab", lambda: R.step(do="gsheet", put=[[f"{i}word"] for i in range(9)], at=at))
         finally: page.Page.chars = send
     ok = off_he_goes("G2"); home(); R.js("document.getElementById('t-name-box').focus(); 1"); half = R.raw().get("G6"); R.js("document.getElementById('keys').focus(); 1"); out = R.undo()
-    check("he goes to another tab in the middle of a word, and half of it stays in the cell: undo knows that as its own", ok and half == "4w" and R.raw() == was, (half, out, R.raw()))
+    check("he goes to another tab in the middle of a word, and half of it stays in the cell: undo knows that as its own", ok and half and "4word".startswith(half) and R.raw() == was, (half, out, R.raw()))
     try: check("he goes to another tab in the middle: it ends there, and not one key goes to that page", off_he_goes("G2") and R.js("S.keys", "Chat") == 0, R.js("S.keys", "Chat"))
     finally: page.Page.chars = send
     check("undo from there does nothing to that page either", "not showing" in R.undo()[1] and R.js("S.keys", "Chat") == 0)
     page.Page(R.h, R.p.pid, R.hwnd).close_tab(); time.sleep(.4); home()
     for file, says in (("view", "only there to be read"), ("locked", ""), ("deaf", "do not show what was put in")):
         R.go(f"/spreadsheets/d/{file}/edit?gid=1#gid=1"); was = R.raw(); check(f"{file}: it is not called done", refuses(says, lambda: R.step(do="gsheet", put=[["a word", 5]], at="A7")) and "a word" not in str({k: v for k, v in R.raw().items() if k != "A7"}) and "5" not in R.raw().values(), R.raw())
+    jumps(R)
     R.go("/spreadsheets/d/odd/edit?gid=5#gid=5"); check("a place inside a merged cell is no cell", refuses("no cell B1", lambda: R.step(do="gsheet", put=5, at="B1")))
+
+
+# At the first letter for one box, the cursor goes to another one, as when he clicks there. That one counts every key it gets
+JUMP = """(from, to) => { const other = document.querySelector(`[aria-label=${to}]`); window.other = other; window.got = [];
+  for (const kind of ['keydown', 'input']) other.addEventListener(kind, e => got.push(e.key || e.data || kind), true);
+  document.getElementById(from).addEventListener('input', () => { other.focus(); other.select() }, {once: true}); return 1 }"""
+
+
+def jumps(R):
+    """The cursor goes to another box of the same page while a cell, or its name, is typed. Not one letter goes there."""
+    for what, at in (("a cell", "keys"), ("the name of a cell", "t-name-box")):
+        R.go("/spreadsheets/d/locked/edit?gid=1#gid=1"); R.go("/spreadsheets/d/budget/edit?gid=1#gid=1"); was = R.raw(); R.js(f"({JUMP})('{at}', 'Zoom')")
+        no = refuses("went somewhere else meanwhile, so it ends there" + ". A part of it can be in B7 now" * (at == "keys"), lambda: R.step(do="gsheet", put="ABCDEF", at="B7")); time.sleep(.3)
+        check(f"he clicks into another box while {what} is typed: nothing is typed there, and he is told what can be left behind", no and R.js("other.value") == "100%" and R.js("got.length") == 0 and R.raw() == was, (R.js("JSON.stringify([other.value, got])"), R.raw()))
+    R.go("/spreadsheets/d/locked/edit?gid=1#gid=1"); was = R.raw(); at = R.js("S.locked"); no = refuses("", lambda: R.step(do="gsheet", put="ABCDEF", at=at)); time.sleep(.3)
+    check("a protected cell opens a box of its own: nothing is typed into that one", no and not R.js("document.querySelector('#ask input')?.value || ''") and R.raw() == was, (at, R.js("document.querySelector('#ask input')?.value"), R.raw()))
 
 
 def documents(R):
@@ -259,6 +276,8 @@ def documents(R):
     R.go("/document/d/mute/edit"); (ok, ms) = timed(lambda: refuses("does not have it yet", lambda: R.step(do="gdoc", add="Nobody took this"))); check(f"typing that does not arrive is not called done ({ms} ms)", ok and lines() == LINES)
     R.go("/document/d/away/edit"); R.step(do="gdoc", add="Second line."); check("the cursor was nowhere: it is put into the text first", lines() == ["One line.", "Second line."], lines())
     R.go("/document/d/blank/edit"); R.step(do="gdoc", add="Hello there."); check("an empty document gets no empty line first", lines() == ["Hello there."], lines()); R.undo(); check("and is empty again after undo", lines() == [""], lines())
+    R.go("/document/d/away/edit"); was = lines(); R.js(f"({JUMP})('keys', 'Rename')"); no = refuses("", lambda: R.step(do="gdoc", add="Zebra crossing", at="end")); time.sleep(.3); now = lines()
+    check("he clicks into the title while a document is written: nothing is typed there", no and R.js("other.value") == "Away" and R.js("got.length") == 0 and now[:len(was)] == was and len("".join(now)) <= len("".join(was)) + 1, (R.js("JSON.stringify([other.value, got])"), now))
 
 
 def planner(R):

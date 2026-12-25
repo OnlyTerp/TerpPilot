@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('shell', {
   front: () => tell('front'),                                   // over other windows that are always on top
   panel: page => tell('panel', String(page || '')),
   muted: on => tell('muted', !!on),                             // keeps the tray's tick right
+  settings: page => tell('settings', String(page)),             // a page of Windows' settings: 'microphone' (may programs use it) or 'sound'
+  mic: () => ipcRenderer.invoke('mic'),                         // 'denied' or 'restricted' when Windows keeps the microphone from this program
   quit: () => tell('quit'),
   on: f => { ipcRenderer.on('shell', (_, m) => f(m)) }          // {do:'mute'} from the tray, {do:'page', page}, {do:'full', on}: a full screen app is on its screen
 })

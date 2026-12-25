@@ -132,7 +132,7 @@ def jobs():
 
 def videos():
     rows = [[0, "hello"], [50, "now the rent"], [250, "the price of a cup"]]; win = F(title="Coffee - YouTube", url="https://www.youtube.com/watch?v=abcdefghijk", tap=None, read=lambda: None)
-    def make(*a, **k): h = fresh(*a, **k); v = listen.Listen(h); v.captions = lambda w, every=10: rows; v.seek = lambda w, at: None; return v
+    def make(*a, **k): h = fresh(*a, **k); v = listen.Listen(h); v.captions = lambda w, every=10: rows; v.seek = lambda *a: None; return v
     v = make(HOMELY, helper="It is about coffee."); check("the short version comes from the helper", v.about(dict(ask="the short version"), win) == "It is about coffee." and who() == (1, 0, 0), who())
     v.about(dict(ask="does he say how much the rent is?"), win); check("  a question about it does not", who() == (1, 1, 0), who())
     v = make(HOMELY, helper="4:10"); step = dict(to="the price"); v.jump(step, win); check("a place in it", step["at"] == "4:09" and who() == (1, 0, 0), (step, who()))

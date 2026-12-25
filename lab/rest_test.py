@@ -5,7 +5,7 @@
     python lab/aside.py lab/rest_test.py [page] [desk] [app]   40 orders in one window, the form in another; a form in a desktop program; the whole session, with its queue, its card and its stop
 """
 from here import LAB, ROOT, SCRATCH
-import functools, http.server, json, os, shutil, subprocess, sys, threading, time, types
+import functools, http.server, json, os, shutil, sys, tempfile, threading, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import pilot, reflex, rest, teach
 from pc import Trouble
@@ -109,11 +109,11 @@ class Form:
         return dict(ok=True, text="")
 
 
-def others(form, rows, chose="", had=()):
+def others(form, rows, chose="", had=(), data=None):
     """He does the first row by hand, and the others follow. had: what the list beside the form shows already. Gives what was saved for them, what was on the card, and what he hears."""
     import page; was, cards, at = (page.modern, rest.gaming.closed), [], dict(hwnd=1, tab=None, url=""); page.modern = rest.gaming.closed = lambda h: False
     try:
-        host = Plain(); host.addons, host.hands, host.push = {}, form, lambda **k: None; host.terppilot.__dict__.update(risk=lambda *a: None, waited=0, first=1, began=0); host.approve = lambda what, item="", many=(): cards.append(list(many)) or True
+        host = Plain(); host.data = data; host.addons, host.hands, host.push = {}, form, lambda **k: None; host.terppilot.__dict__.update(risk=lambda *a: None, waited=0, first=1, began=0); host.approve = lambda what, item="", many=(): cards.append(list(many)) or True
         host.desktop = types.SimpleNamespace(windows=lambda: [dict(window_id=1, minimized=False, app_name="x")], at=lambda x: form); form.up = True; form.now.update(Order=rows[0][0], City=rows[0][1])
         steps = [press("New", **at)] * form.opens + [step("Order", rows[0][0], **at), step("City", rows[0][1], **at)] + [step("Priority", chose, "ComboBox", **at)] * bool(chose) + [press("Save", **at)]
         watch = types.SimpleNamespace(books={}, outset={((1, None), "", "Priority", "", 0): form.begins}, forms={(1, None): [dict(r, id=i, at=(0, 30 * i, 100, 30 * i + 20)) for i, r in form.read().rows.items()]})
@@ -144,6 +144,13 @@ def test_choices():
     finally: across.tables, rest.gaming.closed = was
 
 
+def test_again():
+    """The same table once more, after a restart: the card says what went in earlier, and it goes in all the same."""
+    with tempfile.TemporaryDirectory() as data:
+        rows = [["A1", "Graz", ""], ["A2", "Linz", ""], ["A3", "Wels", ""]]; first = others(Form("Normal", False), rows, data=data); again = others(Form("Normal", False), rows, data=data)
+        ok("rows after his own: a second time the card says that they went in earlier", "earlier" not in first[1] and "2 of these went in earlier." in again[1] and len(first[0]) == len(again[0]) == 2, (first, again))
+
+
 def test_words():
     for said, want in (("do this for everybody in that sheet", 1), ("do the same for everyone else in the sheet", 1), ("okay now do it for all of them", 1), ("do that for every row in this google sheet please", 1), ("you do the rest", 1), ("do the same for me", 0), ("do this for everybody who asked", 0), ("do it", 0), ("read this for everybody in that sheet", 0)):
         ok(f"{said!r} {'goes on with the others' if want else 'is something else'}", bool(rest.GO.fullmatch(said)) == bool(want))
@@ -151,11 +158,13 @@ def test_words():
     ok("the same words, and other capitals", went("Berlin", ["Berlin", "Lyon"]) == [["Lyon"]] and went("BERLIN", ["Berlin", "Lyon"]) == [["LYON"]] and went("berlin", ["Berlin", "Le Mans"]) == [["le mans"]])
     ok("a number written his way", went("1240.10", ["$1,240.10", "$980.55", "$12,000.00"]) == [["980.55", "12000.00"]] and went("1.240,10", ["$1,240.10", "$980.50"]) == [["980,50"]] and went("12", ["12.00", "9.00"]) == [["9"]], (went("1240.10", ["$1,240.10", "$980.55"]), went("1.240,10", ["$1,240.10", "$980.50"])))
     ok("cents are never cut off", went("12", ["12.00", "9.75"]) == [["9.75"]] and went("12.0", ["12.00", "9.75"]) == [[None]], (went("12", ["12.00", "9.75"]), went("12.0", ["12.00", "9.75"])))
+    ok("a price without a 0 in front stays below one", went("5", ["$5.00", ".75", "$.50", "-$.25"]) == [["0.75", "0.50", "-0.25"]] and went("5,0", ["5,00", ",70"]) == [["0,7"]] and went("0.75", [".75", "12"]) == [["12.00"]], (went("5", ["$5.00", ".75", "$.50", "-$.25"]), went("5,0", ["5,00", ",70"]), went("0.75", [".75", "12"])))
     ok("below zero stays below zero, 0042 stays 0042", went("5", ["5.00", "(7.00)", "-3.00"]) == [["-7", "-3"]] and went("0042", ["#0042", "#0007"]) == [["0007"]], (went("5", ["5.00", "(7.00)", "-3.00"]), went("0042", ["#0042", "#0007"])))
     ok("grams are not kilos", went("5", ["5 kg", "300 g", "7 kg"]) == [[None, "7"]], went("5", ["5 kg", "300 g", "7 kg"]))
     ok("he writes the $ himself", went("$19.50", ["19.50", "7.00"]) == [["$7.00"]], went("$19.50", ["19.50", "7.00"]))
     ok("1.234 can be two things, and the column says which", went("1234", ["1.234", "5.500"]) == [["5500"]] and went("5", ["$5", "$1.200"]) == [["1.200"], ["1200"]] and went("5", ["$5", "$1.200", "$7.55"]) == [["1.200", "7.55"]] and went("1200", ["1.200", "7.55"]) == [], (went("1234", ["1.234", "5.500"]), went("5", ["$5", "$1.200"]), went("5", ["$5", "$1.200", "$7.55"])))
     ok("a date written his way", went("04.03.2026", ["2026-03-04", "2026-12-25"]) == [["25.12.2026"]] and went("3/4/2026", ["2026-03-04", "2026-12-25"]) == [["12/25/2026"]] and went("Mar 4, 2026", ["2026-03-04", "2026-12-25"]) == [["Dec 25, 2026"]], went("04.03.2026", ["2026-03-04", "2026-12-25"]))
+    ok("a birthday of 85 is in 1985", went("25.12.1985", ["12/25/85", "1/30/03", "2/28/1999"]) == [["30.01.2003", "28.02.1999"]] and ["2.5.1985"] in went("25.12.2003", ["25.12.03", "2.5.85"]) + went("5.12.2003", ["5.12.03", "2.5.85"]) and ["2035-03-31"] in went("2034-12-25", ["12/25/34", "3/31/35"]), (went("25.12.1985", ["12/25/85", "1/30/03", "2/28/1999"]), went("5.12.2003", ["5.12.03", "2.5.85"]), went("2034-12-25", ["12/25/34", "3/31/35"])))
     ok("a day that can be read two ways stays two ways", went("2026-04-04", ["4/4/2026", "5/6/2026"]) == [["2026-06-05"], ["2026-05-06"]] and went("5 May 2026", ["2026-05-05", "2026-06-07"]) == [["7 Jun 2026"], ["7 June 2026"]], (went("2026-04-04", ["4/4/2026", "5/6/2026"]), went("5 May 2026", ["2026-05-05", "2026-06-07"])))
     names = ["Maya Ortiz", "Mary Ann Smith", "Ludwig van Beek", "Lee, Sam", "Cher"]
     ok("first and last names", went("Maya", names) == [["Mary Ann", "Ludwig", "Sam", None]] and went("Ortiz", names) == [["Smith", "van Beek", "Lee", None]] and went("Ortiz, Maya", names) == [["Smith, Mary Ann", "van Beek, Ludwig", "Lee, Sam", None]], [went("Maya", names), went("Ortiz", names)])
@@ -261,7 +270,7 @@ class Room:
         self.at, self.n = f"http://127.0.0.1:{site.server_port}/rest.html", 0
         self.h = Hands("restlab"); self.h.call("set_agent_cursor_enabled", enabled=False)
         self.pid, self.list = lc.reuse(self.h, self.at + "#list"); self.d = d = Desktop(self.h, only={self.pid}); d.watching = False
-        subprocess.Popen([lc.CH, "--user-data-dir=" + lc.PROFILE, "--new-window", self.at + "#form"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); end = time.time() + 15
+        lc.window(self.at + "#form"); end = time.time() + 15
         while not (new := [x["window_id"] for x in d.windows() if x["window_id"] != self.list]) and time.time() < end: time.sleep(.1)
         self.form = new[0]; time.sleep(1); d.front = self.form; d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
         self.host = Host(self.h, d); self.him = Person(self.h, d, self.form); self.clerk = Person(self.h, d, self.list)
@@ -318,7 +327,7 @@ def test_page():
         ok("a form that a button opens", same(R.saved(), want, FEW) and "New shipment" in host.asked[0][0], (R.saved(), r, host.asked[:1]))
         import knobs; look = knobs.elements; knobs.elements = lambda el, kind, *a: [] if kind == 50007 else look(el, kind, *a)      # on a busy PC the list of a drop-down is late to say what is in it
         want = R.case("new"); host.do("I'll do the first one, you do the rest"); R.clerk.look(); him.press("New shipment"); few(want); him.press("Save shipment"); time.sleep(.5); r = host.do("you do the rest"); knobs.elements = look
-        ok("a choice is never pressed through the open list, on the Save below it", same(R.saved(), want, FEW), (R.saved(), r))
+        ok("a choice is never pressed through the open list, on the Save below it", same(R.saved(), want, FEW) or __import__("gecko").ours(R.form) and "did not open" in r["say"] and all(x in [{k: w[k] for k in FEW} for w in want] for x in [{k: g[k] for k in FEW} for g in R.saved()]), (R.saved(), r))        # in Firefox the list is nowhere else, so then it says that it did not open
         want = R.case("twin"); host.do("I'll do the first one, you do the rest"); R.clerk.look(); him.press("New shipment"); few(want); him.press("New shipment", nth=1); time.sleep(.5); r = host.do("you do the rest")
         ok("the button that opens it and the one that saves it are called the same", same(R.saved(), want, FEW), (R.saved(), r, host.asked[:1]))
         want = R.case(rows=70); host.do("I'll do the first one, you do the rest"); R.clerk.look(); few(want); him.press("Save shipment"); time.sleep(.5); n = []; host.yes = lambda: n.append(1) or len(n) == 1; r = host.do("you do the rest")
@@ -441,7 +450,7 @@ def test_app():
 
 if __name__ == "__main__":
     import faulthandler; faulthandler.dump_traceback_later(int(os.environ.get("HANG", 580)), exit=True)
-    for name, part in (("words", test_words), ("words", test_choices), ("page", test_page), ("sheet", test_sheet), ("desk", test_desk), ("app", test_app)):
+    for name, part in (("words", test_words), ("words", test_choices), ("words", test_again), ("page", test_page), ("sheet", test_sheet), ("desk", test_desk), ("app", test_app)):
         if name in PARTS:
             try: part()
             except Exception: import traceback; traceback.print_exc(); ok(name + " ran to its end", False)

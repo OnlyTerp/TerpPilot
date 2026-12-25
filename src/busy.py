@@ -15,7 +15,6 @@ import urllib.error
 from datetime import datetime, timezone
 
 import small
-from line import Down
 
 SHORT, LOAD = 8, 180                # seconds: the longest wait for a busy server, and for one that loads its model
 KEEP, AHEAD = 1800, 60              # seconds after the last answer in which a model is kept loaded, and how long before Ollama lets go it is asked not to
@@ -78,33 +77,27 @@ def span(s):
     return f"{'about ' * (what != 'second')}{n} {what}{'s' * (n != 1)}"
 
 
-def trouble(e, where, name=""):
-    """What the server's own words say is wrong, for him, or nothing if they say nothing more than its number."""
-    text, n, wait = said(e), status(e), hint(e)
-    model = name or "The model"
-    if MONEY.search(text) or n == 402:
-        return Down(f"The key's account at {where} has no credit left.")
-    if n == 429:
-        return Down(f"{where} says that is too much right now." + (f" It wants to be asked again in {span(wait)}." if wait and wait > SHORT else ""))
-    if n in (0, 503) and LOADING.search(text):
-        return Down(f"{where} is still loading the model. Ask me again in a minute.")
+def setting(e, who, name=""):
+    """What he has to put right in the server or in the setup, where whynot.py knows it only by its number. Nothing for all the rest."""
+    text, who = said(e), who[:1].upper() + who[1:]
     if EMPTY.search(text):
-        return Down(f"No model is loaded at {where}. Load {name or 'one'} there, then ask me again.")
-    if MEMORY.search(text):
-        return Down(f"{model} does not fit into the free memory at {where}. Close what else uses the graphics card, or pick a smaller model.")
-    if full(e):
-        return Down(f"That was more than {model} has room for. Give it a longer context, 32,000 tokens or more.")
-    if n == 404 and PLACE.search(text):
-        return Down(f"{where} answers, but no model is asked at that address. Most end in /v1.")
-    if n in (503, 529):
-        return Down(f"{where} is too busy right now. " + (f"It wants to be asked again in {span(wait)}." if wait and wait > SHORT else "Ask me again in a moment."))
+        return f"{who} has no model loaded. Load {name or 'one'} there, then ask me again."
+    if status(e) == 404 and PLACE.search(text):
+        return f"{who} answers, but no model is asked at that address. Check the address in the settings."
+    return ""
+
+
+def known(e):
+    """Do the server's own words say what is wrong? Then asking in another form does not help."""
+    text, n = said(e), status(e)
+    return bool(n in (402, 429, 503, 529) or n == 0 and LOADING.search(text) or MONEY.search(text) or MEMORY.search(text) or full(e) or setting(e, ""))
 
 
 class Tries:
     """One question, and how often it may be put again."""
 
     def __init__(self, brain, where):
-        self.brain, self.where, self.once, self.since, self.waited = brain, where, False, None, 0.0
+        self.brain, self.where, self.once, self.since, self.waited = brain, where[:1].upper() + where[1:], False, None, 0.0
 
     def rest(self, seconds):
         """Waits, and says whether somebody still wants the answer."""

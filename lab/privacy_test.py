@@ -56,6 +56,17 @@ def rules():
     for secret, line in SECRETS.items():
         check(f"not written down: {line[:44]}", secret not in privacy.scrub(line) and privacy.GONE in privacy.scrub(line), privacy.scrub(line))
     check("everything else is written as it was", all(privacy.scrub(x) == x for x in PLAIN), [privacy.scrub(x) for x in PLAIN if privacy.scrub(x) != x])
+    class Laptop:                               # open three hours a day and never switched off. A wait only counts while it is awake, the clocks run on
+        def __init__(self): self.awake, self.seen = 0.0, None
+        def __getattr__(self, name): return getattr(time, name)
+        def time(self): return began + 8 * self.awake
+        def monotonic(self): return 8 * self.awake
+        def wait(self, seconds): self.seen = self.seen or not late.exists() and 8 * self.awake / 86400; self.awake += seconds; return self.awake > 5 * 86400
+    late, began = HOME / "laptop/calls/late.jsonl", time.time(); late.parent.mkdir(parents=True); late.write_text("{}"); (HOME / "laptop/settings.json").write_text('{"keep": 2}')
+    p = privacy.Privacy.__new__(privacy.Privacy); p.host, p.off = Fake(data=HOME / "laptop", log=lambda *a, **k: None), Laptop(); privacy.time = p.off
+    try: p.daily()
+    finally: privacy.time = time
+    check("a laptop that sleeps most of the day: a log that stays two days is gone after three, and not after eight", 2 <= p.off.seen <= 3.5, p.off.seen)
     s = session(privacy); p = privacy.Privacy(s.host); s.host.addons["privacy"] = p
     text = lambda: "".join(f.read_text("utf-8") for f in s.data.rglob("*") if f.is_file())
     s.logs.mkdir(parents=True, exist_ok=True); s.file = open(s.logs / "2026-01-01_000000.jsonl", "a", encoding="utf-8")
@@ -82,9 +93,12 @@ def rules():
     except pc.Trouble: no = True
     check("a model cannot forget for him, whatever words he used", no and len(s.asked) == 1 and "just now" in text(), s.asked); s.asked.clear(); s.answer_ = True
     ask = lambda said: (setattr(s.host, "said", said), p.serve(p.quick(reflex.plain(said), object()), None))[1]
+    seen = s.data / "memory/noticed.json"; seen.parent.mkdir(exist_ok=True); rows = [[int(time.time()) - 86400, "open OBS"], [int(time.time()) - 60, "mute"]]; seen.write_text(json.dumps(dict(rows=rows, no=["a" * 16])), "utf-8")        # nobody here has the add-on notices, as when he left it out
+    s.host.addons["trail"] = trail = Fake(lists={(1, 1): Fake(when=now - 900), (1, 2): Fake(when=now - 60)})
     told = ask("Forget the last ten minutes.")
-    left = text()
+    left = text(); check("the lists of results he looked at since then are gone as well", list(trail.lists) == [(1, 1)], trail.lists); del s.host.addons["trail"]
     check("forget the last ten minutes: gone everywhere", not re.search("just now|new b|only new|agent new|Rome", left) and not (s.logs / "c.jsonl").exists() and not s.recent and len(s.terppilot.past.done) == 1, left)
+    check("also what was noticed, with the add-on for that switched off", "notices" not in s.host.addons and json.loads(seen.read_text("utf-8")) == dict(rows=rows[:1], no=["a" * 16]), seen.read_text("utf-8"))
     check("and what is older stays", all(x in left for x in ("long ago", "old b", "agent old", "He has a dog")), left)
     check("he said it himself, so it did not ask", not s.asked and s.goals >= app.FRESH, s.asked)
     check("it says what it cannot take back", "ChatGPT and Claude" in told, told)

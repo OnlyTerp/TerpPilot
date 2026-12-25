@@ -3,11 +3,13 @@
 Any program on this PC can use TerpPilot as its hands. TerpPilot has to be running, and **Let other agents use this PC** has to be on in its settings (it is off at first).
 
 ```
-claude mcp add terppilot -- C:/path/to/TerpPilot/.venv/Scripts/python.exe C:/path/to/TerpPilot/src/terppilot.py mcp
-codex mcp add terppilot -- C:/path/to/TerpPilot/.venv/Scripts/python.exe C:/path/to/TerpPilot/src/terppilot.py mcp
+claude mcp add terppilot -- "C:/path/to/TerpPilot/.venv/Scripts/python.exe" "C:/path/to/TerpPilot/src/terppilot.py" mcp
+codex mcp add terppilot -- "C:/path/to/TerpPilot/.venv/Scripts/python.exe" "C:/path/to/TerpPilot/src/terppilot.py" mcp
 ```
 
-Everything else that speaks MCP, such as Cursor, starts the same command. It has to be the Python in `.venv`, because another one usually lacks the packages this needs. Without MCP, the same five verbs work in a terminal, from TerpPilot's folder: `.venv\Scripts\python src\terppilot.py --help`.
+The settings show the line for Claude Code with the paths of your PC, ready to copy, and `python src/terppilot.py --help` shows both. It has to be the Python in TerpPilot's `.venv`: any other lacks the packages for this.
+
+Everything else that speaks MCP, such as Cursor, starts the same command: that `python.exe`, with `src/terppilot.py` and `mcp` behind it. Without MCP, the same five verbs work in a terminal: `python src/terppilot.py --help`.
 
 The first time a program asks for something, a question on your screen asks whether to let it in. Until you say yes, it gets nothing.
 

@@ -114,12 +114,13 @@ places, asked, made = {"distil-large-v3": top / "half", "base.en": top / "half",
 class Whisper:
     def __init__(self, name, **how): made.append((name, how)); self.model = Fake(device=how["device"])
     def transcribe(self, *a, **k): return [], None
+    encode = lambda self, x: x
 was, light.whisper = light.whisper, lambda part="": Fake(download_model=lambda name, **how: asked.append(how) or str(places[name]), WhisperModel=Whisper)
 os.environ.pop("HF_HUB_OFFLINE", None)
 check("a download that was cut off is no model", ears.kept("base.en") is None and ears.kept("small.en") == str(top / "whole") and ears.kept("tiny.en") is None, ears.kept("base.en"))
 check("  and the whole one beside it is taken", (ears.whisper("auto", "cpu"), ears.whisper("auto", "gpu")) == ("small.en", "small.en"), (ears.whisper("auto", "cpu"), ears.whisper("auto", "gpu")))
 check("  it only looks on this PC, and the library is told so before it is loaded", all(x.get("local_files_only") for x in asked) and os.environ.get("HF_HUB_OFFLINE") == "1", asked)
-os.environ["HF_HUB_OFFLINE"] = "0"; ears.load("auto", "cpu"); ears.load("auto", "gpu")
+os.environ["HF_HUB_OFFLINE"] = "0"; find, ears.ctypes.util.find_library = ears.ctypes.util.find_library, lambda name: name; exact, ears.exact = ears.exact, lambda: "float16"; ears.load("auto", "cpu"); ears.load("auto", "gpu"); ears.ctypes.util.find_library, ears.exact = find, exact
 check("loading it asks nobody whether there is a newer one, whatever that variable says", len(made) == 2 and all(how.get("local_files_only") for _, how in made), made); light.whisper = was; os.environ.pop("HF_HUB_OFFLINE")
 
 class Token:
@@ -137,7 +138,7 @@ e = engine("Katja"); check("  also in another language than English", e.speaks("
 WAYS = {"urllib.request", "http.client", "socket", "aiohttp", "requests", "httpx", "webbrowser", "websockets", "ftplib", "smtplib", "imaplib", "huggingface_hub", "openai", "anthropic", "mcp", "yt_dlp"}
 KNOWN = dict(agenda="the address he pasted, when he asks", app="its own window", brain="the model in his setup", callers="numbers only", choices="this PC, or the service he chooses", configure="setup, started by him", doctor="the proxy, not with everything local",
              fixit="asks Windows instead with everything local", gamefeed="games on this PC", line="the model in his setup", listen="YouTube's captions, not with everything local", nearby="his speech server", obs="OBS on this PC", parts="the proxy on the way to Claude",
-             pdfform="turns an address into a path", renew="GitHub, when he asks for a new version", scheduler="TerpPilot on this PC", scribe="ElevenLabs, if he chose it", small="the model server on this PC", terppilot="TerpPilot on this PC", weather="after he knows of it")
+             pdfform="turns an address into a path", phones="his phone, once he switches that on", renew="GitHub, when he asks for a new version", scheduler="TerpPilot on this PC", scribe="ElevenLabs, if he chose it", sites="only what an add-on lists, for the add-on", small="the model server on this PC", terppilot="TerpPilot on this PC", weather="after he knows of it")
 def ways(path):
     for n in ast.walk(ast.parse(path.read_text("utf-8"))):
         for name in [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module, *(f"{n.module}.{a.name}" for a in n.names)] if isinstance(n, ast.ImportFrom) and n.module else []:

@@ -320,7 +320,7 @@ def send(tool, args, check=lambda: None):
             text(hwnd, args["text"], check)
         else:
             held, last = chords.read(args.get("key") or "+".join(args["keys"]))
-            strike(hwnd, *chords.number(held, last))
+            strike(hwnd, *chords.number(held, last, hwnd))
             return
         chords.settled(hwnd)
 

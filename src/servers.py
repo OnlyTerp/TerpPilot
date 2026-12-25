@@ -8,6 +8,7 @@ ask him anything. Whether a call asks is decided in toolrisk.py from what the ca
 It is started at the first use, or while he is still saying its name, and ends with TerpPilot.
 """
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -190,21 +191,30 @@ def proper(schema):
     return isinstance(boxes, dict) and isinstance(must := schema.get("required", []), list) and all(re.fullmatch(BOX, str(n)) for n in [*boxes, *must])
 
 
+def ways(box, schema, deep=4):
+    """A box's own description, where the schema only points at it or allows it to be empty. Several, where it may be one thing or another: an id as a text or as a number."""
+    if not isinstance(box, dict):
+        yield {}
+    elif deep and str(box.get("$ref", "")).startswith("#/"):
+        at = schema
+        for x in box["$ref"][2:].split("/"):
+            at = at.get(x) if isinstance(at, dict) else None
+        yield from ways(at, schema, deep - 1)
+    elif deep and (more := next((ms for k in ("anyOf", "oneOf", "allOf") if (ms := [m for m in (box.get(k) if isinstance(box.get(k), list) else []) if isinstance(m, dict) and m.get("type") != "null"][:1 if k == "allOf" else None])), None)):
+        for m in more:
+            yield from ways(m, schema, deep - 1)
+    else:
+        yield box
+
+
 def real(box, schema):
-    """A box's own description, where the schema only points at it or allows it to be empty."""
-    for _ in range(4):
-        if not isinstance(box, dict):
-            return {}
-        if str(box.get("$ref", "")).startswith("#/"):
-            at = schema
-            for x in box["$ref"][2:].split("/"):
-                at = at.get(x) if isinstance(at, dict) else None
-            box = at
-        elif more := next((m for k in ("anyOf", "oneOf", "allOf") for m in (box.get(k) if isinstance(box.get(k), list) else []) if isinstance(m, dict) and m.get("type") != "null"), None):
-            box = more
-        else:
-            break
-    return box if isinstance(box, dict) else {}
+    """The first of them: what the planner is told."""
+    return next(ways(box, schema))
+
+
+def fits(v, b):
+    kind = KINDS.get(b.get("type")) if isinstance(b.get("type"), str) else None
+    return not (kind and (not isinstance(v, kind) or isinstance(v, bool) and kind is not bool) or isinstance(b.get("enum"), list) and v not in b["enum"])
 
 
 def shape(schema, whole=None, deep=0):
@@ -238,9 +248,7 @@ def wrong(tool, args):
             if boxes and not schema.get("additionalProperties") or not re.fullmatch(BOX, str(n)):
                 return f"there is no {str(n)[:40]!r}. {takes}"
             continue
-        b = real(boxes[n], schema)
-        kind = KINDS.get(b.get("type")) if isinstance(b.get("type"), str) else None
-        if v is not None and kind and (not isinstance(v, kind) or isinstance(v, bool) and kind is not bool) or isinstance(b.get("enum"), list) and v is not None and v not in b["enum"]:
+        if v is not None and not any(fits(v, b) for b in itertools.islice(ways(boxes[n], schema), 100)):       # a server can write down more ways than anybody can go through
             return f"{n} is not right. {takes}"
     return None
 

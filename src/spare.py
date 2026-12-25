@@ -17,7 +17,7 @@ LOOK, TRY, MOST = 30, 120, 1800         # seconds until the usual one is looked 
 RECHECK = 6 * 3600                      # a limit can end before its time: he bought more, or the service was generous
 FULL = 99                               # percent of a plan from which it is that one that stopped it
 REST = 60                               # seconds in which a spare that did not work is left alone
-LIMIT = re.compile(r"(?i)you(?:'ve| have) (?:hit|reached) your|(?:you're|your org is) out of|out of (?:extra )?usage|usage ?limit|(?:hour|weekly|daily|session|rate|opus|sonnet) limit reached|credit balance|no credit left|says that is too much")
+LIMIT = re.compile(r"(?i)you(?:'ve| have) (?:hit|reached) your|(?:you're|your org is) out of|out of (?:extra )?usage|usage ?limit|(?:hour|weekly|daily|session|rate|opus|sonnet) limit reached|credit balance|no credit left|plan is used up|says that is too much")
 OUT, USED = {}, set()                   # role -> Out, for the roles that the spare has right now; to whom it sent something since the start
 
 

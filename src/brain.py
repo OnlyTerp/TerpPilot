@@ -9,14 +9,19 @@ Every brain is one conversation: ask(text, on_text, picture) gives dict(text, fi
 except, where asked for, a web search, and it cannot act. kill() ends it at once, close() politely, gone() says whether it still runs.
 """
 import collections
+import errno
 import json
 import os
 import re
+import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import busy
 import chatgpt
@@ -26,6 +31,7 @@ import parts
 import accounts
 import sent
 import small
+import whynot
 from line import Down
 from steps import wording
 
@@ -51,12 +57,23 @@ def plainly(e):
     text = str(e)
     if isinstance(e, (Refused, Down, parts.Wrong)):
         return text
-    if re.search(r"(?i)/login|oauth token|authentication_error|invalid api key", text):
-        return "Claude is signed out on this PC. Sign in to Claude Code, then ask me again."
-    if chatgpt.signed_out(e):
-        return chatgpt.OUT
-    limit = re.search(r"(?i)(?:you've (?:hit|reached)|you have hit|(?:you're|your org is) out of|(?:your )?credit balance|usage limit|limit reached)[^\n]{0,90}", text)
-    return limit[0].strip().rstrip(".") + "." if limit else "My brain stopped working on that. Ask me once more."
+    kind = whynot.kind(text)
+    if kind != "out" and (why := parts.unsealed(e)):
+        return why
+    who = getattr(e, "asked", "") or ("ChatGPT" if re.search(r"(?i)codex|chatgpt", text) or kind == "out" and not re.search(r"(?i)/login|oauth token|authentication_error|api key|api error", text) else "Claude")
+    return who in whynot.PROGRAM and whynot.of_plan(kind, who, text) or "My brain stopped working on that. Ask me once more."
+
+
+def broke(e, who, *a, **k):
+    """What a service or a server at home said instead of an answer, as something for him."""
+    say, why = whynot.from_service(e, who, *a, **k)
+    say = busy.setting(e, who, *a[:1]) or say
+    if (wait := busy.hint(e)) and wait > busy.SHORT:         # it says itself when to ask again
+        say = re.sub(r"(?:Wait a minute, then ask me again|Ask me again in a (?:minute|few minutes))\.$", f"Ask me again in {busy.span(wait)}.", say)
+    down = Down(say)
+    down.why = why                              # for the log
+    return down
+
 
 
 class Timed:
@@ -89,6 +106,7 @@ class Warm:
     careful = False                             # does each of its steps get a second look before it runs? See Guard in small.py
     slow = False                                # does it take seconds to read a window? Then it gets one ahead of time, and after that only what changed
     hurry = ""                                  # said behind a request for steps, to one that likes to think first
+    patience = None                             # seconds a question may stay open after it was dropped, before the program behind it is ended, see lease.py. None: it finishes in its own time
     late = False                                # its last answer was complete, but the program behind it has not said so yet
     home = False                                # does it run on his own hardware? Then it was told what it can do in short, and hears the rest when that is needed, see host.py
     knows = ""                                  # what the program behind it tells the model about him, though nobody here did
@@ -225,12 +243,12 @@ class ClaudeBrain(Numbered):
             with self.door:
                 self.p.stdin.write(line)
                 self.p.stdin.flush()
-        except OSError:
-            if not fresh:
-                raise
+        except OSError as e:
+            if not fresh:                       # said like this, lost() knows it at once: Windows closes the way in a moment before it says that the program has ended
+                raise RuntimeError("claude exited: it takes no more questions") from e
         while True:
             got = self.p.stdout.readline()
-            if not got and fresh:       # it now and then dies at the start, when another Claude is just writing the shared settings file
+            if not got and fresh and not self.dropped:       # it now and then dies at the start, when another Claude is just writing the shared settings file. A dropped question is not worth asking again
                 fresh = False
                 with self.door:
                     self.up()
@@ -332,6 +350,7 @@ class CodexBrain(Numbered):
     To cut an answer off would skip the hooks he has set up in Codex, and they belong to its end. So with hooks there are up to three threads that are told the same: while one writes
     to its end unseen, or his hooks run behind its answer, another one takes the next question. Telling costs no question, only that each of them reads what is new for itself."""
     long, hooks, several, turn, over, sides = LONG, True, False, (0, None, ""), False, ()     # hooks: are there any of his own; several: may there be more than one thread; turn: which question is asked, where, and what Codex calls it; over: Codex has ended
+    patience = property(lambda self: None if self.hooks else 10)       # with hooks a dropped answer is let go at once, or runs to its end so that they do too, and that may take long
     FINE, MOST = {"userMessage", "agentMessage", "reasoning"}, 3
     CUT = "(That was cut off here, because he went on or changed his mind. Nothing more of it was carried out.)"
     PAST = "(Nobody read that answer to its end, because he went on or changed his mind. No more of it was carried out than %s.)"
@@ -505,7 +524,7 @@ class CodexBrain(Numbered):
                     turn = params.get("turn", {})
                     if turn.get("status") == "failed":
                         why = turn.get("error") or {}
-                        if re.search(r"(?i)policy|safety|cyber", str(why.get("codexErrorInfo") or "")):
+                        if re.search(r"(?i)(?:policy|safety|cyber)(?!_?capacity)", str(why.get("codexErrorInfo") or "")):
                             raise Refused(str(why.get("message"))[:600], "ChatGPT")
                         raise RuntimeError(str(why)[:600])
                     break
@@ -534,9 +553,96 @@ class CodexBrain(Numbered):
         threading.Thread(target=leave, daemon=True).start() if self.hooks and any(s.busy for s in self.sides) else self.kill()
 
 
+DONE = re.compile(rb"(?:^|\n)data: ?\[DONE\]")
+REST = 2                                        # seconds for the few bytes behind it
+
+
+def kept_open(lib, **way):
+    """The line to a service with a key, open for a minute after each answer. The library hangs up after five seconds, and he mostly takes longer than that until his next request:
+    then each one waited for a new line first, which is three trips to the service and back instead of one. way: which way out it takes, see outward()."""
+    usual = lib.DEFAULT_CONNECTION_LIMITS
+    web = sys.modules[type(usual).__module__.partition(".")[0]]         # httpx, or what a newer library has in its place
+
+    unread = set()                              # answers whose last few bytes are still to come
+
+    class ToTheEnd(web.SyncByteStream):
+        """OpenAI's library stops reading at the word DONE, just before the very end, and a line that was not read to its end cannot be used again.
+        So the last few bytes are read here, beside everything else. An answer that is cut off before that word is closed at once, as ever: the service has to stop writing."""
+
+        def __init__(self, inner, wire):
+            self.inner, self.wire, self.bits, self.tail, self.over = inner, wire, iter(inner), b"", False
+            self.lock, self.ended = threading.Lock(), False
+
+        def __iter__(self):
+            for bit in self.bits:
+                self.tail = self.tail[-16:] + bit
+                self.over = self.over or bool(DONE.search(self.tail))
+                yield bit
+
+        def close(self):
+            if self.over:
+                unread.add(self)
+                late = threading.Timer(REST, self.cut)
+                late.daemon = True
+                late.start()
+                threading.Thread(target=self.finish, args=(late,), daemon=True).start()
+            else:
+                self.inner.close()
+
+        def cut(self):
+            """The service said DONE and then never ended. Closing the line does not wake the thread that reads from it. This does."""
+            with self.lock:                     # not a line that is whole again: the next question may be on it
+                if not self.ended:
+                    try:
+                        self.wire.get_extra_info("socket").shutdown(socket.SHUT_RDWR)
+                    except Exception:           # gone already
+                        pass
+
+        def finish(self, late):
+            try:
+                for _ in self.bits:
+                    pass
+            except Exception:                   # the line is gone, then the next question opens another one
+                pass
+            finally:
+                late.cancel()
+                with self.lock:
+                    self.ended = True
+                unread.discard(self)
+                self.inner.close()
+
+    class Client(lib.DefaultHttpxClient):
+        def close(self):                        # the brain is closed: nothing goes on reading
+            for s in list(unread):
+                s.cut()
+            super().close()
+
+    def whole(response):
+        response.stream = ToTheEnd(response.stream, response.extensions.get("network_stream"))
+    return Client(limits=type(usual)(max_connections=usual.max_connections, max_keepalive_connections=usual.max_keepalive_connections, keepalive_expiry=60),
+                  event_hooks=dict(response=[whole]), **way)
+
+
 class Web(Warm):
     """What the two brains that are reached over HTTP have in common. They start nothing and keep the conversation here."""
     dead, stream, rules, asking, dropped, guess = False, None, "", False, False, False
+    out, way = None, ""         # out: the library and the address, for a service with a key; way: how it went there when that was last looked at
+
+    def goes(self, lib, address):
+        self.out, self.way = (lib, address), ways(address)
+        return outward(lib, address, self.way)
+
+    def moved(self, e):
+        """Nobody got through. Is the way out another one by now, as after the laptop came home from the office? Then it takes that one, and the question can be asked again at once."""
+        if not self.out or self.dead or self.dropped or isinstance(e, self.lib.APITimeoutError) and type(e.__cause__).__name__ != "ConnectTimeout":
+            return False
+        parts.anew()
+        if ways(self.out[1]) == self.way:
+            return False
+        old, self.client = self.client, self.client.with_options(http_client=self.goes(*self.out))
+        old.close()
+        self.dead and self.client.close()       # it was stopped meanwhile
+        return not self.dead
 
     def warm(self, ask="Warm up. Reply with the word ok only."):
         """There is nothing to start. Only a long set of rules is worth sending ahead, so that it is already read."""
@@ -561,10 +667,21 @@ class Web(Warm):
 
     @staticmethod
     def key(name):
-        value = os.environ.get(name, "")
+        value = parts.key(name)
         if not value:
-            raise Down(f"There is no key in {name}. Set that variable, then start TerpPilot again.")
+            raise Down(f"There is no key in {name}. Set that variable in Windows, then try again.")
         return value
+
+
+def ways(address):
+    """The proxies in the variables or in Windows' settings, or else the one that a script names there for this address. Nothing for a PC nearby."""
+    u = urlsplit(address)
+    return "" if parts.beside(u.hostname) else urllib.request.getproxies() or parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80))
+
+
+def outward(lib, address, way):
+    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there."""
+    return kept_open(lib, verify=parts.trusted(), proxy=way if way and isinstance(way, str) else None, trust_env=not parts.beside(urlsplit(address).hostname))
 
 
 class AnthropicBrain(Web):
@@ -574,8 +691,8 @@ class AnthropicBrain(Web):
     def __init__(self, model, system, key="ANTHROPIC_API_KEY", effort="low", web=False, client=None):
         system = wording(system, self.short)
         import anthropic
-        self.lib, self.name, self.effort, self.talk = anthropic, model, effort, []
-        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=0), system        # busy.py asks again
+        self.lib, self.name, self.effort, self.talk, self.kept = anthropic, model, effort, [], key
+        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=0, http_client=self.goes(anthropic, os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com")), system        # busy.py asks again
         self.system = [dict(type="text", text=system, cache_control=dict(type="ephemeral", ttl="1h"))]        # long, and the same all day
         self.tools = dict(tools=[dict(type="web_search_20260318", name="web_search", max_uses=2)]) if web else {}
 
@@ -584,7 +701,7 @@ class AnthropicBrain(Web):
         content = [dict(type="text", text=text)]
         if picture:
             content.insert(0, dict(type="image", source=dict(type="base64", media_type="image/png", data=picture)))
-        before, tries = len(self.talk), busy.Tries(self, "Anthropic")
+        before, tries, a = len(self.talk), busy.Tries(self, "Anthropic"), self.lib
         self.asking, self.dropped = True, False
         self.talk.append(dict(role="user", content=content))
         try:
@@ -599,7 +716,7 @@ class AnthropicBrain(Web):
                             t.add(piece)
                         m = self.stream.get_final_message()
                 except Exception as e:
-                    if len(t.out) == n and tries.again(e):
+                    if len(t.out) == n and (isinstance(e, a.APIConnectionError) and self.moved(e) or tries.again(e)):
                         continue
                     if self.dropped:            # while it waited
                         raise RuntimeError("dropped") from e
@@ -611,8 +728,8 @@ class AnthropicBrain(Web):
                     self.spent((u.input_tokens or 0) + new + old, old, u.output_tokens or 0)
                 if m.stop_reason == "refusal":
                     raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
-                kept = [b for b in m.content if b.type != "text" or b.text]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it
-                self.talk.append(dict(role="assistant", content=kept or [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
+                kept = [b for b in m.content if b.type != "text" or b.text.strip()]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it, or with one that ends in a thought
+                self.talk.append(dict(role="assistant", content=kept if kept and "thinking" not in kept[-1].type else kept + [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
                 if m.stop_reason != "pause_turn":
                     break
             at = max((i for i, b in enumerate(m.content) if b.type.endswith("tool_result")), default=-1)      # what it says after its last search
@@ -627,30 +744,11 @@ class AnthropicBrain(Web):
                 del self.talk[before:]
 
     def trouble(self, e):
-        a = self.lib
-        try:
-            raise e
-        except a.AuthenticationError:
-            return Down("Anthropic did not accept the key.")
-        except a.NotFoundError:
-            return Down(f"Anthropic has no model called {self.name}.")
-        except a.RateLimitError:
-            wait = busy.hint(e) or 0
-            return Down("Anthropic says that is too much for this key right now." + f" It wants to be asked again in {busy.span(wait)}." * (wait > busy.SHORT))
-        except a.APIStatusError:
-            code, body = e.status_code, e.body if isinstance(e.body, dict) else {}
-            if code < 400:                      # it broke off in the middle of the answer: the number is still that of a good one, and only the kind says what it was
-                kind = body["error"].get("type") if isinstance(body.get("error"), dict) else ""
-                code = dict(rate_limit_error=429, overloaded_error=529, timeout_error=504).get(kind, 500)
-            if code == 429:
-                return Down("Anthropic says that is too much for this key right now.")
-            if code in (503, 529):
-                return Down("Anthropic is overloaded right now. Ask me again in a moment.")
-            return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({code}).")
-        except a.APIConnectionError:
-            return Down("Anthropic cannot be reached.")
-        except Exception:
-            return e
+        if not isinstance(e, self.lib.APIStatusError) and (why := parts.unsealed(e, "Anthropic")):
+            return Down(why)
+        if isinstance(e, self.lib.APIError) or type(e).__module__.startswith("httpx"):         # the second one: the line broke in the middle of an answer, and the library may let that through as it is
+            return broke(e, "Anthropic", self.name, self.kept, begun=self.stream is not None)
+        return e
 
 
 ENDING = re.compile(r'^[ \t]*\{"do": ?"(?:done|ask|fail|look)".*\}[ \t]*$', re.M)
@@ -662,6 +760,9 @@ def circles(text):
     return bool(m) and len(m[0]) >= 240 and len(set(re.findall(r"\w", m[1]))) > 1
 
 
+ENDS = set()                    # the servers and models that say how an answer ended. Not all do
+
+
 class OpenBrain(Web):
     """Anything that speaks OpenAI's chat protocol: OpenAI and OpenRouter with a key, or Ollama, LM Studio, llama.cpp and vLLM without one."""
     keeps, short = True, False
@@ -671,8 +772,12 @@ class OpenBrain(Web):
         system = wording(system, self.short)
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
+        self.called, self.kept = whynot.at(address), key or ""          # how he hears of it, and which variable has the key
+        self.near = not key or self.called in ("Ollama", "LM Studio", whynot.HOME)
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=0, timeout=openai.Timeout(180 if key else 300, connect=5),       # at home it may load the model first, without a word. busy.py asks again
-                                              **({} if key and not parts.at_home(dict(use="api", address=address or "")) else dict(http_client=openai.DefaultHttpxClient(trust_env=False, follow_redirects=False))))      # a model at home: past every proxy, and nowhere else
+                                              http_client=self.goes(openai, address or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com") if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(verify=(address or "").startswith("http://") or parts.trusted(), trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
+        if not client and address and not re.search(r"(?:^|\.)api\.openai\.com$", parts.urlsplit(address).hostname or ""):       # eu.api.openai.com is OpenAI too
+            self.client.organization = self.client.project = None       # the library takes them from Windows' variables and would tell every service, not only OpenAI
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
         self.guess = bool(key and effort)       # not every service knows that word: see ask
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, not key, 0
@@ -740,13 +845,13 @@ class OpenBrain(Web):
             del self.talk[1:3]                  # the oldest question and its answer
             self.cut += 1
         t = Timed(on_text)
-        self.asking, self.dropped, self.tries = True, False, busy.Tries(self, self.where)
+        self.asking, self.dropped, self.tries = True, False, busy.Tries(self, self.called)
         try:
             try:
                 while self.read(t):             # once more
                     pass
             except Down as e:
-                if not self.guess or getattr(e.__cause__, "status_code", 0) not in (400, 422):
+                if not self.guess or getattr(e.__cause__, "status_code", 0) not in (400, 422) or busy.known(e.__cause__):
                     raise
                 del self.more["reasoning_effort"]       # it does not take that word, so it is asked without
                 self.guess = False
@@ -775,7 +880,7 @@ class OpenBrain(Web):
         self.room = sum(map(self.size, self.talk)) // 2
         self.long = min(self.long, self.room // 2)
         if self.tells:
-            raise line.Broke(self.where, str(busy.trouble(e, self.where, self.name)))
+            raise line.Broke(self.called, whynot.of_service("long", self.called, self.name, home=self.near))
         while len(self.talk) > 2 and sum(map(self.size, self.talk)) > self.room:
             del self.talk[1:3]
             self.cut += 1
@@ -813,22 +918,26 @@ class OpenBrain(Web):
                         raise Down(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
                 if time.perf_counter() - t.start - self.tries.waited > self.most:
                     self.stream.close()
-                    raise Down(f"{self.name} took too long to answer.")
+                    raise Down(whynot.of_service("late", self.called, self.name, home=self.near))
         except Exception as e:
-            if not (isinstance(e, o.APIError) or busy.cut(e) or busy.late(e)):
+            if not (isinstance(e, o.APIError) or busy.cut(e) or busy.late(e)):          # the last two: the line broke in the middle of an answer, and the library lets that through as it is
                 raise
-            if not t.out and self.tries.again(e):
+            if not t.out and (isinstance(e, o.APIConnectionError) and self.moved(e) or self.tries.again(e)):
                 return True
             if self.dead:                       # maybe while it waited
                 raise RuntimeError("stopped") from e
             if self.dropped:
                 return
-            return self.trouble(e, t)
+            return self.trouble(e, t, wrote)
         finally:
             self.stream = None
         if self.dead:
             raise RuntimeError("stopped")
         read, old = getattr(used, "prompt_tokens", None) or 0, getattr(getattr(used, "prompt_tokens_details", None), "cached_tokens", None) or 0
+        if why:
+            ENDS.add((self.where, self.name))
+        elif not used and (self.where, self.name) in ENDS:      # it always says how it ended, and not now: the line was cut without an error, and half an answer is none
+            raise RuntimeError("connection closed in the middle of the answer")
         if used:
             self.spent(read, old, getattr(used, "completion_tokens", None) or 0)
         hidden.end()
@@ -843,32 +952,27 @@ class OpenBrain(Web):
         if read and read + old < sent / 9:      # some servers silently drop the beginning, and with it every rule it has. old: a few leave out what they still knew, and one that lost the beginning knows nothing any more
             raise Down(f"{self.name} only read a part of what I sent. Give it a longer context, 32,000 tokens or more.")
         if not t.out:
-            raise Down(f"{self.name} gave no answer" + (" before it ran out of room." if why == "length" else "."))
+            raise Down(f"{self.name} gave no answer" + (" before it ran out of room. Give it a longer context, 32,000 tokens or more." if why == "length" and self.near else ". Ask me once more."))
 
-    def trouble(self, e, t):
+    def trouble(self, e, t, wrote):
         """It did not work, and the same again would not help. Raises why, for him, or says like read() that it can be asked in another way."""
-        o, n, told = self.lib, busy.status(e), busy.trouble(e, self.where, self.name)
+        o, n, begun = self.lib, busy.status(e), self.stream is not None
         if not t.out and n in (400, 422) and self.counts and re.search(r"stream_options|include_usage", busy.said(e)):
             self.counts = False
             return True
         if not t.out and busy.full(e) and self.tighter(e):
             return True
-        if isinstance(e, o.AuthenticationError):
-            raise Down(f"{self.where} did not accept the key.")
-        if told:
-            raise told
-        if n == 404:
-            raise Down(f"{self.where} has no model called {self.name}.")
-        if n and self.form and not t.out:       # asked again without it. Nothing has come in yet. Some say 400 to a form they cannot use, some 500
+        if self.form and not wrote and not busy.known(e) and (not begun and n not in (0, 401, 404) or begun and not busy.cut(e) and not busy.late(e)):        # asked again without it. Nothing has come in yet. Some say 400 to a form they cannot use, some 500, some 200 and then what went wrong
             self.unformed()
             return True
-        if n:
-            raise Down(f"{self.where} had a problem ({n}).") from e
-        if busy.late(e):
-            raise Down(f"{self.name} took too long to answer.") from e
-        if busy.cut(e):
-            raise (line.Broke(self.where) if t.out else Down(f"Nothing answers at {self.where}. Is it running?")) from e
-        raise Down(f"{self.where} broke off with a problem of its own. Ask me once more.") from e
+        if not isinstance(e, o.APIStatusError):
+            if why := parts.unsealed(e, self.where, own=self.slow):
+                raise Down(why) from e
+            if begun and busy.cut(e):           # a line that worked broke: whoever waits for it goes on once it is back
+                raise line.Broke(self.called) from e
+            if begun and line.BROKEN.search(str(e)):        # a line further on broke: asked again by whoever waits for it
+                raise e
+        raise broke(e, self.called, self.name, self.kept, self.near, begun=begun) from e
 
 
 class Hidden:
@@ -906,13 +1010,20 @@ class Hidden:
 
 def lost(brain, e):
     """Would a new conversation help against this? His sign-in changed, or the program behind it ended."""
-    return not isinstance(e, (Refused, Down)) and (brain.gone() or chatgpt.signed_out(e) or bool(re.search(r"(?i)/login|oauth token|authentication_error|^\w+ exited", str(e))))
+    ended = isinstance(e, OSError) and e.errno in (errno.EPIPE, errno.EINVAL)            # nobody reads at the other end: Windows says so with 22, and a moment before the program counts as ended
+    return not isinstance(e, (Refused, Down)) and (ended or brain.gone() or chatgpt.signed_out(e) or bool(re.search(r"(?i)/login|oauth token|authentication_error|^\w+ exited", str(e))))
 
 
 def make(role, system, web=False, setup=None):
     """A brain for this role, "brain" (plans), "thinker" or "helper", as the setup says. web: it may search the web, if this kind can."""
     m = (setup or parts.now())[role]
-    b = sent.watch(line.guard(meter.watch(made(m, system, web), m), parts.where(m)), m, system, web)
+    where = parts.where(m)
+    try:
+        one = made(m, system, web)
+    except Exception as e:
+        e.asked = where[0]                      # so that he is told the right name
+        raise
+    b = sent.watch(line.guard(meter.watch(one, m), where), m, system, web)
     b.runs = m                                  # spare.py looks there whether it was the spare that broke off
     return b
 
@@ -932,6 +1043,8 @@ def made(m, system, web):
         return CodexBrain(m["model"], system, m["effort"], "priority", web)
     if use == "api" and m["maker"] == "anthropic":
         return AnthropicBrain(m["model"], system, m["key"], m["effort"], web)
+    if use == "local":
+        m = dict(m, address=parts.nearest(m["address"]))
     plans = use == "local" and "⟦" in system           # only the planner's instructions have the two ways to write a step
     b = OpenBrain(m["model"], small.rules(system, m) if plans else system, m.get("address"), m.get("key"), m["effort"], m.get("context"), m["sees"], m.get("extra"))
     b.plans, b.form, b.home = plans, small.form(b) if plans else None, use == "local"

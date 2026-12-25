@@ -290,7 +290,7 @@ class Hearsay:
             raise Trouble("Windows does not let me have this PC's sound right now")
         threading.Thread(target=self.follow, args=(job, part), daemon=True, name="hearsay").start()
         self.show()
-        till = f" for the next {round(minutes)} minutes" if minutes and minutes < 90 else f" for the next {minutes / 60:g} hours" if minutes else ""
+        till = f" for the next {reflex.lasting(round(minutes) * 60)}" if minutes else ""
         slow = " Without a graphics card I may miss some." if want and getattr(getattr(model, "model", None), "device", "") == "cpu" else ""
         if want:
             return f"Okay, I'm listening for {quoted(both)} in what this PC plays{till or ', until you say stop listening for it'}.{slow}"

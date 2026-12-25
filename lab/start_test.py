@@ -42,8 +42,8 @@ print(json.dumps(dict(heavy=heavy, room=os.environ.get("OPENBLAS_NUM_THREADS"), 
     check("programs started from here do not get that setting", isinstance(got, dict) and got["room"] is None, got)
     check("Windows was not asked for its file types, and can still be", isinstance(got, dict) and got["asked"] is False and got["wav"], got)
     check("his own setting stays", fresh("import json, os, light; print(json.dumps(os.environ['OPENBLAS_NUM_THREADS']))", OPENBLAS_NUM_THREADS="3") == "3")
-    lib = OUT / "lib"; (lib / "faster_whisper").mkdir(parents=True); (lib / "torch.py").write_text("REAL = True\n"); (lib / "transformers.py").write_text("")
-    (lib / "faster_whisper/__init__.py").write_text("import time\ntry:\n    import torch\n    HAS = True\nexcept ImportError:\n    HAS = False\ntime.sleep(.5)\n"); (lib / "faster_whisper/vad.py").write_text("get_vad_model = 1\n")
+    lib = OUT / "lib"; (lib / "faster_whisper").mkdir(parents=True); (lib / "torch.py").write_text("REAL = True\n"); (lib / "transformers.py").write_text(""); (lib / "av.py").write_text("open = 1\n")
+    (lib / "faster_whisper/__init__.py").write_text("import time, av\nPLAYS = hasattr(av, 'open')\ntry:\n    import torch\n    HAS = True\nexcept ImportError:\n    HAS = False\ntime.sleep(.5)\n"); (lib / "faster_whisper/vad.py").write_text("get_vad_model = 1\n")
     got = fresh("""import json, sys, threading, time, light
 box = []; t = threading.Thread(target=lambda: box.append(light.whisper(".vad").get_vad_model)); t.start(); time.sleep(.2)
 with light.LOCK:
@@ -51,6 +51,7 @@ with light.LOCK:
 t.join(); import transformers
 print(json.dumps([box, light.whisper().HAS, torch.REAL, None in sys.modules.values()]))""", lib)
     check("the speech library comes without torch, and whoever wants torch still gets it", got == [[1], False, True, False], got)
+    got = fresh("import json, light; w = light.whisper(); import av; print(json.dumps([w.PLAYS, hasattr(av, 'open')]))", lib); check("nor what opens sound files, which is there for whoever wants it", got == [False, True], got)
     got = fresh("import json, torch, light; print(json.dumps(light.whisper().HAS))", lib); check("torch that is there already stays", got is True, got)
     (lib / "faster_whisper/__init__.py").write_text("raise ImportError('broken')\n")
     got = fresh("""import json, sys, light

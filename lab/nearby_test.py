@@ -74,6 +74,8 @@ class Pretend(BaseHTTPRequestHandler):
                 while True: self.wfile.write(b"x" * 1_000_000)
             except OSError: self.close_connection = True; return
         if p.get("status"): return self.give(p["status"], p.get("why", dict(error=dict(message="no"))))
+        if hears and p.get("echo"): self.give(200, dict(text=p["echo"])); self.wfile.flush(); time.sleep(.03)      # the same answer twice
+        if hears and p.get("echo"): return self.give(200, dict(text=p["echo"]))
         if hears and p.get("odd") is not None: return self.give(200, p["odd"])
         if hears and any(fields.get(k) in no for k, no in p.get("refuses", {}).items()): return self.give(400, dict(error=dict(message="I do not know that")))
         if hears:
@@ -121,6 +123,15 @@ def hearing():
         A.plan["odd"] = odd; r = raises(far.ask, SOUND, "en"); check(f"an answer with {name}", r[0] == "" and [x.text for x in r[1][0]] == want, r)
     A.plan["odd"] = dict(text="Thanks for watching", segments=[dict(text="Thanks for watching", avg_logprob=-.3, no_speech_prob=.9)]); check("what it makes up out of breathing counts as nothing", ears.read(far, SOUND) == "")
     A.plan["odd"] = dict(text="Do not send.", segments=[dict(text="Do not"), dict(text=" send.", avg_logprob=-.1)]); check("a negation is never lost on the way", ears.read(far, SOUND) == "Do not send.", ears.read(far, SOUND)); A.plan["odd"]["segments"][1]["avg_logprob"] = -2; check("  and one unsure part makes all of it unsure", ears.read(far, SOUND) == "")
+    # whose words: the parts and the text do not agree, noises, and what comes in between two sentences
+    part = lambda *texts, sure=-.1: [dict(text=x, avg_logprob=sure) for x in texts]; nan = float("nan")
+    for name, text, rows, want in (("the first part is missing", "Do not send it.", part(" send it."), "Do not send it."), ("the last one is", "Send it. No, don't.", part("Send it."), "Send it. No, don't."), ("one part is null", "Do not send it.", [None] + part("send it."), "Do not send it."), ("a part comes twice", "Next song.", part("Next song.", "Next song."), "Next song."), ("in another order", "Do not send it. Delete it.", part("Delete it.", "Do not send it."), "Do not send it. Delete it."),
+                                   ("cut inside a word", "Open the calculator", part(" Open the calcu", "lator"), "Open the calculator"), ("no spaces between words", "計算機を開いて。音楽を止めて。", part("計算機を開いて。", "音楽を止めて。"), "計算機を開いて。音楽を止めて。"), ("the parts say more", "send it.", part("Do not", " send it."), "Do not send it."), ("a part is missing, and it is not sure", "Do not send it.", part("send it.", sure=-2), ""), ("no number for how sure", "Send it", [dict(text="Send", avg_logprob=nan)] + part(" it", sure=-2), ""),
+                                   ("nobody talked", " [BLANK_AUDIO]", part(" [BLANK_AUDIO]"), ""), ("the wind", "(wind blowing)", part("(wind blowing)"), ""), ("a cough", "*coughs*", part("*coughs*"), ""), ("a noise beside words", "[BLANK_AUDIO] Open it.", part("[BLANK_AUDIO]", " Open it."), "Open it."), ("his own brackets", "Call (415) 555-0123 (but not now)", part("Call (415) 555-0123 (but not now)"), "Call (415) 555-0123 (but not now)"), ("brackets and nothing else", "(415)", part("(415)"), "(415)"), ("a yes beside music is none", "[Music] Yes, do it.", part("[Music]", " Yes, do it."), "[Music] Yes, do it."), ("said twice", "Next. Next.", part("Next.", " Next."), "Next. Next.")):
+        A.plan["odd"] = dict(text=text, segments=rows); got = ears.read(far, SOUND); check(f"whose words, {name}", got == want, got)
+    A.plan.pop("odd"); A.plan["echo"] = "First."; got = [far.ask(SOUND)[0][0].text]; A.plan["echo"] = None; time.sleep(.15)
+    for A.plan["text"] in ("Second.", "Third."): got.append(far.ask(SOUND)[0][0].text)
+    check("whose words: an answer sent twice is not the answer to the next sentence", got == ["First.", "Second.", "Third."], got); A.plan.pop("text"); A.plan.pop("echo")
     A.plan["odd"] = dict(text="Thank you."); check("also when it does not say how sure it is", ears.read(far, SOUND) == ""); A.plan.pop("odd")
     for name, plan, says in (("an error with 200", dict(odd=dict(error="failed to read audio")), "failed to read audio"), ("a web page", dict(odd=b"<html>hi</html>"), "error 200"), ("a list", dict(odd=[]), "error 200"), ("a number as text", dict(odd=dict(text=5)), "error 200"), ("a riddle in a riddle", dict(odd=b"[" * 200_000), "error 200"), ("an error like that", dict(status=500, why=b'{"error":' * 100_000), "error 500"), ("another place", dict(status=404, why=b"nope"), "/v1?"),
                              ("no such model", dict(status=404, why=dict(error=dict(message="Model 'x' not found"))), "Model 'x' not found"), ("the form of FastAPI", dict(status=422, why=dict(detail=[dict(loc=["body"], msg="Field required")])), "Field required"), ("an error of its own", dict(status=500, why=b""), "error 500"), ("a redirect", dict(status=307, why=b""), "error 307"),
@@ -218,7 +229,7 @@ def languages():
     try:
         tongue.use("de"); ears.take(far, SOUND); check("the language he chose is asked for", A.got[-1][1]["language"] == "de")
         tongue.use("any"); A.plan.update(language="german", text="Öffne den Rechner"); r = ears.take(far, long); check("any: a long sentence tells which one", r[1] == "de" and tongue.code == "de" and "language" not in A.got[-1][1], r)
-        ears.take(far, SOUND); check("a short one does not", A.got[-1][1]["language"] == "de"); A.plan.update(language="en"); check("a server that gives letters", ears.take(far, long)[1] == "en")
+        ears.take(far, SOUND); check("a short one does not", A.got[-1][1]["language"] == "de"); A.plan.update(language="en"); check("a server that gives letters", ears.take(far, long)[1] == "en"); A.plan.update(language="de-AT"); n = len(A.got); check("and one that gives the country as well", ears.take(far, long)[1] == "de" and len(A.got) == n + 1); A.plan.update(language="en-US"); ears.take(far, long)
         A.plan.update(language="klingon"); n = len(A.got); check("one that is not known here: read again in the one in force", ears.take(far, long)[1] == "en" and len(A.got) == n + 2 and A.got[-1][1]["language"] == "en", A.got[n:])
         tongue.asked = True; A.plan.update(language="german"); check("while a question is open it stays", ears.take(far, long)[1] == "en")
         tongue.asked = False; A.plan.update(refuses=dict(response_format=["verbose_json"])); check("a server that never says which: it stays as well", ears.take(far, long)[1] == "en")
@@ -242,6 +253,9 @@ class Windows(speech.Reader):
     def __init__(self, name="", speed=0): self.name, self.title, self.speed = name, "Windows", speed; Windows.made.append((name, threading.get_ident()))
     def speaks(self, code): return code in ("en", "de")
     def sound(self, text): return (np.sin(np.arange(4000) / 5) * 9000).astype(np.int16), 22050
+
+
+speech.names = lambda: Windows.names            # and what Windows would list
 
 
 def talking():

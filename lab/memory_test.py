@@ -33,10 +33,10 @@ class Room:
         l = pilot.TerpPilot(None, None, lambda *a: False); s = Fake(push=lambda **k: self.pushed.append(k), log=lambda *a, **k: None, approve=self.approve, hands=None, desktop=Fake(current=lambda: None), data=HOME / name, terppilot=l, hush=False,
                                                                   voice=Fake(know=self.known.append))
         self.s, self.l, self.host = s, l, hosts.Host(s); self.m = self.host.addons["memory"] = l.memory = memory.Memory(self.host); l.host = self.host
-    def approve(self, what, item="", who=""): self.asked.append((what, item)); return self.yes
+    def approve(self, what, item="", who="", many=()): self.asked.append((what, item or "; ".join(many))); return self.yes
     def says(self, text, step=None):
         """His words, and what is done for them: the quick step, or the one a planner would write."""
-        self.l.spoken = text; step = step or self.host.quick(text, None); self.l.past.begin()
+        self.l.spoken = self.l.order = text; step = step or self.host.quick(text, None); self.l.past.begin()
         return step, step and self.m.serve(step)
     def back(self): return undo.take(self.l, {})
     def did(self, goal, *names, at="x.com", role="Button", calls=1, status="done", on=False, alone=True, **r):
@@ -55,7 +55,7 @@ def notes():
     for t, w in want.items():
         s = r.host.quick(t, None); check(f"kept without a model: {t}", (s or {}).get("note") == (w or "I hate autoplay"), s)
     for t in ("Remember to call mom", "Remember when we went to Miami?", "Remember this", "Remember that video we watched?", "Remember that my dentist is tomorrow at five", "Remember that my dog is called Rex, no, Max", "Remember that my", "Do you remember the video", "remember what I just did as chill mode",
-              "Remember that she likes tulips", "forget about Spotify", "forget that play my dog video", "forget it", "delete everything", "erase everything", "What do you know about whales?", "tell me about me", "clear all"):
+              "Remember that she likes tulips", "forget about Spotify", "forget that play my dog video", "forget it", "delete everything", "erase everything", "What do you know about whales?", "tell me about me", "clear all", "Don't forget my sister's name", "Remember my wife's birthday"):
         s = r.host.quick(t, None); check(f"left to the brain: {t}", s is None, s)
     check("a fact may go on, so it waits for a longer pause", not r.host.shaped("Remember that my dog is called Rex") and r.host.shaped("What do you know about me?"))
     s, _ = r.says("Remember that my dog is called Rex"); check("written down, and shown as he said it", n.all() == ["My dog is called Rex"] and m.told(s) == "Noted: My dog is called Rex" == m.told(dict(s, note=s["note"] + ".")), (n.all(), s))
@@ -64,6 +64,7 @@ def notes():
     r.says("Remember that my sister is Anna"); r.says("Remember that my sister is a doctor"); check("two facts about one person both stay", len(n.all()) == 3, n.all())
     r.says("Remember that my favorite color is lime"); r.says("Remember that my favorite color is amber"); check("a new favourite replaces the old one", "My favorite color is amber" in n.all() and len(n.all()) == 4, n.all())
     _, told = r.says("What do you know about me?"); check("he can ask, and hears it about himself", told == "Your dog is called Rex. Your sister is Anna. Your sister is a doctor. Your favorite color is amber.", told)
+    check("a note with a Turkish İ in a name is told as well", memory.turned("My doctor is İ. Kaya") == "Your doctor is İ. Kaya.")
     check("which one is not clear: the brain asks", r.host.quick("forget about my sister", None) is None)
     s, _ = r.says("Forget what I said about my dog"); check("forgotten, and the voice is told", "Rex" not in str(n.all()) and "Rex" in r.known[-1], (n.all(), r.known))
     r.back(); check("and back again", "My dog is called Rex" in n.all(), n.all())
@@ -82,6 +83,37 @@ def notes():
     try: r.l.host = None; r.l.serve(dict(do="forget", note=had[0], mark=len(m.changed) - 1), None)
     except pilot.Stop: pass
     r.l.host = r.host; check("a brain cannot name a change to take back", n.all() == had, n.all())
+
+
+def one_goes():
+    """One note with his word in it is no reason yet to erase it: "forget my wife" would cost what she is allergic to."""
+    r = Room("one goes"); had = ["My wife is allergic to peanuts", "I play chess on Sundays", "My editor's name is Priya", "My desk order is from Lamplight", "My dog is called Rex", "My last name is Reed", "I don't like jazz", "I work at Harbor"]; n = r.m.notes; n.save(had)
+    for t in ("Forget my wife", "Forget about my wife", "Forget I said Sunday", "Forget my order", "Delete the note to Priya", "Forget the note to Priya", "Forget my work", "Forget we have an order", "Forget that I like jazz", "Drop my order from Lamplight in the notes", "Forget you know my wife"):
+        s = r.host.quick(t, None); check(f"no note goes for it: {t}", s is None and n.all() == had, s)
+    for t, w in (("Forget the note about my wife", 0), ("Forget what I told you about my wife", 0), ("Delete my editor's name from your memory", 2), ("Delete the note about Priya", 2), ("Forget what I said about my order", 3),
+                 ("Forget that my dog is called Rex", 4), ("Forget that I play chess on Sundays", 1), ("Forget that I don't like jazz", 6), ("Forget that I work at Harbor", 7)):
+        r.asked.clear(); r.says(t); check(f"he means the note, so it goes at once: {t}", n.all() == [x for x in had if x != had[w]] and not r.asked, (n.all(), r.asked)); n.save(had)
+    for t, w in (("Forget what you remember about my wife", 0), ("Forget my dog", 4), ("Forget my last name", 5), ("Forget my editor's name", 2), ("Forget what I said about Sunday", 1), ("Forget what I said about the order", 3)):
+        r.asked.clear(); r.yes = False; r.says(t); check(f"it may be meant: he sees the note, and no keeps it: {t}", n.all() == had and len(r.asked) == 1 and r.asked[0][1] == had[w], (n.all(), r.asked))
+        r.yes = True; s, _ = r.says(t); check("  and yes erases it", n.all() == [x for x in had if x != had[w]] and r.m.told(s) == f"Forgot: {had[w]}", (n.all(), r.m.told(s))); r.back(); check("  and undo brings it back", sorted(n.all()) == sorted(had), n.all()); n.save(had)
+    check("such a sentence may go on, so it waits for a longer pause", not r.host.shaped("Forget my dog"))
+    r.yes = False; r.asked.clear(); r.l.spoken = "Don't forget my sister's name"; refused(lambda: r.m.serve(dict(do="remember", note="My sister's name is Ada"))); check("half a sentence is not kept in place of a planner's note: he sees that first", n.all() == had and "Ada" in str(r.asked), (n.all(), r.asked))
+
+
+def as_he_talks():
+    """Thanks, hums, British spelling and turns of phrase: the right note is kept, replaced and forgotten, and where it is not sure nothing is."""
+    r = Room("as he talks"); n, quick = r.m.notes, lambda t: r.host.quick(t, None) or {}
+    for said, want in {"Remember that my dog is called Rex, please.": "My dog is called Rex", "Remember that my wife's name is Ana, okay?": "My wife's name is Ana", "Could you remember that I like short answers? Thanks.": "I like short answers", "Um, remember that my, um, sister is called Priya, thank you.": "My sister is called Priya",
+                       "Remember that I like to say please": "I like to say please", "Remember that I work in the ER.": "I work in the ER", "Remember that my dog is Rex, uh, Max": None, "Don't forget my wife's birthday": None, "Remember that my dog is called Rex. Is he here?": None}.items():
+        check(f"what is kept of: {said}", quick(said).get("note") == want, quick(said))
+    kept = ["My dog is called Rex", "My sister is Anna", "My sister is a doctor", "I don't eat pork", "My favourite colour is lime", "My wife's birthday is May 4"]; n.save(kept)
+    for said, want in {"Forget everything you know about my dog": 0, "Forget all about my dog": 0, "Forget the thing I told you about my dog": 0, "Delete that note about my dog": 0, "Forget my favorite color": 4, "Forget that I don't eat pork": 3, "Forget that I eat pork": None, "Forget everything except my dog": None, "Forget everything about my sister": (1, 2),
+                       "Forget that my dog is called Max": None, "Don't forget my wife's birthday": None, "Forget all about my dog and open maps": None}.items():
+        got = quick(said); check(f"forgotten by: {said}", got.get("notes", [got["note"]] if "note" in got else []) == ([] if want is None else [kept[i] for i in (want if isinstance(want, tuple) else (want,))]) and not got.get("all"), got)          # the words alone, or a card with the one note
+    for a, b, same in (("My favourite colour is lime", "My favorite color is amber", 1), ("My email is a@example.com", "My e-mail is b@example.com", 1), ("My name is Rob", "My name's Robby", 1), ("Call me Rob", "Call me Robby", 1), ("Call me Rob", "Call me when the build is done", 0), ("Call me Rob", "Call me on my work number", 0),
+                       ("My name is Rob", "My name is spelled with two Bs", 0), ("My dog's name is Rex", "My dog's name is on his collar", 0), ("My address is 1 Elm St", "My address is wrong on Amazon", 0), ("I work at Acme", "I work at Beta on Fridays", 0), ("I live in Leeds", "I live in Spain in the winter", 0), ("I live in Leeds", "I live in York now", 1)):
+        n.save([a]); r.says(f"Remember that {b}", dict(do="remember", note=b)); check(f"{b!r} {'takes the place of' if same else 'leaves'} {a!r}", n.all() == ([b] if same else [a, b]), n.all())
+    for a, b in {"I wake up at 7 am": "You wake up at 7 am.", "I am tall": "You are tall.", "I wasn't born here": "You weren't born here.", "Our house is blue": "Your house is blue.", "We live in the US": "You live in the US.", "Sam likes us": "Sam likes you."}.items(): check(f"said back: {a}", memory.turned(a) == b, memory.turned(a))
 
 
 def every_way():
@@ -241,6 +273,11 @@ def whole():
     try: [t.start() for t in both]; [t.join() for t in both]
     finally: pc.os.fsync = real
     check("two that write the same small file at once: both get through, and it is always whole", not wrong and not list(HOME.glob("both.json.new")), (len(wrong), wrong[:2]))
+    go, real = threading.Event(), pc.os.fsync; pc.os.fsync = lambda fd: (go.wait(5) if threading.current_thread().name == "asleep" else None, real(fd))         # a lesson goes to his documents, and the drive they are on has to wake up first
+    slow = threading.Thread(target=pc.keep, args=(HOME / "far" / "lesson.html", "x"), name="asleep"); slow.start(); time.sleep(.2); rang = []; x = pc.Timers(HOME / "alarm.json", lambda *a: rang.append(time.time())); at = time.time() + 1; x.again(dict(at=at, what="tea"))
+    try: end = time.time() + 3; [time.sleep(.05) for _ in range(60) if not rang and time.time() < end]; held_up = not rang
+    finally: go.set(); slow.join(); pc.os.fsync = real; x.close()
+    check("a timer rings on time while another file waits for a slow drive", not held_up and rang[0] - at < 1.5, [round(y - at, 2) for y in rang])
 
 
 def broken_off():
@@ -322,5 +359,5 @@ def on_a_page(real):
 
 
 if "page" in sys.argv or "claude" in sys.argv: on_a_page("claude" in sys.argv)
-else: [f() for f in (notes, every_way, only_his, small, ways, corrections, whole, broken_off)]
+else: [f() for f in (notes, one_goes, as_he_talks, every_way, only_his, small, ways, corrections, whole, broken_off)]
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)

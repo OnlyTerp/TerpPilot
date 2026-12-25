@@ -16,6 +16,7 @@ import parts
 import spare
 
 LOOK, MOST = 4, 60                 # seconds between two looks; and at most, once something answered there and it was still no use
+ANYWAY = 20                        # seconds in which a button lets him try all the same: longer, and Talk would be gone for that
 GLANCE = 1.5                       # so long a request waits to hear whether it has come back this very moment
 
 
@@ -56,7 +57,7 @@ def spares(s, role):
 
 def lacks(s, gone):
     """The planner is there, and another part is not. One line for him."""
-    if not gone or s.limited:
+    if not gone or getattr(s, "limited", None):
         return ""
     waits = place("thinker") in gone and not spares(s, "thinker")
     out = ["hard questions have to wait"] * waits + ["the live voice does too" if waits else "there is no live voice yet, but you can type"] * (place("voice") in gone)
@@ -90,6 +91,7 @@ class Limited:
         self.over, self.nudge, self.back, self.news = threading.Event(), threading.Event(), threading.Event(), threading.Condition()
         self.coming, self.looks, self.failed = False, 0, 0      # is the planner starting; how often it was looked; how often something answered and it was still no use
         self.vain = 0.0                 # until when a spare that did not work is not tried again: each time says so on the bar
+        self.offered = None             # the button to try anyway, while it is on the bar
         self.why = self.fix = ""        # what is wrong besides the connection, and whose sign-in would help
 
     def begin(self):
@@ -110,8 +112,21 @@ class Limited:
         """What the bar shows meanwhile."""
         m = parts.now()["brain"]
         own = home(m)
-        sub = "Only short commands work until then" if self.why else f"Short commands work. Start {'it' if own.startswith('The ') else own}, or pick another model" if own else "Short commands work, the rest when it is back"
-        return dict(t="limited", on=True, text=self.why.rstrip(".") or (f"{own} does not answer" if own else f"No connection to {parts.where(m)[0]}"), sub=sub, fix=self.fix)
+        sub = "Only short commands work until then" if self.why else f"Short commands work. Start {'it' if own.startswith('The ') else own}, or pick another model" if own else "Short commands work. Hotel Wi-Fi? Sign in to it" if self.offered else "Short commands work, the rest when it is back"
+        return dict(t="limited", on=True, text=self.why.rstrip(".") or (f"{own} does not answer" if own else f"No connection to {parts.where(m)[0]}"), sub=sub, fix=self.fix or ("anyway" if self.offered else ""))
+
+    def offer(self):
+        """He asked, and nothing answers for a while now. What is looked at from here is not all there is, such as a way out of a company's network: he may know better."""
+        def over():
+            self.offered = None
+            if not self.over.is_set() and self.absent():
+                self.s.push(**self.card())
+        if self.offered or self.why or self.looks < 3 or line.blind or home(parts.now()["brain"]):
+            return
+        self.offered = threading.Timer(ANYWAY, over)
+        self.offered.daemon = True
+        self.offered.start()
+        self.s.push(**self.card())
 
     # ---- bringing it back -------------------------------------------------
     def absent(self):
@@ -154,7 +169,7 @@ class Limited:
         except Exception as e:
             if s.spare.bad > time.monotonic() > self.vain:
                 self.vain = time.monotonic() + spare.MOST
-            return self.trouble("" if isinstance(e, line.Away) else brains.plainly(e), "", e)
+            return self.trouble("" if isinstance(e, line.Away) and str(e) == str(line.Away(place("brain"))) else brains.plainly(e), "", e)          # a hotel's sign-in or a wrong clock has words of its own
         with self.mine.busy:
             late = parts.now() is not setup or s.host.addons is not addons          # he chose something else on the settings page meanwhile
             mine = not self.over.is_set() and not late and self.absent()
@@ -219,6 +234,7 @@ class Limited:
         if stopped():
             return None
         if self.absent():
+            self.offer()
             raise brains.Down(self.text())
         return self.mine.brain
 
