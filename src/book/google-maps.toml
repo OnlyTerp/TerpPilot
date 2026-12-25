@@ -28,19 +28,24 @@ url = "https://www.google.com/maps/@?api=1&map_action=map&layer=bicycling"
 [[find]]
 say = ["places"]
 url = "https://www.google.com/maps/search/?api=1&query={}"
+main = true
 
 [[find]]
 say = ["directions", "routes"]
+asks = ["directions to {}", "driving directions to {}"]
 url = "https://www.google.com/maps/dir/?api=1&destination={}"
 
 [[find]]
 say = ["walking directions"]
+asks = ["walking directions to {}"]
 url = "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination={}"
 
 [[find]]
 say = ["transit directions", "public transport directions"]
+asks = ["transit directions to {}"]
 url = "https://www.google.com/maps/dir/?api=1&travelmode=transit&destination={}"
 
 [[find]]
 say = ["cycling directions", "bike directions"]
+asks = ["cycling directions to {}", "bike directions to {}"]
 url = "https://www.google.com/maps/dir/?api=1&travelmode=bicycling&destination={}"

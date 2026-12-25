@@ -44,6 +44,7 @@ for stem, app in apps.items():
         for s in x["say"]:
             check(f"  {s!r} is not one of the commands that work everywhere", not any(rule.fullmatch(s) for rule, *_ in reflex.FIXED), (stem, s))
             where = [(e, "") for e in app.get("exe", [])] + [("chrome.exe", "https://" + h) for h in app.get("site", [])]
+            where = [w for w in where if x.get("only") in (None, "site" if w[1] else "app")]
             for exe, url in where:
                 hit = book.key(s, exe, lambda: url); check(f"  {s!r} in {exe} {url}", hit and hit[1]["keys"] == x["keys"], (stem, s, exe, hit and (hit[0]["name"], hit[1])))
     check(f"  what the planner is told about {stem} is short", len(appbook.about(app)) < 900, appbook.about(app))
@@ -56,7 +57,7 @@ do = lambda **k: dict(base, do=[dict(dict(say=["open the search"], keys="ctrl+k"
 place = lambda url: dict(base, place=[dict(say=["orders"], url=url)])
 check("a good one is good", not appbook.wrong(do()) and not appbook.wrong(place("https://www.thing.com/orders")), appbook.wrong(do()))
 for name, app in {"a letter alone types": do(keys="e"), "enter sends": do(keys="ctrl+enter"), "delete deletes": do(keys="ctrl+delete"), "alt and a letter presses any button": do(keys="alt+s"), "ctrl+w closes": do(keys="ctrl+w"),
-                  "ctrl+v pastes": do(keys="ctrl+v"), "alt+f4 closes": do(keys="alt+f4"), "a sign does not arrive on a page": do(keys="ctrl+/"), "archiving is for the planner": do(say=["archive this mail"]), "so is what it tells": do(told="Sent the message"),
+                  "ctrl+v pastes": do(keys="ctrl+v"), "alt+f4 closes": do(keys="alt+f4"), "ctrl+n is the browser's own": do(keys="ctrl+n"), "only without two places": do(only="app"), "a question of one word": dict(base, find=[dict(say=["orders"], url="https://thing.com/{}", asks=["orders {}"])]), "a sign does not arrive on a page": do(keys="ctrl+/"), "archiving is for the planner": do(say=["archive this mail"]), "so is what it tells": do(told="Sent the message"),
                   "a call": do(say=["start a call"]), "one word": do(say=["search"]), "a toggle has no direction": do(say=["mute the track"], told="Muted", toggle=True), "another site": place("https://evil.com/orders"), "a site that only ends like it": place("https://notthing.com/"),
                   "a name before the site": place("https://thing.com@evil.com/"), "not encrypted": place("http://thing.com/"), "an address that signs out": place("https://thing.com/logout"), "a hole in a place": place("https://thing.com/{}"),
                   "a search without one": dict(base, find=[dict(say=["orders"], url="https://thing.com/s")]), "a search that chooses the site": dict(base, find=[dict(say=["orders"], url="https://{}.thing.com/")]), "a browser": dict(base, exe=["chrome.exe"]),
@@ -85,12 +86,21 @@ check("and the other way round", says("look for blue mugs in github issues")["go
 for text in ("open github", "open my pull requests", "github pull requests are slow", "open the github pull requests and merge the first", "search github for it", "search github issues for that", "delete my github notifications", "don't open my github issues"):
     check(f"nothing for {text!r}", not says(text, GH), says(text, GH))
 check("a shortcut in its own app", says("Open my threads", SL)["keys"] == "ctrl+shift+t")
-check("and on its site", says("open my threads", Window("chrome.exe", "https://app.slack.com/client/T1"))["keys"] == "ctrl+shift+t")
+both = appbook.Book([dict(do(only="app", keys="ctrl+n"), exe=["thing.exe"])]); check("only in the program, not on its site", both.key("open the search", "thing.exe", str) and not both.key("open the search", "chrome.exe", lambda: "https://thing.com/"))
+check("on a site only at its address", appbook.Book([do()]).key("open the search", "chrome.exe", lambda: "https://www.thing.com/a") and not appbook.Book([do()]).key("open the search", "chrome.exe", lambda: "https://other.com/thing.com"))
 check("not in another one", not says("open my threads", PAD) and not says("open my threads", GH) and not says("open my threads"))
 check("not on a site that only has its name in it", not says("open my threads", Window("chrome.exe", "https://evil.com/app.slack.com")))
 t = time.perf_counter()
 for _ in range(200): A.quick("so then I told her that we could maybe do it on thursday", PAD)
 check("a look costs less than 2 ms", (time.perf_counter() - t) / 200 < .002, (time.perf_counter() - t) / 200)
+
+maps = appbook.Book([dict(base, says=["google maps"], site=["www.google.com/maps"], find=[dict(say=["directions"], asks=["directions to {}"], url="https://www.google.com/maps/dir/?api=1&destination={}")])])
+check("directions without the name of a site", maps.find("give me directions to the airport")[2] == "the airport" and maps.find("directions to the airport on google maps")[2] == "the airport" and not maps.find("directions to it"))
+check("a space in a path and behind the question mark", appbook.filled("https://a.com/s/{}", "a b/c") == "https://a.com/s/a%20b%2Fc" and appbook.filled("https://a.com/s?q={}", "a b") == "https://a.com/s?q=a+b")
+G = "https://mail.google.com/mail/u/"; check("the account that is in front stays", appbook.account(G + "0/#sent", G + "1/#inbox") == G + "1/#sent" and appbook.account(G + "0/#sent", "https://evil.com/mail/u/3/") == G + "0/#sent")
+
+shop = appbook.Book([dict(base, find=[dict(say=["orders"], url="https://thing.com/s?q={}", main=True)])]); check("a whole site", shop.find("search thing for blue mugs")[2] == "blue mugs" and shop.find("look for blue mugs on thing")[2] == "blue mugs" and not shop.find("search thing for it"))
+check("not two main searches", appbook.wrong(dict(base, find=[dict(say=[x], url="https://thing.com/{}", main=True) for x in ("a", "b")])))
 
 # ---- doing it, and telling the planner --------------------------------------------------
 def fails(f):
