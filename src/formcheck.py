@@ -66,6 +66,8 @@ SECRETS = any_of(r"pass(?:word|code|wort|phrase)", r"kennwort", r"mot de passe",
                   r"\b(?:card|account|security) (?:number|no)\b", r"karten?-?nummer", r"(?:numéro de (?:la )?|n° de )carte", r"(?:número de (?:la )?)tarjeta", r"número do cartão", r"numero (?:della )?carta", r"kaartnummer", r"cryptogramme")
 LONG = re.compile(r"(?<!\w)\d(?:[ .-]?\d){11,18}(?!\w)")          # as long as the number of a card
 TOKEN = re.compile(r"[\"“„'‘«»](?P<said>[^\"“”„'‘’«»]{3,})[\"“”'’«»]|(?<![\w@.])(?:(?=\w*\d)(?=\w*[^\W\d])\w{4,}|\d{3,}(?!\s*(?:char|zeichen|caract|caratt|tek)))(?![\w.]*@)(?!\w)", re.I)
+BARE = re.compile(r"(?:^\W*|\b(?:password|passphrase|passwor[dt]|kennwort|mot de passe|contraseña|senha|wachtwoord) )(?P<word>[^\W\d_]\S{3,})(?= (?:is|was|isn't|does|has|ist|est|n'est|es|è|é) )", re.I)            # "correcthorse is too weak"
+USUAL = set("this that field value entry input password passwords passphrase passwort kennwort passwörter contraseña senha wachtwoord email e-mail username code name number date address phone form page account card there what your which please diese dieses dieser feld eingabe champ valeur campo valor valore veld waarde".split())
 HIDDEN = "(hidden)"
 Find = namedtuple("Find", "kind name why row")             # kind: empty, tick, human, wrong
 Sheet = namedtuple("Sheet", "finds button grey step free marked likely fields old", defaults=("",))        # free: empty, and not marked in any way; marked: does the page say anywhere what it needs; likely: only the others are marked as optional; old: a message that fits no empty box, and may be left from before
@@ -116,11 +118,13 @@ def discreet(rows):
     known = re.compile("|".join(r"(?<!\w)" + r"[\s.-]*".join(re.escape(c) for c in re.sub(r"[\s-]", "", x) or x) + r"(?!\w)" for x in sorted(secret, key=len, reverse=True)), re.I) if secret else None
     typed = any(r.get("is_password") and r.get("filled") for r in rows)
     plain = {fold(x) for r in edits for x in (r["label"], bare_name(r["label"]), "" if value(r) in secret else value(r)) if x} if typed else ()
+    words_ = USUAL | {x for name in plain for x in name.split()}
 
     def clear(text):
         out = LONG.sub(HIDDEN, known.sub(HIDDEN, text) if known else text)
-        if typed and (said(out) or A_NO.match(out + " ")):
+        if typed and (said(out) or A_NO.match(out + " ") or UNMET.search(out)):
             out = TOKEN.sub(lambda m: m[0] if fold(m["said"] or m[0]) in plain else HIDDEN, out)
+            out = BARE.sub(lambda m: m[0] if m["word"].startswith("hidden)") or fold(m["word"]) in plain or {m["word"].casefold(), fold(m["word"])} & words_ else m[0][:m.start("word") - m.start()] + HIDDEN, out)
         return out
     return [dict(r, label=clear(r["label"]), **(dict(note=clear(r["note"])) if r.get("note") else {})) for r in rows]
 
@@ -341,7 +345,7 @@ def rules_left(rows, box):
         if r["role"] not in ("Text", "ListItem", "CheckBox", "Image") or len(r["label"]) > 90:
             continue
         text = flat(r["label"])
-        if not RULE.search(text.lstrip(SIGNS)) or said(text) == "empty":
+        if not RULE.search(text.lstrip(SIGNS)) and not re.match(r"[\u2717\u2718\u2716\u274c]\s*\w", text) or said(text) == "empty":
             continue
         by = [flat(rows[i]["label"]) for i in (n - 1, n + 1) if 0 <= i < len(rows) and rows[i]["role"] in ("Text", "Image") and on_line(rows[i]["at"], r["at"]) and not RULE.search(rows[i]["label"])]
         state = r["selected"] if r["role"] == "CheckBox" else None

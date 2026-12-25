@@ -163,11 +163,15 @@ def repeated():
     ok = dict(value="x1")
     hidden = lambda secret, *lines: (lambda s: (secret not in formcheck.spoken(s) + formcheck.for_planner(s) and "(hidden)" in formcheck.spoken(s), formcheck.spoken(s)))(look(column(*lines, (E, "Town", ok), SEND)))
     for secret, *lines in (("4711", (E, "Security code*", dict(value="4711")), "4711 is not a valid code"), ("4111111111111112", (E, "Kartennummer*", dict(value="4111 1111 1111 1112")), "The number 4111111111111112 is invalid"), ("1112", (E, "Card number*", dict(value="4111 1111 1111 1112")), "Your card ending in 1112 was declined"),
-                           ("hunter2", (E, "Password*", dict(is_password=True, filled=True)), 'The password "hunter2" is not valid'), ("hunter2", (E, "Password*", dict(is_password=True, filled=True)), "hunter2 is too weak"), ("4711", (E, "PIN*", dict(is_password=True, filled=True)), "4711 is incorrect"), ("correcthorse", (E, "Password*", dict(value="correcthorse")), "correcthorse is too weak"),
+                           ("hunter2", (E, "Password*", dict(is_password=True, filled=True)), 'The password "hunter2" is not valid'), ("hunter2", (E, "Password*", dict(is_password=True, filled=True)), "hunter2 is too weak"), ("correcthorse", (E, "Password*", dict(is_password=True, filled=True)), "correcthorse is too weak"), ("correcthorse", (E, "Password*", dict(is_password=True, filled=True)), "The password correcthorse is too weak"), ("4711", (E, "PIN*", dict(is_password=True, filled=True)), "4711 is incorrect"), ("correcthorse", (E, "Password*", dict(value="correcthorse")), "correcthorse is too weak"),
                            ("889123", (E, "Verification code*", dict(value="889123")), (E, "B", ok), "Something went wrong with 889123"), ("4711", (E, "PIN*", dict(value="4711", wrong=True, note="4711 is invalid"))), ("889123", *[(E, f"Digit {n}", dict(value=x)) for n, x in enumerate("889123")], "889123 is incorrect")):
         got = hidden(secret, *lines); check(f"not repeated: {lines[-1][-1] if isinstance(lines[-1], str) else 'a note'} {secret}", got[0], got)
     got = tells((E, "User name*", dict(value="ada99")), "ada99 is already taken", (E, "Password*", dict(is_password=True, filled=True)), SEND); check("what is no secret is still said", got == [("wrong", "User name", '"ada99 is already taken"')], got)
+    got = tells((E, "Email*", dict(value="ada1@example.com")), "ada1@example.com is already registered", (E, "Password*", dict(is_password=True, filled=True)), SEND); check("nor is his address", got == [("wrong", "Email", '"ada1@example.com is already registered"')], got)
+    got = tells((E, "Card number*", dict(value="4111 1111 1111 1112")), "4111-1111-1111-1112 is not valid", (E, "Password*", dict(is_password=True, filled=True)), SEND); check("hidden once, not twice", got == [("wrong", "Card number", '"(hidden) is not valid"')], got)
     got = tells((E, "Password*", dict(is_password=True, filled=True)), "Password is too short, use at least 128 characters", SEND); check("nor is a rule cut", got and "128 characters" in got[0][2], got)
+    for x in ("Password is too short", "This password is too weak", "Your password is not valid", "Town is invalid"):
+        got = tells((E, "Password*", dict(is_password=True, filled=True)), x, (E, "Town", ok), SEND); check(f"said as it is: {x}", got and got[0][2] == f'"{x}"', got)
 
 
 def not_complete():
@@ -195,6 +199,7 @@ def passwords():
     check("rules with ticks and crosses", why("✓ At least 8 characters", "✗ One number", "✗ One capital letter") == ['still needs "One number" and "One capital letter"'], why("✓ At least 8 characters", "✗ One number", "✗ One capital letter"))
     check("only what is met is marked", why("✓ At least 8 characters", "One number") == ['still needs "One number"'], why("✓ At least 8 characters", "One number"))
     check("nothing is marked, so nothing is claimed", why("At least 8 characters", "One number") == [])
+    check("a cross counts whatever the rule says", why("✓ At least 8 characters", "✗ Not your own name") == ['still needs "Not your own name"'], why("✓ At least 8 characters", "✗ Not your own name"))
     check("all met", why("✓ Mindestens 8 Zeichen", "✓ Eine Zahl") == [])
     check("an empty one is empty", tells((E, "Password*", dict(is_password=True)), "✗ One number", SEND) == [("empty", "Password")])
     check("two that differ", tells(pw, (E, "Repeat password*", dict(is_password=True, filled=True)), "Passwords do not match", SEND) == [("wrong", "Repeat password", '"Passwords do not match"')])
