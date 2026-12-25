@@ -112,7 +112,7 @@ def order(said, text):
 
 def tells(said):
     """"Could you explain that we are closed?" has a sentence of his own in it. "Say that differently" has none."""
-    return bool(re.fullmatch("(?:also )?" + asks.TELL, END.sub("", FRONT.sub("", plain(said) + " ").strip())))
+    return bool(re.fullmatch(f"(?:also )?(?:{asks.TELL}|{asks.NOTE})", END.sub("", FRONT.sub("", plain(said) + " ").strip())))
 
 
 def ordered(said, there, deep=0):
