@@ -2061,6 +2061,11 @@ class TerpPilot:
             """What needs no model. Gives how it ended, or nothing if there is something left for the brain."""
             nonlocal second
             armed = getattr(getattr(self.host, "teach", None), "armed", None)
+            own = not self.guest and not armed and getattr((getattr(self.host, "addons", None) or {}).get("habits"), "sign", "")
+            if step := own and door.ask(self.host, "habits", "whole", goal):
+                if quick and step.get("more"):
+                    return None                 # one long request: he may not be done with it
+                return self.reflex(goal, start, desktop)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])):
                 return None                     # "wake me at seven and play music": the music is for seven, too. "Ein Timer auf 1 Stunde und 30 Minuten" is one timer

@@ -300,7 +300,7 @@ s = hiccup(0); n = [0]
 def odd(): n[0] += 1; raise KeyError("anything")
 s.drifted = odd; threading.Thread(target=s.watch_orders, daemon=True).start(); time.sleep(.5); check("whatever goes wrong there", n[0] > 1, n)
 
-s = hiccup(0); s.follow_account, s.moved, over = odd, 0, []; s.end = over.append; threading.Thread(target=s.watch_idle, daemon=True).start(); time.sleep(2.4)
+s = hiccup(0); s.follow_account, s.moved, over = odd, 0, []; s.end = lambda why, **_: over.append(why); threading.Thread(target=s.watch_idle, daemon=True).start(); time.sleep(2.4)
 check("the call still ends when nobody speaks", over and "hung up" in over[0], over)
 
 # a model on this PC reads the window between two requests. Ending the call then is no request that was stopped
