@@ -219,7 +219,19 @@ def _lend_tool(text: str, back: Callable[[], None] | None) -> tuple[Callable[[],
                     _wait(t, before[1].decode("utf-8", "replace"))
             else:
                 _run(dict(wl=["wl-copy", "--clear"], xclip=["xclip", "-selection", "clipboard", "-i", "/dev/null"], xsel=["xsel", "--clipboard", "--clear"])[t], read=False)
-    _write(t, "UTF8_STRING", text.encode("utf-8", "replace"))
+    raw = text.encode("utf-8", "replace")
+    if t != "wl":
+        try:
+            from .offer import Offer
+            offer = Offer({**dict.fromkeys(_TEXT[:3], raw), _HINT[0]: b"secret"})        # as above
+        except (Trouble, ImportError):
+            pass                            # then without the mark
+        else:
+            def end() -> None:
+                back()
+                offer.close()
+            return lambda: offer.there, end
+    _write(t, "UTF8_STRING", raw)
     _wait(t, text)
     return lambda: _holds(t, text), back
 

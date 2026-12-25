@@ -136,20 +136,20 @@ _FIRST = re.compile(r"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now|please)\
 # What costs money, lets somebody in, shows something to everybody, or cannot be brought back, in the longer words that buttons use for it.
 _GROWN = re.compile(r"\b(?:" + "|".join([
     # money
-    r"(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|cash ?out|(?:issue|give|send|make|process) (?:a |the |full |partial )*refund|refund (?:now|order|payment|customer|in full)|(?:pre-?|re)order now|pre-?order|book now|reserve now|request to book|"
+    r"(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|cash ?out|(?:issue|give|send|make|process) (?:a |the |full |partial )*refund|refund (?:now|order|payment|customer|in full|(?:[$€£¥]\s?)?\d[\d.,]*)|(?:pre-?|re)order now|pre-?order|book now|reserve now|request to book|"
     r"(?:complete|make|submit|authori[sz]e|finish|process) (?:my |your |the |a )?(?:payment|purchase|order|booking|reservation|transfer)|place (?:my |your |the |a |an )?(?:order|bid|bet|trade)|use this (?:card|address)|schedule (?:my |your |the )?(?:payment|transfer)",
     # who gets in, and what protects
-    r"revoke|unblock|trust this|anyway|enable (?:the |this |all )*(?:content|editing|macros?)|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|selinux|apparmor|secure boot|access tokens?|tokens?|(?:api|access|secret|ssh|gpg) keys?|"
+    r"revoke|unblock|trust (?:this|(?:the )?(?:document|publisher|author|source|macros?))|anyway|(?:enable|activate|allow|run|turn on) (?:the |this |all )*(?:content|editing|macros?)|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|selinux|apparmor|secure boot|access tokens?|tokens?|(?:api|access|secret|ssh|gpg) keys?|"
     r"remote (?:login|management|access|desktop)|(?:screen|file|desktop) sharing|developer mode)|(?:continue|sign ?(?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|gitlab|x|twitter|discord|amazon|linkedin|slack|sso|(?:a )?passkey)|end (?:all |other )+(?:other )?sessions|forget (?:this |the )?(?:device|network)|"
     r"add (?:a |new )?(?:user|administrator|admin)(?: account)?|make (?:\w+ )?(?:an )?admin(?:istrator)?",
     # everybody sees it, or gets it once more
     r"(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:create|open) (?:a )?(?:draft )?(?:pull|merge) request|submit (?:new )?issue|(?:start|begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|(?:start|share) (?:my |your |the )?(?:screen ?(?:share|sharing|cast)|screen|desktop)|anyone with (?:the|this) link|resend",
     # lost, or put in place of something else
-    r"clear (?:the |this |my |all |entire )*(?:chats?|conversations?|messages)|end (?:the |this )?(?:meeting|call|session) for (?:all|every(?:one|body))|purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup|snapshot)|reset (?:all|to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) (?:and|&) (?:restart|relaunch|reboot|shut ?down)|(?:restart|reboot) (?:and|&) (?:update|install)|"
+    r"clear (?:the |this |my |all |entire )*(?:chats?|conversations?|messages|threads?|(?:call|chat|message|browser) (?:history|log))|end (?:(?:the |this )?(?:meeting|call|session) )?for (?:all|every(?:one|body))|purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup|snapshot)|reset (?:all|to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) (?:and|&) (?:restart|relaunch|reboot|shut ?down)|(?:restart|reboot) (?:and|&) (?:update|install)|"
     r"add to (?:chrome|chromium|firefox|edge|brave|safari)|add (?:the |this )?(?:extension|repository|repo|remote|ppa)|mark for (?:installation|removal|complete removal|upgrade)"
 ]) + r")(?![\w])", I)
 # These say it only when nothing else stands on the button: "Get" in a store, not "Get help".
-_ALONE = re.compile(r"\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|commander|update & restart)\W*", I)
+_ALONE = re.compile(r"\W*(?:refund|get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|commander|update & restart)\W*", I)
 # A button that shows only a picture of it.
 _ICON = re.compile(r"[\s\ufe0f\ufe0e\u200d]*(?:[🗑🚮🛒💳✈➤➢📤🚀📨📩💸🛫⮞☎📞]|␡|⌦)[\s\ufe0f\ufe0e\u200d]*")
 
@@ -164,10 +164,12 @@ _MORE = (r"nicht speichern|kündigen|abbestellen|zahlungspflichtig bestellen|üb
          r"vervangen|nie zapisuj|wyloguj|kaydetme|yükle|satın al|spara inte|installera|logga ut|cancella|consenti|apagar|excluir|verstuur|plaatsen|wyślij|usuń|kup|zapłać|gönder|выйти|вийти|отписаться|"
          r"endgültig löschen|in den papierkorb(?: verschieben)?|papierkorb leeren|mettre à la corbeille|déplacer (?:vers|dans) la corbeille|vider la corbeille|mover a la papelera|vaciar (?:la )?papelera|mover para (?:a |o )?(?:lixeira|lixo)|esvaziar (?:a |o )?(?:lixeira|lixo)|sposta nel cestino|svuota (?:il )?cestino|"
          r"(?:makros?|inhalte?|bearbeitung) aktivieren|activer (?:les |le |la |toutes les )?(?:macros?|contenu|modifications?)|(?:habilitar|activar|ativar) (?:las |los |el |la |as |os |o |a )?(?:macros?|contenido|edición|conteúdo|edição)|(?:abilita|attiva) (?:le |il |la )?(?:macro|contenuto|contenuti|modifica)|"
+         r"macro['’]?s inschakelen|(?:włącz|uruchom) makra|povolit makra|aktivera makron|(?:включить|разрешить) макросы|makroları etkinleştir|"
+         r"(?:rück)?erstatten|rückerstattung (?:veranlassen|senden)|(?:für alle|besprechung) beenden|rembourser|(?:terminer|mettre fin) pour tous|reembolsar|(?:finalizar|terminar|encerrar) para todos|rimborsa(?:re)?|termina per tutti|"
          r"(?:chat|unterhaltung) leeren|vider (?:la |le )?(?:conversation|discussion|chat)|vaciar (?:el )?chat|limpar (?:a |o )?(?:conversa|chat)|svuota (?:la )?chat|"
          r"trotzdem|quand même|de todos modos|de todas formas|mesmo assim|comunque|allow|benutzer hinzufügen|ajouter un utilisateur|añadir usuario|adicionar usuário|aggiungi utente|beenden erzwingen|forcer à quitter|forzar (?:la )?salida|forçar (?:a )?saída|uscita forzata|"
          r"ausschalten|neu starten|redémarrer|reiniciar|riavvia|aktualisieren und neu starten|alle aktualisieren|tout mettre à jour|actualizar todo|atualizar tudo|aggiorna tutto")
-_ABROAD = re.compile(r"(?<!\w)(?:" + _both("|".join([*abroad_words.ANYWHERE.values(), _MORE])) + r")(?!\w)|" + _both(abroad_words.UNSPACED + "|送信|注文|保存しない|インストール|ログアウト|上書き|不保存|安装|安裝|退出登录|登出|替换|取代|주문|저장 안|설치|로그아웃|덮어쓰기|שלח|מחק|קנה|שלם|פרסם|אפשר|إرسال|حذف|شراء|دفع|نشر|سماح|삭제|발송|אישור תשלום"), I)
+_ABROAD = re.compile(r"(?<!\w)(?:" + _both("|".join([*abroad_words.ANYWHERE.values(), _MORE])) + r")(?!\w)|" + _both(abroad_words.UNSPACED + "|启用宏|啟用巨集|启用内容|マクロを有効|コンテンツの有効化|매크로 사용|送信|注文|保存しない|インストール|ログアウト|上書き|不保存|安装|安裝|退出登录|登出|替换|取代|주문|저장 안|설치|로그아웃|덮어쓰기|שלח|מחק|קנה|שלם|פרסם|אפשר|إرسال|حذف|شراء|دفع|نشر|سماح|삭제|발송|אישור תשלום"), I)
 _FRONT = re.compile(r"\W*(?:(?:ja|oui|s[ií]|sim|jetzt|maintenant|ahora|agora|ora|adesso|ok|okay)\W+)*(?:" + _both("|".join(abroad_words.FIRST.values())) + r")(?!\w)", I)
 
 
@@ -227,7 +229,7 @@ _SHELL = _known(r"[\w-]*terminal[\w-]*", r"terminal\.\w+", r"ptyxis[\w.-]*", r"k
 _EDITOR = _known(r"code(?:-(?:oss|insiders|url-handler))?", r"vscode[\w-]*", r"visualstudio\.code[\w.-]*", r"(?:vs)?codium[\w-]*", r"cursor[\w-]*", r"windsurf[\w-]*", r"antigravity[\w-]*", r"trae", r"kiro", r"zed[\w-]*", r"dev\.zed\..*", r"jetbrains-.*", r"com\.jetbrains\..*", r"(?:intellij[\w-]*|idea(?:64|-\w+)?|pycharm[\w-]*|webstorm|phpstorm|clion|goland|rider|rubymine|rustrover|datagrip|dataspell|fleet|android-?studio|studio)",
                  r"(?:gnome-)?builder", r"kate", r"kdevelop", r"(?:org\.qt-project\.)?qtcreator", r"sublime[_-]?text", r"subl", r"geany", r"eclipse[\w-]*", r"netbeans[\w-]*", r"lapce", r"pulsar", r"atom", r"spyder\d?", r"rstudio[\w-]*", r"positron", r"jupyter[\w-]*", r"(?:gnu)?emacs[\w-]*", r"g?vim[\w-]*", r"n?vim-?qt|neovide|nvim|oni2|gnvim", r"godot[\w-]*", r"arduino[\w-]*", r"codeblocks|codelite|lazarus|lite-?xl|brackets|theia[\w-]*|helix|octave[\w-]*|matlab|mathematica|sagemath|dbeaver[\w-]*|mysql-workbench[\w-]*|pgadmin\d?|sqlitebrowser|insomnia|postman")
 # The menu of the desktop runs what is written in its search.
-_PANEL = _known(r"plasmashell", r"xfce4-panel", r"xfce4-appfinder", r"wrapper(?:-[\d.]+)?", r"cinnamon", r"gnome-shell", r"mate-panel", r"budgie-panel", r"lxqt-(?:panel|runner)")
+_PANEL = _known(r"plasmashell", r"xfce4-panel", r"xfce4-appfinder", r"wrapper(?:-[\d.]+)?", r"cinnamon", r"gnome-shell", r"mate-panel", r"budgie-(?:panel|appmenu)", r"lxqt-(?:panel|runner)", r"mate-menu", r"brisk-menu", r"xfce4-popup-\w+", r"lxpanel", r"dde-launcher", r"cosmic-(?:app-library|launcher)", r"nwg-(?:drawer|menu)", r"(?:io\.elementary\.)?wingpanel[\w-]*")
 _SHELL_BOX = re.compile(r"\bterminal\b|\bzsh\b|\bbash\b|\bshell\b|command (?:prompt|line)|\bconsole\b|\bpowershell\b|\brepl\b|\bkonsole\b|\bxterm\b|eingabeaufforderung|kommandozeile|ligne de commande|línea de (?:comandos|órdenes)|linha de comandos?|riga di comando|\bterminale\b", I)
 _FILES = _known(r"(?:org\.gnome\.)?nautilus[\w-]*", r"org\.gnome\.files", r"files", r"dolphin", r"nemo[\w-]*", r"caja[\w-]*", r"thunar[\w-]*", r"pcmanfm[\w-]*", r"krusader", r"doublecmd[\w-]*", r"double-?commander", r"io\.elementary\.files", r"cosmic(?:-)?files", r"spacefm", r"index", r"dde-file-manager", r"peony", r"sunflower", r"konqueror", r"qtfm", r"rox")
 _SETTINGS = _known(r"(?:org\.)?gnome[.-](?:settings|control-?center)", r"systemsettings\d?", r"kcmshell\d?", r"xfce4-[\w-]*settings[\w-]*", r"cinnamon-settings[\w-]*", r"mate-control-center", r"lxqt-config[\w-]*", r"com\.system76\.cosmicsettings", r"cosmic-settings", r"io\.elementary\.(?:settings|switchboard)", r"switchboard", r"unity-control-center", r"dde-control-center", r"budgie-control-center",
@@ -353,6 +355,8 @@ def _leaks(text: str, spoken: str, s: Screen | None, but: Row | None = None, kno
     new = {w for w in private.words(text) if len(w) > 3} - said
     if not new:
         return False
+    if private.FULL in known:
+        return True
     there = new & set(private.words(_text_of(s, but) + " " + known))
     return len(there) > 1 or any(len(w) > 7 or re.search(r"\d", w) and re.search(r"[^\W\d_]", w) for w in there)          # "hunter2" is short, and no word
 

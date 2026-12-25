@@ -148,3 +148,15 @@ def test_a_tool_that_hangs_with_a_child(tmp_path):
 def test_half_a_character(board):
     c.put("a\ud83d b")                              # a brain may cut an emoji in two
     assert c.get() == "a? b"
+
+
+def test_what_is_lent_is_marked(board):
+    c.put("mine")
+    c.lend("PIN 4812", 30)
+    assert (c.secret() or board == "xsel") and c._read(c._tool(), "UTF8_STRING") == b"PIN 4812"         # xsel can't tell which kinds there are
+    c.give_back()
+    assert not c.secret() and c.get() == "mine"
+    long = "ä" * 150_000
+    c.lend(long, 30)
+    assert c._read(c._tool(), "UTF8_STRING").decode() == long
+    assert c.get() == "mine"

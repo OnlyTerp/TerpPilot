@@ -237,6 +237,7 @@ class Brain(Protocol):
 # ---- steps ----
 
 _GHOST = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0\ufe00-\ufe0f\U000e0000-\U000e0fff]")          # drawn by nothing, though not called a format sign
+_SIGN = re.compile("[\u3005-\u3007\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]")         # Chinese and Japanese
 _FLAGS = re.compile("\U0001f3f4\U000e0067\U000e0062(?:\U000e0065\U000e006e\U000e0067|\U000e0073\U000e0063\U000e0074|\U000e0077\U000e006c\U000e0073)\U000e007f")      # England, Scotland, Wales
 
 
@@ -254,8 +255,14 @@ def unseen(t: str) -> list[int]:
         if c in "\u200c\u200d":             # between two letters of Persian or Hindi, or two emoji
             if not before.isascii() and (not ghost[i - 1] or i - 1 in fine) and after and not after.isascii() and not ghost[i + 1]:
                 fine.add(i)
-        elif "\ufe00" <= c <= "\ufe0f" or "\U000e0100" <= c <= "\U000e01ef" or "\u180b" <= c <= "\u180d":         # one after a sign says how that is drawn
-            if not ghost[i - 1] and (not before.isascii() or after == "\u20e3"):
+        elif "\ufe00" <= c <= "\ufe0f":           # one after a sign says how that is drawn
+            if not ghost[i - 1] and (_SIGN.match(before) or unicodedata.category(before) in ("So", "Sm", "Sk", "Po") and not before.isascii() or after == "\u20e3"):
+                fine.add(i)
+        elif "\U000e0100" <= c <= "\U000e01ef":
+            if _SIGN.match(before):
+                fine.add(i)
+        elif "\u180b" <= c <= "\u180d":
+            if "\u1800" <= before <= "\u18af" and not ghost[i - 1]:
                 fine.add(i)
     if t[0] == "\ufeff":
         fine.add(0)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import binascii
 import codecs
+import fnmatch
 import os
 import posixpath
 import re
@@ -239,7 +240,46 @@ _TOP = {"/", "/home", "/root", "/etc", "/usr", "/usr/bin", "/usr/lib", "/usr/lib
 _BLOCK = re.compile(r"/dev/(?:sd[a-z]|hd[a-z]|vd[a-z]|xvd[a-z]|nvme\d|mmcblk\d|disk/|mapper/|dm-\d|md\d|md/|loop\d|sr\d|zram\d|nbd\d|bcache\d|mem\b|kmem\b|port\b|mtd|[\w-]+-vg/|\w*root)")
 _KEYS = re.compile(r"/etc/g?shadow|\.local/share/(?:keyrings|kwalletd)|/keyrings/|\.kwl\b|private-keys-v1\.d|\.password-store|\.kdbx?\b|/(?:login data|logins\.json|key[34]\.db|signons\.sqlite)\b|(?:\.ssh/|^|/)id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?(?!\S*\.pub)|\.aws/credentials|\.netrc\b|\.git-credentials|\.config/gh/hosts|/proc/(?:self|\d+|\*)/environ|\.claude/\.credentials|\.codex/auth", re.I)
 _KEYRING = re.compile(r"/\.(?:ssh|aws|gnupg)(?:/[^/]*[*?\[{][^/]*(?<!\.pub)(?:/.*)?)?\n")        # such a folder as a whole, or a pattern in it
-_FINE = {"ls", "stat", "chmod", "ssh", "ssh-add", "ssh-keygen", "scp", "sftp", "rsync", "test", "[", "ssh-copy-id", "touch", "mkdir", "keepassxc", "file", "du", "git", "xdg-open"}
+# Where keys lie at home and in the system. A pattern that takes in one of them is as good as its name. "~" stands for the home folder.
+_LIE = [k.split("/") for k in """~/.ssh/id_rsa ~/.ssh/id_dsa ~/.ssh/id_ecdsa ~/.ssh/id_ed25519 ~/.aws/credentials ~/.gnupg/secring.gpg ~/.gnupg/private-keys-v1.d/a.key ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.codex/auth.json
+~/.claude/.credentials.json ~/.local/share/keyrings/login.keyring ~/.local/share/kwalletd/kdewallet.kwl ~/.password-store/a.gpg /etc/shadow /etc/gshadow /proc/self/environ /proc/1/environ""".split()]
+_IN_SSH = re.compile(r"/\.ssh/(?!config(?:\.d)?\b|known_hosts|authorized_keys|environment$|rc$|allowed_signers)[^*?\[]*(?<!\.pub)$|/\.gnupg/(?:secring|private)", re.I)
+_FINE = {"ls", "stat", "chmod", "ssh", "ssh-add", "ssh-keygen", "test", "[", "ssh-copy-id", "touch", "mkdir", "keepassxc", "file", "du", "git", "xdg-open"}
+
+
+def _takes_key(path: str) -> bool:
+    """Is it a file with a key in it, a folder of such files, or a pattern that takes one in?"""
+    if _KEYS.search(path) or _KEYRING.search(path + "\n") or _IN_SSH.search(path):
+        return True
+    if not re.search(r"[*?\[]", path):
+        return False
+    parts = path.split("/")
+    for key in _LIE:
+        there = [*_HOME.split("/"), *key[1:]] if key[0] == "~" else key
+        n = len(parts)
+        if n > len(there) or n < len(there) and there[n - 1] not in (".ssh", ".aws", ".gnupg", ".password-store", "keyrings", "kwalletd"):
+            continue                        # of a folder above only one that holds nothing but keys counts
+        if all(fnmatch.fnmatchcase(t, p.replace("[^", "[!")) and (not t.startswith(".") or p.startswith(".")) for t, p in zip(there, parts)):
+            return True
+    return False
+
+
+def _reads_key(name: str, plain: list[str], at: str) -> bool:
+    if name in ("cd", "pushd"):
+        return any(_KEYS.search(a) or _KEYS.search(_place(a, at)) for a in plain if a)
+    if name == "ssh-keygen":
+        return any(re.fullmatch(r"-\w*y", a) for a in plain)          # writes the key out
+    if name in _FINE and not (name == "git" and "--no-index" in plain):
+        return False
+    skip = ("-i", "-e", "--rsh", "-F", "-o") if name in ("scp", "sftp", "rsync") else ("--exclude",)
+    if name in ("grep", "rg", "egrep", "fgrep", "ag", "ack") and any(re.search(r"private.{0,3}key", a, re.I) for a in plain) and any(re.match(r"-(?!-)\w*[rR]|--(?:dereference-)?recursive", a) for a in plain):
+        return True                         # looks for them everywhere
+    for n, a in enumerate(plain):
+        if a and not a.startswith("--exclude") and not (n and plain[n - 1] in skip):
+            to = a.split(":", 1)[1] if name in ("scp", "sftp", "rsync") and re.match(r"[\w.@-]+:", a) else a
+            if _KEYS.search(to) or _takes_key(_place(to, at)):
+                return True
+    return False
 
 
 def _place(word: str, at: str) -> str:
@@ -401,7 +441,7 @@ class _Look:
 
     def file(self, to: str, sign: str, by: list[str]) -> str | None:
         if "<" in sign and sign != "<>":
-            return SECRETS if _KEYS.search(to) else None
+            return SECRETS if _KEYS.search(to) or _takes_key(_place(to, self.at)) else None
         if _BLOCK.match(_place(to, self.at)):
             return DISK
         if re.match(r"/(?:proc/sysrq|proc/sys/kernel|sys/)", _place(to, self.at)):
@@ -493,7 +533,7 @@ class _Look:
             return LIST
         if name in _VAULTS and not (name in ("pass", "security", "op", "keyring") and not plain) and not set(plain) & {"--help", "--version"}:
             return SECRETS
-        if self.admin and name not in _FINE and any(_KEYS.search(a) or _KEYS.search(_place(a, self.at)) or name != "cd" and _KEYRING.search(_place(a, self.at) + "\n") for a in plain if a and not a.startswith("--exclude")):
+        if self.admin and _reads_key(name, plain, self.at):
             return SECRETS
         if name == "gpg" and "--export-secret" in joined:
             return SECRETS
