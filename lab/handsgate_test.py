@@ -50,6 +50,7 @@ REVIEWED = {
     "gdocs.Gdocs.focus": "harmless: a click into the middle of the document's text",
     "gdocs.Gdocs.unwrite": "his undo: takes out as many letters as were put in, and only when the text is to the letter what it was after that",
     "knobs.put": ASKED,
+    "knobs.put.write": ASKED,
     "knobs.menu": f"{ASKED}. proof.py opens a menu to see what is ticked, and chooses nothing",
     "knobs.page_menu": ASKED,
     "knobs.unfold": f"{FORM}: opens or closes an entry of a tree",

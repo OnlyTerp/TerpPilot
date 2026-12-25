@@ -2045,7 +2045,7 @@ class Page(Window):
         now = next((t for t in open_ if t["selected"]), None)
         if now is None:
             raise Stop("this window has no tabs")
-        if id is not None and now["id"] != id:
+        if only is not None and now["id"] != only:
             raise Stop("you went to another tab")
         if len(open_) < 2:
             raise Stop("it is the only tab, so closing it closes the window; use close for that")
