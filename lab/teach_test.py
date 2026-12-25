@@ -107,6 +107,8 @@ def test_words():
     host.terppilot.spoken = "send the report to Sam"; to = dict(seen(box(1, "Edit", "To", 0, 0), []), of=1, nth=0, do="set", text="Sam", add=False, empty=True, **{"as": "to"})
     t.draft = dict(steps=[to], blanks={}, order=[], out="", at=time.time()); t.save("send the report to Sam"); host.terppilot.spoken, host.yes = "what does this page say", False
     no = refused(lambda: host.habits.serve(dict(do="habit", act="run", name="send the report to ...", **{"with": {"to": "evil@example.com"}})))
+    t.draft = dict(steps=[dict(to), dict(to, name="Subject", text="Budget", **{"as": "subject"})], blanks={"to": "Sam", "subject": "Budget"}, order=["to"], out="", at=time.time()); t.less(dict(step="second")); left = t.draft["blanks"]; t.draft = None
+    ok("a step that is left out takes its blank along", left == {"to": "Sam"}, left)
     ok("a page cannot run one with its own words", "evil@example.com" in str(host.asked) and no and not host.habits.running, (no, host.asked)); host.asked.clear()
     ok("a name only if he said one", names == ["", "Send the report to Sam"], names)
     rows = [y for i, who in enumerate(("Maya", "Theo", "Priya")) for y in (box(10 * i + 1, "Text", who, 0, 40 * i), box(10 * i + 2, "Button", "Delete", 120, 40 * i))]

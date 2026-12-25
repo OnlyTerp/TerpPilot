@@ -828,7 +828,9 @@ class Teach:
         r, n = self.draft or self.shown(), COUNT.get(str(step.get("step")), 99)
         if not r or n >= len(r["steps"]) or len(r["steps"]) < 2:
             raise Trouble("there is no such step to leave out")
-        r["steps"].pop(n)
+        b, left = r["steps"].pop(n).get("as"), r["blanks"]
+        if b in left and b not in r["order"] and all(told(d, {b: left[b]}) == told(d) for d in r["steps"]):       # its blank goes with it, or the routine asks for something it has no use for, and does not start
+            r["blanks"] = {k: v for k, v in left.items() if k != b}
         if self.draft:
             return self.say(self.summary(r["steps"], r["blanks"]) + " What should I call it?")
         self.store(self.fresh[0], r)
