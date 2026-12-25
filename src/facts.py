@@ -167,6 +167,10 @@ def limits(old, new):
             hit = re.search(there, new)
             if hit and not re.search(here, new) and not re.search(there, old) and not re.search(rf"(?i)\b(?:{NOT}|no|unavailable|only|closed|open|un\w+)\b", old[max(0, m.start() - 50):m.start()] + " " + new[max(0, hit.start() - 50):hit.start()]):
                 out.append(m[0])
+    for one, other in ((r"(?:before|until|till)", r"after"), (r"(?:after|following)", r"(?:before|by|until|till)")):          # "after delivery on 5 May" that became "before 5 May"
+        for m in re.finditer(rf"(?i)\b{one} (?:the |your |our )?[a-z]+ on {KEY}", old):
+            if re.search(rf"(?i)\b{other} (?:the )?{re.escape(m[1].rstrip('.,'))}(?!\w)", new) and not re.search(rf"(?i)\b{one}\b", new) and not re.search(rf"(?i)\b(?:{other}|{NOT}|no)\b", old + (" " + new if re.search(rf"(?i)\b{NOT}\b", new) else "")):
+                out.append(m[0])
     return out
 
 

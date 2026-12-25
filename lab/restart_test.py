@@ -96,7 +96,7 @@ def steady(heard):
 
 def said(*parts):
     """One pause after the other, each part settled before the next one comes."""
-    d = Fake(old="", own=(), ordinary=lambda w: False)
+    d = Fake(old="", own=(), ordinary=lambda w: False, dashed=False, waits="")
     for p in parts: d.old = dictate.Dictation.all(d, p)
     return d.old
 

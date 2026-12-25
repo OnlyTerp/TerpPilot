@@ -150,7 +150,7 @@ TALKS = [
     ("ai", "Translate this into French, colon, | the train leaves at 7.45 from platform 3. | And tell me how to say thank you very much.", "Translate this into French: the train leaves at 7:45 from platform 3. And tell me how to say thank you very much."),
     # ---- cells and boxes
     ("excel", "Paid by card.", "Paid by card"), ("excel", "$1,249.50.", "$1249.50"), ("sheets", "Waiting for the invoice. | Call them on Monday.", "Waiting for the invoice. Call them on Monday"), ("sheets", "Twenty-five percent.", "25%"),
-    ("email", "Laura dot stone at example dot com.", "laura.stone@example.com"), ("name", "Laura Stone.", "Laura Stone"), ("phone", "555-0142.", "555-0142"), ("street", "Twelve Oak Street, apartment four.", "12 Oak Street, Apartment 4"), ("city", "New York.", "New York"), ("zip", "6 2 7 0 4.", "62704"),
+    ("email", "Laura dot stone at example dot com.", "laura.stone@example.com"), ("name", "Laura Stone.", "Laura Stone"), ("phone", "555-0142.", "555-0142"), ("street", "Twelve Oak Street, apartment four.", "12 Oak Street, apartment 4"), ("city", "New York.", "New York"), ("zip", "6 2 7 0 4.", "62704"),
     ("birth", "March 5th, 1984.", "03/05/1984"), ("guests", "Four.", "4"), ("price", "Nineteen ninety-nine.", "19.99"), ("website", "www dot example dot com slash shop.", "www.example.com/shop"), ("job", "Head of sales.", "Head of sales"), ("event", "Lunch with Tom and Anna.", "Lunch with Tom and Anna"),
     ("subject", "Question about invoice 2093.", "Question about invoice 2093"), ("search", "Cheap flights from Boston to Lisbon in May.", "cheap flights from Boston to Lisbon in May"), ("to", "Sam at example dot com and lee at example dot com.", "sam@example.com, lee@example.com"),
     ("calendar", "Bring the signed contract. | The room is on the 3rd floor. | Dial in with the code 4471 if you can't come.", "Bring the signed contract. The room is on the 3rd floor. Dial in with the code 4471 if you can't come."),
@@ -181,7 +181,12 @@ TALKS = [
     ("calendar", "Agenda, colon, new line, | bullet point, welcome, | bullet point, numbers for Q3, | bullet point, open questions.", "Agenda:\n- Welcome\n- Numbers for Q3\n- Open questions"),
 ]
 
-OPEN = ("Hi Alex, |", "For the release we need", "At Anna", "Patient is a 54", "On the one hand", "We just launched", "Translate this", "Twelve Oak", "Nineteen ninety", "The plan for, for", "Hi both, | the train")          # each could be meant the way it was said, so nothing is changed
+OPEN = ("At Anna", "On the one hand", "We just launched")          # each could be meant the way it was said, so nothing is changed
+
+TALKS += [
+    ("notepad", "Bullet point milk. | Scratch that. | Bread.", "- Bread"), ("notepad", "Numbered list. | Milk. | Next item, eggs. | Scratch that. | Bread. | Next item, tea.", "1. Milk\n2. Bread\n3. Tea"),
+    ("notepad", "Numbered list. | Milk. | Next item, eggs. | Scratch that. | New paragraph. | That is all.", "1. Milk\n\nThat is all."), ("notepad", "Tom came. | Anna left. | Scratch that. | She stayed.", "Tom came. She stayed."),
+    ("notepad", "For the lamps, colon, bullet point, big ones, | bullet point, small ones, | dash, the red kind.", "For the lamps:\n- Big ones\n- Small ones \u2013 the red kind"), ("notepad", "We left, | dash, and nobody saw.", "We left \u2013 and nobody saw.")]
 
 # the same words, where they mean something else; and what was found on the way
 TALKS += [
