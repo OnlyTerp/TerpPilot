@@ -71,8 +71,8 @@ DIGITS |= {w: str(10 * n) for n, w in enumerate("twenty thirty forty fifty sixty
 
 
 def numbers(text):
-    """The words, with "forty seven" as 47."""
-    out, open_ = [], False
+    """The words, with "forty seven" as 47 and "1,000" as 1000."""
+    out, open_, text = [], False, re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
     for x in clean(text):
         n = DIGITS.get(x)
         if n and open_ and len(n) == 1 and n != "0":
@@ -158,7 +158,7 @@ def takes_back(a, b):
 def same_request(first, second):
     """May the first writing of a request stand for the second one? Never if the second says more, says something else, or takes anything back."""
     a, b = clean(first), clean(second)
-    return a == b or .7 * len(a) <= len(b) <= len(a) + 2 and not takes_back(a, b) and not heard_better(first, second)
+    return a == b or numbers(first) == numbers(second) or .7 * len(a) <= len(b) <= len(a) + 2 and not takes_back(a, b) and not heard_better(first, second)
 
 
 def truer(best, other):

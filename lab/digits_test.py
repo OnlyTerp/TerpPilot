@@ -29,6 +29,9 @@ def words_alone():
     for t, (n, v) in {"Type Hello World into 7": (7, "Hello World"), "Please type hello in number seven.": (7, "hello"), "choose High from 9": (9, "High"), "set 9 to Very High.": (9, "Very High"), "write see you at 5 into 12": (12, "see you at 5")}.items(): check(t, (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
     for t in ("14", "don't click 14", "don't type hello into 7", "click the red button", "open 3 tabs", "what is 14", "press enter", "click", "scroll down", "I got 14 of them"): check(f"left alone: {t}", not q(t), q(t))
     check("click twenty waits for the three", q("click twenty").get("more") and q("click 1").get("more") and not q("click 23").get("more") and not q("click 7").get("more"))
+    # as_said: a zero in the middle, a number that was heard as a small word, and what is typed keeps its last sign
+    for t, n in {"click one oh five": 105, "click two oh nine": 209, "click one twenty-five": 125, "click hundred and five": 105, "click number to": 2, "click number for": 4, "click to": None, "click for": None, "click oh": None, "click oh five": None, "click one oh fifteen": None, "pick a number to call": None}.items(): check(f"as said: {t}", q(t).get("n") == n, q(t))
+    for t, (n, v) in {"set 9 to 50%.": (9, "50%"), "set 9 to C++": (9, "C++"), "set 9 to A-": (9, "A-"), "type 1,000 into number for.": (4, "1,000"), "set 9 to High!": (9, "High")}.items(): check(f"as said: {t}", (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
     s.grid = [1]
     for t, a in {"4": ("in", "4"), "four two": ("in", "42"), "click": ("press", ""), "click five": ("press", "5"), "back": ("back", None)}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("way")) == a, q(t))
     check("grid: the browser's go back stays that", not q("go back"))
