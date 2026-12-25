@@ -40,6 +40,7 @@ import effects
 import envelope
 import overlay
 import pc
+import placed
 import plain
 import privacy
 import proof
@@ -2227,7 +2228,19 @@ class TerpPilot:
             if eyes and w.painted and not w.sees:
                 w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb") if not self.guest and hasattr(w, "tap")]
-            return w.describe() + knobs.named(w, goal) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+            view = w.describe()
+            return view + knobs.named(w, goal) + lies(w, view) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+
+        lay = [0, set()]
+
+        def lies(window, view):
+            """Where he said it is, for a brain that gets no picture. Once one of those was pressed or filled in, his words are done with: in the next window something else is at the bottom left."""
+            if window.sees or any(s.get("id") in lay[1] for s in self.steps[lay[0]:]):
+                return ""
+            said = placed.hint(goal, window, view)
+            if said:
+                lay[:] = len(self.steps), {int(n) for n in re.findall(r"\d+", said.rpartition(" can be: ")[2])}
+            return said
 
         def met(window, here=True):
             """This is how the brain knows it now. here: this is the one it works in."""

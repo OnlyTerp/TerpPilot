@@ -63,6 +63,7 @@ Do not edit `src/` for a new ability. Make an add-on: `python kit/kit.py new NAM
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
 | `src/deck.py` | play, pause and next: the video in front first, then Windows' media controls |
 | `src/alike.py` | which one of several controls with the same name: the words the brain is told beside them |
+| `src/placed.py` | "the button at the bottom left": which controls lie there, told to a brain that sees no picture |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
 | `src/host.py`, `src/extras.py` | built-in abilities, and add-ons from others |

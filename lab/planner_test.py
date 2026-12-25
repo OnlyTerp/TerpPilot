@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import brain, pilot
+import brain, pilot, placed
 good = bad = 0
 
 
@@ -41,6 +41,48 @@ check("what the app itself put into the title bar or a drop-down is told", {12, 
 check("what is left out can still be found by its number", 11 in w.rows)
 check("a field's name is said once, on the field, and the rest of the text stays", 'Other text: ["Ready", "Password"]' in told, told)
 check("a password is never told", "hunter2" not in told, told)
+
+
+# ---- "the button at the bottom left" ----------------------------------------
+def laid(*rows, **k):
+    """A window from (number, role, name, left, top, right, bottom), as another program shows it."""
+    w = pilot.Window(None, 1, 1); w.title, w.options, w.snapshot, w.sees = "Desk", {}, "s", False; w.labels = []
+    w.rows = {i: dict(role=role, label=name, value="", enabled=True, frame=dict(x=a, y=b, w=c - a, h=d - b), **({"seen": True, "at": (a, b, c, d)} if k.get("seen") else {})) for i, role, name, a, b, c, d in rows}; return w
+def lies(goal, w): told = placed.hint(goal, w, w.describe()); return [int(n) for n in re.findall(r"\d+", told.split(" can be: ")[1])] if told else []
+
+
+desk = [(1, "Edit", "Email", 100, 100, 400, 130), (2, "Edit", "", 100, 160, 400, 190), (3, "Edit", "Search orders", 600, 10, 800, 40), (4, "Button", "", 810, 10, 840, 40), (5, "Button", "", 10, 560, 40, 590), (6, "Button", "Save", 700, 560, 780, 590),
+        (7, "Button", "Align left", 300, 10, 380, 40), (8, "Button", "Save", 100, 300, 180, 330), (9, "Button", "Close", 860, 0, 900, 8)]; w = laid(*desk)
+got = [lies(x, w) for x in ("Click the button at the bottom left", "Type ada@example.com in the field under Email", "Click the icon next to the search box", "Press save at the bottom right")]; check("where he says it is, is worked out for a brain that sees no picture", got == [[5], [2], [4], [6]], got)
+got = [placed.hint(x, w, w.describe()) for x in ("Save this", "Click align left", "Scroll to the bottom", "Go to the top of the page", "Read me the top story", "How much time is left", "Move the window to the left", "Drag it to the bottom right corner", "Turn right", "Open it right now", "")]
+check("a request without a place gets no word more, nor one whose left and right are a name or a way", not any(got), got)
+two = laid((1, "Button", "Edit", 10, 10, 60, 30), (2, "Button", "Edit", 70, 10, 120, 30), (3, "Edit", "Name", 130, 10, 300, 30), (4, "Button", "Help", 900, 500, 960, 520)); check("where two fit both are told", lies("Click the button in the top left corner", two) == [1, 2], lies("Click the button in the top left corner", two))
+check("and nothing where the thing beside it is not there", not lies("Click the button next to the coupon field", w))
+paint = laid((1001, "Icon", "", 10, 560, 40, 590), (1002, "Text", "Help", 60, 560, 100, 590), (1003, "Text", "File", 0, 0, 40, 20), (1004, "Button", "Share", 800, 0, 900, 20), seen=True); paint.painted = paint.rows; told = placed.hint("Click the icon at the bottom left", paint, paint.describe())
+check("what was painted without words is not told by its number, because this brain is not told of it", "1001" not in told, told)
+hidden = laid(*desk); hidden.rows[5]["is_password"] = True; check("nor a number that is not in what it is told", 5 not in lies("Click the button at the bottom left", hidden))
+
+
+class Blind:
+    """Keeps what it is told, and gives up. sees: may it have pictures."""
+    long, short = 10 ** 9, True
+    def __init__(self, sees): self.sees, self.told = sees, []
+    def ask(self, text, on_text=None, picture=None): self.told.append(text); on_text("fail \"no\"\n"); return dict(text="", final="")
+
+
+def asked(goal, sees): b, x = Blind(sees), laid(*desk); x.read = lambda: x; pilot.TerpPilot(Fake(), b, lambda *a: False).run(goal, x); return b.told[0]
+
+
+told = [asked(*x) for x in (("Click the button at the bottom left", False), ("Click the button at the bottom left", True), ("Click Save", False))]
+check("a brain without eyes gets the line with the window, one that sees or a request without a place does not", ['By their places, "at the bottom left" can be: 5.' in told[0], "By their places" in told[1], "By their places" in told[2]] == [True, False, False] and all('"id":5' in x for x in told), told)
+DESKS = json.loads(Path(__file__).with_name("placed.json").read_text("utf-8"))
+for blank, least in ((False, .95), (True, .84)):          # icons with the names their program gives them, and without any
+    right, wrong, long, many = 0, [], [], []
+    for name, goal, want in DESKS["goals"]:
+        x = Fake(rows={i: dict(id=i, role="Button" if role == "Icon" else role, label="" if blank and role == "Icon" else label, at=at, seen=role == "Text") for i, (role, label, *at) in enumerate(DESKS["windows"][name])})
+        line = placed.hint(goal, x, "\n".join(f"[{i}] x" for i in x.rows)); ids = {int(n) for n in re.findall(r"\d+", line.rpartition(" can be: ")[2])}
+        right += bool(ids & set(want)); long += [len(line)] * bool(line); many += [len(ids)] * bool(line); wrong += [(goal, line)] * bool(ids and not ids & set(want))
+    n = len(DESKS["goals"]); check(f"{n} places in {len(DESKS['windows'])} windows, icons {'without' if blank else 'with'} names: {right} right ones told, {len(wrong)} times only others, {sum(many) / len(many):.1f} numbers and {sum(long) / len(long):.0f} characters", right >= least * n and len(wrong) < 2 and max(long) < 100, (right, wrong))
 
 
 # ---- several that say the same ----------------------------------------------
@@ -331,6 +373,10 @@ def page(*rows, url="https://example.com/a", title="A", text=()):
     body += [dict(id=900 + n, role="Text", label=t, value="", selected=None, enabled=True, at=(0, 600, 90, 620)) for n, t in enumerate(text)]
     w = pilot.Window(None, 1, 1); w.tap, w.body, w.url, w.title = True, body, url, title; w.rows = {r["id"]: r for r in body if r["role"] != "Text"}
     w.labels = []; w.text = "\n".join([title, url] + [r["label"] for r in body]); return w
+
+
+site = page((1, "Button", "Buy"), (2, "Text", "Rubber tree"), (3, "Button", "Buy"), (4, "Text", "Clay pot"), (5, "Button", "Buy")); site.options = {}
+check("on a page a line of text can be what he goes by", placed.hint("Click the buy button under Clay pot", site, site.describe()).endswith('"under clay pot" can be: 5.'), placed.hint("Click the buy button under Clay pot", site, site.describe()))
 
 
 def refused(says, *typed):
