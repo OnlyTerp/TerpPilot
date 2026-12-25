@@ -224,4 +224,8 @@ host, h = begin("rename_inner", audio_setup=["mute Discord"], stream_mode=["run 
 say(h, "rename audio setup to focus"); ok("a new name: the routines that run it follow, other words stay", h.steps("stream mode")[-1] == was[-1] and [x for x, _ in h.prepare(h.steps("stream mode"), None, h.plain())][:3] == ["mute Discord"] * 3 and "audio setup" not in " ".join(h.steps("stream mode")[:3]), h.steps("stream mode")); h.close()
 host, h = begin("two_blanks", briefing_mode=["open notes for {who}", "write about {topic}"], call_mode=["call {who}"]); say(h, "briefing mode for Sam about the launch"); over(h)
 ok("two blanks, and the first word behind the name is for", host.did == ["open notes for Sam", "write about the launch"], host.did); host.did.clear(); say(h, "call mode for Sam about it"); over(h); ok("one blank takes all of it", host.did == ["call sam about it"], host.did); h.close()
+host, h = begin("rename_taken", audio_setup=["mute Discord"], stream_mode=["audio setup"]); h.store("run focus", ["open Paint"]); say(h, "rename audio setup to focus")
+ok("the new name with run in front is another routine: the step still means this one", [x for x, _ in h.prepare(h.steps("stream mode"), None, h.plain())] == ["mute Discord"], (h.steps("stream mode"), host.told)); h.close()
+host, h = begin("rename_quote", stream_mode=["if it says Ready, run editor\u2019s setup, otherwise open OBS"]); h.store("editor\u2019s setup", ["mute Discord"]); say(h, "rename editor's setup to focus")
+ok("a curly apostrophe in the step", "focus" in h.names and "run focus" in h.steps("stream mode")[0], (h.state["routines"], host.told)); h.close()
 print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])

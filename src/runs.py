@@ -66,9 +66,14 @@ def renamed(step, old, new, have, will):
         if cue["name"] != old:
             return step
         now = re.sub(rf"(?i)(?<!\w){re.escape(old)}(?!\w)", lambda _: new, step, count=1)
-        return now if (cues.parse(now, will) or {}).get("name") == new else f"run {new}"
+        for x in (now, f"run {new}", f"run the {new} routine"):         # "run focus" can be the name of another one
+            if (cues.parse(x, will) or {}).get("name") == new:
+                return x
+        raise Trouble(f"another routine runs {old} in the step {step!r}, and with the new name that would be something else")
     for part in {cue.get(k) for k in ("what", "then", "other")} - {None, ""} if cue.get("kind") in ("repeat", "if") else ():
         if (now := renamed(part, old, new, have, will)) != part:
+            if part not in step:
+                step = step.replace("\u2019", "'")          # as cues.py reads it
             if part not in step:
                 raise Trouble(f"another routine runs {old} in the step {step!r}, and I can't put the new name in there")
             step = step.replace(part, now)
