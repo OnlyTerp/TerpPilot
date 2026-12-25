@@ -156,10 +156,14 @@ class Mind:
                 raise RuntimeError("this conversation has ended")
         return self.real
 
-    def ask(self, text, on_text=None, picture=None, over=""):
-        """over: the long text that the question is about, such as a transcript. It goes in front, and is not sent a second time while this conversation still has it."""
+    def ask(self, text, on_text=None, picture=None, over="", still=None):
+        """over: the long text that the question is about, such as a transcript. It goes in front, and is not sent a second time while this conversation still has it.
+        still: whether he wants it yet, and it may go out yet. Asked when it is its turn, because another question can take a while."""
         with self.lock:
-            brain, self.who, self.dropped = self.ready(), door.me(), False
+            brain, self.dropped = self.ready(), False
+            if still and not still():
+                raise pilot.Halt()
+            self.who = door.me()
             if over:
                 text, had = self.once(brain, over, text), (brain, hash(over), getattr(brain, "place", None), getattr(brain, "cut", 0))
             self.sent += len(text) + 6000 * bool(picture)
