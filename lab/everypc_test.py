@@ -271,4 +271,28 @@ def scanned():
     return b.exists() and not a.exists()
 check("one file that is just being scanned moves all the same", scanned)
 
+# ---- virtual desktops, and outputs with names in other scripts ---------------------------------------
+def desks(kept):
+    """What it makes of the registry: {the end of a key: its values}."""
+    class Key:
+        def __init__(s, values): s.values = values
+        def __enter__(s): return s
+        def __exit__(s, *a): pass
+    def open_(root, path, *a):
+        if (at := next((x for x in kept if path.endswith(x)), None)) is None: raise FileNotFoundError(2, "no such key")
+        return Key(kept[at])
+    def value(key, name):
+        if name not in key.values: raise FileNotFoundError(2, "no such value")
+        return key.values[name], 3
+    with instead((system.winreg, "OpenKey", open_), (system.winreg, "QueryValueEx", value)): return system.System.spaces()
+one, two = b"1" * 16, b"2" * 16
+check("a PC on which nobody ever made a second desktop has one, and a new one can be made", lambda: desks({}) == (0, 1) and desks({r"Explorer\VirtualDesktops": {}}) == (0, 1))
+check("Windows 11: the second of two is showing", lambda: desks({r"Explorer\VirtualDesktops": dict(VirtualDesktopIDs=one + two, CurrentVirtualDesktop=two)}) == (1, 2))
+check("Windows 10 writes down elsewhere which one is showing", lambda: desks({r"Explorer\VirtualDesktops": dict(VirtualDesktopIDs=one + two), r"\VirtualDesktops": dict(CurrentVirtualDesktop=two)}) == (1, 2))
+def switched(to, *names):
+    now = ["0"]; s = mine(sound=Fake(all=lambda flow=0: [(str(i), n, str(i) == now[0]) for i, n in enumerate(names)], use=lambda id: now.__setitem__(0, id)))
+    return s.do_output(dict(to=to), None), int(now[0])
+check("an output with a Japanese name is taken by it", lambda: switched("\u30d8\u30c3\u30c9\u30db\u30f3", "\u30b9\u30d4\u30fc\u30ab\u30fc (Realtek)", "\u30d8\u30c3\u30c9\u30db\u30f3 (Arctis)") == (None, 1))
+check("  a German one too, and an English one as before", lambda: switched("Kopfh\u00f6rer", "Lautsprecher (Realtek)", "Kopfh\u00f6rer (Arctis)") == (None, 1) and switched("headphones", "Speakers (Realtek)", "Headphones (Arctis)") == (None, 1))
+
 print(f"{sum(good)}/{len(good)}"); shutil.rmtree(HOME, True); sys.stdout.flush(); os._exit(0 if all(good) else 1)

@@ -1515,8 +1515,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     @staticmethod
     def spaces():
         """(which virtual desktop is showing, how many there are)."""
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SPACES) as key:
-            every, now = (winreg.QueryValueEx(key, x)[0] or b"" for x in ("VirtualDesktopIDs", "CurrentVirtualDesktop"))
+        def value(name, *at):
+            for path in at:
+                with contextlib.suppress(OSError):          # Windows writes this down when he makes a second one, and not before
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                        return winreg.QueryValueEx(key, name)[0] or b""
+            return b""
+        mine = w.DWORD()
+        k.ProcessIdToSessionId(os.getpid(), c.byref(mine))
+        every, now = value("VirtualDesktopIDs", SPACES), value("CurrentVirtualDesktop", SPACES, SPACES.replace("VirtualDesktops", rf"SessionInfo\{mine.value}\VirtualDesktops"))         # the second place: Windows 10
         every = [every[i:i + 16] for i in range(0, len(every), 16)]
         return (every.index(now) if now in every else 0), max(1, len(every))
 
@@ -2291,6 +2298,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     # ---- sound and looks ------------------------------------------------------
     def do_output(self, step, window, flow=0):
         """flow 0: where the sound comes out. 1: which microphone hears him."""
+        simple = lambda text: " ".join(re.findall(r"[^\W_]+", str(text).casefold()))         # a device can have a name in any script
         every, to = self.sound.all(flow), simple(re.sub(r"(?i)\b(?:mic|microphone)\b", " ", str(step.get("to") or "")) if flow else step.get("to") or "")
         if not to:
             return f"Sound plays on {listed(n for _, n, on in every if on)}." + (f" There is also {listed(n for _, n, on in every if not on)}." if len(every) > 1 else "")
