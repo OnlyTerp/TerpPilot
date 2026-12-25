@@ -410,7 +410,8 @@ class Hello:
         easy, self.missed = easy[self.missed % len(easy)], self.missed + 1
         self.shown = his([easy])[0]                 # and it stands on the bar as well, until the window changes
         self.host.push(t="tip", text=self.shown)
-        return dict(r, say=f"{tongue.say(r['say'].rstrip())} {line('easy', 'An easy one to begin with: \u201c{}\u201d.', self.shown)}")
+        easy = line("easy", "An easy one to begin with: \u201c{}\u201d.", self.shown)
+        return dict(r, say=f"{tongue.say(r['say'].rstrip())} {easy}")
 
     def noted(self, goal, r):
         steps = r.get("steps") or []
