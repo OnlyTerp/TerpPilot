@@ -89,14 +89,21 @@ def mine():
     return {v for x in (parts.NOW or {}).values() if isinstance(x, dict) and isinstance(x.get("key"), str) and len(v := os.environ.get(x["key"], "")) > 7}
 
 
-def scrub(text):
-    """The same text without what nobody should find in a file."""
+def sure(text):
+    """The same text without what is a secret by its looks: keys, card numbers, what went into a password box. For words that are kept nowhere else, such as what a reminder is for."""
     for t in (*typed, *mine()):
         text = text.replace(t, GONE)
     if not HINT.search(text):
         return text
     text = SETS.sub(lambda m: (m[1] or m[2]) + GONE, LINK.sub(r"\1" + GONE, KEYS.sub(GONE, CALENDAR.sub("/" + GONE, text))))
-    text = CARD.sub(lambda m: GONE if luhn(m[0]) else m[0], SOCIAL.sub(GONE, text))
+    return CARD.sub(lambda m: GONE if luhn(m[0]) else m[0], SOCIAL.sub(GONE, text))
+
+
+def scrub(text):
+    """The same text without what nobody should find in a file, also what only its place in a sentence gives away. That can be a word too many, so it is for logs."""
+    text = sure(text)
+    if not HINT.search(text):
+        return text
     text = WITH.sub(lambda m: (m[1] or m[2] or m[3]) + GONE, INTO.sub(r"\1" + GONE + r"\2", SAID.sub(r"\1 " + GONE, text)))
     return CODE.sub(lambda m: (m[1] or "") + GONE, CVV.sub(r"\1" + GONE, text))
 
