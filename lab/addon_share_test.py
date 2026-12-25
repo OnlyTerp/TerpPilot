@@ -226,6 +226,6 @@ shutil.copytree(code / "kit" / "template", top / "kit" / "examples" / "dice"); [
 (top / "addons" / "--help").mkdir(parents=True); (top / "addons" / "--help" / "addon.toml").write_text("x")
 kit = lambda *a: (lambda x: (x.returncode, x.stdout + x.stderr))(subprocess.run([sys.executable, str(top / "kit" / "kit.py"), *a], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=top))
 r, w = kit("check", "all"); check("check all takes the example and not a stranger's add-on of the same name", "PASS dice" in w and not RAN.exists(), w); check("  and a folder that is called like an option does not pass", r == 1 and "FAIL --help" in w and "--help did not pass" in w, w)
-r, w = kit("new", "nul"); check("no new add-on gets a name that belongs to Windows", r == 1 and "keeps the name nul" in w and not (top / "data" / "addons" / "nul").exists(), w)
+r, w = kit("new", "nul"); check("no new add-on gets a name that belongs to Windows", r == 1 and "keeps the name nul" in w and "nul" not in os.listdir(top / "data" / "addons"), w)
 server.shutdown(); os.chdir(ROOT); shutil.rmtree(HOME, True)
 print(f"{good}/{good + bad}", flush=True); sys.exit(bad > 0)
