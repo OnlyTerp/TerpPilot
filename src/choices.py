@@ -688,7 +688,7 @@ class Choices:
     def at_key(self, key):
         """Where a key goes: to the address he gave for it, such as a gateway of his own, or else to the usual one of that service. Nothing for Anthropic."""
         t = self.table("brain", "key " + key, "?") if key in KEYS else {}
-        return t.get("address", "https://api.openai.com/v1").rstrip("/") if t.get("maker") == "openai" else ""
+        return (t.get("address") or parts.redirected(dict(t, use="api"))[1] or "https://api.openai.com/v1").rstrip("/") if t.get("maker") == "openai" else ""
 
     def list(self, id):
         """The models behind a key, when he is about to choose one. This costs nothing."""

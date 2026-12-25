@@ -194,7 +194,7 @@ def full(address):
 
 def bare(m):
     """To whom a key, and all that is asked with it, goes without encryption: a service outside the home whose address begins with http://. A gateway at home is his own business."""
-    address = m.get("address", "") if m["use"] == "api" and m.get("maker") != "anthropic" else ""
+    address = redirected(m)[1] or (m.get("address", "") if m.get("maker") != "anthropic" else "") if m["use"] == "api" else ""
     return (urlsplit(address).hostname or "") if address.lower().startswith("http://") and not near(address) else ""
 
 
@@ -214,8 +214,21 @@ def served(s):
     return dict(ears="ElevenLabs" if ears.get("use") == "elevenlabs" else far(ears, ears.get("use") == "server"), voice=far(s["voice"], s["voice"]["use"] == "local" and s["voice"].get("engine") == "server"))
 
 
+def redirected(m):
+    """The variable in Windows that sends every program's requests for this service somewhere else, such as a gateway, and that address. Claude Code and the makers' libraries go by it. Mostly there is none."""
+    claude = m["use"] == "claude" or m["use"] == "api" and m.get("maker") == "anthropic"
+    if not claude and (m["use"] != "api" or m.get("address")):
+        return "", ""
+    name, usual = ("ANTHROPIC_BASE_URL", "api.anthropic.com") if claude else ("OPENAI_BASE_URL", "api.openai.com")
+    address = os.environ.get(name, "").strip()
+    return (name, address) if web(re.sub(r"(?<=//)[^/@]*@", "", address)) and urlsplit(address).hostname != usual else ("", "")
+
+
 def goes(m):
     """Who gets to see what this model is asked. Nothing if it runs on this PC."""
+    by, address = redirected(m)
+    if by:
+        return f"{urlsplit(address).hostname}, as {by} in Windows says"
     if cloud(m):
         return "Ollama's cloud"
     if m["use"] == "local":
@@ -231,8 +244,8 @@ def leaves(setup=None):
     """What goes out of this PC with these parts, in plain words."""
     s = setup or now()
     to, live = list(dict.fromkeys(x for x in (goes(s["brain"]), goes(s["thinker"])) if x)), s["voice"]["use"] == "chatgpt"
-    if "Anthropic" not in to and "workers" in addons(["workers"], s):
-        to.append("Anthropic, for your background agents")
+    if (claude := goes(dict(use="claude"))) not in to and "workers" in addons(["workers"], s):
+        to.append(claude + ", for your background agents")
     sky = " If you ask for the weather, the town goes to Open-Meteo.com." if addons(["weather"], s) else ""
     sky += " Once a day it asks GitHub for the newest version of TerpPilot, unless you turned that off, and nothing about you goes along." if addons(["renew"], s) and not stays(s) else ""           # see renew.py: with every part here it only looks when he asks
     other = s["addons"].get("extra", [])
@@ -285,8 +298,9 @@ def where(m):
     if m["use"] == "chatgpt":
         return VOICE
     if m["use"] == "claude" or m.get("maker") == "anthropic":
-        return "Claude", "api.anthropic.com", 443
-    u = urlsplit(m.get("address") or "https://api.openai.com")
+        u = urlsplit(redirected(m)[1] or "https://api.anthropic.com")
+        return "Claude", u.hostname, u.port or (443 if u.scheme == "https" else 80)
+    u = urlsplit(m.get("address") or redirected(m)[1] or "https://api.openai.com")
     port = u.port or (443 if u.scheme == "https" else 80)
     return f"{u.hostname}:{port}" if m["use"] == "local" else u.hostname, u.hostname, port
 

@@ -180,6 +180,30 @@ def pretend():
     os.environ.pop("TERP_NO_KEY", None); check("no key set", "There is no key in TERP_NO_KEY" in raises(brain.Down, lambda: brain.AnthropicBrain("m", "r", "TERP_NO_KEY")))
 
 
+def variables():
+    """What other programs' setups leave in Windows' variables: where requests go because of it is said, and OpenAI's own numbers go to nobody else."""
+    s = ThreadingHTTPServer(("127.0.0.1", 0), Pretend); threading.Thread(target=s.serve_forever, daemon=True).start()
+    at, names = f"http://127.0.0.1:{s.server_port}", ("OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "OPENAI_API_KEY", "TERP_OTHER_KEY")
+    had = {k: os.environ.pop(k, None) for k in names}; mine = lambda **m: parts.mind(m, 0, parts.FILE); lower = lambda h: {k.lower(): v for k, v in h.items()}
+    openai_, claude, plan, other = lambda: mine(use="api", maker="openai", model="m"), lambda: mine(use="api"), lambda: mine(use="claude"), lambda: mine(use="api", model="m", address=at + "/v1", key="TERP_OTHER_KEY")
+    try:
+        check("without such a variable: the usual names", [parts.goes(f()) for f in (openai_, claude, plan)] == ["OpenAI", "Anthropic", "Anthropic"] and [parts.where(f())[1:] for f in (openai_, plan)] == [("api.openai.com", 443), ("api.anthropic.com", 443)], 0)
+        os.environ.update(OPENAI_BASE_URL="https://api.openai.com/v1", ANTHROPIC_BASE_URL="https://api.anthropic.com"); check("  nor with the usual address in it", [parts.goes(f()) for f in (openai_, claude, plan)] == ["OpenAI", "Anthropic", "Anthropic"], 0)
+        os.environ.update(OPENAI_BASE_URL="http://one.example.com:81/v1", ANTHROPIC_BASE_URL="https://two.example.com")
+        told = [parts.goes(f()) for f in (openai_, claude, plan)]; check("an address in Windows' variables: that one is named", told == ["one.example.com, as OPENAI_BASE_URL in Windows says"] + ["two.example.com, as ANTHROPIC_BASE_URL in Windows says"] * 2, told)
+        text = parts.leaves(setup("")); check("  on the settings page too, and nobody else", "two.example.com" in text and "Anthropic," not in text and "to Anthropic" not in text, text)
+        check("  and it is looked for there", [parts.where(f())[1:] for f in (openai_, plan)] == [("one.example.com", 81), ("two.example.com", 443)], 0)
+        check("  with a warning when a key goes there in the clear", [parts.bare(f()) for f in (openai_, claude, plan)] == ["one.example.com", "", ""], 0)
+        check("  an address in the setup, a model at home and ChatGPT's plan have nothing to do with it", [parts.redirected(m) for m in (other(), mine(use="local", model="m"), mine(use="chatgpt"))] == [("", "")] * 3, 0)
+        os.environ.update(OPENAI_ORG_ID="org-1", OPENAI_PROJECT_ID="proj-1", OPENAI_API_KEY="k", TERP_OTHER_KEY="k", OPENAI_BASE_URL=at + "/v1")
+        for name, m, want in ("another service", other(), None), ("a model at home", mine(use="local", model="m", address=at + "/v1"), None), ("OpenAI, wherever that is", openai_(), "org-1"):
+            brain.made(m, "Rules.", False).ask("Hi"); h = lower(Pretend.got[-1][1]); check(f"  the numbers of his OpenAI account: {name}", (h.get("openai-organization"), h.get("openai-project")) == (want, want and "proj-1"), h)
+    finally:
+        s.shutdown()
+        for k in names: os.environ.pop(k, None)
+        os.environ.update({k: v for k, v in had.items() if v is not None})
+
+
 def slips():
     """Local models write almost-JSON. What is meant is clear, and asking again takes them seconds."""
     from pilot import mend
@@ -302,7 +326,7 @@ def live(what):
 if "live" in sys.argv:
     live(sys.argv[2].split(","))
 else:
-    rules(); pretend(); slips(); recover()
+    rules(); pretend(); variables(); slips(); recover()
 # ---- a menu in a window that Windows does not let come to the front -------
 def menus(path, layers, fails=()):
     """layers: what can be read before each press. Gives what was pressed, and whether it went well."""
