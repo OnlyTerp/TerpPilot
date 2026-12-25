@@ -31,7 +31,7 @@ row = lambda i, role, label, value="", **more: dict(dict(id=i, role=role, label=
 
 
 def bare(**more):
-    P = page.Page.__new__(page.Page); P.at, P.body, P.options, P.rows, P.did, P.stir = dict(window_id=5, pid=5), [], {}, {}, [], lambda: None
+    P = page.Page.__new__(page.Page); P.at, P.body, P.options, P.rows, P.did, P.stir = dict(window_id=5, pid=os.getpid()), [], {}, {}, [], lambda: None
     P.__dict__.update(more); return P
 
 
@@ -155,7 +155,7 @@ def anew():
         for r in out: r.update(change.get(r["label"].split()[0], {}))
         return out + change.get("more", [])
     def act(step, later, url="https://a.example/", old=here):
-        did, P = [], page.Page.__new__(page.Page); P.at = dict(window_id=5, pid=5); show = lambda body, url: P.__dict__.update(body=body, rows={r["id"]: r for r in body if r["role"] != "Text"}, options={}, labels=[], text="", title="", url=url, tabs=[], doc=None, snapshot=True, blind=False, painted={}, canvas=None, asks="", app="chrome.exe")
+        did, P = [], page.Page.__new__(page.Page); P.at = dict(window_id=5, pid=os.getpid()); show = lambda body, url: P.__dict__.update(body=body, rows={r["id"]: r for r in body if r["role"] != "Text"}, options={}, labels=[], text="", title="", url=url, tabs=[], doc=None, snapshot=True, blind=False, painted={}, canvas=None, asks="", app="chrome.exe")
         show(old, "https://a.example/"); read = lambda *_: (show(later, url), P)[1]
         P.read = P.recent = P.steady = read; P.feel = lambda r: None; P.click = lambda r: did.append(("click", r["id"])); P.set = lambda r, v: did.append(("set", r["id"], v)); P.reach = lambda r: (1, 1); P.value_of = lambda r: r["value"]; P.typing = lambda: True; P.lines = lambda r: False
         L = pilot.TerpPilot(None, type("Brain", (), dict(short=True))(), lambda *_: False); L.steps, L.waited, L.first, L.focus_ms, L.began = [], 0.0, None, 0.0, time.perf_counter()
@@ -173,7 +173,7 @@ def anew():
     # one answer that fills in a whole form, on a site that draws the form anew after each box
     form = lambda n, said="", **more: [row(n + i, role, label, el=live(label), at=(10, 10 + 40 * i, 200, 30 + 40 * i), **more) for i, (role, label) in enumerate((("Edit", "Name"), ("Edit", "City"), ("Button", "Next"), *([("Text", said)] if said else ())))]
     def fill_in(after, answer='set 1 "Ada"\nset 2 "Oslo"\nclick 3\nlook'):
-        did, turn, kept, P = [], [0], {}, page.Page.__new__(page.Page); P.at = dict(window_id=5, pid=5)
+        did, turn, kept, P = [], [0], {}, page.Page.__new__(page.Page); P.at = dict(window_id=5, pid=os.getpid())
         def show(): body = [dict(r, value=kept.get(r["label"], "")) for r in after(turn[0])]; P.__dict__.update(body=body, rows={r["id"]: r for r in body if r["role"] != "Text"}, options={}, labels=[], text="", title="", url="https://a.example/", tabs=[], doc=None, snapshot=True, blind=False, painted={}, canvas=None, asks="", app="chrome.exe", eyes=None); return P
         def step(*what): did.append(what); turn[0] += 1; kept.update({what[1]: what[2]} if what[2:] else {}); show()
         show(); P.read = P.recent = P.steady = lambda *_: show(); P.feel = P.loading = P.settle = lambda *_: None; P.describe = lambda: "A form"; P.gist = lambda: ""; P.outdated = lambda *_: False; P.coming = P.bare = lambda *_: False; P.typing = lambda: True; P.lines = lambda r: False; P.reach = lambda r: (1, 1); P.value_of = lambda r: r["value"]
