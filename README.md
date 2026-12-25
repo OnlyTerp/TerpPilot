@@ -95,7 +95,7 @@ Measured on 23 and 24 December 2026. All but one row on one PC, with computer-ma
 | **Thirteen of them with nothing in the cloud** | **23 of 26** | [calls.py](lab/voice/calls.py) | [run 1](results/2026-12-23-calls-home-1.json), [run 2](results/2026-12-23-calls-home-2.json) |
 | **48 jobs in practice windows, Claude Sonnet 5.6** | **47 of 48** | [bench](docs/BENCHMARK.md) | [record](results/2026-12-23-bench-sonnet56-6.json) |
 | **The same with Qwen 3.8 27B on a 24 GB card** | **46 of 48** | [bench](docs/BENCHMARK.md) | [record](results/2026-12-23-bench-local-qwen38-27b-6.json) |
-| **On 24 new Windows machines: install and remove programs, print, alarms, updates, a full disk, VS Code, six browsers. A script stands in for the model** | **203 of 203** | [real_test.py](lab/real_test.py) | [record](results/2026-12-24-real-windows.json) |
+| **On 22 new Windows machines: install and remove programs, print, alarms, updates, a full disk, VS Code, six browsers. A script stands in for the model.** An earlier build of 0.5.0, started as administrator: a normal user's rights and Windows' own permission question were not tried there | **179 of 179** | [real_test.py](lab/real_test.py) | [record](results/2026-12-24-real-windows.json) |
 | "Get ten iron" in a new Minecraft world, from empty hands | 13 of 14 | [mate_real.js](lab/mate_real.js) | [record](results/2026-12-23-minecraft-iron.json) |
 | Come, fetch, follow, stop and give, with a second player in seven worlds | 45 of 49 | [mate_him.js](lab/mate_him.js) | [record](results/2026-12-23-minecraft-player.json) |
 
