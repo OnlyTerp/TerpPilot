@@ -1,8 +1,8 @@
-"""Is everything here that TerpPilot needs? Every line says PASS, or FIX with what to do.
+"""Is everything here that TerpPilot needs? Every line says PASS, or FIX with what to do. The last lines say what to do first.
 
     .venv/Scripts/python src/doctor.py            looks only. Costs nothing, opens nothing, never listens
     .venv/Scripts/python src/doctor.py --ask      also asks the chosen model one small question
-    .venv/Scripts/python src/doctor.py --json     the same for a program: {"ok": ..., "checks": [{"name", "ok", "needed", "seen", "fix"}]}
+    .venv/Scripts/python src/doctor.py --json     the same for a program: {"ok": ..., "checks": [{"name", "ok", "needed", "seen", "fix"}], "next": the one to start with, {"name", "fix", "also"}, or null}
     .venv/Scripts/python src/doctor.py --report   a short text for asking for help: the checks and what kind of PC this is, without names, folders, addresses or keys. It is sent nowhere
 
 Ends with 0 when nothing that is needed is missing, 2 when only a sign-in is, and 1 otherwise. A local model is always asked, because it costs nothing.
@@ -19,6 +19,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import urllib.parse
@@ -273,6 +274,35 @@ def voice():
         row("Voice on this PC", False, repr(e)[:160], "Windows Settings, Time and language, Speech: add an English voice")
 
 
+# ---- what to do first ----
+ROOTS = "Windows", "Python", "Room on the disk", "Python packages", "Settings", "The proxy on the way to the internet"         # what stands earlier is why something later fails
+
+
+def first(found, running=False):
+    """The one thing to do now, or None. One missing piece makes several lines, and one repair often mends several: what they share is said once."""
+    wrong = [r for r in found if r["needed"] and not r["ok"]]
+    whole = lambda r: r["fix"] == AGAIN or r["fix"].startswith(AGAIN + ".")
+    rank = lambda r: (ROOTS.index(r["name"]) if r["name"] in ROOTS else 9 if whole(r) else 11 if r["name"].startswith("Signed in to ") else 10)          # the app itself asks for the sign-in, once it starts
+    if not wrong:
+        return None
+    one = min(wrong, key=rank)          # of equals the first
+    also = [r["name"] for r in wrong if r is not one and (r["fix"] == one["fix"] or whole(r) and whole(one))]
+    close = "Close TerpPilot: right-click its icon next to the clock, Quit. Then: " if running and "install.cmd" in one["fix"] else ""
+    return dict(name=one["name"], fix=close + one["fix"], also=also)
+
+
+def last_words(found, running=False):
+    """The end of what he reads, and in a terminal that is what he sees first."""
+    one = first(found, running)
+    if not one:
+        return "All that it needs is here." + ("" if running else " Start it with start.cmd.")
+    if one["name"].startswith("Signed in to "):
+        return f"All that is left: {', '.join([one['name'], *one['also']])}\n  {one['fix']}"
+    more = sum(r["needed"] and not r["ok"] for r in found) - 1 - len(one["also"])
+    return "\n".join([f"Do this first, for: {', '.join([one['name'], *one['also']])}", f"  {one['fix']}",
+                      "Then open a new window and run this check again." + (f" {more} more waits until then, and may be gone by itself." if more == 1 else f" {more} more wait until then, and some may be gone by themselves." if more else "")])
+
+
 # ---- the report -------------------------------------------------------------------
 def clean(text):
     """Without what is nobody's business: who somebody is, folders, addresses, keys. Rather too much taken out than too little."""
@@ -416,7 +446,9 @@ def main():
     if ARGS.report:
         report(ok)
     if ARGS.json:
-        print(json.dumps(dict(ok=ok, checks=rows), indent=1, ensure_ascii=False))
+        print(json.dumps(dict(ok=ok, checks=rows, next=first(rows)), indent=1, ensure_ascii=False))
+    if not SHORT:
+        print("\n" + textwrap.indent(last_words(rows), "    "))
     sys.stdout.flush()
     only = all(r["ok"] or r["name"].startswith("Signed in to ") for r in rows if r["needed"])
     os._exit(0 if ok else 2 if only else 1)                    # some libraries keep a thread running

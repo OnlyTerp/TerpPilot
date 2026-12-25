@@ -21,7 +21,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
    ```
 
    `-Gpu on|off` decides where speech is recognised, `-Shortcut` puts it on the desktop too (it is always in the Start menu), `-Keep` leaves the settings alone.
-6. **Check it:** `.venv\Scripts\python src\doctor.py --json` gives `{"ok": true, "checks": [...]}`. Each failed check has a `fix`. Do it and check again, until `ok` is true. A check with `"needed": false` is only advice.
+6. **Check it:** `.venv\Scripts\python src\doctor.py --json` gives `{"ok": true, "checks": [...], "next": null}`. Each failed check has a `fix`, and `next` is the one to start with. Do it and check again, until `ok` is true. A check with `"needed": false` is only advice.
 7. **Leave these to the user:** signing in, and setting a key. If only `Signed in to ...` fails, start the app: it shows a **Sign in** button that opens Claude Code's or Codex's own sign-in, and goes on by itself afterwards. For a key, they set the environment variable themselves and open a new window.
 8. **Start it:** `.\start.cmd`. Tell them: press **Ctrl+Alt+L** and talk, press it again to hang up, say "stop" to stop. The first time, the bar itself gives them three things to try, and [docs/FIRST.md](docs/FIRST.md) has ten.
 
