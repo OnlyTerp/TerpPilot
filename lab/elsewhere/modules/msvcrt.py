@@ -3,11 +3,12 @@ Only a lock is kept out by them. On Windows a program that reads or writes there
 import errno, fcntl, os, struct, time
 import windows
 
+OFD_SETLK = getattr(fcntl, "F_OFD_SETLK", 37)          # Python has the name for it only when it was built with a new enough Linux
 LK_UNLCK, LK_LOCK, LK_NBLCK, LK_RLCK, LK_NBRLCK = range(5)
 
 
 def locking(fd, mode, nbytes):
-    ask = lambda kind: fcntl.fcntl(fd, fcntl.F_OFD_SETLK, struct.pack("hhqqi4x", kind, os.SEEK_SET, os.lseek(fd, 0, os.SEEK_CUR), nbytes, 0))
+    ask = lambda kind: fcntl.fcntl(fd, OFD_SETLK, struct.pack("hhqqi4x", kind, os.SEEK_SET, os.lseek(fd, 0, os.SEEK_CUR), nbytes, 0))
     if mode == LK_UNLCK: return ask(fcntl.F_UNLCK) and None
     for n in range(10 if mode in (LK_LOCK, LK_RLCK) else 1):          # Windows tries ten times, a second apart
         if n: time.sleep(1)

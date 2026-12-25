@@ -9,10 +9,10 @@ KEY_READ = KEY_EXECUTE = 0x20019; KEY_WRITE, KEY_ALL_ACCESS, error, LOCK, NAMES 
 
 
 class Node:
-    def __init__(self, name): self.name, self.keys, self.values = name, {}, {}          # both by their names in small letters: Windows does not tell them apart
+    def __init__(self, name, shared=False): self.name, self.shared, self.keys, self.values = name, shared, {}, {}          # both by their names in small letters: Windows does not tell them apart
 
 
-ROOTS = {n: Node(x) for n, x in NAMES.items()}
+ROOTS = {n: Node(x, x != "HKCU") for n, x in NAMES.items()}          # shared: the whole PC's, and not only his
 
 
 class HKEYType:
@@ -45,7 +45,7 @@ def walk(key, sub, make=False):
     for x in filter(None, (sub or "").split("\\")):
         if x.lower() not in at.keys:
             if not make: windows.note("told", "winreg: a key that is not there"); raise missing()
-            if key == HKEY_LOCAL_MACHINE or key == HKEY_CLASSES_ROOT: raise windows.needs("winreg: writing for the whole PC, which takes an administrator")
+            if at.shared: raise windows.needs("winreg: writing for the whole PC, which takes an administrator")
             at.keys[x.lower()] = Node(x)
         at = at.keys[x.lower()]
     return at
