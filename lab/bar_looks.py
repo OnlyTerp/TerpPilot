@@ -56,6 +56,11 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("agents-many", 1, 0, [dict(t="ready", learned=9)] + [dict(t="agent", app=a, id=n, name=n, do="answer", text="Done.", ok=True, why="") for a, n in (("Codex", "Fix the flaky upload test on Windows"), ("Claude Code", "Release notes"), ("Grok Bot", "Research"), ("Codex", "Docs"))], CALL),
     ("card-tabs", 1, 0, [], "card('Codex/Docs');1"), ("card-work", 1, 0, [dict(t="work", do="card", id="w1", name="Microphones under 200 dollars", state="working", step="Reading three reviews", result="", files=[])], "close();card('work/w1');1"),
     ("card-failed", 1, 0, [dict(t="agent", app="Codex", id="Docs", name="Docs", do="sent", ok=False, why="Codex is not open", text="Is it done?")], "close();card('Codex/Docs');1"),
+    # how it ended, in a call and without one
+    ("_", 0, 0, [dict(t="job", text="Save it"), dict(t="step", text="Clicked Save", ok=True)], "close();way='';muted=false;1"), ("end-unsure", 1, 0, [dict(t="job", text="Save it"), dict(t="step", text="Clicked Save", ok=True), dict(t="result", status="unproven", text="I pressed Save, but nothing shows that it is saved.", ms=4210)], ""),
+    ("end-failed", 1, 0, [dict(t="job", text="Save it"), dict(t="result", status="fail", text="There is no Save here.", ms=2100), dict(t="said", text="There is no Save button in this window.")], ""), ("end-stopped", 1, 0, [dict(t="job", text="Save it"), dict(t="result", status="stopped", text="Stopped before I changed anything.", ms=900)], ""),
+    ("end-done-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="done", text="Done: Saved report.docx.", ms=2100)], ""), ("end-unsure-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="unverified", text="I pressed Save, but nothing shows that it is saved.", ms=4210)], ""),
+    ("end-failed-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="error", text="Something broke on the way. Nothing was changed.", ms=2100)], ""), ("end-stopped-typed", 0, 0, [dict(t="job", text="Save it"), dict(t="result", status="stopped", text="Stopped. 2 steps had already run.", ms=900)], ""),
 ]
 
 
