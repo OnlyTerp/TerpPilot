@@ -95,7 +95,7 @@ def field(name, o, v):
     """One option as the settings page shows it. v: what it is now. Numbers go there and back as they are written, because the page's own cannot hold the large ones."""
     some, many = o.get("one_of"), isinstance(o["is"], list)
     sort = "yes" if isinstance(o["is"], bool) else ("some" if many else "one") if some else "many" if many else "text" if isinstance(o["is"], str) else "number"
-    out = dict(id=name, name=name.replace("_", " ").capitalize(), about=line(o["about"]), kind=sort, now=plain(v), usual="" if plain(v) == plain(o["is"]) else shown(o["is"]).replace("nothing yet", "empty"))
+    out = dict(id=name, name=name.replace("_", " ").capitalize(), about=line(o["about"]), kind=sort, now=plain(v), usual="" if plain(v) == plain(o["is"]) else {True: "on", False: "off"}[o["is"]] if sort == "yes" else shown(o["is"]).replace("nothing yet", "empty"))
     if some:
         out["of"] = [[plain(x), line(str(x)) or "Nothing chosen"] for x in some]
     if sort == "text" and re.search(A_NAME, o["about"]):

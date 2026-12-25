@@ -727,7 +727,7 @@ class Choices:
         fields, wrong = self.options(name, m, file)
         needs, wants = lacks(m)
         return dict(id=name, name=name.replace("_", " ").capitalize(), about=options.line(m["about"], 500), on=on and not news, by=options.line(m["author"], 80), version=options.line(m["version"], 20), shipped=extras.find(name).parent == extras.PLACES[0],
-                    says=says(m), may=extras.may(m), all="programs" in m["may"], options=fields, wrong=wrong if not failed else "", needs=needs, wants=wants, seal=seal,
+                    says=says(m), may=extras.may(m), all="programs" in m["may"], options=fields, wrong=wrong if not failed else "", needs=needs, wants=wants, either=sum(bool({"key", "address"} & set(r)) for r in (m.get("sites") or {}).values()) > 1, seal=seal,
                     fix="" if not on else f"It is off now: {news}. If you know why, read what it may do and switch it on again" if news else f"It could not start, so it does nothing: {failed}" if failed else "")
 
     def options(self, name, m, file):

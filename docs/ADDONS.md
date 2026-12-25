@@ -59,16 +59,18 @@ Its name under `extra` in `data/setup.toml` switches it on as well, from the nex
 
 ## Set it up
 
-Some add-ons have options, such as a currency. The settings show them under the add-on, with what each one is now. You change them in `data/setup.toml`:
+Some add-ons have options, such as a currency. In the settings, press **Set up** beside the add-on, change them and press **Save**. If it is on, it starts again with them at once. If it does not start, or if it is in the middle of something, it goes on as it was and the settings say why. You can set them before you switch it on.
+
+They are kept in `data/setup.toml`, where you can change them as well:
 
 ```toml
 [options.NAME]
 currency = "USD"
 ```
 
-It counts from the next start, or once you switch the add-on off and on again. If you write something that cannot be, the add-on stays out, and TerpPilot says why.
+What you write there counts from the next start, or once you switch the add-on off and on again. If you write something that cannot be, the add-on stays out, and TerpPilot says why.
 
-A key or a password never goes there. An add-on that needs a key for a site names a Windows variable, and you put the key into that. TerpPilot sends it to that site only, and the add-on's code is not handed the key, unless it may also use `files` or `programs`: with those it can read your Windows variables itself.
+A key or a password never goes there. An add-on that needs a key for a site names a Windows variable, and you put the key into that. The settings show its name, whether something is in it, and how to fill it. They never show or ask for the key itself. TerpPilot sends it to that site only, and the add-on's code is not handed the key, unless it may also use `files` or `programs`: with those it can read your Windows variables itself.
 
 ## Update it
 
