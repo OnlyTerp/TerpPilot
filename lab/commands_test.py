@@ -47,7 +47,7 @@ AT_ONCE = {"Go to home.": ("click", 1), "Can you go home for me?": ("click", 1),
 # these need somebody who understands them, or a yes
 FOR_THE_BRAIN = ["like", "Send this to my phone: buy milk.", "Tell my phone when the render is done.", "tell my phone the render is done", "find my phone", "click like", "open Twitter for me and search for cats", "What's on my home page?", "I'm going home", "show me a joke", "delete the post", "how do I go back in time", "go to bed", "open the sales report",
                  "search in the search box for some...", "search the search bar", "volume", "yes", "no", "close it", "read the first post", "what does the first headline say",
-                 "Draw me a diagram of how a rocket gets to orbit.", "Show me how to turn on dark mode here.", "add an order for Ada, two brass gears, high priority, gift wrapped"]          # from the front page
+                 "Draw me a diagram of how a rocket gets to orbit.", "Show me how to turn on dark mode here.", "Show me how to do this with the keyboard.", "with the keyboard", "add an order for Ada, two brass gears, high priority, gift wrapped"]          # from the front page
 # he is not done yet
 UNFINISHED = ["Open the", "Go to", "Go to the", "click on", "Turn the volume to", "open Twitter and"]
 TIMERS = {"Set a timer for 8 seconds for the pasta.": (8, "pasta"), "Set a ten minute timer.": (600, None), "set a 10-minute timer for the chicken": (600, "chicken"), "start a pasta timer for ten minutes": (600, "pasta"),
