@@ -263,5 +263,40 @@ def more(P, tab, box, shows, flow, said):
     why = said(lambda: flow(box("Notes"), "- milk\n- eggs")); check("a list is open under the box while it is written: it goes on", not why and shows("Notes") == "• milk\n• eggs", (why, shows("Notes"))); tab.js("folk.remove();['aria-controls','aria-expanded','aria-activedescendant'].map(x=>notes.removeAttribute(x));lines=[''];show()")
 
 
+# ---- a page that shows late what a key did: the sign of the line that comes goes away, and never what he wrote above it
+class Slow(page.Page):
+    fox, signs = False, None
+
+    def __init__(self, lines, behind):
+        self.lines, self.behind, self.told = lines, behind, [(0, "\n".join(lines))]
+
+    def bare(self): return [text for at, text in self.told if at <= time.perf_counter() - self.behind or not at][-1]
+    def value_of(self, box): return self.bare().strip()
+    def bare_line(self, box): return self.bare().rpartition("\n")[2]
+    def astray(self, box): return False
+    further_up = astray
+    def only_a_sign(self, box): return True
+    def chord(self, keys): assert keys == "shift+home"
+
+    def key(self, name):
+        assert name == "backspace"
+        if self.lines[-1]: self.lines[-1] = ""
+        else: self.lines.pop()
+        self.told.append((time.perf_counter(), "\n".join(self.lines)))
+
+
+for behind in (0, .12, .2, .35):
+    P, why = Slow(["• milk", "• eggs", "• "], behind), ""
+    try: P.unsign(None)
+    except page.Stop as e: why = str(e)
+    check(f"a page that is {behind:g} s late: his last entry stays", P.lines == ["• milk", "• eggs", ""] and not why, (P.lines, why))
+P, why = Slow(["• milk", "• eggs", "• "], 9), ""
+try: P.unsign(None)
+except page.Stop as e: why = str(e)
+check("a page that never shows it: one press, and he hears of it", P.lines == ["• milk", "• eggs", ""] and "did not show" in why, (P.lines, why))
+for want, now in (("- milk\nThanks", "• milkThanks"), ("- milk\n- eggs\nSee you", "• milk\n• eggsSee you"), ("- call Bob", "• callBob")):
+    check(f"{want!r} and the box shows {now!r}: a lost space or line is noticed", not page.same(want, now))
+
+
 if "words" not in sys.argv: boxes()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
