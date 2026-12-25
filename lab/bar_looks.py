@@ -93,6 +93,9 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("trail-away", 1, 0, [], ""), ("trail-ask", 1, 1, [dict(t="hold", what="Save the appointment", item="", who="")], ""), ("trail-done", 1, 1, [dict(t="held", yes=True), dict(t="result", status="done", text="Done: Put it in your calendar.", ms=14210)], ""), ("trail-next", 1, 1, [dict(t="job", text="Open YouTube")], ""),
     ("undo", 0, 0, [dict(t="ready", learned=9), dict(t="job", text="Move the report to my documents"), dict(t="result", status="done", text="Done: Moved report.pdf to Documents.", ms=2100, undo=7)], "crew.clear();close();1"), ("undo-near", 0, 1, [], ""), ("undo-long", 0, 0, [dict(t="job", text="Tidy my downloads"), dict(t="result", status="answer", text="I moved 14 files into four folders and left the two installers where they were, because one of them was still open.", ms=9100, undo=8)], ""),
     ("undo-live", 1, 0, [dict(t="job", text="Volume to 30"), dict(t="result", status="done", text="Done: Volume 30.", ms=300, undo=9)], ""), ("undo-theirs", 0, 0, [dict(t="working", text="Codex: fill in the form"), dict(t="result", status="done", text="Codex: 3 steps done", ms=900, undo=10, theirs=True)], ""), ("undo-theirs-near", 0, 1, [], ""),
+    # a click where the mouse lay already, as Yes and Okay come up where Stop was
+    ("yes-lain", 1, 0, [dict(t="job", text="Send it"), dict(t="hold", what='Send: "Noon at the usual place?"', does="It is sent", to="ada@practice.test", place="Inbox - Mail", item="", who="")], "lain={x:9,y:9};lying({detail:1,screenX:9,screenY:9});1"),
+    ("okay-lain", 0, 0, [dict(t="held", yes=False), dict(t="result", status="stopped", text="Left it.", ms=900)], "quiet=true;on({t:'ring',on:true,text:'tea is ready',loud:60});quiet=false;lain={x:9,y:9};lying({detail:1,screenX:9,screenY:9});1"),
 ]
 
 
