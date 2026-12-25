@@ -377,7 +377,7 @@ class Runs:
             self.doing = ""
         if hwnd:
             now, front = self.standing(), self.front()
-            if any(isinstance(x, dict) and x.get("do") in MOVES for x in (r or {}).get("steps") or ()) or now and hwnd not in now:
+            if any(isinstance(x, dict) and (x.get("do") in MOVES or x.get("do") == "pc" and x.get("app")) for x in (r or {}).get("steps") or ()) or now and hwnd not in now:
                 self.watched = None             # it went somewhere, or closed that window: from here on it is the one in front again
             elif before and front and front not in before:
                 self.watched = front            # what this step opened, such as "Save as"

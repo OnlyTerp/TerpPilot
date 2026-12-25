@@ -3518,6 +3518,8 @@ class TerpPilot:
                     self.first = self.first or spent()
                 self.check()
                 known = undo.before(self, step, self.window)
+                if app:
+                    step["app"] = app           # it went to another window, and did not only move this one: runs.py goes by that
                 if pc.shift(self.window.at["window_id"], where) == pc.STILL:
                     step["aloud"], text = True, f"{app[:1].upper() + app[1:] if app else 'This window'} is on that monitor already"
             elif kind == "field":
