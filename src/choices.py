@@ -89,6 +89,7 @@ PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", 
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
 
 
+PARTS["pointer"] = ("The mouse by voice", "Say mouse left, then stop, then click. Also drag from here, and where is the mouse")
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
 PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again, or stronger contrast on the bar"
 

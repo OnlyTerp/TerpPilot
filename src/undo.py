@@ -112,6 +112,7 @@ def big(text):
     return text[:1].upper() + text[1:]
 
 
+QUIET["pointer"] = None         # moving the mouse changes nothing, and what it pressed counts by itself
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 
 

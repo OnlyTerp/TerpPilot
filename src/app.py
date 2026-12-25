@@ -58,6 +58,7 @@ import brain as brains
 import callers
 import ears
 import gaming
+import glide
 import page             # first: it sets up Windows' accessibility before anything else loads comtypes its own way
 import access
 import silent
@@ -1097,7 +1098,7 @@ class Session:
             return True
         if self.silent_now(text):
             return True
-        if ask == "hold" and (self.active or self.pending or self.terppilot.roll.on or held.on()):
+        if ask == "hold" and (self.active or self.pending or self.terppilot.roll.on or held.on() or glide.on()):
             return False                    # "hold on" while it works means stop
         if ask == "hold" and (thinks := door.ask(self.host, "quiz", "waits", text)) is not None:
             return thinks                   # a test waits for his answer: "give me a second" is for the question then
@@ -1866,22 +1867,22 @@ class Session:
         self.jobs.put((self.epoch, text, self.recent[-8:], None))
 
     def ends(self, text):
-        """Do these words only end what goes on by itself: a page that scrolls, a key that is held? An open question comes first, and in the middle of a job "stop" means all of it."""
-        return words.is_enough(text) and (self.terppilot.roll.on or held.on() and not self.pending and not ((self.active or self.his_part()) and words.is_stop(text)))
+        """Do these words only end what goes on by itself: a page that scrolls, a key that is held, the mouse that glides? An open question comes first, and in the middle of a job "stop" means all of it."""
+        return words.is_enough(text) and (self.terppilot.roll.on or (held.on() or glide.on()) and not self.pending and not ((self.active or self.his_part()) and words.is_stop(text)))
 
     def enough(self, text, ended=None):
         """"Stop", "that's good": the page stops scrolling, what is held down is let go, and these words are spent."""
-        what = held.let_go()
+        what, still = held.let_go(), glide.let_go()
         self.terppilot.roll.stop()
         self.log("rolled", why=text)
-        self.push(t="note", text=f"Let go of {what}" if what else "Stopped scrolling")
+        self.push(t="note", text=f"Let go of {what}" if what else "The mouse stands still" if still else "Stopped scrolling")
         with self.lane:
             if ended:
                 self.claims(text, ended)
             self.handed, self.kept, self.owed, self.piece = words.clean(text), "", 0.0, ("", 0.0)
             self.settle_claim()
         try:
-            self.voice.know(f"{f'You let go of {what}' if what else 'The page has stopped scrolling'}, as the user asked. Say nothing about it.")
+            self.voice.know(f"{f'You let go of {what}' if what else 'The mouse has stopped' if still else 'The page has stopped scrolling'}, as the user asked. Say nothing about it.")
         except RuntimeError as e:
             self.log("note", text=str(e))
 
