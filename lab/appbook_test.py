@@ -121,6 +121,7 @@ check("nor is every full stop an end", his("Directions to St. Louis") and his("S
 check("his quotation marks end none of theirs", appbook.filled("https://a.com/?q=%22{}%22", 'a "b" c').count("%22") == 2)
 for text, q in {'Search GitHub code for "memory leak" language:cpp': "%22memory+leak%22+language%3Acpp", 'Search GitHub code for "memory leak"': "%22memory+leak%22", 'Search GitHub code for language:cpp "memory leak".': "language%3Acpp+%22memory+leak%22", 'Search GitHub code for memory leak"': "memory+leak"}.items():
     got = his(text); check(f"quotation marks stay in pairs: {text}", got and got["go"].endswith("=" + q), got)
+check("a name in the path has none", appbook.filled("https://a.com/quote/{}", '"AAPL"') == "https://a.com/quote/AAPL")
 check("Iron Man keeps his name", "iron+man" in his("Search IMDb for Iron Man")["go"].casefold() and "man" not in his("Search eBay for lamps, man")["go"], his("Search IMDb for Iron Man"))
 check("a dot in an address is no trick", appbook.on("https://github.com/a/b/blob/main/.github/ci.yml", "github.com") and appbook.on("https://github.com/search?q=a%5Cb/.net", "github.com") and not appbook.on("https://github.com/a/..", "github.com"))
 check("a portal belongs to one language", appbook.account("https://en.wikipedia.org/wiki/Portal:Current_events", "https://de.wikipedia.org/wiki/A").startswith("https://en."))
@@ -129,6 +130,7 @@ check("the Wikipedia in front keeps its language", appbook.account("https://en.w
 check("the program in front is not left for a page", not appbook.Appbook(Fake(asked="", log=None)).runs(github, SL) and A.runs(slack, SL))
 both = appbook.Appbook(Fake(asked="", log=None)); both.book = appbook.Book([dict(base, exe=["thing.exe"], place=[dict(say=["orders"], url="https://thing.com/orders")])]); both.programs = lambda: {"thing.exe", "notepad.exe"}; open_too = both.quick("open my thing orders", PAD)
 both.programs = lambda: {"notepad.exe"}; check("nor while it is open behind another window, and without it the page opens", not open_too and both.quick("open my thing orders", PAD)["go"].endswith("/orders") and both.quick("open my thing orders", None), open_too)
+both.programs = lambda: {"thing.exe"}; both.book = appbook.Book([dict(base, says=["thing", "thing web"], exe=["thing.exe"], place=[dict(say=["orders"], url="https://thing.com/orders")])]); check("the web is what he said", both.quick("open the orders on thing web", PAD) and not both.quick("open the orders on thing", PAD))
 hasty = Window("chrome.exe"); hasty.hasty = True; check("his ears do not wait for a browser", A.where(hasty)() == "")
 
 firm = appbook.Appbook(Fake(asked="", log=None)); firm.book = appbook.Book([dict(base, site=["thing.com"], place=[dict(say=["orders"], here="/orders")], find=[dict(say=["orders"], here="/s?q={}")])])

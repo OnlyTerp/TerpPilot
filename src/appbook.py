@@ -274,6 +274,8 @@ def filled(url, said):
     """His words in the address: a space is %20 in its path and + behind the question mark."""
     if '%22{}%22' in url:                       # the site wants them in quotation marks, and one of his would end them
         said = said.replace('"', " ")
+    if "?" not in url.partition("{}")[0]:       # a part of the path is a name, such as a ticker or a word, and no search that knows quotation marks
+        said = said.replace('"', "")
     return url.replace("{}", quote(said, safe="") if "?" not in url.partition("{}")[0] else quote_plus(said))
 
 
@@ -319,7 +321,7 @@ class Appbook:
 
     def quick(self, text, window):
         t = reflex.plain(text)
-        if not reflex.home_of(t) and (hit := self.book.place(t)) and not self.runs(hit[0], window) and (url := self.address(*hit, window)):
+        if not reflex.home_of(t) and (hit := self.book.place(t)) and (re.search(r"\bweb\b", t) or not self.runs(hit[0], window)) and (url := self.address(*hit, window)):
             return Sure(do="appbook", go=url, told=f"Opened {hit[0]['name']}: {hit[1]['say'][0]}", more=True)
         if hit := self.book.find(t):
             app, x, said = hit
