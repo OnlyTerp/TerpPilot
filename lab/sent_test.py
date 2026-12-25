@@ -102,10 +102,20 @@ def rules():
         c = book.ask(dict(use="local", model=d[0], to=d[1], role="plan", rules=9), f'Problem: these checks do not hold: "{d[5]}".\nWindow: "{d[6]}"\n[1] {d[7]} "{d[0]}"\n[2] button "{d[8]}" = "{d[1]}"\n' + flat(dict(window=1, app=d[9], title=d[10])), None, 0)
         c.out = [f'set 2 "{d[11]}"\n' + flat({"do": d[12], "x": d[13]}) + f'\nopen "{d[3]}"']; e = book.ask(dict(use="api", model=f"gpt-6.2-{d[14]}", to="", role="other", rules=9), d[15], pic, 0); e.wrong = RuntimeError(d[0])
         for kind, f in (("step", dict(text=f"Typed {d[16]}", ok=True, ms=3)), ("step", dict(text=d[17], ok=False, ms=3)), ("hold", dict(what=d[0])), ("answer", dict(yes=True, how=d[1])), ("away", dict(why=d[2]))): book.note(kind, f)
+        def fails():                    # an exception with his words in its text, its cause, its values and its name
+            try: privacy.names.write(type(d[5], (), {d[6]: d[7]})())
+            except Exception as e: raise type(d[8], (ValueError,), {})(d[9], d[0]) from e
+        try: fails()
+        except Exception as x_: book.note("fault", dict(error=x_, why=d[10], code=d[11]))
+        book.note("fault", dict(error=d[12], code=d[13]))
         book.told(d[18]); book.over(book.list[-1].goal, d[19], d[0], 9)
         r = book.list[-1]; r.at = c.at = c.first = c.end = e.at = e.end = r.over = 5.0; r.marks = [(5.0, *m[1:]) for m in r.marks]; return view()["report"]
     one, two = told("Berta", 10), told("Wilma", 40); check("a report holds nothing of his: other names, addresses, files, texts and errors, the same report", one == two and not re.search("(?i)berta|docx|example/", one), (one, two)); print("\n".join("     " + x for x in one.split("\n")))
     check("and says what helps", all(x in one for x in ("set, another step, open", "its proof did not hold", "1 button", "with a picture", "step: typed, worked", "waits for a yes", "local model", "gpt 6.2")), one)
+    check("which TerpPilot it was, and the place where it went wrong", re.search(r"^TerpPilot \d+\.\d[\d.]*, one request\.", one, re.M) and re.search(r"why: ValueError < \w+ privacy\.write:\d+$", one, re.M), one)
+    Model.says[:] = ['{"do":"click","id":4711}', '{"do":"answer","say":"I could not."}']; ask("press the Alpenrose"); why = re.findall(r"why: (.*)", view()["report"]); check("through the real session: a step that failed says where", len(why) == 1 and re.match(r"\w+ pilot\.\w+:\d+", why[0]), view()["report"])
+    Model.says[:] = ["DOWN"] * 3; ask("the Alpenrose again"); lines = view()["report"].split("\n"); why = [x for x in lines if "why: " in x]; check("and a request that ended with an error says why, without a word of it", why and re.search(r"why: \w+ brain\.\w+:\d+", why[-1]) and lines[-1].endswith("ended: error") and "Alpenrose" not in "".join(lines), lines); print("\n".join("     " + x for x in why)); Model.says[:] = []
+    pondered = s.think; s.think = lambda goal, *_: {}[goal]; Model.says[:] = ['{"do":"think","needs":"nothing"}']; ask("why is the Alpenrose red"); s.think = pondered; lines = view()["report"].split("\n"); check("one that broke off in app.py as well", re.search(r"why: KeyError app\.carry_out:\d+", "\n".join(lines)) and "Alpenrose" not in "".join(lines), lines)
 
     # forgetting, room, speed
     Model.says[:] = []; ask("the plumber is called Hedwig"); ask("Forget the last ten minutes"); check("forget the last ten minutes takes it, through the real session", "Hedwig" not in flat([view(i) for i in range(view()["of"])]) and not any(c for r in book.list for c in r.calls), [view(i) for i in range(view()["of"])])

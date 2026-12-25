@@ -177,7 +177,7 @@ def with_players():
         d.opener = started; r = go("play some ragtime"); time.sleep(.3); check("without a browser one is started, and his window is in front again", r["status"] == "done" and heard()[0][1] == "ragtime mix number 1" and top() == work and d.front == work, see(r)); cover()
         # the Spotify app: a window with that page and no tabs stands in for it
         quiet(); known = {x["window_id"] for x in d.windows()}; real([lc.CH, "--user-data-dir=" + lc.PROFILE, "--app=" + site.AT + "//open.spotify.com/search/"]); [time.sleep(.25) for _ in range(40) if not any(x["window_id"] not in known for x in d.windows())]; time.sleep(2.5); app[0] = next(x["window_id"] for x in d.windows() if x["window_id"] not in known)
-        rows = d.windows; d.windows = lambda: [dict(x, app_name="Spotify.exe") if x["window_id"] == app[0] else x for x in rows()]; cover(); time.sleep(1); n = len(tabs())
+        rows = d.windows; d.windows = lambda *age: [dict(x, app_name="Spotify.exe") if x["window_id"] == app[0] else x for x in rows(*age)]; cover(); time.sleep(1); n = len(tabs())
         r = go("play some jazz"); check("the Spotify app comes first, behind his window, with a playlist", r["status"] == "done" and [x[2] for x in heard()] == ["jazz classics"] and "on Spotify" in r["say"] and r["front"] == work and len(tabs()) == n, f"{see(r)} {heard()} {n} {tabs()}")
         r = go("something else"); check("and something else in it", heard()[0][1] == "jazz for work" and r["front"] == work, see(r))
         r = go("play Blue Train by Lab Band"); check("a song by its name is not looked for among the playlists", heard()[0][1] == "blue train by lab band by Somebody Else", see(r)); d.windows = rows

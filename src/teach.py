@@ -664,7 +664,7 @@ class Teach:
 
     def noted(self, request, result):
         """What he asked for in words while he showed the rest by hand is a step as well."""
-        if self.watch and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
+        if self.watch and not getattr(self.host, "by_phone", False) and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
             self.watch.steps.append(dict(do="ask", text=one(request, 300), name="", role="", when=time.time(), asks=False, hwnd=None))
             self.watch.show(cap(request))
 
@@ -691,6 +691,8 @@ class Teach:
             self.watch.todo.put("end")
 
     def serve(self, step, window=None):
+        if getattr(self.host, "by_phone", False):         # what is kept here runs later as his own word
+            raise Trouble("showing me something is done at the PC")
         do = dict(watch=self.begin, done=self.done, drop=self.drop, undo=self.undo, name=self.name, blank=self.blank, less=self.less, step=self.step).get(str(step.get("act")))
         if not do:
             raise Trouble(f"{step.get('act')!r} is not something I can do with what he shows me")
@@ -844,13 +846,13 @@ class Teach:
         self.store(self.fresh[0], r)
 
     # ---- doing it again --------------------------------------------------------
-    def ready(self, name, r, given):
-        """The steps with this time's words in them, as (request, step). habits.py asks for them before a routine starts."""
+    def ready(self, name, r, given, said=None):
+        """The steps with this time's words in them, as (request, step). habits.py asks for them before a routine starts. said: his sentence, if it was an earlier one."""
         blanks, sets = r["blanks"], [d["as"] for d in r["taught"].values() if d["do"] == "set"]
         if not isinstance(given, dict):
             one_way = list(blanks) or sets
             given = {one_way[0]: given} if given and len(one_way) == 1 else {}
-        given = {key(k): spelled(one(v, 2000), self.host.said or "") for k, v in given.items() if v}
+        given = {key(k): spelled(one(v, 2000), (self.host.said if said is None else said) or "") for k, v in given.items() if v}
         if missing := [b for b in blanks if b not in given]:
             raise Trouble(f"{name} needs to know: {', '.join(missing)}")
         if wrong := [k for k in given if k not in blanks and k not in sets]:

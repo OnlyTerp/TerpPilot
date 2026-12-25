@@ -76,7 +76,7 @@ def session():
     def begin(voice, **chosen):
         soak.how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["use"] = voice, "off", ["listen", "hearsay", "habits", "privacy"]; soak.seen.clear()
         s = soak.app.Session(soak.push, set(), soak.OUT / "data/calls"); (soak.OUT / "data").mkdir(exist_ok=True); (soak.OUT / "data/settings.json").write_text(json.dumps(chosen), "utf-8")
-        s.ears = Fake(model=1, up=Fake(wait=lambda t: True), talking=False, since=0.0, close=lambda: None, failed=None); s.host.listen.checked = 0.0; return s
+        s.ears = Fake(model=1, up=Fake(wait=lambda t: True), talking=False, since=0.0, feed=lambda data: None, close=lambda: None, failed=None); s.host.listen.checked = 0.0; return s
     def asks(text, yes=None, wait=30):
         """(what came of it, the question he got)"""
         back = soak.later(s, text, wait); hold = until(lambda: s.pending and s.pending.get("card"), 1.5 if yes is None else 8)
@@ -101,6 +101,7 @@ def session():
     n = len(told()); Tap.waiting.clear(); plays("Priya?"); time.sleep(.8); check("then nothing is taken in or told any more", len(told()) == n and s.host.listen.ring.n == 0)
     check("nobody's words are in a log or on the disk, and no sound", not any(w in logs() for w in ("violet", "Could Priya look", "are you there")) and not [p for p in soak.OUT.rglob("*") if p.suffix in (".wav", ".raw", ".flac") or p.is_file() and p.stat().st_size > 1e6])
     asks("tell me when they say Priya", True); h.clicked(dict(t="hears", do="stop")); check("a click on the sign ends it", not h.on and until(lambda: not Tap.open, 2)); asks("tell me when they say Priya", True); s.goodbye("Okay, stop listening"); check("\u201cstop listening\u201d ends this as well", not h.on)
+    for long, want in (("100 minutes", "1 hour 40 minutes"), ("one minute", "1 minute"), ("two hours", "2 hours")): r = asks(f"tell me when they say Priya for {long}", True)[0]; check(f"it says how long: {want}", f" for the next {want}." in r[1], r); h.end()
     asks("tell me when they say Priya for 20 minutes", True); check("for as long as he said", h.job.until - time.monotonic() < 1201); h.job.until = 0; check("its time is over: told, and it ends", until(lambda: not h.on, 2) and until(lambda: any("time you gave me" in m["text"] for m in pushed("saying")), 2))
     asks("tell me when they say Priya", True); h.job.at = s.host.listen.ring.loud = -9e9; check("nothing was played for long: it ends", until(lambda: not h.on, 2) and until(lambda: any("quiet for 20" in m["text"] for m in pushed("saying")), 2)); until(lambda: not Tap.open, 2)
     asks("tell me when they say Priya", True); was = hearsay.BACK_TO; hearsay.BACK_TO = hearsay.WINDOW; hearsay.time = Fake(monotonic=time.monotonic, sleep=time.sleep, perf_counter=lambda: 50 * time.perf_counter()); hearsay.Hearsay.read, read_ = lambda self, x, job: time.sleep(.2) or "", hearsay.Hearsay.read
@@ -140,7 +141,7 @@ def session():
     players.clear(); now["playing"] = True; asks("play the last 2 seconds again"); h.clicked(dict(t="hears", n=h.n, do="over")); check("it is over: the player goes on", players == ["pause", "play"], players); 
     players.clear(); now["playing"] = True; asks("loop the last 2 seconds"); asks("loop the last second"); check("another piece while one plays: the player still waits", players == ["pause"] and h.now, players); h.clicked(dict(t="draw bar")); check("the page is gone: the player goes on", players == ["pause", "play"] and not h.now, players)
     page[0] = "broken"; r, q = asks("play it again slower"); check("the bar could not play it: he hears that", r[0] != "done" and "could not play" in r[1], r); page[0] = False
-    asks("forget the last ten minutes", True); check("he has it forget: the piece is gone too", h.clip is None and h.wav is None and s.host.listen.full.n < FULL, (s.host.listen.full.n,)); h.end(); s.close(); check("closed: nothing goes on", not h.on and until(lambda: not Tap.open, 2))
+    asks("forget the last ten minutes", True); check("he has it forget: the piece is gone too", h.clip is None and h.wav is None and not s.host.listen.full.loud, (s.host.listen.full.n, s.host.listen.full.loud)); h.end(); s.close(); check("closed: nothing goes on", not h.on and until(lambda: not Tap.open, 2))
 
     # in a call, with the switch on
     s = begin("chatgpt", listen=True); h = s.host.hearsay; s.start("v=0", None); until(lambda: s.state == "live"); n = len(soak.got("codex")); r, q = asks("tell me when they say Priya"); check("the switch is on: no question", h.on and not q, (r, q)); read = lambda: [m["what"] for m in soak.got("codex")[n:] if "They said" in m["what"]]

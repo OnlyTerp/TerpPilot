@@ -51,12 +51,12 @@ def site(host):
 
 class Desktop:
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
+    listed = [], [], 0.0            # the last list of windows: what Windows said then, what the driver said, and when
 
     def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
         self.hands, self.memory, self.eyes, self.mine = hands, memory, eyes, mine
         self.only = only            # tests: the only processes that may be seen or touched, and then nothing else is started either
         self.front, self.numbers, self.apps, self.counting = None, {}, None, threading.Lock()
-        self.listed = [], [], 0.0           # the last list of windows: what Windows said then, what the driver said, and when
         self.rolling = lambda: False    # is a page scrolling by itself right now
         self.seen = {}              # when each title was last in front, to know which of two Twitch tabs he means
         self.watching, self.opener = True, self.start
@@ -200,15 +200,16 @@ class Desktop:
             out += [t["label"] for t in page.tabs(hwnd)[:40]]
         return out + list(self.seen)[-30:] + [a["name"] for a in (self.apps or {}).values()]
 
-    def windows(self):
-        """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed."""
+    def windows(self, age=2):
+        """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed.
+        age: seconds after which it is asked for in any case. Whoever waits for a new window wants less, in case the driver notices something that Windows did not tell."""
         now, (names, listed, when) = [(*x, *native.shape(x[0])) for x in native.titles()], self.listed
-        if now != names or not listed or time.perf_counter() - when > 2 or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
+        if now != names or not listed or time.perf_counter() - when > age or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
             when = time.perf_counter()
             try:
                 r = self.hands.call("list_windows")
             except RuntimeError as e:
-                if str(e) != MISSING:
+                if str(e) != MISSING and getattr(self.hands, "version", "") != "?":         # "?": it has never started, because security software stops it, for one. That is as good as missing
                     raise
                 r = dict(ok=True, data=dict(windows=[]))         # without the driver no window can be worked in, but a question, a timer and his lists need none
             if not r["ok"]:
@@ -347,15 +348,35 @@ class Desktop:
             return (title, url) != was and site(urlsplit(url).hostname) == site(parts.hostname)
         return title != (was or [""])[0] and words.site(title) != title
 
+    def arriving(self, before, seconds):
+        """The list of windows again and again, while one that was not there before is on its way. Windows is looked at every 20 ms. The driver, whose list takes 40 to 180, is asked
+        when a window that is new, or the one in front, looks different, and every 150 ms in any case: a title that counts or blinks does not keep it busy. Neither does "Loading 37%",
+        nor one that was there all along and is no window of his, such as one kept out of sight: of that it only matters whether it can be seen now."""
+        end, seen, asked, old = time.perf_counter() + seconds, None, 0.0, {x[0] for x in self.listed[0] or ()}
+        while time.perf_counter() < end:
+            new = [(*x, *native.shape(x[0])) for x in native.titles() if x[0] not in before]
+            now = native.u.GetForegroundWindow(), [(x[0], *x[-2:]) if x[0] in old else (*x[:2], re.sub(r"\d+", "0", x[2]), *x[3:]) for x in new]
+            if now != seen or time.perf_counter() - asked > .15:
+                yield self.windows(.15)
+                seen, asked = now, time.perf_counter()
+            time.sleep(.02)
+
+    def met(self, x):
+        """Bring a window to the front that has just come up. Nothing, if it is gone already: the first picture of an app that starts is, and its real window is still to come."""
+        try:
+            return self.front_of(x)
+        except Stop:
+            if any(h == x["window_id"] for h, *_ in native.titles()):
+                raise
+            return None
+
     def folder(self, name):
         before = {x["window_id"] for x in self.windows()}
         self.start(FOLDERS[name])
-        end = time.perf_counter() + 6
-        while time.perf_counter() < end:
-            for x in self.windows():
-                if x["app_name"].casefold() == "explorer.exe" and (x["window_id"] not in before or x["window_id"] == native.u.GetForegroundWindow()):
-                    return self.front_of(x)
-            time.sleep(.1)
+        for there in self.arriving(before, 6):
+            for x in there:
+                if x["app_name"].casefold() == "explorer.exe" and (x["window_id"] not in before or x["window_id"] == native.u.GetForegroundWindow()) and (it := self.met(x)) is not None:
+                    return it
         raise Stop(f"the {name} folder did not open")
 
     def installed(self, hands=None):
@@ -418,11 +439,9 @@ class Desktop:
             raise Stop(f"no installed app is called {name!r}")
         app, before = self.apps[near[0]], {x["window_id"] for x in self.windows()}
         self.start(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
-        end = time.perf_counter() + 12
-        while time.perf_counter() < end:
-            for x in self.windows():
+        for there in self.arriving(before, 12):
+            for x in there:
                 if x["window_id"] not in before and (want in plain(x["title"]) or want in plain(x["app_name"]) or
-                                                     near[0] in plain(x["title"])):
-                    return self.front_of(x)
-            time.sleep(.15)
+                                                     near[0] in plain(x["title"])) and (it := self.met(x)) is not None:
+                    return it
         raise Stop(f"{app['name']} was started, but its window did not appear")

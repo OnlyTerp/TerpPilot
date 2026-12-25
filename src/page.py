@@ -1204,6 +1204,9 @@ class Lift:
             self.wheel(-far, .15)               # the keys that say stop may still be down
 
 
+GLIMPSE = .01               # between two looks for all of a typed text, or for a tab that is to go. A look is cheap. What the old text of the box could pass for is looked for less often: see pause()
+
+
 def bubbles(hwnd):
     """Small windows with a title that belong to this one: "example.com wants to know your location". Gives each one, and the part to read."""
     out, x, his = [], None, fox(hwnd)
@@ -1918,8 +1921,9 @@ class Page(Window):
             x.GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
         end = time.perf_counter() + 2
         while time.perf_counter() < end:
-            time.sleep(.05)
-            if now["id"] not in [t["id"] for t in tabs(self.at["window_id"])]:
+            time.sleep(GLIMPSE)
+            left = [t["id"] for t in tabs(self.at["window_id"])]
+            if left and now["id"] not in left:              # there were two at least, so none at all means that they could not be read just now
                 return
         raise Stop("the tab is still open; the page may be asking something first")
 
@@ -2749,6 +2753,11 @@ class Page(Window):
         except comtypes.COMError:
             return True
 
+    def pause(self, r, had, text):
+        """Seconds between two looks for a text typed after `had`. "yes" after "yes yes" seems to be there before a letter has arrived, so that one is given longer.
+        So is one with emoji: pictures that were there before count for them, and ":tada: a" is found in half of ":tada:"."""
+        return .03 if re.search(EMOJI, text, re.I) or self.took(r, text, had + text.rstrip()[:-1], True) else GLIMPSE
+
     def exact(self, r):
         """All that is in a box, with the spaces and empty lines at both ends, for giving it back whole. When it cannot be read that is said: it may be full."""
         try:
@@ -2788,8 +2797,9 @@ class Page(Window):
         if (sent := self.letters(r, mine, value, many, self.so_far(r, had), had_it)) < len(value):
             return self.finish(r, had, said, max(0, sent - len(value) + len(said)), many, seen)
         was, end = " ".join((had.rpartition("\n")[0] if waits else had).split()), time.perf_counter() + 1.2 + len(value) / 1000          # was: a sign that waits can go, or become another one
+        pause = self.pause(r, had, value)
         while time.perf_counter() < end:
-            time.sleep(.03)
+            time.sleep(pause)
             shown = " ".join(self.all_of(r).split())
             new = beyond(had, shown)            # the same words can have stood there before
             if waits and new == shown:
@@ -2853,7 +2863,7 @@ class Page(Window):
         except Astray:
             lost = True
         text = flow.text
-        end = time.perf_counter() + 1.2 + len(text) / 1000
+        end, pause = time.perf_counter() + 1.2 + len(text) / 1000, self.pause(r, had, text)
         while not lost and time.perf_counter() < end:
             shown = " ".join(self.all_of(r).split())
             now, new = flat(shown), beyond(had, shown) if add and not here else shown        # the same words can have stood there before, or he writes in it as well
@@ -2862,7 +2872,7 @@ class Page(Window):
             if (new != shown or here or not add or not was.strip() or not self.fox) and self.took(r, text, new, True if new == shown else "start", seen if add and not here else 0) and \
                     (add or len(now) <= len(flat(text)) + 2 or self.took(r, text, shown)) and self.keeps_numbers(r, text):
                 return
-            time.sleep(.03)
+            time.sleep(pause)
         if here:
             raise Stop("not all of the text arrived where the cursor was")
         if add and (had or self.pictures(r)):
@@ -3125,8 +3135,9 @@ class Page(Window):
             if not whole:                       # he went to another box meanwhile
                 return self.anew(r, value)
             now, since, end = None, 0, time.perf_counter() + 1 + len(flat) / 1000
+            again = .03 if not want or self.took(r, want, had) else GLIMPSE        # the same text once more, or none: what stood there, or a box that cannot be read just now, looks like it
             while time.perf_counter() < end:
-                time.sleep(.03)
+                time.sleep(again)
                 seen = text()
                 if seen == want or self.took(r, flat, seen):
                     if self.keeps_numbers(r, flat):

@@ -40,7 +40,7 @@ def words_alone():
     for want, label, ok in (("claim", "Claim", 1), ("claim", "Claim reward", 1), ("claim", "Claim later", 0), ("claim", "Unclaim", 0), ("claim", "Claim your free gift", 0), ("skip ad", "Skip Ad", 1), ("start", "Start over", 0), ("старт", "Старт", 1), ("go", "Going", 0), ("领取", "领取", 1), ("claim", "", 0), ("", "Claim", 0)):
         check(f"{want!r} is {'' if ok else 'not '}{label!r}", react.called(want, label) == bool(ok))
     video = Fake(tap=1, app="chrome.exe", title="How to win 2048 - YouTube", url="https://www.youtube.com/watch?v=x"); check("this, on a video about 2048, is the video", quick("play this", video) is None and quick("play it", video) is None)
-    for want, label, ok in (("1", "-1", 0), ("1", "+1", 0), ("+1", "+1", 1), ("-1", "\u22121", 1), ("schliessen", "Schlie\u00dfen", 1), ("let's go", "Let\u2019s go", 1), ("accept", "Accept all", 0)): check(f"{want!r} is {'' if ok else 'not '}{label!r}", react.called(want, label) == bool(ok))
+    for want, label, ok in (("1", "-1", 0), ("1", "+1", 0), ("+1", "+1", 1), ("-1", "\u22121", 1), ("schliessen", "Schlie\u00dfen", 1), ("let's go", "Let\u2019s go", 1), ("accept", "Accept all", 0), ("log", "Log out", 0), ("claim", "Claim nothing", 0)): check(f"{want!r} is {'' if ok else 'not '}{label!r}", react.called(want, label) == bool(ok))
     check("a long text with the word in it does not say it", not react.has("go", "We have to go through a few more things before the sale can begin today"))
     check("what it says, as whole words", react.has("go", "Ready, set, Go!") and not react.has("go", "Going") and not react.has("", "x"))
     for u, ok in (("https://lichess.org/abc", 1), ("https://www.chess.com/play/online", 1), ("https://agar.io/", 1), ("https://play2048.co/", 0), ("https://notlichess.org/", 0), ("http://127.0.0.1:81/2048.html", 0)): check(f"{u} is {'' if ok else 'not '}played with others", bool(react.SHARED.search(react.site(u))) == bool(ok))
@@ -71,6 +71,17 @@ def again():
         except react.Trouble as e: return str(e)
     r.broad = True; tabs = [broad(tab=x) for x in ("Concert tickets | Shop", "Jira tickets", "Steam: Trade offers", "Swap - Uniswap")]; check("what another tab is called does not matter", tabs == [None] * 4, tabs)
     own = [broad(**x) for x in (dict(title="Concert tickets"), dict(url="https://swap.test/"), dict(label="Your bid"), dict(value="trade"))]; check("the same in its title, its address, its words or a box does", all(own), own)
+
+
+def coloured():
+    """A field that is only a place in the picture, with words in it: there is no button to ask about, so what asks for a yes elsewhere is not pressed at all."""
+    import react
+    def field(text):
+        taps, page = [], Fake(tap=lambda *a, **k: taps.append(a)); r = react.React(Fake(terppilot=Fake(check=lambda: None))); r.scene = lambda page: [(50020, text, (110, 110, 290, 140), None)]; r.unchanged = r.rest = lambda *a: None
+        try: r.press(dict(spot=(200, 125), at=(100, 100, 300, 150)), page, {}, clock()); return len(taps), ""
+        except react.Trouble as e: return len(taps), str(e)
+    for text in ("Buy now", "Bet $50", "Stake 100", "Wager", "Reserve"): got = field(text); check(f"a coloured field that says {text} is not pressed", got[0] == 0 and text in got[1], got)
+    for text in ("Click now!", "Go", "Better luck"): got = field(text); check(f"a coloured field that says {text} is", got == (1, ""), got)
 
 
 def standing():
@@ -295,7 +306,23 @@ $t = [Windows.Forms.Timer]::new(); $t.Interval = 40; $t.add_Tick({ if (Test-Path
         s.close(); lab.lc.stop()
 
 
+def number_game_manners():
+    """A planner may say "play" on any page, and a 2 can stand in a button that pays."""
+    import react
+    def lies(*roles):             # what stands at that spot, from the inside out
+        part = None
+        for r in reversed(roles): part = Fake(accRole=lambda _, r=r: r, accParent=part, QueryInterface=lambda _, me=[]: me[0]); part.QueryInterface.__defaults__[0].append(part)
+        return Fake(guess=lambda x, y: Fake(accHitTest=lambda x, y: part))
+    free = react.React.idle_spot
+    check("a number on a board may be clicked", free(lies(41, 42, 15), 1, 1)); check("one in a button may not", not free(lies(41, 43, 15), 1, 1)); check("nor one in a link, however deep", not free(lies(41, 20, 20, 30, 15), 1, 1))
+    check("nor one where nothing answers", not free(Fake(guess=lambda x, y: None), 1, 1) and not free(lies(), 1, 1))
+    pressed = []; page = Fake(title="Pay 2 or 4", url="https://shop.test/", key=pressed.append, tap=lambda *a: pressed.append(a)); r = react.React(Fake(terppilot=Fake(order="sort this out", spoken="", check=lambda: None)))
+    try: r.play(page, 0, 5); said = ""
+    except react.Trouble as e: said = str(e)
+    check("a page that is no 2048 gets no key and no click", "not a 2048" in said and not pressed, (said, pressed))
+
+
 if __name__ == "__main__":
     if "page" in sys.argv: whole([x for x in sys.argv[1:] if x != "page"])
-    else: words_alone(); again(); standing(); board()
+    else: words_alone(); again(); coloured(); standing(); board(); number_game_manners()
     print("ALL GOOD" if not bad else f"{len(bad)} BAD: {bad}"); sys.stdout.flush(); os._exit(bool(bad))

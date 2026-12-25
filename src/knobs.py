@@ -229,17 +229,17 @@ def crowd(window, most=100):
     """Which rows not to tell, and which to tell first. Parts of scroll bars and the numbers beside a table are nothing to anybody, and of a long table or list
     the beginning is enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
     skip, first, lines, count = set(), set(), set(), {}
-    line = lambda e: (m := re.search(r"\bRow (\d+)\b", e.get("label") or "")) and m[1]
+    at = {i: m[1] for i, e in window.rows.items() if "Row " in (x := e.get("label") or "") and (m := re.search(r"\bRow (\d+)\b", x))}       # once for each, because a big window has thousands of them
     for i, e in window.rows.items():
         if window.sought and window.sought in f"{e.get('label') or ''} {e.get('value') or ''}".casefold():
             first.add(i)
-            lines.add(line(e))
-    first |= {i for i, e in window.rows.items() if line(e) and line(e) in lines}
+            lines.add(at.get(i))
+    first |= {i for i, row in at.items() if row in lines}
     for i, e in window.rows.items():
         if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"Row \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
-        elif i not in first and (line(e) or e["role"] in ("DataItem", "ListItem", "TreeItem")):
-            group = "table" if line(e) else (e.get("parent_index"), e["role"])
+        elif i not in first and (i in at or e["role"] in ("DataItem", "ListItem", "TreeItem")):
+            group = "table" if i in at else (e.get("parent_index"), e["role"])
             count[group] = count.get(group, 0) + 1
             if count[group] > most and not e.get("selected"):
                 skip.add(i)
@@ -248,11 +248,16 @@ def crowd(window, most=100):
 
 # ---- setting a value ------------------------------------------------------------
 def number(value):
-    m = re.fullmatch(r"\s*(-?[\d.,]+)\s*(%?).*", str(value))
+    m = re.fullmatch(r"\s*(-?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.])(?:,\d+)?|[\d.,]+))\s*(%?).*", str(value))
     if not m:
         raise ValueError(f"{value!r} is not a number")
-    said = m[1].replace(",", "." if re.fullmatch(r"-?\d+,\d\d?", m[1]) else "")        # 3,5 is three and a half
-    return float(said), bool(m[2])
+    said = re.sub(r"\s", "", m[1]).rstrip(".,")
+    if re.fullmatch(r"-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}|\d+,\d\d?|0,\d+)", said):      # 1.234,5 and 1.234.567 as half the world writes them, and 3,5 is three and a half
+        said = said.replace(".", "").replace(",", ".")
+    try:
+        return float(said.replace(",", "")), bool(m[2])
+    except ValueError:
+        raise ValueError(f"{value!r} is not a number") from None
 
 
 def put(window, row, value):
@@ -364,9 +369,16 @@ def when(text):
     return out
 
 
+ORDER = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split()
+DAYS = {w: i + 1 for i, w in enumerate(ORDER)} | {f"{ten} {w}": n + i + 1 for ten, n in (("twenty", 20), ("thirty", 30)) for i, w in enumerate(ORDER[:9]) if n + i < 31} | {"thirtieth": 30}
+SPELLED = re.compile(rf"(?i)\b(?:{'|'.join(sorted((d.replace(' ', '[ -]') for d in DAYS), key=len, reverse=True))})\b")
+LOOSE = re.compile(r"(?i)\bat \d+\b(?!:| ?[ap]\b| ?[ap]\.?m\b)|\b\d+ ?o['\u2019 ]?clock\b|\b(?:half|quarter) (?:past|to)\b")       # a time that is not written out: its number would be taken for the day or the year
+
+
 def wish(value):
     """The date or the time he wants. Looked at before anything is touched: a wrong one must not leave half a date behind."""
-    want = when(value)
+    said = re.sub(r"(?i)\b(?:12(?::00)? ?)?(noon|midnight)\b", lambda m: "12:00" if m[1].lower() == "noon" else "0:00", SPELLED.sub(lambda m: str(DAYS[m[0].lower().replace("-", " ")]), value))
+    want = when(said) if not LOOSE.search(said) else {}
     if want.get("y", 100) < 100:
         want["y"] += 2000
     try:

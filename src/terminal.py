@@ -130,7 +130,7 @@ def read(hwnd):
 def clean(text):
     """Without the keys and passwords in it: this goes along with every request while the terminal is in front."""
     import privacy
-    return privacy.KEYS.sub(privacy.GONE, privacy.SETS.sub(r"\1" + privacy.GONE, text)) if privacy.HINT.search(text) else text
+    return privacy.KEYS.sub(privacy.GONE, privacy.SETS.sub(lambda m: (m[1] or m[2]) + privacy.GONE, text)) if privacy.HINT.search(text) else text
 
 
 def settle(window, stopped, most=4):

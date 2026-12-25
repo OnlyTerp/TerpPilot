@@ -9,6 +9,7 @@ import threading
 import time
 
 import parts
+from lease import Lease
 
 QUIET, AGAIN = 2.5, 5             # seconds without a word before somebody looks, and between two looks
 BROKEN = re.compile(r"(?i)unable to connect|connection (error|refused|reset|closed|aborted)|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|socket hang up|fetch failed|error sending request")
@@ -68,6 +69,15 @@ class Question:
 
     def __init__(self, brain, where):
         self.brain, self.where, self.heard, self.look, self.missed = brain, where, time.monotonic(), 0.0, 0
+        patience = getattr(brain, "patience", None)
+        self.lease = Lease(patience) if patience else None          # without one the brain has a reason to finish by itself, see brain.py
+
+    def unwanted(self):
+        """Dropped a while ago, and still open: the program behind it says nothing any more, and every later question would wait for it."""
+        if self.lease:
+            if self.brain.asking and self.brain.dropped:            # asking first: before this question has its number, dropped still speaks of the one before it
+                self.lease.drop()
+            self.lease.kill(lambda: end(self))
 
 
 OPEN, NEWS = [], threading.Condition()
@@ -80,6 +90,7 @@ def watch():
                 NEWS.wait()
             now = list(OPEN)
         for q in now:
+            q.unwanted()                        # before the look at the other end, which can take seconds
             t = time.monotonic()
             if t - q.heard < QUIET:
                 q.missed = 0
@@ -121,10 +132,13 @@ def guard(brain, where):
         try:
             return ask(text, heard, picture)
         except Exception as e:
+            if q.lease and q.lease.state == "killed":
+                raise                           # ended here, so it says nothing about the other end
             if q.missed > 1 or not getattr(e, "who", None) and (BROKEN.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
                 raise Away(where) from e
             raise
         finally:
+            q.lease and q.lease.over()          # before anybody can ask the next one
             OPEN.remove(q)
     brain.ask = asked
     return brain

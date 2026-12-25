@@ -199,12 +199,13 @@ def lines(items, site):
 
 
 def fresh(had, now):
-    """The lines that have come in since. A chat moves up, and old lines leave at the top or are taken out by a moderator."""
-    for most in dict.fromkeys((len(had), 4, 2, 1)):
-        for i in range(len(now), 0, -1):
-            n = min(i, len(had), most)
-            if n and now[i - n:i] == had[-n:]:
-                return now[i:]
+    """The lines that have come in since. A chat moves up, and old lines leave at the top or are taken out by a moderator, mostly the newest: then the last one that is still there counts."""
+    for end in range(len(had), 0, -1):
+        for most in dict.fromkeys((end, 4, 2, 1)):
+            for i in range(len(now), 0, -1):
+                n = min(i, end, most)
+                if now[i - n:i] == had[end - n:end]:
+                    return now[i:]
     return now
 
 

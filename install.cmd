@@ -11,7 +11,7 @@ if not exist "%~dp0src\install.ps1" (
   echo.
   goto end
 )
-powershell -NoProfile -Command "foreach ($s in 'MachinePolicy', 'UserPolicy') { if ((Get-ExecutionPolicy -Scope $s) -in 'Restricted', 'AllSigned') { exit 9 } }"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "foreach ($s in 'MachinePolicy', 'UserPolicy') { if ((Get-ExecutionPolicy -Scope $s) -in 'Restricted', 'AllSigned') { exit 9 } }"
 if errorlevel 9 (
   echo.
   echo   Whoever manages this PC does not allow PowerShell scripts, and the installer is one, src\install.ps1.
@@ -19,7 +19,7 @@ if errorlevel 9 (
   echo.
   goto end
 )
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0src\install.ps1" %*
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0src\install.ps1" %*
 set code=%errorlevel%
 :end
 rem double-clicked: the window would close before anybody could read it

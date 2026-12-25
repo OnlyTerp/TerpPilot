@@ -70,6 +70,12 @@ LASTS = re.compile(rf"(?:(?:quick|short|long) )?(?P<span>(?:an? )?half(?: an)? h
 
 def iso(text):
     """"2027-01-05", "2027-01-05 10:30" and "2027-01-05 10:30-11:15"."""
+    if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)", text):       # the end of it is a time zone, and not when it is over
+        try:
+            start = dt.datetime.fromisoformat(text).astimezone().replace(tzinfo=None)
+            return start, start + dt.timedelta(hours=1), False
+        except (ValueError, OverflowError, OSError):
+            return None
     m = re.fullmatch(r"(\d{4}-\d\d-\d\d)(?:[ T](?:at )?(\d\d?:\d\d)(?::\d\d)?)?(?: ?(?:-|to|until) ?(\d\d?:\d\d))?", text)
     try:
         at = lambda clock: dt.datetime.strptime(f"{m[1]} {clock}", "%Y-%m-%d %H:%M")
@@ -432,9 +438,9 @@ class Mailweb:
         self.outcome = f"{len(got)} emails fit. " + " ".join(f"{n}: {brief(m['label'])}." for n, m in enumerate(got[:3], 1)) + " Which one?"
         return self.outcome if step.get("sure") else "Nothing is open yet, these fit: " + "; ".join(f"{m['row']['id']}: {short(m['label'])}" for m in got)
 
-    def again(self, window, mail):
-        """The same mail, where it stands now."""
-        now = next((m for m in mails(window.steady()) if m["label"] == mail["label"]), None)
+    def again(self, window, mail, nth=0):
+        """The same mail, where it stands now. nth: which one of those that look exactly the same."""
+        now = next(iter([m for m in mails(window.steady()) if m["label"] == mail["label"]][nth:]), None)
         if not now:
             raise Trouble(f"the list has changed, and {short(mail['label'], 60)!r} is not there any more")
         return now
@@ -548,7 +554,7 @@ class Mailweb:
     def by(self, window, name):
         """The mails that show from this sender, and none that only has the name in its text."""
         want = set(words.clean(name))
-        return [m for m in self.search(window, f"from:({name})") if want <= set(words.clean(re.split(r" ?, ", m["label"])[0][:90]))]
+        return [m for m in self.search(window, f"from:({name})") if want <= set(words.clean((m["label"].split(" , ") if " , " in m["label"] else re.split(r" ?, ", m["label"]))[0][:90]))]          # Gmail ends the sender with " , ", and "Ortiz, Maya" goes on after its own comma
 
     def marked(self, window):
         """What a press on Delete is about: every mail that is ticked, also those further down, or the one that is open."""
@@ -604,12 +610,13 @@ class Mailweb:
             return 0
         labels, mine = sorted(m["label"] for m in want), []
         try:
-            for m in want:
-                now = self.again(window, m)
+            for i, m in enumerate(want):
+                nth = sum(x["label"] == m["label"] for x in want[:i])          # the same receipt twice on one day: both are ticked, and not the first one twice
+                now = self.again(window, m, nth)
                 if not now["box"]["selected"]:
                     window.click(now["box"])
                     mine.append(m["label"])
-                    self.wait(window, lambda w: self.again(w, m)["box"]["selected"], 1.5)
+                    self.wait(window, lambda w: self.again(w, m, nth)["box"]["selected"], 1.5)
             sure = want and sorted(self.marked(window.steady())) == labels
         except (Stop, Trouble):             # the list changed meanwhile
             sure = False
