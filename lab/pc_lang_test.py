@@ -195,7 +195,26 @@ def shares():
     got = [far(x) for x in ("resim.psd (%75)", "resim.psd @ %66,7", "image.psd @ 66,7\u202f%", "plum (75%)", "my%20file.txt", "a %20b", "%PATH%", "%500")]; check("how big a picture is shown, and other uses of the sign, are not", got == [None] * 8, got)
 
 
-for part in (old_files, commands, dates, frames, sliders, devices, explorer, marks, shares):
+def voices():
+    import comtypes, speech, tongue
+    from types import SimpleNamespace as N
+    class Token:
+        def __init__(s, name, lcid): s.name, s.lcid = name, lcid
+        def GetAttribute(s, _):
+            if s.lcid is None: raise comtypes.COMError(-1, "", None)
+            return s.lcid
+    def engine(*tokens, name=""):
+        e = speech.Engine.__new__(speech.Engine); e.found = list(tokens); e.names, e.name, e.code, e.voice, e.sound, e.title = [t.name for t in tokens], name, None, N(Voice=None), lambda t: None, ""
+        return e
+    katja, zira = Token("Microsoft Katja - Deutsch (Deutschland)", "407"), Token("Microsoft Zira - Englisch (USA)", "409")
+    e = engine(katja, zira); e.speaks("en"); check("a German PC: its English voice reads English", e.voice.Voice is zira and e.english, e.title)
+    e = engine(katja, Token("Microsoft George - anglais", "809")); e.speaks("en"); check("a British one", "George" in e.title and e.english, e.title)
+    e = engine(katja, zira); e.speaks("de") if "de" in tongue.ALL else None; check("German goes to the German one", "de" not in tongue.ALL or e.voice.Voice is katja and not e.english, e.title)
+    e = engine(katja, zira, name="Katja"); e.speaks("en"); check("the one he named still comes first, and is not taken for English", e.voice.Voice is katja and not e.english, e.title)
+    e = engine(Token("Nameless", None), Token("Old - English", None), zira); e.speaks("en"); check("a voice that does not say its language breaks nothing", e.english and e.title in ("Old - English", zira.name), e.title)
+
+
+for part in (old_files, commands, dates, frames, sliders, devices, explorer, marks, shares, voices):
     try: part()
     except Exception as e:
         import traceback; traceback.print_exc(); check(part.__name__, False, repr(e))

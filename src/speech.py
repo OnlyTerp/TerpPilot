@@ -245,7 +245,13 @@ class Engine(Reader):
             return self.able
         rank = lambda v: next((i for i, b in enumerate(BEST) if re.search(rf"\b{b}\b", v[1].lower())), len(BEST))
         every = list(zip(self.found, self.names))
-        fits = sorted((v for v in every if ("english" in v[1].lower() if code == "en" else tongue.ALL[code]["windows"] in tongue.spoken(v[0].GetAttribute("Language")))), key=rank)
+
+        def talks(v):
+            try:
+                return "english" in v[1].lower() and code == "en" or (9 if code == "en" else tongue.ALL[code]["windows"]) in tongue.spoken(v[0].GetAttribute("Language"))       # a German Windows calls it "Zira - Englisch"
+            except comtypes.COMError:           # one that does not say what it speaks
+                return False
+        fits = sorted(filter(talks, every), key=rank)
         named = [v for v in (every if code == "en" else fits) if self.name and self.name.lower() in v[1].lower()]
         self.code, self.able = code, code == "en"
         for v, title in named + fits:
@@ -256,7 +262,7 @@ class Engine(Reader):
                 break
             except comtypes.COMError:           # listed, but its files are gone
                 pass
-        self.english = "english" in self.title.lower()
+        self.english = code == "en" and any(title == self.title for _, title in fits) or "english" in self.title.lower()
         return self.able
 
     def sound(self, text):
