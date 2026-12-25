@@ -1110,6 +1110,16 @@ class TerpPilot:
                 return f"Press {keys}: {what}"
         return None
 
+    def struck(self, step, window):
+        """The same for a text, where it arrives as keys: "add milk" has a space in it. Not in risk(), because a paste and what he dictates go in another way."""
+        if step["do"] != "type" or hasattr(window, "tap") or runs(window) or any(r["role"] == "Document" for r in window.rows.values()) or not deaf.pressed(window.at["window_id"]):
+            return None
+        text = str(step.get("text") or "")
+        keys = ["space"] if " " in text else dict.fromkeys(re.findall("[a-z0-9]", text.lower()))        # the space can press whatever a letter can
+        if what := next(filter(None, (self.by_key(k, window) for k in keys)), None):
+            name = what.partition(": ")[2].partition(': "')[0]
+            return f'Type "{whole(text)}" in {window.app or "this window"}, where that can press {name}'
+
     @staticmethod
     def asks(name, window):
         """What the message box says that this button answers, if it is in one with a choice."""
@@ -1367,7 +1377,7 @@ class TerpPilot:
             if page:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text
-        what = None if flow else self.risk(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
+        what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         if anew and not what:                       # it asked before, so by now it is about something else
             raise Stop("the window changed while waiting for approval, so the approval was dropped")
         if what and page and do == "click" and not painted:
@@ -1419,7 +1429,7 @@ class TerpPilot:
             self.check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:
                 raise Stop("that control is gone")
-            if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or step.get("careful")) != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
+            if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
                 self.meant = what, chosen
                 why, same = "the window changed while waiting for approval, so the approval was dropped", twins(window, row) if row else []
                 if painted or has() or term:    # no card can tell him what changed in a picture: another conversation, the same Send. In a terminal "y" was the answer to another question. The brain looks again first
