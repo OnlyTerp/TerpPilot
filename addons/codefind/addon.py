@@ -34,7 +34,7 @@ RULES = [(re.compile(p), step) for p, step in (
 # These could be about anything, so they count only while an editor is in front.
 THERE = [(re.compile(p), step) for p, step in (
     (r"(?:open(?: up)?|go to|jump to|pull up|take me to) (?:the )?(?P<name>.+?) (?P<kind>file)(?: (?:in|from) (?:the )?(?P<in>.+?) (?:folder|directory))?", dict(act="open")),
-    (r"(?:open(?: up)?|go to|pull up) (?P<name>.+? dot (?:[a-z]+|[a-z] [a-z]|[a-z] [a-z] [a-z]))", dict(act="open", kind="file")),
+    (r"(?:open(?: up)?|go to|pull up) (?:the file |file )?(?P<name>.+? dot (?:[a-z]+|[a-z] [a-z]|[a-z] [a-z] [a-z]))", dict(act="open", kind="file")),
     (r"(?:what's|what is|what files are|what do we have|show me what's|show me what is|list the files|list what's) (?:in|inside) (?:the )?(?P<name>.+?) (?:folder|directory)", dict(act="list")),
     (r"where (?:is|are|do (?:we|i)) (?:the )?(?P<name>.+?) (?:used|called|imported|referenced)|(?:who|what) (?:calls|uses|imports) (?:the )?(?P<name2>.+)|where do (?:we|i) (?:use|call|import) (?:the )?(?P<name3>.+)", dict(act="uses")),
     (rf"where(?:'s| is) the (?P<kind>{KIND}) (?P<name>.+)|where(?:'s| is) the (?P<name2>.+?) (?P<kind2>{KIND}|file)", dict(act="find")))]
@@ -75,13 +75,13 @@ def test_like(rel):
 class Addon:
     DO = {"codefind"}
     PROMPT = """
-    Finds code in the user's project by how its name sounds. Write "name" as the user said it; do not guess the spelling.
+    Finds code in the user's project by how its name sounds. "name" as the user said it: never guess the spelling.
     {"do":"codefind","act":"find","name":"parse config","kind":"function"}  where it is defined. "kind" (function, class, constant, file...) and "in" (a folder) are optional
     {"do":"codefind","act":"uses","name":"max retries"}  which files use it
     {"do":"codefind","act":"list","name":"auth"}  what is in that folder
     {"do":"codefind","act":"open","name":"user service","kind":"file"}  opens it in the editor at the line. "n":2 opens the second one just told
-    {"do":"codefind","act":"project","name":"shop"}  which project from now on; a whole path works too. Without a name it says which
-    The user is told by itself. End with done and no expect.
+    {"do":"codefind","act":"project","name":"shop"}  which project from now on; or a whole path. Without a name it says which
+    End with done and no expect.
     """
 
     def __init__(self, host):
