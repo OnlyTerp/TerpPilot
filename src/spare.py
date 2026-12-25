@@ -18,7 +18,6 @@ RECHECK = 6 * 3600                      # a limit can end before its time: he bo
 FULL = 99                               # percent of a plan from which it is that one that stopped it
 REST = 60                               # seconds in which a spare that did not work is left alone
 LIMIT = re.compile(r"(?i)you(?:'ve| have) (?:hit|reached) your|(?:you're|your org is) out of|out of (?:extra )?usage|usage ?limit|(?:hour|weekly|daily|session|rate|opus|sonnet) limit reached|credit balance|no credit left|plan is used up|says that is too much")
-TURN = threading.RLock()                # the work thread has it while it does a request. The usual one gets its place back only between two: in the middle of one it would not know the goal
 OUT, USED = {}, set()                   # role -> Out, for the roles that the spare has right now; to whom it sent something since the start
 
 
@@ -70,10 +69,15 @@ def again_at(m):
     return max((p["again"] for p in meter.book.current() if p["who"] == who and p["used"] >= FULL and mine(p["what"])), default=0)
 
 
-def between():
+def hand(session):
+    """The work thread has this while it does a request. The usual one gets its place back only between two: in the middle of one it would not know the goal."""
+    return session.__dict__.setdefault("in_hand", threading.RLock())
+
+
+def between(session):
     """The work thread is done with a request, also when it fell over in the middle of it."""
     try:
-        TURN.release()
+        hand(session).release()
     except RuntimeError:                    # it had none
         pass
 
@@ -263,7 +267,7 @@ class Spare:
 
     def back(self, role, o, fresh):
         s, mine = self.s, self.mine or self.s.terppilot
-        while not TURN.acquire(timeout=.5):     # a request is on its way. It is finished with the one that knows it
+        while not hand(s).acquire(timeout=.5):     # a request is on its way. It is finished with the one that knows it
             if self.closed.is_set() or OUT.get(role) is not o:
                 fresh.close()
                 return False
@@ -276,7 +280,7 @@ class Spare:
                     else:
                         old, s.thinker = s.thinker, fresh
         finally:
-            TURN.release()
+            hand(s).release()
         if not fits:
             fresh.close()
             return False
