@@ -34,7 +34,7 @@ def flat(text):
 
 def title(name):
     """"My Packing list" is "packing"."""
-    return re.sub(r"^(?:my|the|our|a) (?=\S)|(?<=\S) (?:check ?)?list$", "", flat(name)).strip()
+    return re.sub(r"^(?:(?:my|the|our|a) (?=\S))?(?:(?:check ?)?list$)?|(?<=\S) (?:check ?)?list$", "", flat(name)).strip()
 
 
 def pieces(text):
