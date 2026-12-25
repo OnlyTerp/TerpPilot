@@ -60,7 +60,10 @@ def hands():
     one = None
     try:
         one = h.Hands("doctor")
-        n = len(one.call("list_windows")["data"]["windows"])
+        r = one.call("list_windows")
+        if one.missing:                         # it is there and does not run: why, for whoever helps
+            raise RuntimeError(one.why)
+        n = len(r["data"]["windows"])
         row("Cua Driver answers", n > 0, f"version {one.version}, sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
     except Exception as e:
         row("Cua Driver answers", False, repr(e)[:160], "Run: cua-driver doctor")

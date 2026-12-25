@@ -575,7 +575,8 @@ class Box:
                 native.u.PostMessageW(native.w.HWND(self.hwnd), 0x100, 8, 0xE0001)
                 native.u.PostMessageW(native.w.HWND(self.hwnd), 0x101, 8, 0xC00E0001)
             else:
-                self.hands.call("press_key", **self.window.at, key="backspace")
+                if not self.hands.call("press_key", **self.window.at, key="backspace")["ok"]:
+                    raise NoBox("Could not take that back there. Click into the box")
             if i % 32 == 31:
                 time.sleep(.004)
 

@@ -3804,6 +3804,8 @@ class Server:
             self.push(**dict(getattr(self.session, "rings", dict)() or dict(t="ring"), text=" ".join(early)))
         for text in filter(None, (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ()))):         # and what could not start
             self.push(t="note", text=text)
+        if tells := getattr(getattr(self.session, "hands", None), "tells", None):         # there may be no driver, now or later. That is said once, and only now, for "ready" wipes the bar
+            tells(lambda text: self.push(t="note", text=text))
 
     @property
     def url(self):
