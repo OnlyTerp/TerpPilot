@@ -153,7 +153,7 @@ two = "Turn on the status bar and export it as a PNG."
 f, r, m = job(two, menu("View", "Status bar") + menu("File", "Export as") + done("Exported.", shows="Ready"), done("Exported.", shows="Ready"))
 check("a menu that was only opened is told as that, with what was done", r["say"] == "I chose View > Status bar. I only opened File > Export as, and chose nothing in it." and r["status"] == "unproven", r)
 f, r, m = job(two, menu("View", "Status bar") + done("Both done.", shows="Ready"), done("Both done.", shows="Ready"))
-check("one of two things is told as that", r["say"] == "I chose View > Status bar. That is all I did." and 'That says nothing about "export it as a PNG"' in m.asked[1], r)
+check("one of two things is told as that", r["say"] == "I chose View > Status bar. That is all I did." and 'he also wanted: "export it as a PNG"' in m.asked[1], r)
 f, r, m = job("Add the budget to it and send it.", menu("Mail", "Send now") + done("Sent.", shows="Ready"), done("Sent.", shows="Ready"), yes=True)
 check("what went out is not questioned like that", len(r["steps"]) == 1 and len(m.asked) == 2 and "says nothing about" not in m.asked[1], (r, m.asked[1:]))
 f, r, m = job("Open the File menu.", menu("File", "Export as") + done("It is open.", shows="Ready"), done("It is open.", shows="Ready")); check("unless opening it was all he wanted", "only opened" not in r["say"], r)
