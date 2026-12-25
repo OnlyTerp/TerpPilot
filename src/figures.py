@@ -38,7 +38,7 @@ WRONG = rf"[,!\u2014]? (?={CUES}*(?:no|sorry|wait|i mean|i meant|make|change)\b)
 FREE = rf"(?=\s*(?:[.,;:!?)\"\u201d\u2014\n]|$)|\s+(?:and|or|to|until|till|from|through|on|in|at|by|for|if|because|so|but|when|before|after|with|please|instead|tomorrow|today|tonight|sharp|then|than|as|is|was|are|will|works?|we|i|he|she|they|you|it|this|that|next|every|{DAYS})\b)"
 
 FREE_SUM = FREE.replace("and|or|", "and|or|per|each|a|an|", 1)
-BEFORE = re.compile(rf"(?:\b(?:{ANY}|point|oh|double|triple)(?: (?:and|or|to|by))?[ -]|\d(?: [AP]M)? )$", re.I)
+BEFORE = re.compile(rf"(?:\b(?:{ANY}|point|oh|double|triple)(?: (?:and|or|to|by|through))?[ -]|\d(?: [AP]M)? )$", re.I)
 HEADING = re.compile(r"\b(?:heading (?:level )?(?:one|two|three)|(?:bullet|sub|next)[ -]?point|check ?box) $", re.I)         # that number is the size of the heading, and that point is no decimal one
 BEHIND = re.compile(rf"[ -](?:(?:{ANY}|{ORD}|double|triple)\b|(?:oh|point) {ANY}\b|something|odd|ish\b|fold\b)", re.I)
 POINT = re.compile(r"\b(?:at|from|to|this|that|any|every|than|only|not|by|on|the|up|make|made|makes)(?: about)? $", re.I)       # "at one point five people left"
@@ -509,7 +509,7 @@ def ordinal(m):
     return th(n)
 
 
-JOIN = r"(?: to | or | and | by |, (?:and |or )?)"
+JOIN = r"(?: to | or | and | by | through |, (?:and |or )?)"
 PLAIN = rule(rf"{B}{CARD}(?:{JOIN}{CARD})*{E}")
 PIECE = rule(rf"({JOIN})?({CARD})")
 SAYING = re.compile(r"forty winks|twenty questions|fifteen minutes of fame|nineteen to the dozen|(?:a )?(?:hundred|thousand) and one\b", re.I)
@@ -525,7 +525,7 @@ def plain(m):
     pieces = [(k[1] or "", k[2], value(k[2])) for k in PIECE.finditer(m[0])]
     for one in pieces:
         joint, had = one[0].casefold(), row[-1][-1][2] if row[-1] else None
-        if row[-1] and not (None not in (had, one[2]) and (joint in (" to ", " by ") or min(had, one[2]) > 9 or joint == " or " and 1 not in (had, one[2]) or joint == " and " and re.search(r"\bbetween $", before, re.I))):
+        if row[-1] and not (None not in (had, one[2]) and (joint in (" to ", " by ", " through ") or min(had, one[2]) > 9 or joint == " or " and 1 not in (had, one[2]) or joint == " and " and re.search(r"\bbetween $", before, re.I))):
             row.append([])
         row[-1].append(one)
     out, at = "", m.start()
@@ -534,7 +534,7 @@ def plain(m):
         year_or_not = group[0][1].casefold() == "two thousand" and at == m.start() and YEAR_CUE.search(before) and re.match(FREE, text[end:], re.I)          # "a crowd of two thousand", "the crisis of two thousand"
         clock_like = group[0][2] in (20, 25) and (len(group) == 2 and group[1][0].casefold() == " to " and (group[1][2] or 99) < 13 or len(group) == 1 and re.match(rf" (?:minutes )?(?:past|to|till|after) (?:{HOUR}|noon|midnight)\b", text[end:], re.I))
         # that one is "twenty past four" and "twenty to five"
-        stays = year_or_not or clock_like or any(one[0] and one[0][0] != "," and shared(had[1], one[1]) for had, one in zip(group, group[1:])) or any(n is None or said[0].isupper() or re.search(r"[ -][A-Z]", said) or begins_with_a(said) and n in ROUND or "hundred" in said.casefold() and HOURS.match(text, end) for _, said, n in group) or \
+        stays = year_or_not or clock_like or any(one[0] and one[0][0] != "," and one[0].casefold() != " by " and shared(had[1], one[1]) for had, one in zip(group, group[1:])) or any(n is None or said[0].isupper() or re.search(r"[ -][A-Z]", said) or begins_with_a(said) and n in ROUND or "hundred" in said.casefold() and HOURS.match(text, end) for _, said, n in group) or \
             max(n for *_, n in group) < 13 or SAYING.match(text, at + len(group[0][0])) or BEHIND.match(text, end)
         out, at = out + "".join(joint + (said if stays else amount(said)) for joint, said, _ in group), end
     return out
