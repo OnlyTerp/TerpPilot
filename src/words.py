@@ -513,7 +513,7 @@ def verdict(text):
         return None
     if AGAINST & set(said):
         return False
-    if "?" in text or re.search(r"\b(?:and|so)$", " ".join(clean(text))):       # "yes, and": he is not done yet
+    if "?" in text or re.search(r"\b(?:and|(?<!do )(?<!absolutely )(?<!definitely )so)$", " ".join(clean(text))):       # "yes, and": he is not done yet. "Yes, do so" is
         return None
     for n in (3, 2, 1):
         if " ".join(said[:n]) in YES and set(said[n:]) <= AFTER_YES:
