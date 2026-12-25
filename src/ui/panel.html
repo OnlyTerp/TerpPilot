@@ -91,6 +91,7 @@ const secs=ms=>ms==null?'':ms<100?'under 0.1 s':ms<9950?(ms/1000).toFixed(1)+' s
 function go(p){writing=null;if(page==='agents')seen(...work.values());page=['history','last','agents','routines','lists','memory','usage','settings'].includes(p)?p:'history';document.querySelectorAll('nav button').forEach(b=>b.dataset.page===page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$('main').scrollTop=0;ask();draw()}
 function ask(){if(page==='history')send({t:'history'});if(page==='last')look();if(page==='agents'){book();send({t:'agent',do:'list'});send({t:'work',do:'list'});if(!apps)setTimeout(()=>{if(!apps){apps=[];soon()}},10000)}if(page==='routines')send({t:'habit',do:'list'});if(page==='lists')send({t:'lists',do:'list'});if(page==='memory'){send({t:'memory',do:'list'});send({t:'pin',do:'list'})}if(page==='settings'){send({t:'choose',do:'look'});send({t:'agent',do:'hook'});send({t:'agenda',do:'look'});send({t:'styles',do:'list'});send({t:'obs',do:'look'});send({t:'skills',do:'list'})}}
 function head(title,...right){return el('header','',el('div','',el('h1','',title)),...right)}
+let notices=null;
 /* ---- pages --------------------------------------------------------------------------------------------------------- */
 const V={
 history(){const f=el('input','find');f.type='search';f.placeholder='Search';f.setAttribute('aria-label','Search history');f.value=q;f.id=f.dataset.k='find';f.oninput=()=>{q=f.value;list()};
@@ -164,6 +165,22 @@ memory(){const out=el('div','page',head('Memory')),m=mem||{},item=(t,o,...acts)=
   if(w&&!n)box.append(empty('Nothing with "'+w+'"','Try a shorter word.'))}
  list();
  out.append(el('div','empty','All of this is in plain files on this PC: data/memory.md, and learned.json and pins.json in data/memory.'));return out},
+ out.append(el('h2','','What you told me',el('span','','Only what you say yourself. It goes along with what you ask.')));
+ for(const n of m.notes||[]){const id='note/'+n,it=item(n,'',btn('Change',()=>{writing=writing===id?null:id;draw()}),btn('Forget',()=>send({t:'memory',do:'change',note:n,to:''})));
+  if(writing===id){it.classList.add('open');const f=line(n,'Change this',to=>{writing=null;to&&to!==n?send({t:'memory',do:'change',note:n,to}):draw()},'Save');it.append(f);setTimeout(()=>f.firstChild.focus())}out.append(it)}
+ if(mem&&!m.notes.length)out.append(empty('Nothing yet','Say "remember that my dog is called Biscuit".'));
+ out.append(line('','Something to remember',to=>{writing=null;if(to)send({t:'memory',do:'add',to});},'Add'));
+ const some=pins&&pins.pins||[];if(some.length)out.append(el('h2','','Sticky notes',el('span','',pins.off?'Hidden now.':'They show up beside a name, an error or a page.')));
+ for(const x of some){const id='pin/'+x.id,it=item(x.note,x.on,btn('Change',()=>{writing=writing===id?null:id;draw()}),btn('Forget',()=>send({t:'pin',do:'forget',id:x.id})));
+  if(writing===id){it.classList.add('open');const f=line(x.note,'Change this',to=>{writing=null;to&&to!==x.note?send({t:'pin',do:'change',id:x.id,to}):draw()},'Save');it.append(f);setTimeout(()=>f.firstChild.focus())}out.append(it)}
+ if(some.length)out.append(btn(pins.off?'Show them':'Hide them',()=>send({t:'pin',do:pins.off?'show':'hide'})));
+ if((m.meant||[]).length)out.append(el('h2','','What you corrected'),...m.meant.map(x=>item(x.said,'Then you said: '+x.then,btn('Forget',()=>send({t:'memory',do:'forget meant',said:x.said})))));
+ if((m.ways||[]).length)out.append(el('h2','','Quick ways',el('span','','Tried first the next time you ask, and checked.')),...m.ways.map(x=>item(x.said,x.path.join(', then ')+' in '+x.place,btn('Forget',()=>send({t:'memory',do:'forget way',id:x.id})))));
+ if(notices){out.append(el('h2','','What I noticed',el('span','',notices.on?'Things you do again and again. Nothing is set up unless you say so.':'Off. Nothing is counted.')));
+  for(const x of notices.offers){const yes=btn('Set it up',()=>send({t:'notice',do:'take',id:x.id}),'b go'),no=btn('No',()=>send({t:'notice',do:'no',id:x.id}));yes.setAttribute('aria-label','Set it up: '+x.text);no.setAttribute('aria-label','No, never offer this again: '+x.text);out.append(item(x.text,x.about,yes,no))}
+  if(notices.on&&!notices.offers.length)out.append(el('div','empty','Nothing yet. Only plain requests count, such as opening an app.'));
+  out.append(btn(notices.on?'Stop noticing':'Start noticing',()=>send({t:'notice',do:notices.on?'stop':'start'})))}
+ out.append(el('div','empty','All of this is in plain files on this PC: data/memory.md, and learned.json, pins.json and noticed.json in data/memory.'));return out},
 lists(){const out=el('div','page',head('Lists')),all=[...lists||[]];
  for(const name of ['shopping','to-do','notes'])if(lists&&!all.some(l=>l.name===name))all.push({name,title:{shopping:'Shopping','to-do':'To-do',notes:'Notes'}[name],items:[]});
  if(wrong)out.append(el('div','empty',wrong));
@@ -401,6 +418,7 @@ function on(m){if(m.t==='result'&&page!=='last'){sees=null;back=0}switch(m.t){
  case'note':if(page==='lists'){wrong=$('told').textContent=m.text;soon()}break;
  case'agenda':cal={...m,busy:false};if(m.added)typed.delete('calendar');if(page==='settings'&&document.activeElement?.id!=='own')draw();break;
  case'meter':metered(m);break;
+ case'notice':notices=m;if(page==='memory')soon();break;
  case'pin':pins=m;if(page==='memory')soon();break;case'memory':mem=m;if(page==='memory')soon();break;
  case'job':if(redo.get(redo.id)==='Asking'&&m.text===redo.goal)told(redo.id,'Asked again');break;
  case'habit':if(m.do==='list')habits=m;if(m.do==='ran'&&!m.ok)sent.set('habit/'+m.name,m.text);if(page==='routines')soon();count();break;case'result':if(page==='history'||page==='last')setTimeout(ask,300);break}}
