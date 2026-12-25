@@ -85,7 +85,7 @@ for far in ("\\\\nas\\code", "//nas/code", "\\\\?\\UNC\\nas\\code"):
     fails("on the network", "add", path=far)
 for far in ("//./UNC/nas/code", "\\\\.\\UNC\\nas\\code", "\\??\\UNC\\nas\\code", "\\\\?\\GLOBALROOT\\Device\\Mup\\nas", "\\/nas/code"):
     assert sys.modules[type(a.real.git).__module__].network(far), far
-for near in ("C:\\code", "\\\\?\\C:\\code", "\\\\?\\Volume{12ab-34}\\x", "/home/x", "\\code"):
+for near in ("C:\\code", "\\\\?\\C:\\code", "\\\\?\\Volume{12ab-34}\\x", "/srv/x", "\\code"):
     assert not sys.modules[type(a.real.git).__module__].network(near), near
 
 pilot = make("TerpPilot")
