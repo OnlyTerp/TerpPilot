@@ -63,6 +63,7 @@ ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("broken_test.py held_habits held_settings half_emoji left_out held_layouts held_calendar full_disk")
 ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
 TESTS.append("pointat_test.py")
+ELSEWHERE["pace"] = "Chrome and a hidden desktop"
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
 TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py plain"); STRICT.add("ownwords")

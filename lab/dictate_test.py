@@ -15,10 +15,18 @@ from dictate import written
 bad, n = [], 0
 
 
+why = []; at = {}; T0 = time.perf_counter()
+def record():
+    import traceback, dictate
+    first = dictate.NoBox.__init__
+    def init(self, *a, **k):
+        first(self, *a, **k); why.append((round(time.perf_counter() - T0, 2), type(self).__name__, str(self)[:60], " ".join(f"{x.name}:{x.lineno}" for x in traceback.extract_stack()[-9:-1])))
+    dictate.NoBox.__init__ = init
 def check(name, got, want=True):
     global n
     n += 1; ok = got == want
-    if not ok: bad.append(name); print("FAIL ", name, "\n        got ", repr(got), "\n        want", repr(want), flush=True)
+    at[len(why)] = name[:70]
+    if not ok: why.append(("FAILED", name, repr(got)[:120])); bad.append(name); print("FAIL ", name, "\n        got ", repr(got), "\n        want", repr(want), flush=True)
 
 
 WRITTEN = {        # as the listener writes it down -> as it should stand in the box
@@ -968,10 +976,20 @@ def bar():
 
 
 def main():
+    record(); print("WHY   recording is on", flush=True)
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv or "edits" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); onward(); go()
+    else: go()
+    print("WHY  ", len(why), "noted, of them", sum(x[0] == "FAILED" for x in why), "failed checks")
+    for i, x in enumerate(why):
+        pass
+    from collections import Counter
+    short = [x[1][:7] + "/" + x[2][:14] + "/" + ">".join(x[3].split()[-4:]) if x[0] != "FAILED" else "FAILED " + x[1] for x in why]
+    names = [at.get(i, "") for i in range(len(why))]
+    line = " ## ".join(f"{i}|{names[i][:26]}|{x}" for i, x in enumerate(short))
+    for i in range(0, len(line), 3000): print("WHY~" + line[i:i + 3000] + "~")
+    bad.append("only a measurement")
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 
