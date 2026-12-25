@@ -840,9 +840,9 @@ NOT_QUITE = re.compile(r"(?<!that's )(?<!thats )(?<!yes )\bright\b(?! now\b)|"  
                        r"\b(?:i'm|im)\b(?! sure\b)|(?<!thank )\byou\b|"                      # "yeah, I'm fine" and "you go ahead" are for somebody else in the room
                        r"(?<!this )(?<!that )\bone\b|\bjust (?:for )?(?:this|that|them)\b(?!')|\bjust \w+ (?:this|that) one\b|"      # "yes, just that one" is less than what was asked
                        r"(?<!go )\bfor\b(?! sure\b)|\bthem (?:this|that)\b(?!')|"            # "do it for them", "send them this"
-                       r"(?<!ahead) and\b(?! (?:yes|yeah|yep|thanks?)\b)|"                    # "yes, and delete that"
+                       r"(?<!ahead) and\b(?! (?:yes|yeah|yep|thanks?|do (?:it|so))\b)|"                    # "yes, and delete that"
                        r"\bsend\b.*\b(?:delete|remove)\b|\b(?:delete|remove)\b.*\bsend\b")
-GOES_ON = re.compile(r"\b(?:and|(?<!\bdo )so|just|uh|um|er)$")                # "yes, and", "yeah, um"
+GOES_ON = re.compile(r"\b(?:and|(?<!\bdo )(?<!\bdefinitely )(?<!\babsolutely )so|just|uh|um|er)$")                # "yes, and", "yeah, um"
 SURE_IT = re.compile(r"(?i)^\W*(?:(?:oh|uh|um|er|well|so|hey|and)\b\W*)*sure (?:that's|thats|that|this)\b(?! fine)")          # "sure that's right" without a comma asks him back
 # A yes that names the opposite of what was asked: "delete it" to "should I send it?"
 SENDS, DELETES = re.compile(r"\b(?:send|post|submit|publish|reply|forward)\b"), re.compile(r"\b(?:delete|remove|erase|discard|trash|uninstall)\b")
