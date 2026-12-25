@@ -6,7 +6,7 @@ import sys, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import knobs, page, roll
+import knobs, page, pickers, roll
 good = []
 real = {n: getattr(knobs, n) for n in ("u", "send", "local", "own", "java", "uia", "text_of", "tops", "native", "press")}
 
@@ -188,5 +188,19 @@ page.depth, roll.native, roll.u = lambda d: 50, Fake(free=lambda h, b: (5, 5)), 
 r = rolls(["a", "", "a"]); check("a page goes on scrolling when the browser tells no tabs for a moment", r == (True, []), r)
 r = rolls(["", "a"]); check("and when it told none at first", r == (True, []), r); r = rolls(["", "a", "b"]); check("another tab still ends it", r[0] is False and "no longer" in r[1][0], r)
 page.tabs, page.depth, page.nudge, roll.native, roll.u = was
+
+
+# ---- the older window for saving, which has the same boxes as the one for opening
+def window(title, button):
+    was, w_ = (pickers.u, pickers.text, pickers.native), {1: button, 9: title}
+    pickers.u = Fake(GetDlgItem=lambda h, n: 1, EnumChildWindows=lambda h, f, x: f(2, 0), GetDlgCtrlID=lambda x: pickers.NAME); pickers.text = lambda h: w_[h]; pickers.native = Fake(kind=lambda h: "Edit", PROC=lambda f: f)
+    try: return pickers.file_window(9).kind
+    finally: pickers.u, pickers.text, pickers.native = was
+
+
+for title, button in (("Save As", "&Save"), ("Sichern", "S&peichern"), ("\u540d\u524d\u3092\u4ed8\u3051\u3066\u4fdd\u5b58", "\u4fdd\u5b58(&S)"), ("\u0421\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u0435", "\u0421\u043e&\u0445\u0440\u0430\u043d\u0438\u0442\u044c"), ("Spara som", "&Spara"), ("Gem som", "&Gem")):
+    r = window(title, button); check(f"an older window for saving is not taken for one that opens: {title}", r == "save", r)
+for title, button in (("Open", "&Open"), ("\u958b\u304f", "\u958b\u304f(&O)"), ("\u00d6ffnen", "\u00d6&ffnen")):
+    r = window(title, button); check(f"and one for opening is one: {title}", r == "file", r)
 
 print(f"{sum(good)} of {len(good)} right"); sys.exit(not all(good))
