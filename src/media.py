@@ -383,6 +383,18 @@ def tell(part):
     print(json.dumps(dict(part=round(min(1, part), 3))), flush=True)
 
 
+def room(folder=None):
+    """A folder for what is only there while a video is made. The ones that a crash or a power cut left behind go first: what was joined in there is as big as all of his recordings, and he does not see it."""
+    folder = Path(folder or tempfile.gettempdir())
+    for old in folder.glob(".terp-media-*"):
+        try:
+            if time.time() - old.stat().st_mtime > 86400:       # not one that somebody still works in
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
+    return Path(tempfile.mkdtemp(prefix=".terp-media-", dir=folder))
+
+
 # ---- the add-on -----------------------------------------------------------------------------------
 class Job:
     def __init__(self, media, name, work, after=None, edits=False):
@@ -802,7 +814,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                 raise trouble("the one before it did not work out")
             files = [Path(job.after.files[0])]
         only = not any(e.get(x) for x in MORE)
-        source, tmp, infos = files[0], Path(tempfile.mkdtemp(prefix=".terp-media-", dir=files[0].parent if len(files) > 1 and not only else None)), [probe(f) for f in files]         # what is joined first is as big as all of them: it goes where the room was looked at, into a folder that the search for files leaves out
+        source, tmp, infos = files[0], room(files[0].parent if len(files) > 1 and not only else None), [probe(f) for f in files]         # what is joined first is as big as all of them: it goes where the room was looked at, into a folder that the search for files leaves out
         try:
             if len(files) > 1:
                 end = ".mp4" if infos[0]["video"] else ".mp3"
@@ -1177,7 +1189,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                 when = lambda t: sum(min(t, y) - x for x, y in keep if x < t)       # a moment of the recording, in the clip
                 said = [(when(x), max(when(y), when(x) + .05), t) for x, y, t in plan["words"] if a - .05 <= x < b]
                 known["hear"] = dict(keep=keep, lines=[(x, y, words.names(t)) for x, y, t in lines(said, self.letters(how.get("vertical"), i))] if how.get("subtitles") else [])
-                tmp = Path(tempfile.mkdtemp(prefix="terp-media-"))
+                tmp = room()
                 try:
                     say, made = self.make(job, dict(how, name=f"{src.stem} - {title}"), i, keep, "", 1, src, tmp, known)
                 finally:

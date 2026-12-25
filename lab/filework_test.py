@@ -82,4 +82,13 @@ r = says(lambda: m.serve(dict(act="edit", file=["film", "two"]))); check("a film
 media.probe, media.Job.ffmpeg = real; was, os.environ["PATH"] = os.environ["PATH"], str(RUN)
 check("no ffmpeg on this PC: it says so", lambda: "needs ffmpeg" in says(lambda: m.serve(dict(act="edit", file="film", speed=2)))); os.environ["PATH"] = was
 
+# ---- what a crash or a power cut left behind in the middle of a video
+left, now = RUN / "obs" / ".terp-media-abcd1234", RUN / "obs" / ".terp-media-efgh5678"
+for d in (left, now): d.mkdir(); (d / "joined.mp4").write_bytes(b"x" * 99)
+os.utime(left, (time.time() - 2 * 86400,) * 2); some = [RUN / "obs" / f"{n}.mp4" for n in ("Интервью", "Größe")]; inside = []
+with mock.patch.object(media, "probe", lambda p: dict(seconds=5, sound=True)), mock.patch.object(m, "right", lambda *a: dict(seconds=10)), mock.patch.object(m, "plan", lambda *a: ()), \
+     mock.patch.object(m, "join", lambda *a: None), mock.patch.object(m, "make", lambda job, e, i, source, tmp: (inside.append((tmp.parent, tmp.is_dir())), ("Ready.", []))[1]):
+    m.edit(types.SimpleNamespace(after=None), dict(speed=2), some)
+check("the next video takes away what a crash left in his folder, and nothing that is in use or his", lambda: inside == [(RUN / "obs", True)] and not left.exists() and (now / "joined.mp4").exists() and all(p.exists() for p in some) and [p.name for p in (RUN / "obs").glob(".terp*")] == [now.name] or [p.name for p in (RUN / "obs").iterdir()])
+
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))
