@@ -168,7 +168,7 @@ class Host:
         self.hands, self.desktop, self.data = session.hands, session.desktop, session.data
         self.minds, self.addons, self.failed = dict(fast=Mind(), read=Mind(limit=160_000), deep=Mind("thinker"), art=Mind("thinker", swift=True), chart=Mind("thinker", 60_000, craft())), {}, {}      # art: a picture must not wait for a lesson, and a local model can think about one until it has written nothing. read: holds a whole document and the questions about it
         self.shown = 0.0                        # until when he has something to look at, and needs no "one moment"
-        self.seen, self.asked = {}, ""          # asked: his words as he wrote them, while the add-ons look at them
+        self.seen, self.asked, self.hummed = {}, "", ""          # asked: his words as he wrote them, while the add-ons look at them; hummed: with every "uh"
 
     terppilot = property(lambda self: self.s.terppilot)
     said = property(lambda self: getattr(self.s.terppilot, "spoken", ""))
@@ -347,7 +347,7 @@ class Host:
 
     def quick(self, text, window, wait=None):
         """The step an add-on is certain about, without a model."""
-        self.asked = said = reflex.smooth(text); plainly = reflex.plain(said)
+        self.hummed, self.asked = text, (said := reflex.smooth(text)); plainly = reflex.plain(said)
         steps = door.each(self, "quick", own=lambda a: (said if getattr(a, "WHOLE", False) else plainly, window), enough=bool, wait=wait or 2 * door.WAIT,
                           right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
         return steps and steps[-1][1] or None

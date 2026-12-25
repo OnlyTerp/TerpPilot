@@ -56,7 +56,7 @@ POINTS = {"it", "that", "this", "there", "here", "the screen", "screen", "anywhe
 KEYS = re.compile(r"(?:me|him|her|us)\b.*|(?:the )?(?:enter|return|space(?: ?bar)?|esc(?:ape)?|tab|backspace|f\d+|(?:ctrl|control|alt|shift|windows?)\b.*|(?:(?:up|down|left|right) )?arrow)(?: key)?|(?:first|last|other|\w+ one)\b.*")      # "hit me up when it's ready", "press enter when ...": no name of a button
 VIDEO = re.compile(r"(?:^|\.)(?:youtube\.com|youtu\.be|twitch\.tv|vimeo\.com|netflix\.com)$")
 MOVING = re.compile(r"\b(?:targets?|dots?|circles?|balls?|bubbles?|balloons?|moles?|squares?)$")
-MORE = {"later", "all", "over", "not", "no", "without", "off", "again", "back"}        # "Claim now" is Claim, "Claim later" is not
+MORE = {"later", "all", "over", "not", "no", "without", "off", "again", "back", "out", "never", "none", "nothing"}        # "Claim now" is Claim, "Claim later" is not
 STAKES = re.compile(r"(?i)\b(?:bets?|wager|stake|gamble|bid|trade|deposit|tickets?|reserve|swap)\b")                    # money or a place that somebody else then does not get
 SHARED = re.compile(r"(?i)(?:^|\.)(?:lichess\.org|chess\.com|typeracer\.com|nitrotype\.com|kahoot\.it|boardgamearena\.com|jklm\.fun|1v1\.lol|roblox\.com|crazygames\.com/game/.*-io|(?:agar|slither|diep|krunker|skribbl|gartic|paper|shellshock|surviv|zombsroyale|hole|wormate|bonk|venge|smashkarts|evowars)\.io)$")
 OTHERS = ("players online", "opponent", "multiplayer", "matchmaking", "find match", "find a match", "other players", "players joined", "waiting for players")
@@ -114,7 +114,7 @@ def meant(text):
     name = re.sub(r"(?<=\w) (?:button|link)$", "", name)
     if name in POINTS or name in ("button", "link") or name in COLOURS and "colour" in g:
         name = ""
-    if len(name.split()) > 5 or KEYS.fullmatch(name) or reflex.JOINED.search(m[0]) or "says" in g and g["says"].split()[-1] in reflex.UNFINISHED | {"something", "anything", "that"} or not name and "there" in g:
+    if len(name.split()) > 5 or name in ("nothing", "neither", "anything", "something", "everything", "whatever") or KEYS.fullmatch(name) or reflex.JOINED.search(m[0]) or "says" in g and g["says"].split()[-1] in reflex.UNFINISHED | {"something", "anything", "that"} or not name and "there" in g:
         return None                             # "press it when it appears": what?
     span = reflex.seconds(g["span"]) if "span" in g else None
     if "span" in g and not span:
