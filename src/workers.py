@@ -1137,7 +1137,14 @@ class Worker:
             raise pc.Trouble("You are not leading a team. Do it yourself.")
         if self.kids or not 1 <= len(parts) <= CAP:
             raise pc.Trouble(f"Once, with at most {CAP} parts.")
+        claude, over = self.claude, lambda: self.state not in BUSY or self.claude is not claude
+        if over():
+            raise pc.Trouble("Stopped.")
         self.kids = kids = [self.team.add(p["name"], p["job"], light=bool(p.get("light")), folder=self.named, boss=self) for p in parts]
+        if over():                                      # stopped while they were made: whoever stopped it did not see them yet, and they would work on for nobody
+            for kid in kids:
+                kid.stop()
+            raise pc.Trouble("Stopped.")
         self.resting = True                             # it only waits now, so its place goes to one of its agents
         self.team.pump()
         while not all([kid.over.wait(1 / len(kids)) for kid in kids]):

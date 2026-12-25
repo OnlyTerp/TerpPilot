@@ -331,6 +331,19 @@ def apart():
     # Claude Code ended while its agent was done and kept awake for a follow-up
     t = Pretend(host); x = begun(t, name="menu", ask="write a menu"); gone = x.claude; x.do_finish("It is ready."); awake = x.claude is gone; gone.dies(); x.tell("make it shorter")
     check("more for one whose Claude Code has ended meanwhile: a new one gets it", awake and until(lambda: x.claude not in (None, gone) and x.claude.orders, 3) and "make it shorter" in x.claude.orders[0] and "It is ready" in x.claude.orders[0], (x.state, gone.orders)); t.close()
+    # a team that is stopped in the very moment it hands out its parts: after the second of three is made
+    t = Pretend(host); x = begun(t, name="tour", team=True, ask="three towns"); add = t.add
+    def adds(name, ask, **more):
+        kid = add(name, ask, **more); name == "Lisbon" and t.serve(dict(do="work", act="stop", name="all"), None); return kid
+    t.add = adds
+    threading.Timer(3, lambda: [k.over.set() for k in t.all]).start()           # it would wait for them for ever
+    try: x.do_split([dict(name=n, job="look up " + n) for n in ("Oslo", "Lisbon", "Vienna")]); said = "went on"
+    except pc.Trouble as e: said = str(e)
+    until(lambda: not t.going(), 1); check("a team stopped while it hands out its parts leaves nobody at work", said == "Stopped." and x.state == "stopped" and [k.state for k in t.all if k.boss] == ["stopped"] * 3, (said, [(k.name, k.state) for k in t.all]))
+    t.add, x.kids, n = add, [], len(t.all); threading.Timer(3, lambda: [k.over.set() for k in t.all]).start()
+    try: x.do_split([dict(name="Rome", job="look up Rome")])
+    except pc.Trouble: pass
+    check("and one that wants to hand out only after the stop starts nobody", len(t.all) == n, [k.name for k in t.all[n:]])
     # two files of one name in one order: the box had only the last of them
     x = W.Worker(team, "sales", "compare them", folder=named); real, W.real, x.mine = W.real, lambda p: Path(os.path.realpath(p)), lambda p: True; two = [named / y / "sales.csv" for y in ("2024", "2025")]
     for p in two: p.parent.mkdir(exist_ok=True); p.write_text("of " + p.parent.name)
