@@ -99,7 +99,7 @@ def undone(s, new, old):
 
 
 # ---- what they say --------------------------------------------------------------
-SURE = re.compile(r"\b(?:version|text|original|wording|back to)\b|^(?:try|redo|rewrite|phrase)\b")          # with nothing marked, "Another one." and "Keep the old one." can as well be the next sentence
+SURE = re.compile(r"\b(?:version|text|original|wording|back to|differently|another way|my (?:own )?words)\b|^(?:try|redo|rewrite|phrase)\b")          # with nothing marked, "Another one." and "Keep the old one." can as well be the next sentence
 
 
 def asked(said, text, marked=True):

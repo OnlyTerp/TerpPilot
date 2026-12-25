@@ -62,7 +62,7 @@ NAMED = [re.compile(p) for p in (
     rf"(?:put|write|say|phrase|break|split|keep|cut|bring) {IT} (?:up |down )?(?:in|into|to|as|under|below|at|over|across) {PART}(?: .+)?", rf"(?:tone|cut|bring|trim) {IT} down(?: {HOW})?",
     rf"make (?:{SHAPE})(?: .+)?", rf"{IT} (?:in|into|to|as) {SHAPE}", rf"(?:clean|tidy|sum|spice|liven) {IT} up(?: {HOW})?", rf"(?:sound|be) {SHAPE}",
     r"(?:fix|correct|check|mend|clean up) (?:(?:the|any|all|all the|my|its) )?(?:\w+ and )?(?:typos?|spelling|grammar|punctuation|mistakes?|errors?|capitali[sz]ation|commas?)(?: .+)?",
-    r"(?:remove|delete|drop|cut|take out|leave out|get rid of|strip|lose) (?:(?:the|any|all|all the|every|both|my|his|her|their) )?(?:(?:first|last|second|third|final|extra|repeated|double) )*"
+    r"(?:remove|delete|drop|cut|take out|leave out|get rid of|strip|lose) (?:(?:the|any|all|all the|every|both|my|his|her|their) )?(?:(?:first|last|second|third|final|extra|repeated|double|blank|empty) )*"
     r"(?:words?|sentences?|lines?|paragraphs?|parts?|bullets?|bullet points?|emojis?|numbers?|names?|links?|dates?|commas|greeting|sign ?off|signature|filler(?: words)?|repetitions?|spaces|blank lines|line breaks|quotes|exclamation marks?|jargon|formatting|numbering)(?: .+)?",
     r"add (?:(?:a|an|some|the|more|in) )*(?:(?:short|friendly|polite|nice|few) )*(?:greeting|sign ?off|title|heading|headline|emojis?|commas?|punctuation|bullets|numbers to|line breaks|paragraphs|thank you|closing|intro(?:duction)?)(?: .+)?",
     r"use (?:(?:a|the|more|less|fewer|only) )?(?:\w+ )?(?:words|tone|language|sentences|english|bullet points|bullets|emojis?|present tense|past tense)(?: .+)?")]

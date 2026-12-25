@@ -271,16 +271,17 @@ def spelled(m):
     return right + ("," if m[4] and sentence and flat(sentence[0]) in ASKS else "")
 
 
-GRADE = re.compile(r"\b(?:pass(?:ed|es|ing)?|fail(?:ed|s|ing)?|finish(?:ed|es|ing)?|graduat\w+|got|get|gets|getting|complet\w+|took|take|taking|grades?|graded|scor\w+|aced|ended)\b[^.!?\n]*$", re.I)          # "I passed German with an E"
+GRADE = re.compile(r"\b(?:pass(?:ed|es|ing)?|fail(?:ed|s|ing)?|graduat\w+|grades?|graded|scor\w+|aced)\b[^.!?\n]*$", re.I)          # "I passed German with an E"
+COURSES = set("german latin greek french spanish english italian russian chinese japanese math maths physics chemistry biology history music art algebra calculus geometry geography economics statistics science drama religion ethics law".split())
 SILENT = set("ann lynn brown green clark thorn carolin katherin catherin kathryn christin jan joann leann roxann suzann diann corrin adrienn maryann lorrain charlott welsh dunn".split())
 
 
 def with_a(m):
     """"Eric with a K". Only when that letter mends the name, or stands apart: "Anne with an E" is a book."""
     word, letter, off = m[1], m[3], m[2] == "without"
-    if letter in "ABCDEF" and GRADE.search(m.string[:m.start()]):
-        return None
     low, apart = word.casefold(), ", with" in m[0]
+    if low in COURSES or letter in "ABCDEF" and GRADE.search(m.string[:m.start()]):
+        return None
     if letter == "H" and off:                   # Sarah, John, Thomas
         right = word[:-1] if low.endswith("ah") else re.sub(r"(?<=[JT])oh?(?=n$)|(?<=T)h(?=o)", lambda x: "o" if "o" in x[0] else "", word)
     elif letter == "H":

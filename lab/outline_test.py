@@ -67,6 +67,7 @@ LISTS = {        # as the listener writes it down -> as it stands in a usual box
     "Numbered list. Fruit. Sub point apples. Next item, bread.": "1. Fruit\n   - Apples\n2. Bread",
     # check boxes, where nothing can be ticked
     "To-do item, buy milk. To-do item, call the bank.": "- Buy milk\n- Call the bank",
+    "Check box, buy milk, next to-do item 2 and a half hours of training.": "- Buy milk\n- 2 and a half hours of training",
     "Check box, buy milk, check box, call the bank.": "- Buy milk\n- Call the bank",
     # one, two, three, announced
     "I have three things: first, the roof, second, the door, third, the bill.": "I have three things:\n1. The roof\n2. The door\n3. The bill",
