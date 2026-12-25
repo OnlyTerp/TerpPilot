@@ -553,5 +553,5 @@ class Meetings:
         self.aloud = aloud
         try:
             pc.keep(self.file, json.dumps(dict(aloud=aloud)))
-        except OSError as e:
-            raise pc.Trouble(f"it holds until I am closed, but I could not write it down: {e.strerror}")
+        except pc.Trouble as e:
+            raise pc.Trouble(f"it holds until I am closed, but I could not write it down: {e}")
