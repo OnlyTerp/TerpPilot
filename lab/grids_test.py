@@ -1,0 +1,55 @@
+"""Tables on their way in and out: what office.py reads and writes in Excel and LibreOffice, and what bulk.py makes of copied rows and files.
+
+    python lab/grids_test.py
+
+Nothing opens. The programs are stand-ins that hold a few cells and know only what is asked of them here; office_test.py has the whole of it, on a hidden desktop.
+"""
+from here import LAB, ROOT, SCRATCH
+import datetime as dt, os, re, sys
+from pathlib import Path
+from types import SimpleNamespace as Fake
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+import bulk, office
+failed = []
+
+
+def check(name, f, want):
+    try: got = f()
+    except Exception as e: got = repr(e)[:300]
+    print(("ok    " if got == want else "FAIL  ") + name + ("" if got == want else f"   {got!r}"), flush=True); got == want or failed.append(name)
+
+
+# ---- a date over a number in Excel, and "undo that" ---------------------------------------
+class Cells:
+    """Cells of one sheet. Like Excel, they turn to a date format by themselves when a date, or a formula that gives one, is put into a cell without any."""
+    def __init__(self, kept, box): self.__dict__.update(kept=kept, at=[(r, x) for r in range(box[0], box[2] + 1) for x in range(box[1], box[3] + 1)], wide=box[3] - box[1] + 1)
+    def grid(self, one): vs = [one(*self.kept.get(at, ("", "General"))) for at in self.at]; return vs[0] if len(vs) == 1 else tuple(tuple(vs[i:i + self.wide]) for i in range(0, len(vs), self.wide))
+    def put(self, v):
+        for at, x in zip(self.at, [x for row in v for x in row] if isinstance(v, tuple) else [v] * len(self.at)):
+            shown = self.kept.get(at, ("", "General"))[1]
+            if re.fullmatch(r"\d{4}-\d\d-\d\d", x): self.kept[at] = str((dt.date.fromisoformat(x) - dt.date(1899, 12, 30)).days), "m/d/yyyy" if shown == "General" else shown
+            else: self.kept[at] = x, "m/d/yyyy" if x == "=TODAY()" and shown == "General" else shown
+    def look(self, v): [self.kept.__setitem__(at, (self.kept.get(at, ("",))[0], v)) for at in self.at]
+    Formula2 = property(lambda s: s.grid(lambda v, f: v), put)
+    Value2 = property(lambda s: s.grid(lambda v, f: float(v) if re.fullmatch(r"[\d.]+", v) else v))
+    NumberFormat = property(lambda s: next(iter({s.kept.get(at, ("", "General"))[1] for at in s.at})) if len({s.kept.get(at, ("", "General"))[1] for at in s.at}) == 1 else None, look)
+
+
+def excel(kept):
+    sheet = Fake(Name="Data", Range=lambda at: Cells(kept, office.boxed(at)))
+    return office.Excel(Fake(Parent=Fake(Worksheets=lambda n: sheet), ActiveSheet=sheet))
+
+
+def there_and_back(kept, box, rows):
+    """What is in the cells after such a step, and once it was taken back."""
+    x = excel(kept)
+    with x.turn("t"): x.write(box, rows)
+    then = dict(kept); return then, x.back("t", x.kept()), kept
+
+
+check("a date over a 5, taken back: it is a 5 again and no day in 1900", lambda: there_and_back({(1, 1): ("5", "General")}, (1, 1, 1, 1), [["2026-03-31"]]), ({(1, 1): ("46112", "m/d/yyyy")}, True, {(1, 1): ("5", "General")}))
+check("  the same for a formula that gives a date", lambda: there_and_back({(1, 1): ("5", "General")}, (1, 1, 1, 1), [["=TODAY()"]])[1:], (True, {(1, 1): ("5", "General")}))
+check("  and in cells that did not look alike before, each its own", lambda: there_and_back({(1, 1): ("5", "General"), (2, 1): ("0.5", "0%")}, (1, 1, 2, 1), [["2026-03-31"], ["7"]])[1:], (True, {(1, 1): ("5", "General"), (2, 1): ("0.5", "0%")}))
+
+
+sys.stdout.flush(); print(f"{len(failed)} failed"); sys.exit(bool(failed))
