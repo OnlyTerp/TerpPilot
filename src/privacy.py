@@ -503,7 +503,7 @@ class Privacy:
         return f"Done, I forgot {told}." + lost + (" What you told me to remember before I last started has no date, so that stays." if undated else "") + self.elsewhere()
 
     def elsewhere(self):
-        who = sorted({dict(Anthropic="Claude", OpenAI="ChatGPT").get(to, "your model service") for to in (*(parts.goes(parts.now()[r]) for r in ("brain", "thinker")), "OpenAI" if parts.now()["voice"]["use"] == "chatgpt" else "") if to})
+        who = sorted({dict(Anthropic="Claude", OpenAI="ChatGPT").get(to, "your model service") for to in (*(parts.goes(parts.now()[r]) for r in ("brain", "thinker", "helper") if parts.now().get(r)), "OpenAI" if parts.now()["voice"]["use"] == "chatgpt" else "") if to})
         return f" What already went to {' and '.join(who)} is there under their rules, I cannot take that back." if who else ""
 
     def lately(self, since):

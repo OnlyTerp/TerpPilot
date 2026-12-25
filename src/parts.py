@@ -21,6 +21,11 @@ SERVER = ("command", "args", "keys")
 CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"),
            ("voice", "use"): ("chatgpt", "local", "none"), ("voice", "engine"): ("auto", "windows", "kokoro", "piper", "server"), ("ears", "use"): ("auto", "elevenlabs", "large", "small", "tiny", "server", "off"), ("ears", "device"): ("auto", "gpu", "cpu")}
 
+HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # the usual model of a [helper], where one is known
+FIELDS["helper"] = MIND
+CHOICES |= {("helper", k): v for (table, k), v in CHOICES.items() if table == "thinker"}
+LENT = "tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about"      # what a helper does, see helper.py
+
 
 def version():
     """Which TerpPilot this is. The file VERSION is the one place that says so, and CHANGELOG.md tells what is new in it."""
@@ -61,6 +66,7 @@ def read(path=None, said=None):
     out = {t: dict(said.get(t, {})) for t in [*FIELDS, "servers"]}
     out["brain"] = mind(out["brain"], 0, path)
     out["thinker"] = mind(out["thinker"], 1, path) if out["thinker"].get("use") else thinks(out["thinker"], out["brain"], path)
+    out["helper"] = helps(out["helper"], path)
     out["voice"].setdefault("use", "chatgpt")
     out["ears"].setdefault("use", "auto")
     out["ears"].setdefault("device", "auto")
@@ -103,6 +109,18 @@ def thinks(own, brain, path):
     source = brain.get("maker") if brain["use"] == "api" else brain["use"]
     same = {k: v for k, v in brain.items() if (k != "model" or source not in MODELS) and (k, v) != ("effort", "none")}       # planning without thinking first is one thing, a hard question another
     return mind({**same, **own}, 1, path)
+
+
+def helps(m, path):
+    """The [helper], or nothing: only one who writes what it runs on has one."""
+    if not m:
+        return {}
+    if not m.get("use"):
+        raise Wrong(f"{path.name}: say what the [helper] runs on, as use = \"local\". It can be {', '.join(BRAINS)}")
+    kind = m["use"] if m["use"] != "api" else m.get("maker") or ("openai" if m.get("address") else "anthropic")
+    if kind not in HELPS and not m.get("model"):       # its usual model would be the one that plans, and that helps nobody
+        raise Wrong(f"{path.name}: say which model the [helper] is, as model = \"...\"")
+    return mind({**(dict(model=HELPS[kind]) if kind in HELPS else {}), **m}, 0, path)
 
 
 def mind(m, at, path):
@@ -169,7 +187,7 @@ def at_home(m):
 def stays(setup=None):
     """Is every part on this PC? Then nothing it does may reach out."""
     s = setup or now()
-    return not any(goes(s[role]) for role in ("brain", "thinker")) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
+    return not any(goes(s[role]) for role in ("brain", "thinker", "helper") if s.get(role)) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
 
 
 def served(s):
@@ -193,6 +211,17 @@ def goes(m):
             "api.martllm.com": "MartLLM (martllm.com), and through it to an independent seller who may be able to read it"}.get(host, host)
 
 
+def lent(s):
+    """What the helper changes about where his text goes, in plain words. Nothing if it changes nothing."""
+    m = s.get("helper")
+    if not m:
+        return ""
+    there, usual = goes(m), goes(s["brain"])
+    if there:
+        return "" if there in (usual, goes(s["thinker"])) else f" The text for small jobs goes to {there}: {LENT}."
+    return f" Small jobs are done on this PC, and their text goes to {usual} only when the model here cannot do one or the text is too long for it: {LENT}." if usual else ""
+
+
 def leaves(setup=None):
     """What goes out of this PC with these parts, in plain words."""
     s = setup or now()
@@ -208,9 +237,11 @@ def leaves(setup=None):
     ran = list(s.get("servers") or {}) if "servers" in addons(["servers"], s) else []
     theirs += f" A server you connected gets what you have it look up or do, and what it sends on is up to its maker: {', '.join(ran)}." if ran else ""
     other, far = other or ran, served(s)
-    if not to and not live and not any(far.values()):
+    small = lent(s)
+    if not to and not live and not small and not any(far.values()):
         return ("TerpPilot sends nothing you say, and nothing in your windows, out of this PC." if other else "Nothing you say, and nothing in your windows, leaves this PC.") + " Websites you open and messages you send still do." + sky + theirs
     asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC."
+    asked += small
     mine = "What you dictate" if s["voice"]["use"] == "none" else "Your voice"
     hears = f" In a call your voice goes to ElevenLabs{', as well' if live else ''}, with up to a hundred short names from the window in front." if s.get("ears", {}).get("use") == "elevenlabs" else \
         f" {mine} goes to your speech server, {far['ears']}{', as well' if live else ''}." if far["ears"] else " Your voice stays on this PC." if s["voice"]["use"] == "local" else ""
@@ -227,7 +258,7 @@ def told(setup=None, whose="your"):
             "in Ollama's cloud" if cloud(m) else f"on {whose} own PC" if at_home(m) else f"on {whose} own network")
         return f"{called(m['model'])}, {where}"
     server = lambda m: f"{whose} speech server, {'on this PC' if at_home(m) else 'on another PC'}" + (f": {m['model']}" if m.get("model") else "")
-    return dict(brain=one(s["brain"]), thinker=one(s["thinker"]),
+    return dict(brain=one(s["brain"]), thinker=one(s["thinker"]), **(dict(helper=one(s["helper"])) if s.get("helper") else {}),
                 voice=dict(chatgpt=f"ChatGPT live voice, on {whose} plan", local=server(s["voice"]) if s["voice"].get("engine") == "server" else f"speech on {whose} own PC", none="off, typing only")[s["voice"]["use"]],
                 ears=server(s["ears"]) if s["ears"]["use"] == "server" else dict(auto="the best this PC can run", elevenlabs=f"ElevenLabs Scribe v3 Live, with {whose} own key", large="the large model", small="the small model", tiny="the smallest model", off="off")[s["ears"]["use"]])
 
@@ -238,10 +269,11 @@ def about(setup=None, short=False):
     if short:
         return (f"\n\nabout: you are TerpPilot (Terp), a free, open source Windows assistant by OnlyTerp. Brain: a Claude or ChatGPT plan, an API key or a local model. "
                 f"This copy: {t['brain']}; voice {t['voice']}. More: licence, all it can do.")
+    small = f" small text jobs {t['helper']};" if "helper" in t else ""
     return ("\n\nAbout yourself, only for when somebody asks: TerpPilot, called Terp, is a free voice assistant for Windows by OnlyTerp, open source under Apache 2.0, at github.com/OnlyTerp/TerpPilot. "
             "Its brain can be a Claude plan, a ChatGPT plan, any model with an API key, or a local model through Ollama, LM Studio, llama.cpp or vLLM. Its voice can be ChatGPT's, one on the PC itself, or a speech server of their own, which can hear as well. With all of it on the PC, nothing leaves the PC. "
             "It works in apps and browsers in the background, draws on the screen, messages other AI agents and runs its own, and other agents can use it through MCP. It asks before it sends, posts, buys or deletes. "
-            f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']}; voice {t['voice']}; speech recognition {t['ears']}.")
+            f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']};{small} voice {t['voice']}; speech recognition {t['ears']}.")
 
 
 VOICE = "ChatGPT", "chatgpt.com", 443
@@ -259,7 +291,7 @@ def where(m):
 
 
 def reaches(setup=None):
-    """Everything outside this program that has to be there."""
+    """Everything outside this program that has to be there. Not the helper: without it the usual model does its jobs, so nobody waits for it."""
     s = setup or now()
     out = [where(s["brain"]), where(s["thinker"])]
     if s["voice"]["use"] == "chatgpt" and not silent.on:

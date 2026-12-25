@@ -30,7 +30,11 @@ HERE = Path(__file__).resolve().parent
 rows, AGAIN = [], "Run in the TerpPilot folder: .\\install.cmd -Keep"
 
 
+EXTRA = False                   # is this about a part that it can do without
+
+
 def row(name, ok, seen="", fix="", needed=True):
+    needed = needed and not EXTRA
     rows.append(dict(name=name, ok=bool(ok), needed=needed, seen=str(seen), fix="" if ok else fix))
     if not SHORT:
         print(f"    {'PASS' if ok else 'FIX ' if needed else 'NOTE'}  {name}{': ' + str(seen) if seen else ''}{'' if ok else chr(10) + '          ' + fix}", flush=True)
@@ -145,7 +149,7 @@ def mind(role, m, ask):
     import brain
     import configure
     import parts
-    name = dict(brain="Brain", thinker="Thinker")[role] + f", {parts.called(m['model'])}"
+    name = dict(brain="Brain", thinker="Thinker", helper="Helper")[role] + f", {parts.called(m['model'])}"
     if m["use"] == "api" and not row(f"Key in {m['key']}", os.environ.get(m["key"]), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
         return
     if m["use"] == "local":
@@ -400,6 +404,11 @@ def main():
             for r, m in minds.values():
                 mind(r, m, ARGS.ask)
             its_parts(s)
+            if s.get("helper"):
+                global EXTRA
+                EXTRA = True                    # without it the usual model does its jobs
+                mind("helper", s["helper"], ARGS.ask)
+                EXTRA = False
             microphone(s)
             ears(s)
             if s["voice"]["use"] == "local":

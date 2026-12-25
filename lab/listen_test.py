@@ -63,7 +63,7 @@ class Host:
 
 class Fixed:                                    # a brain that gives one answer
     def __init__(s, text): s.text, s.asked = text, []
-    def ask(s, text, *a): s.asked.append(text); return dict(text=s.text)
+    def ask(s, text, *a, over=""): s.asked.append(over + text); return dict(text=s.text)
 
 
 BLOCKS = [(True, "Opening day"), (False, "The doors opened at seven. Nobody came until nine, and Dr. Weiss was the first to buy anything at all. He paid $4.20 for a filter coffee. That receipt still hangs behind the bar today."),

@@ -19,6 +19,7 @@ import time
 import numpy as np
 
 import gaming
+import helper
 import native
 import privacy
 import styles
@@ -936,7 +937,7 @@ class Dictation:
             return ""
         self.tell("Tidying up", "")
         try:
-            neat = self.s.host.brain("fast").ask(TIDY % text)["final"].strip()
+            neat = helper.ask(self.s.host, TIDY % text, lambda new: same_meaning(text, new), wanted=lambda: self.on)["final"].strip()
         except Exception as e:
             self.s.log("note", text=f"tidy: {e!r}"[:200])
             return "Could not tidy it up. It is as you said it"

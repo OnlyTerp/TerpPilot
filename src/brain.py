@@ -896,9 +896,16 @@ def lost(brain, e):
 
 
 def make(role, system, web=False, setup=None):
-    """A brain for this role, "brain" (plans) or "thinker", as the setup says. web: it may search the web, if this kind can."""
+    """A brain for this role, "brain" (plans) "thinker" or "helper", as the setup says. web: it may search the web, if this kind can."""
     m = (setup or parts.now())[role]
     return sent.watch(line.guard(meter.watch(made(m, system, web), m), parts.where(m)), m, system, web)
+
+
+def holds(m):
+    """(characters after which a conversation with this model gets slow, does it take seconds to read). As the brain itself has it, but nothing is started to find out."""
+    if m["use"] in ("claude", "chatgpt") or m.get("maker") == "anthropic":
+        return LONG, False
+    return min(LONG, (3 * m["context"] if m.get("context") else 4 * LONG) // 2), not m.get("key")
 
 
 def made(m, system, web):
