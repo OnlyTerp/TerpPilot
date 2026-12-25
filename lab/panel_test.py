@@ -70,6 +70,17 @@ def answers():
     check("answered in the same moment: the card is gone, 150 times", late == 0, late)
 
 
+def again():
+    """The bar lost its connection while something waited for him to do his part."""
+    s = Quiet(); s.showing, s.active, turn = threading.RLock(), None, types.SimpleNamespace(say="Sign in, then I go on"); part = types.SimpleNamespace(turn=turn); s.host = types.SimpleNamespace(addons=dict(handover=part), log=lambda *a, **k: None)
+    s.back_again(); check("it still waits: the bar hears of it again", s.sent == [dict(t="turn", text=turn.say)], s.sent); part.turn = None; s.sent.clear(); s.back_again(); check("it is over: nothing brings it back", s.sent == [], s.sent)
+    part.turn = turn
+    def push(**m): s.sent.append(m); part.turn = None
+    s.push = push; s.back_again(); check("over in that very moment: the last word is that it is over", [m["text"] for m in s.sent] == [turn.say, ""], s.sent)
+    bar = (Path(app.__file__).parent / "ui/capsule.html").read_text("utf-8"); check("and the bar forgets it with the connection", re.search(r"ws\.onclose=[^\n]+?\byours=''[^\n]+?paint\(\)", bar))
+    check("Silent closes the sound, and nothing touches it afterwards", re.search(r"function silence\(m\)[^\n]+clearTimeout\(nap\);if\(ctx\)\{ctx\.close\(\);ctx=null", bar))
+
+
 def jobs():
     """The buttons, as the panel sends them, down to the agent and the video job themselves."""
     workers.WORK = OUT / "work"; workers.Workers.ready = lambda team: None; s = Quiet()
@@ -103,4 +114,4 @@ def pages():
 
 
 if __name__ == "__main__":
-    pages(); rows(); answers(); jobs(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    pages(); rows(); answers(); again(); jobs(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

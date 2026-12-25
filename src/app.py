@@ -2534,6 +2534,10 @@ class Session:
             if (p := self.pending) and not p["done"].is_set():
                 p["quick"], p["shown"] = False, time.perf_counter()
                 self.push(**p["card"])
+        told = ""                               # what only he can do. The bar forgot it with the connection, so it hears of it only if it still waits for him
+        while (say := getattr(door.ask(self.host, "handover", "turn"), "say", "")) != told:        # looked at again afterwards: it can be over in this very moment
+            self.push(t="turn", text=say)
+            told = say
 
     def answer(self, yes, how, p=None):
         p = p or self.pending
