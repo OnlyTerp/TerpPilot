@@ -169,6 +169,62 @@ except Exception as e:
     why = e
 check("a Claude Code that has just ended gets a new one in its place", why and brain.lost(b, why), why)
 
+
+
+class Program:
+    """Claude Code or Codex, as far as one answer needs them: what they say stands in `says`, and is said once something was asked."""
+    def __init__(self, *says):
+        self.says, self.asked, self.over, self.stdin, self.stdout, self.stderr = list(says), threading.Event(), False, self, self, []
+    def write(self, data): self.asked.set()
+    def flush(self): pass
+    def close(self): pass
+    def readline(self):
+        self.asked.wait(5)
+        return json.dumps(self.says.pop(0)).encode() + b"\n" if self.says else b""
+    def kill(self): self.over = True
+    def poll(self): return 1 if self.over else None
+
+
+def through(b):
+    heard = []
+    try:
+        return b.ask("Hi", heard.append)["text"], "".join(heard)
+    except Exception as e:
+        return e, "".join(heard)
+
+
+event = lambda kind, **more: dict(type="stream_event", event=dict(type=kind, **more))
+text = lambda x: event("content_block_delta", delta=dict(type="text_delta", text=x))
+over = event("message_delta", delta=dict(stop_reason="end_turn")), event("message_stop"), dict(type="result", result="click 3\nclick 4\n")
+
+
+def claude_code(*says):
+    b = object.__new__(brain.ClaudeBrain); b.p, b.asked, b.door, b.err, b.stops, b.stopped = Program(*says), True, threading.Lock(), [], 0, 0
+    return line.guard(b, where)
+
+
+b = claude_code(event("message_start"), text("click 3\n"), event("message_start"), text("click 3\n"), text("click 4\n"), *over); r = through(b)
+check("Claude Code asks anew by itself in the middle of an answer: its first step does not come twice, and a new planner goes on", isinstance(r[0], line.Away) and r[1] == "click 3\n" and b.gone(), r)
+b = claude_code(event("message_start"), event("message_start"), text("click 3\n"), text("click 4\n"), *over); r = through(b); check("anew before the first word is no harm", r[1] == "click 3\nclick 4\n" and r[0] == r[1] and not b.gone(), r)
+b = claude_code(event("message_start"), text("I look. "), event("message_delta", delta=dict(stop_reason="tool_use")), event("message_stop"), event("message_start"), text("It is 3."), *over); r = through(b); check("nor is a second message behind a search", r[1] == "I look. It is 3." and not b.gone(), r)
+
+said = lambda method, **more: dict(method=method, params=dict(threadId="t", turnId="u", **more))
+delta = lambda id, x: said("item/agentMessage/delta", itemId=id, delta=x)
+whole = lambda id, x, phase="final_answer": said("item/completed", item=dict(type="agentMessage", id=id, text=x, phase=phase))
+again = said("error", willRetry=True, error=dict(message="Reconnecting... 1/5"))
+
+
+def codex(*says):
+    b = object.__new__(brain.CodexBrain); b.p, b.effort = Program(dict(id=1, result=dict(turn=dict(id="u"))), *says), "low"; b.up(); b.sides = [brain.Side("t")]
+    return line.guard(b, where)
+
+
+for what, *says in (("says so", delta("a", "click 3\n"), again), ("says nothing about it", delta("a", "click 3\n"))):
+    b = codex(*says, delta("b", "click 3\n"), delta("b", "click 4\n"), whole("b", "click 3\nclick 4\n")); r = through(b)
+    check(f"Codex asks anew in the middle of an answer and {what}: the first step does not come twice", isinstance(r[0], line.Away) and r[1] == "click 3\n" and b.gone(), r)
+b = codex(again, delta("b", "click 3\n"), whole("b", "click 3\n")); r = through(b); check("anew before the first word is no harm there either", r == ("click 3\n",) * 2, r)
+b = codex(delta("a", "One moment. "), whole("a", "One moment. ", "commentary"), delta("b", "click 3\n"), whole("b", "click 3\n")); r = through(b); check("nor is a word ahead of the answer", r[1] == "One moment. click 3\n" and not isinstance(r[0], Exception), r)
+
 # The whole way through the planner: what had run before the line broke runs once, and the request is finished
 import types
 import pilot

@@ -217,7 +217,7 @@ class ClaudeBrain(Numbered):
         if picture:                 # base64 png
             content.insert(0, dict(type="image", source=dict(type="base64", media_type="image/png", data=picture)))
         message = dict(type="user", message=dict(role="user", content=content))
-        line, why, said = json.dumps(message).encode() + b"\n", None, 0
+        line, why, said, whole = json.dumps(message).encode() + b"\n", None, 0, 0
         self.rest()
         try:
             with self.door:
@@ -245,14 +245,19 @@ class ClaudeBrain(Numbered):
                 if delta.get("type") == "text_delta":
                     t.add(delta["text"])
                 elif kind == "message_start":
+                    if len(t.out) > whole and not self.dropped:       # the line broke in the middle, and Claude Code asks anew by itself: its first steps would run a second time. A new planner is told which ones ran
+                        self.kill()
+                        raise Cut()
                     said = len(t.out)
                     self.tokens(event["event"].get("message"))
                 elif kind == "message_delta":
                     why = delta.get("stop_reason")
                     self.tokens(event["event"], more=False)
-                elif kind == "message_stop" and why == "end_turn" and t.out[said:]:
-                    self.late = True        # the program tidies up for a moment before it reports the same
-                    return t.done("".join(t.out[said:]))
+                elif kind == "message_stop":
+                    whole = len(t.out)
+                    if why == "end_turn" and t.out[said:]:
+                        self.late = True    # the program tidies up for a moment before it reports the same
+                        return t.done("".join(t.out[said:]))
             elif event.get("type") == "control_response":
                 self.stopped += 1
             elif event.get("subtype") == "compact_boundary":
@@ -462,7 +467,7 @@ class CodexBrain(Numbered):
             self.asking = 0
 
     def answer(self, text, on_text, picture):
-        t, last, given_up = Timed(on_text), "", lambda: self.several and self.dropped
+        t, last, begun, given_up = Timed(on_text), "", None, lambda: self.several and self.dropped        # begun: the piece of its answer that is still being written
         picture = picture and "data:image/png;base64," + picture
         asked = [*([dict(type="input_image", image_url=picture, detail="high")] if picture else []), dict(type="input_text", text=text)]
         while not (side := next((s for s in self.sides if s.ready), None)):
@@ -490,13 +495,17 @@ class CodexBrain(Numbered):
                     return t.done(last)
                 m = side.news.popleft()
                 method, params = m.get("method", ""), m.get("params", {})
+                if begun is not None and not self.dropped and (method == "error" and params.get("willRetry") or method == "item/agentMessage/delta" and params.get("itemId", "") != begun):
+                    self.kill()                 # the line broke in the middle, and Codex asks anew by itself: its first steps would run a second time. A new planner is told which ones ran
+                    raise Cut()
                 if method == "item/agentMessage/delta":
+                    begun = params.get("itemId", "")
                     t.add(params["delta"])
                 elif method == "item/started" and params["item"].get("type") not in self.fine:
                     self.kill()                 # it has nothing to work with here, so this should not happen
                     raise RuntimeError(f"codex tried to use {params['item'].get('type')}")
                 elif method == "item/completed" and params["item"].get("type") == "agentMessage":
-                    last = params["item"].get("text") or last
+                    last, begun = params["item"].get("text") or last, None
                     if last and params["item"].get("phase") == "final_answer":
                         break                   # his own Codex hooks run now, and take up to two seconds
                 elif method == "turn/completed":
