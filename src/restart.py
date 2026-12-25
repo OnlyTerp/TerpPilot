@@ -172,6 +172,7 @@ SURE = r"no,? wait|wait,? no|no,? sorry|sorry,? no|correction|(?:no,? |sorry,? |
 SWAP = re.compile(rf"(,| ?[\u2014\u2013]| -|\.)\s+((?:oh,? |uh,? |well,? )?(?:(?:{SURE}|(?:no,? |sorry,? |wait,? )?i mean),?|(?:actually,? )?no,|(?:oh )?sorry,))\s+([^,.!?;:\n]+)(?=([,.!?;\n]))", re.I)
 SERIES = [set(x.split()) for x in ("north south east west northeast northwest southeast southwest", "northern southern eastern western", "red blue green yellow black white orange purple pink brown grey gray",
                                    "first second third fourth fifth sixth seventh eighth ninth tenth", "morning afternoon evening", "left right", "upstairs downstairs")]
+NUMBERS = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
 SET = re.compile(r"(?:in (?:fact|general|short|the end|any case|other words|particular)|of course|for (?:example|instance|now|sure|once|real|good)|at (?:least|all|the moment|most|best|last|first)|on (?:the (?:contrary|other hand)|second thought|top)|by the way|to be (?:honest|fair|clear|sure)|after all|with respect|from now on|the (?:thing|point|problem|truth) is)\b", re.I)
 SIDES = {"turn", "go", "the", "your", "my", "his", "to", "bear", "keep", "top", "bottom", "upper", "lower"}
 GOES_ON = PREP | {"and", "or", "please", "instead", "if", "because", "so", "but"}
@@ -181,6 +182,8 @@ def swap(old, new, sure):
     """How many words of the end of the old sentence give way, and what comes instead. Or nothing."""
     old = old[-40:]                             # never more than a dozen give way
     a, b = [flat(w) for w in old], [flat(w) for w in new]
+    if len(a) > 1 and len(b) == 2 and a[-2] == b[0] and a[-1] != b[1] and b[0] not in PREP | DET | WHO | AUX and all(re.fullmatch(COUNT, x, re.I) for x in (a[-1], b[1])) and (len(a) < 3 or a[-3] not in NUMBERS):
+        return 2, new                           # "bed four, no, bed five"
     comma = max((i + 1 for i, w in enumerate(old[:-1]) if w[-1] in ",;:"), default=0)
     for group in SERIES:                        # "in north London, I mean south London", "the red one, no, blue"
         if b[0] in group:
@@ -188,6 +191,8 @@ def swap(old, new, sure):
             if i is None or a[i] == b[0] or old[i][0].isupper() != new[0][0].isupper() or i and a[i - 1] in ("a", "per", "one", "each") and a[i] == "second":
                 return None
             tail, more = a[i + 1:], b[1:]
+            if more[:2] == ["of", "all"]:
+                return None                     # "first of all, no, second of all"
             if "left" in group and (not i or a[i - 1] not in SIDES or more and more != tail and more[0] not in ("at", "onto", "on", "into")):
                 return None
             if tail and more in ([], tail) or not tail and (len(more) < 2 or more[0] in GOES_ON):
@@ -223,7 +228,7 @@ def swapped(text):
         put, rest = like(head[spot:], " ".join(put)), text[m.end():]
         if head[spot].islower() and put[:1].isupper() and flat(put.split()[0]) in PREP | DET:
             put = put[0].lower() + put[1:]
-        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and n < len(old) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
+        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and (n < len(old) or flat(re.match(r",?\s*([\w'’]*)", rest)[1]) in AUX | {"called", "said", "says", "came", "went"}) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
             rest = rest[1:]
         text, at = head[:spot] + put + rest, spot + 1
     return text

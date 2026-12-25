@@ -141,7 +141,7 @@ def swap(rule, make, text):
     """Like re.sub, but where make() says None the text stays, and what comes one word later gets its turn."""
     out, last, at = [], 0, 0
     while m := rule.search(text, at):
-        new = None if BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
+        new = None if make is not label and BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
         if new is None:
             at = re.compile(r"\w+|\W").match(text, m.start()).end()
             continue
@@ -258,6 +258,8 @@ SLASH = rule(rf"{B}(?P<a>{TWO}) slash (?P<b>{TWO})\b(?: slash (?:(?P<year>{YEAR}
 
 def date(m):
     month, said, day, to, until, before, after = m["month"], m["nth"], m["day"], m["to"], m["nth2"], m.string[max(0, m.start() - 20):m.start()], m.string[m.end():]
+    if re.match(r" be with\b", after, re.I):
+        return None                                 # "May the fourth be with you"
     verb = month.casefold() in ("may", "march", "august") and (month[0].islower() or starts(m) and month.casefold() != "august")
     cue, n = DATE_CUE.search(before), nth(said) if said else value(day) if day else int(m["was"])
     if not 0 < n < 32 or until and not n < nth(until) < 32:
@@ -310,6 +312,8 @@ def at_time(m):
         return None
     if m["cue"].casefold() in ("at ", "by ") and re.match(r" (?:for|than|or)\b", m.string[m.end():]):
         return None                                 # "at three fifty for two" may be a price
+    if m["cue"].casefold() == "at " and re.search(r"\b(?:buy|bought|sell|sold|shares?|stocks?|profit|stop loss|limit|trading|trades|priced|futures|euro|dollar|pound|sterling|yen|bitcoin|gold|silver|oil|cover|target)\b[^.!?\n]*$", m.string[max(0, m.start() - 40):m.start()], re.I):
+        return None                                 # "sell half at one twenty" is a price
     return m["cue"] + clock(m["h"], m["m"])
 
 
@@ -432,7 +436,7 @@ def label(m):
     if m["x"]:
         return m["what"] + " " + DIGITS[m["x"].casefold()] + str(value(m["y"])) if what in ("room", "flight", "route", "suite", "apartment", "extension", "highway", "building") else None
     n = value(m["n"])
-    if n is None or n < 13 and what == "number" or n == 1 and (what in ("number", "level", "room", "floor", "question") or re.match(r" (?:of|has|is)\b", after)):
+    if n is None or n < 13 and what == "number" or n == 1 and (what in ("number", "level", "room", "floor", "question") or re.match(r" (?:of|has|is)\b", after)) or what == "question" and re.search(r"\bquestion one\b", m.string, re.I):
         return None                                 # "number two" is a rank or a point in a list, "to the question one has"
     if m["to"]:
         n2 = value(m["n2"])
@@ -443,7 +447,7 @@ def label(m):
 SHORT = rule(rf"{B}twenty[- ]four seven\b(?! (?:{ANY}|people|of|times)\b)")
 DECADE = rule(r"\b(?P<a>eighteen|nineteen|twenty) (?P<b>twent|thirt|fort|fift|sixt|sevent|eight|ninet)ies\b")
 AGE = rule(rf"{B}{YEAR}{E}")
-PRICE = re.compile(r"\b(?:costs?|paid|pay|price (?:is|was|of)|charged?|charges|worth|only|just|it's|sells? for|for (?=\Z))(?: (?:about|around|me|you|us))? ?$", re.I)
+PRICE = re.compile(r"\b(?:costs?|paid|pay|(?:price|bid|offer) (?:is|was|of)|charged?|charges|worth|only|just|it's|sells? for|for (?=\Z))(?: (?:about|around|me|you|us))? ?$", re.I)
 YEAR_CUE = re.compile(r"\b(?:in|since|year|spring|summer|autumn|fall|winter|early|late|mid|until|during|class of|back in|of|before|after|around|and)[ -]$", re.I)
 NO_YEAR = re.compile(rf" (?:vision|hindsight|cricket|people|persons?|dollars?|euros?|pounds?|cents|percent|minutes|hours|days|times|{LONG_UNITS})\b", re.I)
 
