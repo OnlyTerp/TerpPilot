@@ -342,6 +342,7 @@ TESTS += ["launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
 TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
+TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS += [p.name for p in LAB.glob("publicgate_*.py")]          # only in the workshop: the public copy has no copy to build
 ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes lab/guardrun.py needs it"
 
