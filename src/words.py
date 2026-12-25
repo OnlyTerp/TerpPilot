@@ -372,6 +372,8 @@ WHOLE = re.compile(rf"(?i)(?:\bwhat(?:'s| is| are| was| were)? {OPENS}{{1,4}}(?:
 
 def trails(text):
     """"Can you search for some...": the rest is still to come."""
+    if tongue.finished(text):
+        return False                            # "mach den Tab zu" ends there
     if re.match(r"(?i)\W*(?:what|who|where|which)\b.* (?:for|like|with|of|to|called|named)\?$", re.split(r"(?<=[.!?])\s+", text.strip())[-1]):
         return False                            # "what is this for?" is all of it
     if WHOLE.search(text.strip()):

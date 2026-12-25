@@ -757,8 +757,8 @@ def hunt(text, page, look, tabs, recent, desktop):
             said = "search " + said[8:]         # on these two that is what it means. Elsewhere it can be a question to answer
     said = re.sub(r"^(?:search|look)(?: (?:on|in|through))?(?: the)? (?:whole )?(?:web|internet|net) for ", "search google for ", said)
     m = HUNT.fullmatch(said)
-    if not m or ODD.search(text) or len(parts(text)) > 1:
-        return None
+    if not m or ODD.search(text) or len(parts(text)) > 1 or m[8] and tongue.code != "en":
+        return None                                 # "Google ist heute langsam" is a remark. "Google mal Wetter Wien" has come here as "search google for ..."
     what, site = next(g for g in (m[2], m[4], m[6], m[9]) if g), next((g for g in (m[1], m[3], m[5], m[7], m[8]) if g), None)
     what = re.sub(r"^(?:(?:um|uh|uhm) )+(?=\w)", "", what)
     what = re.sub(r"\b(the|a|an|that|this|some|my) (?:(?:um|uh|uhm) )*(?:\1 |(?<=m |h ))(?=\w)", r"\1 ", what) if tongue.code == "en" else what         # "the, um, the dinosaur song"
