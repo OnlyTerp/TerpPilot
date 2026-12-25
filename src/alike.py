@@ -219,7 +219,7 @@ def its_place(tree, rows, id):
     n = lines.at.get(id)
     if n is None or lines.all[n]["role"] != rows[id]["role"]:
         return None
-    same = lines.named[lines.all[n]["role"], lines.all[n]["name"]]
+    same = lines.named.get((lines.all[n]["role"], lines.all[n]["told"]), ())
     if not 1 < len(same) <= 1000:
         return None
 
@@ -228,12 +228,15 @@ def its_place(tree, rows, id):
         out, last = [], n
         for up in list(lines.path(n))[1:]:
             box = lines.all[up]
+            if not box["role"]:                 # a box the driver left out may be two side by side, so what is in it is not certain to belong together
+                last = up
+                continue
             shared = bisect_left(same, box["end"]) - bisect_left(same, up) > 1
             if box["role"] == "Window" or shared and box["role"] not in ROWS:
                 break
             some = [up] if box["role"] not in FIELDS else []
-            if not shared:
-                within = range(up + 1, box["end"])
+            within = range(up + 1, box["end"])
+            if not shared and all(lines.all[k]["role"] for k in within):
                 texts = [k for k in within if lines.all[k]["role"] == "Text" and lines.all[k]["name"] and not any(x > up and lines.all[x]["role"] in PRESSED for x in lines.path(k))] if len(within) < 60 else []       # the text in a button is its own name
                 parts = {next(x for x in lines.path(k) if lines.all[x]["up"] == up) for k in texts}
                 boxes = [x for x in parts if lines.all[x]["role"] != "Text" and x != last]

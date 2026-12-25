@@ -710,7 +710,7 @@ def which_one(window, id, chosen):
     In the line of a list only the line counts, as on a page. Elsewhere it can be about what is selected, so that stays. They are names from the screen: shown to him, and nothing is decided by them.
     Gives that, and for the card: line, if this alone says which it is; among, if it only says that there are several."""
     row = window.rows[id]
-    same = [i for i in twins(window, row) if not window.rows[i].get("seen") and not window.spare(window.rows[i])]
+    same = [i for i in twins(window, row) if not window.rows[i].get("seen") and not getattr(window, "spare", bool)(window.rows[i])]
     if len(same) < 2 or id not in same or not words.plain(row.get("label")):
         return [], {}
     if not (at := alike.its_place(getattr(window, "tree", ""), window.rows, id)):
@@ -739,7 +739,7 @@ def as_it_was(window):
 def contents(window):
     """All of a normal window but where things stand in it. While he is asked he may scroll a list, to look at what it is about: then the brain would be told other lines of it, and nothing has changed."""
     rows = {i: (e["role"], e.get("label"), e.get("parent_index"), e.get("value"), e.get("selected"), e.get("enabled"), e.get("open"), str(e.get("range"))) for i, e in window.rows.items() if e["role"] not in ("ScrollBar", "Thumb")}
-    return rows, getattr(window, "title", ""), list(getattr(window, "labels", ())), {k: list(x) for k, x in getattr(window, "options", {}).items()}, window.cut         # copies: a reading can be changed in place
+    return rows, getattr(window, "title", ""), list(getattr(window, "labels", ())), {k: list(x) for k, x in getattr(window, "options", {}).items()}, getattr(window, "cut", ())         # copies: a reading can be changed in place
 
 
 def added(was, now):
@@ -1556,7 +1556,7 @@ class TerpPilot:
                 same = twins(window, row) if row else []
                 if not row or len(same) == 1:
                     now, step = seen, dict(step, id=same[0]) if row else step
-            elif which and which[0] and step["id"] in window.rows and which_one(window, step["id"], chosen) != which:        # all the words are the same, but this one stands in another part now
+            if which and which[0] and step["id"] in window.rows and which_one(window, step["id"], chosen) != which:        # all the words are the same, but this one stands in another part now
                 there = False
             self.check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:

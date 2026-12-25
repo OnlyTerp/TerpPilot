@@ -259,11 +259,11 @@ which("the line of the list it stands in", LIST, 2, ["Ada Lovelace"]); which("an
 which("the line counts, not another one that is selected", LIST, 5, ["Grace Hopper"], selected=0)
 which("nothing is added where only one has that name", ["ListItem Ada Lovelace", "  Button Edit", "Button Delete"], 2, ["Ada Lovelace"], selected=0)
 CARDS = ["- Group", "  - Text Ada Lovelace", "  - Text Active", "  Button Edit", "    - Text Edit", "  Button Delete", "    - Text Delete", "- Group", "  - Text Grace Hopper", "  - Text Active", "  Button Edit", "    - Text Edit", "  Button Delete", "    - Text Delete"]
-which("the words in its card, without those of every card and of the buttons", CARDS, 3, ["in Grace Hopper"])
+which("cards without a name: the driver leaves out their boxes, so whose it is stays open", CARDS, 3, ["there are 2 with this name"])
 which("a box with a name, and what is selected stays on the card", ["ListItem Standing mat", "- ToolBar Orders", "  Button Delete", "- Group Notes", "  Button Delete"], 1, ["Standing mat", "in Orders"], selected=0)
 which("a row the program names after its own code, by what is written in it", ["ListItem App.Person", "  - Text Ada", "  Button Delete", "ListItem App.Person", "  - Text Bo", "  Button Delete"], 3, ["Bo"])
 which("the line, not the part of the line", ["ListItem Ada", "  - Group Actions", "    Button Delete", "Button Delete"], 1, ["Ada"])
-which("the nearest card, also if the others show no such button", ["- Pane", "  - Group", "    - Text Ada", "  - Group", "    - Text Grace", "    Button Delete", "- Pane", "  Button Delete"], 0, ["in Grace"])
+which("nor is the card beside it named, if the others show no such button", ["- Pane", "  - Group", "    - Text Ada", "  - Group", "    - Text Grace", "    Button Delete", "- Pane", "  Button Delete"], 0, ["there are 2 with this name"])
 # Not certain: he hears that there are several, and nothing that could be wrong
 which("two lines that say the same", ["ListItem Ada", "  Button Delete", "ListItem Ada", "  Button Delete", "ListItem Bo", "  Button Delete"], 1, [SEVERAL(3)])
 which("a line that says less than another one", ["ListItem Row", "  - Text Ada", "  Button Delete", "ListItem Row", "  - Text Ada", "  - Text London", "  Button Delete"], 1, [SEVERAL(2)])
