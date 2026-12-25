@@ -292,7 +292,7 @@ class Session:
         self.timers.thread.start()          # not before it is there: something may ring at once
         self.pictures, self.terppilot = 0, None
         self.host = Host(self).load()
-        self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold")      # a yes or a no is heard without any help
+        self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()])      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()
         self.voice, up, broke = speech.make(self.on_voice, push), {}, {}
@@ -431,12 +431,18 @@ class Session:
     names = None
 
     def own_words(self):
-        """Names he wants heard right: one per line in data/words.txt, and those in what he asked to be remembered."""
+        """Names he wants heard right: "Your words" in the settings, those in data/words.txt, and those in what he asked to be remembered."""
+        return [right for _, right in dictate.both_lists(self.taught_words(), dictate.words_file(self.data / "words.txt"))] + self.notes.all()
+
+    def taught_words(self):
+        """"Your words" as the settings have them now."""
+        return dictate.word_list(self.kept_settings().get("words"))
+
+    def kept_settings(self):
         try:
-            mine = [x.strip() for x in (self.data / "words.txt").read_text("utf-8-sig").splitlines() if x.strip()[:1] not in ("", "#")]
-        except (OSError, ValueError):
-            mine = []
-        return mine + self.notes.all()
+            return dict(json.loads((self.data / "settings.json").read_text("utf-8")))
+        except (OSError, ValueError, TypeError, AttributeError):
+            return {}
 
     def meant(self, text):
         """The voice service's words, with the names in them that this PC's ears made sure of."""
@@ -1122,16 +1128,13 @@ class Session:
         except Exception as e:
             self.log("note", text=f"dictate: {e!r}"[:200])
             return "Click into the box first"
-        try:
-            kept = dict(json.loads((self.data / "settings.json").read_text("utf-8")))
-        except (OSError, ValueError, TypeError, AttributeError):
-            kept = {}
+        kept = self.kept_settings()
         last = self.dictation                   # may still be reading and writing what he said before
         self.before_it, self.dictation = self.mode if self.mode != "dictate" else self.before_it if last.on else "", dictate.Dictation(self)
         model = getattr(self.ears, "model", None)
         while model and not key and self.ears.sound.qsize():        # he has begun already: that is still waiting at the usual ears
             self.dictation.sound.put(self.ears.sound.get()[1])
-        self.dictation.start(key, kept, model, last)
+        self.dictation.start(key, kept, model, last, dictate.words_file(self.data / "words.txt"))
 
     def no_ears(self):
         if getattr(self.ears, "model", self) is None:

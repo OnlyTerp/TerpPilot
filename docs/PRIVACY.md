@@ -24,7 +24,7 @@ With ChatGPT as the brain, read OpenAI where it says Anthropic. If you give hard
 
 Off unless you choose it in the settings, under **Ears**, and it needs your own key in the Windows variable `ELEVENLABS_API_KEY`. To set one: open the Start menu, type "environment variables", choose **Edit environment variables for your account**, press **New**, and start TerpPilot again.
 
-- **What goes to ElevenLabs:** the moments in a call in which somebody speaks, as sound, and up to 100 short names from the window in front, so that it writes them right. Of a browser that is only the page itself: no other tabs and no bookmarks. This PC decides when somebody speaks; the rest of the microphone is not sent.
+- **What goes to ElevenLabs:** the moments in a call in which somebody speaks, as sound, and up to 100 short names from the window in front and from "Your words" in the settings, so that it writes them right. Of a line like `cloud code = Claude Code` only the right side goes. While you are in an app or on a site you keep private, none of them go, and `words.txt` and your notes never do. Of a browser that is only the page itself: no other tabs and no bookmarks. This PC decides when somebody speaks; the rest of the microphone is not sent.
 - **What does not:** what stands in text boxes, addresses, long numbers, anything that looks like a key or a password, and any name while an app or a site on your private list is in front. What you dictate, what is said while the start phrase is waited for, and what you say after "hold on a second" until "I'm back" are heard on this PC alone. (While a test waits for your answer, "hold on a second" only gives you more time. Say "be right back" there.) The ChatGPT voice gets silence meanwhile, as long as the ears of this PC are on. Words in the same breath as "type what I say" do go there, because only then is it known that you dictate: pause after it, or dictate with [the key](COMMANDS.md).
 - **When it does not answer** within a second, or the key does not work, this PC's own model takes over with that same sentence, and TerpPilot tells you.
 - **A yes that ElevenLabs heard counts as your spoken yes,** as one from your own speech server does.
@@ -119,7 +119,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `games.txt` | Programs you called a game, or not one | stays |
 | `deaf.json` | Names of programs that take keys and clicks only in a way of their own, which way worked there, and whether you were told why their window comes up. No keys and no texts. At most 200 programs | deletes it |
 | `gaming.json` | How loud a game was and whether pop-ups were on, only until TerpPilot has put both back | stays |
-| `words.txt` | Names and words you want it to hear right, if you made that file | stays |
+| `words.txt` | Names and words you want it to hear right, in calls and when you dictate, if you made that file | stays |
 | `obs.key` | The password of OBS's remote control, if you gave it one in the settings. OBS gets proof that it is known, never the password itself | deletes it |
 | `stream.json` | Where you stream (Twitch, YouTube or Kick), the name of your channel there, and whether it looks at your title when you go live | deletes it |
 | `games.key` | The key Counter-Strike or Dota has to show when it sends your numbers, once you connected it. The numbers themselves are never written down | deletes it, and you have to connect the game again |

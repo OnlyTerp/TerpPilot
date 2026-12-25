@@ -238,6 +238,21 @@ def word_list(text):
     return out[:500]
 
 
+def words_file(path):
+    """The same from data/words.txt, which he may have made himself. It is only read. A line with # in front is a remark."""
+    try:
+        return word_list("\n".join(x for x in path.read_text("utf-8-sig").splitlines() if not x.lstrip().startswith("#")))
+    except (OSError, ValueError):
+        return []
+
+
+def both_lists(first, more):
+    """His words from the settings and from the file. What the settings say about a word counts: the file may not turn it back, or into a third one."""
+    flat = lambda pair: [x.casefold() for x in pair if x]
+    known = {x for pair in first for x in flat(pair)}
+    return list(first) + [pair for pair in more if flat(pair)[0] not in known and pair[1].casefold() not in {h.casefold() for h, _ in first if h}]
+
+
 def mended(text, own, ordinary):
     """Names and words of his that the listener writes the way they sound. An everyday word is never taken for one of them."""
     for heard, right in own:
@@ -657,10 +672,12 @@ class Dictation:
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
-    def start(self, key=False, settings=None, model=None, after=None):
-        """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits."""
+    def start(self, key=False, settings=None, model=None, after=None, more=()):
+        """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits. more: his words from data/words.txt."""
         self.on, self.key, self.model, settings = True, key, model, settings or {}
         self.own, self.neat = word_list(settings.get("words")), settings.get("tidy") is True
+        knows = hasattr(model, "hf_tokenizer")      # that file was for calls so far, where a "Will" in it never touches "I will". Here it would, so a single everyday word is left out, and any single word when nobody can tell
+        self.own = both_lists(self.own, [(heard, right) for heard, right in more if heard or len(right.split()) > 1 or knows and not self.ordinary(right.casefold())])
         now, d, at = self.front(), self.s.desktop, time.monotonic()         # it looks five times a second, and he may have changed windows just before he pressed the key
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
         self.where = now if new else getattr(d, "front", None)          # what he says is meant for this window, however long the one before it takes

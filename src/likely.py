@@ -275,9 +275,10 @@ class Likely(Sounds):
 class Around:
     """What is on the screen when he begins to speak. It is read beside the listening, so that nothing waits for it, and stays on this PC."""
 
-    def __init__(self, desktop, own=lambda: [], closed=lambda: False):
-        """own: more words, from his list and his notes. closed: not now, for example while a yes or no is waited for."""
-        self.desktop, self.own, self.closed = desktop, own, closed
+    def __init__(self, desktop, own=lambda: [], closed=lambda: False, taught=lambda: []):
+        """own: more words, from his list and his notes. closed: not now, for example while a yes or no is waited for.
+        taught: "Your words" from the settings, the only ones of his that ElevenLabs is told too. His notes and data/words.txt stay here."""
+        self.desktop, self.own, self.closed, self.taught, self.told = desktop, own, closed, taught, []
         self.far, self.open, self.shown = False, False, []      # do the ears send names out of this PC, may those of this window go, and which are they?
         self.at, self.when, self.took, self.likely, self.busy = None, 0.0, 0.0, None, threading.Lock()
         self.meant, self.said = [], ""                  # names made sure of lately, and everything heard lately
@@ -291,6 +292,7 @@ class Around:
     def read(self, front):
         start = time.monotonic()
         try:
+            self.told = self.few(self.taught()) if self.far else []
             self.open, self.shown = self.far and bool(front) and not self.desktop.private(front), []
             if self.open:
                 self.shown = self.desktop.inside(front)
@@ -302,13 +304,23 @@ class Around:
             self.when = time.monotonic(); self.took = self.when - start       # a window that takes long to read is not asked at every sentence
             self.busy.release()
 
+    @staticmethod
+    def few(taught):
+        """As many of his words as leave half of the room to the window. The newest stand at the end of his list, and they go first."""
+        out = scribe.hints(taught[::-1])[len(scribe.OWN):][:scribe.MOST // 2]
+        while sum(map(len, out)) > scribe.ROOM // 2:
+            out.pop()
+        return out
+
     def hints(self):
-        """For scribe.py: the names in the window in front, once they have been read. Nothing for an app he keeps private, and nothing of another window."""
+        """For scribe.py: his own words, and the names in the window in front, once they have been read. Nothing for an app he keeps private, and nothing of another window."""
         time.sleep(.01)                                 # look() was called just now
         with self.busy:
             front = self.desktop.front
             may = self.likely and self.open and self.at == front and not self.closed() and not self.desktop.private(front)      # he may have made it private since
-            return scribe.hints(x for x in self.shown if not privacy.names.hides(title=x)) if may else list(scribe.OWN)
+            if self.closed() or self.desktop.private(front):
+                return list(scribe.OWN)
+            return scribe.hints(x for x in self.told + (self.shown if may else []) if not privacy.names.hides(title=x))
 
     def mend(self, text, judge, spare):
         likely = self.likely
