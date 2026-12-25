@@ -346,9 +346,13 @@ def main():
                                ("local", f"A model on your own PC or network. {fits}"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes) if asked else source)
     rest = {}
     if more and not a.brain and had:                        # the same service, with something else about it. What he did not name stays
-        moved = a.address and base(a.address) != was.get("address", "") or a.maker and a.maker != parts.read()["brain"]["maker"]
-        if source == "api" and not (a.address or a.maker):              # and so does the model, which another service may not have
-            a.model, a.maker = a.model or was.get("model", ""), parts.read()["brain"]["maker"]
+        force = parts.read()["brain"]                       # with what he left out of the file filled in
+        other = a.key and not (a.address or a.maker or was.get("maker") or was.get("address")) and any(n in a.key.upper() for n in (*SERVICES, "OPENAI"))       # the name of the key says which service it is for, and the file says nothing else
+        moved = other or a.address and base(a.address) != was.get("address", "") or a.maker and a.maker != force.get("maker")
+        if source == "api" and not a.key and a.maker in ("", force["maker"]):       # the usual name for that maker, which may not be the one that api() would take
+            a.key = force["key"]
+        if source == "api" and not (a.address or a.maker or other):     # and so does the model, which another service may not have
+            a.model, a.maker = a.model or was.get("model", ""), force["maker"]
         a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
         rest = {k: v for k, v in was.items() if k in ("effort", "rules", *(() if moved else ("sees", "context", "extra"))) and (brain, k, v) != ("local", "effort", "none")}         # that one was measured, for the model he had. And what one service wants to be sent, another may refuse, every time
     voices = [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"), ("none", "Typing only")]
