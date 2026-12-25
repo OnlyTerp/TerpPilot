@@ -91,19 +91,25 @@ def words(T):
 def alone(T):
     """A form in memory, with a list to choose from. What is said about it comes from the rows alone."""
     class Form:
-        app = title = "Members"; blind, painted, text = False, None, ""
+        app = title = "Members"; breaks = None; blind, painted, text = False, None, ""
         def __init__(s, now, clears): s.now, s.clears, s.saved, s.at, s.snapshot = now, clears, [], dict(window_id=0), 0; s.read()
         def read(s): s.labels, s.rows = [], {i: dict(role="ComboBox" if k == "Diet" else "Edit", label=k, value=v) for i, (k, v) in enumerate(s.now.items(), 1)} | {9: dict(role="Button", label="Register", value=None)}; return s
         def call(s, what, element_token, value=None, **at):
             row = s.rows[int(element_token.split(":")[1])]
+            if what == "set_value" and value == s.breaks: s.breaks = None; raise bulk.Trouble("the form is not there any more")
             if what == "set_value": s.now[row["label"]] = value
             else: s.saved.append(tuple(s.now.values())); s.now = {k: s.now[k] if k == "Diet" and not s.clears else "No preference" if k == "Diet" else "" for k in s.now}
             return dict(ok=True, text="")
-    def fill(now, rows, goal="put these into the form", clears=True, yes=lambda what: True, options=None, **more):
+    def fill(now, rows, goal="put these into the form", clears=True, yes=lambda what: True, options=None, breaks=None, **more):
         form, asked, L, sheet = Form(now, clears), [], object.__new__(TerpPilot), [["Name", "Email", "Diet"], *rows]
         vars(L).update(guest=None, host=None, brain=Fake(knows="ben.nair@x.example"), spoken=goal, order=goal, goal=goal, steps=[], warned=set(), out=["", ""], lately=[], waited=0, began=1, first=0, report="", draft=None, check=lambda: None)
-        form.options = options or {}; host = Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: None, approve=lambda what, item="", many=(): (asked.append((what, list(many))), yes(what))[1], private=lambda: None, shown=0, addons={}, said=goal, system=None, gdocs=Fake(rows=lambda name: (list(enumerate(sheet)), "Members")))
-        try: said = bulk.Bulk(host).serve(dict(do="each", rows="sheet Members", then=[9], **more), form)
+        form.options, form.breaks = options or {}, breaks; host = Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: None, approve=lambda what, item="", many=(): (asked.append((what, list(many))), yes(what))[1], private=lambda: None, shown=0, addons={}, said=goal, system=None, gdocs=Fake(rows=lambda name: (list(enumerate(sheet)), "Members")))
+        hand, step = bulk.Bulk(host), dict(do="each", rows="sheet Members", then=[9], **more)
+        try:
+            if breaks:
+                try: hand.serve(step, form)
+                except bulk.Trouble: pass                # and the planner tries once more
+            said = hand.serve(step, form)
         except Exception as e: said = f"{type(e).__name__}: {e}"
         return form.saved, asked, said
     ada, ben, cy = ("Ada Ort", "ada@x.example", "Vegan"), ("Ben Nair", "ben@x.example", ""), ("Cy Lund", "cy@x.example", "Halal"); heads = ("Name", "Email", "Diet")
@@ -116,6 +122,7 @@ def alone(T):
     r = fill(typed(), [cy, ("Ada Ort", "ada@x.example", ""), ben]); check("the row that stands in the form goes first and keeps what he chose", r[0] == [ada, cy, bens], r)
     every, no = "Do this for everybody in that sheet.", lambda what: "for this row" not in what
     r = fill(empty(), [ada, ben, cy], every, yes=no); check("he did the first one and saved it: he is asked about that one, and it is left out", r[0] == [bens, cy] and len(r[1]) == 2 and "1. Ada Ort, ada@x.example, Vegan" in r[1][0][1] and "Left out: Ada Ort." in r[1][1][1] and "Left out: Ada Ort." in r[2], r)
+    di = ("Di Marsh", "di@x.example", "Vegan"); r = fill(empty(), [ada, ben, cy, di], every, yes=no, breaks="Halal"); check("the try breaks while a later row is typed in: the next one still leaves out the row he did himself", r[0] == [bens, cy, di] and "Left out: Ada Ort." in r[1][-1][1] and "Left out: Ada Ort." in r[2], r)
     r = fill(typed(), [ada, ben, cy], every, yes=no); check("it still stands in the form: it is saved with the others, without a question", r[0] == [ada, bens, cy] and len(r[1]) == 1, r)
     r = fill(empty(), [ada, ben, cy], "I did Ada and the third one, do the others", skip=["Ada", 3]); check("he says which ones he did", r[0] == [bens] and len(r[1]) == 1 and "Left out: Ada Ort, Cy Lund." in r[1][0][1], r)
     r = fill(empty(), [ada, ben, cy], skip=["Zoe"]); check("a name that is in no row: nothing is saved", r[0] == [] and not r[1] and "Zoe" in r[2], r)

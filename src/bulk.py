@@ -844,6 +844,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         words = rest.key(reflex.plain(reflex.smooth(reflex.gist(getattr(self.terppilot, "goal", "") or ""))))
         if not items or not self.source.endswith(" (Google)") or not rest.GO.fullmatch(words):
             return None
+        if known := next((x for x in items if self.himself.get(x["parts"])), None):          # another try after one that broke: another row can stand in the form by now
+            return known
         one = stood or items[0]
         if one["parts"] not in self.himself:
             if self.pressed or stood and not self.listed(one, [r["label"] for r in self.seen().values() if r["role"] in ("Text", "ListItem", "DataItem") and r.get("label")]):
