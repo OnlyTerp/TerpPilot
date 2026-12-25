@@ -157,6 +157,8 @@ You can mix. A local brain with ChatGPT's live voice sounds better and keeps you
 | What you see | Why, and what to do |
 |---|---|
 | "only read a part of what I sent" | The context is too short. Ollama: run `install.cmd` again. LM Studio and llama.cpp: load the model again with 32768 |
+| It says that the model is still loading | It has already waited up to five minutes for that. Ask again in a minute |
+| It says that this was more than the model can take in at once | The context is too short. Give the model 32,000 tokens or more |
 | "Waiting for Ollama" (or another name), "Nothing answers at ..." | The server is not running, or on another port. `.venv\Scripts\python src\configure.py --servers` shows what it finds |
 | Ten seconds before anything happens | The model thinks first, or part of it is on the processor. Check `ollama ps`, try `effort = "low"`, or use a smaller model |
 | It says done, but it is not | Too small a model, or thinking is off and yours needs it. Delete the `effort` line, or go one size up |

@@ -140,7 +140,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Find the email from Katrin about the deposit." "Write her that Friday works." In Gmail or Outlook in your browser. The answer is written and not sent.
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
-- "Add milk to my shopping list." "What's on my shopping list?"
+- "Add milk to my shopping list." "What's on my shopping list?" You can take things off by name or by their place: the second and the fourth.
 - "Whenever Maria Lopez comes up, remind me she pays cash." A small note appears beside her name.
 - "Do I need an umbrella tomorrow?" "When is sunset?" It asks for your town once and keeps it on your PC. The weather service, Open-Meteo, gets the town, and [so does a web search](PRIVACY.md#only-when-you-ask-for-it).
 - Mark your address and say "save this as a snippet called my address". From then on "insert my address" types it.

@@ -29,7 +29,9 @@ Your words are turned into one exact condition: a text appears or goes away, a n
 
 ## Timers and times
 
-- "Set a timer for ten minutes for the pasta." "How long is left?"
+In another time zone, an alarm for seven rings at seven there, once Windows has changed its clock. A timer for an hour still takes an hour.
+
+- "Set a timer for ten minutes for the pasta." "How long is left?" With several running, you can name the one to cancel by the time you set: the 10 minute one.
 - "Remind me at six to take the pizza out." "Remind me every day at nine to take my pills."
 - "Wake me at half past six." "What alarms do I have?" "Cancel my 7 am alarm."
 - "Remind me every thirty minutes to stretch." "Remind me on March 3 at noon to call the bank."
