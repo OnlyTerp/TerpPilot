@@ -220,6 +220,47 @@ private struct Paper {
         #expect(Dictation.Target(s) == nil)
     }
 
+    @Test func aHeldEditorExceptionIsForOneLineInOneFieldOnly() async throws {
+        let s = Fake([Row(id: 1, kind: .area, label: "", hint: "Chat input"),
+                      Row(id: 2, kind: .area, label: "", hint: "Chat input")])
+        s.bundle = "com.google.antigravity"; s.at = 1
+        #expect(Dictation.Target(s) == nil)
+        s.textRange = NSRange(location: 0, length: 0)
+        let target = try #require(Dictation.Target(s))
+        #expect(!target.allowsRewrite && target.matches(s))
+        try target.validateMutation(selection: NSRange(location: 4, length: 0))
+        #expect(throws: Trouble.self) { try target.validateMutation(selection: nil) }
+        #expect(throws: Trouble.self) { try target.validateMutation(selection: NSRange(location: 4, length: 1)) }
+        #expect(throws: Trouble.self) { try target.validateMutation(selection: NSRange(location: 4, length: 0), retracting: true) }
+        try target.validateInsertion("A single line.")
+        for text in ["a\nb", "a\r\nb", "a\tb", "a\u{2028}b", "\u{3}"] {
+            #expect(throws: Trouble.self) { try target.validateInsertion(text) }
+        }
+        s.at = 2
+        #expect(!target.matches(s))
+        s.at = 1; s.rows[0].hint = "Terminal"
+        #expect(!target.matches(s))
+        s.rows[0].hint = "Chat input"; s.selection = Self.mail; s.textRange = NSRange(location: 0, length: 1)
+        #expect(!target.matches(s) && Dictation.Target(s) == nil)
+        let (p, b) = pilot(Desk(s), [Self.good])
+        let result = await p.run("Shorter.", marked: Self.mail, markedTarget: target)
+        #expect(result?.status == .fail && s.selection == Self.mail && b.asked.isEmpty && s.did.isEmpty)
+    }
+
+    @Test func aNamedEditorRejectsMultilineRewriteBeforeReplacement() async throws {
+        let s = Fake([Row(id: 1, kind: .area, label: "Code editor")])
+        s.bundle = "com.microsoft.VSCode"; s.at = 1; s.selection = Self.mail
+        let target = try #require(Dictation.Target(s))
+        #expect(target.allowsRewrite)
+        let multiline = Self.good.replacingOccurrences(of: "? ", with: "?\n")
+        let (p, b) = pilot(Desk(s), [multiline, Self.good])
+        let refused = await p.run("Shorter.", marked: Self.mail, markedTarget: target)
+        #expect(refused?.status == .fail && refused?.say.contains("one line") == true)
+        #expect(s.selection == Self.mail && b.asked.count == 1 && s.did.isEmpty)
+        let accepted = await p.run("Shorter.", marked: Self.mail, markedTarget: target)
+        #expect(accepted?.status == .done && s.selection == Self.good && b.asked.count == 2)
+    }
+
     @Test func changedAndBack() async {
         let (o, s, b, p) = await go(Self.mail, "Shorter.", [Self.good])
         #expect(o?.status == .done && o?.undo == true && s.selection == Self.good && b.asked.count == 1 && s.did.isEmpty); _ = await p.run("undo that"); #expect(s.selection == Self.mail)

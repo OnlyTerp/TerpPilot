@@ -370,7 +370,29 @@ public final class AXScreen: Screen, @unchecked Sendable {
         guard let n = node(f) else { return nil }
         if n.sub == "AXSecureTextField" || n.role == "AXSecureTextField" { return Row(id: number(f), kind: .other, label: Self.hidden) }
         let kind = Self.kinds[n.role] ?? .other
-        return Row(id: number(f), kind: kind, label: n.title.isEmpty ? n.about : n.title, value: kind.holdsText ? n.value as? String ?? "" : "", hint: n.hint, frame: n.frame ?? .zero)
+        return Row(id: number(f), kind: kind, label: n.title.isEmpty ? n.about : n.title, value: kind.holdsText ? n.value as? String ?? "" : "", hint: n.hint, enabled: n.enabled, frame: n.frame ?? .zero)
+    }
+
+    /// Check the live editor control without reading its contents or trusting a cached row.
+    func editorField() -> Row? {
+        guard !vault, !isClosed, Trust.covers(bundle),
+              let f = AX.element(root, kAXFocusedUIElementAttribute),
+              let box = editorBox(f, id: lock.withLock({ number(f) })),
+              let selection = range(f), selection.length == 0 || !Gate.isShell(self, box) else { return nil }
+        return box
+    }
+
+    private func editorBox(_ f: AXUIElement, id: Int) -> Row? {
+        let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXEnabledAttribute, kAXTitleAttribute,
+                          kAXDescriptionAttribute, kAXPlaceholderValueAttribute]
+        guard let v = AX.many(f, attributes), v.count == attributes.count,
+              let role = v[0] as? String, role == kAXTextAreaRole || role == kAXTextFieldRole || role == "AXSearchField",
+              (v[1] as? String) != "AXSecureTextField", (v[2] as? Bool) == true,
+              AX.settable(f, kAXValueAttribute) || AX.settable(f, kAXSelectedTextAttribute) else { return nil }
+        let title = (v[3] as? String ?? "").flat, about = (v[4] as? String ?? "").flat
+        let box = Row(id: id, kind: role == kAXTextAreaRole ? .area : .field,
+                      label: title.isEmpty ? about : title, hint: (v[5] as? String ?? "").flat)
+        return Gate.editorInput(box, bundle: bundle, description: about) ? box : nil
     }
 
     // MARK: hands
@@ -572,7 +594,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     // A dictation uses its own window handle so a new Pilot.arm() cannot
     // re-enable an older writer after Stop. Do not change a shared screen's
     // cancellation callback or bring a former window back to the front.
-    private var writing: (permit: Locked<Bool>, field: AXUIElement?)?
+    private var writing: (permit: Locked<Bool>, field: AXUIElement?, target: Dictation.Target?)?
     public func writer(for target: Dictation.Target?, permit: Locked<Bool>) throws -> AXScreen {
         var field: AXUIElement?
         if let target {
@@ -583,7 +605,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
             field = f
         }
         let copy = AXScreen(pid: pid, window: window, key: key, closed: closed)
-        copy.writing = (permit, field)
+        copy.writing = (permit, field, target)
         let stop = stopped
         copy.stopped = { !permit.wrappedValue || stop() }
         return copy
@@ -591,10 +613,19 @@ public final class AXScreen: Screen, @unchecked Sendable {
     private func checkWriting() throws {
         guard let writing else { return }
         if let field = writing.field {
+            if Gate.isEditor(self) {
+                guard Trust.covers(bundle), let box = editorBox(field, id: 0),
+                      writing.target?.allowsRewrite == false || !Gate.isShell(self, box) else {
+                    throw Trouble("I couldn't verify the editor's text box")
+                }
+            }
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                   let here = AX.element(root, kAXFocusedWindowAttribute), CFEqual(here, window),
                   let now = AX.element(root, kAXFocusedUIElementAttribute), CFEqual(now, field), !Self.secret(now) else {
                 throw Trouble("the text box changed while I was dictating")
+            }
+            if let target = writing.target, !target.allowsRewrite {
+                try target.validateMutation(selection: range(now))
             }
         }
         if !writing.permit.wrappedValue || stopped() { throw Halt() }
@@ -632,6 +663,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     private static let breaks = Rule(#"[ \t]*[\r\n]\s*"#)
     public func type(_ text: String) throws {
         try check(); try mine(); try neverSecret()
+        if writing?.field != nil, Gate.isEditor(self) { try Dictation.Target.checkEditorText(text) }
         let single = text.contains(where: \.isNewline) && inPage && ["AXTextField", "AXComboBox"].contains(AX.element(root, kAXFocusedUIElementAttribute).flatMap { AX.string($0, kAXRoleAttribute) } ?? "")
         let tabs = text.contains("\t") && !inPage && AX.element(root, kAXFocusedUIElementAttribute).flatMap { AX.string($0, kAXRoleAttribute) } == kAXTextAreaRole
         let text = Lay.typed(single ? Self.oneLine(text) : text, tabs: tabs)
@@ -715,6 +747,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     /// What was typed last goes away again, if it still stands right before the cursor.
     public func retract(_ text: String) throws {
         try check(); try mine(); try neverSecret()
+        try writing?.target?.validateMutation(selection: nil, retracting: true)
         guard let e = AX.element(root, kAXFocusedUIElementAttribute), let r = range(e), r.length == 0, let all = AX.get(e, kAXValueAttribute) as? NSString else { throw Trouble("I can't see what stands before the cursor here, so I left it alone") }
         for t in [text, text.trimmingCharacters(in: .whitespaces)] {
             let n = (t as NSString).length

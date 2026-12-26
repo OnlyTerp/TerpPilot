@@ -94,4 +94,78 @@ import Testing
         let out = Ears.fitBuffer(b, to: to, converter: &conv, single: &single)
         #expect(out != nil && single == nil)
     }
+    @Test func delayedTranscriptCannotEnterTheNextCall() async {
+        let ears = Ears()
+        let phrase = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))
+        ears.got("Stop.", phrase, true, session: 0)
+        #expect(ears.latest?.text == "Stop.")
+        let closing = ears.close()
+        ears.got("Yes.", phrase, true, session: 0)
+        #expect(ears.latest == nil)
+        await closing.value
+        let newer = ears.pretend("Leave it alone.")
+        ears.got("Delete it.", phrase, true, session: 0)
+        #expect(ears.latest === newer)
+    }
+
+    @Test func releaseBeforeStartupDoesNotOpenAMicrophone() async {
+        let ears = Ears()
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        let before = Task { for await _ in wait {} }
+        let start = ears.open(after: before)
+        ears.finishCapture()
+        gate.finish()
+        let result = await start.value
+        if case .success = result { Issue.record("A released key opened a microphone") }
+        if case .failure(let error) = result { #expect(error is CancellationError) }
+        ears.resumeCall()
+        #expect(ears.needsAnswerHold && ears.latest == nil)
+        await ears.stop()
+    }
+
+    @Test func releaseUsesTheLastRevisionOnce() async throws {
+        let ears = Ears()
+        let phrase = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))
+        ears.got("Test", phrase, false)
+        let first = try #require(ears.latest)
+        ears.finishCapture()
+        ears.got("Test dictation.", phrase, true)
+        let done = await ears.flush(endStream: true)
+        #expect(done)
+        let final = ears.finish(first)
+        #expect(final == "Test dictation.")
+        #expect(ears.finish(first) == nil)
+    }
+
+    @Test func heldCallCannotResumeAfterStop() async {
+        let ears = Ears()
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        let before = Task { for await _ in wait {} }
+        let opening = ears.open(after: before)
+        ears.finishCapture(continuingCall: true)
+        let closing = ears.close()
+        ears.resumeCall()
+        #expect(ears.needsAnswerHold)
+        gate.finish()
+        _ = await opening.value
+        await closing.value
+        #expect(ears.needsAnswerHold && !ears.pendingSpeech)
+    }
+
+    @Test func aLateRecognizerCannotWinTheDeadline() async {
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        let timedOut = await Ears.bounded(.milliseconds(20)) {
+            for await _ in wait {}
+            return true
+        }
+        gate.finish()
+        let ready = await Ears.bounded(.seconds(2)) { true }
+        #expect(!timedOut && ready)
+    }
+    @Test(arguments: [false, true]) func flushCompletesCleanlyAfterFinishCapture(endStream: Bool) async {
+        let e = Ears()
+        e.finishCapture()
+        await e.flush(endStream: endStream)
+        #expect(e.place == .zero)
+    }
 }

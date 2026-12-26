@@ -69,6 +69,54 @@ import Testing
         #expect(keys.map { $0.code } == [kVK_ANSI_L, kVK_Space, kVK_Space, kVK_ANSI_J, kVK_F6, kVK_Space, kVK_ANSI_J])
         let both = controlKey | optionKey, shifted = shiftKey | cmdKey
         #expect(keys.map { $0.mods } == [both, optionKey, both, shifted, 0, shifted, both])
+
+        let pens = TalkShortcut.pens
+        #expect(pens.map { $0.name } == ["⌃⌥D", "⌃⌥E", "⌃⌥W", "⌃⌥T", "F7"])
+        #expect(pens.map { $0.code } == [kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_W, kVK_ANSI_T, kVK_F7])
+        #expect(pens.map { $0.mods } == [both, both, both, both, 0])
+    }
+
+    @Test func onlyAutomaticDictationTriesOtherKeys() {
+        let binding = HotKeyBinding<Int> { _ in true }
+        var attempts: [Int] = []
+        func bind(_ wanted: Int?, available: Int) -> (index: Int, name: String)? {
+            attempts = []
+            return binding.selectPen(wanted) { i in
+                attempts.append(i)
+                return binding.select(i, refresh: true) { i == available ? i : nil }
+            }
+        }
+        let busy = bind(0, available: 1)
+        #expect(busy == nil && attempts == [0])
+        let automatic = bind(nil, available: 1)
+        #expect(automatic?.name == "⌃⌥E" && attempts == [0, 1])
+        let failed = bind(3, available: 0)
+        #expect(failed?.index == 1 && failed?.name == "⌃⌥E" && attempts == [3])
+        let chosen = bind(4, available: 4)
+        #expect(chosen?.name == "F7" && attempts == [4])
+        let restored = bind(nil, available: 0)
+        #expect(restored?.name == "⌃⌥D" && attempts == [0])
+    }
+
+    @Test func invalidDictationChoicesNeverClaimAnotherKey() {
+        let binding = HotKeyBinding<Int> { _ in true }
+        var tried = false
+        let missing = binding.selectPen(-1) { _ in tried = true; return false }
+        #expect(missing == nil && !tried)
+        binding.select(2) { 22 }
+        let retained = binding.selectPen(TalkShortcut.pens.count) { _ in tried = true; return false }
+        #expect(retained?.name == "⌃⌥W" && !tried)
+    }
+
+    @Test func automaticDictationStopsAtAnUnreleasedRegistration() {
+        let binding = HotKeyBinding<Int> { _ in false }
+        binding.select(1) { 11 }
+        var attempts: [Int] = []
+        let active = binding.selectPen(nil) { i in
+            attempts.append(i)
+            return binding.select(i, refresh: true) { nil }
+        }
+        #expect(active?.name == "⌃⌥E" && attempts == [0, 1])
     }
 
     @Test func aCollisionAtLaunchLeavesTalkUnboundUntilRetry() {
