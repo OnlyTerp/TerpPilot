@@ -117,27 +117,36 @@ class Line:
             s.close()
             raise
 
-    def ask(self, path, body=None, kind="application/json", wait=WAIT):
+    def ask(self, path, body=None, kind="application/json", wait=WAIT, *, halt=None):
         """Gives (status, what came back). A callable makes the body only when connected, including on a retry."""
+        def stopped():
+            return self.shut or self.halt and self.halt.is_set() or halt and halt.is_set()
+
+        if stopped():
+            raise OSError("closed")
         headers = {"Content-Type": kind} if body is not None else {}
         if why := problem(self.address, self.key):
             raise Failed(why)
-        if not self.one.acquire(timeout=wait):  # somebody else has waited for it that long already
-            raise TimeoutError
+        until = time.monotonic() + wait
+        while not self.one.acquire(timeout=min(.05, max(0, until - time.monotonic()))):
+            if stopped():                       # another request owns the socket. Do not cut its connection
+                raise OSError("closed")
+            if time.monotonic() >= until:
+                raise TimeoutError
         over = threading.Event()
         late = threading.Timer(wait, lambda: (over.set(), self.cut()))
         late.daemon = True
         late.start()
         try:
             while True:
-                if self.shut or self.halt and self.halt.is_set():
+                if stopped():
                     raise OSError("closed")
                 if self.on and self.stale():
                     self.drop()
                 kept = self.on
                 try:
                     self.on = on = kept or self.open()
-                    if self.shut or over.is_set() or self.halt and self.halt.is_set():
+                    if stopped() or over.is_set():
                         raise OSError("closed")
                     data = body() if callable(body) else body
                     if self.key:
@@ -145,7 +154,7 @@ class Line:
                         if why := problem(self.address, self.key, token):
                             raise Failed(why)
                         headers["Authorization"] = "Bearer " + token
-                    if self.shut or over.is_set() or self.halt and self.halt.is_set():
+                    if stopped() or over.is_set():
                         raise OSError("closed")
                     on.sock.settimeout(wait)
                     on.request("GET" if body is None else "POST", self.path + path, data, headers)
@@ -168,7 +177,7 @@ class Line:
                     self.drop()
                     if over.is_set():
                         raise TimeoutError from e
-                    if kept and not self.shut and not isinstance(e, TimeoutError):      # it had hung up since the last sentence, as most do after a while
+                    if kept and not stopped() and not isinstance(e, TimeoutError):      # it had hung up since the last sentence, as most do after a while
                         continue
                     if isinstance(e, OSError):
                         raise
@@ -363,8 +372,8 @@ class Hears:
     MARK = "TerpPilot-end-of-part"
     many = True                                 # languages. If it knows only one, it says so itself
 
-    def __init__(self, want, spare=None, tell=None):
-        self.way, self.name, self.host = Line(want["address"], want.get("key")), want.get("model") or "whisper-1", name(want["address"])
+    def __init__(self, want, spare=None, tell=None, *, halt=None):
+        self.way, self.name, self.host = Line(want["address"], want.get("key"), halt=halt), want.get("model") or "whisper-1", name(want["address"])
         self.names = parts.at_home(want) or want.get("names_at") == want["address"]        # choosing a server for his voice alone did not offer it his screen
         self.sure = self.tongues = True         # it says how sure it is, and can be told the language. Until it turned that down twice
         self.less, self.took = 0, None          # how often in a row it did; how long the last answer took
@@ -549,16 +558,16 @@ def samples(data, keyed=False):
 class Says:
     """Asks a server for the sound of one sentence."""
 
-    def __init__(self, want):
-        self.way, self.want, self.host, self.wait = Line(want["address"], want.get("key")), want, name(want["address"]), COLD
+    def __init__(self, want, *, halt=None):
+        self.way, self.want, self.host, self.wait = Line(want["address"], want.get("key"), halt=halt), want, name(want["address"]), COLD
 
     def close(self):
         self.way.close()
 
-    def ask(self, text, wait=0):
+    def ask(self, text, wait=0, *, halt=None):
         w = self.want
         body = dict(model=w.get("model") or "tts-1", input=text, response_format="wav", **(dict(voice=w["speaker"]) if w.get("speaker") else {}), **(dict(speed=w["speed"] / 100) if w.get("speed", 100) != 100 else {}))
-        status, out = self.way.ask("/audio/speech", json.dumps(body).encode(), wait=wait or self.wait)
+        status, out = self.way.ask("/audio/speech", json.dumps(body).encode(), wait=wait or self.wait, halt=halt)
         if status != 200:
             raise failed(status, out)
         got, self.wait = samples(out, keyed=bool(self.way.key)), WAIT

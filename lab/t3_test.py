@@ -448,6 +448,14 @@ def by_name():
     check("the one that is running in Claude: how it stands, and no name", a.find("the thread that is running in Claude")["title"] == "Video edit", a.find("the thread that is running in Claude"))
     a.hub.apps["claude"].list = real
     was = W.threads[2]["title"]; W.threads[2]["title"] = "Waiting"; a.look(); check("one in T3 Code that is called Waiting: he sees it first", tell("tell the waiting thread in t3 code to run the tests", "the waiting thread in T3 Code") == "asked", h.asked); W.threads[2]["title"] = was
+    W.threads.extend([thread("runner", "Video edit", 15, status="running"), thread("idle-name", "Running", 85)])
+    try:
+        a, h, g, *_ = made(at="b2")
+        check("Running is an idle title", a.find("the running thread in T3 Code", window=g)["id"] == "idle-name")
+        check("the other running thread is a state and excludes the open thread",
+              a.find("the other running thread in T3 Code", window=g)["id"] == "runner")
+    finally:
+        del W.threads[-2:]
     # the only one that waits is the open one, and T3 Code does not say when he was there
     a, h, g, *_ = made(at="mcp:d4"); was = W.threads[3].pop("lastVisitedAt"); h.yes, n = True, len(sent()); check("the other one that waits is not the open one, also without a time", "none of the others is waiting" in says(lambda: a.serve(dict(act="send", to="the other waiting thread in T3 Code", text="Run the tests"), g)) and len(sent()) == n, sent()[-1]); W.threads[3]["lastVisitedAt"] = was
     try:

@@ -2063,7 +2063,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             made = [str(folder)]
             if how == "copy":
                 undo.folder(self.host, folder)
-        self.halt, new = False, []
+        self.halt, new = False, {}
         try:
             with self.noting(step, "moved", made) as did:
                 for i, p in enumerate(paths):
@@ -2074,7 +2074,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     except Trouble as e:
                         raise type(e)(f"{e}. {i} of {len(paths)} were done by then" + ("; \"put the files back\" undoes that" if did else "")) if i else e
         finally:
-            new and undo.made(self.host, new, "the copy" if len(new) == 1 else "the copies")
+            if new:
+                undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
 
     @contextlib.contextmanager
     def noting(self, step, what, made=(), plan=()):
@@ -2148,30 +2149,40 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         into, some = [os.path.basename(os.path.dirname(b)) for _, b in moves], lambda n: f"{n} file{'s' * (n != 1)}"
         what = [f"move {some(len(moves))} into folders"] * bool(moves) + [f"put {len(out)} in the Recycle Bin"] * bool(out)
         plan = [tidy.counted(into)] * bool(moves) + [f"Recycle Bin {len(out)}, {listed(dict.fromkeys(x for _, x in out))}: " + listed(os.path.basename(p) for p, _ in out)] * bool(out)
-        before = {p: tidy.file_mark(p) for p, _ in out}
+        before = {p: tidy.file_mark(p) for p, _ in moves + out}
         if not self.host.approve(f"Tidy {folder.name}: {listed(what)}", "\n".join(plan)):
             raise Declined("the user said no, so nothing was moved")
+        def unchanged(a, b):
+            return before[a] is not None and not os.path.lexists(b) and before[a] == tidy.file_mark(a)
         end = time.perf_counter() + 3
         safe = [(p, why) for p, why in out if not self.halt and tidy.still_spare(p, why, before[p], end)]
         changed, out = len(out) - len(safe), safe
-        busy, made = 0, [str(folder / x) for x in dict.fromkeys(into) if not (folder / x).exists()]
+        # Leave stale moves out of the recovery plan, then check each again when its turn comes.
+        ready = [(a, b) for a, b in moves if not self.halt and unchanged(a, b)]
+        changed, moves = changed + len(moves) - len(ready), ready
+        busy, made = 0, [d for d in dict.fromkeys(os.path.dirname(b) for _, b in moves) if not os.path.exists(d)]
         with self.noting(step, f"tidied {folder.name}", made, [["move", a, b] for a, b in moves] + [["bin", p] for p, _ in out]) as did:
             for a, b in moves:
                 if self.halt:
                     break
                 try:
                     os.makedirs(os.path.dirname(b), exist_ok=True)
+                    if not unchanged(a, b):
+                        changed += 1
+                        continue
                     os.rename(a, b)             # the same disk, so only its address changes; Windows refuses when the name is taken by now
                     did.append(["move", a, b])
+                except FileExistsError:
+                    changed += 1
                 except OSError:
                     busy += 1
             busy += self.bin([p for p, _ in out], did, lambda: self.halt)
         self.files.dirty |= {str(folder), *(os.path.dirname(b) for _, b in moves)}
         if not did:
-            raise Trouble("nothing was moved: " + ("stopped" if self.halt else "the files are open, or changed since I looked" if changed else "the files are open in other programs"))
+            raise Trouble("nothing was moved: " + ("stopped" if self.halt else "the files or their destinations changed or could not be verified" if changed else "the files are open in other programs"))
         sorted_ = sum(x[0] == "move" for x in did)
         return ("Stopped: " if self.halt else "Done: ") + listed([f"{some(sorted_)} sorted"] * bool(sorted_) + [f"{some(len(did) - sorted_)} in the Recycle Bin"] * (len(did) > sorted_)) + \
-               (f". {some(busy).capitalize()} stayed, open in another program" if busy else "") + (f". {some(changed).capitalize()} stayed because I could not verify them again" if changed and not self.halt else "") + f". {kept}" * bool(kept) + ". Say undo to put everything back."
+               (f". {some(busy).capitalize()} stayed, open in another program" if busy else "") + (f". {some(changed).capitalize()} stayed because I could not verify the files or their destinations again" if changed and not self.halt else "") + f". {kept}" * bool(kept) + ". Say undo to put everything back."
 
     @staticmethod
     def bin(paths, did, stopped):
@@ -2287,7 +2298,22 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
     def carry(self, a, b, move, did=None, new=None, stopped=None, home=False):
         """Move, rename or copy one thing. What is already there is never replaced without a yes, and then it goes to the Recycle Bin. stopped: has he called it off, for who has a stop of its own. home: it goes back to where it was."""
-        bring = lambda x, y: poured(x, y, stopped or (lambda: self.halt))
+        stopped = stopped or (lambda: self.halt)
+        evidence = {}
+
+        def bring(x, y):
+            if move or new is None:
+                return poured(x, y, stopped)
+            evidence[y] = undo.copied_file(x, y, poured, stopped) or ()
+            return y
+
+        def record_directory(path):
+            # copytree calls ignore just before making a directory. By the next call the last one exists.
+            if path is not None:
+                with contextlib.suppress(OSError):
+                    s = os.lstat(path)
+                    evidence[path] = s.st_dev, s.st_ino
+
         real, ours = lambda p: os.path.normcase(os.path.realpath(p)), False
         same = os.path.normcase(a) == os.path.normcase(b) or os.path.exists(b) and real(a) == real(b)       # the second: one of them is said through a short name or a linked folder
         if same and not move:                   # it lies there already: the copy gets a name of its own beside it
@@ -2319,7 +2345,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     far = True
             if far or not move:
                 ours = not os.path.lexists(b)
-                shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring) if os.path.isdir(a) else bring(a, b)
+                if folder and not move and new is not None:
+                    skip, previous = round_and_round(a, b), None
+                    def ignore(path, names):
+                        nonlocal previous
+                        if stopped():
+                            raise Trouble("stopped; the original is untouched")
+                        record_directory(previous)
+                        previous = os.path.normpath(os.path.join(b, os.path.relpath(path, a)))
+                        return skip(path, names)
+                    shutil.copytree(a, b, ignore=ignore, copy_function=bring)
+                    record_directory(previous)
+                elif folder:
+                    shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring)
+                else:
+                    bring(a, b)
         except (OSError, Trouble) as e:
             # only the half copy of a folder that was begun here goes away again, never what was there before. Of a single file Windows takes the half away itself: one that lies there now is somebody else's
             stays = ours and folder and not isinstance(e, FileExistsError) and not cleared(b)
@@ -2351,7 +2391,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if did is not None:
                 did.append(["move", a, b])
         elif new is not None:
-            new.append(b)
+            new[b] = evidence
         else:
             undo.made(self.host, b, "the copy")
         self.files.dirty |= {os.path.dirname(a), os.path.dirname(b)}

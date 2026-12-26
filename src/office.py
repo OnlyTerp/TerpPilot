@@ -27,6 +27,7 @@ import native
 import page                                 # noqa: F401  it sets up COM the same way for every part
 import reflex
 import undo
+import when
 from pc import Declined, Trouble
 
 import pythoncom                            # noqa: E402
@@ -40,7 +41,10 @@ SUMS = dict(sum="SUM", total="SUM", average="AVERAGE", count="COUNT", max="MAX",
 ERRORS = {-2146826288: "#NULL!", -2146826281: "#DIV/0!", -2146826273: "#VALUE!", -2146826265: "#REF!", -2146826259: "#NAME?", -2146826252: "#NUM!", -2146826246: "#N/A", -2146826243: "#SPILL!", -2146826238: "#CALC!"}
 BLANK = re.compile(r"'?\s*|=\s*\"\s*\"\s*")       # a cell with this in it is as good as empty
 ADDED = re.compile(r"(?i)^(?:grand |sub)?(?:total|sum|average|gesamt|summe)\b")
-COLUMN_TOTAL = re.compile(r"(?i)=\s*(?:(?:SUM|AVERAGE|COUNT|MAX|MIN)\s*\(|SUBTOTAL\s*\(\s*\d+\s*[,;])\s*([^)]+)\)")
+COLUMN_TOTAL = re.compile(r"(?i)=\s*(?:(?:SUM|AVERAGE|COUNT|MAX|MIN)\s*\(|SUBTOTAL\s*\(\s*\d+\s*[,;])\s*([^)]+)\)\s*")
+TOTAL_PARTS = re.compile(r'''(?ix)"(?:[^"]|"")*" | (?P<total>\b(?:SUM|AVERAGE|COUNT|MAX|MIN|SUBTOTAL)\s*\() | [()] |
+    (?<![\w.!]) (?:(?P<sheet>'(?:[^']|'')+'|[\w.]+)!)?
+    (?P<cells>\$?[A-Z]{1,3}\$?\d+(?:\s*:\s*\$?[A-Z]{1,3}\$?\d+)?) (?![\w.(])''')
 NUMBER_TEXT = re.compile(r"\W*\d[\d.,'’\s]*+\W*")          # also 1 250,50 and 1’250.50
 MANY = 10                                   # replacing more filled cells than this is asked first, as a "Replace all" button is
 PIECE = 6000                                # letters of a long text the planner gets at once
@@ -82,6 +86,47 @@ def boxed(at):
     cols = sorted(map(number, (c0, c1))) if c0 else (None, None)
     rows = sorted(int(r) - 1 for r in (r0, r1)) if r0 else (None, None)
     return rows[0], cols[0], rows[1], cols[1]
+
+
+def column_total(formula, first, last, col):
+    """A total of exactly these cells in its own column, including a table of one row."""
+    m = COLUMN_TOTAL.fullmatch(str(formula))
+    return m and boxed(m[1].replace(" ", "")) == (first, col, last, col)
+
+
+def overlaps(formula, area, sheet, sorting=None):
+    """An aggregate uses part of this range. For a sort, a sum across the row itself moves with it."""
+    if not isinstance(formula, str) or not formula.startswith("="):
+        return False
+    first, left, last, right = area
+    depth = 0
+    for m in TOTAL_PARTS.finditer(formula):
+        if m["total"] or depth and m[0] == "(":
+            depth += 1
+        elif depth and m[0] == ")":
+            depth -= 1
+        elif depth and m["cells"]:
+            if m["sheet"] and m["sheet"].strip("'").replace("''", "'").casefold() != sheet.casefold():
+                continue
+            box = boxed("".join(m["cells"].split()))
+            if not box or box[0] == box[2] == sorting:
+                continue
+            if box[0] <= last and first <= box[2] and box[1] <= right and left <= box[3]:
+                return True
+    return False
+
+
+def year_heading(top, col):
+    """A year alone could be a price. Look for the month heading and two month names under it."""
+    if len(top) < 3 or not re.fullmatch(r"(?:19|20)\d\d", top[0][col].strip()):
+        return False
+    months = {word: name for name in when.MONTHS for word in (name, name[:3])}
+    for x, label in enumerate(top[0]):
+        if str(label).strip().casefold() == "month":
+            a, b = (months.get(str(row[x]).strip().rstrip(".").casefold()) for row in top[1:3])
+            if a and b and a != b:
+                return True
+    return False
 
 
 def lines(box):
@@ -1046,7 +1091,9 @@ They are checked here, so end with done and no checks. Answer questions about th
                 return plan
             question, go = plan
             question = question and question._replace(state=(sheet and app.title(), question.state))        # not on another sheet that came to the front meanwhile
-            if question and question != yes:
+            if question != yes:
+                if yes:                         # even if the new plan would no longer ask
+                    raise Trouble("it changed while the question was open, so nothing was done")
                 return question
             if late:                                    # he was told already that it did not work, so it must not happen later on
                 raise Trouble("nobody waits for this any more")
@@ -1064,8 +1111,6 @@ They are checked here, so end with done and no checks. Answer questions about th
                 raise
             if not isinstance(got, Ask):
                 break
-            if yes:
-                raise Trouble("it changed while the question was open, so nothing was done")
             if not self.host.approve(got.what, cut(got.item)):
                 raise Declined("the user said no, so nothing was changed")
             yes = got
@@ -1102,7 +1147,7 @@ They are checked here, so end with done and no checks. Answer questions about th
             return None, number(want)
         raise Trouble(f"there is no column called {text}")
 
-    def about(self, app, text, bare=False):
+    def about(self, app, text, bare=False, totalling=False):
         """The table with this column: its box, the first and last row of the data, the row with the totals or None, the column, and what it is called. bare: he says that it has no headings."""
         head, col = self.column(app, text)
         end, marked, self.guessed = app.used(), app.marked(), False
@@ -1128,13 +1173,22 @@ They are checked here, so end with done and no checks. Answer questions about th
             elif any(map(only_words, zip(top[at], top[at + 1]))):       # that can be one of the rows, with "tbd" for a price. The header is the fullest one then, and what is less full over it a title
                 at = max((i for i in rows if i <= at), key=lambda i: full(top[i]))
             head = None if at is None else box[0] + at
+            if totalling and at is not None:    # a price kept as text is not a heading
+                for i, row in enumerate(top[:at + 1]):
+                    v = row[col - box[1]]
+                    if isinstance(v, str) and NUMBER_TEXT.fullmatch(v):
+                        if i == at == 0 and year_heading(top, col - box[1]):
+                            continue
+                        raise Trouble(f"{letters(col)}{box[0] + i + 1} looks like a number but is text, so the formula would leave it out. Make it a number first")
         first, last, total = start if head is None else head + 1, box[2], None
         if last > first:
             low = (last, box[1], last, box[3])
             formulas = app.formulas(low)[0]
-            adds = any(re.match(rf"=(?:SUM|SUBTOTAL|AVERAGE)\((?:\d+,)?[A-Z]+{first + 1}(?::[A-Z]+{last})?\)", str(f).replace("$", "")) for f in formulas)
-            adds = adds or any((m := COLUMN_TOTAL.fullmatch(str(f))) and boxed(m[1]) == (first, x, last - 1, x) for x, f in enumerate(formulas, box[1]))
-            if adds or ADDED.match(str(next((v for v in app.values(low)[0] if v != ""), ""))):
+            adds = {x for x, f in enumerate(formulas, box[1]) if column_total(f, first, last - 1, x)}
+            label = ADDED.match(str(next((v for v in app.values(low)[0] if v != ""), "")))
+            if adds or label:
+                if col not in adds and formulas[col - box[1]] != "" and (totalling or not label):
+                    raise Trouble(f"{letters(col)}{last + 1} is filled in on a row that looks like totals, so I cannot tell if it is part of the table")
                 total, last = last, last - 1
         name = str(top[head - box[0]][col - box[1]]) if head is not None and head - box[0] < len(top) else ""
         return box, first, last, total, col, name or f"column {letters(col)}"
@@ -1143,11 +1197,12 @@ They are checked here, so end with done and no checks. Answer questions about th
         kind = SUMS.get(str(step.get("as") or "sum").casefold())
         if not kind:
             raise Trouble(f"I can put a sum, average, count, max or min there, not {step['as']}")
-        _, first, last, total, col, name = self.about(app, text)
+        _, first, last, total, col, name = self.about(app, text, totalling=True)
         data, at = (first, col, last, col), (last + 1, col, last + 1, col)
-        for r, (f,) in enumerate(app.formulas(data), first):         # someone put more rows below an earlier total
-            if first < r < last and isinstance(f, str) and (m := COLUMN_TOTAL.fullmatch(f)) and boxed(m[1]) == (first, col, r - 1, col):
-                raise Trouble(f"there is a total in {letters(col)}{r + 1} with more rows below it")
+        sheet = app.title()
+        for r, (f,) in enumerate(app.formulas(data), first):
+            if overlaps(f, data, sheet):
+                raise Trouble(f"there is a total in {letters(col)}{r + 1} that would count some of these cells twice")
         values = [v for v, in app.values(data)]
         text_row = next((r for r, v in enumerate(values, first + 1) if isinstance(v, str) and NUMBER_TEXT.fullmatch(v)), None)
         if not any(isinstance(v, (int, float)) for v in values) and kind != "COUNT":
@@ -1170,13 +1225,18 @@ They are checked here, so end with done and no checks. Answer questions about th
         guessed = self.guessed and not step.get("named")
         if last <= first:
             raise Trouble("there is nothing to sort there")
+        area, sheet = (first, box[1], last, box[3]), app.title()
+        for r, row in enumerate(app.formulas(area), first):
+            for x, f in enumerate(row, box[1]):
+                if overlaps(f, area, sheet, sorting=r):
+                    raise Trouble(f"{letters(x)}{r + 1} combines other rows in the table, so I cannot safely sort it")
         down, column = bool(step.get("down")), (first, col, last, col)
         now = [v for v, in app.values(column)]
         if sum(isinstance(v, str) and bool(re.fullmatch(r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", v)) for v in now) > len(now) / 2:
             raise Trouble(f"the dates in {name} are only text, so they would be sorted by their first digit. Write them as real dates first")
 
         def go():
-            app.sort((first, box[1], last, box[3]), col, down)
+            app.sort(area, col, down)
             after = [v for v, in app.values(column)]
             order = [v for v in after if isinstance(v, (int, float))]
             if order != sorted(order, reverse=down) or len(after) - after.count("") != len(now) - now.count(""):

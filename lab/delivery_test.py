@@ -15,7 +15,7 @@ def page(text, status="", label="Message", box=1):
             dict(id=2, role="Button", label="Send")]
     if status:
         rows.append(dict(id=3, role="Text", label=status))
-    w = Fake(tap=True, at=dict(window_id=42), url="https://chat.invalid/", body=rows, rows={r["id"]: r for r in rows})
+    w = Fake(tap=True, at=dict(window_id=42), url="https://chat.invalid/", title="Chat", body=rows, rows={r["id"]: r for r in rows})
     w.read, w.cursor = lambda: w, lambda: rows[0]
     return w
 
@@ -26,6 +26,54 @@ def send(text, keys="", draft=False, label="Message"):
 
 
 class Delivery(unittest.TestCase):
+    def check_thread(self, expected, source="/room/12", destination="/room/12", before="Message Room 12",
+                     after="Message Room 12", box=1, echo="OK", working=True, old=""):
+        previous = page("OK", old, label=before)
+        current = page("", "Working..." if working else "", label=after, box=box)
+        previous.url += source.lstrip("/")
+        current.url = destination if "://" in destination else current.url + destination.lstrip("/")
+        if working:
+            current.rows[4] = dict(id=4, role="Button", label="Stop generating")
+            current.body.append(current.rows[4])
+        if echo:
+            current.body.append(dict(id=5, role="Text", label=echo))
+        p = proof.Press(dict(do="click", id=2), "Send", previous, [dict(do="set", id=1, value="OK")])
+        p.moved = lambda w: True
+        job = Fake(window=current, pressed=p, guest=None, goal="Send OK", names={}, anew={}, check=lambda: None,
+                   prior={1: pilot.looks(previous.rows[1])})
+        clock = Fake(now=10.0)
+        clock.perf_counter = lambda: clock.now
+        def advance(seconds):
+            clock.now += seconds
+            self.assertLess(clock.now, 25)
+        clock.sleep = advance
+        with patch.object(pilot, "time", clock), patch.object(proof, "time", clock):
+            missing = pilot.TerpPilot.shows(job, current, [dict(changed=1)])
+        self.assertEqual(not missing, expected)
+        self.assertEqual(p.answered, expected and working)
+        self.assertEqual(p.unconfirmed(current), not expected)
+
+    def test_thread_identity_survives_editor_replacement(self):
+        for box in (1, 9):
+            with self.subTest(box=box):
+                self.check_thread(True, box=box)
+                self.check_thread(False, box=box, after="Message Room 13")
+                self.check_thread(False, box=box, destination="/room/13")
+                self.check_thread(False, box=box, destination="/room/13", echo="", working=False)
+        self.check_thread(False, destination="https://other.invalid/room/12")
+
+    def test_first_thread_needs_a_receipt(self):
+        first = dict(source="/chat/new?a", destination="/chat/1?a", before="Message", after="Reply", box=9)
+        self.check_thread(True, **first)
+        self.check_thread(False, **first, echo="", working=False)
+        self.check_thread(False, **dict(first, destination="/account/1?a"))
+
+    def test_short_echo_must_be_new_and_standalone(self):
+        self.check_thread(False, echo="Your connection is OK")
+        self.check_thread(False, echo="Your connection is OK", working=False)
+        self.check_thread(False, old="OK")
+        self.check_thread(True, echo="  ok  ")
+
     def test_pending_outlives_wait(self):
         for text, keys, draft in (("OK", "", False), ("hello", "ctrl+enter", False), ("hello", "", True), ("OK", "enter", True)):
             with self.subTest(text=text, keys=keys, draft=draft):

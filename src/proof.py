@@ -320,6 +320,8 @@ class Press:
         if page and (step["do"] == "key" and ENTER.fullmatch(step["keys"]) or step["do"] == "click" and SENDS.match(self.name)):
             self.filled = self.drafts(sets)
         self.delivery = page and (within("upload", self.name) or self.sends() or step["do"] == "click" and within("send", self.name))
+        self.chat = page and self.sends() and (within("send", self.name) or within("reply", self.name) or
+                                              any(effects.TALKS.search(self.rows[i].get("label") or "") for i in self.filled))
         self.stuck = self.waiting(window) if self.delivery else 0
         self.pending = False
         self.body = getattr(window, "body", None)
@@ -549,12 +551,53 @@ class Press:
         there = not moved or any(map(own, self.shown(window, window.body)))
         return next((f"the window now says: {t}" for k, t in new.items() if there and (not self.begun and UNSENT.fullmatch(t) or k not in self.told and len(t) <= 240 and UNSENT.match(t) and loud(window, t, True))), "")
 
+    def wrong_thread(self, window):
+        """A different conversation can have the same editor number and an old copy of the reply."""
+        if not self.chat:
+            return False
+        if not hasattr(window, "tap") or window.at["window_id"] != self.window:
+            return True
+        moved = window.url != self.url
+        if moved:
+            before, after = urlsplit(self.url), urlsplit(window.url)
+            path, new = before.path.rstrip("/"), after.path.rstrip("/")
+            # A blank composer can acquire its first thread ID, never another site's or another existing thread's.
+            parent, _, leaf = path.rpartition("/")
+            group, _, thread = new.rpartition("/")
+            assigned = parent == group and leaf == "new" and thread and thread != "new"
+            from_home = path in ("", "/new") and re.fullmatch(r"/(?:c|chats?|threads?|conversations?)/[^/]+", new)
+            if not before.netloc or before[:2] != after[:2] or not (assigned or from_home):
+                return True
+        for i in self.filled:
+            old, box = flat(self.rows[i].get("label")), self.now(i, window)
+            if box is None:
+                if not moved and any(r["role"] == "Edit" and effects.TALKS.search(r.get("label") or "") for r in window.rows.values()):
+                    return True
+                continue
+            label = flat(box.get("label"))
+            if box["role"] != "Edit" or label != old and not (moved and {old, label} <= {"", "message", "reply"}):
+                return True
+        return False
+
+    def unconfirmed(self, window):
+        """A changed field alone cannot prove a send on another page, or turn a stale 'OK' into a new message."""
+        if self.wrong_thread(window):
+            return True
+        if self.answered:
+            return False
+        if self.pending or self.chat and window.url != self.url:
+            return True
+        if self.chat and any(len(v) < 8 for v in self.filled.values()):
+            had, now = self.shown(window, self.body), self.shown(window, window.body)
+            return any(len(v) < 8 and now.count(v) <= had.count(v) and any(within(v, t) for t in now) for v in self.filled.values())
+        return False
+
     def sent(self, window):
         """Is a message on its way no longer, although the page says that it is busy? In a chat with an AI that is about the answer. All of it has to be there: the text has left its box and stands on the page,
         and there is a new button that stops an answer. With "Sending...", "Queued" or "Retry" beside it, it may still not arrive."""
         if not self.sends() or not any(ANSWERS.fullmatch(t) for t in self.new(window).values()):
             return False
-        if not self.stops(window):
+        if not self.stops(window) or self.wrong_thread(window):
             return False
         if self.waiting(window) > self.stuck or any(CUT_OFF.fullmatch(t) for t in said(window)):
             return False
@@ -562,7 +605,7 @@ class Press:
         if not self.emptied(window) and not (self.went(window) and not any(v in b for v in self.filled.values() for b in boxes)):
             return False
         had, now = self.shown(window, self.body), self.shown(window, window.body)
-        whole = lambda texts, v: sum(within(v, t) and not bad(around(t, self.typed)) for t in texts)
+        whole = lambda texts, v: texts.count(v) if len(v) < 8 else sum(within(v, t) and not bad(around(t, self.typed)) for t in texts)
         in_parts = lambda texts, v: len(v) >= 8 and within(v, " ".join(texts))
         return all(whole(now, v) > whole(had, v) or in_parts([t for t in now if t not in had], v) for v in self.filled.values())
 

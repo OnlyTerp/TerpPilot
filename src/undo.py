@@ -5,6 +5,7 @@ changed it himself since, and it is his. What cannot be taken back is said, neve
 """
 import contextlib
 import errno
+import hashlib
 import os
 import re
 import shutil
@@ -829,6 +830,13 @@ def wrote(me, window, row, id, was, ours, way="set"):
     place = stands(window, row)
     open_in = [(c, stands(window, c)) for r in window.rows.values() if (c := cell(window, r))] if not row else []
 
+    # A streamed replacement can end shorter than the selected text. Capture
+    # the selection before typing, while both it and the rest of the field
+    # still identify the exact span. Never infer a selection from length alone.
+    selected = None
+    if way == "type" and row and hasattr(ours, "text") and hasattr(window, "marked"):
+        selected = window.marked(row)
+
     def interrupted(late=False):
         """Stop can leave the stream before done() runs. Record what landed now, never at undo time."""
         deed.settle = None
@@ -854,6 +862,18 @@ def wrote(me, window, row, id, was, ours, way="set"):
                 shown, old = changes[0]
             if way == "set":
                 added = shown
+            elif selected and selected[0]:
+                removed, tail = selected
+                start = len(old) - len(removed) - len(tail)
+                end = len(shown) - len(tail)
+                if (start < 0 or end <= start or old[start:] != removed + tail
+                        or shown[:start] != old[:start] or shown[end:] != tail):
+                    deed.back = None
+                    return
+                added = shown[start:end]
+                if not ours.text.startswith(added):
+                    deed.back = None
+                    return
             elif way == "type" and len(shown) > len(old):      # inserted at the cursor
                 at = len(os.path.commonprefix((old, shown)))
                 end = at + len(shown) - len(old)
@@ -1172,45 +1192,98 @@ def recycled(host, paths, **more):
     deed = note(host, "files", said, back, **more)
 
 
-def made(host, path, what):
+def file_digest(path, stopped):
+    """Read the whole file for a cleanup decision, even if its dates stayed the same."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            if stopped():
+                raise OSError("stopped")
+            piece = f.read(1 << 20)
+            if not piece:
+                if stopped() or f.tell() != os.fstat(f.fileno()).st_size:
+                    raise OSError("incomplete read")
+                return digest.digest()
+            digest.update(piece)
+
+
+def copied_file(source, destination, copy, stopped):
+    """Read while Stop can still prevent the copy. A successful Windows return only needs a stat."""
+    try:
+        before = os.stat(source)
+        digest = file_digest(source, stopped)
+    except OSError:
+        digest = None                           # no proof for Undo; Windows may still be able to copy it
+    copy(source, destination, stopped)
+    if digest is not None:
+        try:
+            after, made = os.stat(source), os.lstat(destination)
+            if (os.path.samestat(before, after) and before.st_mtime_ns == after.st_mtime_ns
+                    and before.st_size == after.st_size == made.st_size and made.st_ino
+                    and stat.S_ISREG(made.st_mode) and not getattr(made, "st_file_attributes", 0) & 0x401400):
+                return made.st_dev, made.st_ino, made.st_size, made.st_mtime_ns, digest
+        except OSError:
+            pass
+
+
+def made(host, path, what, *, was=None):
     """New files. Taking that back means deleting them, so that asks."""
     paths = [str(p) for p in (path if isinstance(path, (list, tuple)) else [path])]
     base = os.path.basename
 
-    def state(p):
+    def stopped():
+        return getattr(getattr(host, "terppilot", None), "halted", False)
+
+    def state(p, expected=None):
         # A replacement can have the same size and date. Folders keep their identity
         # when a later step moves a file in and back out, but their dates change.
-        inside, todo = set(), [p]
+        inside, todo = {}, [p]
         try:
             while todo:
                 path = todo.pop()
                 s = os.lstat(path)
-                if not s.st_ino:
+                if stopped() or not s.st_ino or getattr(s, "st_file_attributes", 0) & 0x401400:
                     return None
-                if stat.S_ISDIR(s.st_mode) and getattr(s, "st_reparse_tag", 0) != getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1):
-                    inside.add((path, s.st_dev, s.st_ino))
+                identity = s.st_dev, s.st_ino
+                if expected is not None and expected.get(path, ())[:2] != identity:
+                    return None                 # never read a new file or descend into a replacement
+                if stat.S_ISDIR(s.st_mode):
+                    inside[path] = identity
                     todo.extend(os.path.join(path, x) for x in os.listdir(path))
+                elif stat.S_ISREG(s.st_mode):
+                    digest = file_digest(path, stopped)
+                    now = os.lstat(path)
+                    if not os.path.samestat(s, now) or (s.st_size, s.st_mtime_ns) != (now.st_size, now.st_mtime_ns):
+                        return None
+                    inside[path] = (*identity, s.st_size, s.st_mtime_ns, digest)
                 else:
-                    inside.add((path, s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns))
+                    return None
         except OSError:                          # never claim an unreadable or incomplete tree
             return None
-        return hash(frozenset(inside))
-    was, name, it = {p: state(p) for p in paths}, base(paths[0]) if len(paths) == 1 else f"{len(paths)} files", "it" if len(paths) == 1 else "them"
+        return inside
+    if was is None:
+        was = {p: state(p) for p in paths}
+    name, it = (base(paths[0]), "it") if len(paths) == 1 else (f"{len(paths)} files", "them")
+
+    def unchanged(candidates):
+        mine = [p for p in candidates if was[p] is not None and state(p, was[p]) == was[p]]
+        if stopped():
+            from pilot import Halt
+            raise Halt()
+        if not mine:
+            raise Left(f"You changed {name} since, so I left {it}.")
+        return mine
 
     def back():
         import system
         here = [p for p in paths if os.path.exists(p)]
         if not here:
             raise Gone(f"{name} {'is' if it == 'it' else 'are'} gone already.")
-        mine = [p for p in here if was[p] is not None and state(p) == was[p]]
-        if not mine:
-            raise Left(f"You changed {name} since, so I left {it}.")
+        mine = unchanged(here)
         system.bin_takes(mine)
         if not host.approve(f"Move {base(mine[0]) if len(mine) == 1 else f'{len(mine)} files'} to the Recycle Bin", f"{what}, in {base(os.path.dirname(mine[0]))}" + (": " + ", ".join(map(base, mine)) if len(mine) > 1 else "")):
             raise PermissionError(name)
-        mine = [p for p in mine if state(p) == was[p]]      # the question may have been open while he worked
-        if not mine:
-            raise Left(f"You changed {name} since, so I left {it}.")
+        mine = unchanged(mine)                  # the question may have been open while he worked
         try:
             system.recycle(*mine)
         except pc.Trouble as e:

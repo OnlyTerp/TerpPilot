@@ -6,9 +6,11 @@
 """
 from here import LAB, ROOT, SCRATCH
 import http.server, json, os, sys, threading, time, urllib.request
+from contextlib import nullcontext
 from html import escape
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import across, gdocs, page, pc, reader, undo
 from pilot import Halt
@@ -78,7 +80,38 @@ class Pages(http.server.BaseHTTPRequestHandler):
 ORDERS = [(f"TP-{40817 + i * 37}", f"${19.5 + i * 7.35:.2f}") for i in range(24)]
 
 
+def document_copies():
+    """The URL of the plain copy, and where the browser came back to, without opening a window."""
+    base = gdocs.HOST + "/document/d/test"
+    edit, copy = base + "/edit?tab=t.1", base + "/mobilebasic"
+    w = Fake(url=edit, tap=True, at=dict(window_id=1), glimpse=lambda: 1)
+    w.read = w.steady = lambda: w
+    g = gdocs.Gdocs(Fake(private=lambda: None))
+    seen = []
+
+    def aside(window, url, got, wait):
+        check("asked for the selected tab", url == copy + "?tab=t.1", url)
+        side = Fake(url=copy + "?tab=t.0", loading=lambda: True, doc="Title\nOther tab")
+        check("the previous address while loading is not read", got(side) is None)
+        side.url, side.loading, side.doc = returned, lambda: False, "Title\nSaved text"
+        first = got(side)
+        return first or got(side)
+
+    g.aside = aside
+    find = lambda: g.serve(dict(do="gdoc", find="Saved"), w)
+    with patch.object(gdocs.gecko, "raised", lambda *_: nullcontext()), patch.object(gdocs, "whole", lambda doc: seen.append(doc) or doc):
+        returned = copy + "?usp=sharing&tab=t.1#heading=abc"
+        check("the requested tab loads and can be reused", "1 match" in find() and g.whole(w, still=True).text == "Saved text")
+        for returned in (copy + "?tab=t.0", copy, copy + "?tab=t.1&tab=t.0", copy.replace("/test/", "/other/") + "?tab=t.1"):
+            seen.clear()
+            check(f"a different or uncertain copy is never read or kept: {returned}", refuses("document tab", find) and not seen and g.whole(w, still=True) is None, seen)
+        returned = copy + "?tab=t.1"
+        w.steady = lambda: setattr(w, "url", base + "/edit?tab=t.0")
+        check("a change in the original tab during the read invalidates the result", refuses("tab changed", find) and not g.kept)
+
+
 def plain_words():
+    document_copies()
     at = "https://docs.google.com/"
     for url, want in ((at + "spreadsheets/d/AB-c_1/edit?gid=12#gid=34", ("spreadsheets", "34")), (at + "spreadsheets/u/1/d/AB/edit", ("spreadsheets", "")), (at + "document/d/AB/edit?tab=t.0", ("document", "t.0")), (at + "document/u/0/d/AB/view", ("document", "")),
                       (at + "a/firm.example/spreadsheets/d/AB/edit#gid=0", ("spreadsheets", "0")), (at + "spreadsheets/d/e/2PACX/pubhtml", None), (at + "document/u/0/", None), (at + "presentation/d/AB/edit", None), ("https://docs.google.com.evil.example/document/d/AB/edit", None), ("", None)):
@@ -107,6 +140,21 @@ def plain_words():
     got = find("Ada's fee: $3.50"); check("the very words, even past the first part of one paragraph", "1 match" in got and "$3.50" in got and len(got) < 500, got[:200])
     check("not a pattern, not a blank and not an edit", "0 matches" in find("F.e") and refuses("words", lambda: find(" ")) and refuses("", lambda: g.serve(dict(do="gdoc", find="fee", add="rent"), w)))
     got = find("More"); check("all the matches counted, only the first few shown", "1000 matches" in got and "first" in got and len(got) <= gdocs.PIECE)
+    g.whole = lambda *a: gdocs.Paper("Title\nFee: 1,200.50. Other fee: 1.200,50.")
+    check("neither end of a number is a whole match", all("0 matches" in find(x) for x in ("1,200", "1.200", "200.50", "50", "Fee: 1,200")))
+    check("punctuation around words and complete amounts still matches", "2 matches" in find("fee") and all("1 match" in find(x) for x in ("1,200.50", "1.200,50")))
+    g.whole = lambda *a: gdocs.Paper("Title\n明日は東京に行きます。料金Feeは1,200.50円。Fees")
+    check("Tokyo and a Latin word beside Japanese need no spaces", "1 match" in find("東京") and "1 match" in find("fee") and "0 matches" in find("ee"))
+    check("the complete price beside Japanese, not part of it", "1 match" in find("1,200.50") and "0 matches" in find("1,200"))
+    g.whole = lambda *a: gdocs.Paper("Title\n私は学生です。明日学校に行きます。")
+    count = lambda: g.serve(dict(do="gdoc", count="words"), w)
+    if sys.platform == "win32":
+        got = count()
+        check("Japanese words, not spaces or individual characters", "counted 9 words" in got, got)
+        check("mixed writing keeps hyphens, quotes and prices together", gdocs.word_count("One-word Ada’s 1,200.50円。東京") == 5)
+    with patch.object(gdocs.c, "CDLL", side_effect=OSError):
+        check("without the word dictionaries no count is guessed", refuses("word count", count))
+        check("counting spaced words still works", gdocs.word_count("One-word Ada’s 1,200.50 —") == 3)
     g.whole = lambda *a: gdocs.Paper("Title\n" + "a" * gdocs.PIECE + "last word\nNext paragraph.")
     read = lambda n: g.serve(dict(do="gdoc", read=n), w)
     check("a long paragraph goes on in the next part", read(1) == "a" * gdocs.PIECE + "\n(part 1 of 2)" and read(2) == "last word\nNext paragraph.\n(part 2 of 2)")
