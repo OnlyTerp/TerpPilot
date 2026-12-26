@@ -120,6 +120,20 @@ def monitoring(mode, goal):
              " Observe only. Never click, type or change anything." if observing(mode, goal) else ""))
 
 
+def session_rows(app):
+    return frozenset((r["id"], r["state"], r.get("updated") if r["state"] == "needs_you" else None)
+                     for r in app["rows"] if r.get("status") != "closed")
+
+
+class SessionRead(dict):
+    """Keep the exact observation alongside this call, even on a worker
+    thread. No titles, messages or private data in the step or its receipt."""
+    seen = None
+
+    def observe(self, got):
+        self.seen = {a["app"]: session_rows(a) for a in got if a.get("ok")}
+
+
 def sessions(part, previous=None):
     """Ignore heartbeats, ordering, typing and elapsed times. A new request
     waiting for him in the same conversation is a new event. An unavailable
@@ -133,8 +147,7 @@ def sessions(part, previous=None):
                 raise LookupError("an agent app became private")
             continue
         if a.get("ok"):
-            seen[name] = frozenset((r["id"], r["state"], r.get("updated") if r["state"] == "needs_you" else None)
-                                   for r in a["rows"] if r.get("status") != "closed")
+            seen[name] = session_rows(a)
         elif previous and name in previous:
             if re.search(r"(?i)\b(?:sign in|log in|permission denied|unauthorized|forbidden|credentials|disabled)\b", a.get("why") or ""):
                 raise LookupError("an agent app needs attention")
@@ -203,7 +216,22 @@ class Watch:
         if previous and (self.agents is not previous.agents or self.where != previous.where):
             raise LookupError("the watched target changed")
         self.candidate = None
-        self.last = previous.last if previous and self.agents else self.seen(s, first=True)
+        first = getattr(s.terppilot, "first_sessions", None)
+        if previous and self.agents:
+            self.last = previous.last
+        elif self.agents and first:
+            # The cache may already be showing an event the planner has never
+            # seen. Compare the next poll with its own status reply instead.
+            source, self.last = first
+            if source is not self.agents or (getattr(source, "private", None) and any(source.private(n) for n in self.last)):
+                raise LookupError("the watched sessions changed")
+        else:
+            self.last = self.seen(s, first=True)
+        # A manage request can reach look wait before asking for any status.
+        # Offer existing alerts once, without replaying an action already taken.
+        self.review_pending = bool(self.agents and not previous and not first and MANAGE.search(order(goal))
+                                   and not any(step.get("do") == "agent" for step in s.terppilot.steps)
+                                   and any(state == "needs_you" for rows in self.last.values() for _, state, _ in rows))
 
     @property
     def line(self):
@@ -264,12 +292,13 @@ class Watch:
                 if self.agents and self.delay > 10:
                     self.delay = 10
                     s.push(t="working", text=self.line + ". Say Stop to finish.")
-                if now == self.last:
+                if now == self.last and not self.review_pending:
                     self.candidate = None
                     continue
                 if not self.agents and now != self.candidate:
                     self.candidate = now     # don't wake on an animation
                     continue
+                self.review_pending = False
                 self.last = now
             return self.epoch, self.goal, [], self
         return s.jobs.get()

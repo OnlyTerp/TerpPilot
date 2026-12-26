@@ -985,6 +985,81 @@ class Calls(unittest.TestCase):
         self.assertEqual(s.pushed[-1]["status"], "done")
         self.assertEqual(len(w.did), 14)
 
+    def test_first_status_survives_a_change_while_the_planner_thinks(self):
+        import agents
+        for act in ("status", "waiting"):
+            with self.subTest(act=act):
+                w, heard, changed = Stage(), [], threading.Event()
+                row = dict(app="codex", id="local", state="working", title="Editor", updated=1)
+                part = agents.Agents.__new__(agents.Agents)
+                part.hub = Fake(apps=["codex"], list=lambda **kw: [dict(app="codex", ok=True, rows=[dict(row)])])
+                part.private, part.veiled = lambda *args: False, lambda r: False
+                part.known, part.fresh = [], 0.
+                part.unheard = part.held = lambda: ""
+                part.asks = lambda r: ""
+                part.about_these = lambda rows: None
+                part.pool = Fake(map=map)
+                part.show = lambda got: heard.append(got[0]["rows"][0]["state"])
+                def plan(text):
+                    if "came back" in text:
+                        if not changed.is_set():
+                            # An unrelated view can also refresh the shared cache.
+                            row.update(state="needs_you", updated=2)
+                            part.look()
+                            part.fresh -= 11
+                            changed.set()
+                        return "look wait\n"
+                    return [dict(do="agent", act=act), dict(do="look")]
+                s = self.begin(w, plan)
+                s.host.addons["agents"] = part
+                s.host.owner = lambda do: part if do == "agent" else None
+                s.terppilot.host = s.host
+                s.jobs.put((s.epoch, SESSIONS, [], None))
+                self.until(s, lambda: changed.is_set() and len(heard) >= 2 or any(m.get("status") == "fail" for m in s.pushed))
+                self.until(s, lambda: s.standing and "1 waiting" in s.standing.line)
+                time.sleep(.08)
+                self.assertEqual(heard, ["working", "needs_you"])
+                self.assertEqual(len(s.terppilot.brain.prompts), 4)
+                self.assertFalse(w.did)
+                s.stop()
+                self.assertFalse(s.standing)
+
+    def test_watch_snapshot_is_private_and_tied_to_one_connection(self):
+        s = self.begin(Stage(), lambda t: "look wait\n")
+        step = horizon.SessionRead(do="agent", act="status")
+        row = dict(app="codex", id="one", state="working", updated=1, title="never include this in the receipt")
+        got = [dict(app="codex", ok=True, rows=[row, dict(row, id="closed", status="closed")])]
+        step.observe(got)
+        row["state"] = "needs_you"
+        self.assertEqual(step.seen, {"codex": frozenset({("one", "working", None)})})
+        self.assertEqual(json.loads(json.dumps(step)), dict(do="agent", act="status"))
+        part = Fake(known=got, fresh=time.time())
+        s.terppilot.steps = []
+        s.terppilot.first_sessions = part, step.seen
+        s.host.addons["agents"] = Fake(known=got, fresh=time.time())
+        with self.assertRaises(LookupError):
+            horizon.Watch(s.epoch, SESSIONS, "sessions", s)
+        s.host.addons["agents"] = part
+        part.private = lambda n: True
+        with self.assertRaises(LookupError):
+            horizon.Watch(s.epoch, SESSIONS, "sessions", s)
+
+    def test_already_waiting_on_the_first_pass(self):
+        for goal, calls in [(SESSIONS, 2), ("Watch my sessions until I say stop", 1)]:
+            with self.subTest(goal=goal):
+                w = Stage()
+                s = self.begin(w, lambda t: "look wait\n")
+                row = dict(app="codex", id="three", state="needs_you", updated=2)
+                s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+                s.jobs.put((s.epoch, goal, [], None))
+                self.until(s, lambda: s.standing and len(s.terppilot.brain.prompts) >= calls)
+                # No work was requested for an observation-only watch. For
+                # management the planner gets one chance to inspect the alert.
+                time.sleep(.08)
+                self.assertEqual(len(s.terppilot.brain.prompts), calls)
+                self.assertFalse(w.did)
+                s.stop()
+
     def test_watch_uses_the_agent_service(self):
         w = Stage()
         actions = []
