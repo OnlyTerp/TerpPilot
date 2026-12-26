@@ -3214,7 +3214,7 @@ class TerpPilot:
                 now = points() + "\n" + now
                 prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{now}"
                 if progress:
-                    game = horizon.Match(self.window, goal if not self.steps else "") if horizon.chess(goal, self.window, talk) else None
+                    game = horizon.Match(self.window, goal, allow_start=not self.steps) if horizon.chess(goal, self.window, talk) else None
                     prompt += progress.remind(goal, game, deeds=self.deeds) if mode or game else ""
                 continue
             if broke:                       # a new brain knows nothing of this goal: it is told all of it, and what is done already
@@ -3241,7 +3241,7 @@ class TerpPilot:
                 mode = watch_mode(goal)
                 if mode == "sessions":
                     self.window = None
-                game = horizon.Match(self.window, goal if not self.steps else "") if progress and horizon.chess(goal, self.window, talk) else None
+                game = horizon.Match(self.window, goal, allow_start=not self.steps) if progress and horizon.chess(goal, self.window, talk) else None
                 tries.clear()               # those were about the first half of it
                 self.spoken, self.goal = "" if self.guest else spoken, goal
                 manual += "" if self.guest or not desktop else ahead()
