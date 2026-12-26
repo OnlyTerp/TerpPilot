@@ -406,7 +406,10 @@ class React:
                Counter((kind, bare(name), spot(kind, name, at)) for kind, name, at, _ in scene if not (pages.inside(at, row["at"]) and words.plain(name) in own)))
         holds = now == self.known and not any(r["role"] in ("Edit", "ComboBox") for r in page.body)
         if not holds:
+            home = site(page.url)
             page.steady()
+            if site(page.url) != home:
+                raise Trouble("another page is showing now, so I stopped waiting")
             self.known = now
             self.stakes(page)
             if overlay.puzzle(page.body):
@@ -744,7 +747,7 @@ class React:
             if not hits:
                 self.unchanged(page, row, scene)
                 self.before = self.rest(page, row)
-                if says := next((name for _, name, at, _ in scene if pages.inside(at, row["at"]) and len(name.split()) < 7 and (risky(name) or STAKES.search(name))), ""):
+                if says := next((name for _, name, at, _ in scene if pages.inside(at, row["at"]) and (risky(name) or STAKES.search(name))), ""):
                     raise Trouble(f"what turned that colour says {words.shown(says)[:80]!r}, so I did not press it")
                 pilot.check()
                 page.tap(x, y, pause=PAUSE)

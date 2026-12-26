@@ -37,6 +37,7 @@ pick = "en"             # what he chose: one of them, or "any" for the one he sp
 asked = False           # a question of ours is open. The language stays what it is until it is answered
 SURE = .8               # how certain the ears have to be before the language changes
 ENDS = re.compile(r"(?<=[.!?\u2026])\s+")
+QUESTION = re.compile(r"[?¿\uff1f]")
 NAME = r"terp?[ -]?pilot|terp"          # its own name, however the ears write it
 
 
@@ -125,6 +126,7 @@ class Words:
         self.because = re.compile(rf"(?:{either(d.get('because', []))}) \S")
         self.vague = {plain(x) for x in d.get("vague", [])}
         self.agrees = re.compile(rf"(?:^| )(?:{either(d.get('agrees', []))})$")
+        self.why_not = {plain(x) for x in d.get("agrees", []) if x.endswith("?")}
         self.yea = re.compile(rf"\b(?:{yes})\b")
         self.halfway = re.compile(rf"(?:^| )(?:{either(d.get('opens', []))})(?: (?:{polite}))*$")
         self.unsure = re.compile(rf"(?:^| )(?:{either(d.get('unsure', []))})(?: |$)")
@@ -510,7 +512,7 @@ def verdict(text):
         return False
     if w.halfway.search(said) or w.unsure.search(whole):          # "ja, kannst du kurz" goes on, and "mach's gut" is a goodbye
         return None
-    return True if w.yes.fullmatch(said) and not w.join.fullmatch(said.split()[-1]) and "?" not in text else None      # "¿Sí?" is a question, and "sí, y" is not over
+    return True if w.yes.fullmatch(said) and not w.join.fullmatch(said.split()[-1]) and not QUESTION.search(text) else None      # "¿Sí?" is a question, and "sí, y" is not over
 
 
 def harmless():
@@ -574,7 +576,11 @@ def spared(text):
     said, where = flat(whole)
     m = known(code).agrees.search(said)
     at = where[m.start() + said[m.start()].isspace()] if m else 0
-    return text if not m or re.search(r"[.?!]", whole[at:].rstrip(" .?!")) else whole[:at]
+    if not m or re.search(r"[.?!]", whole[at:].rstrip(" .?!")):
+        return text
+    if m[0].strip() in known(code).why_not:
+        return whole[:at].rstrip().removesuffix("¿")          # "Sí, ¿por qué no?" agrees, "¿Sí, por qué no?" asks
+    return whole[:at] + ("?" if QUESTION.search(whole[at:]) else "")          # "Sim, não tem problema?" is asking, "Sim, por que não?" agrees
 
 
 def instead(part, begins=False):

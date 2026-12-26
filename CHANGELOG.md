@@ -34,6 +34,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Fixed
 
+- **A question of yours is no yes.** "Yes, no problem?" leaves Pay open, in all six languages, and "Oui, supprime-le" agrees to deleting only, not to sending. A dropped file or a paste also stops when the place is another one by the time you say yes: another chat there, or the cursor somewhere else in the command.
 - **A message to an AI chat counts as sent when it stands there.** TerpPilot waited until the answer was complete, or for ten seconds. In the practice chat it says "Sent" after a little over one second now.
 - **"Go back" and "go forward" at once in apps that are no browser,** when the window has exactly one such button. The model had to look for it before.
 - **"Saved" is only said when it is true.** It looks at the file on the disk or at what the window itself says. If it cannot tell, or the program refused, it says that and why.
