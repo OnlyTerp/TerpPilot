@@ -375,7 +375,8 @@ class Pretend:
         return self
     steady = read
 
-    def click(self, r):
+    def click(self, r, *, notice=False):
+        assert notice
         self.did.append(r["label"])
         if r["selected"] is not None:
             self.flipped[r["id"]] = not r["selected"]

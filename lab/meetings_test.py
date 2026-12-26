@@ -89,34 +89,76 @@ def words_alone():
     try: zoom.row("mic"); two = False
     except meetings.pc.Trouble: two = True
     check("Teams shows its buttons twice, somebody else's in Zoom are not his", teams.row("mic")[1] == "a" and teams.row("leave")[1] == "y" and two)
-    was, pressed = meetings.press, []
+    was, pressed = (meetings.press, meetings.owner), []
     try:
-        meetings.press = lambda e: pressed.append(e.CurrentName)
+        meetings.owner = lambda h: 1
+        meetings.press = lambda e, ready: pressed.append(e.CurrentName)
         for part, before, after in (("mic", "Mute", "Unmute"), ("cam", "Stop Video", "Start Video")):
             button = Fake(CurrentName=after, GetCurrentPropertyValue=lambda _: None)
             zoom.parts = {part: [(True, Fake(CurrentName="", GetCurrentPropertyValue=lambda _: None), before)]}
             zoom.look = lambda: Fake(row=lambda _: (True, button, before))
             m.flip(zoom, part, False)
         check("a replacement button already says Unmute or Start Video, so it is left alone", not pressed, pressed)
-    finally: meetings.press = was
+    finally: meetings.press, meetings.owner = was
+    del m.yes
+    changes(m)
+    t = clock(); [m.quick("could you please tell me what the weather will be like in the mountains", None) for _ in range(500)]; check("and that costs nothing", (each := (clock() - t) / 500 * 1000) < 2, f"{each:.3f} ms each")
+
+
+def changes(m):
+    """The window, the button or the user's mind can change while Windows hands back a pattern."""
     page, pressed = meetings.page, []
-    was = meetings.Call.look, meetings.press, page.address, page.tabs
+    was = meetings.Call.look, meetings.owner, page.address, page.tabs, meetings.undo.note
+    def button(name):
+        el = Fake(CurrentName=name, CurrentIsEnabled=True, GetCurrentPropertyValue=lambda _: None)
+        def pattern(kind):
+            if change == "rename": el.CurrentName = "End meeting for all"
+            if change == "stop": m.host.terppilot.halted = True
+            if change == "mute": el.CurrentName = "Unmute"
+            return Fake(Invoke=lambda: pressed.append(el.CurrentName))
+        el.GetCurrentPattern = lambda _: Fake(QueryInterface=pattern)
+        return el
     def look(call):
         name = "Leave call" if not pressed else "Leave"
-        call.parts = dict(mic=[(True, None, "Mute")], leave=[(None, name, name)]) if len(pressed) < 2 else {}
+        call.parts = dict(mic=[(True, button("Mute"), "Mute")], leave=[(None, button(name), name)]) if len(pressed) < 2 else {}
+        if change == "gone" and pressed: call.parts = {}
         return call
     try:
-        meetings.Call.look, meetings.press = look, pressed.append
-        page.address, page.tabs = lambda _: "https://meet.google.com/" + ("second" if pressed else "first"), lambda _: []
+        meetings.Call.look, meetings.undo.note = look, lambda *args: notes.append(args)
+        meetings.owner = lambda _: 20 if change == "process" and pressed else 19
+        page.address = lambda _: "https://meet.google.com/" + ("second" if change in ("url", "gone") and pressed else "first")
+        page.tabs = lambda _: [dict(id=2 if change == "tab" and pressed else 1, selected=True)]
         m.windows = lambda: [(4, 19, "Meet", "chrome.exe")]
         m.host.terppilot.goal = "leave this call"
-        try: m.serve(dict(act="leave"))
+        for change in ("url", "tab", "process", "gone", "rename", "stop", "mute", "none"):
+            pressed.clear()
+            notes, failed, m.host.terppilot.halted = [], False, False
+            step = dict(act="mute" if change == "mute" else "leave")
+            try: m.serve(step)
+            except meetings.pc.Trouble: failed = True
+            want = ["Leave call", "Leave"] if change == "none" else [] if change in ("rename", "stop", "mute") else ["Leave call"]
+            check(f"only the unchanged call can be confirmed ({change})", pressed == want and failed == (change != "none") and bool(step.get("did")) == bool(notes) == (not failed), (pressed, step, len(notes)))
+        change = "stop"
+        m.host.terppilot.halted = False
+        m.windows = lambda: [(4, 19, "Zoom", "zoom.exe")]
+        pressed.clear()
+        try: m.serve(dict(act="mute"))
         except meetings.pc.Trouble: pass
-        check("the Leave button of the next tab is no confirmation for the first", pressed == ["Leave call"], pressed)
+        check("stop during a native button lookup", not pressed, pressed)
+        change, m.host.terppilot.halted = "manual", False
+        notes.clear()
+        call = meetings.Call("Zoom", 4, 19, False)
+        call.parts = dict(mic=[(True, button("Unmute"), "Mute")])
+        call.look = lambda: call
+        m.calls = lambda app: [call]
+        step = dict(act="mute", did=True)
+        answer = m.serve(step)
+        check("he muted himself: no press, no credit and no change to undo", not pressed and "already" in answer and not step["did"] and len(notes) == 1 and notes[0][2] == "", (pressed, step, answer))
+        del m.calls
     finally:
-        meetings.Call.look, meetings.press, page.address, page.tabs = was
+        meetings.Call.look, meetings.owner, page.address, page.tabs, meetings.undo.note = was
+        m.host.terppilot.halted = False
         del m.windows
-    t = clock(); [m.quick("could you please tell me what the weather will be like in the mountains", None) for _ in range(500)]; check("and that costs nothing", (each := (clock() - t) / 500 * 1000) < 2, f"{each:.3f} ms each")
 
 
 def afterwards():
