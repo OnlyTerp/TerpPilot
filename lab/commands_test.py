@@ -171,7 +171,15 @@ bad += [("go forward", "in Explorer is its button Forward")] if goes_back("go fo
 # in any language: what it is called inside is the same everywhere, and Explorer in Windows 10 has the keys behind it
 IDS = lambda back, forth, up="Up to \"Temp\" (Alt + Up Arrow)", a="backButton", b="forwardButton": (row(4, "Button", "Help"), dict(row(1, "Button", back), automation_id=a), dict(row(2, "Button", forth), automation_id=b), row(5, "Button", "Recent locations"), dict(row(3, "Button", up), automation_id=a and "upButton"))
 TEN = lambda back, forth, up: IDS(back, forth, up, None, None)
+old_bar = TEN("戻る (Alt + ←)", "進む (Alt + →)", "上へ (Alt + ↑)")
+not_bar = [TEN("Undo (Ctrl+Z)", "Redo (Ctrl+Y)", "Save (Ctrl+S)"), TEN("One (A+B)", "Two (C+D)", "Three (E+F)"),
+           TEN("One (Alt + A)", "Two (Alt + B)", "Three (Alt + C)"), (*old_bar, row(6, "Button", "Save (Ctrl+S)")),
+           TEN("One (Alt+←)", "Two (Alt+←)", "Three (Alt+↑)"), (*old_bar[:2], row(6, "Button", "Delete"), *old_bar[2:]),
+           (old_bar[0], dict(old_bar[1], hint="AnotherButton"), *old_bar[2:])]
 IN_EXPLORER = [("go back", IDS("Zurück", "Vorwärts"), ("click", 1)), ("go forward", IDS("Zurück", "Vorwärts"), ("click", 2)), ("go back", IDS("戻る", "進む"), ("click", 1)), ("go back", IDS("Back", "Forward"), ("click", 1)), ("go forward", IDS("Back", "Forward"), ("click", 2)),
+               *((t, rows, None) for t in ("go back", "go forward") for rows in not_bar),
+               ("go back", old_bar, ("click", 1)), ("go forward", old_bar, ("click", 2)),
+               ("go back", (dict(row(1, "Button", "戻る"), hint="backButton"),), ("click", 1)),
                *((t, TEN(*names), ("click", at)) for t, at in (("go back", 1), ("go forward", 2)) for names in (("Back to Photos (Alt + Left Arrow)", "Forward to Harbor (Alt + Right Arrow)", 'Up to "Temp" (Alt + Up Arrow)'), ("Zurück zu \"Fotos\" (ALT+NACH-LINKS)", "Vorwärts (ALT+NACH-RECHTS)", "Nach oben (ALT+NACH-OBEN)"))),
                ("go back", TEN("Zurück", "Vorwärts", "Nach oben"), None), ("go back", TEN("Zurück (ALT+NACH-LINKS)", "Vorwärts", "Nach oben"), None),
                ("go back", tuple(dict(r, enabled=r["id"] != 1) for r in TEN("Back (Alt + Left Arrow)", "Forward (Alt + Right Arrow)", "Up (Alt + Up Arrow)")), None)]

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from urllib.parse import unquote
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path[:0] = [ROOT, LAB]
-import agents, agents_test, privacy, reflex, words                              # noqa: E402
+import agents, agents_test, horizon, privacy, reflex, words                     # noqa: E402
 import agent_connect.adapters.t3 as T                                           # noqa: E402
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, NotOpen      # noqa: E402
 from agent_connect.hub import Hub                                               # noqa: E402
@@ -117,6 +117,55 @@ def says(what):
 
 
 # ---- the connection -------------------------------------------------------
+def watch_access():
+    """The agent list passes an error to the watch as words, without its exception type."""
+    import queue
+
+    for denied, other in ((401, False), (403, True)):
+        a = T.T3Adapter(str(HOME))
+        requests, issued = [], []
+        a._runtime = lambda: dict(port=1, pid=1)
+        a._t3 = lambda *args: issued.append(args) or dict(token="fixture")
+        def answer(*args):
+            requests.append(args[0])
+            status = (200, 503, 200, denied)[len(requests) - 1]
+            return status, json.dumps(dict(threads=[thread("a1", "Login", 5)])).encode()
+        a._ask = answer
+        part = agents.Agents.__new__(agents.Agents)
+        part.private, part.fresh = lambda *args: False, 0
+        apps = {"t3": a}
+        if other:
+            apps["codex"] = SimpleNamespace(list=lambda limit: [], close=lambda: None)
+        part.hub = Hub(apps)
+        try:
+            s = SimpleNamespace(host=SimpleNamespace(addons=dict(agents=part)), terppilot=SimpleNamespace(steps=[], written=str),
+                                jobs=queue.Queue(), epoch=1, pending=False, dictation=SimpleNamespace(on=False), push=lambda **k: None)
+            watch = s.standing = horizon.Watch(1, "watch my sessions", "sessions", s)
+            part.fresh = 0
+            try:
+                temporary = watch.seen(s) == watch.last and other
+            except ConnectionError:
+                temporary = not other
+            part.fresh = 0
+            check(f"temporary outage before {denied} recovers", temporary and watch.seen(s) == watch.last and "t3" in watch.last)
+            part.fresh = 0
+            polls = []
+            def poll(timeout):
+                polls.append(timeout)
+                if len(polls) == 1:
+                    raise queue.Empty
+                return None                    # a regression cannot wait forever
+            s.jobs.get = poll
+            result = watch.next_job(s)
+            check(f"{denied} ends the watch even with another app online" if other else f"{denied} does not start a reconnect loop",
+                  result and result[-1] is watch and watch.error and polls == [10], (result, watch.error, polls))
+            refusal = part.look(only=["t3"])[0]
+            check(f"{denied} leaves no stale rows and does not sign in again",
+                  not refusal["ok"] and not refusal["rows"] and "Restart TerpPilot" in refusal["why"] and len(requests) == 4 and len(issued) == 1)
+        finally:
+            part.hub.close()
+
+
 def connection():
     a = T.T3Adapter(str(HOME)); rows = {r["id"]: r for r in a.list()}
     check("a helper within a thread and one that is put away are not in the list", set(rows) == {"a1", "b2", "c3", "mcp:d4", "e5"}, list(rows))
@@ -128,8 +177,13 @@ def connection():
     issued = [c for c in W.calls if c[0][0] == "auth"]
     check("one sign-in for all of it, and that one can only read", len(issued) == 1 and issued[0][0][issued[0][0].index("--scope") + 1] == "orchestration:read" and "1h" in issued[0][0], issued)
     check("the address is this PC, whatever the app is told to use for others", len(W.asked) > 3)
-    W.tokens = set(); check("he took the access away: one new try, and it goes on", len(says(a.list)) == 5 and sum(c[0][0] == "auth" for c in W.calls) == 2)
-    runtime(PORT, pid=2); a.list(); check("T3 Code was started again: a new sign-in", sum(c[0][0] == "auth" for c in W.calls) == 3)
+    W.tokens = set(); calls = len(W.calls)
+    check("he took access away: no retry, including a later poll, cached projects and a pending send",
+          all("permission denied" in says(f) for f in (a.list, a.list, a.projects, lambda: a.send(rows["a1"], "Hello"))) and len(W.calls) == calls)
+    a = T.T3Adapter(str(HOME)); a._ask = lambda *args: (403, b"")
+    check("a forbidden read cannot issue a replacement session", all("permission denied" in says(a.list) for _ in range(2)) and len(W.calls) == calls + 1)
+    a = T.T3Adapter(str(HOME)); check("after a restart he can connect again", len(a.list()) == 5)
+    runtime(PORT, pid=2); a.list(); check("T3 Code was started again: a new sign-in", sum(c[0][0] == "auth" for c in W.calls) == 4)
     W.protocol = "3"; check("a version that speaks differently is told as that", "speaks differently" in says(a.list), says(a.list)); W.protocol = "2"
     msgs = a.read(rows["c3"]); check("what was said there, without what it only thought", [(m["role"], m["text"]) for m in msgs] == [("user", "What does the lamp cost?"), ("agent", "Nine dollars.")], msgs)
     check("a step that waits for his OK is no answer", a.read(rows["mcp:d4"])[-1]["role"] == "tools", a.read(rows["mcp:d4"]))
@@ -424,5 +478,5 @@ def by_name():
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", 0), Server); PORT = server.server_address[1]; threading.Thread(target=server.serve_forever, daemon=True).start(); home(PORT)
-    connection(); places(); there(); stands(); sends(); meanwhile(); by_name()
+    watch_access(); connection(); places(); there(); stands(); sends(); meanwhile(); by_name()
     print("t3: " + (f"{len(BAD)} bad: {BAD}" if BAD else "all good") + f", after {time.time() - START:.0f} s"); sys.stdout.flush(); os._exit(bool(BAD))

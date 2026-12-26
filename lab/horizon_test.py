@@ -59,6 +59,236 @@ class Turns(unittest.TestCase):
         self.assertEqual((result["status"], len(w.did)), ("ask", 12))
         self.assertIn("Should I go on?", result["say"])
 
+    def test_confirmed_work_can_cross_the_limit(self):
+        for goal, edit, status in (("Change each label", True, "done"),
+                                   ("Finish rendering all 18 layers", False, "done"),
+                                   ("Keep working on the render until I say stop", False, "waiting"),
+                                   ("Watch and click Adjust on each new layer until I say stop", False, "waiting")):
+            with self.subTest(goal=goal), patch.object(horizon, "MOST", 12):
+                w = Stage()
+                if edit:
+                    w.rows[1].update(role="Edit", label="Notes")
+                    def write(row, value):
+                        w.rows = {**w.rows, row["id"]: dict(row, value=value)}       # keep the first view intact for the final proof
+                    w.set = write
+                def plan(text):
+                    n = len(p.brain.prompts)
+                    if n <= 18:
+                        change = dict(do="set", id=1, value=f"Label {n}") if edit else dict(do="click", id=1)
+                        return [change, dict(do="look")]
+                    check = dict(id=1, value="Label 18") if edit else dict(shows="Rendered layer 18")
+                    return [dict(do="done", expect=[check])] if status == "done" else "look wait\n"
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((result["status"], result["calls"], len(result["steps"])), (status, 19, 18))
+                self.assertEqual(w.rows[1]["value"] if edit else w.words, "Label 18" if edit else "Rendered layer 18")
+
+    def test_numbered_work_must_advance_the_requested_operation(self):
+        def earns(goal, first, second, title="Practice"):
+            w, step = Stage(), dict(do="click", id=1)
+            w.title = title
+            w.mark(first)
+            progress, mode = horizon.Progress(w), horizon.watching(goal)
+            prior = progress.before(w, step, goal, mode)
+            w.mark(second)
+            if prior:
+                progress.extend(horizon.MOST, w, [(step, prior)], goal, mode)
+            return progress.limit > horizon.MOST
+
+        for verb in ("Selected", "Viewed", "Opened", "Processed"):
+            self.assertFalse(earns("Open the file and render 200 layers", f"{verb} layer 150", f"{verb} layer 151"), verb)
+        self.assertFalse(earns("Render 200 layers", "Selected layer 150", "Selected layer 151"))
+        self.assertFalse(earns("Watch and click Adjust on each new layer until I say stop", "Selected layer 150", "Selected layer 151"))
+        for goal in ("Render 200 layers", "From these 300 layers, render 200 layers", "Render the remaining 200 layers",
+                     "Render 200 layers, but don't render hidden layers", "Don't render 500 layers, render 200 layers"):
+            with self.subTest(goal=goal):
+                self.assertTrue(earns(goal, "Rendered layer 199", "Rendered layer 200"))
+                self.assertFalse(earns(goal, "Rendered layer 200", "Rendered layer 201"))
+                self.assertFalse(earns(goal, "Selected layer 150", "Selected layer 151"))
+        for old, new in ((200, 500), (500, 200)):
+            goal = f"Render {old} layers. No, don't render {old} layers; render {new} layers instead"
+            self.assertTrue(earns(goal, f"Rendered layer {new - 1}", f"Rendered layer {new}"))
+            self.assertFalse(earns(goal, f"Rendered layer {new}", f"Rendered layer {new + 1}"))
+        for goal in ("Render 200 layers, then don’t render 200 layers", 'Type "render 200 layers"', "Render 0 layers"):
+            self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151"))
+        self.assertTrue(earns("Render 500 layers, don't render 200 layers", "Rendered layer 200", "Rendered layer 201"))
+        for mark in ('"batch"', "'batch'", "‘batch’"):
+            self.assertTrue(earns(f"Render 200 layers. Do not {mark} render 200 layers", "Rendered layer 150", "Rendered layer 151"))
+        batches = "Render 500 layers in Scene A, then render 100 layers in Scene B."
+        self.assertTrue(earns(batches, "Rendered layer 150", "Rendered layer 151"))
+        self.assertTrue(earns(batches, "Rendered layer 150", "Rendered layer 151", "Scene A – Editor"))
+        self.assertFalse(earns(batches, "Rendered layer 100", "Rendered layer 101", "Editor – Scene B"))
+        self.assertTrue(earns(batches, "Rendered layer 99", "Rendered layer 100", "Scene B"))
+        for first, second in (("Draft", "Draft Copy"), ('"Draft"', '"Draft Copy"'), ("‘Draft’", "‘Draft Copy’"),
+                              ("“Draft”", "“Draft Copy”"), ("Draft", "`Draft Copy`")):
+            named = f"Render 100 layers in {first}, then render 500 layers in {second}."
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy – Editor"))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Editor – Draft"))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copycat"))
+        named = 'Render 100 layers in "A, then render 600 layers", then render 500 layers in "B and C".'
+        self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", "B and C"))
+        self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "A, then render 600 layers"))
+        self.assertFalse(earns(named, "Rendered layer 150 of 600", "Rendered layer 151 of 600"))
+        for name in ("“Client’s Draft Copy”", "‘Client’s Draft Copy’", "'Client's Draft Copy'"):
+            named = f"Render 100 layers in Draft Copy, then render 500 layers in {name}"
+            for title in ("Client’s Draft Copy", "Client's Draft Copy", "Client’s  Draft Copy – Editor"):
+                self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", title))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy"))
+        for name in ("Draft  Copy", "DRAFT COPY", "Draft\tCopy"):
+            named = f'Render 100 layers in "Draft Copy", then render 500 layers in "{name}"'
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", name))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy"))
+        for label, title in (("Straße", "STRASSE"), ("Scene\nB", "Scene B"), ("Cafe\u0301", "Café")):
+            named = f"Render 100 layers in Draft, then render 500 layers in {label}"
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", title))
+            self.assertFalse(earns(named + f", then don't render 500 layers in {title}", "Rendered layer 150", "Rendered layer 151", title))
+        cancelled = """Render 500 layers in “Client’s Draft”, then don't render 500 layers in "Client's Draft"."""
+        self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151", "Client’s Draft"))
+        for name in ("Scene A", '"Scene A"', '"Scene\nA"', "Scene\nA"):
+            cancelled = f"Render 500 layers in Scene A, then don't render 500 layers in {name}\nSave the project"
+            self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151", "Scene A"))
+            self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151"))
+            elsewhere = cancelled + "\nRender 200 layers in Scene B."
+            self.assertFalse(earns(elsewhere, "Rendered layer 150", "Rendered layer 151", "Scene A"))
+            self.assertTrue(earns(elsewhere, "Rendered layer 150", "Rendered layer 151", "Scene B"))
+            self.assertTrue(earns(elsewhere + " Render 300 layers in Scene A.", "Rendered layer 150", "Rendered layer 151", "Scene A"))
+        wrapped = "Render 500 layers in Scene\nA"
+        self.assertFalse(earns(wrapped + ", then don't render 500 layers in Scene A", "Rendered layer 150", "Rendered layer 151", "Editor"))
+        # A cancellation names an existing job. Never guess every verb
+        # the user could put on the next line to decide where that name ends.
+        for name in ("Scene A", "Scene\nA", '"Scene\nA"'):
+            for more in ("Export the project", "Zoom out", "Deselect all", "Frobnicate"):
+                stopped = f"Render 500 layers in Scene A\nDon't render 500 layers in {name}\n{more}"
+                self.assertFalse(earns(stopped, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        overlap_names = "Render 100 layers in Scene A. Render 100 layers in Scene.\nDon't render 100 layers in Scene\nA\nExport the project"
+        self.assertTrue(earns(overlap_names, "Rendered layer 98", "Rendered layer 99", "Scene"))
+        self.assertFalse(earns(overlap_names, "Rendered layer 98", "Rendered layer 99", "Scene A"))
+        same = wrapped + "\nRender 500 layers in Scene\nDon't render 500 layers in Scene"
+        self.assertTrue(earns(same, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        overlap = "Render 500 layers in Draft Copy, then render 200 layers in Draft. Don't render 500 layers in Draft Copy."
+        for title in ("Draft Copy — Editor — Draft", "Draft — Editor — Draft Copy"):
+            self.assertTrue(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", title))
+        self.assertFalse(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", "Draft Copy — Editor"))
+        self.assertFalse(earns(overlap, "Rendered layer 150", "Rendered layer 151", "Draft Copy — Editor"))
+        mismatch = "Render 500 layers in Scene, then render 200 layers in Scene B.\nDon't render 500 layers in Scene\nB."
+        self.assertTrue(earns(mismatch, "Rendered layer 150", "Rendered layer 151", "Scene"))
+        self.assertTrue(earns(mismatch, "Rendered layer 150", "Rendered layer 151", "Scene B"))
+        self.assertFalse(earns(mismatch, "Rendered layer 200", "Rendered layer 201", "Scene B"))
+        for verb in ("Review", "Save", "Open", "Check", "Edit"):
+            named = f"Render 500 layers in Client\n{verb}, then don't render 500 layers in Client {verb}"
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", f"Client {verb}"))
+            for short in ('"Draft"', "'Draft'", "“Draft”", "‘Draft’", "`Draft`"):
+                stopped = f'Render 500 layers in Draft and render 200 layers in "Draft {verb}".\nDon’t render 500 layers in {short}\n{verb}.'
+                self.assertFalse(earns(stopped, "Rendered layer 150", "Rendered layer 151", "Draft"))
+                self.assertTrue(earns(stopped, "Rendered layer 150", "Rendered layer 151", f"Draft {verb}"))
+        # A new job may extend an earlier title by any number of lines.
+        for length in range(1, 5):
+            words = "North Wing Annex Level Three".split()[:length + 1]
+            short, long = " ".join(words[:-1]), " ".join(words)
+            small = f"Render 100 layers in {short}"
+            large = "Render 500 layers in " + "\n".join(words)
+            for goal in (small + ". " + large, large + ". " + small):
+                self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", long))
+                self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", short))
+        # The first request may itself be followed by an unfamiliar
+        # instruction. A cancellation still applies at a line boundary.
+        for newline in ("\n", "\r\n"):
+            for command in ("Export the project", "Zoom out", "Frobnicate"):
+                lines = ["Render 500 layers in North", "Wing", command + "."]
+                for name in ("North Wing", "North" + newline + "Wing", '"North Wing"'):
+                    goal = newline.join(lines + [f"Don't render 500 layers in {name}."])
+                    for title in ("North Wing", "Practice"):
+                        self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", title), goal)
+                    other = goal + " Render 300 layers in South Wing."
+                    self.assertFalse(earns(other, "Rendered layer 150", "Rendered layer 151", "North Wing"))
+                    self.assertTrue(earns(other, "Rendered layer 150", "Rendered layer 151", "South Wing"))
+        for name in ('"North\nWing\nAnnex"', "North\nWing\nAnnex"):
+            longer = f"Render 500 layers in {name}. Don't render 500 layers in North Wing."
+            self.assertTrue(earns(longer, "Rendered layer 150", "Rendered layer 151", "North Wing Annex"))
+        for project in ("North\nWing", "North\nWing\nAnnex"):
+            for other in ("North\nEast", "North\nWarehouse", "North\nAnnex"):
+                goal = f"Render 500 layers in {project}. Don't render 500 layers in {other}."
+                self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", "Editor"), goal)
+        atomic = 'Render 500 layers in "North\nWing\nAnnex". Don’t render 500 layers in North Wing.'
+        self.assertTrue(earns(atomic, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        # Neither command has to be in a fixed verb list. The complete
+        # shared name ends at a line boundary in both clauses.
+        for left, right in (("Export the project", "Zoom out"), ("Foo", "Bar")):
+            for wrapped_name in ("North Wing", "North\nWing", "North\r\nWing"):
+                goal = f"Render 500 layers in North\nWing\n{left}.\nDon't render 500 layers in {wrapped_name}\n{right}."
+                for title in ("Editor", "North Wing"):
+                    self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", title), goal)
+                self.assertTrue(earns(goal + "\nRender 300 layers in South.", "Rendered layer 150", "Rendered layer 151", "South"))
+                self.assertFalse(earns(goal + "\nRender 300 layers in South.", "Rendered layer 150", "Rendered layer 151", "North Wing"))
+        for sep in ("\n", "\r\n", "\u2028", "\u2029", "\x85"):
+            goal = f'Render 500 layers in "North Wing{sep}Annex". Don’t render 500 layers in "North Wing".'
+            self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", "Editor"), goal)
+        later = "Render 100 layers, then render 500 layers"
+        self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
+        self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))
+        self.assertFalse(earns("Render 500 layers. No, render 100 layers instead", "Rendered layer 100", "Rendered layer 101"))
+        each = "Watch and click Adjust for each of the new layers until I say stop"
+        self.assertTrue(earns(each, "Rendered layer 150", "Rendered layer 151"))
+        self.assertFalse(earns(each, "Viewed layer 150", "Viewed layer 151"))
+        self.assertFalse(earns(each, "Rendered frame 150", "Rendered frame 151"))
+        self.assertFalse(earns("Do not render 200 layers", "Rendered layer 150", "Rendered layer 151"))
+        self.assertFalse(earns("Keep working to render 1,20 layers until I say stop", "Rendered layer 10", "Rendered layer 11"))
+        self.assertTrue(earns("Save all 200 files", "Saved file 150", "Saved file 151"))
+        self.assertTrue(earns("Copy the next 200 rows", "Copied row 150", "Copied row 151"))
+        for total in ("1000", "1,000"):
+            goal = f"Process {total} rows"
+            self.assertTrue(earns(goal, "Processed row 150", "Processed row 151"))
+            self.assertTrue(earns(goal, "Processed row 999 of 1,000", "Processed row 1,000 of 1,000"))
+            self.assertFalse(earns(goal, "Processed row 1,000", "Processed row 1,001"))
+            self.assertFalse(earns(goal, "Processed row 999", "Processed row 1,00"))
+        self.assertFalse(earns("Process 1,20 rows", "Processed row 10", "Processed row 11"))
+        self.assertFalse(earns("Process 1000 rows", "Processed row 150 of 150", "Processed row 151 of 150"))
+
+    def test_only_the_recorded_action_in_the_same_field_earns_more_turns(self):
+        w = Stage()
+        w.rows[1].update(role="Edit", label="Notes", focused=True, value="old")
+        step = dict(do="type", text="new")
+        progress = horizon.Progress(w)
+        prior = progress.before(w, step, WORK, "")
+        w.rows[1]["value"] = "new"
+        extend = lambda action: progress.extend(horizon.MOST, w, [(action, prior)], WORK, "")
+        extend(dict(do="click", id=1))
+        extend(dict(do="type"))
+        w.rows[1]["focused"] = False
+        extend(step)
+        w.rows[1]["focused"] = True
+        old = w.url
+        w.url = "https://practice.invalid/elsewhere"
+        extend(step)
+        self.assertEqual(progress.limit, horizon.MOST)
+        w.url = old
+        extend(step)
+        self.assertEqual(progress.limit, horizon.MOST + horizon.PATIENCE)
+        w.rows[1]["is_password"] = True
+        self.assertIsNone(progress.before(w, step, WORK, ""))
+
+    def test_noise_does_not_turn_repeated_edits_or_presses_into_progress(self):
+        for kind in ("ignored", "toggle", "click"):
+            with self.subTest(kind=kind), patch.object(horizon, "MOST", 12):
+                w = Stage()
+                def noise(row, value=""):
+                    w.did.append(value)
+                    w.mark(f"Received message {len(w.did)}")
+                    if kind == "toggle":
+                        row["value"] = value
+                if kind == "click":
+                    w.click = noise
+                else:
+                    w.rows[1].update(role="Edit", label="Notes")
+                    w.set = noise
+                def plan(text):
+                    n = len(w.did)
+                    step = dict(do="click", id=1) if kind == "click" else dict(do="set", id=1, value=f"Label {n % 2}")
+                    return [step, dict(do="look")]
+                p, d = planner(w, plan)
+                result = p.run("Keep working on the render until I say stop", w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((result["status"], len(w.did)), ("ask", 12))
+
     def test_what_began_early_is_known_to_the_next_planner(self):
         """He said "open Notion", it had opened Notepad while he talked, and the conversation filled up in the middle of the rest."""
         w, made = Stage(), []
@@ -635,8 +865,11 @@ class Calls(unittest.TestCase):
     def test_watch_is_not_a_click(self):
         for goal in ("Watch this window for me until I tell you to stop", "Keep an eye on my render in Premiere until I say stop",
                      "I want you to watch this tab while I'm away", "Watch for a retry button until I say stop",
+                     "Watch ‘Cindy’s app and click yes’ until I say stop", "Watch for 'Bob's Draft, click here' until I say stop",
+                     "Watch «Ready, then press OK» while I’m away", 'Watch “24" Preview and click Save” until I say stop',
                      'Monitor "Click Next" until I say stop', "Keep an eye on export and render progress while I'm gone",
-                     "Keep checking the queue until I say stop and tell me if they press a key"):
+                     "Keep checking the queue until I say stop and tell me if they press a key",
+                     "Watch the render and update me until I say stop", "Monitor this page while I am gone and update us if it changes"):
             with self.subTest(goal=goal):
                 self.assertEqual(horizon.watching(goal), "window")
                 w = Stage()
@@ -644,10 +877,14 @@ class Calls(unittest.TestCase):
                 p.gone = lambda: bool(w.did)
                 p.run(goal, w, pilot.LOCAL_TURNS, desk)
                 self.assertFalse(w.did)
-        for goal in ("Watch and click Next while I'm away", "Keep editing the video and monitor playback until I say stop",
-                     "Watch the upload until I tell you to stop and retry if it fails"):
+        for goal in ('Watch “24" Preview” and click "Save" until I say stop',
+                     "Watch Patrick’s list and click Save until I say stop", "Watch and click Next while I'm away", "Keep editing the video and monitor playback until I say stop",
+                     "Watch the upload until I tell you to stop and retry if it fails",
+                     "Watch this page and update the chart until I say stop", "Watch and update me, then click Next until I say stop"):
             self.assertFalse(horizon.observing("window", goal), goal)
         for goal in ("Watch my sessions for a reply while I'm away", "Monitor my sessions for a test run until I say stop",
+                     "Watch my sessions for ‘please review and reply’ until I say stop",
+                     "Watch my sessions for ‘I’m done, please review and reply’ while I’m away",
                      'Watch my sessions for "please review and reply" until I say stop'):
             for act in ("check", "send", "ask"):
                 self.assertTrue(horizon.remit("sessions", goal, dict(do="agent", act=act)), (goal, act))

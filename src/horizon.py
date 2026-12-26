@@ -6,11 +6,12 @@ import json
 import queue
 import re
 import time
+import unicodedata
 
 
 PATIENCE = 8                   # calls without an advance, not calls in a job
 RECENT = 96
-MOST = 150                     # calls until it asks whether to go on. A game may take longer
+MOST = 150                     # beyond this, a changing screen alone no longer earns more calls
 CLOCK = re.compile(r"(?<!\d)(?:\d{1,2}:){1,2}\d{2}(?:[.,]\d+)?(?:\s*[ap]m)?\b|\b\d+ (?:seconds?|minutes?|hours?) (?:ago|left|remaining)\b", re.I)
 MATCH = re.compile(r"\b(?:finish|win|play(?: out)?)\s+(?:(?:me|this|the|my|a|our|current|whole|entire|online|new)\s+)*(?:chess|game\b)", re.I)
 ONE = re.compile(r"\b(?:one|single|next|first|last|a|\d+) moves?\b|\b(?:how|why|help|teach|explain|type|write|say|tell me|what|could i|can i|should i|search|find)\b", re.I)
@@ -24,7 +25,8 @@ PREDICTION = re.compile(r"\b(?:if|unless|not|no|never|nearly|almost|can|may|migh
 
 # Standing work must be the owner's request. Never take it from talk, the
 # name of a session, a window or something a model wants to schedule.
-QUOTED = re.compile(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''')
+PUNCTUATION = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
+QUOTED = re.compile(r'''“[^”]*”|‘(?:[^’]|’(?=\w))*’|«[^»]*»|`[^`]*`|"[^"]*"|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)''')
 UNTIL = re.compile(r"\b(?:until|till) i (?:tell you to |ask you to |say |tell you |hit |press )?(?:stop|quit|pause|enough)\b|"
                    r"\bwhile i(?:'m| am) (?:away|gone|out|asleep)\b|\b(?:nonstop|non-stop|continuously|indefinitely|forever)\s*[.!]?$", re.I)
 INTENT = re.compile(r"\b(?:keep (?:on )?(?:an eye|track|watching|going|monitoring|running|working|checking|handling)|"
@@ -39,14 +41,16 @@ WATCH = re.compile(r"\b(?:watch(?:ing)?|monitor(?:ing)?|keep (?:an eye|track|che
 # for a command of its own, not for a verb anywhere in the name of the job.
 CLAUSE = r"(?:^|[,;:.!?]\s*|\b(?:and|then|please|just|i want you to|i need you to|can you|could you|would you)\s+)(?:keep (?:on )?)?"
 ACTION = re.compile(CLAUSE + r"(?:click|press|tap|open|start|restart|retry|refresh|resume|continue|play|finish|close|"
-                             r"edit(?:ing)?|work(?:ing)?|going|save|change|fix|update|select|scroll)\b", re.I)
+                             r"edit(?:ing)?|work(?:ing)?|going|save|change|fix|update(?!\s+(?:me|us)\b)|select|scroll)\b", re.I)
 MANAGE = re.compile(CLAUSE + r"(?:manage|handle|run|reply|respond|answer|take care of)\b", re.I)
 REVIEW = re.compile(CLAUSE + r"(?:test|verify|review|audit)\b", re.I)
 
 
 def order(goal):
-    said = re.sub(r'(?i)\bi say ["“]stop["”]', 'I say stop', goal.replace("’", "'"))
-    return " ".join(QUOTED.sub(" ", said).split())
+    # Find paired delimiters before normalizing punctuation. An inch symbol
+    # in a title like “24" Preview” cannot open or close a different quote.
+    said = re.sub(r"""(?i)\bi say (?:"stop"|'stop'|“stop”|‘stop’|«stop»)""", 'I say stop', goal)
+    return " ".join(QUOTED.sub(" ", said).translate(PUNCTUATION).split())
 
 
 def watching(goal):
@@ -364,6 +368,210 @@ def scene(window):
     return hash((place, rows, labels, drawing))
 
 
+QUANTITY = r"(?:\d{1,8}|\d{1,3},\d{3}|\d{1,2},\d{3},\d{3})"
+COUNTED = re.compile(rf"([a-z]{{3,}}ed) ([a-z]{{3,}}) #?({QUANTITY})(?: of ({QUANTITY}))?[.!]?", re.I)
+
+
+def operation(verb):
+    """Match the action itself, including 'rendering', 'save' and 'copy'."""
+    stem = verb[:-2]
+    forms = [stem + r"(?:e|s|es|ed|ing)?"]
+    if stem.endswith("i"):
+        forms.append(stem[:-1] + r"y(?:ing)?")
+    if stem[-1] == stem[-2]:
+        forms.append(stem[:-1])
+    return r"\b(?:" + "|".join(forms) + r")\b"
+
+
+def batch_name(text):
+    """The same comparison for a named job, its cancellation and a window."""
+    return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).casefold().split())
+
+
+def batch_target(masked, original, action, known=(), cancelling=False):
+    """Use the same name on every window, even when a user wraps a long
+    name. A new command starts its own line. Quoted names stay masked."""
+    where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", masked, re.I | re.S)
+    if not where:
+        return ""
+    start, end = where.span(1)
+    if literal := QUOTED.match(original, start, end):
+        # A closing quote ends the name, even when the following line
+        # could make a longer name that appears elsewhere in the request.
+        return re.sub(r"\r\n?|\n", " ", literal[0][1:-1]).strip()
+
+    def read(stop):
+        return QUOTED.sub(lambda m: re.sub(r"\r\n?|\n", " ", m[0][1:-1]), original[start:stop]).strip()
+
+    breaks = list(re.finditer(r"\r\n?|\n", where[1]))
+    boundary = end
+    for br in breaks:
+        line = masked[start + br.end():].lstrip(" \t")
+        if (not line or line.startswith(("\r", "\n")) or re.match(action, line, re.I)
+                or any(command.match(line) for command in (LITERAL, ACTION, MANAGE, REVIEW, INTENT))
+                or re.match(r"(?:please|cancel|stop|actually|no|not|i mean|correction|instead|rather)\b", line, re.I)):
+            boundary = start + br.start()
+            break
+    if known and breaks:
+        # Resolve a name against all explicit spellings. A
+        # following instruction may use any verb. Prefer Scene A over Scene
+        # when both are active and the user wrote "Scene\nA\nExport …".
+        longest = max(map(len, known))
+        found = ""
+        # A new name can extend an earlier one over any number of lines.
+        # Only a cancellation can stop at an existing prefix before the
+        # next instruction. A known name may still include a verb.
+        for stop in [start + br.start() for br in breaks] + [end]:
+            if not cancelling and stop < boundary:
+                continue
+            candidate = read(stop)
+            key = batch_name(candidate)
+            if len(key) > longest:
+                break
+            if key in known:
+                found = candidate
+        if found:
+            return found
+    return read(boundary)
+
+
+def shared_target(request, cancellation):
+    """An unfamiliar instruction can follow either spelling of a job.
+    Require a line boundary on each side of the same words. A single
+    shared first word in two longer titles is not enough evidence."""
+    def words_and_ends(text):
+        words, ends = [], set()
+        # Only unquoted CR/LF can begin a new command. A label may
+        # contain other Unicode whitespace, including a line separator.
+        for line in re.split(r"\r\n?|\n", text):
+            words.extend(batch_name(line).split())
+            ends.add(len(words))
+        return words, ends
+
+    a, left = words_and_ends(request)
+    b, right = words_and_ends(cancellation)
+    common = 0
+    for first, second in zip(a, b):
+        if first != second:
+            break
+        common += 1
+    stop = max((n for n in left & right if n <= common), default=0)
+    if stop == 1 and len(a) > 1 and len(b) > 1:
+        return ""
+    return " ".join(a[:stop])
+
+
+def requested_batch(goal, original, action, unit, title, reported):
+    """The first matching job stays active until a correction or a different
+    visible target. A source quantity is not itself a job."""
+    modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
+    jobs, cancelled = [], set()
+    heading = batch_name(title)
+    amounts = list(re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I))
+    # A later, unbroken reference can disambiguate a name such as
+    # "Client\nReview". Collect spellings only, never permission or counts.
+    names = set()
+    if "\n" in goal or "\r" in goal:
+        for m in amounts:
+            name = batch_target(goal[m.end():], original[m.end():], action)
+            if name and len(name.splitlines()) == 1:
+                names.add(batch_name(name))
+    for amount in amounts:
+        count = int(amount[1].replace(",", ""))
+        before, after = goal[:amount.start()], goal[amount.end():]
+        negative = re.search(r"\b(?:not|never|don't)\s+$", before, re.I)
+        # Resolve the name before comparing quantities. A wrong count on
+        # "Scene B" must never redirect cancellation to a job named "Scene".
+        name = batch_target(after, original[amount.end():], action, names, bool(negative))
+        if name:
+            names.add(batch_name(name))
+        if negative:
+            # A restriction on hidden layers does not cancel a numbered job.
+            key = batch_name(name)
+            revoked = [j for j in jobs if j[0] == count and (not name or key == batch_name(j[1]))]
+            # When an unfamiliar instruction follows a wrapped name, the
+            # only evidence of the boundary may be the cancellation itself.
+            # Prefer a complete active name, even with a different count.
+            if key and not any(batch_name(target) == key for _, target in jobs):
+                for job in jobs:
+                    size, target = job
+                    if size != count or not (shared := shared_target(target, name)):
+                        continue
+                    if not re.search(r"(?<!\w)" + re.escape(batch_name(target)) + r"(?!\w)", heading):
+                        revoked.append(job)
+                        cancelled.add(shared)
+            cancelled.update(j[1] for j in revoked if j[1])
+            jobs = [j for j in jobs if j not in revoked]
+            continue
+        correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
+        if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
+            jobs.pop()
+        jobs.append((count, name))
+    if not jobs:
+        return None, ""
+    # A window name is more specific than a total, which two jobs may share.
+    # "Draft" within "Draft Copy" identifies only the longer name. When
+    # two distinct names appear, use the reported total to break the tie.
+    matches = []
+    # A cancellation must not fall through to an unrelated batch's limit.
+    # A later explicit request for the same target can start it again.
+    active = {batch_name(name) for _, name in jobs}
+    jobs += [(0, name) for name in sorted(cancelled) if batch_name(name) not in active]
+    for i, (_, name) in enumerate(jobs):
+        if not name:
+            continue
+        pattern = r"(?<!\w)" + re.escape(batch_name(name)) + r"(?!\w)"
+        exact = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
+        # Folded offsets can differ from the original (for example Straße).
+        precision = 2 if re.search(exact, title) else 1 if re.search(exact, title, re.I) else 0
+        for hit in re.finditer(pattern, heading):
+            matches.append((hit.start(), -hit.end(), -precision, i))
+    if matches:
+        # Longest first at each position. A containing name hides only the
+        # occurrences inside it. Preserve request order for matching totals.
+        visible, right, best = set(), -1, None
+        for a, b, p, i in sorted(matches):
+            if -b > right:
+                right, best = -b, (a, b, p)
+            if (a, b, p) == best:
+                visible.add(i)
+        jobs = [job for i, job in enumerate(jobs) if i in visible]
+    return next((job for job in jobs if job[0] == reported), jobs[0])
+
+
+def counted(window, goal, standing):
+    """An app reporting 'Processed row 34' for 'process 200 rows'. Only
+    a standing job may have no total, and its words must still match."""
+    # Preserve offsets so a quoted scene name can be read back without
+    # interpreting a quoted example as a command or joining a negation.
+    original = unicodedata.normalize("NFC", goal)
+    title = unicodedata.normalize("NFC", getattr(window, "title", "") or "")
+    goal = QUOTED.sub(lambda m: "…" * len(m[0]), original).translate(PUNCTUATION)
+    for row in window.rows.values():
+        if row.get("role") not in ("Text", "StatusBar"):
+            continue
+        if match := COUNTED.fullmatch(str(row.get("label") or "").lower()):
+            verb, unit, number, of = match.groups()
+            n = int(number.replace(",", ""))
+            reported = int(of.replace(",", "")) if of else None
+            if reported is not None and n > reported:
+                continue
+            action = operation(verb)
+            total, batch = requested_batch(goal, original, action, unit, title, reported)
+            if total is not None:
+                if n > total:
+                    continue
+            elif not standing or re.search(rf"\d\s+{unit}s?\b", goal, re.I):
+                continue    # a malformed or unrelated total is not an unlimited job
+            elif not re.search(action, goal, re.I):
+                each = rf"\b(?:each|every)\s+(?:of\s+(?:the\s+)?)?(?:new\s+)?{unit}s?\b"
+                if not re.search(each, goal, re.I) or verb in ("selected", "opened", "viewed", "focused", "highlighted", "visited", "clicked", "scrolled", "navigated"):
+                    continue
+            if total is None and re.search(rf"\b(?:not|never|don't)\s+{action}", goal, re.I):
+                continue
+            yield (verb, unit, total, batch), n
+
+
 class Progress:
     def __init__(self, window):
         self.last = scene(window)
@@ -371,6 +579,48 @@ class Progress:
         self.results = deque(maxlen=RECENT)
         self.awaiting, self.repairs, self.idle = False, 0, 0
         self.questioned = -2
+        self.limit, self.receipts = MOST, deque(maxlen=RECENT)
+
+    @staticmethod
+    def before(window, step, goal, mode):
+        """Snapshot only the action's target. Never keep field contents here."""
+        if step["do"] in ("set", "type"):
+            i = step.get("id") if step["do"] == "set" else next((i for i, r in window.rows.items() if r.get("focused")), None)
+            row = window.rows.get(i)
+            if row and not row.get("is_password"):
+                field = i, row.get("role"), row.get("label"), hash(str(row.get("value") or ""))
+                return target(window), step["do"], field
+        elif step["do"] == "click" and (mode or re.search(r"\d", goal)):
+            if counts := dict(counted(window, goal, mode)):
+                return target(window), "click", counts
+
+    def extend(self, calls, window, actions, goal, mode):
+        """After the usual allowance only a new, checked effect buys another
+        short stretch. A changing chat next to the same two edits does not."""
+        for step, (where, action, before) in actions:
+            if where != target(window) or action != step.get("do"):
+                continue
+            if action == "click":
+                receipt = next(((key, n) for key, n in counted(window, goal, mode) if before.get(key) == n - 1), None)
+            else:
+                i, role, name, old = before
+                if action == "set" and i != step.get("id"):
+                    continue
+                row = window.rows.get(i)
+                if not row or row.get("role") != role or row.get("label") != name or row.get("is_password"):
+                    continue
+                if action == "type" and not row.get("focused"):
+                    continue
+                got = str(row.get("value") or "")
+                wanted = step.get("value", step.get("text"))
+                if not isinstance(wanted, str):
+                    continue
+                if hash(got) == old or not (got == wanted or (step["do"] == "type" or step.get("add")) and wanted and got.endswith(wanted)):
+                    continue
+                receipt = window.at["window_id"], i, name, hash(got)
+            if receipt and receipt not in self.receipts:
+                self.receipts.append(receipt)
+                self.limit = max(self.limit, calls + PATIENCE)
 
     def reconsider(self, deeds, step, row):
         """One second look before playing the same line yet again. Keep the
