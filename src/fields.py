@@ -97,6 +97,11 @@ def fill(steps, values, rest=None):
     def put(m):
         name, article = m[2].casefold(), m[1]
         new = has.get(name, rest)
+        if name in MONEY and len(new) > 1:           # "${amount}" and "$ 20": keep the sign once, in this step
+            if new[0] in "$£€¥" and m.string[:m.start()].rstrip().endswith(new[0]):
+                new = new[1:].lstrip()
+            if new and new[-1] in "%$£€¥" and m.string[m.end():].lstrip().startswith(new[-1]):
+                new = new[:-1].rstrip()
         double = article and name != "it" and new.casefold().startswith(article.casefold() + " ")        # "the {topic}" and "the launch"
         return (article + " " if article and not double else "") + new
     return [AGAIN.sub(put, x) for x in steps]
@@ -271,7 +276,14 @@ def capitals(said, raw, spans, free=()):
     out = {}
     for k, (a, b) in spans.items():
         cut = a and owner[a - 1] is owner[a] or b < len(said) and owner[b - 1] is owner[b]      # "Sam/about"
-        out[k] = " ".join(said[a:b]) if cut else " ".join(trim(raw[owner[a].start():owner[b - 1].end()], " .,;:\t\r\n" if k in free else " .,;:!?\t\r\n").split())
+        start, end = owner[a].start(), owner[b - 1].end()
+        if k in MONEY and not cut:                    # ".50" is not 50, and a sign may stand on its own
+            left, right = raw[owner[a - 1].end() if a else 0:start], raw[end:owner[b].start() if b < len(owner) else None]
+            start -= len(re.search(r"(?:[+$£€¥−-]\s*){0,2},?$", left)[0])
+            end += len(m[0]) if (m := re.match(r"\s*[%$£€¥]", right)) else 0
+            out[k] = " ".join(trim(raw[start:end].rstrip(".,;:!?"), " ;:!?\t\r\n").rstrip(".,").split())
+        else:
+            out[k] = " ".join(said[a:b]) if cut else " ".join(trim(raw[start:end], " .,;:\t\r\n" if k in free else " .,;:!?\t\r\n").split())
     return out
 
 

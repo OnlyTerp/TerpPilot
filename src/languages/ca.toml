@@ -1,5 +1,4 @@
 # Catalan. The comment at the top of ../languages.toml explains every list, README.md the rest.
-here = ["aquí", "en aquest", "en aquesta", "dins d'aquest", "dins d'aquesta"]
 
 [ca.wants]
 routine = ["quan [jo ](digui|dic|diré)", "(cada vegada|cada cop|cada volta|sempre) que (jo|digui|dic)", "(rutina|rutines)", "mode", "(macro|macros)", "(drecera|dreceres)", "(anomena-ho|anomena'l|anomena-la|digue-li|digues-li|dir-li)", "(guarda|guardar|guarda-ho|guarda-la|guardi|desa|desar|desa-ho|desa-la|desi)", "(recorda|recordar|recorda-ho|recorda-te'n|memoritza|memoritzar)", "(afegeix|afegir|afegeixi|afegeix-ho|afegeix-hi|afegeix-li)",
@@ -49,6 +48,7 @@ never = ["no", "(mai|ni|sense|cap)", "com (puc|es|em|ho|bloquejo|surto|podria)",
 spares = ["llista de la compra", "historial de compra", "instal·lacions", "instal·lació", "instal·lat", "instal·lada", "instal·lats", "instal·lades", "elimina el filtre", "elimina els filtres", "eliminar filtres", "eliminar els filtres", "suprimeix el filtre", "suprimeix els filtres", "esborra el filtre", "esborra els filtres", "esborrar filtres", "esborrar els filtres", "esborra la cerca", "esborrar la cerca", "com enviar", "com pagar", "com comprar", "com eliminar", "com esborrar", "com suprimir", "com desinstal·lar", "com cancel·lar", "pendent d'enviar", "pendents d'enviar", "pendent de pagar", "pendents de pagar", "apaga el micròfon", "apaga la càmera", "desactiva el so", "desactivar el so", "desactiva el micròfon", "desactivar el micròfon", "desactiva la càmera", "desactivar la càmera", "desactiva els subtítols", "bloqueja els anuncis", "bloqueja anuncis", "bloquejar anuncis", "bloquejar els anuncis"]
 
 [ca]
+here = ["aquí", "en aquest", "en aquesta", "dins d'aquest", "dins d'aquesta"]
 before = ["abans", "primer", "prèviament"]
 name = "Català"
 english = "Catalan"

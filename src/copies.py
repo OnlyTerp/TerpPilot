@@ -199,12 +199,17 @@ def verify(top, base, name, left, links, check, *, root):
     if copy is False:
         return
     # Only read files reached by walking the copy itself. A junction in place of a subfolder must not take us elsewhere.
+    before = len(left)
     remaining = {os.path.normcase(rel) for rel, _ in walk(target, None, left, links, check)} if copy else set()
+    unreadable = {Path(folder) for folder, _ in left[before:]}
     errors = len(left)
     for rel, entry in walk(top, os.path.normcase(base), left, links, check):
         key = os.path.normcase(rel)
         if key not in remaining:
-            yield "only in the cloud" if entry.st_file_attributes & 0x401000 else "missing"
+            if entry.st_file_attributes & 0x401000:
+                yield "only in the cloud"
+            elif not unreadable or unreadable.isdisjoint(Path(target, rel).parents):
+                yield "missing"                # a folder we could not list is already reported in left
             continue
         remaining.remove(key)
         try:

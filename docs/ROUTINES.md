@@ -83,6 +83,7 @@ Your words are turned into one exact condition: a text appears or goes away, a n
 - "Remind me at six to take the pizza out." "Remind me every day at nine to take my pills."
 - "Wake me at half past six." "What alarms do I have?" "Cancel my 7 am alarm."
 - "Remind me every thirty minutes to stretch." "Remind me on March 3 at noon to call the bank."
+- "When will my stretch reminder go off the next three times?" You hear the days and the time, and just one day for a one-off.
 - "Every weekday at nine, open my calendar."
 
 They ring for up to ten minutes and stay on the bar until you say "okay", "snooze" or "stop", type it, or press one of the two buttons. "Snooze" alone is ten minutes; for another time, say the number of minutes behind it. Without a call the microphone is closed, so then type or press. A time without am or pm is a guess, so listen to what it says back.

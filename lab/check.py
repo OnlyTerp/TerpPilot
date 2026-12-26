@@ -24,7 +24,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
          "instant_test.py", "narrate_test.py",
          "pulse_test.py plain",
          "interrupt_test.py", "warm_test.py", "told_test.py",
-         "system_test.py clip", "fixit_test.py", "obs_test.py", "forget_test.py", "undo_test.py plain", "memory_test.py", "small_test.py", "outside_test.py rules", "waits_test.py", "rightplace_test.py", "workers_test.py gate", "pins_test.py", "tweaks_test.py", "kit_test.py", "agenda_test.py", "servers_test.py", "commands_test.py", "hello_test.py", "weather_test.py", "lists_test.py", "count_test.py", "alarms_test.py", "latecare_test.py", "space_test.py",
+         "system_test.py clip", "fixit_test.py", "obs_test.py", "forget_test.py", "undo_test.py plain", "memory_test.py", "small_test.py", "outside_test.py rules", "waits_test.py", "rightplace_test.py", "workers_test.py gate", "pins_test.py", "tweaks_test.py", "kit_test.py", "agenda_test.py", "servers_test.py", "commands_test.py", "weather_test.py", "lists_test.py", "count_test.py", "alarms_test.py", "latecare_test.py", "space_test.py",
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
@@ -59,7 +59,7 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 
 TESTS.append("planes_test.py")
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
-TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS]
+TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py" + codes for codes in LANGUAGE_GROUPS]
 TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
 TESTS.append("seen_test.py")
 TESTS.append("whatchanged_test.py")
@@ -531,11 +531,11 @@ def language_tests(tests):
     except (OSError, ValueError) as e: return [(source, 0, f"cannot read the list of languages: {e}")]
     languages = core | {p.stem for p in (SRC / "languages").glob("*.toml")}
     bad = []
-    for suite in ("tongue", "ends", "longtalk", "wordsdeep", "quiz", "barmic"):
+    for suite in ("tongue", "ends", "longtalk", "wordsdeep", "quiz", "hello", "barmic"):
         groups = [t.split()[1:] for t in tests if t.split()[0] == f"{suite}_test.py"]
         expected = languages | ({"en", "rules"} if suite == "longtalk" else set())
-        # Without arguments, these three only take the languages in languages.toml. The others run everything.
-        default = core if suite in ("wordsdeep", "quiz", "barmic") else expected
+        # Without arguments, these four only take the languages in languages.toml. The others run everything.
+        default = core if suite in ("wordsdeep", "quiz", "hello", "barmic") else expected
         codes = [c for group in groups for c in (group or default)]
         wrong = sorted(c for c in expected | set(codes) if codes.count(c) != int(c in expected))
         if wrong: bad.append((Path(__file__).resolve(), 0, f"{suite}_test.py: missing, repeated or unknown languages in the test groups: {', '.join(wrong)}"))
@@ -608,7 +608,7 @@ SECONDS = {"soak_test.py forgets net brain limit without handless barred disk fi
            "settingsdeep_test.py": 20, "undodeep_test.py": 30, "addon_together_test.py": 60}
 
 
-for test, times in [("wordsdeep_test.py", (40, 70, 45, 50)), ("quiz_test.py", (9, 65, 45, 40))]:
+for test, times in [("wordsdeep_test.py", (40, 70, 45, 50)), ("quiz_test.py", (9, 65, 45, 40)), ("hello_test.py", (20, 40, 45, 30))]:
     SECONDS.update({test + codes: seconds for codes, seconds in zip(LANGUAGE_GROUPS, times)})
 
 

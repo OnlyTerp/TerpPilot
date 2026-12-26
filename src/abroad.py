@@ -350,8 +350,13 @@ def routine(part, w, names):
             his, key = Line(part.raw, name).text(), " ".join(x for x, _, _ in name)
             if names and key not in names or len(name) > 6 or not names and {x for x, _, _ in name} & w.joins:
                 return None
-            if names and words.clean(his) != words.clean(names[key]):
-                his = names[key]                # he left out an accent
+            if names:
+                said = words.clean(his)
+                if not any(words.clean(n) == said for n in names[key]):
+                    matches = [n for n in names[key] if bare(" ".join(words.clean(n))) == bare(" ".join(said))]
+                    if len(matches) != 1:
+                        return None             # he may leave out an accent, but Notepad is not Notepad++
+                    his = matches[0]
             return his if key.split()[-1] == "routine" else f"the {his} routine"
         if some[0][0] not in w.the:
             return None
@@ -363,7 +368,7 @@ def named(part, w):
     """A new name. Not a file, not a place, and he is done talking."""
     some = [x for x, _, _ in part.some]
     text = part.text()
-    if not text or some[-1] in w.vague or not part.quoted() and set(some) & w.joins or set(some) & (FILES | w.places) or re.search(r"\w\.\w|[/\\\n]|[,;:.!?] ", text):
+    if not text or some[-1] in w.vague or not part.quoted() and (set(some) & w.joins or w.back.search(part.said)) or set(some) & (FILES | w.places) or re.search(r"\w\.\w|[/\\\n]|[,;:.!?] ", text):
         return None
     return text
 
@@ -472,7 +477,10 @@ def english(raw, code, names=()):
     line = Line(raw, cut(raw))
     if not line.some:
         return None
-    if got := plainly(line, w, {flat(n): n for n in names}):
+    by_name = {}
+    for n in names:
+        by_name.setdefault(flat(n), []).append(n)
+    if got := plainly(line, w, by_name):
         return got
     got = None if TALK.search(line.said) else tongue.known(code).command(raw)
     return got if got in ("go on", "done") else None

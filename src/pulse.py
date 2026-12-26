@@ -212,6 +212,13 @@ def loud():
     return out
 
 
+class Download(list):
+    """A one-file search result. A new search or 'forget' drops its download check too."""
+    def __init__(self, path, size, at):
+        super().__init__([path])
+        self.size, self.at = size, at
+
+
 # ---- the picture ------------------------------------------------------------------
 class Pulse:
     """s: the System this belongs to; it knows the windows, his folders and the graphics card."""
@@ -274,7 +281,7 @@ class Pulse:
                 if kind == "OperationStatusWindow":             # Explorer copies, moves or deletes
                     out.append(("working on files", exe, done, None, 100))
                 else:
-                    share[exe] = done
+                    share.setdefault(exe, done)           # the window in front comes first
         for exe, x in load["who"].items():
             what, opened = JOBS.get(system.simple(exe)), bool(x["pids"] & stays)
             if exe not in share and (opened or what in OWN):    # these are there all day, so only real work counts, and what sort of work it is nobody can say
@@ -319,8 +326,8 @@ class Pulse:
             time.sleep(wait)
         for path, new in (looks[1].items() if half else ()):
             rate, still = (new.st_size - looks[0][path].st_size) / span if path in looks[0] else 0, max(0, time.time() - new.st_mtime)
-            if (rate > 0 or still < 60 or written_to(path)) and not self.hides("", self.called(path, PARTIAL)):       # else he gave it up last week
-                run.append((self.called(path, PARTIAL), new.st_size, rate, 0 if rate > 0 else still))
+            if (rate > 0 or still < 60 or written_to(path)) and not self.hides("", name := self.called(path, PARTIAL)):       # else he gave it up last week
+                run.append((name[:60], new.st_size, rate, 0 if rate > 0 else still))
         return run, sorted((x for x in done if not self.hides("", os.path.splitext(os.path.basename(x[0]))[0])), key=lambda x: -x[2])
 
     @staticmethod
@@ -328,7 +335,7 @@ class Pulse:
         name = os.path.basename(path)
         name = name[:-len(next(e for e in ends if name.casefold().endswith(e)))]
         name = re.sub(r"\.[\w-]{8}(\.\w{1,5})$", r"\1", name) if path.casefold().endswith(".part") else name         # Firefox puts eight letters in the middle
-        return "a file" if re.fullmatch(r"(?i)unconfirmed \d+", name) or not name else name[:60]
+        return "a file" if re.fullmatch(r"(?i)unconfirmed \d+", name) or not name else name
 
     def users(self, what):
         """Who has the microphone or the camera open: (names, is a private one among them). A program that crashed with it open stays in Windows' list, so it has to run."""
@@ -424,11 +431,17 @@ class Pulse:
         return self.tight(load) or "No drive has much to do right now" + (": " + system.listed(f"{d} is busy {busy:.0f} percent of the time" for d, busy in load["disk"].items()) if load["disk"] else "") + "."
 
     def download(self):
+        from habits import written_to
+        self.s.found, self.s.every, self.s.fresh = [], [], 0     # "open it" can no longer mean an earlier answer
         run, done = self.downloads()
-        new = f"{os.path.basename(done[0][0])[:60]} is done, {system.size(done[0][1])}, {spell(time.time() - done[0][2])} ago" if done else ""
+        new = ""
+        if done:
+            path, size, at = done[0]
+            writing = written_to(path)
+            new = os.path.basename(path)[:60] + (" is still being written" if writing else f" is done, {system.size(size)}, {spell(time.time() - at)} ago")
         if not run:
-            if done:                            # "open it"
-                self.s.found, self.s.fresh = [done[0][0]], time.time()
+            if done and not writing:            # "open it"
+                self.s.found, self.s.every, self.s.fresh = Download(path, size, at), [path], time.time()
             return new + "." if new else "Nothing is downloading into your folders, and nothing new came into your downloads in the last hour."
         return ("It stands still: " if all(x[3] >= 20 for x in run) else "Still downloading: ") + "; ".join(self.amount(x) for x in run[:3]) + (f"; and {len(run) - 3} more" if len(run) > 3 else "") + \
                (f". {new}." if new and time.time() - done[0][2] < 600 else ".")

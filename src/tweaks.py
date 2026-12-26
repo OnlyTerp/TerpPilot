@@ -260,16 +260,33 @@ class Tweaks:
     def find(what):
         """Which ones he means, and whether his "on" is our "off"."""
         t = reflex.plain(what)
+        titles = {}
         for name, ids in [*((s["title"], i) for i, s in SET.items()), *SHORT.items()]:
-            if t.removeprefix("the ") == reflex.plain(name).removeprefix("the "):
-                return ids.split(), False
-        if hit := next(((ids, other) for rule, ids, other, _ in CALLED if rule.fullmatch(t)), None):
+            titles.setdefault(reflex.plain(name).removeprefix("the "), ids.split())
+
+        def exact(text):
+            if ids := titles.get(text.removeprefix("the ")):
+                return ids, False
+            return next(((ids, other) for rule, ids, other, _ in CALLED if rule.fullmatch(text)), None)
+
+        def loose(text):
+            return next(((ids, other) for rule, ids, other, _ in CALLED if rule.search(text)), ([], False))
+
+        if "," not in what and (hit := exact(t)):
             return hit
-        parts = [x for x in re.split(r",|\band\b", what) if x.strip()]
-        parts = [Tweaks.find(x) for x in parts] if len(parts) > 1 else []
+        parts = []
+        for group in what.split(","):
+            names = [reflex.plain(x) for x in re.split(r"(?i)\band\b", group) if x.strip()]
+            while names:
+                # Take the longest complete name. "Fun facts and tips" alone need not be a setting.
+                for n in range(len(names), 0, -1):
+                    if hit := exact(" and ".join(names[:n])):
+                        break
+                parts.append(hit or loose(names[0]))
+                del names[:n]
         if parts and all(ids for ids, _ in parts) and len({other for _, other in parts}) == 1:
             return list(dict.fromkeys(i for ids, _ in parts for i in ids)), parts[0][1]         # "file endings and hidden files"
-        return next(((ids, other) for rule, ids, other, _ in CALLED if rule.search(t)), ([], False))
+        return loose(t)
 
     # ---- doing it ---------------------------------------------------------
     def serve(self, step, window):
@@ -285,7 +302,7 @@ class Tweaks:
             return self.listed()
         ids, other = self.find(what)
         if to == "back":
-            ids = [i for i in ids or self.kept if i in self.kept]
+            ids = [i for i in ids if i in self.kept] if what else list(self.kept)
             if not ids and what:
                 raise Trouble("I have not changed that, so it is on or off here")
             if not ids:

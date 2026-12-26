@@ -54,17 +54,20 @@ def held():
     a, b, m.book = put("clips/~2 Cup.mp4", "video"), ROOT / "clips/Cup.mp4", put("media2.json", "{}"); free = locked(m.book)
     said = failed(lambda: m.done((a, b), "ready")); free(); check("  the list of videos cannot be written: the video still counts as made", said is None and b.exists(), said)
     one, two, real, n = put("trip/a.txt", "a"), put("trip/b.txt", "b"), os.rename, []
-    conflicts = []
+    conflicts, readers = [], []
     def rename(x, y):
         try:
             real(x, y)
         except PermissionError as e:
             if len(n) >= 2 and x == n[1] and Path(y) == ROOT / "trip/2.txt":
                 conflicts.append(e.winerror)
+                if readers: readers.pop().close()
             raise
         n.append(y)
-        if len(n) == 2: scanned(y)
+        # Keep the new name open until the rename actually collides.
+        if len(n) == 2: readers.append(open(y, "rb"))
     with mock.patch.object(os, "rename", rename): said = failed(lambda: tidy.rename([(str(one), str(ROOT / "trip/1.txt")), (str(two), str(ROOT / "trip/2.txt"))]))
+    for reader in readers: reader.close()
     names = sorted(os.listdir(ROOT / "trip"))
     check("two files get new names, and a scanner looks at one in between: both are renamed, none is left with a name of ours",
           said is None and names == ["1.txt", "2.txt"] and 32 in conflicts

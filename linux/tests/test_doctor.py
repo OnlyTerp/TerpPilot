@@ -94,6 +94,14 @@ def test_the_report_keeps_what_helps(monkeypatch):
     assert "/home" not in d.report([d.row("x", False, "/home" "/someone/x is broken", "")])
 
 
+def test_setup_keeps_the_server_address_out_of_messages(monkeypatch, capsys):
+    monkeypatch.setattr(d, "models_at", lambda *_: None)
+    assert d.choose(["brain=local", "address=https://private.example/v1?token=hidden", "model=demo"]) == 0
+    out = capsys.readouterr()
+    text = out.out + out.err + str(d.brain())
+    assert "private.example" not in text and "hidden" not in text
+
+
 def test_server_brain(server):
     address, seen = server
     assert d.choose([f"address={address}", "brain=local", "model=", "voice=none", "key="]) == 0
@@ -168,6 +176,133 @@ def test_the_question_goes_to_the_chosen_brain(monkeypatch, brain, use):
     assert asked[0]["brain"]["use"] == use and (brain != "server" or asked[0]["brain"]["address"] == "http://127.0.0.1:9/v1")
 
 
+@pytest.mark.parametrize("cli, use, key", [("codex", "chatgpt", "OPENAI_API_KEY"), ("claude", "claude", "ANTHROPIC_API_KEY")])
+def test_doctor_checks_the_nvm_installation_with_its_own_node(monkeypatch, cli, use, key):
+    from terp import brains
+    folder = Path.home() / ".nvm/versions/node/v22.1.0/bin"
+    folder.mkdir(parents=True)
+    assert str(folder) in brains.program.folders()
+    # Neither a system node nor a real provider command may take part.
+    monkeypatch.setattr(brains.program, "folders", lambda: [str(folder)])
+    monkeypatch.setenv("PATH", str(Path.home() / "empty"))
+    monkeypatch.setenv(key, "should-not-be-used")
+    node, exe = folder / "node", folder / cli
+    node.write_text('#!/bin/sh\nexec /bin/sh "$@"\n')
+    exe.write_text("""#!/usr/bin/env node
+case "$*" in
+    "login status")
+        test -z "$OPENAI_API_KEY" || exit 10
+        case "$MODE" in
+            empty) exit 0 ;;
+            unknown) echo 'ChatGPT account could not be verified' >&2 ;;
+            out) echo 'Not logged in' >&2 ;;
+            key) echo 'Logged in using an API key' >&2 ;;
+            *) echo 'Logged in using ChatGPT' >&2 ;;
+        esac ;;
+    "auth status")
+        test -z "$ANTHROPIC_API_KEY" || exit 10
+        case "$MODE" in
+            out) echo '{"loggedIn":false}'; exit 1 ;;
+            key) echo '{"loggedIn":true,"authMethod":"api_key"}' ;;
+            legacy) exit 1 ;;
+            empty) exit 0 ;;
+            unknown) echo '{"loggedIn":true,"authMethod":"other"}' ;;
+            *) echo '{"loggedIn":true,"authMethod":"claude.ai"}' ;;
+        esac ;;
+    "auth --help")
+        test -z "$ANTHROPIC_API_KEY" || exit 10
+        test "$MODE" = legacy && echo 'login logout' ;;
+    *) exit 11 ;;
+esac
+""")
+    node.chmod(0o700)
+    exe.chmod(0o700)
+    assert d.choose([f"brain={use}", "voice=none"]) == 0
+    for mode in ("in", "out", "key"):
+        monkeypatch.setenv("MODE", mode)
+        assert brains.state(use) == mode
+        installed, signed = d.brain()
+        assert installed["ok"] and signed["ok"] == (mode == "in")
+        assert ("cost extra" in signed["detail"]) if mode == "key" else not signed["detail"]
+    for mode in ("empty", "unknown"):
+        monkeypatch.setenv("MODE", mode)
+        assert brains.state(use) == "unknown"
+        signed = d.brain()[1]
+        assert not signed["ok"] and not signed["needed"] and "does not say" in signed["detail"]
+    if cli == "claude":
+        monkeypatch.setenv("MODE", "legacy")
+        assert "lacks claude auth status" in d.brain()[1]["detail"]
+    node.unlink()
+    failed = d.brain()[0]
+    assert not failed["ok"] and failed["needed"] and "Node.js" in failed["fix"]
+    monkeypatch.setattr(d, "CHECKS", (d.brain,))
+    assert d.main([]) == 1                              # setup must not say Ready or just suggest signing in
+
+
+@pytest.mark.parametrize("use, status, code", [
+    ("chatgpt", None, 1), ("chatgpt", (127, "private-output"), 1), ("claude", (126, "private-output"), 1),
+    ("chatgpt", (1, "Not logged in"), 2), ("claude", (1, '{"loggedIn":false}'), 2),
+    ("chatgpt", (0, "Logged in using an API key"), 2), ("claude", (0, '{"loggedIn":true,"authMethod":"console"}'), 2),
+    ("claude", (1, "private-output"), 0), ("claude", (0, "private-output"), 0), ("chatgpt", (0, ""), 0),
+    ("claude", (0, '{"loggedIn":true,"authMethod":"private-output"}'), 0),
+])
+def test_plan_check_never_sends_without_a_verified_account(monkeypatch, capsys, use, status, code):
+    from terp import brains
+    calls = []
+    monkeypatch.setattr(d, "CHECKS", (d.brain,))
+    monkeypatch.setattr(d, "kept", lambda: {"brain": use})
+    monkeypatch.setattr(d, "settings", d.kept)
+    monkeypatch.setattr(d, "program", lambda exe: exe)
+    monkeypatch.setattr(brains, "login_status", lambda *a: status)
+    monkeypatch.setattr(brains.program, "once", lambda args, *a: calls.append(args) or (0, "login logout private-output"))
+    monkeypatch.setattr(brains, "pick", lambda *a: pytest.fail("no prompt, even as a fallback"))
+    for ask in (False, True):
+        expected = code or int(ask)
+        assert d.main(["--json"] + (["--ask"] if ask else [])) == expected
+        raw = capsys.readouterr().out
+        assert "private-output" not in raw
+        data = json.loads(raw)
+        assert data["ok"] == (expected == 0)
+        if code == 0:
+            signed = data["checks"][1]
+            assert not signed["ok"] and not signed["needed"]
+            if ask:
+                test = data["checks"][-1]
+                assert test["name"] == "The brain answers" and test["needed"] and not test["ok"]
+                assert "not run" in test["detail"] and "Update" in test["fix"] and "login" in test["fix"]
+    legacy = use == "claude" and status == (1, "private-output")
+    assert calls == ([["claude", "auth", "--help"]] * 2 if legacy else [])
+
+
+@pytest.mark.parametrize("mode", ["ok", "wrong", "error"])
+def test_doctor_only_tests_the_verified_plan_on_explicit_ask(monkeypatch, capsys, mode):
+    from terp import brains
+    prompts = []
+
+    class One:
+        def ask(self, text):
+            prompts.append(text)
+            if mode == "error":
+                raise RuntimeError("private-output")
+            return "mango." if mode == "ok" else "private-output"
+
+        def close(self): ...
+    monkeypatch.setattr(d, "CHECKS", (d.brain,))
+    monkeypatch.setattr(d, "kept", lambda: {"brain": "chatgpt"})
+    monkeypatch.setattr(d, "settings", d.kept)
+    monkeypatch.setattr(d, "program", lambda exe: exe)
+    monkeypatch.setattr(brains, "login_status", lambda *a: (0, "Logged in using ChatGPT private-output"))
+    monkeypatch.setattr(brains, "pick", lambda s: One() if s["brain"]["use"] == "chatgpt" else pytest.fail("another provider"))
+    assert d.main([]) == 0 and not prompts
+    with pytest.raises(SystemExit):
+        d.main(["--as"])
+    assert not prompts
+    assert d.main(["--ask"]) == (0 if mode == "ok" else 1)
+    assert len(prompts) == 1 and "MANGO" in prompts[0]
+    got = capsys.readouterr()
+    assert "The brain answers" in got.out and "private-output" not in got.out + got.err
+
+
 def test_choose_api():
     assert d.choose(["brain=api", "address=https://api.anthropic.com", "model=m", "key=MY_KEY", "maker="]) == 0
     s = d.settings()
@@ -180,7 +315,45 @@ def test_choose_api():
 def test_no_brain_is_no_mistake():
     rows = d.brain()
     assert len(rows) == 1 and not rows[0]["ok"] and not rows[0]["needed"]
-    assert d.choose(["brain=none", "voice=local"]) == 0 and not d.brain()[0]["needed"]
+    assert d.choose(["brain=", "voice=local"]) == 0 and d.settings().brain == "claude" and "brain" not in d.kept()
+    assert d.choose(["brain=none", "voice=local"]) == 0 and d.settings().brain == "none" and not d.brain()[0]["needed"]
+
+
+def test_short_commands_only_even_with_a_saved_provider(monkeypatch):
+    from fake import FakeBrain, FakeDesktop, FakeScreen
+    from terp import brains, wiring
+    from terp.core import Down
+    from terp.pilot import Pilot
+
+    picked, fake = [], FakeBrain({"do": "done", "say": "A form."})
+    monkeypatch.setattr(brains, "pick", lambda s, role="planner", web=False: picked.append(s[role if role == "thinker" else "brain"]["use"]) or fake)
+    monkeypatch.setattr(wiring, "own_log", lambda: None)
+    settings = d.settings()
+    settings.set(brain="chatgpt", thinker="server", server_key="MY_KEY", chatgpt_model="saved", ears="off")
+    parts = wiring.Parts(settings, tests=True)
+    try:
+        pilot = Pilot(FakeDesktop(FakeScreen()), None, parts.brains.planner, parts.brains.thinker)
+        parts.brains.warm()
+        assert picked == ["chatgpt"] and fake.warmed == 1
+        assert d.choose(["brain=none"]) == 0
+        parts.brains.warm()                     # the running app has not polled its settings yet
+        assert (settings.brain, settings.thinker, settings.server_key, settings.chatgpt_model, settings.ears) == ("none", "server", "MY_KEY", "saved", "off")
+        assert d.brain(ask=True)[0]["ok"]
+        goal = "tell me what this window is about"
+        for cached in (True, False):
+            if not cached:
+                parts.brains.reset()
+            parts.brains.warm()
+            out = pilot.run(goal)
+            assert out.status == "error" and "Short commands only" in out.say
+            with pytest.raises(Down, match="Short commands only"):
+                parts.brains.thinker(web=True)
+        assert pilot.run("open calculator").status == "done" and pilot.desktop.did == ["open calculator"]
+        assert picked == ["chatgpt"] and fake.warmed == 1 and not fake.asked
+        assert d.choose(["brain=chatgpt"]) == 0
+        assert pilot.run(goal).say == "A form." and len(fake.asked) == 1
+    finally:
+        parts.close()
 
 
 def test_the_list_of_packages():

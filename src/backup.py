@@ -87,9 +87,9 @@ THINGS = r"(?:backups?|scheduled (?:jobs|tasks|backups))"
 LIST = re.compile(rf"(?:what|which) {THINGS} (?:do i have|are there|have i (?:got|set up)|are (?:set up|on))|(?:list|show|show me|tell me|what are) (?:all )?(?:my |the )?{THINGS}|"
                   r"when (?:was|is|did|does|will) (?:my |the )?(?:last |next )?backup(?: run)?|did (?:my |the )?(?:last )?backups? (?:work|run|go through|finish|happen)|(?:is|are) (?:my |all my )?(?:stuff|files|documents|pictures|everything) backed up|(?:how|what) (?:is|are|about) (?:my |the )backups?")
 PLANNED = re.compile(r"what(?:'s| is) (?:on my schedule|scheduled)|(?:list|show|show me) (?:all )?(?:my |the )?schedules?|(?:what|which) schedules (?:do i have|are there|have i got)")
-OFF = re.compile(r"(?:(?:stop|quit) backing up|(?:stop|cancel|delete|remove|end|drop|turn off) (?:(?P<all>all)(?: of)? )?(?:the |my |that |this )?(?:(?P<a>[\w ]+?) )?(?:backups?|scheduled (?:backup|job)s?|(?P<job>job))(?: (?:of|for|to))?)(?: (?P<b>.+))?")
-NOW = re.compile(r"(?:run|do|start|make) (?:the |my |that |a )?(?:(?P<a>[\w ]+?) )?backup(?: of (?P<b>.+?))?(?: (?:now|right now|right away|again))?")
-VERIFY = re.compile(r"(?:check|verify) (?:the |my )?(?:(?P<a>[\w ]+?) )?backup(?: of (?P<b>.+))?")
+OFF = re.compile(r"(?:(?:stop|quit) backing up|(?:stop|cancel|delete|remove|end|drop|turn off) (?:(?P<all>all)(?: of)? )?(?:the |my |that |this )?(?:(?P<a>[\w ]+?) )?(?:backups?|scheduled (?:backup|job)s?|(?P<job>job))(?: (?:of|for))?)(?: (?P<b>.+))?")
+NOW = re.compile(r"(?:run|do|start|make) (?:the |my |that |a )?(?:(?P<a>[\w ]+?) )?backup(?: (?:of |(?=to ))(?P<b>.+?))?(?: (?:now|right now|right away|again))?")
+VERIFY = re.compile(r"(?:check|verify) (?:the |my )?(?:(?P<a>[\w ]+?) )?backup(?: (?:of |(?=to ))(?P<b>.+))?")
 IT = re.compile(r"(?:run|start) it(?: now| right away)?")
 ABOUT = re.compile(r"(?i)back(?:ed|ing)?[ -]?up|\bcopy\b.*\b(?:every|daily|weekly)\b")
 SMALL = set("my the of all to and folder every backup backups on at drive that a external usb".split())
@@ -160,6 +160,7 @@ class Backup:
 
     def __init__(self, host, windows=None, wait=4):
         self.host, self.dir, self.tasks, self.bell = host, Path(host.data) / "backups", windows or scheduler.Tasks(host.data, "Backup"), getattr(host, "bell", lambda kind: None)("backup")
+        self.recent = None                     # the plan we just offered to run
         self.lock, self.over, self.stir, self.thread, self.near, self.wait, self.checked = threading.RLock(), threading.Event(), threading.Event(), None, 0, wait, 0       # near: when he last heard about them, for "run it now" and "stop that job"
         self.plans, self.unread = {}, {f.stem: False for f in (self.dir.glob("*.json") if self.dir.is_dir() else ()) if f.stem.isdigit()}         # unread: {number: is it damaged}
         self.fetch()
@@ -226,6 +227,10 @@ class Backup:
 
     # ---- the steps ---------------------------------------------------------------
     def serve(self, step, window):
+        offered = getattr(step, "offered", None)
+        if offered and (offered is not self.recent or self.plans.get(str(offered["id"])) is not offered or time.time() - offered["made"] >= 600):
+            raise Unsure("which backup do you mean?")
+        self.recent = None
         do = dict(make=self.make, list=self.list, verify=self.verify, now=self.now, drop=self.drop).get(str(step.get("act") or "make").casefold())
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for a backup; there is list, verify, now and drop")
@@ -281,11 +286,15 @@ class Backup:
 
     def target(self, to):
         """The drive or folder he named, what tells that drive from others, and how it is called."""
-        name = re.sub(r"^(?:my|the|an?) ", "", str(to or "").strip().strip("\"'"), flags=re.I)
+        literal = str(to or "").strip().strip("\"'")
+        name = re.sub(r"^(?:my|the|an?) ", "", literal, flags=re.I)
         letter = re.fullmatch(r"(?:drive )?([a-z])(?: drive|:[\\/]?)?", name, re.I)
-        called = [] if letter or not name else [x for x in letters() if (v := copies.volume(f"{x}:\\")) and v[1].casefold() == name.casefold()]
+        volumes = {} if letter or not name or re.search(r"[\\/]", name) else {x: v for x in letters() if (v := copies.volume(f"{x}:\\")) and v[1]}
+        called = [x for x, v in volumes.items() if v[1].casefold() == literal.casefold()] or [x for x, v in volumes.items() if v[1].casefold() == name.casefold()]
         if letter:
             root = letter[1].upper() + ":\\"
+        elif len(called) > 1:
+            raise Trouble(f"more than one drive is called {literal}. Name its letter")
         elif len(called) == 1:
             root = called[0] + ":\\"
         elif not name or re.fullmatch(OUTSIDE, name.casefold()):
@@ -304,6 +313,8 @@ class Backup:
         if not whole and tidy.windows_own(root):
             raise Trouble(f"{root} belongs to Windows and the programs. Name another place for the copies")
         number, label = copies.volume(root) or (0, "")
+        if called and (not number or (number, label) != volumes[called[0]]):
+            raise Trouble("the drive changed while I checked it. Name the drive again")
         return root, [number, label], root if not whole or root[1:2] != ":" else f"{label} ({root[:2]})" if label else f"drive {root[0]}"
 
     @staticmethod
@@ -381,6 +392,8 @@ class Backup:
         undo.note(self.host, "setting", f"{what}: {'backed up as before' if old else 'not backed up any more'}. The copies that are there stay.", lambda: self.back(p, old))
         if not at:
             return before + self.go(p)
+        if p.get("days"):
+            self.recent = p
         return f"Done. {what} will be backed up {rhythm(p)}" + f", the first time {moment(p['next'])}. Say run it now, and I do it right away." * bool(p.get("days")) + "." * (not p.get("days"))
 
     def put(self, p):
@@ -450,24 +463,88 @@ class Backup:
     def line(p):
         return f"{p['what']} to {p['where']}, {rhythm(p)}"
 
+    @staticmethod
+    def destinations(every, text):
+        """A saved name first, including its article. A live drive is identified by its volume number."""
+        name = text.strip().strip("\"'").casefold()
+        if not name:
+            return []
+        if re.search(r"[\\/]", name):
+            return [p for p in every if Path(p["root"]) == Path(name)]
+
+        def named(label):
+            def matches(p):
+                where = p["where"].casefold()
+                return label in (Path(p["root"]).name.casefold(), where, re.sub(r" \([a-z]:\)$", "", where))
+            return [p for p in every if matches(p)]
+
+        short = re.sub(r"^(?:the|my) ", "", name)
+        if m := re.fullmatch(r"(?:drive )?([a-z])(?: drive|:)?", short):
+            letter, label = m[1].upper(), None
+        elif exact := named(name):
+            return exact
+        elif re.fullmatch(OUTSIDE, name):
+            drives = outside()
+            if len(drives) != 1:
+                return []
+            letter, label = drives[0]
+        else:
+            return named(short) if short != name else []
+        volume = copies.volume(f"{letter}:\\")
+        if not volume or not volume[0] or label is not None and volume[1] != label:
+            return []
+        return [p for p in every if (p.get("drive") or [0])[0] == volume[0] and p["root"][1:2] == ":"]
+
     def pick(self, step):
         """The one he means, by its folders, its drive or its days."""
-        want, every = bare(step.get("what")), list(self.plans.values())
-        if (step.get("all") and not want) or str(step.get("what")).casefold() == "all":
+        what, every = step.get("what"), list(self.plans.values())
+        if not every or not step.get("to") and str(what).casefold() == "all":
             return every
-        folders = want & {*CAN_MOVE, "recordings", "screenshots"}
 
-        def matches(p):
+        def title(text):
+            return re.findall(r"[^\W_]+", str(text).casefold().removeprefix("my ").removeprefix("the "))
+
+        def matches(p, source, targeted, literal=False):
             # A folder in the destination or in a parent path is not a source. Never silently include another source.
+            asked = title(source or "")
+            if asked and asked == title(listed(n for _, n in p["from"])):
+                return True                    # the complete name, including "Documents and Documents 2"
+            if literal:
+                return asked == title(listed(os.path.basename(f) for f, _ in p["from"]))
+            want = bare(source)
+            folders = want & {*CAN_MOVE, "recordings", "screenshots"}
             names = [bare(p.get("usual", {}).get(f) or os.path.basename(f)) for f, _ in p["from"]]
             sources = set().union(*names)
+            if sum(USUAL.get(x, x) in folders for x in asked) > len(folders):
+                return False                   # two named sources cannot become one by dropping repeated words
+            if targeted and asked and asked != ["all"] and want != sources:
+                return False                   # the destination cannot supply missing words in the source
             if folders or want & sources:
-                if not folders <= sources <= want or len(names) > len(sources):
+                if not folders <= sources <= want:
+                    return False
+                if len({frozenset(n) for n in names}) < len(names):
+                    # One Windows name can mean both OneDrive and the local folder. A namesake elsewhere is not one of them.
+                    extra = want - folders
+                    if not folders or extra and (any(asked == title(n) for _, n in p["from"]) or not extra <= bare(f"{p['where']} {rhythm(p)}")):
+                        return False
+                    system = self.host.addons.get("system")
+                    known = system.files.places if system else {}
+                    return {os.path.normcase(f) for f, _ in p["from"]} == {os.path.normcase(os.path.realpath(f)) for n in folders for f in known.get(n, ())}
+                if len(names) > len(sources):
                     return False
             return want - folders <= bare(f"{self.line(p)} {' '.join(f for f, _ in p['from'])}")
 
-        hit = [p for p in every if matches(p)]
-        if every and (not hit or len(hit) > 1 and not step.get("all")):
+        # "Ready to Ship" can be a folder. Try the whole name and each possible split.
+        # if two readings name different backups, neither gets the other's permission.
+        splits = list(re.finditer(r"(?i)(?<!\S)to\s+", what)) if isinstance(what, str) and not getattr(step, "offered", None) else []
+        choices = self.destinations(every, str(step["to"])) if step.get("to") else every
+        hit = [p for p in choices if matches(p, what, bool(step.get("to")), literal=bool(splits))]
+        for split in splits:
+            source, dest = what[:split.start()].strip(), what[split.end():]
+            there = self.destinations(every, dest)
+            hit.extend(p for p in choices if p not in hit and p in there and matches(p, source, True))
+        many = step.get("all") and not splits and (not step.get("to") or len({p["root"] for p in hit}) == 1)
+        if not hit or len(hit) > 1 and not many:
             raise Trouble(f"which one? There is {'; '.join(self.line(p) for p in every)}")
         return hit
 
@@ -498,6 +575,8 @@ class Backup:
                 raise copies.Away()
         except copies.Away:
             return "I could not check the backup. The drive is not connected or its folder is gone."
+        if p.get("days") and p.get("made"):
+            self.recent = p
         if not counts and not left and not links:
             return "I found no original files to check."
         counts["unreadable"] += len(left)
@@ -514,6 +593,9 @@ class Backup:
         if not self.yes(step, f"Stop backing up {'; '.join(self.line(p) for p in hit)}", "The copies that are there stay"):
             return "Okay, it goes on as before."
         with self.lock:
+            current = self.pick(step)
+            if len(current) != len(hit) or any(a is not b for a, b in zip(current, hit)):
+                raise Trouble("the backup changed while I asked, so I left it alone")
             still = [p for p in hit if self.ahead(p)]
             for p in hit:
                 self.back(p)
@@ -691,10 +773,20 @@ class Backup:
         t = " ".join(text.split())
         if len(t) > 160 or not GATE.search(t):
             return None
+
+        def selection(act, m):
+            a, b = m["a"] or "", m["b"] or ""
+            step = Sure(do="backup", act=act, what=" ".join(filter(None, (a, b))))
+            if b.startswith("to "):             # the destination follows "backup" itself
+                step.update(what=a, to=b[3:])
+            if m.groupdict().get("all"):
+                step["all"] = True
+            return step
+
         if LIST.fullmatch(t) or self.plans and PLANNED.fullmatch(t):
             return Sure(do="backup", act="list", **({"jobs": True} if re.search("job|task|schedul", t) else {}))
         if m := VERIFY.fullmatch(t):
-            return Sure(do="backup", act="verify", what=" ".join(filter(None, (m["a"], m["b"]))))
+            return selection("verify", m)
         said, at = parted(t)
         if ONE.search(said):
             return None                         # "back up the video" is about the one he watches, and one document is not all of them
@@ -704,13 +796,22 @@ class Backup:
         if not self.plans:
             return None
         if IT.fullmatch(t):                     # its last sentence was "say run it now". Without the "now" it can be about anything
-            last, now = max(self.plans.values(), key=lambda p: p["made"]), re.search(r"(?i)\bnow\b|right away", self.host.asked)
-            return Sure(do="backup", act="now", what=last["what"]) if fresh and now and time.time() - last["made"] < 600 else None
+            last, now = self.recent, re.search(r"(?i)\bnow\b|right away", self.host.asked)
+            if fresh and now and last and self.plans.get(str(last["id"])) is last and time.time() - last["made"] < 600:
+                step = Sure(do="backup", act="now", what=last["what"])
+                step.offered = last
+                return step
+            return None
         for act, m in (("drop", OFF.fullmatch(t)), ("now", NOW.fullmatch(t))):
-            d = m.groupdict() if m else {}
-            if m and (not d.get("job") or fresh):           # "stop that job" can be about something else
-                return Sure(do="backup", act=act, what=" ".join(filter(None, (d["a"], d["b"]))), **({"all": True} if d.get("all") else {}))
+            if m and (not m.groupdict().get("job") or fresh):           # "stop that job" can be about something else
+                return selection(act, m)
         return None
+
+    def noted(self, goal, r):
+        """After a different action, 'run it now' is not about the backup any more."""
+        last = next((s.get("do") for s in reversed(r.get("steps") or []) if s.get("do") != "done"), None)
+        if last != "backup":
+            self.recent, self.near = None, 0
 
     def around(self):
         if not ABOUT.search(str(self.host.said or "")):
@@ -726,6 +827,7 @@ class Backup:
     def forget(self):
         """Everything of him goes, so these go too. The copies are his files and stay."""
         with self.lock:
+            self.recent, self.near = None, 0
             for id in {*self.plans, *self.unread, *(self.there() or {})}:
                 with contextlib.suppress(OSError):          # one that stays finds no plan any more and does nothing
                     self.tasks.drop(id)

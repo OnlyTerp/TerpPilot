@@ -159,13 +159,16 @@ def contested_move(change):
         stamp = pour(x, y, stopped)
         if change == "missing": return None
         if change == "stop": s.halt = True
-        if change == "source": a.write_bytes(b"edit")
+        if change == "source":
+            old = a.stat(); a.write_bytes(b"edit")
+            # Same length, later write time, even if Windows has not ticked since the first write.
+            os.utime(a, ns=(old.st_atime_ns, old.st_mtime_ns + 2_000_000_000))
         return stamp
     with instead((system.os, "rename", other_drive), (system, "poured", interrupt)):
         report = said(lambda: s.carry(str(a), str(b), True, did))
     if did or report == "it did not refuse": return False
     if change == "missing": return a.read_bytes() == b"mine" and b.read_bytes() == b"mine"
-    if change == "source": return a.read_bytes() == b"edit"
+    if change == "source": return "original changed" in report and a.read_bytes() == b"edit" and b.read_bytes() == b"mine"
     return a.read_bytes() == b"mine" and not b.exists()
 check("another drive without a copy receipt keeps the original", lambda: contested_move("missing"))
 check("an edit to the original before the move finishes stays", lambda: contested_move("source"))

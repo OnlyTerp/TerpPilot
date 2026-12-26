@@ -101,7 +101,7 @@ check("a list of 350 options costs far less than 2 ms", (ms := 1000 * (time.perf
 w = Form(people={i: (f"Person{i} Berg, Pottery, 1 seat", "Pottery", "1", "Friday", False, False) for i in range(1500)}); f = proof.Form(); spent = []
 for _ in range(5):
     h = heed.Heed(); h.before(dict(do="click", id=3), w, ("ListItem", w.rows[3]["label"]), f, MON); h.after(); begun = time.perf_counter(); h.before(dict(do="click", id=w.id(SAVE)), w, ("Button", SAVE), f, MON); spent.append(1000 * (time.perf_counter() - begun))
-check("a list of 1,500 rows as well, when the wrong one is selected", (ms := sorted(spent)[2]) < 6, ms)
+check("a list of 1,500 rows as well, when the wrong one is selected", sorted(spent)[2] < 6, spent)
 
 
 # ---- the whole planner in the practice windows, with a brain that writes given steps ------

@@ -113,7 +113,7 @@ def some(text, steps, sure):
         return set(got) if len(got) == len(set(got)) > 1 and all(0 <= n < len(steps) for n in got) else set()
     if not re.search(r"\bsteps\b", text) and (n := one(text, steps, sure)) is not None:
         return {n}
-    parts = re.split(r" (?:and|or|nor)(?: also)?(?: without| not)? ", text)
+    parts = re.split(r" (?:and|or|nor)(?: also)?(?: without)? ", text)
     if not 1 < len(parts) < 7:
         return set()
     numbered, ends, got = bool(re.match(r"(?:the )?steps? ", parts[0])), re.search(r" steps?$", parts[-1]), []
@@ -134,6 +134,8 @@ def keeps(act, sure, x, steps):
     """The steps to do, or nothing."""
     n = len(steps)
     if act in ("leave", "only"):
+        if act == "only" and re.search(r"\b(?:or|nor|without)\b", x):       # "only step one or two" does not ask for both
+            return []
         got = some(x, steps, sure)
         return sorted(got if act == "only" else set(range(n)) - got) if got else []
     at = one(x, steps, sure)
@@ -164,6 +166,29 @@ def told(name, steps, keep):
     return f"{title}, only steps " + (f"{row[0]} to {row[-1]}" if len(keep) > 2 and keep[-1] - keep[0] == len(keep) - 1 else ", ".join(row[:-1]) + f" and {row[-1]}") + f" of {len(steps)}."
 
 
+def marked(line, i, j, own):
+    """Replace the routine name with @, including the possessive in 'stream mode's first step'."""
+    return " ".join(line[:i] + line[j:] + ["of", "@"] if own else line[:i] + ["@"] + line[j:])
+
+
+def limited(said, name, blanks):
+    """Even when the requested subset is unclear, it is not permission to run every step."""
+    line = bare(said).split()
+    for i, j, _, _, own in amend.mentions(line, (name,), ""):
+        text = marked(line, i, j, own)
+        if re.fullmatch(rf"(?:{GO} )?{ALL} {OF}|{R} {ALL}", text):
+            continue
+        # "Find recipe for baking steps" fills a blank. "Run X with step two" can be a starting step.
+        steps = re.search(r"\bsteps?\b", text)
+        if steps and (not blanks or re.search(r"\b(?:only|without|skip|except|not|from|through|until)\b", text)):
+            return True
+        if blanks and not steps and re.fullmatch(rf"{GO} @ with .+", text):
+            continue
+        if any(rule.fullmatch(text) for _, _, rule in RULES):
+            return True
+    return False
+
+
 def quick(said, routines, raw=""):
     """said: habits.key() of his words, raw: his words. routines: {name: [step, ...]}."""
     if not isinstance(said, str) or not routines or not 3 <= len(said.split()) <= LONG:
@@ -176,7 +201,7 @@ def quick(said, routines, raw=""):
     asked = raw.rstrip().endswith("?") and not re.search(r"\b(?:can|could|would|will) you\b", said)        # "Stream mode without Discord?" may be a question about it
     for i, j, name, sure, own in amend.mentions(line, routines, ""):
         steps = [str(x) for x in routines[name]]
-        text = " ".join(line[:i] + line[j:] + ["of", "@"] if own else line[:i] + ["@"] + line[j:])
+        text = marked(line, i, j, own)
         by_step, alone = bool(re.search(r"\bsteps?\b", said)), " " in amend.name_key(name) or sure
         if not strong(name, sure) and not by_step or asked and not re.match(GO + " ", text):
             continue

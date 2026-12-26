@@ -42,7 +42,10 @@ if __name__ == "__main__":
     sys.modules["start"] = sys.modules[__name__]        # app.py takes sorry() from there, and it has to be this one, which knows about the repair
     os.chdir(HERE.parent)                       # as the icon does. start.cmd may be called from a folder full of downloads, and Python looks there first for claude, codex or winget
     plan = HERE.parent / ".update/plan.json"    # a new version was being put in place. If that was cut off, all files go back first, see swap.py
-    torn, half = plan.exists() or plan.with_name("spare.json").exists(), plan.with_name("half")
+    # Even if both journals went missing, never run a mixed installation
+    # while its only originals are still in the recovery folder.
+    torn = any(plan.with_name(name).exists() for name in ("plan.json", "spare.json", "old"))
+    half = plan.with_name("half")
     if half.exists() and not os.environ.get("TERPPILOT_TRYING"):       # mixed files may well start, and then go wrong somewhere else. If he says no, he can still work with it
         try:
             import _winapi

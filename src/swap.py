@@ -16,6 +16,7 @@ import json
 import msvcrt
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -44,18 +45,33 @@ def full(e):
 # ---- the plan --------------------------------------------------------------
 def write(path, text):
     """Whole or not at all, also when the power goes. On a full disk the room that was put aside for this is used."""
-    part, room = Path(f"{path}.part"), path.with_name("room")
+    room, left = path.with_name("room"), 20
     for last in not room.exists(), True:
+        part, mine = path.with_name(f"{path.name}.{os.urandom(8).hex()}.part"), False
         try:
-            with open(part, "w", encoding="utf-8") as f:
+            with open(part, "x", encoding="utf-8") as f:
+                mine = True
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())
-            return os.replace(part, path)
-        except OSError:
-            if last:
+            while True:
+                try:
+                    os.replace(part, path)
+                    mine = False
+                    return
+                except PermissionError:             # a virus scanner or the program itself reads the old one just now
+                    if not left:
+                        raise
+                    left -= 1
+                    time.sleep(.1)
+        except OSError as e:
+            if last or not full(e):
                 raise
             room.unlink()
+        finally:
+            if mine:                               # never unlink a concurrent writer's part
+                with contextlib.suppress(OSError):
+                    part.unlink()
 
 
 def usable(plan):
@@ -99,15 +115,22 @@ def usable(plan):
             return False
     if plan.get("checkout") and (not isinstance(plan["checkout"], list) or len(plan["checkout"]) != 2 or not all(isinstance(x, str) for x in plan["checkout"])):
         return False
+    if "retired" in plan and "installed" not in plan:
+        return False
     if state == "ready" and "installed" in plan:
         return False
     if "installed" in plan or current and state in ("switching", "trying", "done"):
-        installed = plan.get("installed")
-        if not isinstance(installed, dict) or set(installed) != set(files):
-            return False
-        for s in installed.values():
-            if not isinstance(s, list) or len(s) != 4 or not all(type(n) is int for n in s[:3]) or not digest(s[3]):
+        for key, names in (("installed", files), ("retired", gone)):
+            if key == "retired" and key not in plan:   # earlier switchers did not record these identities
+                continue
+            stamps = plan.get(key)
+            if not isinstance(stamps, dict) or set(stamps) != set(names):
                 return False
+            for f, s in stamps.items():
+                if not isinstance(s, list) or len(s) != 4 or not all(type(n) is int for n in s[:3]) or not digest(s[3]):
+                    return False
+                if key == "retired" and s[3] != plan["bytes"][f]:
+                    return False
     return True
 
 
@@ -208,6 +231,21 @@ def unchanged(at, expected):
         raise Changed(f"{at.name} changed while I was waiting")
 
 
+def retired(root, path):
+    """Examine a retired file without following a link or junction on either side of the move."""
+    here = root
+    for name in path.relative_to(root).parts:
+        here /= name
+        try:
+            info = here.lstat()
+        except FileNotFoundError:
+            return None
+        kind = stat.S_ISREG if here == path else stat.S_ISDIR
+        if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT or not kind(info.st_mode):
+            raise Changed(f"{here} is a link or the wrong kind of file. Move it aside and start TerpPilot again")
+    return info
+
+
 def put(new, path, check, fresh=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     for old in (path.parent / "__pycache__").glob(path.stem + ".*.pyc") if path.suffix == ".py" else ():
@@ -243,7 +281,7 @@ def checkout(root, plan, finishing=False):
 
 
 def forth(home, plan):
-    """Keep the old files before the first move. A successful move consumes its staged file."""
+    """Back up files to be replaced. Retire the others in a single move to old/."""
     root, before, installed = home.parent, {}, {}
     for f in plan["files"] + plan["gone"]:
         at = root / f
@@ -255,19 +293,27 @@ def forth(home, plan):
         if f not in plan["fresh"]:
             if held(at):
                 raise Held(f"{at.name} is open in another program")
-            twin(at, home / "old" / f)
+            if f not in plan["gone"]:
+                twin(at, home / "old" / f)
     for f in plan["files"]:
         installed[f] = stamp(home / "new" / f)
         if not installed[f]:
             raise Held(f"{Path(f).name} is missing from the update")
     checkout(root, plan)
-    mark(home, plan, state="switching", installed=installed)
+    mark(home, plan, state="switching", installed=installed, retired={f: before[f] for f in plan["gone"]})
     for f in plan["files"]:
         at = root / f
         put(home / "new" / f, at, lambda: unchanged(at, before[f]), f in plan["fresh"])
     for f in plan["gone"]:
-        at = root / f
-        patient(lambda: (unchanged(at, before[f]), at.unlink()), at)
+        at, was = root / f, home / "old" / f
+        retired(root, was)
+        was.parent.mkdir(parents=True, exist_ok=True)
+        def retire():
+            retired(root, at)
+            retired(root, was)
+            unchanged(at, before[f])
+            os.rename(at, was)                  # old/ exists for this file only once the path is vacant
+        patient(retire, at)
 
 
 def back(home, plan, why):
@@ -292,8 +338,29 @@ def back(home, plan, why):
                 put(was, at, lambda: unchanged(at, expected))
         for f in plan["gone"]:
             was, at = home / "old" / f, root / f
-            if was.exists() and not at.exists():
-                put(was, at, lambda: unchanged(at, None), fresh=True)
+            old, current = retired(root, was), retired(root, at)
+            if old is None:
+                if current is None:
+                    raise Changed(f"both {f} and its recovery copy .update/old/{f} are missing")
+                continue                        # never retired, or already put back
+            def original():
+                if "retired" in plan and stamp(was) != plan["retired"][f]:
+                    raise Changed(f"the recovery copy .update/old/{f} has changed")
+            conflict = f"another file now occupies {f}. Move it aside and start TerpPilot again to finish undoing the update"
+            if current:
+                if old.st_ino and os.path.samestat(old, current):
+                    original()
+                    continue                    # an earlier switcher made hard links before removing files
+                raise Changed(conflict)
+            def vacant():
+                if retired(root, at) is not None:
+                    raise Changed(conflict)
+                retired(root, was)
+                original()
+            try:
+                put(was, at, vacant, fresh=True)
+            except FileExistsError as e:        # a new arrival between the check and the Windows rename
+                raise Changed(conflict) from e
     mark(home, plan, state="back", why=why)
 
 

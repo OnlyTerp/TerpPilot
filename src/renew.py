@@ -209,6 +209,44 @@ def aloud(x):
 
 
 # ---- the add-on ------------------------------------------------------------
+def clear_update(home, plan):
+    """Caller holds swap.lock. Recovery stays possible until both journals agree and old/ has left its name."""
+    if (home / "half").exists() or swap.read(home) != plan:
+        raise Trouble("another update is in progress")
+    if plan:
+        if plan["state"] not in ("back", "done"):
+            raise Trouble("the earlier update needs to finish first")
+        # A damaged primary or a stale switching spare must not become the
+        # only journal after an interruption in cleanup.
+        swap.mark(home, plan.copy())
+    old, spent = home / "old", home / ("finished-" + os.urandom(8).hex())
+    if old.exists():
+        if not plan:
+            raise Trouble("an earlier update needs recovery")
+        old.rename(spent)               # atomic or nothing. Keep both receipts if it is busy
+    clear_stage(home)
+    # Even if Windows will not delete a read-only original, it can no
+    # longer look like the only way back from an interrupted update.
+    if spent.exists():
+        shutil.rmtree(spent, ignore_errors=True)
+
+
+def clear_stage(home):
+    """Only while holding the lock, before switching or after retirement."""
+    for name in ("spare.json", "plan.json", "up", "room", "swap.py"):
+        (home / name).unlink(missing_ok=True)
+    if (home / "new").exists():
+        shutil.rmtree(home / "new")
+
+
+def clear_empty(home):
+    # The lock has to be closed first. A concurrent user holds it open
+    # on Windows. Never recursively remove a folder we no longer own.
+    with contextlib.suppress(OSError):
+        (home / "lock").unlink(missing_ok=True)
+        home.rmdir()
+
+
 class Renew:
     DO, PROMPT = {"renew"}, ""          # the planner is not told of it: what a model wants never replaces the program
 
@@ -370,12 +408,22 @@ class Renew:
             left = any(j.state in ("working", "queued") and not j.halted and j.at < len(j.rows) for j in getattr(self.host.addons.get("programs"), "jobs", None) or [])       # winget itself goes on without this program, and nobody begins with the next one
             if self.host.approve(f"Update TerpPilot from {here} to {to}", f"{HOW_LONG}. {ends}, and I start again by myself. {'The video or file I am still making stops, and you have to ask for it again. ' * making}{'The program I am on now finishes, but the others I have not begun stay as they are, and you have to ask for them again. ' * left}Your settings, history and add-ons stay. If {to} does not come up, {here} comes back") is not True:
                 return f"Okay, I stay on {here}."
+            self.home.mkdir(exist_ok=True)
             try:
-                note = self.stage(here, to, sha, clone)
-                self.go()
-            except BaseException:               # also "stop": nothing in use was touched yet
-                shutil.rmtree(self.home, ignore_errors=True)
+                with swap.lock(self.home) as mine:
+                    if not mine:
+                        raise Trouble("another update is in progress")
+                    clear_update(self.home, previous)
+                    try:
+                        note = self.stage(here, to, sha, clone)
+                    except BaseException:        # including Stop. Nothing was switched under this lock
+                        with contextlib.suppress(OSError):
+                            clear_stage(self.home)
+                        raise
+            except BaseException:
+                clear_empty(self.home)
                 raise
+            self.go()                            # if launch fails, startup can still settle the ready plan
             threading.Thread(target=self.leave, daemon=True).start()
             return f"{to} is here and passed its check. I close now and come back as {to}.{note}"
         except OSError as e:
@@ -420,7 +468,6 @@ class Renew:
     def stage(self, here, to, sha, clone):
         """All of the new version beside this one, checked and tried, and the plan for swap.py. What is said about his own changes comes back."""
         going, home, new = self.host.terppilot.check, self.home, self.home / "new"
-        shutil.rmtree(home, ignore_errors=True)
         self.tell(f"Getting {to}")
         files = fetch(to, sha, going)
         if missing := [f for f in NEEDED if f not in files]:
@@ -546,9 +593,14 @@ class Renew:
         if self.over.wait(2):                   # "Ready" wipes the bar
             return
         with self.at_work:
-            if swap.read(self.home) != plan:    # another update has started
-                return
-            shutil.rmtree(self.home, ignore_errors=True)
+            try:
+                with swap.lock(self.home) as mine:
+                    if not mine:
+                        return
+                    clear_update(self.home, plan)
+            except (OSError, Trouble):
+                return                         # a busy file can wait until the next start
+            clear_empty(self.home)
         here, done = parts.version(), plan["state"] == "done"
         self.host.say(tongue.say(f"I'm on {here} now." if done else f"The update to {plan['to']} did not work: {plan['why']}. I'm on {here} again, and nothing of yours has changed.") + plan["note"] * done)
         self.line(self.kept().get("to") or here)

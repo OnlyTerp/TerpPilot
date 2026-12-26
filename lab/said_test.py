@@ -248,7 +248,7 @@ SCENES = [      # the page, what else is there, and the sentences
                      "Copy the order numbers and totals from this page into the spreadsheet.|Make a pie chart of these numbers."),
     ("orders", talk("add an order for Ada, two brass gears", "Added Ada's order for two brass gears."), "No wait, make that four."),
     ("social", after("set a timer for ten minutes for the pasta", "Okay, ten minutes, for the pasta."), "No wait, make that twelve."),
-    ("social", calendar, "What does my day look like?|When is my next meeting?"), ("social", notices, "What did I miss?|Tell me when Sam writes.|When Sam writes, read it to me.|Anything from Sam?"),
+    ("social", calendar, "What does my day look like?|When is my next meeting?|Find 45 minutes tomorrow, leaving ten minutes around each meeting.|Find 45 minutes tomorrow from nine to noon, leaving ten minutes around each meeting."), ("social", notices, "What did I miss?|Tell me when Sam writes.|When Sam writes, read it to me.|Anything from Sam?"),
     ("social", filming, "Switch to the BRB scene.|Go back to the previous scene.|What scenes do I have in OBS?|Hide my webcam on stream.|Show the chat overlay in OBS.|Mute my mic in OBS.|Mute the music on stream.|Start the replay buffer.|Clip that.|"
                         "clip that and make it vertical with subtitles|Go live.|End the stream.|Am I live, and how many dropped frames?|Mark that: great fight.|mark that"),
     ("social", lambda s: timer(s, "the pasta"), "Five more minutes on the pasta.|Take two minutes off.|Pause the timer.|Carry on with the timer.|pause all timers"),

@@ -74,8 +74,13 @@ ok("the language files and their examples disagree: " + str(sorted(tongue.FILES 
 ok("each language needs examples of a time and a list", THERE.keys() == tongue.ALL.keys())
 for w in tongue.WRONG: ok(w, False)
 # The stand-ins for the marks of Thai and Hindi differ between versions of Python, so a file holds the words as people write them
-for f in [*(Path(tongue.__file__).parent / "languages").glob("*.toml"), *(Path(__file__).parent / "languages").glob("*.toml")]:
-    ok(f"{f.name}: letters that only the program uses", not set(tongue.SIGNS.values()) & set(f.read_text("utf-8")))
+languages = Path(tongue.__file__).parent / "languages"
+for f in [*languages.glob("*.toml"), *(Path(__file__).parent / "languages").glob("*.toml")]:
+    source = f.read_text("utf-8")
+    ok(f"{f.name}: letters that only the program uses", not set(tongue.SIGNS.values()) & set(source))
+    if f.parent == languages:
+        roots = set(tomllib.loads(source))
+        ok(f"{f.name}: expected only [{f.stem}] at the top, found {sorted(roots)}", roots == {f.stem})
 if "es" not in tongue.ALL: sys.exit("\n".join(tongue.WRONG))
 whole = tongue.ALL["es"]
 for c, d in GROUP.items():
@@ -161,6 +166,15 @@ SAID["zh"] = {"搜索「钢琴。打开Spotify」": ["search for 钢琴.打开Sp
 for c, said in SAID.items():
     tongue.use(c)
     for text, want in said.items(): ok(f"{c}: {text!r} gives {tongue.parts(text)}", tongue.parts(text) == (want or [text]))
+# A search in a chat belongs to the planner, even with a search box on the page in front.
+for c, chat, plain in (("ca", "Busca en aquest xat factures", "Busca factures"), ("cs", "Vyhledej v tomto chatu faktury", "Vyhledej faktury")):
+    if c not in GROUP: continue
+    tongue.use(c)
+    page = Fake(tabs=[tab(1, "Practice", True)], body=[dict(row(2, "Search"), role="Edit")], tap=None, url="")
+    parts = tongue.parts(chat)
+    ok(f"{c}: {chat!r} became {parts}", parts == [chat] and reflex.find(parts[0], page) is None)
+    found = reflex.find(tongue.parts(plain)[0], page)
+    ok(f"{c}: {plain!r} missed the search box", found and found.kind == "search" and found.value == (page.body[0], plain.split()[-1], None))
 # hands-free: what a person says who has no keyboard, and what only sounds like it. No native speaker has checked these phrases
 KEYS = dict(de={"Drück die Eingabetaste.": "press enter", "Drück bitte die Escapetaste": "press escape", "Seite runter": "page down", "Scroll nach rechts": "scroll right", "Alles markieren": "select all", "Kopier das": "copy that", "Füg das ein": "paste", "Nächstes Feld": "next field", "Rechtsklick auf 14": "right click 14", "Größere Nummern": "bigger numbers"},
             es={"Pulsa intro.": "press enter", "Pulsa la tecla escape, por favor": "press escape", "Baja una página": "page down", "Desplázate a la derecha": "scroll right", "Selecciona todo": "select all", "Copia esto": "copy that", "Pega esto aquí": "paste", "Siguiente campo": "next field", "Haz clic derecho en el cinco": "right click 5", "Números más grandes": "bigger numbers"},

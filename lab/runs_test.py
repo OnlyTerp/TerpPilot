@@ -6,6 +6,7 @@ from here import ROOT, SCRATCH
 import json, shutil, sys, time
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 from pathlib import Path
+from unittest.mock import patch
 from habits import Declined, Habits, Trouble
 
 HOME, count = Path(SCRATCH + "/runs"), [0, 0]
@@ -103,6 +104,15 @@ for step in (dict(act="edit", edit=dict(act="remove", name="stream mode", step=0
     ok(f"a model cannot do {step['act']}", not bad and h.steps("stream mode") == FOUR and "delete all" not in host.did)
 h.close()
 
+host, h = begin("lost_target", sheet_mode=["open the sheet", "pick a row", "type hello"])
+host.answers["pick a row"] = [dict(status="error", say="Target changed", lost_target=True, steps=[])]
+say(h, "sheet mode"); over(h)
+ok("a lost handover target stops the routine before typing", host.did == ["open the sheet", "pick a row"]
+   and h.state["course"]["state"] == ["done", "failed", ""] and h.state["course"]["how"] == "failed", host.did)
+say(h, "go on"); over(h)
+ok("only an explicit resume retries that step and continues", host.did == ["open the sheet", "pick a row", "pick a row", "type hello"], host.did)
+h.close()
+
 # ---- changed, taught, said in one go
 host, h = begin("edit", stream_mode=FOUR)
 say(h, "In stream mode, move step 4 to the start"); ok("move a step", h.steps("stream mode")[0] == "mute Discord", h.steps("stream mode"))
@@ -119,12 +129,36 @@ ok("and goes on from there", host.did[3:] == ["open Twitch", "mute Discord"], ho
 host.said = "remember what I just did as stream mode"; h.serve(dict(do="habit", act="keep", name="stream mode")); ok("then it can be kept", h.steps("stream mode") == FOUR, h.steps("stream mode")); h.close()
 host, h = begin("blanks", send_update=["open the chat with {who}", "write {topic} is ready"])
 say(h, "send update to Sam about the launch"); over(h); ok("two blanks", host.did == ["open the chat with Sam", "write the launch is ready"], host.did); h.close()
+host, h = begin("amounts", log_expense=["record {amount}"])
+host.yes = False
+for amount in (".50", ",50", "-5", "− 5", "$ 20", "5%", "20 dollars"):
+    say(h, f"log expense for {amount}"); over(h)
+    ok(f"the single blank shortcut keeps {amount}", host.did == [f"record {amount}"] and not host.asked, (host.did, host.asked))
+    host.did.clear()
+for amount, changed in ((".50", "50"), ("-5", "5")):
+    host.said = f"log expense for {amount}"
+    try: h.serve(dict(do="habit", act="run", name="log expense", **{"with": changed})); bad = True
+    except Declined: bad = False
+    ok(f"the model cannot change {amount} unnoticed", not bad and not host.did and host.asked[-1][1] == [f"record {changed}"], host.asked)
+h.close()
 host, h = begin("rest of it", find_recipe=["search for {it} recipe"], find_recipe_book=["look for {it} in the shop"])
+say(h, "find recipe for baking steps"); over(h); ok("steps in a blank are not a subset", host.did == ["search for baking steps recipe"], host.did); host.did.clear()
 say(h, "Find recipe Mac and Cheese"); over(h); ok("the rest goes right into it", host.did == ["search for Mac and Cheese recipe"], host.did)
 ok("asked as a whole, so the and stays in", (h.whole("find recipe salt and vinegar") or {}).get("with") == dict(it="salt and vinegar"))
 say(h, "find recipe book pasta"); over(h); ok("the longer name first", host.did[-1:] == ["look for pasta in the shop"], host.did); h.close()
 host, h = begin("nested", morning=["open my mail", "run stream mode"], stream_mode=["open OBS", "repeat 2 times: next song"])
 h.begin("morning"); over(h); ok("a routine in a routine", host.did == ["open my mail", "open OBS", "next song", "next song"], host.did); h.close()
+host, h = begin("late_ready")
+with patch("runs.time") as clock:
+    clock.monotonic.return_value = 0
+    def slow(hwnd):
+        clock.monotonic.return_value += .4
+        return "Ready" if clock.monotonic() > 2 else "Loading"
+    h.shown = slow
+    clock.sleep.side_effect = lambda seconds: setattr(clock.monotonic, "return_value", clock.monotonic() + seconds)
+    result = h.until(dict(shows="Ready", most=2), lambda: True)
+    ok("Ready after the wait ran out is too late", result["status"] == "failed" and clock.monotonic() <= 2.4, (result, clock.monotonic()))
+h.close()
 host, h = begin("private", stream_mode=["if it says Offline, open Twitch", "mute Discord"]); h.window = None; say(h, "stream mode"); over(h)
 ok("a private window is not looked at, and nothing is guessed", host.did == [] and "private" in host.told[-1], host.told); h.close()
 host, h = begin("ends", stream_mode=["open OBS", "if it says Offline, stop", "open Twitch"]); h.window = "Offline"; say(h, "stream mode"); over(h)
@@ -160,6 +194,9 @@ ok("the PC went off inside an if: what was sent is not sent again", again.did ==
 
 # ---- other steps than usual, this once
 FIVE = FOUR + ["turn the volume to 30"]
+host, h = begin("whole_run", stream_mode=FOUR)
+host.said = "do all steps of stream mode"; h.serve(dict(do="habit", act="run", name="stream mode")); over(h)
+ok("he explicitly requested all steps", host.did == FOUR and not host.asked, (host.did, host.asked)); h.close()
 host, h = begin("once", stream_mode=FIVE); say(h, "Stream mode without Discord."); over(h)
 ok("without Discord", host.did == FOUR[:3] + FIVE[4:] and h.steps("stream mode") == FIVE and not host.asked, (host.did, host.asked))
 ok("he hears what is left out", any("without step 4, mute Discord" in x for x in host.told), host.told)
@@ -180,6 +217,12 @@ host, h = begin("once_nested", morning=["open my mail", "run stream mode", "repe
 say(h, "start morning without step two"); over(h); ok("a routine in it is one step of his", host.did == ["open my mail", "next song", "next song", "open my calendar"], host.did); host.did.clear()
 say(h, "start morning from step three"); over(h); ok("and so is a repeat", host.did == ["next song", "next song", "open my calendar"], host.did); h.close()
 host, h = begin("once_not", stream_mode=FOUR, send_update=["open the chat with {who}", "write {topic} is ready"]); h.state["routines"]["by hand"] = dict(steps=['Press "A"', 'Press "B"'], taught={'Press "A"': {}}); h.names["by hand"] = "by hand"
+for text in ("stream mode only step one and not step two", "only step one or two of stream mode",
+             "stream mode only step one and without step two", "stream mode without Discord"):
+    host.said = text
+    try: h.serve(dict(do="habit", act="run", name="stream mode")); bad = True
+    except Trouble: bad = False
+    ok(f"no whole run from the planner for {text}", not bad and not host.did and not h.running and not host.asked, host.did)
 back = say(h, "start by hand without step two"); ok("shown by hand: it says why not", isinstance(back, Trouble) and "shown by hand" in str(back) and not h.running, back)
 back = say(h, "send update without step two"); ok("a blank that nobody filled", isinstance(back, Trouble) and not host.did and not h.running, back)
 for more in ({}, dict(sign="x")):
