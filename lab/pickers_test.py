@@ -25,6 +25,20 @@ def says(f, *a, **k):
     try: f(*a, **k)
     except pc.Trouble as e: return str(e)
     return "it did not refuse"
+def save_checked():
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    with TemporaryDirectory() as folder:
+        here, p = Path(folder), pickers.Pickers(Fake(approve=lambda *a: True))
+        p.open, p.showing, p.confirm = lambda *a: Fake(box=1, type=2), lambda b: here, lambda *a: None
+        with patch.object(pickers, "text", lambda h: "Untitled" if h == 1 else "Text (*.txt)"), patch.object(pickers, "until", lambda f, *a: f()):
+            save = lambda: p.save(dict(name="plan"), None)
+            (here / "plan draft.txt").write_text("draft")
+            if not save() or p.did: return False
+            (here / "plan.txt").write_text("old")
+            if not save() or p.did: return False
+            p.confirm = lambda *a: (here / "plan.txt").write_text("replacement")
+            return not save() and p.did == f"Saved plan.txt in {here.name}"
 def born(path, ago):                # when it was made and changed: that long ago
     h = win32file.CreateFile(str(path), 0x40000000, 7, None, 3, 0, None); t = pywintypes.Time(time.time() - ago); win32file.SetFileTime(h, t, t, t); h.Close()
 
@@ -116,6 +130,7 @@ try:
     check("a press that got lost is made again, once it is sure that it did", lambda: lost("open", "Pictures/passport.png", "file"), 3000); app_.shut()
     other = App(); D.only.add(other.p.pid); b = other.show("open"); P.settle = lambda *a: (other.p.kill(), until(lambda: not native.u.IsWindow(b.at))); check("a program that is gone is not a success", lambda: "closed before" in says(P.confirm, b, at("Start/no such.txt"))); del P.settle
 
+    check("a recent file with the same name or a longer one is no proof of a save", save_checked)
     print("-- saving"); app_.show("save Untitled"); check("under a name, in a folder", lambda: (do("save this as Q4 Budget on my desktop", act="save", name="Q4 Budget", **{"in": "desktop"}), app_.back()["paths"] == [at("Desktop/Q4 Budget.txt")] and not asked and P.did == "Saved Q4 Budget.txt in Desktop")[1], 2500)
     app_.show("save Untitled"); check("only a folder: the name it had", lambda: (do("save it in documents", act="save", **{"in": "documents"}), app_.back()["paths"] == [at("Documents/Untitled.txt")] and not asked)[1])
     app_.show("save Untitled"); check("only a name: the folder it shows", lambda: (do("save it as plan 12/24", act="save", name="plan 12/24"), app_.back()["paths"] == [at("Start/plan 12-24.txt")] and P.did == "Saved plan 12-24.txt in Start")[1])

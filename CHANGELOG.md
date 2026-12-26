@@ -122,6 +122,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
 - Dictation: a name in your word list may end in 's, "it is minus five, no, two" stays as you said it, and tidying up never makes 5 out of -5 or £25 out of $25. A price with a comma, such as 12,50 €, is read out with its cents.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
+- The file you named is the one that is saved, attached or joined: "Join demo.mov and demo.mp4" joins the two, a yes to replacing one file counts for that one only, and a scan of several pages is not made smaller by losing some.
 - Without Cua Driver, the part that clicks and types, TerpPilot did not start at all. Now it talks, and says what is missing when a window is needed.
 - The guides were checked against the program sentence by sentence, above all what leaves your PC and what needs your yes. A page plays four recorded test runs again, one of them a mistake: [docs/demo](docs/demo/index.html).
 

@@ -40,6 +40,13 @@ check("a name in another alphabet is that file, and not his newest recording", l
 check("one that is not there is said, and nothing else is taken", lambda: refuses(lambda: m.named("Отчёт")))
 check("\"the last video\" still is the newest", lambda: [m.named(x).stem for x in ("the last video", "recording")] == ["newest"] * 2)
 
+for name in ("clip.mp4", "demo.mov", "demo.mp4"): (RUN / "obs" / name).write_text(name)
+os.utime(RUN / "obs" / "clip.mp4", (1000, 1000))
+host.system.found = [str(RUN / "obs" / "demo.mp4")]
+check("two recordings of the same name with different endings stay two when joined", lambda: [p.name for p in m.pick(dict(file=["Demo.MOV", "demo.mp4"]), True)] == ["demo.mov", "demo.mp4"])
+check("clip.mp4 names a file, even when another recording is newer", lambda: m.named("clip.mp4").name == "clip.mp4")
+host.system.found = []
+
 # ---- moments the way they are said
 check("\"1 minute 30\" is not one minute", lambda: [media.clock(x) for x in ("1 minute 30", "1m30", "1 minute and 30", "1h30", "2 hours 5 minutes 10")] == [90, 90, 90, 5400, 7510] or media.clock("1 minute 30"))
 check("\"1:20 min\" is not twenty minutes", lambda: [media.clock(x) for x in ("1:20 min", "1:20s", "1:05:10")] == [80, 80, 3910])
