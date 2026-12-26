@@ -80,7 +80,7 @@ EARLY_END = re.compile(r"\b(?:until|till) (?!(?:" + OWNER_STOP + "|" + GAME_END 
 TIME_REFERENCE = (
     r"(?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|"
     r"(?:(?!(?:and|then|but|or|stop|pause|quit|play|finish|until)\b)[\w'’-]+ ){0,4}"
-    r"(?:time(?![ -]controls?\b)|bedtime|curfew|cutoff|"
+    r"(?:time (?:limit|remaining)|time(?![ -]controls?\b)|bedtime|curfew|cutoff|"
     r"seconds?|minutes?|hours?|days?|weeks?|months?|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
     r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
 REPORT_VERB = r"(?:report|tell me|show me|let me know)"
@@ -838,7 +838,13 @@ def same_site(old, new):
 
 class Match:
     """Only evidence from this board can renew chess beyond normal patience."""
-    def __init__(self, window, goal=""):
+    def __init__(self, window, goal="", *, allow_start=True):
+        self.followup = FollowUp(goal)
+        self._board(window, goal if allow_start else "")
+
+    def _board(self, window, goal=""):
+        # Navigation resets evidence and consumes launch permission, never the
+        # owner's report request or the time it was made.
         self.where, self.played = target(window), False
         lines = board_text(window)
         self.earlier = decisions(lines)
@@ -846,7 +852,6 @@ class Match:
         self.ply = max(self.ply, table_ply(window))
         self.bound = bool(self.high or self.ply or self.ours or self.theirs or self.cues)
         self.verified = False
-        self.followup = FollowUp(goal)
         request = " ".join(GAME_CLOCK.sub(" ", order(goal)).split())
         if recurring := RECURRING_TURN.fullmatch(request):
             request = recurring["game"]
@@ -919,14 +924,14 @@ class Match:
             if not acted or not same_site(self.where, target(window)) or getattr(window, "partial", False):
                 self.lost = True
                 return False
-            self.__init__(window)
+            self._board(window)
             # A banner saying "Your turn" or "Move 18" also appears on
             # other games and replay pages. Require chess controls as well.
             self.lost = bool(self.earlier) or self.ours == self.theirs or not self.has_squares(window)
             return False
         if self.where != target(window):
             if not self.bound:        # the owner can ask to open the game first
-                self.__init__(window)
+                self._board(window)
             return False
         self.played |= acted
         number, count, ours, theirs, cues = self.status(board_text(window))
