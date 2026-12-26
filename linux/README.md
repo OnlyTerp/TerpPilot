@@ -113,6 +113,7 @@ If your desktop uses that key already, as some do to lock the screen, Terp takes
 | "Volume 30" · "Pause" · "Dark mode on" | The PC itself |
 | "Remind me in ten minutes to call mom" | Timers and reminders |
 | "Tell me when it says Build Succeeded" | Watches the window, and tells you |
+| "Tell me every time this window says Build failed" | Alerts you once per appearance in this app window. Say "Stop" to end it |
 | "How much space is left on my disk?" | Tells you |
 | "Undo that" | Takes back what the last request wrote or moved. What was sent stays sent |
 

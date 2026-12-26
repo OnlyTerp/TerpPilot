@@ -466,6 +466,7 @@ class AtspiScreen:
         self.partial, self.dialog, self.frame, self.ms = False, None, None, 0
         self.hint = ""                  # a sentence for the user, if this program could tell more than it does
         self._title, self._url, self._private = "", "", False
+        self._watch_only = False
         self._nodes: dict[int, Node] = {}
         self._ids: dict[Acc, int] = {}
         self._next = 1
@@ -544,11 +545,21 @@ class AtspiScreen:
     def _check(self) -> None:
         if self.stopped():
             raise Halt()
+        self._check_private()
+
+    @property
+    def private_now(self) -> bool:
+        """The title itself is hidden once a private window has been identified."""
+        return self._private
+
+    def _check_private(self) -> None:
         if self.is_private:
             self._title = flat(_or(ask_all([_get(self.acc, ACC, "Name")], .4)[0], self._title))
             page = self._pagenode
             self._private = self._is_private((self._address(page.acc) if page and self.is_browser else "") or self._url)
         if self._private:
+            if self._watch_only:
+                self._gone()
             raise Trouble(KEEP_OUT)
 
     def _address(self, page: Acc) -> str:
@@ -575,6 +586,10 @@ class AtspiScreen:
         t = type(self)(self.acc, hands=self.hands, activate=self.activate, act=self._act, move=self._move, frame=self._frame, is_private=self.is_private)
         t.app, t.bundle, t.is_browser, t.stopped = self.app, self.bundle, self.is_browser, self.stopped
         return t
+
+    def watch_only(self) -> None:
+        """Restrict this twin to its own window, even when the app opens a popup."""
+        self._watch_only = True
 
     def _gone(self) -> None:
         with self._lock:
@@ -606,13 +621,18 @@ class AtspiScreen:
                 self._gone()
                 raise Trouble(KEEP_OUT)
             place = self._place()
-            kin = _refs(ask_all([(self.root, ACC, "GetChildren", "")], .5)[0])
+            if self._watch_only and callable(self._frame) and place is None:
+                self._gone()
+                raise Trouble("that window is gone")
+            kin = [] if self._watch_only else _refs(ask_all([(self.root, ACC, "GetChildren", "")], .5)[0])
             over = [Node(a, None) for a in kin if a != self.acc]
             short = self._tree(top, over, end, most)
             if self._private:
                 self._gone()
                 raise Trouble(KEEP_OUT)
             tops = [top] + [o for o in over if o.kids or o.role in MENUS]
+            if self._watch_only:
+                self._check_private()
             self._detail(tops, end)
             self._emit(tops, place, most, short)
             mute = self.kit == "chromium" and (not self.rows or self.is_browser and not self._pagenode)
@@ -886,6 +906,10 @@ class AtspiScreen:
         # The labels that stand beside a control, and belong to it.
         who = [(n, [Acc(*r) for kind, refs in n.rel if kind == 2 for r in refs][:3]) for t in tops for n in t.below() if n.rel]
         flat_ = [(n, r) for n, rs in who for r in rs]
+        if self._watch_only and flat_:
+            # A label relation can point outside the watched tree.
+            inside = {n.acc for t in tops for n in t.below()}
+            flat_ = [(n, r) for n, r in flat_ if r in inside]
         for (n, _), v in zip(flat_, self._words_of([r for _, r in flat_], max(.1, end - time.monotonic()))):
             if isinstance(v, str) and v:
                 n.label = flat(f"{n.label} {v}")
@@ -1299,6 +1323,8 @@ class AtspiScreen:
     def whole(self, row: Row) -> str:
         if self._private or row.secret:
             return ""
+        if self._watch_only:
+            self._check_private()
         with self._lock:
             n = self._nodes.get(row.id)
         if n is None or n.role == SECRET or not row.holds_text or len(row.value) < self.MOST - 1:

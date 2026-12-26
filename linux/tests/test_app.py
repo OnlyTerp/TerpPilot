@@ -556,6 +556,194 @@ def test_without_a_voice(terp):
     assert until(lambda: terp.pilot.ran == ["still works"])
 
 
+def test_stop_during_queued_watch_registration(terp):
+    from terp.watch import Watch
+    w = Watch(FakeScreen(), shows="Order shipped")
+    def overlap():
+        # tell enqueues a registration. Stop runs on the app loop before delivery.
+        terp.tell("watch", watch=w)
+        terp._stop()
+    terp._do(overlap)
+    end = threading.Event()
+    terp._do(lambda: terp._do(end.set))
+    assert end.wait(2) and not terp.watches
+    terp.tell("watch", watch=w)
+    assert until(lambda: terp.watches == [w])
+
+
+def test_watch_that_was_hidden_at_lock_checks_again(terp):
+    from terp.watch import Watch
+    s = FakeScreen([row(1, "text", "Ready")])
+    w = Watch(s, shows="Failed", repeat=True)
+    reminder = Watch(s, shows="Finished")
+    s.swap(1, label="Failed")
+    assert w.look()[0] == "nothing"
+    result = w.look()
+    assert result[0] == "happened"
+    terp.away(True)
+    done = threading.Event()
+    def while_locked():
+        terp.watches = [w, reminder]
+        terp._seen([(w, *result), (reminder, "happened", "Finished")])
+        done.set()
+    terp._do(while_locked)
+    assert done.wait(2) and terp.watches == [w, reminder]
+    assert w.look()[0] == "nothing" and w.look()[0] == "happened"
+    assert "Failed" not in terp.state()["line"]
+
+
+def test_stop_clears_an_ongoing_watch_but_keeps_a_reminder(terp):
+    from terp.watch import Watch
+    reminder = Watch(FakeScreen(), shows="Order shipped")
+    ongoing = Watch(FakeScreen(), shows="Build failed", repeat=True)
+    terp.tell("watch", watch=reminder)
+    terp.tell("watch", watch=ongoing)
+    assert until(lambda: len(terp.watches) == 2)
+    handled = threading.Event()
+    terp._do(terp._seen, [(ongoing, "happened", "A build failed")])
+    terp._do(handled.set)
+    assert handled.wait(2) and ongoing in terp.watches
+    terp._do(terp._escape)
+    terp._do(terp._escape)
+    assert until(lambda: terp.watches == [reminder])
+
+
+@pytest.mark.parametrize("action", ["stop", "remove", "keep", "lock", "private"])
+def test_deferred_recurring_alert_respects_cancellation_but_timer_survives(terp, monkeypatch, action):
+    from terp.watch import Watch
+    w = Watch(FakeScreen(), shows="Build failed", repeat=True)
+    release, handled = threading.Event(), threading.Event()
+    pending, notices, sounds = [], [], []
+    monkeypatch.setitem(terp.settings, "sounds", True)
+    monkeypatch.setattr(terp.parts.services.system, "sound", sounds.append)
+    def job(p, goal):
+        release.wait(4)
+        return Outcome("done", "Over")
+    def alert():
+        terp.watches = [w]
+        terp.looked_at = time.monotonic()
+        # Hold just the worker callbacks scheduled by this result until after cancellation.
+        with monkeypatch.context() as m:
+            m.setattr(terp.parts, "later", lambda fn, *args: pending.append((fn, args)))
+            terp._seen([(w, "happened", "Build failed")])
+    terp.unseen = lambda: True
+    monkeypatch.setattr(terp.parts, "notify", lambda title, text="", **kw: notices.append(text))
+    terp.pilot.does["long"] = job
+    terp.said("long")
+    try:
+        assert until(lambda: terp.pilot.ran)
+        terp._do(alert)
+        terp.ring(type("R", (), dict(words="The pasta is ready")))
+        if action == "stop":
+            terp.stop()
+        elif action == "remove":
+            terp.remove_watch(str(id(w)))
+        elif action == "lock":
+            terp.away(True)
+            terp.away(False)
+        elif action == "private":
+            terp._do(monkeypatch.setattr, terp.parts, "shut", lambda s: "private")
+        terp._do(handled.set)
+        assert handled.wait(2) and (w in terp.watches) == (action not in ("remove", "stop"))
+        for fn, args in pending:
+            fn(*args)
+    finally:
+        release.set()
+    assert until(lambda: any("pasta" in text for text in terp.v.said))
+    assert [any("Build failed" in t for t in channel) for channel in (terp.v.said, notices)] == [action == "keep"] * 2
+    assert ("complete" in sounds) == (action == "keep")
+
+
+def watch_queue():
+    """Run the loop inline and hold the worker, without a desktop or a clock race."""
+    from types import SimpleNamespace
+    pending = []
+    a = Assistant(SimpleNamespace(settings={}, services=None, voice=None, pilot=None, hush=lambda: None,
+                                  later=pending.append, shut=lambda s: "", away=SimpleNamespace(now=lambda: False)))
+    a._do = lambda fn, *args: fn(*args)
+    return a, pending
+
+
+@pytest.mark.parametrize("event", ["stop", "remove", "lock", "unlock", "away", "private", "close", "keep"])
+def test_recurring_worker_checks_each_queued_read(event):
+    from terp.watch import Watch
+    a, pending = watch_queue()
+    s = FakeScreen([row(1, "text", "Ready")])
+    w = Watch(s, shows="Failed", repeat=True)
+    a.watches = [w]
+    s.reads = 0
+    a._look_out()
+    if event == "stop":
+        a._stop()
+    elif event == "remove":
+        a.remove_watch(str(id(w)))
+    elif event in ("lock", "unlock"):
+        a.away(True)
+        if event == "unlock":
+            a.away(False)
+    elif event == "away":
+        a.parts.away.now = lambda: True
+    elif event == "private":
+        a.parts.shut = lambda screen: "private"
+    elif event == "close":
+        a.closing = True
+    pending.pop(0)()
+    assert s.reads == int(event == "keep") and not a.looking
+    assert (w in a.watches) == (event not in ("stop", "remove", "private"))
+
+
+@pytest.mark.parametrize("event", ["unlock", "private"])
+def test_recurring_registration_and_long_reads_recheck_permission(event):
+    from terp.watch import Watch
+    a, pending = watch_queue()
+    first, second = FakeScreen(), FakeScreen()
+    one, two = [Watch(s, shows="Failed", repeat=True) for s in (first, second)]
+    epoch = a._watch_epoch
+    a.watches = [one, two]
+    first.rows, first.partial = [row(1, "area", "Log")], True
+    first.reads = second.reads = 0
+    whole = []
+    first.whole = lambda r: whole.append(r) or ""
+    one.whole -= 99
+    def changed(screen):
+        if event == "unlock":
+            a.away(True)
+            a.away(False)
+        else:
+            a.parts.shut = lambda s: "private"
+    first.on_read = changed
+    a._look_out()
+    pending.pop()()
+    assert (first.reads, second.reads, whole) == (1, 0, [])
+    assert a.watches == ([one, two] if event == "unlock" else [])
+    a.watches.clear()
+    a._on("watch", {"watch": one}, epoch)
+    assert not a.watches
+
+
+def test_recurring_read_spanning_lock_and_unlock_needs_fresh_confirmation(terp):
+    from terp.watch import Watch
+    s = FakeScreen([row(1, "text", "Ready")])
+    w = Watch(s, shows="Failed", repeat=True)
+    s.swap(1, label="Failed")
+    assert w.look()[0] == "nothing"
+    reading, resume, handled = threading.Event(), threading.Event(), threading.Event()
+    def pause(screen):
+        reading.set()
+        resume.wait(4)
+    s.on_read = pause
+    terp.tell("watch", watch=w)
+    assert reading.wait(2)
+    terp.away(True)
+    terp.away(False)
+    terp._do(resume.set)
+    assert resume.wait(2) and until(lambda: not terp.looking)
+    terp._do(handled.set)
+    assert handled.wait(2) and w in terp.watches
+    assert not any("Failed" in text for text in terp.v.said)
+    assert w.look()[0] == "nothing" and w.look()[0] == "happened"
+
+
 def test_watch(terp):
     class W:
         what = "the build"

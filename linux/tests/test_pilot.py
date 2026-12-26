@@ -552,6 +552,52 @@ def test_no_password_is_ever_typed():
 
 # ---- going, watching, thinking ----
 
+@pytest.mark.parametrize("allow", [True, False])
+def test_stop_while_checking_room_for_a_watch(allow):
+    p, _ = make(FakeScreen(), [{"do": "watch", "shows": "Order shipped"}])
+    def room(w):
+        p.halt()
+        return allow
+    p.room = room
+    result = p.run("tell me when the order is shipped")
+    assert result.status == "stopped" and not p.emit.of("watch") and not p.ran
+
+
+@pytest.mark.parametrize("step", [{"do": "wait", "seconds": .05}, {"do": "watch", "shows": "Error"}])
+@pytest.mark.parametrize("goal", ["Keep checking each session for errors until I say stop.",
+                                  "I want you to handle all my sessions and run everything while I'm gone",
+                                  "Monitor my agents until I tell you to stop"])
+def test_a_delay_cannot_substitute_for_sustained_supervision(goal, step):
+    p, b = make(FakeScreen(), [step, DONE(say="Finished.")])
+    result = p.run(goal)
+    assert result.status in ("ask", "fail", "unproven") and "window" in result.say
+    assert not p.emit.of("watch") and not b.asked and not p.ran
+
+
+def test_fixed_delay_and_quoted_request_are_ordinary():
+    for goal in ["Wait briefly", 'Type "Keep checking each session for errors until I say stop"']:
+        p, b = make(FakeScreen(), [{"do": "wait", "seconds": .05}, DONE(say="Waited.")])
+        assert p.run(goal).status == "done" and len(b.asked) == 1
+
+
+@pytest.mark.parametrize("goal", ["Keep watching this window for “Build failed” until I say stop.",
+                                  "Tell me every time this window says Build failed",
+                                  "Tell me every time this window says Build failed until I say stop"])
+def test_explicit_repeated_watch_stays_local_and_is_not_a_model_action(goal):
+    s = FakeScreen()
+    p, b = make(s, {"do": "fail", "say": "unsupported"})
+    assert p.run(goal).status == "done" and not s.did and not b.asked
+    watch, = p.emit.of("watch")
+    assert watch["watch"].repeat and watch["watch"].shows == "Build failed"
+    for args in [dict(quick=True), dict(guest=True)]:
+        p, b = make(s, {"do": "watch", "shows": "Build failed", "repeat": True})
+        p.run(goal, **args)
+        assert not any(getattr(w["watch"], "repeat", False) for w in p.emit.of("watch"))
+    p, _ = make(s, {"do": "watch", "shows": "Build failed", "repeat": True})
+    p.run("tell me when it fails")
+    assert not p.emit.of("watch")[0]["watch"].repeat
+
+
 def test_a_watch_is_enough():
     for end in ([], [{"do": "look"}], [{"do": "see"}], [DONE({"shows": "Order shipped"}, say="I'll tell you")]):
         p, b = make(FakeScreen(), [{"do": "watch", "shows": "Order shipped"}, *end])

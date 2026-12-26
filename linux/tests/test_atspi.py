@@ -202,6 +202,49 @@ def test_selection_after_square_press_skips_button_but_reads_labels(monkeypatch)
     assert button not in asked and status in asked
 
 
+def test_watch_never_follows_a_sibling_or_its_label(monkeypatch):
+    from terp.watch import Watch
+    secret = Thing(29, "Build failed")
+    sibling = window(secret, title="Private", role=69)
+    status = Thing(29, "Ready")
+    original = window(status, Thing(61, "", text="", rel=secret, states=ON | S.EDITABLE | S.FOCUSABLE))
+    bus = Bus(monkeypatch, original, sibling)
+    monkeypatch.setattr(S, "_pid", lambda bus: 4242)
+    monkeypatch.setattr(S.AtspiScreen, "_program", lambda self, name: "shop")
+    s = S.AtspiScreen(original.acc, is_private=lambda look: look.title == "Private")
+    w = Watch(s, shows="Build failed", repeat=True)
+    assert not w.present
+    sibling.states |= S.ACTIVE
+    assert w.look()[0] == w.look()[0] == "nothing"
+    status.name = "Build failed"
+    assert w.look()[0] == "nothing" and w.look()[0] == "happened"
+    assert not any(t in (sibling, secret) for t, _, _ in bus.asked)
+    assert (bus.root, S.ACC, "GetChildren") not in bus.asked
+    # A matching PID, title and window number cannot excuse a different accessible.
+    w.screen.acc = sibling.acc
+    bus.asked.clear()
+    assert w.look()[0] == "lost" and not bus.asked
+    assert "Build failed" in rows(s) and any(t is sibling for t, _, _ in bus.asked)
+
+
+def test_private_watch_stops_before_reading_area_text(monkeypatch):
+    from terp.watch import Watch
+    log = Thing(61, "Log", text="Ready", states=ON | S.MULTI_LINE)
+    original = window(log)
+    bus = Bus(monkeypatch, original)
+    monkeypatch.setattr(S, "_pid", lambda bus: 4242)
+    monkeypatch.setattr(S.AtspiScreen, "_program", lambda self, name: "shop")
+    s = S.AtspiScreen(original.acc, is_private=lambda look: look.title == "Private")
+    w = Watch(s, shows="Build failed", repeat=True)
+    assert any(t is log and op == "GetText" for t, _, op in bus.asked)
+    original.name = "Private"
+    bus.asked.clear()
+    assert w.look()[0] == "lost" and not w.screen.rows
+    with pytest.raises(Trouble, match="private"):
+        Watch(s, shows="Build failed", repeat=True)
+    assert not any(t is log for t, _, _ in bus.asked)
+
+
 def test_chess_same_tab_survives_renumbering_but_not_replacement(monkeypatch):
     from terp.chess_game import Match
     welcome = Thing(37, "Welcome", (10, 0, 90, 25))
