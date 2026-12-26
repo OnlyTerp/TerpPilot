@@ -111,7 +111,10 @@ def addons():
     check("one letter changed: it stays off, and he is told which file", "addon.py changed since you switched it on" in h.failed.get("notes", "") and any("addon.py changed" in str(c.get("text")) for c in s.cards), (h.failed, s.cards))
     (f / "addon.py").write_text(text, "utf-8"); (f / "helper.ps1").write_text("echo two", "utf-8"); h = start(s, "notes"); check("so does a script beside it, that no check reads", "helper.ps1 changed" in h.failed.get("notes", ""), h.failed)
     (f / "helper.ps1").write_text("echo one", "utf-8"); (f / "new.exe").write_bytes(b"MZ"); h = start(s, "notes"); check("and a file that came to it", "new.exe changed" in h.failed.get("notes", ""), h.failed)
-    (f / "new.exe").unlink(); (f / "__pycache__").mkdir(); (f / "__pycache__" / "x.txt").write_text("x"); h = start(s, "notes"); check("as it was: it starts again", on(h, "notes"), h.failed)
+    (f / "new.exe").unlink(); (f / "__pycache__").mkdir(); (f / "__pycache__" / "addon.cpython-311.pyc").write_text("x"); h = start(s, "notes"); check("as it was: it starts again, and Python's own copy of a file is no change", on(h, "notes"), h.failed)
+    for x in ("x.js", "gone.cpython-311.pyc", "addon.txt"):
+        (f / "__pycache__" / x).write_text("x"); h = start(s, "notes"); check(f"anything else among Python's own copies counts: {x}", f"{x} changed" in h.failed.get("notes", ""), h.failed); (f / "__pycache__" / x).unlink()
+    start(s, "notes")
     kept = s.data / "addons-read.json"; was = kept.read_text("utf-8"); kept.write_text(was[:40], "utf-8"); h = start(s, "notes"); check("the list is damaged: off, and not taken as it is", "nobody knows" in h.failed.get("notes", ""), h.failed)
     put("other"); extras.switch(s.data, "other", extras.prints(ADD / "other")); h = start(s, "notes", "other"); check("another one switched on after that does not wave it through", on(h, "other") and "nobody knows" in h.failed.get("notes", ""), h.failed); kept.write_text(was, "utf-8")
     # a compiled copy with the right date is what Python would run in place of the file that was read
@@ -123,7 +126,7 @@ def addons():
     f = put("goes", "from .part import x; return x()"); (f / "part.py").write_text("def x(): return 'one'\n", "utf-8"); got = {}; s.host.fill(got, (), setup("goes")); x = got["goes"]
     (f / "part.py").write_text("def x(): return 'two'\n", "utf-8"); w = said(lambda: x.serve(dict(do="goes"), None)); check("changed while it is on: it does nothing any more, and says why", "changed while it was on" in w and "Switch it on again" in w, w)
     w = said(lambda: x.real.serve({}, None)); check("nor does a thread of its own get the new file", "changed after it was read" in w, w)
-    (f / "part.py").write_text("def x(): return 'one'\n", "utf-8"); check("and with the old file it goes on", said(lambda: x.serve(dict(do="goes"), None)) == "one")
+    (f / "part.py").write_text("def x(): return 'one'\n", "utf-8"); check("with the old file back it stays off as well, until he switches it on again", "Switch it on again" in said(lambda: x.serve(dict(do="goes"), None)) and x.ended)
     n = 40; t = time.perf_counter(); [extras.prints(f) for _ in range(n)]; print(f"     reading its files again takes {1000 * (time.perf_counter() - t) / n:.1f} ms for {len(extras.prints(f))} files")
 
 

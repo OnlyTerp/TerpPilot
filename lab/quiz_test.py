@@ -155,7 +155,7 @@ def plain():
         check("the question is long ago, or there is none: on hold", lambda: moded("Give me a second", late) == (True, "hold", False) and (setattr(t, "asks", False), moded("Give me a second"), setattr(t, "asks", True))[1] == (True, "hold", False)); t.put = time.monotonic()
         check("about the test, and no answer", lambda: [on(x).get("act") for x in ("Let me think for a second", "It's on the tip of my tongue", "I can't think of it", "One more time")] == ["wait", "wait", "show", "again"])
         t.now = quiz.Item("minute", "It takes a ____."); check("the word itself is the answer", lambda: on("a minute").get("act") == "say"); t.now = by["chlorophyll"]
-        for c in tongue.ALL:
+        for c in [c for c in tongue.ALL if c in (sys.argv[1:] or {*tongue.ALL} - tongue.FILES)]:          # the five in languages.toml, or those that are named: all of them take minutes. lab/check.py names them
             tongue.use(c); lost = [(act, x, got) for act, ways in tongue.ALL[c].get("quiz", {}).items() for way in ways for x in tongue.spread(way) if (h.__setattr__("asked", tongue.en(x)), got := on(h.asked).get("act"))[1] != act]
             check(f"{c}: what he says about the test is no answer", lambda: set(tongue.ALL[c].get("quiz", ())) == {act for act, _ in quiz.IN} and not lost or lost[:5])
             check(f"{c}: a moment to think", lambda: moded(dict(es="Un momento", de="Moment", fr="Un instant", pt="Um momento", it="Un attimo").get(c, "One second")) == (True, "", True)); h.asked = ""

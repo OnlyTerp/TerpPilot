@@ -499,6 +499,8 @@ def pressed(names):
         return [[*NAMED[key], 256 * (NAMED[key][1] == 0 and key[0] != "f")]]
     if not held and len(key) == 1:
         return [str(names[-1])]
+    if held == ["shift"] and re.fullmatch(r"[a-z]", key):
+        return [key.upper()]
     return [[ord(key) - 32, ord(key) - 96, 8]] if held == ["ctrl"] and re.fullmatch(r"[a-z]", key) and key != "v" else None
 
 
