@@ -795,6 +795,28 @@ class Turns(unittest.TestCase):
             self.assertTrue(horizon.chess("Play chess until checkmate or stalemate, " + tail, None, []), tail)
         self.assertTrue(horizon.chess("Play chess by controlling the center", None, []))
 
+    def test_chess_ending_time_and_questions_belong_to_their_directive(self):
+        for goal in ("Play chess within the browser", "Play chess within this tab", "Play chess at my skill level",
+                     "Play chess until checkmate or stalemate, then report the score at my next break",
+                     "Play chess, then report the result within half an hour",
+                     "Play chess, then analyze the position at noon"):
+            self.assertTrue(horizon.chess(goal, None, []), goal)
+        for question in ("report whether you win by checkmate or on time",
+                         "report whether you win by checkmate or on time at my next break",
+                         "tell me if we win by checkmate or by resignation"):
+            goal = "Play chess, then " + question
+            self.assertTrue(horizon.chess(goal, None, []), goal)
+            self.assertEqual(list(horizon.required_endings(goal)), [])
+            self.assertEqual(horizon.ending("You lost by checkmate", goal, [])[0], "done")
+            self.assertEqual(horizon.ending("You lost by checkmate", "Win this chess game, then " + question, [])[0], "fail")
+        for tail in ("within the next two days", "within my lunch break", "at my next break",
+                     "and end with checkmate if possible or the bell rings",
+                     "until checkmate or stalemate if possible, or I get home",
+                     "then report the result but stop at noon",
+                     "then report the score at my next break, but stop before lunch",
+                     "then report whether you win by checkmate or on time and stop after 3 turns"):
+            self.assertFalse(horizon.chess("Play chess, " + tail, None, []), tail)
+
     def test_chess_ending_marker_does_not_truncate_alternatives(self):
         for marker in ("will do", "only"):
             base = "Play chess and end with checkmate if possible, otherwise stalemate " + marker
