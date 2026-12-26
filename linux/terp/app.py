@@ -815,8 +815,9 @@ class Assistant:
             raise Trouble("I don't dictate into a terminal")
         if gate.question(Step(do="type", text=text), s, text, gate.Context()):
             raise Trouble("I don't dictate into that box")
-        s.type(text + " ")
-        self.written.append((s.key, box.id if box is not None else None, text + " "))
+        written = text + core.word_space(text)
+        s.type(written)
+        self.written.append((s.key, box.id if box is not None else None, written))
 
     def _no_dictation(self, why: str, book: int) -> None:
         """This dictation cannot go on. A newer one can."""

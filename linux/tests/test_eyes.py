@@ -26,6 +26,27 @@ READER = ocr.Reader()
 WORDS = "Settings Network Display Sound Privacy account message from the quick brown fox Invoice 2048 total 19.99 Save Cancel Apply Tuesday water is off until noon please keep door open".split()
 
 
+@pytest.mark.parametrize("locale,want", [("zh-Hant-TW", "chi_tra"), ("zh_MO.UTF-8", "chi_tra"), ("ZH-hk", "chi_tra"), ("zh_CN", "chi_sim"), ("zh-Hans-HK", "chi_sim")])
+def test_chinese_ocr_language(monkeypatch, locale, want):
+    monkeypatch.setenv("LC_ALL", locale)
+    have = {"chi_tra", "chi_sim", "eng"}
+    monkeypatch.setattr(ocr, "installed", lambda: have)
+    assert ocr.tongue() == want + "+eng"
+    have.remove(want)
+    assert ocr.tongue() == next(iter(have - {"eng"})) + "+eng"
+    have.clear()
+    have.add("eng")
+    assert ocr.tongue() == "eng"
+
+
+def test_chinese_ocr_preserves_label_boundaries():
+    words = [ocr.Word(c, x, 0, 14, 16) for c, x in zip("保存取消", (0, 15, 64, 79))]
+    sight = Sight(Image.new("L", (100, 20)), Rect(0, 0, 100, 20))
+    sight._lines = sight._placed([words])
+    assert sight.text == "保存 取消" and sight.image is None
+    assert sight.find("取消")[0].text == "取消" and sight.find("取消")[0].at == Rect(64, 0, 29, 16)
+
+
 def font(size, name="DejaVuSans.ttf"):
     try:
         return ImageFont.truetype(name, size)

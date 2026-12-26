@@ -487,6 +487,22 @@ def test_dictation(terp):
     assert until(lambda: not terp.state()["dictating"]) and terp.pilot.ran == []
 
 
+def test_chinese_dictation_and_scratch_that(terp):
+    call(terp)
+    say(terp, "start dictation")
+    assert until(lambda: terp.state()["dictating"])
+    say(terp, "你好，")
+    say(terp, "世界")
+    say(terp, "再见。")
+    assert until(lambda: terp.d.s.row(1).value == "你好，世界再见。")
+    say(terp, "scratch that")
+    assert until(lambda: terp.d.s.row(1).value == "你好，世界")
+    terp.d.s.swap(1, value="你好，世界已改")
+    say(terp, "scratch that")
+    assert until(lambda: not terp.state()["dictating"]) and terp.d.s.row(1).value == "你好，世界已改"
+    assert not terp.pilot.ran
+
+
 def test_no_dictation_into_a_password(terp):
     terp.d.s.at = 2
     call(terp)

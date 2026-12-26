@@ -332,6 +332,13 @@ def flat(s: str) -> str:
     return " ".join(s.split())
 
 
+def word_space(left: str, right: str = "") -> str:
+    """A space between recognized pieces, or after a dictated phrase. Leave the pieces themselves alone."""
+    def compact(c: str) -> bool:
+        return bool(c and (_SIGN.fullmatch(c) or "\u3041" <= c <= "\u30ff" or c in "、。，：；！？《》〈〉【】（）「」『』"))
+    return "" if compact(left[-1:]) and (not right or compact(right[:1])) else " "
+
+
 def quote(v: Any) -> str:
     """As JSON. Everything that comes off the screen reaches a model this way."""
     return json.dumps(v, ensure_ascii=False)
