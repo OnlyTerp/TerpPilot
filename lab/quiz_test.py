@@ -125,6 +125,7 @@ def plain():
         I = lambda w: quiz.Item(w, "x " + quiz.GAP)
         for a, b in (("mitosis", "meiosis"), ("cathode", "anode"), ("nephron", "neuron"), ("hypertension", "hypotension"), ("endothermic", "exothermic"), ("1914", "1918"), ("afferent", "efferent"), ("immigration", "emigration"), ("macrophage", "microphage"), ("sulfate", "sulfite"), ("glucose", "glycose")): check(f"{b} is never taken for {a} by its sound", lambda: quiz.same(I(a), b) is not True)
 
+        for a, b in (("3.5", "thirty five"), ("35", "three point five"), ("12", "twelve point five")): check(f"a decimal is not a whole number: {a} and {b}", lambda: quiz.same(I(a), b) is not True)
         for a, b in (("200,000", "200 thousand"), ("1914", "nineteen fourteen"), ("1914", "nineteen hundred and fourteen"), ("2001", "two thousand and one"), ("a hundred", "one hundred"), ("3.5", "three point five"), ("25%", "twenty five"), ("Bismarck", "bis mark")): check(f"{a} is {b}", lambda: quiz.same(I(a), b) is True or (quiz.bare(a), quiz.bare(b)))
 
         # ---- what he says while a question is open, and what becomes of it in the real call
@@ -161,6 +162,12 @@ def plain():
             check(f"{c}: a moment to think", lambda: moded(dict(es="Un momento", de="Moment", fr="Un instant", pt="Um momento", it="Un attimo").get(c, "One second")) == (True, "", True)); h.asked = ""
         tongue.use("de"); check("Nochmal, Noch mal, Warte: they reach the test through the end of a turn", lambda: [call(x) for x in ("Nochmal", "Noch mal", "N\u00e4chste Frage", "Warte", "Beende den Test")] == [1] * 5); tongue.use("en"); h.asked = ""
         z.test = None
+
+        def covered(front):
+            z = quiz.Quiz(Host(tmp)); t = z.test = quiz.Test(types.SimpleNamespace(at=dict(window_id=1)), False); t.items = [quiz.Item("starch", "A ____ B")]
+            z.begin = lambda w, asks: (w.at["window_id"], asks)
+            return z.serve(dict(do="quiz"), types.SimpleNamespace(at=dict(window_id=front))) or t.asks
+        check("quiz me on this page uses the covers here, never those in another window", lambda: (covered(1), covered(2)) == (True, (2, True)))
 
         # ---- what comes back, and when
         day = [datetime.date(2026, 12, 23)]; quiz.today = lambda: day[0]; h = Host(tmp); z = quiz.Quiz(h); t = quiz.Test(None, True, False); it = quiz.Item("starch", "It stores it as ____.", [], "a tip"); f = Path(tmp) / "tests.json"

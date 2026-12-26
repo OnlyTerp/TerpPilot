@@ -160,7 +160,7 @@ def town():
     w = fresh(); got = tell(w, "Do I need an umbrella tomorrow?")
     check("without a town it asks, and nothing goes out", got.startswith("Which town are you in?") and not asked, (got, asked))
     check("an order in between is no town", w.quick("open youtube", None) is None and w.quick("stop", None) is None and w.quick("yes", None) is None)
-    talk = [t for t in ("Go back", "Louder", "New tab", "Whatever", "Good morning", "One second", "In five minutes", "I don't know", "Hello", "Who cares?", "None of your business", "I won't tell you", "How are you?", "Is that safe?", "Where are my files?", "Never mind", "Thank you") if w.quick(reflex.plain(t), None)]
+    talk = [t for t in ("Go back", "Louder", "New tab", "Whatever", "Good morning", "One second", "In five minutes", "I don't know", "Hello", "Who cares?", "None of your business", "I won't tell you", "How are you?", "Is that safe?", "Where are my files?", "Never mind", "Thank you", "Note to self", "Buy milk", "Shopping list, milk", "Read notes", "Pick up milk", "Get my notes", "Pay rent", "Dentist at eight", "Dentist 8 am") if w.quick(reflex.plain(t), None)]
     check("nor is anything else he may say then, so it is not sent out", not talk, talk)
     check("towns are", all(w.quick(reflex.plain(t), None) for t in ("Bath", "San Francisco", "I'm in New York", "near Oslo", "It's Portland, Maine")))
     got = tell(w, "I'm in London"); check("the answer is about what he asked", got == "Yes, take one: rain is likely in London, England tomorrow, in the afternoon.", got)

@@ -3507,8 +3507,9 @@ class TerpPilot:
         if isinstance(e.__cause__, pc.Declined) and not plain.refused(e):       # it says itself what became of it
             return "declined", f"Okay, {str(e).rstrip('.')}."
         if isinstance(e, PermissionError) and not e.errno and not plain.refused(e):        # what he was asked
-            return "declined", "Nobody answered, so " * isinstance(e, Unheard) + plain.declined(e, self.before or any(s["do"] not in GOING | {"look", "scroll"} for s in self.steps), [(label, None if at in self.covered else text) for at, (_, text, label) in self.filled.items()],
-                                                                                                          self.before or any(s["do"] not in GOING | {"look", "scroll", "set", "type"} for s in self.steps))
+            said = plain.declined(e, self.before or any(s["do"] not in GOING | {"look", "scroll"} for s in self.steps), [(label, None if at in self.covered else text) for at, (_, text, label) in self.filled.items()],
+                                  self.before or any(s["do"] not in GOING | {"look", "scroll", "set", "type"} for s in self.steps))
+            return "declined", tongue.say("Nobody answered, so " + tongue.say(said)) if isinstance(e, Unheard) else said
         return "declined" if plain.refused(e) else "fail", plain.failed(e)
 
     def undone(self, goal):

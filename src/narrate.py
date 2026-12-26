@@ -147,7 +147,7 @@ class Narrate:
                 raise RuntimeError("the setting could not be written")
             return "Okay, I say every step." if step["on"] else "Okay, I only tell you what came of it."
         if act == "clock":
-            return time.strftime("It is %A, %B ") + f"{time.localtime().tm_mday}." if step.get("day") else f"It is {when.clock(time.time())}."
+            return time.strftime("It is %A, %B ") + f"{time.localtime().tm_mday}." if step.get("day") else f"It's {when.clock(time.time())}."
         if act == "asked":                      # the logs have it once. What he hears of it is not written down a second time
             text = receipts.told(s.logs, step.get("answers"), step.get("span"))
             self.host.private()

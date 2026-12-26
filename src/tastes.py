@@ -97,7 +97,7 @@ NOTES = [(re.compile("(?i)" + rule), how) for rule, how in (
     (r"(?P<own>(?:the )?[\w' ]+?)(?: is|'s|,? that's) (?P<app>.+)", "known"))]
 ASKS = re.compile(r"(?i)\?|^(?:what(?! i mean by)|which|who|how|why|where|do|does|did|is|are|should|shall|can i|could i|maybe|perhaps|what if|never ?mind|forget)\b")
 AGAINST = re.compile(r"(?i)\b(?:\w+n't|do not|never|not|no longer|hate|stopped|stop|quit|done with|got rid of|can't stand|uninstalled|deleted|terrible)\b")
-SOMETIMES = re.compile(r"(?i)^(?:at|on|in|when|if|while|sometimes|for)\b.*\bi(?:'m)? (?:\w+ )?(?:use|using|on)\b|\bi (?:sometimes|also) use\b")
+SOMETIMES = re.compile(r"(?i)^(?:at|on|in|when|if|while|sometimes|for)\b.*\bi(?:'m)? (?:\w+ )?(?:use|using|on|prefer)\b|\bi (?:sometimes|also) use\b|\bi (?:use|prefer) .+? (?:at (?:work|home)|for (?:my )?work)\b")
 
 
 def flat(name):
@@ -207,7 +207,6 @@ def whole(notes, meant):
             at, app = got[:2], got[2]
             if kind := KINDS.get(at[1]) if at[0] == "name" else at[0] == "kind" and at[1]:       # "when I say mail I mean Outlook" is a name and his mail app, and the next word about either is about both
                 out = {x: y for x, y in out.items() if KINDS.get(x[1]) != kind or x[0] == "kind"} | {("kind", kind): app}
-                unsure.discard(("kind", kind))
             elif at in out and flat(out[at]) != flat(app) and not NOW.search(note):
                 unsure.add(at)
             else:
@@ -229,7 +228,7 @@ def whole(notes, meant):
         if at in out and flat(out[at]) != flat(app):
             unsure.add(at)
         out.setdefault(at, app)
-    return {at: app for at, app in out.items() if at not in unsure}
+    return {at: app for at, app in out.items() if at not in unsure and ("kind", KINDS.get(at[1])) not in unsure}       # "when I say my browser" names the same choice
 
 
 def of(memory):
@@ -284,7 +283,9 @@ def hit(goal, found, page, look, desktop, memory):
     text, own, app = got
     if found and (exact(desktop, own) or found.kind in ("close", "move") and any(flat(x["title"]) == flat(own) for x in desktop.windows())):
         return found
-    if not found and (reflex.called(own, look()) or desktop.has(own) and exact(desktop, own)):       # two buttons of that name, or an app that is not open: he may well mean those
+    if (not found or found.kind == "app") and reflex.called(own, look()):       # "OBS Studio" can hide a button called "Studio" from find()
+        return None
+    if not found and desktop.has(own) and exact(desktop, own):
         return None
     lets_in = lambda name: bool(envelope.REMOTE.search(name)) or envelope.launches(name, goal if own in KINDS else "")       # "the command center" does not ask for PowerShell
     if lets_in(app):                            # he said "the box", and it is a program that lets others in: that is asked, and not from here
