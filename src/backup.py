@@ -160,6 +160,7 @@ class Backup:
 
     def __init__(self, host, windows=None, wait=4):
         self.host, self.dir, self.tasks, self.bell = host, Path(host.data) / "backups", windows or scheduler.Tasks(host.data, "Backup"), getattr(host, "bell", lambda kind: None)("backup")
+        self.recent = None                     # the plan we just offered to run
         self.lock, self.over, self.stir, self.thread, self.near, self.wait, self.checked = threading.RLock(), threading.Event(), threading.Event(), None, 0, wait, 0       # near: when he last heard about them, for "run it now" and "stop that job"
         self.plans, self.unread = {}, {f.stem: False for f in (self.dir.glob("*.json") if self.dir.is_dir() else ()) if f.stem.isdigit()}         # unread: {number: is it damaged}
         self.fetch()
@@ -226,6 +227,10 @@ class Backup:
 
     # ---- the steps ---------------------------------------------------------------
     def serve(self, step, window):
+        offered = getattr(step, "offered", None)
+        if offered and (offered is not self.recent or self.plans.get(str(offered["id"])) is not offered or time.time() - offered["made"] >= 600):
+            raise Unsure("which backup do you mean?")
+        self.recent = None
         do = dict(make=self.make, list=self.list, verify=self.verify, now=self.now, drop=self.drop).get(str(step.get("act") or "make").casefold())
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for a backup; there is list, verify, now and drop")
@@ -381,6 +386,8 @@ class Backup:
         undo.note(self.host, "setting", f"{what}: {'backed up as before' if old else 'not backed up any more'}. The copies that are there stay.", lambda: self.back(p, old))
         if not at:
             return before + self.go(p)
+        if p.get("days"):
+            self.recent = p
         return f"Done. {what} will be backed up {rhythm(p)}" + f", the first time {moment(p['next'])}. Say run it now, and I do it right away." * bool(p.get("days")) + "." * (not p.get("days"))
 
     def put(self, p):
@@ -457,12 +464,31 @@ class Backup:
             return every
         folders = want & {*CAN_MOVE, "recordings", "screenshots"}
 
+        def title(text):
+            return re.findall(r"[^\W_]+", str(text).casefold().removeprefix("my ").removeprefix("the "))
+        asked = title(step.get("what") or "")
+        repeated = len(set(asked) & folders) < sum(x in folders for x in asked)
+
         def matches(p):
             # A folder in the destination or in a parent path is not a source. Never silently include another source.
             names = [bare(p.get("usual", {}).get(f) or os.path.basename(f)) for f, _ in p["from"]]
             sources = set().union(*names)
+            if asked and asked == title(listed(n for _, n in p["from"])):
+                return True                    # the complete name, including "Documents and Documents 2"
+            if repeated:
+                return False                   # two named sources cannot become one by dropping repeated words
             if folders or want & sources:
-                if not folders <= sources <= want or len(names) > len(sources):
+                if not folders <= sources <= want:
+                    return False
+                if len({frozenset(n) for n in names}) < len(names):
+                    # One Windows name can mean both OneDrive and the local folder. A namesake elsewhere is not one of them.
+                    extra = want - folders
+                    if not folders or extra and (any(asked == title(n) for _, n in p["from"]) or not extra <= bare(f"{p['where']} {rhythm(p)}")):
+                        return False
+                    system = self.host.addons.get("system")
+                    known = system.files.places if system else {}
+                    return {os.path.normcase(f) for f, _ in p["from"]} == {os.path.normcase(os.path.realpath(f)) for n in folders for f in known.get(n, ())}
+                if len(names) > len(sources):
                     return False
             return want - folders <= bare(f"{self.line(p)} {' '.join(f for f, _ in p['from'])}")
 
@@ -498,6 +524,8 @@ class Backup:
                 raise copies.Away()
         except copies.Away:
             return "I could not check the backup. The drive is not connected or its folder is gone."
+        if p.get("days") and p.get("made"):
+            self.recent = p
         if not counts and not left and not links:
             return "I found no original files to check."
         counts["unreadable"] += len(left)
@@ -704,13 +732,23 @@ class Backup:
         if not self.plans:
             return None
         if IT.fullmatch(t):                     # its last sentence was "say run it now". Without the "now" it can be about anything
-            last, now = max(self.plans.values(), key=lambda p: p["made"]), re.search(r"(?i)\bnow\b|right away", self.host.asked)
-            return Sure(do="backup", act="now", what=last["what"]) if fresh and now and time.time() - last["made"] < 600 else None
+            last, now = self.recent, re.search(r"(?i)\bnow\b|right away", self.host.asked)
+            if fresh and now and last and self.plans.get(str(last["id"])) is last and time.time() - last["made"] < 600:
+                step = Sure(do="backup", act="now", what=last["what"])
+                step.offered = last
+                return step
+            return None
         for act, m in (("drop", OFF.fullmatch(t)), ("now", NOW.fullmatch(t))):
             d = m.groupdict() if m else {}
             if m and (not d.get("job") or fresh):           # "stop that job" can be about something else
                 return Sure(do="backup", act=act, what=" ".join(filter(None, (d["a"], d["b"]))), **({"all": True} if d.get("all") else {}))
         return None
+
+    def noted(self, goal, r):
+        """After a different action, 'run it now' is not about the backup any more."""
+        last = next((s.get("do") for s in reversed(r.get("steps") or []) if s.get("do") != "done"), None)
+        if last != "backup":
+            self.recent, self.near = None, 0
 
     def around(self):
         if not ABOUT.search(str(self.host.said or "")):
@@ -726,6 +764,7 @@ class Backup:
     def forget(self):
         """Everything of him goes, so these go too. The copies are his files and stay."""
         with self.lock:
+            self.recent, self.near = None, 0
             for id in {*self.plans, *self.unread, *(self.there() or {})}:
                 with contextlib.suppress(OSError):          # one that stays finds no plan any more and does nothing
                     self.tasks.drop(id)

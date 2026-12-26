@@ -320,11 +320,11 @@ def another(root, name):
 
 
 def owners():
-    # Small real moves. No installed app, child process or network.
-    def ready(name):
+    # Small real moves. No installed app or network.
+    def ready(name, retired="gone"):
         root = OUT / ("owners " + name)
         home = root / ".update"
-        old = {"one": b"old\n", "gone": b"retired"}
+        old = {"one": b"old\n", retired: b"retired"}
         new = {"one": b"replacement", "two": b"added"}
         lay(root, old); lay(home / "new", new)
         plan, his, kept = renew.compare(root, new, {k: swap.same(v) for k, v in old.items()})
@@ -367,6 +367,74 @@ def owners():
               swap.stamp(at) == before and swap.read(home)["state"] == "switching"
               and (home / "old/gone").read_bytes() == b"retired")
 
+    module = "src/retired.py"
+    for how in ("new file", "identical copy", "junction", "last moment"):
+        root, home, plan = ready("retired " + how, module)
+        at, was = root / module, home / "old" / module
+        swap.forth(home, plan)
+        swap.mark(home, plan, state="trying")
+        original = swap.stamp(was)
+        rename = os.rename
+        def race(src, dst):
+            if dst == at and not at.exists():
+                at.write_bytes(b"mine")
+            return rename(src, dst)
+        if how == "junction":
+            import _winapi
+            at.parent.rmdir()
+            _winapi.CreateJunction(str(was.parent), str(at.parent))
+        elif how == "identical copy":
+            shutil.copy2(was, at)
+        elif how == "new file":
+            at.write_bytes(b"mine")
+        with mock.patch.object(os, "rename", race):
+            for attempt in range(2):
+                try: swap.settle(home)
+                except swap.Changed as e: assert "start TerpPilot again" in str(e)
+                else: raise AssertionError("declared a retired module restored over a reused path")
+                if not attempt: swap.up(home, plan["to"])
+        check(f"retired path reused ({how}): keep both copies and retry on next start",
+              swap.read(home)["state"] == "switching" and swap.stamp(was) == original
+              and at.read_bytes() == (b"retired" if how in ("junction", "identical copy") else b"mine"))
+        if how == "junction": at.parent.rmdir()
+        else: at.rename(root / "saved")
+        with mock.patch.object(swap, "mark", side_effect=InterruptedError):
+            try: swap.settle(home)
+            except InterruptedError: pass
+            else: raise AssertionError("missed the interruption after restoring the retired file")
+        check(f"after moving the conflict aside ({how}), replay a completed restore safely",
+              not was.exists() and swap.stamp(at) == original and swap.settle(home) and swap.settle(home)
+              and swap.read(home)["state"] == "back" and swap.stamp(at) == original
+              and (root / "one").read_bytes() == b"old\n" and not (root / "two").exists())
+
+    root, home, plan = ready("retired hard link")
+    swap.forth(home, plan)
+    del plan["retired"]
+    swap.mark(home, plan)
+    os.link(home / "old/gone", root / "gone")    # an earlier updater made a link before taking the original away
+    check("the original is still in place under both names", swap.settle(home)
+          and swap.read(home)["state"] == "back" and (root / "gone").read_bytes() == b"retired")
+
+    for how in ("edited", "replaced", "missing"):
+        root, home, plan = ready("backup " + how)
+        swap.forth(home, plan)
+        was = home / "old/gone"
+        if how == "missing":
+            was.unlink()
+        elif how == "edited":
+            was.write_bytes(b"changed")
+        else:
+            shutil.copy2(was, root / "copy")
+            os.replace(root / "copy", was)
+        changed = swap.stamp(was)
+        for attempt in range(2):
+            try: swap.settle(home)
+            except swap.Changed as e: assert ".update/old/gone" in str(e)
+            else: raise AssertionError("restored a changed backup")
+        check(f"the retired backup was {how}: keep rollback pending without touching either path",
+              swap.read(home) == plan and plan["state"] == "switching"
+              and swap.stamp(was) == changed and not (root / "gone").exists())
+
     root, home, plan = ready("line endings")
     (root / "one").write_bytes(b"old\r\n")
     try: swap.forth(home, plan)
@@ -384,6 +452,8 @@ def owners():
         "missing retired hash": lambda p: p | {"bytes": p["bytes"] | {"gone": None}},
         "bad original hash": lambda p: p | {"bytes": p["bytes"] | {"one": "invalid"}},
         "missing stamps": lambda p: {k: v for k, v in p.items() if k != "installed"},
+        "missing retired entry": lambda p: p | {"retired": {}},
+        "wrong retired hash": lambda p: p | {"retired": {"gone": [*p["retired"]["gone"][:3], "0" * 64]}},
         "bad file number": lambda p: p | {"installed": p["installed"] | {"one": [0, True, 0, "a" * 64]}},
         "bad stamp digest": lambda p: p | {"installed": p["installed"] | {"one": [0, 1, 0, "x" * 64]}},
         "false success": lambda p: dict(state="done", to=p["to"]),
@@ -411,6 +481,21 @@ def owners():
     check("without a usable plan, neither copy moves", (root / "one").read_bytes() == b"replacement"
           and (root / "two").read_bytes() == b"added" and (home / "old/one").read_bytes() == b"old\n"
           and (home / "old/gone").read_bytes() == b"retired" and not (root / "gone").exists())
+
+    (home / "plan.json").unlink()
+    (root / "src").mkdir()
+    shutil.copyfile(START, root / "src/start.py")
+    shutil.copyfile(CODE / "swap.py", home / "swap.py")
+    (root / "src/app.py").write_text("open('mixed', 'w').close()")
+    # Use the real entry point with the message box redirected to stdout.
+    code = ("import ctypes, runpy\n"
+            "ctypes.windll.user32.MessageBoxW = lambda hwnd, text, *a: print(text)\n"
+            "runpy.run_path('src/start.py', run_name='__main__')")
+    stopped = subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=root, timeout=12,
+                             creationflags=HIDE, capture_output=True)
+    check("neither plan survived: startup protects the originals instead of running mixed files",
+          stopped.returncode == 1 and b"plan is damaged" in stopped.stdout and not (root / "mixed").exists()
+          and (home / "old/gone").read_bytes() == b"retired", stopped)
 
     root, home, plan = ready("late start")
     swap.forth(home, plan)

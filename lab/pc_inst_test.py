@@ -65,6 +65,65 @@ Invoke-Expression ([IO.File]::ReadAllText($env:IT))
         said = get(rule); check(f"  where they are ({rule}): goes on", "does not allow" not in said and "it went to the internet" in said, said)
 
 
+def recovery():
+    """The manual updater must leave an interrupted in-app update to the installed app. No installer or web request here."""
+    root = HOME / "manual [update]"
+    for name in ("src/app.py", "data/setup.toml", ".venv/ready", "VERSION"):
+        path = root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text("1.0")
+    update = root / ".update"
+    body = piece("get.ps1", "    function Get-Names", "    function Ask-Start")
+    guard = body + piece("get.ps1", "    function Stop-Here", "    $offline =") + """
+$ErrorActionPreference = 'Stop'
+function Get-Release { throw 'attempted a download' }
+function Get-Version { '1.0' }
+function Wait-Closed { if ($env:LATE) { Set-Content -LiteralPath (Join-Path $update 'spare.json') 'late' }; return $true }
+& {
+    $Here = $env:TARGET
+    if ($env:HELD) { $held = [IO.File]::Open((Join-Path $Here '.update/spare.json'), 'Open', 'Read', 'None') }
+""" + piece("get.ps1", "    $new = -not", "    $had = if") + """
+    'proceeded'
+}
+exit $LASTEXITCODE
+"""
+    said, code = ps(guard, TARGET=str(root), TERPPILOT_HOME=str(root))
+    check("the release lookup can run without a recovery folder", code == 1 and "attempted a download" in said, said)
+    plan = '{"state":"switching","to":"2.0","files":[],"fresh":[],"gone":["retired.py"]}'
+    for name, files in (("only the spare", {"spare.json": plan, "old/retired.py": "mine"}),
+                        ("only the primary", {"plan.json": plan}), ("a damaged primary", {"plan.json": "{", "spare.json": plan}),
+                        ("neither valid", {"plan.json": "{}", "spare.json": "[", "old/retired.py": "mine"}),
+                        ("locked spare", {"spare.json": plan}),
+                        ("only the originals", {"old/retired.py": "mine"}), ("a manual update too", {"half": "1.0", "spare.json": plan})):
+        for key, data in files.items():
+            path = update / key; path.parent.mkdir(parents=True, exist_ok=True); path.write_text(data)
+        said, code = ps(guard, TARGET=str(root), TERPPILOT_HOME=str(root), HELD="1" if name == "locked spare" else "")
+        check(f"update.cmd leaves recovery alone before looking for a release: {name}", code == 1 and "keep the .update folder" in said and "download" not in said and
+              all((update / key).is_file() and (update / key).read_text() == data for key, data in files.items()), said)
+        shutil.rmtree(update)
+    update.mkdir(); (update / "half").write_text("1.0")
+    said, code = ps(guard, TARGET=str(root), TERPPILOT_HOME=str(root), LATE="")
+    check("a manual update alone may resume", code == 0 and "proceeded" in said and (update / "half").is_file(), said)
+    said, code = ps(guard, TARGET=str(root), TERPPILOT_HOME=str(root), LATE="1")
+    check("the app started an update while it was closing", code == 1 and "keep the .update folder" in said and (update / "spare.json").is_file(), said)
+    copy = body + """
+$ErrorActionPreference = 'Stop'
+$mark = Join-Path $env:TARGET '.venv/ready'
+$it = @{version='2.0'}
+function Get-Names {
+    if ($env:LATE) { Set-Content -LiteralPath (Join-Path $to '.update/spare.json') 'late' }
+}
+Copy-Over $env:TARGET $env:TARGET $env:TARGET
+'copied'
+"""
+    said, code = ps(copy, TARGET=str(root))
+    check("recovery began during a download: no copy starts", code != 0 and "copied" not in said and (root / ".venv/ready").exists() and (update / "spare.json").exists(), said)
+    (update / "spare.json").unlink()
+    said, code = ps(copy, TARGET=str(root), LATE="1")
+    check("a journal appeared during the copy: stop after cleaning up only the manual marker", code != 0 and "copied" not in said and not (update / "half").exists() and (update / "spare.json").is_file(), said)
+    (update / "spare.json").unlink()
+    said, code = ps(copy, TARGET=str(root), LATE="")
+    check("a clean manual copy leaves no marker or empty folder", code == 0 and "copied" in said and not update.exists(), said)
+
+
 def pythons():
     """Which Python it takes."""
     ask = re.search(r"\$ask = '(.*)'$", text("src/install.ps1"), re.M)[1].replace("''", "'")
@@ -155,6 +214,6 @@ if __name__ == "__main__":
     try: REAL = ps("'{0}' -f 42")[0].strip() == "42"
     except (OSError, subprocess.TimeoutExpired): REAL = False
     if not REAL: print("LOOK  no PowerShell here, so only the question to each Python was tried")
-    for part in (rules, pasted, pythons, places, cards, downloads) if REAL else (pythons,): part()
+    for part in (rules, pasted, recovery, pythons, places, cards, downloads) if REAL else (pythons,): part()
     shutil.rmtree(HOME, ignore_errors=True)
     print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))

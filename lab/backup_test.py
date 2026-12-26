@@ -199,11 +199,59 @@ def verify():
                 if len(blocks) == 2: raise pilot.Halt()
         h.L.check = stop; check("Stop interrupts the comparison", refuses(ask, "", pilot.Halt) and not h.L.report)
     finally: del copies.open
-    h.L.check = lambda: None; (top / "drive").rename(top / "away")
+    h.L.check = lambda: None
+    from unittest.mock import patch
+    put(src / "sub/deep/another"); put(src / "submarine/another")
+    scan = os.scandir
+    def blocked(path):
+        if os.path.normpath(path) == copies.long(str(denied)):
+            raise PermissionError("cannot list this folder")
+        return scan(path)
+    with patch.object(copies.os, "scandir", blocked):
+        denied = to / "sub"
+        said = ask()
+        check("a denied copy folder hides its descendants, not missing siblings with similar names", "1 unreadable" in said and "2 missing" in said and "1 different" not in said and "2 matches" in said, said)
+        denied = to
+        said = ask()
+        check("no listing of the copy: no claims of missing files or matches", "1 unreadable" in said and "0 matches" in said and "missing" not in said, said)
+    (top / "drive").rename(top / "away")
     check("an unplugged drive is not a match", "not connected" in ask() and not (top / "drive").exists())
 
 
+def two_documents():
+    h, b, top = rig("two-documents", start=False)
+    docs = h.addons["system"].files.places["documents"]
+    cloud = top / "OneDrive/Documents"; cloud.mkdir(parents=True); docs.insert(0, cloud)
+    try:
+        said = h.ask("back up my documents", what="documents", to=str(top / "drive"), days="daily")
+        p = b.plans["1"]
+        check("Windows has two Documents folders: two separate copies in one plan", p["from"] == [[str(cloud), "Documents"], [str(top / "Documents"), "Documents 2"]] and "Say run it now" in said, p)
+        b.noted("back up my documents", dict(steps=[dict(do="backup"), dict(do="done")]))
+        check("run it now follows that offer", "has started" in h.ask("Run it now") and b.tasks.ran == ["1"])
+        for said in ("check my documents backup", "verify the documents and documents 2 backup"):
+            check(said, "no original files" in h.ask(said))
+        old = h.quick("Run it now", None)
+        h.ask("run the documents backup now"); h.ask("run the documents and documents 2 backup now")
+        check("both names run only that plan", b.tasks.ran == ["1"] * 3)
+        check("the second label alone is not both folders", refuses(lambda: h.ask("run the documents 2 backup now"), "which", pilot.Unsure) and len(b.tasks.ran) == 3)
+        docs.pop()
+        check("a namesake outside the registered folders is not silently included", refuses(lambda: h.ask("check my documents backup"), "which", pilot.Unsure))
+        docs.append(top / "Documents")
+        stick = top / "stick"; stick.mkdir()
+        h.ask("a second copy", what="documents", to=str(stick), days="daily")
+        check("a destination distinguishes the plans", b.pick(dict(what="documents to stick")) == [b.plans["2"]])
+        for said in ("check my documents backup", "run the documents and documents 2 backup now", "stop backing up my documents"):
+            check(said + " needs a choice between two destinations", refuses(lambda: h.ask(said), "which", pilot.Unsure) and len(b.tasks.ran) == 3 and len(b.tasks.rows) == 2)
+        h.ask("change the second schedule", what="documents", to=str(stick), days=["fri"])
+        b.noted("open notes", dict(steps=[dict(do="sys")]))
+        check("run it now is not about a backup after another request", not h.quick("Run it now", None))
+        check("a pending run it now cannot follow a different request", old and refuses(lambda: b.serve(old, None), "which backup", pilot.Unsure) and len(b.tasks.ran) == 3)
+    finally:
+        b.close()
+
+
 def plans():
+    two_documents()
     h, b, top = rig("Pictures/plan", start=False); W = b.tasks; docs, to = str(top / "Documents"), str(top / "drive"); put(top / "Documents/a.txt"); step = dict(what="documents", to=to, days=["sun"], at="20:00")
     h.yes = False; no = refuses(lambda: h.ask("back up my documents", **step), "said no", pilot.No); what, item = h.cards[-1]
     check("the question says what, where to and when, and a no sets nothing up", no and what == f"Back up Documents to {to}, every Sunday at 8 PM" and to in item and "Nothing you have there is deleted" in item and "while TerpPilot is closed" in item and "same disk" in item and not W.rows and not list(top.rglob("*.json")), (what, item)); h.yes = True

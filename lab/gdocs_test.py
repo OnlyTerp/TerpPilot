@@ -110,7 +110,64 @@ def document_copies():
         check("a change in the original tab during the read invalidates the result", refuses("tab changed", find) and not g.kept)
 
 
+def interrupted():
+    """A key can wait twice for a modifier. Only completed sends belong to the interrupted cell."""
+    cell = (2, 0)
+    for value, prefix in (("First line\nSecond line", "First"), ("First line\nSecond line", "First line"),
+                          ("First line\nSecond line", "First line\n"), ("First line\n\nSecond line", "First line\n\nSec"),
+                          ('=IF(A1,\n"Monday", "Friday")', '=IF(A1,\n"Mon')):
+        g = gdocs.Gdocs(Fake())
+        w = Fake(at={"window_id": 1}, body=[], text="", away=False, keys=[])
+        w.url = gdocs.HOST + "/spreadsheets/d/book/edit#gid=1"
+        w.read = lambda: Fake(url="about:blank") if w.away else w
+        at = Fake(GetCurrentPropertyValue=lambda _: w.text, CurrentHasKeyboardFocus=True)
+        on = dict(cells=at, bar=dict(el=Fake(CurrentClassName="")))
+
+        def stay(*_):
+            if w.away:
+                raise pc.Trouble("another tab")
+
+        def send(text, sure, ready):
+            for char in text:
+                ready()
+                ready()
+                w.keys.append(char)
+                w.text += char
+                w.away = w.text == prefix
+
+        def chord(keys, stay=None):
+            if stay: stay()
+            assert keys == "alt+enter"
+            w.keys.append(keys)
+            w.text += "\n"
+            w.away = w.text == prefix
+
+        w.chars, w.chord, g.stay = send, chord, stay
+        g.tour = lambda window, cells, do, *args, **kw: {c: do(on, c) for c in cells}
+        key, was, kept = g.fits(w), {cell: "=A1+1" if value.startswith("=") else "Original"}, {}
+        g.shows = lambda *_: was[cell]
+        ok = refuses("another tab", lambda: g.write(w, {cell: value}, was, kept))
+        check(f"the last completed letter or line break: {prefix!r}", ok and w.text == prefix and isinstance(kept.get(cell), undo.Begun) and kept[cell] == prefix, kept)
+        count = len(w.keys)
+        back = lambda: g.unput(w, key, was, kept, {})
+        check("not on the other tab", refuses("not showing", back) and len(w.keys) == count)
+        w.away = False
+        on.update(before=was[cell], same=0, least=.01, calm=True)
+        on["bar"]["el"].GetCurrentPropertyValue = lambda _: prefix.replace("\n", "\r\n") + "\r\n"
+        check("remove only the formula bar's own line break", gdocs.Gdocs.shows(g, on, undo.Begun(prefix)) == prefix)
+        for changed in (prefix[:-1], prefix + "!", prefix.swapcase(), prefix.replace("\n", " "), "'" + prefix):
+            if changed == prefix: continue
+            g.shows = lambda *_: changed
+            check(f"leave his later edit {changed!r}", refuses("changed", back) and len(w.keys) == count)
+        with patch.object(g, "shows", side_effect=[prefix, prefix.swapcase()]):
+            check("an edit between the two reads also stays", refuses("in it now", back) and len(w.keys) == count)
+        g.shows = lambda *_: prefix
+        with patch.object(g, "write", return_value=was) as restore:
+            check("put back the old cell", back() == [] and restore.call_args.args[1] == was)
+
+
 def plain_words():
+    interrupted()
     document_copies()
     at = "https://docs.google.com/"
     for url, want in ((at + "spreadsheets/d/AB-c_1/edit?gid=12#gid=34", ("spreadsheets", "34")), (at + "spreadsheets/u/1/d/AB/edit", ("spreadsheets", "")), (at + "document/d/AB/edit?tab=t.0", ("document", "t.0")), (at + "document/u/0/d/AB/view", ("document", "")),
@@ -315,6 +372,15 @@ def writing(R):
         finally: page.Page.chars = send
     ok = off_he_goes("G2"); home(); R.js("document.getElementById('t-name-box').focus(); 1"); half = R.raw().get("G6"); R.js("document.getElementById('keys').focus(); 1"); out = R.undo()
     check("he goes to another tab in the middle of a word, and half of it stays in the cell: undo knows that as its own", ok and half and "4word".startswith(half) and R.raw() == was, (half, out, R.raw()))
+    def first(h, text, sure=False, stay=None):
+        send(h, text, sure, stay)
+        if text == "t":
+            w.click(chat)
+            undo.until(lambda: any(t["selected"] and t["label"].startswith("Chat") for t in page.tabs(R.hwnd)), 2)
+    with patch.object(page.Page, "chars", first):
+        ok = refuses("another tab", lambda: R.step(do="gsheet", put="First line\nSecond line", at="A2"))
+    home(); R.js("document.getElementById('t-name-box').focus(); 1"); half = R.raw().get("A2"); R.js("document.getElementById('keys').focus(); 1"); out = R.undo()
+    check("he leaves before the first line break: undo restores the original cell", ok and half == "First" and out[0] and R.raw() == was and R.js("S.keys", "Chat") == 0, (half, out, R.raw()))
     try: check("he goes to another tab in the middle: it ends there, and not one key goes to that page", off_he_goes("G2") and R.js("S.keys", "Chat") == 0, R.js("S.keys", "Chat"))
     finally: page.Page.chars = send
     check("undo from there does nothing to that page either", "not showing" in R.undo()[1] and R.js("S.keys", "Chat") == 0)

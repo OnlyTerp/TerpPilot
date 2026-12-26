@@ -86,6 +86,8 @@ def money(text):
 
 def held(want, got):
     """Is that what was put in? The bar shows a formula as it is written, and a date or a time in the sheet's own way."""
+    if isinstance(want, undo.Begun) or isinstance(got, undo.Begun):
+        return want == got              # no folding case, spaces, line breaks or literal formulas for a partial edit
     if str(want).lstrip().removeprefix("'").startswith("="):
         def formula(text):              # spaces and capitals in quoted text are part of the value
             parts = re.split(r"""("[^"]*"|'[^']*')""", str(text).strip().removeprefix("'"))
@@ -556,9 +558,10 @@ For other questions about the text use page."""
 
     def hit(self, window, on, keys, at):
         """A key for where the cursor has to be. He can have gone to another tab since the last look, or clicked beside it."""
-        self.stay(window, on)
-        self.at_it(on, at)
-        window.chord(keys)
+        def ready():
+            self.stay(window, on)
+            self.at_it(on, at)
+        window.chord(keys, stay=ready)   # after waiting for him to let go of any modifiers
 
     @staticmethod
     def that_cell(on, at):
@@ -583,16 +586,17 @@ For other questions about the text use page."""
             on["half"] = on.get("half") or at is on.get("cells")    # then he stays there, and is not taken back to where he was before
             raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
 
-    def type(self, window, on, text, at):
+    def type(self, window, on, text, at, *, precise=False):
         """Letters for where the cursor has to be, and that is looked at before each one: what he clicked meanwhile would get them. The first one can open a box, such as the one that says that a cell is protected,
         and that takes the cursor. So it is waited for until it shows."""
         shown = lambda: str(at.GetCurrentPropertyValue(page.VALUE) or "")
 
         def there():
-            on["typed"] = on["sent"]            # the previous send returned before this check
+            if not precise:
+                on["typed"] = on["sent"]
             self.stay(window, on)
             self.at_it(on, at)
-            on["sent"] = text[:len(on["sent"]) + 1]          # one more goes out now
+            on["sent"] = text[:len(on["typed"]) + 1]          # one more goes out now
         on["sent"] = on["typed"] = ""
         if not text:
             return
@@ -602,8 +606,11 @@ For other questions about the text use page."""
         if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
             on["echo"] = False                  # this box does not say what is typed into it
         if text[1:]:
-            window.chars(text[1:], True, there)
-            on["typed"] = on["sent"]
+            # A held modifier can cause two checks for one letter. Count completed
+            # sends, not checks, when a line must be joined to earlier ones.
+            for piece in text[1:] if precise else (text[1:],):
+                window.chars(piece, True, there)
+                on["typed"] = on["sent"]
         if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()) or not self.that_cell(on, at), .3, .003) or not self.that_cell(on, at):
             there()                             # the browser says it late when he clicks on another cell: that one has the rest of it then
 
@@ -711,7 +718,14 @@ For other questions about the text use page."""
         hasty = not late and on["same"] > 2
         wait = min(.4, max(on["least"], 3 * late)) if late else .1 if hasty else .4
         while True:
-            now, at = says(on["bar"]), time.perf_counter()
+            if isinstance(want, undo.Begun):
+                # The bar pads its text with one final newline. Preserve any
+                # line break or space before that, even at the end of a prefix.
+                value = on["bar"]["el"].GetCurrentPropertyValue(page.VALUE)
+                now = str(value or "").replace("\r\n", "\n").removesuffix("\n")
+            else:
+                now = says(on["bar"])
+            at = time.perf_counter()
             if now != last:
                 last, since = now, at
             if now != on["before"] and not new:
@@ -731,7 +745,7 @@ For other questions about the text use page."""
 
     def walk(self, window, cells, want=None):
         """What is in these cells right now, exactly: {(row, column): text}. want: what should be in them."""
-        return self.tour(window, cells, lambda on, at: self.shows(on, want and want[at]), again=True)
+        return self.tour(window, cells, lambda on, at: self.shows(on, want.get(at) if want else None), again=True)
 
     def write(self, window, want, was, kept):
         """Type these values into the cells and read each one back. was: what is in them as far as anybody knows; a cell with something else in it ends it there.
@@ -749,13 +763,15 @@ For other questions about the text use page."""
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
             on["sent"] = on["typed"] = ""
+            completed = []
             try:
                 if not want[at]:
                     self.hit(window, on, "delete", on["cells"])
                 for n, line in enumerate(raw(self.local(key, want[at])).split("\n") if want[at] else ()):
                     if n:
                         self.hit(window, on, "alt+enter", on["cells"])
-                    self.type(window, on, line, on["cells"])
+                        completed.append(on["typed"])   # the line break itself went through
+                    self.type(window, on, line, on["cells"], precise="\n" in want[at])
                 if slow and want[at]:                   # a sheet likes to finish a word from the cells above it: take that away again
                     time.sleep(.15)
                     self.hit(window, on, "delete", on["cells"])
@@ -764,8 +780,8 @@ For other questions about the text use page."""
                     raise
                 # Keep a precise prefix only when we know how many keys went
                 # through. A shorter prefix typed later is the user's edit.
-                if on["typed"] and "\n" not in want[at]:
-                    kept[at] = undo.Begun(on["typed"])
+                if typed := "\n".join([*completed, on["typed"]]):
+                    kept[at] = undo.Begun(typed)
                 on["half"] = True
                 raise type(e)(f"{e}. A part of it can be in {named(at)} now") from None
             kept[at] = want[at]
@@ -858,17 +874,15 @@ For other questions about the text use page."""
             self.here(window, key)
         except Trouble:
             raise undo.Left("That sheet is not showing any more, so its cells stay as they are.")
-        seen = self.walk(window, kept)
-        other = {c for c, x in seen.items() if not held(was[c], x)}         # not as it was
-        def ours(c):
-            if isinstance(kept[c], undo.Begun):
-                return seen[c] in (kept[c], "'" + kept[c])
-            return held(now.get(c, kept[c]), seen[c])
-        mine = {c: was[c] for c in kept if c in other and ours(c)}
+        partial = {c: x for c, x in kept.items() if isinstance(x, undo.Begun)}
+        seen = self.walk(window, kept, partial)
+        other = {c for c, x in seen.items() if (was[c] != x if c in partial else not held(was[c], x))}
+        mine = {c: was[c] for c in kept if c in other and held(now.get(c, kept[c]), seen[c])}
         if not mine:
             raise undo.Left("You changed those cells since, so I left them.") if other else undo.Gone("Those cells are as they were already.")
         self.kept.pop(window.at["window_id"], None)
-        got = self.write(window, mine, {c: seen[c] for c in mine}, {})
+        # Keep the exact check when write reads the cell again, just before typing.
+        got = self.write(window, mine, {c: partial.get(c, seen[c]) for c in mine}, {})
         if any(not held(v, got[c]) for c, v in mine.items()):
             raise Trouble("not every cell took its old value")
         his = len(other) - len(mine)
