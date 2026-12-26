@@ -144,7 +144,12 @@ final class Shortcut {
         return success
     }
     /// Gives the name of the one it got, or nothing.
-    func usePen() -> String? { Self.pens.indices.first { take($0, Self.pens[$0]) }.map { Self.pens[$0].name } }
+    func usePen(refresh: Bool = false) -> String? {
+        for i in Self.pens.indices {
+            if take(i, Self.pens[i], refresh: refresh) || binding.active == i { return Self.pens[i].name }
+        }
+        return nil
+    }
 }
 
 /// macOS's own voice, made on this Mac.

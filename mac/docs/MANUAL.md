@@ -169,7 +169,7 @@ A video that says "Hey Terp" can wake it.
 
 | | |
 |---|---|
-| Hold ⌃⌥D, speak, let go | Typed where the cursor is, without a call and without a model. If another app has that key, Terp takes the next free one; Settings shows which |
+| Hold ⌃⌥D until Dictating appears, speak, then let go | Typed where the cursor is, outside a call. If another app has the key, Settings shows the one that works. Free ⌃⌥D and use Retry next to Dictation to reclaim it. |
 | The same with text selected: "shorter", "more polite", "make it a list", "fix the spelling" | Your brain rewrites it. If a name, a number or a link would get lost, it stays as it was |
 | "Start dictation" in a call, "done" to end it | For longer texts. Escape twice and three minutes without a word end it, too |
 | "comma", "new line", "bullet point", "open quote … close quote", "all caps urgent", "ada dot king at example dot com" | Written as signs, layout and addresses |

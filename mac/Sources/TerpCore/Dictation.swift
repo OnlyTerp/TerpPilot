@@ -45,6 +45,26 @@ extension String {
 /// What was heard, as it should be written. Rules only, no model, so nothing is ever made up. The same rules as on Windows, in src/dictate.py.
 /// A sign that is said is only taken for one where nobody would say it as a word: "the Victorian period" stays.
 public enum Dictation {
+    /// Where the user was dictating, captured before the microphone opens.
+    /// No selected text or field contents are needed to recognize it again.
+    public struct Target: Sendable {
+        public let window: Int
+        let field: Int
+        private let page: String
+
+        public init?(_ screen: Screen) {
+            guard !screen.isClosed, let box = screen.focused(), box.enabled,
+                  box.label != AXScreen.hidden, !Pilot.needsYes(Step(["do": "type", "text": ""]), screen) else { return nil }
+            window = screen.key; field = box.id; page = screen.currentPage
+        }
+
+        public func matches(_ screen: Screen) -> Bool {
+            guard screen.key == window, !screen.isClosed, screen.currentPage == page,
+                  let box = screen.focused(), box.id == field, box.enabled, box.label != AXScreen.hidden else { return false }
+            return !Pilot.needsYes(Step(["do": "type", "text": ""]), screen)
+        }
+    }
+
     private static let um = #"(?:um+|uh+|uhm+|erm+)\b(?![-'’])"#
     private static let firstUm = Pat(#"(^|[.!?]\s+|\n)(?:"# + um + #"[,.]?\s*)+(\w?)"#), moreUm = Pat(#"(?<!\bword)(?:[,.]?\s+"# + um + #")+[,.]?(?=\s|$)"#)
     private static let twice = Pat(#"\b(the|a|an|to|of|and|i|we|my|your|for|with)(?:,? \1\b)+"#)

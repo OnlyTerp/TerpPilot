@@ -139,8 +139,18 @@ import TerpCore
             t.demoTalkDown(at: 1)
             check("declining Talk leaves no held key", !t.hasTalkPressForTest && !t.open)
             t.prefs.ready = true
+            t.demoDictation(from: 10, to: 10.1)
+            check("a quick dictation tap explains the hold", !t.open && t.line.hasPrefix("Hold "))
+            t.demoDictation(from: 11, to: 12.2)
+            check("queued key events retain their physical hold duration", t.open)
+            await wait(3) { !t.open }
+            check("a real hold without audio reports an empty capture", !t.open && t.line == "I heard nothing")
+            t.demoDictation(from: 13, to: 14)
+            t.stop()
             t.pretend(.listening, open: true, "")
             t.demoTalkUp(at: 2)
+            await wait(0.5)
+            check("a stopped dictation cannot end a new call", t.open && !t.busy && t.line.isEmpty)
             check("an old release leaves the next call open", t.open && !t.hasTalkPressForTest)
             for (start, rest, whole) in [
                 ("I want you", "set a timer for 8 minutes", "I want you to set a timer for 8 minutes"),
