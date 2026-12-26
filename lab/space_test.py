@@ -4,7 +4,7 @@
     python lab/space_test.py real C [end]    only looks: how far a count of a real drive gets in 6 seconds, and with end what it takes in all. No names are printed
     python lab/space_test.py plan       the real planner with the full prompt: which step does it take?
 """
-import ctypes, hashlib, os, random, shutil, subprocess, sys, tempfile, threading, time, types, winreg
+import ctypes, hashlib, os, random, shutil, subprocess, sys, tempfile, threading, time, types, winreg, zipfile
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import pywintypes, win32file
@@ -148,6 +148,20 @@ try:
     (D / "Documents/.git").mkdir(); ask("find duplicate pictures"); lines = "\n".join(H.cards[-1][2]); check("Documents that are a project are left out, the rest is looked at", "the same as" in lines and "in a1," not in lines, lines[-300:]); back(); (D / "Documents/.git").rmdir()
     old = put("Downloads/tool setup.msi", one(0, 5000), 60 * 86400)
     H.yes = False; said, _ = ask("free up some space"); check("free up space: copies and old installers in one plan", any("tool setup.msi" in x and "an old installer" in x for x in H.cards[-1][2]) and any("the same as" in x for x in H.cards[-1][2]) and "one of each" not in H.cards[-1][0], H.cards[-1][0]); H.yes = True
+    archive = D / "Downloads/ForCleanup/contract.zip"
+    archive.parent.mkdir()
+    with zipfile.ZipFile(archive, "w") as z: z.writestr("terms.txt", b"before")
+    put("Downloads/ForCleanup/contract.zip", archive.read_bytes())
+    terms = put("Downloads/ForCleanup/contract/terms.txt", b"before")
+    F.files.places["downloads"].append(archive.parent)
+    H.meanwhile = lambda: terms.write_bytes(b"edited")
+    try:
+        result = refuses(lambda: S.serve({"do": "space", "act": "free", "in": str(archive.parent)}, None), "nothing was moved")
+        check("free space keeps the original when the extracted text changes during approval", result and any("contract.zip" in line and "already unpacked" in line for line in H.cards[-1][2]) and archive.exists() and terms.read_bytes() == b"edited", result)
+    finally:
+        H.meanwhile = None
+        F.files.places["downloads"].pop()
+        archive.unlink(missing_ok=True); terms.unlink(); terms.parent.rmdir(); archive.parent.rmdir()
     for i in range(700): put(f"Pictures/many/{'long name ' * 8}{i} (1).png", first[1])
     ask("find duplicate pictures"); long = "\n".join(H.cards[-1][2]); check("a list too long for the card: the yes is only for what is on it", len(long) <= 28000 and "can go after these" in H.terppilot.report, (len(long), H.terppilot.report)); back(); shutil.rmtree(D / "Pictures/many")
 
@@ -221,7 +235,7 @@ try:
     go = lambda text, act=None: (r := soak.later(A, text), act and soak.until(lambda: A.pending) and act(), r(40))[-1]
     r = go("Find duplicate pictures.", lambda: A.answer(False, "click")); check("the app: a list on the card, and a no moves nothing", len(cards()) == 1 and cards()[0]["many"] and cards()[0]["item"].count("the same as") > 30 and "left everything" in r[1] and tree() == was, (r, cards()))
     r = go("Find duplicate pictures.", A.stop); check("the app: stop while it asks moves nothing", r[0] == "stopped" and tree() == was, r)
-    r = go("Find duplicate pictures.", lambda: A.answer(True, "click")); check("the app: a yes", "in the Recycle Bin" in r[1] and len(tree()) < len(was) - 30, r); r = go("undo that"); check("the app: undo that", tree() == was, r)
+    r = go("Find duplicate pictures.", lambda: A.answer(True, "click")); check("the app: a yes", "in the Recycle Bin" in r[1] and len(tree()) < len(was) - 30, r); r = go("undo that"); check("the app: undo that", tree() == was, (r, list(tree().items() ^ was.items())[:6]))
     soak.how(steps=[dict(do="space", act="startup", app="Lark", to="off"), dict(do="answer", say="Lark is switched off.")]); now = dump(REG); r = go("Lark has no business being there in the morning", lambda: A.answer(False, "click")); check("the app, through the planner: his no holds, and it is not told as done", r[0] == "declined" and "switched off" not in r[1] and dump(REG) == now, r)
     n = len(cards()); r = go("what is taking up space in my videos"); check("the app: numbers, and no question", r[0] == "done" and "film.mkv" in r[1] and len(cards()) == n, r); A.close()
 except Exception:

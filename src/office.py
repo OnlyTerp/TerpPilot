@@ -516,13 +516,14 @@ class Excel:
 
     def now(self, s):
         """What is in the cells of this change now. In new rows that is nothing, or else he wrote there and they stay."""
-        sheet, box = self.book.Worksheets(s[1]), s[2]
-        if s[0] == "lines":
-            return self.win.Application.WorksheetFunction.CountA(sheet.Range(lines(box)))
-        return self.formulas(box, sheet) if s[0] == "cells" else None
+        what, sheet, box, _ = s
+        self.on(sheet)
+        if what == "lines":
+            return self.win.Application.WorksheetFunction.CountA(self.cells(lines(box)))
+        return self.formulas(box) if what == "cells" else self.looked(box, what)
 
     def back(self, title, kept):
-        if not kept or [self.now(s) for s in kept[0]] != kept[1]:
+        if not kept or None in kept[1] or [self.now(s) for s in kept[0]] != kept[1]:
             return False
         for what, sheet, box, old in reversed(kept[0]):
             self.on(sheet)
