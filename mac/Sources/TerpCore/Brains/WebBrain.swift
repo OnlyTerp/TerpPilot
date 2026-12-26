@@ -70,6 +70,8 @@ public final class WebBrain: Brain, @unchecked Sendable {
     /// The models an OpenAI-style server offers, and the address that worked.
     public static func models(address: String, key: String) async throws -> (address: String, names: [String]) {
         var at = address.hasSuffix("/") ? String(address.dropLast()) : address
+        let mayTryV1 = pathless(at)
+        var triedV1 = false
         while true {
             guard let url = URL(string: at + "/models"), let h = url.host else { throw Down("That is not a working address for a model.") }
             var r = URLRequest(url: url, timeoutInterval: 8)
@@ -78,14 +80,35 @@ public final class WebBrain: Brain, @unchecked Sendable {
             do {
                 let (d, a) = try await URLSession.shared.data(for: r, delegate: Stay())
                 let code = (a as? HTTPURLResponse)?.statusCode ?? 0
-                guard code == 200 else { throw Down(code == 401 || code == 403 ? "\(h) wants a key." : "\(h) answered, but gave no list of models (\(code)). Does the address end in /v1?") }
-                let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-                return (at, ((o?["data"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String })
+                let names = listed(d)
+                if mayTryV1, !triedV1, code == 404 || (code == 200 && names == nil) {
+                    triedV1 = true; at += "/v1"; continue
+                }
+                if triedV1 {
+                    guard code == 200, let names else { throw Down(code == 401 || code == 403 ? "\(h) wants a key." : "\(h) answered, but gave no list of models (\(code)).") }
+                    return (at, names)
+                }
+                let hint = " Does the address end in /v1?"
+                guard code == 200 else { throw Down(code == 401 || code == 403 ? "\(h) wants a key." : "\(h) answered, but gave no list of models (\(code)).\(hint)") }
+                return (at, names ?? [])
             } catch let e as URLError {
                 if e.code == .cannotFindHost, let other = inNetwork(at) { at = other; continue }
                 throw Down(e.code == .timedOut ? "\(h) did not answer. Is it running, and is the name right?" : why(e, h, "It"))
             }
         }
+    }
+
+    /// Keep the valid ids from a model list, including a mixed list with legacy rows that have no text id.
+    private static func listed(_ data: Data) -> [String]? {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = o["data"] as? [[String: Any]] else { return nil }
+        let names = rows.compactMap { $0["id"] as? String }
+        return rows.isEmpty || !names.isEmpty ? names : nil
+    }
+
+    /// Only a plain http(s) origin: adding /v1 must not alter a path, query, or fragment.
+    private static func pathless(_ address: String) -> Bool {
+        guard let u = URLComponents(string: address), let scheme = u.scheme?.lowercased(), ["http", "https"].contains(scheme), u.host?.isEmpty == false else { return false }
+        return u.path.isEmpty && u.query == nil && u.fragment == nil
     }
 
     private var host: String { URL(string: address)?.host ?? address }
