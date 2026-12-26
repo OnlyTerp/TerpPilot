@@ -52,6 +52,7 @@ class App:
     dbus: bool = False
     terminal: bool = False
     workdir: str = ""
+    no_display_only: bool = False       # absent from menus, but allowed on this desktop
 
     @property
     def program(self) -> str:
@@ -544,10 +545,11 @@ class Apps:
         own = lambda k: next((unescape(e[f"{k}[{x}]"]) for x in langs if e.get(f"{k}[{x}]")), unescape(e.get(k, "")))
         listed = lambda v: [x for x in v.split(";") if x.strip()]
         only, never = {x.lower() for x in listed(e.get("OnlyShowIn", ""))}, {x.lower() for x in listed(e.get("NotShowIn", ""))}
+        excluded = bool(only and not only.intersection(here) or never.intersection(here))
         both = lambda k: tuple(dict.fromkeys(x for x in (fold(own(k)), fold(unescape(e.get(k, "")))) if x))
         return App(id=key, name=flat(own("Name")), path=path, exec=argv, names=tuple(dict.fromkeys(both("Name") + both("X-GNOME-FullName"))), kinds=both("GenericName"),
                    keywords=frozenset(fold(k) for k in listed(own("Keywords")) + listed(e.get("Keywords", ""))) - {""}, categories=frozenset(listed(e.get("Categories", ""))), mimes=frozenset(listed(e.get("MimeType", ""))),
-                   wmclass=e.get("StartupWMClass", ""), icon=e.get("Icon", ""), hidden=on("NoDisplay") or bool(only) and not only & set(here) or bool(never & set(here)),
+                   wmclass=e.get("StartupWMClass", ""), icon=e.get("Icon", ""), hidden=on("NoDisplay") or excluded, no_display_only=on("NoDisplay") and not excluded,
                    dbus=on("DBusActivatable"), terminal=on("Terminal"), workdir=unescape(e.get("Path", ""))), False
 
     def all(self, hidden: bool = False) -> list[App]:
@@ -591,6 +593,9 @@ class Apps:
         if not want:
             return None
         shown = self.all()
+        if _SAID.get(want) is ROLES["browser"] and _omarchy():
+            # A launcher called "Browser" must not outrank the browser it forwards to.
+            shown = [a for a in shown if a.id != "omarchy-browser"]
         tight = want.replace(" ", "")
         def exact(w: str) -> list[App]:
             t = w.replace(" ", "")
@@ -608,7 +613,16 @@ class Apps:
             return self._one(plainest, up)
         if want in ("activity", "music tui") and _omarchy():
             app = self.get("btop" if want == "activity" else "cliamp")
-            return app if app and not app.hidden else None
+            if app and not app.hidden:
+                return app
+            if want == "activity" and shutil.which("btop"):
+                monitors = [a for a in shown if "activity monitor" in a.names and len(a.exec) == 2
+                            and os.path.basename(a.exec[0]) == "omarchy-launch-tui" and a.exec[1] == "btop"]
+                if len(monitors) > 1:
+                    raise Ambiguous(monitors)
+                if monitors:
+                    return monitors[0]
+            return None
         if role := _SAID.get(want):
             if got := self.role(role, up):
                 return got
@@ -690,12 +704,17 @@ class Apps:
         if omarchy and r is ROLES["browser"]:
             if a := self._preferred_browser(launcher=True):
                 return a
-        elif r.mime and (a := self.default(r.mime)) and not (omarchy and a.hidden):
-            # General media players such as VLC often omit the Music category.
-            if omarchy and r is ROLES["music"] and "Player" in a.categories and (r.mime in a.mimes or {"Audio", "AudioVideo"} & a.categories):
+        elif r.mime and (a := self.default(r.mime)):
+            # The configured text/plain handler may be deliberately absent from the menu.
+            if (omarchy and r is ROLES["text editor"] and a.no_display_only and a.id == _OMARCHY[r]
+                    and "TextEditor" in a.categories and a.exec and os.path.basename(a.exec[0]) == a.id):
                 return a
-            if r is ROLES["browser"] or not r.categories or set(r.categories) & a.categories or r.mime == "inode/directory" and "FileManager" in a.categories or a.id.lower() in (i.lower() for _, ids in r.home for i in ids):
-                return a
+            if not (omarchy and a.hidden):
+                # General media players such as VLC often omit the Music category.
+                if omarchy and r is ROLES["music"] and "Player" in a.categories and (r.mime in a.mimes or {"Audio", "AudioVideo"} & a.categories):
+                    return a
+                if r is ROLES["browser"] or not r.categories or set(r.categories) & a.categories or r.mime == "inode/directory" and "FileManager" in a.categories or a.id.lower() in (i.lower() for _, ids in r.home for i in ids):
+                    return a
         if omarchy and (target := _OMARCHY.get(r)) and (a := self.get(target)) and not a.hidden:
             return a
         for d in desktops():
@@ -745,7 +764,10 @@ class Apps:
     def default(self, mime: str) -> App | None:
         """What the user chose to open this with, or None if nobody ever chose."""
         self.refresh()
-        for path in self._lists():
+        return self._default_in(mime, self._lists())
+
+    def _default_in(self, mime: str, paths: list[str]) -> App | None:
+        for path in paths:
             group = ""
             for line in _lines(path):
                 if line.startswith("["):
@@ -758,7 +780,14 @@ class Apps:
 
     def _preferred_browser(self, *, launcher: bool) -> App | None:
         for m in ("x-scheme-handler/https", "x-scheme-handler/http", "text/html"):
-            if (a := self.default(m)) and not (launcher and a.hidden) and (m != "text/html" or a.is_browser):
+            a = self.default(m)
+            if launcher and a and a.id == "omarchy-browser":
+                # Hyprland's URL proxy can hide the user's own choice in mimeapps.list.
+                home = os.environ.get("XDG_CONFIG_HOME") or f"{Path.home()}/.config"
+                a = self._default_in(m, [f"{home}/mimeapps.list"])
+                if not a or a.id == "omarchy-browser" or not a.is_browser:
+                    continue
+            if a and not (launcher and a.hidden) and (m != "text/html" or a.is_browser):
                 return a
         if launcher:
             program = _browser_program()
