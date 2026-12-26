@@ -39,10 +39,10 @@ enum ChessMatch {
     // An actual count can limit play. Looking "for good moves" is strategy.
     private static let number = #"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|hundredth|\d+(?:st|nd|rd|th)?)"#
     private static let count = #"(?:(?:(?:\#(number)[- ](?:and )?){1,5}"# +
-        #"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!moves?\b)[\w-]+ ){0,2}moves?\b"# +
-        #"|(?:a |just )(?:(?:more|additional|chess|opening|best|good|full|half|legal|quick) )?moves?\b)"#
+        #"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!(?:moves?|turns?)\b)[\w-]+ ){0,2}(?:moves?|turns?)\b"# +
+        #"|(?:a |another |just )(?:(?:more|additional|chess|opening|best|good|full|half|legal|quick) )?(?:moves?|turns?)\b)"#
     // Planning several moves ahead is different from asking to play one move in advance.
-    private static let strategy = Rule(#"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?\#(count)"#, .caseInsensitive)
+    private static let strategy = Rule(#"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?|turns?)\b)[\w-]+ ){0,4}?\#(count)"#, .caseInsensitive)
     private static let endpoint = #"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?\#(number)\b|\#(count))"#
     private static let numberedEnd = Rule(#"\b(?:until|through|up to|(?:or|but) (?:at|on|before|after)|or(?= (?:move|turn) )|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +\#(endpoint)"#, .caseInsensitive)
     // Duration can follow an opponent or a time control. Remove only
@@ -58,7 +58,7 @@ enum ChessMatch {
     private static let wholeGame = Rule(#"\b(?:play(?: out)?|finish|win|continue(?: playing)?|keep playing|start) (?:(?:a|the|this|my|our|current|new|whole|full|entire|online|game|match|of|on) )*(?:(?:chess|lichess)(?: (?:game|match))?|game|match)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$"#, .caseInsensitive)
     // "On your fifth move develop a knight" gives advice within the game.
     private static let adviceAt = Rule(#"(?:\b(?:and|but|then)|[,;]) +on \#(endpoint),? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check|play|push|use|try)\b)"#, .caseInsensitive)
-    private static let onMove = Rule(#"\bon (?:the |my |your )?(?:\#(number)[- ]){1,5}move\b"#, .caseInsensitive)
+    private static let onMove = Rule(#"\bon (?:the |my |your )?(?:\#(number)[- ]){1,5}(?:move|turn)\b"#, .caseInsensitive)
     // A duration ending at a phase is a limit. Tactics at that phase
     // ("trade queens at the start of the middlegame") are not a handoff.
     private static let phaseLimit = Rule(#"\b(?:(?:through|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?|to )(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))"#, .caseInsensitive)
@@ -72,6 +72,14 @@ enum ChessMatch {
         #"(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)"#
     private static let ownerStop = #"i (?:say |tell you to |ask you to |tell you |hit |press )?["“‘']?(?:stop|quit|pause|enough)\b"#
     private static let earlyEnd = Rule(#"\b(?:until|till) (?!(?:\#(ownerStop)|\#(gameEnd)))"#, .caseInsensitive)
+    // “Take a turn” is a limit unless the whole request explicitly
+    // repeats it for each reply in this match.
+    private static let whenTurn = #"(?:(?:whenever|(?:each|every) time) (?:(?:the|my|your|our) opponent moves|it(?:['’]s| is) (?:my|your|our) turn))"#
+    private static let playTurn = #"(?:take a turn|make a move)"#
+    private static let recurringTurn = Rule(#"(?:(?:can|could|would) you )?(?:please )?((?:finish|win|continue(?: playing)?|keep playing|play(?: out)?) "# +
+        #"(?:(?:me|this|the|my|a|our|current|full|whole|entire|online|new) )*(?:chess|lichess|game)(?: of chess| game)?(?: for me)?)"# +
+        #"(?:[.!?,;:] (?:and )?| and )(?:please )?(?:\#(playTurn) \#(whenTurn)|\#(whenTurn),? \#(playTurn))"# +
+        #"( (?:until|till) (?:\#(ownerStop)|\#(gameEnd)))?[.!?]?"#, .caseInsensitive)
     // Scope a condition to its own action, e.g. “castle only if it is safe”.
     // Keep all conditions attached to the game or to a handoff.
     private static let tacticCondition = Rule(#"\b((?:castle|trade|capture|exchange|sacrifice|defend|protect|(?:keep|move|take|use|choose) (?:(?:the|a|my|your|our|their) )?(?:(?:white|black) )?(?:king|queen|rook|bishop|knight|pawns?|[a-h][1-8])\b|(?:use|choose|try|prefer|go with|opt for) (?:the )?(?:sicilian|london|french|spanish|italian|caro-kann|ruy lopez|(?:king|queen)['’]s (?:gambit|indian|pawn)|gambit)\b|move (?:your |my |our |the )?(?:pieces|a piece) (?:towards?|to|into|away from|out of) (?:the )?(?:cent(?:er|re)|kingside|queenside|[a-h][1-8])\b)"# +
@@ -146,7 +154,7 @@ enum ChessMatch {
         #"(?:(?:a|the|this|my|our|current|full|whole|entire|new|game|match|of|on) )*(?:chess|lichess)(?: game| match)?(?: for me)?,? without asking(?: me)?(?: first)?[.!?]*"#, .caseInsensitive)
     private static let advice = Rule(#"(?:^|[.!?;,] (?:(?:and then|then|and|but) )?| (?:and then|then|and|but) )(?:please )?"# +
         #"(?:(?:show|give|tell) me|(?:recommend|suggest|propose)(?: to me)?|what(?:['’]s| is)) (?:(?:the|your|our) )?best (?:chess )?move(?=$|[.!?,;]| (?:but|and|now|before|first)\b)"#, .caseInsensitive)
-    private static let consentOnly = Rule(#"(?:(?:yes|ok|okay|sure|go ahead)[ ,]+)?(?:yes|ok|okay|sure|go ahead|i approve|(?:go ahead and )?(?:play|make|do) (?:it|that|that move|the move))(?:,? (?:please|now))?[.!?]*"#, .caseInsensitive)
+    private static let consentOnly = Rule(#"(?:(?:yes|ok|okay|sure|go ahead)[ ,]+)?(?:please )?(?:yes|ok|okay|sure|go ahead|i approve|(?:go ahead and )?(?:play|make|do) (?:it|that|that move|the move))(?:,? (?:please|now))?[.!?]*"#, .caseInsensitive)
     static func suggestion(_ goal: String) -> Bool { advice.has(goal.flat) }
     static func acceptsSuggestion(_ goal: String) -> Bool { consentOnly.full(goal.flat) != nil }
     static func isBoard(_ s: Screen) -> Bool { chessContext("", s) }
@@ -306,7 +314,7 @@ enum ChessMatch {
 
     /// A single verified game is enough to play. An explicit win request
     /// also needs a winner we can tie to the requested side.
-    static func winShown(_ goal: String, _ line: String, score: String? = nil) -> Bool {
+    static func winShown(_ goal: String, _ line: String, score: String? = nil, side: String? = nil) -> Bool {
         let status = resultKey(line)
         if let score, !consistent(status, with: score) { return false }
         // A verified score can supply a missing winner. It never supersedes
@@ -314,7 +322,7 @@ enum ChessMatch {
         let result = status == "game over" || status == "checkmate" ? score ?? status : status
         let request = analyze(goal).command
         if won.has(result) {
-            guard let score, let us = assignedSide(request) else { return true }
+            guard let score, let us = assignedSide(request) ?? side else { return true }
             return score == (us == "white" ? "1-0" : "0-1")
         }
         let choice = request.replacingOccurrences(of: ",", with: " ").flat
@@ -327,7 +335,7 @@ enum ChessMatch {
                 return result == "draw by " + reason || (result == "stalemate" && reason == result)
             }
         } else if !mayResign && !winGoal.has(choice) && !wantsWin.has(request) { return true }
-        guard let us = assignedSide(request) else { return false }
+        guard let us = assignedSide(request) ?? side else { return false }
         if result == (us == "white" ? "1-0" : "0-1") { return true }
         guard let match = colour.find(result), let player = match[1], let action = match[2] else { return false }
         if mayResign && action.hasPrefix("resign") { return true }
@@ -336,7 +344,8 @@ enum ChessMatch {
 
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         guard !requiresApproval(goal, in: s) else { return false }
-        let request = analyze(goal), line = request.command
+        let repeated = recurringTurn.full(goal.flat)
+        let request = analyze(repeated.map { ($0[1] ?? "") + ($0[2] ?? "") } ?? goal), line = request.command
         guard !request.singleMove, !returnLimit.has(line), !noPlay.has(line), !coaching.has(line) else { return false }
         let instruction = notALimit.replace(line, " ")
         let command = tacticTiming.replace(instruction, "$1")
@@ -372,7 +381,7 @@ enum ChessMatch {
     // A numbered algebraic history can advance between captures of "Your
     // turn". Treat it as progress only, never as the location of a result.
     private static let san = #"(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?)[+#]?[!?]{0,2}"#
-    private static let pair = Rule(#"(\d{1,4})\.(\.\.)? *\#(san)(?: +(\#(san)))?"#)
+    private static let pair = Rule(#"(\d{1,4})\.(\.\.)? *(\#(san))(?: +(\#(san)))?"#)
     private static let score = Rule(#"(?:(?:final )?score: ?)?(1[–-]0|0[–-]1|½[–-]½|1/2[–-]1/2)[.!]?"#, .caseInsensitive)
 
     private static let colourTurn = Rule(#"(white|black) to move[.!]?"#, .caseInsensitive)
@@ -462,8 +471,52 @@ enum ChessMatch {
         var needsSide: Bool { !colours.isEmpty && !us && !other }
         var waiting: Bool { other && !us || needsSide || colours.count > 1 }
         var canSuggest: Bool { us && !other && !waiting && results.isEmpty && !lostTurn }
+        // A side answer applies to just the position we asked about. Store
+        // parsed turn and move evidence only, never a screenshot.
+        var canAskSide: Bool {
+            needsSide && colours.count == 1 && follows(self) && localResults(replacing: self).isEmpty
+        }
+        func answers(_ prior: Board) -> Bool {
+            prior.canAskSide && !needsSide && player != nil && colours == prior.colours &&
+            follows(prior) && move?.number == prior.move?.number && latest?.text == prior.latest?.text &&
+            recordedPly == prior.recordedPly && notation == prior.notation &&
+            localResults(replacing: prior).isEmpty
+        }
+        // A final move can prove progress, but advice needs the whole position.
+        // Keep only numbered SAN. An unreadable row leaves a hole, even at the end.
+        private var history: [(slot: Slot, pairs: [Rule.Match])] = []
+        private static let numbered = Rule(#"^[0-9]{1,4}\..+"#)
         var notation: [String] {
-            records.prefix(256).sorted { $0.ply < $1.ply }.map(\.text)
+            guard historyColumn != nil else { return [] }
+            var moves: [Int: String] = [:]
+            for line in history {
+                guard !line.pairs.isEmpty else { return [] }
+                var next: Int?
+                for row in line.pairs {
+                    guard let number = row[1].flatMap({ Int($0) }), (1...256).contains(number),
+                          row[2] == nil || row[4] == nil else { return [] }
+                    var ply = 2 * number - (row[2] == nil ? 1 : 0)
+                    guard next == nil || next == ply else { return [] }
+                    for case let move? in [row[3], row[4]] {
+                        if let duplicate = moves[ply], duplicate != move { return [] }
+                        moves[ply] = move
+                        ply += 1
+                    }
+                    next = ply
+                }
+            }
+            // Deduplicate agreeing OCR and AX readings. Never fill a gap with
+            // guesses, truncate to a prefix or use a disconnected second game.
+            guard let last = moves.keys.max(), moves.count == last, last >= recordedPly else { return [] }
+            let side = moves.count.isMultiple(of: 2) ? "white" : "black"
+            if !colours.isEmpty && colours != [side] { return [] }
+            if us, let player, player != side { return [] }
+            var turns: [String] = []
+            for ply in stride(from: 1, through: moves.count, by: 2) {
+                guard let white = moves[ply] else { return [] }
+                turns.append("\((ply + 1) / 2).\(white)" + (moves[ply + 1].map { " " + $0 } ?? ""))
+            }
+            return turns
         }
         var hasStatus: Bool { !active.isEmpty }
         var hasTurn: Bool { !turns.isEmpty }
@@ -517,10 +570,11 @@ enum ChessMatch {
                 end = i + 1 + moves.count
             }
             records += table
+            for entry in table { history.append((entry.slot, pair.all(entry.text))) }
         }
 
-        init(_ sight: Sight, _ rows: [Row], tracking prior: Board? = nil, goal: String? = nil) {
-            player = prior?.player ?? goal.flatMap { assignedSide(analyze($0).command) }
+        init(_ sight: Sight, _ rows: [Row], tracking prior: Board? = nil, goal: String? = nil, side: String? = nil) {
+            player = prior?.player ?? goal.flatMap { assignedSide(analyze($0).command) } ?? side
             readTable(rows, sight)
             for line in sight.lines {
                 read(line.text, at: Slot(line.at, sight))
@@ -542,6 +596,7 @@ enum ChessMatch {
             }
             if let historyColumn {
                 records.removeAll { !sameColumn($0.slot, historyColumn) }
+                history.removeAll { !sameColumn($0.slot, historyColumn) }
             }
             // Use the original turn position for both ownership and stale
             // labels over a result. A second board may show the opposite turn.
@@ -558,7 +613,11 @@ enum ChessMatch {
         }
 
         private mutating func read(_ raw: String, at slot: Slot) {
-            guard !raw.isEmpty, raw.utf8.count <= 160 else { return }
+            guard !raw.isEmpty else { return }
+            if raw.utf8.count > 160 {
+                if Self.numbered.has(String(raw.prefix(16)).flat) { history.append((slot, [])) }
+                return
+            }
             let line = raw.flat
             if opponent.full(line) != nil { turns.append((slot, false, nil)) }
             if ours.full(line) != nil { turns.append((slot, true, nil)) }
@@ -572,16 +631,19 @@ enum ChessMatch {
                 let rows = pair.all(line)
                 if let last = rows.last, let n = last[1].flatMap({ Int($0) }), n > 0,
                    rows.compactMap({ $0[0] }).joined(separator: " ") == line {
-                    let ply = 2 * n - (last[2] == nil && last[3] == nil ? 1 : 0)
+                    history.append((slot, rows))
+                    let ply = 2 * n - (last[2] == nil && last[4] == nil ? 1 : 0)
                     let notation = (last[0] ?? line).replacingOccurrences(of: ". ", with: ".")
                     records.append((ply, notation, slot))
                     // Quote only a numbered line of text, never a guess assembled from buttons.
                     if notation.hasSuffix("#"), line.filter({ $0 == "#" }).count == 1,
-                       last[2] == nil || last[3] == nil,
+                       last[2] == nil || last[4] == nil,
                        let san = notation.split(whereSeparator: { $0 == "." || $0 == " " }).last {
                         let dots = ply.isMultiple(of: 2) ? "..." : "."
                         mates.append((ply, "\(n)\(dots)\(san)", slot))
                     }
+                } else if Self.numbered.has(line) && Self.indexCell.full(line) == nil {
+                    history.append((slot, []))
                 }
             }
             if let value = score.full(line)?[1] {

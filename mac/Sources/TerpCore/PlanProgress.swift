@@ -75,6 +75,11 @@ struct PlanProgress {
             return s.whole(row) == expected
         }
 
+        // AXScreen.words uses the flattened value of each text field in a synthesized row name.
+        fileprivate func supplies(_ part: Row.NamePart) -> Bool {
+            kind == .field && part.field == id && part.text == expected.flat.hashValue
+        }
+
         fileprivate var mark: Mark {
             Mark(window: key, page: page.hashValue, control: id, label: label.hashValue, change: change,
                  choice: kind == .popup ? expected.hashValue : nil)
@@ -287,28 +292,39 @@ struct PlanProgress {
         return text
     }
 
+    private mutating func remember(_ edit: Edit, in form: Form) {
+        let id = edit.mark.control
+        earlier[id] = form.fields[id]
+        // A checked cell may also name its row. Preserve every other part of the
+        // record, including its selection and names clipped from the display.
+        for (key, row) in form.fields where !row.nameParts.isEmpty {
+            guard let old = earlier[key], old.identity == row.identity, old.value == row.value,
+                  old.nameParts != row.nameParts, old.sameName(as: row, except: id),
+                  row.nameParts.allSatisfy({ $0.field != id || edit.supplies($0) }) else { continue }
+            earlier[key] = row
+        }
+    }
+
     mutating func observe(_ edits: [Edit], on screen: Screen?, turn: Int, resumable: Bool = false, scroll: Scroll? = nil) {
         guard let screen else { return }
         let before = checked
-        var visible: [Int] = []
+        var visible: [Edit] = []
         for edit in edits {
             if edit.matches(screen) {
                 credit(edit, turn: turn)
-                if resumable { visible.append(edit.mark.control) }
+                if resumable { visible.append(edit) }
             } else if let scroll, scroll.confirms(edit, on: screen) {
                 credit(edit, turn: turn)
                 if resumable {
                     earlier.merge(scroll.form.fields, uniquingKeysWith: { known, _ in known })
-                    earlier[edit.mark.control] = scroll.form.fields[edit.mark.control]
+                    remember(edit, in: scroll.form)
                 }
             }
         }
         if resumable && checked > before {
             lastForm = Form(screen)
-            // A neighbor saved before scrolling can be edited on a later turn.
-            // Only the verified controls may replace their remembered values.
             if let lastForm {
-                for id in visible { earlier[id] = lastForm.fields[id] }
+                for edit in visible { remember(edit, in: lastForm) }
             }
         }
     }

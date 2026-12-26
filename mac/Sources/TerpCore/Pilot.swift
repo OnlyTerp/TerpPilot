@@ -130,6 +130,17 @@ public final class Pilot: @unchecked Sendable {
     private var lastApp: OpenedApp?, openedHere: OpenedApp?
     private var conversation = 0, startedIn = 0
     private var askedForMove = false
+    private struct SideQuestion {
+        let goal: String, key: Int, bundle: String, page: String
+        let board: ChessMatch.Board
+        let expires = ContinuousClock.now.advanced(by: .seconds(45))
+        func matches(_ s: Screen) -> Bool {
+            ContinuousClock.now < expires && !s.isClosed && s.key == key && s.bundle == bundle &&
+            (s.isBrowser ? !page.isEmpty && s.currentPage == page : page.isEmpty)
+        }
+    }
+    private var sideQuestion: SideQuestion?
+    private static let sideReply = Rule(#"(?:i(?:['’]m| am| play)(?: playing)?(?: as)? |play as )?(white|black)(?: please)?"#)
     private static let quitLast = Rule(#"(?:(?:and|then|now|please|can you|could you|would you|go ahead and) )*(?:shut (?:it|that app|this app) down|shut down (?:that|this) app|quit (?:it|that app|this app)|close (?:that app|this app))(?: (?:now|please|for me))*"#)
     static func quitsOpenedApp(_ text: String) -> Bool { quitLast.full(Words.joined(text)) != nil }
 
@@ -151,7 +162,7 @@ public final class Pilot: @unchecked Sendable {
     public func forgetOpenedApp(keepPlan: Bool = false) {
         lock.withLock {
             lastApp = nil; conversation += 1
-            if !keepPlan { askedForMove = false; forgetPlan() }
+            if !keepPlan { askedForMove = false; sideQuestion = nil; forgetPlan() }
         }
     }
     private var asking: Brain?
@@ -254,6 +265,7 @@ public final class Pilot: @unchecked Sendable {
         let these = Requests()
         lock.withLock { requests = these }
         let result = await execute(goal, talk: talk, quick: quick, more: more, guest: guest, fix: fix, marked: marked, markedTarget: markedTarget, direct: direct)
+        if quick && result != nil && !guest { lock.withLock { sideQuestion = nil } }
         return these.finish(result)
     }
     private func execute(_ goal: String, talk: [String], quick: Bool, more: Bool, guest: Bool, fix: Slips.Fix?, marked: String?, markedTarget: Dictation.Target?, direct: Bool) async -> Outcome? {
@@ -265,6 +277,32 @@ public final class Pilot: @unchecked Sendable {
         openedHere = nil
         startedIn = lock.withLock { conversation }
         let interactive = direct && !guest && !more && fix == nil && marked == nil
+        let question = lock.withLock {
+            let pending = sideQuestion
+            if !guest && !quick { sideQuestion = nil }
+            return pending
+        }
+        if let question, !guest, let side = Self.sideReply.full(Words.joined(goal))?[1] {
+            if quick { return nil }
+            guard interactive, let s = screen, question.matches(s) else {
+                return finish(.ask, "Please show me the game and tell me which side to play.")
+            }
+            dropNumbers(); endGuide(); stopRolling(); sought = nil
+            // Only enter the player. Neither earlier actions nor permissions
+            // may carry over from the job that asked the question.
+            spoken = question.goal
+            words = spoken
+            do {
+                let brain = try await patient(60) { [planner] in try await planner() }
+                try check()
+                guard question.matches(s), desktop.current()?.key == question.key,
+                      lock.withLock({ startedIn == conversation }) else {
+                    return finish(.ask, "The board changed. Please tell me what to play here.")
+                }
+                return try await play(spoken, "", brain, answering: question, side: side)
+            } catch is Halt { return finish(.stopped, "", aloud: false) }
+            catch { return finish(halted ? .stopped : .error, halted ? "" : plainly(error)) }
+        }
         let continuing = interactive && continuesPlan(goal)
         if continuing && quick { return nil }
         let (version, previous) = lock.withLock {
@@ -1414,7 +1452,15 @@ public final class Pilot: @unchecked Sendable {
         }
         func board() async throws -> (Sight, [String])? {
             try check()
-            guard current(), let view = await picture(s), current() else { return nil }
+            guard current() else { return nil }
+            try s.read()
+            guard !s.partial, current() else { return nil }
+            // Accessibility can expose a complete position even without
+            // Screen Recording. Never ask for a picture in that case.
+            let text = Sight(image: nil, lines: [], frame: s.place ?? s.frame)
+            let ax = ChessMatch.Board(text, s.rows, goal: goal)
+            if ax.canSuggest, !ax.notation.isEmpty { return (text, ax.notation) }
+            guard let view = await picture(s), current() else { return nil }
             try s.read()
             guard !s.partial, current() else { return nil }
             let position = ChessMatch.Board(view, s.rows, goal: goal)
@@ -1464,7 +1510,7 @@ public final class Pilot: @unchecked Sendable {
     }
 
     /// Looks, moves and looks again, until the game is over, the user says stop, or nothing answers any more.
-    private func play(_ goal: String, _ how: String, _ brain: Brain) async throws -> Outcome {
+    private func play(_ goal: String, _ how: String, _ brain: Brain, direct: Bool = false, answering: SideQuestion? = nil, side: String? = nil) async throws -> Outcome {
         if screen is Display { screen = desktop.current() }
         guard var s = screen else { throw Trouble("there is no window in front; open the game first") }
         guard !Gate.isShell(s, nil) else { return finish(.fail, "\(s.app) is no game, so I don't play in it.") }
@@ -1473,6 +1519,9 @@ public final class Pilot: @unchecked Sendable {
         let page = s.currentPage
         func away(_ n: Int) -> Outcome { finish(.stopped, "Another page is there now, so I stopped playing after \(n) moves.", aloud: false) }
         let chess = !guest && ChessMatch.requested(goal, in: s)
+        if let answering, !chess || !answering.matches(s) {
+            return finish(.ask, "The game changed. Please tell me what to play here.")
+        }
         let recap = chess && ChessMatch.wantsRecap(goal)
         let wantsScore = chess && ChessMatch.wantsScore(goal)
         func reportMatch(_ line: String, mate: String?, score: String?) -> Outcome {
@@ -1480,7 +1529,7 @@ public final class Pilot: @unchecked Sendable {
             let needsWinner = ChessMatch.missingWinner(goal, line)
             let missingWinner = needsWinner && score == nil
             let missingScore = wantsScore && score == nil
-            let unproven = !missingWinner && !ChessMatch.winShown(goal, line, score: score)
+            let unproven = !missingWinner && !ChessMatch.winShown(goal, line, score: score, side: side)
             let status: Status = missingWinner || missingScore || unproven ? .unproven : .done
 
             func describe(_ parts: ChessMatch.Reports.Parts, split: Bool) -> String {
@@ -1552,7 +1601,13 @@ public final class Pilot: @unchecked Sendable {
         defer { playing = false }
         var notes: [String] = how.flat.isEmpty ? [] : [how.flat], log: [String] = [], moves = 0, dead = 0, bad = 0, idle = 0, trouble = "", turn = 0
         let clock = ContinuousClock(), began = clock.now
-        var board = ChessMatch.Board(now, s.rows, goal: chess ? goal : nil), lastStatus = board
+        var board = ChessMatch.Board(now, s.rows, goal: chess ? goal : nil, side: side), lastStatus = board
+        if let answering {
+            guard !s.partial, answering.matches(s), board.answers(answering.board),
+                  lock.withLock({ startedIn == conversation }) else {
+                return finish(.ask, "The position changed. Please tell me what to play here.")
+            }
+        }
         var progress = GameProgress(at: .zero, initial: board.hasStatus ? board.localResults(replacing: board) : board.results)
         var pending: (line: String, first: ChessMatch.Board, reads: Int, mate: String?, score: String?)?
         var earlierPly = 0
@@ -1588,7 +1643,7 @@ public final class Pilot: @unchecked Sendable {
                     }
                     pending = (held.line, held.first, held.reads + 1, mate, score)
                 } else if let result, moves > 0 {
-                    let mate = recap && !s.partial && ChessMatch.winShown(goal, result) ? board.matingMove(result, replacing: lastStatus, after: earlierPly) : nil
+                    let mate = recap && !s.partial && ChessMatch.winShown(goal, result, side: side) ? board.matingMove(result, replacing: lastStatus, after: earlierPly) : nil
                     let score: String? = wantsScore && !s.partial ? board.finalScore(result, replacing: lastStatus).flatMap {
                         earlierScores?.contains($0) == false ? $0 : nil
                     } : nil
@@ -1612,6 +1667,12 @@ public final class Pilot: @unchecked Sendable {
                 }
                 lastStatus.rememberHistory(board)
                 if pending == nil && misplaced == 0 && board.needsSide {
+                    if direct && moves == 0 && !s.partial && board.canAskSide && sameGame(s) {
+                        let question = SideQuestion(goal: goal, key: s.key, bundle: s.bundle, page: page, board: board)
+                        lock.withLock {
+                            if startedIn == conversation && !_halted { sideQuestion = question }
+                        }
+                    }
                     return finish(.ask, "Are you playing White or Black? I need to know which side is yours before moving.")
                 }
                 if recap && pending == nil { earlierPly = s.partial ? Int.max : max(earlierPly, board.recordedPly) }
@@ -1632,6 +1693,7 @@ public final class Pilot: @unchecked Sendable {
             if turn % 8 == 0 { brain.fresh() }              // what matters is in the notes
             let controls = s.rows.filter { $0.kind != .text && $0.kind != .image }.prefix(40).map { $0.line(120) }.joined(separator: "\n")
             var q = (turn % 8 == 0 ? Prompts.player + "\n\n" : "") + "The user asked: \(goal.json)\nGame: \(s.title.json) in \(s.app.json). Move \(moves + 1)."
+            if let side { q += "\nThe user picked \(side) as our side." }
             if chess { q += "\nPlay this chess game through its result. Keep going after a few moves. If it is their turn, wait. Never start a second game." }
             if !notes.isEmpty { q += "\nYour notes: " + notes.suffix(8).map(\.json).joined(separator: ", ") }
             if !log.isEmpty { q += "\nYour last moves: " + log.suffix(10).joined(separator: "; ") }
@@ -2047,7 +2109,7 @@ public final class Pilot: @unchecked Sendable {
                 case "answer": return finish(.answer, e.say)
                 case "ask": return finish(.ask, e.say)
                 case "fail": return finish(.fail, e.say.isEmpty ? "I can't do that here." : e.say)
-                case "play": return try await play(goal, e.string("how") ?? "", brain)
+                case "play": return try await play(goal, e.string("how") ?? "", brain, direct: version != nil)
                 case "see":
                     // Move by move in here it would run out of turns.
                     if let s = screen, !(s is Display), ran.contains(where: { Self.reaching.contains($0.act) }), Gate.start(spoken, s) == nil { trouble = "the user wants you to play, and you have begun. Go on with {\"do\":\"play\",\"how\":\"...\"} as the only line, not with see" }

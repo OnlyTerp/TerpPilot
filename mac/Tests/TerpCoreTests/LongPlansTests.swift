@@ -123,6 +123,59 @@ import Testing
         #expect(accepted == (returning == "Ada"))
     }
 
+    @Test(arguments: ["immediate", "later", "stale name", "different record", "wrong source",
+                      "wrong value", "selection", "other cell", "changed field"])
+    func returningToARowNamedByTheEditedCell(_ test: String) throws {
+        let s = form(4), scroll = Step(["do": "scroll", "way": "down"])
+        func parent(_ value: String) -> Row {
+            let edited = !value.isEmpty
+            let order = edited && test == "different record" ? "Order B" : "Order A"
+            let source = edited && test == "wrong source" ? 3 : 2
+            let name = edited && test == "wrong value" ? "Other" : value
+            let status = edited && test == "other cell" ? "Paid" : "Open"
+            var row = Row(id: 5, kind: .row, label: [order, name, status].filter { !$0.isEmpty }.joined(separator: ", "),
+                          selected: edited && test == "selection")
+            row.nameParts = [.init(field: nil, text: order.hashValue), .init(field: nil, text: "".hashValue),
+                             .init(field: source, text: name.hashValue), .init(field: 4, text: status.hashValue)]
+            return row
+        }
+        s.rows.append(parent(""))
+        var progress = PlanProgress()
+        var ran: [Step] = []
+        func set(_ id: Int) throws -> PlanProgress.Edit {
+            let step = Step(["do": "set", "id": id, "value": "Ada"])
+            let edit = try #require(PlanProgress.Edit(step, on: s))
+            try s.set(s.rows[0], "Ada", add: false)
+            ran.append(step)
+            return edit
+        }
+        let first = try set(1)
+        let initial = try #require(PlanProgress.Scroll(first, on: s))
+        s.rows.removeFirst()
+        ran.append(scroll)
+        progress.observe([first], on: s, turn: 1, resumable: true, scroll: initial)
+
+        let second = try set(2)
+        s.rows[3] = parent("Ada")
+        let proof = try #require(PlanProgress.Scroll(second, on: s))
+        if test == "later" { progress.observe([second], on: s, turn: 2, resumable: true) }
+        var field = s.rows.removeFirst()
+        let row = s.rows.removeLast()
+        s.at = nil
+        ran.append(scroll)
+        if test == "later" {
+            let third = try set(3)
+            progress.observe([third], on: s, turn: 4, resumable: true)
+        } else { progress.observe([second], on: s, turn: 2, resumable: true, scroll: proof) }
+        let pause = try #require(progress.pause(goal, ran, on: s, prior: nil))
+        var live = PlanProgress.LiveForm(pause)
+        if test == "changed field" { field.value = "Other" }
+        s.rows.insert(field, at: 0)
+        s.rows.append(test == "stale name" ? parent("") : row)
+        let accepted = live.scrolled(s)
+        #expect(accepted == (test == "immediate" || test == "later"))
+    }
+
     private let wrongID = #"{"do":"set","id":999,"value":"Ada"}"#
 
     @Test func verifiedFieldsSeparateRecoverableMistakes() async {

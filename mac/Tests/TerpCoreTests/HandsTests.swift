@@ -360,7 +360,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play a full game of chess, but on your fifth move develop a knight", "Play chess and on move 8 capture the rook",
                      "Play chess and castle only on move 5", "Play chess and develop the knight only on move 5", "Play a full game of chess and on your fifth move develop a knight",
                      "Play chess and don’t stop after the fifth move", "Play chess and don’t stop on move 3", "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
-                     "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
+                     "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Play chess and don’t stop after three turns", "Play chess and think three turns ahead", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
@@ -504,7 +504,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                       "Play chess, but only on move 5. I’ll play the rest.", "Play chess only on move 5", "Play chess until move 3", "Play chess but stop right on the fifth move", "Play chess until we are on the fifth move",
                       "Play chess, don’t stop at move 5, but only at move 10", "Play chess and pause when you reach move 10", "Play chess and stop on your fifth move", "Play chess and pause on the 3rd move",
                       "Play chess and on your fifth move develop a knight but stop after eight moves", "Play chess through move #13", "Play chess through move 13th", "Play chess until the 22nd move", "Play chess through the fifth move", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
-                     "Play chess for just one move in advance", "Play just one move in advance on Lichess", "Play chess and think two moves ahead but stop after five moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
+                     "Play chess for just one move in advance", "Play just one move in advance on Lichess", "Play chess and think two moves ahead but stop after five moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Continue playing chess for three turns", "Play chess for another turn", "Play chess and stop after one turn", "Open Chess"] {
             #expect(!ChessMatch.requested(goal, in: d))
         }
         d.isBrowser = true; d.url = "https://lichess.org/example"
@@ -1068,6 +1068,21 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(o?.status == .stopped && s.pressed.isEmpty && s.touched.isEmpty)
     }
 
+    @Test func aTurnPerReplyIsNotALimit() {
+        for request in ["Play chess and take a turn whenever the opponent moves",
+                        "Play chess. Make a move every time it's my turn.",
+                        "Play a full game of chess. Whenever the opponent moves, take a turn.",
+                        "Play chess and take a turn whenever the opponent moves until checkmate."] {
+            #expect(ChessMatch.requested(request, in: nil))
+        }
+        for request in ["Play chess and take a turn when the opponent moves",
+                        "Play chess and make a move whenever it is my turn, but stop after three turns.",
+                        "Play chess and take a turn whenever the opponent moves until I return.",
+                        "Play chess and take a turn whenever the opponent moves, but ask me first."] {
+            #expect(!ChessMatch.requested(request, in: nil))
+        }
+    }
+
     @Test func unattendedGameDoesNotWaiveASeparateApprovalRequest() {
         let s = blank()
         for request in ["Play chess without asking me first", "Play a full game of chess without asking me first.",
@@ -1096,11 +1111,38 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
             #expect(result?.status == .ask && result?.say.contains("g1 to f3") == (answer == valid))
             #expect(brain.asked.count == 1 && brain.asked.first?.contains("private chat") == false)
             p.forgetOpenedApp(keepPlan: true) // Ordinary push-to-talk dismissal.
-            for confirmation in ["yes", "yes please", "play it", "play it now", "play the move"] {
+            for confirmation in ["yes", "yes please", "play it", "please play it", "yes, please play it", "play it now", "play the move"] {
                 let no = await p.run(confirmation)
                 #expect(no?.status == .ask && brain.asked.count == 1)
             }
             #expect(s.pressed.isEmpty && s.touched.isEmpty)
+        }
+    }
+
+    @Test func adviceUsesCompleteAccessibilityHistoryWithoutAPicture() async {
+        for change in ["none", "different", "partial"] {
+            let s = blank(), frame = CGRect(x: 120, y: 210, width: 90, height: 30)
+            s.bundle = "com.apple.Chess"
+            var scans = 0, pictures = 0
+            s.onRead = { win in
+                scans += 1
+                win.partial = change == "partial"
+                let line = change == "different" && scans >= 3 ? "1. d4 d5" : "1. e4 e5 2. Nf3 Nc6"
+                win.rows = [Row(id: 1, kind: .text, label: "Your turn", frame: frame),
+                            Row(id: 2, kind: .text, label: line, frame: frame.offsetBy(dx: 0, dy: 45)),
+                            Row(id: 3, kind: .text, label: "private message")]
+            }
+            let (p, brain) = pilot(Desk(s), [#"{"do":"answer","say":"f1b5"}"#])
+            p.sight = { _ in pictures += 1; return nil }
+            let result = await p.run("Show me the best chess move, but ask before playing it.")
+            #expect(result?.status == .ask && result?.say.contains("f1 to b5") == (change == "none"))
+            #expect(pictures == 0 && s.pressed.isEmpty && s.touched.isEmpty)
+            if change == "partial" { #expect(brain.asked.isEmpty) }
+            else {
+                #expect(brain.asked.count == 1)
+                #expect(brain.asked.first?.contains("1.e4 e5 2.Nf3 Nc6") == true)
+                #expect(brain.asked.first?.contains("private message") == false)
+            }
         }
     }
 
@@ -1140,6 +1182,41 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         let last = ChessMatch.Board(see([("White won", 190, 100), ("4. Qxf7#", 180, 135)]), [], tracking: first)
         #expect(last.confirms("White won", replacing: first))
         #expect(last.matingMove("White won", replacing: first, after: 5) != nil)
+    }
+
+    @Test func sideAnswerResumesOnlyTheWaitingGame() async {
+        for change in ["none", "draw", "page", "window", "position", "turn", "indirect"] {
+            let s = blank()
+            s.isBrowser = true; s.url = "https://lichess.org/first"
+            let (p, brain) = pilot(Desk(s), [go, #"{"do":"key","keys":"left"}"#])
+            let outcome = change == "draw" ? "Stalemate" : "Black resigned"
+            let request = change == "draw" ? "Play chess and win or draw" : "Play a game of chess for me"
+            var changed = false
+            p.sight = { _ in
+                if !s.touched.isEmpty { return see([(outcome, 190, 100)]) }
+                let turn = changed && change == "turn" ? "Black to move" : "White to move"
+                let moves = changed && change == "position" ? "1. d4 d5" : "1. e4 e5"
+                return see([(turn, 190, 100), (moves, 190, 180)])
+            }
+            let question = await p.run(request, direct: true)
+            #expect(question?.status == .ask && question?.say.contains("White or Black") == true)
+            #expect(brain.asked.count == 1 && s.touched.isEmpty)
+            p.forgetOpenedApp(keepPlan: true)
+            changed = true
+            if change == "window" { s.key += 1 }
+            if change == "page" { s.url = "https://lichess.org/second" }
+            let quick = await p.run("White", quick: true, direct: true)
+            #expect(quick == nil && brain.asked.count == 1)
+            let result = await p.run("White", direct: change != "indirect")
+            if change == "none" || change == "draw" {
+                #expect(result?.status == .done && result?.say.contains(outcome) == true)
+                #expect(s.touched.count == 1 && brain.asked.count == 2)
+                #expect(brain.asked.last?.contains(request) == true)
+                #expect(brain.asked.last?.contains("picked white as our side") == true)
+            } else {
+                #expect(result?.status == .ask && brain.asked.count == 1 && s.touched.isEmpty)
+            }
+        }
     }
 
     @Test func aChangeOfColourStopsTheRestOfAPlannedSequence() async {
