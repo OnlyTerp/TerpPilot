@@ -390,11 +390,18 @@ public final class Ears: @unchecked Sendable {
             let now = (kept.map(\.text).joined() + text).flat
             if final, !kept.isEmpty || !Words.clean(text).isEmpty { kept.append(piece) }
             guard let words = telling.hear(now) else { return nil }
-            if !words.isEmpty, !batching, !answering, dictationWindow != nil, !chosen {
+            if words.isEmpty {
+                // A withdrawn hypothesis owns no future words. Audio for its
+                // replacement may already have reached the analyzer.
+                chosen = false
+                appleWindow = nil
+                observing = nil
+                previousLevel = 0
+            } else if !batching, !answering, dictationWindow != nil, !chosen {
                 chosen = true
                 appleWindow = windowLocked(for: range)
-                spans.removeAll(); observing = nil
             }
+            if final && chosen { spans.removeAll(); observing = nil }
             pending = Receipt(words, cuts, told)          // an empty revision withdraws the previous one
             return (words, cuts)
         }
@@ -430,7 +437,13 @@ public final class Ears: @unchecked Sendable {
     /// A released dictation can have one last revision waiting for the main
     /// actor. Choose the text and its audio boundary in the same critical section.
     public func finish(_ receipt: Receipt) -> String? {
-        cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: true)?.taken
+        consume(receipt, finishing: true)?.text
+    }
+
+    /// Consume the words and the matching destination together. Only a
+    /// stopped non-approval stream can hand back a later revision at End.
+    public func consume(_ receipt: Receipt, finishing: Bool = false) -> (text: String, target: Task<Int?, Never>?)? {
+        cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: finishing)?.taken
     }
     /// What was heard so far has been dealt with. From here on, only what comes next counts. With a `place`, only up to there: what was said after it stays, and is told again.
     /// `question`: nothing that began before now may count.
@@ -438,8 +451,8 @@ public final class Ears: @unchecked Sendable {
     @discardableResult public func cut(_ place: CMTime? = nil, question: Bool = false, tell: Bool = true) -> String {
         cut(place, question: question, tell: tell, expecting: nil)?.rest ?? ""
     }
-    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false, answered: Bool = false) -> (rest: String, taken: String?)? {
-        var taken: String?
+    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false, answered: Bool = false) -> (rest: String, taken: (text: String, target: Task<Int?, Never>?)?)? {
+        var taken: (text: String, target: Task<Int?, Never>?)?
         guard let (a, at, more, age) = lock.withLock({ () -> (SpeechAnalyzer?, CMTime, String, Int)? in
             var place = boundary
             if let receipt {
@@ -448,7 +461,7 @@ public final class Ears: @unchecked Sendable {
                 // call the replacement must also wait for its own quiet interval.
                 guard current === receipt || (finishing && !accepting && !answering) else { return nil }
                 place = current.place
-                taken = current.text
+                taken = (current.text, appleWindow)
             }
             if batching, let place, !question {
                 // A quick job owns only what it heard when it began. Keep the next
@@ -556,8 +569,8 @@ public final class Ears: @unchecked Sendable {
         }
     }
 
-    /// The first words Apple recognizes select the window at their audio onset.
-    /// Take a copy before accepting the phrase. A cut releases only our reference.
+    /// For observations only. Production consumers use consume to pair
+    /// the target with the exact revision accepted under the lock.
     public var speechWindow: Task<Int?, Never>? { lock.withLock { appleWindow } }
 
     private func forgetWindowLocked() {
@@ -570,7 +583,7 @@ public final class Ears: @unchecked Sendable {
     // at capture time, including soft sound below the pause meter's threshold.
     // Ignore digital silence and refresh after a gap or a sharp level change.
     private func observeLocked(_ level: Float, id: UInt64) -> Sight? {
-        guard id == trackingID, !chosen, let window = dictationWindow else { return nil }
+        guard id == trackingID, !chosen || partial, let window = dictationWindow else { return nil }
         defer { previousLevel = level }
         guard level > 0 else { observing = nil; return Sight(id: id, window: nil) }
         let now = ContinuousClock.now
@@ -727,7 +740,7 @@ public final class Ears: @unchecked Sendable {
             guard sid == sessionID, !failed, !_muted, age == cuts else { return }
             let start = clock
             clock = clock + CMTime(value: CMTimeValue(out.frameLength), timescale: CMTimeScale(f.sampleRate))
-            if let sight, sight.id == trackingID, !chosen {
+            if let sight, sight.id == trackingID, !chosen || partial {
                 if let last = spans.last, last.end == start, last.window == sight.window {
                     spans[spans.count - 1].end = clock
                 } else {
@@ -751,7 +764,7 @@ public final class Ears: @unchecked Sendable {
     private func take(_ b: AVAudioPCMBuffer, session sid: UInt64, route: UInt64? = nil) {
         let (quiet, batch, age, isWarming, appleReady, tracking) = lock.withLock {
             let stale = route.map { $0 != inputRoute } ?? false
-            let track = !batching && !answering && dictationWindow != nil && !chosen
+            let track = !batching && !answering && dictationWindow != nil && (!chosen || partial)
             return (stale || sid != sessionID || failed || _muted || !(accepting || answerKey), batching, cuts, warming,
                     format.flatMap { f in feed.map { (f, $0) } }, track ? trackingID : nil)
         }

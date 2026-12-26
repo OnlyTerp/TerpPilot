@@ -54,6 +54,40 @@ import Testing
         await ears.stop()
     }
 
+    @Test(arguments: [false, true]) func withdrawnWordsCannotChooseTheNextDestination(finishing: Bool) async throws {
+        let ears = Ears(), front = Locked(wrappedValue: 17)
+        let quiet = try sound(0.006)
+        ears.pretendCall()
+        let stream = ears.pretendAnalyzer(quiet.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        ears.trackDictation { front.wrappedValue }
+        ears.sift(quiet, session: 1, route: 0)
+        let one = await ears.lastObservation?.value
+        ears.got("Yes.", range(0, 64), false, session: 1)
+        let old = try #require(ears.latest)
+        let initial = await ears.speechWindow?.value
+        #expect(one == 17 && initial == 17)
+
+        // The analyzer can be behind the tap. The replacement audio arrives
+        // before the first result has even been retracted.
+        ears.sift(try sound(0), session: 1, route: 0)
+        front.wrappedValue = 29
+        ears.sift(quiet, session: 1, route: 0)
+        let replacement = await ears.lastObservation?.value
+        front.wrappedValue = 41
+        ears.got(".", range(0, 64), false, session: 1)
+        #expect(ears.speechWindow == nil && !ears.accept(old))
+        ears.got("New sentence.", range(128, 192), true, session: 1)
+        let current = try #require(ears.latest)
+        #expect(!ears.accept(old))
+        if finishing { ears.finishCapture() }
+        let phrase = try #require(ears.consume(finishing ? old : current, finishing: finishing))
+        let destination = await phrase.target?.value
+        #expect(replacement == 29 && destination == 29 && phrase.text == "New sentence.")
+        #expect(ears.latest == nil && !ears.accept(current))
+        await ears.stop()
+    }
+
     @Test func anUnknownWindowStaysUnknownUntilTheCut() async throws {
         let ears = Ears(), front = Locked<Int?>(wrappedValue: nil)
         ears.pretendCall()

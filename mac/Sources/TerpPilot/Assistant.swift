@@ -411,11 +411,10 @@ import TerpCore
             defer { hangUp() }
             // Server phrases already consumed by receive() have no receipt.
             // Apple may have finished before its last callback reached MainActor.
-            let target = aiming ?? ears.speechWindow
             guard page == sheet, session == book, dictating, !busy, !muted, !locked, !speaking, Date() >= deaf,
-                  let latest = ears.latest, latest.age == age, let text = ears.finish(latest) else { return }
-            receipt = nil; tried = ""; aiming = target
-            submit(text)
+                  let latest = ears.latest, latest.age == age, let phrase = ears.consume(latest, finishing: true) else { return }
+            receipt = nil; tried = ""; aiming = phrase.target
+            submit(phrase.text)
         }
     }
 
@@ -598,7 +597,6 @@ import TerpCore
         // A final result can move the end of the audio without changing
         // any words. Refresh its receipt without restarting the pause.
         if text == heard, current.age == receipt?.age { receipt = current; return }
-        if dictating, !pen, heard.isEmpty { aiming = job == nil || unasked ? ears.speechWindow : nil }
         if heard.isEmpty { readAhead() }
         receipt = current; changedAt = Date(); lastWord = Date()
         if phase == .listening { line = text; sub = ""; yours = true; took = ""; shownAt = Date() }
@@ -674,10 +672,10 @@ import TerpCore
 
     private func takeHeard(finishing: Bool) -> String? {
         guard let settled = receipt else { return nil }
-        let text = finishing ? ears.finish(settled) : (ears.accept(settled) ? settled.text : nil)
-        guard let text else { return nil }
+        guard let phrase = ears.consume(settled, finishing: finishing) else { return nil }
+        if dictating && !pen { aiming = job == nil || unasked ? phrase.target : nil }
         receipt = nil; tried = ""
-        return text
+        return phrase.text
     }
     private func commit(finishing: Bool = false) {
         guard let t = takeHeard(finishing: finishing) else { return }
@@ -1530,7 +1528,6 @@ import TerpCore
     func demoBuffer(_ text: String) { _ = ears.pretend(text) }
     /// Exercise the actual end-of-call drain without looking up or typing in any window.
     func demoEndCall(_ submit: @escaping (String) -> Void) {
-        aiming = Task { nil }
         endCall(submit)
     }
     var demoBuffered: String? { ears.latest?.text }
