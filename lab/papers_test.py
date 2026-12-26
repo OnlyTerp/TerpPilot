@@ -163,6 +163,10 @@ def plain():
                   lambda: all(expected in text for text in (papers.Papers.load("test.csv"), str(papers.bits(separate)))))
     check("a single label cannot make a split card public", lambda: spans(list(papers.table("Bank", [
         (1, ["Order ID", "Notes", "Status"]), (2, ["41111111", "11111111", "paid"])]))))
+    for left, right in (("24", "4000000000006"), ("203", "4000000000006"), ("26", "40000000000002")):
+        check("the whole number and its last cell both pass the checksum", lambda: privacy.luhn(left + right) and privacy.luhn(right))
+        for wrapped in ([("page 1", left, ""), ("page 2", right + " paid", "")], list(papers.table("Test", [(1, [left, right, "paid"])]))):
+            check("a matching suffix cannot expose the other digits", lambda: hidden_in_both(wrapped, left) and hidden_in_both(wrapped, right))
     check("a number can cross several rows", lambda: spans([("", "4111", ""), ("", "1111", ""), ("", "1111", ""), ("", "1111 paid", "")]))
     check("an identifier wrapped after a hyphen stays out", lambda: hidden_in_both([("", "123-\n45-6789 paid", "")], "6789"))
     unchanged = [("page 1", "4111 1111", ""), ("page 2", "1111 1112", "")]
@@ -180,7 +184,11 @@ def plain():
         check("a folded secret is not copied into the Markdown heading", lambda: hidden_in_both(list(papers.plain(str(note), "md")), fragment))
     check("the repeated table label also loses its number fragment", lambda: hidden_in_both(
         list(papers.table("Test", [(1, ["Heading", "Ref 41"]), (2, ["11111111111111 paid"])])), "41"))
-    note.write_text("# Bearer\n## Responsibilities\npaid", encoding="utf-8")
+    for value in ("Abcdefghijklmnop", "Responsibilities"):
+        note.write_text(f"# Bearer\n## {value}\npaid", encoding="utf-8")
+        check("a single word that looks like a bearer value is masked even in a title",
+              lambda: hidden_in_both(list(papers.plain(str(note), "md")), value))
+    note.write_text("# Bearer\n## Rights and Responsibilities\npaid", encoding="utf-8")
     check("consecutive legal section headings stay searchable", lambda: "Responsibilities" in str(papers.bits(papers.plain(str(note), "md"))))
     note.write_text("# " + title + "\npaid", encoding="utf-8")
     headings = (papers.plain(str(note), "md"), papers.running(ET.fromstring(f"<body><h><t>{title}</t></h><p><t>paid</t></p></body>"), set()))
