@@ -17,7 +17,7 @@ from agents import APPS, ME, NOTE, Agents, brief, promises, spoken, upto        
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, NotOpen, receipt_for      # noqa: E402
 from agent_connect.hub import Hub                                               # noqa: E402
 
-SCRATCH = Path(SCRATCH + "/agents")
+SCRATCH = Path(SCRATCH) / f"agents-{os.getpid()}"
 
 
 class Host:

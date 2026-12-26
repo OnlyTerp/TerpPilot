@@ -16,7 +16,20 @@ def check(name, ok, more=""):
     print(("PASS  " if ok else "FAIL  ") + name + ("" if ok else f"   {more!r}"[:700]), flush=True); ok or bad.append(name)
 
 
+@contextlib.contextmanager
+def quickly(module):
+    """These stand-ins change only when asked. Let the waits run on the module's own clock."""
+    ahead = 0
+    def sleep(seconds):
+        nonlocal ahead
+        ahead += seconds
+    was, module.time = module.time, Fake(sleep=sleep, perf_counter=lambda: time.perf_counter() + ahead)
+    try: yield
+    finally: module.time = was
+
+
 # ---- names -----------------------------------------------------------------------
+@quickly(system)
 def names():
     for tail in (" - Google Chrome", " - Google Chrome for Testing", " - Brave", " - Vivaldi", " - Opera", " - Chromium", " - Personal - Microsoft\u200b Edge", " and 3 more pages - Work - Microsoft\u200b Edge", " \u2014 Mozilla Firefox",
                  " \u2014 Mozilla Firefox Private Browsing", " \u2014 Zen Browser", " \u2014 LibreWolf", " \u2014 Waterfox"):
@@ -148,6 +161,7 @@ class El:
     def FindAllBuildCache(self, how, rule, _): return self.FindAll(how, rule)
 
 
+@quickly(page)
 def adding():
     """While he is in another window of the same Firefox no key can be sent, so a box gets its whole text anew. What has a link in it would lose that, and is left alone."""
     walk = Fake(GetFirstChildElement=lambda e: (e.kids + [Null()])[0], GetNextSiblingElement=lambda e: (e.up.kids[e.up.kids.index(e) + 1:] + [Null()])[0] if e.up else Null())
@@ -170,6 +184,7 @@ def adding():
     finally: page.gecko.ours, page.client, gecko.elsewhere, gecko.wake = was
 
 
+@quickly(page)
 def opened_by_it():
     """A press can open a calendar or a list of places over the box, and Firefox can be slow to say that the box has the cursor. The second press is only for a box that still lies there as it did before."""
     was = page.gecko.ours, gecko.wake; page.gecko.ours = gecko.wake = lambda _: True
@@ -187,6 +202,7 @@ def opened_by_it():
     finally: page.gecko.ours, gecko.wake = was
 
 
+@quickly(page)
 def lost():
     """A press that Firefox lost: the cursor is still in the letter he was writing. Not a word may go in there, whatever box was meant, and wherever the two lie on the screen."""
     was = page.gecko.ours, page.client, gecko.elsewhere, gecko.wake, gecko.active, page.knobs.page_put, page.knobs.mixed, page.field; page.field = lambda _: None
@@ -227,6 +243,7 @@ def pictured():
     for what, before, after, want in (("one more came", 1, 2, True), ("only the old one is there", 1, 1, False), ("none before", 0, 1, True)): P.pictures = lambda _: after; got = bool(P.took(r, "\U0001F44D", "", True, before)); check(f"a thumb that becomes a picture: {what}", got is want, got)
 
 
+@quickly(page)
 def wanders():
     """All tabs of a window share one address field. He goes to another tab, or clicks into the page, at any moment while an address is typed: no letter, no shortcut, no escape and no enter may go there."""
     was = page.gecko.ours, gecko.elsewhere, page.field, page.turned, page.tabs
@@ -378,6 +395,7 @@ def another():
     finally: page.Page.known_page = known; page.gecko.ours, page.client, gecko.active = was
 
 
+@quickly(page)
 def leaves():
     """He clicks into another box while a longer text is typed or a cell is filled in. Not more than the piece that was on its way gets lost."""
     import across, dictate, mailweb, sight, tunes
@@ -700,6 +718,7 @@ def boxed(text="", high=20, front=True, aria="", keeps=True, mine=True, stays=Tr
     return P
 
 
+@quickly(page)
 def newlines():
     """Firefox does not say whether a box has lines. No line break gets lost where that can be known, and shift+enter sends no form where it cannot."""
     import rewrite, undo
