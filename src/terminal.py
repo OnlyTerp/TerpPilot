@@ -52,7 +52,7 @@ class Shown:
 
     def sign(self):
         """What a yes is about: where the cursor stands, the line he would answer, and the two above it. While a program works, only that it does; its output goes on all the time."""
-        return None if self.works() else (self.before, [x for x in self.lines[:self.at + 1] if x and not BUSY.search(x)][-3:])
+        return None if self.works() else [self.before, *[x for x in self.lines[:self.at + 1] if x and not BUSY.search(x)][-3:]]
 
     def since(self, ran):
         """The lines that came after this was run, or nothing if it does not stand there or was not run yet. ran: the prompt, and what was typed behind it."""
