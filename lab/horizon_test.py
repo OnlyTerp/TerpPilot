@@ -477,6 +477,95 @@ class Turns(unittest.TestCase):
             self.assertFalse(horizon.chess(goal, None, []), goal)
         self.assertFalse(horizon.chess("Whenever the opponent moves, take a turn.", Fake(title="Chess"), []))
 
+    def test_recurring_turns_need_current_chess_context(self):
+        goal = "Play this game and make a move whenever it is my turn"
+        for title, request, chess in (("Connect Four", goal, False), ("Chess", goal, True),
+                                      ("Practice", goal.replace("this game", "chess"), True)):
+            with self.subTest(title=title):
+                w = Stage(chess)
+                w.title = title
+                w.mark("Your turn")
+                if not chess: w.rows[1]["label"] = "Column 4"
+                p, d = planner(w, lambda text: [dict(do="fail", say="No further controls.")] if w.did else "click 1\nlook\n")
+                with patch.object(horizon, "Match", wraps=horizon.Match) as match:
+                    p.run(request, w, pilot.LOCAL_TURNS, d, talk=["user: I played chess yesterday"])
+                self.assertEqual(w.did, [w.rows[1]["label"]])
+                self.assertEqual(match.called, chess)
+        for tail in ("?from=chess", "#lichess.org"):
+            w = Fake(title="Connect Four", url="https://practice.invalid/connect-four" + tail)
+            self.assertFalse(horizon.chess(goal, w, []), tail)
+
+    def test_new_game_is_blocked_before_an_unrequested_click(self):
+        for goal in ("Finish this chess game", "Play chess. Don't start a new game."):
+            with self.subTest(goal=goal):
+                w = Stage(True)
+                w.rows[1]["label"] = "New game"
+                w.mark("Black won\nMove 18")
+                def plan(text):
+                    if len(p.brain.prompts) == 1: return "click 1\nlook\n"
+                    return [dict(do="fail", say="No active game.")]
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, [])
+                self.assertNotEqual(result["status"], "done")
+
+    def test_new_chess_game_allows_only_the_requested_launch(self):
+        goal = "Play a new game of chess and take a turn whenever the opponent moves"
+        for case in ("play", "delayed", "queued", "tab", "origin", "stale", "rematch", "repeat", "other game", "analysis"):
+            with self.subTest(case=case):
+                w = Stage(True)
+                w.title = "Chess"
+                w.tabs = [dict(id=101, selected=True, label="Chess")]
+                w.rows[1]["label"] = "New game"
+                w.mark("Black won\nMove 18")
+                reads = []
+                def recent():
+                    if w.did == ["New game"]:
+                        reads.append(w.url)
+                        if len(reads) == 2:
+                            w.url = "https://practice.invalid/game/2"
+                            w.mark("Your turn")
+                    return w
+                def click(row):
+                    w.did.append(row["label"])
+                    if len(w.did) == 1:
+                        if case == "delayed":
+                            w.recent = recent
+                            return
+                        w.url = "https://other.invalid/game/2" if case == "origin" else "https://practice.invalid/game/2"
+                        if case == "tab": w.tabs[0]["id"] = 102
+                        if case == "repeat": w.rows[2]["label"] = "Rematch"
+                        if case in ("other game", "analysis"):
+                            w.title, route = ("Connect Four", "connect-four?from=chess") if case == "other game" else ("Analysis", "analysis")
+                            w.tabs[0]["label"], w.url = w.title, "https://practice.invalid/" + route
+                            for i in range(1, len(w.rows)): w.rows[i]["label"] = f"Column {i}"
+                            w.mark("Your turn" if case == "other game" else "Move 18")
+                            return
+                        w.mark("White won" if case == "stale" else "Your turn")
+                    else:
+                        if case == "rematch": w.url = "https://practice.invalid/game/3"
+                        w.mark("White won")
+                w.click = click
+                def plan(text):
+                    if not w.did:
+                        return "click 1\nclick 3\nlook\n" if case == "queued" else "click 1\nlook\n"
+                    if case == "queued": return [dict(do="fail", say="No fresh move.")]
+                    if case == "delayed" and w.url.endswith("/board"): return "look\n"
+                    if case == "repeat" and len(w.did) == 1:
+                        return "click 2\nlook\n" if len(p.brain.prompts) == 2 else [dict(do="fail", say="No rematch.")]
+                    if len(w.did) == 1 and case != "stale": return f"click {w.buttons.index('e2') + 1}\nlook\n"
+                    return [dict(do="done", expect=[dict(shows="White won")])]
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, ["New game", "Square e2"] if case in ("play", "delayed", "rematch") else ["New game"])
+                if case == "delayed": self.assertGreaterEqual(len(reads), 2)
+                if case in ("play", "delayed"):
+                    self.assertEqual(result["status"], "done")
+                    self.assertEqual(result["proof"], [dict(shows="White won")])
+                else:
+                    self.assertNotEqual(result["status"], "done")
+                    if case in ("tab", "origin", "rematch"): self.assertEqual(result["status"], "stopped")
+
     def test_a_fresh_move_cannot_verify_an_old_win_or_a_chat_message(self):
         for state in ("old", "active", "other"):
             w = Stage(True)
