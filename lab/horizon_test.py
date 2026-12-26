@@ -1648,6 +1648,9 @@ class ChessReminders(unittest.TestCase):
                      "remind me at 3 pm to call Sam if I win", "remind me at 3 pm to report the score",
                      "remind me at 3 pm to stop playing", 'type "set an alarm for 3 pm"'):
             self.assertIsNone(horizon.FollowUp(prefix + tail).separate, tail)
+        for condition in ("If I win", "After the game ends", "Once it's over", "When the game ends", "Only then"):
+            task = f"Play chess. {condition}, then tell me the result at noon and set an alarm for 3 pm."
+            self.assertIsNone(horizon.FollowUp(task).separate, task)
         self.assertFalse(horizon.chess("Play chess until noon, tell me the result at noon, and set an alarm for 3 pm", None, []))
 
     def test_private_reminder_labels_never_reach_approval_or_storage(self):
@@ -1763,8 +1766,9 @@ class ChessReminders(unittest.TestCase):
         goal = "Play chess, tell me the result at noon, and set an alarm for 3 pm"
         alarm = dict(at="15:00", on=self.step["on"], alarm=True)
         rows = {"12:00": (self.step, self.expected), "15:00": (alarm, app.when.row(alarm, self.now))}
-        for decline, failed in (("", ""), ("12:00", ""), ("15:00", ""), ("", "12:00"), ("", "15:00")):
-            with self.subTest(decline=decline, failed=failed):
+        for prefix, decline, failed in (("", "", ""), ("then ", "", ""), ("", "12:00", ""), ("", "15:00", ""),
+                                       ("", "", "12:00"), ("", "", "15:00")):
+            with self.subTest(prefix=prefix, decline=decline, failed=failed):
                 w, board = Stage(), Stage(True)
                 w.title, w.url = "Home", "https://practice.invalid/home"
                 w.rows[1]["label"] = "Games"
@@ -1806,7 +1810,7 @@ class ChessReminders(unittest.TestCase):
                 p, d = planner(w, plan)
                 p.services["timer"] = lambda step, page: dispatched.append(step)
                 p.approve, p.save_game_reminder = approve, save
-                got = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                got = p.run(goal.replace("tell me", prefix + "tell me"), w, pilot.LOCAL_TURNS, d)
                 self.assertEqual(w.did, ["Games", "Square " + PLAY[0]], got)
                 self.assertEqual(dispatched, [])
                 self.assertCountEqual(asked, rows.keys())

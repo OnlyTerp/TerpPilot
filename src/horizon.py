@@ -144,11 +144,15 @@ def split_reminder(goal):
     if not (m := SEPARATE.search(text)) or QUOTED.search(goal):
         return text, None
     prefix, what = text[:m.start()], m["what"]
-    if (bool(m["alarm"]) == bool(what) or not _clock(m["clock"])
-            or what and (len(what) > 120 or DEPENDENT.search(what))
-            or not any(x.end() == len(prefix) and not x["analysis"] for x in TIMED_DETAIL.finditer(prefix))
+    report = next((x for x in TIMED_DETAIL.finditer(prefix) if x.end() == len(prefix) and not x["analysis"]), None)
+    if not report or bool(m["alarm"]) == bool(what) or not _clock(m["clock"]):
+        return text, None
+    # "Then tell me" orders the report. "After the game ends" can govern
+    # both the report and the alarm, so neither is an independent request.
+    lead = re.sub(r"\bthen (?:please )?$", "", prefix[:report.start()], flags=re.I)
+    if (what and (len(what) > 120 or DEPENDENT.search(what))
             or re.search(r"\b(?:if|unless|whether|never|not|don't|instead|alarm|reminder|remind|after|before|once|"
-                         r"when|whenever|until|then|while|only|provided|upon|as soon as)\b", prefix, re.I)):
+                         r"when|whenever|until|then|while|only|provided|upon|as soon as)\b", lead, re.I)):
         return text, None
     return prefix, m
 
