@@ -311,6 +311,25 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         #expect(Words.whole("Click", "Send the report to") == "Send the report to")
     }
 
+    @Test func aCopyCommandAfterAPauseIsNotTyped() {
+        for (first, rest, expected) in [
+            ("Type", "Copy", "Copy"),
+            ("Write", "Cut", "Cut"),
+            ("Type in", "Paste", "Paste"),
+            ("Click", "Paste", "Click Paste"),
+            ("Please type…", "Copy.", "Copy."),
+            ("Write", "Copy", "Copy"),
+            ("Click on", "Copy", "Click on Copy"),
+            ("Type", "“Copy”", "Type “Copy”"),
+            ("Type", "the word Copy", "Type the word Copy")
+        ] {
+            var pending = Words.Beginning()
+            #expect(pending.take(first, listening: true) == nil)
+            #expect(pending.take(rest, listening: true) == expected)
+            #expect(!pending.waiting())
+        }
+    }
+
     @Test func aReplacementActionDoesNotBorrowAnOldVerb() {
         for request in ["Send the report to", "Please forward this to", "Save a copy to"] {
             var pending = Words.Beginning()
@@ -323,6 +342,7 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
     @Test func aConditionOrAnIndirectQuestionCanFinishTheRequest() {
         for (first, rest, full) in [
             ("Tell me which report you need and", "when you need to have it", "Tell me which report you need and when you need to have it"),
+            ("Tell me who is on call and", "when you can reach them", "Tell me who is on call and when you can reach them"),
             ("Tell me which reports arrived and", "when I should read them", "Tell me which reports arrived and when I should read them"),
             ("Open Calendar and", "tell me if I'm not free", "Open Calendar and tell me if I'm not free"),
             ("Open Calendar and…", "and tell me if I’m not free.", "Open Calendar and tell me if I’m not free."),
@@ -344,6 +364,9 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Tell me who is on call and", "What the heck are you doing"),
             ("Tell me who is on call and", "When does their shift end?"),
             ("Tell me who is on call and", "When does their shift end"),
+            ("Tell me who is on call and", "When you have a moment, could you open Notes?"),
+            ("Tell me who is on call and", "When you have a moment could you open Notes"),
+            ("Tell me who is on call and", "and when you're ready would you open Notes?"),
             ("Tell me who is on call and", "and when does their shift end?")
         ] {
             var pending = Words.Beginning()

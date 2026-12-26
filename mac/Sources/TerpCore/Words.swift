@@ -193,12 +193,16 @@ public enum Words {
     // A question can have a few words before the inverted subject, as
     // in “what on earth is that?” or “which of the files did you mean?”.
     private static let inverted = Rule(#"^\w+ (?:the (?:[\w'-]+ ){1,3}|on earth )(?:is|are|was|were|do|does|did|will|would|can|could|should|has|have|had) (?:i|we|you|he|she|it|they|this|that|these|those)\b"#)
+    // “When you have a moment, could you …” starts a request even if speech omitted the comma.
+    private static let whenRequest = Rule(#"^when (?:[\w'-]+ ){2,12}(?:can|could|will|would) you \w"#)
+    private static let clipboardCommand = Rule(#"(?:copy|cut|paste)[.!?]?"#, .caseInsensitive)
     private static func startsOver(_ text: String, after first: String) -> Bool {
         let words = joined(text)
         if isStop(text) || isGoodbye(text) || restartsLeadIn.start(words) != nil || leadIn.full(text) != nil { return true }
         if asksFrom.start(words) != nil {
             // “Tell me who … and when their shift ends”, but “When does it end?” starts anew.
-            return !(first.hasSuffix(" and") && wantsWords(first) && questionSubject.has(words) && !inverted.has(words))
+            return inverted.has(words) || whenRequest.has(words)
+                || !(first.hasSuffix(" and") && wantsWords(first) && questionSubject.has(words))
         }
         // A negative inside “tell me if I'm not free” is about the calendar.
         return verdict(text) != nil && !asksForDetails.has(words)
@@ -255,8 +259,11 @@ public enum Words {
             return trim + " " + rest.flat
         }
         // “Open” can acquire its object before the rest of the request arrives.
-        guard Self.begun.full(first) != nil, anew.start(cleanRest) == nil,
+        guard let verb = Self.begun.full(first)?[1], anew.start(cleanRest) == nil,
               stump(rest) == nil || (openEnding(rest) && !startsOver(rest, after: first)) else { return rest }
+        // “Copy” can name a button after “Click”. After “Type” keep it a command unless quoted.
+        if ["type", "type in", "write"].contains(verb), first.hasSuffix(verb),
+           clipboardCommand.full(rest.flat) != nil { return rest }
         return trim + " " + rest.flat
     }
 
