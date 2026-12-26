@@ -130,13 +130,27 @@ def table(d, look=True):
                 a.set(f"R{r}", "as", f'"{unit}"#,##0.00')
             for k, v in dict(bold=True, italic=True, underline=2, color=0x224488, size=16, fill=0x22bbcc, align=-4152, wrap=True).items():
                 a.set("Q2", k, v)
+            font, fill = a.cells("Q3").Font, a.cells("Q3").Interior
+            font.ThemeColor, font.TintAndShade = 5, .25
+            fill.ThemeColor, fill.TintAndShade = 8, -.25
+            a.cells("S2:S4").Font.ThemeColor = 5
+            font = a.cells("S3").Font
+            font.Color = font.Color                # same RGB as its neighbours, but no theme
         d.app(mixed)
         formats = lambda: d.app(lambda a: [[a.get(f"R{r}" if k == "as" else f"Q{r}", k) for k in a.LOOKS] for r in range(2, 5)])
+        def themes(a):
+            font, fill = a.cells("Q3").Font, a.cells("Q3").Interior
+            return font.ThemeColor, font.TintAndShade, fill.ThemeColor, fill.TintAndShade, [a.cells(f"S{r}").Font.ThemeColor for r in range(2, 5)]
+        linked = lambda: d.app(themes) == (5, .25, 8, -.25, [5, 0, 5])
         original = formats()
+        d.app(lambda a: setattr(a.cells("Q2").Interior, "TintAndShade", .5))
+        check("an unknown base RGB stops the sort before any move", lambda: refuses(lambda: d.cells(sort="Product"), says="formatting") is True and d.formulas("Q2:S4") == before)
+        d.app(lambda a: setattr(a.cells("Q2").Interior, "TintAndShade", 0.))
         d.app(lambda a: setattr(a.sheet.Sort, "Translate", False))
         try:
             check("wrong share references roll the sort back", lambda: refuses(lambda: d.cells(sort="Product"), says="shares in column S") is True and d.formulas("Q2:S4") == before or d.formulas("Q2:S4"))
             check("rollback restores each row's currency and looks", lambda: formats() == original or formats())
+            check("rollback restores theme slots, tints and a matching plain RGB", linked)
         finally:
             d.app(lambda a: setattr(a.sheet.Sort, "Translate", True))
     check("a fixed sum for every share allows sorting by name", lambda: d.cells(sort="Product") == "Sorted 3 rows by Product." and d.grid("Q2:S4") == [["Book", 20, .2], ["Ink", 30, .3], ["Pen", 50, .5]] or d.grid("Q1:S4"))
@@ -145,6 +159,17 @@ def table(d, look=True):
     check("undo restores the original shares and amounts", lambda: d.undo() and d.formulas("Q2:S4") == before or d.formulas("Q2:S4"))
     if excel:
         check("undo restores each row's currency and looks", lambda: formats() == original or formats())
+        check("undo keeps the colours linked to their theme", linked)
+        d.cells(sort="Product")
+        def unlink(a):
+            font = a.cells("S3").Font
+            rgb = font.Color
+            font.Color = rgb
+            return font.ThemeColor == 0 and font.Color == rgb
+        check("changing just the theme link blocks undo", lambda: d.app(unlink) and refuses(d.undo, says="cannot take that back") is True and d.grid("Q2") == [["Book"]])
+        d.cells(sort="Product", down=True)
+        d.app(lambda a: setattr(a.cells("Q4").Interior, "TintAndShade", -.5))
+        check("changing just the tint blocks undo", lambda: refuses(d.undo, says="cannot take that back") is True and d.grid("Q4") == [["Book"]] and d.app(lambda a: a.cells("Q4").Interior.TintAndShade) == -.5)
         d.cells(sort="Product")
         d.app(lambda a: a.set("R2", "as", '"JPY"#,##0'))
         changed = d.formulas("Q2:S4"), formats()
