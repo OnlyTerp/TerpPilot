@@ -149,6 +149,15 @@ SAID = {"es": {"¿Puedes abrir YouTube, por favor?": ["open YouTube"], "Oye, sub
                "Não abra o YouTube": [], "Abre o": [], "Escreve para a Ana que vou chegar tarde": []},
         "it": {"Puoi aprire YouTube, per favore?": ["open YouTube"], "Alza un po' il volume": ["volume up"], "Cerca su YouTube musica rilassante": ["search youtube for musica rilassante"], "Metti il video a schermo intero": ["full screen"], "Imposta un timer di dieci minuti": ["set a timer for 10 minutes"],
                "Clicca sull'icona Profilo": ["click icona Profilo"], "Non aprire YouTube": [], "Apri il": [], "Cerca come si fa il pane": [], "Scrivi ad Anna che arrivo tardi": []}}
+SAID["de"].update({"Such nach „Piano. Öffne Spotify“": ["search for Piano. Öffne Spotify"], "Öffne Discord und schreib Sam „Hallo, dann öffne Spotify“": ["open Discord", "schreib Sam „Hallo, dann öffne Spotify“"]})
+SAID["fr"].update({"Cherche «piano puis ouvre Spotify»": ["search for piano puis ouvre Spotify"], "Ouvre «Discord» puis ouvre Spotify": ["open Discord", "open Spotify"]})
+SAID["fr"].update({"Ouvre Discord. «Ouvre Spotify»": [], "Ouvre Discord puis «ouvre Spotify»": [], "TerpPilot, «Ouvre Discord»": [],
+                   "Ouvre Discord puis «ouvre Spotify": [], "Ouvre «Discord» puis n’ouvre pas Spotify": [],
+                   "Ouvre 'Discord' puis ouvre Spotify": ["open Discord", "open Spotify"],
+                   "Ouvre Discord puis écris à Sam ‘Bonjour, puis ouvre Spotify’": ["open Discord", "écris à Sam ‘Bonjour, puis ouvre Spotify’"]})
+SAID["de"].update({"„Spotify“ öffnen und nach unten scrollen": ["open Spotify", "scroll down"], "Spotify „öffnen“": [], "Öffne Discord. „Öffne Spotify“": []})
+SAID["ar"] = {"اِبْحَثْ عَنْ «قط ثم افتح Spotify»": ["search for قط ثم افتح Spotify"], "اِبْحَثْ عَنْ «قط» ثم افتح Spotify": ["search for قط", "open Spotify"]}
+SAID["zh"] = {"搜索「钢琴。打开Spotify」": ["search for 钢琴.打开Spotify"], "搜索『钢琴』然后打开Spotify": ["search for 钢琴", "open Spotify"], "「打开Spotify」": []}
 for c, said in SAID.items():
     tongue.use(c)
     for text, want in said.items(): ok(f"{c}: {text!r} gives {tongue.parts(text)}", tongue.parts(text) == (want or [text]))
@@ -211,6 +220,17 @@ for c, (yes, unclear, no) in SHORT.items():
     for other, (theirs, *_) in SHORT.items():                               # a yes of another language is nobody's yes
         if other != c: ok(f"{c}: the yes of {other} counts", all(words.verdict(t) is not True for t in theirs[:1]))
     for t in tongue.halts(c): ok(f"{c}: {t!r} does not stop", words.is_stop(t))
+for c, yes, no, stop, marks in (("en", "yes", "no", "stop", ['""', "''", "“”", "‘’"]), ("fr", "oui", "non", "arrête", ["«»"]),
+                                ("de", "ja", "nein", "stopp", ["„“", "»«"]), ("ar", "نعم", "لا", "توقف", ["«»"]), ("zh", "确认", "不", "停止", ["「」", "『』", "＂＂"])):
+    tongue.use(c)
+    ok(f"{c}: direct answer and stop", words.verdict(yes) is True and words.verdict(no) is False and words.called_off(stop, "job") == "")
+    for a, b in marks:
+        for answer in (yes, "yes"):
+            t = a + answer + b
+            ok(f"{c}: quoted {t!r} counted as consent", words.verdict(t) is None and tongue.verdict(t) is None and words.verdict(a + answer) is not True)
+            ok(f"{c}: a refusal next to {t!r} was lost", words.verdict(no + ", " + t) is False and words.verdict(t + ", " + no) is False)
+        t = a + stop + b
+        ok(f"{c}: {t!r} stopped the job", not words.is_stop(t) and words.called_off(t, "job") is None)
 tongue.use("es")
 for text, want in {"abre el": 1.8, "¿Qué hora es?": .5, "Tengo una reunión mañana": 1.4, "Abre la puerta de casa": .45}.items(): ok(f"waits {words.settles(text)} s after {text!r}", words.settles(text) == want)
 ok("an order", words.has_order("Oye, escribe a Ana que llego tarde") and not words.has_order("Ayer fui a casa de Ana"))
