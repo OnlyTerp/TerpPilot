@@ -230,7 +230,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
             #expect(ChessMatch.requested(goal, in: d))
         }
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
-                     "Play chess until move 3", "Play chess through move #13", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
+                     "Play chess until move 3", "Play chess through move #13", "Play chess through move 13th", "Play chess until the 22nd move", "Play chess through the fifth move", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
                      "Play chess for just one move in advance", "Play just one move in advance on Lichess", "Play chess and think two moves ahead but stop after five moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
             #expect(!ChessMatch.requested(goal, in: d))
         }
