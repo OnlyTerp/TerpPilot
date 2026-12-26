@@ -6,28 +6,37 @@ import Foundation
 /// What is not in the tables stays as it was said, and the brain understands it anyway. Stop, yes and no are never translated and never guessed:
 /// only the words in the table count, and a yes only in the language that is set. In English every question here goes to the same code as before.
 public enum Tongue: String, Codable, CaseIterable, Sendable {
-    case en, de, es, fr, pt, it
+    case en, de, es, fr, pt, it, zh
 
     /// Its own name, for the settings.
-    public var name: String { switch self { case .en: "English"; case .de: "Deutsch"; case .es: "Español"; case .fr: "Français"; case .pt: "Português"; case .it: "Italiano" } }
-    public var english: String { switch self { case .en: "English"; case .de: "German"; case .es: "Spanish"; case .fr: "French"; case .pt: "Portuguese"; case .it: "Italian" } }
+    public var name: String { switch self { case .en: "English"; case .de: "Deutsch"; case .es: "Español"; case .fr: "Français"; case .pt: "Português"; case .it: "Italiano"; case .zh: "普通话（简体中文）" } }
+    public var english: String { switch self { case .en: "English"; case .de: "German"; case .es: "Spanish"; case .fr: "French"; case .pt: "Portuguese"; case .it: "Italian"; case .zh: "Mandarin Chinese" } }
     /// What to listen for if the Mac itself runs in another language.
-    public var region: String { switch self { case .en: "en_US"; case .de: "de_DE"; case .es: "es_ES"; case .fr: "fr_FR"; case .pt: "pt_BR"; case .it: "it_IT" } }
+    public var region: String { switch self { case .en: "en_US"; case .de: "de_DE"; case .es: "es_ES"; case .fr: "fr_FR"; case .pt: "pt_BR"; case .it: "it_IT"; case .zh: "zh_CN" } }
     /// Is this language or voice, "pt-BR" or "de_AT", one of it?
-    public func fits(_ code: String) -> Bool { code.lowercased().prefix { $0.isLetter } == rawValue }
+    public func fits(_ code: String) -> Bool {
+        if self == .zh {
+            // A shared language prefix cannot distinguish Mandarin from Cantonese.
+            let locale = code.lowercased().replacingOccurrences(of: "_", with: "-")
+            return locale == "zh-cn" || locale == "zh-hans-cn"
+        }
+        return code.lowercased().prefix { $0.isLetter } == rawValue
+    }
     /// Shown under a question.
-    public var choice: String { switch self { case .en: "Say yes or no"; case .de: "Sag „Ja“ oder „Nein“"; case .es: "Say “sí” or “no”"; case .fr: "Say “oui” or “non”"; case .pt: "Say “sim” or “não”"; case .it: "Say “sì” or “no”" } }
+    public var choice: String { switch self { case .en: "Say yes or no"; case .de: "Sag „Ja“ oder „Nein“"; case .es: "Say “sí” or “no”"; case .fr: "Say “oui” or “non”"; case .pt: "Say “sim” or “não”"; case .it: "Say “sì” or “no”"; case .zh: "请说“确认”或“取消”" } }
     public var sample: String {
         switch self {
         case .en: "Hi, this is how I sound."; case .de: "Hallo, so klinge ich."; case .es: "Hola, así sueno yo."; case .fr: "Bonjour, voici ma voix."; case .pt: "Olá, é assim que eu falo."; case .it: "Ciao, questa è la mia voce."
+        case .zh: "你好，这是我的声音。"
         }
     }
     /// What a brain is told with each request. Nothing for English.
-    var note: String { self == .en ? "" : "\n(The user speaks \(english). Write everything meant for them, such as \"say\", in \(english), also where you were told English. Names on the screen, steps and commands stay as they are.)" }
+    var note: String { self == .en ? "" : "\n(The user speaks \(english). Write everything meant for them, such as \"say\", in \(self == .zh ? "Simplified Chinese" : english), also where you were told English. Names on the screen, steps and commands stay as they are.)" }
 
     // Made ready once, with the first use.
     private static let german = Lingo(.de), spanish = Lingo(.es), french = Lingo(.fr), portuguese = Lingo(.pt), italian = Lingo(.it)
-    var lingo: Lingo? { switch self { case .en: nil; case .de: Self.german; case .es: Self.spanish; case .fr: Self.french; case .pt: Self.portuguese; case .it: Self.italian } }
+    private static let mandarin = Lingo(.zh)
+    var lingo: Lingo? { switch self { case .en: nil; case .de: Self.german; case .es: Self.spanish; case .fr: Self.french; case .pt: Self.portuguese; case .it: Self.italian; case .zh: Self.mandarin } }
     /// It takes a moment, so it is done before the first command.
     public func warm() { _ = lingo }
 
@@ -41,6 +50,7 @@ public enum Tongue: String, Codable, CaseIterable, Sendable {
     /// What was asked for, one thing after the other. In another language only if the first is a command; what comes behind a search has to be one too.
     func parts(_ text: String) -> [String] {
         if let got = lingo?.turned(text), let first = got.first, first.known, got.allSatisfy(\.known) || !first.text.hasPrefix("search ") { return got.map(\.text) }
+        if self == .zh, Mandarin.han.has(text) { return [text] }
         return Reflexes.parts(text)
     }
     /// "Nummer drei" as "3", for the numbers on the screen. Anything else as it was.
@@ -76,7 +86,7 @@ public enum Tongue: String, Codable, CaseIterable, Sendable {
     /// stops revising the first few words. Both the early and normal paths wait.
     public func speechContinues(quietFor: TimeInterval, unchangedFor: TimeInterval, text: String = "", beginning: Words.Beginning = .init()) -> Bool {
         guard unchangedFor < 4 else { return false }
-        if self == .de { return quietFor < 0.65 }
+        if self == .de || self == .zh { return quietFor < 0.65 }
         // An artist or condition can follow a seemingly complete shortcut. Keep other English commands fast.
         return self == .en && quietFor < 0.45 && !text.isEmpty && beginning.needsPause(text)
     }
@@ -112,6 +122,7 @@ public enum Tongue: String, Codable, CaseIterable, Sendable {
     /// What this forbids, once more in English, or "".
     func withheld(_ text: String) -> String {
         guard self != .en else { return "" }
+        if self == .zh { return Mandarin.withheld(text) }
         let t = text.folding(options: .diacriticInsensitive, locale: nil)
         // A bare German imperative such as “lösch” also carries a prohibition.
         return Self.withholds.filter { $0.1.has(t) }.map { ". Don't \($0.0) it" }.joined()
@@ -177,7 +188,7 @@ final class Lingo: @unchecked Sendable {
 
     private static let ones = ["der", "die", "das", "den", "dem", "ein", "eine", "einen", "einer", "diese", "dieser", "jede", "jeder", "una", "esta", "esa", "cada", "une", "cette", "chaque", "pêche", "pêcher", "della", "nella", "sulla", "questa", "ogni", "uma", "essa", "da", "na", "este", "esse"]
     init(_ t: Tongue) {
-        let d: TongueTable = switch t { case .de: .de; case .es: .es; case .fr: .fr; case .pt: .pt; default: .it }
+        let d: TongueTable = switch t { case .de: .de; case .es: .es; case .fr: .fr; case .pt: .pt; case .zh: .zh; case .en, .it: .it }
         table = d; tongue = t
         let polite = Self.row(d.please), either = Self.either, row = Self.row, calls = Self.calls, name = Self.name
         front = Rule("(?:(?:\(polite)) )+(?=\\S)"); back = Rule("(?: (?:\(polite)))+$")
@@ -291,6 +302,7 @@ final class Lingo: @unchecked Sendable {
         return p
     }
     private func pieces(_ text: String) -> [Piece] {
+        if tongue == .zh { return Mandarin.pieces(text, command: command) }
         var out: [String] = []
         for part in Self.stopsAt.split(Self.tidy(text).trimmingCharacters(in: .whitespacesAndNewlines)) {
             let (said, at) = Self.flat(part)
@@ -312,6 +324,10 @@ final class Lingo: @unchecked Sendable {
         return out.map { p in command(p).map { Piece(text: $0, known: true) } ?? Piece(text: p.trimmingCharacters(in: CharacterSet(charactersIn: " ,;")), known: false) }
     }
     func counted(_ text: String) -> String {
+        if tongue == .zh {
+            guard let n = Mandarin.pick.full(Mandarin.request(text))?[1] else { return text }
+            return (Int(n) ?? numbers[n]).map(String.init) ?? text
+        }
         var t = bare(Self.plain(text))
         for w in table.number.map(Self.plain).sorted(by: { $0.count > $1.count }) where t.hasPrefix(w + " ") { t = String(t.dropFirst(w.count + 1)); break }
         return Int(t).map(String.init) ?? numbers[t].map(String.init) ?? text
@@ -321,6 +337,7 @@ final class Lingo: @unchecked Sendable {
 
     private static let named = Rule("\\b(?:\(name))\\b", .caseInsensitive), split = Rule(#"[,.;:!…—]+"#), twice = Rule(#"^(\S.*?)(?: \1)+$"#)
     func stops(_ text: String) -> Bool {
+        if tongue == .zh { return text.count < 160 && stops.contains(Mandarin.request(text)) }
         let cut = Self.named.replace(text, " , ")                // as good as a mark: "Hey TerpPilot stopp", "Não TerpPilot, para"
         if text.count > 160 { return false }
         func ends(_ x: String) -> Bool { [peel(x).0, peel(between.replace(x, "")).0].contains { stops.contains(Self.twice.start($0)?[1] ?? $0) } }          // "para para para", "hör bitte auf"
@@ -334,6 +351,14 @@ final class Lingo: @unchecked Sendable {
     }
 
     func verdict(_ text: String) -> Bool? {
+        if tongue == .zh {
+            // Never peel a request ("请确认"), strip a question mark or join
+            // clauses into an approval. Only a whole, literal answer counts.
+            let reply = Mandarin.statement(text)
+            if table.yes.contains(reply) { return true }
+            if table.no.contains(reply) || Mandarin.refusal.has(reply) { return false }
+            return nil
+        }
         let first = Self.plain(text), count = first.split(separator: " ").count
         if first.isEmpty { return nil }
         if count > 8 { return first.hasPrefix(Self.plain(table.no[0]) + " ") ? false : nil }          // "nein, schick es stattdessen an ..."
@@ -358,6 +383,7 @@ final class Lingo: @unchecked Sendable {
 
     /// Does this no go on with something else? "Nein, das andere", "no, para Ana", "non, ouvre juste le dossier".
     func goesElsewhere(_ text: String) -> Bool {
+        if tongue == .zh { return false }          // a refusal never queues the rest of the answer
         if answer.full(Self.plain(text)) != nil || verdict(text) == true { return false }
         let t = Self.tidy(text)
         var at = t.startIndex, begins = true
@@ -388,21 +414,91 @@ final class Lingo: @unchecked Sendable {
 
     func settles(_ text: String) -> Double {
         let said = Self.plain(text), t = text.trimmingCharacters(in: .whitespaces)
+        if tongue == .zh, table.more.contains(where: { said.hasSuffix($0) }) { return 1.8 }
         if t.hasSuffix("...") || t.hasSuffix("…") || more.has(said) && fixed[said] == nil && verdict(text) == nil { return 1.8 }
         if text.contains("?") { return 0.7 }
         return tells.start(bare(said)) != nil ? 1.4 : 0.75
     }
     func wantsWords(_ text: String) -> Bool {
         if turned(text).allSatisfy(\.known) { return false }
+        if tongue == .zh { return text.contains("？") || text.contains("?") || table.asks.contains(where: { text.contains($0) }) }
         let said = Self.plain(text)
         return text.contains("?") && front.start(said) == nil || asks.has(said)
     }
-    func isLater(_ text: String) -> Bool { later.start(bare(Self.plain(text))) != nil }
+    func isLater(_ text: String) -> Bool {
+        if tongue == .zh { return table.later.contains(where: { Mandarin.request(text).hasPrefix($0) }) }
+        return later.start(bare(Self.plain(text))) != nil
+    }
     /// "Neue Zeile" while something is dictated.
-    func breaks(_ text: String) -> String { lines.reduce(text.trimmingCharacters(in: .whitespaces)) { $1.0.replace($0, $1.1) } }
+    func breaks(_ text: String) -> String {
+        if tongue == .zh { return Mandarin.dictated(text) }
+        return lines.reduce(text.trimmingCharacters(in: .whitespaces)) { $1.0.replace($0, $1.1) }
+    }
 }
 
-// German phrase boundaries adapted from #83. Reuse the six-language
+// Mandarin does not need spaces at word boundaries. Keep the original text
+// for search terms, unknown requests and approvals. Only segment known commands.
+private enum Mandarin {
+    static let han = Rule(#"\p{Han}"#)
+    private static let gaps = Rule(#"(?<=\p{Han})[ \t　]+(?=[\p{Han}0-9])|(?<=[0-9])[ \t　]+(?=\p{Han})"#)
+    private static let prefix = Rule("^(?:(?:" + TongueTable.zh.please.sorted { $0.count > $1.count }.joined(separator: "|") + ")[，, ]*)+")
+    private static let called = Rule(#"^(?:(?:你好|嘿|嗨|hey)[，, ]*)?Terp(?: ?Pilot)?[，, ]*"#, .caseInsensitive)
+    private static let join = Rule(#"[，,、 ]*(?:然后|接着|再(?=打开|启动|显示|隐藏|向|往|刷新)) *"#)
+    private static let simple = Rule(#"[\p{Han}0-9]+"#)
+    private static let app = Rule(#"(?:打开|启动) *([A-Za-z][A-Za-z0-9+.-]*(?: [A-Za-z0-9+.-]+){0,3})"#)
+    private static let search = Rule(#"(?:在 *(Google|YouTube|GitHub|Reddit|Wikipedia) *)?(?:搜索一下|搜索|搜一下|搜一搜) *(.+)"#, .caseInsensitive)
+    static let pick = Rule(#"(?:点击|选择)?(?:编号|数字|第)?([零一二三四五六七八九十百两0-9]+)(?:号|个)?"#)
+    static let refusal = Rule(#"(?:^|[，,。!！ ])(?:不行|不要|不确认|不同意|先别|别|等一下|等等|算了|拒绝|(?:不|取消|停止)(?:$|[，,。！! ]))"#)
+
+    static func statement(_ text: String) -> String {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let last = s.last, "。.!！".contains(last) { s.removeLast() }
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+    static func request(_ text: String) -> String {
+        prefix.replace(called.replace(gaps.replace(statement(text), ""), ""), "")
+    }
+    static func pieces(_ text: String, command: (String) -> String?) -> [Lingo.Piece] {
+        let original = [Lingo.Piece(text: text, known: false)]
+        let raw = prefix.replace(called.replace(statement(text), ""), "")
+        if let m = search.full(raw), let query = m[2], !query.trimmed.isEmpty {
+            let site = m[1].map { " " + $0.lowercased() } ?? ""
+            return [Lingo.Piece(text: "search\(site) for \(query)", known: true)]
+        }
+        var out: [Lingo.Piece] = []
+        for part in join.split(gaps.replace(raw, "")) {
+            let s = prefix.replace(part, "")
+            if let name = app.full(s)?[1] {
+                out.append(.init(text: "open " + name, known: true))
+            } else if simple.full(s) != nil, let done = command(s) {
+                out.append(.init(text: done, known: true))
+            } else { return original }
+        }
+        return out
+    }
+
+    private static let forbidden: [(String, Rule)] = [
+        ("send", "发送|发出|发给|寄出|发"), ("share", "分享|共享"), ("publish", "发布|发表"),
+        ("delete", "删除|删掉|删|清空|移除"), ("buy", "购买|买|付款|支付"), ("order", "下单|订购"),
+        ("save", "保存|存储"), ("close", "关闭|关掉"), ("quit", "退出"), ("reply", "回复"),
+    ].map { ($0.0, Rule("(?:不要|别|不能|不准|禁止|不许|不可以|不可|勿|不)(?:再|去|直接|立即|自动)?(?:" + $0.1 + ")")) }
+    static func withheld(_ text: String) -> String {
+        let compact = gaps.replace(text, "")
+        return forbidden.filter { $0.1.has(compact) }.map { ". Don't \($0.0) it" }.joined()
+    }
+
+    private static let signs: [(Rule, String)] = [
+        (TongueTable.zh.paragraph, "\n\n"), (TongueTable.zh.line, "\n"),
+        (["逗号"], "，"), (["句号"], "。"), (["感叹号", "叹号"], "！"), (["问号"], "？"),
+        (["顿号"], "、"), (["冒号"], "："), (["分号"], "；"),
+    ].map { (Rule("[ ，,]*(?<![的别不])(?<!不要)(?:" + $0.0.joined(separator: "|") + ")(?![符键是的怎么])[ ，,]*(?:[。.!！？?]$)?"), $0.1) }
+    static func dictated(_ text: String) -> String {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        return signs.reduce(t) { $1.0.replace($0, $1.1) }
+    }
+}
+
+// German phrase boundaries adapted from #83. Reuse the language
 // command and approval paths, including their stricter yes/no rules.
 private enum GermanStart {
     private static let verbs = #"offne|starte|geh(?:e)?|klick(?:e)?|druck(?:e)?|wahl(?:e)?|wechsel|wechsle|schreib(?:e)?|tipp(?:e)?|such(?:e)?|find(?:e)?|zeig(?:e)?|sag(?:e)?|schalt(?:e)?|stell(?:e)?|setz(?:e)?|trag(?:e)?|losch(?:e)?|entfern(?:e)?|verschieb(?:e)?|zieh(?:e)?|scroll(?:e)?|mach(?:e)?|schließ(?:e)?|schliess(?:e)?|schick(?:e)?|send(?:e)?"#

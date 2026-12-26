@@ -30,6 +30,81 @@ struct TongueTable: Sendable {
 }
 
 extension TongueTable {
+    private static let mandarinNumbers: [String: Int] = {
+        let digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
+        var names = ["两": 2, "一百": 100]
+        for n in 0..<10 { names[digits[n]] = n }
+        for n in 10..<100 {
+            let tens = n < 20 ? "十" : digits[n / 10] + "十"
+            names[tens + (n % 10 == 0 ? "" : digits[n % 10])] = n
+        }
+        return names
+    }()
+
+    static let zh = TongueTable(
+        // Acknowledgments such as 好, 嗯, 对, 是 and 可以 are not consent.
+        yes: ["确认", "我确认", "确认执行", "我同意", "是的"],
+        no: ["不", "否", "不要", "不用", "不行", "不是", "不同意", "不确认", "别", "先别", "等一下", "等等", "稍等", "拒绝", "算了", "取消", "停止"],
+        stop: ["停", "停止", "停下", "停一下", "停下来", "先停一下", "快停", "马上停止", "立即停止", "全部停止", "停止操作", "停止执行", "取消", "取消吧", "取消操作", "全部取消", "算了", "算了吧", "住手", "别做了", "不要继续", "别发", "不要发送", "别删", "不要删除"],
+        please: ["请", "请你", "麻烦", "麻烦你", "麻烦您", "帮我", "给我"], calls: ["你好", "嘿", "嗨"], sounds: ["啊", "哎", "嗯"],
+        agrees: [], instead: [], and: ["然后", "接着", "再"], the: ["我的"],
+        orders: ["打开", "启动", "搜索", "显示", "隐藏"], asks: ["什么", "怎么", "为什么", "哪里", "多少", "谁", "哪", "几点", "如何", "吗", "呢", "告诉我", "总结", "解释"],
+        tells: ["我想", "我觉得"], points: ["这个", "那个", "这里", "那里"], more: ["然后", "接着", "再", "如果", "但是", "帮我", "打开", "搜索"],
+        line: ["换行", "另起一行"], paragraph: ["另起一段", "新段落"], later: ["等到", "一旦", "如果", "当"],
+        number: ["编号", "数字", "第"], numbers: mandarinNumbers,
+        does: [
+            ("open calculator", ["(打开|启动)计算器", "把计算器打开"]),
+            ("open music", ["(打开|启动)[苹果]音乐"]),
+            ("open notes", ["(打开|启动)备忘录"]),
+            ("open mail", ["(打开|启动)邮件"]),
+            ("open calendar", ["(打开|启动)日历"]),
+            ("open finder", ["打开访达"]),
+            ("open YouTube", ["打开油管"]),
+            ("open Google", ["打开谷歌"]),
+            ("open Google Chrome", ["(打开|启动)谷歌浏览器"]),
+            ("show numbers", ["(显示|打开)(数字|编号|数字标签)"]),
+            ("hide numbers", ["(隐藏|关闭)(数字|编号|数字标签)"]),
+            ("grid", ["[显示|打开]网格"]),
+            ("scroll down", ["(向下|往下)(滚动|滚|翻|滑动|滑)[一点|一下]", "下滑", "下翻"]),
+            ("scroll up", ["(向上|往上)(滚动|滚|翻|滑动|滑)[一点|一下]", "上滑", "上翻"]),
+            ("scroll to the top", ["(滚动到|回到|返回)顶部"]),
+            ("scroll to the bottom", ["(滚动到|翻到)底部"]),
+            ("keep scrolling", ["继续向下滚动", "继续往下滚动"]),
+            ("that's enough", ["够了", "就到这里"]),
+            ("go back", ["后退", "返回", "上一页"]),
+            ("go forward", ["前进", "下一页"]),
+            ("refresh", ["刷新[页面|网页]"]),
+            ("new tab", ["(新建|打开新)标签[页]"]),
+            ("close this tab", ["关闭[当前|这个]标签[页]"]),
+            ("next tab", ["下一个标签[页]"]),
+            ("previous tab", ["上一个标签[页]"]),
+            ("minimize", ["最小化[窗口]"]),
+            ("maximize", ["最大化[窗口]"]),
+            ("full screen", ["[进入]全屏[模式]"]),
+            ("exit full screen", ["退出全屏[模式]"]),
+            ("take a screenshot", ["截图", "截屏", "截个图"]),
+            ("show the desktop", ["显示桌面"]),
+            ("undo", ["撤销", "撤销上一步"]),
+            ("pause", ["暂停[音乐|播放|视频]"]),
+            ("resume", ["继续播放", "恢复播放"]),
+            ("next song", ["下一首[歌]"]),
+            ("previous song", ["上一首[歌]"]),
+            ("mute", ["静音"]),
+            ("unmute", ["取消静音", "解除静音"]),
+            ("volume up", ["(调高|增大)音量", "声音大一点"]),
+            ("volume down", ["(调低|减小)音量", "声音小一点"]),
+            ("volume to {n}", ["[把]音量调到[百分之]{n}"]),
+            ("set a timer for {n} minutes", ["[设置|设一个]{n}分钟[的]计时器", "计时{n}分钟"]),
+            ("set a timer for {n} seconds", ["[设置|设一个]{n}秒[的]计时器", "计时{n}秒"]),
+            ("be quiet", ["安静", "不要说话"]),
+            ("you can talk again", ["可以说话了"]),
+            ("say that again", ["再说一遍", "重复一遍"]),
+            ("type everything i say", ["[开始|进入|打开](听写|口述)[模式]", "开始语音输入", "我说什么你就写什么"]),
+            ("done", ["(停止|结束|退出)(听写|口述|语音输入)", "听写结束", "完成[了]"]),
+            ("scratch that", ["(删除|删掉|去掉)(上一句|上一句话|刚才那句|最后一句)"]),
+            ("hang up", ["挂断[电话]", "结束通话", "停止聆听", "再见", "拜拜"]),
+        ])
+
     static let es = TongueTable(
         yes: ["sí", "sí claro", "claro que sí", "por supuesto", "hazlo", "adelante", "confirmo", "confirmado", "envíalo", "envíala", "mándalo", "sí bórralo", "sí bórrala", "sí elimínalo"],
         no: ["no", "nunca", "jamás", "espera", "cancela", "cancelar", "detente", "pero", "déjalo", "olvídalo", "mejor", "todavía"],

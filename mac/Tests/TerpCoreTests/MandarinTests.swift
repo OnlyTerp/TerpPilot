@@ -1,0 +1,96 @@
+import Foundation
+import Testing
+@testable import TerpCore
+
+@Suite struct MandarinTests {
+    private let t = Tongue.zh
+
+    @Test func explicitlySelectedMainlandMandarin() throws {
+        #expect(Tongue.allCases.contains(.zh))
+        #expect(t.region == "zh_CN" && t.name.contains("普通话"))
+        #expect(t.note.contains("Mandarin") && t.note.contains("Simplified Chinese"))
+        let saved = try JSONEncoder().encode(t)
+        let loaded = try JSONDecoder().decode(Tongue.self, from: saved)
+        #expect(loaded == .zh)
+        for code in ["zh_CN", "zh-CN", "zh-Hans-CN", "zh_Hans_CN"] { #expect(t.fits(code)) }
+        for code in ["zh", "zh-HK", "zh-TW", "zh-Hant-CN", "zh-Hans-HK", "yue-CN", "yue-Hant-HK", "en-CN", "zh-CN-fake"] {
+            #expect(!t.fits(code), "\(code)")
+        }
+    }
+
+    @Test func unspacedCommandsUseTheExistingPilot() async {
+        let d = Desk(Fake(form)), (p, b) = pilot(d, [])
+        p.tongue = t
+        let result = await p.run("打开计算器")
+        #expect(result?.status == .done)
+        #expect(d.did == ["open calculator"] && b.asked.isEmpty)
+        #expect(t.command("请帮我打开 计算器。") == "open calculator")
+        #expect(t.command("打开YouTube") == "open YouTube")
+        #expect(t.command("启动 Visual Studio Code。") == "open Visual Studio Code")
+        #expect(t.parts("打开计算器，然后显示编号。") == ["open calculator", "show numbers"])
+        #expect(t.parts("打开计算器再向下滚动") == ["open calculator", "scroll down"])
+        #expect(t.command("设置十五分钟的计时器") == "set a timer for 15 minutes")
+        #expect(t.command("把音量调到百分之三十五") == "volume to 35")
+        #expect(Reflexes.pick(t.counted("点击第十二个"), of: 20) == 11)
+        #expect(t.counted("编号 3") == "3" && t.counted("不要选三号") == "不要选三号")
+        #expect(t.counted("1 2") == "1 2")
+    }
+
+    @Test func allTableCommandsAreCommandsAndNeverConsent() {
+        for (english, forms) in TongueTable.zh.does {
+            for pattern in forms.flatMap(Lingo.spread) {
+                let said = pattern.replacingOccurrences(of: "{n}", with: "7")
+                #expect(t.command(said) == english.replacingOccurrences(of: "{n}", with: "7"), "\(said)")
+                #expect(!t.isStop(said) && t.verdict(said) != true, "\(said)")
+            }
+        }
+    }
+
+    @Test func keepSearchTermsAndNonCommandsIntact() {
+        #expect(t.command("在 YouTube 搜索 C++ 入门") == "search youtube for C++ 入门")
+        #expect(t.parts("搜索先停止然后打开计算器") == ["search for 先停止然后打开计算器"])
+        for words in ["不要打开计算器", "打开计算器吗？", "“打开计算器”", "如果打开计算器然后删除文件", "打开计算器然后不要继续", "提醒我明天打开计算器"] {
+            #expect(t.command(words) == words && t.parts(words) == [words], "\(words)")
+        }
+        #expect(t.withheld("写一封邮件，但不要发送").contains("Don't send it"))
+        #expect(t.withheld("先别删除文件").contains("Don't delete it"))
+        #expect(t.withheld("请打开计算器").isEmpty)
+        #expect(t.wantsWords("现在几点了？"))
+        #expect(t.speechContinues(quietFor: 0.1, unchangedFor: 0.4, text: "打开计算器"))
+    }
+
+    @Test func onlyAnExplicitAnswerCanApprove() {
+        for yes in TongueTable.zh.yes {
+            #expect(t.verdict(yes + "。", to: "Delete 3 files") == true)
+            for other in Tongue.allCases where other != .zh { #expect(other.verdict(yes) != true) }
+            for suffix in ["?", "？", "吗", "吧", "……", "，等等", "，先别发", "，不", "还是取消", "，可能吧", "，但先检查一下"] {
+                #expect(t.verdict(yes + suffix) != true, "\(yes + suffix)")
+            }
+        }
+        for x in ["是", "可以", "好", "好的", "嗯", "对", "yes", "OK", "帮我确认", "请确认", "是否确认", "“确认”", "不确定", "确认发送", "也许", "确认，删除它", "确认…", "我还没同意"] {
+            #expect(t.verdict(x, to: "Delete 3 files") != true, "\(x)")
+        }
+        for no in TongueTable.zh.no + ["确认，不要发送", "先别删除", "是的，等等"] {
+            #expect(t.verdict(no) == false && t.onlyAnswer(no), "\(no)")
+        }
+    }
+
+    @Test func stopAndCancelAreWholeCommands() {
+        for s in TongueTable.zh.stop + ["请停止。", "TerpPilot，取消！", "停 止", "stop"] {
+            #expect(t.isStop(s) && t.verdict(s) == false, "\(s)")
+        }
+        for s in ["不要停止", "请不要取消", "搜索停止", "取消静音", "停止听写", "取消订单", "停止按钮在哪里？"] {
+            #expect(!t.isStop(s), "\(s)")
+        }
+    }
+
+    @Test func dictationUsesChineseSigns() {
+        #expect(Words.mode(t.command("开始听写")) == .dictate)
+        #expect(Words.endsDictation(t.command("停止听写。")))
+        #expect(t.dictated("删除上一句。") == nil)
+        #expect(t.dictated("你好逗号世界感叹号。") == "你好，世界！")
+        #expect(t.dictated("第一行换行第二行另起一段第三行") == "第一行\n第二行\n\n第三行")
+        #expect(t.dictated("换行。") == "\n")
+        #expect(t.dictated("这里的逗号是多余的，不要换行") == "这里的逗号是多余的，不要换行")
+    }
+}

@@ -161,8 +161,11 @@ final class Shortcut {
     /// The chosen one, if it speaks that language.
     static func best(_ id: String, _ t: Tongue) -> AVSpeechSynthesisVoice? {
         if let v = AVSpeechSynthesisVoice(identifier: id), t.fits(v.language) { return v }
-        let better = all(t).first { $0.quality != .default }
-        return better ?? AVSpeechSynthesisVoice(language: t.region.replacingOccurrences(of: "_", with: "-"))
+        let available = all(t)
+        if let better = available.first(where: { $0.quality != .default }) { return better }
+        if let preferred = AVSpeechSynthesisVoice(language: t.region.replacingOccurrences(of: "_", with: "-")),
+           t.fits(preferred.language) { return preferred }
+        return available.first
     }
     static let speeds: [Double] = [0.75, 0.90, 1.00, 1.15, 1.25, 1.40, 1.50, 1.75, 2.00]
     static func speedLabel(_ s: Double) -> String { String(format: "%.2f×", s) }
@@ -171,7 +174,9 @@ final class Shortcut {
     /// Several in a row are spoken one after the other.
     func say(_ text: String, voice: String, _ t: Tongue, speed: Double = 1.0) {
         let u = AVSpeechUtterance(string: Self.marks.replace(Self.links.replace(text, "a link"), ""))
-        u.voice = Self.best(voice, t); u.rate = Self.rate(for: speed); u.postUtteranceDelay = 0
+        u.voice = Self.best(voice, t)
+        if t == .zh && u.voice == nil { return }  // Leave the text visible instead of using a different spoken language.
+        u.rate = Self.rate(for: speed); u.postUtteranceDelay = 0
         guard !u.speechString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let id = ObjectIdentifier(u), long = 12 + Double(u.speechString.count) * 0.13
         said[id] = u; queued.append(id)
@@ -267,7 +272,7 @@ final class Shortcut {
 /// A look at a window, or at a whole display, as it is drawn. The words in it are read on this Mac.
 enum Camera {
     /// `keep`: the picture itself may go to the brain. Otherwise only its words are used.
-    static func of(_ s: Screen, keep: Bool, hidden: () -> [(pid: pid_t, at: CGRect)] = { [] }, closed: Closed? = nil) async -> Sight? {
+    static func of(_ s: Screen, keep: Bool, language: Tongue = .en, hidden: () -> [(pid: pid_t, at: CGRect)] = { [] }, closed: Closed? = nil) async -> Sight? {
         guard !s.isClosed else { return nil }
         let at = s.place ?? s.frame, app = s.bundle, display = s.display
         guard CGPreflightScreenCaptureAccess(), at.width > 1, let all = try? await SCShareableContent.excludingDesktopWindows(!display, onScreenWindowsOnly: true) else { return nil }
@@ -290,6 +295,6 @@ enum Camera {
         let c = SCStreamConfiguration(), scale = min(2, 1900 / max(rect.width, rect.height))
         c.width = Int(rect.width * scale); c.height = Int(rect.height * scale); c.showsCursor = false; c.ignoreShadowsSingleWindow = true
         guard let i = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: c) else { return nil }
-        return await Task.detached { Eyes.read(i, frame: rect, keep: keep) }.value
+        return await Task.detached { Eyes.read(i, frame: rect, keep: keep, language: language) }.value
     }
 }
