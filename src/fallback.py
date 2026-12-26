@@ -140,9 +140,13 @@ class Spare:
         if s.terppilot.halted:
             return None
         if yes is not True:
-            # A reset can pass while the question is on screen.
+            # Only a real, still-future reset can end a refusal early. The
+            # retry timer above runs independently of time spent on the card.
             answered = time.time()
-            self.quiet[use] = self.full[use] if yes is False and self.full[use] > answered else answered + QUIET
+            if yes is False:
+                self.quiet[use] = at if at > answered else answered + (QUIET if at else UNKNOWN)
+            else:
+                self.quiet[use] = answered + QUIET
             return None
         s.push(t="step", text=f"Going on with {name(m)}", ok=True)
         try:
