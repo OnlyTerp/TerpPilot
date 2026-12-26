@@ -186,6 +186,7 @@ public final class Pilot: @unchecked Sendable {
     private var playing = false
     private struct Seen { let rows: [Row], text: String, url: String }
     private var firstLook: [Int: Seen] = [:], shownIDs: Set<Int> = [], shownAs: [Int: String] = [:]          // and the controls the brain was shown last
+    private var shownText: [Int: Row] = [:]
 
     private func finish(_ status: Status, _ say: String, aloud: Bool = true, keepingPlan: Bool = false) -> Outcome {
         lock.withLock {
@@ -479,7 +480,8 @@ public final class Pilot: @unchecked Sendable {
             case .erase:
                 guard let (s, id, was, mine) = draft, s.key == screen?.key else { return nil }
                 try s.read()
-                guard let r = s.row(id), s.whole(r) == mine else { return nil }        // somebody wrote on since then
+                guard var r = s.row(id), r.kind.holdsText, s.whole(r) == mine else { return nil }        // somebody wrote on since then
+                r.value = mine                    // AX needs the whole expected value, even for a long document
                 try s.set(r, was, add: false); draft = nil; note("Erased it")
             case .roll(let to, let isSlow):
                 guard screen != nil else { return nil }
@@ -664,7 +666,8 @@ public final class Pilot: @unchecked Sendable {
                 let r = try stillThere(c.rows[i], s)
                 guard r.kind.holdsText || r.kind == .popup else { throw Trouble("nothing can be written in number \(i + 1), it is a \(r.kind.rawValue)") }
                 // More than a few words are the user's, and stay.
-                try await act(Step(["do": "set", "id": r.id, "value": text, "add": r.kind.holdsText && s.whole(r).count > 60]))
+                let shown = c.rows[i]
+                try await act(Step(["do": "set", "id": r.id, "value": text, "add": shown.kind.holdsText && shown.value.count > 60]), numbered: shown)
                 return finish(.done, "", aloud: false)
             case .mouse(let i, let how):
                 let r = try stillThere(c.rows[i], s)
@@ -917,7 +920,7 @@ public final class Pilot: @unchecked Sendable {
 
     // MARK: the hands
 
-    private func act(_ step: Step, stillValid: () -> Bool = { true }, stillHere: () throws -> Void = {}) async throws {
+    private func act(_ step: Step, numbered: Row? = nil, stillValid: () -> Bool = { true }, stillHere: () throws -> Void = {}) async throws {
         try check()
         guard let s = screen else { throw Trouble("there is no window in front; open an app first") }
         if let need = ["set": "value", "type": "text", "replace": "text", "key": "keys", "menu": "path"][step.act], need == "path" ? step.strings(need).isEmpty : step.string(need) == nil { throw Trouble("\(step.act) needs \(need.json)") }          // null is no empty text
@@ -976,24 +979,54 @@ public final class Pilot: @unchecked Sendable {
                 if !row!.kind.holdsText && !(typed != nil && row!.web) { typed = nil }
                 draft = nil
             case "set":
-                let value = step.string("value") ?? "", old = row!.kind.holdsText ? s.whole(row!) : row!.value, was = row!
-                try s.set(row!, value, add: step.bool("add"))
-                let id = row!.id, mine = was.kind.holdsText ? (try? s.read()).flatMap { s.row(id) }.map { s.whole($0) } : nil
+                let value = step.string("value") ?? "", add = step.bool("add"), id = row!.id
+                var was = row!
+                if was.kind.holdsText {
+                    let shown = numbered ?? shownText[id] ?? was
+                    guard let live = s.row(id), live.kind == shown.kind, live.enabled, live.label == shown.label else {
+                        throw Unsure("the field changed since I looked, so I left it alone")
+                    }
+                    was.value = s.whole(live)
+                    guard shown.matchesField(was.value) else {
+                        throw Unsure("the text changed since I looked, so I left it alone")
+                    }
+                }
+                let old = was.value
+                do { try s.set(was, value, add: add) }
+                catch let u as Unsure {
+                    if was.kind.holdsText { typed = nil; draft = nil; seal(step.told(name)) }
+                    throw u
+                }
+                var mine: String?
                 // Only what Terp wrote. What stood there before stays the user's.
-                if row!.kind.holdsText {
+                if was.kind.holdsText {
+                    let expected = AXScreen.fieldText(was, value, add: add, after: old).whole
+                    let now = (try? s.read()).flatMap { s.row(id) }.flatMap { $0.kind == was.kind ? s.whole($0) : nil }
+                    guard now == expected else {
+                        typed = nil; draft = nil; seal(step.told(name))
+                        throw Unsure("the field does not show exactly what I wrote, so I stopped")
+                    }
+                    mine = expected
+                    if shownText[id] != nil {
+                        var next = was
+                        next.value = expected; next.clipField(); shownText[id] = next
+                    }
                     let own = old.isEmpty || typed.map { $0.key == s.key && $0.id == id && $0.text == old } ?? false
-                    typed = (s.key, id, row!.name, !step.bool("add") ? value : own ? mine ?? old + value : value); picked = false
+                    typed = (s.key, id, row!.name, !add || own ? expected : value); picked = false
                 }
                 draft = mine.map { (s, id, old, $0) }
                 let box = row!.name.flat.cut(40)
                 filled.removeAll { $0.box == box }; filled.append((box, value.flat.cut(60)))
-                // Without having seen what stands there now, nobody could tell later whether it is still Terp's. And an old option that needs a yes is not chosen again in passing.
-                if was.kind.holdsText && mine == nil || was.kind == .popup && (approved != nil || Gate.label(old)) || was.kind == .checkbox && approved != nil { seal(step.told(name)) }
+                // An old option that needs a yes is not chosen again in passing.
+                if was.kind == .popup && (approved != nil || Gate.label(old)) || was.kind == .checkbox && approved != nil { seal(step.told(name)) }
                 else { keep {
                     try s.read()
-                    guard let r = s.row(id) else { throw Trouble("that field is not in the window any more") }
+                    guard var r = s.row(id), r.kind == was.kind else { throw Trouble("that field is not in the window any more") }
                     if was.kind == .checkbox { if r.selected != was.selected { try s.press(r) }; return }
-                    if let mine, s.whole(r) != mine { throw Trouble("that text was changed since I wrote it, so I left it alone") }
+                    if let mine {
+                        guard s.whole(r) == mine else { throw Trouble("that text was changed since I wrote it, so I left it alone") }
+                        r.value = mine
+                    }
                     try s.set(r, old, add: false)
                 } }
             case "type":
@@ -1520,13 +1553,15 @@ public final class Pilot: @unchecked Sendable {
             guard !halted, let now = desktop.current(), now.key != s.key, (try? now.read()) != nil else { return "The window in front cannot be read (\(error))." }
             screen = now; return look(goal, room)           // that window was closed
         }
-        shownIDs = Set(s.rows.map(\.id)); shownAs = Dictionary(s.rows.map { ($0.id, $0.wording) }, uniquingKeysWith: { a, _ in a }); aged = false
-        if firstLook[s.key] == nil { firstLook[s.key] = Seen(rows: s.rows, text: s.text, url: s.url) }
+        let rows = s.rows
+        shownIDs = Set(rows.map(\.id)); shownAs = Dictionary(rows.map { ($0.id, $0.wording) }, uniquingKeysWith: { a, _ in a }); aged = false
+        shownText = Dictionary(rows.filter { $0.kind.holdsText }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        if firstLook[s.key] == nil { firstLook[s.key] = Seen(rows: rows, text: s.text, url: s.url) }
         // "This" is what was selected when the user said it. Something they select meanwhile is not.
         let now = s.selection
         if !shownMark || moved { marking = now; shownMark = true; moved = false }
         if let marking { heard += " " + marking }
-        return Pilot.describe(s, goal: goal, room: room, selected: now == marking ? now : nil)
+        return Pilot.describe(s, goal: goal, room: room, selected: now == marking ? now : nil, rows: rows)
     }
 
     /// The user begins to speak. A model on their own machine can read the window meanwhile, and has only the question left to read afterwards. Nothing is asked and nothing happens.
@@ -1557,14 +1592,15 @@ public final class Pilot: @unchecked Sendable {
     }
 
     /// The window in words, within the space a brain has. What matters for the goal stays when not everything fits.
-    static func describe(_ s: Screen, goal: String, room: Int, selected: String? = nil) -> String {
+    static func describe(_ s: Screen, goal: String, room: Int, selected: String? = nil, rows scanned: [Row]? = nil) -> String {
+        let rows = scanned ?? s.rows
         let want = Set(Words.clean(goal).filter { $0.count > 2 })
         func weight(_ r: Row) -> Int {
             (want.isDisjoint(with: Words.clean(r.label + " " + r.value)) ? 0 : 4) + (r.kind.holdsText ? 3 : r.kind == .text || r.kind == .image ? 0 : 2) + (r.selected == true ? 1 : 0)
         }
         // A caption that only repeats the name of the control beside it says nothing new.
-        let named = Set(s.rows.filter { $0.kind != .text }.map(\.label))
-        var lines = s.rows.filter { $0.kind != .text || !named.contains($0.label) }.map { ($0.id, $0.line(room > 20000 ? 1500 : 300), weight($0)) }
+        let named = Set(rows.filter { $0.kind != .text }.map(\.label))
+        var lines = rows.filter { $0.kind != .text || !named.contains($0.label) }.map { ($0.id, $0.line(room > 20000 ? 1500 : 300), weight($0)) }
         let all = lines.count
         var size = lines.reduce(0) { $0 + $1.1.count + 1 }
         if size > room {
@@ -1575,7 +1611,7 @@ public final class Pilot: @unchecked Sendable {
         }
         var out = "Window: \(s.title.json) in \(s.app.json)" + (s.url.isEmpty ? "" : "\nAddress: \(s.url.cut(300).json)") + "\nControls:\n" + lines.map(\.1).joined(separator: "\n")
         if lines.count < all { out += "\n(\(all - lines.count) more are not listed)" }
-        if s.rows.isEmpty { out += "(none can be read)" }
+        if rows.isEmpty { out += "(none can be read)" }
         if let t = selected { out += "\nSelected text (“this” may mean it): " + (t.count > room / 6 ? String(t.prefix(room / 6)) + " …" : t).json }
         let menus = s.menuCommands().filter { $0.count > 1 }, most = room > 20000 ? 90 : 14
         let fit = menus.map { ($0, want.intersection(Words.clean($0.joined(separator: " "))).count) }.sorted { menus.count > most && $0.1 > $1.1 }.prefix(most)
@@ -1625,6 +1661,7 @@ public final class Pilot: @unchecked Sendable {
     }
 
     private func plan(_ goal: String, _ talk: [String], _ already: [String], version: Int? = nil, resuming previous: PlanProgress.Pause? = nil) async throws -> Outcome {
+        defer { shownText = [:] }
         usedModel = true
         emit(.thinking)
         let brain = try await patient(60) { [planner] in try await planner() }

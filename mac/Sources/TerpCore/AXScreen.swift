@@ -1,6 +1,20 @@
 import AppKit
 import ApplicationServices
 
+extension Row {
+    /// The prefix and the check for later edits must come from the very same AX value.
+    mutating func clipField() {
+        let start = value.prefix(AXScreen.most)
+        clippedTextHash = start.endIndex == value.endIndex ? nil : value.hashValue
+        if clippedTextHash != nil { value = String(start) }
+    }
+
+    func matchesField(_ text: String) -> Bool {
+        guard let clippedTextHash else { return value == text }
+        return text.hasPrefix(value) && text.hashValue == clippedTextHash
+    }
+}
+
 /// Small helpers around the C interface.
 public enum AX {
     /// Only for the practice window. A window of this very process has to be worked on the main thread; other apps see to that themselves.
@@ -280,7 +294,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
                 if label.isEmpty { for k in n.kids where more() { if let c = node(k) { walk(k, c, web: web, depth: depth + 1, clip: clip) } }; return }
                 chosen = nil
             case .field, .area:
-                value = String((n.value as? String ?? "").prefix(Self.most)); chosen = nil
+                value = n.value as? String ?? ""; chosen = nil
                 if label.isEmpty, let t = AX.element(e, kAXTitleUIElementAttribute) { label = ((AX.get(t, kAXValueAttribute) as? String) ?? AX.string(t, kAXTitleAttribute) ?? "").flat }
             case .checkbox, .radio, .tab:
                 chosen = (n.value as? NSNumber).map { $0.intValue != 0 } ?? chosen
@@ -307,6 +321,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
                 let id = number(e)
                 found[id] = e
                 out.append(Row(id: id, kind: kind, label: label, value: value, hint: n.hint, selected: chosen, enabled: n.enabled, frame: n.frame!.intersection(clip), url: n.url, web: web))
+                if kind.holdsText { out[out.count - 1].clipField() }
                 if let rowName { out[out.count - 1].nameParts = rowName }
                 if chosenFolder { out[out.count - 1].completion = completion?.joined(separator: ", ") ?? n.original }
             }
@@ -421,6 +436,14 @@ public final class AXScreen: Screen, @unchecked Sendable {
         return false
     }
 
+    /// What the field must contain after set, and the part that needs typing.
+    static func fieldText(_ r: Row, _ value: String, add: Bool, after was: String) -> (whole: String, insertion: String) {
+        let value = r.web && r.kind == .field ? oneLine(value) : value
+        guard add else { return (value, value) }
+        let gap = was.isEmpty || was.hasSuffix("\n") || was.hasSuffix(" ") || value.hasPrefix("\n") ? "" : " "
+        return (was + gap + value, gap + value)
+    }
+
     public func set(_ r: Row, _ value: String, add: Bool) throws {
         try check()
         let e = try element(r)
@@ -438,27 +461,46 @@ public final class AXScreen: Screen, @unchecked Sendable {
         case .field, .area: break
         default: throw Trouble("\(r.name.json) does not hold text")
         }
-        let value = r.web && r.kind == .field ? Self.oneLine(value) : value
-        let was = whole(r)
-        let gap = was.isEmpty || was.hasSuffix("\n") || was.hasSuffix(" ") || value.hasPrefix("\n") ? "" : " ", text = add ? was + gap + value : value
+        let was = r.value, (text, insertion) = Self.fieldText(r, value, add: add, after: r.value)
+        // Focus, selection and a failed first attempt can all change the field.
+        // Never fall back to the cached row when the live value cannot be read.
+        func unchanged() throws {
+            try check()
+            guard !Self.secret(e), let now = AX.get(e, kAXValueAttribute) as? String, now == was else {
+                throw Unsure("I could not confirm the original text, so I stopped")
+            }
+        }
+        try unchanged()
         AX.set(e, kAXFocusedAttribute, kCFBooleanTrue)
         // At the end of what is there, so that the rest keeps its fonts and colours.
         if add, !was.isEmpty, !r.web, AX.settable(e, kAXSelectedTextRangeAttribute), AX.settable(e, kAXSelectedTextAttribute) {
             var end = CFRange(location: was.utf16.count, length: 0)
-            if let v = AXValueCreate(.cfRange, &end), AX.set(e, kAXSelectedTextRangeAttribute, v) == .success, AX.set(e, kAXSelectedTextAttribute, (gap + value) as CFString) == .success, reads(e, text, 0.4) { return }
+            if let v = AXValueCreate(.cfRange, &end), AX.set(e, kAXSelectedTextRangeAttribute, v) == .success {
+                try unchanged()
+                if AX.set(e, kAXSelectedTextAttribute, insertion as CFString) == .success, reads(e, text, 0.4) { return }
+            }
             if try written(e, text, was, r) { return }
         }
         // Pages listen for typing, not for a value that changes under them. Ordinary fields take the value itself.
-        if !r.web, AX.settable(e, kAXValueAttribute), AX.set(e, kAXValueAttribute, text as CFString) == .success {
-            if reads(e, text, 0.4) { return }
-            if add, try written(e, text, was, r) { return }
+        if !r.web, AX.settable(e, kAXValueAttribute) {
+            try unchanged()
+            if AX.set(e, kAXValueAttribute, text as CFString) == .success {
+                if reads(e, text, 0.4) { return }
+                if add, try written(e, text, was, r) { return }
+            }
         }
-        guard let f = AX.element(root, kAXFocusedUIElementAttribute), CFEqual(f, e) || inside(f, e) else { throw Trouble("\(r.name.json) did not take the cursor") }
-        if !add || was.isEmpty { try key("cmd+a"); if value.isEmpty { try key("delete") } } else { try key("cmd+down") }
-        try type(add ? gap + value : value)
+        func ready() throws {
+            guard let f = AX.element(root, kAXFocusedUIElementAttribute), CFEqual(f, e) || inside(f, e) else { throw Trouble("\(r.name.json) did not take the cursor") }
+            try unchanged()
+        }
+        try ready()
+        try key(!add || was.isEmpty ? "cmd+a" : "cmd+down")
+        try ready()
+        if insertion.isEmpty && (!add || was.isEmpty) { try key("delete") }
+        else { try type(insertion) }
         if reads(e, text, 1.5) { return }
         if add, try written(e, text, was, r) { return }
-        throw Trouble("\(r.name.json) does not show the text that was written")
+        throw Unsure("\(r.name.json) does not show the text that was written")
     }
     /// After something was added: did it arrive, only written in the field's own way, such as in capitals? No: the old text still stands there, and it can be tried another way. Anything else is not tried twice.
     private func written(_ e: AXUIElement, _ text: String, _ was: String, _ r: Row) throws -> Bool {
