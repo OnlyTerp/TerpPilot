@@ -80,11 +80,19 @@ def test_uncertain_chinese_label(monkeypatch, lang, first, retry, calls, want):
     gray = np.full((48, 100), 255, np.uint8)
     gray[12:32, 30:70:3] = 0
     monkeypatch.setattr(ocr, "library", lambda: None)
-    monkeypatch.setattr(ocr, "lines_of", lambda *a, **kw: [(30, 12, 70, 32)])
+    detected = []
+
+    def lines(gray, *, chinese):
+        detected.append(chinese)
+        return [(30, 12, 70, 32)]
+
+    monkeypatch.setattr(ocr, "lines_of", lines)
     reader = ocr.Reader(lang, threads=1)
     monkeypatch.setattr(reader, "_one", read)
     try:
         [[word]] = reader.read(gray)
+        assert reader.read(gray.copy()) == [[word]] and not reader.partial
+        assert detected == [lang != "eng"]
         assert word.text == want and len(seen) == calls
         assert abs(word.x + word.w / 2 - 50) <= 2
     finally:
@@ -423,7 +431,7 @@ def test_no_password_is_typed_where_nobody_tells_what_a_box_is():
 def test_painted_recovers_after_a_timeout_on_the_same_picture(monkeypatch):
     calls = []
     monkeypatch.setattr(ocr, "library", lambda: object())
-    monkeypatch.setattr(ocr, "lines_of", lambda gray: (calls.append(gray.shape), [(10, 70, 90, 84)])[1])
+    monkeypatch.setattr(ocr, "lines_of", lambda gray, *, chinese: (calls.append(gray.shape), [(10, 70, 90, 84)])[1])
     monkeypatch.setattr(ocr, "ready", lambda gray, box: (gray, 10, 70, 1.0, 1))
     eyes = Eyes(Desk(Image.new("RGB", (200, 120), "white")), lang="eng")
     reader, w = eyes.reader, Drawn()
@@ -485,7 +493,7 @@ def test_painted_keeps_a_failed_read_until_this_window_is_read(monkeypatch):
     eyes = Eyes(Desk(Image.new("RGB", (200, 120), "white")), lang="eng")
     reader = eyes.reader
     monkeypatch.setattr(ocr, "library", lambda: object())
-    monkeypatch.setattr(ocr, "lines_of", lambda gray: [(10, 70, 90, 84)] if gray[0, 0] else [])
+    monkeypatch.setattr(ocr, "lines_of", lambda gray, *, chinese: [(10, 70, 90, 84)] if gray[0, 0] else [])
     read = reader.read
 
     def interrupted(gray):
@@ -512,7 +520,7 @@ def test_painted_keeps_a_failed_read_until_this_window_is_read(monkeypatch):
             p.type("hello")
     assert not w.done
     monkeypatch.setattr(reader, "read", read)
-    monkeypatch.setattr(ocr, "lines_of", lambda gray: [])
+    monkeypatch.setattr(ocr, "lines_of", lambda gray, *, chinese: [])
     p.read()
     assert not p.sight.partial and not p.rows
     p.type("hello")
@@ -605,7 +613,7 @@ def test_rows_from_picture_preserves_duplicate_and_moved_ids():
 def test_reader_read_frame_cache_avoids_rereading(monkeypatch):
     calls = []
     monkeypatch.setattr(ocr, "library", lambda: object())
-    monkeypatch.setattr(ocr, "lines_of", lambda gray, high=46: (calls.append(gray.shape), [(10, 10, 60, 24)])[1])
+    monkeypatch.setattr(ocr, "lines_of", lambda gray, high=46, *, chinese: (calls.append(gray.shape), [(10, 10, 60, 24)])[1])
     monkeypatch.setattr(ocr, "ready", lambda gray, box, tall=32: (np.full((40, 80), 255, np.uint8), 10, 10, 1.0, 1))
     r = ocr.Reader(lang="eng", threads=1)
     monkeypatch.setattr(r, "_one", lambda page, mode=7: [("Hello", 95.0, 12, 4, 52, 20)])
