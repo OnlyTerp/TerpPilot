@@ -377,15 +377,25 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         """The same for a row: a private name can also be that of its project."""
         return self.private(r["app"], r["title"]) or bool(r.get("place")) and self.private(r["app"], r["place"]) or any(map(self.veiled, r.get("of") or ()))
 
-    def look(self, wait=5.0, only=None):
+    def poll_sessions(self, pending, wait):
+        """The watch's unfinished reads are separate from the interactive list."""
+        return self.look(wait=wait, pending=pending)
+
+    def look(self, wait=5.0, only=None, pending=None):
         asked = list(only or self.hub.apps)
         free = [n for n in asked if not self.private(n)]        # an app he wants left alone is not even asked
-        got = self.hub.list(limit=80, wait=wait, only=free) if free else []
+        if pending is not None:
+            for n in set(pending) - set(free):
+                pending.pop(n)
+        got = self.hub.list(limit=80, wait=wait, only=free, **({"pending": pending} if pending is not None else {})) if free else []
         for a in got:
+            if not a["ok"] or self.private(a["app"]):
+                a.update(ok=False, rows=[])
+                continue
             twice = self.T3S if self.private("t3") or any(x["app"] == "t3" and x["ok"] for x in (got if "t3" in free else self.known)) else ()
             a["rows"] = [r for r in a["rows"] if r.get("kind") not in self.HIDDEN and r.get("kind") not in twice and not self.veiled(r)]
         got += [dict(app=n, ok=False, why=privacy.CLOSED.format(self.private(n) or APPS.get(n, n)), rows=[]) for n in asked if n not in free]
-        if not only:
+        if not only and pending is None:
             self.known, self.fresh = got, time.time()
         return got
 
@@ -398,7 +408,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         apps = [a for a in named if a in self.hub.apps] or list(only or [])
         if named and not apps:                  # never look for it elsewhere: a chat in another app may have a title like it
             raise pc.Trouble(f"I cannot send messages to {APPS[named[0]]} in this version")
-        got = [dict(a, rows=[]) if a["app"] == "t3" and not a["ok"] else a for a in self.look(only=only)]      # what T3 Code said before may be gone, or have another name by now
+        got = self.look(only=only)
         if there := self.placed(text, got, named, window, first or newest):      # not by its name: "the other thread"
             return there
         # "Grok Bot" may also be part of a title, so the app's name is only taken out when something else is left or nothing fits.
@@ -1108,7 +1118,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         if observe:
             observe(got)
         self.show(got)
-        rows = sorted((r for a in got for r in a["rows"]), key=lambda r: -when(r.get("updated")))
+        rows = sorted((r for a in got if a["ok"] for r in a["rows"]), key=lambda r: -when(r.get("updated")))
         need, work, done = ([r for r in rows if r["state"] == s] for s in (NEEDS_YOU, WORKING, DONE))
         self.about_these(need)
         out = []
@@ -1133,12 +1143,15 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
     def which(self, step):
         """"Which threads are done": by name."""
         got = self.look(only=[step["app"]] if step.get("app") else None)
-        rows = sorted((r for a in got for r in a["rows"] if r["state"] == step["state"]), key=lambda r: -when(r.get("updated")))
+        rows = sorted((r for a in got if a["ok"] for r in a["rows"] if r["state"] == step["state"]), key=lambda r: -when(r.get("updated")))
         if step.get("app") and not got[0]["ok"]:
             return f"{APPS[step['app']]}: {got[0]['why']}"
         what = "finished in the last hour" if step["state"] == DONE else "working"
         self.about_these(rows)
         if not rows:
+            lost = [APPS[a["app"]] for a in got if not a["ok"] and "not open" not in a["why"] and not self.private(a["app"])]
+            if lost:
+                return f"I could not reach {' or '.join(lost)}."
             return f"None {'has ' if step['state'] == DONE else 'is '}{what}."
         head = count(len(rows)) + " working" if step["state"] == WORKING else f"{count(len(rows)).rsplit(' ', 1)[0]} {what}"
         same = len({r["app"] for r in rows}) == 1
@@ -1185,7 +1198,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         if observe and app not in self.hub.apps:
             observe(got)
         app in self.hub.apps or self.show(got)
-        need = sorted((r for a in got for r in a["rows"] if r["state"] == NEEDS_YOU), key=lambda r: -when(r.get("updated")))
+        need = sorted((r for a in got if a["ok"] for r in a["rows"] if r["state"] == NEEDS_YOU), key=lambda r: -when(r.get("updated")))
         self.about_these(need)
         out = [f"{count(len(need))} waiting for you." if len(need) > 1 else "" if need else "None of your agents is waiting for you."]
         for r, asks in zip(need[:3], self.pool.map(self.asks, need[:3])):
@@ -1194,6 +1207,8 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             out.append(f"The others are {' and '.join(short(r['title']) for r in need[3:5])}{' and more' if len(need) > 5 else ''}.")
         lost = [APPS[a["app"]] for a in got if not a["ok"] and "not open" not in a["why"] and not self.private(a["app"])]
         if lost:
+            if not need:
+                out.clear()
             out.append(f"I could not reach {' or '.join(lost)}.")
         return " ".join(x for x in out + [self.unheard(), self.held()] if x)
 
