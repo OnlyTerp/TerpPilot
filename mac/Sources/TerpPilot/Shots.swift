@@ -384,6 +384,35 @@ import TerpCore
             check("switching the dictation shortcut rebinds it", !t.penTaken && t.penName == "⌃⌥E")
             t.prefs.penShortcut = 0
             check("switching the dictation shortcut back works", !t.penTaken && t.penName == "⌃⌥D")
+            // No receipt at End. The reader can publish its first result and
+            // correction before the main actor receives either callback.
+            var finalWords: [String] = []
+            await t.demoListening()
+            t.request("dictation")
+            t.demoEndCall { finalWords.append($0) }
+            t.demoBuffer("Open male")
+            t.demoBuffer("Open Mail")
+            t.end()
+            await wait(2) { !t.open }
+            check("ending call dictation takes the delayed final words exactly once",
+                  !t.open && !t.dictating && finalWords == ["Open Mail"])
+            for cancel in ["stop", "mute", "lock"] {
+                await t.demoListening()
+                t.request("dictation")
+                t.demoEndCall { finalWords.append($0) }
+                switch cancel {
+                case "stop": t.stop()
+                case "mute": t.mute(); t.mute()
+                default: t.awayFromKeyboard()
+                }
+                t.demoBuffer("Discard this")
+                await wait(2) { !t.open }
+                check("\(cancel) revokes a draining call dictation", !t.open && finalWords == ["Open Mail"])
+            }
+            await t.demoListening()
+            t.demoBuffer("Open Calculator")
+            t.demoEndCall { finalWords.append($0) }
+            check("an ordinary call closes without submitting a command", !t.open && finalWords == ["Open Mail"])
             await t.demoListening()
             t.demoPenDown(at: 6)
             check("no editable target leaves the call open without entering dictation",

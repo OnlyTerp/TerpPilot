@@ -165,6 +165,7 @@ import TerpCore
     @ObservationIgnored private var shownAt = Date()
     @ObservationIgnored private var endAfter = false
     @ObservationIgnored private var settling = false             // the key was let go just now, and the last word may still be on its way
+    @ObservationIgnored private var endingDictation: Int?         // only the end-of-call drain may take this round's final words
     @ObservationIgnored private var aiming: Task<Int?, Never>?   // the window in front when this phrase of a dictation began
     @ObservationIgnored private var round = 0                    // which opening of the microphone this is
     @ObservationIgnored private var trying = false               // a short command runs while the sentence may still go on
@@ -378,27 +379,48 @@ import TerpCore
         }
         if open || opening { end() } else { call() }
     }
+
     /// By the user. What was dictated up to here still counts.
-    func end() {
+    func end() { endCall { [self] in said($0, spoken: true) } }
+
+    private func endCall(_ submit: @escaping (String) -> Void) {
         if pen { return penUp(at: ProcessInfo.processInfo.systemUptime) }
+        guard endingDictation != round else { return }
         // Only an explicit end of dictation drains text. Stop, mute, screen
         // lock and cancelling an approval must still discard pending audio.
         ears.finishCapture()
-        guard dictating, !busy, !settling else { hangUp(); return }
-        if !ears.transcribing {
-            commit(finishing: true)
-            hangUp()
-            return
-        }
+        guard open, dictating, !busy, !settling, !muted, !locked, !speaking, Date() >= deaf else { return hangUp() }
+        // Apple can still be warming with audio queued and no receipt yet.
+        // Bind the window now, before a late first word can choose another one.
+        let target = aiming ?? endWindow()
+        let mine = round, page = sheet, session = book, age = ears.age
+        endingDictation = mine
         settling = true
-        let mine = round
         Task {
-            guard await ears.flush(endStream: true) else { return }
+            defer { if endingDictation == mine { endingDictation = nil } }
             guard mine == round else { return }
-            if dictating, !busy { commit(finishing: true) }
-            hangUp()
+            guard page == sheet, session == book, dictating, !muted, !locked, ears.age == age else { return hangUp() }
+            guard await ears.flush(endStream: true), mine == round else { return }
+            defer { hangUp() }
+            // Server phrases already consumed by receive() have no receipt.
+            // Apple may have finished before its last callback reached MainActor.
+            guard page == sheet, session == book, dictating, !busy, !muted, !locked, !speaking, Date() >= deaf,
+                  let latest = ears.latest, latest.age == age, let text = ears.finish(latest) else { return }
+            receipt = nil; tried = ""; aiming = target
+            submit(text)
         }
     }
+
+    private func endWindow() -> Task<Int?, Never> {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid(),
+              let number = desktop.frontNumber(pid) else { return Task { nil } }
+        return Task.detached { [desktop] () -> Int? in
+            guard desktop.frontNumber(pid) == number, let s = desktop.current(), !s.isClosed,
+                  desktop.frontNumber(pid) == number else { return nil }
+            return s.key
+        }
+    }
+
     private func keyUp(at time: Double) {
         guard let held = talkKey.release(at: time) else { return }
         defer { if pendingRetry { retryShortcut() } }
@@ -617,7 +639,7 @@ import TerpCore
         if turn != nil, job == nil, !busy, !speaking { next() }
         if phase == .holding, approvalExpired { reply(false) }          // an old question is not answered by accident
         if !busy, !speaking, !locked, !talking, !late.isEmpty { let l = late.joined(separator: ". "); late = []; put(l); speak(l) }
-        if !heard.isEmpty, open, !speaking, !ears.transcribing, receipt === ears.latest {
+        if endingDictation != round, !heard.isEmpty, open, !speaking, !ears.transcribing, receipt === ears.latest {
             let still = Date().timeIntervalSince(changedAt)
             // A no counts at once. After a yes there may still come a "wait".
             if phase == .holding, isDown {}                 // a tap or the tail of the original press cannot answer
@@ -957,15 +979,6 @@ import TerpCore
             while self.opening && mine == self.round { try? await Task.sleep(for: .milliseconds(50)) }
             guard mine == self.round, self.open, self.pen else { return }
             guard await self.ears.flush(endStream: opened), mine == self.round, self.open, self.pen else { return }
-            // The stream ends on release only when this key opened it. A
-            // continuing analyzer can still be posting its final revision.
-            if !opened {
-                for _ in 0..<20 {
-                    guard mine == self.round, self.open, self.pen else { return }
-                    try? await Task.sleep(for: .milliseconds(40))
-                    if let latest = self.ears.latest, latest === self.receipt, Date().timeIntervalSince(self.changedAt) >= 0.25 { break }
-                }
-            }
             let accepted = ContinuousClock.now
             let source = self.marked
             guard mine == self.round, self.open, self.pen, self.penDone, !self.locked else { return }
@@ -1495,6 +1508,11 @@ import TerpCore
     }
     func demoSpeechEnded() { sounding(false) }
     func demoBuffer(_ text: String) { _ = ears.pretend(text) }
+    /// Exercise the actual end-of-call drain without looking up or typing in any window.
+    func demoEndCall(_ submit: @escaping (String) -> Void) {
+        aiming = Task { nil }
+        endCall(submit)
+    }
     var demoBuffered: String? { ears.latest?.text }
     func demoPenUp(at time: Double) { penUp(at: time) }
     var hasTalkPressForTest: Bool { isDown || pushing || settling || endAfter }
