@@ -432,7 +432,7 @@ class Desktop:
             return self.front_of(running[0])
         self.installed()
         near = [k for k in self.apps if k == want] or [k for k in self.apps if k.startswith(want + " ") or k.endswith(" " + want)] \
-            or difflib.get_close_matches(want, self.apps, 1, .8)
+            or difflib.get_close_matches(want, [k for k in self.apps if words.same_numbers(want, k)], 1, .8)
         if len(near) > 1:
             near.sort(key=len)
         if not near:

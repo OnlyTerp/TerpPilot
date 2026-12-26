@@ -628,7 +628,7 @@ After these, end with done and no expect.'''
             return dict(do="habit", act="unwatch", aloud=True) if self.state["watchers"] else None
         if m := STOP_ONE.fullmatch(said):
             bare = lambda text: {x.removesuffix("'s") for x in words.clean(text)} - words.SMALL - words.FILLER - {"message", "messages"}
-            hit = [x for x in self.state["watchers"] if bare(m[1]) and bare(m[1]) <= bare(x["what"])]
+            hit = [x for x in self.state["watchers"] if bare(m[1]) and bare(m[1]) <= bare(x["what"]) and words.same_numbers(m[1], x["what"])]
             return dict(do="habit", act="unwatch", id=hit[0]["id"], aloud=True) if len(hit) == 1 else None
         if self.timers and self.timers.list and (m := ALARMS.fullmatch(said) or OFF.fullmatch(said)):
             asks, alarm = m.re is ALARMS, m.re is ALARMS or m["kind"] == "alarm"
@@ -640,7 +640,7 @@ After these, end with done and no expect.'''
                 return dict(do="habit", act="timers", ids=[self.timers.name(t) for t in mine], **({} if asks else {"cancel": True}), aloud=True)
         if self.timers and self.timers.list and (m := LEFT.fullmatch(said) or DROP.fullmatch(said)):       # with none of ours running he means one on the screen
             name = m["a"] or m["b"] or ""
-            mine = [t for t in self.timers.list if set(name.split()) <= set(key(t["what"]).split())]
+            mine = [t for t in self.timers.list if set(name.split()) <= set(key(t["what"]).split()) and words.same_numbers(name, t["what"])]
             if m.re is DROP:                    # "cancel the timer", and only the alarm is set: that one stays
                 timer = bool(re.search(r"\btimer\b", said))
                 mine = [t for t in mine if t.get("kind") != "alarm" and not (timer and not name and t.get("kind"))]
@@ -1013,9 +1013,11 @@ After these, end with done and no expect.'''
         want = step.get("what")
         hit = [x for x in items if x["id"] == step.get("id")] or [x for x in items if want and flat(want) in flat(x[field])] or ([] if want else items)
         if not hit:
-            shared = lambda x: len((set(words.clean(str(want))) - words.SMALL) & set(words.clean(x[field])))
-            best = max(map(shared, items), default=0)
+            need = set(words.clean(str(want))) - words.SMALL
+            shared = lambda x: len(need & set(words.clean(x[field])))
+            best = len(need) if re.search(r"\d", str(want)) else max(map(shared, items), default=0)
             hit = [x for x in items if best and shared(x) == best]
+        hit = [x for x in hit if words.same_numbers(want, x[field])]
         if len(hit) != 1:
             raise Trouble(f"I could not tell which one; there are: {'; '.join(short(x[field], 60) for x in items)}" if items else f"nothing is {what}")
         return hit[0]

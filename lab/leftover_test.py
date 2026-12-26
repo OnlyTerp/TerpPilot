@@ -23,6 +23,17 @@ shut.add(top); got = knows(top); check("a folder that cannot be read just now: w
 disk[top] = ["Work"]; del disk[r"C:\Pictures\Lisbon"], disk[r"C:\Pictures\Lisbon\Day 2"]
 got = knows(top + "\\*"); check("thrown away, and too much happened at once to tell of each: gone here as well", got == [r"Work\desk.jpg"], got); system.os = real
 
+opened = []; s = system.System.__new__(system.System); s.host, s.files, s.open = Fake(), Fake(how=""), opened.append
+def open_one(want, kind, *names):
+    s.host.said = "open " + want
+    s.files.find = lambda *a: ([(n, 5, 1e9) for n in names], len(names), [])
+    s.do_find(dict(words=want, kind=kind, open=True), None)
+open_one("invoice 42", "pdf", "Invoice 142.pdf"); open_one("invoice 42", "pdf", "Invoice 142.pdf", "Invoice 42.pdf")
+check("open only the invoice with his number", opened == ["Invoice 42.pdf"], opened)
+opened.clear(); open_one("invoice 42", "pdf", "Invoice 42 of 2026-03-05.pdf"); check("a date behind the number does no harm", opened == ["Invoice 42 of 2026-03-05.pdf"], opened)
+opened.clear(); open_one("lecture 4", "video", "Lecture.mp4"); open_one("lecture 4", "video", "Lecture.mp4", "Lecture 4.mp4")
+check("the 4 in mp4 does not count as the lecture number", opened == ["Lecture 4.mp4"], opened)
+
 print("--- undo for another microphone")
 class Sound:
     now = ["speakers", "desk"]

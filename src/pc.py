@@ -582,12 +582,12 @@ class Timers:
     def cancel(self, what, sure=lambda t: True):
         """sure: asks him first, for one that comes back, and for the only one left when he named another."""
         with self.lock:
-            hit = [t for t in self.list if str(what).casefold() in t["what"].casefold()] or [t for t in self.list if when.called(t, " ".join(words.clean(str(what))))]
+            hit = [t for t in self.list if str(what).casefold() in t["what"].casefold() and words.same_numbers(str(what), t["what"])] or [t for t in self.list if when.called(t, " ".join(words.clean(str(what))))]
             named = set() if hit else set(words.clean(str(what))) - ANY_TIMER
             hit = hit or (self.list if len(self.list) == 1 and ("alarm" not in str(what).casefold() or self.list[0].get("kind") == "alarm") else [])
             if len(hit) != 1:
                 raise Trouble("I could not tell which timer you mean" if self.list else "no timer is running")
-        other = named and not named & set(words.clean(hit[0]["what"])) and not (hit[0]["what"] in ("Timer", "Reminder") and A_LENGTH.search(str(what)))
+        other = named and (not named & set(words.clean(hit[0]["what"])) or not words.same_numbers(" ".join(words.numbers(str(what))), " ".join(words.numbers(hit[0]["what"])))) and not (hit[0]["what"] in ("Timer", "Reminder") and A_LENGTH.search(str(what)))
         if (when.often(hit[0]) or other) and not sure(hit[0]):
             raise Trouble("he wants to keep it")
         if not self.drop(hit[0]):

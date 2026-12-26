@@ -459,7 +459,7 @@ class Lists:
         """The entries he means: that very thing, or else the ones with all his words in them."""
         have, wanted = self.items(name), key(clean(want, True))
         same = [x for x in have if x.casefold() == one(want).casefold()] or [x for x in have if key(x) == wanted]
-        return list(dict.fromkeys(same or [x for x in have if set(wanted) <= set(key(x))]))
+        return list(dict.fromkeys(same or [x for x in have if set(wanted) <= set(there := key(x)) and words.same_numbers(" ".join(wanted), " ".join(there))]))
 
     def meets(self, name, want, entry):
         """Is it certainly this one? "Milk" is "oat milk", but on a shopping list "egg" may not be "egg noodles", nor "pepper" "salt and pepper"."""

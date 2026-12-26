@@ -1725,8 +1725,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 hits, n, behind = dirs
             else:
                 self.files.how = guess
+        how = self.files.how
+        if hits and step.get("open") and not deep and re.search(r"\d", want):
+            def fits(row):
+                name = os.path.basename(row[0])
+                stem, ext = os.path.splitext(name)
+                return words.same_numbers(want, stem if re.match(r"\.[a-zA-Z]", ext) and ext[1:].casefold() not in want.split("|") else name)
+            hits = sorted(hits, key=fits, reverse=True)          # "invoice 42" may have found a newer invoice 142 too
+            if not fits(hits[0]):
+                how = "not all of your words fit"
         self.every, self.fresh = [p for p, *_ in hits], time.time()
-        self.found, how = self.every[:8], self.files.how
+        self.found = self.every[:8]
         late = f" I am still looking through {listed(os.path.basename(b) for b in behind)}." if behind else ""
         if not hits:
             raise Trouble(f"I found no {step.get('kind') or 'file'} like that in {step.get('in') or 'the usual folders'}" + (";" + late if late else "") + (f"; {how}" if how else ""))

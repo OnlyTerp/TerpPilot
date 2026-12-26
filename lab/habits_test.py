@@ -110,6 +110,15 @@ def test_heard():
     for name, said, same in [("Stream Mode", x, 1) for x in ("steam mode", "streammode", "stream modes")] + [("scene 1", "scene one", 1), ("clean up", "cleanup", 1), ("lights off", "lights on", 0), ("scene 1", "scene 2", 0), ("Monday plan", "Sunday plan", 0), ("lock doors", "unlock doors", 0), ("night mode", "light mode", 0), ("enable proxy", "disable proxy", 0),
                              ("weekday alarm", "weekend alarm", 0), ("clean desktop", "clear desktop", 0), ("call Sam", "call Pam", 0)]:
         has(name); got = found(said); ok(f"{said!r} is {'' if same else 'not '}{name!r}", got == (name if same else None), got)
+    for want, has_ in (("room 12", "open room 120"), ("invoice 42", "open invoice 142, issue 42"), ("version 2.2", "check version 2.3")):
+        rows = [dict(id=1, request=has_)]
+        ok(f"leave {has_!r} scheduled for {want!r}", bool(refused(lambda: h.pick(rows, "request", dict(what=want), "scheduled"))))
+    rows = [dict(id=1, request="open room 120"), dict(id=2, request="open room 12")]
+    ok("the right one of two comes off the schedule", h.pick(rows, "request", dict(what="room 12"), "scheduled") == rows[1])
+    rows = [dict(id=1, request="open invoice 142"), dict(id=2, request="open room 42")]
+    ok("neither the number nor the word alone is enough", bool(refused(lambda: h.pick(rows, "request", dict(what="invoice 42"), "scheduled"))))
+    h.state["watchers"] = [dict(id=1, what="version 2.3 is ready")]
+    ok("stop watching only that version", not h.short("stop watching version 2 2") and h.short("stop watching version 2 3")["id"] == 1)
     has("Stream Mode", "work mode", "focus", "scene 1", "login")
     for said, want in {"run my routine called focus": "focus", "start the routine stream mode": "Stream Mode", "kick off stream mode": "Stream Mode", "start uh stream mode": "Stream Mode", "my work mode": "work mode", "start scene one": "scene 1", "start log in": "login",
                        "log in": None, "focus": None, "start scene two": None, "don't start work mode": None, "stop work mode": None, "start work mode tomorrow": None, "start the routine": None, "it's not work mode": None}.items():

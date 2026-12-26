@@ -69,6 +69,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.
 - "Undo that" says what cannot be taken back, such as forms that went out, and no longer undoes something older instead.
 - After a crash in the middle of a long list, the question before the next try says how many of its rows went into that form already.
+- **A number in a name is that number.** Invoice 142 is not opened or read out when you said invoice 42, the timer for room 120 goes on when you cancel the one for room 12, and a tab, an app, a watch or an entry on a list called 2.3 is not taken for 2.2. A message from rider142 is not read out when you ask for rider42.
 - "Copy for a report" says where in the program it went wrong, with the version. It never holds a name, a path or a text of yours.
 - It only plays 2048 on a page that is a 2048.
 - It understands more of how people talk, in six languages: words taken back, several requests in one breath, half sentences, stutters, an accent, spoken addresses, "one point five hours". A television in the room holds it up for less long. No real voices were used to check this, only written sentences.

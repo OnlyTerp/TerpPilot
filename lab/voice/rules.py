@@ -1147,7 +1147,11 @@ def only_the_timer_he_named_goes():     # "cancel the pasta timer", and only the
     def cancel(name, yes):
         try: return t.cancel(name, lambda x: put.append(name) or yes)["what"]
         except pc.Trouble: return None
-    try: t.add(3600, "to call mom"); return cancel("pasta", False) is None and len(t.list) == 1 and cancel("mom", False) == "to call mom" and put == ["pasta"]
+    try:
+        t.add(3600, "to call mom")
+        if cancel("pasta", False) is not None or len(t.list) != 1 or cancel("mom", False) != "to call mom" or put != ["pasta"]: return False
+        t.add(3600, "Room 120")
+        return cancel("room 12", False) is None and cancel("room 14", False) is None and cancel("room twelve", False) is None and cancel("room 120", False) == "Room 120" and put == ["pasta", "room 12", "room 14", "room twelve"]
     finally: t.close()
 def a_routine_asks_before_it_replaces_a_long_text():
     import teach

@@ -387,7 +387,10 @@ def called(t, name):
     said = [str(reflex.number(x) or x) for x in re.sub(r"\b([ap]) m\b", r"\1m", name).split() if x not in ("the", "my", "o'clock", "clock", "o", "at", "for", "00")]
     hour, minute, half = dt.datetime.fromtimestamp(t["at"]).strftime("%I %M %p").lstrip("0").casefold().split()         # not clock(): that has no AM and PM in other languages
     numbers = [x.lstrip("0") for x in said if x.isdigit()]
-    has = set(words.clean(t["what"])) | {half, str(t.get("kind")), "daily" if t.get("days") == SPANS["daily"] else ""} | set(words.clean(often(t)))
+    label = set(words.clean(t["what"]))
+    if numbers and re.search(r"\d", t["what"]) and any(x in label and not x.isdigit() for x in said) and not words.same_numbers(" ".join(words.numbers(name)), t["what"]):
+        return False                            # "room 12" is not "room 120" even if the timer rings at twelve
+    has = label | {half, str(t.get("kind")), "daily" if t.get("days") == SPANS["daily"] else ""} | set(words.clean(often(t)))
     return bool(said) and numbers in ([], [hour] + [minute.lstrip("0")] * (minute != "00")) and {x for x in said if not x.isdigit()} <= has
 
 
