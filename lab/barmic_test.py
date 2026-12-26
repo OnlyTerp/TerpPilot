@@ -30,10 +30,9 @@ class Bar:
     def seen(self): return self.js("[$('line').innerText.replace(/\\s+/g,' '),$('sub').textContent,$('main').offsetParent?$('main').textContent:'']")
     def whole(self):
         """Can all of it be read? The bar grows to its new width first, and a busy PC takes its time for that."""
-        for left in range(40, -1, -1):
-            if self.fits() or not left: return self.fits()
-            self.p.wait_for_timeout(100)
-    def fits(self): return self.js("[$('line'),$('sub'),...$('line').children].every(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1)&&!$('line').innerText.includes('\\u2026')&&!$('line').classList.contains('more')")
+        before = self.seen()
+        fits = "$('line').offsetWidth>0&&[$('line'),$('sub'),...$('line').children].every(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1)&&!$('line').innerText.includes('\\u2026')&&!$('line').classList.contains('more')"
+        return bool(before[0]) and self.wait(fits) and self.seen() == before
     def later(self, s): self.js(f"last-={1000 * s};1"); self.p.wait_for_timeout(700)      # as if he had looked away that long
     def picture(self, name):
         self.p.wait_for_timeout(350)
