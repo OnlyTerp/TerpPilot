@@ -209,7 +209,9 @@ case "$*" in
             unknown) echo '{"loggedIn":true,"authMethod":"other"}' ;;
             *) echo '{"loggedIn":true,"authMethod":"claude.ai"}' ;;
         esac ;;
-    "auth --help") test "$MODE" = legacy && echo 'login logout' ;;
+    "auth --help")
+        test -z "$ANTHROPIC_API_KEY" || exit 10
+        test "$MODE" = legacy && echo 'login logout' ;;
     *) exit 11 ;;
 esac
 """)
@@ -229,9 +231,76 @@ esac
         assert not signed["ok"] and not signed["needed"] and "does not say" in signed["detail"]
     if cli == "claude":
         monkeypatch.setenv("MODE", "legacy")
-        assert "does not say" in d.brain()[1]["detail"]
+        assert "lacks claude auth status" in d.brain()[1]["detail"]
     node.unlink()
-    assert not d.brain()[1]["ok"]
+    failed = d.brain()[0]
+    assert not failed["ok"] and failed["needed"] and "Node.js" in failed["fix"]
+    monkeypatch.setattr(d, "CHECKS", (d.brain,))
+    assert d.main([]) == 1                              # setup must not say Ready or just suggest signing in
+
+
+@pytest.mark.parametrize("use, status, code", [
+    ("chatgpt", None, 1), ("chatgpt", (127, "private-output"), 1), ("claude", (126, "private-output"), 1),
+    ("chatgpt", (1, "Not logged in"), 2), ("claude", (1, '{"loggedIn":false}'), 2),
+    ("chatgpt", (0, "Logged in using an API key"), 2), ("claude", (0, '{"loggedIn":true,"authMethod":"console"}'), 2),
+    ("claude", (1, "private-output"), 0), ("claude", (0, "private-output"), 0), ("chatgpt", (0, ""), 0),
+    ("claude", (0, '{"loggedIn":true,"authMethod":"private-output"}'), 0),
+])
+def test_plan_check_never_sends_without_a_verified_account(monkeypatch, capsys, use, status, code):
+    from terp import brains
+    calls = []
+    monkeypatch.setattr(d, "CHECKS", (d.brain,))
+    monkeypatch.setattr(d, "kept", lambda: {"brain": use})
+    monkeypatch.setattr(d, "settings", d.kept)
+    monkeypatch.setattr(d, "program", lambda exe: exe)
+    monkeypatch.setattr(brains, "login_status", lambda *a: status)
+    monkeypatch.setattr(brains.program, "once", lambda args, *a: calls.append(args) or (0, "login logout private-output"))
+    monkeypatch.setattr(brains, "pick", lambda *a: pytest.fail("no prompt, even as a fallback"))
+    for ask in (False, True):
+        expected = code or int(ask)
+        assert d.main(["--json"] + (["--ask"] if ask else [])) == expected
+        raw = capsys.readouterr().out
+        assert "private-output" not in raw
+        data = json.loads(raw)
+        assert data["ok"] == (expected == 0)
+        if code == 0:
+            signed = data["checks"][1]
+            assert not signed["ok"] and not signed["needed"]
+            if ask:
+                test = data["checks"][-1]
+                assert test["name"] == "The brain answers" and test["needed"] and not test["ok"]
+                assert "not run" in test["detail"] and "Update" in test["fix"] and "login" in test["fix"]
+    legacy = use == "claude" and status == (1, "private-output")
+    assert calls == ([["claude", "auth", "--help"]] * 2 if legacy else [])
+
+
+@pytest.mark.parametrize("mode", ["ok", "wrong", "error"])
+def test_doctor_only_tests_the_verified_plan_on_explicit_ask(monkeypatch, capsys, mode):
+    from terp import brains
+    prompts = []
+
+    class One:
+        def ask(self, text):
+            prompts.append(text)
+            if mode == "error":
+                raise RuntimeError("private-output")
+            return "mango." if mode == "ok" else "private-output"
+
+        def close(self): ...
+    monkeypatch.setattr(d, "CHECKS", (d.brain,))
+    monkeypatch.setattr(d, "kept", lambda: {"brain": "chatgpt"})
+    monkeypatch.setattr(d, "settings", d.kept)
+    monkeypatch.setattr(d, "program", lambda exe: exe)
+    monkeypatch.setattr(brains, "login_status", lambda *a: (0, "Logged in using ChatGPT private-output"))
+    monkeypatch.setattr(brains, "pick", lambda s: One() if s["brain"]["use"] == "chatgpt" else pytest.fail("another provider"))
+    assert d.main([]) == 0 and not prompts
+    with pytest.raises(SystemExit):
+        d.main(["--as"])
+    assert not prompts
+    assert d.main(["--ask"]) == (0 if mode == "ok" else 1)
+    assert len(prompts) == 1 and "MANGO" in prompts[0]
+    got = capsys.readouterr()
+    assert "The brain answers" in got.out and "private-output" not in got.out + got.err
 
 
 def test_choose_api():

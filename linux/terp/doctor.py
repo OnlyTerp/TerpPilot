@@ -261,6 +261,41 @@ def program(name: str) -> str:
     return shutil.which(name) or (str(own) if os.access(own, os.X_OK) else "")
 
 
+def plan(use: str, ask: bool) -> list[dict]:
+    """Finding an executable, running it and verifying a plan are separate checks."""
+    from . import brains
+    app, exe, page = NAMES[use]
+    at = program(exe)
+    if not at:
+        return [row(app, False, "", f"{AGAIN}, or see {page}")]
+    got = brains.login_status(use, at)
+    state = brains.login_state(use, got)
+    legacy = False
+    if use == "claude" and state == "unknown" and got and got[0] in (1, 2):
+        # Older Claude Code has auth login/logout but no status command.
+        help_ = brains.program.once([at, "auth", "--help"], brains.claude.env(at), 15)
+        if help_ and help_[0] == 0:
+            commands = set(re.findall(r"\b(?:login|logout|status)\b", help_[1]))
+            legacy = commands == {"login", "logout"}
+    if got is None or got[0] < 0 or got[0] in (126, 127) or got[0] and state == "unknown" and not legacy:
+        return [row(app, False, "The program could not complete its sign-in check.",
+                    f"Check that {exe} runs. For an npm install, check Node.js too. Then see {page}")]
+
+    who = "Claude" if use == "claude" else "ChatGPT"
+    command = "claude auth login" if use == "claude" else "codex login"
+    fix = "Run " + command + ", or press Sign in in TerpPilot's settings"
+    detail = "Signed in with a key. Requests may cost extra." if state == "key" else ""
+    if state == "unknown":
+        detail = "The program does not say whether this plan is signed in."
+        if legacy:
+            detail += " This version lacks claude auth status."
+        fix = f"Update {app}, then run {command} with your {who} plan and retry terppilot doctor"
+    out = [row(app, True), row(f"Signed in to {who}", state == "in", detail, fix, needed=state != "unknown")]
+    if ask and state == "unknown":
+        out.append(row("The brain answers", False, "Test not run. I couldn't verify a plan sign-in, so I sent nothing.", fix + " --ask"))
+    return out
+
+
 def brain(ask: bool = False) -> list[dict]:
     s = settings()
     use = s.get("brain") or "claude"
@@ -270,18 +305,7 @@ def brain(ask: bool = False) -> list[dict]:
         return [row("A brain for longer requests", True, "Off. Short commands only.", needed=False)]
     out = []
     if use in NAMES:
-        app, exe, page = NAMES[use]
-        at = program(exe)
-        out.append(row(app, at, "", f"{AGAIN}, or see {page}"))
-        if at:
-            from . import brains
-            state = brains.login_state(use, brains.login_status(use, at))
-            who = "Claude" if use == "claude" else "ChatGPT"
-            detail = {"key": "Signed in with a key. Requests may cost extra.",
-                      "unknown": "The program does not say whether this plan is signed in."}.get(state, "")
-            command = "claude auth login" if use == "claude" else "codex login"
-            fix = "Check the account and plan in " + app if state == "unknown" else "Run " + command + ", or press Sign in in TerpPilot's settings"
-            out.append(row(f"Signed in to {who}", state == "in", detail, fix, needed=state != "unknown"))
+        out = plan(use, ask)
     elif use == "server":
         address = s.get("server_address") or ""
         have = models_at(address, s.get("server_key") or "")
@@ -337,9 +361,10 @@ def answer(s: Any) -> dict:
         from .wiring import brain_settings
         one = brains.pick(brain_settings(s))
         said = within(120, lambda: one.ask("The word for today is MANGO. Answer with that one word and nothing else."))
-        return row("The brain answers", "MANGO" in said.upper(), said[:60], "Choose another model in TerpPilot's settings")
-    except Exception as e:
-        return row("The brain answers", False, reason(e), "Check the sign-in or the key, and the model's name")
+        ok = "MANGO" in said.upper()
+        return row("The brain answers", ok, "The expected word came back." if ok else "The expected word did not come back.", "Choose another model in TerpPilot's settings")
+    except Exception:
+        return row("The brain answers", False, "The model test failed.", "Check the sign-in or the key, and the model's name")
     finally:
         if one:
             threading.Thread(target=one.close, daemon=True).start()
@@ -399,6 +424,8 @@ def check(ask: bool = False, tell: Callable[[dict], None] = lambda r: None) -> l
         try:
             return do(ask) if do is brain else do()
         except Exception as e:
+            if do is brain:
+                return [row("Brain", False, "The model check could not run.", "Check the installation and the model in TerpPilot's settings")]
             return [row(do.__name__.capitalize(), False, f"this check broke: {type(e).__name__}, {reason(e)}", AGAIN, needed=False)]
     out = []
     with ThreadPoolExecutor(6) as pool:
@@ -602,7 +629,7 @@ def fetch(names: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="terppilot doctor", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(prog="terppilot doctor", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     p.add_argument("--ask", action="store_true", help="also ask the brain one small question")
     how = p.add_mutually_exclusive_group()
     how.add_argument("--json", action="store_true")
