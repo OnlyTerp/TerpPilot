@@ -11,7 +11,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
     /// It writes steps, which have to come quickly. `thinks`: the user wants it to think before them all the same.
     private let steps: Bool, thinks: Bool
     public let near: Bool
-    @Locked private var plain = false                       // the server does not know the extra options
+    private var unsupported = Set<String>()                 // behind the lock, only after a successful retry
 
     public init(maker: Maker, address: String, key: String, model: String, rules: String, room: Int = 48_000, sees: Bool = true, web: Bool = false, steps: Bool = false, thinks: Bool = true) {
         near = maker == .openai && key.isEmpty && Self.isHome(address); self.steps = steps; self.thinks = thinks
@@ -128,7 +128,16 @@ public final class WebBrain: Brain, @unchecked Sendable {
 
     /// `most`: how many words it may write, for what nobody reads.
     func request(_ text: String, _ picture: Data?, most: Int? = nil) throws -> URLRequest {
-        let talk = lock.withLock { self.talk }
+        try prepared(text, picture, most: most).request
+    }
+
+    private struct Query {
+        let request: URLRequest
+        let options: Set<String>
+    }
+
+    private func prepared(_ text: String, _ picture: Data?, most: Int? = nil) throws -> Query {
+        let (talk, omit) = lock.withLock { (self.talk, unsupported) }
         let url = try Self.endpoint(Self.server(address), maker == .anthropic ? "/v1/messages" : "/chat/completions")
         guard let h = url.host else { throw Down("That is not a working address for a model.") }
         // What is in the windows goes in the clear only to this Mac and to the user's own network. A key goes to no other machine at all like that.
@@ -154,40 +163,72 @@ public final class WebBrain: Brain, @unchecked Sendable {
             if let picture, sees { content = [["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + picture.base64EncodedString()]], ["type": "text", "text": text]] }
             body = ["model": name, "stream": most == nil, "messages": [["role": "system", "content": rules]] + (most == nil ? talk : []) + [["role": "user", "content": content]]]
             if let most { body["max_tokens"] = most }
-            if extras {
+            if near && steps {
                 body["temperature"] = 0.3
                 if most == nil { body["stream_options"] = ["include_usage": true] }          // tells whether it read all of it
             }
-            if noThinking {
+            if steps && !thinks {
                 body["reasoning_effort"] = "none"
                 if Self.isHome(address) { body["chat_template_kwargs"] = ["enable_thinking": false] }          // for vLLM and SGLang on this Mac or the home network
             }
         }
+        for option in omit { body.removeValue(forKey: option) }
         r.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)          // the same bytes for the same question
-        return r
+        return Query(request: r, options: Self.optionalFields.intersection(body.keys))
     }
 
-    private var extras: Bool { near && steps && !plain }
-    private var noThinking: Bool { maker == .openai && steps && !thinks && !plain }
-    private var options: Bool { extras || noThinking }
+    private static let optionalFields: Set<String> = ["reasoning_effort", "chat_template_kwargs", "temperature", "stream_options"]
+    private static let rejected = Rule(#"unsupported|not supported|does not support|unknown|unrecognized|unexpected|not allowed|not permitted|invalid|extra_forbidden|extra inputs|extra fields|extra parameters"#)
+
+    /// Retry the exact same question once, without the options the server rejected.
+    /// Some compatible servers send no explanation at all. An error about the question itself is not an option failure.
+    private static func fallback(_ original: Query, _ status: Int, _ detail: String) throws -> Query? {
+        guard status == 400 || status == 422, !original.options.isEmpty,
+              let data = original.request.httpBody else { return nil }
+        let why = detail.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        var remove = original.options
+        if !why.isEmpty {
+            guard rejected.has(why) else { return nil }
+            remove = remove.filter { why.contains($0) || ($0 == "chat_template_kwargs" && why.contains("enable_thinking")) }
+            guard !remove.isEmpty else { return nil }
+        }
+        guard var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        for field in remove { body.removeValue(forKey: field) }
+        var copy = original.request
+        copy.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
+        return Query(request: copy, options: original.options.subtracting(remove))
+    }
+
+    private func learned(_ original: Query, _ accepted: Query) {
+        if original.options != accepted.options {
+            lock.withLock { unsupported.formUnion(original.options.subtracting(accepted.options)) }
+        }
+    }
 
     // MARK: before the question
 
     /// Some models write their thoughts first and mark only where those end. Whether this is one is known after its first answer; until then nothing in it counts before it is complete.
     enum Habit { case plain, thinks }
     @Locked private static var habits: [String: Habit] = [:]
-    private var habit: String { "\(address) \(name) \(extras && !thinks)" }
+    private func habit(_ query: Query) -> String { "\(address) \(name) \(query.options.intersection(["reasoning_effort", "chat_template_kwargs"]).sorted())" }
     /// The answer without the thoughts before it, if there are any.
     static func bare(_ all: String) -> String { all.range(of: "</think>", options: .backwards).map { String(all[$0.upperBound...]) } ?? all }
 
     /// Something nobody waits for. Gives what it wrote, or nothing.
-    private func aside(_ text: String, _ most: Int) async -> String? {
-        for _ in 0..<2 {
-            let had = options
-            guard let r = try? request(text, nil, most: most), let (d, a) = try? await URLSession.shared.data(for: r, delegate: Stay()), let code = (a as? HTTPURLResponse)?.statusCode else { return nil }
-            if code == 400 || code == 422, had { plain = true; continue }
-            guard code == 200, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let c = (o["choices"] as? [[String: Any]])?.first else { return nil }
-            return (c["message"] as? [String: Any])?["content"] as? String ?? ""
+    private func aside(_ text: String, _ most: Int) async -> (String, String)? {
+        guard let original = try? prepared(text, nil, most: most) else { return nil }
+        var query = original
+        for attempt in 0..<2 {
+            guard !Task.isCancelled, let (d, a) = try? await URLSession.shared.data(for: query.request, delegate: Stay()), let code = (a as? HTTPURLResponse)?.statusCode else { return nil }
+            if code != 200 {
+                guard attempt == 0, let retry = try? Self.fallback(original, code, String(decoding: d.prefix(2000), as: UTF8.self)) else { return nil }
+                query = retry
+                continue
+            }
+            guard !Task.isCancelled, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let c = (o["choices"] as? [[String: Any]])?.first,
+                  let answer = (c["message"] as? [String: Any])?["content"] as? String else { return nil }
+            if !answer.allSatisfy(\.isWhitespace) { learned(original, query) }
+            return (answer, habit(query))
         }
         return nil
     }
@@ -195,8 +236,9 @@ public final class WebBrain: Brain, @unchecked Sendable {
     /// The model is loaded and has read its rules when the first question comes.
     public func warm() async throws {
         guard near, lock.withLock({ let old = Date().timeIntervalSince(warmed) > 120; if old { warmed = Date() }; return old }) else { return }
-        guard let a = await aside("Reply with the word ready only.", 300) else { return }
-        if a.contains("</think>") { Self.habits[habit] = .thinks } else if !a.contains("<think>"), a.count < 40, a.lowercased().contains("ready"), Self.habits[habit] == nil { Self.habits[habit] = .plain }
+        guard let (answer, key) = await aside("Reply with the word ready only.", 300) else { return }
+        if answer.contains("</think>") { Self.habits[key] = .thinks }
+        else if !answer.contains("<think>"), answer.count < 40, answer.lowercased().contains("ready"), Self.habits[key] == nil { Self.habits[key] = .plain }
     }
     /// Servers keep what they have read. Some use it again only if the next question goes on exactly where the last one ended, so the window is a message of its own.
     public func ahead(_ window: String) {
@@ -292,33 +334,45 @@ public final class WebBrain: Brain, @unchecked Sendable {
         return s <= 5 ? max(s, 0.5) : nil
     }
 
+    private func stream(_ original: Query) async throws -> (URLSession.AsyncBytes, Query) {
+        var query = original
+        while true {
+            try Task.checkCancellation()
+            var (bytes, answer) = try await Self.reach(query.request)
+            if let h = answer as? HTTPURLResponse, let wait = Self.again(h.statusCode, h.value(forHTTPHeaderField: "retry-after"), near: near) {
+                try await Task.sleep(for: .seconds(wait)); (bytes, answer) = try await Self.reach(query.request)
+            }
+            let code = (answer as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 200 { return (bytes, query) }
+            var why = ""
+            for try await l in bytes.lines { why += l; if why.count > 2000 { break } }
+            guard query.options == original.options, let retry = try Self.fallback(original, code, why) else {
+                throw Self.failure(maker, why, status: code)
+            }
+            query = retry
+        }
+    }
+
     public func ask(_ text: String, picture: Data?, onText: @escaping @Sendable (String) -> Void) async throws -> String {
-        let r = try request(text, picture), maker = maker, who = host, model = name, extras = extras, options = options, habit = habit
+        let original = try prepared(text, picture), maker = maker, who = host, model = name
         let (mine, first, sent) = lock.withLock { (age, talk.first?["content"] as? String, rules.count + text.count + talk.reduce(0) { $0 + (($1["content"] as? String)?.count ?? 0) }) }
         let job = Task { () throws -> String in
             var all = "", hidden = Hidden(), wrote = "", looked = 0, tokens: Int?, end: String?, closed = false
             let from = Date()
-            // Thoughts are no steps, so nothing is passed on while these may be thoughts.
-            var held: String? = near && Self.habits[habit] != .plain ? "" : nil
-            func give(_ t: String) {
-                all += t
-                guard held != nil else { return onText(t) }
-                held! += t
-                if let e = held!.suffix(t.count + 8).range(of: "</think>") { let rest = String(held![e.upperBound...]); held = nil; Self.habits[habit] = .thinks; if !rest.isEmpty { onText(rest) } }
-            }
             await readOn(first)
             try Task.checkCancellation()
             do {
-                var (bytes, answer) = try await Self.reach(r)
-                if let h = answer as? HTTPURLResponse, let wait = Self.again(h.statusCode, h.value(forHTTPHeaderField: "retry-after"), near: near) {
-                    try await Task.sleep(for: .seconds(wait)); (bytes, answer) = try await Self.reach(r)
-                }
-                let code = (answer as? HTTPURLResponse)?.statusCode ?? 0
-                guard code == 200 else {
-                    var why = ""
-                    for try await l in bytes.lines { why += l; if why.count > 2000 { break } }
-                    if options, code == 400 || code == 422 { throw Unknown() }
-                    throw Self.failure(maker, why, status: code)
+                let (bytes, query) = try await stream(original)
+                let habit = self.habit(query)
+                // A keyed planner never inherits trust from a warm-up or an earlier plain answer.
+                // Some servers put only a closing tag after a tentative step.
+                let planner = maker == .openai && steps
+                var held = planner && !near || near && Self.habits[habit] != .plain
+                var delivered = 0
+                func give(_ t: String) {
+                    all += t
+                    if planner && t.contains("{") { held = true }
+                    if !held { onText(t); delivered = all.utf8.count }
                 }
                 for try await l in Whole(bytes: bytes) {
                     if l.hasPrefix("data:"), l.dropFirst(5).trimmingCharacters(in: .whitespaces) == "[DONE]" { break }          // not every server hangs up then
@@ -331,7 +385,6 @@ public final class WebBrain: Brain, @unchecked Sendable {
                         if wrote.utf8.count - looked > 300 {
                             looked = wrote.utf8.count
                             if Self.circles(wrote) {
-                                if steps, held == nil, let good = Self.upToEnding(all) { return good }
                                 throw Down("\(model) got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
                             }
                         }
@@ -345,24 +398,25 @@ public final class WebBrain: Brain, @unchecked Sendable {
                     }
                 }
                 if maker == .anthropic, !closed { throw URLError(.networkConnectionLost) }          // half an answer is none
-                if extras, Self.dropped(tokens, of: sent) { throw Down("\(model) only read a part of what I sent. Give it a longer context, 32,000 tokens or more.") }
+                if query.options.contains("stream_options"), Self.dropped(tokens, of: sent) { throw Down("\(model) only read a part of what I sent. Give it a longer context, 32,000 tokens or more.") }
                 let rest = hidden.rest(); if !rest.isEmpty { give(rest) }
-                if let held { if Self.habits[habit] == nil { Self.habits[habit] = .plain }; if !held.isEmpty { onText(held) } }
-                else if near, all.contains("</think>") { Self.habits[habit] = .thinks }
+                let answer = near || planner ? Self.bare(all) : all
+                if answer.allSatisfy(\.isWhitespace) { throw Down("\(model) gave no answer" + (end == "length" ? " before it ran out of room." : ".")) }
+                try Task.checkCancellation()
+                learned(original, query)
+                if near {
+                    if all.contains("</think>") { Self.habits[habit] = .thinks }
+                    else if Self.habits[habit] == nil { Self.habits[habit] = .plain }
+                }
+                if held { onText(answer == all ? String(decoding: all.utf8.dropFirst(delivered), as: UTF8.self) : answer) }
+                return answer
             } catch let e as URLError where e.code != .cancelled {
                 throw Down(Self.why(e, who, model))
             }
-            let answer = near ? Self.bare(all) : all
-            if answer.allSatisfy(\.isWhitespace) { throw Down("\(model) gave no answer" + (end == "length" ? " before it ran out of room." : ".")) }
-            return answer
         }
         lock.withLock { self.job = job }
         defer { lock.withLock { if self.job == job { self.job = nil } } }          // a newer question may be on its way
-        let all: String
-        do { all = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() } } catch is Unknown {
-            plain = true                                    // asked again without what it does not know
-            return try await ask(text, picture: picture, onText: onText)
-        }
+        let all = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
         lock.withLock { if age == mine { talk += [["role": "user", "content": text], ["role": "assistant", "content": all.isEmpty ? "(nothing)" : all]] } }
         return all
     }
@@ -375,7 +429,6 @@ public final class WebBrain: Brain, @unchecked Sendable {
     final class Stay: NSObject, URLSessionTaskDelegate {
         func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest n: URLRequest) async -> URLRequest? { nil }
     }
-    private struct Unknown: Error {}
     public func stop() { lock.withLock { job }?.cancel() }
     public func fresh() { lock.withLock { talk = []; age += 1 } }
     public func close() { stop(); lock.withLock { reading }?.cancel() }

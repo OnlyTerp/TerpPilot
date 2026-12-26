@@ -166,7 +166,9 @@ final class Close: Brain, @unchecked Sendable {
 private final class Mock: @unchecked Sendable {
     private let l = try! NWListener(using: .tcp, on: .any), lock = NSLock()
     private var got: [[String: Any]] = []
+    private var headers: [String] = []
     var asked: [[String: Any]] { lock.withLock { got } }
+    var requests: [String] { lock.withLock { headers } }
     let answer: ([String: Any]) -> (Int, [String], Double)          // the code, the pieces, and the pause between them
     init(_ a: @escaping ([String: Any]) -> (Int, [String], Double)) { answer = a }
     func start() async -> String {
@@ -179,7 +181,7 @@ private final class Mock: @unchecked Sendable {
             let all = had + (d ?? Data())
             if let r = all.range(of: Data("\r\n\r\n".utf8)) {
                 let head = String(decoding: all[..<r.lowerBound], as: UTF8.self), n = Rule(#"content-length: (\d+)"#, .caseInsensitive).find(head)?[1].flatMap(Int.init) ?? 0
-                if all.count - r.upperBound >= n, let o = try? JSONSerialization.jsonObject(with: all[r.upperBound...]) as? [String: Any] { lock.withLock { got.append(o) }; return reply(c, o) }
+                if all.count - r.upperBound >= n, let o = try? JSONSerialization.jsonObject(with: all[r.upperBound...]) as? [String: Any] { lock.withLock { got.append(o); headers.append(head) }; return reply(c, o) }
             }
             if !end, e == nil { read(c, all) }
         }
@@ -188,7 +190,8 @@ private final class Mock: @unchecked Sendable {
         let (code, pieces, pause) = answer(o)
         func send(_ s: String) { c.send(content: Data(s.utf8), completion: .contentProcessed { _ in }) }
         send("HTTP/1.1 \(code) X\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
-        if o["stream"] as? Bool == true { for p in pieces { send("data: {\"choices\":[{\"delta\":{\"content\":\(p.json)}}]}\n\n"); Thread.sleep(forTimeInterval: pause) } }
+        if code != 200 { if !pieces.isEmpty { send(pieces.joined()) } }
+        else if o["stream"] as? Bool == true { for p in pieces { send("data: {\"choices\":[{\"delta\":{\"content\":\(p.json)}}]}\n\n"); Thread.sleep(forTimeInterval: pause) } }
         else { send("{\"choices\":[{\"message\":{\"content\":\(pieces.joined().json)}}]}") }
         c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
     }
@@ -228,6 +231,50 @@ private final class Mock: @unchecked Sendable {
         let body = try JSONSerialization.jsonObject(with: b.request("q", nil).httpBody ?? Data()) as? [String: Any] ?? [:]
         #expect(body["reasoning_effort"] == nil); #expect(body["chat_template_kwargs"] == nil); #expect(body["temperature"] == nil)
     }
+    @Test func aSeparateThinkerLeavesReasoningToTheServer() throws {
+        let b = WebBrain(maker: .openai, address: "http://127.0.0.1:1/v1", key: "test-token", model: "m", rules: "", steps: false, thinks: false)
+        let body = try JSONSerialization.jsonObject(with: b.request("q", nil).httpBody ?? Data()) as? [String: Any] ?? [:]
+        #expect(body["reasoning_effort"] == nil && body["chat_template_kwargs"] == nil)
+    }
+    @Test(arguments: ["reasoning_effort", "chat_template_kwargs"])
+    func onlyTheUnsupportedFieldIsRemoved(_ field: String) async throws {
+        let s = Mock { $0[field] != nil ? (422, ["Unsupported parameter: \(field)"], 0) : (200, ["ok"], 0) }
+        let base = await s.start(), address = base + "/custom?route=local/"
+        let b = brain(address, "a", key: "test-token")
+        b.start("a synthetic window")
+        let picture = Data([1, 2, 3])
+        let first = try b.request("q", picture)
+        #expect(first.url?.absoluteString == base + "/custom/chat/completions?route=local/")
+        #expect(try await b.ask("q", picture: picture) { _ in } == "ok")
+        try #require(s.asked.count == 2 && s.requests.count == 2)
+        for header in s.requests {
+            #expect(header.hasPrefix("POST /v1/custom/chat/completions?route=local/ HTTP/"))
+            let tokens = header.components(separatedBy: "\r\n").filter { $0.lowercased().hasPrefix("authorization:") }
+                .map { $0.dropFirst("authorization:".count).trimmingCharacters(in: .whitespaces) }
+            #expect(tokens == ["Bearer test-token"])
+        }
+        var expected = s.asked[0]
+        let removed = expected.removeValue(forKey: field)
+        #expect(removed != nil)
+        #expect((expected["messages"] as? [Any])?.count == 4)
+        #expect(String(decoding: first.httpBody ?? Data(), as: UTF8.self).contains(picture.base64EncodedString()))
+        let wanted = try JSONSerialization.data(withJSONObject: expected, options: .sortedKeys)
+        let retried = try JSONSerialization.data(withJSONObject: s.asked[1], options: .sortedKeys)
+        #expect(retried == wanted)
+        _ = try await b.ask("again", picture: nil) { _ in }
+        try #require(s.asked.count == 3)
+        #expect(s.asked[2][field] == nil)
+        #expect(s.asked[2][field == "reasoning_effort" ? "chat_template_kwargs" : "reasoning_effort"] != nil)
+        #expect((s.asked[2]["messages"] as? [Any])?.count == 6)
+    }
+    @Test(arguments: [400, 422]) func unrelatedErrorsDoNotChangeTheNextRequest(_ status: Int) async throws {
+        let s = Mock { _ in (status, ["Invalid image format"], 0) }, b = brain(await s.start(), "a", key: "test-token")
+        do { _ = try await b.ask("q", picture: Data([1])) { _ in }; Issue.record("invalid picture accepted") }
+        catch is Down {}
+        #expect(s.asked.count == 1)
+        let body = try JSONSerialization.jsonObject(with: b.request("next", nil).httpBody ?? Data()) as? [String: Any] ?? [:]
+        #expect(body["reasoning_effort"] != nil && body["chat_template_kwargs"] != nil)
+    }
     @Test func aServerThatDoesNotKnowTheWord() async throws {
         let s = Mock { $0["reasoning_effort"] == nil ? (200, ["ok"], 0) : (400, [], 0) }, b = brain(await s.start(), "a")
         #expect(try await b.ask("q", picture: nil) { _ in } == "ok"); _ = try await b.ask("again", picture: nil) { _ in }
@@ -253,6 +300,8 @@ private final class Mock: @unchecked Sendable {
         #expect(s.asked[0]["reasoning_effort"] as? String == "none")
         #expect((s.asked[0]["chat_template_kwargs"] as? [String: Bool]) == ["enable_thinking": false])
         #expect(s.asked[1]["reasoning_effort"] == nil); #expect(s.asked[1]["chat_template_kwargs"] == nil)
+        let next = try JSONSerialization.jsonObject(with: b.request("next", nil).httpBody ?? Data()) as? [String: Any] ?? [:]
+        #expect(next["reasoning_effort"] != nil && next["chat_template_kwargs"] != nil)
     }
     @Test(arguments: [401, 500]) func onlineErrorsOtherThanRejectedOptionsKeepTheRequest(_ status: Int) async throws {
         let s = Mock { _ in (status, [], 0) }, b = brain(await s.start(), "a", key: "test-token")
@@ -264,6 +313,37 @@ private final class Mock: @unchecked Sendable {
         #expect(s.asked.allSatisfy { $0["reasoning_effort"] as? String == "none" })
     }
     /// The model writes its thoughts first, and only marks where they end. No step in them may run.
+    @Test(arguments: [false, true]) func keyedThoughtsAfterAPlainReply(_ thinks: Bool) async throws {
+        let tentative = #"{"do":"click","id":7}"#, final = #"{"do":"ask","say":"Which one?"}"#
+        let s = Mock { body in
+            if body["reasoning_effort"] != nil { return (400, ["Unknown field reasoning_effort"], 0) }
+            let count = (body["messages"] as? [Any])?.count ?? 0
+            return count == 2 ? (200, ["plain"], 0) : (200, [tentative + "\n", "no</th", "ink>", final], 0)
+        }
+        let b = brain(await s.start(), "a", thinks: thinks, key: "test-token"), g = Got()
+        try await b.warm()
+        b.ahead("never send this window")
+        #expect(!b.near && b.opening == nil && s.asked.isEmpty)
+        #expect(try await b.ask("q", picture: nil) { _ in } == "plain")
+        #expect(try await b.ask("again", picture: nil) { g.all.append($0) } == final)
+        #expect(g.all.joined() == final)
+        #expect(s.asked.count == (thinks ? 2 : 3))
+    }
+    @Test func failedWarmupDoesNotDisableOptions() async throws {
+        let s = Mock { _ in (422, [], 0) }, b = brain(await s.start(), "a")
+        try await b.warm()
+        #expect(s.asked.count == 2)
+        let next = try JSONSerialization.jsonObject(with: b.request("next", nil).httpBody ?? Data()) as? [String: Any] ?? [:]
+        #expect(next["reasoning_effort"] != nil && next["chat_template_kwargs"] != nil && next["stream_options"] != nil)
+    }
+    @Test func warmupCannotAuthorizeStepsBeforeTheEndOfThinking() async throws {
+        let tentative = #"{"do":"click","id":7}"#, final = #"{"do":"ask","say":"Which one?"}"#
+        let s = Mock { $0["stream"] as? Bool == true ? (200, [tentative, "</th", "ink>", final], 0) : (200, ["Ready."], 0) }
+        let b = brain(await s.start(), "a"), g = Got()
+        try await b.warm()
+        #expect(try await b.ask("q", picture: nil) { g.all.append($0) } == final)
+        #expect(g.all.joined() == final)
+    }
     @Test func thoughts() async throws {
         let s = Mock { _ in (200, ["maybe {\"do\":\"click\"}\n", "no</th", "ink>\n", "yes"], 0.01) }, b = brain(await s.start(), "a"), g = Got()
         for _ in 0..<2 { g.all = []; #expect(try await b.ask("q", picture: nil) { g.all.append($0) } == "\nyes"); #expect(g.all.joined() == "\nyes") }
