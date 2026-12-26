@@ -83,6 +83,17 @@ for c, said in SAID.items():
     for text in on.split("|"): ok(f"{c}: {text!r} is taken as finished", words.trails(text))
     for x in tongue.ALL[c]["openers"] + tongue.ALL[c]["closers"]: ok(f"{c}: a yes with {x!r} behind it counts", tongue.plain(x) in map(tongue.plain, tongue.ALL[c]["please"]) or words.verdict(f"{tongue.ALL[c]['yes'][0]} {x}") is not True)          # "ja, könnten Sie" is the start of something else
     for line in SPOKEN: ok(f"{c}: {tongue.say(line)!r} is half English", not re.search(r"\b(?:hours?|Time to|remind)\b", tongue.say(line)))
+    for seconds, want in ((3630, "3630 seconds"), (4230, "4230 seconds"), (90, "90 seconds"), (5400, "90 minutes")):
+        got = tongue.say(f"Okay, {reflex.lasting(seconds)}.")
+        ok(f"{c}: {seconds} seconds became {got!r}", got == tongue.say(f"Okay, {want}."))
+    for seconds in (1, 60, 90, 3600, 7200, 3630):
+        for line in (f"Okay, {reflex.lasting(seconds)}, for Zebra.", f"Okay, in {reflex.lasting(seconds)} I'll remind you to Zebra."):
+            got = tongue.say(line)
+            ok(f"{c}: {got!r} is half English", "Zebra" in got and not re.search(r"\b(?:hours?|seconds?|for|remind)\b", got))
+    if c in ("de", "it", "pt"):
+        days = dict(de="Montag bis Freitag", it="dal lunedì al venerdì", pt="de segunda a sexta")[c]
+        for got in (tongue.say("Okay, the alarm rings every weekday at 7:00."), tongue.card("Take this off the schedule, every weekday at 7:00"), tongue.card("Back up Zebra to Kiwi, on weekdays at 7:00")):
+            ok(f"{c}: not clear which days in {got!r}", days in got and "7:00" in got)
 class Page:
     at, url, tabs, body = dict(window_id=1), "https://news.ycombinator.com/", [dict(id=1, label="Hacker News", selected=True, role="TabItem")], []
     def tap(self): pass

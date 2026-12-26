@@ -139,9 +139,15 @@ def ringing_():
         ok("every day: rang on 7 of 7 days, each time once", len(rang) == 7 and {r[0] for r in rang} == {"to take my pills"}, len(rang)); ok("one that is not answered does not pile up", len(t.ringing) == 1 and len(t.list) == 1)
         t.close(); ok("the file keeps it as ringing", [("rang" in x) for x in read("daily")] == [False, True], read("daily"))
         rang.clear(); t = timers("daily", rang); until(lambda: rang); ok("closed and opened again: it rings on, and the next day is still set", len(rang) == 1 and len(t.list) == 1 and len(t.ringing) == 1, rang)
+        t.close(); rang.clear(); c.at = dt.datetime(2026, 12, 31, 9, 0, 1).timestamp(); t = timers("daily", rang); until(lambda: rang)
+        ok("opened after the next ring: only today's reminder is said", len(rang) == 1 and rang[0][1] == 1, rang)
         before = len(t.list); t.answer(); ok("okay: quiet, and still every day", not t.ringing and len(t.list) == before and len(read("daily")) == 1); t.close()
         rang.clear(); t = timers("daily", rang); time.sleep(.05); ok("answered: silent after the next start", not rang)
-        c.go(t, 2027, 1, 4, 11, 0, 0); until(lambda: rang, 1); ok("five days off: only the last one is told, and when it was", len(rang) == 1 and rang[0][1] == 7200, rang); t.answer(); t.close()
+        c.go(t, 2027, 1, 4, 11, 0, 0); until(lambda: rang, 1); ok("four days off: only the last one is told, and when it was", len(rang) == 1 and rang[0][1] == 7200, rang); t.answer(); t.close()
+
+        held = []; t = timers("friday", [], bell=Fake(shown=lambda: set(), keep=held.append)); t.set(dict(at="09:00", alarm=True, days="daily")); t.set(dict(at="09:00", days="fri", **{"for": "to call"}))
+        until(lambda: held and any(r[1] == "Time to call" for r in held[-1].values())); t.close()
+        ok("closed on Monday: Friday's reminder and the daily alarm both reach Windows", len(held[-1]) == 28, len(held[-1]))
 
         rang.clear(); t = timers("snooze", rang); t.set(dict(at="12:00", alarm=True)); c.go(t, 2027, 1, 4, 12, 0, 1); until(lambda: rang, 1); t.answer(600); c.go(t, 2027, 1, 4, 12, 10, 0); time.sleep(.05); ok("snooze: quiet for ten minutes", len(rang) == 1 and not t.ringing, rang)
         c.go(t, 2027, 1, 4, 12, 10, 2); until(lambda: len(rang) > 1, 1); ok("then it rings once more", len(rang) == 2 and rang[1][2]["kind"] == "alarm" and len(t.ringing) == 1, rang); t.answer(); ok("and is gone after okay", read("snooze") == [] and not t.answer()); t.close()
@@ -149,8 +155,17 @@ def ringing_():
         rang.clear(); t = timers("two", rang); a, b = t.set(dict(at="13:00", **{"for": "to eat"})), t.set(dict(at="13:00", alarm=True)); ok("two at the same minute have names of their own", t.name(a) != t.name(b))
         c.go(t, 2027, 1, 4, 13, 0, 1); until(lambda: len(rang) == 2, 1); ok("both ring, one okay is for both", len(rang) == 2 and len(t.answer()) == 2 and not t.list); ok("every 30 minutes", t.set(dict(every=30, **{"for": "to stand up"}))["at"] == c.at + 1800)
         c.go(t, 2027, 1, 4, 16, 45, 0); until(lambda: len(rang) == 3, 1); ok("three hours of sleep: one ring, and the next half hour", len(rang) == 3 and len(t.ringing) == 1 and 0 < t.list[0]["at"] - c.at <= 1800, (rang[2:], t.list)); t.close()
+        rang.clear(); t = pc.Timers(HOME / "together.json", lambda *args: rang.append(len(t.answer())), waits=True)
+        t.put([dict(at=c.at - 1, what=name) for name in ("tea", "toast")]); t.thread.start(); until(lambda: rang); t.close()
+        ok("one okay during the first ring answers both, so the second stays quiet", rang == [2], rang)
     held = []; box = Fake(shown=lambda: set(), keep=held.append); t = timers("windows", rang, bell=box); t.set(dict(at="07:00", alarm=True, days="daily")); until(lambda: held and held[-1]); t.close(); rows = held[-1]
     ok("closed: Windows has the next two weeks of it, as an alarm", len(rows) == 14 and {r[3] for r in rows.values()} == {"alarm"} and {r[2] for r in rows.values()} == {"7:00 AM"}, rows)
+    good = [dict(at=time.time() + 600, what="oven"), dict(at=time.time() + 900, what="tea")]; mixed = [good[0], dict(what="no time"), dict(at="Infinity", what="no date"), dict(good[0], every=1e306), dict(good[0], rang="Infinity"), good[1]]
+    (HOME / "mixed.json").write_text(json.dumps(mixed), "utf-8"); t = timers("mixed", rang); t.close()
+    ok("spoiled lines leave the other timers running and the file for repair", t.list == good and not t.ringing and read("mixed.unreadable") == mixed, t.list)
+    t = timers("mixed", rang); t.close(); ok("also after another restart", t.list == good, t.list)
+    (HOME / "cut.json").write_text("[{"); (HOME / "cut.unreadable.json").mkdir(); t = timers("cut", rang); t.add(600, "oven"); t.close()
+    ok("a damaged file that cannot be moved is not written over", (HOME / "cut.json").read_text() == "[{" and t.trouble)
     (HOME / "bad.json").write_text('[{"at": 1, "what": "x", "days": [9], "clock": "nine"}]', "utf-8"); t = timers("bad", rang); t.set(dict(at="07:00")); time.sleep(.05); ok("a spoiled line does not stop the others", t.thread.is_alive() and len(t.list) == 1); t.close()
     (HOME / "fast.json").write_text('[{"at": 1, "what": "x", "every": 0.0001}]', "utf-8"); rang.clear(); t = pc.Timers(HOME / "fast.json", lambda *a: rang.append(a), waits=True); ok("a line that would ring without a pause is dropped", not t.list, t.list); t.close(); ok("closed before it was started", not rang)
 
