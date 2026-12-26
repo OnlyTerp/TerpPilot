@@ -1321,7 +1321,8 @@ class Session:
         if "hold" in (ask, words.mode(text)) and (thinks := door.ask(self.host, "quiz", "waits", text)) is not None:
             return thinks                   # a test waits for his answer: "give me a second" is for the question then
         for_ = reflex.quiet_for(text) if ask == "hush" else None
-        if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_):
+        changed = ask == self.mode == "hush" and self.quiet_till and re.fullmatch(rf" {silent.LASTS}(?: please| thanks| thank you)?", words.HUSH.sub("", " ".join(words.clean(tongue.en(text)))))
+        if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_ or changed):
             why = ask == "dictate" and (self.no_ears() or self.dictate(first=words.behind(text)))
             if why:
                 self.speak(tongue.say(why) + ".")
@@ -4021,6 +4022,7 @@ class Server:
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
         self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
+        self.keys, self.rekey, self.nextkeys = {}, {}, {}
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
         self.shelled, self.signing, self.waits = False, {}, ""            # when he last clicked which sign-in; what it waits for, before there is a session
@@ -4037,6 +4039,7 @@ class Server:
         self.lost, self.held = "", False                       # what could not be read at the start, for him; is his file still as he left it, and only out of reach
         self.failed_start = None                               # why it is not up yet, as the bar was told: a page that starts anew has to hear it again
         self.settings.update(meter.LIMITS)
+        self.settings.update(callkey="", typekey="")           # letters chosen in Settings, before the usual two
         self.settings.update(notice=True)                      # may it count what he does often, see notices.py
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
@@ -4155,8 +4158,40 @@ class Server:
             except (ConnectionError, RuntimeError, AttributeError):
                 pass
 
+    def shortcuts(self, pressed):
+        self.keys = dict(name=hotkey(lambda: pressed("toggle"), "L", "J", talk=self.talk, server=self, setting="callkey"),
+                         write=hotkey(lambda: pressed("write"), "K", "H", server=self, setting="typekey"))
+
+    def keys_busy(self):
+        s = self.session
+        return s and (s.state != "idle" or s.pending or s.dictation.on or s.wake and s.wake.mode)
+
+    def change_keys(self):
+        if self.nextkeys and not self.keys_busy():
+            new, self.nextkeys = self.nextkeys, {}
+            self.set(**new)
+
     def set(self, **new):
         """A choice on the settings page. Kept, and in force at once."""
+        for setting, field, other, owner in (("callkey", "name", "typekey", "typing"), ("typekey", "write", "callkey", "calls")):
+            if setting not in new:
+                continue
+            letter = new.pop(setting)
+            if not re.fullmatch("[A-Z]", str(letter)) or setting not in self.rekey:
+                continue
+            self.nextkeys.pop(setting, None)
+            if letter == self.settings[other]:       # the other key may be using a fallback for now
+                self.push(t="note", text=f"Ctrl + Alt + {letter} is saved for {owner}. Change that shortcut first or pick another letter")
+            elif self.keys_busy():
+                self.nextkeys[setting] = letter
+                self.push(t="note", text="The key will change when you are done")
+            elif self.rekey[setting](letter):
+                self.keys[field] = "Ctrl + Alt + " + letter
+                new[setting] = letter
+                access.beside.write = self.keys["write"]
+            else:
+                self.push(t="note", text=f"Ctrl + Alt + {letter} is taken. Pick another letter")
+            self.push(t="key", **self.keys)
         if "hold" in new and self.holds:        # the old key stays if another program owns the new one
             new["hold"] = self.holds.change(str(new["hold"]))
         if new.get("language", "en") != "en" and self.other_ears() is False:
@@ -5093,16 +5128,47 @@ def taken(data):
 SHARED = "Somebody else who is signed in to this PC is using TerpPilot from this same folder. Two at once would mix up your settings, memory and calls. Put a copy of your own into a folder of yours and start that one, or ask them to close theirs."
 
 
-def hotkey(pressed, *keys, talk=lambda down, held=False: False):
+def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, setting=""):
     """A key that works from anywhere: the first of these that is free, and rather one that types no letter of his language. Returns its name, or nothing when other programs own them all.
     talk: is told when it goes down, and unless that gives False when it comes up again, and whether it was held or only tapped."""
-    result = queue.Queue()
+    result, requests = queue.Queue(), queue.Queue()
+
+    def change(letter):
+        done = concurrent.futures.Future()
+        requests.put((letter, done))
+        if not ctypes.windll.user32.PostThreadMessageW(thread.native_id, 0x8001, 0, 0):
+            requests.get()
+            return False
+        try:
+            return done.result(timeout=1)
+        except TimeoutError:                    # he may still be holding the old key
+            return False if done.cancel() else done.result()
 
     def loop():
         u, m = ctypes.windll.user32, native.w.MSG()
-        result.put(next(("Ctrl + Alt + " + key for key in sorted(keys, key=writes) if u.RegisterHotKey(None, 1, 0x4003, ord(key))), ""))
+        u.PeekMessageW(ctypes.byref(m), None, 0, 0, 0)
+        def take(letter, number):
+            if server and (3, ord(letter)) in (dictate.combo(server.settings["press"]), dictate.combo(server.settings["hold"])):
+                return False
+            return u.RegisterHotKey(None, number, 0x4003, ord(letter))
+        first = server.settings[setting] if server else ""
+        letters = sorted(keys, key=writes)
+        choices = (first, *letters) if re.fullmatch("[A-Z]", first) else letters
+        number = 1
+        other = server.settings["typekey"] if setting == "callkey" else ""       # a fallback must not take his typing key
+        current = next((k for k in dict.fromkeys(choices) if k != other and take(k, number)), "")
+        result.put("Ctrl + Alt + " + current if current else "")
         while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
-            if m.message == 0x312:
+            if m.message == 0x8001 and not requests.empty():
+                letter, done = requests.get()
+                if not done.set_running_or_notify_cancel():
+                    continue
+                if current != letter and take(letter, 3 - number):     # only give the old one back once we have the new one
+                    if current:
+                        u.UnregisterHotKey(None, number)
+                    number, current = 3 - number, letter
+                done.set_result(current == letter)
+            elif m.message == 0x312 and m.wParam == number and current:
                 since, key = time.perf_counter(), m.lParam >> 16
                 if not talk(True):
                     pressed()
@@ -5110,7 +5176,10 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False):
                 while u.GetAsyncKeyState(key) & 0x8000:
                     time.sleep(.008)
                 talk(False, time.perf_counter() - since > .3)
-    threading.Thread(target=loop, daemon=True).start()
+    thread = threading.Thread(target=loop, daemon=True)
+    thread.start()
+    if server:
+        server.rekey[setting] = change
     return result.get(timeout=5)
 
 
@@ -5232,13 +5301,14 @@ def main(server=None, data=DATA, more=(), ready=None):
                 native.u.SetForegroundWindow(hwnd)
             server.push(t=what)
         access.Watch(server.push, lambda: server.session and (server.session.state == "live" or server.session.dictation.on or server.session.wake.listens()), server.closed).start()
-        keys = {} if test else dict(name=hotkey(lambda: pressed("toggle"), "L", "J", talk=server.talk), write=hotkey(lambda: pressed("write"), "K", "H"))
-        access.beside.write = keys.get("write", "")
+        if not test:
+            server.shortcuts(pressed)
+        access.beside.write = server.keys.get("write", "")
         server.holds = None if test else dictate.Key(server.settings["hold"], lambda down: server.session and server.session.key_held(down))
         if server.holds:
             server.settings["hold"] = server.holds.name         # another one if that was taken
 
-        afar = doctor.far()
+        afar = server.keys["far"] = doctor.far()
         def begin():
             try:
                 server.prepare(window.pid)
@@ -5249,7 +5319,7 @@ def main(server=None, data=DATA, more=(), ready=None):
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
                 server.failed(e, begin)
-        server.push(t="key", **keys, far=afar)        # before all else: while it still waits for a sign-in or a key, the bar names the keys that get him there
+        server.push(t="key", **server.keys)        # before all else: while it still waits for a sign-in or a key, the bar names the keys that get him there
         # Sign-in can take hours. Watch the window meanwhile so a crash does not strand the prompt.
         starting = threading.Thread(target=begin, daemon=True)
         starting.start()
@@ -5268,12 +5338,13 @@ def main(server=None, data=DATA, more=(), ready=None):
             for _ in range(4):
                 time.sleep(.05)
                 server.shelled and server.pressed()
+            server.change_keys()
             if server.shelled and (now := film(full)) != full:       # over a film or a game the resting bar goes away
                 full = now
                 server.push(t="shell", do="full", box=now and now[1])
             if (now := doctor.far()) != afar:   # he went on from another PC, or came back to this one
-                afar = now
-                server.push(t="key", **keys, far=afar)
+                afar = server.keys["far"] = now
+                server.push(t="key", **server.keys)
             if hwnd:
                 stay_on_top(hwnd)
     finally:
