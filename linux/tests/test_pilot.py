@@ -740,6 +740,11 @@ def test_chess_one_game_must_verify_an_explicit_win_request(result, side, want):
     ("Play chess and win", "Game over", "unproven", "who won"),
     ("Play chess until we win or lose, whichever comes first. Tell me who won.", "Game over", "unproven", "who won"),
     ("Play chess and report the winner", "Checkmate", "unproven", "who won"),
+    ("Play chess. Tell me the final score.", "Game over", "unproven", "final score"),
+    ("Play chess, then show me the score", "Checkmate", "unproven", "final score"),
+    ("Play chess. Let me know who won.", "Game over: Checkmate", "unproven", "who won"),
+    ("Play chess. Tell me who won.", "Checkmate. White won", "done", "White won"),
+    ("Play chess until we win or until we lose", "You lost", "done", "You lost"),
     ("Play chess. Show me who has won.", "Game over: White won", "done", "White won"),
     ("Play chess. Tell me who won.", "Game drawn", "done", "Game drawn"),
     ("Play chess till we win or draw, whichever comes first", "Stalemate", "done", "Stalemate"),
@@ -752,6 +757,31 @@ def test_chess_terminal_header_never_authorizes_another_game(goal, ending, statu
     p._settle, p._rest = lambda: None, lambda seconds: p._check()
     o = p.run(goal)
     assert (o.status, s.pressed, len(b.asked)) == (status, [1], 1) and report in o.say
+
+
+@pytest.mark.parametrize("request_text, first, other, status, shown", [
+    ("Tell me who won.", "Game over: Checkmate", "White won", "done", "White won"),
+    ("Report the winner.", "Black won by checkmate", "Checkmate", "done", "Black won"),
+    ("Tell me who won.", "Checkmate", "White won by timeout", "unproven", "single result"),
+    ("Tell me who won.", "Game over: Checkmate", "Stalemate", "unproven", "single result"),
+    ("Tell me the final score.", "Game over: Checkmate", "White won", "unproven", "White won"),
+    ("Tell me the final score.", "White won", "1-0", "done", "1-0"),
+    ("Tell me the final score.", "Black won", "1-0", "unproven", "single result"),
+    ("Report the score.", "½-½", "Game drawn", "done", "½-½"),
+    ("Report the score.", "Game over: Checkmate", "½-½", "unproven", "single result"),
+])
+def test_chess_a_header_can_only_support_a_consistent_result(request_text, first, other, status, shown):
+    s = chessboard()
+    def moved(s, r):
+        s.swap(2, label=first)
+        s.swap(3, label=other)
+    s.on_press = moved
+    p, b = make(s, [CLICK(1), DONE(CHANGED)], CLICK(1))
+    p._settle, p._rest = lambda: None, lambda seconds: p._check()
+    o = p.run("Play chess. " + request_text)
+    assert (o.status, s.pressed, len(b.asked)) == (status, [1], 1) and shown in o.say
+    if status == "unproven" and shown == "White won":
+        assert "couldn't verify the final score" in o.say and "1-0" not in o.say
 
 
 @pytest.mark.parametrize("mode", ["winner", "late winner", "stale winner", "stale header", "partial", "no turn", "conflict"])
@@ -807,6 +837,11 @@ def test_chess_game_over_in_the_sidebar_does_not_end_the_live_game():
     ("Play chess till we win or draw, whichever comes first.", "stalemate", True),
     ("Play chess against the computer till you win or draw. Tell me who won.", "game drawn", True),
     ("Play chess till you win or draw. Tell me who won.", "you lost", False),
+    ("Play chess and win or draw. Don’t coach me.", "stalemate", True),
+    ("Play chess and win or draw. Don’t coach me.", "you lost", False),
+    ("Play chess to win or draw only by repetition, but do not coach us.", "stalemate", False),
+    ("Play chess until we win or until we draw, whichever comes first.", "game drawn", True),
+    ("Play chess until we win or until we draw, whichever comes first.", "you lost", False),
     ("Play chess and win or draw only by repetition. Tell me the final score.", "stalemate", False),
     ("Play chess until you win or draw, whichever comes first. Tell me who won.", "stalemate", True),
     ("Play chess until you win or draw, whichever comes first. Tell me who won.", "you lost", False),
@@ -1246,6 +1281,17 @@ def test_chess_moving_the_window_preserves_the_board():
                                   "Play chess as a chess teacher. Explain your best move.",
                                   "Play chess and coach me on the first move.",
                                   "Play chess and coach us. Don't coach me on openings.",
+                                  "I don’t want you to play chess. Don’t coach me.",
+                                  "Play chess. I don’t want you to play chess. Don’t coach me.",
+                                  "Play chess. Do not play the game. Don't coach me.",
+                                  "Play chess but do not continue playing. Don't coach me.",
+                                  "Play chess until we win or until I return.",
+                                  "Play chess until we win or until we lose, or I come back.",
+                                  "Play chess till you win or till you draw, or upon my return.",
+                                  "Play chess until we win or until we lose a piece.",
+                                  "Play chess until we win or until we lose, whichever comes first, or before I leave.",
+                                  "Play chess while I'm away or until we win or until we lose, whichever comes first.",
+                                  "Play chess and don't coach me unless I ask for advice.",
                                   "Play chess while I'm away or until we win or lose, whichever comes first.",
                                   "Play chess while away or till you win or draw, whichever happens first. Tell me who won.",
                                   "Play chess for the duration of the call or until we win or lose, whichever comes first.",
@@ -1326,6 +1372,11 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play chess and give control back after checkmate. Tell me who won.",
                                   "Play a full game of chess against the computer, but develop your knights earlier if possible",
                                   "Play a full game of chess against the computer. Don’t coach me.",
+                                  "Play a full game of chess, but don’t play the game too aggressively",
+                                  "Play chess and do not play the match so defensively. Don't coach me.",
+                                  "Play chess until we win or until we lose",
+                                  "Play chess till we win or till we draw, whichever happens first. Tell me who won.",
+                                  "Play chess and win or draw. Don’t coach me.",
                                   "Play chess against my coach, but do not coach us.",
                                   "Play chess till we win or draw, whichever comes first",
                                   "Play chess until we win or lose, whichever comes first",
