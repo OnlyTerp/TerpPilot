@@ -54,6 +54,8 @@ for f, args, back in ((k.GlobalAlloc, [w.UINT, c.c_size_t], P), (k.GlobalLock, [
                       (k.DuplicateHandle, [P, P, P, c.POINTER(P), w.DWORD, w.BOOL, w.DWORD], w.BOOL),
                       (k.CreateFileW, [w.LPCWSTR, w.DWORD, w.DWORD, P, w.DWORD, w.DWORD, P], P),
                       (k.GetFileInformationByHandleEx, [P, I, P, w.DWORD], w.BOOL),
+                      (k.GetFinalPathNameByHandleW, [P, w.LPWSTR, w.DWORD, w.DWORD], w.DWORD),
+                      (k.GetVolumeInformationByHandleW, [P, w.LPWSTR, w.DWORD, P, P, P, w.LPWSTR, w.DWORD], w.BOOL),
                       (k.SetFileInformationByHandle, [P, I, P, w.DWORD], w.BOOL),
                       (k.GetFileSizeEx, [P, c.POINTER(c.c_longlong)], w.BOOL),
                       (k.SetFilePointerEx, [P, c.c_longlong, P, w.DWORD], w.BOOL),
@@ -1171,6 +1173,66 @@ def same_contents(source, target, stopped):
     return not stopped()
 
 
+def named_streams(h):
+    """Names and sizes on this handle, or None when the list can't be trusted."""
+    data = c.create_string_buffer(65536)
+    if not k.GetFileInformationByHandleEx(h, 7, data, len(data)):    # FileStreamInfo
+        flags = w.DWORD()
+        if (k.GetVolumeInformationByHandleW(h, None, 0, None, None, c.byref(flags), None, 0)
+                and not flags.value & 0x40000):                    # FILE_NAMED_STREAMS
+            return {}
+        return None
+    streams, at = {}, 0
+    while at + 24 <= len(data):
+        step, length, size = struct.unpack_from("<IIq", data, at)
+        end = at + 24 + length
+        if length % 2 or end > len(data) or size < 0 or step and at + step < end:
+            return None
+        try:
+            name = data[at + 24:end].decode("utf-16-le")
+        except UnicodeError:
+            return None
+        if name in streams or not re.fullmatch(r":[^:/\\\0]*:\$DATA", name):
+            return None
+        streams[name] = size
+        if not step:
+            if streams.pop("::$DATA", None) is None:
+                return None
+            return streams
+        at += step
+
+
+def identical_files(source, target, stopped, held):
+    """Hold every compared stream until the deletion decision. A browser's
+    download mark, for example, isn't part of the ordinary file bytes."""
+    if not same_contents(source, target, stopped):
+        return False
+    streams = named_streams(source)
+    if streams is None or named_streams(target) != streams:
+        return False
+
+    def opened(h, name):
+        path = c.create_unicode_buffer(32768)
+        if not 0 < k.GetFinalPathNameByHandleW(h, path, len(path), 0) < len(path):
+            return None
+        # Share the primary handle's delete access, but deny writes.
+        stream = k.CreateFileW(path.value + name, 0x81, 5, None, 3, 0x02200000, None)
+        if stream == P(-1).value:
+            return None
+        held.callback(k.CloseHandle, stream)
+        stamp = copy_stamp(h, source=True)
+        if stamp and copy_stamp(stream, source=True) == stamp:
+            return stream
+
+    for name in streams:
+        if stopped():
+            return False
+        a, b = opened(source, name), opened(target, name)
+        if not a or not b or not same_contents(a, b, stopped):
+            return False
+    return named_streams(source) == streams == named_streams(target) and not stopped()
+
+
 def discard_duplicate(a, b, original, receipt):
     """Keep a stable handle on the unchanged original while undoing just our copy."""
     if not original or not receipt:
@@ -1181,8 +1243,9 @@ def discard_duplicate(a, b, original, receipt):
         # Stop must stay responsive even if the copy is very large. If the
         # cleanup cannot finish its own check promptly, keep both files.
         until = time.monotonic() + .3
-        with copy_handle(b, removing=True, stable=True) as target:
-            if not target or copy_stamp(target) != receipt or not same_contents(source, target, lambda: time.monotonic() >= until):
+        with copy_handle(b, removing=True, stable=True) as target, contextlib.ExitStack() as held:
+            if (not target or copy_stamp(target) != receipt
+                    or not identical_files(source, target, lambda: time.monotonic() >= until, held)):
                 return False
             flags = w.DWORD(0x11)
             if not k.SetFileInformationByHandle(target, 21, c.byref(flags), c.sizeof(flags)):
@@ -1256,7 +1319,7 @@ def finish_move(a, b, original, receipt, stopped):
 
 def left_behind(path, original, stopped, target):
     """Revalidate after every sharing violation. Do not reopen the name for deletion."""
-    with copy_handle(path, removing=True, stable=True) as h:
+    with copy_handle(path, removing=True, stable=True) as h, contextlib.ExitStack() as held:
         if not h:
             reason = c.get_last_error()
             if reason == 2:     # Windows reports the file itself is gone
@@ -1264,7 +1327,7 @@ def left_behind(path, original, stopped, target):
             raise c.WinError(reason)
         if copy_stamp(h, source=True) != original:
             raise Trouble("the original changed during the move, so I left both files")
-        if not same_contents(h, target, stopped):
+        if not identical_files(h, target, stopped, held):
             if stopped():
                 return False
             raise Trouble("I could not verify identical contents, so I left both files")
@@ -2575,8 +2638,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                         bring(a, b)
             except (OSError, Trouble) as e:
                 # An empty log means we never created the destination. A new item from another app stays.
-                if created:
+                if created and folder:
                     undo_partial(created)
+                elif created:
+                    discard_duplicate(a, b, original or copy_identity(a, existing=True), created.get(b))
                 stays = bool(created) and os.path.lexists(b)
                 if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
                     bad = [os.path.basename(x[0]) for x in e.args[0]]
@@ -2586,9 +2651,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else os.path.lexists(a) and pc.barred(e, b) or f"Windows said no: {e.strerror or e}"
                 raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
             if ours and not folder and os.path.isfile(b) and os.path.getsize(b) != size_:        # only a copy can be too short. One that moved may have grown since, as a log does
-                if os.path.exists(a):
-                    undo_partial(created)
-                raise Trouble("it did not arrive as it should, so I left the old one where it is" if move else "it did not arrive as it should")
+                # A log may have grown before Windows copied it. Only remove
+                # that duplicate, never a longer copy someone else edited.
+                current = copy_identity(a, existing=True)
+                if current and (not original or original[0] == current[0]) and discard_duplicate(a, b, current, created.get(b)):
+                    raise Trouble("it did not arrive as it should, so I left the old one where it is")
+                raise Trouble("it did not arrive as it should, so I left both files in place")
             if not os.path.exists(b) or move and not far and not same and os.path.exists(a):
                 raise Trouble("it did not arrive as it should")
             if move and far:
