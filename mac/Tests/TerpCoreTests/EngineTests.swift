@@ -482,9 +482,18 @@ extension Pilot.Outcome: @retroactive Equatable { public static func == (a: Self
         #expect(throws: (any Error).self) { try WebBrain(maker: .openai, address: "http://example.com/v1", key: "k", model: "m", rules: "").request("x", nil) }
         #expect(throws: Never.self) { try WebBrain(maker: .openai, address: "http://127.0.0.1:1/v1", key: "k", model: "m", rules: "").request("x", nil) }
     }
-    @Test func namesInTheNetwork() {
-        #expect(WebBrain.inNetwork("http://bigbox:8888/v1") == "http://bigbox.local:8888/v1")
-        for a in ["http://localhost:1/v1", "http://192.168.1.5:1/v1", "https://api.example.com/v1", "http://[::1]:1/v1"] { #expect(WebBrain.inNetwork(a) == nil) }
+    @Test func namesInTheNetwork() throws {
+        for name in ["bigbox", "bigbox.local", "localhost", "192.168.1.5", "api.example.com", "[::1]"] {
+            let base = "https://\(name):8888/v1"
+            for key in ["", "test-token"] {
+                let brain = WebBrain(maker: .openai, address: base + "/", key: key, model: "m", rules: "")
+                let request = try brain.request("x", nil)
+                #expect(request.url?.absoluteString == base + "/chat/completions")
+            }
+        }
+        for address in ["file://localhost/test", "https://guest@example.invalid", "https:///v1"] {
+            #expect(throws: Down.self) { try WebBrain.serverBase(address) }
+        }
     }
     @Test func steps() { #expect(Step.parse("not json") == nil); #expect(Step.parse(#"{"do":"click","id":"7"}"#)?.int("id") == 7) }
 }
