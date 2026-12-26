@@ -114,17 +114,33 @@ DIGITS = {w: str(n) for n, w in enumerate("zero one two three four five six seve
 DIGITS |= {w: str(10 * n) for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 
 
+# "Invoice 42 2026-03-05" carries a separate date. A dot before
+# the year instead of a space makes it part of the identifier.
+_DATED = re.compile(r"(?<=\d)\s+(?:\d{4}(?:[-./ ]\d{1,2}[-./ ]\d{1,2})?|\d{1,2}[-./]\d{1,2}[-./]\d{4})$")
+
+
 def numbered(text):
-    """The preceding word, the whole run of digits and whether they are joined, as in B13."""
+    """The preceding word, the whole run of digits, attachment as in B13, and the original separators."""
     out, before, end = [], "", -1
     for m in re.finditer(r"([^\W\d_]+)|\d+(?:[\s.,:/_-]+\d+)*", str(text).casefold()):
         if m[1]:
             if not before or m[1] not in ("no", "number", "nr", "num"):    # Invoice No. 142 is still invoice 142
                 before, end = m[1], m.end()
         else:
-            out.append((before, re.findall(r"\d+", m[0]), end == m.start()))
+            out.append((before, re.findall(r"\d+", m[0]), end == m.start(), m[0]))
             before, end = "", -1
     return out
+
+
+def _whole_run(want, digits, raw):
+    if want == digits:
+        return True
+    # Where both sides lost punctuation, an extra version component
+    # can look like a year. Require the complete multi-part number.
+    if len(want) > 1 and len(raw.split()) == len(digits):
+        return False
+    date = _DATED.search(raw)
+    return date is not None and want == re.findall(r"\d+", raw[:date.start()])
 
 
 def same_numbers(want, text):
@@ -133,14 +149,16 @@ def same_numbers(want, text):
     if not need:
         return True
     have = numbered(text)
-    for word, run, joined in need:
-        near = [r for w, r, _ in have if w == word] if word else []
+    for word, run, joined, _ in need:
+        near = [(r, raw) for w, r, _, raw in have if w == word] if word else []
         if near:
-            if not any(r[:len(run)] == run for r in near):
+            # Punctuation may already be gone: "version 2 2" must not
+            # select "Version 2.2.1". Other numbered words are separate runs.
+            if not any(_whole_run(run, r, raw) for r, raw in near):
                 return False
         elif joined or word and len(have) != 1:
             return False                       # B13 is not C13. An unrelated issue number cannot stand in for the invoice.
-        elif not any(run == r[i:i + len(run)] for _, r, attached in have for i in range(int(attached), len(r))):
+        elif not any((run == r and not attached) or (len(run) == 1 and run[0] in r[int(attached):]) for _, r, attached, _ in have):
             # A misspelled word can still match, and "budget 2025" can be "Budget Q3 2025".
             return False
     return True
