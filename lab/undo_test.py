@@ -240,7 +240,7 @@ def twins(first="", second="his other note", more=0):
     finally: undo.there, undo.native = was
 check("app: two boxes without a name: the text of the other one does not come into this one", lambda: all(twins(a, b) == ([(1, a)], (True, "Put back the text in the box.")) or print("    ", a, b, twins(a, b)) for a, b in (("", "his other note"), ("", ""), ("my list. ", ""), ("my list. ", "his other note"))))
 check("  and with one more of them since, it leaves it and says so", lambda: twins(more=1)[0] == [] and "several boxes" in twins(more=1)[1][1])
-def interrupted(later, stream=True, failed=False):
+def interrupted(later, stream=True, failed=False, replacement=None):
     """A stop can skip the normal callback. The old value and what landed are known before the next request."""
     row = dict(id=1, role="Edit", label="Note", value="old")
     w = types.SimpleNamespace(at=dict(window_id=1), app="own.exe", rows={1: row}); w.read = lambda: w
@@ -249,13 +249,30 @@ def interrupted(later, stream=True, failed=False):
     me.past.begin(); undo.there, undo.native = lambda h: True, types.SimpleNamespace(kind=lambda h: "Own")
     try:
         value = types.SimpleNamespace(text="abcdefghi") if stream else "abcdefghi"
-        done = undo.about(me, dict(do="set", id=1, value=value), w, row)
-        row["value"] = "abcdef"
+        if replacement:
+            old, selection, written, intended = replacement
+            row["value"] = old
+            w.marked = lambda box: selection
+            done = undo.about(me, dict(do="type", text=types.SimpleNamespace(text=intended)), w, row)
+            row["value"] = written
+        else:
+            done = undo.about(me, dict(do="set", id=1, value=value), w, row)
+            row["value"] = "abcdef"
         if failed: done(None)
         undo.finished(me)
         row["value"] = later
         return acts, undo.take(me, dict(do="undo"))
     finally: undo.there, undo.native = was
+def stopped_replacement():
+    old = "Before the original long passage after."
+    selection = ("the original long passage", " after.")
+    shown, intended = "Before Replacement so far after.", "Replacement so far and some more"
+    def acts(now=shown, picked=selection, landed=shown, failed=False):
+        return interrupted(now, failed=failed, replacement=(old, picked, landed, intended))[0]
+    return (acts() == [old] and acts(failed=True) == [old] and not acts(shown + " more")
+            and not acts(picked=None) and not acts(picked=("wrong", " after."))
+            and not acts(landed="Before His edit after.") and not acts(landed="Before Replacement so far later."))
+check("a streamed replacement shorter than the selection goes back only while its exact result remains", stopped_replacement)
 for stream, failed in ((True, False), (True, True), (False, True)):
     check(f"interrupted text goes back as it landed (stream={stream}, failed={failed})", lambda: interrupted("abcdef", stream, failed)[0] == ["old"])
     check("  a shorter or longer prefix he wrote afterwards stays", lambda: all(not acts and not result[0] and "left it" in result[1] for acts, result in
@@ -289,6 +306,28 @@ def saved_in(sub): (sub / "draft.txt").write_text("one and an hour of work")
 def renamed(sub): os.rename(sub / "draft.txt", sub / "final.txt")
 def added_in(sub): (sub / "new.txt").write_text("")
 check("a copied folder he has worked in since: left alone, and he hears why", lambda: all([worked_in(x) for x in (saved_in, renamed, added_in)]))
+
+def edited_copy():
+    from unittest.mock import patch
+    folder = ROOT / "edited copy"
+    folder.mkdir()
+    p = folder / "draft.txt"
+    def approve(*args):
+        old = p.stat()
+        p.write_bytes(b"two")
+        os.utime(p, ns=(old.st_atime_ns, old.st_mtime_ns))
+        return True
+    with patch.object(system, "bin_takes"), patch.object(system, "recycle") as recycle:
+        for target in (p, folder):
+            p.write_bytes(b"one")
+            me = types.SimpleNamespace(past=undo.Past(), check=lambda: None)
+            me.past.begin()
+            undo.made(types.SimpleNamespace(terppilot=me, approve=approve), target, "the copy")
+            ok, said = undo.take(me, dict(do="undo"))
+            if ok or "changed" not in said or recycle.called or p.read_bytes() != b"two":
+                return False
+    return True
+check("an edit during approval with the same length and date protects the copy and its folder", edited_copy)
 
 def after_undo(*backs):             # one request for each of these, the newest last, and then he says undo that as often as there are words
     me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, goal="undo that")
