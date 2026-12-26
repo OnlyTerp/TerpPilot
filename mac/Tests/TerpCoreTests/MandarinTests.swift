@@ -215,6 +215,16 @@ import Testing
         }
     }
 
+    @Test func questionsAboutLayoutKeepBothOptions() {
+        for question in ["另起一行，还是另起一段呢？", "换行，还是不换行呢", "另起一段, 还是 换行 呢 ?",
+                         "另起一行，還是換行呢？", "換行，還是 另起一段 呢？", "另起一段，或是另起一行呢？",
+                         "你是说，换行，或者另起一段吗？", "你是說，另起一段，或者換行嗎？"] {
+            #expect(t.dictated(question) == question, "\(question)")
+        }
+        #expect(t.dictated("另起一行，还是另起一段呢？换行，下一题。") == "另起一行，还是另起一段呢？\n下一题。")
+        #expect(t.dictated("提示，另起一行，还是不换行的文字更长。") == "提示\n还是不换行的文字更长。")
+    }
+
     @Test func adjacentFormattingCommandsShareDelimiters() {
         for (text, expected) in [
             ("你好，换行，换行，明天见", "你好\n\n明天见"),

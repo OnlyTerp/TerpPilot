@@ -538,10 +538,11 @@ private enum Mandarin {
         let literal = #""[^"]*(?:"|$)|“[^”]*(?:”|$)|‘[^’]*(?:’|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|《[^》]*(?:》|$)"#
         let edge = "[" + pause + sentence + "\r\n]"
         let name = "(?:" + layout.keys.joined(separator: "|") + ")"
-        // A choice ends at punctuation or the end of the phrase. In
-        // “换行，不换行的文字…” the second phrase starts a new sentence.
-        let optionEnd = "(?=\\h*(?:$|[，,、" + sentence + "\r\n]))"
-        let alternatives = name + #"\h*[，,、]\h*(?:(?:或者|还是|或)\h*(?:不\h*)?|不\h*)"# + name + optionEnd
+        // A question particle can finish the second option, but it must
+        // still end there. In “换行，不换行的文字…” a new sentence follows.
+        let option = "(?:換行|" + name + ")"  // Keep Traditional choices literal too.
+        let optionEnd = "(?=\\h*(?:[呢吗嗎]\\h*)?(?:$|[，,、" + sentence + "\r\n]))"
+        let alternatives = option + #"\h*[，,、]\h*(?:(?:或[者是]?|[还還]是)\h*(?:不\h*)?|不\h*)"# + option + optionEnd
         let token = "(" + name + ")"
         let separate = "(?:^|(?<=" + edge + ")|(?<=[:：]))" + token + "(?=$|" + edge + ")"
         // 换行 also names word wrap. Without pauses require explicit line numbers.
