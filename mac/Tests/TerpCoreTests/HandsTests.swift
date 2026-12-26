@@ -295,7 +295,9 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                       "Play chess and castle only if it is safe, but play only while winning",
                       "Play chess and use the Sicilian unless White opens with d4, but stop after move ten",
                       "Play chess and look for a mate in two, then play it immediately",
-                      "Play chess until you spot mate in two",
+                      "Play chess, but don’t move unless your opponent blunders",
+                      "Play chess, but take control only if White is losing",
+                     "Play chess until you spot mate in two",
                       "Play chess and look for a mate in two, then play it",
                       "Play chess but don't keep playing until you reach the end of the game. Leave me a winning position.",
                       "Play chess until the game ends as long as you're winning",
@@ -399,10 +401,24 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!board(["3.", "a1", "b1", "c1"]).advanced(from: second))
         #expect(!board(["4.", "06:44", "Nc6"]).advanced(from: second))
         #expect(board(["1.", "e4", "e5", "White won"]).results.isEmpty)
+        func both(_ n: Int, _ white: String, _ black: String) -> ChessMatch.Board {
+            let sight = see([("Your turn", 300, 100), ("\(n).\(white) \(black)", 440, 100)])
+            let box = sight.lines[1].at
+            return ChessMatch.Board(sight, [Row(id: 1, kind: .text, label: "\(n).", frame: box),
+                                            Row(id: 2, kind: .button, label: white),
+                                            Row(id: 3, kind: .button, label: black)])
+        }
+        #expect(both(2, "Nf3", "Nc6").advanced(from: both(1, "e4", "e5")))
+        #expect(!both(2, "Nf3", "Nc6").advanced(from: both(2, "Nf3", "Nc6")))
     }
 
     @Test func aVerifiedLossDoesNotFulfilAWinRequest() {
         let goal = "Play chess until you win, even if it takes a few games"
+        #expect(!ChessMatch.winShown("Play chess against me, I’m White, and win", "White won"))
+        #expect(ChessMatch.winShown("Play chess against me, I’m White, and win", "You won"))
+        #expect(!ChessMatch.winShown("Win the current game of chess", "You lost"))
+        #expect(!ChessMatch.winShown("Win a game of chess against a friend who is playing as White", "White won"))
+        #expect(ChessMatch.winShown("Play chess, you don't have to win", "You lost"))
         #expect(!ChessMatch.winShown(goal, "You lost"))
         #expect(!ChessMatch.winShown(goal, "White won"))
         #expect(ChessMatch.winShown(goal, "Your opponent resigned"))

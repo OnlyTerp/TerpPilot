@@ -43,11 +43,12 @@ enum ChessMatch {
     // Scope a condition to its own action, e.g. “castle only if it is safe”.
     // Keep all conditions attached to the game or to a handoff.
     private static let tacticCondition = Rule(#"\b((?:castle|trade|move|take|capture|exchange|use|choose|sacrifice|defend|protect|keep (?:the|my|your|our) (?:king|queen|rook|bishop|knight|pawns?))"# +
-        #"(?: (?!(?:and|or|but|then|play|finish|continue|stop|halt|quit|end|only|until|till|unless)\b)[\w'’-]+){0,5}?)"# +
+        #"(?: (?!(?:and|or|but|then|play|finish|continue|stop|halt|quit|end|control|over|only|until|till|unless)\b)[\w'’-]+){0,5}?)"# +
         #" (?:only (?:if|while)|unless|until|till|as long as|provided that) "# +
         #"(?=(?:white|black|(?:your|the|my|their|our) (?:king|queen|rook|bishop|knight|pawns?|opponent)"# +
         #"|(?:it |that )(?:is |looks |seems )?(?:safe|legal|sound)"# +
         #"|(?:you|we|i) (?:can |could |may )?(?:castle|trade|develop|defend|attack|promote|capture|exchange|sacrifice))\b)"#, .caseInsensitive)
+    private static let restrictMoves = Rule(#"\b(?:(?:don['’]t|do not|never|not to) (?:make (?:a |any )?moves?|move|play|continue)|(?:avoid|stop) (?:making moves|playing|moving)) (?:unless|until|till|if|when|while|before)\b"#, .caseInsensitive)
     private static let condition = Rule(#"\b(?:as long as(?! it takes\b)|unless"# +
         #"|(?:stop|pause|quit|halt|hand (?:it|control) back) (?:if|unless|before|as soon as)|only (?:while|if)"# +
         #"|(?:but|and|then) only (?:(?:keep )?playing |play |continue )?(?:while|if)|provided (?:that|you)"# +
@@ -59,8 +60,9 @@ enum ChessMatch {
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
     private static let mateAdvice = Rule(#"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]\#(number)\b(?: moves?\b)?"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:check)?mate[ -]in[ -]\#(number)\b|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
-    private static let wantsWin = Rule(#"\b(?:(?:^|please |you |to |and |then )win (?:at |a |the |this |my |our |one )?(?:game|match|chess|lichess)\b|(?:until|till) (?:you |i |we )?(?:win\b(?! or )|(?:have )?won\b)|(?:and |to )win\b(?! or ))"#, .caseInsensitive)
-    private static let side = Rule(#"\b(?:play(?:ing)? as|i(?:['’]m| am)(?: playing)?(?: as)?|you(?:['’]re| are)(?: playing)?(?: as)?|as) (white|black)\b"#, .caseInsensitive)
+    private static let wantsWin = Rule(#"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))"#, .caseInsensitive)
+    private static let side = Rule(#"\b(?:(?:i|you)(?:['’](?:m|re)| am| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)? as) (white|black)\b"#, .caseInsensitive)
+    private static let opposing = Rule(#"\b(?:against|versus|vs\.?) (?:me|us)\b"#, .caseInsensitive)
     private static let won = Rule(#"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out|ran out of time))\b"#)
     private static let colour = Rule(#"^(white|black) (?:has )?(won|wins?|lost|loses|resigned|resigns|timed out|ran out of time)\b"#)
 
@@ -69,6 +71,8 @@ enum ChessMatch {
     static func winShown(_ goal: String, _ line: String) -> Bool {
         let result = resultKey(line)
         if !wantsWin.has(goal.flat) || won.has(result) { return true }
+        // Playing against the speaker makes first-person colour claims ambiguous.
+        guard !opposing.has(goal.flat) else { return false }
         let sides = Set(side.all(goal.flat.lowercased()).compactMap { $0[1] })
         guard sides.count == 1, let us = sides.first else { return false }
         if result == (us == "white" ? "1-0" : "0-1") { return true }
@@ -86,7 +90,7 @@ enum ChessMatch {
         let execute = carryOut.has(command)
         let limit = execute ? handoff : strategy.replace(handoff, " ")
         let limits = tacticCondition.replace(command, "$1 ")
-        guard play.has(line), !condition.has(limits), !earlyEnd.has(limits),
+        guard play.has(line), !restrictMoves.has(command), !condition.has(limits), !earlyEnd.has(limits),
               !handBack.has(handoff), !phaseLimit.has(handoff),
               !part.has(openingStyle.replace(openingAdvice.replace(limit, "$1"), " ")) else { return false }
         // Strip only an independent instruction with its own action. The
@@ -191,7 +195,8 @@ enum ChessMatch {
                 if marker[2] != nil || end != nil {
                     let ply = 2 * n - (black || moves.count == 2 ? 0 : 1)
                     let row = rows[i]
-                    table.append((ply, cells[i] + " " + moves.joined(separator: " "), Slot(row.frame, sight, row.id)))
+                    let dot = marker[2] ?? "."
+                    table.append((ply, String(n) + dot + moves.joined(separator: " "), Slot(row.frame, sight, row.id)))
                 }
                 number = n
                 end = i + 1 + moves.count
@@ -223,7 +228,8 @@ enum ChessMatch {
                 if let last = rows.last, let n = last[1].flatMap({ Int($0) }), n > 0,
                    rows.compactMap({ $0[0] }).joined(separator: " ") == line {
                     let ply = 2 * n - (last[2] == nil && last[3] == nil ? 1 : 0)
-                    records.append((ply, last[0] ?? line, slot))
+                    let notation = (last[0] ?? line).replacingOccurrences(of: ". ", with: ".")
+                    records.append((ply, notation, slot))
                 }
             }
             if result.full(line) != nil, score.full(line) == nil {
