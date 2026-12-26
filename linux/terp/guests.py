@@ -280,10 +280,16 @@ class Work:
                 status, say = "fail", str(e)[:1200].rstrip(".") + "."
             except Exception as e:                                           # News: something came up after the last press
                 status, say = "fail", str(e)[:1200].rstrip(".") + "." if isinstance(e, News) else f"it broke off ({type(e).__name__})."
-            say = f"Step {len(now) + 1} did not run: {json.dumps(step, ensure_ascii=False)[:300]}. {say[:1].upper() + say[1:]}" if status != "unproven" else say
+            say = f"Step {len(now) + 1} did not run: {json.dumps(step, ensure_ascii=False)[:300]}. {say[:1].upper() + say[1:]}" if status not in ("stopped", "unproven") else say
             break
         n = len(now)
-        o = p._finish(status, f"{n} {'step' if n == 1 else 'steps'} ran." + (f" {say}" if say else ""), aloud=False)
+        # A launch or a press can take effect before its acknowledgement.
+        # Report completed steps as a lower bound, never as proof of no effect.
+        ran = f"{n} {'step' if n == 1 else 'steps'} ran."
+        if status in ("stopped", "unproven"):
+            ran = (f"At least {ran} " if n else "") + "The interrupted step may have run."
+        o = p._finish(status, ran + (f" {say}" if say else ""), aloud=False)
+        o.guest_progress = ran   # only fixed words and a count, even on revocation
         if p.halted:
             o.now = [s for s, *_ in now]
             return o

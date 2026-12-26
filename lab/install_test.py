@@ -1065,14 +1065,30 @@ def choosing():
     check("a model that was measured with a little thinking gets it by itself, and it is said", new("muse-glimmer-1.5-30b") == "low" and any("thinks only a little" in x for x in said), said)
     check("  another one that never was does not take it over", new("gemma-12b") == "", file.read_text("utf-8"))
     check("  nor does the same one on a server that does not take it", (new("qwen4-35b-a3b"), new("qwen4-35b-a3b", lambda *a: "")) == ("low", ""), file.read_text("utf-8"))
+    probes = []
+
+    def not_ready(address, model):
+        probes.append((address, model))
+        return parts.less(model, lambda body: dict(choices=[dict(message=dict(content="Ready to go"))]))
+
+    new("qwen4-35b-a3b")
+    go("--voice", "local", "--yes")
+    check("  changing just the voice leaves automatic effort due for validation", new("qwen4-35b-a3b", not_ready) == "" and len(probes) == 1 and "effort" not in configure.before()["brain"], (probes, file.read_text("utf-8")))
+    wrote("low")
+    check("  the same low written by hand stays without a probe", new("qwen4-35b-a3b", not_ready) == "low" and len(probes) == 1 and any("stays as you set it" in x for x in said), (probes, said))
+    check("  a new server must validate even that same low", new("qwen4-35b-a3b", not_ready, address="http://127.0.0.1:2/v1") == "" and probes[-1] == ("http://127.0.0.1:2/v1", "qwen4-35b-a3b"), (probes, file.read_text("utf-8")))
     for brain in (("--brain", "local"), ()):
-        for his in ("medium", "none", ""):
+        for his in ("low", "medium", "none", ""):
             new("qwen4-35b-a3b"); wrote(his); got = new("qwen4-35b-a3b", brain=brain)
             check(f"  what he wrote there himself stays for that model: {his!r}, set up again {'with' if brain else 'without'} -Brain", got == his and not any("thinks only a little" in x or "plans without thinking" in x for x in said) and any("stays as you set it" in x for x in said), (got, said))
             check("    and another model does not take it over", (new("gemma-12b", brain=brain), new("qwen4-35b-a3b", brain=brain)) == ("", "low"), file.read_text("utf-8"))
     wrote(None); check("  one that was set up before this gets it when it is set up again", new("qwen4-35b-a3b", brain=()) == "low", file.read_text("utf-8"))
     wrote("high"); check("another server with the same model must pass its own probe", new("qwen4-35b-a3b", quick=lambda *a: "", address="http://127.0.0.1:2/v1") == "", file.read_text("utf-8"))
     check("  and a new one that was measured gets what is right for it", new("qwen3.8-27b") == "none", file.read_text("utf-8"))
+    file.write_text(file.read_text("utf-8").replace('effort = "none"', 'effort = "high"'), "utf-8")
+    check("  editing just the value overrides the automatic choice even with its old comment", new("qwen3.8-27b", not_ready) == "high" and len(probes) == 2, (probes, file.read_text("utf-8")))
+    wrote("none")
+    check("  an explicit none stays even when recommended", new("qwen3.8-27b", not_ready) == "none" and len(probes) == 2, (probes, file.read_text("utf-8")))
     s = go("--brain", "api", "--voice", "none", answer=["OPENROUTER_API_KEY", "a/b"])
     check("an OpenRouter key goes to OpenRouter", s["brain"].get("address") == "https://openrouter.ai/api/v1" and any("not set on this PC" in x for x in said), (s, said))
     s = go("--brain", "api", "--voice", "none", answer=["AIMLAPI_API_KEY", "a/b"])

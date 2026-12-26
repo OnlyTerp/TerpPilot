@@ -439,6 +439,10 @@ def found_at(a):
             a.address = said
 
 
+class Probed(str):
+    """An effort selected by setup. A user can deliberately choose the same value."""
+
+
 def local(a, previous=None):
     """Which model, where. previous is the old local setup if it specified effort."""
     address, have = found_at(a)
@@ -478,11 +482,11 @@ def local(a, previous=None):
         if not a.yes:
             input("    Press Enter when it is loaded, or to go on as it is: ")
     out = dict(use="local", address=address, model=model, context=ROOM, sees="vision" in look)
-    if previous and previous["address"] == address and previous["model"] == model and previous["effort"] != parts.light(model):
+    if previous and previous["address"] == address and previous["model"] == model:
         out["effort"] = previous["effort"]
         print(f"    How much it thinks first stays as you set it: {previous['effort'] or 'its usual amount'}")
     elif effort := quick(address, model):
-        out["effort"] = effort
+        out["effort"] = Probed(effort)
         print("    It plans without thinking first: with this model that is quicker and was more accurate too. Hard questions still get thought about" if effort == "none" else
               "    It thinks only a little first: with this model that is quicker, and it gets about as much right")
     return out
@@ -894,7 +898,14 @@ def before():
     """What the file says now, word for word. Nothing if there is none, or if it is broken."""
     try:
         parts.read()
-        return tomllib.loads(parts.FILE.read_text("utf-8-sig"))
+        text = parts.FILE.read_text("utf-8-sig")
+        had = tomllib.loads(text)
+        brain = had.get("brain", {})
+        if brain.get("use") == "local" and (effort := brain.get("effort")):
+            lines = ("\n" + text).partition("\n[brain]\n")[2].partition("\n[")[0].splitlines()
+            if f"effort = {toml(Probed(effort))}" in lines:
+                brain["effort"] = Probed(effort)
+        return had
     except parts.AddressConflict as e:
         stop(str(e))
     except (parts.Wrong, OSError, ValueError):
@@ -902,6 +913,8 @@ def before():
 
 
 def toml(v):
+    if isinstance(v, Probed):
+        return f'{json.dumps(v)}  # install.cmd chose {v}. Remove this comment to keep your choice.'
     if isinstance(v, list):                     # a table can stand in a list as well, as in extra = { plugins = [{ id = "web" }] }
         return "[" + ", ".join(map(toml, v)) + "]"
     return "{ " + ", ".join(f"{json.dumps(k)} = {toml(x)}" for k, x in v.items()) + " }" if isinstance(v, dict) else json.dumps(v, ensure_ascii=False)
@@ -1077,7 +1090,8 @@ def setup(a):
         voice = a.voice or (spoke if not talk else ("local" if brain == "local" else spoke) if a.yes else choose("How do you want to talk to it?", talking(found, brain, spoke if stays else ""), False))
         same = had and not a.brain and not more and not asked                  # only the voice is new
         try:
-            table = dict(was) if same else local(a, now if "effort" in was else None) if brain == "local" else api(a, now) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
+            explicit = "effort" in was and not isinstance(was["effort"], Probed)
+            table = dict(was) if same else local(a, now if explicit else None) if brain == "local" else api(a, now) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
             break
         except Back:
             a = argparse.Namespace(**named)
