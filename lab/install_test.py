@@ -1011,14 +1011,16 @@ def choosing():
     sys.path.insert(0, str(first / "src"))
     import configure
     import parts
-    asked, said, file, ollama = [], [], parts.FILE, ("Ollama", "http://127.0.0.1:11434/v1")
+    asked, said, file, ollama, models = [], [], parts.FILE, ("Ollama", "http://127.0.0.1:11434/v1"), configure.models
 
-    def go(*args, answer=(), found=(), card=0, sizes=None, signed="in"):
+    def go(*args, answer=(), found=(), card=0, sizes=None, signed="in", quick=lambda *a: "", have=None):
         """found: what each look for servers sees. signed: both sign-ins, see accounts.state."""
         configure.look = lambda *a, **k: dict(claude=signed, chatgpt=signed, card=card, keys=[], servers=[])
         answer, found, real = list(answer), list(found), builtins.input
         asked.clear(), said.clear()
-        configure.servers, configure.card, configure.quick = lambda: found.pop(0) if found else [], lambda: card, lambda *a: False
+        configure.models = models if have is None else lambda address, **k: have
+        configure.loaded = lambda *a: None       # no real LM Studio lookup in the installer fixture
+        configure.servers, configure.card, configure.quick = lambda: found.pop(0) if found else [], lambda: card, quick
         configure.ollama, configure.sizes, configure.can, configure.roomy = lambda a: "x" if sizes else None, lambda r: sizes, lambda *a: [], lambda r, m: m
         configure.cards, configure.others, configure.program = lambda: [card] if card else [], lambda: [], lambda name: ""
         configure.print = lambda *a, **k: said.append(" ".join(map(str, a)))
@@ -1057,6 +1059,20 @@ def choosing():
     check("  with -Yes it stops instead", isinstance(s, SystemExit) and not asked, s)
     s = go("--brain", "local", "--voice", "local", answer=["9", "2"], found=[[(*ollama, ["big:27b", "small:4b"])]], card=8, sizes={"big:27b": 17.0, "small:4b": 3.0})
     check("8 GB card: it says which model is too big, and a wrong number is asked again", s["brain"]["model"] == "small:4b" and any("big:27b, 17 GB. Too big for your 8 GB card" in x for x in said) and len(asked) == 2, said)
+    little = lambda address, model: parts.light(model)
+    new = lambda model, quick=little, brain=("--brain", "local"), address="http://127.0.0.1:1/v1": go(*brain, "--address", address, "--model", model, "--voice", "none", "--yes", quick=quick, have=[model])["brain"].get("effort")
+    wrote = lambda effort: file.write_text(re.sub(r'(?m)^effort = .*\n', "", file.read_text("utf-8")).replace("[brain]\n", f'[brain]\neffort = "{effort}"\n' if effort is not None else "[brain]\n"), "utf-8")
+    check("a model that was measured with a little thinking gets it by itself, and it is said", new("muse-glimmer-1.5-30b") == "low" and any("thinks only a little" in x for x in said), said)
+    check("  another one that never was does not take it over", new("gemma-12b") == "", file.read_text("utf-8"))
+    check("  nor does the same one on a server that does not take it", (new("qwen4-35b-a3b"), new("qwen4-35b-a3b", lambda *a: "")) == ("low", ""), file.read_text("utf-8"))
+    for brain in (("--brain", "local"), ()):
+        for his in ("medium", "none", ""):
+            new("qwen4-35b-a3b"); wrote(his); got = new("qwen4-35b-a3b", brain=brain)
+            check(f"  what he wrote there himself stays for that model: {his!r}, set up again {'with' if brain else 'without'} -Brain", got == his and not any("thinks only a little" in x or "plans without thinking" in x for x in said) and any("stays as you set it" in x for x in said), (got, said))
+            check("    and another model does not take it over", (new("gemma-12b", brain=brain), new("qwen4-35b-a3b", brain=brain)) == ("", "low"), file.read_text("utf-8"))
+    wrote(None); check("  one that was set up before this gets it when it is set up again", new("qwen4-35b-a3b", brain=()) == "low", file.read_text("utf-8"))
+    wrote("high"); check("another server with the same model must pass its own probe", new("qwen4-35b-a3b", quick=lambda *a: "", address="http://127.0.0.1:2/v1") == "", file.read_text("utf-8"))
+    check("  and a new one that was measured gets what is right for it", new("qwen3.8-27b") == "none", file.read_text("utf-8"))
     s = go("--brain", "api", "--voice", "none", answer=["OPENROUTER_API_KEY", "a/b"])
     check("an OpenRouter key goes to OpenRouter", s["brain"].get("address") == "https://openrouter.ai/api/v1" and any("not set on this PC" in x for x in said), (s, said))
     s = go("--brain", "api", "--voice", "none", answer=["AIMLAPI_API_KEY", "a/b"])

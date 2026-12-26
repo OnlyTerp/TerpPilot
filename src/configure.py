@@ -173,16 +173,8 @@ def largest():
 
 
 def quick(address, model):
-    """Should this model plan without thinking first? Only where that was measured to be better: Qwen 3.x of about 27B did all 22 test tasks that way,
-    in half the time. Gemma 12B changed the wrong thing in 7 of 22. And only if this server really does it."""
-    if not re.search(r"(?i)qwen[-_ .]?3[\W_]?\d?.*?(?<!\d)(?:2[7-9]|3[0-2])b(?!-a\d)", model):
-        return False
-    try:
-        got = get(address + "/chat/completions", dict(model=model, messages=[dict(role="user", content="Reply with the one word: ready")], max_tokens=30, reasoning_effort="none"), wait=180)
-        said = got["choices"][0]["message"]
-        return "ready" in (said.get("content") or "").lower() and "<think" not in said["content"] and not (said.get("reasoning_content") or said.get("reasoning"))
-    except ODD:
-        return False
+    """How much this model should think before it plans, if less than usual is better: "none", "low" or "". See parts.less."""
+    return parts.less(model, lambda body: get(address + "/chat/completions", body, wait=180))
 
 
 def choose(question, choices, yes, at=0):
@@ -447,8 +439,8 @@ def found_at(a):
             a.address = said
 
 
-def local(a):
-    """Which model, where. Returns the [brain] table."""
+def local(a, previous=None):
+    """Which model, where. previous is the old local setup if it specified effort."""
     address, have = found_at(a)
     shown = [m for m in have if not m.startswith(OWN)] or have
     if a.model and a.model not in have and a.model + ":latest" not in have:
@@ -486,9 +478,13 @@ def local(a):
         if not a.yes:
             input("    Press Enter when it is loaded, or to go on as it is: ")
     out = dict(use="local", address=address, model=model, context=ROOM, sees="vision" in look)
-    if quick(address, model):
-        out["effort"] = "none"
-        print("    It plans without thinking first: with this model that is quicker and was more accurate too. Hard questions still get thought about")
+    if previous and previous["address"] == address and previous["model"] == model and previous["effort"] != parts.light(model):
+        out["effort"] = previous["effort"]
+        print(f"    How much it thinks first stays as you set it: {previous['effort'] or 'its usual amount'}")
+    elif effort := quick(address, model):
+        out["effort"] = effort
+        print("    It plans without thinking first: with this model that is quicker and was more accurate too. Hard questions still get thought about" if effort == "none" else
+              "    It thinks only a little first: with this model that is quicker, and it gets about as much right")
     return out
 
 
@@ -969,7 +965,8 @@ def kept(was, now, table):
     if table["use"] in ("claude", "chatgpt"):
         return {**was, **table}
     alike = all(now.get(k) == table.get(k) for k in (("address", "model") if table["use"] == "local" else ("address", "maker")))
-    out = {**{k: was[k] for k in ("rules", *(("effort", "extra") if alike else ())) if k in was}, **table}
+    keep = ("extra",) if table["use"] == "local" else ("effort", "extra")     # local() has already checked effort against this server
+    out = {**{k: was[k] for k in ("rules", *(keep if alike else ())) if k in was}, **table}
     if alike and not table.get("model", "").startswith(OWN):          # of its own copies in Ollama this program knows both better
         out.update({k: was[k] for k in ("sees", "context") if k in was})
     return out
@@ -1038,7 +1035,7 @@ def main():
         voice = a.voice or (spoke if not talk else ("local" if brain == "local" else spoke) if a.yes else choose("How do you want to talk to it?", talking(found, brain, spoke if stays else ""), False))
         same = had and not a.brain and not more and not asked                  # only the voice is new
         try:
-            table = dict(was) if same else local(a) if brain == "local" else api(a, now) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
+            table = dict(was) if same else local(a, now if "effort" in was else None) if brain == "local" else api(a, now) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
             break
         except Back:
             a = argparse.Namespace(**named)
