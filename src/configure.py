@@ -821,7 +821,7 @@ def api(a, was=None):
     address = address or (SERVICES.get(provider, "") if maker == "openai" and not mine else "")
     if not address and not provider and not a.yes and not mine:
         while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")) or short(address):
-            print("    Give the address of the service for this key. Ctrl+C stops, and nothing is changed")
+            print("    An address, please. Use the service for this key. Ctrl+C stops, and nothing is changed")
         address = placed(address)
     if address:
         out["address"] = locked(address, a.yes)
