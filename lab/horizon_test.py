@@ -1125,6 +1125,161 @@ def session(w, plan):
     return s
 
 
+class SlowSessions(unittest.TestCase):
+    """Real Hub and watch, with local adapters and controlled replies."""
+    def setUp(self):
+        import agents_test as fixture
+        self.gate = threading.Event()
+        self.gate.set()
+        self.agent = fixture.App("codex", [])
+        self.calls, self.version = 0, 1
+
+        def reply(limit):
+            self.calls += 1
+            version = self.version
+            if not self.gate.wait(4):
+                raise AssertionError("test did not release the reply")
+            return [dict(app="codex", id="shared", state="needs_you", updated=version,
+                         title=f"Request {version}", status="idle", extra="")]
+
+        self.agent.list = reply
+        self.hub = fixture.Hub(dict(codex=self.agent, claude=fixture.App("claude", [])))
+        host = fixture.Host()
+        with patch.object(fixture.agents.parts, "stays", return_value=True):
+            part = self.part = fixture.Agents(host, self.hub)
+        self.addCleanup(part.close)
+        self.addCleanup(self.gate.set)
+        host.addons = {"agents": part}
+        self.s = Fake(host=host, terppilot=Fake(steps=[], written=str))
+        part.look()
+        self.w = horizon.Watch(1, SESSIONS, "sessions", self.s)
+        self.version, part.fresh = 2, 0
+        self.gate.clear()
+        look = part.look
+        part.look = lambda **kw: look(**dict(kw, wait=.15))
+
+    def release(self):
+        self.gate.set()
+        self.hub._asking["codex"].result(2)
+
+    def test_late_change_is_seen_once_without_reporting_stale_requests(self):
+        self.assertEqual(self.w.seen(self.s), self.w.last)
+        self.assertEqual(set(self.w.pending_reads), {"codex"})
+        self.assertEqual(self.w.live, {"claude"})
+        for text in (self.part.status(), self.part.waiting(), self.part.which({"state": "working"})):
+            self.assertIn("could not reach Codex", text)
+            self.assertNotIn("Request 1", text)
+        self.assertNotIn("waiting for you", self.w.line)
+        self.assertIn("reconnect", self.w.line)
+        self.assertTrue(all(not a["rows"] for a in self.part.known if not a["ok"]))
+        self.release()
+        self.gate.clear()
+        self.part.fresh = 0
+        following = horizon.Watch(1, SESSIONS, "sessions", self.s, previous=self.w)
+        self.assertEqual(following.seen(self.s)["codex"], {("shared", "needs_you", 2)})
+        self.assertEqual(self.calls, 2)
+        self.assertFalse(following.pending_reads)
+        self.assertFalse(self.agent.sent)
+        self.version = 3
+        self.gate.set()
+        self.assertEqual(following.seen(self.s)["codex"], {("shared", "needs_you", 3)})
+
+    def test_a_new_lookup_cannot_consume_an_old_watch_result(self):
+        self.w.seen(self.s)
+        self.release()
+        self.version = 3
+        self.assertIn("Request 3", self.part.waiting())
+        self.gate.clear()
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 3)})
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_a_late_private_reply_stays_private(self):
+        self.w.seen(self.s)
+        self.release()
+        self.part.private = lambda name, title="": name == "codex"
+        with self.assertRaises(LookupError):
+            self.w.seen(self.s)
+        self.assertNotIn("codex", self.w.pending_reads)
+        self.assertEqual(self.calls, 2)
+
+    def test_fresh_request_arriving_during_a_poll_waits_for_its_own_reply(self):
+        self.w.seen(self.s)
+        self.version = 3
+        started = threading.Event()
+        active = self.hub._request
+
+        def noticed(name, limit, pending):
+            request = active(name, limit, pending)
+            started.set()
+            return request
+
+        with patch.object(self.hub, "_request", side_effect=noticed):
+            new = self.part.pool.submit(self.hub.list, only=["codex"], wait=3)
+            self.assertTrue(started.wait(1))
+            self.gate.set()
+            fresh = new.result(3)[0]
+        self.assertTrue(fresh["ok"])
+        self.assertEqual(fresh["rows"][0]["updated"], 3)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_stop_before_a_late_reply_can_be_delivered(self):
+        s = self.s
+        s.epoch, s.standing, s.pending, s.dictation = 1, self.w, None, Fake(on=False)
+        s.jobs, pushed = queue.Queue(), []
+        s.push = lambda **d: pushed.append(d)
+        self.w.seen(s)
+        self.release()
+
+        def stop_first(timeout):
+            if s.epoch == 1:
+                s.epoch += 1
+                s.standing = None
+                raise queue.Empty
+            return "stop"
+
+        s.jobs.get = lambda timeout=None: stop_first(timeout)
+        self.assertEqual(self.w.next_job(s), "stop")
+        self.assertFalse(pushed)
+        self.assertFalse(self.agent.sent)
+
+    def test_an_unsuccessful_interactive_read_cannot_erase_a_late_change(self):
+        self.w.seen(self.s)
+        self.release()
+        self.gate.clear()
+        self.version = 3
+        self.assertIn("could not reach Codex", self.part.waiting())
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 2)})
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_single_app_refresh_supersedes_a_late_change(self):
+        self.w.seen(self.s)
+        self.release()
+        self.version = 3
+        self.assertIn("Request 3", self.part.waiting("codex"))
+        self.gate.clear()
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 3)})
+        self.assertEqual(self.calls, 3)
+
+    def test_timeout_from_the_adapter_is_a_finished_request(self):
+        self.gate.set()
+        with patch.object(self.agent, "list", side_effect=TimeoutError):
+            self.assertEqual(self.w.seen(self.s), self.w.last)
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 2)})
+
+    def test_watch_survives_its_first_slow_read(self):
+        self.part.private = lambda name, title="": name == "claude"
+        watch = horizon.Watch(2, SESSIONS, "sessions", self.s)
+        self.assertIn("Reconnecting", watch.line)
+        self.release()
+        self.assertEqual(watch.seen(self.s), {"codex": {("shared", "needs_you", 2)}})
+
+
 class Calls(unittest.TestCase):
     def begin(self, w, plan):
         s = session(w, plan)
@@ -1237,8 +1392,8 @@ class Calls(unittest.TestCase):
 
     def test_first_status_survives_a_change_while_the_planner_thinks(self):
         import agents
-        for act in ("status", "waiting"):
-            with self.subTest(act=act):
+        for act, prefix in (("status", None), ("waiting", None), ("status", ""), ("waiting", "Manage my sessions")):
+            with self.subTest(act=act, prefix=prefix):
                 w, heard, changed = Stage(), [], threading.Event()
                 row = dict(app="codex", id="local", state="working", title="Editor", updated=1)
                 part = agents.Agents.__new__(agents.Agents)
@@ -1264,12 +1419,18 @@ class Calls(unittest.TestCase):
                 s.host.addons["agents"] = part
                 s.host.owner = lambda do: part if do == "agent" else None
                 s.terppilot.host = s.host
-                s.jobs.put((s.epoch, SESSIONS, [], None))
+                # The worker may start reading before the owner has finished speaking.
+                head = app.Head(prefix) if prefix is not None else None
+                if head:
+                    self.assertTrue(head.over(SESSIONS))
+                s.jobs.put((s.epoch, prefix if head else SESSIONS, [], head))
                 self.until(s, lambda: changed.is_set() and len(heard) >= 2 or any(m.get("status") == "fail" for m in s.pushed))
                 self.until(s, lambda: s.standing and "1 waiting" in s.standing.line)
                 time.sleep(.08)
                 self.assertEqual(heard, ["working", "needs_you"])
-                self.assertEqual(len(s.terppilot.brain.prompts), 4)
+                # A speculative prompt for the prefix may have started
+                # before Head supplied the complete request. Never replay it.
+                self.assertIn(len(s.terppilot.brain.prompts), (4, 5) if prefix else (4,))
                 self.assertFalse(w.did)
                 s.stop()
                 self.assertFalse(s.standing)

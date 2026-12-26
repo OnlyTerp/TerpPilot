@@ -172,11 +172,22 @@ class SessionRead(dict):
         self.seen = {a["app"]: session_rows(a) for a in got if a.get("ok")}
 
 
-def sessions(part, previous=None, live=None):
+def sessions(part, previous=None, live=None, pending=None):
     """Ignore heartbeats, ordering, typing and elapsed times. A new request
     waiting for him in the same conversation is a new event. An unavailable
     app has no news. Never treat its cached replies as new work."""
-    got = part.known if 0 <= time.time() - part.fresh < 10 else part.look(wait=2)
+    known = part.known if 0 <= time.time() - part.fresh < 10 else ()
+    reachable = {a["app"] for a in known if a.get("ok")}
+    if reachable and (not pending or reachable.issuperset(pending)):
+        # A newer list can supersede a late read, but an unrelated app
+        # answering successfully must not hide the one we're waiting for.
+        if pending:
+            pending.clear()
+        got = known
+    elif pending is not None and hasattr(part, "poll_sessions"):
+        got = part.poll_sessions(pending, wait=2)
+    else:
+        got = part.look(wait=2)
     seen, missing = {}, set()
     for a in got:
         name = a["app"]
@@ -191,7 +202,7 @@ def sessions(part, previous=None, live=None):
                 raise LookupError("an agent app needs attention")
             missing.add(name)
     if not seen:
-        if missing:
+        if missing or pending:
             raise ConnectionError("no reply from the agent apps yet")
         raise LookupError("no agent apps are reachable")
     if live is not None:
@@ -257,9 +268,11 @@ class Watch:
             raise LookupError("the watched target changed")
         self.candidate = None
         self.live, self.due, self.retry = set(), set(), set()
+        self.pending_reads = previous.pending_reads.copy() if previous and self.agents else {}
         first = getattr(s.terppilot, "first_sessions", None)
         if previous and self.agents:
             self.last = previous.last
+            self.live.update(previous.live)
             # An alert may have woken us just as its app went offline.
             # Preserve the original baseline for mid-pass changes. Only
             # retry a missed read, never repeat an action on that account.
@@ -274,10 +287,18 @@ class Watch:
             # The cache may already be showing an event the planner has never
             # seen. Compare the next poll with its own status reply instead.
             source, self.last = first
+            self.live.update(self.last)
             if source is not self.agents or (getattr(source, "private", None) and any(source.private(n) for n in self.last)):
                 raise LookupError("the watched sessions changed")
         else:
-            self.last = self.seen(s, first=True)
+            try:
+                self.last = self.seen(s, first=True)
+            except ConnectionError:
+                if not self.agents or not self.pending_reads:
+                    raise
+                # The very first check can time out too. Keep its ticket,
+                # without treating an empty response as a quiet account.
+                self.last, self.delay = {}, 20
         # A manage request can reach look wait before asking for any status.
         # Offer existing alerts once, without replaying an action already taken.
         self.review_pending = bool(self.agents and not previous and not first and MANAGE.search(order(goal))
@@ -290,15 +311,17 @@ class Watch:
             return "Watching this window"
         if self.delay > 10:
             return "Reconnecting to your sessions"
-        need = sum(state == "needs_you" for rows in self.last.values() for _, state, _ in rows)
-        return "Watching your sessions" + (f". {need} waiting for you" if need else "")
+        need = sum(state == "needs_you" for name in self.live for _, state, _ in self.last.get(name, ()))
+        waiting = f". {need} waiting for you" if need else ""
+        missing = ". Waiting for an app to reconnect" if self.last.keys() - self.live or self.pending_reads else ""
+        return "Watching your sessions" + waiting + missing
 
     def seen(self, s, first=False):
         if self.agents:
             if s.host.addons.get("agents") is not self.agents:
                 raise LookupError("the agent connection changed")
             self.live.clear()
-            return sessions(self.agents, None if first else self.last, self.live)
+            return sessions(self.agents, None if first else self.last, self.live, self.pending_reads)
         if not first:
             window = s.desktop.known(self.where[0])
             if window is None or window.at.get("pid") != self.where[1]:
@@ -328,6 +351,7 @@ class Watch:
                 break
             if s.pending or s.dictation.on or getattr(s, "head", None):
                 continue
+            before = self.line if self.agents else ""
             try:
                 now = self.seen(s)
             except Exception as e:
@@ -348,9 +372,10 @@ class Watch:
             if not self.error:
                 if self.agents and self.delay > 10:
                     self.delay = 10
-                    s.push(t="working", text=self.line + ". Say Stop to finish.")
                 ready = self.retry & self.live
                 if now == self.last and not self.review_pending and not ready:
+                    if self.agents and self.line != before:
+                        s.push(t="working", text=self.line + ". Say Stop to finish.")
                     self.candidate = None
                     continue
                 if not self.agents and now != self.candidate:
