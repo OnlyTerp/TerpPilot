@@ -238,8 +238,8 @@ def lines_of(gray: np.ndarray, high: int = 46) -> list[tuple[int, int, int, int]
     if len(small) and rows:
         R = np.array(rows)[:, :4]
         O = R.copy()
+        hr = O[:, 3] - O[:, 1]
         for x0, y0, x1, y1, _ in small.tolist():
-            hr = O[:, 3] - O[:, 1]
             hit = np.flatnonzero((y0 >= O[:, 1] - .35 * hr) & (y1 <= O[:, 3] + .35 * hr) & (x0 <= O[:, 2] + .6 * hr) & (x1 >= O[:, 0] - .6 * hr) & (x1 - x0 < 2 * hr))
             if hit.size:
                 i = hit[0]
@@ -271,11 +271,13 @@ def ready(gray: np.ndarray, box: tuple[int, int, int, int], tall: int = 32) -> t
     many = np.bincount(crop.ravel(), minlength=256)
     many = many + np.append(many[1:], 0) + np.append(0, many[:-1])
     ground = int(many.argmax())
-    far = np.abs(crop.astype(np.int16) - ground)
-    # Letters are on one side of the ground. What is on the other side is a frame or a shadow.
-    side = 1 if np.maximum(crop.astype(np.int16) - ground, 0).sum() > np.maximum(ground - crop.astype(np.int16), 0).sum() else -1
-    far = np.maximum((crop.astype(np.int16) - ground) * side, 0)
-    top = np.percentile(far[far > 12], 92) if (far > 12).sum() > 4 else 0
+    # Keep the stronger side of the background. The signed sum is the difference of the two totals.
+    far = np.subtract(crop, ground, dtype=np.int16)
+    if far.sum() <= 0:
+        np.negative(far, out=far)
+    np.maximum(far, 0, out=far)
+    ink_values = far[far > 12]
+    top = np.percentile(ink_values, 92) if ink_values.size > 4 else 0
     if top < 24:
         return None
     full = (far > .3 * top).mean(1) > .85         # the lines above and below the words in a text box
@@ -315,6 +317,7 @@ class Reader:
         self.idle: queue.LifoQueue = queue.LifoQueue()
         self.pool = ThreadPoolExecutor(self.threads, "ocr", initializer=_alone)
         self.known: OrderedDict[bytes, list] = OrderedDict()
+        self._last = None
         self.lock = threading.Lock()
         self.partial = False                                    # the last picture was not read to its end in time
 
@@ -335,7 +338,7 @@ class Reader:
             self.idle.put(engine)
 
     def _one(self, page, mode: int = 7) -> list:
-        key = hashlib.blake2b(page.tobytes(), digest_size=16, salt=f"{page.shape[1]} {mode}".encode()).digest()
+        key = hashlib.blake2b(np.ascontiguousarray(page), digest_size=16, salt=f"{page.shape[1]} {mode}".encode()).digest()
         with self.lock:
             if key in self.known:
                 self.known.move_to_end(key)
@@ -352,6 +355,12 @@ class Reader:
         self.lang = self.lang or tongue()
         library()
         end = time.monotonic() + seconds
+        # Only the last complete reading. Keep a digest in place of the screen pixels.
+        key = (self.lang, gray.shape, gray.dtype, hashlib.sha256(np.ascontiguousarray(gray)).digest())
+        with self.lock:
+            if self._last is not None and self._last[0] == key:
+                self.partial = False
+                return [list(line) for line in self._last[1]]
         boxes = lines_of(gray)
         if max(gray.shape) > 300:                               # large letters: in a third of the picture they are as others are
             h, w = (v // 3 * 3 for v in gray.shape)
@@ -393,5 +402,9 @@ class Reader:
             out = [w for w in out if w.text]
             return out if any(ch.isalnum() for w in out for ch in w.text) else []
         got = list(self.pool.map(one, sorted(boxes, key=lambda b: b[0] - b[2])))        # the longest first, so that all threads end together
-        self.partial = any(g is None for g in got)
-        return sorted((g for g in got if g), key=lambda l: (l[0].y // 8, l[0].x))
+        result = sorted((g for g in got if g), key=lambda line: (line[0].y // 8, line[0].x))
+        with self.lock:
+            self.partial = any(g is None for g in got)
+            if not self.partial:
+                self._last = key, [tuple(line) for line in result]
+        return result

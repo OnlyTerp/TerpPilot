@@ -80,7 +80,7 @@ EARLY_END = re.compile(r"\b(?:until|till) (?!(?:" + OWNER_STOP + "|" + GAME_END 
 TIME_REFERENCE = (
     r"(?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|"
     r"(?:(?!(?:and|then|but|or|stop|pause|quit|play|finish|until)\b)[\w'’-]+ ){0,4}"
-    r"(?:(?:allotted|remaining|available|agreed|appointed|specified) time|time (?:limit|remaining)|"
+    r"(?:time(?![ -]controls?\b)|bedtime|curfew|cutoff|"
     r"seconds?|minutes?|hours?|days?|weeks?|months?|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
     r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
 REPORT_VERB = r"(?:report|tell me|show me|let me know)"
@@ -94,18 +94,24 @@ RESULT_QUESTION = re.compile(
 TIMED_DETAIL = re.compile(
     rf"\b(?P<detail>{REPORT_VERB} (?:who won|(?:the )?(?:final )?(?:score|result|winner))"
     r"|(?P<analysis>(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match)))"
-    rf"{DETAIL_TIME}{DETAIL_END}", re.I)
+    rf"(?P<when>{DETAIL_TIME}){DETAIL_END}", re.I)
 
 
-def _play_terms(text, outstanding=None):
-    """Match the game without treating its clock or report time as a deadline.
-    Preserve separate directives. Verification of a game can't schedule a report."""
+GAME_CLOCK = re.compile(
+    r"\bat (?:\d{1,3}\s*[+|]\s*\d{1,3}(?: time controls?)?"
+    r"|(?:a |the )?(?:(?:\d+|\w+)[ -]minutes?|rapid|blitz|bullet|classical|standard) time controls?)\b", re.I)
+DECLINED = re.compile(r"\b(?:do not|don't|never|no need to|not to|without|skip|avoid)(?: (?:ever|please|also|then|even))? $", re.I)
+
+
+def _play_terms(text, details=None):
+    """Clock settings and follow-up timing don't set a limit on the game."""
     def retain(match):
-        if outstanding is not None:
-            outstanding.add("analysis" if match["analysis"] else "report")
+        if details is not None:
+            declined = bool(DECLINED.search(match.string[:match.start()]))
+            details.append(("" if declined else "analysis" if match["analysis"] else "report", match))
         return match["detail"]
 
-    text = re.sub(r"\bat (?:\d{1,3}\s*[+|]\s*\d{1,3}(?!\d)|(?:a |the )?(?:\d+|\w+)[ -]minutes? time controls?\b)", " ", text, flags=re.I)
+    text = GAME_CLOCK.sub(" ", text)
     text = RESULT_QUESTION.sub(r"report the result\g<when>", text)
     text = TIMED_DETAIL.sub(retain, text)
     # "Tell me a move" requests advice. "Tell me the result" does not.
@@ -113,10 +119,54 @@ def _play_terms(text, outstanding=None):
                   "report the result", text, flags=re.I)
 
 
-def unscheduled(goal):
-    pending = set()
-    _play_terms(order(goal), pending)
-    return " or ".join(sorted(pending))
+class FollowUp:
+    """What the owner asked for, before a planner has seen the board."""
+    def __init__(self, goal):
+        details = []
+        text = order(goal)
+        _play_terms(text, details)
+        self.timed = bool(details)
+        self.pending = " or ".join(sorted({what for what, _ in details if what}))
+        self.at = None
+        if len(details) != 1 or self.pending != "report":
+            return
+        _, m = details[0]
+        # A time range is not permission to choose an arbitrary time. Keep
+        # conditional, mixed and private reports out of the Windows timer list.
+        if not re.search(r"(?:[.!?,;] ?| (?:and|then) )(?:then |and )?(?:please )?$", m.string[:m.start()], re.I):
+            return
+        if m.string[m.end():].strip(".!? ") or re.search(r"\b(?:if|unless|whether|don't|do not|never|not|back|return|privately|quietly)\b", text, re.I):
+            return
+        at = m["when"].strip().casefold()
+        if not at.startswith("at "):
+            return
+        import when
+        clock = at[3:]
+        if re.search(r"[ap]", clock) and not re.fullmatch(r"(?:0?[1-9]|1[0-2])(?::[0-5]\d)? ?[ap]\.?m\.?", clock):
+            return
+        self.at = {"noon": "12:00", "midnight": "00:00"}.get(clock) or when.on_clock(clock)
+        if self.at:
+            self.began = time.time()
+            self.field = m["detail"].split()[-1].casefold()
+
+    def reminder(self, score):
+        """One exact, unambiguous local time and only the verified result."""
+        if not self.at or not score or score.casefold() == "game over" or not FINISH.fullmatch(score):
+            return None
+        if self.field == "score" and not re.fullmatch(r"1-0|0-1|1/2-1/2|½-½", score):
+            return None
+        if self.field in ("won", "winner") and score.casefold() == "checkmate":
+            return None
+        import when
+        step = {"at": self.at, "for": "Chess result: " + score}
+        try:
+            expected = when.row(step, self.began)
+            step["on"] = expected["on"]       # crossing noon must not shift it to tomorrow
+            if when.row(step, time.time()) == expected:
+                return step, expected
+        except (ValueError, OverflowError, OSError):
+            pass
+        return None
 
 
 # Scope bare "by" and "before" to play or a new clause. "Within" must
@@ -796,7 +846,8 @@ class Match:
         self.ply = max(self.ply, table_ply(window))
         self.bound = bool(self.high or self.ply or self.ours or self.theirs or self.cues)
         self.verified = False
-        request = order(goal)
+        self.followup = FollowUp(goal)
+        request = " ".join(GAME_CLOCK.sub(" ", order(goal)).split())
         if recurring := RECURRING_TURN.fullmatch(request):
             request = recurring["game"]
         # A lobby has no final score. Explicit permission works there too,
