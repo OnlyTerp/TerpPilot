@@ -106,6 +106,12 @@ def _hypr_event(b: dict) -> str:
         return str(b.get("arg", ""))
     if b.get("dispatcher") == "HL.Dispatcher(event)":
         return str(b.get("description", ""))
+    if b.get("dispatcher") == "__lua":
+        # 0.55/0.56 expose only the callback's registry index, even for hl.dsp.event.
+        ref, desc = b.get("arg"), b.get("description")
+        if isinstance(ref, str) and re.fullmatch(r"[1-9][0-9]*", ref) and not b.get("submap"):
+            if (desc == "terppilot-talk-down" and b.get("release") is False) or (desc == "terppilot-talk-up" and b.get("release") is True):
+                return desc
     return ""
 
 
@@ -258,9 +264,19 @@ class HyprKeys:
 
     def __init__(self, on: Callable[[str, bool], None]):
         self.on, self.bound, self.sock, self.lua = on, {}, None, None
+        self.early_lua = False
+
+    @staticmethod
+    def _early_lua() -> bool:
+        try:
+            version = json.loads(_out(["hyprctl", "version", "-j"])).get("version")
+        except (ValueError, TypeError, AttributeError):
+            return False
+        return bool(re.match(r"^v?0\.(55|56)\.", str(version)))
 
     def _listen(self) -> None:
         me = os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
+        self.early_lua = self._early_lua()
         for base in (Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "hypr", Path("/tmp/hypr")):
             s = socket.socket(socket.AF_UNIX)
             s.settimeout(2)
@@ -304,6 +320,32 @@ class HyprKeys:
     def _remove(self, lua: bool, keys: str) -> bool:
         return self._say("eval", f"hl.unbind({json.dumps(keys)})") if lua else self._say("keyword", "unbind", keys)
 
+    @staticmethod
+    def _early_pair(keys: str, down: str, up: str) -> str:
+        """Before 0.57, release tests today's modifiers, not those at press time.
+        Arm a non-consuming release only for this key's exact press, in one Lua scope."""
+        key, press, release = map(json.dumps, (keys, down, up))
+        return f"""local up
+local function on_release()
+    if not up.enabled then return end
+    up:set_enabled(false)
+    return hl.dispatch(hl.dsp.event({release}))
+end
+local function on_press()
+    up:set_enabled(true)
+    return hl.dispatch(hl.dsp.event({press}))
+end
+up = assert(hl.bind({key}, on_release, {{ release = true, transparent = true, non_consuming = true, ignore_mods = true, description = {release} }}))
+up:set_enabled(false)
+local down = assert(hl.bind({key}, on_press, {{ description = {press} }}))"""
+
+    def _remove_if_ours(self, name: str, combo: str, lua: bool, keys: str) -> None:
+        try:
+            if self._ours(name, combo):
+                self._remove(lua, keys)
+        except Trouble:
+            pass                          # the user changed it, or Hyprland is gone
+
     def bind(self, name: str, combo: str) -> str:
         if self.sock is None:
             self._listen()
@@ -316,6 +358,13 @@ class HyprKeys:
             keys = lua_keys if way else old_keys
             if stale and not self._remove(way, keys):
                 continue
+            if way and self.early_lua:
+                if not self._say("eval", self._early_pair(keys, down, up)):
+                    self._remove_if_ours(name, combo, way, keys)
+                    raise Trouble("Hyprland did not take that key")
+                self.lua = way
+                entry = (way, keys, combo)
+                break
             if way:
                 press = ("eval", f"hl.bind({json.dumps(keys)}, hl.dsp.event({json.dumps(down)}), {{ description = {json.dumps(down)} }})")
                 release = ("eval", f"hl.bind({json.dumps(keys)}, hl.dsp.event({json.dumps(up)}), {{ release = true, transparent = true, description = {json.dumps(up)} }})")
@@ -324,7 +373,7 @@ class HyprKeys:
                 release = ("keyword", "bindrt", f"{keys}, event, {up}")
             if self._say(*press):
                 if not self._say(*release):
-                    self._remove(way, keys)
+                    self._remove_if_ours(name, combo, way, keys)
                     raise Trouble("Hyprland did not take the key release")
                 self.lua = way
                 entry = (way, keys, combo)
@@ -339,11 +388,7 @@ class HyprKeys:
     def unbind(self, name: str) -> None:
         if got := self.bound.pop(name, None):
             way, keys, combo = got
-            try:
-                if self._ours(name, combo):
-                    self._remove(way, keys)
-            except Trouble:
-                pass                          # the user changed it, or Hyprland is gone
+            self._remove_if_ours(name, combo, way, keys)
 
     def close(self) -> None:
         for n in list(self.bound):

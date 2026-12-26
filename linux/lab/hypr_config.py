@@ -41,6 +41,42 @@ end
 """
 
 
+def first_lua_shortcuts() -> str:
+    """Exercise the 0.55/0.56 callbacks against real bindings, without a desktop."""
+    calls = []
+
+    def record(command, chunk):
+        assert command == "eval"
+        calls.append(chunk)
+        return True
+
+    keys = hotkeys.HyprKeys(lambda *_: None)
+    keys.lua = keys.early_lua = True
+    with patch.object(keys, "_listen"), patch.object(keys, "_say", record), patch.object(keys, "_ours", side_effect=(False, True)):
+        keys.bind("talk", "ctrl+alt+l")
+        keys.unbind("talk")
+    pair, remove = calls
+    return f"""for i = 1, 2 do
+    local sent = {{}}
+    local hl = setmetatable({{ dispatch = function(event) sent[#sent + 1] = event end }}, {{ __index = hl }})
+    {pair}
+    assert(down.enabled and not up.enabled, "only the exact press starts armed")
+    assert(up.release and up.ignore_mods and up.transparent and up.non_consuming, "modifier release flags")
+    assert(down.modmask == 12 and down.key:lower() == "l", "wrong press combination")
+    assert(down.description == "terppilot-talk-down" and up.description == "terppilot-talk-up", "ownership")
+    on_release()
+    assert(#sent == 0, "unrelated release")
+    on_press()
+    assert(#sent == 1 and up.enabled, "down must arm the release")
+    on_release()
+    on_release()
+    assert(#sent == 2 and not up.enabled, "expected one release")
+    {remove}
+    assert(down.enabled == nil and up.enabled == nil, "callback shortcut not removed")
+end
+"""
+
+
 def verify():
     with tempfile.TemporaryDirectory(prefix="terppilot-hypr-") as name:
         home = Path(name)
@@ -49,7 +85,7 @@ def verify():
         env = dict(HOME=name, USER=os.environ.get("USER", "nobody"), PATH="/usr/bin:/bin",
                    XDG_RUNTIME_DIR=str(home / "run"), XDG_CONFIG_HOME=str(home / ".config"))
         cfg = home / "hyprland.lua"
-        good = shortcuts()
+        good = shortcuts() + first_lua_shortcuts()
         for expected, text in [(0, good), (1, good + 'assert(false, "negative control")\n')]:
             cfg.write_text(text, encoding="utf-8")
             result = subprocess.run(["Hyprland", "--verify-config", "--config", str(cfg)], env=env, cwd=home,
