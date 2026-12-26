@@ -22,7 +22,15 @@ import TerpCore
     private(set) var quiet = false
     private(set) var dictating = false {
         didSet {
-            if dictating { ears.trackDictation { [desktop] in desktop.current()?.key } }
+            if dictating && !pen {
+                ears.trackDictation { [desktop] in
+                    guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid(),
+                          let number = desktop.frontNumber(pid), let s = desktop.current(), !s.isClosed,
+                          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                          desktop.frontNumber(pid) == number else { return nil }
+                    return s.key
+                }
+            }
             else { ears.trackDictation(nil) }
         }
     }
@@ -390,9 +398,8 @@ import TerpCore
         // lock and cancelling an approval must still discard pending audio.
         ears.finishCapture()
         guard open, dictating, !busy, !settling, !muted, !locked, !speaking, Date() >= deaf else { return hangUp() }
-        // Apple can still be warming with audio queued and no receipt yet.
-        // Bind the window now, before a late first word can choose another one.
-        let target = aiming ?? endWindow()
+        // The first voiced frame owns the destination, including during
+        // warmup. A window selected just before End is never a fallback.
         let mine = round, page = sheet, session = book, age = ears.age
         endingDictation = mine
         settling = true
@@ -404,20 +411,11 @@ import TerpCore
             defer { hangUp() }
             // Server phrases already consumed by receive() have no receipt.
             // Apple may have finished before its last callback reached MainActor.
+            let target = aiming ?? ears.speechWindow
             guard page == sheet, session == book, dictating, !busy, !muted, !locked, !speaking, Date() >= deaf,
                   let latest = ears.latest, latest.age == age, let text = ears.finish(latest) else { return }
             receipt = nil; tried = ""; aiming = target
             submit(text)
-        }
-    }
-
-    private func endWindow() -> Task<Int?, Never> {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid(),
-              let number = desktop.frontNumber(pid) else { return Task { nil } }
-        return Task.detached { [desktop] () -> Int? in
-            guard desktop.frontNumber(pid) == number, let s = desktop.current(), !s.isClosed,
-                  desktop.frontNumber(pid) == number else { return nil }
-            return s.key
         }
     }
 
@@ -600,7 +598,7 @@ import TerpCore
         // A final result can move the end of the audio without changing
         // any words. Refresh its receipt without restarting the pause.
         if text == heard, current.age == receipt?.age { receipt = current; return }
-        if dictating, !pen, heard.isEmpty { aiming = job == nil || unasked ? Task.detached { [desktop] in desktop.current()?.key } : nil }
+        if dictating, !pen, heard.isEmpty { aiming = job == nil || unasked ? ears.speechWindow : nil }
         if heard.isEmpty { readAhead() }
         receipt = current; changedAt = Date(); lastWord = Date()
         if phase == .listening { line = text; sub = ""; yours = true; took = ""; shownAt = Date() }
@@ -809,13 +807,14 @@ import TerpCore
     private func write(_ t: String, heldIn: Dictation.Target? = nil) {
         let held = heldIn != nil, call = round
         let desktop = desktop, tongue = tongue, mine = sheet, book = held ? 0 : self.book
-        let aim = held ? nil : (aiming ?? (job == nil || unasked ? Task.detached { desktop.current()?.key } : nil)); aiming = nil          // where it was said. It is not written anywhere else
+        let aim = held ? nil : aiming
+        aiming = nil
         if job == nil { pilot.arm() }                       // from here on, "stop" is for this
         enqueueWrite { permit in
             var target = heldIn?.window
             if let aim { target = await aim.value }
             guard await MainActor.run(body: { self.sheet == mine && !self.locked && !self.spoiled.contains(book) }) else { return }
-            guard let s = desktop.current(), (aim == nil && !held) || target == s.key, heldIn?.matches(s) != false else {
+            guard let s = desktop.current(), target == s.key, heldIn?.matches(s) != false else {
                 return await MainActor.run {
                     guard self.sheet == mine, !self.locked, !held || call == self.round else { return }
                     self.tell(self.ui("I couldn't confirm the original window. I didn't write anything."), bad: true, aloud: false)

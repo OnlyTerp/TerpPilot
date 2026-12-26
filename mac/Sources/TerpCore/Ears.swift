@@ -10,10 +10,12 @@ public final class Levels: @unchecked Sendable {
     struct Pause {
         private var floor: Float = 0.008
         private var voice = Date.distantPast
-        mutating func take(_ level: Float, at now: Date) {
+        @discardableResult mutating func take(_ level: Float, at now: Date) -> Bool {
             if level < floor * 2 { floor = min(0.03, max(0.003, floor * 0.97 + level * 0.03)) }
             else { floor = min(0.03, floor * 0.998 + level * 0.002) }
-            if level > max(0.015, floor * 2.5) { voice = now }
+            guard level > max(0.015, floor * 2.5) else { return false }
+            voice = now
+            return true
         }
         func quiet(at now: Date) -> TimeInterval { max(0, now.timeIntervalSince(voice)) }
     }
@@ -52,9 +54,11 @@ public final class Levels: @unchecked Sendable {
     private let setup = vDSP.FFT(log2n: 10, radix: .radix2, ofType: DSPSplitComplex.self)!
     private let window = vDSP.window(ofType: Float.self, usingSequence: .hanningDenormalized, count: 1024, isHalfWindow: false)
 
-    func take(_ samples: UnsafeBufferPointer<Float>, rate: Double) {
-        guard samples.count >= 256 else { return }
+    func take(_ samples: UnsafeBufferPointer<Float>, rate: Double, tracking: Bool = false) -> Bool {
+        // A short first buffer can start dictation without enough samples for the meter.
+        guard samples.count >= 256 || (tracking && !samples.isEmpty) else { return false }
         let level = vDSP.rootMeanSquare(samples)
+        guard samples.count >= 256 else { return lock.withLock { pause.take(level, at: Date()) } }
         var x = [Float](repeating: 0, count: 1024)
         let n = min(1024, samples.count)
         for i in 0..<n { x[i] = samples[samples.count - n + i] }
@@ -74,10 +78,10 @@ public final class Levels: @unchecked Sendable {
             let db = 10 * log10(power[i0..<i1].reduce(0, +) / Float(i1 - i0) + 1e-9) - 12
             out[b] = min(1, max(0, (db + 34) / 52))
         }
-        lock.withLock {
+        return lock.withLock {
             loud = level
-            pause.take(level, at: Date())
             for b in 0..<Self.count { bands[b] += (out[b] - bands[b]) * (out[b] > bands[b] ? 0.65 : 0.22) }
+            return pause.take(level, at: Date())
         }
     }
 }
@@ -110,11 +114,12 @@ public final class Ears: @unchecked Sendable {
     }
 
     /// A listening call in the microphone-free rehearsal. No tap or recognizer.
-    public func pretendCall(at position: CMTime = .zero, reading: Task<Void, Never>? = nil) {
+    public func pretendCall(at position: CMTime = .zero, reading: Task<Void, Never>? = nil, warming: Bool = false) {
         lock.withLock {
             guard !live else { return }
             closeLocked()
             live = true; failed = false; accepting = true; answering = false
+            self.warming = warming
             clock = position; told = .zero; from = .zero; hard = .zero
             reader = reading; partial = false
             kept.removeAll(); seen.removeAll(); telling = Telling()
@@ -190,6 +195,8 @@ public final class Ears: @unchecked Sendable {
     private var batching = false, remoteAllowed = false, accepting = true
     private var delivered: [(end: CMTime, text: String)] = []
     private var dictationWindow: (@Sendable () -> Int?)?
+    private var trackingID: UInt64 = 0
+    private var appleWindow: Task<Int?, Never>?
     private var atStart: Task<Int?, Never>?
     private struct Utterance: Sendable { let samples: [Float], window: Task<Int?, Never>? }
     private var answering = false, answerKey = false
@@ -204,6 +211,7 @@ public final class Ears: @unchecked Sendable {
                 if newValue {
                     answerKey = false; preRoll.removeAll()
                     if batching { invalidateBatch() }
+                    else { forgetWindowLocked() }
                 }
             }
             if newValue { levels.rest() }
@@ -517,9 +525,21 @@ public final class Ears: @unchecked Sendable {
         }
     }
 
-    /// Window lookup begins at the start of speech, never when the server replies.
+    /// Apple's first voiced buffer pins one lookup, even if it returns nil.
+    /// Take a copy before accepting the phrase. A cut releases only our reference.
+    public var speechWindow: Task<Int?, Never>? { lock.withLock { appleWindow } }
+
+    private func forgetWindowLocked() {
+        trackingID &+= 1
+        appleWindow = nil
+    }
+
+    /// A server utterance carries its own lookup, independent of Apple's stream.
     public func trackDictation(_ window: (@Sendable () -> Int?)?) {
-        lock.withLock { dictationWindow = window }
+        lock.withLock {
+            forgetWindowLocked()
+            dictationWindow = window
+        }
     }
 
     /// A recognizer can stop responding. Do not turn an unfinished fragment
@@ -641,13 +661,33 @@ public final class Ears: @unchecked Sendable {
         }
     }
 
+    private func meter(_ b: AVAudioPCMBuffer, tracking: Bool) -> Bool {
+        // Match the channel Apple gets, even if another channel is loud.
+        if tracking, b.format.isInterleaved, b.format.channelCount > 1, let mono = Self.extractMonoFloats(b) {
+            return mono.withUnsafeBufferPointer { levels.take($0, rate: b.format.sampleRate, tracking: true) }
+        }
+        guard let c = b.floatChannelData else { return false }
+        return levels.take(UnsafeBufferPointer(start: c[0], count: Int(b.frameLength)), rate: b.format.sampleRate, tracking: tracking)
+    }
+
     private func take(_ b: AVAudioPCMBuffer, session sid: UInt64, route: UInt64? = nil) {
-        let (quiet, batch, age, isWarming, appleReady) = lock.withLock {
+        let (quiet, batch, age, isWarming, appleReady, tracking) = lock.withLock {
             let stale = route.map { $0 != inputRoute } ?? false
-            return (stale || sid != sessionID || failed || _muted || !(accepting || answerKey), batching, cuts, warming, format.flatMap { f in feed.map { (f, $0) } })
+            let track = !batching && !answering && dictationWindow != nil && appleWindow == nil
+            return (stale || sid != sessionID || failed || _muted || !(accepting || answerKey), batching, cuts, warming,
+                    format.flatMap { f in feed.map { (f, $0) } }, track ? trackingID : nil)
         }
         guard !quiet else { return }
-        if let c = b.floatChannelData { levels.take(UnsafeBufferPointer(start: c[0], count: Int(b.frameLength)), rate: b.format.sampleRate) }
+        // Measure once at admission, before pre-roll or the first transcript.
+        let voiced = meter(b, tracking: tracking != nil)
+        if voiced, let tracking {
+            lock.withLock {
+                // A cut, mute or tracker replacement during metering revokes
+                // this buffer. Key-up alone lets an admitted buffer finish.
+                guard tracking == trackingID, appleWindow == nil, let window = dictationWindow else { return }
+                appleWindow = Task.detached(priority: .userInitiated) { window() }
+            }
+        }
         if batch {
             if let mono = Self.extractMonoFloats(b) {
                 capture(SpeechServer.resampleTo16k(mono, from: b.format.sampleRate), age: age, admitted: sid)
@@ -704,6 +744,7 @@ public final class Ears: @unchecked Sendable {
     /// Caller holds lock. A stale completion cannot touch a newer queue, cooldown or transcript.
     private func invalidateBatch() {
         cuts += 1
+        forgetWindowLocked()
         pending = nil
         serverTask?.cancel(); serverTask = nil
         delivered.removeAll(); atStart = nil; serverQueue.removeAll(); serverBuffer.reset()

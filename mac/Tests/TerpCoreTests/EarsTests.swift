@@ -2,6 +2,113 @@ import AVFoundation
 import Testing
 @testable import TerpCore
 
+@Suite struct AppleDictationWindow {
+    private func sound(_ level: Float, other: Float = 0) throws -> AVAudioPCMBuffer {
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 2, interleaved: true))
+        let b = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
+        b.frameLength = 1024
+        let c = try #require(b.floatChannelData)
+        for i in 0..<1024 {
+            c[0][2 * i] = level * sin(Float(i) * 2 * .pi * 440 / 16_000)
+            c[0][2 * i + 1] = other
+        }
+        return b
+    }
+
+    @Test(arguments: [false, true]) func switchBeforeFirstWords(warming: Bool) async throws {
+        let ears = Ears(), front = Locked(wrappedValue: 17)
+        ears.pretendCall(warming: warming)
+        ears.trackDictation { front.wrappedValue }
+        ears.sift(try sound(0), session: 1, route: 0)
+        ears.sift(try sound(0.002, other: 0.3), session: 1, route: 0)
+        #expect(ears.speechWindow == nil)
+        ears.sift(try sound(0.2), session: 1, route: 0)
+        let onset = try #require(ears.speechWindow)
+        let first = await onset.value
+        #expect(first == 17 && ears.latest == nil)
+        front.wrappedValue = 29
+        ears.sift(try sound(0.2), session: 1, route: 0)
+        ears.finishCapture()
+        ears.got("First words.", CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), true, session: 1)
+        let drained = await ears.flush(endStream: true)
+        #expect(drained && ears.speechWindow == onset)
+        let receipt = try #require(ears.latest)
+        #expect(ears.finish(receipt) == "First words.")
+        #expect(ears.speechWindow == nil)
+        await ears.stop()
+    }
+
+    @Test func anUnknownWindowStaysUnknownUntilTheCut() async throws {
+        let ears = Ears(), front = Locked<Int?>(wrappedValue: nil)
+        ears.pretendCall()
+        ears.trackDictation { front.wrappedValue }
+        let voice = try sound(0.2)
+        voice.frameLength = 128
+        ears.sift(voice, session: 1, route: 0)
+        let unknown = try #require(ears.speechWindow)
+        let first = await unknown.value
+        #expect(first == nil)
+        front.wrappedValue = 29
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.speechWindow == unknown)
+        ears.cut()
+        ears.sift(try sound(0), session: 1, route: 0)
+        #expect(ears.speechWindow == nil)
+        ears.sift(voice, session: 1, route: 0)
+        let next = await ears.speechWindow?.value
+        #expect(next == 29)
+        await ears.stop()
+    }
+
+    @Test func serverSpeechKeepsItsOwnWindow() async throws {
+        let ears = Ears(recognize: { _, _, _ in "Server speech." })
+        ears.pretendCall()
+        ears.configureSpeechServer(SpeechServerConfig(enabled: true), key: "")
+        try #require(ears.beginBatch())
+        ears.trackDictation { 17 }
+        ears.sift(try sound(0.2), session: 1, route: 0)
+        #expect(ears.pendingSpeech && ears.speechWindow == nil)
+        await ears.stop()
+    }
+
+    @Test func trackingBelongsOnlyToTheCurrentPhraseAndCall() async throws {
+        let ears = Ears(), voice = try sound(0.2)
+        ears.pretendCall(warming: true)
+        ears.trackDictation { 17 }
+        ears.sift(voice, session: 1, route: 0)
+        let old = try #require(ears.speechWindow)
+        ears.trackDictation { 29 }
+        #expect(ears.speechWindow == nil)
+        ears.sift(voice, session: 1, route: 0)
+        let current = await ears.speechWindow?.value
+        let previous = await old.value
+        #expect(current == 29 && previous == 17)
+        ears.muted = true
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.speechWindow == nil)
+        ears.muted = false
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.speechWindow != nil)
+        #expect(ears.beginHold())
+        #expect(ears.speechWindow == nil)
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.speechWindow != nil)
+        ears.trackDictation(nil)
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.speechWindow == nil)
+        ears.trackDictation { 41 }
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.speechWindow != nil)
+        let closing = ears.close()
+        #expect(ears.speechWindow == nil)
+        await closing.value
+        ears.pretendCall()
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.speechWindow == nil)
+        await ears.stop()
+    }
+}
+
 // A microphone of many channels: channel 0 alone still reaches the speech model.
 
 @Suite struct ManyChannels {
