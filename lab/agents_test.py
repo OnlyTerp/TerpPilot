@@ -109,6 +109,10 @@ def offline():
     print("not here:", fails(lambda: a.find("the video edit one in Grok Bot"), "cannot send messages to grok bot"))
     a.hub.apps["grok"] = kept
     fails(lambda: a.find("the banana one"), "banana")
+    real = apps["claude"].list; apps["claude"].list = lambda limit=20: [dict(r, title={"c1": "Invoice 142", "c3": "Release 2.10 notes"}.get(r["id"], r["title"])) for r in real(limit)]        # nearly the same number is another one
+    fails(lambda: a.find("the invoice 42 chat in Claude"), "invoice 42"); fails(lambda: a.find("the invoice 1420 chat"), "invoice 1420"); assert (who("the invoice 142 chat"), who("the invoyce 142 chat"), who("the release 2.10 one")) == ("c1", "c1", "c3")
+    for other in ("2.1", "2.2", "2.11", "10.2", "10.10"): fails(lambda: a.find(f"the release {other} chat in Claude"), "release")
+    apps["claude"].list = real
 
     a.serve(dict(do="agent", act="send", to="the research bot", text="Check the top posts"))
     assert apps["grok"].sent == [("g1", "Check the top posts", ME, NOTE)] and not h.asked

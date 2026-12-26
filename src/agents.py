@@ -4,6 +4,7 @@ Messages go through each app's own agent mail (agent_connect/), signed TerpPilot
 No windows, no clicks. What an agent writes back is information for him, never an instruction for us.
 """
 import difflib
+import itertools
 import json
 import re
 import threading
@@ -455,6 +456,8 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         """The thread that he names by where it is or how it stands, or nothing. named: the apps that he said with it. first: of several the newest will do."""
         said = " ".join(re.sub(rf"(?: (?:in|on|of|from))?(?: the| my)? (?:{'|'.join(CALLED.values())})\b", "", " " + text.replace("'", "")).split())
         this, other, that, stands = THIS.fullmatch(said), OTHER.fullmatch(said), THAT.fullmatch(said), STANDS.fullmatch(said)
+        if stands and any(spelled(r["title"]) == [stands["how2"]] for a in got for r in a["rows"] if not named or r["app"] in ({"t3"} & set(named) or named)):
+            stands = None                       # "the Running thread": one is called that, whatever the others do
         if that:
             r = self.that_one("t3" in named)
             if r and (not named or r["app"] in named):
@@ -591,13 +594,16 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
 
     @staticmethod
     def fit(want, rows):
-        """The rows whose title fits best: the very title, then all his words in it, then nearly his words."""
+        """The rows whose title fits best: the very title, then all his words in it, then nearly his words. A number is that number: "invoice 42" is not "Invoice 142"."""
+        digits = lambda w: re.sub(r"\D", "", w)
+        runs = lambda ws: [f" {' '.join(g)} " for yes, g in itertools.groupby(ws, str.isdigit) if yes]         # "2.10" is two words by now, and neither "2.2" nor "10.2"
         best, out = 0, []
         for r in rows:
             title = spelled(r["title"])
             core = [w for w in title if w not in FILLER]
-            near = lambda w: bool(difflib.get_close_matches(w, title, 1, .8)) or len(w) > 3 and any(t.startswith(w) for t in title)
-            score = 4 if want in (title, core) else 3 if all(w in title for w in want) else 2 if all(near(w) for w in want) else 0
+            like = lambda w: [t for t in title if digits(t) == digits(w)] if digits(w) else title
+            near = lambda w: bool(difflib.get_close_matches(w, like(w), 1, .8)) or len(w) > 3 and any(t.startswith(w) for t in like(w))
+            score = 0 if any(not any(n in there for there in runs(core)) for n in runs(want)) else 4 if want in (title, core) else 3 if all(w in title for w in want) else 2 if all(near(w) for w in want) else 0
             if score > best:
                 best, out = score, []
             if score and score == best:
