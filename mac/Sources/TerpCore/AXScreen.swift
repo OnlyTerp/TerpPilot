@@ -428,9 +428,11 @@ public final class AXScreen: Screen, @unchecked Sendable {
     public func press(_ r: Row) throws {
         try check()
         let e = try element(r), can = AX.actions(e)
+        try check()
         if r.kind.holdsText { AX.set(e, kAXFocusedAttribute, kCFBooleanTrue); return }
         if can.contains(kAXPressAction) {
             let before = r.looks, was = heading, count = rows.count
+            try check()
             let got = AX.perform(e, kAXPressAction)
             if got == .success { return }
             if got == .cannotComplete { return }            // it is still busy with the press, for instance with a dialog
@@ -443,25 +445,33 @@ public final class AXScreen: Screen, @unchecked Sendable {
             throw Trouble("\(r.name.json) could not be pressed")
         }
         if r.kind == .row || AX.settable(e, kAXSelectedAttribute) {
+            try check()
             if AX.set(e, kAXSelectedAttribute, kCFBooleanTrue) == .success { return }
         }
-        if can.contains("AXOpen") { if AX.perform(e, "AXOpen") == .success { return } }
-        if can.contains(kAXShowMenuAction), r.kind == .popup, AX.perform(e, kAXShowMenuAction) == .success { return }
+        if can.contains("AXOpen") {
+            try check()
+            if AX.perform(e, "AXOpen") == .success { return }
+        }
+        if can.contains(kAXShowMenuAction), r.kind == .popup {
+            try check()
+            if AX.perform(e, kAXShowMenuAction) == .success { return }
+        }
         try click(r, e)
     }
 
     /// Only for a control that offers no other way: a real click, and the mouse goes back to where it was.
     private func click(_ r: Row, _ e: AXUIElement) throws {
         let at = CGPoint(x: r.frame.midX, y: r.frame.midY)
-        var hit: AXUIElement?, owner: pid_t = 0
-        AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(at.x), Float(at.y), &hit)
-        if let hit { AXUIElementGetPid(hit, &owner) }
-        // It has to be that control itself, or something in it. A sheet of the same app may lie on top.
-        guard owner == pid, let hit, leads(hit, to: e), AX.frame(e).map({ $0.contains(at) }) ?? false else { throw Trouble("\(r.name.json) is covered by another window") }
-        try check()
         let was = CGEvent(source: nil)?.location ?? at
-        for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: 0.012) }
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: was, mouseButton: .left)?.post(tap: .cghidEventTap)
+        try Fingers.fallbackClick(at: at, from: was) {
+            try check()
+            var hit: AXUIElement?, owner: pid_t = 0
+            AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(at.x), Float(at.y), &hit)
+            if let hit { AXUIElementGetPid(hit, &owner) }
+            // It has to be that control itself, or something in it. A sheet of the same app may lie on top.
+            guard owner == pid, let hit, leads(hit, to: e), AX.frame(e).map({ $0.contains(at) }) ?? false else { throw Trouble("\(r.name.json) is covered by another window") }
+            try check()
+        }
     }
 
     /// From what lies under the mouse up to the control, without another control in between that would take the click.

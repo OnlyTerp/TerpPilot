@@ -53,6 +53,26 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         try? Fingers.do(t) { if let n = stopAfter, all.count >= n { throw Halt() } }
         return all
     }
+    @Test func stopBetweenHoverAndPressAndAfterMouseDown() throws {
+        let old = Fingers.post
+        defer { Fingers.post = old }
+        let start = CGPoint(x: 130, y: 110)
+        for stopAfter in [0, 1, 2, 3] {
+            var events: [CGEvent] = []
+            Fingers.post = { events.append($0.copy()!) }
+            do {
+                try Fingers.fallbackClick(at: .zero, from: start) {
+                    if events.count >= stopAfter { throw Halt() }
+                }
+            } catch is Halt { #expect(stopAfter < 2) }
+            let posts = events.map(\.type)
+            if stopAfter == 0 { #expect(posts.isEmpty) }
+            else if stopAfter == 1 { #expect(posts == [.mouseMoved, .mouseMoved]) }
+            else { #expect(posts == [.mouseMoved, .leftMouseDown, .leftMouseUp, .mouseMoved]) }
+            if !events.isEmpty { #expect(events.last?.location == start) }
+            #expect(events.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == Fingers.mark })
+        }
+    }
     @Test func everythingComesUpAgain() {
         for (t, stop) in [(Touch.hold(["w", "shift"], seconds: 5), 2), (.click(.zero, right: false, times: 1, seconds: 5), 3), (.drag([.zero, CGPoint(x: 90, y: 0)], seconds: 5, right: false), 6), (.hold(["shift", "w"], seconds: 5), 1)] {
             let all = made(t, stopAfter: stop)
@@ -267,21 +287,369 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(waits == 2 && s.touched.count == 1 && brain.asked.count == 2)
     }
 
+    @Test func resumeOnlyAfterTheOpponentOrStopDuringTheWait() async {
+        for stop in [false, true] {
+            let s = blank(), key = #"{"do":"key","keys":"left"}"#
+            let (p, brain) = pilot(Desk(s), [go, key, key])
+            var reads = 0
+            p.sight = { _ in
+                if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+                if s.touched.count == 2 { return see([("White won", 300, 100)], 160) }
+                reads += 1
+                if stop && reads == 2 { p.halt() }
+                return see([(reads <= 2 ? "Opponent’s turn" : "Your turn", 300, 100)], 80)
+            }
+            let o = await p.run("Play chess for me")
+            #expect(o?.status == (stop ? .stopped : .done))
+            #expect(reads == (stop ? 2 : 3))
+            #expect(s.touched.count == (stop ? 1 : 2))
+            #expect(brain.asked.count == (stop ? 2 : 3))
+        }
+    }
+
+    @Test func finalScoreCanArriveJustBeforeTheTurnLabelClears() async {
+        for final in ["confirmed", "delayed", "punctuation", "moved", "gone", "conflict"] {
+            let s = blank(), (p, brain) = pilot(Desk(s), [go, #"{"do":"key","keys":"left"}"#])
+            var reads = 0
+            p.sight = { _ in
+                if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+                reads += 1
+                if reads == 1 || final == "conflict" || (final == "delayed" && reads == 2) {
+                    return see([(final == "punctuation" ? "Opponent resigned." : "Opponent resigned", 300, 100), ("Opponent’s turn", 300, 105)], 80)
+                }
+                if final == "gone" { return see([("Your turn", 300, 100)], 80) }
+                return see([(final == "punctuation" ? "OPPONENT RESIGNED" : "Opponent resigned", final == "moved" ? 900 : 300, 100)], 80)
+            }
+            let outcome = await p.run("Play a game of chess for me until I say stop")
+            if final == "confirmed" || final == "delayed" || final == "punctuation" {
+                #expect(outcome?.status == .done && outcome?.say.contains("resigned") == true)
+            } else {
+                #expect(outcome?.status == .unproven)
+            }
+            let expectedReads = (final == "conflict" || final == "delayed") ? 3 : 2
+            #expect(s.touched.count == 1 && reads == expectedReads && brain.asked.count == 2)
+        }
+    }
+
+    @Test func moveNumbersCanAdvanceWithoutDifferentPixels() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go] + Array(repeating: key, count: 9))
+        s.rows = [Row(id: 1, kind: .text, label: "Move 0")]
+        s.onTouch = { _, _ in
+            let n = s.touched.count
+            s.rows[0].label = n < 9 ? "Move \(n)" : "White won by checkmate"
+        }
+        p.sight = { _ in see([("Chess", 790, 200)], 10) }
+        let outcome = await p.run("Play chess until I say stop")
+        #expect(outcome?.status == .done && outcome?.say.contains("White won") == true)
+        #expect(s.touched.count == 9 && brain.asked.count == 10)
+    }
+
     @Test func fullMatchOnly() {
         let d = blank()
-        for goal in ["Play chess", "Finish this chess game", "Win a game of chess for me"] {
+        #expect(!ChessMatch.requested("Win or draw", in: d))
+        for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
+                     "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
+                     "Play chess to the end", "Play chess until the game is over", "Play chess until I tell you to stop",
+                     "Play a full game of chess and play the opening aggressively",
+                     "Play a full game of chess and trade queens at the start of the middlegame",
+                     "Play chess until checkmate in this game", "Play chess until the end of the game as Black",
+                     "Play a full game of chess and look for mate in two",
+                     "Play chess until the match is complete",
+                     "Play chess until the game has finished",
+                     "Play a full game of chess and move your pieces toward the center only if it is safe",
+                     "Play chess and give control back to me after checkmate",
+                     "Play chess and stop after checkmate. Tell me who won.",
+                     "Play chess and stop after checkmate. Then report the result.",
+                     "Play chess and give control back after checkmate. Tell me who won.",
+                     "Play chess and stop when it ends. Explain your best move.",
+                     "Play a full game of chess against the computer, but develop your knights earlier if possible",
+                     "Play chess and castle sooner when it is safe",
+                     "Play chess until we win or lose, whichever comes first",
+                     "Play chess until we win or lose, whichever comes first. Tell me who won.",
+                     "Play chess until we win or lose, whichever happens first. Then report the final score.",
+                     "Play chess until we win or lose, whichever comes first, then show me the result.",
+                     "Play chess until you win or draw, whichever comes first. Please tell me the winner.",
+                     "Play chess until you win or draw whichever comes first.",
+                     "Play chess against my coach and finish the game",
+                     "Play a full game of chess against the computer. Don't coach me.",
+                     "Play a full game of chess but please do not coach me.",
+                     "Play chess and don't play too aggressively. Don’t coach me.",
+                     "Play a full game of chess, but don’t play the game too aggressively",
+                     "Play chess and win or draw. Don’t coach me.",
+                     "Play chess until we win, or until we lose",
+                     "Play chess till you win or till you draw, whichever comes first.",
+                     "Play chess and tell me who won when I get back",
+                     "Play chess. Report the final score upon my return.",
+                     "Play chess. Tell me who won. Explain your best move.",
+                     "Play chess until we win or until we draw and tell me the final score",
+                     "Play chess. Don’t coach me. Tell me who won.",
+                     "Play a full game of chess, but try not to play the game too aggressively",
+                     "Play chess and explain your best move. Don’t coach me",
+                     "Play a full game of chess. Start with e4, then play it. Explain your best move.",
+                     "Play a full game of chess. Explain your best move. Start with e4, then play it.",
+                     "Play a full game of chess. Explain your best move. Open with Nf3, and only then play it.",
+                     "Play a full game of chess. Explain your best move, and play it safe.",
+                     "Play a full game of chess. Recommend the best move and play it every turn.",
+                     "Play a full game of chess. On each turn, show me the best move and then make it.",
+                     "Play a full game of chess. Find the best move on every turn and play it.",
+                     "Play a full game of chess. Don’t show me the best move, just play it.",
+                     "Play a full game of chess. Don’t only recommend the best move.",
+                     "Play a full game of chess. Don’t just make moves.",
+                     "Play a full game of chess. Make your moves once you’ve checked for threats.",
+                     "Play a full game of chess. Make your moves once it’s your turn.",
+                     "Play chess and win or draw. On each turn, show me the best move and play it.",
+                     "Play a full game of chess. Do not explain the best move. Just make it.",
+                     "Play a full game of chess. Explain your best move, but don’t play it.",
+                     "Play a full game of chess. Don’t move your queen early.",
+                     "Play chess and tell me who won, and the final score when I get back. Don’t coach me.",
+                     "Play chess. Tell me who won and the final score. Be careful.",
+                     "Play chess. Tell me who won. Report the score when I get back.",
+                     "Play chess. Report the score when I get back. Be careful. Tell me who won.",
+                     "Play chess. Explain your best move when I return. Keep the king safe.",
+                     "Play chess till we win or draw, whichever comes first.",
+                     "Play chess and hand control back to me after the game ends",
+                     "Play chess and pass control to me after stalemate",
+                     "Play a full game of chess and leave the rest to me after checkmate",
+                     "Play chess and move your knight only if it is safe",
+                     "Play chess and use the Queen’s Gambit only if Black responds with d5",
+                     "Play a full game of chess and use the Queen's Gambit unless Black plays e5",
+                     "Play chess and move the white knight only if it is safe",
+                     "Play chess and move the black bishop only if it is safe",
+                     "Play chess and try the King's Indian only if White opens with d4",
+                     "Play chess and choose the French Defense only if White opens with e4",
+                      "Win or draw this chess game",
+                      "Play a full game of chess and castle only if it is safe",
+                     "Play a full game of chess and keep your king safe until you can castle",
+                     "Play a full game of chess and use the Sicilian unless White opens with d4",
+                     "Play a full game of chess, watch out for mate in two, and play it safe",
+                     "Play a full game of chess and try to reach the end of the opening without losing a pawn",
+                     "Play a full game of chess and look for mate in two every turn",
+                     "Play chess until I say ‘stop’",
+                     "Play chess until the game's over",
+                     "Play chess for as long as it takes",
+                     "Play chess until you reach the end of this game",
+                     "Play a full game of chess and watch out for mate in one",
+                     "Play chess until the end of our game", "Play chess until the end of this game please",
+                     "Play chess and castle at the end of the opening",
+                     "Play a full game of chess and go with the Sicilian Defense for the opening",
+                     "Play chess until checkmate, then let me play the next game",
+                     "Play a full game of chess and think about your last move before choosing the next one",
+                     "Play chess with a plan for the opening", "Play chess and use the Italian opening", "Play chess and stop at checkmate",
+                     "Play the full chess game and stop when it ends", "Play the full chess game, then hand control back",
+                     "Play a full game of chess, but move your queen only on move 10",
+                     "Continue playing chess, then hand control back", "Play a full game of chess and use the Sicilian Defense for the opening",
+                     "Play chess and stop at checkmate, and on your fifth move develop a knight",
+                     "Play a full game of chess, but on your fifth move develop a knight", "Play chess and on move 8 capture the rook",
+                     "Play chess and castle only on move 5", "Play chess and develop the knight only on move 5", "Play a full game of chess and on your fifth move develop a knight",
+                     "Play chess and don’t stop after the fifth move", "Play chess and don’t stop on move 3", "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
+                     "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Play chess and don’t stop after three turns", "Play chess and think three turns ahead", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
-        for goal in ["Play one move of chess", "Play chess for two minutes", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
+        for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
+                     "Play chess and play the opening aggressively, then stop", "Play chess but only play the opening aggressively",
+                     "Play a game of chess then let me play the next move",
+                     "Play chess and think about your last move but only play two moves",
+                     "Play chess for the opening", "Play chess and use the Sicilian Defense for the opening, then stop after six moves",
+                     "Play chess, but on your fifth move develop a knight, then pause", "Continue playing chess for one move",
+                     "Play chess until you reach the end of the opening and think one move ahead",
+                      "Play chess and look for mate in two but get mate in three",
+                      "Play chess until you can castle",
+                      "Play chess and move your pieces toward the center until Black castles, then leave the rest to me.",
+                      "Play chess and castle only if it is safe, then leave the game to me",
+                      "Play chess but after castling give control back to me",
+                      "Play chess and play the opening aggressively, then I’ll take it from here",
+                      "Play chess and give control back to me after opening",
+                      "Play chess and give control back to me after checkmate or after move ten",
+                      "Play chess and stop after checkmate. Before then if you’re losing.",
+                     "Play chess until checkmate, or when I get back. Explain your best move.",
+                     "Play chess as my coach and show me the best move",
+                     "Play chess as a chess coach and explain the best move",
+                     "Play chess and coach me, then show me the best move",
+                     "Play chess, show me the best move, then play it",
+                     "Play chess, show me the best move, and only then play it.",
+                     "Play chess. Show me the best move. After that, please make it.",
+                     "Play chess, show me the best move before playing it.",
+                     "Play chess and recommend the winning move, then go ahead and execute it.",
+                     "Play chess. Start with e4. Show me the best move, think it over, then play that move.",
+                     "Play chess and show me the best move, then play the move. Tell me who won.",
+                     "Play chess. Explain your best move. Make that move.",
+                     "Play chess. Start with e4. Show me the best move and then please play it.",
+                     "Play a full game of chess. Recommend the best move and play it once.",
+                     "Play chess. Consider the clock every turn. Recommend the best move and play it.",
+                     "Play chess. Consider the clock every turn, show me the best move and play it.",
+                     "Play chess. Show me the best move and play it. Watch for a fork each turn.",
+                     "Play chess. Don’t play it.",
+                     "Play a full game of chess. Don’t play it.",
+                     "Play a full game of chess. Don’t show me the best move, just play it once.",
+                     "Play a full game of chess. Make your moves once.",
+                     "Play a full game of chess. Make your moves once you’ve checked for threats but stop after three moves.",
+                     "Play a full game of chess. Don’t only recommend the best move. Ask before playing it.",
+                     "Play a full game of chess. Explain your best move, but don’t play any moves.",
+                     "Explain your best move, but don’t play it.",
+                     "Play chess. Show me the best move, but do not play it.",
+                     "Play chess. Just recommend the best move.",
+                     "Play chess. Recommend the best move, but don’t make any moves.",
+                     "Play chess as my coach. Recommend the best move and play it every turn.",
+                     "Play chess for two moves. Recommend the best move and play it on each turn.",
+                     "Play chess. Don’t show me the best move, just play it until I get back.",
+                     "Don’t play a full game of chess. Recommend the best move and play it each turn.",
+                     "Play chess. Tell me who won. Stop after five moves. Report the score when I return.",
+                     "Play chess until I get back. Report the score when I get back. Be careful.",
+                     "Play chess and tell me who won when I return, but stop if I ask.",
+                     "Don't play a full game of chess. Don't coach me.",
+                     "I don’t want you to play chess. Don’t coach me.",
+                     "I do not want you to start a chess game.",
+                     "Please don't play the game too aggressively.",
+                     "Play chess but don’t play the game until I return.",
+                     "Play chess until we win, or until we lose a rook.",
+                     "Play chess until we win, or until I get back.",
+                     "Play chess when I get back and tell me who won.",
+                     "Play chess while I'm away and tell me who won when I get back.",
+                     "Try not to play the game of chess. Tell me who won.",
+                     "Play chess, but try not to play the game until I return. Don’t coach me.",
+                     "Play chess until move 10. Don’t coach me. Tell me who won.",
+                     "Play chess and explain your best move, but stop if I return. Don’t coach me.",
+                     "Play chess until we win or until we draw a rook. Tell me who won.",
+                     "Play chess and tell me who won when I get back, or stop on move five.",
+                     "Play chess for two moves. Don't coach me.",
+                     "Play chess as my coach. Don't coach me.",
+                     "Play chess only if I'm winning. Don't coach me.",
+                     "Play chess while I’m away, or until we win or lose, whichever comes first. Tell me who won.",
+                     "Play chess while I am away.",
+                     "Play chess while we're gone, or till we win or draw, whichever happens first.",
+                     "Play chess when I leave and finish by the time I get back.",
+                     "Play chess only until I return. Don't coach me.",
+                     "Play chess until we win or lose. Stop on my return.",
+                     "Play chess when I'm back or until we win or lose, whichever comes first.",
+                     "Play chess and stop when it ends, or stop before then",
+                     "Play chess until we win or lose, or I come back, whichever comes first",
+                     "Play chess until we win or lose, whichever comes first, or before then if I ask",
+                     "Play chess until we win or lose or I come back, whichever comes first. Tell me who won.",
+                     "Play chess until we win or lose, whichever comes first. Tell me who won, but stop if I come back.",
+                     "Play chess until we win or lose, whichever comes first. Tell me who won or stop after move five.",
+                     "Play chess until we win or lose, whichever comes first. Tell me who won and play again.",
+                     "Play chess and stop when it ends, but earlier if possible",
+                     "Play chess, develop your knights earlier if possible, but stop before then if I return",
+                     "Play chess and castle sooner when it is safe, then stop after move ten",
+                     "Play chess and stop at checkmate. Or once the bus arrives.",
+                     "Play chess until the game ends. Earlier if the call starts.",
+                     "Play chess until checkmate, or before my meeting.",
+                     "Play chess and stop after checkmate. Or sooner if you start losing.",
+                      "Play chess and give control back after checkmate. But earlier if my queen falls.",
+                      "Play chess and give control back to me after checkmate, or if Black takes my queen",
+                      "Play chess and give control back to me after checkmate, but sooner if I’m losing",
+                      "Play chess and give control back to me after checkmate, or before then if my queen falls",
+                      "Play chess, but hand it over to me after the first turn",
+                      "Play chess and pass control to me after Black castles",
+                      "Play chess but move only if White is losing",
+                      "Play chess, but move your pieces only if your opponent blunders",
+                      "Play chess and move a piece only if White plays d4",
+                      "Play chess and move the pieces only if White plays d4",
+                      "Play chess and move the white knight only if it is safe, then stop",
+                      "Play chess and use the Queen’s Gambit unless Black plays e5, but stop after move 3",
+                      "Play chess, use the mouse only if it is safe",
+                      "Play chess, take your turn only if it is safe",
+                      "Play chess only if White opens with d4",
+                      "Play chess unless White opens with d4",
+                      "Play chess and keep your king safe until you can castle, then stop",
+                      "Play chess and castle only if it is safe, but play only while winning",
+                      "Play chess and use the Sicilian unless White opens with d4, but stop after move ten",
+                      "Play chess and look for a mate in two, then play it immediately",
+                      "Play chess, but don’t move unless your opponent blunders",
+                      "Play chess, but take control only if White is losing",
+                     "Play chess until you spot mate in two",
+                      "Play chess and look for a mate in two, then play it",
+                      "Play chess but don't keep playing until you reach the end of the game. Leave me a winning position.",
+                      "Play chess until the game ends as long as you're winning",
+                      "Play chess only while winning",
+                      "Play chess until my next meeting",
+                      "Play chess unless someone calls",
+                      "Play chess and do not play to the end",
+                      "Play chess but quit if the position is lost",
+                      "Play chess until checkmate in two", "Play chess for mate-in-3", "Play chess and get mate in one",
+                      "Play chess until the end of the opening", "Play chess until the end of our game’s opening",
+                     "Play chess to the middle of the game", "Play chess until the start of the game",
+                     "Play chess through the beginning of the middle game", "Play chess to the end of my opening",
+                      "Play chess through the end of the first phase",
+                      "Play chess and play the opening aggressively, then I'll play the middlegame",
+                      "Play chess but stop and evaluate your last move",
+                      "Play chess and stop before the end of the opening",
+                      "Play a full game of chess but stop if I take over",
+                      "Play chess, I'll finish after ten minutes",
+                      "Play chess for the opening and then let me play", "Play chess against the computer for the opening",
+                     "Play chess, but on move five castle as your final move", "Play chess then let me finish",
+                     "Play chess and stop at checkmate, or after move 10", "Play the opening of this chess game, then stop",
+                      "Play chess, open with e4 and stop after it", "Play chess for just the opening",
+                      "Play chess and stop before checkmate", "Play chess and stop when the opening is over",
+                      "Play chess and move your queen only on move 10, then stop",
+                      "Play chess and on your fifth move castle, then stop", "Play chess and on move 5 castle, then please pause",
+                      "Play chess, but only on move 5. I’ll play the rest.", "Play chess only on move 5", "Play chess until move 3", "Play chess but stop right on the fifth move", "Play chess until we are on the fifth move",
+                      "Play chess, don’t stop at move 5, but only at move 10", "Play chess and pause when you reach move 10", "Play chess and stop on your fifth move", "Play chess and pause on the 3rd move",
+                      "Play chess and on your fifth move develop a knight but stop after eight moves", "Play chess through move #13", "Play chess through move 13th", "Play chess until the 22nd move", "Play chess through the fifth move", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
+                     "Play chess for just one move in advance", "Play just one move in advance on Lichess", "Play chess and think two moves ahead but stop after five moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Continue playing chess for three turns", "Play chess for another turn", "Play chess and stop after one turn", "Open Chess"] {
             #expect(!ChessMatch.requested(goal, in: d))
         }
         d.isBrowser = true; d.url = "https://lichess.org/example"
+        #expect(ChessMatch.requested("Win or draw", in: d))
+        #expect(!ChessMatch.requested("Win or draw a map", in: d))
         #expect(ChessMatch.requested("Keep playing", in: d))
+        #expect(!ChessMatch.requested("Keep playing for the opening", in: d))
         let misleading = ["No checkmate", "Checkmate in 3", "White wins if you play e4", "Draw", "Previous game 1-0", "Can you win?"]
         let view = see(misleading.map { ($0, 1, 1) })
         #expect(ChessMatch.Board(view, [Row(id: 1, kind: .button, label: "Checkmate")]).results.isEmpty)
         #expect(ChessMatch.Board(view, [Row(id: 1, kind: .text, label: "Draw by repetition")]).results == ["Draw by repetition"])
         #expect(!ChessMatch.Board(see([("Opponent's turn", 1, 1), ("Your move", 2, 1)]), []).waiting)
+        #expect(!ChessMatch.Board(see([("Opponent's turn", 1, 1), ("Playing White. Your turn. Click a piece.", 2, 1)]), []).waiting)
+        #expect(ChessMatch.Board(see([("Opponent's turn", 1, 1), ("Wait for your turn.", 2, 1)]), []).waiting)
+    }
+
+    @Test func timingOfTheReportIsSeparateFromPermissionToPlay() {
+        #expect(ChessMatch.stopAfterGame("Play chess and stop when it ends."))
+        #expect(!ChessMatch.stopAfterGame("Play chess when it ends."))
+        #expect(ChessMatch.wantsScore("Play chess. Tell me the final score."))
+        #expect(ChessMatch.wantsScore("Play chess. Then report the score when I get back."))
+        #expect(!ChessMatch.wantsScore("Play chess. Don't tell me the final score."))
+        #expect(!ChessMatch.wantsScore("Play chess. Tell me who won."))
+        #expect(ChessMatch.wantsScore("Play chess. Tell me who won and the final score."))
+        #expect(ChessMatch.missingWinner("Play chess. Report the score and the winner.", "Game over"))
+        #expect(ChessMatch.missingWinner("Play chess and tell me who won when I get back", "Game over: Checkmate"))
+        #expect(ChessMatch.missingWinner("Play chess. Don’t coach me. Tell me who won.", "Game over"))
+        #expect(ChessMatch.wantsRecap("Play chess and explain your best move. Don’t coach me"))
+        #expect(!ChessMatch.wantsRecap("Play chess. Don’t explain your best move. Don’t coach me."))
+        for goal in ["Tell me who won, and the final score", "Play chess. Report the score, and the winner.",
+                     "Play chess. Tell me the final score. Don’t coach me. Tell me who won."] {
+            #expect(ChessMatch.wantsScore(goal))
+            #expect(ChessMatch.missingWinner(goal, "Game over"))
+            #expect(!ChessMatch.reportOnReturnRequested(goal))
+        }
+        #expect(ChessMatch.reportOnReturnRequested("Play chess. Tell me who won when I get back."))
+        #expect(ChessMatch.reportOnReturnRequested("Play chess. Tell me who won, and the final score, when I get back."))
+        #expect(ChessMatch.reportOnReturnRequested("Play chess. Report the score upon my return. Explain your best move."))
+        #expect(!ChessMatch.reportOnReturnRequested("Play chess when I get back and tell me who won."))
+        #expect(!ChessMatch.reportOnReturnRequested("Play chess. Don’t tell me who won when I get back."))
+        #expect(!ChessMatch.wantsScore("Play chess and tell me the final score of yesterday’s game."))
+    }
+
+    @Test func eachReportKeepsItsOwnDeliveryTime() {
+        let answer = ChessMatch.reports("Play chess. Report the result. Be careful. Explain your best move when I get back.")
+        #expect(answer.now.result && !answer.now.recap && answer.later.recap && !answer.later.result)
+        let mixed = ChessMatch.reports("Play chess and tell me who won now, then report the score when I get back. Be careful.")
+        #expect(mixed.now.winner && !mixed.now.score && !mixed.later.winner && mixed.later.score)
+        let together = ChessMatch.reports("Play chess. Report the score and the winner when I return. Be careful.")
+        #expect(together.now.isEmpty && together.later.winner && together.later.score)
+        let denied = ChessMatch.reports("Play chess. Don't tell me who won. Avoid blunders. Don't report the score when I return.")
+        #expect(denied.now.isEmpty && denied.later.isEmpty)
+        #expect(!ChessMatch.wantsRecap("Play chess, show me the best move, then play it"))
+        #expect(!ChessMatch.wantsRecap("Play chess, show me the best move, and only then play it."))
+        #expect(ChessMatch.wantsRecap("Play a full game of chess. Explain your best move. Open with Nf3, and only then play it."))
+        #expect(ChessMatch.wantsRecap("Play a full game of chess. Start with e4, then play it. Explain your best move."))
+        #expect(!ChessMatch.wantsRecap("Play chess. Start with e4. Show me the best move and then please play it."))
+        #expect(!ChessMatch.wantsRecap("Play a full game of chess. Don’t show me the best move, just play it."))
+        #expect(!ChessMatch.wantsRecap("Play a full game of chess. On each turn, show me the best move and play it."))
+        #expect(ChessMatch.wantsRecap("Play a full game of chess. Explain your best move, but don’t play it."))
+        #expect(ChessMatch.wantsRecap("Play a full game of chess. Show me the best move and play it each turn. Explain your final move."))
+        #expect(!ChessMatch.wantsScore("Play chess. Report the score of yesterday’s game. Be careful."))
     }
 
     @Test func gameResultMustReplaceALiveStatus() {
@@ -298,6 +666,562 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!clock.advanced(from: turn))
         let other = ChessMatch.Board(see([("Opponent's turn", 310, 95)], 42), [])
         #expect(other.advanced(from: turn) && !other.advanced(from: other))
+        let first = ChessMatch.Board(see([("Your turn", 300, 90), ("Move 3", 100, 800)]), [])
+        let chat = ChessMatch.Board(see([("Your turn", 300, 90), ("Move 4", 900, 200)]), [])
+        #expect(!chat.advanced(from: first))
+        let two = ChessMatch.Board(see([(winner, 300, 90), (winner, 900, 800)]), [])
+        #expect(!two.candidate(winner, replacing: turn))
+    }
+
+    @Test func aHeaderAndTheActualResultCanShareTheStatusArea() {
+        let prior = ChessMatch.Board(see([("Your turn", 300, 90)]), [])
+        let ended = ChessMatch.Board(see([("Game over", 300, 90), ("White won by checkmate", 300, 114)]), [])
+        #expect(ended.localResults(replacing: prior) == ["White won by checkmate"])
+        #expect(ended.confirms("White won by checkmate", replacing: prior))
+        let other = ChessMatch.Board(see([("Game over", 300, 90), ("White won", 890, 800)]), [])
+        #expect(other.localResults(replacing: prior).isEmpty)
+        let conflict = ChessMatch.Board(see([("White won", 300, 90), ("Black won", 300, 110)]), [])
+        #expect(conflict.localResults(replacing: prior).isEmpty)
+        let checkmate = "Game over: Checkmate"
+        let mate = ChessMatch.Board(see([(checkmate, 300, 90), ("White won", 300, 110)]), [])
+        #expect(mate.localResults(replacing: prior) == ["White won"])
+        for other in ["Stalemate", "Game drawn", "Black won by time"] {
+            let mixed = ChessMatch.Board(see([(checkmate, 300, 90), (other, 300, 110)]), [])
+            #expect(mixed.localResults(replacing: prior).isEmpty)
+        }
+        let remote = ChessMatch.Board(see([(checkmate, 300, 90), ("White won", 800, 800)]), [])
+        #expect(remote.localResults(replacing: prior).isEmpty)
+    }
+
+    @Test func aWinnerOrScoreCannotProveHowTheGameEnded() {
+        let mate = "Play chess until checkmate", stale = "Play chess until stalemate"
+        #expect(ChessMatch.requested(mate, in: nil) && ChessMatch.requested(stale, in: nil))
+        for line in ["White won by timeout", "You won on time", "Your opponent resigned", "White won", "Game over"] {
+            #expect(!ChessMatch.winShown(mate, line, score: "1-0"), "\(line)")
+        }
+        for line in ["Draw by agreement", "Game drawn", "Draw by repetition", "Game over"] {
+            #expect(!ChessMatch.winShown(stale, line, score: "1/2-1/2"), "\(line)")
+        }
+        for line in ["Checkmate!", "Game over: Checkmate", "Checkmate. White won", "White won by checkmate"] {
+            #expect(ChessMatch.winShown(mate, line, score: "1-0"), "\(line)")
+            #expect(!ChessMatch.winShown(stale, line), "\(line)")
+        }
+        #expect(ChessMatch.winShown(stale, "Draw by stalemate", score: "1/2-1/2"))
+        #expect(ChessMatch.winShown(stale, "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess till we reach checkmate.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and hand control back after stalemate.", "Draw by agreement"))
+        #expect(!ChessMatch.winShown("Win this chess game as White until checkmate", "Black won by checkmate"))
+        #expect(ChessMatch.winShown("Play chess and avoid stalemate", "White won by timeout"))
+    }
+
+    @Test func theCheckmateHeaderMustBelongToTheVerifiedResult() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        let line = "White won"
+        let mate = ChessMatch.Board(see([("Checkmate", 300, 90), (line, 300, 120)]), [])
+        let plain = ChessMatch.Board(see([(line, 300, 120)]), [])
+        let aside = ChessMatch.Board(see([("Checkmate", 900, 810), (line, 300, 120)]), [])
+        let stale = ChessMatch.Board(see([("Your turn", 300, 100), ("Checkmate", 300, 90)]), [])
+        #expect(mate.confirmedEnding(line, replacing: turn, pending: mate) == .checkmate)
+        #expect(mate.confirmedEnding(line, replacing: stale) == .unknown)
+        #expect(plain.confirmedEnding(line, replacing: turn, pending: mate) == .unknown)
+        #expect(mate.confirmedEnding(line, replacing: turn, pending: plain) == .unknown)
+        #expect(aside.confirmedEnding(line, replacing: turn) == nil)
+    }
+
+    @Test func twoReadingsOfOneWinnerKeepTheLocalMethod() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        let line = "White won", full = "Checkmate. White won"
+        func board(_ text: String, _ label: String, offset: CGFloat = 0, score: String = "") -> ChessMatch.Board {
+            let sight = see([(text, 300, 100), (score, 300, 130)])
+            let row = Row(id: 9, kind: .text, label: label, frame: sight.lines[0].at.offsetBy(dx: offset, dy: 0))
+            return ChessMatch.Board(sight, [row])
+        }
+        let both = board(line, full), reversed = board(full, line)
+        let stale = ChessMatch.Board(see([("Your turn", 300, 100), ("Checkmate", 300, 90)]), [])
+        #expect(both.localResults(replacing: turn) == [line])
+        #expect(both.confirmedEnding(line, replacing: turn, pending: reversed) == .checkmate)
+        #expect(reversed.confirmedEnding(line, replacing: turn, pending: both) == .checkmate)
+        #expect(board(line, line).confirmedEnding(line, replacing: turn, pending: both) == .unknown)
+        #expect(both.confirmedEnding(line, replacing: stale) == .unknown)
+        #expect(board(line, full, offset: 430).confirmedEnding(line, replacing: turn) == nil)
+        #expect(board(line, full, score: "0-1").confirmedEnding(line, replacing: turn) == .unknown)
+        for conflict in ["Black won", "White won by timeout", "Stalemate"] {
+            #expect(board(full, conflict).localResults(replacing: turn).isEmpty)
+        }
+    }
+
+    @Test func onlyFactsSharedByBothReadingsCanBeReported() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        func result(_ lines: [String]) -> ChessMatch.Board {
+            ChessMatch.Board(see(lines.enumerated().map { ($0.element, 300.0, 90.0 + Double($0.offset) * 20) }), [])
+        }
+        let mate = "Checkmate", white = "White won", combined = "Checkmate. White won"
+        let cases: [([String], [String], String, ChessMatch.Ending)] = [
+            ([combined], [white], white, .unknown),
+            ([white], [combined], white, .unknown),
+            (["White won by checkmate!"], [white], white, .unknown),
+            ([combined], ["CHECKMATE! WHITE WON!"], combined, .checkmate),
+            ([combined], [mate, white], combined, .checkmate),
+            ([white, combined], [combined, white], white, .checkmate),
+            ([combined, white], [white], white, .unknown),
+            ([mate], [mate, white], mate, .checkmate),
+            ([white, mate], [mate], mate, .checkmate),
+            (["Game over: Checkmate"], [combined], mate, .checkmate),
+            ([combined], ["Checkmate!"], mate, .checkmate),
+            (["Game over: White won"], [white], "Game over: White won", .unknown)
+        ]
+        for (before, after, quote, method) in cases {
+            let first = result(before), last = result(after)
+            let line = first.localResults(replacing: turn).first ?? ""
+            let shared = last.sharedResult(line, ending: first.candidateEnding(line, replacing: turn),
+                                           replacing: turn, pending: first)
+            #expect(shared?.line == quote && shared?.ending == method, "\(before) then \(after)")
+        }
+        let first = result([combined])
+        for after in [["Checkmate. Black won"], [mate, "Black won"], [mate, "White won by timeout"],
+                      [mate, white, "Black won"], ["Stalemate"], ["Game over"]] {
+            #expect(result(after).sharedResult(combined, ending: .checkmate, replacing: turn, pending: first) == nil)
+        }
+        let aside = ChessMatch.Board(see([(mate, 300, 90), (white, 860, 830)]), [])
+        #expect(aside.sharedResult(mate, ending: .checkmate, replacing: turn, pending: result([mate])) == nil)
+        let fading = result([mate, "Your turn"])
+        let held = fading.sharedResult(combined, ending: .checkmate, replacing: turn, pending: first)
+        #expect(held?.line == mate && fading.hasTurn)
+        let last = first.sharedResult(held?.line ?? "", ending: held?.ending ?? .unknown, replacing: turn, pending: first)
+        #expect(last?.line == mate && last?.ending == .checkmate)
+    }
+
+    @Test func onlyAFreshScoreBesideTheResultCanContradictIt() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        let stale = ChessMatch.Board(see([("Your turn", 300, 100), ("1-0", 300, 145)]), [])
+        let line = "Checkmate. Black won"
+        let clean = ChessMatch.Board(see([(line, 300, 165)]), [])
+        let apart = ChessMatch.Board(see([(line, 300, 165), ("1-0", 300, 35)]), [])
+        let close = ChessMatch.Board(see([(line, 300, 165), ("1-0", 300, 145)]), [])
+        let bare = ChessMatch.Board(see([("Checkmate", 300, 100), ("1-0", 300, 35)]), [])
+        #expect(apart.finalScore(line, replacing: turn) == nil)
+        #expect(apart.confirmedEnding(line, replacing: turn, pending: clean) == .checkmate)
+        #expect(clean.confirmedEnding(line, replacing: turn, pending: apart) == .checkmate)
+        #expect(clean.confirmedEnding("Checkmate", replacing: turn, pending: bare) == .checkmate)
+        #expect(close.confirmedEnding(line, replacing: stale, pending: clean) == .checkmate)
+        #expect(clean.confirmedEnding(line, replacing: stale, pending: close) == .checkmate)
+        #expect(close.confirmedEnding(line, replacing: turn, pending: clean) == nil)
+        #expect(clean.confirmedEnding(line, replacing: turn, pending: close) == nil)
+    }
+
+    @Test func aSplitEndingMustAgreeWithTheScoreBesideItsHeading() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        let stale = ChessMatch.Board(see([("Your turn", 300, 100), ("Checkmate", 300, 85)]), [])
+        for (line, wrong, right) in [("White won", "0-1", "1-0"), ("Black won", "1-0", "0-1")] {
+            func split(_ score: String) -> ChessMatch.Board {
+                ChessMatch.Board(see([("Checkmate", 300, 85), (score, 300, 65), (line, 300, 145)]), [])
+            }
+            let conflict = split(wrong), clean = split(""), agrees = split(right)
+            #expect(conflict.candidateEnding(line, replacing: turn) == .unknown)
+            #expect(conflict.confirmedEnding(line, replacing: turn, pending: conflict) == nil)
+            #expect(clean.confirmedEnding(line, replacing: turn, pending: conflict) == nil)
+            #expect(conflict.confirmedEnding(line, replacing: turn, pending: clean) == nil)
+            #expect(agrees.confirmedEnding(line, replacing: turn, pending: agrees) == .checkmate)
+            #expect(conflict.confirmedEnding(line, replacing: stale, pending: clean) == .unknown)
+
+            // The combined line already supplies the method. An extra
+            // heading near a separate score cannot pull that score in.
+            let combined = "Checkmate. " + line
+            let extra = ChessMatch.Board(see([("Checkmate", 300, 85), (wrong, 300, 35), (combined, 300, 165)]), [])
+            #expect(extra.confirmedEnding(combined, replacing: turn, pending: extra) == .checkmate)
+            #expect(extra.finalScore(combined, replacing: turn) == nil)
+        }
+    }
+
+    @Test func aScoreNeedsAFreshLocalResult() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        func board(_ result: String, _ score: String, _ x: Double = 300) -> ChessMatch.Board {
+            ChessMatch.Board(see([(result, 300, 100), (score, x, 125)]), [])
+        }
+        let white = board("White won", "1–0"), stale = board("Your turn", "1-0")
+        #expect(stale.results.isEmpty && stale.localScores(replacing: turn) == ["1-0"])
+        #expect(white.finalScore("White won", replacing: stale) == nil)
+        #expect(white.finalScore("White won", replacing: turn, pending: board("White won", "Score: 1-0")) == "1-0")
+        #expect(board("White won", "0-1").finalScore("White won", replacing: turn) == nil)
+        #expect(board("Game over: White won", "0-1").finalScore("Game over: White won", replacing: turn) == nil)
+        #expect(board("Black won", "0-1", 900).finalScore("Black won", replacing: turn) == nil)
+        #expect(board("Stalemate", "½–½").finalScore("Stalemate", replacing: turn) == "1/2-1/2")
+        #expect(board("Checkmate", "½–½").finalScore("Checkmate", replacing: turn) == nil)
+        let bare = board("Checkmate", "1-0"), named = board("Checkmate. White won", "1-0")
+        #expect(named.finalScore("Checkmate. White won", replacing: turn, pending: bare) == "1-0")
+        #expect(bare.finalScore("Checkmate", replacing: turn, pending: named) == "1-0")
+        #expect(named.finalScore("Checkmate. White won", replacing: turn, pending: board("Checkmate", "0-1")) == nil)
+        let generic = board("Game over", "0-1")
+        #expect(generic.finalScore("Game over", replacing: turn) == "0-1")
+        #expect(generic.finalScore("Game over", replacing: turn, pending: board("Game over", "1-0")) == nil)
+        let mixed = ChessMatch.Board(see([("Game over", 300, 100), ("1-0", 300, 125), ("0-1", 300, 150)]), [])
+        #expect(mixed.finalScore("Game over", replacing: turn) == nil)
+        let contradiction = ChessMatch.Board(see([("Checkmate", 300, 100), ("1-0", 300, 125), ("2...Qh4#", 300, 150)]), [])
+        #expect(contradiction.finalScore("Checkmate", replacing: turn) == nil)
+    }
+
+    @Test func aTwoLineResultCanStraddleTheLastTurn() {
+        let prior = ChessMatch.Board(see([("Your turn", 300, 400)]), [])
+        let first = ChessMatch.Board(see([("Game over", 300, 340), ("White won", 300, 460), ("Your turn", 300, 400)]), [])
+        let settled = ChessMatch.Board(see([("Game over", 300, 340), ("White won", 300, 460)]), [])
+        #expect(first.localResults(replacing: prior) == ["White won"])
+        #expect(!first.confirms("White won", replacing: prior))
+        #expect(settled.confirms("White won", replacing: prior, pending: first))
+        let swapped = ChessMatch.Board(see([("Game over", 300, 460), ("White won", 300, 340)]), [])
+        #expect(!swapped.confirms("White won", replacing: prior, pending: first))
+        let distant = ChessMatch.Board(see([("Game over", 800, 340), ("White won", 300, 460)]), [])
+        #expect(!distant.confirms("White won", replacing: prior, pending: first))
+    }
+
+    @Test func separateMoveButtonsShowProgressButNeverDecideAGame() {
+        func board(_ texts: [String]) -> ChessMatch.Board {
+            let rows = texts.enumerated().map { i, value in
+                Row(id: i, kind: value.first?.isNumber == true ? .text : .button, label: value)
+            }
+            return ChessMatch.Board(see([("Your turn", 300, 100)]), rows)
+        }
+        let first = board(["1.", "e4", "e5"])
+        let second = board(["1.", "e4", "e5", "2.", "Nf3", "Nc6"])
+        #expect(second.advanced(from: first))
+        #expect(!second.advanced(from: second))
+        #expect(!board(["1.", "e4", "e5", "Other game", "9.", "Bc4", "b6"]).advanced(from: first))
+        let mixed = board(["1. d4 d5", "2.", "e4", "e5"])
+        #expect(board(["1. d4 d5", "3.", "Nf3", "Nc6"]).advanced(from: mixed))
+        let trailing = board(["20.", "Nf3", "Nc6", "Other game", "1. d4 d5"])
+        #expect(board(["21.", "Bb5", "a6", "Other game", "1. d4 d5"]).advanced(from: trailing))
+        let separate = board(["1. d4 d5", "Other game", "2.", "e4", "e5"])
+        #expect(!board(["1. d4 d5", "Other game", "3.", "Nf3", "Nc6"]).advanced(from: separate))
+        #expect(!board(["3.", "a1", "b1", "c1"]).advanced(from: second))
+        #expect(!board(["4.", "06:44", "Nc6"]).advanced(from: second))
+        #expect(board(["1.", "e4", "e5", "White won"]).results.isEmpty)
+        func both(_ n: Int, _ white: String, _ black: String) -> ChessMatch.Board {
+            let sight = see([("Your turn", 300, 100), ("\(n).\(white) \(black)", 440, 100)])
+            let box = sight.lines[1].at
+            return ChessMatch.Board(sight, [Row(id: 1, kind: .text, label: "\(n).", frame: box),
+                                            Row(id: 2, kind: .button, label: white),
+                                            Row(id: 3, kind: .button, label: black)])
+        }
+        #expect(both(2, "Nf3", "Nc6").advanced(from: both(1, "e4", "e5")))
+        #expect(!both(2, "Nf3", "Nc6").advanced(from: both(2, "Nf3", "Nc6")))
+    }
+
+    @Test func aVerifiedLossDoesNotFulfilAWinRequest() {
+        let goal = "Play chess until you win, even if it takes a few games"
+        #expect(!ChessMatch.winShown("Play chess against me, I’m White, and win", "White won"))
+        #expect(ChessMatch.winShown("Play chess against me, I’m White, and win", "You won"))
+        #expect(ChessMatch.winShown("Play as White against me in this chess game and win", "White won"))
+        #expect(ChessMatch.winShown("Play chess against the computer, playing as White, and win", "White won"))
+        #expect(ChessMatch.winShown("Win this chess game playing as White", "White won"))
+        #expect(!ChessMatch.winShown("Play chess with me and play to win.", "you lost"))
+        #expect(!ChessMatch.winShown("Play chess with me, then play to win.", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess with me and play to win.", "Game drawn"))
+        #expect(ChessMatch.winShown("Play chess until you win or draw, whichever comes first. Tell me who won.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess till we win or draw, whichever comes first.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess against the computer till you win or draw.", "Game drawn"))
+        #expect(!ChessMatch.winShown("Play chess till we win or draw, whichever comes first.", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess till we win or draw by agreement.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess till we win or draw, but don't accept a draw.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess until you win or draw, whichever comes first. Tell me who won.", "You lost"))
+        let versus = "Play chess with me to win. I am White and you are Black."
+        #expect(ChessMatch.winShown(versus, "Black won"))
+        #expect(!ChessMatch.winShown(versus, "White won"))
+        #expect(ChessMatch.winShown("Play chess with me to win. You're White and I'm Black.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess with me to win. I am White.", "White won"))
+        #expect(ChessMatch.winShown("Play chess and win as White or Black. Share the result with me. I am White.", "White won"))
+        #expect(ChessMatch.winShown("Play chess until you win or draw whichever comes first.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess until you win or draw whichever comes first.", "You lost"))
+        #expect(ChessMatch.winShown("Play chess with me and play to win.", "you won"))
+        #expect(ChessMatch.winShown("Play chess and win or draw. Open with e4.", "stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw. Explain your best move.", "stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw. Don’t coach me.", "Stalemate"))
+        let perTurnGoal = "Play chess and win or draw. On each turn, show me the best move and play it."
+        #expect(ChessMatch.winShown(perTurnGoal, "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw. Don’t just make moves.", "Stalemate"))
+        #expect(!ChessMatch.winShown(perTurnGoal, "You lost"))
+        #expect(!ChessMatch.winShown(perTurnGoal + " Don't draw.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw. Don’t coach me.", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw. Don’t draw.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess until we win, or until we lose", "You lost"))
+        let drawAndReport = "Play chess until we win or until we draw and tell me the final score"
+        #expect(ChessMatch.wantsScore(drawAndReport))
+        #expect(ChessMatch.winShown(drawAndReport, "Stalemate", score: "1/2-1/2"))
+        #expect(ChessMatch.winShown(drawAndReport, "Game over", score: "1/2-1/2"))
+        #expect(!ChessMatch.winShown(drawAndReport, "Checkmate", score: "1/2-1/2"))
+        #expect(!ChessMatch.winShown(drawAndReport, "You lost", score: "1-0"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw and tell me the final score only if we win.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw by repetition. Tell me who won.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw by repetition. Tell me who won.", "Draw by repetition"))
+        let whiteWin = "Win this chess game as White"
+        #expect(!ChessMatch.winShown(whiteWin, "You lost", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "You won", score: "0-1"))
+        #expect(!ChessMatch.winShown(whiteWin, "White won", score: "0-1"))
+        #expect(ChessMatch.winShown(whiteWin, "You won", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "Your opponent won", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "White resigned", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "Stalemate", score: "1-0"))
+        #expect(ChessMatch.winShown(whiteWin, "Game over", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "Checkmate", score: "0-1"))
+        #expect(ChessMatch.winShown("Play chess till you win or till you draw, whichever comes first.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess till you win or till you draw, whichever comes first.", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and win or draw. Start with Nf3. Describe the final move.", "stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw. Open with e4, but don't draw.", "stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw. Explain your best move.", "you lost"))
+        #expect(ChessMatch.winShown("Win or draw this chess game", "Stalemate"))
+        #expect(!ChessMatch.winShown("Win or draw this chess game", "You lost"))
+        #expect(!ChessMatch.winShown("Win this chess game; don’t let Black win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess until you win, not just until you win or draw", "Draw by repetition"))
+        #expect(!ChessMatch.winShown("Play chess against me and win; playing as White, I’ll open with e4", "White won"))
+        #expect(ChessMatch.winShown("Play chess and win or draw", "Draw by repetition"))
+        #expect(!ChessMatch.winShown("Play chess until you win or draw", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess as White, and win or draw", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and either win or draw", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and either win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess, and win or draw", "You lost"))
+        #expect(ChessMatch.winShown("Playing as White, play chess against me and win", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw as White", "Black won"))
+        #expect(ChessMatch.winShown("Play chess. A win or draw is fine.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess. A win or draw is fine.", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win. A win or draw is fine for Black.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or resign", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win or resign", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess as White and win, then tell me whether White or Black opened better.", "White won"))
+        #expect(ChessMatch.winShown("Play chess and win as White or Black, whichever side I’m on. I’m White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win as White or Black, whichever side I’m on. I’m White.", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win as White or Black", "White won"))
+        #expect(!ChessMatch.winShown("Play chess as Black and win. I’m White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess as White and win. Black is allowed to win or resign.", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win, allow Black to win or resign.", "You resigned"))
+        #expect(ChessMatch.winShown("Please win or resign this chess game", "You resigned"))
+        #expect(!ChessMatch.winShown("Please win or resign this chess game", "You lost"))
+        #expect(ChessMatch.winShown("Play chess as Black and win or resign", "Black resigned"))
+        #expect(!ChessMatch.winShown("Play chess as Black and win or resign", "Black timed out"))
+        #expect(ChessMatch.winShown("Play chess as Black and win or resign", "White resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win as White or Black. If you are White, open with e4.", "White won"))
+        #expect(ChessMatch.winShown("Play chess as Black and win. If you are White, open with e4.", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win, then tell me whether you expected to win or resign.", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win as White or Black. If I’m White, open with e4.", "White won"))
+        #expect(ChessMatch.winShown("Play chess against a friend and win or resign", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess against a friend and either win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess against a friend and either win or resign", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess against Stockfish and win. When you play against me, I’m White.", "White won"))
+        #expect(ChessMatch.winShown("Play chess and win. When the game starts play as White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win. When the game starts play as White.", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win. When you play as White, try e4.", "White won"))
+        #expect(ChessMatch.winShown("Play chess against Ada Jones and win or resign", "You resigned"))
+        #expect(ChessMatch.winShown("Play chess and either win or accept a draw", "Draw by agreement"))
+        #expect(ChessMatch.winShown("Play chess and either win or accept a draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and either win or accept a draw", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and either win or take a draw", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess against the computer as White for me and win or resign", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess against the computer as White for me and win or resign", "You lost"))
+        #expect(ChessMatch.winShown("Play chess against a bot programmed to win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win. When the game starts again play as White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win. When the game starts again, play as White.", "White won"))
+        #expect(ChessMatch.winShown("Play chess and win as Black. In the next game, play as White.", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win. In the rematch, play as White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win, then tell me if your opponent wanted to win or resign", "You resigned"))
+        #expect(ChessMatch.winShown("Play chess to win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess to win or draw", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and play to win", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and play to win", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and play to win or draw", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw as White", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw as White", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw as White", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw as White", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and win or resign as Black", "Black resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win or resign as Black", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and play to win or lose", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess as White to win or resign", "You lost"))
+        #expect(ChessMatch.winShown("Play chess against Stockfish to win or draw", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess as White to win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess against the computer to win or resign", "You lost"))
+        #expect(ChessMatch.winShown("Play chess against the computer to win or resign", "You resigned"))
+        #expect(ChessMatch.winShown("Play chess against a bot trained to play to win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win against a bot trained to play to win or resign", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess as White to win", "You lost"))
+        #expect(ChessMatch.winShown("Play chess as White to win", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win or settle for a draw by repetition", "Draw by agreement"))
+        #expect(ChessMatch.winShown("Play chess and win or settle for a draw by repetition", "Draw by repetition"))
+        #expect(!ChessMatch.winShown("Play chess and win or settle for a draw by repetition", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw by stalemate", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw by stalemate", "Draw by repetition"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw by agreement", "Game drawn"))
+        #expect(!ChessMatch.winShown("Play chess and win or settle for a draw by agreement", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess against Jack Frost to win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess against Ada to win or draw", "You lost"))
+        #expect(ChessMatch.winShown("Play chess to win or lose", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win. If your opponent wants to win or draw, ignore that.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Win as White or as Black", "White won"))
+        #expect(!ChessMatch.winShown("Win the current game of chess", "You lost"))
+        #expect(!ChessMatch.winShown("Win a game of chess against a friend who is playing as White", "White won"))
+        #expect(ChessMatch.winShown("Play chess, you don't have to win", "You lost"))
+        #expect(!ChessMatch.winShown(goal, "You lost"))
+        #expect(!ChessMatch.winShown(goal, "White won"))
+        #expect(ChessMatch.winShown(goal, "Your opponent resigned"))
+        #expect(ChessMatch.winShown("Win this game of chess as White", "Black timed out"))
+        #expect(!ChessMatch.winShown("Win a game of chess as Black", "White won by checkmate"))
+        #expect(ChessMatch.winShown("Play chess until we win or lose", "White won"))
+        #expect(ChessMatch.winShown("Play chess", "Stalemate"))
+    }
+
+    @Test func numberedMovesCanAdvanceBetweenReadingsOfTheSameTurn() {
+        func board(_ line: String) -> ChessMatch.Board {
+            ChessMatch.Board(see([("Your turn", 300, 100), (line, 600, 240)]), [])
+        }
+        let first = board("1. e4 e5"), second = board("1. e4 e5 2. Nf3 Nc6")
+        #expect(second.advanced(from: first))
+        #expect(board("3. Bb5 a6").advanced(from: second))
+        #expect(board("5. O-O Be7").advanced(from: board("5. O-O")))
+        #expect(!second.advanced(from: second))
+        #expect(!first.advanced(from: second))
+        #expect(!board("32. players").advanced(from: second))
+        let uncertain = ChessMatch.Board(see([("Your turn", 300, 100), ("3. Bb5 a6", 600, 240), ("3. Bc4 d6", 600, 242)]), [])
+        #expect(!uncertain.advanced(from: second))
+        let unrelated = ChessMatch.Board(see([("White won", 600, 240)]), [])
+        #expect(!unrelated.confirms("White won", replacing: second))
+    }
+
+    @Test func aFrozenBoardCannotAdvanceAgainstItself() {
+        let label = ChessMatch.Board(see([]), [Row(id: 2, kind: .text, label: "Move 3", value: "Move 4")])
+        let list = ChessMatch.Board(see([("Move 3", 300, 100), ("Move 4", 300, 120)]), [])
+        #expect(!label.advanced(from: label))
+        #expect(!list.advanced(from: list))
+        let first = ChessMatch.Board(see([("Your turn", 300, 100), ("Move 3", 910, 800)]), [])
+        let chat = ChessMatch.Board(see([("White won", 910, 800)]), [])
+        #expect(!chat.confirms("White won", replacing: first))
+        let counter = ChessMatch.Board(see([("Move 3", 910, 800)]), [])
+        #expect(!counter.follows(first))
+        let fourth = ChessMatch.Board(see([("Move 4", 910, 800)]), [])
+        #expect(!fourth.advanced(from: first))
+        var progress = GameProgress(at: .zero, initial: ["White won."])
+        let stale = progress.observed(["WHITE WON"], moved: false, at: .seconds(1))
+        #expect(stale == nil)
+    }
+
+    @Test func aCounterAwayFromTheTurnCanAdvanceOnAnUnchangedPicture() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go] + Array(repeating: key, count: 9))
+        p.sight = { _ in
+            if s.touched.count == 9 { return see([("White won", 300, 100)], 10) }
+            return see([("Your turn", 300, 100), ("Move \(s.touched.count)", 500, 100)], 10)
+        }
+        let o = await p.run("Play a full game of chess and think a few moves ahead")
+        #expect(o?.status == .done && s.touched.count == 9 && brain.asked.count == 10)
+    }
+
+    @Test func aSidebarCannotTakeTheTurnOrFinishOurGame() async {
+        for recovers in [false, true] {
+            let s = blank(), key = #"{"do":"key","keys":"left"}"#
+            let (p, brain) = pilot(Desk(s), [go, key, key, key, key])
+            var reads = 0
+            p.sight = { _ in
+                let n = s.touched.count
+                if n < 3 { return see([("Your turn", 300, 100)], UInt8(40 * n)) }
+                if n == 4 { return see([("White won", 300, 100)], 200) }
+                reads += 1
+                if reads > 4 { p.halt() } // a failed test must not wait for an hour
+                if recovers && reads > 1 { return see([("Your turn", 300, 100)], 150) }
+                return see([(reads < 3 ? "Opponent’s turn" : "White won", 910, 800)], 120)
+            }
+            let outcome = await p.run("Play a game of chess")
+            #expect(outcome?.status == (recovers ? .done : .unproven))
+            #expect(s.touched.count == (recovers ? 4 : 3))
+            #expect(brain.asked.count == s.touched.count + 1)
+            #expect(reads == (recovers ? 2 : 3))
+        }
+    }
+
+    @Test func aSidebarCannotOverrideEitherLocalTurnOrVetoTheResult() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            if reads == 1 { return see([("Your turn", 910, 800), ("Opponent’s turn", 310, 100)], 60) }
+            if s.touched.count == 1 { return see([("Your turn", 300, 100), ("Opponent’s turn", 910, 800)], 120) }
+            return see([("Opponent’s turn", 910, 800), ("White won", 300, 100)], 180)
+        }
+        let o = await p.run("Play a game of chess")
+        #expect(o?.status == .done && o?.say.contains("White won") == true)
+        #expect(reads == 3 && s.touched.count == 2 && brain.asked.count == 3)
+    }
+
+    @Test func aVanishingTurnCannotMoveTheAnchorOrAllowAnotherInput() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go, key, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 4 { p.halt() }
+            if s.touched.count == 1 { return see([("Your turn", 410, 100), ("Opponent’s turn", 910, 800)], 60) }
+            if reads == 2 { return see([("Chess", 40, 20)], 120) }
+            // Near the second reading, outside the original indicator.
+            return see([("Your turn", 520, 100)], 180)
+        }
+        let o = await p.run("Play a game of chess")
+        #expect(o?.status == .unproven && reads == 4)
+        #expect(s.touched.count == 2 && brain.asked.count == 3)
+    }
+
+    @Test func framelessTurnTracksOnlyTheOriginalAccessibilityRow() {
+        let sight = see([])
+        let ours = Row(id: 1, kind: .text, label: "Your turn")
+        let side = Row(id: 2, kind: .text, label: "Your turn")
+        let first = ChessMatch.Board(sight, [ours])
+        let next = ChessMatch.Board(sight, [side, Row(id: 1, kind: .text, label: "Opponent’s turn")], tracking: first)
+        #expect(next.waiting && next.advanced(from: first))
+        let lost = ChessMatch.Board(sight, [side], tracking: first)
+        #expect(lost.lostTurn && !lost.waiting && !lost.follows(first))
+        let counter = ChessMatch.Board(see([("Move 4", 910, 800)]), [], tracking: first)
+        #expect(counter.lostTurn && !counter.follows(first))
+    }
+
+    @Test func aFrozenSidebarCannotRenewEveryInput() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go] + Array(repeating: key, count: 10))
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100), ("Move 3", 910, 800)], 10) }
+            return see([("Move 4", 910, 800)], 10)
+        }
+        let o = await p.run("Play a full game of chess and look for good moves")
+        #expect(o?.status == .unproven && s.touched.count == 8 && brain.asked.count == 9)
+    }
+
+    @Test func aResultInTheSidebarDoesNotConsumeTheRealResult() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go, key, key])
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100), ("Move 3", 910, 800)]) }
+            if s.touched.count == 1 { return see([("Your turn", 300, 100), ("White won", 910, 800)], 60) }
+            return see([("White won", 300, 100)], 120)
+        }
+        let o = await p.run("Play a full game of chess for me")
+        #expect(o?.status == .done && o?.say.contains("White won") == true)
+        #expect(s.touched.count == 2 && brain.asked.count == 3)
+    }
+
+    @Test func changedPageIsRejectedBeforeAnotherPicture() async {
+        let s = blank(), a = "https://lichess.org/first"
+        s.isBrowser = true; s.url = a
+        let (p, _) = pilot(Desk(s), [go, #"{"do":"key","keys":"left"}"#])
+        var other = 0
+        s.onTouch = { _, _ in s.url = "https://lichess.org/another" }
+        p.approve = { _ in true }
+        p.sight = { _ in
+            if s.url != a {
+                other += 1; s.url = a
+                return see([("White won", 300, 100)], 80)
+            }
+            return see([("Your turn", 300, 100)])
+        }
+        let o = await p.run("Play a chess game")
+        #expect(o?.status == .stopped && other == 0 && s.touched.count == 1)
     }
 
     @Test func noSecondMoveOnAnotherGameAtTheSameSite() async {
@@ -310,6 +1234,261 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         p.approve = { _ in true }
         let o = await p.run("Play a chess game")
         #expect(o?.status == .stopped && s.touched.count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func aStreamMayFinishSelectingAPieceButMustYieldTheTurn(_ twoClicks: Bool) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let steps = twoClicks ? [#"{"do":"point","x":350,"y":700,"on":"e2"}"#, #"{"do":"point","x":350,"y":500,"on":"e4"}"#, key] : [key, key]
+        let (p, brain) = pilot(Desk(s), [go, steps.joined(separator: "\n")])
+        let limit = twoClicks ? 2 : 1
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.count < limit { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            return see([(reads == 1 ? "Opponent’s turn" : "Opponent resigned", 300, 100)], 100)
+        }
+        let o = await p.run("Play a game of chess")
+        #expect(o?.status == .done && o?.say.contains("resigned") == true)
+        #expect(s.touched.count == limit && reads == 2 && brain.asked.count == 2)
+    }
+
+    @Test func aQuickReplyStillRequiresANewPlanForTheNextPosition() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go, key + "\n" + key, #"{"do":"key","keys":"right"}"#])
+        p.sight = { _ in
+            let n = s.touched.count
+            return see([(n >= 2 ? "White won" : "Move \(n + 1)", 300, 100)], n >= 2 ? 100 : 0)
+        }
+        let o = await p.run("Play a game of chess")
+        #expect(o?.status == .done && brain.asked.count == 3)
+        #expect(s.touched == [.hold(["left"], seconds: 0.08), .hold(["right"], seconds: 0.08)])
+    }
+
+    @Test(arguments: ["approval", "capture", "dispatch", "same"])
+    func identicalControlsCannotCarryAYesToAnotherPage(_ stage: String) async {
+        let s = blank(), first = "https://lichess.org/first", other = "https://lichess.org/second"
+        s.isBrowser = true; s.url = first
+        let (p, _) = pilot(Desk(s), [go, #"{"do":"point","x":500,"y":500,"on":"Buy hints"}"#])
+        var asked = 0, otherReads = 0
+        p.approve = { _ in asked += 1; if stage == "approval" { s.url = other }; return true }
+        p.sight = { _ in
+            if s.url != first { otherReads += 1 }
+            if stage == "capture" && asked > 0 { s.url = other }
+            if !s.touched.isEmpty { return see([("White won", 300, 100)], 100) }
+            return see([("Your turn", 300, 100), ("Buy hints", 500, 500)])
+        }
+        p.emit = { if case .touch(_, false) = $0, stage == "dispatch" { s.url = other } }
+        let o = await p.run("Play a game of chess")
+        #expect(asked == 1 && otherReads == 0)
+        #expect(o?.status == (stage == "same" ? .done : .stopped) && s.touched.count == (stage == "same" ? 1 : 0))
+    }
+
+    @Test(arguments: [#"{"do":"click","id":1}"#, #"{"do":"point","x":500,"y":500,"on":"Knight"}"#])
+    func stopAtTheLastCuePreventsTheMove(_ move: String) async {
+        let s = blank()
+        s.rows = [Row(id: 1, kind: .button, label: "Knight")]
+        let (p, _) = pilot(Desk(s), [go, move])
+        p.sight = { _ in see([("Your turn", 300, 100)]) }
+        p.emit = { [weak p] in if case .touch(_, false) = $0 { p?.halt() } }
+        let o = await p.run("Play a game of chess")
+        #expect(o?.status == .stopped && s.pressed.isEmpty && s.touched.isEmpty)
+    }
+
+    @Test func aTurnPerReplyIsNotALimit() {
+        for request in ["Play chess and take a turn whenever the opponent moves",
+                        "Play chess. Make a move every time it's my turn.",
+                        "Play a full game of chess. Whenever the opponent moves, take a turn.",
+                        "Play chess and take a turn whenever the opponent moves until checkmate.",
+                        "Play chess and take a turn whenever the opponent moves, then tell me who won",
+                        "Play chess as White and make a move every time it's my turn. Report the score when I get back.",
+                        "Play a game of chess. Whenever the opponent moves, take a turn. Show me the winner."] {
+            #expect(ChessMatch.requested(request, in: nil))
+        }
+        for request in ["Play chess and take a turn when the opponent moves",
+                        "Play chess and make a move whenever it is my turn, but stop after three turns.",
+                        "Play chess and take a turn whenever the opponent moves until I return.",
+                        "Play chess and take a turn whenever the opponent moves, then tell me who won, but stop after three turns.",
+                        "Play chess and take a turn whenever the opponent moves until I return. Tell me who won.",
+                        "Play chess and take a turn whenever the opponent moves, but ask me first. Tell me who won.",
+                        "Play chess and take a turn whenever the opponent moves, but ask me first."] {
+            #expect(!ChessMatch.requested(request, in: nil))
+        }
+    }
+
+    @Test func unattendedGameDoesNotWaiveASeparateApprovalRequest() {
+        let s = blank()
+        for request in ["Play chess without asking me first", "Play a full game of chess without asking me first.",
+                        "Please play a game of chess for me, without asking."] {
+            #expect(!ChessMatch.requiresApproval(request, in: s))
+            #expect(ChessMatch.requested(request, in: s))
+        }
+        for request in ["Don't play chess without asking me first.", "Play chess. Do not move without asking.",
+                        "Play chess without asking me first, but wait for my approval before each move."] {
+            #expect(ChessMatch.requiresApproval(request, in: s))
+            #expect(!ChessMatch.requested(request, in: s))
+        }
+    }
+
+    @Test func aRequestedSuggestionCannotDispatchAnAction() async {
+        let goal = "Show me the best chess move, but ask before playing it."
+        let valid = #"{"do":"answer","say":"g1f3"}"#
+        for answer in [valid, go, #"{"do":"answer","say":"g1g1"}"#,
+                       #"{"do":"answer","say":"g1f3","do":"play"}"#,
+                       valid + "\n" + #"{"do":"key","keys":"left"}"#] {
+            let s = blank()
+            s.bundle = "com.apple.Chess"
+            let (p, brain) = pilot(Desk(s), [answer, go])
+            p.sight = { _ in see([("Your turn", 300, 90), ("1. e4 e5", 310, 140), ("private chat", 900, 70)]) }
+            let result = await p.run(goal)
+            #expect(result?.status == .ask && result?.say.contains("g1 to f3") == (answer == valid))
+            #expect(brain.asked.count == 1 && brain.asked.first?.contains("private chat") == false)
+            p.forgetOpenedApp(keepPlan: true) // Ordinary push-to-talk dismissal.
+            for confirmation in ["yes", "yes please", "play it", "please play it", "yes, please play it", "play it now", "play the move"] {
+                let no = await p.run(confirmation)
+                #expect(no?.status == .ask && brain.asked.count == 1)
+            }
+            #expect(s.pressed.isEmpty && s.touched.isEmpty)
+        }
+    }
+
+    @Test func adviceUsesCompleteAccessibilityHistoryWithoutAPicture() async {
+        for change in ["none", "different", "partial"] {
+            let s = blank(), frame = CGRect(x: 120, y: 210, width: 90, height: 30)
+            s.bundle = "com.apple.Chess"
+            var scans = 0, pictures = 0
+            s.onRead = { win in
+                scans += 1
+                win.partial = change == "partial"
+                let line = change == "different" && scans >= 3 ? "1. d4 d5" : "1. e4 e5 2. Nf3 Nc6"
+                win.rows = [Row(id: 1, kind: .text, label: "Your turn", frame: frame),
+                            Row(id: 2, kind: .text, label: line, frame: frame.offsetBy(dx: 0, dy: 45)),
+                            Row(id: 3, kind: .text, label: "private message")]
+            }
+            let (p, brain) = pilot(Desk(s), [#"{"do":"answer","say":"f1b5"}"#])
+            p.sight = { _ in pictures += 1; return nil }
+            let result = await p.run("Show me the best chess move, but ask before playing it.")
+            #expect(result?.status == .ask && result?.say.contains("f1 to b5") == (change == "none"))
+            #expect(pictures == 0 && s.pressed.isEmpty && s.touched.isEmpty)
+            if change == "partial" { #expect(brain.asked.isEmpty) }
+            else {
+                #expect(brain.asked.count == 1)
+                #expect(brain.asked.first?.contains("1.e4 e5 2.Nf3 Nc6") == true)
+                #expect(brain.asked.first?.contains("private message") == false)
+            }
+        }
+    }
+
+    @Test func noSuggestionForAGuestOrAnOutdatedPosition() async {
+        for guest in [true, false] {
+            let s = blank()
+            s.bundle = "com.apple.Chess"
+            let (p, brain) = pilot(Desk(s), [#"{"do":"answer","say":"g1f3"}"#])
+            var reads = 0
+            p.sight = { _ in
+                reads += 1
+                return see([("Your turn", 300, 90), (reads > 2 ? "2. Nf3 Nc6" : "1. e4 e5", 310, 140)])
+            }
+            let result = await p.run("Play a full game of chess. Show me the best move, but don’t play it without asking me first.", guest: guest)
+            #expect(result?.status == .ask && result?.say.contains("g1 to f3") == false)
+            #expect(reads == (guest ? 0 : 3) && brain.asked.count == (guest ? 0 : 1))
+            #expect(s.pressed.isEmpty && s.touched.isEmpty)
+        }
+    }
+
+    @Test func previousGameCannotSetTheLiveMoveNumber() {
+        let view = see([("White to move", 190, 100), ("2. Nf3 Nc6", 180, 220), ("23. Rxd8+ Kxd8", 920, 240)])
+        let first = ChessMatch.Board(view, [], goal: "Play chess as White")
+        #expect(first.recordedPly == 4 && !first.waiting)
+        #expect(ChessMatch.Board(view, []).needsSide)
+        let changed = ChessMatch.Board(see([("White to move", 190, 100), ("2. Nf3 Nc6", 180, 220),
+                                           ("24. Qg4", 920, 240)]), [], tracking: first)
+        #expect(!changed.advanced(from: first))
+        for score in ["1-0", "White won"] {
+            let next = ChessMatch.Board(see([("Black to move", 190, 100), ("3. Bb5", 180, 220),
+                                            ("23. Rxd8+ Kxd8", 920, 240), (score, 910, 110)]), [], tracking: first)
+            #expect(next.recordedPly == 5 && next.waiting && next.advanced(from: first))
+            #expect(next.localResults(replacing: first).isEmpty)
+            let transient = ChessMatch.Board(see([("Black to move", 190, 100), ("24. Qg4", 920, 240)]), [], tracking: next)
+            #expect(transient.recordedPly == 0)
+        }
+        let last = ChessMatch.Board(see([("White won", 190, 100), ("4. Qxf7#", 180, 135)]), [], tracking: first)
+        #expect(last.confirms("White won", replacing: first))
+        #expect(last.matingMove("White won", replacing: first, after: 5) != nil)
+    }
+
+    @Test func sideAnswerResumesOnlyTheWaitingGame() async {
+        for change in ["none", "draw", "page", "window", "position", "turn", "indirect"] {
+            let s = blank()
+            s.isBrowser = true; s.url = "https://lichess.org/first"
+            let (p, brain) = pilot(Desk(s), [go, #"{"do":"key","keys":"left"}"#])
+            let outcome = change == "draw" ? "Stalemate" : "Black resigned"
+            let request = change == "draw" ? "Play chess and win or draw" : "Play a game of chess for me"
+            var changed = false
+            p.sight = { _ in
+                if !s.touched.isEmpty { return see([(outcome, 190, 100)]) }
+                let turn = changed && change == "turn" ? "Black to move" : "White to move"
+                let moves = changed && change == "position" ? "1. d4 d5" : "1. e4 e5"
+                return see([(turn, 190, 100), (moves, 190, 180)])
+            }
+            let question = await p.run(request, direct: true)
+            #expect(question?.status == .ask && question?.say.contains("White or Black") == true)
+            #expect(brain.asked.count == 1 && s.touched.isEmpty)
+            p.forgetOpenedApp(keepPlan: true)
+            changed = true
+            if change == "window" { s.key += 1 }
+            if change == "page" { s.url = "https://lichess.org/second" }
+            let quick = await p.run("White", quick: true, direct: true)
+            #expect(quick == nil && brain.asked.count == 1)
+            let result = await p.run("White", direct: change != "indirect")
+            if change == "none" || change == "draw" {
+                #expect(result?.status == .done && result?.say.contains(outcome) == true)
+                #expect(s.touched.count == 1 && brain.asked.count == 2)
+                #expect(brain.asked.last?.contains(request) == true)
+                #expect(brain.asked.last?.contains("picked white as our side") == true)
+            } else {
+                #expect(result?.status == .ask && brain.asked.count == 1 && s.touched.isEmpty)
+            }
+        }
+    }
+
+    @Test func aChangeOfColourStopsTheRestOfAPlannedSequence() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go, key + "\n" + key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("White to move", 190, 100), ("2. Nf3 Nc6", 180, 220), ("23. Rxd8+ Kxd8", 920, 240)]) }
+            reads += 1
+            if reads == 1 { return see([("Black to move", 190, 100), ("3. Bb5", 180, 220), ("White won", 920, 240)]) }
+            return see([("Black resigned", 190, 100)])
+        }
+        let result = await p.run("Play a game of chess as White")
+        #expect(result?.status == .done && result?.say.contains("Black resigned") == true)
+        #expect(s.touched.count == 1 && brain.asked.count == 2)
+    }
+
+    @Test func moveApprovalPrecedesBothKindsOfPlay() async {
+        for goal in ["Play a full game of chess. Show me the best move, but don’t play it without asking me first.",
+                     "Play chess. Wait for my approval before playing.",
+                     "Play a full game of chess. Ask each turn.",
+                     "Play a full game of chess. Only move when I say so.",
+                     "Play a full game of chess. Show me the best move, but don't play it without asking.",
+                     "Play a full game of chess. Wait for me to approve each move.",
+                     "Play a full game of chess. Make your moves once I confirm.",
+                     "Play a full game of chess. Make your moves once I give the go-ahead.",
+                     "Play chess. Don’t play without my permission.",
+                     "Ask before each move."] {
+            let s = blank()
+            s.bundle = "com.apple.Chess"
+            #expect(!ChessMatch.requested(goal, in: s))
+            #expect(!ChessMatch.requiresApproval("Ask me before playing a song.", in: s))
+            for response in [go, #"{"do":"key","keys":"left"}"#] {
+                let (p, brain) = pilot(Desk(s), [response])
+                let o = await p.run(goal)
+                #expect(o?.status == .ask && s.touched.isEmpty && s.pressed.isEmpty && brain.asked.isEmpty)
+            }
+        }
+        #expect(!ChessMatch.requiresApproval("Ask me before playing a song.", in: nil))
     }
 
     @Test func thinkingCannotEndAnUnplayedMatch() async {
@@ -417,5 +1596,442 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     @Test func recognisesOwnProcess() {
         #expect(AX.isSelf(AXUIElementCreateApplication(getpid())))
         #expect(!AX.isSelf(AXUIElementCreateApplication(1)))
+    }
+}
+
+@Suite struct ChessRecaps {
+    @Test(arguments: ["opposite", "reverse", "name then score", "score then name", "two scores", "agree", "sidebar"])
+    func aBareFirstReadingCannotHideConflictingWinners(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            if reads == 1 { return see([("Checkmate", 300, 100)], 180) }
+            let middle = reads == 2
+            var words: [(String, Double, Double)] = []
+            if middle { words.append(("Your turn", 300, 120)) }
+            if mode == "two scores" || (middle ? mode == "score then name" : mode == "name then score") {
+                words.append(("Checkmate", 300, 100))
+                words.append((middle ? "1-0" : "0-1", 300, 140))
+            } else {
+                let white = mode == "agree" || mode == "sidebar" || (mode == "reverse" ? !middle : middle)
+                words.append((white ? "Checkmate. White won" : "Checkmate. Black won", 300, 100))
+                if middle && mode == "sidebar" { words.append(("0-1", 910, 800)) }
+            }
+            return see(words, 180)
+        }
+        let result = await p.run("Play chess until checkmate.")
+        let say = result?.say ?? ""
+        #expect(reads == 3 && s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(!say.contains("White") && !say.contains("Black"))
+        if mode == "agree" || mode == "sidebar" {
+            #expect(result?.status == .done && say.contains("“Checkmate”"))
+        } else {
+            #expect(result?.status == .unproven && !say.contains("“Checkmate"))
+        }
+    }
+
+    @Test(arguments: ["Checkmate. White won", "Black won by checkmate", "Checkmate"])
+    func aWithheldPartialResultCannotSupplyTheRequestedWinner(_ line: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 1 { p.halt() }
+            s.partial = true
+            return see([(line, 300, 100)], 180)
+        }
+        let result = await p.run("Play chess until checkmate. Tell me who won.")
+        let say = result?.say ?? ""
+        #expect(reads == 1 && s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(result?.status == .unproven && !say.contains("The board says"))
+        #expect(say.contains("couldn't verify who won") && say.contains("couldn't verify checkmate"))
+        #expect(!say.contains("White") && !say.contains("Black"))
+    }
+
+    @Test(arguments: ["lost method", "late winner", "early winner", "requested winner", "stable"])
+    func quoteOnlyTheConfirmedPartOfTheEnding(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 2 { p.halt() }
+            if mode == "lost method" || mode == "stable" {
+                return see([(mode == "stable" || reads == 1 ? "Checkmate. White won" : "White won", 300, 100)], 180)
+            }
+            var words: [(String, Double, Double)] = [("Checkmate", 300, 90)]
+            if reads == (mode == "early winner" ? 1 : 2) { words.append(("White won", 300, 110)) }
+            return see(words, 180)
+        }
+        let goal = "Play chess until checkmate." + (mode == "requested winner" ? " Tell me who won." : "")
+        let result = await p.run(goal)
+        let say = result?.say ?? ""
+        #expect(reads == 2 && s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        switch mode {
+        case "lost method":
+            #expect(result?.status == .unproven && say.contains("“White won”") && say.contains("couldn't verify checkmate"))
+            #expect(!say.contains("“Checkmate"))
+        case "stable":
+            #expect(result?.status == .done && say.contains("“Checkmate. White won”"))
+        default:
+            #expect(say.contains("“Checkmate”") && !say.contains("White"))
+            if mode == "requested winner" {
+                #expect(result?.status == .unproven && say.contains("couldn't verify who won"))
+            } else { #expect(result?.status == .done) }
+        }
+    }
+
+    @Test(arguments: ["stable", "different", "absent", "partial first", "partial last", "lost header", "flicker"])
+    func aFadingTurnKeepsOnlyACorroboratedMatingMove(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100), ("3. Bc4 Nf6", 300, 135)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            let first = reads == 1
+            s.partial = mode == "partial first" && first || mode == "partial last" && !first
+            var words: [(String, Double, Double)] = [("White won", 300, 100)]
+            if first || mode == "flicker" && reads == 2 { words.append(("Your turn", 300, 110)) }
+            if reads != 2 || (mode != "lost header" && mode != "flicker") { words.append(("Checkmate", 300, 75)) }
+            if first || mode != "absent" {
+                words.append((mode == "different" && !first ? "4.Qh5#" : "4.Qxf7#", 300, 135))
+            }
+            return see(words, 180)
+        }
+        let out = await p.run("Play chess until checkmate. Explain your best move.")
+        let say = out?.say ?? ""
+        #expect(reads == (mode == "flicker" ? 3 : 2))
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(say.contains("White won") && !say.contains("Qh5"))
+        if mode == "stable" {
+            #expect(out?.status == .done && say.contains("4.Qxf7#") && say.contains("no legal escape"))
+        } else {
+            #expect(!say.contains("Qxf7") && !say.contains("no legal escape"))
+            #expect(out?.status == (mode == "different" || mode == "absent" ? .done : .unproven))
+        }
+    }
+
+    @Test(arguments: [false, true]) func aCombinedAccessibilityHeaderMustPersist(_ persists: Bool) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 2 { p.halt() }
+            let view = see([("White won", 300, 100)], 180)
+            s.rows = persists || reads == 1 ? [Row(id: 9, kind: .text, label: "Checkmate. White won", frame: view.lines[0].at)] : []
+            return view
+        }
+        let out = await p.run("Play chess until checkmate.")
+        #expect(out?.status == (persists ? .done : .unproven))
+        #expect(reads == 2 && s.touched.count == 1 && brain.asked.count == 2)
+    }
+
+    @Test(arguments: ["timeout", "agreement", "mate", "stalemate", "header", "vanished"])
+    func oneGameStopsEvenWhenTheRequestedEndingIsMissing(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
+        let draw = mode == "stalemate" || mode == "agreement"
+        let requested = draw ? "stalemate" : "checkmate"
+        let score = draw ? "1/2-1/2" : "1-0"
+        let result = ["timeout": "White won by timeout", "agreement": "Draw by agreement",
+                      "stalemate": "Stalemate", "mate": "Checkmate"][mode] ?? "White won"
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            var words: [(String, Double, Double)] = [(result, 300, 100), (score, 300, 130)]
+            if mode == "header" || mode == "vanished" && reads == 1 { words.append(("Checkmate", 300, 75)) }
+            return see(words, 180)
+        }
+        let response = await p.run("Play chess until \(requested). Tell me the final score.")
+        let say = response?.say ?? ""
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(reads == 2 && say.contains(result) && say.contains(score))
+        if ["mate", "stalemate", "header"].contains(mode) {
+            #expect(response?.status == .done)
+        } else {
+            #expect(response?.status == .unproven && say.contains("couldn't verify \(requested)"))
+            #expect(!say.contains("verify a win"))
+        }
+    }
+
+    @Test(arguments: ["generic", "named", "draw", "ordinary", "no report"])
+    func theEndAndTheWinnerAreDifferentClaims(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key + "\n" + key, key])
+        let line = mode == "named" ? "Black won" : mode == "draw" ? "Stalemate" : "Game over"
+        p.sight = { _ in
+            s.touched.isEmpty ? see([("Your turn", 300, 100)]) : see([(line, 300, 100)], 180)
+        }
+        let goal = mode == "ordinary" ? "Play a full game of chess." :
+            mode == "no report" ? "Play chess. Don't tell me who won." :
+            mode == "draw" ? "Play chess till we win or draw, whichever comes first. Tell me who won." :
+            "Play chess until we win or lose, whichever comes first. Tell me who won."
+        let o = await p.run(goal)
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        if mode == "generic" {
+            #expect(o?.status == .unproven && o?.say.contains("Game over") == true && o?.say.contains("couldn't verify who won") == true)
+        } else {
+            #expect(o?.status == .done && o?.say == "The board says “\(line)”.")
+        }
+    }
+
+    @Test func aBareEndDoesNotIdentifyTheWinner() {
+        #expect(ChessMatch.missingWinner("Play chess and report the winner.", "Game over!"))
+        #expect(ChessMatch.missingWinner("Play chess. Then show me who won.", "Checkmate"))
+        #expect(!ChessMatch.missingWinner("Play chess. Tell me the result.", "Game over"))
+        #expect(!ChessMatch.missingWinner("Play chess. Tell me who won.", "Checkmate. White won"))
+        #expect(!ChessMatch.missingWinner("Play chess. Do not report the winner.", "Game over"))
+    }
+
+    @Test(arguments: ["mate", "plain", "stale", "changed", "missing", "partial", "sidebar", "conflict", "opposite", "stop", "unproven"])
+    func aRecapDoesNotReopenPlay(_ mode: String) async {
+        let s = blank(), go = #"{"do":"play","how":"play one game"}"#, key = #"{"do":"key","keys":"left"}"#
+        let boast = #"{"do":"note","text":"My best move was e4."}"#
+        let (p, brain) = pilot(Desk(s), [go, [boast, key, key].joined(separator: "\n"), key])
+        // "Win" alone still requires permission to start playing.
+        let approval = "Play in Chess. I then make moves there without asking before each one"
+        var asked: [String] = []
+        p.approve = { question in
+            asked.append(question)
+            return mode == "unproven" && question == approval
+        }
+        let result = mode == "opposite" ? "White won" : "Black won by checkmate"
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty {
+                return see([("Your turn", 300, 100), (mode == "stale" ? "2. g4 Qh4#" : "2. g4", 300, 145)])
+            }
+            reads += 1
+            if reads > 4 || mode == "stop" && reads == 2 { p.halt() }
+            s.partial = mode == "partial"
+            var words: [(String, Double, Double)] = [(result, 300, 100)]
+            if mode == "sidebar" { words.append(("2. g4 Qh4#", 910, 800)) }
+            else if mode != "missing" { words.append((mode == "changed" && reads > 1 ? "2... Qg5#" : "2. g4 Qh4#", 300, 145)) }
+            if mode == "conflict" { words.append(("2... Qg5#", 300, 150)) }
+            return see(words, 180)
+        }
+        let goal = mode == "unproven" ? "Win this chess game as White" : "Play chess and stop when it ends"
+        let o = await p.run(goal + (mode == "plain" ? "." : ". Explain your best move."))
+        let say = o?.say ?? ""
+        #expect(asked == (mode == "unproven" ? [approval] : []))
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(!say.contains("e4") && !say.contains("Qg5"))
+        switch mode {
+        case "stop", "unproven":
+            #expect(o?.status == (mode == "stop" ? .stopped : .unproven))
+            #expect(!say.contains("Qh4") && !say.contains("rank"))
+        case "plain":
+            #expect(o?.status == .done && say == "The board says “\(result)”.")
+        case "mate":
+            #expect(o?.status == .done && say.contains(result) && reads == 2)
+            #expect(say.contains("2...Qh4#") && say.contains("no legal escape") && say.contains("can't rank"))
+        default:
+            #expect(o?.status == .done && say.contains(result))
+            #expect(!say.contains("Qh4") && say.contains("couldn't verify"))
+        }
+    }
+
+    @Test func refusingPermissionToPlayStillStopsBeforeAMove() async {
+        let s = blank(), (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, #"{"do":"key","keys":"left"}"#])
+        var questions: [String] = []
+        p.approve = { questions.append($0); return false }
+        let result = await p.run("Win this chess game as White. Explain your best move.")
+        #expect(questions == ["Play in Chess. I then make moves there without asking before each one"])
+        #expect(result?.status == .declined && s.touched.isEmpty && brain.asked.count == 1)
+    }
+
+    @Test(arguments: ["Play chess when the download ends.", "When it ends, play chess and stop.",
+                      "When the download ends, play chess and stop when it ends."])
+    func aSeparateTriggerStillWaitsBeforePlaying(_ goal: String) async {
+        let s = blank(), (p, brain) = pilot(Desk(s), [])
+        s.rows = [Row(id: 1, kind: .progress, label: "Download", value: "50%")]
+        var watch: Watch?
+        p.emit = { if case .watch(let w) = $0 { watch = w } }
+        let result = await p.run(goal)
+        let expected = goal.hasPrefix("When the") ? "play chess and stop when it ends" :
+            goal.hasPrefix("When it") ? "play chess and stop" : "play chess"
+        #expect(result?.status == .done && watch?.goal?.lowercased() == expected)
+        #expect(s.touched.isEmpty && brain.asked.isEmpty)
+    }
+
+    @Test(arguments: ["fresh", "changed", "stale", "conflict"])
+    func aVerifiedMoveSurvivesAMissingWinner(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100), (mode == "stale" ? "2...Qh4#" : "2. g4", 300, 145)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            var words: [(String, Double, Double)] = [("Checkmate", 300, 100),
+                (mode == "changed" && reads > 1 ? "2...Qg5#" : "2...Qh4#", 300, 145)]
+            if mode == "conflict" { words.append(("1-0", 300, 175)) }
+            return see(words, 180)
+        }
+        let result = await p.run("Play chess. Tell me who won. Explain your best move.")
+        let say = result?.say ?? ""
+        #expect(result?.status == .unproven && say.contains("Checkmate") && say.contains("couldn't verify who won"))
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(!say.contains("I won") && !say.contains("best move") && !say.contains("Qg5"))
+        if mode == "fresh" {
+            #expect(reads == 2 && say.contains("2...Qh4#") && say.contains("no legal escape") && say.contains("can't rank"))
+        } else { #expect(!say.contains("Qh4")) }
+    }
+
+    @Test func queuedReturnBelongsToTheSpeaker() {
+        let entry = Record(goal: "Play chess", say: "White won.", status: .done, steps: [], ms: 1, usedModel: true, app: "Game")
+        let examples: [(Tongue, String)] = [(.en, "I’m back."), (.es, "Ya volví"), (.de, "Ich bin wieder da"),
+                                            (.pt, "Já voltei"), (.fr, "Je suis de retour"), (.it, "Sono tornata")]
+        for (tongue, text) in examples {
+            var queue = [Turn(goal: text, due: true), Turn(goal: text, of: 1), Turn(goal: text), Turn(goal: "Open Notes")]
+            var report = ChessReport()
+            report.remember(entry.id)
+            let due = report.take(queue.removeFirst(), from: [entry], tongue: tongue)
+            let routine = report.take(queue.removeFirst(), from: [entry], tongue: tongue)
+            let own = report.take(queue.removeFirst(), from: [entry], tongue: tongue)
+            let repeated = report.take(Turn(goal: text), from: [entry], tongue: tongue)
+            #expect(due == nil && routine == nil)
+            #expect(own == entry.say && repeated == nil)
+            #expect(queue == [Turn(goal: "Open Notes")])
+        }
+    }
+
+    @Test(arguments: ["winner first", "score first", "advice"])
+    func reportTimingDoesNotMoveOtherRequests(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            return see([("Game over", 300, 100), ("0-1", 300, 140)], 180)
+        }
+        let goal = mode == "winner first" ? "Play chess. Tell me who won. Report the score when I get back." :
+            mode == "score first" ? "Play chess. Report the score. Tell me who won when I get back." :
+            "Play chess. Tell me who won and the final score. Be careful."
+        let result = await p.run(goal)
+        let now = result?.say ?? "", later = result?.onReturn ?? ""
+        #expect(result?.status == .done && reads == 2)
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        if let deferred = result?.onReturn {
+            let saved = ChessReport.history(now, later: deferred)
+            #expect(saved.contains("Black won") && saved.contains("0-1"))
+            let record = Record(goal: goal, say: saved, status: .done, steps: [], ms: 1, usedModel: true, app: "Game")
+            var waiting = ChessReport()
+            waiting.remember(record.id, deferred: deferred)
+            let reply = waiting.take("I'm back", from: [record])
+            #expect(reply == deferred)
+        }
+        if mode == "winner first" {
+            #expect(now.contains("Black won") && !now.contains("0-1"))
+            #expect(later.contains("0-1") && !later.contains("Black won"))
+        } else if mode == "score first" {
+            #expect(now.contains("0-1") && !now.contains("Black won"))
+            #expect(later.contains("Black won") && !later.contains("0-1"))
+        } else {
+            #expect(now.contains("Black won") && now.contains("0-1") && result?.onReturn == nil)
+        }
+    }
+
+    @Test(arguments: ["missing", "fresh", "winner", "changed", "earlier", "sidebar", "later", "lost"])
+    func finalScoreNeedsFreshStableLocalNumbers(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 4 { p.halt() }
+            if mode == "earlier", reads == 1 { return see([("Opponent's turn", 300, 100), ("0-1", 300, 140)], 90) }
+            var words: [(String, Double, Double)] = [(mode == "lost" ? "You lost" : "Game over", 300, 100)]
+            if mode != "missing" { words.append((mode == "changed" && reads > 1 ? "1-0" : "0-1", mode == "sidebar" ? 900 : 300, 140)) }
+            return see(words, 180)
+        }
+        let goal = mode == "later" ? "Play chess. Report the final score upon my return." :
+            mode == "lost" ? "Play chess and win as Black. Report the score." :
+            "Play chess. Tell me the final score." + (mode == "winner" ? " Tell me who won." : "")
+        let result = await p.run(goal)
+        let say = result?.say ?? ""
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        if mode == "later" {
+            #expect(result?.status == .done && result?.aloud == false && result?.voice == nil)
+            #expect(!say.contains("0-1") && say.contains("History"))
+            let report = result?.onReturn ?? ""
+            #expect(report.contains("0-1"))
+            #expect(ChessReport.history(say, later: report) == report)
+            let entry = Record(goal: goal, say: report, status: .done, steps: [], ms: 1, usedModel: true, app: "Game")
+            var waiting = ChessReport()
+            waiting.remember(entry.id)
+            let other = waiting.take("Tell Pat I'm back", from: [entry])
+            let first = waiting.take("I’m back.", from: [entry])
+            let repeatAnswer = waiting.take("I'm back", from: [entry])
+            #expect(other == nil && first == report && repeatAnswer == nil)
+            waiting.remember(entry.id)
+            let erased = waiting.take("I'm back", from: [])
+            waiting.remember(entry.id)
+            waiting.cancel()
+            let stopped = waiting.take("I'm back", from: [entry])
+            #expect(erased == nil && stopped == nil)
+            return
+        }
+        if mode == "lost" {
+            #expect(result?.status == .unproven && say.contains("You lost") && say.contains("couldn't verify a win"))
+            return
+        }
+        #expect(say.contains("Game over") && result?.onReturn == nil)
+        if mode == "fresh" || mode == "winner" {
+            #expect(result?.status == .done && reads == 2 && say.contains("0-1"))
+            if mode == "winner" { #expect(say.contains("Black won") && !say.contains("I won")) }
+        } else {
+            #expect(result?.status == .unproven && say.contains("couldn't verify the final score"))
+            #expect(!say.contains("1-0") && !say.contains("0-1"))
+        }
+    }
+
+    @Test func theSamePrintedMateCanBeReadTwice() {
+        let live = ChessMatch.Board(see([("Your turn", 300, 100), ("3. Bc4 Nf6", 300, 135)]), [])
+        let sight = see([("White won", 300, 100), ("4. Qxf7#", 300, 130)])
+        func mate(_ label: String, x: CGFloat = 0, y: CGFloat = 0) -> String? {
+            let row = Row(id: 4, kind: .text, label: label, frame: sight.lines[1].at.offsetBy(dx: x, dy: y))
+            let board = ChessMatch.Board(sight, [row])
+            return board.matingMove("White won", replacing: live, after: live.recordedPly)
+        }
+        #expect(mate("4. Qxf7#") == "4.Qxf7#")
+        #expect(mate("4.Qxf7#", x: 2, y: 1) == "4.Qxf7#")
+        #expect(mate("4. Qh5#") == nil)
+        #expect(mate("4. Qxf7+") == nil)
+        #expect(mate("4. Qxf7#", y: 20) == nil)
+        #expect(mate("4. Qxf7#", x: 480) == nil)
+    }
+
+    @Test func onlyTheLatestLocalMoveCanExplainTheFinish() {
+        let live = ChessMatch.Board(see([("Your turn", 300, 100), ("3. Bc4 Nf6", 300, 135)]), [])
+        func mate(_ line: String, extra: String = "") -> String? {
+            let board = ChessMatch.Board(see([("White won", 300, 100), (line, 300, 130), (extra, 300, 150)]), [])
+            return board.matingMove("White won", replacing: live, after: live.recordedPly)
+        }
+        #expect(mate("4. Qxf7#") == "4.Qxf7#")
+        #expect(mate("4. Qxf7+") == nil)
+        #expect(mate("4. Qxf7#", extra: "Move 10") == nil)
+        #expect(mate("4. Qxf7#", extra: "4. Qxf7 Ke7") == nil)
+        #expect(mate("3. Qxf7#") == nil)
+        #expect(mate("4. Qxf7#", extra: "4. Qh5#") == nil)
+        let left = ChessMatch.Board(see([("White won", 300, 100), ("4. Qxf7#", 175, 130)]), [])
+        let right = ChessMatch.Board(see([("White won", 300, 100), ("4. Qxf7#", 425, 130)]), [])
+        #expect(right.matingMove("White won", replacing: live, after: live.recordedPly, pending: left) == nil)
     }
 }
