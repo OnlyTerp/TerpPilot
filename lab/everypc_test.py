@@ -6,6 +6,7 @@ from here import LAB, ROOT, SCRATCH
 import contextlib, errno, os, shutil, stat, sys, tempfile, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import page, pc, system, tidy, undo
 page.client = lambda: None              # COM is not needed for what is a stand-in here
@@ -186,13 +187,24 @@ def twice():
     """The same file two times in Downloads, and a program holds the first."""
     d = HOME / "dl"; d.mkdir(); old = time.time() - 9000
     for n in ("a.pdf", "a (1).pdf", "b.png"): (d / n).write_bytes(b"x" * 90); os.utime(d / n, (old, old))
-    def cmp(*a): raise PermissionError(13, "in use")
+    held = []
+    def reading(path, *args, **kwargs):
+        if Path(path) == d / "a.pdf":
+            held.append(path)
+            raise PermissionError(13, "in use")
+        return open(path, *args, **kwargs)
     class Entry:                    # what Windows says of a file, on any PC
         def __init__(s, e): s.e, s.name, s.path = e, e.name, e.path
         def stat(s, follow_symlinks=True): return Fake(st_file_attributes=0, st_size=90, st_mtime=old, st_ctime=old)
         def __getattr__(s, n): return getattr(s.e, n)
     scan = os.scandir
-    with instead((tidy.filecmp, "cmp", cmp), (tidy, "away", lambda p: False), (tidy.os, "scandir", lambda p: [Entry(e) for e in scan(p)])): return tidy.plan(str(d), system.KINDS)
+    with instead((tidy, "away", lambda p: False), (tidy.os, "scandir", lambda p: [Entry(e) for e in scan(p)])):
+        with patch.object(tidy, "open", reading, create=True):
+            result = tidy.plan(str(d), system.KINDS)
+        assert held, "the comparison did not try to read the locked file"
+        moves, out = tidy.plan(str(d), system.KINDS)
+        assert len(moves) == 2 and out == [(str(d / "a (1).pdf"), "the same file twice")], (moves, out)
+        return result
 check("one file in Downloads is held by a program: the folder is tidied, and nothing it could not compare is thrown away", lambda: (lambda moves, out: len(moves) == 3 and not out)(*twice()))
 
 # ---- sound -------------------------------------------------------------------------
