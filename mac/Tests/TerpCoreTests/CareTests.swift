@@ -311,6 +311,25 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         #expect(Words.whole("Click", "Send the report to") == "Send the report to")
     }
 
+    @Test func aCopyCommandAfterAPauseIsNotTyped() {
+        for (first, rest, expected) in [
+            ("Type", "Copy", "Copy"),
+            ("Write", "Cut", "Cut"),
+            ("Type in", "Paste", "Paste"),
+            ("Click", "Paste", "Click Paste"),
+            ("Please type…", "Copy.", "Copy."),
+            ("Write", "Copy", "Copy"),
+            ("Click on", "Copy", "Click on Copy"),
+            ("Type", "“Copy”", "Type “Copy”"),
+            ("Type", "the word Copy", "Type the word Copy")
+        ] {
+            var pending = Words.Beginning()
+            #expect(pending.take(first, listening: true) == nil)
+            #expect(pending.take(rest, listening: true) == expected)
+            #expect(!pending.waiting())
+        }
+    }
+
     @Test func aReplacementActionDoesNotBorrowAnOldVerb() {
         for request in ["Send the report to", "Please forward this to", "Save a copy to"] {
             var pending = Words.Beginning()
@@ -323,10 +342,16 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
     @Test func aConditionOrAnIndirectQuestionCanFinishTheRequest() {
         for (first, rest, full) in [
             ("Tell me which report you need and", "when you need to have it", "Tell me which report you need and when you need to have it"),
+            ("Tell me who is on call and", "when you can reach them", "Tell me who is on call and when you can reach them"),
+            ("Tell me what's in the order and", "when you think the watering can you ordered will arrive", "Tell me what's in the order and when you think the watering can you ordered will arrive"),
+            ("Tell me who is on call and", "when you think the will you signed takes effect", "Tell me who is on call and when you think the will you signed takes effect"),
+            ("Tell me who is on call and", "and when you need to have it", "Tell me who is on call and when you need to have it"),
             ("Tell me which reports arrived and", "when I should read them", "Tell me which reports arrived and when I should read them"),
             ("Open Calendar and", "tell me if I'm not free", "Open Calendar and tell me if I'm not free"),
             ("Open Calendar and…", "and tell me if I’m not free.", "Open Calendar and tell me if I’m not free."),
             ("Tell me who is on call and", "when their shift ends", "Tell me who is on call and when their shift ends"),
+            ("Tell me who produced the song and", "when they recorded Could You Be Loved", "Tell me who produced the song and when they recorded Could You Be Loved"),
+            ("Tell me who named the book and", "and when they published Would You Rather", "Tell me who named the book and when they published Would You Rather"),
             ("Tell me who is on call and,", "and when their shift ends.", "Tell me who is on call and when their shift ends.")
         ] {
             var pending = Words.Beginning()
@@ -336,14 +361,62 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             #expect(!pending.waiting())
         }
     }
+    @Test func aRestrictionOnAnotherActionStaysWithTheDraft() {
+        for (first, rest, full, blocked) in [
+            ("Open the draft and", "do not send it until I get back from lunch", "Open the draft and do not send it until I get back from lunch", "Send"),
+            ("Open the draft and", "don't send it", "Open the draft and don't send it", "Send"),
+            ("Open the draft and", "And… don’t send it,", "Open the draft And… don’t send it,", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to", "Open the draft and don’t send it until I tell you to", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to.", "Open the draft and don’t send it until I tell you to.", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to…", "Open the draft and don’t send it until I tell you to…", "Send"),
+            ("Preview this document and", "do not share it until I ask you to", "Preview this document and do not share it until I ask you to", "Share"),
+            ("Show me my message and…", "and please don’t delete it.", "Show me my message and please don’t delete it.", "Delete"),
+            ("Preview this document and", "do not share it yet", "Preview this document and do not share it yet", "Share")
+        ] {
+            var pending = Words.Beginning()
+            #expect(Words.whole(first, rest) == full)
+            #expect(pending.take(first, listening: true) == nil)
+            let goal = pending.take(rest, listening: true)
+            #expect(goal == full)
+            #expect(!pending.waiting())
+            #expect(Gate.ruledOut(Step(["do": "click", "id": 1]), Fake([button(blocked)]), goal: goal ?? "") != nil)
+        }
+    }
     @Test func aRefusalOrDirectQuestionStartsOver() {
         for (first, next) in [
+            ("Open the draft and", "And don’t open that, okay?"),
+            ("Open the draft and", "And… don’t do it,"),
+            ("Open the draft and", "don't do it"),
+            ("Open the draft and", "no"),
+            ("Open the draft and", "never mind"),
+            ("Open the draft and", "don't send it and don't open it"),
+            ("Open the draft and", "do not send it until I get back, actually never mind"),
+            ("Open the draft and", "don't send it?"),
+            ("Open the and", "do not send it"),
+            ("Send the draft and", "do not send it"),
+            ("Open the draft and send it and", "do not delete it"),
+            ("Delete the draft and", "do not send it until I get back from lunch"),
             ("Open Calendar and", "No, don’t open that."),
             ("Open Calendar and", "don’t open that."),
+            ("Open Calendar and", "And don’t open that, okay?"),
+            ("Send this to", "do not send this, okay?"),
+            ("Open Calendar and", "And please don't open that?"),
+            ("Open Calendar and", "and nope, can you undo that?"),
             ("Open Calendar and tell me who is on call and", "What the heck is that?"),
             ("Tell me who is on call and", "What the heck are you doing"),
             ("Tell me who is on call and", "When does their shift end?"),
             ("Tell me who is on call and", "When does their shift end"),
+            ("Tell me who is on call and", "When you have a moment, could you open Notes?"),
+            ("Tell me who is on call and", "When you have a moment could you open Notes"),
+            ("Tell me who is on call and", "When the page loads, could you open Notes?"),
+            ("Tell me who is on call and", "And when your meeting ends, could you open Notes?"),
+            ("Tell me who is on call and", "When you finish could you open Notes?"),
+            ("Tell me who is on call and", "When you finish can you open Notes?"),
+            ("Tell me who is on call and", "When you get back will you open Notes?"),
+            ("Tell me who is on call and", "and when your meeting ends would you open Notes"),
+            ("Tell me who is on call and", "And when your meeting ends, can you open Notes?"),
+            ("Tell me who is on call and", "And, when your meeting ends, will you open Notes?"),
+            ("Tell me who is on call and", "and when you're ready would you open Notes?"),
             ("Tell me who is on call and", "and when does their shift end?")
         ] {
             var pending = Words.Beginning()
@@ -368,6 +441,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Show me the letter I wrote to", "Alex", "Show me the letter I wrote to Alex"),
             ("Find the emails I have written to", "Dana", "Find the emails I have written to Dana"),
             ("Send X to", "Alex", "Send X to Alex"),
+            ("Send this to", "Alex", "Send this to Alex"),
+            ("I want you to", "open Notes", "I want you to open Notes"),
             ("Send this email to…", "Dana", "Send this email to Dana"),
             ("I subscribed to", "the newsletter", "I subscribed to the newsletter"),
             ("I already sent it to", "Sam", "I already sent it to Sam"),

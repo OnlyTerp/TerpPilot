@@ -116,6 +116,8 @@ public enum Words {
     private static let whWord = Rule(#"\b(?:what|who|whom|whose|where|which|when|why|how)\b"#, .caseInsensitive)
     private static let infinitiveAtEnd = Rule(#"\b(?:want|need|have|has|had|going|supposed|ought|used|able|about|plan|plans|planned|planning|hope|hopes|hoping|try|tries|trying|like|love|hate|prefer|ready|expected|expect|expects|expecting|mean|meant|choose|chose|decide|decided|ask|asked|tell|told|know|learn|remember|forget|wish|wished|would|should|could|can|will|may|might|must|use|do)\s+to\W*$"#, .caseInsensitive)
     private static let objectInfinitiveAtEnd = Rule(#"\b(?:want|need|expect|ask|tell)(?: (?:you|me|him|her|us|them))?\s+to\W*$"#, .caseInsensitive)
+    // In “don't send it until I tell you to”, the missing verb is already known.
+    private static let untilTold = Rule(#"\b(?:don'?t|do not|never) (?:(?!(?:and|then|but|or)\b)[\w']+ )+until i (?:tell|ask) you to$"#)
     private static let whInfinitive = Rule(#"(?:(?:which|what|whose)(?:\s+\w+)?|(?:who|whom|where|when|why|how)(?:\s+not)?)\s+to\W*"#, .caseInsensitive)
     private static let refusesToEnd = Rule(#"\b(?:not|never|cannot|don['’]t|doesn['’]t|didn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|won['’]t|wouldn['’]t|can['’]t|couldn['’]t|shouldn['’]t|mustn['’]t|needn['’]t)\b[^.!?;:]*\b(?:want|wanted|need|needed|mean|meant|intend|intended|plan|planned|expect|expected|hope|hoped|like|liked|love|loved|have|has|had|going|supposed|able|ready|used|use|ought)\s+to\W*$"#, .caseInsensitive)
     private static let asksFrom = Rule(#"^\W*(?:what|who|whom|whose|where|which|when|why|how)\b"#, .caseInsensitive)
@@ -135,7 +137,7 @@ public enum Words {
         let command = Reflexes.civil(text)
         guard literalEnd.full(command) == nil else { return false }
         if endsTo.has(text) {
-            if refusesToEnd.has(text) { return false }
+            if refusesToEnd.has(text) || untilTold.has(command) { return false }
             if infinitiveAtEnd.has(text) || objectInfinitiveAtEnd.has(text) { return true }
             if let question = whWord.find(text) {
                 // “Which button to” needs a verb. “Who you spoke to” already has one.
@@ -186,32 +188,57 @@ public enum Words {
         return nil
     }
     private static let anew = Rule(#"^(?:(?:please|terp|no|okay|ok|hey|can you|could you) )*(?:open|launch|go|click|press|tap|hit|select|choose|pick|switch|type|write|(?:send|forward|reply|share|save|copy|email|message|text|call|invite|attach|upload|download)(?= )|search|look|find|show|tell|turn|set|put|add|delete|remove|move|drag|scroll|bring|close|quit|play|pause|stop|cancel|never ?mind|forget|what|who|where|when|why|how|yes|no|mute|read|undo|remind|remember)\b"#)
-    private static let restartsLeadIn = Rule(#"^(?:(?:please|terp ?pilot|terp|okay|ok|hey|actually|wait) )*(?:stop|cancel|never ?mind|forget|no|yes|(?:can|could|would|will|should) (?:you|we|i)|i(?:'d| would)? (?:want|need|like)|(?:how|what) about|what if|let's|let me)\b"#)
+    private static let restartsLeadIn = Rule(#"^(?:(?:please|terp ?pilot|terp|okay|ok|hey|actually|wait) )*(?:stop|cancel|never ?mind|forget|no|nope|nah|don'?t|do not|yes|(?:can|could|would|will|should) (?:you|we|i)|i(?:'d| would)? (?:want|need|like)|(?:how|what) about|what if|let's|let me)\b"#)
     private static func openEnding(_ text: String) -> Bool { unfinished(text) && stump(text) == "Go on?" }
     private static let asksForDetails = Rule(#"^(?:(?:please|also|then|just) )*(?:(?:tell|show) (?:me|us)|let (?:me|us) know|check|find out) (?:if|whether|when|where|what|which|who|why|how)\b"#)
     private static let questionSubject = Rule(#"^\w+ (?:i|we|you|he|she|it|they|my|our|your|his|her|its|their|the|this|that|these|those)\b"#)
     // A question can have a few words before the inverted subject, as
     // in “what on earth is that?” or “which of the files did you mean?”.
     private static let inverted = Rule(#"^\w+ (?:the (?:[\w'-]+ ){1,3}|on earth )(?:is|are|was|were|do|does|did|will|would|can|could|should|has|have|had) (?:i|we|you|he|she|it|they|this|that|these|those)\b"#)
-    private static func startsOver(_ text: String, after first: String) -> Bool {
+    // Without a comma, require a completed introductory clause. A modal
+    // buried in the object of an indirect question can be part of a title.
+    private static let whenRequest = Rule(
+        #"^when (?:you(?:(?:'re| are) (?:ready|free|available|done|back)| (?:have|get|find) (?:a (?:moment|minute|chance|sec(?:ond)?)|(?:some )?time)| (?:finish|can|get back)|(?:'ve| have) finished)"# +
+        #"|(?:the|your|my|this|that|our) (?:[\w'-]+ ){1,4}(?:starts|ends|loads|finishes|opens|closes|is (?:ready|done|over)))"# +
+        #" (?:please )?(?:can|could|would|will) you \w"#)
+    private static let separatedRequest = Rule(#"^when\b[^,;.!?]+[,;]\s*(?:please )?(?:can|could|will|would) you \w"#, .caseInsensitive)
+    private static let clipboardCommand = Rule(#"(?:copy|cut|paste)[.!?]?"#, .caseInsensitive)
+    // “Open the draft and … don't send it” is one request. Only carry a
+    // complete viewing request into a prohibition the action gate enforces.
+    private static let viewing = Rule(#"(?:please )?(?:open|view|preview|show(?: me)?) (?:(?:the|my|our|this|that) )?(?:draft|message|email|letter|note|document|report) and"#)
+    private static let limit = Rule(#"(?:please )?(?:don['’]?t|do not) (\w+) (?:it|this|that)(?: (?:yet|now|(?:until|before) ([\w'’ ]+)))?(?:[.,!…]|\.{3})?"#, .caseInsensitive)
+    private static func limitsViewing(_ text: String, after first: String) -> Bool {
+        guard viewing.full(first) != nil else { return false }
+        let rest = joined(text).hasPrefix("and ") ? connector.replace(text, "") : text
+        guard let m = limit.full(rest.flat), let verb = m[1],
+              Gate.forbids(verb, text), !Gate.forbids(first, text) else { return false }
+        guard let timing = m[2] else { return true }
+        let tail = clean(timing)
+        return against.isDisjoint(with: tail) && !tail.contains { ["and", "then", "or", "nevermind"].contains($0) }
+    }
+    private static func startsOver(_ rest: String, after first: String, repeated: Bool = false) -> Bool {
+        if limitsViewing(rest, after: first) { return false }
+        let text = repeated ? connector.replace(rest, "") : rest
         let words = joined(text)
         if isStop(text) || isGoodbye(text) || restartsLeadIn.start(words) != nil || leadIn.full(text) != nil { return true }
         if asksFrom.start(words) != nil {
             // “Tell me who … and when their shift ends”, but “When does it end?” starts anew.
-            return !(first.hasSuffix(" and") && wantsWords(first) && questionSubject.has(words) && !inverted.has(words))
+            return inverted.has(words) || whenRequest.has(words) || separatedRequest.has(text)
+                || !(first.hasSuffix(" and") && wantsWords(first) && questionSubject.has(words))
         }
         // A negative inside “tell me if I'm not free” is about the calendar.
         return verdict(text) != nil && !asksForDetails.has(words)
     }
     /// The recognizer can repeat the connector at the start of the next segment.
+    private static let connector = Rule(#"^\W*(?:and|to)\W+"#, .caseInsensitive)
     private static func once(_ begun: String, _ rest: String) -> String? {
         let trim = begun.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:…!?"))
         let first = joined(begun), cleanRest = joined(rest)
         for word in ["to", "and"] where first.hasSuffix(" " + word) {
             if cleanRest == word { return trim }
             if cleanRest.hasPrefix(word + " ") {
-                // A repeated “and” must not hide “could you…” or a refusal.
-                if startsOver(String(cleanRest.dropFirst(word.count + 1)), after: first) { return rest }
+                // Keep punctuation inside the new segment for separatedRequest.
+                if startsOver(rest, after: first, repeated: true) { return rest }
                 return String(trim.dropLast(word.count)) + rest.flat
             }
         }
@@ -255,8 +282,11 @@ public enum Words {
             return trim + " " + rest.flat
         }
         // “Open” can acquire its object before the rest of the request arrives.
-        guard Self.begun.full(first) != nil, anew.start(cleanRest) == nil,
+        guard let verb = Self.begun.full(first)?[1], anew.start(cleanRest) == nil,
               stump(rest) == nil || (openEnding(rest) && !startsOver(rest, after: first)) else { return rest }
+        // “Copy” can name a button after “Click”. After “Type” keep it a command unless quoted.
+        if ["type", "type in", "write"].contains(verb), first.hasSuffix(verb),
+           clipboardCommand.full(rest.flat) != nil { return rest }
         return trim + " " + rest.flat
     }
 
@@ -297,7 +327,8 @@ public enum Words {
                 return listening ? nil : all
             }
             if Words.isStop(text) || Words.isGoodbye(text) { return text }
-            if Words.leadIn.full(text) == nil, Words.verdict(text) != nil, Words.onlyAnswer(text) { return text }
+            let restriction = start.map { Words.limitsViewing(text, after: Words.joined($0)) } ?? false
+            if !restriction, Words.leadIn.full(text) == nil, Words.verdict(text) != nil, Words.onlyAnswer(text) { return text }
             let all = start.map { Words.whole($0, text) } ?? text
             guard Words.stump(all) != nil else { return all }
             piece = (all, now, tongue)
