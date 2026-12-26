@@ -145,6 +145,20 @@ check("a second time there is nothing to do, and nothing to undo", lambda: (lamb
 check("undo: every file back, the bin too, the new folders gone", lambda: "Put back" in back(step) and tree(D / "Downloads") == before, 1500); check("and only once", lambda: refuses(lambda: back(step)))
 S.close(); S = make(); do("tidy", **{"in": "downloads", "bin": False}); check("without the bin", lambda: "Recycle" not in H.asked[-1][0] and "Zoom Setup.exe" in {p.name for p in (D / "Downloads/Programs").iterdir()})
 S.close(); S = make(); check("put back after a restart, in his words", lambda: quick("put the old names back") is quick("undo the renaming") is None and quick("put my downloads back how they were") == quick("undo the cleanup") == quick("put everything back") == dict(do="sys", act="put back") and do("put back") and tree(D / "Downloads") == before)
+def edited_during_approval():
+    step = dict(do="sys", act="tidy", **{"in": "downloads"})
+    def edit(*args):
+        put("Downloads/pack/a.txt", "new")
+        put("Downloads/holiday.jpg", "changed")
+        return True
+    S.host.approve = edit
+    try: answer = S.serve(step, None)
+    finally: del S.host.approve
+    kept = all((D / "Downloads" / name).exists() for name in ("pack.zip", "holiday (1).jpg"))
+    back(step)
+    mess()
+    return kept and "2 files stayed" in answer
+check("approval is stale when the extracted copy or the other photo has changed", edited_during_approval)
 f = open(D / "Downloads/report.pdf", "rb"); step = dict(do="sys", act="tidy", **{"in": "downloads"}); check("a file that is open elsewhere stays, and is told", lambda: "1 file stayed" in S.serve(step, None) and (D / "Downloads/report.pdf").exists()); f.close()
 put("Downloads/beach.jpg", "a new one"); check("undo never writes over a new file", lambda: "but not beach.jpg" in back(step) and (D / "Downloads/beach.jpg").read_text() == "a new one" and (D / "Downloads/images/beach.jpg").exists())
 mess(); real, S.host.approve = os.rename, lambda *a: True; n = []; os.rename = lambda a, b: (n.append(a), len(n) == 4 and S.stop(), real(a, b))[2]; step = dict(do="sys", act="tidy", **{"in": "downloads"})

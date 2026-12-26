@@ -240,6 +240,27 @@ def twins(first="", second="his other note", more=0):
     finally: undo.there, undo.native = was
 check("app: two boxes without a name: the text of the other one does not come into this one", lambda: all(twins(a, b) == ([(1, a)], (True, "Put back the text in the box.")) or print("    ", a, b, twins(a, b)) for a, b in (("", "his other note"), ("", ""), ("my list. ", ""), ("my list. ", "his other note"))))
 check("  and with one more of them since, it leaves it and says so", lambda: twins(more=1)[0] == [] and "several boxes" in twins(more=1)[1][1])
+def interrupted(later, stream=True, failed=False):
+    """A stop can skip the normal callback. The old value and what landed are known before the next request."""
+    row = dict(id=1, role="Edit", label="Note", value="old")
+    w = types.SimpleNamespace(at=dict(window_id=1), app="own.exe", rows={1: row}); w.read = lambda: w
+    acts, was = [], (undo.there, undo.native)
+    me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, act=lambda step, window: acts.append(step["value"]))
+    me.past.begin(); undo.there, undo.native = lambda h: True, types.SimpleNamespace(kind=lambda h: "Own")
+    try:
+        value = types.SimpleNamespace(text="abcdefghi") if stream else "abcdefghi"
+        done = undo.about(me, dict(do="set", id=1, value=value), w, row)
+        row["value"] = "abcdef"
+        if failed: done(None)
+        undo.finished(me)
+        row["value"] = later
+        return acts, undo.take(me, dict(do="undo"))
+    finally: undo.there, undo.native = was
+for stream, failed in ((True, False), (True, True), (False, True)):
+    check(f"interrupted text goes back as it landed (stream={stream}, failed={failed})", lambda: interrupted("abcdef", stream, failed)[0] == ["old"])
+    check("  a shorter or longer prefix he wrote afterwards stays", lambda: all(not acts and not result[0] and "left it" in result[1] for acts, result in
+          (interrupted(text, stream, failed) for text in ("abc", "abcdefgh", "abcdef "))))
+
 def table(change, step=dict(do="set", id=99, value="14"), items=("Honey", "Tea", "Rice"), at=0, end=""):
     """A box is open in the cell In stock of one row and gets 14. Then change(rows, open) does something, and he says undo that."""
     lines, acts, w = [[x, shelf, n] for x, shelf, n in zip(items, ("C2", "B1", "D1"), ("17", "14", "31"))], [], types.SimpleNamespace(at=dict(window_id=1), app="own.exe")
@@ -254,7 +275,9 @@ def table(change, step=dict(do="set", id=99, value="14"), items=("Honey", "Tea",
     finally: undo.there, undo.native = was
 one, typed = ("In stock Row 1", "17"), dict(do="type", text="14")
 def sorts(lines, draw): lines.sort(key=lambda x: x[0], reverse=True); draw()
+def corrected(lines, draw): lines[0][2] = "13"; draw()
 for name, change, want, how in (
+        ("he corrected 14 to 13 by hand", corrected, None, {}),
         ("the box is closed since", lambda lines, draw: draw(), one, {}), ("the box is open in another row by now, which says 14 as well", lambda lines, draw: draw(1), one, {}), ("the table has been sorted: the row is found by its name", sorts, ("In stock Row 3", "17"), {}),
         ("sorted, and the program says behind each cell whether it is", sorts, ("In stock Row 3, Not sorted.", "17"), dict(end=", Not sorted.")), ("two rows of that name: the one with the same shelf", sorts, ("In stock Row 2", "17"), dict(items=("Honey", "Tea", "Honey"))), ("the row is gone", lambda lines, draw: (lines.pop(0), draw()), None, {}),
         ("typed into the box, which is still open", lambda lines, draw: draw(0), one, dict(step=typed)), ("typed, and the box is open in another row that says the same", lambda lines, draw: draw(1), None, dict(step=typed))):
@@ -429,6 +452,12 @@ try:
             [(on_text(text[i:i + 6]), time.sleep(.01)) for i in range(0, 700, 6)]; S.terppilot.halted = True; return text
         js("$('note').value=''"); time.sleep(.2); S.go("write something long", [slow]); time.sleep(.3); some = js("$('note').value"); r = go("undo that"); return 20 < len(some) and "word3" in some and js("$('note').value") == "" or print("   ", len(some), some[:60], "|", js("$('note').value")[:60])
     fresh(); check("page: stop in the middle of writing, undo that", cut_off)
+    def on_their_way():             # a busy page shows the last letters a moment later
+        real, seen = undo.full, []
+        undo.full = lambda w, row: (seen.append(1), real(w, row))[1][:-8 if len(seen) == 2 else None]
+        try: return cut_off() and len(seen) > 2
+        finally: undo.full = real
+    fresh(); check("page: the last letters come after the stop: they go, too", on_their_way)
     def cut_early():                # stopped after a few letters, and his own text begins with the same ones
         text = json.dumps(dict(do="set", id=slot("Note"), value="Dear Samuel, " + "word " * 90, add=True)); at_ = text.index("Dear") + 6
         def slow(on_text): on_text(text[:at_]); time.sleep(.6); S.terppilot.halted = True; return text
