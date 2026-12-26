@@ -6,6 +6,7 @@ import json
 import queue
 import re
 import time
+import unicodedata
 
 
 PATIENCE = 8                   # calls without an advance, not calls in a job
@@ -24,7 +25,8 @@ PREDICTION = re.compile(r"\b(?:if|unless|not|no|never|nearly|almost|can|may|migh
 
 # Standing work must be the owner's request. Never take it from talk, the
 # name of a session, a window or something a model wants to schedule.
-QUOTED = re.compile(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''')
+PUNCTUATION = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
+QUOTED = re.compile(r'''“[^”]*”|‘(?:[^’]|’(?=\w))*’|«[^»]*»|`[^`]*`|"[^"]*"|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)''')
 UNTIL = re.compile(r"\b(?:until|till) i (?:tell you to |ask you to |say |tell you |hit |press )?(?:stop|quit|pause|enough)\b|"
                    r"\bwhile i(?:'m| am) (?:away|gone|out|asleep)\b|\b(?:nonstop|non-stop|continuously|indefinitely|forever)\s*[.!]?$", re.I)
 INTENT = re.compile(r"\b(?:keep (?:on )?(?:an eye|track|watching|going|monitoring|running|working|checking|handling)|"
@@ -45,8 +47,10 @@ REVIEW = re.compile(CLAUSE + r"(?:test|verify|review|audit)\b", re.I)
 
 
 def order(goal):
-    said = re.sub(r'(?i)\bi say ["“]stop["”]', 'I say stop', goal.replace("’", "'"))
-    return " ".join(QUOTED.sub(" ", said).split())
+    # Find paired delimiters before normalizing punctuation. An inch symbol
+    # in a title like “24" Preview” cannot open or close a different quote.
+    said = re.sub(r"""(?i)\bi say (?:"stop"|'stop'|“stop”|‘stop’|«stop»)""", 'I say stop', goal)
+    return " ".join(QUOTED.sub(" ", said).translate(PUNCTUATION).split())
 
 
 def watching(goal):
@@ -379,27 +383,71 @@ def operation(verb):
     return r"\b(?:" + "|".join(forms) + r")\b"
 
 
+def requested_batch(goal, original, action, unit, title, reported):
+    """The first matching job stays active until a correction or a different
+    visible target. A source quantity is not itself a job."""
+    modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
+    jobs = []
+    for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
+        count = int(amount[1].replace(",", ""))
+        before, after = goal[:amount.start()], goal[amount.end():]
+        where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", after, re.I)
+        name = ""
+        if where:
+            # Only restore the target. Quoted instructions stay inert.
+            start, end = where.span(1)
+            name = original[amount.end() + start:amount.end() + end]
+            name = QUOTED.sub(lambda m: m[0][1:-1], name).strip()
+        if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
+            # A restriction on hidden layers does not cancel a numbered job.
+            jobs = [j for j in jobs if j[0] != count or name and name.casefold() != j[1].casefold()]
+            continue
+        correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
+        if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
+            jobs.pop()
+        jobs.append((count, name))
+    if not jobs:
+        return None, ""
+    # A window name is more specific than a total, which two jobs may share.
+    # "Draft" within "Draft Copy" identifies only the longer name. When
+    # two distinct names appear, use the reported total to break the tie.
+    matches = []
+    for job in jobs:
+        if not job[1]:
+            continue
+        pattern = r"\s+".join(map(re.escape, job[1].translate(PUNCTUATION).split()))
+        if hit := re.search(r"(?<!\w)" + pattern + r"(?!\w)", title.translate(PUNCTUATION), re.I):
+            # Prefer the original spelling over a looser match at the same place.
+            raw = title[hit.start():hit.end()]
+            precision = (raw == job[1], raw.casefold() == job[1].casefold(), hit[0].casefold() == job[1].translate(PUNCTUATION).casefold())
+            matches.append((hit.start(), hit.end(), precision, job))
+    if matches:
+        start, end, best, _ = max(matches, key=lambda m: (m[1] - m[0], m[2]))
+        jobs = [job for a, b, p, job in matches if (a, b, p) == (start, end, best) or a < start or b > end]
+    return next((job for job in jobs if job[0] == reported), jobs[0])
+
+
 def counted(window, goal, standing):
     """An app reporting 'Processed row 34' for 'process 200 rows'. Only
     a standing job may have no total, and its words must still match."""
+    # Preserve offsets so a quoted scene name can be read back without
+    # interpreting a quoted example as a command or joining a negation.
+    original = unicodedata.normalize("NFC", goal)
+    title = unicodedata.normalize("NFC", getattr(window, "title", "") or "")
+    goal = QUOTED.sub(lambda m: "…" * len(m[0]), original).translate(PUNCTUATION)
     for row in window.rows.values():
         if row.get("role") not in ("Text", "StatusBar"):
             continue
         if match := COUNTED.fullmatch(str(row.get("label") or "").lower()):
             verb, unit, number, of = match.groups()
             n = int(number.replace(",", ""))
-            if of and n > int(of.replace(",", "")):
+            reported = int(of.replace(",", "")) if of else None
+            if reported is not None and n > reported:
                 continue
-            # Start at the operation: "from 300 layers, render 200 layers"
-            # has a source count as well as a limit on the work.
             action = operation(verb)
-            modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
-            # Keep a restriction on hidden layers separate from the requested count.
-            # A negated quantity is never itself evidence of work to do.
-            quantities = re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I)
-            total = next((m for m in quantities if not re.search(r"\b(?:not|never|don['’]t)\s+$", goal[:m.start()], re.I)), None)
-            if total:
-                if n > int(total[1].replace(",", "")):
+            total, batch = requested_batch(goal, original, action, unit, title, reported)
+            if total is not None:
+                if n > total:
                     continue
             elif not standing or re.search(rf"\d\s+{unit}s?\b", goal, re.I):
                 continue    # a malformed or unrelated total is not an unlimited job
@@ -407,9 +455,9 @@ def counted(window, goal, standing):
                 each = rf"\b(?:each|every)\s+(?:of\s+(?:the\s+)?)?(?:new\s+)?{unit}s?\b"
                 if not re.search(each, goal, re.I) or verb in ("selected", "opened", "viewed", "focused", "highlighted", "visited", "clicked", "scrolled", "navigated"):
                     continue
-            if not total and re.search(rf"\b(?:not|never|don['’]t)\s+{action}", goal, re.I):
+            if total is None and re.search(rf"\b(?:not|never|don't)\s+{action}", goal, re.I):
                 continue
-            yield (verb, unit), n
+            yield (verb, unit, total, batch), n
 
 
 class Progress:
