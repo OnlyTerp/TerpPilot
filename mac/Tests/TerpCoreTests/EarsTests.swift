@@ -102,6 +102,10 @@ import Testing
         #expect(first == nil)
         front.wrappedValue = 29
         ears.sift(try sound(0.006), session: 1, route: 0)
+        // Finish the second observation before simulating another level
+        // change. Two busy lookups deliberately leave a gap in real audio.
+        let later = await ears.lastObservation?.value
+        #expect(later == 29)
         ears.got("Hello", range(0, 72), false, session: 1)
         ears.sift(voice, session: 1, route: 0)
         ears.got("Hello again.", range(0, 80), true, session: 1)
