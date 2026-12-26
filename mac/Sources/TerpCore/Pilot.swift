@@ -44,6 +44,8 @@ public final class Pilot: @unchecked Sendable {
         public var aloud: Bool
         /// What to say, if that is not what to show.
         public var voice: String? = nil
+        /// Keep a requested later report in History, out of speech and the next model prompt.
+        public var onReturn: String? = nil
         /// Can it be taken back?
         public var undo = false
         /// What the user said yes to in it, and in the request that it corrects.
@@ -331,7 +333,7 @@ public final class Pilot: @unchecked Sendable {
     }
     /// How many of a list were done is said as it was counted here. The brain wrote its sentence before anything was pressed.
     private func counted(_ o: Outcome) -> Outcome {
-        guard !tallies.isEmpty else { return o }
+        guard o.onReturn == nil, !tallies.isEmpty else { return o }
         var o = o
         let said = tallies.map { $0.report() }.joined(separator: " ")
         // An answer from after the list was done is about something else that was asked. One from before could only guess.
@@ -1300,6 +1302,12 @@ public final class Pilot: @unchecked Sendable {
         let recap = chess && ChessMatch.wantsRecap(goal)
         let wantsScore = chess && ChessMatch.wantsScore(goal)
         func reportMatch(_ line: String, mate: String?, score: String?) -> Outcome {
+            func report(_ status: Status, _ text: String) -> Outcome {
+                guard ChessMatch.reportOnReturnRequested(goal) else { return finish(status, text) }
+                var outcome = finish(status, "Chess report ready. Say “I'm back” or open History.", aloud: false)
+                outcome.onReturn = text
+                return outcome
+            }
             var shown = "The board says “\(line)”."
             let needsWinner = ChessMatch.missingWinner(goal, line)
             if let score {
@@ -1318,8 +1326,8 @@ public final class Pilot: @unchecked Sendable {
             let missingWinner = needsWinner && score == nil
             if missingWinner {
                 shown += " The game ended, but I couldn't verify who won."
-            } else if !ChessMatch.winShown(goal, line) && !ChessMatch.winShown(goal, score ?? line) {
-                return finish(.unproven, shown + " I couldn't verify a win for you. I stopped after this game.")
+            } else if !ChessMatch.winShown(goal, line, score: score) {
+                return report(.unproven, shown + " I couldn't verify a win for you. I stopped after this game.")
             }
             // A verified move is still useful when the result lacks a winner.
             if recap {
@@ -1329,7 +1337,7 @@ public final class Pilot: @unchecked Sendable {
                     shown += " I couldn't verify the deciding move or rank the moves from this board."
                 }
             }
-            return finish(missingWinner || missingScore ? .unproven : .done, shown)
+            return report(missingWinner || missingScore ? .unproven : .done, shown)
         }
         func sameGame(_ window: Screen) -> Bool {
             guard !window.isClosed else { return false }

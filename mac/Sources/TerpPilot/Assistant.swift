@@ -591,6 +591,8 @@ import TerpCore
     /// From a button: always a new request. It never answers an open question, and is never written down as dictation.
     func request(_ t: String) { guard phase != .holding else { return }; beginning.clear(); dictating = false; said(t) }
 
+    @ObservationIgnored private var chessReport = ChessReport()
+
     /// Something was said or typed.
     func said(_ raw: String, spoken: Bool = false) {
         var t = Words.mend(raw)
@@ -629,6 +631,10 @@ import TerpCore
             }
             t = whole
         } else { beginning.clear() }
+        if !locked, !pen, !busy, job == nil, guest == nil, let result = chessReport.take(t, from: history) {
+            voice.hush()
+            return tell(result)
+        }
         let mode = Words.mode(tongue.command(t))
         if mode != nil { pilot.forgetOpenedApp() }
         switch mode {
@@ -852,7 +858,9 @@ import TerpCore
         line = words; sub = ""; yours = false; shownAt = Date(); undoable = o.undo && o.status != .stopped; undoAt = Date(); streamed = ""
         let kept = o.kept ?? words                        // what was read from the clipboard or a document is shown, and not written down
         talk += ["user: \(goal)", "assistant: \(kept)"]; talk = talk.suffix(12)
-        history.insert(Record(goal: goal, say: kept, status: o.status, steps: o.steps, ms: o.ms, usedModel: o.usedModel, app: app), at: 0)
+        let record = Record(goal: goal, say: o.kept ?? o.onReturn ?? words, status: o.status, steps: o.steps, ms: o.ms, usedModel: o.usedModel, app: app)
+        history.insert(record, at: 0)
+        if o.onReturn != nil, o.kept == nil { chessReport.remember(record.id) }
         if history.count > 500 { history.removeLast(history.count - 500) }
         store.save("history", history)
         overlay.rest()
@@ -891,7 +899,7 @@ import TerpCore
         if job != nil || speaking || dictating || phase == .holding { interrupt(cancelActions: false) }
     }
 
-    func stop() { interrupt(cancelActions: true) }
+    func stop() { chessReport.cancel(); interrupt(cancelActions: true) }
 
     private func interrupt(cancelActions: Bool) {
         for w in watches where (cancelActions ? w.canAct : w.presses) { remove(w) }

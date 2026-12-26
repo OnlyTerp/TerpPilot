@@ -1,5 +1,21 @@
 import Foundation
 
+/// A match can finish while its owner is away. Keep only the reference to
+/// the latest report. Removing it from History also withdraws the reply.
+public struct ChessReport {
+    private var pending: UUID?
+    public init() {}
+    public mutating func remember(_ id: UUID) { pending = id }
+    public mutating func cancel() { pending = nil }
+    public mutating func take(_ command: String, from history: [Record]) -> String? {
+        guard let id = pending, ["i'm back", "im back", "i am back", "we're back", "we are back",
+               "i've returned", "i have returned", "what was the chess result", "what was the chess score",
+               "tell me the chess result", "tell me the chess score"].contains(Words.joined(command)) else { return nil }
+        pending = nil
+        return history.first(where: { $0.id == id })?.say
+    }
+}
+
 /// Only the owner's request can name a whole match. A timer, a puzzle or a
 /// request for a single move must keep its own stopping point.
 enum ChessMatch {
@@ -81,7 +97,7 @@ enum ChessMatch {
     private static let coaching = Rule(#"\b(?:as (?:a |my |our )?(?:chess )?(?:coach|teacher|tutor)|coach (?:me|us))\b"#, .caseInsensitive)
     // Only a separate preference can qualify how to play. Keep any
     // restrictions on permission, time, moves or acceptable outcomes.
-    private static let preference = Rule(#"(?:[.!?;,] (?:and |but )?| (?:and|but) )(?:please )?(?:don['’]t|do not|never) "# +
+    private static let preference = Rule(#"(?:[.!?;,] (?:and |but )?| (?:and|but) )(?:please )?(?:don['’]t|do not|never|try not to) "# +
         #"(?:coach (?:me|us)|play (?:(?:the|this) (?:chess )?(?:game|match) )?(?:too |so )?(?:aggressively|defensively|quickly|slowly|conservatively))[.!?]?$"#, .caseInsensitive)
     private static let noPlay = Rule(#"\b(?:don['’]t|do not|never|not to) (?:(?:want|ask|need) (?:you |us )?to )?(?:play(?: out)?|start|finish|continue|keep playing)(?=$|[.,;!?]| (?:a |the |this |my |our |full |whole |game |match |of )*(?:chess|lichess|game|match|playing)\b)"#, .caseInsensitive)
     private static let openWith = Rule(#"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:please )?(?:open|start|begin)(?: the game)? with (?:[kqrbn]?[a-h][1-8]|[a-h][1-8][- ]?[a-h][1-8])[.!?]?$"#, .caseInsensitive)
@@ -95,31 +111,49 @@ enum ChessMatch {
     private static let reportVerb = #"(?:tell me|show me|let me know|report) "#
     private static let who = #"(?:who (?:has )?won|(?:the )?(?:final )?winner)"#
     private static let points = #"(?:the )?(?:final )?score"#
-    private static let report = #"\#(reportVerb)(?:\#(who)(?: and \#(points))?|\#(points)(?: and \#(who))?|(?:the )?(?:final )?result)"#
-    private static let winnerRequest = Rule(#"\#(reportLead)(?:\#(reportVerb)(?:\#(points) and )?\#(who)|who (?:has )?won)\b"#, .caseInsensitive)
-    private static let scoreRequest = Rule(#"\#(reportLead)\#(reportVerb)(?:\#(who) and )?\#(points)\b"#, .caseInsensitive)
-    static func wantsScore(_ goal: String) -> Bool { scoreRequest.has(goal.flat) }
-    static func missingWinner(_ goal: String, _ line: String) -> Bool {
-        ["game over", "checkmate"].contains(resultKey(line)) && winnerRequest.has(goal.flat)
-    }
-    // A return can qualify the report instead of ending play. Only drop
-    // that timing from a complete report clause, never a competing limit.
-    private static let reportOnReturn = Rule(#"(\#(reportLead)\#(report)) (?:(?:when|once|as soon as) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)|(?:on|upon) (?:my|our) return)[.!?]?$"#, .caseInsensitive)
+    private static let onReturn = #"(?:(?:when|once|as soon as) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)|(?:on|upon) (?:my|our) return)"#
+    private static let report = Rule(#"\#(reportLead)(\#(reportVerb)(?:\#(who)(?:,? and \#(points))?|\#(points)(?:,? and \#(who))?|(?:the )?(?:final )?result)|who (?:has )?won)(,? \#(onReturn))?[.!?]?$"#, .caseInsensitive)
     private static let repeatedUntil = Rule(#"\b((?:until|till) (i|we|you) (?:win|lose|draw)),? or (?:until|till) \2 (win|lose|draw)(?=$|[.!?;]|,? (?:whichever|and|then)\b)"#, .caseInsensitive)
-    private static func playRequest(_ goal: String) -> String {
-        let line = preference.replace(goal.flat, "")
-        return repeatedUntil.replace(reportOnReturn.replace(line, "$1"), "$1 or $3")
+    private static let resultOrder = Rule(#"\b((?:until|till|when|once|after) (?:i|we|you) (?:win|lose|draw) or (?:win|lose|draw)),? whichever (?:comes |happens |is )?(?:first|earlier|sooner)[.!?]?$"#, .caseInsensitive)
+
+    // Read complete, independent clauses from the end. Stop at the first
+    // unknown qualification: it might limit play or restrict a draw.
+    private struct Request {
+        var command: String
+        var winner = false, score = false, later = false, explain = false
     }
-    private static let resultOrder = Rule(#"\b((?:until|till|when|once|after) (?:i|we|you) (?:win|lose|draw) or (?:win|lose|draw)),? whichever (?:comes |happens |is )?(?:first|earlier|sooner)"# +
-        #"(?:(?:[.!?;,] (?:then )?|,? (?:and then |then |and ))(?:please )?\#(report))?[.!?]?$"#, .caseInsensitive)
+    private static func analyze(_ goal: String) -> Request {
+        var request = Request(command: goal.flat.lowercased())
+        while !request.command.isEmpty {
+            let line = request.command
+            if let clause = report.find(line), let what = clause[1] {
+                if what.contains("winner") || what.contains("who") { request.winner = true }
+                if what.contains("score") { request.score = true }
+                if clause[2] != nil { request.later = true }
+                request.command.removeSubrange(clause.range)
+            } else if let clause = recap.find(line) {
+                request.explain = true
+                request.command.removeSubrange(clause.range)
+            } else if let clause = preference.find(line) ?? openWith.find(line) {
+                request.command.removeSubrange(clause.range)
+            } else { break }
+        }
+        let paired = repeatedUntil.replace(request.command, "$1 or $3")
+        request.command = resultOrder.replace(paired, "$1")
+        return request
+    }
+    static func wantsScore(_ goal: String) -> Bool { analyze(goal).score }
+    static func reportOnReturnRequested(_ goal: String) -> Bool { analyze(goal).later }
+    static func missingWinner(_ goal: String, _ line: String) -> Bool {
+        ["game over", "checkmate"].contains(resultKey(line)) && analyze(goal).winner
+    }
     // Timing attached directly to a tactic never erases a separate stop.
     private static let tacticTiming = Rule(#"\b(castle|(?:develop|move|trade|exchange|sacrifice|advance|push|promote|capture) (?:(?:the|my|your|our|their|a) )?(?:white |black )?(?:pieces?|knights?|bishops?|pawns?|queens?|rooks?|king)) (?:earlier|sooner) (?:if|when|once)\b"#, .caseInsensitive)
-    static func wantsRecap(_ goal: String) -> Bool { recap.has(goal.flat) }
+    static func wantsRecap(_ goal: String) -> Bool { analyze(goal).explain }
     static func stopAfterGame(_ goal: String) -> Bool {
-        let command = recap.replace(playRequest(goal), "")
-        return afterGame.has(command)
+        afterGame.has(analyze(goal).command)
     }
-    private static let resultTail = #"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}(?:[.!?]|[.!?] (?:then )?\#(report)[.!?]?)?$"#
+    private static let resultTail = #"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}[.!?]?$"#
     private static let winGoal = Rule(outcomeLead + #"win\b(?! or lose\b)"#, .caseInsensitive)
     private static let winOrDraw = Rule(outcomeLead + #"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+?))?|(?:draw|tie) or win)"# + resultTail, .caseInsensitive)
     private static let resignAllowed = Rule(outcomeLead + #"win or resign"# + resultTail, .caseInsensitive)
@@ -130,14 +164,36 @@ enum ChessMatch {
     private static let won = Rule(#"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out|ran out of time))\b"#)
     private static let colour = Rule(#"^(white|black) (?:has )?(won|wins?|lost|loses|resigned|resigns|timed out|ran out of time)\b"#)
 
+    private static func assignedSide(_ request: String) -> String? {
+        // Discard a choice of sides without erasing a separate assignment.
+        let assignment = alternateSides.replace(hypothetical.replace(laterGame.replace(request, " "), " "), " ")
+        var sides = Set(side.all(assignment).compactMap { $0[1] })
+        if !opposing.has(request) {
+            sides.formUnion(speaker.all(assignment).compactMap { $0[1] })
+        }
+        return sides.count == 1 ? sides.first : nil
+    }
+
+    private static func consistent(_ status: String, with score: String) -> Bool {
+        if status != "game over" && drawn.has(status) != (score == "1/2-1/2") { return false }
+        guard let side = colour.find(status), let player = side[1], let action = side[2] else { return true }
+        let whiteWon = (player == "white") == action.hasPrefix("w")
+        return score == (whiteWon ? "1-0" : "0-1")
+    }
+
     /// A single verified game is enough to play. An explicit win request
     /// also needs a winner we can tie to the requested side.
-    static func winShown(_ goal: String, _ line: String) -> Bool {
-        let result = resultKey(line)
-        // Strip only a specific opening or recap. A qualification of a
-        // draw or resignation must stay part of the requested outcome.
-        let request = resultOrder.replace(openWith.replace(recap.replace(playRequest(goal).lowercased(), ""), ""), "$1")
-        if won.has(result) { return true }
+    static func winShown(_ goal: String, _ line: String, score: String? = nil) -> Bool {
+        let status = resultKey(line)
+        if let score, !consistent(status, with: score) { return false }
+        // A verified score can supply a missing winner. It never supersedes
+        // a specific result such as “You lost” or “Black resigned”.
+        let result = status == "game over" || status == "checkmate" ? score ?? status : status
+        let request = analyze(goal).command
+        if won.has(result) {
+            guard let score, let us = assignedSide(request) else { return true }
+            return score == (us == "white" ? "1-0" : "0-1")
+        }
         let choice = request.replacingOccurrences(of: ",", with: " ").flat
         let draw = winOrDraw.find(choice)
         let mayResign = resignAllowed.has(choice)
@@ -148,13 +204,7 @@ enum ChessMatch {
                 return result == "draw by " + reason || (result == "stalemate" && reason == result)
             }
         } else if !mayResign && !winGoal.has(choice) && !wantsWin.has(request) { return true }
-        // Discard a choice of sides without erasing a separate assignment.
-        let assignment = alternateSides.replace(hypothetical.replace(laterGame.replace(request, " "), " "), " ")
-        var sides = Set(side.all(assignment).compactMap { $0[1] })
-        if !opposing.has(request) {
-            sides.formUnion(speaker.all(assignment).compactMap { $0[1] })
-        }
-        guard sides.count == 1, let us = sides.first else { return false }
+        guard let us = assignedSide(request) else { return false }
         if result == (us == "white" ? "1-0" : "0-1") { return true }
         guard let match = colour.find(result), let player = match[1], let action = match[2] else { return false }
         if mayResign && action.hasPrefix("resign") { return true }
@@ -162,10 +212,10 @@ enum ChessMatch {
     }
 
     static func requested(_ goal: String, in s: Screen?) -> Bool {
-        let line = playRequest(goal)
+        let line = analyze(goal).command
         guard !returnLimit.has(line), !noPlay.has(line), !coaching.has(line) else { return false }
-        let instruction = notALimit.replace(recap.replace(line, ""), " ")
-        let command = tacticTiming.replace(resultOrder.replace(instruction, "$1"), "$1")
+        let instruction = notALimit.replace(line, " ")
+        let command = tacticTiming.replace(instruction, "$1")
         // Keep the stop verb available for a second limit in the same sentence.
         let handoff = afterGame.replace(wholeGame.replace(command, " "), " ")
         // Remove analysis before looking for a limit. A stopping clause
@@ -430,13 +480,7 @@ enum ChessMatch {
                 guard first.finalScore(result, replacing: prior) == found.value,
                       first.scores.contains(where: { $0.value == found.value && local($0.slot) && $0.slot.near(found.slot) }) else { return nil }
             }
-            let tie = found.value == "1/2-1/2"
-            if key != "game over" && drawn.has(key) != tie { return nil }
-            if let side = colour.find(key), let player = side[1], let action = side[2] {
-                let whiteWon = (player == "white") == action.hasPrefix("w")
-                if found.value != (whiteWon ? "1-0" : "0-1") { return nil }
-            }
-            return found.value
+            return consistent(key, with: found.value) ? found.value : nil
         }
 
         func advanced(from prior: Board) -> Bool {

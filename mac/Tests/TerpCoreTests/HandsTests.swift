@@ -299,6 +299,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess and tell me who won when I get back",
                      "Play chess. Report the final score upon my return.",
                      "Play chess. Tell me who won. Explain your best move.",
+                     "Play chess until we win or until we draw and tell me the final score",
+                     "Play chess. Don’t coach me. Tell me who won.",
+                     "Play a full game of chess, but try not to play the game too aggressively",
+                     "Play chess and explain your best move. Don’t coach me",
+                     "Play chess and tell me who won, and the final score when I get back. Don’t coach me.",
                      "Play chess till we win or draw, whichever comes first.",
                      "Play chess and hand control back to me after the game ends",
                      "Play chess and pass control to me after stalemate",
@@ -367,6 +372,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess until we win, or until I get back.",
                      "Play chess when I get back and tell me who won.",
                      "Play chess while I'm away and tell me who won when I get back.",
+                     "Try not to play the game of chess. Tell me who won.",
+                     "Play chess, but try not to play the game until I return. Don’t coach me.",
+                     "Play chess until move 10. Don’t coach me. Tell me who won.",
+                     "Play chess and explain your best move, but stop if I return. Don’t coach me.",
+                     "Play chess until we win or until we draw a rook. Tell me who won.",
                      "Play chess and tell me who won when I get back, or stop on move five.",
                      "Play chess for two moves. Don't coach me.",
                      "Play chess as my coach. Don't coach me.",
@@ -470,6 +480,21 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(ChessMatch.wantsScore("Play chess. Tell me who won and the final score."))
         #expect(ChessMatch.missingWinner("Play chess. Report the score and the winner.", "Game over"))
         #expect(ChessMatch.missingWinner("Play chess and tell me who won when I get back", "Game over: Checkmate"))
+        #expect(ChessMatch.missingWinner("Play chess. Don’t coach me. Tell me who won.", "Game over"))
+        #expect(ChessMatch.wantsRecap("Play chess and explain your best move. Don’t coach me"))
+        #expect(!ChessMatch.wantsRecap("Play chess. Don’t explain your best move. Don’t coach me."))
+        for goal in ["Tell me who won, and the final score", "Play chess. Report the score, and the winner.",
+                     "Play chess. Tell me the final score. Don’t coach me. Tell me who won."] {
+            #expect(ChessMatch.wantsScore(goal))
+            #expect(ChessMatch.missingWinner(goal, "Game over"))
+            #expect(!ChessMatch.reportOnReturnRequested(goal))
+        }
+        #expect(ChessMatch.reportOnReturnRequested("Play chess. Tell me who won when I get back."))
+        #expect(ChessMatch.reportOnReturnRequested("Play chess. Tell me who won, and the final score, when I get back."))
+        #expect(ChessMatch.reportOnReturnRequested("Play chess. Report the score upon my return. Explain your best move."))
+        #expect(!ChessMatch.reportOnReturnRequested("Play chess when I get back and tell me who won."))
+        #expect(!ChessMatch.reportOnReturnRequested("Play chess. Don’t tell me who won when I get back."))
+        #expect(!ChessMatch.wantsScore("Play chess and tell me the final score of yesterday’s game."))
     }
 
     @Test func gameResultMustReplaceALiveStatus() {
@@ -613,6 +638,25 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!ChessMatch.winShown("Play chess and win or draw. Don’t coach me.", "You lost"))
         #expect(!ChessMatch.winShown("Play chess and win or draw. Don’t draw.", "Stalemate"))
         #expect(ChessMatch.winShown("Play chess until we win, or until we lose", "You lost"))
+        let drawAndReport = "Play chess until we win or until we draw and tell me the final score"
+        #expect(ChessMatch.wantsScore(drawAndReport))
+        #expect(ChessMatch.winShown(drawAndReport, "Stalemate", score: "1/2-1/2"))
+        #expect(ChessMatch.winShown(drawAndReport, "Game over", score: "1/2-1/2"))
+        #expect(!ChessMatch.winShown(drawAndReport, "Checkmate", score: "1/2-1/2"))
+        #expect(!ChessMatch.winShown(drawAndReport, "You lost", score: "1-0"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw and tell me the final score only if we win.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw by repetition. Tell me who won.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw by repetition. Tell me who won.", "Draw by repetition"))
+        let whiteWin = "Win this chess game as White"
+        #expect(!ChessMatch.winShown(whiteWin, "You lost", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "You won", score: "0-1"))
+        #expect(!ChessMatch.winShown(whiteWin, "White won", score: "0-1"))
+        #expect(ChessMatch.winShown(whiteWin, "You won", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "Your opponent won", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "White resigned", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "Stalemate", score: "1-0"))
+        #expect(ChessMatch.winShown(whiteWin, "Game over", score: "1-0"))
+        #expect(!ChessMatch.winShown(whiteWin, "Checkmate", score: "0-1"))
         #expect(ChessMatch.winShown("Play chess till you win or till you draw, whichever comes first.", "Stalemate"))
         #expect(!ChessMatch.winShown("Play chess till you win or till you draw, whichever comes first.", "You lost"))
         #expect(ChessMatch.winShown("Play chess and win or draw. Start with Nf3. Describe the final move.", "stalemate"))
@@ -1180,7 +1224,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         } else { #expect(!say.contains("Qh4")) }
     }
 
-    @Test(arguments: ["missing", "fresh", "winner", "changed", "earlier", "sidebar"])
+    @Test(arguments: ["missing", "fresh", "winner", "changed", "earlier", "sidebar", "later", "lost"])
     func finalScoreNeedsFreshStableLocalNumbers(_ mode: String) async {
         let s = blank(), key = #"{"do":"key","keys":"left"}"#
         let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
@@ -1190,14 +1234,41 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
             reads += 1
             if reads > 4 { p.halt() }
             if mode == "earlier", reads == 1 { return see([("Opponent's turn", 300, 100), ("0-1", 300, 140)], 90) }
-            var words: [(String, Double, Double)] = [("Game over", 300, 100)]
+            var words: [(String, Double, Double)] = [(mode == "lost" ? "You lost" : "Game over", 300, 100)]
             if mode != "missing" { words.append((mode == "changed" && reads > 1 ? "1-0" : "0-1", mode == "sidebar" ? 900 : 300, 140)) }
             return see(words, 180)
         }
-        let result = await p.run("Play chess. Tell me the final score." + (mode == "winner" ? " Tell me who won." : ""))
+        let goal = mode == "later" ? "Play chess. Report the final score upon my return." :
+            mode == "lost" ? "Play chess and win as Black. Report the score." :
+            "Play chess. Tell me the final score." + (mode == "winner" ? " Tell me who won." : "")
+        let result = await p.run(goal)
         let say = result?.say ?? ""
         #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
-        #expect(say.contains("Game over"))
+        if mode == "later" {
+            #expect(result?.status == .done && result?.aloud == false && result?.voice == nil)
+            #expect(!say.contains("0-1") && say.contains("History"))
+            let report = result?.onReturn ?? ""
+            #expect(report.contains("0-1"))
+            let entry = Record(goal: goal, say: report, status: .done, steps: [], ms: 1, usedModel: true, app: "Game")
+            var waiting = ChessReport()
+            waiting.remember(entry.id)
+            let other = waiting.take("Tell Pat I'm back", from: [entry])
+            let first = waiting.take("I’m back.", from: [entry])
+            let repeatAnswer = waiting.take("I'm back", from: [entry])
+            #expect(other == nil && first == report && repeatAnswer == nil)
+            waiting.remember(entry.id)
+            let erased = waiting.take("I'm back", from: [])
+            waiting.remember(entry.id)
+            waiting.cancel()
+            let stopped = waiting.take("I'm back", from: [entry])
+            #expect(erased == nil && stopped == nil)
+            return
+        }
+        if mode == "lost" {
+            #expect(result?.status == .unproven && say.contains("You lost") && say.contains("couldn't verify a win"))
+            return
+        }
+        #expect(say.contains("Game over") && result?.onReturn == nil)
         if mode == "fresh" || mode == "winner" {
             #expect(result?.status == .done && reads == 2 && say.contains("0-1"))
             if mode == "winner" { #expect(say.contains("Black won") && !say.contains("I won")) }
