@@ -492,8 +492,11 @@ def chess(goal, window, talk):
             scope = advice.sub(" ", scope)
     if NUMBERED_END.search(scope) or ONE.search(scope if execute else ON_MOVE.sub(" ", scope)):
         return False
-    where = " ".join((goal, getattr(window, "title", "") or "", getattr(window, "url", "") or "",
-                      *(x for x in talk if x.startswith("user:"))))
+    # A recurring instruction about "this game" refers to the one on
+    # screen. A passing reference to chess yesterday is not evidence.
+    history = () if recurring else (x for x in talk if x.startswith("user:"))
+    route = (getattr(window, "url", "") or "").split("#", 1)[0].split("?", 1)[0]
+    where = " ".join((goal, getattr(window, "title", "") or "", route, *history))
     return bool(re.search(r"chess\b|lichess", where, re.I))
 
 
@@ -698,9 +701,34 @@ def table_ply(window):
     return best
 
 
+NEW_GAME = re.compile(
+    r"(?:(?:can|could|would) you )?(?:please )?play (?:a |one )?new (?:game(?: of chess)?|(?:chess|lichess) (?:game|match))"
+    r"(?: for me)?(?: as (?:white|black))?"
+    rf"(?: (?:until|till) (?:{OWNER_STOP}|{GAME_END}))?(?: please)?[.!?]?", re.I)
+START_GAME = re.compile(r"(?:(?:start|play) (?:a )?)?new (?:chess )?(?:game|match)|play again|rematch", re.I)
+BOARD_SQUARE = re.compile(r"(?:square )?(?:[a-h][1-8])", re.I)
+
+
+def same_site(old, new):
+    """A new match can change the route, never the tab, origin or process."""
+    from urllib.parse import urlsplit
+    if not old or not new or old[:3] != new[:3] or old[4] != new[4]:
+        return False
+    if old[3] == new[3]:
+        return True
+    if old[2] is None:
+        return False
+    try:
+        a, b = urlsplit(old[3]), urlsplit(new[3])
+        return (a.scheme in ("http", "https") and bool(a.hostname) and a.username is None and b.username is None
+                and (a.scheme, a.hostname, a.port) == (b.scheme, b.hostname, b.port))
+    except (TypeError, ValueError):
+        return False
+
+
 class Match:
     """Only evidence from this board can renew chess beyond normal patience."""
-    def __init__(self, window):
+    def __init__(self, window, goal=""):
         self.where, self.played = target(window), False
         lines = board_text(window)
         self.earlier = decisions(lines)
@@ -708,6 +736,51 @@ class Match:
         self.ply = max(self.ply, table_ply(window))
         self.bound = bool(self.high or self.ply or self.ours or self.theirs or self.cues)
         self.verified = False
+        request = order(goal)
+        if recurring := RECURRING_TURN.fullmatch(request):
+            request = recurring["game"]
+        # A lobby has no final score. Explicit permission works there too,
+        # but never on an in-progress board or an incomplete observation.
+        available = self.earlier or not (self.high or self.ply or self.cues)
+        self.start = bool(available and not (self.ours or self.theirs) and not getattr(window, "partial", False)
+                          and NEW_GAME.fullmatch(request))
+        self.launching = self.lost = False
+        self.bound |= self.start
+
+    @staticmethod
+    def launch_control(step, row):
+        return (step.get("do") in ("click", "menu") and row.get("role") in ("Button", "Hyperlink", "MenuItem")
+                and START_GAME.fullmatch((row.get("label") or "").strip()) is not None)
+
+    def wait_for_board(self, window, view, stopped, read):
+        # A browser can keep the previous final score for a few frames.
+        # Never click twice, ask the model or follow a second navigation.
+        arrived = None
+        for attempt in range(19):
+            here = target(window)
+            if not same_site(self.where, here) or (arrived is not None and arrived != here) or stopped():
+                return None
+            if here != self.where:
+                arrived = here
+            lines = board_text(window)
+            outcome = decisions(lines)
+            if (outcome and outcome != self.earlier) or attempt == 18:
+                break
+            if not outcome and not getattr(window, "partial", False):
+                _, _, ours, theirs, _ = self.status(lines)
+                if ours != theirs and self.has_squares(window):
+                    break
+            time.sleep(.08)
+            if stopped():
+                return None
+            view = read()
+        return view
+
+    @staticmethod
+    def has_squares(window):
+        return len({row["label"].lower().strip()[-2:] for row in getattr(window, "rows", {}).values()
+                    if row.get("role") in ("Button", "Hyperlink") and not row.get("is_password")
+                    and BOARD_SQUARE.fullmatch((row.get("label") or "").strip())}) >= 2
 
     @staticmethod
     def status(lines):
@@ -720,7 +793,7 @@ class Match:
                 frozenset(line.lower() for line in lines if SQUARE_CUE.fullmatch(line)))
 
     def away(self, window):
-        return self.bound and self.where != target(window)
+        return self.lost or self.bound and self.where != target(window)
 
     def result(self, ending, window):
         if not self.played or window is None or self.where != target(window):
@@ -728,6 +801,18 @@ class Match:
         return result(ending, window, self.earlier)
 
     def advance(self, window, acted, changed):
+        if self.launching:
+            # Discard the launch as evidence of play. The new page must
+            # show a live board, not an old result or a second launch.
+            self.launching = False
+            if not acted or not same_site(self.where, target(window)) or getattr(window, "partial", False):
+                self.lost = True
+                return False
+            self.__init__(window)
+            # A banner saying "Your turn" or "Move 18" also appears on
+            # other games and replay pages. Require chess controls as well.
+            self.lost = bool(self.earlier) or self.ours == self.theirs or not self.has_squares(window)
+            return False
         if self.where != target(window):
             if not self.bound:        # the owner can ask to open the game first
                 self.__init__(window)
@@ -1194,10 +1279,11 @@ class Progress:
         return (("\n" if first else "\nContinue with the same goal. Keep working on this whole goal, including its constraints: " + json.dumps(goal, ensure_ascii=False) + ". ") +
                 "Use look for fresh evidence. If waiting for the app or another turn, use look wait (JSON: {\"do\":\"look\",\"wait\":true}) alone. "
                 "Never repeat an uncertain action. End with done and checks only for the requested outcome. If blocked, describe what is missing." +
-                (" Play this game to the end. A move is only progress. Check the actual final result. Report a loss or draw honestly. "
+                ((" The owner asked for a new game. Use the New Game button once, then look. Ignore the previous result." if getattr(game, "start", False) else "") +
+                 " Play this game to the end. A move is only progress. Check the actual final result. Report a loss or draw honestly. "
                  "If it is your turn, choose a legal move now. Use the current control ids only. They can change when you select a piece. Make one move at a time. End the response at look, with no predictions. "
                  "For moves, identify the piece and both squares by their coordinates. Include any visible control labels exactly. "
-                 "Do not resign, use hints or start another game." if game else monitoring(watching(goal), goal)) + pattern(deeds, game))
+                 "Do not resign, use hints or start a second game." if game else monitoring(watching(goal), goal)) + pattern(deeds, game))
 
     @staticmethod
     def history(steps, written):
