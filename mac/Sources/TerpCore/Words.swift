@@ -38,7 +38,7 @@ public enum Words {
 
     // MARK: stop, yes, no
 
-    private static let stop = Rule(#"(?:(?:no|wait|okay|ok|hey|terp|terp ?pilot|please|just|whoa|yo) )*(?:stop|cancel|abort|never ?mind|forget it|hold on|stop (?:it|that|everything|right there|now)|cancel (?:it|that|everything)|forget (?:about )?(?:it|that))(?: (?:please|terp ?pilot|terp|now|it|that))*"#)
+    private static let stop = Rule(#"(?:(?:oh|no|wait|okay|ok|hey|terp|terp ?pilot|please|just|whoa|yo) )*(?:stop|cancel|abort|never ?mind|forget it|hold on|stop (?:it|that|everything|right there|now)|cancel (?:it|that|everything)|forget (?:about )?(?:it|that))(?: (?:please|terp ?pilot|terp|now|it|that))*"#)
     public static func isStop(_ text: String) -> Bool { stop.full(joined(text)) != nil }
 
     private static let enough = Rule(#"(?:(?:ok|okay|alright|all right|yeah|yep|terp ?pilot|terp|right|perfect|nice|cool|and|just|you can|please) )*(?:stop (?:the )?scroll(?:ing)?|stop there|(?:right )?there|that's (?:good|enough|fine|it|perfect)|enough|hold it|hold up|pause|pause it|pause (?:the )?scroll(?:ing)?|wait|good|quit scrolling|don't scroll)(?: (?:please|now|there|terp ?pilot|terp|for now|thanks|thank you))*"#)

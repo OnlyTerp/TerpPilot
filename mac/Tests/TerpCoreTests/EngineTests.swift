@@ -101,6 +101,11 @@ func temporary() -> Store { Store(folder: FileManager.default.temporaryDirectory
         }
         let polite = Words.whole("How about", "a timer for ten minutes, please?")
         #expect(Reflexes.clock(Reflexes.plain(polite))?.seconds == 600)
+        for rest in ["a timer for ten minutes for the pasta", "a timer for ten minutes called pasta please"] {
+            let named = Reflexes.clock(Reflexes.plain(Words.whole("How about", rest)))
+            #expect(named?.seconds == 600 && named?.what == "pasta")
+        }
+        #expect(Reflexes.plain("How about a timer for ten minutes for the pasta and send it").hasPrefix("how about "))
         #expect(Reflexes.clock(Reflexes.plain("What about a timer for an hour and ten minutes, for me?"))?.seconds == 4200)
         #expect(Reflexes.plain("How about a timer for 5 minutes and send it").hasPrefix("how about "))
         #expect(Reflexes.plain("How about delete the file") == "how about delete the file")
@@ -285,8 +290,8 @@ func temporary() -> Store { Store(folder: FileManager.default.temporaryDirectory
 }
 
 @Suite struct TheWords {
-    @Test(arguments: ["stop", "Stop!", "okay stop", "stop it"]) func stops(_ t: String) { #expect(Words.isStop(t)) }
-    @Test(arguments: ["stop the timer in ten minutes and open mail", "don't stop believing", "nonstop flights"]) func isNoStop(_ t: String) { #expect(!Words.isStop(t)) }
+    @Test(arguments: ["stop", "Stop!", "okay stop", "stop it", "Oh no, stop!", "Oh stop", "Oh, please cancel"]) func stops(_ t: String) { #expect(Words.isStop(t)) }
+    @Test(arguments: ["stop the timer in ten minutes and open mail", "don't stop believing", "nonstop flights", "oh don’t stop", "oh stop the timer tomorrow"]) func isNoStop(_ t: String) { #expect(!Words.isStop(t)) }
     @Test(arguments: ["yes", "Yes, do it.", "yeah go ahead", "sure"]) func yes(_ t: String) { #expect(Words.verdict(t) == true) }
     @Test(arguments: ["no", "No, don't.", "don't send it", "wait", "yes no wait"]) func no(_ t: String) { #expect(Words.verdict(t) != true) }
     @Test(arguments: ["what is this about?", "the yesterday report"]) func unclear(_ t: String) { #expect(Words.verdict(t) == nil) }

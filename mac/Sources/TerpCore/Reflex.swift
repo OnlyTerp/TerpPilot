@@ -45,13 +45,16 @@ public enum Reflexes {
 
     // "How about …" can be a question. Only these complete, reversible
     // shortcuts get the same local route as the bare command.
-    private static let suggested = Rule(#"(?:how|what) about (scroll (?:up|down)|(?:go to|open) apple music|(?:set |start )?a timer for \#(spans))"#)
+    private static let suggested = Rule(#"(?:how|what) about (scroll (?:up|down)|(?:go to|open) apple music)"#)
+    private static let suggestedTimer = Rule(#"(?:how|what) about ((?:set |start )?a timer for .+)"#)
 
     /// The command without the politeness around it, and without a false start.
     public static func plain(_ text: String) -> String {
         var t = misheard.replace(Words.joined(text), "volume to ")
         t = start.replace(t + " ", "").trimmingCharacters(in: .whitespaces)
-        if let short = suggested.full(thanks.replace(t, ""))?[1] { return short }
+        let polite = thanks.replace(t, "")
+        if let short = suggested.full(polite)?[1] { return short }
+        if let timer = suggestedTimer.full(polite)?[1], clock(timer) != nil { return timer }
         let told = things.replace(t, "")
         if told != t { t = start.replace(told + " ", "").trimmingCharacters(in: .whitespaces) }
         while let m = again.start(t) { t = String(t[m.range.upperBound...]) }

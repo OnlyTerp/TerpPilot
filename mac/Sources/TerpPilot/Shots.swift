@@ -138,6 +138,7 @@ import TerpCore
                 ("I want you", "set a timer for 8 minutes", "I want you to set a timer for 8 minutes"),
                 ("Can you?", "set a timer for 9 minutes", "Can you set a timer for 9 minutes"),
                 ("How about", "a timer for 11 minutes", "How about a timer for 11 minutes"),
+                ("How about", "a timer for ten minutes for the pasta, please", "How about a timer for ten minutes for the pasta, please"),
             ] {
                 let n = t.history.count, alarms = t.alarms.count
                 t.said(start, spoken: true)
