@@ -422,7 +422,7 @@ class Calendar:
 
     def times(self, x, since, until):
         """When one series is on between these two moments."""
-        place, room, shift, out = x["place"], timedelta(x["days"] + 1, x["more"]), x["shift"], []          # shift: how far these were moved from where the rule has them
+        place, room, shift, out = x["place"], timedelta(x["days"] + 1, x["more"]), x["shift"], []           # shift: how far these were moved from where the rule has them
         a, b = place.wall(since) - room - shift, place.wall(until) + timedelta(1) - shift
         walls = dict.fromkeys(islice(x["rule"].walls(a, b), MOST) if x["rule"] else [x["wall"]], {}) | {w: own for w, own in x["extra"] if a - timedelta(own.get("days", 0), own.get("more", 0)) <= w <= b}
         for w, own in walls.items():

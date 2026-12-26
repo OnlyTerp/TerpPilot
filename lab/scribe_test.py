@@ -1,10 +1,11 @@
 """ElevenLabs as the ears, against a stand-in server on this PC. Nothing goes out, no microphone, no window, no key.    python lab/scribe_test.py"""
-import asyncio, base64, sys, threading, time
+import asyncio, base64, os, sys, threading, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
 from aiohttp import web
+os.environ.setdefault("TERPPILOT_LAB", "scribe")
 import ears, page, scribe
 
 seen, mode, bad = [], dict(way="good"), 0
@@ -166,7 +167,6 @@ check("names: none of a site that he has just made private", before == own + ["K
 check("names: with ears on this PC nothing is prepared for sending", named(far=False) == own); privacy.names = was; folder.cleanup()
 
 # the setup says ElevenLabs, and there is no key: this PC's model is loaded, and once more when it fails
-import os
 key, loads = os.environ.pop(scribe.KEY, None), []; told.clear(); ears.load = lambda use, *a: loads.append(use) or Local()
 n = ears.Ears(lambda *a: heard.append((a[0], n.best)), None, want=dict(use="elevenlabs", device="auto"), tell=lambda *a: told.append(a)); n.up.wait(5)
 check("ears: no key, so this PC's model hears, and he is told", loads == ["auto"] and n.model and not n.far and "no ElevenLabs key" in told[0][0], (loads, told))
