@@ -492,6 +492,10 @@ class Pilot:
 
     def _run(self, goal: str, talk: list[str], quick: bool, picture: bytes | None, draft: Any) -> Told | None:
         self.screen = self._front()
+        if chess_game.requires_approval(goal, self.screen):
+            if quick:
+                return None
+            return self._finish("ask", "I haven't moved any pieces. Which move do you approve?")
         phrase = ongoing(goal)
         if phrase is not None:
             if quick:

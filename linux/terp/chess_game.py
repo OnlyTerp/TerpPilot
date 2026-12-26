@@ -60,7 +60,8 @@ REPLAY = r"(?:play|start) (?:again|a rematch|another (?:chess )?(?:game|match))"
 NO_REPLAY = re.compile(r"(?:don't|do not|never) " + REPLAY)
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|till|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
                    r"explain|teach|" + REPLAY + r"|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b"
-                   r"|\bto (?:the )?(?:start|middle|beginning) of\b")
+                   r"|\b(?:only|just) (?:once|twice|the first " + MATE_COUNT + r")\b"
+                   r"|\bwait(?=$|[.,;!?])|\bto (?:the )?(?:start|middle|beginning) of\b")
 STYLE = r"(?:aggressively|defensively|carefully|solidly|quickly|slowly|safely|conservatively|boldly|passively|recklessly)"
 OPENING_STYLE = re.compile(r"\b(?:and|but) play (?:the |your )?opening " + STYLE + r"\b(?! (?:just|only)\b)")
 PART = re.compile(r"\b" + GIVE_BACK + r"\b|\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play(?! (?:the )?next (?:chess )?(?:game|match)\b)|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b")
@@ -87,8 +88,14 @@ RECAP = r"(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|
 OPEN_WITH = re.compile(r"(?:open|start|begin)(?: the game)? with (?:[kqrbn]?[a-h][1-8]|[a-h][1-8][- ]?[a-h][1-8])")
 COACHING = re.compile(r"\b(?:as (?:a |my |our )?(?:chess )?(?:coach|teacher|tutor)|coach (?:me|us))\b")
 NO_COACHING = re.compile(r"(?:don't|do not|never) coach (?:me|us)")
+CHESS = re.compile(r"\b(?:li)?chess\b", re.I)
+PERMISSION = r"(?:permission|approval|confirmation|consent|go[- ]ahead|okay|ok)"
+APPROVAL = re.compile(
+    r"\b(?:ask(?:ing)? (?:me|first|before)|(?:check|confirm|clear it) with me|wait for me"
+    rf"|(?:ask(?:ing)? for|wait for|without|my) {PERMISSION}|without asking|(?:once|until|when|after|if|unless) i "
+    r"(?:approve|confirm|agree|give (?:you )?(?:permission|the go[- ]ahead)|say [\"'“‘]?(?:yes|go|ok|okay)))\b")
 NO_PLAY = re.compile(r"\b(?:don't|do not|never|not to) (?:(?:want|need) you to )?(?:play|start|finish|continue|keep playing)"
-                     r"(?=$|[.,;!?]| (?:(?:a|the|this|my|our|full|whole|entire|game|match|of|chess) )*(?:chess|lichess|game|match|playing)\b)")
+                     r"(?=$|[.,;!?]| (?:(?:a|the|this|my|our|full|whole|entire|game|match|of|chess) )*(?:chess|lichess|game|match|playing|it|that|yet|now)\b)")
 PLAY_STYLE = re.compile(r"(?:don't|do not|never|try not to) play (?:(?:the|this|our|your) )?(?:(?:game|match|chess) )?(?:too |so |very |that )?" + STYLE)
 # Reduce only two terminal outcomes with the same subject. "While I'm away
 # or until we win" and "until we win or until I return" retain their limits.
@@ -102,7 +109,14 @@ DETAIL = r"(?:who (?:has )?won|(?:the )?(?:final )?(?:result|winner|score))"
 # Take a compound object (“who won and the score”) with its own timing.
 # A second verb begins another clause, as does any condition on play.
 REPORT = rf"(?:(?:tell me|show me|let me know|report) {DETAIL}(?:,? and {DETAIL})?|who (?:has )?won)"
-CLAUSE = re.compile(rf"(?P<join>^|{JOIN})(?:(?:please )?(?:(?P<report>{REPORT})|(?P<recap>{RECAP}))"
+# These instructions recur during play. Match the entire clause, including
+# internal commas and "and", before splitting out any post-game recap.
+EACH = r"(?:on )?(?:each|every) turn"
+SHOW_AND_PLAY = r"show me (?:the|your) best move and play it"
+PLAY_HINT = (rf"(?:{EACH},? {SHOW_AND_PLAY}|{SHOW_AND_PLAY} {EACH}"
+             r"|(?:don't|do not) (?:only|just) (?:recommend (?:the|your) best move|make moves)"
+             r"|make your moves once you(?:'ve| have) checked for threats)")
+CLAUSE = re.compile(rf"(?P<join>^|{JOIN})(?:(?:please )?(?P<hint>{PLAY_HINT})|(?:please )?(?:(?P<report>{REPORT})|(?P<recap>{RECAP}))"
                     rf"(?: now|,? (?P<later>{ON_RETURN}))?|(?P<other>.*?))(?=$|{JOIN})")
 TACTIC_TIMING = re.compile(r"\b(castle|(?:develop|move|trade|exchange|sacrifice|advance|push|promote|capture) (?:(?:the|my|your|our|their|a) )?(?:white |black )?(?:pieces?|knights?|bishops?|pawns?|queens?|rooks?|king)) (?:earlier|sooner) (?:if|when|once)\b")
 EARLIER = re.compile(r"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever|until|till)"
@@ -140,6 +154,8 @@ def analyze(goal: str) -> Request:
     recap = []
     now, later = set(), set()
     for m in CLAUSE.finditer(line):
+        if m["hint"] and m["join"]:
+            continue
         if m["report"]:
             parts = later if m["later"] else now
             parts.update("winner" if word == "won" else word for word in re.findall(r"\b(?:won|winner|result|score)\b", m["report"]))
@@ -214,7 +230,21 @@ def best_move_requested(goal: str) -> bool:
     return analyze(goal).wants("recap")
 
 
+def requires_approval(goal: str, screen: Screen | None = None) -> bool:
+    """A request to ask first applies even outside whole-game mode."""
+    line = flat(goal).casefold().replace("’", "'")
+    if not APPROVAL.search(line) or not re.search(r"\b(?:play(?:ing)?|moves?|moving|continue|finish|win|start(?:ing)?)\b", line):
+        return False
+    if CHESS.search(line):
+        return True
+    # The app can be frontmost during an unrelated request such as playing music.
+    return bool(screen and re.search(r"\b(?:moves?|pieces?|turns?|board|game|match|play (?:it|that)|play(?:ing)?(?=$|[.!?,;]))\b", line)
+                and CHESS.search(f"{screen.title} {screen.host} {screen.app}"))
+
+
 def requested(goal: str) -> bool:
+    if requires_approval(goal):
+        return False
     line = analyze(goal).play
     if COACHING.search(line) or NO_PLAY.search(line):
         return False

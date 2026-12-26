@@ -839,6 +839,21 @@ def test_not_without_looking():
 POINT = lambda on: {"do": "point", "x": 500, "y": 500, "on": on}
 
 
+@pytest.mark.parametrize("goal", [
+    "Play a full game of chess. Show me the best move, but don’t play it without asking me first.",
+    "Play chess. Wait for my approval before playing.",
+    "Ask before each move.",
+    "Don't play it without asking.",
+])
+def test_chess_move_permission_precedes_any_dispatch(goal):
+    s = chessboard()
+    p, b = make(s, [{"do": "click", "id": 1}], words=True)
+    assert p.run(goal, quick=True) is None
+    result = p.run(goal)
+    assert result.status == "ask" and not b.asked
+    assert not s.pressed and not s.did
+
+
 def chessboard():
     return FakeScreen([row(1, "button", "Square e4", frame=Rect(180, 280, 42, 42)), row(2, "text", "Your turn"),
                        row(3, "text", "Move 1"), row(4, "text", "05:00")], app="Chess", title="Board",
