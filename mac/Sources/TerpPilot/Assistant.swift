@@ -166,7 +166,7 @@ import TerpCore
     @ObservationIgnored private var askedAt = ContinuousClock.now
     private var approvalExpired: Bool { askedAt.duration(to: .now) >= .seconds(180) }
     @ObservationIgnored private var wants = ""                   // the question without "For Claude: " in front, to compare a yes with
-    @ObservationIgnored private var writer: Task<Void, Never>?
+    @ObservationIgnored private var writer: (task: Task<Void, Never>, sheet: Int, id: UUID)?
     @ObservationIgnored private var looking = false              // at what is waited for
     @ObservationIgnored private var lookedAt = Date.distantPast
     private var locked: Bool { !talkKey.available }
@@ -272,7 +272,7 @@ import TerpCore
     }
 
     private var canStop: Bool {
-        job != nil || pilot.rolling || speaking || dictating || phase == .holding ||
+        job != nil || pilot.rolling || speaking || pen || dictating || writer?.sheet == sheet || phase == .holding ||
             watches.contains(where: \.canAct) || waiting.contains { $0.after != nil }
     }
 
@@ -536,6 +536,7 @@ import TerpCore
         guard open, !muted, current === ears.latest else { return }
         let text = current.text
         if speaking || Date() < deaf {              // it may be hearing itself. Only "stop" gets through
+            if pen { return }                      // a partial "stop" can still become dictated prose
             if tongue.isOpen(text) {                // "para": the end of it, or the beginning of what the voice itself is saying?
                 Task { try? await Task.sleep(for: .milliseconds(400)); if self.speaking, self.ears.accept(current) { self.stop() } }
             } else if tongue.isStop(text), ears.accept(current) { stop() }
@@ -548,6 +549,8 @@ import TerpCore
         if heard.isEmpty { readAhead() }
         receipt = current; changedAt = Date(); lastWord = Date()
         if phase == .listening { line = text; sub = ""; yours = true; took = ""; shownAt = Date() }
+        // Only the settled words at release can stop a held dictation.
+        if pen { return }
         // "Stop" never waits for a pause.
         if !tongue.isOpen(text), tongue.isStop(text) && (busy || trying || pilot.rolling) || pilot.rolling && tongue.isEnough(text), ears.accept(current) { stop() }
     }
@@ -729,14 +732,27 @@ import TerpCore
 
     private func isOver(_ o: Pilot.Outcome) -> Bool { ![.stopped, .declined, .error, .fail].contains(o.status) }
 
+    /// Keep the tail until it finishes, even after Stop revokes its sheet.
+    /// A newer write must wait for it, but only the newest can clear the queue.
+    @discardableResult private func enqueueWrite(_ perform: @escaping @Sendable (Locked<Bool>) async -> Void) -> Task<Void, Never> {
+        let before = writer?.task, work = job, permit = writePermit, id = UUID()
+        let task = Task {
+            defer { if writer?.id == id { writer = nil } }
+            await before?.value; await work?.value
+            guard permit.wrappedValue, !locked else { return }
+            await Task.detached { await perform(permit) }.value
+        }
+        writer = (task, sheet, id)
+        return task
+    }
+
     /// Held dictation has a book of its own and is bound to the original field.
     private func write(_ t: String, heldIn: Dictation.Target? = nil) {
-        let held = heldIn != nil, permit = writePermit, call = round
-        let desktop = desktop, tongue = tongue, before = writer, work = job, mine = sheet, book = held ? 0 : self.book
+        let held = heldIn != nil, call = round
+        let desktop = desktop, tongue = tongue, mine = sheet, book = held ? 0 : self.book
         let aim = held ? nil : (aiming ?? (job == nil || unasked ? Task.detached { desktop.current()?.key } : nil)); aiming = nil          // where it was said. It is not written anywhere else
         if job == nil { pilot.arm() }                       // from here on, "stop" is for this
-        writer = Task.detached {
-            await before?.value; await work?.value          // in the order they were said, and never into the middle of a job
+        enqueueWrite { permit in
             var target = heldIn?.window
             if let aim { target = await aim.value }
             guard await MainActor.run(body: { self.sheet == mine && !self.locked && !self.spoiled.contains(book) }) else { return }
@@ -834,6 +850,7 @@ import TerpCore
             let source = await self.marked?.value
             guard mine == self.round, page == self.sheet, self.open, self.pen, !self.locked else { return }
             let t = self.muted ? "" : Words.mend(self.takeHeard(finishing: true) ?? "")
+            if self.tongue.isStop(t) { return self.stop() }
             let again = self.canUndo
             self.hangUp()
             guard !Words.clean(t).isEmpty else {
@@ -873,7 +890,7 @@ import TerpCore
         rewrote = marked == nil && !quick ? .distantPast : marked == nil ? rewrote : Date()
         let more = more || of != nil && of == chain; chain = of; doing = goal; mending = fix
         voice.hush(); pilot.arm(); halting = false; trying = quick; streamed = ""
-        let preview = quick ? receipt : nil, pen = writer
+        let preview = quick ? receipt : nil, pen = writer?.task
         let place = preview?.place ?? ears.place
         trial = quick ? (goal, place, nil, false) : nil
         if !quick { undoable = false; phase = .working; since = Date(); line = goal; sub = ""; yours = true; took = ""; failed = false }
@@ -1165,7 +1182,7 @@ import TerpCore
         guard idle else { return nil }
         guest = who; chain = nil; pilot.arm(); halting = false; undoable = false; streamed = ""
         phase = .working; since = Date(); line = goal; sub = "For \(who)"; yours = false; took = ""; failed = false
-        let pen = writer
+        let pen = writer?.task
         return await withCheckedContinuation { (c: CheckedContinuation<Pilot.Outcome?, Never>) in
             job = Task {
                 await pen?.value
@@ -1320,12 +1337,20 @@ import TerpCore
     func demoTalkDown(at time: Double) { keyDown(at: time) }
     func demoTalkUp(at time: Double) { keyUp(at: time) }
     /// Exercise a release in --try without opening a microphone or targeting a real window.
-    func demoDictation(from: Double, to: Double) {
+    func demoDictation(from: Double, to: Double? = nil, hearing: [String] = []) async {
+        await waker.before?.value    // a previous close advances the age of the transcript
         guard !pen, !open, !opening, penPress.press(at: from) else { return }
-        open = true; phase = .listening; dictating = true; pen = true
+        pen = true
+        guard let to else { opening = true; phase = .opening; return }
+        open = true; phase = .listening; dictating = true
+        for words in hearing { demoHear(words) }
         penUp(at: to)
     }
     func demoNext() { next() }
+    var canStopForTest: Bool { canStop }
+    func demoWriter(_ perform: @escaping @Sendable (Locked<Bool>) async -> Void) -> Task<Void, Never> {
+        enqueueWrite(perform)
+    }
     var hasTalkPressForTest: Bool { isDown || pushing || settling || endAfter }
     func agePromptForTest() { askedAt = askedAt.advanced(by: .seconds(-181)) }
     func pretendAsk(_ q: String, caption: String? = nil) async -> Bool { await ask(q, caption: caption) }
