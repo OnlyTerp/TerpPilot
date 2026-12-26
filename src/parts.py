@@ -76,6 +76,17 @@ class Wrong(RuntimeError):
     """The file says something that cannot be. The text is for him."""
 
 
+class AddressConflict(Wrong):
+    """Setup must not discard this file and silently choose another destination."""
+
+
+def check_address(maker, address):
+    if maker == "anthropic" and address:
+        raise AddressConflict('Maker "anthropic" does not support a custom address (-Address). '
+                              'Use maker "openai" only for a gateway that speaks the OpenAI protocol. '
+                              'For Anthropic, remove the address and check ANTHROPIC_BASE_URL.')
+
+
 def read(path=None, said=None):
     """said: what would be in the file, to find out whether it is right before it is."""
     path = Path(path or FILE)
@@ -261,6 +272,7 @@ def mind(m, at, path):
     use = m.setdefault("use", "claude")
     if use == "api":
         m.setdefault("maker", "openai" if m.get("address") else "anthropic")
+        check_address(m["maker"], m.get("address"))
         m.setdefault("key", dict(anthropic="ANTHROPIC_API_KEY", openai="OPENAI_API_KEY")[m["maker"]])
     if use == "local":
         m.setdefault("address", "http://127.0.0.1:11434/v1")            # Ollama; LM Studio has 1234
@@ -407,21 +419,25 @@ def redirected(m):
     return (name, address) if web(re.sub(r"(?<=//)[^/@]*@", "", address)) and urlsplit(address).hostname != usual else ("", "")
 
 
+def destination(host):
+    """The same recipients whether the address was given in setup or in Windows."""
+    return {"api.openai.com": "OpenAI", "openrouter.ai": "OpenRouter (openrouter.ai), and through it to whoever runs the model",
+            "api.aimlapi.com": "AI/ML API (aimlapi.com), and through it to whoever runs the model",
+            "api.martllm.com": "MartLLM (martllm.com), and through it to an independent seller who may be able to read it"}.get(host, host)
+
+
 def goes(m):
     """Who gets to see what this model is asked. Nothing if it runs on this PC."""
     by, address = redirected(m)
     if by:
-        return f"{urlsplit(address).hostname}, as {by} in Windows says"
+        return f"{destination(urlsplit(address).hostname)}, as {by} in Windows says"
     if cloud(m):
         return "Ollama's cloud"
     if m["use"] == "local":
         return "" if at_home(m) else f"another PC of yours, {urlsplit(m['address']).hostname}"
     if m["use"] == "claude" or m.get("maker") == "anthropic":
         return "Anthropic"
-    host = urlsplit(m.get("address", "")).hostname or "api.openai.com"
-    return {"api.openai.com": "OpenAI", "openrouter.ai": "OpenRouter (openrouter.ai), and through it to whoever runs the model",
-            "api.aimlapi.com": "AI/ML API (aimlapi.com), and through it to whoever runs the model",
-            "api.martllm.com": "MartLLM (martllm.com), and through it to an independent seller who may be able to read it"}.get(host, host)
+    return destination(urlsplit(m.get("address", "")).hostname or "api.openai.com")
 
 
 def lent(s):
