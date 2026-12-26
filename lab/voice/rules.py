@@ -1267,7 +1267,9 @@ def last_buttons_ask_in_every_language():       # before money goes out or somet
     one = L.TerpPilot(None, None, None)
     def asks(label, role="Button"): return bool(one.risk(dict(do="click", id=1), Fake(rows={1: dict(role=role, label=label, value="")}, app="x", text="", at=dict(window_id=0), read=lambda: None)))
     ask = "Schedule payment|Finish booking|Request to book|Zahlung bestätigen|Überweisung ausführen|Effectuer le virement|Hacer pedido|Fazer Pix|Effettua bonifico|Bestelling plaatsen|Zapłać|Slutför köp|Format disk|Laufwerk formatieren|Diesen PC zurücksetzen|Não guardar|Quitter sans enregistrer|Vaciar papelera"
-    free = "Schedule|Make a payment|Payment history|Zahlungsarten|Mes commandes|Ver pedido|Nova transferência|Prenotazioni|Als Tabelle formatieren"
+    ask += "|Sign|Sign the contract|Digitally sign|Sign document|Dokument signieren|Jetzt unterschreiben|Firmar digitalmente|Signer le document|Assinar contrato|Firma ora|Firma il contratto"
+    ask += "|Cancel your subscription|Annuler l'abonnement|Annuler mon abonnement"
+    free = "Schedule|Make a payment|Payment history|Zahlungsarten|Mes commandes|Ver pedido|Nova transferência|Prenotazioni|Als Tabelle formatieren|Sign in|Sign up|Sign language|Signature settings|Signatures|Cancel|Cancel search|Annuler|Mon abonnement"
     return all(map(asks, ask.split("|"))) and not any(map(asks, free.split("|")))
 def a_plain_yes_asks_under_a_question_in_every_language():       # "OK" says nothing, the question above it does
     import pilot as L

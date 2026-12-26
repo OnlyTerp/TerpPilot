@@ -18,7 +18,7 @@ DOES = dict(delete="Something is deleted or lost", buy="This costs money", out="
             pay="This can cost money, or book something", end="Something of yours is cancelled or lost", hand="It goes out to others", sign="You agree to something, or let somebody in")
 ENGLISH = dict(
     delete=r"delete|remove|erase|discard|uninstall|wipe|purge|unpublish|clear (?:all|everything|history|data|cache|cookies|browsing data)|(?:move|send) to (?:the )?(?:trash|recycle bin|bin)|empty (?:the )?(?:trash|recycle bin|bin)|"
-           r"(?:do not|don['\u2019]?t) save|without saving|factory reset|cancel (?:my |the |this )?(?:subscription|order|plan|membership|booking|reservation|account)|close (?:my |the |this )?account",
+           r"(?:do not|don['\u2019]?t) save|without saving|factory reset|cancel (?:my |the |this |your )?(?:subscription|order|plan|membership|booking|reservation|account)|close (?:my |the |this )?account",
     buy=r"pay|buy|purchase|checkout|check out(?! (?:our|the|this|my|these|what|how)\b)|(?:place|submit|confirm|send) (?:your |my |an? |the )?(?:order|bid|bet|trade|payment|purchase)|(?:complete|finish) (?:your |the |my )?(?:order|payment|booking|reservation)|(?:make|process) payment|schedule (?:your |the |my )?(?:payment|transfer)|request to book|reserve now|(?:pre-?|re)order now|order now|book now|top up|add funds|deposit|withdraw|sell|start (?:my |your |the )?(?:free |paid )?trial|renew now|upgrade now|upgrade to",
     out=r"(?:sign|log)[ -]?(?:out|off)|end (?:all |other )*sessions|forget (?:this |the )?(?:device|network)|shut ?down",
     overwrite=r"overwrite|replace (?:all|it|them|the|existing|files?)|(?:restore|reset to) defaults?(?: settings)?|revert (?:all|changes|to)|roll ?back",
@@ -28,7 +28,10 @@ ENGLISH = dict(
     security=r"authori[sz]e|approve|revoke|deactivate|anyway|unblock|trust this|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|add|reset|new) (?:[\w-]+ ){0,4}?(?:password|passkey|2fa|two[- ](?:factor|step)|verification|firewall|protection|smartscreen|defender|token|(?:api|access|secret|ssh) key|remote (?:desktop|access)|developer mode)",
     personal=r"(?:continue|sign (?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|x|twitter|discord|sso|passkey)|share (?:with|it|this|my|your|location|screen)")
 # These only as the whole of a label. "Order" and "Get" on their own do it, "Order by name" and "Get help" do not.
-WHOLE = dict(buy=r"order|donate|stake|mint|redeem|bieten|bieden", install=r"get|get app|update|update & restart", overwrite=r"replace|revert", send=r"forward now|call now", post=r"unarchive and publish|release", personal=r"autofill|use (?:this|my) (?:card|address)", security=r"trust|keep anyway")
+WHOLE = dict(buy=r"order|donate|stake|mint|redeem|bieten|bieden", install=r"get|get app|update|update & restart", overwrite=r"replace|revert", send=r"forward now|call now", post=r"unarchive and publish|release", personal=r"autofill|use (?:this|my) (?:card|address)", security=r"trust|keep anyway", unsubscribe=r"annuler (?:l['\u2019] ?|mon |votre )?abonnement",
+             sure=r"(?:e-?)?sign(?: (?:now|here|digitally|electronically|(?:(?:the|this|my|your) )?(?:documents?|contract|agreement|form|pdf)))?|(?:digitally|electronically) sign|"
+                  r"(?:(?:jetzt|digital|elektronisch|dokument|vertrag) )?(?:unterschreiben|signieren|unterzeichnen)|firmar(?: (?:ahora|digitalmente|electrónicamente|(?:el )?(?:documento|contrato)))?|"
+                  r"signer(?: (?:maintenant|électroniquement|numériquement|(?:le )?(?:document|contrat)))?|firma (?:ora|digitalmente|elettronicamente|(?:il )?(?:documento|contratto))")
 # The same in other languages. The last part of each has no spaces between its words, so it counts wherever it stands.
 ABROAD = dict(
     delete=(r"(?:datenträger|laufwerk|festplatte|partition|speicherkarte|sd-karte|usb-stick)(?: \S+)? formatieren|(?:pc|gerät|werkseinstellungen) zurücksetzen|ohne (?:zu )?speichern|ne pas sauvegarder|sans (?:enregistrer|sauvegarder)|ignorer les modifications|(?:restaurer|rétablir) les (?:paramètres|réglages) d['\u2019]usine|"
