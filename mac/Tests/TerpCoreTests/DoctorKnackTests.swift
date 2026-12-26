@@ -68,6 +68,44 @@ private func row(_ name: String, _ all: [Doctor.Check]) -> Doctor.Check? { all.f
         #expect(row(speech, unavailable)?.fix.contains("still type") == true)
         #expect(row("Microphone", unavailable)?.ok == true)
     }
+    @Test func aSpeechServerIsNeverProbedOrNamed() throws {
+        let service = SpeechServerConfig(enabled: true, address: "https://private-device.invalid/v1", model: "private-model")
+        let german = Locale(identifier: "de_DE"), fallback = "Apple model for fallback and spoken approvals"
+        let all = looked {
+            $0.mic = .unknown
+            $0.recognition(.de, available: true, locale: german, installed: [Locale(identifier: "en_US")], server: service)
+        }
+        let remote = try #require(row("Speech server", all)), local = try #require(row(fallback, all))
+        #expect(!remote.ok && !remote.needed && remote.seen.contains("Not contacted"))
+        #expect(!local.ok && !local.needed && local.seen.contains("German"))
+        #expect(local.fix.contains("turn off") && !local.fix.contains("automatically"))
+        #expect(row("Speech recognition", all) == nil)
+        #expect(row("Microphone allowed", all)?.ok == false)
+        #expect(Doctor.code(all) == 0 && Doctor.verdict(all).contains("not tested"))
+        for text in [Doctor.json(all), Doctor.text(all), Doctor.spoken(all), Doctor.report(all, facts: [], names: [], secrets: [])] {
+            #expect(!text.contains("private-device") && !text.contains("private-model"))
+        }
+        for available in [true, false] {
+            let noApple = looked { $0.recognition(.de, available: available, locale: nil, installed: [], server: service) }
+            #expect(row(fallback, noApple)?.ok == false && Doctor.code(noApple) == 0)
+        }
+        let installed = looked {
+            $0.mic = .no
+            $0.recognition(.de, available: true, locale: german, installed: [german], server: service)
+        }
+        #expect(row(fallback, installed)?.ok == true && row("Speech server", installed)?.ok == false)
+        #expect(Doctor.code(installed) == 1)
+    }
+    @Test func disabledOrBlankSpeechServerUsesApple() {
+        for service in [SpeechServerConfig(), SpeechServerConfig(enabled: true, address: " \t ")] {
+            let all = looked {
+                $0.mic = .unknown
+                $0.recognition(.de, available: true, locale: Locale(identifier: "de_DE"), installed: [], server: service)
+            }
+            #expect(row("Speech server", all) == nil)
+            #expect(row("Speech recognition", all)?.fix.contains("microphone access") == true)
+        }
+    }
     @Test func everyFaultHasAFix() {
         let all = looked { f in
             f.major = 15; f.silicon = false; f.place = "/Volumes/TerpPilot/TerpPilot.app"; f.readOnly = true; f.signature = .none; f.hands = .no; f.mic = .unasked; f.microphone = false; f.pictures = true; f.picture = .no
@@ -121,16 +159,20 @@ private func row(_ name: String, _ all: [Doctor.Check]) -> Doctor.Check? { all.f
         for status in [Doctor.Sign.yes, .unknown, .no, .key] {
             var f = Doctor.Facts(); f.brain = "Claude Code"
             await DoctorMac.claude(&f, steps: "  available\n", questions: "") { status }
-            let all = Doctor.checks(f), brain = try #require(row("Brain, Claude Code", all)), login = try #require(row("Signed in", all))
+            let all = Doctor.checks(f), brain = try #require(row("Brain, Claude Code", all))
+            let login = try #require(row(status == .unknown ? "Claude Code account check" : "Signed in", all))
             #expect(f.trouble == nil && f.untried)
             #expect(brain.ok == (status == .yes))
             #expect(login.ok == (status == .yes))
             #expect(brain.seen.contains("model not asked"))
             if status == .unknown {
+                #expect(row("Signed in", all) == nil)
                 #expect(login.seen.contains("could not verify"))
                 #expect(!login.fix.contains("Press Sign in"))
+                #expect(Doctor.code(all) == 1 && !Doctor.fine(all))
+            } else {
+                #expect(Doctor.code(all) == (status == .yes ? 0 : 2))
             }
-            #expect(Doctor.code(all) == (status == .yes ? 0 : 2))
         }
     }
     @Test func picturesOnlyIfWanted() { #expect(row("Pictures of windows", looked { $0.picture = .no }) == nil) }

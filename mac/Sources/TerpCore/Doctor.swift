@@ -44,9 +44,11 @@ public enum Doctor {
         /// `speech`: this Mac can turn speech into text. `model`: its model is here already.
         public var speech = true, model = true
         public var language = Tongue.en
-        var supportsLanguage = true
-        public mutating func recognition(_ language: Tongue, available: Bool, locale: Locale?, installed: [Locale]) {
+        var supportsLanguage = true, serverSpeech = false
+        public mutating func recognition(_ language: Tongue, available: Bool, locale: Locale?, installed: [Locale], server: SpeechServerConfig = .init()) {
             self.language = language; speech = available
+            // Match Ears.beginBatch for Talk. Do not keep a server address, model name or key.
+            serverSpeech = server.enabled && !server.address.trimmingCharacters(in: .whitespaces).isEmpty
             supportsLanguage = locale.map { language.fits($0.identifier) } ?? false
             model = supportsLanguage && installed.contains { $0.identifier(.bcp47) == locale?.identifier(.bcp47) }
         }
@@ -77,9 +79,10 @@ public enum Doctor {
             case .unknown: all.append(Check(what, false, seen: "not known from here", fix: elsewhere, needed: false))
             }
         }
-        if !f.speech { all.append(Check("Speech recognition", false, fix: "This Mac cannot turn speech into text by itself. You can still type")) }
-        else if !f.supportsLanguage { all.append(Check("Speech recognition", false, seen: "macOS cannot transcribe \(f.language.english) here", fix: "Choose another language in TerpPilot Settings under Talking, or type instead")) }
-        else { all.append(Check("Speech recognition", f.model, seen: f.model ? "\(f.language.english) model installed" : "\(f.language.english) model not installed yet", fix: "Stay online and choose Talk in TerpPilot’s menu bar. macOS downloads the model automatically", needed: false)) }
+        if f.serverSpeech {
+            all.append(Check(server, false, seen: "selected for Talk. Not contacted", fix: "To test it, press Try under Use your own speech server in Settings", needed: false))
+        }
+        all.append(recognition(f))
         all += brain(f)
         if let free = f.shortcut { all.append(Check("Shortcut", free, seen: f.shortcutName, fix: "Retry or choose a different shortcut in TerpPilot's Settings, under Talking")) }
         else { all.append(Check("Shortcut", false, seen: "\(f.shortcutName), not known from here whether it is free", fix: elsewhere, needed: false)) }
@@ -87,6 +90,27 @@ public enum Doctor {
         if let b = f.free { all.append(Check("Disk space", b >= 2_000_000_000, seen: size(b), fix: "Empty the Trash or move something big away. System Settings, General, Storage shows what is big", needed: b < 300_000_000)) }
         all.append(Check("Its own folder", f.writable, fix: "Settings and history cannot be saved. In your Library, Application Support, select the folder TerpPilot, press ⌘I, and allow yourself to read and write"))
         return all
+    }
+
+    private static let server = "Speech server"
+    private static func recognition(_ f: Facts) -> Check {
+        let name = f.serverSpeech ? "Apple model for fallback and spoken approvals" : "Speech recognition"
+        if !f.speech {
+            return Check(name, false, seen: "Apple speech recognition is unavailable", fix: "You can still type and use the buttons for approvals", needed: !f.serverSpeech)
+        }
+        if !f.supportsLanguage {
+            return Check(name, false, seen: "macOS cannot transcribe \(f.language.english) here", fix: "Choose another language in TerpPilot Settings under Talking, or type instead", needed: !f.serverSpeech)
+        }
+        let seen = "\(f.language.english) model " + (f.model ? "installed" : "not installed yet")
+        let fix: String
+        if f.serverSpeech {
+            fix = "Use the buttons for approvals. To request the Apple model, first turn off Use your own speech server, then start Talk online with microphone access"
+        } else if f.mic != .yes {
+            fix = "Check microphone access in TerpPilot Settings first. Then start Talk online to request the Apple speech model"
+        } else {
+            fix = "Start Talk online to request the Apple speech model"
+        }
+        return Check(name, f.model, seen: seen, fix: fix, needed: false)
     }
 
     private static func microphone(_ f: Facts) -> Check {
@@ -142,7 +166,7 @@ public enum Doctor {
         case .key: all.append(Check(signin, false, seen: "API access can cost per use", fix: f.brain == "Claude Code" ? "Press Sign in under Settings, Brain and choose your Claude plan" : "Run codex login in Terminal and choose your ChatGPT plan"))
         case .unknown:
             if f.brain == "Claude Code" {
-                all.append(Check(signin, false, seen: "could not verify Claude Code sign-in", fix: "Check your plan in Claude Code, then run Check everything again"))
+                all.append(Check("Claude Code account check", false, seen: "could not verify Claude Code sign-in", fix: "Check your account and plan in Claude Code, then run Check everything again"))
             } else {
                 all.append(Check(signin, false, seen: "it did not say", fix: "Press \(test) in TerpPilot's Settings", needed: false))
             }
@@ -165,6 +189,7 @@ public enum Doctor {
     public static func verdict(_ all: [Check]) -> String {
         let n = all.filter(\.bad).count
         if n == 0, all.contains(where: { $0.name == "Microphone" && !$0.ok }) { return "Check the microphone for voice input" }
+        if n == 0, all.contains(where: { $0.name == server }) { return "Speech server not tested" }
         return n == 0 ? "All that it needs is here" : "Not right yet: \(n)"
     }
     public static func json(_ all: [Check]) -> String {
@@ -178,6 +203,7 @@ public enum Doctor {
         func one(_ c: Check) -> String { "\(c.name): \(c.fix.prefix(1).lowercased() + c.fix.dropFirst())." }
         if let first = bad.first { return bad.count == 1 ? "One thing is not right. " + one(first) : "\(bad.count) things are not right. The first is \(one(first)) Check everything in my Settings shows the rest." }
         if let mic = notes.first(where: { $0.name == "Microphone" }) { return "For voice input, check the microphone. \(mic.fix)." }
+        if let speech = notes.first(where: { $0.name == server }) { return "I didn't test the speech server. \(speech.fix)." }
         if let first = notes.first { return "Everything I need is here. " + (notes.count == 1 ? "One thing could be better. " : "\(notes.count) things could be better. ") + one(first) }
         return "I checked, and everything I need is here."
     }

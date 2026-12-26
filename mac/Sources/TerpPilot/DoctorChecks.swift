@@ -35,7 +35,7 @@ enum DoctorChecks {
         let available = SpeechTranscriber.isAvailable
         let locale = available ? await Ears.locale(p.language) : nil
         let installed: [Locale] = locale == nil ? [] : await SpeechTranscriber.installedLocales
-        f.recognition(p.language, available: available, locale: locale, installed: installed)
+        f.recognition(p.language, available: available, locale: locale, installed: installed, server: p.speechServer)
 
         f.brain = p.brain.title
         await brain(p, &f)
