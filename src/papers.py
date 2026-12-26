@@ -514,7 +514,7 @@ class Papers(Reader):
 
     def secret(self, path):
         """Is it called after passwords, or on his private list? The folders it lies in count too, but not what is above his usual ones."""
-        top = next((r for r in self.host.system.files.roots if (path + "\\").startswith(r + "\\")), os.path.dirname(os.path.dirname(path)))
+        top = next((r for r in self.host.system.files.roots if (path + "\\").startswith(r.rstrip("\\") + "\\")), os.path.dirname(os.path.dirname(path)))
         return any(privacy.BOX.search(re.sub(r"[_.-]", " ", x)) or privacy.names.all() and privacy.names.hides(title=re.sub(r"\.\w+$", "", x)) for x in path[len(top):].split("\\") if x)
 
     def look_round(self, want, turn, wait=WAIT):

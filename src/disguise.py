@@ -15,9 +15,12 @@ import envelope
 import words
 
 # The driver takes these names as well, and they do the same.
-ALIAS = [(re.compile(rf"(?:(?<=\+)|^)(?:{a})$"), b) for a, b in (("forward_?del(?:ete)?|del(?:ete)?_?forward|fwd_?del(?:ete)?|del", "delete"), ("space_?bar", "space"), ("return", "enter"), ("back|bksp|back_?space", "backspace"), ("menu|context_?menu|application", "apps"),
-                                                                     ("(?:arrow_?)?(up|down|left|right)(?:_?arrow)?", r"\1"), ("(?:pg|page)_?up", "pageup"), ("(?:pg|page)_?d(?:ow)?n", "pagedown"), ("ins", "insert"))]
 HOLD = r"ctrl|control|shift|alt|option|win|windows|meta|cmd|command|super"
+PAD = r"(?:num(?:ber)?_?(?:pad)?|key_?pad|kp)_?"             # the keys on the right of a keyboard
+ALIAS = [(re.compile(rf"(?:(?<=\+)|^)(?:{a})$"), b) for a, b in (("forward_?del(?:ete)?|del(?:ete)?_?forward|fwd_?del(?:ete)?|del", "delete"), ("space_?bar", "space"), ("return", "enter"), ("back|bksp|back_?space", "backspace"), ("menu|context_?menu|application", "apps"),
+                                                                     ("(?:arrow_?)?(up|down|left|right)(?:_?arrow)?", r"\1"), ("(?:pg|page)_?up", "pageup"), ("(?:pg|page)_?d(?:ow)?n", "pagedown"), ("ins", "insert"),
+                                                                     (rf"{PAD}enter", "enter"), (rf"{PAD}(\d)", r"\1"), (rf"{PAD}(?:add|plus|\+)", "+"), (rf"{PAD}(?:subtract|minus|-)", "-"), (rf"{PAD}(?:multiply|times|\*)", "*"), (rf"{PAD}(?:divide|/)", "/"))]
+DASHED = re.compile(rf"(?<!\w)({HOLD})-(?=.)")               # "ctrl-s"
 KEYS = re.compile(rf"(?:(?:{HOLD})\+)*(?:.|{HOLD}|enter|tab|esc|escape|space|backspace|delete|insert|up|down|left|right|home|end|pageup|pagedown|capslock|f\d\d?)")        # for any other name the driver presses its first letter: "sx" is an s
 # After one of these the keyboard is somewhere else than in the box that was typed into.
 LEAVES = re.compile(r"(?:^|\+)(?:tab|f6|esc|escape|apps|f10|alt)$")
@@ -27,7 +30,7 @@ MOVES = re.compile(r"^(?:up|down|left|right|home|end|pageup|pagedown)$")
 
 def key(keys):
     """A key by its plain name."""
-    keys = "".join(str(keys or "").split()).casefold()
+    keys = DASHED.sub(r"\1+", "".join(str(keys or "").split()).casefold())
     return next((x.sub(b, keys) for x, b in ALIAS if x.search(keys)), keys)
 
 

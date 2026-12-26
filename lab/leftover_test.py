@@ -13,7 +13,7 @@ def like(module, **other): return Fake(**{**{n: getattr(module, n) for n in dir(
 print("--- a folder is renamed, moved or thrown away: Windows tells only of the folder it was in")
 top, disk = r"C:\Pictures", {r"C:\Pictures": ["Trip", "Work"], r"C:\Pictures\Trip": ["harbor.jpg", "Day 2"], r"C:\Pictures\Trip\Day 2": ["boat.jpg"], r"C:\Pictures\Work": ["desk.jpg"]}
 shut, real = set(), system.os; system.os = Fake(path=like(ntpath, isdir=lambda p: p in disk))
-F = system.Files.__new__(system.Files); F.places, F.dirs, F.dirty, F.limit, F.lock, F.hurry, F.halt, F.rest, F.stopped, F.roots = {}, {}, set(), 40_000, threading.RLock(), threading.Event(), False, {}, False, [top]
+F = system.Files.__new__(system.Files); F.places, F.dirs, F.dirty, F.limit, F.lock, F.hurry, F.halt, F.rest, F.stopped, F.roots, F.blind = {}, {}, set(), 40_000, threading.RLock(), threading.Event(), False, {}, False, [top], {}
 F.scan = lambda d, only=None: [] if d in shut else [(n, "folder" if f"{d}\\{n}" in disk else "jpg", 5, 1e9, 1e9) for n in disk.get(d, [])]
 def knows(*changed): F.dirty.update(changed); F.fresh(); return sorted(f"{d}\\{r[0]}"[len(top) + 1:] for d, rows in F.dirs.items() for r in rows if r[1] != "folder")
 F.hurry.set(); F.walk(top, top); check("all of it is known", knows() == [r"Trip\Day 2\boat.jpg", r"Trip\harbor.jpg", r"Work\desk.jpg"], knows())

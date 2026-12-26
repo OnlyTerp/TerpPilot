@@ -28,10 +28,11 @@ def words_alone():
         got = said([T(ask), B("Only allow essential cookies"), B(both)], "no"); check(f"all of them is no no: {both}", got == "Only allow essential cookies" and said([T(ask), B(both)], "no") is None, got)
     for no in ("Accept necessary and close", "Accept essential and continue", "Allow necessary and functional cookies", "Accept necessary and dismiss", "Accept only essential cookies, and decline the rest"): check(f"still a no: {no}", said([T(ask), B("Accept all"), B(no)], "no") == no)
     for paid in ("Reject and subscribe for €3", "Reject and become a member", "Continue without consent for 4,99 EUR", "Continue without ads", "Ablehnen und abonnieren", "Ablehnen und kostenpflichtig weiterlesen", "Ablehnen (werbefrei für 3,99 EUR)", "Ablehnen mit PUR",
-                 "Refuser et s’abonner", "Refuser et devenir membre", "Rifiuta e accedi a pagamento", "Rechazar y acceder al contenido de pago", "Weigeren en lid worden", "Odrzuć i wykup dostęp"):
+                 "Refuser et s’abonner", "Refuser et devenir membre", "Rifiuta e accedi a pagamento", "Rechazar y acceder al contenido de pago", "Weigeren en lid worden", "Odrzuć i wykup dostęp", "拒否して有料プランに進む", "拒否して購読する", "拒否(月額500円)", "同意せずに有料会員になる"):
         got = said([T(ask), B("Accept all"), B(paid)], "no"); check(f"a no with a price is no no: {paid}", got is None, got or "")
-    for no in ("Reject all & close", "Reject all optional cookies", "Do not sell or share my personal information", "Ablehnen und schließen", "Refuser tous les cookies", "Continuer sans accepter", "Rechazar todas las cookies", "Rifiuta tutti i cookie", "Alles weigeren", "Rejeitar todos", "Odrzuć wszystkie", "I don’t accept"):
+    for no in ("Reject all & close", "Reject all optional cookies", "Ablehnen und schließen", "Refuser tous les cookies", "Continuer sans accepter", "Rechazar todas las cookies", "Rifiuta tutti i cookie", "Alles weigeren", "Rejeitar todos", "Odrzuć wszystkie", "I don’t accept", "すべて拒否", "拒否する", "同意しない", "必須Cookieのみ", "必要なCookieのみ許可"):
         check(f"a plain no in every language: {no}", said([T(ask), B("Accept all"), B(no)], "no") == no)
+    sell = "Do not sell or share my personal information"; check("that one opens the settings on real notices, see cookies_test.py, so it is no no", said([T(ask), B("Accept all"), B(sell)], "no") is None and said([T(ask), B("Accept all"), B(sell)], "more") == sell)
     check("the settings", said([T(ask), B("Accept"), B("Manage options")], "more") == "Manage options" and said([T(ask), B("Accept"), B("Cookie settings")], "more") == "Cookie settings")
     check("a saved choice", said([T("Your cookie choices"), B("Allow all"), B("Accept selected")], "save") == "Accept selected" and said([T("Your cookie choices"), B("Allow all"), B("Confirm my choices")], "save") == "Confirm my choices")
     check("a section of the settings is no no", said([T(ask), B("Accept all"), B("Strictly Necessary Cookies")], "no") is None)
@@ -39,6 +40,12 @@ def words_alone():
     check("an invitation is no notice", overlay.notice([T("Sam invites you to lunch"), B("Accept"), B("Decline")]) is None)
     box = (0, 0, 500, 500)
     check("what closes a popup", [r["label"] for r in overlay.closer([T("Join us"), B("Sign up"), B("No thanks"), B("Closed deals"), B("Close account"), B("Skip to checkout")], box)] == ["No thanks"])
+    shut = "Schließen", "Nein, danke", "Nicht jetzt", "Vielleicht später", "Fermer", "Non merci", "Plus tard", "Cerrar", "No, gracias", "Ahora no", "Chiudi", "No grazie", "Sluiten", "Nee, bedankt", "Fechar", "Não, obrigado", "Zamknij"
+    got = [r["label"] for r in overlay.closer([B(x) for x in shut], box)]; check("what closes a popup in other languages", got == list(shut), str(set(shut) - set(got)))
+    also = "Konto schließen", "Ticket schließen", "Nein, danke, kündigen", "Später bezahlen", "Fermer le compte", "Cerrar sesión", "Cerrar la cuenta", "No, gracias, cancelar", "Chiudi conto", "Nein", "Sluiten en verwijderen"
+    got = [r["label"] for r in overlay.closer([B(x) for x in also], box)]; check("and what does more than that is not pressed on the way", got == [], str(got))
+    wait = "Loading...", "Wird geladen…", "Bitte warten", "Einen Moment bitte", "Chargement en cours…", "Veuillez patienter", "Cargando...", "Un momento, por favor", "Caricamento in corso", "Even geduld", "Carregando", "Ładowanie…"
+    got = [x for x in wait if not overlay.waiting([T(x)])]; check("a page that only says it is loading, in other languages", not got and not overlay.waiting([T("Laden"), T("Der Wagen wird geladen und fährt dann nach Hamburg weiter"), T("Un momento inolvidable en la playa")]), str(got))
     check("not while his own words are in it", overlay.closer([B("subject", "Edit", value="Dear Ada"), B("Close")], box) == [])
     check("human or not", bool(overlay.HUMAN.search("Verify you are human")) and bool(overlay.HUMAN.search("I'm not a robot")) and not overlay.HUMAN.search("The human body"))
     s = surf.Surf(types.SimpleNamespace()); page = types.SimpleNamespace(tap=1, app="chrome.exe", at=dict(window_id=1)); s.last = surf.Last(1, "", "refund", 0, time.time())

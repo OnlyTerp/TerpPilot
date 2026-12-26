@@ -96,6 +96,27 @@ def rules():
         says.update(ProxyOverride="*.anthropic.com;<local>"); check("Anthropic is excepted from it: straight there", parts.way_out() == {}, parts.way_out())
         door.close(); says.update(ProxyOverride="<local>"); check("the VPN was closed and its address is still there: not told", parts.way_out() == {}, parts.way_out())
         says.update(ProxyServer="socks=" + at); check("a kind of proxy that Claude Code does not know: not told", parts.way_out() == {}, parts.way_out())
+        # a company's script names the proxy, and nothing else in Windows' settings says that there is one
+        door = socket.create_server(("127.0.0.1", 0)); at = f"127.0.0.1:{door.getsockname()[1]}"; want = {**want, "HTTPS_PROXY": f"http://{at}", "HTTP_PROXY": f"http://{at}"}; ran, run = [], parts.by_script
+        says.clear(); says.update(AutoConfigURL="http://wpad.example/proxy.pac"); parts.by_script = lambda script, url: ran.append(url[8:-1]) or f"http://{at}"
+        check("a script names the proxy: it is told", parts.way_out() == want, parts.way_out()); check("  and there it is looked whether Claude can be reached", parts.door("api.anthropic.com", 443) == ("127.0.0.1", int(at.split(":")[1])), parts.door("api.anthropic.com", 443))
+        check("  the script runs once for each name, not at every look", ran == ["api.anthropic.com"], ran); began.clear(); accounts.program, subprocess.Popen = lambda who: sys.executable, begin
+        import chatgpt
+        try:
+            for start in (chatgpt.app_server, lambda: accounts.start("chatgpt")):
+                try: start()
+                except Began: pass
+        finally: accounts.program, subprocess.Popen = accounts_program, popen
+        check("  Codex and its sign-in start with it too, asked for ChatGPT's own address", len(began) == 2 and all(e.get("HTTPS_PROXY") == want["HTTPS_PROXY"] for e in began) and ran == ["api.anthropic.com", "chatgpt.com"], ([e.get("HTTPS_PROXY") for e in began], ran))
+        used = [brain.ways(f"https://{host}/v1") for host in ("openrouter.ai", "api.anthropic.com")]
+        check("  and so does a service with a key", used == [f"http://{at}"] * 2 and ran[2:] == ["openrouter.ai"], (used, ran))
+        parts.KEPT.clear(); parts.by_script = lambda *a: ""; check("  it says to go straight there: nothing is told", parts.way_out() == {} and parts.door("api.anthropic.com", 443) == ("api.anthropic.com", 443))
+        parts.KEPT.clear(); parts.by_script = lambda *a: time.sleep(5); t = time.time(); check("  a script that does not come holds nothing up", parts.way_out() == {} and time.time() - t < 4, time.time() - t); parts.KEPT.clear(); parts.by_script = run; door.close()
+        class Script(http.server.BaseHTTPRequestHandler):
+            def do_GET(self): body = b'function FindProxyForURL(url, host) { return host == "api.anthropic.com" ? "PROXY proxy.example:3128; PROXY two.example:8080" : "DIRECT"; }'; self.send_response(200); self.send_header("Content-Type", "application/x-ns-proxy-autoconfig"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            def log_message(self, *a): pass
+        web_ = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Script); threading.Thread(target=web_.serve_forever, daemon=True).start(); script = f"http://127.0.0.1:{web_.server_port}/proxy.pac"
+        got = [parts.by_script(script, f"https://{host}/") for host in ("api.anthropic.com", "elsewhere.example")]; web_.shutdown(); check("Windows itself runs such a script", got == ["http://proxy.example:3128", ""], got)
         winreg.OpenKey, winreg.QueryValueEx = real
 
         # a model at home, on a PC whose way out leads nowhere
@@ -188,7 +209,7 @@ def rules():
         try: app.main(server, data)
         except Opened as e: check("Windows keeps the port: it takes the next one, without a wait", e.args == (spare,) and server.port == spare and time.time() - t < 6, (e.args, spare, time.time() - t))
         os.environ.pop("TERPPILOT_PORT", None); terppilot.DATA = data; check("  and other programs find it there", terppilot.port() == spare, terppilot.port())
-        seen, find, real_u = [], app.find_window, app.native.u; app.find_window = lambda pid=None: 77; app.native.u = Fake(SetForegroundWindow=seen.append)
+        seen, find, real_u = [], app.find_window, app.native.u; app.find_window = lambda pid=None: 77; app.native.u = Fake(SetForegroundWindow=lambda h: seen.append(h.value), GetWindowLongW=lambda *a: 0)
         try: app.main(app.Server(port=free(), logs=data / "calls"), data); check("started again meanwhile: the one that runs is shown, and there is no second", seen == [77], seen)
         except Opened as e: check("started again meanwhile: the one that runs is shown, and there is no second", False, e.args)
         finally: app.find_window, app.native.u = find, real_u
