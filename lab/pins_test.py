@@ -125,6 +125,12 @@ def his():
     try: r = Room("file")
     finally: Path.read_bytes, Path.read_text = whole, text
     check("held for a moment at the start: his notes are there", tries and [x["note"] for x in r.p.pins] == ["pays cash"] and not r.p.unread, (r.p.pins, r.p.unread)); r.p.close()
+    import msvcrt
+    f.write_text(json.dumps(dict(off=True, pins=[dict(kind="words", on="test", note=n, at=t) for n, t in (("old", 1), ("new", 3))])), "utf-8")
+    with f.open("rb+") as held:
+        msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+        r = Room("file"); check("forget while the file is still held says which one", r.p.lately(2) == ["pins.json"])
+    check("free again: forget only the new one on disk", not r.p.lately(2) and [x["note"] for x in json.loads(f.read_text("utf-8"))["pins"]] == ["old"]); r.p.close()
 
 
 def until(test, wait=3):

@@ -56,6 +56,13 @@ class Apps:
 
 
 def hour():
+    h, apps = Quiet(), Apps(); h.data, h.live = HOME / "switch", False; h.data.mkdir(); path = h.data / "settings.json"
+    apps.list = lambda limit=0: [row()]; a = Agents(h, Hub(dict(claude=apps))); a.off.set(); a.front = lambda r: False
+    a.notice(1e6); a.notice(1e6 + 130); path.write_text('{"nudge": false}')
+    check("switched off before the call: no waiting chat", a.missing and not a.missed())
+    path.write_text('{"nudge":'); h.live, a.nudge = True, waits.Nudge(); h.pushed.clear(); a.notice(2e6); a.notice(2e6 + 130)
+    check("an unreadable switch is no reason to announce a chat", not h.said and not h.pushed); a.close()
+
     h, apps = Quiet(), Apps(); a = Agents(h, Hub(dict(claude=apps))); a.off.set(); a.front = lambda r: False; a.notice(1e6)
     for apps.t in range(0, 3600, 30): a.notice(1e6 + apps.t)
     check(f"six busy agents for an hour: {len(h.said)} lines, not a stream of them", 3 <= len(h.said) < 10, h.said)

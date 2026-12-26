@@ -356,6 +356,11 @@ class Pins:
     def lately(self, since):
         """He wants everything from then on forgotten. Gives the file, if another program holds it."""
         with self.lock:
+            if self.unread:                      # the file was held at the start, so the empty list says nothing
+                self.unread = not self.load()
+                if self.unread:
+                    return [self.path.name]
+                self.begin()
             if any(x.get("at", 0) >= since for x in self.pins):
                 try:
                     self.keep([x for x in self.pins if x.get("at", 0) < since])

@@ -593,10 +593,9 @@ class Worker:
                          open=[[str(x.own), claude.box.text] for x in [self, *self.kids] if (claude := x.claude) and claude.box])
                 if self.private:
                     d.update(name=self.known, private=True, ask="", said="", result="", details="", had=[], did=[])
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.with_suffix(".new").write_text(json.dumps(d), "utf-8")
-                os.replace(file.with_suffix(".new"), file)
-        except OSError as e:
+                pc.keep(file, json.dumps(d))
+                return True
+        except (OSError, pc.Trouble) as e:
             self.team.log(f"not written down: {e!r}")
 
     @classmethod
@@ -1245,12 +1244,18 @@ def clear(home, since, stay=()):
     held = []
     for file in (WORK / ".jobs").glob("*.*"):
         try:
-            if file.stem in stay or (last := file.stat().st_mtime) < since:
+            if (file.suffix != ".new" and file.stem in stay) or (last := file.stat().st_mtime) < since:
                 continue
             d = json.loads(file.read_text("utf-8"))     # a note is written once more when TerpPilot is closed, so it says itself how old the answer in it is
-            if d.get("home") == home and (d.get("ended") or last) >= since:
+            if not isinstance(d, dict) or d.get("home") != home:
+                continue
+            ended = d.get("ended") or last
+            if since and not isinstance(ended, (int, float)):
+                held.append(file.name)                  # no telling how old the answer is
+            elif not since or ended >= since:
                 file.unlink()
-                agentlog.BOOK.drop(f"work/{file.stem}")
+                if file.suffix != ".new":
+                    agentlog.BOOK.drop(f"work/{file.stem}")
         except ValueError:                              # nobody can tell whose it was
             pass
         except OSError:
@@ -1648,13 +1653,17 @@ After a start say in a few words that an agent is on it, never that the job is d
             them = [x for x in self.all if max((x.boss or x).heard, (x.boss or x).ended or 0) >= since]
             gone = [x for x in them if x.ended]
             self.all[:] = [x for x in self.all if x not in gone]
+        held = []
         for x in them:
             with x.saving:                              # a note that is being written is through first, and the next one has no word of his
                 x.private = True
             agentlog.BOOK.drop(f"work/{x.id}")
-            x.drop() if x in gone else x.save()
+            if x in gone:
+                x.drop()
+            elif not x.save():                          # the old note can still have his words
+                held.append(f"{(x.boss or x).id}.json")
         self.push(do="gone", ids=[x.id for x in gone])
-        return clear(self.home, since, {x.id for x in self.all})        # also of those that are on the list no more, and what is left of one that could not be written
+        return held + clear(self.home, since, {x.id for x in self.all})        # also of those that are on the list no more, and what is left of one that could not be written
 
     def stop(self):
         self.end_all(self.going())

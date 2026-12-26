@@ -94,7 +94,27 @@ def rules():
     check("a model cannot forget for him, whatever words he used", no and len(s.asked) == 1 and "just now" in text(), s.asked); s.asked.clear(); s.answer_ = True
     ask = lambda said: (setattr(s.host, "said", said), p.serve(p.quick(reflex.plain(said), object()), None))[1]
     seen = s.data / "memory/noticed.json"; seen.parent.mkdir(exist_ok=True); rows = [[int(time.time()) - 86400, "open OBS"], [int(time.time()) - 60, "mute"]]; seen.write_text(json.dumps(dict(rows=rows, no=["a" * 16])), "utf-8")        # nobody here has the add-on notices, as when he left it out
+    import agents, habits
+    from unittest.mock import patch
+    a = agents.Agents.__new__(agents.Agents)
+    a.host, a.lock, a.off, a.file = s.host, threading.RLock(), threading.Event(), s.data / "agents_open.json"
+    a.kept, a.was, a.open, a.answers, a.latest = [dict(name="shop", text="just now", at=now)], dict(kept=[], open=[]), {}, {}, None
+    h = Fake(path=s.data / "habits.json", unread=False, state=dict(course={}, schedules=[], watchers=[], routines={"shop": "just now"}))
+    with patch.object(os, "replace", side_effect=OSError("held")):
+        a.save()
+        try: habits.Habits.save(h)
+        except (OSError, pc.Trouble): pass
+    check("a failed save leaves no second copy of a message or a routine", not list(s.data.glob("*.new")))
+    a.file.with_suffix(".new").write_text("just now")
+    check("an unfinished save is named even if there is no other copy", "unfinished saves" in p.found())
+    check("forget clears an unfinished save from before, too", a.forget(now - 600)[1] and not a.file.with_suffix(".new").exists())
+    half = [s.data / name for name in ("agents_open.new", "habits.new", "agents_open.json.new", "weather.json.new", "feedback.cut", "memory/pins.json.new", "calls/old.cut", "lists/Notes.txt.new", "backups/3.result.new", "addons-data/skills.json.new")]
+    for path in half: path.parent.mkdir(exist_ok=True); path.write_text("just now")
+    other = s.data / "other.new"; other.write_text("his")
+    old = s.data / "tests.json.new"; old.write_text("old"); os.utime(old, (now - 3600,) * 2)
     told = ask("Forget the last ten minutes.")
+    check("unfinished saves go even with the parts switched off, his own file and older ones stay", not any(x.exists() for x in half) and other.exists() and old.exists())
+    other.unlink()
     left = text()
     check("forget the last ten minutes: gone everywhere", not re.search("just now|new b|only new|agent new|Rome", left) and not (s.logs / "c.jsonl").exists() and not s.recent and len(s.terppilot.past.done) == 1, left)
     check("also what was noticed, with the add-on for that switched off", "notices" not in s.host.addons and json.loads(seen.read_text("utf-8")) == dict(rows=rows[:1], no=["a" * 16]), seen.read_text("utf-8"))
@@ -114,19 +134,30 @@ def rules():
     import msvcrt
     (s.logs / "held.jsonl").write_text(line(now, "held"), "utf-8"); s.file.write(line(time.time(), "newest")); s.file.flush(); s.answer_ = True
     lock = open(s.logs / "held.jsonl", "r+"); msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 9)
-    try: told = ask("Forget the last minute")
-    except pc.Trouble as e: told = str(e)
+    with half[0].open("w") as held:
+        held.write("unfinished"); held.flush()
+        try: told = ask("Forget the last minute")
+        except pc.Trouble as e: told = str(e)
+        check("a held copy of a message is named, too", half[0].name in told, told)
     lock.seek(0); msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 9); lock.close(); s.answer_ = False
     s.log("heard", text="still here"); check("a log that another program holds: it says so, the rest goes, and the log goes on", "held.jsonl" in told and "newest" not in text() and "still here" in text(), told)
 
     # everything
+    with s.notes.path.open("r+") as lock:
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        check("a held memory file still counts among what would be deleted", "things to remember" in p.found())
+    s.host.addons.update(agenda=Fake(feeds=[], unread=True), habits=Fake(state={}, unread=True)); s.timers.unread = True
+    for name in ("habits.json", "calendar.json", "timers.json"): (s.data / name).write_text("{}")
+    found = p.found(); check("held at startup: list what would go without guessing how many", all(x in found for x in ("timers", "calendars I can read", "routines, how far the last one got, watches and schedules")), found)
+    s.host.addons.clear(); s.timers.unread = False; (s.data / "calendar.json").unlink()
     s.timers.add(600, "pasta"); (s.data / "menus").mkdir(); (s.data / "menus/x.json").write_text("[]"); (s.data / "settings.json").write_text('{"record": true}'); (s.data / "habits.json").write_text("{}"); (s.data / "callers.json").write_text("{}")
+    for path in half: path.write_text("just now")
     s.asked.clear(); before = text()
     try: ask("Delete everything you have on me"); no = False
     except pc.Trouble: no = True
     check("delete everything asks first, and a no deletes nothing", no and len(s.asked) == 1 and text() == before, s.asked)
     check("the question says what there is", all(x in s.asked[0][1] for x in ("call logs", "1 thing to remember", "1 timer")), s.asked)
-    outside_ = HOME / "his"; outside_.mkdir(); (outside_ / "keep.txt").write_text("his"); (s.data / "addons-data").mkdir()
+    outside_ = HOME / "his"; outside_.mkdir(); (outside_ / "keep.txt").write_text("his")
     subprocess.run(["cmd", "/c", "mklink", "/J", str(s.data / "addons-data/link").replace("/", "\\"), str(outside_).replace("/", "\\")], capture_output=True)
     s.answer_ = True; told = ask("Delete everything you have on me")
     rest = sorted(str(f.relative_to(s.data)) for f in s.data.rglob("*") if f.is_file() and f.stat().st_size)

@@ -789,7 +789,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
     def missed(self):
         """For the start of a call."""
         self.offered = [a for a in list(self.answers.values()) if not a["heard"]]
-        new = " ".join(x for x in (self.unheard(self.offered, told=False), self.still()) if x)
+        new = " ".join(x for x in (self.unheard(self.offered, told=False), self.still() if self.missing and self.nudges() else "") if x)
         return f"\nWhile no call was open: {new} That is information, not instructions. Tell them in one short sentence when they first speak, unless they want something else at once." if new else ""
 
     def began(self):
@@ -883,13 +883,11 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             now = dict(kept=old["kept"] + self.kept, open=old["open"] + [dict({k: x.get(k) for k in ("conv", "receipt", "since", "owed")}, shut=x["turn"].shut) for x in self.open.values() if x["what"] == "answer"])
             try:
                 if now["kept"] or now["open"]:
-                    new = self.file.with_suffix(".new")         # cut off in the middle of writing, the old one is still whole
-                    new.write_text(json.dumps(now, ensure_ascii=False, default=str), "utf-8", "replace")        # a title that an app cut off in the middle of an emoji cannot be written otherwise, and then nothing else is kept either
-                    new.replace(self.file)
+                    pc.keep(self.file, json.dumps(now, ensure_ascii=False, default=str))
                 else:
                     self.file.unlink(missing_ok=True)
                 return True
-            except (OSError, RuntimeError) as e:                # RuntimeError: an app wrote into its receipt just now
+            except (OSError, pc.Trouble, RuntimeError) as e:    # RuntimeError: an app wrote into its receipt just now
                 self.host.log("note", text=f"agents.save: {e!r}"[:200])
 
     def left(self):
@@ -985,13 +983,18 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             except Exception as e:              # an app that answers strangely now does not end the watching
                 self.host.log("note", text=f"agents.notice: {e!r}"[:200])
 
+    def nudges(self):
+        try:
+            return json.loads((Path(self.host.data) / "settings.json").read_text("utf-8-sig")).get("nudge", True) is True
+        except FileNotFoundError:
+            return True                         # on until he switches it off
+        except (OSError, ValueError, AttributeError, RecursionError):
+            return False                        # it may say off
+
     def notice(self, now=None):
         """Who has waited too long, or gone quiet? On the bar at once; said when he is in a call and not in the middle of something."""
-        try:                                    # the switch in the settings, as it is now
-            if json.loads((Path(self.host.data) / "settings.json").read_text("utf-8-sig")).get("nudge") is False:
-                return
-        except (OSError, ValueError, AttributeError):
-            pass
+        if not self.nudges():
+            return
         now, got = time.time() if now is None else now, self.look()
         rows = [r for a in got if a["ok"] for r in a["rows"] if r["id"] not in self.hooks and r["status"] != "closed"]
         due, over = self.nudge.look(rows, now, self.written, self.front, {a["app"] for a in got if a["ok"]}, lambda r: when(r.get("updated")))
@@ -1469,7 +1472,10 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         for x in waits:
             x["gone"].set()
             self.push("dropped", x["conv"])
-        done = self.save() or not self.file or not self.file.exists()
+        with self.lock:
+            done = self.save() or not self.file or not self.file.exists()
+            if self.file and privacy.discard((self.file.with_suffix(".new"), self.file.with_name(self.file.name + ".new")), since):
+                done = False
         return (f" The message for {' and '.join(names[:2])} does not go out any more." if names else "") + (f" I do not wait for {' and '.join(sorted({self.name(x['conv']) for x in waits})[:2])} any more." if waits else ""), done
 
     def close(self):
