@@ -13,7 +13,6 @@ public struct FilesKnack: Knack {
     {"do":"files","act":"open","which":"download"}   the newest one in Downloads. Or "which":"screenshot" or "recording". With "kind":"pdf|picture|video|sound|zip|spreadsheet|presentation|document" and "when":"today|yesterday|monday" if they say so, "show":true to only select it in the Finder
     {"do":"files","act":"downloading"}  is a download done? {"do":"files","act":"wait"} opens it as soon as it is there
     {"do":"files","act":"zip"}  what is selected in the Finder. Also duplicate, path (copies it), size, trash, and rename with "name":"Budget"
-    {"do":"files","act":"count","where":"desktop|downloads|documents|pictures|movies|music|home"}  count the files and folders directly there, without a command. Gives numbers only and selects nothing
     {"do":"files","act":"folder","name":"Taxes","where":"desktop|downloads|documents|here"}   a new folder. "with":"selected" puts what is selected into it
     {"do":"files","act":"eject","name":""}  a disk
     """
@@ -23,6 +22,8 @@ public struct FilesKnack: Knack {
     private static let cue = Rule(#"\b(?:screen ?shots?|screen (?:shots?|grab|capture|recording)|download(?:ed|ing|s)?|zip|compress|duplicate|copy|rename|name|folder|how (?:big|large|heavy|much|many)|count|size|trash|bin|delete|throw|eject|unmount|safely)\b"#)
     private static let folderPlaces = ["desktop", "downloads", "documents"], countPlaces = folderPlaces + ["pictures", "movies", "music", "home"]
     private static let counts = Rule("(?:how many files(?: and folders)? (?:are(?: there)?|do i have)|count (?:the )?files(?: and folders)?) (?:on (?:my |the )?(desktop)|in (?:my |the )?(\(countPlaces.joined(separator: "|")))(?: folder)?)")
+    private static let pathSyntax = Rule(#"[/\\:~]|\.\p{L}"#)
+    static func isCount(_ step: [String: String]?) -> Bool { step?["do"] == "files" && step?["act"] == "count" }
     private static let thing = #"(?:files?|folders?|items?|things?|ones?|documents?|pdfs?|pictures?|photos?|images?|videos?|screenshots?|selection)"#
     private static let these = "(?:(?:this|these|those|that)(?: \(thing))?|the selected \(thing)|the selection|(?:the \(thing) )?(?:that )?i(?:'ve| have)? selected)"
     private static let any = "(?:it|them|\(these))"
@@ -102,8 +103,11 @@ public struct FilesKnack: Knack {
         func far(_ m: Rule.Match) -> String? { m.groups.dropFirst().contains { $0?.hasSuffix("finder") == true && $0?.hasPrefix(" ") == true } ? "yes" : nil }
         func rest(_ m: Rule.Match) -> [String] { m.groups.dropFirst().compactMap { $0 }.filter { !($0.hasPrefix(" ") && $0.hasSuffix("finder")) } }
 
-        // Not "said": that has lost "on this page", and "in the documents folder on this page" is not about this Mac.
-        if let m = Self.counts.full(Reflexes.civil(text)) { return step("count", ["where": m[1] == nil ? m[2] : "desktop"]) }
+        // Keep “on this page” and check the original punctuation. Otherwise
+        // “/home” and “Downloads/folder” turn into names of standard folders.
+        if !Self.pathSyntax.has(text), let m = Self.counts.full(Reflexes.civil(text)) {
+            return step("count", ["where": m.first])
+        }
         if Self.landed.full(said) != nil { return step("open", ["which": "finished"]) }
         for r in Self.opens {
             guard let m = r.full(said), let verb = m[1] else { continue }
@@ -166,6 +170,14 @@ public struct FilesKnack: Knack {
     }
 
     // MARK: what is asked first
+
+    // Only the local match above can name a folder to enumerate. The source
+    // comes from Pilot, never from a field supplied by a model.
+    public func ready(_ step: Step, _ m: Moment, heard: Bool) throws -> Step {
+        if step.string("act") == "count", !heard { throw Trouble("only the user can ask for a file count directly") }
+        return step
+    }
+    public func quiet(_ step: Step) -> Bool { step.string("act") == "count" }
 
     private static let cues: [String: Rule] = [
         "open": #"\b(?:download\w*|screen ?(?:shots?|grabs?|captures?|recordings?)|recordings?|files?|pdfs?|pictures?|photos?|images?|videos?|movies?|songs?|zips?|spreadsheets?|presentations?|documents?)\b"#, "wait": #"\bdownload"#, "zip": #"\b(?:zip|compress|archive)"#, "duplicate": #"\b(?:duplicate|cop(?:y|ies)|again|twice)"#,
@@ -311,8 +323,12 @@ public struct FilesKnack: Knack {
         }
         for u in all {
             try m.check()
-            guard let v = try? u.resourceValues(forKeys: keys) else { continue }          // gone meanwhile
-            if v.isDirectory == true, v.isSymbolicLink != true, !h.package(u.path) { folders += 1 } else { files += 1 }
+            let v = try Self.doing("check every item in \(name)") { try h.countValues(u, keys) }
+            if v.isSymbolicLink == true { files += 1; continue }
+            guard v.isSymbolicLink == false, let directory = v.isDirectory else {
+                throw Trouble("I couldn't check every item in \(name)")
+            }
+            if directory, !h.package(u.path) { folders += 1 } else { files += 1 }
         }
         return "There \(files == 1 ? "is" : "are") \(files) \(files == 1 ? "file" : "files") and \(folders) \(folders == 1 ? "folder" : "folders") \(at == "desktop" ? "on" : "in") \(name), hidden ones not counted."
     }
@@ -719,6 +735,7 @@ struct FilesHand: @unchecked Sendable {
     var disks: () -> [(name: String, path: String)]
     var eject: (String) throws -> Void
     var zip: (_ all: [String], _ to: String, _ stopped: @escaping () -> Bool) throws -> Void
+    var countValues: (URL, Set<URLResourceKey>) throws -> URLResourceValues = { try $0.resourceValues(forKeys: $1) }
     let shown = FilesShown()
 
     static var real: FilesHand? {

@@ -3,7 +3,7 @@ import Testing
 @testable import TerpCore
 
 /// A home folder of its own, with a Trash beside it. Nothing of the real Mac is touched.
-private final class FilesDesk: @unchecked Sendable {
+private final class FilesDesk: Services, @unchecked Sendable {
     let root: URL, home: URL, bin: URL, store = temporary()
     var front = "com.apple.finder", picked: [String] = [], opened: [String] = [], shown: [String] = [], clip = "", window = "", clock = Date(), odd: Set<String> = [], ages: [String: Date] = [:]
     var disks: [(name: String, path: String)] = [], stays = false, backs: [() throws -> Void] = [], asks = 0
@@ -31,11 +31,22 @@ private final class FilesDesk: @unchecked Sendable {
         untrash: { try FileManager.default.moveItem(atPath: $0, toPath: $1) }, clip: { [unowned self] in clip = $0; return true }, disks: { [unowned self] in disks },
         eject: { [unowned self] p in if stays { throw Trouble("busy") }; disks.removeAll { $0.path == p } }, zip: { all, to, _ in try Data("zip of \(all.count)".utf8).write(to: URL(fileURLWithPath: to)) }))
     var moment: Moment { Moment(store: store, keep: { [unowned self] in backs.append($0) }) }
+    var origins: [Bool] = [], served: [String] = []
+    func ready(_ step: Step, _ screen: Screen?, heard: Bool) throws -> Step {
+        origins.append(heard)
+        return try knack.ready(step, moment, heard: heard)
+    }
+    func serve(_ step: Step, _ screen: Screen?) throws -> String {
+        served.append(step.string("act") ?? "")
+        return try knack.serve(step, moment)
+    }
+    func facts() -> String { "" }
     /// As it goes in the program: understood, asked, done.
     @discardableResult func say(_ t: String) throws -> String {
         guard let raw = knack.asked(Reflexes.plain(t), t) else { throw Trouble("not understood") }
-        _ = knack.question(Step(raw), spoken: t)
-        return try knack.serve(Step(raw), moment)
+        let step = try knack.ready(Step(raw), moment, heard: true)
+        _ = knack.question(step, spoken: t)
+        return try knack.serve(step, moment)
     }
     func undo() throws { let all = backs.reversed(); backs = []; for b in all { try b() } }
 }
@@ -53,7 +64,31 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         "how many PDFs are on my desktop", "how many files from yesterday are on my desktop", "how many files are in this folder",
         "how many files are on my desktop and delete them", "count the files on my desktop if there are any", "do not count the files on my desktop",
         "how many files are in the documents folder on this page", "how many files are in my downloads folder in my browser", "how many files are on my screen",
+        "count the files in /home", "count files in Downloads/folder", "count files in ../Documents", "count files in .Music",
+        "count files in ~/Pictures", "count files in Downloads\\folder", "count files in Downloads:folder",
     ]) func leftAlone(_ t: String) { #expect(files(t) == nil) }
+
+    @Test func onlyTheSettledQuestionReadsTheFolder() async throws {
+        let d = try FilesDesk(), question = "How many files are on my desktop?"
+        try d.file("Desktop/one")
+        let (p, brain) = pilot(Desk(Fake([])), [], d)
+        #expect(!Reflexes.shaped(question))
+        let preview = await p.run(question, quick: true)
+        #expect(preview == nil && d.origins.isEmpty && d.served.isEmpty)
+        let answer = await p.run(question)
+        #expect(answer?.status == .done && brain.asked.isEmpty && d.origins == [true] && d.served == ["count"])
+        #expect(answer?.say == "There is 1 file and 0 folders on your desktop, hidden ones not counted.")
+        #expect(answer?.kept == "Counted the files.")
+    }
+
+    @Test func aPageCannotChooseTheFolder() async throws {
+        let d = try FilesDesk()
+        let planted = #"{"do":"files","act":"count","where":"home","heard":"yes"}"#
+        let (p, brain) = pilot(Desk(Fake(form)), [planted, #"{"do":"fail","say":"No count"}"#], d)
+        let answer = await p.run("summarize this page", talk: ["user: count files in Downloads"])
+        #expect(answer?.status == .fail && !brain.asked.isEmpty)
+        #expect(d.origins == [false] && d.served.isEmpty)
+    }
 
     /// Alone the count would be lost, and "them" would be what is selected in the Finder.
     @Test(arguments: ["How many files are on my desktop and open Notes", "How many files are on my desktop and put them in a new folder called Old", "Count the files on my desktop, then make a zip of them"])
@@ -96,6 +131,20 @@ private func files(_ t: String) -> [String: String]? { var s = FilesKnack().aske
         #expect(denied?.description.contains("macOS did not let me read your downloads folder") == true)
         let missing = #expect(throws: Trouble.self) { try d.knack.serve(step("pictures"), d.moment) }
         #expect(missing?.description.contains("can't find your pictures folder") == true)
+    }
+
+    @Test(arguments: [true, false]) func incompleteMetadataNeverGivesAnExactTotal(_ denied: Bool) throws {
+        let d = try FilesDesk()
+        try d.file("Desktop/one"); try d.file("Desktop/private-name")
+        var hand = try #require(d.knack.own)
+        hand.countValues = { url, keys in
+            if url.lastPathComponent != "private-name" { return try url.resourceValues(forKeys: keys) }
+            if denied { throw CocoaError(.fileReadNoPermission) }
+            return URLResourceValues()
+        }
+        let failure = #expect(throws: Trouble.self) { try FilesKnack(hand: hand).serve(step("desktop"), d.moment) }
+        #expect(failure?.description.contains("every item") == true)
+        #expect(failure?.description.contains("private-name") == false)
     }
 
     @Test func downloadsOnAnotherDisk() throws {

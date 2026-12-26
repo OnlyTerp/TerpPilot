@@ -303,7 +303,7 @@ public enum Reflexes {
         }
         let all = (out + [String(text[at...])]).filter { !plain($0).isEmpty }
         // "How many files are on my desktop and put them in a folder": the number has to be said, and "them" are the files that were counted.
-        return all.dropLast().contains { let s = Knacks.asked($0); return s?["do"] == "files" && s?["act"] == "count" } ? [text] : all
+        return all.dropLast().contains { FilesKnack.isCount(Knacks.asked($0)) } ? [text] : all
     }
 
     private static let rollStart = Rule(#"^(?=(?:scroll|keep|continue|start|begin|auto ?scroll|slowly|automatically|continuously|go)\b)(?=.*\b(?:auto ?)?scroll(?:ing)?\b)(?=.*(?:\b(?:keep|continue|start|begin|auto|autoscroll|automatically|continuous|continuously|constantly|slowly|smoothly|non ?stop|forever)\b|\buntil (?:i|you hear)\b|\b(?:by itself|on (?:its|your) own)\b)).+$"#)
@@ -319,7 +319,7 @@ public enum Reflexes {
     public static func shaped(_ text: String) -> Bool {
         let said = plain(text), w = said.split(separator: " ").map(String.init)
         if said.isEmpty { return false }
-        if let k = Knacks.asked(text) { return !unfinished.contains(w.last!) && !Knacks.open(k, said) }
+        if let k = Knacks.asked(text) { return !FilesKnack.isCount(k) && !unfinished.contains(w.last!) && !Knacks.open(k, said) }
         if Film.complete(said) || spelled(text) != nil || rolls(said) || paces.full(said) != nil { return true }
         if fixed.contains(where: { $0.0.full(said) != nil }) || longer(said) { return true }
         if let a = arrange(said) { return a.count == 2 }               // after one window there may come another
