@@ -334,10 +334,34 @@ struct Permissions: View {
     }
 }
 
+/// Keep a list attached to the address that answered, including when Find
+/// fills in /v1 and SwiftUI reports that change on the next update.
+struct ServerModels {
+    let address: String, model: String, names: [String]
+
+    static func current(_ asked: Preferences, _ now: Preferences) -> Bool {
+        now.brain == .server && asked.brain == .server &&
+            now.serverAddress == asked.serverAddress && now.serverModel == asked.serverModel
+    }
+
+    init(_ found: (address: String, names: [String]), for asked: Preferences) throws {
+        // The key is already scoped to the origin. Discovery cannot move it.
+        guard Keychain.server(found.address) == Keychain.server(asked.serverAddress) else {
+            throw Down("The server address changed. Check the address and try again.")
+        }
+        let base = try WebBrain.serverBase(asked.serverAddress)
+        address = found.address == base ? asked.serverAddress : found.address
+        names = found.names
+        model = names.contains(asked.serverModel) ? asked.serverModel : (names.first ?? asked.serverModel)
+    }
+
+    func at(_ address: String) -> Self? { address == self.address ? self : nil }
+}
+
 struct BrainPicker: View {
     @Bindable var terp: Assistant
     var short = false
-    @State private var offered: [String] = []
+    @State private var offered: ServerModels?
     @State private var key = ""
     @State private var saved = false
     @State private var testing = false
@@ -354,8 +378,13 @@ struct BrainPicker: View {
             if signed == .no || signed == .key { signIn }
             if !short { details } else if terp.prefs.brain == .server { mine }
         }
-        .onChange(of: terp.prefs.serverAddress) { offered = []; key = "" }
-        .onChange(of: terp.prefs.brain) { key = ""; result = nil }
+        .onChange(of: terp.prefs.serverAddress) { old, new in
+            if Keychain.server(old) != Keychain.server(new) { key = "" }
+            offered = offered?.at(new)
+            if offered == nil { result = nil }
+        }
+        .onChange(of: terp.prefs.serverModel) { _, new in if offered?.model != new { result = nil } }
+        .onChange(of: terp.prefs.brain) { offered = nil; key = ""; result = nil }
         .onChange(of: terp.prefs.claudeModel) { result = nil }
         .onChange(of: terp.prefs.chatgptModel) { result = nil }
         .task(id: terp.prefs.brain) {
@@ -435,12 +464,13 @@ struct BrainPicker: View {
             }
             HStack(spacing: 12) {
                 Button(testing ? "Trying" : k == .claude ? "Try steps model" : "Try this brain") {
-                    let steps = terp.prefs.claudeModel, chat = terp.prefs.chatgptModel
+                    let asked = terp.prefs
                     testing = true; result = nil
                     Task {
                         let no = await terp.test()
                         testing = false
-                        guard k == terp.prefs.brain, steps == terp.prefs.claudeModel, chat == terp.prefs.chatgptModel else { return }
+                        guard k == terp.prefs.brain, asked.claudeModel == terp.prefs.claudeModel, asked.chatgptModel == terp.prefs.chatgptModel,
+                              k != .server || ServerModels.current(asked, terp.prefs) else { return }
                         result = (no == nil, no ?? (k == .claude ? "The steps model answered." : "It works."))
                     }
                 }.buttonStyle(Pill()).disabled(testing || (k == .claude && (signed == nil || signed == .key || signing)))
@@ -457,23 +487,35 @@ struct BrainPicker: View {
     }
     /// Asks the server what it has. One model is filled in, several can be picked from.
     @ViewBuilder private var find: some View {
-        if offered.count > 1 {
-            Menu("Choose") { ForEach(offered, id: \.self) { n in Button(n) { terp.prefs.serverModel = n } }; Divider(); Button("Look again") { offered = [] } }.menuStyle(.button).buttonStyle(Pill()).fixedSize()
+        if let list = offered?.at(terp.prefs.serverAddress), list.names.count > 1 {
+            Menu("Choose") {
+                ForEach(list.names, id: \.self) { n in
+                    Button(n) {
+                        guard terp.prefs.brain == .server, terp.prefs.serverAddress == list.address else { return }
+                        result = nil; terp.prefs.serverModel = n
+                    }
+                }
+                Divider()
+                Button("Look again") { offered = nil; result = nil }
+            }.menuStyle(.button).buttonStyle(Pill()).fixedSize()
         } else {
             Button(testing ? "Looking" : "Find models") {
                 testing = true; result = nil
-                let asked = terp.prefs.serverAddress
+                let asked = terp.prefs
                 Task {
                     defer { testing = false }
                     do {
-                        let (at, names) = try await WebBrain.models(address: asked, key: Keychain.get(Keychain.server(asked)))
-                        guard terp.prefs.serverAddress == asked else { return }         // another address was entered meanwhile
-                        // The same server under its longer name, "name.local", so its key goes along.
-                        if at != asked, case let k = Keychain.get(Keychain.server(asked)), !k.isEmpty { _ = Keychain.set(Keychain.server(at), k) }
-                        terp.prefs.serverAddress = at; offered = names
-                        if let one = names.first, names.count == 1 || !names.contains(terp.prefs.serverModel) { terp.prefs.serverModel = one }
+                        let found = try await WebBrain.models(address: asked.serverAddress, key: Keychain.get(Keychain.server(asked.serverAddress)))
+                        guard !Task.isCancelled, ServerModels.current(asked, terp.prefs) else { return }
+                        let list = try ServerModels(found, for: asked), names = list.names
+                        var updated = terp.prefs
+                        updated.serverAddress = list.address; updated.serverModel = list.model
+                        offered = list; terp.prefs = updated
                         result = names.isEmpty ? (false, "The server answers but has no model yet.") : (true, names.count == 1 ? "Found it." : "Found \(names.count) models.")
-                    } catch { result = (false, (error as? Down)?.description ?? "That did not work.") }
+                    } catch {
+                        guard !Task.isCancelled, ServerModels.current(asked, terp.prefs) else { return }
+                        result = (false, (error as? Down)?.description ?? "That did not work.")
+                    }
                 }
             }.buttonStyle(Pill()).disabled(testing)
         }

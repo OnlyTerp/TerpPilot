@@ -66,14 +66,26 @@ enum DoctorChecks {
             // Only this Mac itself is asked. For any other machine macOS might want a permission for the local network first.
             guard let h = URL(string: p.serverAddress)?.host, ["127.0.0.1", "localhost", "::1"].contains(h) else { f.untried = true; return }
             do {
-                let names = try await WebBrain.models(address: p.serverAddress, key: "").names
-                if !names.isEmpty, !names.contains(p.serverModel), !names.contains(p.serverModel + ":latest") { f.trouble = "The server answers, but does not have this model." }
+                let found = try await WebBrain.models(address: p.serverAddress, key: "")
+                f.trouble = try modelTrouble(p, found)
             } catch {
                 let why = (error as? Down)?.description ?? "It does not answer."
                 // It is there and wants the key. The key is not read here, because macOS could ask about that.
                 if why.hasSuffix("wants a key."), keeps(Keychain.server(p.serverAddress)) { f.untried = true } else { f.trouble = why }
             }
         }
+    }
+
+    /// Doctor never changes Settings. Chat will still use the configured base.
+    static func modelTrouble(_ p: Preferences, _ found: (address: String, names: [String])) throws -> String? {
+        guard try WebBrain.serverBase(p.serverAddress) == found.address else {
+            return "The server lists models under /v1. Use Find models in Settings under Brain to update the address."
+        }
+        if found.names.isEmpty { return "The server answers but has no model yet." }
+        if !found.names.contains(p.serverModel), !found.names.contains(p.serverModel + ":latest") {
+            return "The server answers, but does not have this model."
+        }
+        return nil
     }
 
     // MARK: asking macOS, without its asking anybody

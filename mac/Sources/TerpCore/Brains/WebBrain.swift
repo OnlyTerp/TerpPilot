@@ -4,7 +4,7 @@ import Foundation
 public final class WebBrain: Brain, @unchecked Sendable {
     public enum Maker: String, Codable, Sendable { case anthropic, openai }
     public let name: String, room: Int, sees: Bool
-    @Locked private var address: String
+    private let address: String
     private let lock = NSLock()
     private var talk: [[String: Any]] = [], age = 0, job: Task<String, Error>?          // behind the lock. age: which conversation this is
     private let maker: Maker, key: String, rules: String, web: Bool
@@ -16,13 +16,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
     public init(maker: Maker, address: String, key: String, model: String, rules: String, room: Int = 48_000, sees: Bool = true, web: Bool = false, steps: Bool = false, thinks: Bool = true) {
         near = maker == .openai && key.isEmpty && Self.isHome(address); self.steps = steps; self.thinks = thinks
         self.maker = maker; self.key = key; name = model; self.rules = rules; self.room = room; self.sees = sees; self.web = web && maker == .anthropic
-        _address = Locked(wrappedValue: address.hasSuffix("/") ? String(address.dropLast()) : address)
-    }
-    /// "bigbox" may be a name only ssh knows. In a home network the same machine goes by "bigbox.local". Gives that address, or nothing if it does not apply.
-    static func inNetwork(_ address: String) -> String? {
-        guard var c = URLComponents(string: address), let h = c.host, !h.isEmpty, h != "localhost", !h.contains("."), !h.contains(":") else { return nil }
-        c.host = h + ".local"
-        return c.string
+        self.address = address
     }
     /// This Mac, or a machine in the same private network.
     static func isHome(_ address: String) -> Bool {
@@ -67,32 +61,55 @@ public final class WebBrain: Brain, @unchecked Sendable {
         default: String(localized: "This Mac couldn't connect to the model service. Check the network and the selected brain in Settings.")
         }
     }
+    /// Discovery and chat may extend only the path. Never substitute another
+    /// host on a DNS failure, even when the chat has no key.
+    private static func server(_ address: String) throws -> URLComponents {
+        guard var base = URLComponents(string: address), let scheme = base.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), base.host?.isEmpty == false,
+              base.user == nil, base.password == nil else { throw Down("That is not a working address for a model.") }
+        if base.percentEncodedPath.hasSuffix("/"), !base.percentEncodedPath.hasSuffix("//") {
+            base.percentEncodedPath.removeLast()
+        }
+        return base
+    }
+
+    /// The base that chat would use, before any discovery. A slash inside a
+    /// query or a repeated separator in a custom API path must survive.
+    public static func serverBase(_ address: String) throws -> String {
+        guard let at = try server(address).string else { throw Down("That is not a working address for a model.") }
+        return at
+    }
+
+    private static func endpoint(_ base: URLComponents, _ path: String) throws -> URL {
+        var target = base
+        if target.percentEncodedPath.hasSuffix("/") { target.percentEncodedPath.removeLast() }
+        target.percentEncodedPath += path
+        guard let url = target.url else { throw Down("That is not a working address for a model.") }
+        return url
+    }
+
     /// The models an OpenAI-style server offers, and the address that worked.
     public static func models(address: String, key: String) async throws -> (address: String, names: [String]) {
-        var at = address.hasSuffix("/") ? String(address.dropLast()) : address
-        let mayTryV1 = pathless(at)
-        var triedV1 = false
+        var base = try server(address)
+        let mayTryV1 = base.percentEncodedPath.isEmpty && base.query == nil && base.fragment == nil
         while true {
-            guard let url = URL(string: at + "/models"), let h = url.host else { throw Down("That is not a working address for a model.") }
+            let url = try endpoint(base, "/models")
+            guard let at = base.string, let h = url.host else { throw Down("That is not a working address for a model.") }
             var r = URLRequest(url: url, timeoutInterval: 8)
             if !key.isEmpty, url.scheme != "https", !["127.0.0.1", "localhost", "::1"].contains(h) { throw Down("I will not send your key to \(h) without https.") }
             if !key.isEmpty { r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
             do {
                 let (d, a) = try await URLSession.shared.data(for: r, delegate: Stay())
                 let code = (a as? HTTPURLResponse)?.statusCode ?? 0
-                let names = listed(d)
-                if mayTryV1, !triedV1, code == 404 || (code == 200 && names == nil) {
-                    triedV1 = true; at += "/v1"; continue
+                let names = code == 200 ? listed(d) : nil
+                if mayTryV1, base.percentEncodedPath.isEmpty, code == 404 || (code == 200 && names == nil) {
+                    base.percentEncodedPath = "/v1"
+                    continue
                 }
-                if triedV1 {
-                    guard code == 200, let names else { throw Down(code == 401 || code == 403 ? "\(h) wants a key." : "\(h) answered, but gave no list of models (\(code)).") }
-                    return (at, names)
-                }
-                let hint = " Does the address end in /v1?"
-                guard code == 200 else { throw Down(code == 401 || code == 403 ? "\(h) wants a key." : "\(h) answered, but gave no list of models (\(code)).\(hint)") }
-                return (at, names ?? [])
+                if code == 401 || code == 403 { throw Down("\(h) wants a key.") }
+                guard let names else { throw Down("\(h) answered, but gave no list of models (\(code)).") }
+                return (at, names)
             } catch let e as URLError {
-                if e.code == .cannotFindHost, let other = inNetwork(at) { at = other; continue }
                 throw Down(e.code == .timedOut ? "\(h) did not answer. Is it running, and is the name right?" : why(e, h, "It"))
             }
         }
@@ -100,15 +117,10 @@ public final class WebBrain: Brain, @unchecked Sendable {
 
     /// Keep the valid ids from a model list, including a mixed list with legacy rows that have no text id.
     private static func listed(_ data: Data) -> [String]? {
-        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = o["data"] as? [[String: Any]] else { return nil }
-        let names = rows.compactMap { $0["id"] as? String }
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = o["data"] as? [Any] else { return nil }
+        let names = rows.compactMap { ($0 as? [String: Any])?["id"] as? String }
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         return rows.isEmpty || !names.isEmpty ? names : nil
-    }
-
-    /// Only a plain http(s) origin: adding /v1 must not alter a path, query, or fragment.
-    private static func pathless(_ address: String) -> Bool {
-        guard let u = URLComponents(string: address), let scheme = u.scheme?.lowercased(), ["http", "https"].contains(scheme), u.host?.isEmpty == false else { return false }
-        return u.path.isEmpty && u.query == nil && u.fragment == nil
     }
 
     private var host: String { URL(string: address)?.host ?? address }
@@ -117,7 +129,8 @@ public final class WebBrain: Brain, @unchecked Sendable {
     /// `most`: how many words it may write, for what nobody reads.
     func request(_ text: String, _ picture: Data?, most: Int? = nil) throws -> URLRequest {
         let talk = lock.withLock { self.talk }
-        guard let url = URL(string: address + (maker == .anthropic ? "/v1/messages" : "/chat/completions")), let h = url.host else { throw Down("That is not a working address for a model.") }
+        let url = try Self.endpoint(Self.server(address), maker == .anthropic ? "/v1/messages" : "/chat/completions")
+        guard let h = url.host else { throw Down("That is not a working address for a model.") }
         // What is in the windows goes in the clear only to this Mac and to the user's own network. A key goes to no other machine at all like that.
         if url.scheme != "https" && !Self.isHome(address) { throw Down("I will not send what is in your windows to \(h) without https.") }
         if url.scheme != "https", !local, Self.leadsAway(Self.stands(for: h)) { throw Down("In this network, \(h) leads to a machine outside of it, so I will not send what is in your windows there without https.") }
@@ -275,7 +288,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
     }
 
     public func ask(_ text: String, picture: Data?, onText: @escaping @Sendable (String) -> Void) async throws -> String {
-        let r = try request(text, picture), maker = maker, who = host, model = name, elsewhere = Self.inNetwork(address), extras = extras, habit = habit
+        let r = try request(text, picture), maker = maker, who = host, model = name, extras = extras, habit = habit
         let (mine, first, sent) = lock.withLock { (age, talk.first?["content"] as? String, rules.count + text.count + talk.reduce(0) { $0 + (($1["content"] as? String)?.count ?? 0) }) }
         let job = Task { () throws -> String in
             var all = "", hidden = Hidden(), wrote = "", looked = 0, tokens: Int?, end: String?, closed = false
@@ -332,7 +345,6 @@ public final class WebBrain: Brain, @unchecked Sendable {
                 if let held { if Self.habits[habit] == nil { Self.habits[habit] = .plain }; if !held.isEmpty { onText(held) } }
                 else if near, all.contains("</think>") { Self.habits[habit] = .thinks }
             } catch let e as URLError where e.code != .cancelled {
-                if e.code == .cannotFindHost, let elsewhere { throw Elsewhere(address: elsewhere) }
                 throw Down(Self.why(e, who, model))
             }
             let answer = near ? Self.bare(all) : all
@@ -344,12 +356,6 @@ public final class WebBrain: Brain, @unchecked Sendable {
         let all: String
         do { all = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() } } catch is Unknown {
             plain = true                                    // asked again without what it does not know
-            return try await ask(text, picture: picture, onText: onText)
-        } catch let e as Elsewhere {        // nothing was sent yet, so it can be asked again
-            var probe = URLRequest(url: URL(string: e.address)!, timeoutInterval: 6)
-            probe.httpMethod = "HEAD"
-            do { _ = try await URLSession.shared.data(for: probe) } catch let x as URLError { throw x.code == .cancelled ? x : Down(Self.why(URLError(.cannotFindHost), host, name)) }
-            address = e.address
             return try await ask(text, picture: picture, onText: onText)
         }
         lock.withLock { if age == mine { talk += [["role": "user", "content": text], ["role": "assistant", "content": all.isEmpty ? "(nothing)" : all]] } }
@@ -364,7 +370,6 @@ public final class WebBrain: Brain, @unchecked Sendable {
     final class Stay: NSObject, URLSessionTaskDelegate {
         func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest n: URLRequest) async -> URLRequest? { nil }
     }
-    private struct Elsewhere: Error { let address: String }
     private struct Unknown: Error {}
     public func stop() { lock.withLock { job }?.cancel() }
     public func fresh() { lock.withLock { talk = []; age += 1 } }
