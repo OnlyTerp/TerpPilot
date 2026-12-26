@@ -971,6 +971,8 @@ def test_chess_moving_the_window_preserves_the_board():
 
 
 @pytest.mark.parametrize("goal", ["Play chess and finish just the first half", "Play the chess opening only",
+                                  "Play chess until you reach the end of the opening and think one move ahead",
+                                  "Play chess and look for mate in two but get mate in three",
                                   "Play chess until checkmate in two", "Play chess for mate-in-3", "Play chess and get mate in one",
                                   "Play chess to the middle of the game", "Play chess till the beginning of this match",
                                   "Play chess until the end of the opening", "Play chess until the end of our game’s opening",
@@ -992,7 +994,10 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play a full game of chess and go with the Sicilian Defense for the opening",
                                   "Play chess until checkmate, then let me play the next game",
                                   "Play a full game of chess and think about your last move before choosing the next one",
-                                  "Play chess until checkmate in this game", "Play chess to the end against the computer", "Play chess until checkmate please",
+                                  "Play chess until checkmate in this game", "Play chess until the end of the game as Black",
+                                  "Play a full game of chess and look for mate in two",
+                                  "Play a full game of chess and watch out for mate in one",
+                                  "Play chess to the end against the computer", "Play chess until checkmate please",
                                   "Play chess till the game ends please", "Play chess until the end of our game for me",
                                   "Play chess to the end", "Play chess until the game is over", "Play chess until checkmate",
                                   "Play chess to the end of our game", "Play chess to the end of this match, then stop at checkmate", "Play a full game of chess, then I’ll play the next one",

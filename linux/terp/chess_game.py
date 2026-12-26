@@ -20,12 +20,14 @@ AFTER = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |the
 OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer|go with|opt for)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
 # A mate-in-N challenge can omit the word "moves". Check it before
 # removing a request to continue until checkmate.
-MATE_IN = re.compile(r"\b(?:check)?mate[ -]in[ -](?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b")
+MATE_COUNT = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b"
+MATE_IN = re.compile(r"\b(?:check)?mate[ -]in[ -]" + MATE_COUNT)
+MATE_ADVICE = re.compile(r"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]" + MATE_COUNT + r"(?: moves?\b)?")
 # Only remove a complete duration clause. Stopping at the end of the
 # game's opening, for example, must leave the limiting words intact.
-WHOLE = re.compile(r"\b(?:(?:to|until|till|through) the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:match|game))?"
+WHOLE = re.compile(r"\b(?:(?:to|until|till|through) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:match|game))?"
                    r"|(?:until|till|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate))"
-                   r"(?=$|[.!?,;:]| (?:and|but|then|please|for me|against|with|on|in)\b)")
+                   r"(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)")
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|till|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
                    r"explain|teach|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b"
                    r"|\bto (?:the )?(?:start|middle|beginning) of\b")
@@ -35,7 +37,10 @@ PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:
 
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
-    if not PLAY.search(line) or MATE_IN.search(line):
+    if not PLAY.search(line):
+        return False
+    line = MATE_ADVICE.sub(" ", line)
+    if MATE_IN.search(line):
         return False
     # "The next one" may be a move. Only call it another game when the
     # owner explicitly asked for this whole game, with no intervening move.
