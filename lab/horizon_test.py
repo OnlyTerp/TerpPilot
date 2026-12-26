@@ -328,7 +328,10 @@ class Turns(unittest.TestCase):
                 self.assertEqual((r["status"], len(offered), w.did), ("done", 1, ["Square " + x for x in PLAY]))
                 self.assertEqual(r["proof"], [dict(shows="White won by checkmate")])
                 self.assertIn("Goal: " + json.dumps(goal, ensure_ascii=False), p.brain.prompts[0])
+        self.assertTrue(horizon.chess("Play chess and don't stop until I say stop", None, []))
         for other in ("Play chess for one move until I say stop", "How should I play chess until I say stop?",
+                      "Play chess for three moves or until I say stop", "Play chess for two minutes or until I say stop",
+                      "Play chess for 3 moves", "Play chess for twenty five moves", "Play a chess puzzle",
                       "Say play chess until I say stop", 'Type "play chess until I say stop"', "Don't play chess",
                       "Play chess and say the moves", "Explain how to play chess", "Read ‘play chess’ aloud"):
             self.assertFalse(horizon.chess(other, None, []), other)
@@ -407,10 +410,13 @@ class Turns(unittest.TestCase):
                                      ("Ready", "ocr", "It's your move!")):
             w, ticks = Stage(), Fake(now=0)
             w.mark(status)
+            w.rows[1].update(role="Text", label="Other status")
             w.ocr = "Checkmate in 3? Wait for your turn."
             def read():
                 if ticks.now >= 2:
                     setattr(w, field, fresh)
+                    if field == "words":
+                        w.rows[1]["label"] = fresh
                 return getattr(w, field)
             clock = Fake(monotonic=lambda: ticks.now, sleep=lambda n: setattr(ticks, "now", ticks.now + n))
             with patch.object(horizon, "time", clock):
@@ -421,6 +427,27 @@ class Turns(unittest.TestCase):
                 ticks.now = 0
                 self.assertEqual(horizon.Progress(w).still(w, lambda: ticks.now >= 6, lambda: fresh, True, True), fresh)
                 self.assertLess(ticks.now, 1)
+
+    def test_other_tabs_cannot_wake_or_finish_this_board(self):
+        w, ticks = Stage(), Fake(now=0)
+        w.mark("Opponent is thinking")
+        w.tabs = [dict(label="Your turn! - Other board"), dict(label="Checkmate - Chess News")]
+        w.words = w.ocr = "\n".join(t["label"] for t in w.tabs)
+        w.rows[1].update(role="Text", label="Checkmate in 3?")
+        proof = dict(expect=[dict(shows="Checkmate")])
+        self.assertFalse(horizon.board_ready(w))
+        self.assertFalse(horizon.result(proof, w))
+        def read():
+            if ticks.now > 30:
+                w.rows[1]["label"] = "Your turn."
+            return w.rows[1]["label"]
+        clock = Fake(monotonic=lambda: ticks.now, sleep=lambda n: setattr(ticks, "now", ticks.now + n))
+        with patch.object(horizon, "time", clock):
+            got = horizon.Progress(w).still(w, lambda: ticks.now >= 40, read, True, True)
+        self.assertEqual(got, "Your turn.")
+        self.assertTrue(30 < ticks.now < 33)
+        w.mark("White won by checkmate")
+        self.assertTrue(horizon.result(proof, w))
 
     def test_wait_on_an_actual_status(self):
         w, marks = Stage(), []
