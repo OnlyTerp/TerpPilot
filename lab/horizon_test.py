@@ -477,6 +477,125 @@ class Turns(unittest.TestCase):
             self.assertFalse(horizon.chess(goal, None, []), goal)
         self.assertFalse(horizon.chess("Whenever the opponent moves, take a turn.", Fake(title="Chess"), []))
 
+    def test_recurring_turns_need_current_chess_context(self):
+        goal = "Play this game and make a move whenever it is my turn"
+        for title, request, chess in (("Connect Four", goal, False), ("Chess", goal, True),
+                                      ("Practice", goal.replace("this game", "chess"), True)):
+            with self.subTest(title=title):
+                w = Stage(chess)
+                w.title = title
+                w.mark("Your turn")
+                if not chess: w.rows[1]["label"] = "Column 4"
+                p, d = planner(w, lambda text: [dict(do="fail", say="No further controls.")] if w.did else "click 1\nlook\n")
+                with patch.object(horizon, "Match", wraps=horizon.Match) as match:
+                    p.run(request, w, pilot.LOCAL_TURNS, d, talk=["user: I played chess yesterday"])
+                self.assertEqual(w.did, [w.rows[1]["label"]])
+                self.assertEqual(match.called, chess)
+        for tail in ("?from=chess", "#lichess.org"):
+            w = Fake(title="Connect Four", url="https://practice.invalid/connect-four" + tail)
+            self.assertFalse(horizon.chess(goal, w, []), tail)
+
+    def test_new_game_is_blocked_before_an_unrequested_click(self):
+        for goal, state in (("Finish this chess game", "Black won\nMove 18"),
+                            ("Play chess. Don't start a new game.", "Black won\nMove 18"),
+                            ("Play a new game of chess", "Your turn")):
+            with self.subTest(goal=goal):
+                w = Stage(True)
+                w.rows[1]["label"] = "New game"
+                w.mark(state)
+                def plan(text):
+                    if len(p.brain.prompts) == 1: return "click 1\nlook\n"
+                    return [dict(do="fail", say="No active game.")]
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, [])
+                self.assertNotEqual(result["status"], "done")
+
+    def test_new_chess_game_allows_only_the_requested_launch(self):
+        endings = {
+            "mate": (" until checkmate", "White won by checkmate", "done"),
+            "timeout": (" until checkmate", "White won on time", "fail"),
+            "unknown win": (" until checkmate", "White won", "unverified"),
+            "plain timeout": ("", "White won on time", "done"),
+            "stalemate": (" until stalemate", "Draw by stalemate", "done"),
+            "repetition": (" until stalemate", "Draw by repetition", "fail"),
+            "unknown draw": (" until stalemate", "Game drawn", "unverified"),
+        }
+        accepted = ("play", "delayed", "route first", "lobby")
+        pending = ("route first", "second route", "second origin")
+        for case in accepted + tuple(endings) + ("second route", "second origin", "lobby redirect", "queued", "tab", "origin",
+                                "stale", "rematch", "repeat", "other game", "analysis"):
+            with self.subTest(case=case):
+                w = Stage(True)
+                w.title = "Chess"
+                w.tabs = [dict(id=101, selected=True, label="Chess")]
+                lobby = case in ("lobby", "lobby redirect")
+                suffix = "" if lobby else " and take a turn whenever the opponent moves"
+                suffix, score, expected = endings.get(case, (suffix, "White won", "done"))
+                goal = "Play a new game of chess" + suffix
+                if lobby:
+                    board, w.rows = w.rows, Stage().rows     # no squares at the lobby
+                    w.url = "https://practice.invalid/lobby"
+                button = "New Game" if lobby else "New game"
+                w.rows[1]["label"] = button
+                w.mark("Ready" if lobby else "Black won\nMove 18")
+                reads = []
+                def recent():
+                    if w.did == [button]:
+                        if len(reads) == (2 if case in pending else 1):
+                            w.url = "https://practice.invalid/game/2"
+                            if case == "second route": w.url = "https://practice.invalid/game/3"
+                            if case == "second origin": w.url = "https://other.invalid/game/2"
+                            w.mark("Your turn")
+                        reads.append((w.url, w.words))
+                    return w
+                def click(row):
+                    w.did.append(row["label"])
+                    if len(w.did) == 1:
+                        if lobby: w.rows = board
+                        if case == "delayed" or case in pending:
+                            if case in pending: w.url = "https://practice.invalid/game/2"
+                            w.recent = recent
+                            return
+                        w.url = "https://other.invalid/game/2" if case == "origin" else "https://practice.invalid/game/2"
+                        if case == "tab": w.tabs[0]["id"] = 102
+                        if case == "repeat": w.rows[2]["label"] = "Rematch"
+                        if case in ("other game", "lobby redirect", "analysis"):
+                            w.title, route = ("Analysis", "analysis") if case == "analysis" else ("Connect Four", "connect-four?from=chess")
+                            w.tabs[0]["label"], w.url = w.title, "https://practice.invalid/" + route
+                            for i in range(1, len(w.rows)): w.rows[i]["label"] = f"Column {i}"
+                            w.mark("Move 18" if case == "analysis" else "Your turn")
+                            return
+                        w.mark("White won" if case == "stale" else "Your turn")
+                    else:
+                        if case == "rematch": w.url = "https://practice.invalid/game/3"
+                        w.mark(score)
+                w.click = click
+                def plan(text):
+                    if not w.did:
+                        return "click 1\nclick 3\nlook\n" if case == "queued" else "click 1\nlook\n"
+                    if case == "queued": return [dict(do="fail", say="No fresh move.")]
+                    if case == "delayed" and w.url.endswith("/board"): return "look\n"
+                    if case == "repeat" and len(w.did) == 1:
+                        return "click 2\nlook\n" if len(p.brain.prompts) == 2 else [dict(do="fail", say="No rematch.")]
+                    if len(w.did) == 1 and case != "stale": return f"click {w.buttons.index('e2') + 1}\nlook\n"
+                    return [dict(do="done", expect=[dict(shows=score)])]
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                played = case in accepted or case in endings
+                self.assertEqual(w.did, [button, "Square e2"] if played or case == "rematch" else [button])
+                if case == "delayed": self.assertGreaterEqual(len(reads), 2)
+                if case in pending:
+                    self.assertEqual(reads[:2], [("https://practice.invalid/game/2", "Black won\nMove 18")] * 2)
+                    self.assertGreaterEqual(len(reads), 3)
+                if played:
+                    self.assertEqual(result["status"], expected)
+                    if expected == "done": self.assertEqual(result["proof"], [dict(shows=score)])
+                else:
+                    self.assertNotEqual(result["status"], "done")
+                    if case in ("tab", "origin", "rematch", "second route", "second origin", "lobby redirect"):
+                        self.assertEqual(result["status"], "stopped")
+
     def test_a_fresh_move_cannot_verify_an_old_win_or_a_chat_message(self):
         for state in ("old", "active", "other"):
             w = Stage(True)
@@ -637,6 +756,144 @@ class Turns(unittest.TestCase):
             self.assertEqual(horizon.result(dict(proof=[dict(shows=claim)]), w), outcome)
             w.mark(line + "\nOpponent is thinking")
             self.assertFalse(horizon.result(dict(proof=[dict(shows=claim)]), w))
+
+    def test_ending_lists_keep_required_alternatives_and_limits(self):
+        preferred = "Play chess and preferably end with checkmate"
+        for goal, result in (
+            (preferred + ", or end in stalemate", "Draw by stalemate"),
+            (preferred + " or end in stalemate", "White won by checkmate"),
+            (preferred + ", or end in stalemate, or end in a draw by repetition", "Draw by repetition"),
+            ("Play chess and end with checkmate or stalemate only", "Draw by stalemate"),
+            ("Play chess until checkmate or stalemate only", "Draw by stalemate"),
+            ("Play chess until checkmate, stalemate, a draw by repetition, whichever comes first", "Draw by repetition"),
+        ):
+            with self.subTest(goal=goal):
+                self.assertTrue(horizon.chess(goal, None, []))
+                self.assertIsNone(horizon.ending_mismatch(goal, [result]))
+                self.assertEqual(horizon.ending_mismatch(goal, ["White won on time"])[0], "fail")
+        for suffix in (" or stalemate", ", or preferably end in stalemate", ", or end in stalemate if possible"):
+            self.assertIsNone(horizon.ending_mismatch(preferred + suffix, ["White won on time"]))
+        optional = "Play chess until checkmate or stalemate if possible"
+        self.assertTrue(horizon.chess(optional, None, []))
+        self.assertIsNone(horizon.ending_mismatch(optional, ["White won on time"]))
+        for goal in ("Play chess until checkmate, stalemate, or after 3 turns, whichever comes first",
+                     "Play chess until checkmate or stalemate or I get home",
+                     "Play chess until checkmate or stalemate, or I get home",
+                     "Play chess until checkmate or stalemate only while I'm away"):
+            self.assertFalse(horizon.chess(goal, None, []), goal)
+
+    def test_chess_ending_list_does_not_erase_a_deadline(self):
+        for goal in ("Play chess", "Play chess until checkmate or stalemate",
+                     "Play chess and end in stalemate if possible, otherwise checkmate"):
+            for tail in ("but no later than sunset", "not past my next call", "by lunchtime",
+                         "but finish before my meeting", "and wrap up by 5 pm", "within half an hour",
+                         "at 8:15", "at midnight at the latest", "but earlier if I'm losing",
+                         "at my next alarm", "but 6:30 is the cutoff", "but only while I'm away"):
+                self.assertFalse(horizon.chess(goal + ", " + tail, None, []), (goal, tail))
+        for tail in ("then castle before attacking", "and develop the knight earlier if possible",
+                     "then report the score when I get back", "then report who won", "then report the score by noon"):
+            self.assertTrue(horizon.chess("Play chess until checkmate or stalemate, " + tail, None, []), tail)
+        self.assertTrue(horizon.chess("Play chess by controlling the center", None, []))
+
+    def test_chess_ending_marker_does_not_truncate_alternatives(self):
+        for marker in ("will do", "only"):
+            base = "Play chess and end with checkmate if possible, otherwise stalemate " + marker
+            for join in (" or ", ", or "):
+                goal = base + join + "a draw by repetition"
+                self.assertTrue(horizon.chess(goal, None, []), goal)
+                for result in ("Draw by repetition", "Draw by stalemate", "White won by checkmate"):
+                    self.assertIsNone(horizon.ending_mismatch(goal, [result]), goal)
+                self.assertEqual(horizon.ending_mismatch(goal, ["White won on time"])[0], "fail")
+                self.assertFalse(horizon.chess(base + join + "my next meeting begins", None, []))
+                self.assertFalse(horizon.chess("Play chess until checkmate, otherwise stalemate " + marker +
+                                               join + "my next meeting begins", None, []))
+            excluded = base + ", repetition is not allowed"
+            self.assertEqual(horizon.ending_mismatch(excluded, ["Draw by repetition"])[0], "fail")
+
+    def test_report_conditions_and_exclusions_are_not_choices(self):
+        for tail in ["stalemate doesn’t count", "stalemate is not allowed", "stalemate would be a failure"]:
+            result = horizon.ending_mismatch("Play chess and end with checkmate, " + tail, ["Draw by stalemate"])
+            self.assertEqual(result[0], "fail", tail)
+        permitted = "Play chess until checkmate or stalemate."
+        for extra in ["If you end with checkmate, tell me how you did it.",
+                      "Tell me whether you end with checkmate.", "When you win by checkmate, report it."]:
+            self.assertIsNone(horizon.ending_mismatch(permitted + " " + extra, ["Draw by stalemate"]), extra)
+        first = "Play chess and end with checkmate if possible, otherwise "
+        for alternatives in ["stalemate or end in a draw by repetition",
+                             "end in stalemate, repetition, or end in a draw by agreement"]:
+            self.assertIsNone(horizon.ending_mismatch(first + alternatives + ", if possible.", ["White won on time"]))
+            self.assertIsNone(horizon.ending_mismatch(first + alternatives, ["Draw by repetition"]))
+            self.assertEqual(horizon.ending_mismatch(first + alternatives, ["White won on time"])[0], "fail")
+
+    def test_advice_qualifies_its_own_list_of_endings(self):
+        first = "Play chess and end with checkmate if possible"
+        two = first + ", otherwise stalemate, if possible"
+        three = two + ", otherwise a draw by repetition"
+        self.assertEqual(list(horizon.required_endings(two + " please")), [])
+        self.assertEqual(list(horizon.required_endings(three)), [["checkmate", "stalemate", "repetition"]])
+        for won in ["White won by checkmate", "Draw by stalemate", "Draw by repetition"]:
+            self.assertIsNone(horizon.ending_mismatch(three, [won]))
+        for wanted in (three, two + " please, otherwise end in a draw by repetition",
+                       first + ", otherwise if possible, end with stalemate, otherwise a draw by repetition"):
+            self.assertEqual(horizon.ending_mismatch(wanted, ["White won on time"])[0], "fail")
+            self.assertEqual(horizon.ending_mismatch(wanted, ["White won"])[0], "unverified")
+        for optional in (two + " please", three + ", if possible", three + " if you can, please."):
+            self.assertIsNone(horizon.ending_mismatch(optional, ["White won on time"]))
+        self.assertEqual(list(horizon.required_endings(two + ". But end with checkmate.")), [["checkmate"]])
+        self.assertEqual(list(horizon.required_endings(three + ". Also end with stalemate.")),
+                         [["checkmate", "stalemate", "repetition"], ["stalemate"]])
+        self.assertEqual(horizon.ending_mismatch(three + ". Also end with stalemate.", ["Draw by repetition"])[0], "fail")
+
+    def test_end_preferences_do_not_require_an_optional_result(self):
+        fallback = " and end with checkmate if you can, otherwise end with stalemate"
+        preferences = " and end with checkmate if possible, otherwise end with stalemate, if possible"
+        alternatives = " and end with checkmate if possible, otherwise stalemate, repetition, or a draw by agreement will do"
+        for words, score, expected in (
+            (" and end with checkmate", "White won on time", "fail"),
+            (" and end with checkmate if possible", "White won on time", "done"),
+            (", if possible, end with checkmate", "White won on time", "done"),
+            (" until checkmate, then recap if possible", "White won on time", "fail"),
+            (" and end in stalemate, if you can.", "Draw by repetition", "done"),
+            (fallback, "White won by checkmate", "done"),
+            (fallback, "Draw by stalemate", "done"),
+            (fallback, "White won on time", "fail"),
+            (fallback, "White won", "unverified"),
+            (preferences, "White won on time", "done"),
+            (preferences + ". But end with checkmate.", "Draw by stalemate", "fail"),
+            (alternatives, "White won by checkmate", "done"),
+            (alternatives, "Draw by stalemate", "done"),
+            (alternatives, "Draw by repetition", "done"),
+            (alternatives, "Draw by agreement", "done"),
+            (alternatives, "Draw by insufficient material", "fail"),
+            (alternatives, "Game drawn", "unverified"),
+            (" and end with checkmate if possible, otherwise stalemate or a draw by repetition", "White won on time", "fail"),
+            (" and end with checkmate or end in stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if possible or stalemate", "Draw by stalemate", "done"),
+            (". If possible, end in stalemate. If not, end with checkmate.", "Draw by stalemate", "done"),
+            (" and end with checkmate, failing that, stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if you can or, failing that, end with stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if possible, but end with stalemate", "White won by checkmate", "fail"),
+            (" and end with checkmate if you can keep your queen", "White won on time", "fail"),
+            (" and end with checkmate if possible, otherwise recap the stalemate", "White won on time", "done"),
+            (" and end with checkmate if possible, otherwise stalemate tactics are fine", "White won on time", "done"),
+        ):
+            with self.subTest(words=words, score=score):
+                w = Stage(True)
+                w.mark("Your turn")
+                def click(row):
+                    w.did.append(row["label"])
+                    w.mark(score)
+                w.click = click
+                def plan(text):
+                    if not w.did:
+                        return [dict(do="click", id=w.buttons.index("e2") + 1), dict(do="look")]
+                    return [dict(do="done", expect=[dict(shows=score)])]
+                p, d = planner(w, plan)
+                result = p.run("Play chess" + words, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, ["Square e2"])
+                self.assertEqual(result["status"], expected)
+                if expected == "done":
+                    self.assertEqual(result["proof"], [dict(shows=score)])
 
     def test_move_is_not_the_game(self):
         w = Stage(True)
