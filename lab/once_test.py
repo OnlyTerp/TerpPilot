@@ -64,7 +64,9 @@ does("run the notes routine without step two|start notes but skip step two", 1, 
 does("call Sam without step one", 2, name="call Sam")
 does("party mode without step two|start party mode without the second Discord step", 1, 3, 4, name="party mode")
 
+does("stream mode without step one and without step two", 3, 4, 5)
 print("-- left to the model")
+none("stream mode only step one and not step two|only the OBS step and not the Twitch step of stream mode|stream mode only step one and without step two|only step one or two of stream mode|stream mode but skip step one and not step two")
 none("stream mode|start stream mode|open stream mode settings without Discord|open stream mode without Discord|what is stream mode without Discord|stream mode without|stream mode without it|stream mode without that|stream mode without you|"
      "stream mode without Slack|stream mode without step nine|start stream mode from step six|start stream mode from the beginning|start stream mode from my phone|start stream mode from Discord|start stream mode at nine|start stream mode at three|"
      "start stream mode in ten minutes without Discord|start stream mode without Discord at nine|start stream mode without Discord tomorrow|every day at nine start stream mode without Discord|start stream mode without Discord every day|"

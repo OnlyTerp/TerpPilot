@@ -3653,10 +3653,13 @@ class Session:
                             page = None
                         else:
                             page = ready(self.desktop) if ready else self.desktop.known(about) if about else self.desktop.current()
-                    except (pc.Trouble, Stop) as e:
-                        return dict(status="error", say=plain.failed(e))
+                    except Exception as e:
+                        if not went and not isinstance(e, (pc.Trouble, Stop)):
+                            raise
+                        why = plain.failed(e) if isinstance(e, (pc.Trouble, Stop)) else "I could not verify the window I waited for, so I stopped."
+                        return dict(status="error", say=why, steps=[], calls=0, lost_target=bool(went))
                     if about and not page:          # what was wanted for that window is not done in another one
-                        return dict(status="error", say="The window this was for is gone, so I did nothing.")
+                        return dict(status="error", say="The window this was for is gone, so I did nothing.", steps=[], calls=0, lost_target=bool(went))
                     return self.terppilot.run(goal, page, turns, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
                                            **(dict(returning=returning) if returning else {}),
                                            **(dict(head=lambda known: self.all_said(head, known, slow)) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
@@ -3761,7 +3764,7 @@ class Session:
             self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
             self.goals += r.get("calls") != 0           # what needed no model left nothing in the planner's memory. A clean one has to read all its instructions again
             if r["status"] != "turn":
-                self.host.noted(goal, dict(r, steps=went.steps + r["steps"]) if went else r)
+                self.host.noted(goal, dict(r, steps=went.steps + (r.get("steps") or [])) if went else r)
             if errand:
                 errand.put(dict(r, status="stopped" if stopped else r["status"]))
             if stopped:
