@@ -549,7 +549,8 @@ def grid(rows):
 
 class Excel:
     app = "Excel"
-    MIXED = 400                              # maximum cells read individually for one format
+    MIXED = 400                              # maximum individual entries kept for one format
+    RGB_CHECK = 1024                         # limit on checking an ambiguous range for one uniform colour
     Theme = collections.namedtuple("Theme", "slot tint")
     LOOKS = {"bold": "Font.Bold", "italic": "Font.Italic", "underline": "Font.Underline", "color": "Font.Color", "size": "Font.Size", "fill": "Interior.Color",
              "align": "HorizontalAlignment", "wrap": "WrapText", "as": "NumberFormat"}
@@ -687,6 +688,11 @@ class Excel:
     def like(self, box, other):
         self.apply(box, "as", self.cells(other).NumberFormat)
 
+    def rgb_box(self, at):
+        box = at if isinstance(at, tuple) else boxed(at)
+        if box and None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= self.RGB_CHECK:
+            return box
+
     def get(self, at, k):
         r = self.cells(at)
         if k in ("fill", "color"):
@@ -696,22 +702,32 @@ class Excel:
                 return None
             if index == (-4142 if k == "fill" else -4105):
                 return "none"
+            check = False
             try:
                 slot = paint.ThemeColor
             except pythoncom.com_error as e:
                 # Excel error 1004 on ThemeColor for a plain RGB. A range can
                 # also mix RGB with theme colours that look exactly the same.
-                if e.hresult != -2146827284 and not (e.excepinfo and e.excepinfo[5] == -2146827284):
+                if e.hresult != -2146827284 and not (e.hresult == -2147352567 and e.excepinfo and e.excepinfo[5] == -2146827284):
                     raise
-                box = at if isinstance(at, tuple) else boxed(at)
-                if not box or None in box or box[:2] != box[2:]:
+                if not isinstance(index, int) or index <= 0:
                     return None
-                slot = 0
+                slot, check = 0, True
             tint = paint.TintAndShade
             if not isinstance(tint, (int, float)) or not -1 <= tint <= 1:
                 return None
             if slot == 0:
-                return paint.Color if tint == 0 else None       # the untinted RGB is unknown
+                rgb = paint.Color
+                if tint != 0 or type(rgb) is not int or not 0 <= rgb <= 0xffffff:
+                    return None                      # the untinted RGB is unknown
+                if check:
+                    box = self.rgb_box(at)
+                    if not box:
+                        return None
+                    a, b, c, d = box
+                    if (a, b) != (c, d) and any(self.get((r, x, r, x), k) != rgb for r in range(a, c + 1) for x in range(b, d + 1)):
+                        return None
+                return rgb
             return self.Theme(slot, tint) if isinstance(slot, int) and 1 <= slot <= 12 else None
         for name in self.LOOKS[k].split("."):
             r = getattr(r, name)
@@ -735,24 +751,37 @@ class Excel:
         if was is not None:
             return [(at, was)]
         if None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= self.MIXED:
-            return [(a, self.get(a, k)) for a in ((r, x, r, x) for r in range(box[0], box[2] + 1) for x in range(box[1], box[3] + 1))]
+            cells = [(a, self.get(a, k)) for a in ((r, x, r, x) for r in range(box[0], box[2] + 1) for x in range(box[1], box[3] + 1))]
+            return cells if all(value is not None for _, value in cells) else None
         return None
 
-    def apply(self, at, k, value):
-        """Change one thing about how cells look, and keep how it was."""
+    def before_paint(self, at, k, value):
         old = self.looked(at, k)
+        if not old or value != "none" and not self.rgb_box(at):
+            raise Trouble("I cannot keep the colours for undo, so I left the formatting as it was")
+        return old
+
+    def apply(self, at, k, value, old=None):
+        """Change one thing about how cells look, and keep how it was."""
+        if old is None:
+            old = self.before_paint(at, k, value) if k in ("fill", "color") else self.looked(at, k)
         self.saved.append(old and (k, self.title(), at, old))
         self.set(at, k, value)
 
     def look(self, at, how):
+        # Check both colours before changing anything, including column widths.
+        paints = {k: bgr(colour(v), "none") for k, v in how.items() if k in ("fill", "color")}
+        before = {k: self.before_paint(at, k, v) for k, v in paints.items()}
         for k, v in how.items():
             if k == "as":
                 self.shown_as(at, v)
             elif k == "width":
                 self.cells(at).EntireColumn.AutoFit()
+            elif k in paints:
+                self.apply(at, k, paints[k], before[k])
             else:
                 self.apply(at, k, bool(v) if k in ("bold", "italic", "wrap") else (2 if v else -4142) if k == "underline" else float(v) if k == "size" else
-                           dict(left=-4131, center=-4108, right=-4152)[v] if k == "align" else bgr(colour(v), "none"))
+                           dict(left=-4131, center=-4108, right=-4152)[v])
 
     def sort(self, box, col, down):
         # Sort moves the formats too. Keep uniform columns cheap even in a long
