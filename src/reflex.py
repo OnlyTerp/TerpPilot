@@ -622,6 +622,9 @@ THEN = re.compile(rf"[\s,.;]*{THEN_ON}(?={SOFTLY}"
 # A note runs to the end of what he says, and "call mom and tell Sam about Friday" can be one thing for a list. Neither is taken apart into requests.
 WHOLE = re.compile(r"^\W*(?:(?:hey|ok|okay|terp ?pilot|terp|can you|could you|please|also|and|now|so|um|uh|just)\W+)*(?:(?:(?:take|make|leave)(?: me)? (?:a|another)(?: quick| new)? note\b(?!(?: down)?(?: that)? (?:my|our|i|we)\b)|jot (?:this |that )?down\b|write (?:this|that) down\b|note to (?:self|myself)\b)\W*\w|"
                    r"(?:add|put(?! on\b))\b(?:(?!\b(?:check)?lists?\b).)*(?<!\bgo )(?<!\bswitch )(?<!\bgo back )(?<!\bswitch back )(?<!\bgo over )(?<!\bswitch over )(?<!\bjump )(?<!\breturn )(?<!\bscroll )\b(?:to|on) (?:my|our|the)(?: [\w'-]+){0,3} (?:check)?list\W*$)", re.I | re.S)
+# "Read the last hour and give me a summary": he wants the summary, and not both
+SUM_UP = r"(?:(?:give|get|tell|read) me (?:a|an|the) (?:[a-z]+ )?(?:summary|recap|rundown|overview|update|digest)|summari[sz]e|sum|recap)(?: (?:of|for|it|that|them|this|me|everything|up|please))*"
+SUMMED = re.compile(rf"(?:read|go (?:over|through)|look (?:over|through|at)|check)\b.*\b(?:last|past|since|today|yesterday|tonight|this (?:morning|afternoon|evening))\b.* (?:and|then) {SUM_UP}")
 # What stands behind a search is mostly searched for as well. What is not: these, a "then", and what is to be done with "it", "the first one", "me". A comma alone needs such a word, too.
 AFTER_SEARCH = r"(?:tell|open(?! (?:late|now|all|on|till|until|\d+)\b)|click|play|read|scroll|what(?! (?:they|you|he|she|we|i|it|to|people)\b)|summarize|explain|give|(?:pick|choose|select)(?= (?:a|an|the|one|any|some|something|whatever|me|out)\b))\b"
 ITS_OWN = (r"(?:(?:open|click|play|read|tell|give|pick|choose|select|close|pause|mute|unmute|show|find|check|send|press|type|save|print|copy|download|email|refresh|reload|skip)(?: on)? (?:it|that|this|these|those|them|the|me|us|one|my)\b|"
@@ -659,11 +662,17 @@ def sentences(text):
 
 
 FIRST = re.compile(r"(?i)(?<!\bthe )\b(?:first|beforehand|before (?:that|you do(?: (?:it|that|this))?))\W*$")          # "Close Word. Save it first.": what comes second has to be done before
+SUMS = re.compile(r"\b(?:summar|recap|rundown|overview|update|digest|sum)", re.I)           # most sentences have none of these, and then there is nothing to look at
+
+
+def summed(text):
+    """One request: read that and sum it up. With something else in the middle ("... then open Spotify and give me an update") it is not."""
+    return len(text) < 200 and SUMS.search(text) and SUMMED.fullmatch(plain(text)) and not any(words.has_order(p) and not re.fullmatch(SUM_UP, plain(p)) for p in re.split(r"[,;.]|\b(?:and|then)\b", text, flags=re.I)[1:])
 
 
 def parts(text):
     """"Open Hacker News and tell me the top story" is two requests, "search for salt and pepper" is one."""
-    if WHOLE.match(text):
+    if WHOLE.match(text) or summed(text):
         return [text]
     said = sentences(text)
     if len(said) > 1 and any(LITERAL.match(p) for p in said):

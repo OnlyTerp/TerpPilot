@@ -2834,18 +2834,22 @@ class Session:
 
     def at_work(self):
         """Is there anything that a typed stop, or Escape twice, could end?"""
-        return bool(self.standing or self.active or self.pending or self.part() or self.trying or self.his_part() or not self.jobs.empty() or self.waiting() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy() or self.dwelling())
+        return bool(self.standing or self.active or self.pending or self.part() or self.trying or self.his_part() or not self.jobs.empty() or self.waiting() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy() or self.dwelling() or self.summing())
 
     def running(self, text):
         """Is there anything that these words could end? A teammate that an add-on has at work beside the PC, and a video he follows, count only for a plain stop, and only when there is no job. So does a PC about to shut down,
         and a request that has not begun yet: the one before it is done, but for the last word about it."""
         plain = words.is_stop(text) or words.stops_all(text)
-        return bool(self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting() or plain and (self.routine() or not self.terppilot.roll.on and
+        return bool(self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting() or plain and (self.routine() or self.summing() or not self.terppilot.roll.on and
                     (not self.jobs.empty() or extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy() or self.dwelling())))
 
     def dwelling(self):
         """Does a resting mouse click by itself? A plain stop ends that too, also when nothing else runs."""
         return bool(getattr(getattr(self.host, "addons", {}).get("dwell"), "on", None))
+
+    def summing(self):
+        """What went on in his chats is being read, and he has not heard it yet."""
+        return bool(door.ask(self.host, "agents", "summing"))
 
     def routine(self):
         """A routine is going on, perhaps in a step that only waits: then nothing else shows that there is something to stop."""
@@ -2885,6 +2889,8 @@ class Session:
                 self.piece = ("", 0.0)          # what he says after Stop is not the rest of that sentence
             self.terppilot.halted = True
             watch, self.standing = self.standing, None
+        if not quiet:
+            door.ask(self.host, "agents", "letgo")      # what is only being put together for him to hear. Before the rest, which can take a moment
         if watch and not self.active and not quiet and not lined:
             self.push(t="result", status="stopped", text="Stopped watching.", ms=0)
         self.unasked()

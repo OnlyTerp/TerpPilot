@@ -197,6 +197,7 @@ More: [Agents: yours, and its own](TEAM.md).
 - "Go to the login thread." "Back to the other one." "Open the thread that is waiting for me." In [T3 Code](TEAM.md#t3-code), without a model.
 - "Ask Claude and Codex what we should charge, and tell me where they disagree."
 - "Give Codex what Claude just said." "Who is waiting for me?" "Read me the rest."
+- "Read the last hour of my agents' chats and give me a summary." "Catch me up on Codex." Two or three sentences out loud, and a line for each chat on the screen.
 - "What did you tell Codex?" "What did the agents do today?" In the panel, under Agents, every agent has a History: what you asked, exactly what was sent to it, what came back, and what it asked you.
 
 ## Writing code
