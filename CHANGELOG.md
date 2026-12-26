@@ -73,6 +73,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
 - Words added to a long mail or note leave its links, its pictures and its end alone, also when you click somewhere else while they are being typed.
 - "Stop" counts from the first moment. Said while it was still pressing on the box, the whole text was typed all the same, and an address could still be opened.
+- **Hanging up and "stop" also end what you had only begun to say.** The last words of a call no longer start something in the next one. A request behind "Hey Terp" that you broke off by hanging up is over. And after "stop" your next sentence is not joined to the half one before it. An add-on that is slow to answer stays stopped as well.
 - Click on another cell while it fills a sheet, and that cell keeps what it has. Before, the rest of the word could go into it.
 - Undo brings back deleted files also when you have deleted a lot since, and while another program is using the Recycle Bin.
 - **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.

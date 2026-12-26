@@ -1079,6 +1079,7 @@ LOCAL_TURNS = object()         # the local caller can continue while the work ad
 
 
 class TerpPilot:
+    _halted = False
     report = ""                             # what an add-on counted itself, see run()
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
     unseen = False                          # see run(); a single step can be done without one
@@ -1137,13 +1138,22 @@ class TerpPilot:
         self.clear = threading.Event()      # cleared the moment something like "stop" is heard; no step runs until that is settled
         self.clear.set()
 
+    @property
+    def halted(self):
+        """A part left behind after Stop stays stopped when the next request begins."""
+        return self._halted or door.left()
+
+    @halted.setter
+    def halted(self, value):
+        self._halted = value
+
     def check(self):
         self.clear.wait(3)
-        if self.halted or self.gone() or door.left():
+        if self.halted or self.gone():
             raise Halt()
         self.checked = time.monotonic()
         if hasattr(self.window, "tap"):
-            self.window.quit = lambda: self.halted or door.left()      # a page that waits for something hears it too
+            self.window.quit = lambda: self.halted      # a page that waits for something hears it too
 
     # ---- gate -------------------------------------------------------------
     def risk(self, step, window, shown="", mail=True):
