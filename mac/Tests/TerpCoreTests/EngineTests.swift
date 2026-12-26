@@ -105,7 +105,12 @@ func temporary() -> Store { Store(folder: FileManager.default.temporaryDirectory
             let named = Reflexes.clock(Reflexes.plain(Words.whole("How about", rest)))
             #expect(named?.seconds == 600 && named?.what == "pasta")
         }
-        #expect(Reflexes.plain("How about a timer for ten minutes for the pasta and send it").hasPrefix("how about "))
+        for tail in ["and send it", "once the water boils", "after I get back", "when I start cooking", "if I ask", "tomorrow", "at 11", "at seven"] {
+            let timer = "a timer for ten minutes for the pasta " + tail
+            #expect(Reflexes.clock(timer) == nil)
+            #expect(Reflexes.plain(Words.whole("How about", timer)).hasPrefix("how about "))
+        }
+        #expect(Reflexes.clock("remind me in ten minutes to see if the water boils")?.seconds == 600)
         #expect(Reflexes.clock(Reflexes.plain("What about a timer for an hour and ten minutes, for me?"))?.seconds == 4200)
         #expect(Reflexes.plain("How about a timer for 5 minutes and send it").hasPrefix("how about "))
         #expect(Reflexes.plain("How about delete the file") == "how about delete the file")

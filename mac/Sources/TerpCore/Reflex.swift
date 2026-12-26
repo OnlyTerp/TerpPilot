@@ -135,6 +135,8 @@ public enum Reflexes {
         "remind me in " + spans + " ((?:to|about|that) .+)", "remind me ((?:to|about) .+) in " + spans,
     ].map { Rule($0) }
     private static let reminds = Rule("^remind me ")
+    // The fast path can only start a countdown now. A condition after a label belongs to the request.
+    private static let delayed = Rule(#"\b(?:if|unless|when|whenever|once|while|after|before|until|as soon as|later|tomorrow|tonight|starting|at (?:\d+(?:am|pm)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight))\b"#)
     private static let twice = Rule("\\b(?:timer|and|then|but|\(span))\\b")
 
     /// "Set a ten minute timer for the pasta": how many seconds, and what for. Nothing unless every word of it is understood.
@@ -145,6 +147,7 @@ public enum Reflexes {
         var what = m.groups.indices.dropFirst().filter { $0 != i }.compactMap { m[$0] }.first ?? ""
         if what.hasPrefix("about ") || what.hasPrefix("that ") { what = Rule(#"^(?:about|that) (?:the |my |an? )?"#).replace(what, "") }
         guard (1...86400).contains(total), !twice.has(what) else { return nil }          // two of them, or something else as well: that is for the brain
+        if !reminds.has(said), delayed.has(what) { return nil }
         return (Int(total.rounded()), what)
     }
     /// "An hour and ten minutes", in seconds. Nothing unless all of it is such a time.
