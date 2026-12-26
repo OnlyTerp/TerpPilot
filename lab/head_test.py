@@ -314,9 +314,15 @@ check("a line that cannot be logged: his sentence is still read", s.head and s.h
 s = hiccup(1); left = ["Set the monitor arm to three", "Set the monitor arm to four"]; s.overdue = lambda: left.pop(0) if left else None; s.passed_on = lambda d: s.shown.append(d["text"])
 threading.excepthook = lambda a: print("    a thread ended:", repr(a.exc_value)); threading.Thread(target=s.watch_orders, daemon=True).start(); time.sleep(.6)
 check("and what looks after missed requests goes on", "Set the monitor arm to four" in s.shown, s.shown)
-s = hiccup(0); n = [0]
-def odd(): n[0] += 1; raise KeyError("anything")
-s.drifted = odd; threading.Thread(target=s.watch_orders, daemon=True).start(); time.sleep(.5); check("whatever goes wrong there", n[0] > 1, n)
+s = hiccup(0); n = [0]; again = threading.Event()
+def odd():
+    n[0] += 1
+    if n[0] > 1: again.set()
+    raise KeyError("anything")
+s.pending = {"asked": 1}                    # only an open question needs a check for a missed reading
+s.drifted = odd; threading.Thread(target=s.watch_orders, daemon=True).start()
+check("whatever goes wrong there", again.wait(2) and n[0] > 1, n)
+s.pending = None
 
 s = hiccup(0); s.follow_account, s.moved, over = odd, 0, []; s.end = over.append; threading.Thread(target=s.watch_idle, daemon=True).start(); time.sleep(2.4)
 check("the call still ends when nobody speaks", over and "hung up" in over[0], over)

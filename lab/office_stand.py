@@ -93,12 +93,16 @@ class Look(Thing):
     """Font and Interior: one value for all cells, or nothing where they differ."""
     def __init__(self, cells, part): self.__dict__.update(cells=cells, part=part)
     def __getattr__(self, k):
-        if k.startswith("_") or k not in ("Bold", "Italic", "Underline", "Color", "Size", "ColorIndex"): raise AttributeError(k)
-        return self.cells.one(self.part + k, dict(Bold=False, Italic=False, Underline=-4142, Color=0, Size=11.0, ColorIndex=-4105 if self.part == "Font" else -4142).get(k))
+        defaults = dict(Bold=False, Italic=False, Underline=-4142, Color=0, Size=11.0, ColorIndex=-4105 if self.part == "Font" else -4142, ThemeColor=0, TintAndShade=0.)
+        if k not in defaults: raise AttributeError(k)
+        return self.cells.one(self.part + k, defaults[k])
     def __setattr__(self, k, v):
         if k == "_com_": self.__dict__[k] = v; return
         self.cells.all(self.part + k, v)
-        if k == "Color": self.cells.all(self.part + "ColorIndex", 3)
+        if k in ("Color", "ThemeColor"): self.cells.all(self.part + "ColorIndex", 3)
+        if k in ("Color", "ColorIndex"): self.cells.all(self.part + "ThemeColor", 0)
+        if k in ("Color", "ColorIndex", "ThemeColor"): self.cells.all(self.part + "TintAndShade", 0.)
+        if k == "ThemeColor": self.cells.all(self.part + "Color", 0x224400 + v)     # the stand-in's palette
 
 
 class Cells(Thing):

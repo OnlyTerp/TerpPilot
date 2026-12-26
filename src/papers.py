@@ -310,7 +310,11 @@ def read(path):
 
 def safe(text):
     """Without keys, card numbers and social security numbers: these are neither kept a second time nor sent."""
-    return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], privacy.KEYS.sub(privacy.GONE, text)))
+    # KEYS needs at least eight non-space characters together (Basic), except
+    # for credentials after ://. Ordinary short words need only the number checks.
+    if "://" in text or re.search(r"\S{8}", text):
+        text = privacy.KEYS.sub(privacy.GONE, text)
+    return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], text))
 
 
 def bits(rows):

@@ -148,12 +148,24 @@ def the_values():
     got = read("[brain]\nextra = { a = " + "[" * 100000 + "]" * 100000 + " }\n")
     check("brackets without an end: refused in plain words", isinstance(got, str) and "too many brackets" in got, got)
     odd = []
+    address = 'address = "http://127.0.0.1:1/v1"\n'
     for (table, field), choices in parts.CHOICES.items():
         for word in ("", "nonsense", choices[0].upper(), choices[0] + " ", *choices):
-            rest = 'model = "m"\naddress = "http://127.0.0.1:1/v1"\n'
-            got = read(f'[{table}]\n{field} = "{word}"\n{rest}' + 'use = "api"\n' * (table in ("spare", "helper") and field != "use"))
-            if (word in choices) != isinstance(got, dict) or word not in choices and not all(x in str(got) for x in (field, table, *choices)):
+            text = f'[{table}]\n{field} = "{word}"\nmodel = "m"\n'
+            if field == "maker":
+                text += 'use = "api"\n'
+            native = field == "maker" and word == "anthropic"
+            got = read(text if native else text + address)
+            if word in choices:
+                ok = isinstance(got, dict) and got[table].get(field) == word
+            else:
+                ok = isinstance(got, str) and all(x in got for x in (field, table, *choices))
+            if not ok:
                 odd.append((table, field, word, got))
+            if native:
+                put(text + address)
+                error, _ = quiet(parts.read)
+                check(f"[{table}] refuses a custom address for Anthropic", isinstance(error, parts.AddressConflict) and "-Address" in str(error), error)
     check("where there is a choice: each one is taken as written, anything else is told what there is", not odd, odd[:2])
     for text, says in (("[brian]\nuse = 1", "no part called [brian]"), ('use = "claude"', "no part called [use]"), ("brain = 3", "no part called [brain]"), ("[[brain]]\nuse = 'claude'", "no part called [brain]"),
                        ("[brain.deep]\na = 1", "no setting called deep"), ("[voice]\nUse = 'none'", "no setting called Use"), ("[ears]\nspeed = 100", "no setting called speed"), ("[brain]\nuse = 'claude'\nuse = 'local'", "cannot be read")):

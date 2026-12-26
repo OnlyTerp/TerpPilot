@@ -49,7 +49,28 @@ out = ask(PHOTOS); time.sleep(.75); press(); time.sleep(.1); s.stop(); check("so
 out = ask(PHOTOS); time.sleep(1.9); press(); check("a yes that had time to read is taken at once", ends(out) == [True] and len(holds()) == 1, (out, holds()))
 out = ask("Move 3 things to the Recycle Bin", "one long name.txt\nanother long name.txt\na third long name of a file.txt"); time.sleep(.1); press(); check("what can be put back is not asked twice", ends(out) == [True] and len(holds()) == 1, (out, holds()))
 out = ask("Delete 40 mails", many=[f"Letter number {n} from somebody" for n in range(40)]); time.sleep(1.5); press(); time.sleep(.1); check("a list is read before it is agreed to, and comes back whole", not out and len(holds()) == 2 and holds()[1]["many"] and holds()[1]["item"] == holds()[0]["item"], holds()); press(False); ends(out)
-out = ask("Post", "The shop on Mill Street is closed on Friday and opens again on Monday"); s.on_voice("said", dict(text="Post: The shop on Mill Street is closed on Friday and opens again on Monday. Should I?", final=True)); s.settled("yes", time.perf_counter()); check("a spoken yes to a question that was read to him counts at once", ends(out) == [True] and len(holds()) == 1, (out, holds()))
+post = "The shop on Mill Street is closed on Friday and opens again on Monday"
+def read_and_answer():
+    s.on_voice("said", dict(text="Post: " + post + ". Should I?", final=True))
+    s.settled("yes", time.perf_counter())
+
+# A late voice event from an ended call cannot approve the card on screen.
+out = ask("Post", post)
+card_at_rest = s.pending
+read_and_answer()
+check("an idle session cannot accept a spoken yes", not out and not card_at_rest["done"].is_set() and not card_at_rest["put"], (out, holds()))
+press(False); ends(out)
+
+before_call = s.state
+try:
+    s.state = "live"
+    out = ask("Post", post)
+    read_and_answer()
+    check("a spoken yes to a question that was read to him counts at once", ends(out) == [True] and len(holds()) == 1, (out, holds()))
+finally:
+    if not out and s.pending:
+        press(False); ends(out)
+    s.state = before_call
 out, two = ask(PHOTOS), []; t = threading.Thread(target=lambda: two.append(s.approve(PHOTOS)), daemon=True); t.start(); time.sleep(1.9); press(); ends(out); soak.until(lambda: s.pending); time.sleep(.75); press(); time.sleep(.2)
 check("the next card starts its own clock: a yes on the way through does not carry over", out == [True] and not two and s.pending["quick"], (out, two)); press(False); ends(two)
 out = ask("Tidy up", "every photo of the last ten years goes, and the backup too", who="The add-on Clean"); time.sleep(.75); press(); time.sleep(.1); check("an add-on cannot get around it with a harmless word", not out and len(holds()) == 2 and holds()[1].get("by") == holds()[0].get("by") and holds()[1]["by"], holds()); press(False); ends(out)

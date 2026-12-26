@@ -550,6 +550,7 @@ def grid(rows):
 class Excel:
     app = "Excel"
     MIXED = 400                              # maximum cells read individually for one format
+    Theme = collections.namedtuple("Theme", "slot tint")
     LOOKS = {"bold": "Font.Bold", "italic": "Font.Italic", "underline": "Font.Underline", "color": "Font.Color", "size": "Font.Size", "fill": "Interior.Color",
              "align": "HorizontalAlignment", "wrap": "WrapText", "as": "NumberFormat"}
 
@@ -693,7 +694,25 @@ class Excel:
             index = paint.ColorIndex
             if index is None:                      # a mixed range can report black for Color
                 return None
-            return "none" if index == (-4142 if k == "fill" else -4105) else paint.Color
+            if index == (-4142 if k == "fill" else -4105):
+                return "none"
+            try:
+                slot = paint.ThemeColor
+            except pythoncom.com_error as e:
+                # Excel error 1004 on ThemeColor for a plain RGB. A range can
+                # also mix RGB with theme colours that look exactly the same.
+                if e.hresult != -2146827284 and not (e.excepinfo and e.excepinfo[5] == -2146827284):
+                    raise
+                box = at if isinstance(at, tuple) else boxed(at)
+                if not box or None in box or box[:2] != box[2:]:
+                    return None
+                slot = 0
+            tint = paint.TintAndShade
+            if not isinstance(tint, (int, float)) or not -1 <= tint <= 1:
+                return None
+            if slot == 0:
+                return paint.Color if tint == 0 else None       # the untinted RGB is unknown
+            return self.Theme(slot, tint) if isinstance(slot, int) and 1 <= slot <= 12 else None
         for name in self.LOOKS[k].split("."):
             r = getattr(r, name)
         return r
@@ -702,6 +721,10 @@ class Excel:
         r, (*way, last) = self.cells(at), self.LOOKS[k].split(".")
         for name in way:
             r = getattr(r, name)
+        if isinstance(value, self.Theme):
+            r.ThemeColor = value.slot              # setting Color would break the link to the workbook's theme
+            r.TintAndShade = value.tint
+            return
         if value == "none":
             last, value = "ColorIndex", -4142 if k == "fill" else -4105
         setattr(r, last, value)
