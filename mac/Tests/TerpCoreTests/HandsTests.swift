@@ -249,12 +249,17 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess with a plan for the opening", "Play chess and use the Italian opening", "Play chess and stop at checkmate",
                      "Play the full chess game and stop when it ends", "Play the full chess game, then hand control back",
                      "Play a full game of chess, but move your queen only on move 10",
+                     "Continue playing chess, then hand control back", "Play a full game of chess and use the Sicilian Defense for the opening",
+                     "Play chess and stop at checkmate, and on your fifth move develop a knight",
+                     "Play a full game of chess, but on your fifth move develop a knight", "Play chess and on move 8 capture the rook",
                      "Play chess and castle only on move 5", "Play chess and develop the knight only on move 5", "Play a full game of chess and on your fifth move develop a knight",
                      "Play chess and don’t stop after the fifth move", "Play chess and don’t stop on move 3", "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
                      "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
+                     "Play chess for the opening", "Play chess and use the Sicilian Defense for the opening, then stop after six moves",
+                     "Play chess, but on your fifth move develop a knight, then pause", "Continue playing chess for one move",
                      "Play chess and stop at checkmate, or after move 10", "Play the opening of this chess game, then stop",
                       "Play chess, open with e4 and stop after it", "Play chess for just the opening",
                       "Play chess and stop before checkmate", "Play chess and stop when the opening is over",
