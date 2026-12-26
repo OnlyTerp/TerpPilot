@@ -500,6 +500,8 @@ class Clock:
                                                 # and "fünf vor null" is late on the day before. "-1:55" was read as 1:55
         at += 720 * (at < 60 and h == 1)        # "halb eins" is half past twelve
         clock = f"{at // 60}:{at % 60:02}" if at % 60 or at >= 780 or at < 60 else str(at // 60)
+        if not part and plus == "0" and m.groupdict().get("m") and m["h"].startswith("0"):
+            clock = f"{h:02}:{more:02}"        # 07:00 is the morning even when seven in the evening is near
         return f"{day + ' ' if day else ''}at {clock}{' am' if part == 'am' else ' pm' if part else ''}"
 
 
@@ -886,7 +888,8 @@ def named(table, text):
 def say(text):
     """One of the program's own lines, in his language. Anything else is the brain's, and that answers in his language by itself."""
     if code != "en" and text.startswith("Okay, "):       # "Okay, 1 hour 30 minutes." has no line of its own, "Okay, 90 minutes." has one
-        text = re.sub(r"^(Okay, (?:in )?)(\d+) (hour|minute)s? (\d+) (?:minute|second)s?\b(?! \d)", lambda m: f"{m[1]}{60 * int(m[2]) + int(m[4])} {'minutes' if m[3] == 'hour' else 'seconds'}", text)
+        text = re.sub(r"^(Okay, (?:in )?)(\d+) hours? (\d+) minutes?\b", lambda m: f"{m[1]}{60 * int(m[2]) + int(m[3])} minutes", text)
+        text = re.sub(r"^(Okay, (?:in )?)(\d+) (hour|minute)s? (\d+) seconds?\b", lambda m: f"{m[1]}{(3600 if m[3] == 'hour' else 60) * int(m[2]) + int(m[4])} seconds", text)
     for rule, line in known(code).says if code != "en" else ():
         m = rule.fullmatch(text)
         if m:

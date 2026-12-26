@@ -1081,6 +1081,7 @@ def made(m, system, web):
     plans = use == "local" and "⟦" in system           # only the planner's instructions have the two ways to write a step
     b = OpenBrain(m["model"], small.rules(system, m) if plans else system, m.get("address"), m.get("key"), m["effort"], m.get("context"), m["sees"], m.get("extra"))
     b.plans, b.form, b.home = plans, small.form(b) if plans else None, use == "local"
+    b.reads_ahead = b.home and b.slow and parts.near(m["address"]) and not parts.cloud(m)       # even at localhost, Ollama can pass the window on
     return b
 
 

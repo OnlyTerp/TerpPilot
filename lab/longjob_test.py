@@ -42,7 +42,10 @@ def heard(s, n=.8): wait(n); return list(s.said)
 
 def said():
     s = session(); check("the real waits: about 15 seconds first, each one longer, three at most", REAL[0] == 15 and list(REAL) == sorted(set(REAL)) and len(REAL) <= 3, REAL)
-    begun = time.perf_counter(); step(s); wait(.2); check("not at once", not s.said, s.said); got = heard(s, .5); check("after a while of quiet: the last finished step", got == ["[read] Still on it. Last finished: clicked Add."] and s.at[0] - begun >= .29, got)
+    # Time the quiet from the request, without counting the settings write or add-on startup.
+    begun = time.perf_counter()
+    s.asked, s.wrote = (begun, begun), begun
+    step(s); wait(.2); check("not at once", not s.said, s.said); got = heard(s, .5); check("after a while of quiet: the last finished step", got == ["[read] Still on it. Last finished: clicked Add."] and s.at[0] - begun >= .29, got)
     got = heard(s, 1.2); check("nothing new is finished: not the same again", len(got) == 1, got)
     step(s, name="Next"); got = heard(s, .4); check("something new: said", got[1:] == ["[read] Still on it. Last finished: clicked Next."], got)
     step(s, name="Three"); wait(.4); check("  the wait after that one is longer", len(s.said) == 2, s.said); wait(.8)
