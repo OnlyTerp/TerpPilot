@@ -30,6 +30,8 @@ open discord next open steam next open obs | open discord / open steam / open ob
 Open Slack. Close Steam. Turn the volume to 30. Thanks! | Open Slack / Close Steam / Turn the volume to 30
 Open notepad, then open Paint, then text mom I'm late | Open notepad / open Paint / text mom I'm late
 Open Slack, then open Teams, then text Sam OK | Open Slack / open Teams / text Sam OK
+Open Slack, then open Teams, then write my shopping list please | Open Slack / open Teams / write my shopping list
+Open Slack, then open Teams, then text Sam send me the list please | Open Slack / open Teams / text Sam send me the list please
 Open Slack, then open Teams, then message Sam and Jo thanks for the help | Open Slack / open Teams / message Sam and Jo thanks for the help
 Open Slack, then open Teams, then text Sam call me first | Open Slack / open Teams / text Sam call me first
 Open Slack, then open Teams, then text Sam "I'm fine", thanks | Open Slack / open Teams / text Sam "I'm fine"

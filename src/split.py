@@ -130,6 +130,9 @@ def hidden(text):
     return None if re.search(r'["\u2018\u201c-\u201e\u00ab\u00bb]|(?<!\w)\'', out) else out.replace("\u2019", "'")
 
 
+HIS_LIST = re.compile(r"(?:write|type|enter|insert) (?:down )?(?:my|our|the) (?:\w+ ){0,2}lists?$")          # that is written somewhere already, he does not say it
+
+
 def dictates(said):
     """Is this text of his that only ends when he stops? In quotes it has an end, and so has "email it to Anna"."""
     return bool(DICTATES.match(said)) and not SHORT_TEXT.match(said) and not NEW_THING.match(said) and not re.search(r"^\S+ (?:it|this|that|them)(?: (?:to|in|into|for|on) \w+)?$", said) and not re.search(r"\u0001(?: (?:to|in|on|into|for) (?:\w+ ?){1,4})?$", said)
@@ -290,7 +293,7 @@ def steps(raw):
             continue
         spans.append((at, m.start()))
         at = m.end()
-    if dictates(said[at:end]):                         # "text Sam thanks" is the message, not a thank you to us
+    if dictates(said[at:end]) and not HIS_LIST.match(said[at:end]):          # "text Sam thanks" is the message, not a thank you to us
         if reflex.THEN.search(said, end):              # "thanks then open Steam" may still be his message
             return []
         end = len(said.rstrip(" ,.;!?"))

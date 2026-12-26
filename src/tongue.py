@@ -107,6 +107,7 @@ SAME = {"\u0131": "i", "\u0130": "i", "\u0219": "\u015f", "\u021b": "\u0163", "\
 TONES = re.compile("[\u0111\u01a1\u01b0\u1ea0-\u1ef9]")         # Vietnamese: there another accent is another word, and nothing else tells "stop" from "don't"
 MARKED = str.maketrans({"\u2019": "'", "\u02bc": "'", "\u05f3": "'", "\u200c": " ", "\u037e": "?", "\u061f": "?", "\uff1f": "?", "\uff01": "!", "\u060c": ",", "\u3001": ",", "\uff0c": ",", "\u061b": ";", "\uff1b": ";", "\uff1a": ":", "\u3002": ".", "\u0964": ".", "\u06d4": ".",
                          "\u3000": " ", **dict.fromkeys("\u0640\u0670\u200d\u200e\u200f" + "".join(map(chr, [*range(0x64B, 0x653), *range(0x591, 0x5BE), 0x5BF, 0x5C1, 0x5C2, 0x5C4, 0x5C5, 0x5C7])))})         # the last ones: vowels that are hardly ever written
+HALTS = re.compile(r"(?:(?<=[%s])|(?<=[\u0370-\u03ff\u1f00-\u1fff];))(?:\s+|(?=[%s]))" % (".!?\u2026" + "".join(chr(c) for c, x in MARKED.items() if x and x in ".!?"), PACKED))         # ENDS, in what is not tidy yet
 
 
 @functools.lru_cache(20000)
@@ -418,8 +419,13 @@ class Words:
     def pieces(self, text):
         """One request after the other, each in English if it is a command here, and whether it is."""
         import reflex
-        out = []
-        for part in reflex.sentences(unicodedata.normalize("NFC", text)):
+        out, spoken, start, parts = [], unicodedata.normalize("NFC", text).strip(), 0, []
+        within = [m.span() for m in reflex.LITERAL.finditer(spoken)]
+        for m in HALTS.finditer(spoken):
+            if not any(a < m.start() < b for a, b in within):
+                parts.append(spoken[start:m.start()])
+                start = m.end()
+        for part in [*parts, spoken[start:]]:
             quoted = [m.span() for m in reflex.LITERAL.finditer(part)]          # before tidy turns a closing quote into an apostrophe
             part = tidy(part)
             said, where = flat(part)
