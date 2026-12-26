@@ -168,9 +168,8 @@ class Desk:
                 # Never return the old job's view, controls or picture after
                 # access was withdrawn, even if the switch is already back on.
                 if revoked():
-                    count = getattr(o, "guest_steps", None)
-                    ran = "" if count is None else f" {count} {'step' if count == 1 else 'steps'} ran."
-                    o = Outcome("stopped", "Access was switched off." + ran + " Check before retrying.", ms=o.ms, aloud=False)
+                    message = " ".join(x for x in ("Access was switched off.", getattr(o, "guest_progress", ""), "Check before retrying.") if x)
+                    o = Outcome("stopped", message, ms=o.ms, aloud=False)
                 if n is not None:
                     self.theirs.discard(n)
             done(o)

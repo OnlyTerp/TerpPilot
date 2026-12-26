@@ -263,6 +263,31 @@ def test_revoked_guest_gets_the_count_but_no_window_or_step_details(pc, monkeypa
     assert set(reply) == {"ok", "status", "say", "ms"} and "Save" not in reply["say"]
 
 
+def test_revoked_launch_can_be_in_flight_without_a_confirmed_step(pc, monkeypatch):
+    pc.in_()
+    dispatched, release = threading.Event(), threading.Event()
+    got = []
+
+    def opening(self, step):
+        assert step.act == "open"
+        dispatched.set()
+        assert release.wait(4)
+        raise guests.Halt()     # the wait for the first window was interrupted
+
+    monkeypatch.setattr(guests.Work, "one", opening)
+    t = threading.Thread(target=lambda: got.append(pc.act({"do": "open", "app": "Editor"})))
+    t.start()
+    try:
+        assert dispatched.wait(3)
+        pc.settings.set(agents=False)
+    finally:
+        release.set()
+        t.join(5)
+    reply, = got
+    assert reply["status"] == "stopped" and "0 steps ran" not in reply["say"]
+    assert "may have" in reply["say"] and "Editor" not in reply["say"]
+
+
 def test_nonwait_active_goal_is_stopped_and_noted(pc, tmp_path):
     pc.in_()
     pc.yes = None
