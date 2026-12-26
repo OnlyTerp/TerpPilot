@@ -330,7 +330,7 @@ class Runs:
                     why = "it did not work" if sent.BOOK.here() else privacy.scrub(why)         # this one is written down
                     course.mark(run, at, "failed", why)
                     late = r.get("late")
-                    if shown or late or cue or not name:        # each step counts on the one before it; and one that was given up may have left anything behind
+                    if shown or late or cue or not name or r.get("lost_target"):  # never continue in a different tab after his turn
                         course.stop(run, at, "late" if late else "failed", why)
                         break
             else:

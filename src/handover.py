@@ -184,8 +184,10 @@ class Turn:
 
     def ready(self, desktop):
         """He may have changed tabs while the request waited in line after his part."""
-        page = desktop.known(self.window.at["window_id"])
-        if self.tab and page and (not hasattr(page, "open_tab") or page.read().open_tab() != self.tab):
+        page = self.window and desktop.known(self.window.at["window_id"])
+        if not page or page.at.get("pid") != self.window.at.get("pid"):  # Windows can reuse a closed window's handle
+            return None
+        if self.tab and (not hasattr(page, "open_tab") or page.read().open_tab() != self.tab):
             raise pc.Trouble("The tab I waited for is no longer showing, so I stopped")
         return page
 

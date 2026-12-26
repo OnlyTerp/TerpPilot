@@ -134,6 +134,50 @@ def sheet():
     back = queue.Queue(); a.wait(turn, "Format this sheet", [], back, 0); a.serve(a.quick("done", None), None)
     check("even done before it notices the closed sheet cannot take it to the window in front", bool(back.window))
     check("a small sign-in window can still close by itself", h.Turn(job, "signin", "", {}, "", []).state() == "clear")
+    resumed()
+
+
+def resumed():
+    """Run the queued continuations on the session's worker. The last one must still get its turn."""
+    import app, handover as h, queue
+    from unittest.mock import patch
+
+    jobs, replies, noted, ran = queue.Queue(), [], [], []
+    def noop(*a, **k): pass
+    def run(goal, page, *a, **k):
+        ran.append(goal)
+        return dict(status="done", say="Done.", steps=[dict(do="click")], calls=0)
+    def known(hwnd):
+        if hwnd == 2:
+            return None
+        if hwnd == 4:
+            raise RuntimeError("failed read")
+        page = Fake(at=dict(window_id=hwnd, pid=22 if hwnd == 3 else 11), read=lambda: page,
+                    open_tab=lambda: 7 if hwnd == 1 else 6)
+        return page
+    s = Fake(jobs=Fake(put=jobs.put, get=jobs.get_nowait), epoch=1, state="idle", dictation=Fake(on=False), going=None,
+             host=Fake(addons={}, shown=0, noted=lambda goal, answer: noted.append(answer["steps"])),
+             desktop=Fake(known=known), terppilot=Fake(run=run, halted=False), lane=threading.RLock(), goals=-100, wrote=0, only_shown=False,
+             push=noop, tell=noop, rests=noop, log=noop, done_quietly=noop, aside=lambda: False, offers=lambda *a: {})
+    s.go_on = lambda turn, back: app.Session.go_on(s, turn, back)
+    a = h.Handover(Fake(s=s, push=noop))
+    a.watch = noop
+    for hwnd, goal in enumerate(("changed tab", "closed window", "reused handle", "unreadable", "same tab"), 1):
+        page = Fake(at=dict(window_id=hwnd, pid=11), tap=None, tabs=[dict(id=6, selected=True)])
+        job = Fake(window=page, steps=[dict(do="set")], filled={}, typed="", past=Fake(job=1))
+        back = app.Errand(); back.waits = True
+        a.wait(h.Turn(job, "other", "", {}, "", []), goal, [], back, s.epoch)
+        a.go()
+        replies.append(back)
+    with patch.object(app.sent, "BOOK", Fake(begin=noop, over=noop, here=lambda: False)):
+        try: app.Session.carry_out(s)
+        except queue.Empty: pass
+    results = [back.get_nowait() for back in replies]
+    check("a lost target reaches the waiting caller without new actions", all(
+        r["status"] == "error" and r.get("lost_target") and r["steps"] == [] for r in results[:-1]), results)
+    check("the same worker resumes only the matching tab", ran == ["same tab"] and results[-1]["status"] == "done", ran)
+    check("what happened before the wait is counted exactly once",
+          noted == [[dict(do="set")]] * 4 + [[dict(do="set"), dict(do="click")]], noted)
 
 
 def envelope():

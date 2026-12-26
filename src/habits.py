@@ -37,6 +37,7 @@ import sent
 import silent
 import course
 import fields
+import once
 import runs
 import tongue
 import undo
@@ -669,7 +670,11 @@ After these, end with done and no expect.'''
             if name and (want != bare or " " in want and " " in key(name)):          # "focus" alone may mean something else, "start focus" does not
                 return None if self.blank(name) else dict(do="habit", act="run", name=name)
             m = re.fullmatch(r"(.+?) (?:for|on|about|with) (.+)", want)
-            if m and (name := self.names.get(m[1])) and self.blank(name) and (self.state["routines"][name].get("taught") or len(fields.names(self.steps(name))) == 1):       # which words go into which of several blanks: see about in runs.py
+            if m and (name := self.names.get(m[1])) and self.blank(name):
+                if not self.state["routines"][name].get("taught"):
+                    blanks = fields.names(self.steps(name))
+                    if len(blanks) != 1 or blanks[0] in fields.MONEY:
+                        continue                # about() separates several blanks and still has the decimal point, sign and currency
                 return dict(do="habit", act="run", name=name, **{"with": m[2]})
         return None
 
@@ -851,8 +856,14 @@ After these, end with done and no expect.'''
         text = "; ".join(map(str, what.values())) if isinstance(what, dict) else what
         # A page can say "run pay the rent" as well. What he said about it before is no order; "clean up" is all small words, so there the name itself has to be in it
         said = getattr(self.host, "order", None) or self.host.said or ""
+        if only is None and (any(k in step for k in ("only", "steps")) or once.limited(key(said), name, self.blank(name))):
+            raise Trouble("Which steps should I run? I did not start the whole routine.")
+        # A planner can also lose a sign. The word comparison below sees both -.50 and 50 as 50.
+        amounts = {k: v for k, v in fields.given(self.steps(name), what).items() if k in fields.MONEY}
+        heard = amounts and fields.heard(key(said), name, self.steps(name), said) or {}
+        changed = any(heard.get(k) != v for k, v in amounts.items())
         named = bool(foreign(name, "")) or f" {key(name)} " in f" {key(said)} "
-        if (foreign(f"{name} {text}", said) or not named) and not self.host.approve(f"Start {name}{': ' * bool(text)}{text}", self.preview(name, what)):
+        if (changed or foreign(f"{name} {text}", said) or not named) and not self.host.approve(f"Start {name}{': ' * bool(text)}{text}", self.preview(name, what)):
             raise Declined("he said no")
         self.begin(name, what, only)
 
