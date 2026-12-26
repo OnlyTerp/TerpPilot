@@ -126,19 +126,23 @@ class Spare:
         use = now[role]["use"]
         if not used_up(e, use) or s.terppilot.guest:
             return None
-        at = until(e, use)
-        self.full[use] = at or time.time() + UNKNOWN
-        if self.quiet.get(use, 0) > time.time():
+        at, now_s = until(e, use), time.time()
+        # The service can still refuse a request just after its stated reset.
+        # Recheck it later, without advertising an expiry already in the past.
+        self.full[use] = at if at > now_s else now_s + (AGAIN if at else UNKNOWN)
+        if self.quiet.get(use, 0) > now_s:
             return None
         m = next((m for m in known(now) if m["use"] != use and self.full.get(m["use"], 0) < time.time() and answers(m)), None)
         if m is None or s.terppilot.halted:
             return None
-        what, item, ask = self.question(use, at, m)
+        what, item, ask = self.question(use, at if at > time.time() else 0, m)
         yes = s.wanted(what, item, ask=ask, once=True)
         if s.terppilot.halted:
             return None
         if yes is not True:
-            self.quiet[use] = self.full[use] if yes is False else time.time() + QUIET
+            # A reset can pass while the question is on screen.
+            answered = time.time()
+            self.quiet[use] = self.full[use] if yes is False and self.full[use] > answered else answered + QUIET
             return None
         s.push(t="step", text=f"Going on with {name(m)}", ok=True)
         try:
