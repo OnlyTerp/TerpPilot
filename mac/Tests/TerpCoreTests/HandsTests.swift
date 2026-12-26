@@ -255,6 +255,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess until the match is complete",
                      "Play chess until the game has finished",
                      "Play a full game of chess and move your pieces toward the center only if it is safe",
+                     "Play chess and give control back to me after checkmate",
+                     "Play chess and hand control back to me after the game ends",
+                     "Play chess and pass control to me after stalemate",
+                     "Play a full game of chess and leave the rest to me after checkmate",
                      "Play chess and move your knight only if it is safe",
                      "Play chess and use the Queen’s Gambit only if Black responds with d5",
                      "Play a full game of chess and use the Queen's Gambit unless Black plays e5",
@@ -303,6 +307,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                       "Play chess and castle only if it is safe, then leave the game to me",
                       "Play chess but after castling give control back to me",
                       "Play chess and play the opening aggressively, then I’ll take it from here",
+                      "Play chess and give control back to me after opening",
+                      "Play chess and give control back to me after checkmate or after move ten",
+                      "Play chess, but hand it over to me after the first turn",
+                      "Play chess and pass control to me after Black castles",
                       "Play chess but move only if White is losing",
                       "Play chess, but move your pieces only if your opponent blunders",
                       "Play chess and move a piece only if White plays d4",
@@ -492,6 +500,20 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!ChessMatch.winShown("Play chess and win. When the game starts play as White.", "Black won"))
         #expect(!ChessMatch.winShown("Play chess and win. When you play as White, try e4.", "White won"))
         #expect(ChessMatch.winShown("Play chess against Ada Jones and win or resign", "You resigned"))
+        #expect(ChessMatch.winShown("Play chess and either win or accept a draw", "Draw by agreement"))
+        #expect(ChessMatch.winShown("Play chess and either win or accept a draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and either win or accept a draw", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and either win or take a draw", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess against the computer as White for me and win or resign", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess against the computer as White for me and win or resign", "You lost"))
+        #expect(ChessMatch.winShown("Play chess against a bot programmed to win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win. When the game starts again play as White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win. When the game starts again, play as White.", "White won"))
+        #expect(ChessMatch.winShown("Play chess and win as Black. In the next game, play as White.", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win. In the rematch, play as White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win, then tell me if your opponent wanted to win or resign", "You resigned"))
+        #expect(ChessMatch.winShown("Play chess to win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess to win or draw", "You lost"))
         #expect(!ChessMatch.winShown("Win as White or as Black", "White won"))
         #expect(!ChessMatch.winShown("Win the current game of chess", "You lost"))
         #expect(!ChessMatch.winShown("Win a game of chess against a friend who is playing as White", "White won"))
