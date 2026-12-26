@@ -57,7 +57,7 @@ def link(b):
 def models(b):
     """He chose one to try, but Look again finds only the other one."""
     g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
-    g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};C={brains:[{id:'at home',name:'Home',models:['one','two'],model:{brain:'one'}}],absent:[],told:{ears:'auto'},addons:[],speech:{ears:[],voice:[]},tried:{},leaves:''};open.add('set brain');draw()")
+    g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};C={brains:[{id:'at home',name:'Home',models:['one','two'],model:{brain:'one'}}],absent:[],told:{brain:'Home',thinker:'Home',voice:'Typing',ears:'auto'},addons:[],bad:[],voices:[],hears:[],speech:{ears:[],voice:[]},tried:{},leaves:''};open.add('set brain');draw()")
     g.select_option('[data-k="model brain at home"]', 'two'); g.evaluate("C.brains[0].models=['one'];draw()")
     g.click('[data-k="try brain at home"]'); got = g.evaluate("out.at(-1).model")
     check("the only one shown is the one tried", got == "one", got); g.close()
