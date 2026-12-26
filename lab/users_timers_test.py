@@ -107,7 +107,7 @@ for text, want in ANSWERS.items(): ok(f"{text!r} means {want}", when.answer(text
 
 # "Cancel the timer", and only the alarm is set: that one stays
 def quick(text, *rows):
-    timers = Fake(list=list(rows), name=lambda t: t["what"] + str(t["at"])); h = habits.Habits.__new__(habits.Habits); h.timers, h.state, h.names = timers, dict(watchers=[], routines={}, schedules=[]), []
+    timers = Fake(list=list(rows), all=list(rows), name=lambda t: t["what"] + str(t["at"])); h = habits.Habits.__new__(habits.Habits); h.timers, h.state, h.names = timers, dict(watchers=[], routines={}, schedules=[]), []
     return h.quick(text)
 
 

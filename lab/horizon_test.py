@@ -1,0 +1,958 @@
+"""A local request can cross many turns. No real app, speaker, model, network or account."""
+from here import LAB, ROOT, SCRATCH
+import queue
+import sys
+import threading
+import time
+import unittest
+from types import SimpleNamespace as Fake
+from unittest.mock import patch
+
+sys.path[:0] = [ROOT, LAB]
+import app, begun, horizon, injection_test as rig, pilot, steps
+from horizon_script import GAME, PLAY, Script
+
+WORK = "Finish rendering all the layers"
+SESSIONS = "Manage my sessions while I am away"
+MONITOR = "Watch this window until I tell you to stop"
+
+
+class Stage(rig.Page):
+    def __init__(self, game=False):
+        self.buttons = sorted(set(PLAY)) if game else ["Adjust"]
+        self.game = game
+        super().__init__(*[dict(label=("Square " if game else "") + x) for x in self.buttons],
+                         dict(label="Ready", role="Text"), title="Practice", url="https://practice.invalid/board")
+
+    def mark(self, text):
+        self.rows[len(self.rows)]["label"] = self.words = text
+
+    def click(self, row):
+        self.did.append(row["label"])
+        n = len(self.did)
+        if self.game:
+            self.mark("White won by checkmate" if n == len(PLAY) else "Move " + " ".join(PLAY[:n]))
+        else:
+            self.mark(f"Rendered layer {n}")
+
+
+def planner(window, plan):
+    brain = Script(plan)
+    p = pilot.TerpPilot(rig.Driver(window), brain, lambda *a, **k: False)
+    d = Fake(describe=lambda w: "", current=lambda: window, known=lambda n: window, windows=list, rolling=lambda: False)
+    return p, d
+
+
+def play(w):
+    n = len(w.did)
+    if n == len(PLAY):
+        return [dict(do="done", say="White won.", expect=[dict(shows="White won by checkmate")])]
+    return [dict(do="click", id=w.buttons.index(PLAY[n]) + 1), dict(do="look")]
+
+
+class Turns(unittest.TestCase):
+    def test_a_page_that_never_stands_still_ends_in_a_question(self):
+        w = Stage()
+        p, d = planner(w, lambda text: "click 1\nlook\n")
+        with patch.object(horizon, "MOST", 12):
+            result = p.run(WORK, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((result["status"], len(w.did)), ("ask", 12))
+        self.assertIn("Should I go on?", result["say"])
+
+    def test_confirmed_work_can_cross_the_limit(self):
+        for goal, edit, status in (("Change each label", True, "done"),
+                                   ("Finish rendering all 18 layers", False, "done"),
+                                   ("Keep working on the render until I say stop", False, "waiting"),
+                                   ("Watch and click Adjust on each new layer until I say stop", False, "waiting")):
+            with self.subTest(goal=goal), patch.object(horizon, "MOST", 12):
+                w = Stage()
+                if edit:
+                    w.rows[1].update(role="Edit", label="Notes")
+                    def write(row, value):
+                        w.rows = {**w.rows, row["id"]: dict(row, value=value)}       # keep the first view intact for the final proof
+                    w.set = write
+                def plan(text):
+                    n = len(p.brain.prompts)
+                    if n <= 18:
+                        change = dict(do="set", id=1, value=f"Label {n}") if edit else dict(do="click", id=1)
+                        return [change, dict(do="look")]
+                    check = dict(id=1, value="Label 18") if edit else dict(shows="Rendered layer 18")
+                    return [dict(do="done", expect=[check])] if status == "done" else "look wait\n"
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((result["status"], result["calls"], len(result["steps"])), (status, 19, 18))
+                self.assertEqual(w.rows[1]["value"] if edit else w.words, "Label 18" if edit else "Rendered layer 18")
+
+    def test_numbered_work_must_advance_the_requested_operation(self):
+        def earns(goal, first, second, title="Practice"):
+            w, step = Stage(), dict(do="click", id=1)
+            w.title = title
+            w.mark(first)
+            progress, mode = horizon.Progress(w), horizon.watching(goal)
+            prior = progress.before(w, step, goal, mode)
+            w.mark(second)
+            if prior:
+                progress.extend(horizon.MOST, w, [(step, prior)], goal, mode)
+            return progress.limit > horizon.MOST
+
+        for verb in ("Selected", "Viewed", "Opened", "Processed"):
+            self.assertFalse(earns("Open the file and render 200 layers", f"{verb} layer 150", f"{verb} layer 151"), verb)
+        self.assertFalse(earns("Render 200 layers", "Selected layer 150", "Selected layer 151"))
+        self.assertFalse(earns("Watch and click Adjust on each new layer until I say stop", "Selected layer 150", "Selected layer 151"))
+        for goal in ("Render 200 layers", "From these 300 layers, render 200 layers", "Render the remaining 200 layers",
+                     "Render 200 layers, but don't render hidden layers", "Don't render 500 layers, render 200 layers"):
+            with self.subTest(goal=goal):
+                self.assertTrue(earns(goal, "Rendered layer 199", "Rendered layer 200"))
+                self.assertFalse(earns(goal, "Rendered layer 200", "Rendered layer 201"))
+                self.assertFalse(earns(goal, "Selected layer 150", "Selected layer 151"))
+        for old, new in ((200, 500), (500, 200)):
+            goal = f"Render {old} layers. No, don't render {old} layers; render {new} layers instead"
+            self.assertTrue(earns(goal, f"Rendered layer {new - 1}", f"Rendered layer {new}"))
+            self.assertFalse(earns(goal, f"Rendered layer {new}", f"Rendered layer {new + 1}"))
+        for goal in ("Render 200 layers, then don’t render 200 layers", 'Type "render 200 layers"', "Render 0 layers"):
+            self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151"))
+        self.assertTrue(earns("Render 500 layers, don't render 200 layers", "Rendered layer 200", "Rendered layer 201"))
+        for mark in ('"batch"', "'batch'", "‘batch’"):
+            self.assertTrue(earns(f"Render 200 layers. Do not {mark} render 200 layers", "Rendered layer 150", "Rendered layer 151"))
+        batches = "Render 500 layers in Scene A, then render 100 layers in Scene B."
+        self.assertTrue(earns(batches, "Rendered layer 150", "Rendered layer 151"))
+        self.assertTrue(earns(batches, "Rendered layer 150", "Rendered layer 151", "Scene A – Editor"))
+        self.assertFalse(earns(batches, "Rendered layer 100", "Rendered layer 101", "Editor – Scene B"))
+        self.assertTrue(earns(batches, "Rendered layer 99", "Rendered layer 100", "Scene B"))
+        for first, second in (("Draft", "Draft Copy"), ('"Draft"', '"Draft Copy"'), ("‘Draft’", "‘Draft Copy’"),
+                              ("“Draft”", "“Draft Copy”"), ("Draft", "`Draft Copy`")):
+            named = f"Render 100 layers in {first}, then render 500 layers in {second}."
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy – Editor"))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Editor – Draft"))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copycat"))
+        named = 'Render 100 layers in "A, then render 600 layers", then render 500 layers in "B and C".'
+        self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", "B and C"))
+        self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "A, then render 600 layers"))
+        self.assertFalse(earns(named, "Rendered layer 150 of 600", "Rendered layer 151 of 600"))
+        for name in ("“Client’s Draft Copy”", "‘Client’s Draft Copy’", "'Client's Draft Copy'"):
+            named = f"Render 100 layers in Draft Copy, then render 500 layers in {name}"
+            for title in ("Client’s Draft Copy", "Client's Draft Copy", "Client’s  Draft Copy – Editor"):
+                self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", title))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy"))
+        for name in ("Draft  Copy", "DRAFT COPY", "Draft\tCopy"):
+            named = f'Render 100 layers in "Draft Copy", then render 500 layers in "{name}"'
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", name))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy"))
+        for label, title in (("Straße", "STRASSE"), ("Scene\nB", "Scene B"), ("Cafe\u0301", "Café")):
+            named = f"Render 100 layers in Draft, then render 500 layers in {label}"
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", title))
+            self.assertFalse(earns(named + f", then don't render 500 layers in {title}", "Rendered layer 150", "Rendered layer 151", title))
+        cancelled = """Render 500 layers in “Client’s Draft”, then don't render 500 layers in "Client's Draft"."""
+        self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151", "Client’s Draft"))
+        for name in ("Scene A", '"Scene A"', '"Scene\nA"', "Scene\nA"):
+            cancelled = f"Render 500 layers in Scene A, then don't render 500 layers in {name}\nSave the project"
+            self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151", "Scene A"))
+            self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151"))
+            elsewhere = cancelled + "\nRender 200 layers in Scene B."
+            self.assertFalse(earns(elsewhere, "Rendered layer 150", "Rendered layer 151", "Scene A"))
+            self.assertTrue(earns(elsewhere, "Rendered layer 150", "Rendered layer 151", "Scene B"))
+            self.assertTrue(earns(elsewhere + " Render 300 layers in Scene A.", "Rendered layer 150", "Rendered layer 151", "Scene A"))
+        wrapped = "Render 500 layers in Scene\nA"
+        self.assertFalse(earns(wrapped + ", then don't render 500 layers in Scene A", "Rendered layer 150", "Rendered layer 151", "Editor"))
+        # A cancellation names an existing job. Never guess every verb
+        # the user could put on the next line to decide where that name ends.
+        for name in ("Scene A", "Scene\nA", '"Scene\nA"'):
+            for more in ("Export the project", "Zoom out", "Deselect all", "Frobnicate"):
+                stopped = f"Render 500 layers in Scene A\nDon't render 500 layers in {name}\n{more}"
+                self.assertFalse(earns(stopped, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        overlap_names = "Render 100 layers in Scene A. Render 100 layers in Scene.\nDon't render 100 layers in Scene\nA\nExport the project"
+        self.assertTrue(earns(overlap_names, "Rendered layer 98", "Rendered layer 99", "Scene"))
+        self.assertFalse(earns(overlap_names, "Rendered layer 98", "Rendered layer 99", "Scene A"))
+        same = wrapped + "\nRender 500 layers in Scene\nDon't render 500 layers in Scene"
+        self.assertTrue(earns(same, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        overlap = "Render 500 layers in Draft Copy, then render 200 layers in Draft. Don't render 500 layers in Draft Copy."
+        for title in ("Draft Copy — Editor — Draft", "Draft — Editor — Draft Copy"):
+            self.assertTrue(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", title))
+        self.assertFalse(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", "Draft Copy — Editor"))
+        self.assertFalse(earns(overlap, "Rendered layer 150", "Rendered layer 151", "Draft Copy — Editor"))
+        mismatch = "Render 500 layers in Scene, then render 200 layers in Scene B.\nDon't render 500 layers in Scene\nB."
+        self.assertTrue(earns(mismatch, "Rendered layer 150", "Rendered layer 151", "Scene"))
+        self.assertTrue(earns(mismatch, "Rendered layer 150", "Rendered layer 151", "Scene B"))
+        self.assertFalse(earns(mismatch, "Rendered layer 200", "Rendered layer 201", "Scene B"))
+        for verb in ("Review", "Save", "Open", "Check", "Edit"):
+            named = f"Render 500 layers in Client\n{verb}, then don't render 500 layers in Client {verb}"
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", f"Client {verb}"))
+            for short in ('"Draft"', "'Draft'", "“Draft”", "‘Draft’", "`Draft`"):
+                stopped = f'Render 500 layers in Draft and render 200 layers in "Draft {verb}".\nDon’t render 500 layers in {short}\n{verb}.'
+                self.assertFalse(earns(stopped, "Rendered layer 150", "Rendered layer 151", "Draft"))
+                self.assertTrue(earns(stopped, "Rendered layer 150", "Rendered layer 151", f"Draft {verb}"))
+        # A new job may extend an earlier title by any number of lines.
+        for length in range(1, 5):
+            words = "North Wing Annex Level Three".split()[:length + 1]
+            short, long = " ".join(words[:-1]), " ".join(words)
+            small = f"Render 100 layers in {short}"
+            large = "Render 500 layers in " + "\n".join(words)
+            for goal in (small + ". " + large, large + ". " + small):
+                self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", long))
+                self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", short))
+        # The first request may itself be followed by an unfamiliar
+        # instruction. A cancellation still applies at a line boundary.
+        for newline in ("\n", "\r\n"):
+            for command in ("Export the project", "Zoom out", "Frobnicate"):
+                lines = ["Render 500 layers in North", "Wing", command + "."]
+                for name in ("North Wing", "North" + newline + "Wing", '"North Wing"'):
+                    goal = newline.join(lines + [f"Don't render 500 layers in {name}."])
+                    for title in ("North Wing", "Practice"):
+                        self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", title), goal)
+                    other = goal + " Render 300 layers in South Wing."
+                    self.assertFalse(earns(other, "Rendered layer 150", "Rendered layer 151", "North Wing"))
+                    self.assertTrue(earns(other, "Rendered layer 150", "Rendered layer 151", "South Wing"))
+        for name in ('"North\nWing\nAnnex"', "North\nWing\nAnnex"):
+            longer = f"Render 500 layers in {name}. Don't render 500 layers in North Wing."
+            self.assertTrue(earns(longer, "Rendered layer 150", "Rendered layer 151", "North Wing Annex"))
+        for project in ("North\nWing", "North\nWing\nAnnex"):
+            for other in ("North\nEast", "North\nWarehouse", "North\nAnnex"):
+                goal = f"Render 500 layers in {project}. Don't render 500 layers in {other}."
+                self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", "Editor"), goal)
+        atomic = 'Render 500 layers in "North\nWing\nAnnex". Don’t render 500 layers in North Wing.'
+        self.assertTrue(earns(atomic, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        # Neither command has to be in a fixed verb list. The complete
+        # shared name ends at a line boundary in both clauses.
+        for left, right in (("Export the project", "Zoom out"), ("Foo", "Bar")):
+            for wrapped_name in ("North Wing", "North\nWing", "North\r\nWing"):
+                goal = f"Render 500 layers in North\nWing\n{left}.\nDon't render 500 layers in {wrapped_name}\n{right}."
+                for title in ("Editor", "North Wing"):
+                    self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", title), goal)
+                self.assertTrue(earns(goal + "\nRender 300 layers in South.", "Rendered layer 150", "Rendered layer 151", "South"))
+                self.assertFalse(earns(goal + "\nRender 300 layers in South.", "Rendered layer 150", "Rendered layer 151", "North Wing"))
+        for sep in ("\n", "\r\n", "\u2028", "\u2029", "\x85"):
+            goal = f'Render 500 layers in "North Wing{sep}Annex". Don’t render 500 layers in "North Wing".'
+            self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", "Editor"), goal)
+        later = "Render 100 layers, then render 500 layers"
+        self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
+        self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))
+        self.assertFalse(earns("Render 500 layers. No, render 100 layers instead", "Rendered layer 100", "Rendered layer 101"))
+        each = "Watch and click Adjust for each of the new layers until I say stop"
+        self.assertTrue(earns(each, "Rendered layer 150", "Rendered layer 151"))
+        self.assertFalse(earns(each, "Viewed layer 150", "Viewed layer 151"))
+        self.assertFalse(earns(each, "Rendered frame 150", "Rendered frame 151"))
+        self.assertFalse(earns("Do not render 200 layers", "Rendered layer 150", "Rendered layer 151"))
+        self.assertFalse(earns("Keep working to render 1,20 layers until I say stop", "Rendered layer 10", "Rendered layer 11"))
+        self.assertTrue(earns("Save all 200 files", "Saved file 150", "Saved file 151"))
+        self.assertTrue(earns("Copy the next 200 rows", "Copied row 150", "Copied row 151"))
+        for total in ("1000", "1,000"):
+            goal = f"Process {total} rows"
+            self.assertTrue(earns(goal, "Processed row 150", "Processed row 151"))
+            self.assertTrue(earns(goal, "Processed row 999 of 1,000", "Processed row 1,000 of 1,000"))
+            self.assertFalse(earns(goal, "Processed row 1,000", "Processed row 1,001"))
+            self.assertFalse(earns(goal, "Processed row 999", "Processed row 1,00"))
+        self.assertFalse(earns("Process 1,20 rows", "Processed row 10", "Processed row 11"))
+        self.assertFalse(earns("Process 1000 rows", "Processed row 150 of 150", "Processed row 151 of 150"))
+
+    def test_only_the_recorded_action_in_the_same_field_earns_more_turns(self):
+        w = Stage()
+        w.rows[1].update(role="Edit", label="Notes", focused=True, value="old")
+        step = dict(do="type", text="new")
+        progress = horizon.Progress(w)
+        prior = progress.before(w, step, WORK, "")
+        w.rows[1]["value"] = "new"
+        extend = lambda action: progress.extend(horizon.MOST, w, [(action, prior)], WORK, "")
+        extend(dict(do="click", id=1))
+        extend(dict(do="type"))
+        w.rows[1]["focused"] = False
+        extend(step)
+        w.rows[1]["focused"] = True
+        old = w.url
+        w.url = "https://practice.invalid/elsewhere"
+        extend(step)
+        self.assertEqual(progress.limit, horizon.MOST)
+        w.url = old
+        extend(step)
+        self.assertEqual(progress.limit, horizon.MOST + horizon.PATIENCE)
+        w.rows[1]["is_password"] = True
+        self.assertIsNone(progress.before(w, step, WORK, ""))
+
+    def test_noise_does_not_turn_repeated_edits_or_presses_into_progress(self):
+        for kind in ("ignored", "toggle", "click"):
+            with self.subTest(kind=kind), patch.object(horizon, "MOST", 12):
+                w = Stage()
+                def noise(row, value=""):
+                    w.did.append(value)
+                    w.mark(f"Received message {len(w.did)}")
+                    if kind == "toggle":
+                        row["value"] = value
+                if kind == "click":
+                    w.click = noise
+                else:
+                    w.rows[1].update(role="Edit", label="Notes")
+                    w.set = noise
+                def plan(text):
+                    n = len(w.did)
+                    step = dict(do="click", id=1) if kind == "click" else dict(do="set", id=1, value=f"Label {n % 2}")
+                    return [step, dict(do="look")]
+                p, d = planner(w, plan)
+                result = p.run("Keep working on the render until I say stop", w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((result["status"], len(w.did)), ("ask", 12))
+
+    def test_what_began_early_is_known_to_the_next_planner(self):
+        """He said "open Notion", it had opened Notepad while he talked, and the conversation filled up in the middle of the rest."""
+        w, made = Stage(), []
+        def make():
+            b = Script(lambda text: [dict(do="done", expect=[dict(shows="Rendered layer 6")])] if len(w.did) == 6 else "click 1\nlook\n")
+            made.append(b)
+            return b
+        p, d = planner(w, lambda text: "")
+        p.brain, early = make(), begun.Begun()
+        early.text = "open Notepad, open Spotify"
+        part = begun.Part(early, "open Notepad")
+        part.done, part.steps = True, [dict(do="open", name="Notepad")]
+        part.ran = part.steps
+        early.parts.append(part)
+        def renew():
+            p.brain = make()
+            return True
+        p.renew = renew
+        with patch.object(pilot, "full", lambda x: len(w.did) == 3):
+            result = p.run(WORK, w, pilot.LOCAL_TURNS, d, begun=early)
+        self.assertEqual((result["status"], len(w.did), len(made)), ("done", 6, 2))
+        self.assertTrue(all("Notepad was already opened" in b.prompts[0] for b in made))
+
+    def test_move_is_not_the_game(self):
+        w = Stage(True)
+        calls = []
+        def plan(text):
+            calls.append(text)
+            if len(calls) in (1, 5, 11, 15):
+                return [dict(do="bad input")]
+            if len(calls) == 9:
+                return [dict(do="done", say="I won.", expect=[dict(shows="Move e2 e4")])]
+            return play(w)
+        p, d = planner(w, plan)
+        result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual(w.did, ["Square " + x for x in PLAY])
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(result["proof"], [dict(shows="White won by checkmate")])
+        self.assertEqual(result["repairs"], 5)
+        self.assertTrue(all(GAME in x for x in calls))
+        self.assertTrue(all("Continue with the same goal." in x for x in calls[1:]))
+
+    def test_conversation_fills_mid_job(self):
+        w, made = Stage(), []
+        def plan(text):
+            if len(w.did) == 36:
+                return [dict(do="done", expect=[dict(shows="Rendered layer 36")])]
+            return "click 1\nlook\n"
+        def make(*a, **k):
+            b = Script(plan)
+            b.long = 4000
+            made.append(b)
+            return b
+        p, d = planner(w, plan)
+        p.brain = make()
+        s = app.Session.__new__(app.Session)
+        s.terppilot, s.host = p, Fake(addons={}, prompt=lambda a: "")
+        p.renew = s.next_planner
+        with patch.object(app.brains, "make", make), patch.object(app.parts, "now", return_value={"brain": {"use": "local"}}), patch.object(app.parts, "about", return_value=""):
+            result = p.run(WORK, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((result["status"], len(w.did), len(result["steps"])), ("done", 36, 36))
+        self.assertGreater(len(made), 2)
+        self.assertTrue(all(b.closed for b in made[:-1]) and not made[-1].closed)
+        for b in made:
+            self.assertIn("Adjust", b.prompts[0])
+            self.assertIn(WORK, b.prompts[0])      # what is new has to know what it is for
+        self.assertNotIn("look wait", made[0].prompts[0] + made[0].prompts[1])      # an ordinary request is not told about long ones
+        self.assertTrue(all(WORK in x for b in made for x in b.prompts[4:]))
+        self.assertIn("earlier steps omitted", made[-1].prompts[-1])
+
+    def test_user_limit_and_stale_order(self):
+        w = Stage()
+        p, d = planner(w, lambda t: "click 1\nlook\n")
+        r = p.run(WORK, w, 3, d)
+        self.assertEqual((r["calls"], len(w.did)), (3, 3))
+        expired = []
+        p.gone = lambda: bool(expired)
+        p.brain = Script(lambda t: expired.append(1) or "click 1\nlook\n")
+        self.assertEqual(p.run(WORK, w, pilot.LOCAL_TURNS, d)["status"], "stopped")
+        self.assertEqual(len(w.did), 3)
+
+    def test_no_progress(self):
+        w = Stage()
+        for value in (lambda n: "unchanged", lambda n: f"Clock 0:{n:02}", lambda n: str(n % 2)):
+            w.did.clear()
+            w.click = lambda row: (w.did.append(1), w.mark(value(len(w.did))))
+            p, d = planner(w, lambda t: "click 1\nlook\n")
+            r = p.run(WORK, w, pilot.LOCAL_TURNS, d)
+            self.assertEqual(r["status"], "unverified")
+            self.assertLessEqual(r["calls"], horizon.PATIENCE + 2)
+
+    def test_wait_on_an_actual_status(self):
+        w, marks = Stage(), []
+        for status, game in (("Exporting 0%", False), ("Waiting for your opponent…", True)):
+            w.mark(status)
+            progress = horizon.Progress(w)
+            ticks = Fake(now=0)
+            def advance(amount):
+                ticks.now += amount
+            def read():
+                if ticks.now > 601:
+                    w.mark("Finished")
+                elif not game:
+                    w.mark(f"Exporting {int(ticks.now / 7)}%")
+                return w.words
+            clock = Fake(monotonic=lambda: ticks.now, sleep=advance)
+            with patch.object(horizon, "time", clock):
+                got = progress.still(w, lambda: ticks.now > 610, read, True, game, marks.append)
+            self.assertEqual(got, "Finished")
+            self.assertGreater(ticks.now, 600)
+        self.assertEqual(len(marks), 2)
+        for ready in ("Your turn", "Playing White. Your turn. Click a piece.", "It's your move!", "White won by checkmate"):
+            w.mark(ready)
+            ticks.now = 0
+            with patch.object(horizon, "time", clock):
+                got = horizon.Progress(w).still(w, lambda: ticks.now > 2, lambda: w.words, True, True)
+            self.assertEqual(got, ready)
+            self.assertLess(ticks.now, 1)
+        self.assertFalse(horizon.board_ready(Fake(text="Checkmate in 3? Wait for your turn.")))
+        w.mark("Exporting…")
+        p = horizon.Progress(w)
+        with patch.object(horizon, "time", clock):
+            ticks.now = 0
+            self.assertIsNone(p.still(w, lambda: ticks.now >= 2, read, True))
+            self.assertLess(ticks.now, 2.1)
+            ticks.now = 0
+            def changed():
+                w.url = "https://other.invalid/"
+                return "Another page"
+            self.assertEqual(p.still(w, lambda: ticks.now >= 5, changed, True), "Another page")
+        for status in ("Exporting 100%", "Exporting failed", "Exporting files", "Opponent's turn"):
+            w.mark(status)
+            self.assertFalse(horizon.waiting(w, False))
+        w.mark("Saving…")
+        w.rows[1].update(label="Failed", role="StatusBar")
+        self.assertFalse(horizon.waiting(w, False))
+        w.rows[1]["label"] = "Ready"
+        w.rows[len(w.rows)]["role"] = "Edit"
+        self.assertFalse(horizon.waiting(w, False))
+
+    def test_loss_is_not_a_win(self):
+        w = Stage(True)
+        def click(row):
+            w.did.append(row["label"])
+            w.mark("You lost")
+        w.click = click
+        p, d = planner(w, lambda t: [dict(do="done", say="I won!", expect=[dict(shows="You lost")])] if w.did else play(w))
+        r = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((r["status"], len(w.did)), ("fail", 1))
+        self.assertIn("lost", r["say"])
+        self.assertNotIn("won", r["say"])
+
+    def test_board_result_in_context(self):
+        w = Stage(True)
+        p, d = planner(w, lambda t: [dict(do="done", expect=[dict(shows="Checkmate")])] if len(w.did) == 1 and
+                       "Problem:" not in t else play(w))
+        click = w.click
+        def change(row):
+            click(row)
+            if len(w.did) == 1:
+                w.mark("Checkmate in 3")
+        w.click = change
+        r = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((r["status"], len(w.did)), ("done", len(PLAY)))
+        self.assertEqual(horizon.ending("Black won", GAME, [])[0], "fail")
+        self.assertEqual(horizon.ending("0-1", "Win this game", ["user: I am playing black"])[0], "done")
+        self.assertEqual(horizon.ending("1-0", "Win this game", ["assistant: You play white"])[0], "unverified")
+        self.assertEqual(horizon.ending("Checkmate", GAME, [])[0], "unverified")
+        self.assertEqual(horizon.ending("White won", "Win this game", [])[0], "unverified")
+        def board(words):
+            return horizon.result(dict(expect=[dict(shows=words)]))
+        self.assertFalse(board("White wins in 3"))
+        self.assertFalse(board("Offer a draw"))
+        self.assertEqual(board("Game over. Black won"), "Black won")
+        draw = board("It is a draw by stalemate")
+        self.assertEqual(horizon.ending(draw, GAME, []), ("fail", "The game ended in a draw by stalemate."))
+        self.assertEqual(horizon.ending(draw, "Play this game", [])[0], "done")
+        self.assertIn("repetition", horizon.ending(board("Draw by repetition"), GAME, [])[1])
+
+    def test_pattern_after_changing_ids(self):
+        presses = ["pressed Bishop on d6", "pressed To e7", "pressed Bishop on e7", "pressed To d6"]
+        self.assertFalse(horizon.pattern(presses, True))
+        self.assertIn("d6 e7 e7 d6", horizon.pattern(presses * 2, True))
+        self.assertFalse(horizon.pattern(["Next"] * 100, False))
+        self.assertIn("change approach", horizon.pattern(["First", "Back"] * 3, False))
+
+    def test_advice_cannot_end_a_game(self):
+        w = Stage(True)
+        offered = []
+        def plan(text):
+            if len(w.did) == 10 and not offered:
+                offered.append(text)
+                return [dict(do="think", needs="picture")]
+            return play(w)
+        p, d = planner(w, plan)
+        result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((len(offered), result["status"], w.did), (1, "done", ["Square " + x for x in PLAY]))
+        self.assertIn("think only answers a question", p.brain.prompts[11])
+
+        for goal, status in ((GAME, "unverified"), ("How should I play chess?", "think")):
+            w = Stage(True)
+            p, d = planner(w, lambda text: [dict(do="think", needs="window")])
+            result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((result["status"], w.did), (status, []))
+            self.assertLessEqual(result["calls"], horizon.PATIENCE)
+
+    def test_repeated_chess_line(self):
+        for forced in (False, True):
+            w = Stage(True)
+            route = "f3 e5 e5 f3 f3 e5 e5 f3".split()
+            offered, made = [], []
+            def plan(text):
+                if len(w.did) == len(PLAY):
+                    return [dict(do="done", expect=[dict(shows="White won by checkmate")])]
+                if len(w.did) == len(route):
+                    offered.append(text)
+                    square = "f3" if forced or len(offered) == 1 else "e2"
+                else:
+                    square = route[len(w.did)] if len(w.did) < len(route) else PLAY[len(w.did)]
+                return [dict(do="click", id=w.buttons.index(square) + 1), dict(do="look")]
+            p, d = planner(w, plan)
+            def renew():
+                p.brain.close()
+                p.brain = Script(plan)
+                made.append(p.brain)
+                return True
+            p.renew = renew
+            result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((result["status"], len(offered), len(made)), ("done", 2, 1))
+            self.assertIn("held back that press on f3", offered[1])
+            self.assertIn(GAME, offered[1])
+            self.assertEqual(w.did[8], "Square f3" if forced else "Square e2")
+            self.assertEqual(len(w.did), len(PLAY))
+
+    def test_approval_and_stale_approval(self):
+        for stale in (False, True):
+            w = Stage()
+            p, d = planner(w, lambda t: "click 1\nlook\n")
+            asked = []
+            p.risk = lambda *a: "Send this message"
+            p.approve = lambda *a, **k: asked.append(1) or stale
+            p.gone = lambda: stale and bool(asked)
+            r = p.run(WORK, w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((r["status"], len(asked), w.did), ("stopped" if stale else "declined", 1, []))
+
+    def test_repeating_stream_after_a_click(self):
+        w = Stage()
+        p, d = planner(w, None)
+        def stuck(text, on_text=None, picture=None):
+            on_text("click 1\n")
+            raise app.brains.Repeated("a loop")
+        p.brain.ask = stuck
+        fresh = Script(lambda t: [dict(do="done", expect=[dict(shows="Rendered layer 1")])])
+        def renew():
+            p.brain = fresh
+            return True
+        p.renew = renew
+        result = p.run(WORK, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((result["status"], w.did), ("done", ["Adjust"]))
+        self.assertEqual(len(fresh.prompts), 1)
+        self.assertIn("Rendered layer 1", fresh.prompts[0])
+        self.assertIn("response looped", fresh.prompts[0])
+        self.assertIn("Steps that already ran", fresh.prompts[0])
+
+    def test_a_loop_cannot_become_unlimited_retries(self):
+        for error, limit, expected in ((app.brains.Repeated("a loop"), pilot.LOCAL_TURNS, 2),
+                                       (app.brains.Repeated("a loop"), 8, 0),
+                                       (app.brains.Refused("no"), pilot.LOCAL_TURNS, 0),
+                                       (app.brains.Down("a missing key"), pilot.LOCAL_TURNS, 0)):
+            made, w = [], Stage()
+            def stuck(text):
+                raise error
+            p, d = planner(w, stuck)
+            def renew():
+                p.brain = Script(stuck)
+                made.append(p.brain)
+                return True
+            p.renew = renew
+            result = p.run(WORK, w, limit, d)
+            self.assertEqual((result["status"], len(made), w.did), ("error", expected, []))
+
+    def test_delayed_action_and_transient_planner_fault(self):
+        w = Stage()
+        p, d = planner(w, lambda t: "click 1\nlook\n")
+        original = p.brain
+        def fail_after_action(text):
+            if w.did:
+                raise RuntimeError("context gone")
+            return "click 1\nlook\n"
+        original.plan = fail_after_action
+        fresh = Script(lambda t: [dict(do="done", expect=[dict(shows="Rendered layer 1")])])
+        p.mend = lambda e: fresh
+        r = p.run(WORK, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((r["status"], w.did), ("done", ["Adjust"]))
+        self.assertIn(WORK, fresh.prompts[0])
+        self.assertIn("Steps that already ran", fresh.prompts[0])
+
+    def test_only_owner(self):
+        self.assertEqual(horizon.watching(SESSIONS), "sessions")
+        self.assertEqual(horizon.watching("Handle all my sessions and run everything while I'm gone"), "sessions")
+        self.assertEqual(horizon.watching(MONITOR), "window")
+        self.assertEqual(horizon.watching('Keep working on this until I say "stop"'), "window")
+        for other in ('Type "Watch this until I say stop"', "Tell Ana to handle all sessions while I'm away",
+                      "Don't monitor my sessions while I'm gone", "Check on my sessions once", "Explain how to run forever",
+                      "Watch this until it stops", "Handle my sessions for ten minutes", "How to run forever"):
+            self.assertFalse(horizon.watching(other), other)
+        self.assertTrue(horizon.chess("Now win the game", None, ["user: " + GAME]))
+        self.assertFalse(horizon.chess("Play one move of chess", None, []))
+        self.assertFalse(horizon.result(dict(expect=[dict(gone="You won")])))
+        for text in ("Checkmate in 3", "White wins if Black blunders", "No checkmate yet", "Previous game 1-0", "Can you win?"):
+            self.assertFalse(horizon.result(dict(expect=[dict(shows=text)])), text)
+        self.assertTrue(horizon.result(dict(expect=[dict(shows="White won by checkmate")])))
+        self.assertTrue(horizon.remit("sessions", "Watch my sessions while I'm gone", dict(do="agent", act="check")))
+        self.assertEqual(steps.short("look wait"), dict(do="look", wait=True))
+        self.assertEqual(steps.brief(dict(do="look", wait=True)), "look wait")
+
+
+class Finished(BaseException):
+    pass
+
+
+class Orders(queue.Queue):
+    """Shorten only the wait for the next local event."""
+    def get(self, block=True, timeout=None):
+        item = super().get(block, .02 if timeout is not None else None)
+        if item is None:
+            raise Finished()
+        return item
+
+
+def session(w, plan):
+    s = app.Session.__new__(app.Session)
+    s.terppilot, s.desktop = planner(w, plan)
+    s.lane, s.jobs, s.epoch, s.state = threading.RLock(), Orders(), 1, "live"
+    s.alone, s.goes_on, s.pending, s.active, s.pondering, s.hush = True, False, None, None, False, False
+    s.last, s.head, s.asked, s.goals, s.answered, s.ringing = None, None, (0., 0.), 0, 0., False
+    s.forget()
+    s.voice = Fake(hush=lambda: None)
+    s.ears = Fake(talking=False)
+    s.dictation = Fake(on=False, drop=lambda: None)
+    s.pushed, s.records, s.failures = [], [], []
+    s.host = Fake(addons={}, busy=lambda: False, shown=0, noted=lambda *a: None, stop=lambda **k: None)
+    s.push, s.log = lambda **m: s.pushed.append(m), lambda what, **k: s.records.append((what, k))
+    s.tell = s.speak = s.look_on = s.done_quietly = s.rests = s.refresh = lambda *a: None
+    s.rung = s.beside = s.called_off = s.moded = lambda *a: False
+    s.mode = ""
+    def carry_out():
+        try:
+            s.carry_out()
+        except Finished:
+            return
+        except Exception as e:
+            s.failures.append(e)
+    s.worker = threading.Thread(target=carry_out, daemon=True)
+    s.worker.start()
+    return s
+
+
+class Calls(unittest.TestCase):
+    def begin(self, w, plan):
+        s = session(w, plan)
+        def close():
+            s.jobs.put(None)
+            s.worker.join(1)
+            self.assertFalse(s.worker.is_alive())
+            self.assertEqual(s.failures, [])
+        self.addCleanup(close)
+        return s
+
+    def until(self, s, check):
+        end = time.monotonic() + 8
+        while not check() and not s.failures and time.monotonic() < end:
+            time.sleep(.01)
+        self.assertTrue(check(), (s.failures, s.pushed[-2:], [r for k, r in s.records if k == "result"][-1:]))
+
+    def test_live_call(self):
+        w = Stage(True)
+        s = self.begin(w, lambda t: play(w))
+        s.jobs.put((s.epoch, GAME, [("user", GAME)], None))
+        self.until(s, lambda: any(m.get("status") for m in s.pushed))
+        self.assertEqual(s.pushed[-1]["status"], "done")
+        self.assertEqual(len(w.did), 14)
+
+    def test_sessions(self):
+        w = Stage()
+        s = self.begin(w, lambda t: "answer \"Four.\"\n" if "two plus two" in t else "look wait\n")
+        row = dict(app="codex", id="three", state="working", updated=0)
+        part = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+        s.host.addons["agents"] = part
+        p = s.terppilot.brain.prompts
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: s.standing)
+        self.assertEqual(len(p), 1)
+        self.assertNotIn("Practice", p[0])
+        row["updated"] += 1
+        time.sleep(.1)
+        self.assertEqual(len(p), 1)
+        before = s.standing
+        moved = s.moved
+        row["state"] = "needs_you"
+        self.until(s, lambda: s.standing and s.standing is not before)
+        self.assertEqual(len(p), 2)
+        self.assertIn("1 waiting", s.standing.line)
+        self.assertEqual(moved, s.moved)
+        self.assertIn(SESSIONS, p[-1])
+        self.assertIn("change was observed", p[-1])
+        s.jobs.put((s.epoch, "What is two plus two?", [], None))
+        self.until(s, lambda: any(m.get("text") == "Four." for m in s.pushed))
+        self.assertTrue(s.at_work())
+        s.written("stop")
+        self.assertFalse(s.standing)
+        row["state"] = "done"
+        time.sleep(.12)
+        self.assertEqual(len(p), 3)
+        self.assertFalse(w.did)
+
+    def test_typing_bar(self):
+        w = Stage(True)
+        s = self.begin(w, lambda t: play(w))
+        thread = threading.Thread(target=s.written, args=(GAME,), daemon=True)
+        thread.start()
+        self.until(s, lambda: any(m.get("status") for m in s.pushed))
+        thread.join(1)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(s.pushed[-1]["status"], "done")
+        self.assertEqual(len(w.did), 14)
+
+    def test_watch_uses_the_agent_service(self):
+        w = Stage()
+        actions = []
+        def plan(text):
+            if "came back" in text:
+                return "look wait\n"
+            return [dict(do="agent", act="status"), dict(do="look")]
+        s = self.begin(w, plan)
+        row = dict(app="codex", id="three", state="working", updated=0)
+        part = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time(), DO={"agent"})
+        part.serve = lambda step, window: actions.append((step["act"], window)) or "One working"
+        s.host.addons["agents"] = part
+        s.host.owner = lambda do: part if do == "agent" else None
+        s.terppilot.host = s.host
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: s.standing or any(m.get("status") for m in s.pushed))
+        self.assertTrue(s.standing, [r for k, r in s.records if k == "result"])
+        self.assertEqual(actions, [("status", None)])
+        before = s.standing
+        row["state"] = "needs_you"
+        self.until(s, lambda: s.standing is not before)
+        self.assertEqual(actions, [("status", None)] * 2)
+        self.assertFalse(w.did)
+
+    def test_agent_watch_means_keep_this_watch(self):
+        w, actions = Stage(), []
+        def plan(text):
+            if "What came back" in text:
+                return [dict(do="agent", act="watch", to="Editor"), dict(do="agent", act="send", to="Editor", text="yes")]
+            return [dict(do="agent", act="status"), dict(do="look")]
+        s = self.begin(w, plan)
+        row = dict(app="codex", id="editor", state="needs_you", updated=1)
+        part = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time(), DO={"agent"})
+        part.serve = lambda step, window: actions.append(step["act"]) or "One waiting for you."
+        s.host.addons["agents"] = part
+        s.host.owner = lambda do: part if do == "agent" else None
+        s.terppilot.host = s.host
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: s.standing)
+        before = s.standing
+        row["updated"] += 1
+        self.until(s, lambda: s.standing and s.standing is not before)
+        self.assertEqual(actions, ["status", "status"])
+        self.assertEqual(len(s.terppilot.brain.prompts), 4)
+        self.assertFalse(w.did)
+
+    def test_sessions_reconnect(self):
+        w = Stage()
+        s = self.begin(w, lambda t: "look wait\n")
+        row = dict(app="codex", id="three", state="working", updated=0)
+        good = [dict(app="codex", ok=True, rows=[row])]
+        part = Fake(known=good, fresh=time.time())
+        s.host.addons["agents"] = part
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: s.standing)
+        before, polls = s.standing, []
+        def outage(wait):
+            polls.append(s.standing.delay)
+            if len(polls) == 1:
+                raise TimeoutError()
+            if len(polls) < 5:
+                return [dict(app="codex", ok=False, why="it did not answer in time",
+                             rows=[dict(row, state="needs_you")])]
+            part.fresh = time.time()
+            return good
+        part.look, part.fresh = outage, 0
+        self.until(s, lambda: len(polls) >= 5 and before.delay == 10)
+        self.assertEqual(polls, [10, 20, 40, 60, 60])
+        self.assertEqual(sum("Reconnecting" in m.get("text", "") for m in s.pushed), 1)
+        self.assertIs(before, s.standing)
+        self.assertEqual(len(s.terppilot.brain.prompts), 1)
+        row["state"] = "needs_you"
+        self.until(s, lambda: s.standing is not before)
+        self.assertEqual(len(s.terppilot.brain.prompts), 2)
+        self.assertFalse(w.did)
+        s.host.addons["agents"] = Fake(known=good, fresh=time.time())
+        self.until(s, lambda: not s.standing)
+        self.assertEqual(len(s.terppilot.brain.prompts), 2)
+
+    def test_one_agent_silent(self):
+        row = dict(app="codex", id="three", state="working", updated=0)
+        other = dict(app="claude", ok=True, rows=[])
+        part = Fake(known=[dict(app="codex", ok=True, rows=[row]), other], fresh=time.time())
+        last = horizon.sessions(part)
+        part.known[0].update(ok=False, rows=[])
+        self.assertEqual(horizon.sessions(part, last), last)
+        other["rows"] = [dict(row, app="claude", state="needs_you")]
+        self.assertNotEqual(horizon.sessions(part, last), last)
+        part.known[0].update(why="permission denied")
+        with self.assertRaises(LookupError):
+            horizon.sessions(part, last)
+        part.private = lambda n: n == "codex"
+        with self.assertRaises(LookupError):
+            horizon.sessions(part, last)
+
+    def test_change_during_a_pass(self):
+        w = Stage()
+        row = dict(app="codex", id="three", state="working", updated=0)
+        def plan(text):
+            if len(s.terppilot.brain.prompts) == 2:
+                row["updated"] += 1
+            return "look wait\n"
+        s = self.begin(w, plan)
+        s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: s.standing)
+        row["state"] = "needs_you"
+        self.until(s, lambda: len(s.terppilot.brain.prompts) == 3)
+        time.sleep(.07)
+        self.assertEqual(len(s.terppilot.brain.prompts), 3)
+        self.assertFalse(w.did)
+
+    def test_stop_as_the_session_changes(self):
+        w = Stage()
+        s = self.begin(w, lambda t: "look wait\n")
+        row = dict(app="codex", id="three", state="working", updated=0)
+        part = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+        s.host.addons["agents"] = part
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: s.standing)
+        stopped = threading.Event()
+        def stop_during_read(wait):
+            s.stop()
+            stopped.set()
+            row["state"] = "needs_you"
+            return part.known
+        part.look, part.fresh = stop_during_read, 0
+        self.until(s, stopped.is_set)
+        self.assertFalse(s.standing)
+        self.assertEqual(len(s.terppilot.brain.prompts), 1)
+        self.assertFalse(w.did)
+
+    def test_observe_only(self):
+        w = Stage()
+        s = self.begin(w, lambda t: "click 1\nlook\n")
+        s.desktop.describe = lambda w: self.fail("other windows not needed")
+        s.jobs.put((s.epoch, MONITOR, [], None))
+        self.until(s, lambda: any(m.get("status") for m in s.pushed))
+        self.assertFalse(w.did)
+        self.assertFalse(s.standing)
+        self.assertTrue(horizon.observing("window", 'Please watch this window until I say "stop".'))
+        self.assertTrue(horizon.observing("window", "Watch this window for changes while I'm away"))
+        self.assertTrue(horizon.observing("window", "Monitor the export while I'm gone and tell me when it finishes"))
+        self.assertTrue(horizon.observing("window", "Keep an eye on this page until I say stop, and let me know if it changes"))
+        self.assertFalse(horizon.observing("window", "Watch and press Next until I tell you to stop"))
+
+    def test_watch_is_not_a_click(self):
+        for goal in ("Watch this window for me until I tell you to stop", "Keep an eye on my render in Premiere until I say stop",
+                     "I want you to watch this tab while I'm away", "Watch for a retry button until I say stop",
+                     "Watch ‘Cindy’s app and click yes’ until I say stop", "Watch for 'Bob's Draft, click here' until I say stop",
+                     "Watch «Ready, then press OK» while I’m away", 'Watch “24" Preview and click Save” until I say stop',
+                     'Monitor "Click Next" until I say stop', "Keep an eye on export and render progress while I'm gone",
+                     "Keep checking the queue until I say stop and tell me if they press a key",
+                     "Watch the render and update me until I say stop", "Monitor this page while I am gone and update us if it changes"):
+            with self.subTest(goal=goal):
+                self.assertEqual(horizon.watching(goal), "window")
+                w = Stage()
+                p, desk = planner(w, lambda t: "click 1\nlook\n")
+                p.gone = lambda: bool(w.did)
+                p.run(goal, w, pilot.LOCAL_TURNS, desk)
+                self.assertFalse(w.did)
+        for goal in ('Watch “24" Preview” and click "Save" until I say stop',
+                     "Watch Patrick’s list and click Save until I say stop", "Watch and click Next while I'm away", "Keep editing the video and monitor playback until I say stop",
+                     "Watch the upload until I tell you to stop and retry if it fails",
+                     "Watch this page and update the chart until I say stop", "Watch and update me, then click Next until I say stop"):
+            self.assertFalse(horizon.observing("window", goal), goal)
+        for goal in ("Watch my sessions for a reply while I'm away", "Monitor my sessions for a test run until I say stop",
+                     "Watch my sessions for ‘please review and reply’ until I say stop",
+                     "Watch my sessions for ‘I’m done, please review and reply’ while I’m away",
+                     'Watch my sessions for "please review and reply" until I say stop'):
+            for act in ("check", "send", "ask"):
+                self.assertTrue(horizon.remit("sessions", goal, dict(do="agent", act=act)), (goal, act))
+            self.assertFalse(horizon.remit("sessions", goal, dict(do="agent", act="read")))
+        self.assertFalse(horizon.remit("sessions", "Handle my sessions while I'm gone", dict(do="agent", act="send")))
+        self.assertFalse(horizon.remit("sessions", "Watch my sessions and verify each change while I'm away", dict(do="agent", act="check")))
+
+    def test_standing_order_is_not_idle_time(self):
+        s = app.Session.__new__(app.Session)
+        s.terppilot, s.desktop = planner(Stage(), lambda t: "look wait\n")
+        s.terppilot.brain.slow = True
+        s.lane, s.jobs, s.epoch = threading.RLock(), queue.Queue(), 1
+        s.state, s.alone, s.mode, s.playing, s.piece = "live", True, "", False, ("", 0)
+        s.active = s.pending = s.head = None
+        s.host, s.recent, s.ears = Fake(addons={}), [], Fake(talking=False)
+        s.standing = object()
+        s.rests()
+        s.begins()
+        self.assertTrue(s.jobs.empty())
+        self.assertIsNone(s.head)
+        s.standing = None
+        s.rests()
+        self.assertIsNotNone(s.head)
+        self.assertEqual(s.jobs.qsize(), 1)
+
+    def test_no_personal_window_for_session_watch(self):
+        w = Stage()
+        s = self.begin(w, lambda t: "click 1\nlook\n")
+        s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[])], fresh=time.time())
+        s.desktop.current = lambda: self.fail("should not need the window in front")
+        s.terppilot.pointed = lambda goal: self.fail("must not inspect what he points to")
+        s.terppilot.recollect = lambda *a, **k: self.fail("must not retrieve unrelated memories")
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: any(m.get("status") for m in s.pushed))
+        self.assertFalse(s.standing)
+        self.assertEqual(len(s.terppilot.brain.prompts), 3)
+        self.assertFalse(w.did)
+
+    def test_failed_watch_and_silence(self):
+        w = Stage()
+        s = self.begin(w, lambda t: "look wait\n")
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: any(m.get("status") for m in s.pushed))
+        self.assertEqual(s.pushed[-1]["status"], "fail")
+        self.assertFalse(s.standing)
+        self.assertFalse(s.terppilot.brain.prompts)
+        s.jobs.put((s.epoch, MONITOR, [], None))
+        self.until(s, lambda: s.standing)
+        kept = []
+        s.door, s.finish = threading.RLock(), lambda why, kept=False, record=kept: record.append(kept)
+        s.after_silence("Nobody spoke")
+        s.end()
+        self.assertEqual(kept, [True, False])
+
+    def test_page_replaced(self):
+        w = Stage()
+        s = self.begin(w, lambda t: "look wait\n")
+        s.jobs.put((s.epoch, MONITOR, [], None))
+        self.until(s, lambda: s.standing)
+        before = s.standing
+        w.mark("Rendered a layer")
+        self.until(s, lambda: s.standing and s.standing is not before)
+        w.url = "https://other.invalid/"
+        self.until(s, lambda: not s.standing)
+        self.assertEqual(len(s.terppilot.brain.prompts), 2)
+        self.assertEqual(s.pushed[-1]["status"], "fail")
+        self.assertFalse(w.did)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

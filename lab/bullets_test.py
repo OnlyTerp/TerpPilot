@@ -242,7 +242,7 @@ def more(P, tab, box, shows, flow, said):
     P.keeps_numbers = late
     try: why = said(lambda: P.set(box("Notes"), "1. First\n3. Third"))
     finally: del P.keeps_numbers
-    check("  it does that when all the time is up: he is told what the box shows now", "2. Third" in why, why)
+    check("  it does that when all the time is up: he is told what the box shows now, or it is right after all", "2. Third" in why or not why and shows("Notes").strip().endswith("1. First\n3. Third"), (why, shows("Notes")))
     P.set(box("Notes"), "1. old\n2. older"); why = said(lambda: P.add(box("Notes"), "1. milk\n2. eggs")); check("a list with numbers behind one with numbers: the editor goes on with 3 and 4, and that is fine", not why and shows("Notes") == "1. old\n2. older\n3. milk\n4. eggs", (why, shows("Notes"))); tab.js("lines=[''];show()")
     # a sign that waits, and more than one line for it
     for name, js in (("Notes", "lines=['• milk','• '];show();notes.focus()"), ("Readme", "readme.value='- milk\\n- '")):

@@ -1,10 +1,10 @@
 """Alarms and reminders at clock times: what he says, when it rings, and what he answers. No model, no window, no sound, and nothing on Windows' list.
 
-    python lab/alarms_test.py [part ...]      parts: words clock ringing answers habits planner down
+    python lab/alarms_test.py [part ...]      parts: words clock ringing answers habits planner down odd moved
 """
 from here import LAB, ROOT, SCRATCH
 import datetime as dt, json, os, shutil, subprocess, sys, threading, time
-sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+sys.path[:0] = [ROOT, LAB]; LAB_DIR = LAB; sys.stdout.reconfigure(encoding="utf-8")
 from pathlib import Path
 from types import SimpleNamespace as Fake
 LAB = os.environ.setdefault("TERPPILOT_LAB", "alarms"); HOME = Path(SCRATCH + "/alarms-test") / LAB
@@ -76,6 +76,30 @@ BRAIN_SLIPS = ["wake me at quarter to 12 pm", "remind me to leave at 5 or 5:30 p
 SAID |= SAID_SLIPS; BRAIN += BRAIN_SLIPS
 
 
+def odd_():
+    """What a planner writes besides the forms it was shown, and the quarter hour before twelve."""
+    at = lambda r: dt.datetime.fromtimestamp(r["at"]).strftime("%m-%d %H:%M")
+    with Clock(2026, 12, 23, 9, 0) as c:
+        for text, want in {"remind me at quarter to twelve at night to lock up": "12-23 23:45", "remind me at quarter to 1 pm to eat": "12-23 12:45"}.items():
+            hit = reflex.find(text, PAGE); got = hit and at(when.row(hit.value, c.at)); ok(text, got == want, got)
+        for days, want in (("mon, wed", [0, 2]), ("Mon-Fri", [0, 1, 2, 3, 4]), ("monday through thursday", [0, 1, 2, 3]), (["fri-mon"], [0, 4, 5, 6]), (["weekdays"], [0, 1, 2, 3, 4]), (["weekends", "wed"], [2, 5, 6]), ("every day", list(range(7))), ("Tuesdays and Thursdays", [1, 3]), ([0, 6], [0, 6]), ("mon", [0])):
+            try: got = when.row(dict(at="09:00", days=days), c.at)["days"]
+            except ValueError as e: got = str(e)
+            ok(f"days {days!r}", got == want, got)
+        for days in ("monthly", ["mon", "someday"], "sometimes", ["mon", 9]):
+            try: got = when.row(dict(at="09:00", days=days), c.at)["days"]
+            except ValueError as e: got = ""
+            ok(f"days {days!r}: refused, not half of it", not got, got)
+        ok("7 AM needs no minutes", at(when.row(dict(at="7 AM"), c.at)) == "12-24 07:00")
+        host = Fake(data=HOME / "odd", said="open my calendar every weekday at five past six", desktop=None, push=lambda **k: None, log=lambda *a, **k: None, approve=lambda *a, **k: True, private=lambda: None); (HOME / "odd").mkdir(parents=True, exist_ok=True); h = habits.Habits(host)
+        for step, want in ((dict(at="6:05 PM", days="weekdays"), ("18:05", [0, 1, 2, 3, 4])), (dict(at="09:00", days="mon, wed"), ("09:00", [0, 2])), (dict(at="09:00:00", days=["Mon-Fri"]), ("09:00", [0, 1, 2, 3, 4]))):
+            h.state["schedules"].clear()
+            try: h.schedule(dict(step, request="open my calendar"), None); got = [(x["at"], x["days"]) for x in h.state["schedules"]]
+            except (pc.Trouble, KeyError) as e: got = str(e)
+            ok(f"a request on a schedule: {step}", got == [want], got)
+        h.close(); import backup; got = backup.Backup.times(dict(at="7 PM", days="mon, wed")); ok("a backup reads them the same way", got == dict(at="19:00", days=[0, 2]), got)
+
+
 def words_():
     find = lambda text: reflex.find(text, PAGE)
     def took(do, *a): t = time.perf_counter(); do(*a); return time.perf_counter() - t
@@ -96,6 +120,8 @@ def words_():
     for now, text, want in (((2026, 12, 23, 22, 0), "wake me at seven", "12-24 07:00"), ((2026, 12, 23, 1, 0), "wake me at seven", "12-23 07:00"), ((2026, 12, 23, 6, 0), "remind me at five to call", "12-23 17:00"), ((2026, 12, 23, 16, 59), "remind me at five to call", "12-23 17:00"),
                             ((2026, 12, 23, 17, 0), "remind me at five to call", "12-24 17:00"), ((2026, 12, 23, 1, 0), "remind me tonight at two to look", "12-23 02:00"), ((2026, 2, 27, 22, 0), "remind me in two days at nine to look", "03-01 09:00"), ((2026, 4, 30, 12, 0), "remind me on the 31st to look", "05-31 09:00")):
         with Clock(*now) as c: r = when.row(find(text).value, c.at)["at"]; ok(f"{text}, said at {now[3]}:{now[4]:02}", dt.datetime.fromtimestamp(r).strftime("%m-%d %H:%M") == want, dt.datetime.fromtimestamp(r))
+    for now, want in (((2026, 12, 24, 0, 30), "the alarm rings at 7:00 AM tomorrow, on Friday"), ((2026, 12, 24, 9, 0), "the alarm rings at 7:00 AM tomorrow")):
+        with Clock(*now) as c: r = when.told(when.row(dict(at="07:00", on="2026-12-25", alarm=True), c.at), c.at); ok(f"tomorrow, said at {now[3]}:{now[4]:02}", r == want, r)
     for step in (dict(at="7"), dict(at="25:00"), dict(at="07:00", on="2020-01-01"), dict(at="07:00", on="soon"), dict(on="2027-01-01"), dict(at="07:00", days="sometimes"), dict(every=0.1), dict(every="x"), dict(at="07:00", on="2099-01-01"), dict(at=7), dict(at="07:00", days=[9])):
         try: when.row(step, time.time()); got = "taken"
         except (ValueError, TypeError) as e: got = str(e)
@@ -123,6 +149,68 @@ def clock_():
     ok("every day at nine stays nine when the clocks change, both ways", "'13 09:00', '14 09:00', '15 09:00', '16 09:00'" in r and "'31 09:00', '01 09:00', '02 09:00', '03 09:00'" in r and "92, " in r and "94, " in r, r)
     ok("the night the clocks go back: ten to two, said in the second hour of it, is in ten minutes, and what is over twice is over", r.endswith("'10 min', '10 min', '10 min', 'that time is already over', '50 min']"), r)
     ok("half past two on the night without one still rings", "'14 03:30'" in r or "'14 01:30'" in r, r)
+
+
+MOVED = r"""
+import sys, os, json, time, datetime as dt; sys.path[:0] = sys.argv[1:3]; import pc, when
+f = lambda t: dt.datetime.fromtimestamp(t["at"]).strftime("%d %H:%M")
+from pathlib import Path
+class Clock:
+    at = dt.datetime(2027, 3, 1, 20).timestamp()
+    def time(self): return self.at
+    def __getattr__(self, name): return getattr(time, name)
+when.time = pc.time = Clock()
+file = Path(sys.argv[3]); file.parent.mkdir(parents=True, exist_ok=True); file.unlink(missing_ok=True); t = pc.Timers(file, lambda *a: None, waits=True)
+t.set(dict(at="07:00", on="2027-03-02", alarm=True)); t.set(dict(at="09:00", days="daily")); t.add(3600, "pasta"); was = t.list[2]["at"]; t.thread.start(); time.sleep(.5); t.close()
+Path(sys.argv[4]).write_bytes(file.read_bytes()); Path(sys.argv[4] + "2").write_bytes(file.read_bytes())
+t = pc.Timers(file, lambda *a: None, waits=True)            # from the file, as after a start
+real = dt.datetime.fromtimestamp
+class There(dt.datetime):
+    west = 3 * 3600           # Windows takes a new zone while a program runs, Python here does not
+    @classmethod
+    def fromtimestamp(cls, at, *a): return real(at - cls.west, *a)
+    def timestamp(self): return dt.datetime(*self.timetuple()[:6]).timestamp() + self.west
+    @classmethod
+    def combine(cls, d, x): return cls(d.year, d.month, d.day, x.hour, x.minute)
+when.dt = type("dt", (), dict(datetime=There, date=dt.date, time=dt.time, timedelta=dt.timedelta))
+local = time.localtime; Clock.localtime = lambda self, at: local(at - There.west)
+t.moved(); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list[:2]], t.list[2]["at"] == was)
+Clock.at = dt.datetime(2027, 3, 2, 8).timestamp()          # there it is five in the morning, and by the old clock seven is over
+rang = []; t = pc.Timers(Path(sys.argv[4]), lambda *a: rang.append(a), waits=True); t.thread.start(); time.sleep(.5); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list], len(rang)); t.close()
+# started at eleven there, when both are over by either clock. listed: what Windows rang for while this program was closed
+Clock.at = dt.datetime(2027, 3, 2, 14).timestamp(); old = [x["at"] for x in json.loads(Path(sys.argv[4] + "2").read_text("utf-8"))]
+class Bell:
+    on = True
+    def __init__(self, listed): self.listed = [pc.Timers.name(dict(at=x)) for x in listed]
+    def shown(self): return self.listed
+    def keep(self, rows): return True
+def start(listed, rows=None):
+    Path(sys.argv[4]).write_text(json.dumps(rows or json.loads(Path(sys.argv[4] + "2").read_text("utf-8"))), "utf-8"); rang = []; t = pc.Timers(Path(sys.argv[4]), lambda what, late, *a: rang.append((what, round(late / 60))), Bell(listed), waits=True)
+    t.thread.start(); time.sleep(.5); t.close(); return sorted(x for x, _ in rang), dict(rang), [There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list]
+for listed in ((), old):
+    some, _, next_ = start(listed); print(some, next_)
+Clock.at = dt.datetime(2027, 3, 2, 10, 1).timestamp(); print(start(())[1]["Alarm"])          # a minute past seven there
+# two days later, and where he came from the clocks had changed in between: Windows rang an hour before it would have by days of 24 hours
+rows = json.loads(Path(sys.argv[4] + "2").read_text("utf-8")); rows[1]["listed"] = [[x - 3600 * (day > "2027-03-02"), day] for x, day in rows[1]["listed"]]
+Clock.at = dt.datetime(2027, 3, 4, 14).timestamp(); print(start([x for x, day in rows[1]["listed"] if day == "2027-03-04"], rows[1:2])[::2], start((), rows[1:2])[::2])
+# seven and eight o'clock, one hour west: seven moves to where eight was
+There.west = 0; Clock.at = dt.datetime(2027, 3, 1, 20).timestamp(); Path(sys.argv[4]).unlink(); t = pc.Timers(Path(sys.argv[4]), lambda *a: None, waits=True)
+for h in "78": t.set({"at": f"0{h}:00", "days": "daily", "for": h})
+t.thread.start(); time.sleep(.5); t.close(); both = json.loads(Path(sys.argv[4]).read_text("utf-8")); There.west = 3600; Clock.at = dt.datetime(2027, 3, 2, 9, 5).timestamp()
+print(start((), both)[0], start([both[1]["at"]], both)[0], start([both[0]["at"]], both)[0])
+There.west = 17 * 3600; Clock.at = dt.datetime(2027, 3, 2, 10).timestamp(); print(start((), rows[1:2])[::2])      # Tokyo to Los Angeles: nine on the 2nd was four in the afternoon of the 1st there
+"""
+
+
+def moved_():
+    r = subprocess.run([sys.executable, "-c", MOVED, ROOT, LAB_DIR, str(HOME / "moved.json"), str(HOME / "moved too.json")], capture_output=True, text=True, encoding="utf-8"); out, _, later = r.stdout.strip().partition("\n")
+    ok("he travelled west while the PC was off, and the alarm for seven is over by the old clock only: it does not ring at five", later.split("\n")[0].strip() == "['02 07:00', '02 09:00'] 1", later or r.stderr[-300:])
+    more = [x.strip() for x in later.split("\n")[1:]]; ok("  what is over by both clocks rings now, and the daily one goes on", more[:1] == ["['Alarm', 'Reminder', 'pasta'] ['03 09:00']"], later or r.stderr[-300:]); ok("  but not what Windows rang for by the old clock", more[1:2] == ["[] ['03 09:00']"], later or r.stderr[-300:])
+    ok("  a minute after seven there it is a minute late, not three hours, so it rings on", more[2:3] == ["1"], later or r.stderr[-300:])
+    ok("  what Windows rang for is known by its day, also when the clocks changed at home", more[3:4] == ["([], ['05 09:00']) (['Reminder'], ['05 09:00'])"], later or r.stderr[-300:])
+    ok("  seventeen hours west it is still the day before: nothing rings that afternoon", more[5:6] == ["([], ['02 09:00'])"], later or r.stderr[-300:])
+    ok("  an alarm that moves to where another was takes neither its days nor what Windows rang for", more[4:5] == ["['7', '8'] ['7'] ['8']"], later or r.stderr[-300:])
+    ok("another time zone: the alarm for seven tomorrow rings at seven there, and the pasta stays", out == "['02 07:00', '02 09:00'] True" or out == "['02 07:00', '01 09:00'] True", out or r.stderr[-300:])
 
 
 def timers(name, rang, **more):
@@ -196,6 +284,7 @@ def answers_():
     s = session(); ring(s); s.here("okay", now(), now()); got = []; s.adds = lambda text, *a: got.append(text) or True; s.since = ["snooze", "ten", "minutes"]; s.sort_out(dict(text="snooze ten minutes", talk=[])); ok("okay, and then snooze after all: that is not lost", got == ["snooze ten minutes"], got); s.timers.close()
     s = session(); ring(s); s.terppilot.roll.on = True; s.written("stop"); ok("stop ends the scrolling as well", not s.timers.ringing and s.pushed[-1].get("text") == "Stopped scrolling", s.pushed[-3:]); s.timers.close()
     s = session(); ring(s); s.end = lambda *a: None; s.stop(quiet=True); ok("the end of a call does not end an alarm", s.timers.ringing); s.timers.close()
+    s = session(); ring(s, None, "pasta"); at = now(); s.here("five more minutes on the pasta", at, now()); s.settled("five more minutes on the pasta", at); s.sort_out(dict(text="five more minutes on the pasta", talk=[])); ok("five more minutes on the pasta, which rings, heard by two listeners and passed on: five, once", not s.timers.ringing and len(s.timers.list) == 1 and 290 < s.timers.list[0]["at"] - time.time() <= 300 and s.jobs.empty(), (s.timers.list, s.jobs.qsize())); s.timers.close()
     s = session(); ring(s, "reminder", "to call my mom"); ok("a reminder, in his words turned round", s.told[-1] == "Time to call your mom.", s.told); s.timers.answer(); s.timers.add(1, "to eat", "reminder"); s.timers.list[0]["at"] = time.time() - 3600; s.timers.up = time.time() - 60; pc.k.SetEvent(s.timers.poke); until(lambda: len(s.told) > 1)
     ok("an hour late: it says so, once, and stays on the bar", "You wanted to eat at" in s.told[-1] and s.rings()["loud"] == 0, (s.told, s.rings())); s.timers.close()
     s = session(); volume, pc.volume = pc.volume, lambda: (40, True)
@@ -237,6 +326,19 @@ def habits_():
         t.add(3600, "to call mom"); ok("cancel the pasta timer, and only another reminder is left: he is asked", drop("pasta") is None and len(asked) == 1 and asked[0].startswith("at ") and len(t.list) == 1, (asked, t.list)); ok("he says yes: gone", drop("pasta", True) == "to call mom" and not t.list)
         t.add(3600, "to call mom"); asked.clear(); ok("by its own name it just goes", drop("mom") == "to call mom" and not asked, asked); t.add(3600, "to call mom"); ok("and as the reminder", drop("my reminder") == "to call mom" and not asked, asked)
         t.add(600, None); ok("one without a name, by its length", drop("the 10 minute timer") == "Timer" and not asked, asked); t.add(600, None); ok("but not by the name of another", drop("pasta") is None and len(asked) == 1, asked); t.put([])
+        t.add(600, "steak"); asked.clear(); ok("cancel the tea timer does not end the steak without a word", drop("tea") is None and len(asked) == 1 and len(t.list) == 1, (asked, t.list)); t.add(300, "tea"); asked.clear(); ok("with both of them it is the tea", drop("tea") == "tea" and not asked and [x["what"] for x in t.list] == ["steak"], (asked, t.list)); t.put([])
+        both = lambda *more: [t.put([]), t.add(300, None), t.add(600, None), [t.add(*x) for x in more], asked.clear()]
+        for name in ("the 10 minute timer", "10-minute", "ten minutes"): both(); got = drop(name); ok(f"a five and a ten minute timer: {name} is the ten", got == "Timer" and not asked and len(t.list) == 1 and t.list[0]["at"] < time.time() + 301, (got, t.list))
+        both((600, "pasta")); ok("two of ten minutes: nobody can tell", drop("the 10 minute timer") is None and len(t.list) == 3); ok("the ten minute pasta timer", drop("10 minute pasta timer") == "pasta" and len(t.list) == 2 and not asked, (asked, t.list))
+        both(); ok("none of twenty minutes, and none of rice", drop("the 20 minute timer") is None and drop("the 10 minute rice timer") is None and len(t.list) == 2, t.list); t.close(); t = timers("other", []); ok("also after a new start", drop("10 minute timer") == "Timer" and len(t.list) == 1, t.list)
+        both(); was, h.timers = h.timers, t
+        try:
+            r = say("how long is left on the 10 minute timer"); ok("how long is left on the 10 minute timer", r and "in 10 minutes" in r and "in 5 minutes" not in r, r); say("cancel the ten minute timer"); ok("cancel the ten minute timer, said", len(t.list) == 1 and t.list[0]["at"] < time.time() + 301, t.list)
+            t.put([]); t.add(600, None, kind="alarm"); say("cancel the ten minute timer"); ok("wake me in ten minutes is no ten minute timer: it stays", len(t.list) == 1, t.list)
+            t.add(600, None); say("cancel the ten minute timer"); ok("  and with a timer of ten minutes beside it, only that one goes", [x.get("kind") for x in t.list] == ["alarm"], t.list)
+            t.add(300, None); ok("  the planner does not take it either", drop("10 minute timer") is None and len(t.list) == 2, t.list)
+        finally: h.timers = was; t.put([])
+        t.add(600, "eggs"); ok("one egg is enough for the eggs", drop("egg") == "eggs" and not asked, asked); t.put([])
         t.set(dict(at="07:00", alarm=True)); asked.clear(); ok("an alarm at another time than he said", drop("6 am") is None and len(asked) == 1 and drop("7 am") == "Alarm" and len(asked) == 1, asked)
         import tongue; tongue.use("de"); t.set(dict(at="07:00", alarm=True)); ok("the same while he speaks German", drop("6 am") is None and len(asked) == 2 and drop("7 am") == "Alarm", asked)
     finally: t.close(); tongue.use("en")
@@ -282,6 +384,6 @@ def down_():
 
 if __name__ == "__main__":
     shutil.rmtree(HOME, ignore_errors=True); HOME.mkdir(parents=True)
-    for part in ("words", "clock", "ringing", "answers", "habits", "planner", "down"):
+    for part in ("words", "clock", "ringing", "answers", "habits", "planner", "down", "odd", "moved"):
         if not PARTS or part in PARTS: globals()[part + "_"]()
     print(f"{count[0]}/{count[1]}", flush=True); os._exit(count[0] != count[1])
