@@ -4151,7 +4151,6 @@ class TerpPilot:
             with self.busy:             # one answer after the other: the old one ends first, and with some brains it runs on to its end
                 if getattr(lines, "reading", False) and not getattr(self.brain, "reads_ahead", False):        # the planner may have changed since it was asked to read ahead
                     return lines.put(("end", 0))
-                self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow
                 told, extra = getattr(lines, "telling", None), "" if prompt.startswith("Problem") else getattr(self.brain, "hurry", "")
                 if told and self.shown and told[:5] == self.shown[:5]:
                     told = self.shown           # "as described before"
