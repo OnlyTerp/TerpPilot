@@ -666,6 +666,10 @@ blank = "κενό"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Η ζωντανή φωνή του πλάνου σου εξαντλήθηκε προς το παρόν, γι' αυτό η κλήση χρησιμοποιεί τη φωνή του ίδιου του υπολογιστή."
 
 [el.cards]
+"Send excerpts from {} to your model for a summary" = "Αποστολή αποσπασμάτων από {} στο μοντέλο σου για σύνοψη"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Αποστολή στο μοντέλο σου για σύνοψη αποσπασμάτων από {} μετά το τελευταίο μήνυμα που έγραψες σε κάθε συνομιλία"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Αποστολή αποσπασμάτων από όλες τις συνομιλίες των πρακτόρων σου {} στο μοντέλο σου για σύνοψη"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Αποστολή στο μοντέλο σου για σύνοψη αποσπασμάτων από όλες τις συνομιλίες των πρακτόρων σου μετά το τελευταίο μήνυμα που έγραψες σε κάθε συνομιλία"
 "Go on with the routine" = "Συνέχιση της ρουτίνας"
 "Pause the routine" = "Παύση της ρουτίνας"
 "Forget the last run" = "Διαγραφή της τελευταίας εκτέλεσης"

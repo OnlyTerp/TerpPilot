@@ -654,6 +654,10 @@ blank = "빈칸"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "요금제의 실시간 음성을 지금은 다 써서, 이번 통화는 이 PC의 목소리를 씁니다."
 
 [ko.cards]
+"Send excerpts from {} to your model for a summary" = "{}에서 대화 내용을 발췌해 사용자의 모델에 보내 요약을 요청하기"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "{}에서 채팅별로 사용자가 마지막으로 보낸 메시지 이후의 내용을 발췌해 사용자의 모델에 보내 요약을 요청하기"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "사용자의 에이전트가 참여한 모든 채팅에서 {}에 해당하는 내용을 발췌해 사용자의 모델에 보내 요약을 요청하기"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "사용자의 에이전트가 참여한 모든 채팅에서 채팅별로 사용자가 마지막으로 보낸 메시지 이후의 내용을 발췌해 사용자의 모델에 보내 요약을 요청하기"
 "Go on with the routine" = "루틴 계속하기"
 "Pause the routine" = "루틴 일시 정지하기"
 "Forget the last run" = "지난 실행 잊기"

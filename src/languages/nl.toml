@@ -610,6 +610,10 @@ blank = "leeg vak"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "De live stem van je abonnement is voorlopig op, dus dit gesprek gebruikt de eigen stem van deze pc."
 
 [nl.cards]
+"Send excerpts from {} to your model for a summary" = "Fragmenten uit {} naar je model sturen voor een samenvatting"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Fragmenten uit {} sinds je laatste bericht in elke chat naar je model sturen voor een samenvatting"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Fragmenten uit alle chats van je agenten {} naar je model sturen voor een samenvatting"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Fragmenten uit alle chats van je agenten sinds je laatste bericht in elke chat naar je model sturen voor een samenvatting"
 "Go on with the routine" = "Doorgaan met de routine"
 "Pause the routine" = "De routine pauzeren"
 "Forget the last run" = "De laatste keer uitvoeren vergeten"

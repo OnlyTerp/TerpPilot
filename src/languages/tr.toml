@@ -674,6 +674,10 @@ blank = "boşluk"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Planının canlı sesi şimdilik bitti, bu yüzden bu görüşme bilgisayarın kendi sesini kullanıyor."
 
 [tr.cards]
+"Send excerpts from {} to your model for a summary" = "{} içinden alıntıları özetlemesi için modeline göndermek"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "{} içinden, her sohbette yazdığın son mesajdan sonraki alıntıları özetlemesi için modeline göndermek"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Ajanlarının tüm sohbetlerinden alıntıları ({}) özetlemesi için modeline göndermek"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Ajanlarının tüm sohbetlerinden, her sohbette yazdığın son mesajdan sonraki alıntıları özetlemesi için modeline göndermek"
 "Go on with the routine" = "Rutine devam etmek"
 "Pause the routine" = "Rutini duraklatmak"
 "Forget the last run" = "Son çalıştırmayı unutmak"

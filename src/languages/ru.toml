@@ -794,6 +794,10 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живой голос твоего тарифа пока израсходован, поэтому этот разговор идёт собственным голосом этого компьютера."
 
 [ru.cards]
+"Send excerpts from {} to your model for a summary" = "Отправить твоей модели фрагменты из {} для краткой сводки"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Отправить твоей модели фрагменты из {} с момента твоего последнего сообщения в каждом чате для краткой сводки"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Отправить твоей модели фрагменты из всех чатов твоих агентов {} для краткой сводки"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Отправить твоей модели фрагменты из всех чатов твоих агентов с момента твоего последнего сообщения в каждом чате для краткой сводки"
 "Go on with the routine" = "Продолжить рутину"
 "Pause the routine" = "Приостановить рутину"
 "Forget the last run" = "Забыть последний запуск"
