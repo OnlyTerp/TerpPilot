@@ -27,7 +27,7 @@ class Others:
         def filled(clip, things):
             self.busy = True; a = now()
             try: fill(clip, things)
-            finally: self.ours.update(range(a, now() + 1)); self.busy = False
+            finally: self.ours.update(range(a, now() + 9)); self.busy = False         # closing it counts up to eight more
         def watch():
             was = now()
             while True:

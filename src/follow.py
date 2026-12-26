@@ -8,6 +8,7 @@
 It only ever presses the video's play button and its line. What the video says is a stranger's words: it is shown to him, never carried out.
 """
 import ctypes as c
+import difflib
 import json
 import re
 import threading
@@ -21,6 +22,7 @@ import guide
 import habits
 import native
 import privacy
+import words
 from listen import Player, seconds, video_id
 from pilot import Stop
 from pc import Trouble
@@ -66,19 +68,30 @@ def shared(a, b):
     return size(max(p.left, q.left), max(p.top, q.top), min(p.right, q.right), min(p.bottom, q.bottom)) / max(1, min(size(p.left, p.top, p.right, p.bottom), size(q.left, q.top, q.right, q.bottom)))
 
 
+def timed(rows):
+    """[second, word] of all that is said. A transcript only tells when a row begins, so the words in it are spread at the pace of somebody who talks."""
+    out = []
+    for (at, text), (after, _) in zip(rows, [*rows[1:], (1e9, "")]):
+        said = words.clean(text)
+        out += [(at + min(after - at, .45 * len(said)) * i / len(said), x) for i, x in enumerate(said)]
+    return out
+
+
 class Together:
     """One video that he follows, on a thread of its own."""
 
     def __init__(self, host, window):
         self.host, self.window, self.hwnd = host, window, window.at["window_id"]
         self.key, self.player = video_id(window.url), Player(window)
-        self.on, self.planning, self.orders = True, True, deque()
+        self.on, self.planning, self.orders, self.halt = True, True, deque(), False         # halt: he said stop, so the video does not play on either
         self.steps, self.n, self.why = [], 0, ""        # n: the step he is at, counted from 0. why: what kept the plan from being made
         self.place = self.app = None                    # his own window; the name of the program, if none is open for it
         self.at, self.since, self.rate, self.guess = 0.0, None, None, None        # a second of the video that was certain, when that was, how fast it plays, and what it seemed to be until that is sure
         self.lengths, self.late = set(), False          # the lengths seen in it, its own and those of adverts, and whether it ran past the end of a step before it stopped
         self.told = False                               # has he heard that he says "next"
         self.typed = False                              # was it a box that he filled in for the last step
+        self.spoken, self.taken, self.stood = [], set(), -1e9     # what the video says and when; which of its short orders were heard already; when it last stopped
+        self.loud = 0.0                                 # how loud it was at the microphone when it said one
         self.end = None                                 # how guide.py came to its end with this step
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -97,6 +110,8 @@ class Together:
         finally:
             was, self.on = self.on, False
             self.unpoint()
+            if self.halt:
+                self.still()
             if was:                                     # not when he said stop: he knows
                 self.host.push(t="guide", do="end", n=self.n + 1, say=say, done=good)
                 self.host.log("follow", do="end", n=self.n, good=good)
@@ -111,6 +126,7 @@ class Together:
             listen = self.host.listen
             listen.halted = False
             self.rows, windows = listen.captions(self.window, 3), self.windows()
+            self.spoken = timed(listen.captions(self.window, 0))
             listed = "\n".join(f"[{n}] {x['app_name']}: {json.dumps(page.tab_name(x['title'])[:100], ensure_ascii=False)}" for n, x in windows.items()) or "none"
             text = ASK.format(script=listen.script(self.window, 3), title=json.dumps(re.sub(r" - YouTube.*$", "", self.window.title), ensure_ascii=False), windows=listed)
             if not self.on:
@@ -178,8 +194,21 @@ class Together:
         """It stands still, so its clock is right, to the second."""
         time.sleep(.05)
         self.player.look(False)
-        self.at, self.since = (self.player.at or 0) + .5, None
+        self.at, self.since, self.stood = (self.player.at or 0) + .5, None, time.perf_counter()
         return self.at
+
+    def says(self, text, began, give=1.2):
+        """Does the video say that itself, about then? Gives where, or nothing. taken: a short order counts once for each time it is in there, so if it is heard again, that was he.
+        give: so many seconds the two may be apart."""
+        at, since, rate, said = self.at, self.since, self.rate or self.guess or 1, words.clean(text)
+        if not said or since is None and began > self.stood - .2:
+            return None                                 # it stands still
+        at += (began - (self.stood if since is None else since)) * rate
+        near = [i for i, (t, _) in enumerate(self.spoken) if abs(t - at) <= give * max(1, rate)]
+        if near and len(said) > 4:
+            there = [x for _, x in self.spoken[near[0]:near[-1] + len(said) + 1]]
+            return -1 if sum(m.size for m in difflib.SequenceMatcher(None, said, there, False).get_matching_blocks()) >= .75 * len(said) else None
+        return min((i for i in near if i not in self.taken and [x for _, x in self.spoken[i:i + len(said)]] == said), key=lambda i: abs(self.spoken[i][0] - at), default=None)
 
     def same(self):
         """Another video by now? Its length gives it away, and then the address says it. Every other one is left alone."""
@@ -295,6 +324,12 @@ class Together:
                 time.sleep(.1)                          # he may only have paused in the middle of it, and his next letters would press YouTube's shortcuts
             if x:
                 self.host.desktop.front_of(x)
+
+    def still(self):
+        try:
+            self.player.press(False)
+        except (Stop, Trouble, comtypes.COMError):
+            pass                                        # it is gone already
 
     # ---- step by step -------------------------------------------------------
     def lead(self, here):

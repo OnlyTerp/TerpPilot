@@ -2,9 +2,9 @@
 
     python lab/letters_test.py       no window, no model. The second part needs Windows' text recognition, and says so when there is none
 """
-from here import LAB, ROOT
 import random, sys, threading, time
-sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+from pathlib import Path
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import cv2, numpy as np
 import eyes, sight
 good = []

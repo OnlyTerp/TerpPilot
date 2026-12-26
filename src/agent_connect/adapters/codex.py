@@ -69,13 +69,19 @@ class AppServer:
                                            stderr=subprocess.DEVNULL, bufsize=0, creationflags=_NO_WINDOW)
             except OSError as e:
                 raise ConnectError(f"codex: cannot start {self.argv[0]}: {e}")
-            threading.Thread(target=self._reader, args=(self._p,), daemon=True).start()
-            self.init_result = self.call("initialize", {
-                "clientInfo": {"name": "agent-connect", "version": __version__},
-                "capabilities": {"experimentalApi": True}}, timeout=30)
-            self._send({"method": "initialized", "params": {}})
+            # A list of its own: what an old one started can hold its pipe open for seconds, and only then its reader ends.
+            self._waiting = {}
+            threading.Thread(target=self._reader, args=(self._p, self._waiting), daemon=True).start()
+            try:
+                self.init_result = self.call("initialize", {
+                    "clientInfo": {"name": "agent-connect", "version": __version__},
+                    "capabilities": {"experimentalApi": True}}, timeout=30)
+                self._send({"method": "initialized", "params": {}})
+            except ConnectError:
+                self.close()                        # it runs, but refuses every call from now on: the next try needs a new one
+                raise
 
-    def _reader(self, p) -> None:
+    def _reader(self, p, waiting: dict) -> None:
         for line in iter(p.stdout.readline, b""):
             try:
                 o = json.loads(line.decode("utf-8", "replace"))
@@ -92,11 +98,11 @@ class AppServer:
                     t = o.get("params") or {}
                     self.turns[t.get("threadId")] = (t.get("turn") or {}).get("status") or "completed"
                     self.ended.notify_all()
-            elif o.get("id") in self._waiting:
-                self._waiting.pop(o["id"]).put(o)
-        for q in list(self._waiting.values()):          # it closed: nobody should wait for an answer
+            elif o.get("id") in waiting:
+                waiting.pop(o["id"]).put(o)
+        for q in list(waiting.values()):          # it closed: nobody should wait for an answer
             q.put({"error": {"message": "Codex's helper closed"}})
-        self._waiting.clear()
+        waiting.clear()
         with self.ended:
             self.ended.notify_all()
 
@@ -113,14 +119,15 @@ class AppServer:
         with _ids:
             self._id += 1
             rid = self._id
-        self._waiting[rid] = q
+        waiting = self._waiting
+        waiting[rid] = q
         try:
             self._send({"method": method, "id": rid, "params": params})
             o = q.get(timeout=timeout)
         except queue_mod.Empty:
             raise ConnectError(f"codex: {method}: timed out")
         finally:
-            self._waiting.pop(rid, None)
+            waiting.pop(rid, None)
         if "error" in o:
             err = o["error"]
             raise ConnectError(f"codex: {method}: {err.get('message') or err}")
@@ -199,7 +206,7 @@ class CodexAdapter(Adapter):
             rows.append({"app": "codex", "id": t.get("id"), "title": title, "status": (t.get("status") or {}).get("type") or "?",
                          "state": IDLE, "updated": t.get("updatedAt") or "",
                          "steps": t["turns"] if isinstance(t.get("turns"), int) else 0,
-                         "extra": t.get("cwd") or "", "_path": t.get("path")})
+                         "extra": t.get("cwd") or "", "kind": t.get("originator") or "", "_path": t.get("path")})
         # Another process runs the desktop's turns, so "is it working" is read from the thread's last turn.
         for r in [r for r in rows if time.time() - when(r["updated"]) < 86400][:12]:
             r["state"] = self._state(r)

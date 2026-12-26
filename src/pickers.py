@@ -94,7 +94,7 @@ def file_window(h):
         u.EnumChildWindows(h, native.PROC(one), 0)
     box = found.get(NAME) or (found.get(SAVE_NAME) or found.get(FOLDER) if frame else None)
     if box:
-        older = "save" if re.search("save|speicher|enregistr|guardar|salva|opslaan|zapisz", text(ok) + text(h), re.I) else "file"          # an older window for saving has the same boxes as one for opening
+        older = "save" if re.search("save|speicher|enregistr|guardar|salva|opslaan|zapisz|spara|lagre|gem som|kaydet|uložit|mentés|tallenna|сохран|зберег|保存|儲存|另存|저장", (text(ok) + " " + text(h)).replace("&", ""), re.I) else "file"          # an older window for saving has the same boxes as one for opening
         kind = "save" if box == found.get(SAVE_NAME) else "folder" if box == found.get(FOLDER) and TYPE not in found else older
         return SimpleNamespace(at=h, kind=kind, box=box, ok=ok, title=text(h), address=found.get("address"), type=found.get(TYPE))
 
@@ -160,6 +160,9 @@ def commands(menu, path=()):
 
 class Pickers:
     DO = {"pick"}
+    SHORT = '''pick: "save it as", "attach my", "upload": opens the file window itself, so no menu or find first. {"do":"pick","act":"file","kind":"picture","words":"passport","with":5} his file; "with" opens the window: id, menu path or keys. {"do":"pick","act":"save","name":"budget","in":"desktop","with":["File","Save As..."]} {"do":"pick","act":"download","then":"open"}
+More: a folder, several or found files, move a download.'''
+    WHEN = re.compile(r"(?i)\b(?:(?:attach|upload|add)\b.*\b(?:last|these|those|both|all|two|three|four)|download\w*\b.*\b(?:move|put)\b.*)\b")          # his words that need all of PROMPT at once
     PROMPT = '''
     Never click or type in a file window (Open, Save as, upload), use pick. "with" opens it: a control's id, a menu path, or keys ("f12" in Office).
     {"do":"pick","act":"file","kind":"screenshot","with":5}     his file. kind, words, in, when as for sys find; "count":3 for the last three; or "n":2 or [1,2] of the found files

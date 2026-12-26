@@ -17,7 +17,7 @@ from agents import APPS, ME, NOTE, Agents, brief, promises, spoken, upto        
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, NotOpen, receipt_for      # noqa: E402
 from agent_connect.hub import Hub                                               # noqa: E402
 
-SCRATCH = Path(SCRATCH + "/agents")
+SCRATCH = Path(SCRATCH) / f"agents-{os.getpid()}"
 
 
 class Host:
@@ -109,6 +109,19 @@ def offline():
     print("not here:", fails(lambda: a.find("the video edit one in Grok Bot"), "cannot send messages to grok bot"))
     a.hub.apps["grok"] = kept
     fails(lambda: a.find("the banana one"), "banana")
+    real = apps["claude"].list; apps["claude"].list = lambda limit=20: [dict(r, title={"c1": "Invoice 142", "c3": "Release 2.10 notes"}.get(r["id"], r["title"])) for r in real(limit)]        # nearly the same number is another one
+    fails(lambda: a.find("the invoice 42 chat in Claude"), "invoice 42"); fails(lambda: a.find("the invoice 1420 chat"), "invoice 1420"); assert (who("the invoice 142 chat"), who("the invoyce 142 chat"), who("the release 2.10 one")) == ("c1", "c1", "c3")
+    for other in ("2.1", "2.2", "2.11", "10.2", "10.10"): fails(lambda: a.find(f"the release {other} chat in Claude"), "release")
+    apps["claude"].list = lambda limit=20: [dict(r, title={"c1": "Invoice 142 issue 42", "c3": "C1234"}.get(r["id"], r["title"])) for r in real(limit)]
+    fails(lambda: a.find("the invoice 42 chat in Claude"), "invoice 42")
+    fails(lambda: a.find("the B1234 chat in Claude"), "b1234")
+    assert who("the C1234 chat") == "c3" and who("the invoice 142 issue 42 chat") == "c1"
+    apps["claude"].list = lambda limit=20: [dict(r, title="Invoice 42 of 2026") if r["id"] == "c1" else r for r in real(limit)]
+    assert who("the invoice 42 chat") == who("the invoice 42 of 2026 chat") == "c1"
+    for request, title in (("case 77 issue 77", "Case 77 issue 7"), ("release 2.10", "Release 12.2.10")):
+        assert not Agents.fit(agents.spelled(request), [dict(title=title)])
+        assert Agents.fit(agents.spelled(request), [dict(title=request + " notes")])
+    apps["claude"].list = real
 
     a.serve(dict(do="agent", act="send", to="the research bot", text="Check the top posts"))
     assert apps["grok"].sent == [("g1", "Check the top posts", ME, NOTE)] and not h.asked
@@ -306,6 +319,14 @@ def chief():
     assert apps["codex"].sent[-1][1] == "What do you think of this?\n\nPricing page in Claude wrote this:\n\nTen dollars." and len(h.asked) == 2
     apps["claude"].down = NotOpen("claude: Claude is not open")                                 # closed by now: what came in here still counts
     assert a.wrote(dict(app="claude", id="c1", title="Pricing page")) == "Ten dollars."
+    a.close()
+
+    # the sentence of the front page: it goes to Codex as he said it, and the answer comes back
+    a, h, apps = desk("Ask Codex what broke the build.")
+    a.serve(ask("ask", "Codex", "What broke the build?"))
+    assert apps["codex"].sent[-1][1] == "What broke the build?" and not h.asked, (apps["codex"].sent, h.asked)
+    apps["codex"].words("x1", "Tuesday's commit did.")
+    assert told(h, "Tuesday") and until(lambda: not a.open), h.spoken
     a.close()
 
     # asked twice before the first answer: each answer is told, once
@@ -556,7 +577,7 @@ def on_it():
     assert len(h.spoken) == 1 and not j.spoken and a.open and b.open
     x.words("x1", "All 212 passed."); y.words("x1", "All 212 passed.")
     assert until(lambda: not a.open and not b.open, 12) and h.spoken == [first, result] and j.spoken == [result], (h.spoken, j.spoken)
-    assert until(lambda: not a.file.exists() and not b.file.exists())                                          # nothing left to wait for
+    assert until(lambda: not a.file.exists() and not b.file.exists())                                         # nothing left to wait for
     a.close(); b.close()
 
     # he asks right after the start, before what was left open has been taken up: that is not waited for twice, and nothing of it is lost
@@ -578,6 +599,16 @@ def on_it():
     y.words("x1", "Two failed."); y.put("x1", "user", "fix them"); y.words("x1", "On it.")
     assert until(lambda: not a.open and not b.open, 12) and h.spoken == [first] and h.pushed[-1]["do"] == "dropped" and i.spoken == [first, "Billing says: Two failed."], (h.spoken, i.spoken)
     a.close(); b.close()
+
+    # he asks something the moment it starts, when it has not looked yet who is there: what was open before is still waited for, and the new one is told once
+    a, h, x = fresh(); a.close(); slow = threading.Event(); look = Agents.look; Agents.look = lambda *k, **m: (slow.wait(20), look(*k, **m))[1]
+    b, i, apps = desk("ask Claude what we should charge", file=a.file, apps=a.hub.apps); b.follow(dict(app="claude", id="c1", title="Pricing page", status="idle"), apps["claude"].send(dict(id="c1"), "What should we charge?"), True, "landed")
+    assert len(json.loads(b.file.read_text("utf-8"))["open"]) == 2, "the one from before is off the disk"
+    slow.set(); Agents.look = look; assert until(lambda: len(b.open) == 2), b.open; time.sleep(.3)
+    assert sorted(k[0] for k in b.open) == ["claude", "codex"], b.open
+    apps["claude"].words("c1", "Let me check."); x.words("x1", "All 212 passed.")
+    assert until(lambda: len(i.spoken) == 2, 12), i.spoken
+    time.sleep(1.5); assert sorted(i.spoken) == ["Billing says: All 212 passed.", "Pricing page in Claude is on it. You hear the result when it comes."], i.spoken; b.close()
 
     # nobody in a call: only on the bar. Two compared: the comparison waits for the real answer. Nothing comes: said, once
     a, h, x = fresh(); h.live = False; x.words("x1", "On it.")
@@ -608,5 +639,70 @@ def on_it():
     print("on it: all good")
 
 
+def claude_files(name, *rows):
+    """A made-up Claude session on the disk, for the real adapter: (the adapter, its conversation, its transcript). rows: what stands there already; none: there is no transcript yet."""
+    from agent_connect.adapters.claude import ClaudeAdapter
+    home = SCRATCH / f"claude-{name}-{time.time_ns()}"; os.environ["CLAUDE_CONFIG_DIR"] = str(home)
+    reg, there = home / "sessions" / "77.json", home / "projects" / "C--shop" / "s1.jsonl"
+    reg.parent.mkdir(parents=True); there.parent.mkdir(parents=True)
+    reg.write_text(json.dumps(dict(sessionId="s1", cwd="C:\\shop", status="idle")), "utf-8")
+    if rows: there.write_bytes("".join(rows).encode())
+    return ClaudeAdapter(), dict(app="claude", id="s1", title="Shop", status="idle", state=IDLE, updated=time.time(), extra="C:\\shop", _pid=77, _regfile=str(reg)), there
+
+
+def line(kind, content, **more):
+    """One row of a transcript, written the way Claude Code does it: only what JSON demands is escaped."""
+    return json.dumps(dict(type=kind, timestamp=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), message=dict(content=content), **more), ensure_ascii=False) + "\n"
+
+
+ASKS, SAYS = lambda text: line("user", text, origin=dict(kind="peer", name=ME, msg_id="m1", body=text)), lambda text: line("assistant", [dict(type="text", text=text)])
+
+
+def first_words():
+    """A session that was just opened has no transcript yet. It was handed the message, he was told that this failed, and nobody waited for the answer."""
+    ad, conv, there = claude_files("first")
+    ad.list, ad.send = lambda limit=20: [conv], lambda conv, text, **_: receipt_for(text, id="m1")      # everything is real but the pipe
+    h = Host("ask Claude if the tests passed"); a = Agents(h, Hub(dict(claude=ad)))
+    try:
+        assert "come by itself" in a.serve(dict(do="agent", act="ask", to="Claude", text="Did the tests pass?")) and a.open
+        there.write_bytes((ASKS("Did the tests pass?") + SAYS("All 41 passed.")).encode())
+        assert until(lambda: not a.open, 12) and h.spoken == ["Shop says: All 41 passed."], h.spoken
+    finally: a.close()
+    print("first words: all good")
+
+
+def long_work():
+    """After its message an agent works for an hour. By then the message stands before the part that was read, so the answer never counted as one and he waited for ever."""
+    from agent_connect.adapters.agy import AgyAdapter
+    from agent_connect.adapters.agy_client import normalize
+    step = lambda kind, **more: dict(type="CORTEX_STEP_TYPE_" + kind, **more)
+    steps = [step("USER_INPUT", userInput=dict(userResponse="Did the tests pass?")), *[step("RUN_COMMAND", runCommand=dict(commandLine="pytest"))] * 100, step("PLANNER_RESPONSE", plannerResponse=dict(response="All 41 passed."))]
+    ad = AgyAdapter(); ad._agy = type("Agy", (), dict(raw_steps=lambda self, id, since: steps, summary=lambda self, id: dict(status="IDLE"),
+                                            read=lambda self, id, last, full: dict(steps=[normalize(s, i, full) for i, s in enumerate(steps)][-last:])))()
+    for more in dict(base=9), {}:                                                       # in a chat that was there, and in a new one
+        got = ad.answer(dict(id="a1"), receipt_for("Did the tests pass?", **more))
+        assert got["seen"] and got["done"] and got["text"] == "All 41 passed.", got
+    print("long work: all good")
+
+
+def two_helpers():
+    """Codex's helper was closed and a new one is there. What the old one started still held its pipe, and when that ended, whoever waited for the new one was told that it had closed."""
+    kid = "import time; time.sleep(1.5)"
+    code = f"""if 1:
+        import json, subprocess, sys, time
+        for x in map(json.loads, sys.stdin):
+            if x["method"] == "child": subprocess.Popen([sys.executable, "-c", {kid!r}], close_fds=False)
+            if x["method"] == "slow": time.sleep(3)
+            if "id" in x: print(json.dumps(dict(id=x["id"], result=dict(ok=x["method"]))), flush=True)"""
+    from agent_connect.adapters.codex import CodexAdapter
+    ad = CodexAdapter([sys.executable, "-c", code])
+    try:
+        ad._server().call("child", {})
+        ad.close()                                                                      # as after signing in with another account
+        assert ad._server().call("slow", {}, 20) == dict(ok="slow")
+    finally: ad.close()
+    print("two helpers: all good")
+
+
 if __name__ == "__main__":
-    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (offline(), chief(), on_it())
+    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), two_helpers(), offline(), chief(), on_it())

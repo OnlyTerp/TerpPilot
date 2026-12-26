@@ -74,11 +74,12 @@ def sites():
     """An address on the site he is on goes into the same tab. Every other one gets a tab of its own, or what he was writing would be gone."""
     import desktop
     class Desk(desktop.Desktop):
+        front = None
         def __init__(self): self.went = []; self.opener = self.new
         def new(self, url): self.went.append("new"); raise desktop.Stop("opened")
         def windows(self): return []
-    for was, to, want in (("www.shop.co.uk", "www.news.co.uk", "new"), ("mail.one.com.br", "two.com.br", "new"), ("one.net.au", "www.two.net.au", "new"), ("192.168.1.1", "10.0.1.1", "new"), ("shop.test", "news.test", "new"),
-                          ("www.shop.co.uk", "help.shop.co.uk", "same"), ("www.gov.uk", "gov.uk", "same"), ("mail.shop.com", "docs.shop.com", "same"), ("mobile.twitter.com", "x.com", "same"), ("192.168.1.1", "192.168.1.1", "same")):
+    for was, to, want in (("www.shop.co.uk", "www.news.co.uk", "new"), ("mail.one.com.br", "two.com.br", "new"), ("one.net.au", "www.two.net.au", "new"), ("192.0.2.1", "127.0.2.1", "new"), ("shop.test", "news.test", "new"),
+                          ("www.shop.co.uk", "help.shop.co.uk", "same"), ("www.gov.uk", "gov.uk", "same"), ("mail.shop.com", "docs.shop.com", "same"), ("mobile.twitter.com", "x.com", "same"), ("192.0.2.1", "192.0.2.1", "same")):
         d, here = Desk(), Fake(url=f"https://{was}/a", app="chrome.exe", at=dict(window_id=7)); here.read, here.visit = lambda: here, lambda _: d.went.append("same")
         try: d.go(f"https://{to}/b", False, here)
         except desktop.Stop: pass
@@ -88,7 +89,7 @@ def sites():
 def others():
     """What waits is given up or goes on once, whoever gets there first."""
     import handover as h, queue
-    pushed, went = [], []; s = Fake(active=None, epoch=0, go_on=lambda t, b: went.append(t)); host = Fake(s=s, push=lambda **m: pushed.append(m), log=lambda *a, **k: None, live=False, say=None)
+    pushed, went = [], []; s = Fake(active=None, epoch=0, go_on=lambda t, b: went.append(t), from_phone=lambda: False); host = Fake(s=s, push=lambda **m: pushed.append(m), log=lambda *a, **k: None, live=False, say=None)
     class T:
         rounds, page, kind, say, steps, goal = 1, True, "password", "Your turn: type your password.", [], ""
         def __init__(self, state="there"): self.now, self.end, self.window = state, time.monotonic() + 60, Fake(at=dict(window_id=0))

@@ -2,13 +2,13 @@
 
     python lab/breath_test.py        no sound, no model, no window. Seconds
 """
-import sys, time
+import sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
-import ears, pauses_test, tongue, words
+import ears, pauses_test, reflex, tongue, words
 
 WHOLE = "Send the invoice to Karen.|Send Karen the invoice.|Rename the file to budget draft.|Actually, make it blue.|Set a ten minute timer.|Put it next to the logo.|Tell Omar the keys are under the mat.|Remind me to water the plants.|What time is it?|Which one is cheaper?|Close the browser when the download is done.|If it rains, tell me.|Show me what you have.|Merge the pull request.|Switch the windows.|Turn the page.|Put these two windows side by side.|Send the reply now.|Call me when you can.|Until when can I hand in my expenses?"
 LACK = "Send the invoice.|Rename the file.|Move the second card.|Put the meeting with Omar.|Tell Omar.|Tell Omar. The keys are|Remind me tomorrow.|Reply to Karen.|Write an email to Louise.|Add milk. Eggs.|Book the room.|If the price is under fifty.|I think we should|How many people|Which of these?|Post it with the caption,|Find the photo that|Search for a hotel near|Set the alarm before|Put the red card in|Move the card by"
@@ -19,6 +19,13 @@ def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FA
 bad = [(t, words.patience(t)) for t in WHOLE.split("|") if words.patience(t) > .1]; check("a whole sentence", not bad, bad)
 bad = [(t, words.patience(t)) for t in LACK.split("|") if words.patience(t) < 1.1]; check("something has to follow", not bad, bad)
 bad = [(t, words.patience(t)) for t, s in AS_EVER.items() if abs(words.patience(t) - s) > .01]; check("the others as ever", not bad, bad)
+# ---- cut off or kept waiting: he stops in the middle of a sentence that sounds whole, or his whole sentence ends with a word like "on" ----
+CUT_OFF = "Tell Bob I'm|Check whether|Open the file that I|Open the document I was|Close everything except|Show me the emails from last|Open the, you know,|Send it to, hmm|Remind me tomorrow to call|Make the text a bit more|Text mom that I'll be|Write down that the meeting is|What I want is|Can you|Could you please|What should I|Why does it|How do I|Let me know when|Can you tell me why|Tell Ann I'm in|What are you going to|What is the capital of|Put it on the"
+KEPT_WAITING = "Close the tab I'm on.|Open the project we talked about.|Show me what you're working on.|Open the page I was looking at.|What is this for|What are you looking for|What's the weather like|What does it look like|Who are they talking to|What is it made of|Fill it in.|Click on About.|Tell me why.|Make it a bit bigger.|Remind me to call Tom.|What did he say?|Can you help me?|Let me know when it's done.|Scroll down until you find it.|Play World War I|Take me to the ER"
+soonest = lambda t: .05 if reflex.shaped(reflex.gist(t)) and not words.trails(t) else words.patience(t)      # as app.py does it: a short command does not wait at all
+bad = [(t, soonest(t)) for t in CUT_OFF.split("|") if soonest(t) < 1.1]; check("he is not cut off", not bad, bad)
+bad = [(t, soonest(t)) for t in KEPT_WAITING.split("|") if soonest(t) > .5]; check("he is not kept waiting", not bad, bad)
+bad = [(t[:12], round(s, 2)) for t in ("you know ", "the my ", "what i ", "the file i ", "fill it ", "until you ", "why do i ") for a in [time.perf_counter()] for _ in [words.patience(t * (3000 // len(t)))] for s in [time.perf_counter() - a] if s > .5]; check("a very long text costs little", not bad, bad)
 tongue.use("de"); check("another language as ever", words.patience("Schick Karen die Rechnung") == words.settles("Schick Karen die Rechnung"), ""); tongue.use("en")
 check("a model for the sound", (words.patience("The mats arrived", .9), words.patience("Send it to Karen.", .1), words.patience("Set the arm to", .99)) == (.1, 1.4, 3.0))
 
@@ -45,6 +52,8 @@ for think, least, most in ((.05, .05, .35), (2.0, .4, .7)):       # the brain is
 def once():
     c = call(); says(c, "Send the invoice."); says(c, "To Karen.", .8); time.sleep(.9); c.s.state = "over"; return [k["text"] for _, kind, k in c.log if kind == "heard"] == ["Send the invoice. To Karen."], c.log
 timed("waits for the rest", once)
+c = call(think=3.0); says(c, "Look for the invoice in"); c.s.stop(); says(c, "Open the calculator.")
+check("Stop during a pause: the next request begins with its own words", c.s.piece[0] == "Open the calculator.", c.s.piece); c.s.state = "over"
 
 def slow_speaker(before):
     """He always stops for a second in the middle. Closed after the first half, or did it wait?"""
@@ -65,6 +74,132 @@ ears.read, ears.voices, got, given = lambda model, sound, likely=None: "Open it"
 for judge, want in ((lambda sound: (given.append(len(sound)), .8)[1], .8), (lambda sound: 1 / 0, None)):
     e = ears.Ears(lambda *a: got.append(e.sure), Fake(), whole=True, ending=judge); e.up.wait(5); noise = np.random.default_rng(1).normal(0, .1, 16000); sound = np.concatenate((np.zeros(8000), noise, np.zeros(16000)))
     e.feed((sound * 32767).clip(-32768, 32767).astype(np.int16).tobytes()); time.sleep(.6); check("the ears ask it" if want else "it breaks, and he is heard all the same", got == [want] and (not want or given and 16000 < given[0] < 24000), (got, given, e.failed)); got.clear(); e.close()
+
+def room(*parts, late=0):
+    """What the ears take for one phrase each, in seconds of sound. parts: seconds and loudness. Everything above a whisper is a voice here, noticed so many frames late."""
+    seen, run = [], [0]; rng = np.random.default_rng(2)
+    def talks(frame): run[0] = run[0] + 1 if np.abs(frame).mean() > .004 else 0; return float(run[0] > late)
+    ears.voices, ears.read = lambda: talks, lambda model, sound, likely=None: (seen.append(len(sound) / 16000), "Open it")[1]
+    said = []; e = ears.Ears(lambda *a: said.append(seen[-1]), Fake(), whole=True); e.up.wait(5); a = np.concatenate([rng.normal(0, 1, int(s * 16000)) * loud for s, loud in ((1, 0), *parts, (.6, 0))])
+    e.feed((a * 32767).clip(-32768, 32767).astype(np.int16).tobytes()); e.sound.put(None); end = time.time() + 5
+    while not e.sound.empty() and time.time() < end: time.sleep(.01)
+    time.sleep(.2); return said
+r = room((1.5, .1), (6, .04)); check("a television goes on behind him: his request is over all the same", len(r) == 2 and r[0] < 3.8, r)
+r = room((1.5, .1), (.8, .05)); check("he says the end softly: that is his as well", len(r) == 1 and r[0] > 2.3, r)
+r = room((1.5, .1), (.8, .05), (.5, .1), (.8, .05), (.5, .1)); check("softly in between, and it stays one", len(r) == 1, r)
+r = room((.4, .1), (1.3, .045), (.2, .08), (1.3, .045)); check("one loud word first, and the long rest at half of it stays one sentence", len(r) == 1 and r[0] > 3.2, r)
+r = room((.4, .1), (4, .055)); check("a shout, and then he talks on far softer: that may become two, but nothing of it is lost", len(r) < 3 and sum(r) > 4.4, r)
+r = room((.6, .1), (4, .055)); check("the first words are nearly twice as loud as the rest: one sentence", len(r) == 1 and r[0] > 4.4, r)
+r = room((1.5, .1), late=8); check("he is noticed late, and his first sound is there", len(r) == 1 and r[0] > 1.6, r)
+
+def odd_mic(*parts, vad=None, offset=0.0, piece=512, tail=b""):
+    """What a strange microphone delivers. parts: seconds and loudness. When each phrase began and ended after the first sample, by the clock of this PC, and how loud it was."""
+    seen, clock, real, rng = [], [0.0], ears.time, np.random.default_rng(4); ears.voices, ears.read = lambda: vad, lambda model, sound, likely=None: "Open it"
+    ears.time = Fake(perf_counter=lambda: clock[0], sleep=time.sleep)
+    try:
+        e = ears.Ears(lambda text, began, ended: seen.append((round(began, 2), round(ended, 2), round(e.level, 4))), Fake(), whole=True); e.up.wait(5); a = np.concatenate([rng.normal(0, 1, int(s * 16000)) * loud for s, loud in parts]) + offset
+        a = (a * 32767).clip(-32768, 32767).astype(np.int16)
+        for i in range(0, len(a), piece): clock[0] = min(i + piece, len(a)) / 16000; e.feed(a[i:i + piece].tobytes() + tail)
+        e.sound.put(None); end = time.time() + 5
+        while not e.sound.empty() and time.time() < end: time.sleep(.01)
+        time.sleep(.2); return seen
+    finally: ears.time = real
+near = lambda r, *want: len(r) == len(want) and all(abs(x - y) < .07 for got, (b, e) in zip(r, want) for x, y in ((got[0], b), (got[1], e)))
+SAYS = (1, .0005), (1.5, .08), (1, .0005)
+plain = odd_mic(*SAYS); check("a plain microphone: from his first sound to his last", near(plain, (1, 2.5)), plain)
+r = odd_mic(*SAYS, offset=.1); check("a microphone with a constant offset: heard the same, and as loud", near(r, (1, 2.5)) and abs(r[0][2] - plain[0][2]) < .002, r)
+r = odd_mic(*SAYS, piece=8000); check("half a second arrives in one piece: he said it no later", near(r, (1, 2.5)), r)
+r = odd_mic(*SAYS, tail=b"\0"); check("half a number at the end of each piece: heard all the same", near(r, (1, 2.5)), r)
+voice = lambda frame: float(frame.std() > .0006)
+r = odd_mic((1, .0001), (.6, .004), (.6, .0012), (.4, .004), (.6, .0012), (1, .0001), vad=voice); check("a very quiet microphone: his soft words belong to it, and it stays one", near(r, (1, 3.2)), r)
+r = odd_mic((1, .0001), (2, .0012), (1, .0001), vad=voice); check("only something as faint as that: nobody speaks to it", not r, r)
+r = odd_mic((1, .0001), (1.5, .08), (2, .0012), vad=voice); check("something faint behind a normal voice does not hold it up", near(r, (1, 2.5)), r)
+def gone(*_): raise RuntimeError("CUDA failed with error unknown")        # after a sleep, on a PC that has only the model for the graphics card
+had, ears.read, ears.load, over = (ears.read, ears.load), gone, gone, []; e = ears.Ears(lambda *a: over.append("heard"), Fake(), whole=True, nothing=lambda: over.append("nothing")); e.up.wait(5)
+for i in range(0, len(sound), 512): e.feed((sound[i:i + 512] * 32767).clip(-32768, 32767).astype(np.int16).tobytes())
+end = time.time() + 5
+while time.time() < end and (e.model or e.talking): time.sleep(.01)
+check("the model is gone in the middle of a sentence: he does not count as talking for ever", (e.model, e.talking, over) == (None, False, ["nothing"]), (e.model, e.talking, over)); ears.read, ears.load = had
+
+def hung_up(late=False):
+    """He hangs up, or the line drops, in the middle of a sentence: no quiet comes after it, the microphone is just gone."""
+    was, ears.read, heard = ears.read, lambda model, sound, likely=None: str(round(len(sound) / 16000, 1)), []        # what it hears is how long it was
+    if late:
+        reading, back, read = threading.Event(), threading.Event(), ears.read
+        ears.read = lambda *a: (reading.set(), back.wait(5), read(*a))[-1]
+    c = call(); s = c.s; s.ears = e = ears.Ears(lambda text, *t: heard.append((s.state, float(text))), Fake(), whole=True, nothing=lambda: None); e.up.wait(5); talk, calm = ((x * 32767).astype(np.int16) for x in (noise[:12800], np.zeros(8000)))
+    s.stop, s.push, s.log, s.file, s.dictation, s.voice, s.speakers, s.wake = lambda **k: None, lambda **k: None, lambda *a, **k: None, None, Fake(on=False), Fake(hang_up=lambda: None), Fake(clean=lambda data: data), None
+    s.desktop.eager, s.held = False, 0.0
+    def mic(*what):
+        for x in np.array_split(np.concatenate(what), 9): s.sound(x.tobytes())
+        time.sleep(.4)
+    s.state = "live"; mic(calm, talk)
+    if late: s.sound(calm.tobytes()); blocked = reading.wait(3)
+    before = e.talking; s.finish("he hung up")
+    if late: s.state = "live"; back.set()        # the last words of the old call come back only now
+    time.sleep(.4); after = e.talking
+    s.state = "live"; mic(talk, calm); s.state = "over"; e.close(); ears.read = was; new = [n for state, n in heard if state == "live"]
+    return (not late or blocked) and before and not after and len(new) == 1 and new[0] < 1.4, (before, after, heard)
+timed("he hangs up in the middle of a sentence: it is not the beginning of the next call", hung_up)
+timed("the next call opens before his last words come back: only the new words count", lambda: hung_up(True))
+
+def stopped():
+    """The Stop button interrupts a read, without closing this call. Only the next breath gets through."""
+    reading, back, fresh = threading.Event(), threading.Event(), threading.Event()
+    was, heard, s = ears.read, [], call().s
+    def read(*a):
+        if reading.is_set():
+            return "fresh"
+        reading.set()
+        back.wait(5)
+        return "old"
+    def deliver(text, *t):
+        heard.append(text)
+        if text == "fresh":
+            fresh.set()
+    ears.read = read
+    s.ears = e = ears.Ears(deliver, Fake(), whole=True)
+    try:
+        chunk = (sound * 32767).clip(-32768, 32767).astype(np.int16).tobytes()
+        e.up.wait(3)
+        e.feed(chunk)
+        blocked = reading.wait(3)
+        s.stop()
+        e.feed(chunk)
+        back.set()
+        check("Stop while reading: only the new request reaches this same call", blocked and fresh.wait(3) and s.state == "live" and heard == ["fresh"], heard)
+    finally:
+        back.set()
+        e.close()
+        s.state, ears.read = "over", was
+stopped()
+
+def delivering(stage):
+    """Stop after recognition but before local playback checks or the final handoff to the planner return."""
+    s, sent, blocked, back = call().s, [], threading.Event(), threading.Event()
+    def hold(*a):
+        blocked.set()
+        back.wait(5)
+        return False
+    s.jobs.put = sent.append
+    text, at = "Open the calculator.", time.perf_counter()
+    if stage == "playback":
+        s.played = hold
+        deliver = lambda: s.turn_here(text, at - .5, at)
+    else:
+        s.beside, s.piece = hold, (text, at)
+        deliver = lambda: s.turn_over(text, at, s.epoch)
+    returned = threading.Event()
+    worker = threading.Thread(target=lambda: (deliver(), returned.set()), daemon=True)
+    worker.start()
+    paused = blocked.wait(3)
+    s.stop()
+    back.set()
+    worker.join(3)
+    check("Stop during " + stage + ": no old request enters the new queue", paused and returned.is_set() and not s.piece[0] and not sent, (s.piece, sent))
+    s.state = "over"
+delivering("playback")
+delivering("handoff")
 
 c = call(think=.05); c.s.ears.sure = .1; at = says(c, "The total looks wrong."); time.sleep(.9); check("the sound says that more is coming", not c.closed(), c.log); c.s.state = "over"
 

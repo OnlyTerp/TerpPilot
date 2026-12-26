@@ -3,6 +3,7 @@
     python lab/real_test.py list [part ...]       what each part would do. Changes nothing, runs everywhere. --whole: every command in full
     python lab/real_test.py jobs [part ...]       the names of the parts, for .github/workflows/real.yml
     python lab/real_test.py table FOLDER          one table from the results that lie there
+    python lab/real_test.py record FOLDER FILE RUN     the same as a file for results/, with the address of the run it came from
     python lab/real_test.py PART ...              does it. Refuses everywhere but on a machine of GitHub's own
 
 It installs and removes programs, stops services and fills a drive, so it may never run on somebody's PC. TerpPilot is the real program with its real windows. Only the
@@ -88,6 +89,7 @@ class Run:
         self.name, self.out, self.rows, self.kept = name, SEEN / name, [], {}
         self.asked, self.at, self.said, self.app, self.server = "", time.time(), "", None, None
         shutil.rmtree(self.out, ignore_errors=True); self.out.mkdir(parents=True)
+        (self.out / "commit.txt").write_text(os.environ.get("GITHUB_SHA") or "", "utf-8")          # what was tested here, for the record
 
     def go(self):
         try:
@@ -124,7 +126,7 @@ class Run:
                     self.app = dict(json.loads((self.out / "door.json").read_text("utf-8")), key=key)
                     self.log("TerpPilot is open", self.app["pid"], "as administrator" * self.app["admin"])
                     if self.app["admin"] and self.name in ("question", "level"): raise Unable("TerpPilot can only be started as administrator on this machine, and then Windows has nothing to ask")
-                    if self.app["admin"]: self.row("TerpPilot's own rights", "it could only be started as administrator here", True)
+                    if self.app["admin"]: self.row("TerpPilot's own rights", "it could only be started as administrator here", None)          # a normal user's rights were not tried then
                     return
                 time.sleep(.3)
             self.log("it did not open.", (self.out / "app.txt").read_text("utf-8", "replace")[-3000:] if (self.out / "app.txt").exists() else "")
@@ -405,9 +407,23 @@ def inside(out):
 
 
 # ---- the table ------------------------------------------------------------------------------------------
+def rows_in(folder):
+    return [r for f in sorted(Path(folder).rglob("result.json")) for r in json.loads(f.read_text("utf-8"))]
+
+
+def record(folder, to, run):
+    rows = rows_in(folder); right, tried = [r for r in rows if r["ok"] is True], [r for r in rows if r["ok"] is not None]
+    parts = {p: [r for r in tried if r["part"] == p] for p in dict.fromkeys(r["part"] for r in rows)}; untried = [p for p, x in parts.items() if not x]; parts = {p: x for p, x in parts.items() if x}          # where nothing was tried, nothing was right either
+    commits = sorted({x for f in Path(folder).rglob("commit.txt") if (x := f.read_text("utf-8").strip())})
+    if len(commits) > 1: sys.exit(f"These results are from different commits, so they are no single record: {', '.join(commits)}")
+    whole = dict(version=(ROOT / "VERSION").read_text("utf-8").strip(), commit="".join(commits) or "not known", day=time.strftime("%Y-%m-%d"), run=run, how="lab/real_test.py on machines of GitHub that are thrown away. The model is a script; every line is what Windows or the program answered afterwards.",
+                 parts=len(parts), parts_not_tried=untried, parts_all_right=sum(all(r["ok"] for r in x) for x in parts.values()), right=len(right), of=len(tried), not_tested=[f"{r['part']}: {r['what']}" for r in rows if r["ok"] is None],
+                 programs={r["asked"].strip("()"): r["says"] for r in rows if r["what"] == "version"}, results=[{"took" if k == "seconds" else k: v for k, v in r.items()} for r in tried])         # so that lab/docs_test.py can count it again; "seconds" there is how long a setup took
+    Path(to).write_text(json.dumps(whole, indent=1, ensure_ascii=False) + "\n", "utf-8"); return f"{len(right)} of {len(tried)}, {whole['parts_all_right']} of {len(parts)} parts, in {to}" + f". Nothing was tried in: {', '.join(untried)}" * bool(untried)
+
+
 def table(folder):
-    rows, cell = [], lambda x: str(x).replace("|", "\\|").replace("<", "&lt;").replace("\n", " ")
-    for f in sorted(Path(folder).rglob("result.json")): rows += json.loads(f.read_text("utf-8"))
+    rows, cell = rows_in(folder), lambda x: str(x).replace("|", "\\|").replace("<", "&lt;").replace("\n", " ")
     out = ["| | part | what was asked | what Windows says afterwards | seconds |", "|---|---|---|---|---|"]
     out += [f"| {'ok' if r['ok'] else 'not tested' if r['ok'] is None else '**not so**'} | {r['part']} | {cell(r['asked'])} | {cell(r['what'])}: {cell(r['says'])} | {r['seconds']} |" for r in rows]
     gone = [p for p in PARTS if p not in {r["part"] for r in rows}]
@@ -429,6 +445,7 @@ def main():
             t = Plan(a.whole); PARTS[n](t); print(f"{n}: {PARTS[n].__doc__}", *t.lines, "", sep="\n")
     elif first == "jobs": print(json.dumps(chosen(rest)))
     elif first == "table" and rest: print(table(rest[0]))
+    elif first == "record" and len(rest) == 3: print(record(*rest))
     elif first == "app" and rest: inside(Path(rest[0]))
     else:
         allowed()

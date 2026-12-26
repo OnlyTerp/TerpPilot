@@ -10,7 +10,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.path.appe
 import accounts
 CLAUDE = accounts.program("claude")
 import soak_test as soak                        # the stand-ins for the brain and the driver
-import agents, app, outside, pc, waits, words
+import agents, app, callers, outside, pc, waits, words
 from agents import Agents
 from agent_connect.adapters import claude as adapter
 from agent_connect.hub import Hub
@@ -134,6 +134,7 @@ says = lambda out: json.loads(out)["hookSpecificOutput"]["decision"] if out else
 
 
 def door():
+    app.callers = soak.Fake(behind=lambda port, own: callers.Caller("claude", "Claude Code", "Signed by Anthropic, PBC\nC:/claude.exe", signed=True))      # what Windows says of the real one: here Python starts the hook. agentlog_test.py and the part real go the whole way
     s, sv, a = rig(); up = lambda what="": until(lambda: s.pending and what in s.pending["item"] and s.pending, 8)
     r = run(bash("npm test")); p = up(); check("the question is on his card, with the session and the whole command", p and p["who"] == "Claude Code in billing" and p["item"].startswith("npm test"), p); s.answer(True, "click"); out = r(); check("his yes is the answer, and only for this once", says(out[0]) == dict(behavior="allow"), out)
     r = run(bash('git commit -m "a  b" <<X\n\n    c\nX')); p = up("commit"); check("to the letter, with its empty lines and spaces", '"a  b" <<X\n\n    c\nX' in p["item"], p["item"]); job = s.outside.now = soak.Fake(halted=False, put=lambda r: 0); s.outside.end(job); s.outside.now = None; check("another program that ends its own job does not end this question", s.pending is p and not p["done"].is_set()); s.answer(False, "click"); r()

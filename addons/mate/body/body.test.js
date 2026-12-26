@@ -49,7 +49,7 @@ test('footing: up, lava, a drop, sand, and headroom for a step', () => {
   assert.equal(next({ do: 'dig', at: { x: 0, y: 9, z: 0 }, leaf: true }), undefined); assert.equal(next({ do: 'dig', at: { x: 0, y: 8, z: 0 }, leaf: true }), 'straight down')
   assert.equal(next({ do: 'dig', at: { x: 1, y: 10, z: 0 }, holds: true }), 'lava behind it')
   const step = { do: 'step', to: { x: 1, y: 6, z: 0 } }
-  assert.equal(next(step, { ways: [way(1, { y: 6, drop: 4 })] }), 'a drop'); assert.equal(next(step, { ways: [way(1, { y: 6, drop: 3 })] }), undefined); assert.equal(next(step, { ways: [way(1, { y: 6, lava: true })] }), 'lava')
+  assert.equal(next(step, { ways: [way(1, { y: 6, drop: 4 })] }), 'a drop'); assert.equal(next(step, { ways: [way(1, { y: 6, drop: 3 })] }), undefined); assert.equal(next(step, { ways: [way(1, { y: 6, drop: 5, water: true })] }), undefined); assert.equal(next(step, { ways: [way(1, { y: 6, lava: true })] }), 'lava')
 })
 test('it changes nothing it is given', () => { for (const c of CASES.slice(1)) { const s = state(c[0]), was = JSON.stringify(s); reflex(s); assert.equal(JSON.stringify(s), was) } })
 

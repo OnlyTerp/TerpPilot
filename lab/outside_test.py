@@ -62,8 +62,21 @@ def rules():
     try: o.note(job, dict(status="done"), 5); told = (HOME / "agents.jsonl").read_text("utf-8"); (HOME / "agents.jsonl").unlink()
     except Exception as e: told = repr(e)
     check("a goal with half an emoji is written down like any other", '"asked": "write to Ada ?"' in told, told)
+
     nothing()
     adding()
+
+def halves():
+    """Windows cuts a long title off after so many letters, and that can be in the middle of an emoji."""
+    import http.server
+    answer = json.dumps(dict(status="done", say="ok", view='Window "Trip \U0001f600 and \ud83d"')).encode()
+    class Stand(http.server.BaseHTTPRequestHandler):
+        def do_POST(s): s.rfile.read(int(s.headers["Content-Length"])); s.send_response(200); s.send_header("Content-Length", str(len(answer))); s.end_headers(); s.wfile.write(answer)
+        def log_message(s, *a): pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stand); threading.Thread(target=server.serve_forever, daemon=True).start()
+    (HOME / "agents.key").write_text("k", "utf-8"); was, terppilot.port = terppilot.port, lambda: server.server_port
+    said = terppilot.words(terppilot.ask("look", "x")); terppilot.port = was; server.shutdown(); server.server_close(); (HOME / "agents.key").unlink()
+    check("half an emoji on the screen does not end the MCP server", said.encode("utf-8", "replace").decode() == said and "\U0001f600 and ?" in said, ascii(said))
 
 
 def nothing():
@@ -104,19 +117,6 @@ def adding():
     finally: terppilot.__file__ = had
     check("PowerShell ends such a text at a curly apostrophe as well, so each kind stands there twice", "O\u2019\u2019Neil''s $Work" in said, said)
     page = (Path(app.__file__).parent / "ui/panel.html").read_text("utf-8"); check("the settings page shows that line", "line=set.connect||" in page and "connect=terppilot.connect()" in Path(app.__file__).read_text("utf-8"))
-
-
-def halves():
-    """Windows cuts a long title off after so many letters, and that can be in the middle of an emoji."""
-    import http.server
-    answer = json.dumps(dict(status="done", say="ok", view='Window "Trip \U0001f600 and \ud83d"')).encode()
-    class Stand(http.server.BaseHTTPRequestHandler):
-        def do_POST(s): s.rfile.read(int(s.headers["Content-Length"])); s.send_response(200); s.send_header("Content-Length", str(len(answer))); s.end_headers(); s.wfile.write(answer)
-        def log_message(s, *a): pass
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stand); threading.Thread(target=server.serve_forever, daemon=True).start()
-    (HOME / "agents.key").write_text("k", "utf-8"); was, terppilot.port = terppilot.port, lambda: server.server_port
-    said = terppilot.words(terppilot.ask("look", "x")); terppilot.port = was; server.shutdown(); server.server_close(); (HOME / "agents.key").unlink()
-    check("half an emoji on the screen does not end the MCP server", said.encode("utf-8", "replace").decode() == said and "\U0001f600 and ?" in said, ascii(said))
 
 
 def main():

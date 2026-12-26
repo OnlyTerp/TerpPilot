@@ -56,6 +56,17 @@ def rules():
     for secret, line in SECRETS.items():
         check(f"not written down: {line[:44]}", secret not in privacy.scrub(line) and privacy.GONE in privacy.scrub(line), privacy.scrub(line))
     check("everything else is written as it was", all(privacy.scrub(x) == x for x in PLAIN), [privacy.scrub(x) for x in PLAIN if privacy.scrub(x) != x])
+    class Laptop:                               # open three hours a day and never switched off. A wait only counts while it is awake, the clocks run on
+        def __init__(self): self.awake, self.seen = 0.0, None
+        def __getattr__(self, name): return getattr(time, name)
+        def time(self): return began + 8 * self.awake
+        def monotonic(self): return 8 * self.awake
+        def wait(self, seconds): self.seen = self.seen or not late.exists() and 8 * self.awake / 86400; self.awake += seconds; return self.awake > 5 * 86400
+    late, began = HOME / "laptop/calls/late.jsonl", time.time(); late.parent.mkdir(parents=True); late.write_text("{}"); (HOME / "laptop/settings.json").write_text('{"keep": 2}')
+    p = privacy.Privacy.__new__(privacy.Privacy); p.host, p.off = Fake(data=HOME / "laptop", log=lambda *a, **k: None), Laptop(); privacy.time = p.off
+    try: p.daily()
+    finally: privacy.time = time
+    check("a laptop that sleeps most of the day: a log that stays two days is gone after three, and not after eight", 2 <= p.off.seen <= 3.5, p.off.seen)
     s = session(privacy); p = privacy.Privacy(s.host); s.host.addons["privacy"] = p
     text = lambda: "".join(f.read_text("utf-8") for f in s.data.rglob("*") if f.is_file())
     s.logs.mkdir(parents=True, exist_ok=True); s.file = open(s.logs / "2026-01-01_000000.jsonl", "a", encoding="utf-8")
@@ -81,10 +92,16 @@ def rules():
     try: p.serve(dict(do="privacy", act="forget", **{"for": "10 minutes"}), None); no = False
     except pc.Trouble: no = True
     check("a model cannot forget for him, whatever words he used", no and len(s.asked) == 1 and "just now" in text(), s.asked); s.asked.clear(); s.answer_ = True
+    s.truth = ("earlier request", time.perf_counter())
+    s.traced.append((time.perf_counter(), ["earlier", "request"], False))
     ask = lambda said: (setattr(s.host, "said", said), p.serve(p.quick(reflex.plain(said), object()), None))[1]
+    seen = s.data / "memory/noticed.json"; seen.parent.mkdir(exist_ok=True); rows = [[int(time.time()) - 86400, "open OBS"], [int(time.time()) - 60, "mute"]]; seen.write_text(json.dumps(dict(rows=rows, no=["a" * 16])), "utf-8")        # nobody here has the add-on notices, as when he left it out
+    s.host.addons["trail"] = trail = Fake(lists={(1, 1): Fake(when=now - 900), (1, 2): Fake(when=now - 60)})
     told = ask("Forget the last ten minutes.")
-    left = text()
+    check("neither an echo nor a correction is left for his next request", not s.traced and not s.sure_of())
+    left = text(); check("the lists of results he looked at since then are gone as well", list(trail.lists) == [(1, 1)], trail.lists); del s.host.addons["trail"]
     check("forget the last ten minutes: gone everywhere", not re.search("just now|new b|only new|agent new|Rome", left) and not (s.logs / "c.jsonl").exists() and not s.recent and len(s.terppilot.past.done) == 1, left)
+    check("also what was noticed, with the add-on for that switched off", "notices" not in s.host.addons and json.loads(seen.read_text("utf-8")) == dict(rows=rows[:1], no=["a" * 16]), seen.read_text("utf-8"))
     check("and what is older stays", all(x in left for x in ("long ago", "old b", "agent old", "He has a dog")), left)
     check("he said it himself, so it did not ask", not s.asked and s.goals >= app.FRESH, s.asked)
     check("it says what it cannot take back", "ChatGPT and Claude" in told, told)
@@ -121,10 +138,15 @@ def rules():
     check("and nothing outside its own folder", (outside_ / "keep.txt").exists())
     s.file.close(); s.file = None
 
+    log = s.logs / "damaged.jsonl"
+    log.write_text('{"kind":"heard","text":"tea"}\n[]\n{}\n{"kind":"heard","text":4}\n{"kind":"said","text":"(private window)"}\n{"kind":"said","text":"Okay"}\n{"kind":', "utf-8")
+    check("a damaged log leaves only the words of the call for the next one", s.earlier() == [("user", "tea"), ("assistant", "Okay")])
+    log.unlink()
+
     # old logs
     old = s.logs / "old.jsonl"; old.write_text(line(now - 40 * 86400, "x"), "utf-8"); os.utime(old, (now - 40 * 86400,) * 2)
     young = s.logs / "young.jsonl"; young.write_text(line(now, "x"), "utf-8"); (s.data / "settings.json").write_text('{"keep": 0}'); privacy.tidy(s.data, p.days())
-    kept = old.exists(); (s.data / "settings.json").write_text("{}"); privacy.tidy(s.data, p.days())
+    kept = old.exists(); (s.data / "settings.json").write_text(json.dumps(dict(keep=privacy.KEEP))); privacy.tidy(s.data, p.days())
     check("logs go after 30 days, or never if he says 0", kept and not old.exists() and young.exists() and p.days() == 30)
 
     (s.data / "settings.json").write_text('{"keep": 0'); check("damaged settings delete nothing", p.days() == 0)
@@ -134,6 +156,17 @@ def rules():
         if settings: (d / "settings.json").write_text(settings)
         return app.Server(port=47692, logs=d / "calls").settings["keep"], json.loads((d / "settings.json").read_text())
     check("his logs from before stay, new ones have an end, and his choice stands", server("had", '{"record": false}', True) == (0, dict(record=False, keep=0)) and server("new")[0] == 30 and server("chose", '{"keep": 7}', True)[0] == 7)
+
+    # An old settings file says nothing about how long logs stay. What if the first start cannot write that down?
+    for name, settings in (("before", '{"record": false}'), ("gone", None), ("cut", '{"keep":')):
+        data = HOME / name; log = data / "calls/old.jsonl"; log.parent.mkdir(parents=True); log.write_text("{}"); os.utime(log, (now - 40 * 86400,) * 2)
+        if settings: (data / "settings.json").write_text(settings)
+        def full(fd): raise OSError(28, "full")
+        sync, os.fsync = os.fsync, full
+        try: server_ = app.Server(port=47692, logs=log.parent)
+        finally: os.fsync = sync
+        before = privacy.Privacy.__new__(privacy.Privacy); before.host = Fake(data=data); privacy.tidy(data, before.days())
+        check(f"disk full at the first start: the old log stays ({name})", server_.settings["keep"] == before.days() == 0 and log.exists(), (server_.settings["keep"], before.days(), log.exists()))
 
     # names
     n = privacy.names; n.add("Chase"); n.add("x.com"); n.add("gmail")

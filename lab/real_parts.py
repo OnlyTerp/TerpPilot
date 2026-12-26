@@ -305,6 +305,7 @@ def tour(t, name, line, private, tools=None):
     does = lambda *steps: [[*steps, dict(do="look")], done]
     text = t.word()
     t.start(f"{name} with three tabs", [*line[:-1], t.page("Mail"), t.page("Notes"), t.page("Shop")], title="Practice")
+    t.do("gives the browser a moment: right after its start Vivaldi puts another tab in front by itself", "Start-Sleep 4; 'done'")
     t.ask("switch to the tab Practice Notes", steps=[[dict(do="tab", id="Practice Notes", say="Here it is.")]]); t.saw("the page", "Notes: shown")
     t.ask("go to the tab with Practice Shop"); t.saw("the page", "Shop: shown")
     t.ask("which page is this and what does it say", steps=told); t.knew("Shop")

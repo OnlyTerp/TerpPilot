@@ -77,7 +77,7 @@ def winget():
     for place in [os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WindowsApps"), *os.environ.get("PATH", "").split(os.pathsep)]:
         if os.path.isabs(place) and os.path.exists(path := os.path.join(place, "winget.exe")):
             return [path]
-    raise Trouble("Windows' package manager, winget, is not on this PC. It comes with App Installer from the Microsoft Store")
+    raise Trouble("Windows' package manager, winget, is not on this PC. It comes with App Installer from the Microsoft Store. A Windows without the Store, such as LTSC or Server, gets it from github.com/microsoft/winget-cli/releases")
 
 
 def ask(*args, wait=60):
@@ -261,6 +261,7 @@ class Job:
         self.home, self.verb, self.rows, self.id = home, verb, rows, uuid.uuid4().hex[:8]
         self.name = f"{verb.capitalize()} {called(rows[0]) if len(rows) == 1 else f'{len(rows)} programs'}"
         self.state, self.step, self.result, self.begun, self.ended, self.halted, self.loading = "queued", "Waiting", "", time.time(), None, False, False
+        self.at = 0                             # how many of them it has begun with
 
     def fields(self):
         return dict(id=self.id, app="Programs", name=self.name, state=self.state, step=self.step, seconds=round((self.ended or time.time()) - self.begun), result=self.result, files=[], at=round(1000 * (self.ended or self.begun)))
@@ -275,6 +276,7 @@ class Job:
         for n, row in enumerate(self.rows, 1):
             if self.halted or self.home.closed:
                 break
+            self.at = n
             try:
                 code = self.go(row, f"{n} of {len(self.rows)}: {called(row)}, " if len(self.rows) > 1 else "")
                 if code is None:                # he stopped it while it was only being downloaded
@@ -359,7 +361,9 @@ def phase(text):
 IT = r"(?:it|this|that|(?:this|that) (?:one|app|program))"
 PC = r"(?: (?:from|on|off|to) (?:my|the|this) (?:pc|computer|laptop|machine|system))"
 # "Install the update", "install this extension", "install it from their site": somebody who sees the screen has to say what that is
-OTHER = re.compile(r"\b(?:extensions?|add ?ons?|plug ?ins?|mods?|drivers?|packages?|themes?|updates?|an?|some|something|fonts?|skills?|everything|all|button|page|version|pip|npm|it|this|that|these|those|them|one|first|second|last|from|with|using|in|on|for|by|if|when|then|windows)\b")
+OTHER = re.compile(r"\b(?:extensions?|add ?ons?|plug ?ins?|mods?|drivers?|packages?|themes?|updates?|an?|some|something|fonts?|skills?|everything|all|button|page|version|pip|npm|it|this|that|these|those|them|one|first|second|last|from|with|using|in|on|for|by|if|when|then|windows|"
+                   # "Uninstall Steam later", "... but keep my games", "... no wait, Teams", "install the dependencies", "... and install Teams": no name ends like that. After Effects and No Man's Sky are some
+                   r"later|tomorrow|tonight|today|(?<!^)(?:after(?! effects)|before|until|unless|once)|never ?mind|actually|wait|instead|but|(?<!^)(?:no|never)|not|nothing|and (?:then |also )?(?:(?:un)?install|open|launch|start|run|close|delete|remove|update|restart|reboot)|completely|dependenc(?:y|ies)|requirements|modules?|certificates?|dotfiles)\b|^(?:apps?|programs?|software)$")
 INSTALL = re.compile(rf"(?:download and |go )?install (?:me )?(?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?(?: again)?")
 REMOVE = re.compile(rf"(?:uninstall|un install|deinstall) (?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?|(?:remove|delete|get rid of) (?:the )?(?:(?:program|app) (.+?){PC}?|(.+?) (?:program|app){PC}?|(.+?){PC})")
 UPDATE = re.compile(rf"(?:update|upgrade) (?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?(?: to the (?:latest|newest)(?: version)?)?")
@@ -375,7 +379,7 @@ PICK = re.compile(rf"(?:(?:install|update|uninstall|remove|take|i (?:mean|want))
 
 class Programs:
     DO, PAGE, WHOLE = {"program"}, ("work",), True          # WHOLE: his words as he wrote them, because "Notepad++" is not Notepad
-    PROMPT = '''{"do":"program","act":"install","name":"VLC"}  or remove, update (name "all"), updates (lists them). It asks itself'''
+    PROMPT = '''{"do":"program","act":"install","name":"VLC"}  or act remove, update (name "all"), updates (lists them). It asks itself'''
 
     def __init__(self, host):
         self.host, self.home, self.jobs, self.lock, self.busy_, self.closed = host, Path(host.data), [], threading.Lock(), False, False

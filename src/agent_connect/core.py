@@ -128,9 +128,9 @@ class Adapter:
         texts = [m["text"] for m in msgs[pos + 1:] if m["role"] == "agent" and (m.get("text") or "").strip()] if pos >= 0 else []
         return {"seen": pos >= 0, "done": pos >= 0 and not self.busy(conv), "text": texts[-1] if texts else ""}
 
-    def _mine(self, conv: dict, receipt: dict):
+    def _mine(self, conv: dict, receipt: dict, msgs: Optional[List[dict]] = None):
         """Where our message stands in the transcript. An older message with the same words does not count."""
-        msgs = self.read(conv, last=1000, full=True)
+        msgs = self.read(conv, last=1000, full=True) if msgs is None else msgs
         by_id = next((i for i, m in enumerate(msgs) if m.get("client") and m["client"] == receipt.get("id")), -1)
         if by_id >= 0:
             return by_id, msgs
@@ -212,8 +212,9 @@ _APPS: Dict[str, str] = {
     "agy": "agent_connect.adapters.agy:AgyAdapter",
     "claude": "agent_connect.adapters.claude:ClaudeAdapter",
     "codex": "agent_connect.adapters.codex:CodexAdapter",
+    "t3": "agent_connect.adapters.t3:T3Adapter",
 }
-_ALIASES = {"antigravity": "agy"}
+_ALIASES = {"antigravity": "agy", "t3code": "t3", "t3-code": "t3"}
 
 
 def app_names() -> List[str]:

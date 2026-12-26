@@ -2,7 +2,7 @@ name: Paint itself
 # Today's Paint is only in Windows 11, and GitHub has that for ARM. So this opens the real one, draws, takes it back and looks at the page.
 on:
   push:
-    branches: ['try-*']
+    branches: ['try-*', next]
     paths: [src/strokes.py, src/scene.py, src/undo.py, lab/paint_test.py, .github/workflows/paint.yml]
   pull_request:
     paths: [src/strokes.py, src/scene.py, src/undo.py, lab/paint_test.py, .github/workflows/paint.yml]

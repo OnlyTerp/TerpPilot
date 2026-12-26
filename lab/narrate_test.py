@@ -66,7 +66,7 @@ class Shop:
 class Call:
     """A whole call without a window: the real session, planner loop, voice and add-on. The window plays what it is sent, as far as `plays` says."""
     def __init__(self, steps=False):
-        self.shop, self.pushed, self.logs, self.plays = Shop(), [], [], True
+        self.shop, self.pushed, self.logs, self.plays, self.sounds = Shop(), [], [], True, queue.Queue(); threading.Thread(target=self.window, daemon=True).start()
         s = self.s = app.Session.__new__(app.Session); s.data, s.alone, s.state, s.epoch, s.hush, s.goes_on = HOME, True, "live", 1, False, False
         HOME.mkdir(parents=True, exist_ok=True); (HOME / "settings.json").write_text(json.dumps(dict(steps=steps)), "utf-8")
         s.jobs, s.pending, s.answered, s.active, s.lane, s.asking, s.outcome, s.asked = queue.Queue(), None, 0.0, None, threading.RLock(), threading.Lock(), None, (0.0, 0.0)
@@ -83,7 +83,10 @@ class Call:
     def push(self, **m):
         self.pushed.append(m)
         if m["t"] == "say steps": (HOME / "settings.json").write_text(json.dumps(dict(steps=m["on"])), "utf-8")
-        if m.get("wav") and self.plays: threading.Thread(target=lambda: (self.v.spoke(m["n"], False), time.sleep(.01), self.v.spoke(m["n"], True)), daemon=True).start()
+        if m.get("wav") and self.plays: self.sounds.put(m["n"])
+
+    def window(self):               # plays one after the other, as the real one does
+        while True: n = self.sounds.get(); self.v.spoke(n, False); time.sleep(.01); self.v.spoke(n, True)
 
     def hears(self, text):          # he says it, and this PC's ears wrote it down
         now = time.perf_counter(); self.s.turn_here(text, now - .4, now)
@@ -206,7 +209,7 @@ def steps():
         else: check("the control, switch off: not one step is said", not any(re.search(r"(?i)\bclicked|set \w+ to", x) for x in all_said) and all_said[1] == "", all_said)
         c.close()
     c = Call(); said, asked = c.ask("Say every step out loud"); check("switched on by saying so", said == ["Okay, I say every step."] and asked == 0 and c.n.on(), (said, asked)); said, _ = c.ask("stop saying every step"); check("and off", not c.n.on() and len(said) == 1, said); c.close()
-    kept = []; app.Server.push(Fake(seen=queue.Queue(), early=None, set=lambda **k: kept.append(k)), t="say steps", on=True); check("the app writes that into the settings", kept == [dict(steps=True)], kept)
+    kept = []; app.Server.push(Fake(desk=None, seen=queue.Queue(), saw=lambda m: None, early=None, set=lambda **k: kept.append(k)), t="say steps", on=True); check("the app writes that into the settings", kept == [dict(steps=True)], kept)
 
 
 def questions():

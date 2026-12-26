@@ -1,10 +1,10 @@
-"""Pressing at the right moment: "press Claim the moment it appears", "click it when it turns green", "hit the target every time it shows up, for thirty seconds", "play this 2048".
+"""Pressing at the right moment: "press Claim the moment it appears", "click it when it turns green", "hit the target every time it shows up, for thirty seconds", "press the green ones, not the red ones", "press the odd numbers", "play this 2048".
 
 Asking a model at that moment would take a second or more. So his words become one exact condition first, and from then on this program watches the page and presses by itself.
 - It runs as an ordinary request: stop, Escape twice or anything else he asks for ends it, and so does the time he gave. Never longer than ten minutes.
 - What needs his yes anywhere else needs it here too: then he is asked at that moment, by the same card as always.
 - Before every press the name is read once more, and the page is asked whether the press arrives there. What moved, changed its words or has something lying over it is not pressed.
-- Only on web pages, and never in a game with other people in it.
+- On web pages, and in normal windows whose buttons are controls. Never in a game with other people in it, and never in a program that is a game.
 """
 import functools
 import re
@@ -15,17 +15,20 @@ from urllib.parse import urlsplit
 import gaming
 import handover
 import held
+import native
 import overlay
 import page as pages
 import reflex
 import tongue
 import words
 from fresh import changes
-from pilot import His, No, Stop, risky
+from pilot import CAPTION, FRAME, REFUSES, RISK, His, No, Stop, risky, whole
 from page import comtypes
 from pc import Trouble
 
 ONCE, EACH, LONGEST, COVERED = 300, 60, 600, 3          # seconds: how long one press is waited for, "every time" without a time, what nothing goes beyond, and how long something may lie over it
+QUIET, ANSWER = 6, .016         # seconds: "press the green ones" is over when nothing has come for so long; and how long a page needs to tell what really lies at a spot
+PAUSE = .002                    # seconds between the pointer, the button down and the button up
 PRESS = r"(?:press|click|hit|tap|push(?=.* button)|smash|whack)(?: on)?"          # "push my changes when it's live" is about something else
 NOW = r"(?:the (?:very |exact )?(?:moment|second|instant)(?: that)?|(?:right |immediately |exactly )?(?:when|once)|as soon as)"
 EVERY = r"(?:whenever|every time(?: that)?|each time(?: that)?|any time|as often as)"
@@ -40,13 +43,22 @@ RULES = [re.compile(x) for x in (
     rf"(?:{PRESS}) (?P<name>.+?) (?:(?P<once>{NOW})|(?P<each>{EVERY})) {IT}(?: |(?='s))(?:{TURNS}|{SAYS}|(?P<there>{THERE})){SPAN}",
     rf"(?:(?P<once>{NOW})|(?P<each>{EVERY})) {IT}(?: |(?='s))(?:{TURNS}|{SAYS}) (?:then )?{PRESS} (?P<name>.+?){SPAN}",
     rf"(?:(?P<once>{NOW})|(?P<each>{EVERY})) (?P<name>.+?)(?: |(?='s))(?P<there>{THERE}) (?:then )?{PRESS} (?:it|that|them){SPAN}")]
+PICK, SOME = rf"(?:(?:only|just) )?{PRESS} (?:(?:only|just) )?(?:(?:all|every|each)(?: of)? )?(?:(?:the|these|those) )?", r"(?:ones|targets?|dots?|circles?|balls?|bubbles?|balloons?|squares?|buttons?|lights?)"
+WHEN = rf"(?: (?P<each>{EVERY}|when|as soon as) (?:they|one|it) {THERE})?"
+BUT = r"(?: (?:and |but )?(?:not|never|leave|avoid|skip|ignore|(?:do not|don't|dont) (?:press|click|hit|tap|touch))(?: on)?(?: (?:the|any))? "
+GROUPS = [re.compile(x) for x in (              # several of a kind, and what is left alone
+    rf"{PICK}(?P<colour>{'|'.join(COLOURS)}) {SOME}{WHEN}{BUT}(?P<but>{'|'.join(COLOURS)})(?: {SOME})?)?{SPAN}",
+    rf"{PICK}(?P<numbers>odd|even) (?:numbers?|ones){WHEN}{BUT}(?:odd|even)(?: (?:numbers?|ones))?)?{SPAN}",
+    rf"{PICK}(?:(?P<many>\d+|[a-z]+(?: [a-z]+)?) )?(?P<name>target|dot|circle|ball|bubble|balloon|mole)s(?P<fast> (?:as (?:fast|quickly|quick) as (?:you can|possible)|one after (?:the other|another)))?{SPAN}")]
 PLAY = re.compile(rf"(?:play|solve|beat|win|finish)(?: (?P<what>this|it|2048|the game|this game|(?:this |the |a |a game of |a round of |some )2048)(?: (?:game|page))?)?(?: (?:until|till|up to|to)(?: (?:you (?:get|reach|have|hit)|i have|we have))?(?: (?:the|a))? (?P<goal>\d+)(?: tile)?)?{SPAN}")
+GAME = re.compile(r"(?<!\d)2048(?!\d)")
+PRESSED = {12, 30, 31, 37, 43, 44, 45, 46, 56, 57, 58, 62}         # what a click does something to, by the numbers Windows gives them: menu entry, link, tabs, button, box to tick, choice, list, and buttons that open one
 ASKS = re.compile(r"\b(?:moment|instant|second|as soon as|whenever|(?:every|each) time|when (?:it|the|that)|once (?:it|the|that)|2048|reaction)\b", re.I)
 POINTS = {"it", "that", "this", "there", "here", "the screen", "screen", "anywhere", "the page", "them", "one"}
 KEYS = re.compile(r"(?:me|him|her|us)\b.*|(?:the )?(?:enter|return|space(?: ?bar)?|esc(?:ape)?|tab|backspace|f\d+|(?:ctrl|control|alt|shift|windows?)\b.*|(?:(?:up|down|left|right) )?arrow)(?: key)?|(?:first|last|other|\w+ one)\b.*")      # "hit me up when it's ready", "press enter when ...": no name of a button
 VIDEO = re.compile(r"(?:^|\.)(?:youtube\.com|youtu\.be|twitch\.tv|vimeo\.com|netflix\.com)$")
 MOVING = re.compile(r"\b(?:targets?|dots?|circles?|balls?|bubbles?|balloons?|moles?|squares?)$")
-MORE = {"later", "all", "over", "not", "no", "without", "off", "again", "back"}        # "Claim now" is Claim, "Claim later" is not
+MORE = {"later", "all", "over", "not", "no", "without", "off", "again", "back", "out", "never", "none", "nothing"}        # "Claim now" is Claim, "Claim later" is not
 STAKES = re.compile(r"(?i)\b(?:bets?|wager|stake|gamble|bid|trade|deposit|tickets?|reserve|swap)\b")                    # money or a place that somebody else then does not get
 SHARED = re.compile(r"(?i)(?:^|\.)(?:lichess\.org|chess\.com|typeracer\.com|nitrotype\.com|kahoot\.it|boardgamearena\.com|jklm\.fun|1v1\.lol|roblox\.com|crazygames\.com/game/.*-io|(?:agar|slither|diep|krunker|skribbl|gartic|paper|shellshock|surviv|zombsroyale|hole|wormate|bonk|venge|smashkarts|evowars)\.io)$")
 OTHERS = ("players online", "opponent", "multiplayer", "matchmaking", "find match", "find a match", "other players", "players joined", "waiting for players")
@@ -75,8 +87,27 @@ def has(text, label):
     return bool(a) and len(b) < len(a) + 8 and any(b[i:i + len(a)] == a for i in range(len(b) - len(a) + 1))
 
 
+def several(text):
+    """"Press the green ones, not the red ones", "press the odd numbers", "hit all thirty targets" as a step, or nothing. "Press the green buttons" alone may be about two that are there: that is not for here."""
+    m = next((m for rule in GROUPS for m in [rule.fullmatch(text)] if m), None)
+    if not m:
+        return None
+    g = {k: v for k, v in m.groupdict().items() if v}
+    span, many = reflex.seconds(g["span"]) if "span" in g else None, reflex.number(g["many"]) if "many" in g else None
+    if "span" in g and not span or "many" in g and not many or g.get("but", 0) == g.get("colour", 1):
+        return None
+    if "colour" in g and not ("but" in g or "each" in g or re.search(r"\b(?:only|just)\b", text)) or "name" in g and not (g["name"] == "target" or many or "fast" in g):
+        return None
+    if not ({"span", "fast", "each", "but"} & g.keys() or "until i" in text) and (g.get("name") == "dot" and many and many < 10 or "colour" in g and not re.search(rf"\b{g['colour']} (?!buttons\b)\w+s\b", text)):
+        return None                             # "the three dots" and "the nine dots" are a menu, and "only click the green button", or "buttons", is about what is there
+    step = dict(do="react", **({"press": g["name"], "each": "moves"} if "name" in g else {"each": True}), **{k: g[k] for k in ("colour", "but", "numbers") if k in g}, **({"times": many} if many else {}), **({"new": True} if {"each", "colour"} <= g.keys() else {}))
+    return dict(step, all=True, **({"for": LONGEST} if "until i" in text else {"for": span} if span else {"more": True}))
+
+
 def meant(text):
     """"Press claim the moment it appears" as a step, or nothing. text: his words, small and without punctuation."""
+    if step := several(text):
+        return step
     m = next((m for rule in RULES for m in [rule.fullmatch(text)] if m), None)
     if not m:
         return None
@@ -85,7 +116,7 @@ def meant(text):
     name = re.sub(r"(?<=\w) (?:button|link)$", "", name)
     if name in POINTS or name in ("button", "link") or name in COLOURS and "colour" in g:
         name = ""
-    if len(name.split()) > 5 or KEYS.fullmatch(name) or reflex.JOINED.search(m[0]) or "says" in g and g["says"].split()[-1] in reflex.UNFINISHED | {"something", "anything", "that"} or not name and "there" in g:
+    if len(name.split()) > 5 or name in ("nothing", "neither", "anything", "something", "everything", "whatever") or KEYS.fullmatch(name) or reflex.JOINED.search(m[0]) or "says" in g and g["says"].split()[-1] in reflex.UNFINISHED | {"something", "anything", "that"} or not name and "there" in g:
         return None                             # "press it when it appears": what?
     span = reflex.seconds(g["span"]) if "span" in g else None
     if "span" in g and not span:
@@ -163,23 +194,105 @@ def lattice(seen):
     return top[1]
 
 
+class Some:
+    """A few of the things that were found, for rows_of."""
+    def __init__(self, things):
+        self.things, self.Length = things, len(things)
+
+    def GetElement(self, i):
+        return self.things[i]
+
+
+class Pane(pages.Page):
+    """A normal window, as if it were a page. Only what is a control of its own can be found and pressed in it: a game paints what one has to hit, and has none."""
+    url, tabs = "window", ()
+
+    def __init__(self, window):
+        super().__init__(window.hands, window.at["pid"], window.at["window_id"])
+        self.app, self.real = window.app, window
+
+    def once(self):
+        a, hwnd, known = pages.client(), self.at["window_id"], self.known_page
+        self.begun = self.now()
+        try:
+            self.allow(hwnd, "")
+            self.doc = a.ElementFromHandle(hwnd)
+            self.title, body = self.doc.CurrentName or "", pages.rows_of(self.doc.FindAllBuildCache(4, a.showing, a.wanted), known, False)
+        except comtypes.COMError as e:
+            raise Stop(f"cannot read the window ({e.hresult & 0xFFFFFFFF:#x})")
+        self.url, self.tabs, self.body = "window", (), pages.tidy(body)
+        self.rows, self.options = {r["id"]: r for r in self.body if r["role"] != "Text"}, {}
+        self.labels = [r["label"] for r in self.body if r["role"] == "Text"]
+        self.text = "\n".join([self.title] + [r["label"] + "\n" + str(r["value"]) for r in self.body])
+        self.snapshot, self.blind = True, not any(r["role"] not in FRAME and r["label"] not in CAPTION for r in self.rows.values())
+        return self
+
+    def around(self, id):
+        return "\n".join([self.title] + self.labels), True
+
+    def whose(self, id, alone=True):
+        return self.around(id)[0]
+
+    def guess(self, x, y):
+        return None
+
+    def lands(self, box, x, y):
+        """Which control lies there is known at once, also behind other windows."""
+        top = self.at["window_id"]
+        while child := native.u.ChildWindowFromPointEx(pages.w.HWND(top), self.inner(top, x, y), 1):           # 1: not those that are hidden
+            if child == top:
+                break
+            top = child
+        r = pages.w.RECT()
+        native.u.GetWindowRect(pages.w.HWND(top), pages.c.byref(r))
+        got = r.left, r.top, r.right, r.bottom
+        return True if pages.inside(got, box) or top == self.at["window_id"] else [got]
+
+    @staticmethod
+    def inner(hwnd, x, y):
+        p = pages.w.POINT(x, y)
+        pages.u.ScreenToClient(pages.w.HWND(hwnd), pages.c.byref(p))
+        return p
+
+    def push(self, row, box):
+        """The button is told so itself, which works behind other windows and without his mouse. False for another kind of control."""
+        return native.press(self.at["window_id"], dict(row, frame=dict(x=box[0], y=box[1], w=box[2] - box[0], h=box[3] - box[1])), wait=False)
+
+    def twin(self, row):
+        """The same control as the planner knows it."""
+        same = [i for i, r in self.real.read().rows.items() if r["role"] == row["role"] and (r.get("label") or "") == row["label"]]
+        if len(same) != 1:
+            raise Trouble(f"I cannot tell for certain which {words.shown(row['label'])[:60]!r} that is in this window, so I did not press it")
+        return dict(do="click", id=same[0])
+
+
+native.u.ChildWindowFromPointEx.argtypes, native.u.ChildWindowFromPointEx.restype = [pages.w.HWND, pages.w.POINT, pages.w.UINT], pages.w.HWND
+
+
 class React:
     DO, PROMPT, WHOLE = {"react"}, "", True         # WHOLE: quick() gets his words as they came, because "the second it's there" loses its end otherwise
     LINE = ('To press something at a moment still to come on this web page: {"do":"react","press":"Claim"} waits until it can be pressed; "says":"Go" or "colour":"green" waits for that instead, "each":true presses every time, '
-            '"for":30 seconds. {"do":"react","act":"play"} plays 2048. It waits and presses by itself: then done, no expect.')
+            '"for":30 seconds. With "each" also "colour":"green","but":"red", or "numbers":"odd". {"do":"react","act":"play"} plays 2048. It waits and presses by itself: then done, no expect.')
 
     def __init__(self, host):
-        self.host, self.outcome, self.took, self.had, self.before = host, "", [], True, None         # took: ms from the look that saw it to the press. had: was what he waits to read there at the last look
+        self.host, self.outcome, self.took, self.had, self.before = host, "", [], True, None
+        self.known, self.mine, self.hit = None, None, {}           # known: what stood on the page when it was last read as a whole, without what is pressed. mine: the number of that. hit: when each was pressed
+        self.broad = False                      # all of a kind, and not one that he named
+        # took: ms from the look that saw it to the press. had: was what he waits to read there at the last look
 
     # ---- words -------------------------------------------------------------
     def quick(self, said, window):
-        if not (hasattr(window, "tap") and str(window.app).casefold() in reflex.BROWSERS) or len(said) > 160:
+        web = hasattr(window, "tap")
+        if not (str(window.app).casefold() in reflex.BROWSERS if web else hasattr(window, "hands") and not window.blind and not window.term) or len(said) > 160:
             return None
         if signs(said):
             return None                         # they are lost in text
         text = reflex.plain(said)
         if re.search(r"(?:'s| is)$", text) and re.search(r"\b(?:there|here|on (?:the|this) (?:page|screen))$", " ".join(words.clean(said))):
             text += " there"
+        if not web:
+            step = meant(text)                  # in a normal window only what has a name
+            return step if step and "colour" not in step else None
         if m := PLAY.fullmatch(text):
             if text.startswith("play this 2048") or m["what"] and not VIDEO.search(site(getattr(window, "url", ""))) and re.search(r"(?<!\d)2048(?!\d)", f"{getattr(window, 'title', '')} {getattr(window, 'url', '')}"):
                 span = reflex.seconds(m["span"]) if m["span"] else None
@@ -189,7 +302,7 @@ class React:
 
     def around(self):
         """These lines are only there when he may want it: every request pays for every word in the standing ones."""
-        w = self.host.terppilot.window
+        w = getattr(self.host.terppilot, "window", None)          # none yet: nothing has been asked for since the start
         return self.LINE if hasattr(w, "tap") and (tongue.code != "en" or ASKS.search(self.host.said or "")) else ""
 
     def told(self, step):
@@ -206,6 +319,11 @@ class React:
         if overlay.puzzle(page.body):
             raise His("human")
 
+    def stakes(self, page):
+        """All of a kind are only pressed where none of them can be a bet or a booking. Looked at again whenever the page is read anew. What the other tabs are called says nothing about this one."""
+        if self.broad and (at := STAKES.search("\n".join([page.title, page.url] + [f"{r['label']}\n{r['value']}" for r in page.body]))):
+            raise Trouble(f"this page is about {at[0].casefold()!r}, so there I only press what you name")
+
     def together(self, page):
         """Does the page itself say that others are playing? Only short lines count: an article about chess is no game."""
         a = pages.client()
@@ -219,19 +337,25 @@ class React:
 
     # ---- doing it -----------------------------------------------------------
     def serve(self, step, page):
-        self.outcome, self.took, self.had = "", [], True
+        self.outcome, self.took, self.had, self.known, self.mine, self.hit = "", [], True, None, None, {}
         if not hasattr(page, "tap"):
-            raise Trouble("there is no web page in front")
+            if step.get("act") == "play" or step.get("colour"):
+                raise Trouble("there is no web page in front")
+            page = Pane(page)
         if self.host.terppilot.guest:
             raise Trouble("other programs may not use this")
         page.steady()
         if not page.doc:
             raise Trouble("there is no page here")
+        if isinstance(page, Pane) and page.blind:
+            raise Trouble("this window does not tell me what is in it, so I cannot wait for something there")
         self.may(page)
+        self.broad = bool(step.get("but") or step.get("numbers") or step.get("all"))
+        self.stakes(page)
         try:
-            most, goal = float(step.get("for") or 0), int(step.get("goal") or 0)
+            most, goal, _ = float(step.get("for") or 0), int(step.get("goal") or 0), int(step.get("times") or 0)
         except (TypeError, ValueError, OverflowError):
-            raise Trouble('"for" and "goal" are numbers')
+            raise Trouble('"for", "goal" and "times" are numbers')
         held.let_go(page.at["window_id"])       # a key that stays down there would go on beside it
         most = min(LONGEST, most if most > 0 else EACH if step.get("each") else ONCE)
         getattr(getattr(self.host, "s", None), "under_way", bool)()
@@ -266,17 +390,63 @@ class React:
         rows = real or [r for r in rows if r["role"] in ("Text", "Group")]
         return [r for n, r in enumerate(rows) if not any(m != n and pages.inside(r["at"], o["at"]) and (o["at"] != r["at"] or m < n) for m, o in enumerate(rows))]
 
+    def scene(self, page):
+        """All that shows at this moment: kind, words, place and the thing itself. A tenth of the time of a whole reading."""
+        a = pages.client()
+        found = page.doc.FindAllBuildCache(4, a.showing, a.glimpse)
+        return [(e.CachedControlType, e.CachedName or "", (b.left, b.top, b.right, b.bottom), e) for e in map(found.GetElement, range(found.Length)) for b in [e.CachedBoundingRectangle]]
+
+    def unchanged(self, page, row, scene):
+        """Is everything around it as it was when the page was last read as a whole? Then that reading still holds, with this one in the place of the last. Otherwise it is read anew.
+        Numbers may go on, a score does. This look comes before the reading, so what turns up during that one counts as new the next time.
+        It does not tell what stands in a box, and that can be who gets it: a page with boxes is read anew every time. A sentence that moves may belong to another button now. Gives whether the old reading still held."""
+        own, bare, hwnd = {words.plain(row.get("label")), ""}, lambda t: re.sub(r"\d+", "#", t), page.at["window_id"]
+        spot = lambda kind, name, at: (at[0] // 60, at[1] // 60) if kind == 50020 and re.search(r"[^\W\d_]", name) else None
+        now = (tuple(x for x, _ in pages.bubbles(hwnd)), bare(native.title(hwnd)), page.doc.GetCurrentPropertyValue(pages.VALUE) or "",
+               Counter((kind, bare(name), spot(kind, name, at)) for kind, name, at, _ in scene if not (pages.inside(at, row["at"]) and words.plain(name) in own)))
+        holds = now == self.known and not any(r["role"] in ("Edit", "ComboBox") for r in page.body)
+        if not holds:
+            page.steady()
+            self.known = now
+            self.stakes(page)
+            if overlay.puzzle(page.body):
+                raise His("human")
+        if "id" in row:                         # otherwise only a place in the picture
+            page.body = [r for r in page.body if r["id"] not in (self.mine, row["id"])] + [row]
+            if self.mine != row["id"]:
+                page.rows.pop(self.mine, None)
+            page.rows[row["id"]], self.mine = row, row["id"]        # in the place it has there already: which boxes belong to it is told by their order
+        return holds
+
+    def question(self, page, row):
+        """What he has to be asked before this press, or nothing. In a message box of Windows every button means what the box says, and a page has none of those."""
+        pilot, click, label = self.host.terppilot, dict(do="click", id=row["id"]), row["label"]
+        what = pilot.risk(click, page) or STAKES.search(label) and f"Press {words.shown(label)[:100]}"
+        if what or not isinstance(page, Pane):
+            return what
+        if (files := getattr(self.host, "pickers", None)) and (what := files.asks(click, page)):
+            return what
+        box = "" if REFUSES.match(label) else pilot.asks(label, page.real)
+        return f"Press {label}: {whole(box, 300)}" if box and RISK.search(box) else None
+
     def eye(self, step, page):
         """look() gives what is there to press now, by something that stays the same for as long as it is the same one."""
         want, says, colour, moving = (" ".join(str(step.get(k) or "").split())[:80] for k in ("press", "says", "colour", "each"))
         colour, named = colour.casefold(), self.finder(page, want) if words.clean(want) else None
+        room = isinstance(page, Pane) and native.inside(page.at["window_id"])         # not the Close of its frame
 
         def target(ready=True):
-            rows = [r for r in named() if called(want, r["label"])]
+            rows = [r for r in named() if called(want, r["label"]) and (not room or pages.inside(r["at"], room))]
             return [r for r in self.outer([r for r in rows if words.clean(r["label"]) == words.clean(want)] or rows) if r["enabled"] or not ready]
+        if step.get("numbers"):
+            return self.counted(page, str(step["numbers"]).casefold())
         if colour:
-            if colour not in COLOURS:
-                raise Trouble(f"I know {', '.join(COLOURS)}, not {colour}")
+            but = str(step.get("but") or "").casefold()
+            for c in filter(None, (colour, but)):
+                if c not in COLOURS:
+                    raise Trouble(f"I know {', '.join(COLOURS)}, not {c}")
+            if but or step.get("all"):
+                return self.patches(page, colour, but)
             return self.painted(page, colour, target if named else None)
         if says:
             if not words.clean(says):
@@ -302,21 +472,133 @@ class React:
             return new
         if not named:
             raise Trouble('"press" needs the name of what to press')
-        return lambda: {(r["id"], r["at"] if moving == "moves" else None): r for r in target()}
+        if moving != "moves":
+            return lambda: {r["id"]: r for r in target()}
+        places, turn = {}, Counter()
+
+        def jumping():
+            """One that jumps somewhere else is a new one. One that glides is not, unless it is still there a while after it was pressed."""
+            now, out = time.perf_counter(), {}
+            for r in target():
+                i, at = r["id"], r["at"]
+                was, places[i] = places.get(i, at), at
+                if at != was and (max(abs(at[0] - was[0]), abs(at[1] - was[1])) > (at[2] - at[0]) / 2 or now - self.hit.get(i, now) > .3):
+                    turn[i] += 1
+                out[i, turn[i]] = r
+            return out
+        return self.or_unnamed(page, jumping) if MOVING.search(want.casefold()) and not isinstance(page, Pane) else jumping        # "Buy" that moves is only what is called so
+
+    def or_unnamed(self, page, named):
+        """Most pages with targets do not say that they are called so. When something came up, or stands there, and nothing with that name did, the picture decides: what is round or square and new."""
+        eye, since, begun = None, {}, 0.0
+
+        def look():
+            nonlocal eye, since, begun
+            now, rows = time.perf_counter(), named()
+            if look.named or rows and not any(isinstance(k, tuple) for k in self.hit):         # none pressed by its picture yet
+                look.named = True
+                vars(look).pop("slow", None)
+                return rows
+            if not hasattr(look, "slow") and now - begun < .25:
+                return rows
+            eye, begun = eye or self.patches(page, "", ""), now
+            seen = eye()
+            if not hasattr(look, "slow") and since and (since.keys() - seen.keys() or now - min(since.values()) > .5):
+                look.slow = .3
+            since = {k: since.get(k, now) for k in seen}
+            return rows or (seen if hasattr(look, "slow") else {})
+        look.named = False
+        return look
+
+    def counted(self, page, which):
+        """The odd numbers, or the even ones. Only what can be pressed: a score is a number as well."""
+        if which not in ("odd", "even"):
+            raise Trouble('"numbers" is odd or even')
+        a = pages.client()
+
+        def look():
+            found = page.doc.FindAllBuildCache(4, a.visible, a.wanted)
+            hits = [e for e in map(found.GetElement, range(found.Length)) if re.fullmatch(r"[0-9]{1,9}", (e.CachedName or "").strip()) and int(e.CachedName) % 2 == (which == "odd")]
+            rows = [r for r in pages.rows_of(Some(hits), page.known_page, not isinstance(page, Pane)) if r["role"] in reflex.PRESSABLE | {"CheckBox", "Image", "Group"} and r["enabled"]]
+            return {(r["id"], r["label"]): r for r in self.outer(rows)}
+        return look
+
+    @staticmethod
+    def shot(page):
+        """Every fourth point of what the page shows, and where its corner is."""
+        import numpy as np
+        import strokes
+        image, (x, y) = strokes.picture(page.at["window_id"])
+        l, t, r, b = pages.box_of(page.doc)
+        return np.ascontiguousarray(image[max(0, t - y):b - y, max(0, l - x):r - x][::2, ::2]), (max(l, x), max(t, y))
+
+    @staticmethod
+    def shapes(shot, colour):
+        """What has that colour in it. Without one: what stands out from the page and is as high as wide."""
+        import cv2
+        import numpy as np
+        import strokes
+        part, (x, y) = shot
+        if colour:
+            part = cv2.cvtColor(part, cv2.COLOR_BGR2HSV)
+            on, slim, full = functools.reduce(cv2.bitwise_or, [cv2.inRange(part, (a, 90, 70), (z, 255, 255)) for a, z in COLOURS[colour]]), 5, .4
+        else:
+            paper = np.array(strokes.paper(part), int)
+            on, slim, full = cv2.bitwise_not(cv2.inRange(part, np.clip(paper - 40, 0, 255), np.clip(paper + 40, 0, 255))), 1.25, .5
+        n, _, boxes, middles = cv2.connectedComponentsWithStats(on)
+        for (l, t, wide, high, many), (mx, my) in zip(boxes[1:].tolist(), middles[1:].tolist()):
+            if many >= 60 and min(wide, high) * slim >= max(wide, high) and many > full * wide * high and (colour or 12 <= wide <= 100):       # 16 by 16. A frame, a line and a word are no targets
+                yield dict(spot=(x + round(2 * mx), y + round(2 * my)), at=(x + 2 * l, y + 2 * t, x + 2 * (l + wide), y + 2 * (t + high)))
+
+    def gliding(self, page, box):
+        """Where it is by now, or None. A browser does not tell of a thing that glides, so its picture shows the places and the page says at which of them this one lies."""
+        for q in self.shapes(self.shot(page), ""):
+            if .6 < (q["at"][2] - q["at"][0]) / max(1, box[2] - box[0]) < 1.6 and page.lands(box, *q["spot"]) is True:
+                return q["spot"]
+
+    def patches(self, page, colour, but):
+        """Every patch of that colour, by its place, for targets that have no name. What was there from the start only counts beside one like it in the colour he does not want: a logo is green as well.
+        Without a colour: what stands out from the page and is as high as wide. There one that was there counts when it is the only one and nothing is written in it, and after the first press only its like."""
+        known, new, deep = [], iter(range(10 ** 9)), None       # known: [middle, its number]
+
+        def look():
+            nonlocal known, deep
+            was, deep = deep, pages.depth(page.doc)
+            shot = self.shot(page)
+            size, now, out = lambda q: q["at"][2] - q["at"][0], time.perf_counter(), {}
+            rows = [q for q in self.shapes(shot, colour) if not look.like or .6 < size(q) / look.like < 1.6]
+            if look.first or was != deep:       # just begun, or scrolled
+                like = [size(q) for q in self.shapes(shot, but)] if but else []
+                old = [q for q in rows if not (look.first and any(.6 < size(q) / z < 1.6 for z in like))]
+                if look.first and not colour and len(rows) == 1 and not any(name.strip() and pages.inside(at, rows[0]["at"]) for _, name, at, _ in self.scene(page)):
+                    old = []
+                look.first, look.old = False, [q["spot"] for q in old]
+            near = lambda p, q, far: max(abs(p[0] - q[0]), abs(p[1] - q[1])) <= far
+            look.old = [p for p in look.old if any(near(p, q["spot"], 4) for q in rows)]
+            kept = []
+            for q in rows:
+                if any(near(p, q["spot"], 4) for p in look.old):
+                    continue
+                k = next((k for p, k in known if near(p, q["spot"], size(q) / 2 if now - self.hit.get(("patch", k), 0) < .12 else 4)), None)        # just pressed: the picture may be a moment behind
+                k = next(new) if k is None else k
+                kept.append((q["spot"], k))
+                out["patch", k] = q
+            known = kept
+            if not colour and not look.like:
+                look.like = next((size(q) for k, q in out.items() if k in self.hit), 0)
+            return out
+        look.slow, look.first, look.old, look.like = .3, True, [], 0
+        return look
 
     def painted(self, page, colour, target):
         """The page's picture, for what has no words: a light, a square. Only what was not that colour before counts."""
         import cv2
-        import numpy as np
-        import strokes
 
         def mask():
-            image, (x, y) = strokes.picture(page.at["window_id"])
-            l, t, r, b = pages.box_of(page.doc)
-            view = np.ascontiguousarray(image[max(0, t - y):b - y, max(0, l - x):r - x][::2, ::2])
+            view, corner = self.shot(page)
             part = cv2.cvtColor(view, cv2.COLOR_BGR2HSV)
             out = functools.reduce(cv2.bitwise_or, [cv2.inRange(part, (a, 90, 70), (z, 255, 255)) for a, z in COLOURS[colour]])
-            return out, view, (max(l, x), max(t, y))
+            return out, view, corner
         (first, last, _), deep, still_at = mask(), pages.depth(page.doc), 0.0
 
         def look():
@@ -346,21 +628,25 @@ class React:
             if target:
                 return {("painted", r["id"]): r for r in target()}
             return {("painted",): dict(spot=(x + 2 * round(middles[big][0]), y + 2 * round(middles[big][1])), at=(x + 2 * left, y + 2 * top, x + 2 * (left + wide), y + 2 * (top + high)))}
-        look.slow = True
+        look.slow = 1.5                         # how long it rests after a look, against how long that took
         return look
 
     def watch(self, step, page, most):
         pilot, hwnd, home = self.host.terppilot, page.at["window_id"], site(page.url)
         each, begun = step.get("each"), time.perf_counter()
-        what = str(step.get("press") or "it")
+        what = str(step.get("press") or (f"the {step['numbers']} numbers" if step.get("numbers") else f"the {step['colour']} ones" if step.get("but") or step.get("all") else "it"))
+        many, last = int(step.get("times") or 0), 0.0
         look, over = self.eye(step, page), set()
         end, checked, looked, count, heard, listened, covered, lost, hid = begun + most, begun, 0.0, 0, None, 0.0, None, 0, False
+        stood = lambda: not count and len(getattr(look, "old", ())) > 1          # only what was there from the start. One alone can be a logo
         self.host.push(t="step", text=f"Waiting to press {what}"[:120], ok=True)
         while (now := time.perf_counter()) < end:
             pilot.check()
             if now - listened > 20:             # nobody is listened to for longer than a minute without being asked for
                 listened = now
                 changes.mark(hwnd)
+            if step.get("all") and not step.get("for") and (count and now - last > QUIET or now - begun > QUIET and not step.get("but") and not step.get("new") and stood()):
+                break
             asks = now - checked > .5
             if asks and self.wants_else():
                 return self.sums(what, each, count, begun, "you asked for something else")
@@ -370,7 +656,7 @@ class React:
                 continue
             heard, looked = news, now
             try:
-                if page.doc.CurrentIsOffscreen:         # another tab is in front: what is pressed now would arrive there
+                if page.gone():         # another tab is in front: what is pressed now would arrive there
                     hid = True
                     time.sleep(.1)
                     continue
@@ -393,7 +679,7 @@ class React:
             new = [r for k, r in there.items() if k not in over]
             if not new:
                 covered = None
-                time.sleep(max(.002, 1.5 * (time.perf_counter() - now)) if there or hasattr(look, "slow") else .001)
+                time.sleep(max(.002, getattr(look, "slow", 1.5) * (time.perf_counter() - now)) if there or hasattr(look, "slow") else .001)
                 continue
             if len(new) > 1 and not each:
                 raise Trouble(f"there are {len(new)} called {what} now, so I pressed none of them")
@@ -408,11 +694,19 @@ class React:
                     raise Trouble(f"{what} is there, but I did not press it: {e}")
                 time.sleep(.03)
                 continue
-            covered, count = None, count + 1
-            over |= {k for k, r in there.items() if r is row}
+            covered, count, last = None, count + 1, time.perf_counter()
+            for k in [k for k, r in there.items() if r is row]:
+                over.add(k)
+                self.hit[k if isinstance(k, tuple) and k[0] == "patch" else row.get("id")] = last
             "el" in row and pilot.touch(row, **({} if each else dict(hold=False)))
             if not each:
                 return f"Pressed {words.shown(row.get('label') or what)[:60]}{'' if asked or self.changed(page, row) else ', but nothing on the page changed'}."
+            if count == many:
+                break
+        if stood():
+            colour = str(step["colour"]).casefold()
+            other = next((c for c in COLOURS if c != colour and self.patches(page, colour, c)()), "")           # beside these they count
+            return f"The {colour} ones you see were there already, so I left them alone." + (f' Say "press the {colour} ones, not the {other} ones", and I press them.' if other else "")
         return self.sums(what, each, count, begun, "")[:-1] + (", but the page was not showing all that time." if hid else ".")
 
     @staticmethod
@@ -443,45 +737,85 @@ class React:
 
     def press(self, row, page, step, seen):
         """The last look before the press, and then the press. Gives whether he was asked."""
-        pilot = self.host.terppilot
+        pilot, scene, web = self.host.terppilot, None, not isinstance(page, Pane)
         if "spot" in row:                       # only a place in the picture: whatever lies there has to be harmless as well
-            x, y = row["spot"]
-            page.steady()
-            hits = [r for r in page.body if r["at"][0] <= x < r["at"][2] and r["at"][1] <= y < r["at"][3] and r["role"] in reflex.PRESSABLE | {"CheckBox"}]
-            self.before = self.rest(page, row)
+            (x, y), scene = row["spot"], self.scene(page)
+            hits = [q for q in scene if pages.ROLES.get(q[0]) in reflex.PRESSABLE | {"CheckBox"} and q[2][0] <= x < q[2][2] and q[2][1] <= y < q[2][3]]
             if not hits:
-                if says := next((r["label"] for r in page.body if pages.inside(r["at"], row["at"]) and len(r["label"].split()) < 7 and risky(r["label"])), ""):
+                self.unchanged(page, row, scene)
+                self.before = self.rest(page, row)
+                if says := next((name for _, name, at, _ in scene if pages.inside(at, row["at"]) and len(name.split()) < 7 and (risky(name) or STAKES.search(name))), ""):
                     raise Trouble(f"what turned that colour says {words.shown(says)[:80]!r}, so I did not press it")
                 pilot.check()
-                page.tap(x, y)
+                page.tap(x, y, pause=PAUSE)
                 return self.took.append(round(1000 * (time.perf_counter() - seen)))
-            row.update(min(hits, key=lambda r: (r["at"][2] - r["at"][0]) * (r["at"][3] - r["at"][1])))
-        page.steady()                           # what "OK" means, or who gets access by it, stands around it, and that came up along with it
+            least = min(hits, key=lambda q: (q[2][2] - q[2][0]) * (q[2][3] - q[2][1]))
+            row.update(pages.rows_of(Some([least[3].BuildUpdatedCache(pages.client().wanted)]), page.known_page, web)[0])
+        x, y = self.middle(row["at"])
+        page.felt, asked = self.ask(page, x, y), time.perf_counter()      # the page answers a moment later, and meanwhile everything else is looked at
+        same = self.unchanged(page, row, scene or self.scene(page))      # what "OK" means, or who gets access by it, stands around it, and that came up along with it
         label = page.named(row)
         if label != row["label"]:
             raise Stop(f"it says {label!r} now")
         if overlay.HUMAN.search(label):
             raise His("human")
         self.before = self.rest(page, row)
-        page.rows[row["id"]] = row
-        click = dict(do="click", id=row["id"])
-        if risk := pilot.risk(click, page) or STAKES.search(label) and f"Press {words.shown(label)[:100]}":
+        if risk := self.question(page, row):
+            if same:                            # the numbers in it may have gone on, and he is asked about those
+                page.steady()
+                page.rows[row["id"]] = row
+                risk = self.question(page, row) or risk
             try:
-                pilot.act(dict(click, careful=risk), page)
+                pilot.act(dict(dict(do="click", id=row["id"]) if web else page.twin(row), careful=risk), page if web else page.real)
             except PermissionError as e:
                 raise No(str(e))
             except Stop as e:                   # it may have been pressed, so nobody tries again
                 raise Trouble(str(e))
             return True
-        x, y = page.reach(row, False)
-        b = row["el"].CurrentBoundingRectangle  # asked again after that, for it may be moving, and in earnest: what lies there has to be the thing itself
-        box, page.felt = (b.left, b.top, b.right, b.bottom), ((x, y), page.guess(x, y))
-        got = page.lands(box, x, y)
-        if got is not True and not pages.inside(got[0], (box[0] - 40, box[1] - 40, box[2] + 40, box[3] + 40)):
+        for first in (True, False):
+            time.sleep(max(0, asked + ANSWER * web - time.perf_counter()))
+            box = pages.box_of(row["el"])       # asked again after that, for it may be moving
+            mx, my = self.middle(box)
+            got, d = False, pages.box_of(page.doc)         # out of view nothing answers, and that would count as a yes: there lie the tabs of the browser
+            if not (d[0] <= x < d[2] and d[1] <= y < d[3]):
+                if not first:
+                    raise Stop("it is out of view")
+            elif not first or row["role"] != "Hyperlink" and abs(mx - x) <= .3 * (box[2] - box[0]) and abs(my - y) <= .3 * (box[3] - box[1]):        # a link can run over two lines, and then has nothing in its middle
+                felt = page.felt
+                while (got := page.lands(box, x, y)) is not True and web and time.perf_counter() < asked + 3 * ANSWER:         # its answer can still be about the last spot
+                    time.sleep(.003)
+                    page.felt = felt
+            if got is True or not first:
+                break
+            x, y = page.reach(row, False)
+            page.felt, asked = self.ask(page, x, y), time.perf_counter()
+        if got is not True and web and step.get("each") == "moves" and (spot := self.gliding(page, box)):
+            (x, y), got = spot, True
+        if got is not True and not (got and pages.inside(got[0], (box[0] - 40, box[1] - 40, box[2] + 40, box[3] + 40))):       # in earnest: what lies there has to be the thing itself
             raise Stop("something lies over it" if box[0] <= x < box[2] and box[1] <= y < box[3] else "it does not stand still")
         pilot.check()
-        page.tap(x, y)
+        if web:
+            page.tap(x, y, pause=PAUSE)
+        elif not page.push(row, box):
+            pilot.act(page.twin(row), page.real)        # another kind of control is pressed as ever
         self.took.append(round(1000 * (time.perf_counter() - seen)))
+
+    @staticmethod
+    def middle(box):
+        return (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+
+    @staticmethod
+    def ask(page, x, y):
+        """What lies there? The answer is fetched later. The pointer the page thinks of goes there already."""
+        try:
+            top = page.guess(x, y)
+            if top:
+                p = pages.w.POINT(x, y)
+                pages.u.ScreenToClient(page.at["window_id"], pages.c.byref(p))
+                pages.u.PostMessageW(page.at["window_id"], 0x200, 0, (p.y & 0xFFFF) << 16 | p.x & 0xFFFF)
+            return (x, y), top
+        except (OSError, comtypes.COMError):
+            return None
 
     @staticmethod
     def rest(page, row):
@@ -522,7 +856,7 @@ class React:
         return out
 
     def find_board(self, page):
-        """A few pushes show where the fields are. The page hears no keys before something on it was clicked, and a number on the board is harmless to click."""
+        """A few pushes show where the fields are. The page hears no keys before something on it was clicked, and a number on the board is harmless to click: one that is part of a button or a link is not on a board."""
         seen = [list(self.numbers(page).values())]
         if not seen[0]:
             raise Trouble("this page does not tell me the numbers on its board")
@@ -535,10 +869,29 @@ class React:
             if same and n == 5:                 # its numbers are only a picture
                 break
             if same and n == 2:
-                page.tap(*map(round, max(seen[0], key=lambda s: s[1])[:2]))
+                spot = tuple(map(round, max(seen[0], key=lambda s: s[1])[:2]))
+                if not self.idle_spot(page, *spot):
+                    raise Trouble("the numbers on this page are on things that can be pressed, so I leave them alone")
+                page.tap(*spot)
             if n > 4 and (at := lattice(seen)):
                 return at
         raise Trouble("I cannot see a whole board of four by four numbers on this page")
+
+    @staticmethod
+    def idle_spot(page, x, y):
+        """Is there nothing here that a click would press? What does not answer counts as something."""
+        top = page.guess(x, y)
+        hit = top and top.accHitTest(x, y)
+        if not hit or isinstance(hit, int):
+            return False
+        for _ in range(12):                     # up to the page itself
+            hit = hit.QueryInterface(pages.U.IAccessible)
+            if (role := hit.accRole(0)) in PRESSED:
+                return False
+            if role == 15 or not (up := hit.accParent):         # 15: the document
+                return True
+            hit = up
+        return True
 
     def field(self, page, at, x, y):
         """What this field shows. The page is asked what lies there: where it says a number is can be a push old, because numbers that glide are not told anew."""
@@ -561,6 +914,8 @@ class React:
 
     def play(self, page, goal, most):
         pilot, begun, home = self.host.terppilot, time.perf_counter(), site(page.url)
+        if not GAME.search(f"{page.title} {page.url} {pilot.order or pilot.spoken}"):          # a planner can say "play" on any page, and arrow keys and a click are not harmless on all of them
+            raise Trouble("this page is not a 2048")
         self.host.push(t="step", text="Playing 2048", ok=True)
         at, pushes, stuck, checked, why = self.find_board(page), 0, 0, 0.0, "the time was up"
         top = lambda: max(map(max, grid))
@@ -570,7 +925,7 @@ class React:
             pilot.check()
             if time.perf_counter() - checked > .5:
                 checked = time.perf_counter()
-                if page.doc.CurrentIsOffscreen or self.where(page) != home:
+                if page.gone() or self.where(page) != home:
                     raise Trouble(f"the game is no longer showing. It had reached {top()}")
                 if self.together(page):
                     raise Trouble(TOGETHER)

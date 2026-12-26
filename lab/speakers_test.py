@@ -138,7 +138,7 @@ def rules():
         g = Speakers(); g.theirs = lambda a, b: True; s = session(alone, g); t, out = asked(s); put(s); say(s, "Yes, do it."); t.join(.2); check("     a yes that came out of the loudspeaker, though nobody was noticed", not out); s.answer(False, "test"); t.join(2)
         g = Speakers(); g.theirs = lambda a, b: True; s = session(alone, g); t, out = asked(s); put(s); say(s, "No, leave it."); t.join(2); check("     a no is never drowned out by a loud video", out == [False])
         s = session(alone, g); t, out = asked(s); put(s); s.pending["no"] = "Keep it"; say(s, "Keep it."); t.join(2); check("     nor are the words on the other button", out == [False])
-        s = session(alone, g); s.active, s.stopped = dict(text="x"), []; s.stop = lambda quiet=False, everybody=False: s.stopped.append(1); say(s, "Stop."); check("     and neither is a stop", s.stopped)
+        s = session(alone, g); s.active, s.stopped = "x", []; s.stop = lambda quiet=False, everybody=False: s.stopped.append(1); say(s, "Stop."); check("     and neither is a stop", s.stopped)
     for theirs in (True, False):
         g = Speakers(); g.theirs = lambda a, b: theirs; s = session(False, g); heard(s, "Delete the lamp"); s.on_voice("handoff", dict(id="x", text="Delete the lamp", talk=[])); jobs = [j for j in s.jobs.queue if j[3] is None]
         s2 = session(False, g); heard(s2, "Go back", False); s2.wrote -= 1; s2.ear = P() - .5; s2.early()

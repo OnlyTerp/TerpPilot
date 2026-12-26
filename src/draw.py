@@ -16,6 +16,7 @@ import threading
 import time
 from ctypes import wintypes as w
 
+import access
 import monitors
 import native
 import pc
@@ -138,6 +139,8 @@ def boxes(words):
 def exact(hit, text):
     """Chrome finds the words and then gives a place some letters further on, one for each paragraph before it. Look back for where they really are."""
     want = re.compile(r"\s+".join(map(re.escape, text.split())), re.I)
+    if want.fullmatch(hit.GetText(-1)):         # as in Firefox, where counting letters goes wrong instead: from one element to the next it can be one too few
+        return hit
     for back in (0, 60, 600, 6000):
         some = hit.Clone()
         some.MoveEndpointByUnit(0, 0, -back)
@@ -172,6 +175,9 @@ def flat(s):
 class Draw:
     DO = {"draw"}
     PAGE = ("draw ready", "draw done", "draw empty", "draw bar", "draw clear", "shell up")            # what ui/overlay.html tells, the bar, and the shell when the monitors changed: host.clicked(d) passes it to clicked()
+    SHORT = '''draw: {"do":"draw","shapes":[{"k":"ring","on":5}]} k: ring, underline, mark, cross ("cross out"), tick (only a drawing: a box is ticked with click), point (arrow to it); on: a control's id, or words exactly as in the window. {"do":"draw","picture":"a cat"} {"do":"draw","diagram":"our signup, step by step"} with every fact from the talk or window. {"do":"draw","explain":"how attention works"} "explain", "show me how it works". "What am I looking at", "walk me through this", "what is wrong here": explain with "about":"screen", not answer. Then no say. {"do":"draw","clear":true}
+More: big text, arrows and shapes anywhere, charts, math, colours, change the diagram that is up, another monitor.'''
+    WHEN = re.compile(r"(?i)\b(?:arrows?|(?:big|huge|large|giant) (?:letters|text|words|writing)|(?:write|put|text)\b.*\b(?:on|across|over) (?:the|my) (?:\w+ )?screen|(?:bar|line|pie)? ?charts?|graph|equation|formula|(?:drawing|circle|arrow|diagram|picture)\b.*\b(?:red|blue|green|white|bigger|smaller|simpler|(?:screen|monitor))|(?:draw|circle|underline|mark|show)\b.*\b(?:screen|monitor))\b")          # his words that need all of PROMPT at once
     PROMPT = '''
     A thing to draw or to mark goes straight onto the user's screen, over everything:
     {"do":"draw","shapes":[{"k":"ring","on":5}]}  on something in the window. k: ring (circle it), underline, mark (highlighter), cross (cross out), tick (only a drawing: a box is ticked with click), point (arrow to it), spot (dim the rest), badge with "n":1. on: a control's id, or words exactly as they stand in the window. Optional "text":"short note", "tone":"lime|white|amber|red|blue|violet".
@@ -200,7 +206,7 @@ class Draw:
         scene.wide("The quick brown fox jumps over the lazy dog 0123456789", 20)
         scene.wide("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,:;!?'()-", 20)
         try:
-            getattr(self.host.brain("deep"), "warm", int)()
+            getattr(self.host, "when_up", lambda warm, over: warm())(lambda: getattr(self.host.brain("deep"), "warm", int)(), lambda: self.closed)
         except Exception:                                       # no model right now, or the program is closing: the first lesson will say so if it matters
             pass
 
@@ -365,8 +371,11 @@ class Draw:
         """Everything is on the board: it gives back the room nothing stands on. It only ever gets smaller, and what is drawn stays where it is."""
         with self.lock:
             mine = [m for m in self.made if m["batch"] == batch and not m["bare"]]
-            board, ink = next((m for m in mine if m["k"] == "board"), None), [p for m in mine if m["k"] != "board" for p in m["parts"]]
-            if not board or not ink:
+            board = next((m for m in mine if m["k"] == "board"), None)
+            if not board:
+                return
+            ink = [p for m in mine if m["k"] != "board" and m["screen"] == board["screen"] for p in m["parts"]]
+            if not ink:
                 return
             old, (a, b, c_, d) = board["parts"][0], scene.box_of_all(ink)
             x, y = max(old["x"], round(a - pad)), max(old["y"], round(b - pad))
@@ -433,7 +442,7 @@ class Draw:
                 groups.insert(0, dict(id="board", k="board", under=True, parts=[rest.plate(x0, y0, x1 - x0, y1 - y0)]))
                 out += self.put(groups, at, wait=wait and not marks)
         if marks:
-            pens = {at["id"]: scene.Scene(view, at["scale"])}
+            pens = {at["id"]: scene.Scene(view, at["scale"], large=access.large())}
             for n, s in enumerate(scene.ringed(marks), 1):             # one by one, so that each knows what it is on
                 groups, there, glued = self.mark(s, window, at, pens, missing, given=glue)
                 if kind(s) in scene.NODES | {"text", "path", "free"} and groups and scene.name_of(s) == "screen" and s.get("by") is None:       # beside what is drawn already, not over it
@@ -563,11 +572,11 @@ class Draw:
 
     def erase(self, what=None):
         """One thing by its name or words, or everything the last request drew. If all it did was go to another screen, it comes back."""
-        if what in (None, True, "last", "that", "it") and self.went and self.went[0] == self.batch:
-            return self.carry(self.went[1])
         ended = None
         with self.lock:
             if what in (None, True, "last", "that", "it"):
+                if self.went and self.went[0] == self.batch:
+                    return self.carry(None)
                 items = [m for m in self.made if m["batch"] == max((m["batch"] for m in self.made), default=0)]
                 if items and items[0]["batch"] == getattr(self.sheet, "batch", None):       # a diagram that is still growing does not come back
                     ended, self.sheet = self.sheet, None
@@ -586,6 +595,8 @@ class Draw:
 
     def paint(self, tone):
         tone = scene.TONE_WORDS.get(str(tone).casefold())
+        if not tone:                                            # before anything is touched: the drawing keeps the colour it has
+            raise pc.Trouble("I do not have that colour")
         with self.lock:
             last = max((m["batch"] for m in self.made), default=0)
             items = [m for m in self.made if m["batch"] == last and m["k"] != "board"]
@@ -595,8 +606,8 @@ class Draw:
                         p["c"] = tone
                 if m["raw"]:
                     m["raw"] = dict(m["raw"], tone=tone)
-        if not tone or not items:
-            raise pc.Trouble("there is nothing to recolour" if tone else "I do not have that colour")
+        if not items:
+            raise pc.Trouble("there is nothing to recolour")
         for n in {m["screen"] for m in items}:
             self.host.push(t="draw", op="tone", screen=n, ids=[m["id"] for m in items if m["screen"] == n], tone=tone)
 
@@ -615,7 +626,7 @@ class Draw:
                 self.map[j] = old[i]
             home = next((s for s in self.map if s.get("main")), self.map[0])
             self.lost += [(s, home) for i, s in enumerate(old) if i not in stays]
-            for s, to in self.lost:                             # who still holds the one that is gone holds the main one now
+            for s, to in reversed(self.lost):                   # a previous main screen may itself have gone since
                 s.update(to)
             made, touched = {i: [m for m in self.made if m["screen"] == i] for i in range(len(old))}, set()
             for i, (a, b) in enumerate(zip(was, old)):
@@ -630,9 +641,11 @@ class Draw:
                 self.host.push(t="draw", op="add", screen=n, seq=0, still=True, groups=[self.wire(m) for m in self.made if m["screen"] == n])
             return self.map
 
-    def bend(self, items, a, b, src, to, first, last):
-        """Drawings go from monitor a to b. What is glued to a thing in a window stays where that is; the rest gets as large as it fits, and what is still to come for it follows."""
-        k = min(b["w"] / a["w"], b["h"] / a["h"])
+    @staticmethod
+    def fit(items, a, b, reverse=False):
+        """Move from monitor a to b, keeping glued marks on their windows. This alone does not redirect later strokes."""
+        # Going back over the same route must undo the original fit, not shrink the drawing a second time.
+        k = (max if reverse else min)(b["w"] / a["w"], b["h"] / a["h"])
         by = (k, (b["w"] - k * a["w"]) / 2, (b["h"] - k * a["h"]) / 2)
         for m in items:
             m["screen"] = b["id"]
@@ -640,27 +653,58 @@ class Draw:
                 m["parts"] = [scene.moved(p, 1, a["x"] - b["x"], a["y"] - b["y"]) for p in m["parts"]]
             elif by != (1, 0, 0):
                 m.update(parts=[scene.moved(p, k, k * m["dx"] + by[1], k * m["dy"] + by[2]) for p in m["parts"]], dx=0, dy=0)
+        return by
+
+    def bend(self, items, a, b, src, to, first, last, reverse=False):
+        """Move the drawing and send what is still to come after it."""
+        by = self.fit(items, a, b, reverse)
         if by != (1, 0, 0) or src is not to:
             self.bends.append((src, first, last, by, to))
 
     def carry(self, where):
-        """The last drawing goes to the monitor he names. Marks on things in a window stay on those."""
+        """The last drawing goes to the monitor he names. None puts each piece back on its own monitor."""
         with self.lock:
             all_, free = self.screens(), [m for m in self.made if not m["glue"]]
             if not free:
                 raise pc.Trouble("there is no drawing of mine to move")
-            last = max(m["batch"] for m in free)
+            back = where is None
+            if back:
+                _, last, home, origins, routes = self.went
+                self.went = None
+            else:
+                last = max(m["batch"] for m in free)
             items = [m for m in free if m["batch"] == last]
-            src = all_[items[0]["screen"]]
-            back = isinstance(where, dict)
-            to = all_[where["id"]] if back else self.named(where, src)
-            if to is src:
+            if not items:
                 return
-            self.host.push(t="draw", op="gone", screen=src["id"], ids=[m["id"] for m in items])
-            self.bend(items, src, to, src, to, last, last)
-            self.went, self.drawn_at = None if back else (self.batch, src), time.time()
-        self.host.shell("show-overlay", screen=to["id"])
-        self.host.push(t="draw", op="add", screen=to["id"], seq=0, still=True, groups=[self.wire(m) for m in items])
+            # "Put this there" may have taken just one piece elsewhere. Keep the monitor objects:
+            # screens() updates them on a reorder and redirects a lost one to the main screen.
+            board = next((m for m in items if m["k"] == "board"), items[0])
+            src = all_[board["screen"]]
+            if not back:
+                home = self.named(where, src)
+                origins = {m["id"]: all_[m["screen"]] for m in items}
+            moves = {}
+            for m in items:
+                dest = origins.get(m["id"], home) if back else home
+                if m["screen"] != dest["id"]:
+                    moves.setdefault((m["screen"], dest["id"]), []).append(m)
+            if not moves:
+                return
+            # Screen numbers can change. A different monitor or size needs a fresh fit on the way back.
+            size = lambda i: (id(all_[i]), all_[i]["w"], all_[i]["h"])
+            if not back:
+                self.went = self.batch, last, src, origins, {(size(j), size(i)) for i, j in moves}
+            # Only the board's path determines where later strokes of this batch go.
+            for (i, j), some in moves.items():
+                self.host.push(t="draw", op="gone", screen=i, ids=[m["id"] for m in some])
+                reverse = back and (size(i), size(j)) in routes
+                if i == src["id"] and j == home["id"]:
+                    self.bend(some, all_[i], all_[j], all_[i], all_[j], last, last, reverse)
+                else:
+                    self.fit(some, all_[i], all_[j], reverse)
+                self.host.shell("show-overlay", screen=j)
+                self.host.push(t="draw", op="add", screen=j, seq=0, still=True, groups=[self.wire(m) for m in some])
+            self.drawn_at = time.time()
 
     def named(self, name, now):
         """The monitor he calls that."""
@@ -720,7 +764,7 @@ class Draw:
 
         def on(at):
             glued.clear()
-            pen = pens.get(at["id"]) or pens.setdefault(at["id"], scene.Scene(self.frames(window, at), at["scale"], units))
+            pen = pens.get(at["id"]) or pens.setdefault(at["id"], scene.Scene(self.frames(window, at), at["scale"], units, large=access.large()))
             if window is not None and not u.IsIconic(w.HWND(window.at["window_id"])):       # he can have moved it since the last mark
                 pen.frames.update(self.frames(window, at))
             return pen.place([s], self.finder(window, at, glued, missing, known, given or {}), [*avoid, *self.avoid(window, at)])
@@ -876,8 +920,8 @@ class Draw:
                 b = rects[0] if rects else a
                 dx, dy = round(b[0] - a[0], 1), round(b[1] - a[1], 1)
                 home = self.over(rects) if rects and show else None
-                if rects and show and (abs((b[2] - b[0]) - (a[2] - a[0])) > 3 or len(rects) != len(glue.first) or home and home["id"] != m["screen"]):
-                    again.append((m, rects))                    # the page was zoomed or laid out anew, or its window went to another screen
+                if rects and show and (len(rects) != len(glue.first) or any(abs((r[n + 2] - r[n]) - (f[n + 2] - f[n])) > 3 for r, f in zip(rects, glue.first) for n in (0, 1)) or home and home["id"] != m["screen"]):
+                    again.append((m, rects))                    # the page was zoomed or laid out anew, a line at its edge has scrolled in to the whole, or its window went to another screen
                 elif show != m["show"] or show and (dx, dy) != (m["dx"], m["dy"]):
                     m.update(show=show, **(dict(dx=dx, dy=dy) if show else {}))
                     moves.setdefault(m["screen"], []).append([m["id"], m["dx"], m["dy"], show])
@@ -893,8 +937,9 @@ class Draw:
 
     @staticmethod
     def same_page(glue):
-        try:
-            return address(glue.doc) == glue.url and not (glue.doc.CurrentIsOffscreen and u.IsWindowVisible(w.HWND(glue.hwnd)) and not u.IsIconic(w.HWND(glue.hwnd)))
+        import page
+        try:                                                    # Chrome keeps the page he left alive for "back". It answers as before, but belongs to no window any more
+            return address(glue.doc) == glue.url and bool(page.client().RawViewWalker.GetParentElement(glue.doc)) and not (glue.doc.CurrentIsOffscreen and u.IsWindowVisible(w.HWND(glue.hwnd)) and not u.IsIconic(w.HWND(glue.hwnd)))
         except Exception:
             return False
 
@@ -909,10 +954,14 @@ class Draw:
         if (scene.clean(m["raw"]) or {}).get("on") is None:         # a line or an arrow with places of its own: only moved along
             groups = [dict(parts=[scene.moved(p, 1, rects[0][0] - was[0][0] + old["x"] - at["x"], rects[0][1] - was[0][1] + old["y"] - at["y"]) for p in m["parts"]])]
         else:
-            groups = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"]).place([dict(m["raw"], on="it")], lambda _: [(a - at["x"], b - at["y"], x - at["x"], y - at["y"]) for a, b, x, y in rects])
+            groups = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"], large=access.large()).place([dict(m["raw"], on="it")], lambda _: [(a - at["x"], b - at["y"], x - at["x"], y - at["y"]) for a, b, x, y in rects])
         if groups:
             m.update(parts=groups[0]["parts"], dx=0, dy=0, show=True)
-            self.host.push(t="draw", op="add", screen=m["screen"], seq=0, still=True, groups=[self.wire(m)])
+            self.shows(m)
+
+    def shows(self, m):
+        """Put it up as it is now, without drawing itself on again."""
+        self.host.push(t="draw", op="add", screen=m["screen"], seq=0, still=True, groups=[self.wire(m)])
 
     # ---- lessons --------------------------------------------------------------
     def explain(self, topic, about, window, title=None, step={}):
@@ -1031,9 +1080,9 @@ class Draw:
 
     def around(self):
         with self.lock:
-            if not self.made:
+            if all(m["k"] == "cover" for m in self.made):       # what is covered in a test is not given away
                 return ""
-            names = [f"{m['k']} on {m['raw']['on']!r}" if m["raw"] and m["raw"].get("on") is not None else f"{m['k']} {m['words'][:40]!r}" for m in self.made if m["k"] != "board" and (m["words"] or m["raw"])][-8:]
+            names = [f"{m['k']} on {m['raw']['on']!r}" if m["raw"] and m["raw"].get("on") is not None else f"{m['k']} {m['words'][:40]!r}" for m in self.made if m["k"] not in ("board", "cover") and (m["words"] or m["raw"])][-8:]
             up = {m["batch"] for m in self.made}
         big = [f"your diagram {self.script['title'][:80]!r}, on a board over the screen (draw with change changes it)"] if self.script and self.script["batch"] in up else []
         big += [f"{'a picture of' if x.free else 'a lesson about'} {x.topic[:120]!r}" for x in (self.lesson, self.art) if x and x.batch in up]
@@ -1171,6 +1220,8 @@ class Lesson:
                 self.host.log("note", text=f"lesson: {e!r}"[:300])
                 if not any(b["shapes"] for b in self.beats):
                     self.host.say("I could not draw that one.")
+        if self.beats:                      # cut off in the middle of a line: what is there of it is all of it, or the pen would wait for the rest for ever
+            self.beats[-1].update(say=self.beats[-1]["say"] or "", done=True)
         self.ended = True
 
     def type(self):
@@ -1202,7 +1253,7 @@ class Lesson:
             m = re.match(r'\s*\{\s*"title"\s*:\s*("(?:[^"\\]|\\.)*")', line)
             if m:
                 if not self.title and self.window is None and not self.over.is_set():
-                    self.headline(json.loads(m[1], strict=False)[:60])
+                    self.headline(unquoted(m[1])[:60])
                 return
             if not re.search(r'"(?:say|draw)"\s*:', line):
                 return
@@ -1212,7 +1263,7 @@ class Lesson:
         if beat["say"] is None:
             m = re.search(r'"say"\s*:\s*("(?:[^"\\]|\\.)*")', line)
             if m:
-                beat["say"] = json.loads(m[1], strict=False)
+                beat["say"] = unquoted(m[1])
         if not beat.get("at"):
             m = re.search(r'"draw"\s*:\s*\[', line)
             beat["at"] = m.end() if m else 0
@@ -1333,6 +1384,11 @@ class Lesson:
         self.over.set()
         if not self.ended:                  # it may be thinking for a long time before the first word, and a model on his own PC answers one question at a time
             getattr(self.host.brain("art" if self.free else "deep"), "drop", int)()
+
+
+def unquoted(text):
+    """A JSON string as a model writes it: it's and $5 often come with a backslash that JSON does not know, and one of those must not end the lesson."""
+    return json.loads(re.sub(r"\\(u[0-9a-fA-F]{4}|.)", lambda m: m[0] if len(m[1]) > 1 or m[1] in '"\\/bfnrt' else m[1], text, flags=re.S), strict=False)
 
 
 def plain_words(text):

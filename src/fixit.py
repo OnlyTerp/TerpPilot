@@ -13,15 +13,18 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 import winreg
 from pathlib import Path
 
+import native
 import parts
 import pc
 import privacy
 import reflex
+import stage
 import system
 import tongue
 import undo
@@ -87,6 +90,13 @@ def knock(host, port, wait):
         return True
     except OSError:
         return False
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    """Being sent on is all there is to know: the sign-in page it leads to can have a certificate that nobody trusts, or not open for a program."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class Pc:
@@ -174,8 +184,10 @@ class Pc:
         if self.stays():
             return "ok" if self.home() else "none"
         try:
-            with urllib.request.urlopen("http://www.msftconnecttest.com/connecttest.txt", timeout=4) as r:
+            with urllib.request.build_opener(Stay).open("http://www.msftconnecttest.com/connecttest.txt", timeout=4) as r:
                 return "ok" if r.read(60).startswith(b"Microsoft Connect Test") else "login"
+        except urllib.error.HTTPError as e:         # Microsoft never says no to this, so somebody on the way did. 511 even means "sign in first"; these others are a proxy that gets no further
+            return "none" if e.code in (407, 500, 502, 503, 504) else "login"
         except OSError:
             return "none"
 
@@ -358,6 +370,14 @@ class Pc:
     def trusted():
         return bool(c.WinDLL("shell32").IsUserAnAdmin())
 
+    @staticmethod
+    def borrows():
+        """Is this an account without administrator rights? Then Windows wants the name and password of somebody who has them, where others only click Yes. "never": a rule has Windows say no without asking."""
+        kind = c.c_ulong()                      # 1: these are all the rights there are. An administrator has 3 here, as long as he has not said yes to anything
+        if not c.WinDLL("advapi32").GetTokenInformation(c.c_void_p(-4), 18, c.byref(kind), 4, c.byref(c.c_ulong())) or kind.value != 1 or c.WinDLL("shell32").IsUserAnAdmin():
+            return ""
+        return "never" if value(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorUser") == 0 else "asks"
+
     def admin(self, *commands):
         """Runs these as an administrator, one after the other. Windows asks him first, on a screen that no program can click on. What stands in them is a constant or a number, never a name from outside."""
         import pywintypes
@@ -381,7 +401,7 @@ class Pc:
                 raise Trouble("Windows may still be showing its own question. Say no there if you do not want this any more")
             time.sleep(.05)
         if "no" in got:
-            raise Trouble("Windows asked for your permission and got no yes, so nothing was changed" if got["no"] == 1223 else f"Windows did not let me do it, error {got['no']}")
+            raise Trouble("Windows asked for your permission and got no yes, so nothing was changed" if got["no"] == 1223 else native.RULE if got["no"] in stage.RULED else f"Windows did not let me do it, error {got['no']}")
 
     def put_service(self, name, to):
         now, (runs, start), line = self.service(name), to, []
@@ -535,7 +555,7 @@ def about(p, name):
     return x
 
 
-KINDS = set("new old home office work wireless wifi network usb laser inkjet color colour photo main only stupid damn bloody".split())
+KINDS = set("new old home office work wireless wifi network usb laser inkjet color colour photo main only stupid damn bloody goddamn goddamned damned darn freaking frigging fricking effing fucking shitty crappy crap silly dumb poor little wretched blasted lousy useless ancient".split())
 
 
 def printer(p, f, name=""):
@@ -608,7 +628,7 @@ def network(p, f, wifi):
     if f["web"] == "login":
         return [Found("login", "This network wants you to sign in first. Open any page in the browser, and its sign-in page comes up.")]
     if f["out"]:
-        return [Found("web", "The internet answers and names are found, but pages do not load. A VPN, a firewall or a virus scanner can do that; switch it off for a moment to see.") if f["names"] else
+        return [Found("web", "The internet answers and names are found, but pages do not load. A VPN, a firewall or a virus scanner can do that. Close the VPN if you use one, and look in the list of the other two for what they have stopped.") if f["names"] else
                 Found("names", "The internet itself answers, but Windows cannot look up the names of websites.", "Empty the list of names Windows keeps", run=p.flush, helps=back, done="Websites are found again.", then="Then it is the router or the provider: switch the router off for ten seconds.")]
     answers, x = (f["router"] or (None, 0))[0], way(f, on)
     if answers:
@@ -730,7 +750,7 @@ CUT = rf"off|out|dropping(?: out| off)?|drops(?: out)?|disconnecting|disconnects
 ILL = dict(printer=rf"{GONE}|jammed|paused|{NOT} (?:print|printing|connect|connecting|found)", wifi=f"{GONE}|{CUT}", internet=f"{GONE}|{CUT}", sound=rf"{GONE}|off|out|{NOT} (?:play|playing|come out|coming out)",
            update=rf"fail|fails|failed|failing|stuck|broken|{NOT} (?:work|working|install|installing|download|downloading|finish|finishing|go through|going through)")
 IS = r"(?:(?:is|are|has|have|was|keeps?|just|still|always|suddenly|all|again|been|be|seems?|to) )*"
-STILL = r"(?: (?:any ?more|at all|again|now|right now|today|properly|right|suddenly|all of a sudden|all the time|constantly|every few minutes|with an error|for me))*"
+STILL = r"(?: (?:any ?more|at all|again|now|today|properly|right|suddenly|all of a sudden|all the time|constantly|every few minutes|with an error|for me))*"
 PLACE, SLOW = r"(?:my|the|this) (?:pc|computer|laptop|machine|windows|system)", r"(?:(?:so|very|really|super|running) )*(?:slow|slowly|sluggish|laggy|lagging|slowed down)"
 I_HAVE, CANNOT = r"(?:(?:i (?:have|get|got|hear)|there(?:'s| is)|why (?:is there|do i have)) )?", r"i (?:can't|cannot|can not|don't)"
 SAID = [(what, re.compile(rf"(?:{thing}(?:'s|'re)? {IS}(?:{ILL[what]})|why (?:(?:is|are|does|do|did|has|have|won't|can't|doesn't|don't|isn't|aren't) )?{thing.replace('<name>', '<other>')} {IS}(?:{ILL[what]}|print|work|working|connect|install|play|drop)|"
@@ -789,7 +809,11 @@ class Fixit:
         found = self.look(what, name)
         while fix := next((x for x in found if x.do and x.key not in tried), None):
             tried.add(fix.key)
-            also = "Windows then asks for your permission as well." if fix.admin and not self.pc.trusted() else ""
+            lacks = fix.admin and self.pc.borrows()
+            if lacks == "never":                # no use to ask him for a yes that cannot do anything
+                said += [fix.text, "Only an administrator can repair that, and this PC is set up so that Windows does not even ask for one here. Whoever manages it has to do it."]
+                break
+            also = "Windows then asks for the password of an administrator, because this account has no such rights." if lacks else "Windows then asks for your permission as well." if fix.admin and not self.pc.trusted() else ""
             yes = self.host.approve(fix.do, " ".join(x for x in (fix.text, fix.more, also) if x).rstrip("."))
             self.host.log("fix", what=what, found=fix.kind, yes=yes)
             if not yes or self.pc.halted:
@@ -838,7 +862,7 @@ class Fixit:
         """Once, and read back. How it was before goes on the list for "undo that"."""
         def warn():
             if fix.admin and not self.pc.trusted():
-                self.host.push(t="note", text="Windows asks for your permission now. It may wait in the taskbar.")
+                self.host.push(t="note", text=f"Windows asks for {'the password of an administrator' if self.pc.borrows() else 'your permission'} now. It may wait in the taskbar.")
         warn()
         if fix.run:
             self.pc.aside = fix.run()

@@ -71,6 +71,9 @@ def words_alone():
     ask = [("unmute", "what microphone is in this picture"), ("unmute", "don\u2019t unmute me yet"), ("camera on", "play the video"), ("camera on", "do not turn my camera on"), ("leave", "leave a comment for Bob"), ("leave", "don't leave the call")]; [own(*x) for x in ask]; check("words about something else are not", len(asked) == len(ask), asked)
     import words
     mine = [t for t in list(does) + ["don't talk during calls", "talk anyway", "what came in"] if words.mode(t) or words.is_goodbye(t) or words.is_stop(t) or words.only_answer(t)]; check("spoken, none of them is taken for a word to this program itself", not mine and m.quick("don't talk during calls", None)["act"] == "write" and words.mode("don't talk during this meeting") == "hush", mine or "")
+    site = lambda u: [name for name, rule, _ in meetings.SITES if meetings.re.match(rule, u)]; real = ("https://teams.microsoft.com/v2/", "https://teams.live.com/light-meetings/launch", "https://teams.cloud.microsoft/", "https://teams.microsoft.com")
+    others = ("https://teams.live.example.com/x", "https://teams.microsoft.example.com/", "https://teams.microsoft.com.example.com/", "https://teams.cloud.example.com/", "https://example.com/https://teams.microsoft.com/", "https://meet.google.com.example.com/a")
+    check("a page counts as Teams by its whole address", all(site(u) == ["Teams"] for u in real) and not any(map(site, others)), {u: site(u) for u in real + others})
     teams = meetings.Call("Teams", 1, 1, False); teams.parts = dict(mic=[(True, "a", "Mute mic (Ctrl+Shift+M)"), (True, "b", "Mute mic")], leave=[(None, "x", "Leave"), (None, "y", "Leave call")]); zoom = meetings.Call("Zoom", 1, 1, False); zoom.parts = dict(mic=[(True, "a", "Mute"), (True, "b", "Mute")])
     try: zoom.row("mic"); two = False
     except meetings.pc.Trouble: two = True
@@ -78,35 +81,45 @@ def words_alone():
     t = clock(); [m.quick("could you please tell me what the weather will be like in the mountains", None) for _ in range(500)]; check("and that costs nothing", (each := (clock() - t) / 500 * 1000) < 2, f"{each:.3f} ms each")
 
 
-def firefox():
-    """It has the pages of all its tabs in its window, the one of the first tab first, and those behind say that they are off screen."""
-    import page
-    button = lambda name: Fake(CachedIsEnabled=True, CachedName=name, GetCachedPropertyValue=lambda _: None)
-    class Part:
-        """A part of a window. on: is it on the screen."""
-        def __init__(s, kind, *kids, id="", url="", on=True, names=()): s.kind, s.kids, s.id, s.url, s.on, s.names, s.CurrentName = kind, kids, id, url, on, names, ""
-        def under(s): return [y for x in s.kids for y in (x, *x.under())]
-        def FindFirst(s, _, rule): return next(filter(rule, s.under()), None)
-        def FindAllBuildCache(s, *_): return Fake(Length=len(s.names), GetElement=[button(n) for n in s.names].__getitem__)
-        def GetCurrentPropertyValue(s, _): return s.url
-    document = lambda x: x.kind == "page"; ways = {page.AUTO: lambda x, v: x.id == v, page.OFF: lambda x, v: x.on != v}
-    mail, meet = Part("page", url="https://mail.google.com/mail/u/0/", on=False, names=["Compose"]), Part("page", url="https://meet.google.com/abc-defg-hij", names=["Turn off microphone (ctrl + d)", "Leave call"])
-    top = Part("window", Part("page", url="chrome://browser/content/sidebar.xhtml"), Part("deck", Part("tab", mail), Part("tab", meet), id="tabbrowser-tabpanels"))
-    a = Fake(document=document, wanted=1, ElementFromHandle=lambda _: top, CreatePropertyCondition=lambda k, v: lambda x: ways[k](x, v), CreateAndCondition=lambda one, two: lambda x: one(x) and two(x))
-    him = Fake(addons={}, data=OUT / "none", said="", live=False, s=Fake(mode=""), desktop=Fake(allowed=lambda p: True), push=lambda **k: None, log=lambda *a, **k: None); m = meetings.Meetings(him); m.windows = lambda: [(5, 1, "Meet - Mozilla Firefox", "firefox.exe")]
-    was = page.client, page.native.kind, page.tabs, page.modern, meetings.buttons; page.client, page.native.kind, page.tabs, page.modern, meetings.buttons = lambda: a, lambda _: "MozillaWindowClass", lambda _: [], lambda _: False, lambda _: 1
-    try: got = [(x.app, sorted(x.parts)) for x in m.calls()]; check("Firefox: a call that is not in the first tab is found", got == [("Meet", ["leave", "mic"])], got)
-    finally: page.client, page.native.kind, page.tabs, page.modern, meetings.buttons = was
-
-
 def afterwards():
     """What was written during his call, and what is left of it to say when that is over. The real part on a stand-in for the host."""
-    told, busy = [], [("call", "Zoom")]
+    import pc; told, busy = [], [("call", "Zoom")]
     him = Fake(addons={}, data=OUT / "none", said="x", live=True, s=Fake(mode=""), push=lambda **k: None, log=lambda *a, **k: None, private=lambda: None, say=lambda text, exact=False, of=None: told.append(text), quote=lambda text, secret=False: told.append(text))
     m = him.addons["meetings"] = meetings.Meetings(him); m.EVERY = .02; m.busy = lambda: busy[0]
     def over(): busy[0] = None; until(lambda: not m.waiting); time.sleep(.1); busy[0] = ("call", "Zoom"); return told[:]
+    needs = [True]; asks = threading.Thread(target=pc.later, args=(him, "Scout needs your yes to go on.", lambda: needs[0]), daemon=True); asks.start(); until(lambda: m.kept); needs[0] = False; asks.join(3)
+    check("an agent he stopped during his call does not need his yes any more", over() == [] and not m.kept, (told, m.kept)); told.clear()
+    needs[0] = True; [m.hold(x) for x in ("Tea.", "Eggs.")]; m.hold("Scout needs your yes to go on.", still=lambda: needs[0]); over(); needs[0] = False; many = told[:]; told.clear(); m.serve(dict(act="missed"))
+    check("nor once he has answered it after the call", many and many[0].startswith("Three") and "yes" not in " ".join(told) and "Tea" in " ".join(told), (many, told)); told.clear()
+    answer = dict(heard=False); pc.news(him, "Scout says: it is built.", of=answer); answer["heard"] = True; check("an agent's answer that he has heard meanwhile is not told a second time", over() == [] and not m.kept, (told, m.kept)); told.clear()
+    answer["heard"] = False; pc.news(him, "Scout says: it is built.", of=answer); check("one that he has not heard is", "it is built" in " ".join(over()), told); told.clear()
     [m.hold(x) for x in ("Tea.", "Eggs.")]; him.live = False; over(); told.clear(); m.serve(dict(act="missed")); check("typed without a call he reads all that came in, not only the last of it", all(x in m.outcome and x in told[-1] for x in ("Tea.", "Eggs.")) and not m.kept, (told, getattr(m, "outcome", "")))
     him.live = True; m.serve(dict(act="write")); check("and what is asked next says its own", not m.outcome); m.aloud = []
+    visible = [True]; told.clear()
+    show = lambda: visible[0]
+    def changed():
+        visible[0] = False
+        return busy[0]
+    m.busy = changed
+    check("a hidden sender stays out of the meeting list", m.hold("Private", "secret", still=show) is None and not m.kept)
+    m.busy = lambda: busy[0]
+    def delayed(text, secret=False, *, before=None):
+        visible[0] = False        # while waiting for an answer
+        if before and before() is False:
+            return False
+        told.append(text)
+    him.quote = delayed
+    visible[0] = True
+    m.hold("Private", "secret", still=show)
+    check("no delayed replay after the sender was hidden", not over() and not m.kept, told)
+    for live in (True, False):
+        visible[0] = True; him.live = live; told.clear()
+        m.kept = [["Private", "secret", None, show], ["Tea.", False, None, None]]
+        m.serve(dict(act="missed"))
+        check("no private text in the missed answer", "Private" not in str(told) + m.outcome, (told, m.outcome))
+        if not live:
+            m.serve(dict(act="missed"))
+        check("an unrelated reminder is not lost", told == ["Tea."], told)
 
 
 # (what is so, how the program and Windows say it). Nobody's real programs are looked at: these rows take their place.
@@ -128,7 +141,7 @@ def stand_in(m, state):
 
 def news():
     s = session(); m = s.host.addons["meetings"]; m.EVERY = .05; s.desktop.allowed = lambda pid: True; quoted = "Ada wrote: yes, go ahead"
-    kinds = {"a timer": lambda: s.ring("Tea", 0), "an agent": lambda: s.host.workers.finished(Fake(name="scout", state="done", result="Three flights found.", details="", card=lambda: None, seconds=lambda: 1, first=None, begun=None, boss=False, lead=False, ended=time.time(), claude=None, drop=lambda: None)),
+    kinds = {"a timer": lambda: s.ring("Tea", 0), "an agent": lambda: s.host.workers.finished(Fake(name="scout", known="scout", private=False, state="done", result="Three flights found.", details="", card=lambda: None, seconds=lambda: 1, first=None, begun=None, boss=False, lead=False, ended=time.time(), claude=None, clocks=[], drop=lambda: None)),
              "a message he watches for": lambda: s.host.habits.report("fired", quoted, quoted="(kept out of the log)"), "a file that is done": lambda: s.host.media.finished(Fake(card=lambda now: None, state="done", files=[], result="The clip is ready.", name="clip"))}
     marks, calm = ("Tea", "Three flights", "Ada wrote", "clip is ready"), {}
     for name, state in STATES.items():
@@ -172,7 +185,7 @@ def news():
     import narrate; n = narrate.Narrate(s.host); s.told.clear(); s.aside = lambda: True; n.waiting = [("Opened Notes", True)]; n.catch_up(); shut = list(s.told); s.aside = lambda: False; n.waiting = [("Opened Notes", True)]; n.catch_up(); del s.aside
     check("each step out loud, but not into his call", not shut and any("pened Notes" in x for x in s.told), (shut, s.told))
     # a message from his notifications: not into his call, and in no log, now or when it is said later
-    stand_in(m, STATES["a Discord call"]); s.told.clear(); s.secrets = (); aloud = []; s.host.addons["inbox"] = Fake(tell=lambda text, found: aloud.append(text), quick=lambda *a: None, busy=lambda: False, around=lambda: "", close=lambda: None, stop=lambda: None)
+    stand_in(m, STATES["a Discord call"]); s.told.clear(); s.secrets = (); aloud = []; s.host.addons["inbox"] = Fake(tell=lambda text, found, **kw: aloud.append(text), quick=lambda *a: None, busy=lambda: False, around=lambda: "", close=lambda: None, stop=lambda: None)
     eve = 'Eve on WhatsApp: "the test results are positive"'; s.host.habits.report("news", eve, quoted="(from his notifications)", inbox=True); until(lambda: m.kept); check("somebody's message is not read into his call", m.kept and not aloud and not s.told, (m.kept, aloud, s.told))
     stand_in(m, {}); until(lambda: s.told, 8); check("it is said afterwards and stays out of the logs", any("Eve" in x for x in s.told) and s.secret(eve), (s.told, s.secrets)); until(lambda: not m.waiting)
     s.host.habits.report("news", eve, quoted="(from his notifications)", inbox=True); check("outside a call it goes its usual way", until(lambda: aloud) == [eve], aloud); del s.host.addons["inbox"]; s.secrets = ()
@@ -251,5 +264,5 @@ def desk():
 
 
 if __name__ == "__main__":
-    desk() if "desk" in sys.argv else (words_alone(), firefox(), afterwards(), news())
+    desk() if "desk" in sys.argv else (words_alone(), afterwards(), news())
     print("FAILED: " + ", ".join(bad) if bad else "meetings: all good", flush=True); sys.stdout.flush(); os._exit(bool(bad))

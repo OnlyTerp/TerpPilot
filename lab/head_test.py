@@ -15,7 +15,7 @@ import app, pilot
 def make(say, slow=.03):
     log = []
     class Brain:
-        long, name, slow = 10**9, "b", True; asking = dropped = False
+        long, name, slow, reads_ahead = 10**9, "b", True, True; asking = dropped = False
         def ask(self, text, on_text=None, picture=None):
             self.asking, self.dropped = True, False; log.append(("ask", text))
             for line in say(text):
@@ -149,9 +149,10 @@ import outside
 
 def session(piece, alone=False, **more):
     s = object.__new__(app.Session); s.lane, s.jobs, s.shown = threading.RLock(), outside.Jobs(), []
+    s.withheld = app.dictate.Withheld()
     s.ears, s.alone, s.state, s.pending, s.epoch, s.piece, s.recent = Fake(talking=False, level=.08), alone, "live", None, 3, piece, [("user", "message the bot and say hi")]
     s.claim, s.trying, s.since, s.turn, s.taken, s.got, s.kept, s.owed, s.handed, s.phrase, s.raw = None, None, [], [], 0, [], "", 0.0, [], 0, ""
-    s.odd, s.full_at, s.log, s.push = {}, 1e12, lambda *a, **k: None, lambda **k: s.shown.append(k); vars(s).update(more)
+    s.traced = []; s.odd, s.full_at, s.log, s.push = {}, 1e12, lambda *a, **k: None, lambda **k: s.shown.append(k); vars(s).update(more)
     return s
 now = time.perf_counter(); WHICH = "Which list, Work or Home?"
 s = session(("Reminders. The home list is fine.", now)); took = s.answered_ahead(WHICH, now - 4); job = s.jobs.get() if not s.jobs.empty() else None
@@ -166,7 +167,7 @@ s = session(("", 0.0)); check("silence: the question is asked", not s.answered_a
 # the voice service needs a second to pass his words on; the brain reads them meanwhile, and nothing happens twice
 def called(**more):
     s = session(("", 0.0), voice=Fake(kind="chatgpt", know=lambda *_: None, go_on=lambda: None), playing=0.0, covered=0.0, caught=0.0, closed=0.0, mode="", wrote=0.0, tried="", outcome=None, turned=0.0, answered=0.0, ear=None, host=Fake(doing=lambda t: False),
-                terppilot=Fake(roll=Fake(on=False), halted=False), trying="", saying="", began=None, asked=(0, 0), fired=0.0, promised=0.0, head=None, dictation=Fake(on=False, drop=lambda why="": None), active=None, speaking=False, last=None, going=None, latest=None, near=0.0, **more)
+                terppilot=Fake(roll=Fake(on=False), halted=False), trying="", saying="", began=None, asked=(0, 0), fired=0.0, promised=0.0, turns=0, agreed=(-9.0, -1), head=None, dictation=Fake(on=False, drop=lambda why="": None), active=None, speaking=False, last=None, going=None, latest=None, near=0.0, **more)
     s.moded, s.took = lambda *_: False, []
     threading.Thread(target=lambda: [s.took.append(s.jobs.get()) for _ in range(9)], daemon=True).start()       # the one that does the work takes a job at once
     return s
@@ -255,7 +256,7 @@ handed(s, FIVE); check("written down first, then taken over, then passed on: onc
 
 # a model at home uses the pause after a job to read the window
 def pause(read, slow=True, mode="", talking=False):
-    s = called(); s.alone, s.mode, s.ears.talking, s.terppilot.brain, s.terppilot.has_read = True, mode, talking, Fake(slow=slow), lambda: read[0]
+    s = called(); s.alone, s.mode, s.ears.talking, s.terppilot.brain, s.terppilot.has_read = True, mode, talking, Fake(slow=slow, reads_ahead=slow), lambda: read[0]
     s.rests(); time.sleep(.02); head = s.head
     if head: threading.Thread(target=lambda: head.wait("", lambda: False, lambda: s.rested(head)), daemon=True).start()
     return s, head
@@ -264,11 +265,33 @@ check("a pause: it reads the window", head and head.idle and head.text == "" and
 time.sleep(.15); before = head.waits; read[0] = True; time.sleep(.15); check("it has read, and nobody talks: over", before and not head.waits and head.text is None and s.head is None, (before, head.waits, head.text))
 read = [False]; s, head = pause(read); s.begins(); read[0] = True; time.sleep(.15)
 check("he begins to talk meanwhile: it waits for his words, and reads only once", head.waits and s.head is head and waits(s) == [head], (head.waits, waits(s)))
+for text, again in (("the same page", False), ("the mail he opened since", True)):
+    read = [False]; s, head = pause(read); see = lambda text: Fake(at=dict(window_id=1), text=text, recent=lambda: see(text)); s.terppilot.window, s.desktop = see("the same page"), Fake(current=lambda: see(text))
+    s.begins(); time.sleep(.1); early = s.head is head; read[0] = True; time.sleep(.15); new = s.head
+    check(f"he began to talk while it read, and now the window shows {text}: " + ("read once more" if again else "read once"), early and (new is not head and not head.waits and new.waits and not new.idle and waits(s)[-1] is new if again else new is head and head.waits), (early, waits(s)))
+read = [False]; s, head = pause(read); s.begins(); read[0] = True; time.sleep(.15)
 s.nothing(); check("it was only a cough", not head.waits and s.head is None, head.waits)
 read = [False]; s, head = pause(read); s.jobs = outside.Jobs(); s.jobs.put((3, "volume up", [], None)); time.sleep(.15)
 check("something else to do does not wait for the reading", not head.waits and s.head is None, head.waits)
 s, head = pause([False], talking=True); check("he was talking already when the job ended", head and not head.idle, head)
 check("a quick model, or a call on hold, needs none of it", pause([False], slow=False)[1] is None and pause([False], mode="hold")[1] is None, "")
+for model, address, allowed in (("here", "127.0.0.1", True), ("near", "192.168.1.2", True), ("there:cloud", "127.0.0.1", False), ("there-cloud", "localhost", False), ("there", "example.org", False)):
+    m = app.parts.read(said=dict(brain=dict(use="local", address=f"http://{address}/v1", model=model, rules="full")))["brain"]
+    b = app.brains.made(m, pilot.SYSTEM, False)
+    s = session(("", 0.0), alone=True, terppilot=Fake(brain=b), playing=False, active=None, head=None, mode="", his_part=lambda: None)
+    for when in (s.rests, s.begins):
+        when()
+        check(f"{model}: {when.__name__} reads ahead only at home", bool(s.head) == allowed, s.head)
+        s.no_head()
+        if not s.jobs.empty(): s.jobs.get()
+    b.close()
+l, window, log, done = make(steps); l.brain.reads_ahead = False; l.pointed = lambda g: ""
+def after_swap(known):
+    end = time.monotonic() + 2
+    while not l.has_read() and time.monotonic() < end: time.sleep(.01)
+    return "five mats", True
+r = l.run("", window, 8, desk, [], head=after_swap)
+check("switched to a service after queuing a look: only the actual request goes there", len(log) == 1 and "five mats" in log[0][1] and "A window." in log[0][1] and done == [1, 2, 3], (log, done))
 l, window, log, done = make(lambda text: ['{"do":"look"}'], .1); l.pointed = lambda g: ""; seen = []
 threading.Thread(target=lambda: seen.append(l.run("", window, 8, desk, [], head=lambda known: app.Head("").wait(known, lambda: False, lambda: seen.append(l.has_read()) if len(seen) < 6 else setattr(l, "halted", True)))), daemon=True).start(); time.sleep(.7)
 check("it knows when the brain is done reading", seen[0] is False and True in seen, seen)
@@ -291,9 +314,15 @@ check("a line that cannot be logged: his sentence is still read", s.head and s.h
 s = hiccup(1); left = ["Set the monitor arm to three", "Set the monitor arm to four"]; s.overdue = lambda: left.pop(0) if left else None; s.passed_on = lambda d: s.shown.append(d["text"])
 threading.excepthook = lambda a: print("    a thread ended:", repr(a.exc_value)); threading.Thread(target=s.watch_orders, daemon=True).start(); time.sleep(.6)
 check("and what looks after missed requests goes on", "Set the monitor arm to four" in s.shown, s.shown)
-s = hiccup(0); n = [0]
-def odd(): n[0] += 1; raise KeyError("anything")
-s.drifted = odd; threading.Thread(target=s.watch_orders, daemon=True).start(); time.sleep(.5); check("whatever goes wrong there", n[0] > 1, n)
+s = hiccup(0); n = [0]; again = threading.Event()
+def odd():
+    n[0] += 1
+    if n[0] > 1: again.set()
+    raise KeyError("anything")
+s.pending = {"asked": 1}                    # only an open question needs a check for a missed reading
+s.drifted = odd; threading.Thread(target=s.watch_orders, daemon=True).start()
+check("whatever goes wrong there", again.wait(2) and n[0] > 1, n)
+s.pending = None
 
 s = hiccup(0); s.follow_account, s.moved, over = odd, 0, []; s.end = over.append; threading.Thread(target=s.watch_idle, daemon=True).start(); time.sleep(2.4)
 check("the call still ends when nobody speaks", over and "hung up" in over[0], over)
@@ -306,8 +335,8 @@ def ended(words, over, read=lambda: None):
     def get():
         if line: return line.pop()
         raise Over
-    s = Fake(jobs=Fake(get=get, put=lambda j: None), epoch=1, state="live", active=None, alone=True, goes_on=False, pending=None, pondering=False, asked=(0, 0), wrote=0, goals=0, going=None, hush=False, last=None, recent=[], trying="", lane=threading.RLock(), terppilot=l, desktop=Fake(describe=lambda w: "", current=lambda: window),
-             host=Fake(addons={}, noted=lambda *a: None, shown=0), push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "")
+    s = Fake(jobs=Fake(get=get, put=lambda j: None), epoch=1, state="live", active=None, alone=True, goes_on=False, pending=None, pondering=False, asked=(0, 0), wrote=0, goals=0, going=None, hush=False, last=None, recent=[], trying="", lane=threading.RLock(), only_shown=False, terppilot=l, desktop=Fake(describe=lambda w: "", current=lambda: window),
+             host=Fake(addons={}, noted=lambda *a: None, shown=0), offers=lambda *a: {}, push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "", takes=lambda goal, early: None, halfway=lambda n: "Stopped.")
     s.all_said = lambda h, known, slow: h.wait(known, lambda: l.halted)
     def hang_up(): over(head); s.epoch = 2; l.halted = True
     t = threading.Timer(.3, hang_up); t.start()

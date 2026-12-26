@@ -3,7 +3,7 @@ name: is the test itself right
 # one that does each job the right way has to get all of them, one that makes the obvious mistake and one that does nothing have to get none.
 on:
   push:
-    branches: [main, 'try-*']
+    branches: [main, next, 'try-*']
   pull_request:
   workflow_dispatch:
 concurrency:
@@ -56,6 +56,9 @@ jobs:
       - name: The answer key gets all of the second set
         if: ${{ !cancelled() && steps.driver.outcome == 'success' }}
         run: python lab/bench.py key set=second
+      - name: And all 24 of the other jobs
+        if: ${{ !cancelled() && steps.driver.outcome == 'success' }}
+        run: python lab/bench.py key set=2
       - name: Collect the records
         if: always()
         run: |
