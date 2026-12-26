@@ -127,7 +127,7 @@ def hidden(text):
     out = QUOTES.sub(lambda m: "\u0001" + "q" * (len(m[0]) - 2) + "\u0001", text)
     if out != text and re.search(r"['\u2019](?!\w)", out):     # in 'the clients' meeting' the first apostrophe may not end the quote
         return None
-    return None if re.search(r'["\u2018\u201c-\u201e\u00ab\u00bb]|(?<!\w)\'', out) else out.replace("\u2019", "'")
+    return None if tongue.QUOTATION.search(out) else out.replace("\u2019", "'")
 
 
 HIS_LIST = re.compile(r"(?:write|type|enter|insert) (?:down )?(?:my|our|the) (?:\w+ ){0,2}lists?$")          # that is written somewhere already, he does not say it
