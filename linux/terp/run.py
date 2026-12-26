@@ -103,6 +103,7 @@ class Desk:
         return dict(ok=True)
 
     def do(self, m: dict, peer: ipc.Peer, tell: Callable[[dict], bool]) -> dict:
+        group = self.guests
         if not self.allowed(peer):
             return dict(ok=False, error=OFF)
         text = "undo that" if m["cmd"] == "undo" else str(m.get("text") or "").strip()
@@ -123,7 +124,6 @@ class Desk:
         more: dict[str, Any] = {}
         if not hand:                                        # whatever it says about itself: only the user's own hand needs no letting in
             who, program, key = self.known(m, peer)
-            group = self.guests
             try:
                 group.guest(key)
             except Trouble as e:
@@ -133,7 +133,8 @@ class Desk:
             if hand:
                 self.app.request(text, source=source)
             else:
-                self._request(text, source, done=lambda o: guests.note(who, program, "do", o), **more)
+                if self._request(text, source, done=lambda o: guests.note(who, program, "do", o), **more) is None:
+                    return dict(ok=False, error=OFF)
             return dict(ok=True)
         o = self.follow(text, source, tell, **more)
         if more:
@@ -151,10 +152,12 @@ class Desk:
             return group is not self.guests or not self.app.settings.get("agents")
 
         def admitted(p: Any) -> Outcome | None:
+            # Once posted, switching off cancels the job, even if the
+            # worker has only just reached the initial question.
             if revoked():
-                return Outcome("declined", OFF, aloud=False)
+                return Outcome("stopped", "Stopped", aloud=False)
             result = enter(p)
-            return Outcome("declined", OFF, aloud=False) if revoked() else result
+            return Outcome("stopped", "Stopped", aloud=False) if revoked() else result
 
         def finish(o: Outcome) -> None:
             nonlocal finished
@@ -162,6 +165,10 @@ class Desk:
                 if finished:
                     return
                 finished = True
+                # Never return the old job's view, controls or picture after
+                # access was withdrawn, even if the switch is already back on.
+                if revoked():
+                    o = Outcome("stopped", "Stopped", aloud=False)
                 if n is not None:
                     self.theirs.discard(n)
             done(o)
@@ -169,6 +176,11 @@ class Desk:
         if revoked():
             done(Outcome("declined", OFF, aloud=False))
             return None
+        if stream := more.get("told"):
+            def while_allowed(what: str, details: dict) -> None:
+                if not revoked():
+                    stream(what, details)
+            more["told"] = while_allowed
         n = self.app.request(text, source=source, done=finish, enter=admitted, **more)
         with self._jobs:
             if finished:                                          # the job can finish before request returns
@@ -206,10 +218,10 @@ class Desk:
 
     def guest(self, cmd: str, m: dict, peer: ipc.Peer, tell: Callable[[dict], bool]) -> dict:
         """Another agent looks, acts or checks. Also one that is started by hand in a terminal needs the switch: what it is told may go to a model."""
+        group = self.guests
         if not self.app.settings.get("agents"):
             return dict(ok=False, error=OFF)
         who, program, key = self.known(m, peer)
-        group = self.guests
         try:
             for k in ("window", "find", "shows", "gone", "name"):
                 if not isinstance(m.get(k), (str, int, type(None))) or len(str(m.get(k))) > 400:
@@ -223,8 +235,8 @@ class Desk:
         window, at = m.get("window"), []
 
         def work(p: Any) -> Outcome:
-            if not self.app.settings.get("agents"):
-                raise Trouble(OFF)
+            if group is not self.guests or not self.app.settings.get("agents"):
+                return Outcome("stopped", "Stopped", aloud=False)
             w = guests.Work(p, g)
             try:
                 return w.look(window, str(m.get("find") or ""), bool(m.get("picture"))) if cmd == "look" else w.act(steps, window) if cmd == "act" else \

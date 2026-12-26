@@ -150,6 +150,95 @@ def test_switching_it_off_locks_everybody_out(pc):
     assert pc.ask("look")["ok"] and len(pc.questions) == 1                               # now it is asked
 
 
+@pytest.mark.parametrize("point", ["before entry", "during entry", "before work", "before result"])
+def test_revoking_a_posted_job_always_stops_it(pc, monkeypatch, point):
+    """The UI says working before the worker reaches the admission check."""
+    pc.in_()
+    ready, release = threading.Event(), threading.Event()
+    got = []
+
+    def block():
+        ready.set()
+        assert release.wait(5)
+
+    if point == "before entry":
+        current = pc.d.current
+
+        def pause():
+            if threading.current_thread().name == "job":
+                block()
+            return current()
+
+        monkeypatch.setattr(pc.d, "current", pause)
+    elif point == "during entry":
+        enter = pc.desk.guests.enter
+
+        def midway(who, program):
+            ask = enter(who, program)
+
+            def delayed(p):
+                result = ask(p)
+                block()
+                return result
+
+            return delayed
+
+        monkeypatch.setattr(pc.desk.guests, "enter", midway)
+    elif point == "before work":
+        def just_before_work(goal, **kwargs):
+            block()
+            return kwargs["work"]()
+
+        monkeypatch.setattr(pc.app.parts.pilot, "run", just_before_work)
+    else:
+        look = guests.Work.look
+
+        def delayed_result(self, *args):
+            result = look(self, *args)
+            assert result.view
+            block()
+            return result
+
+        monkeypatch.setattr(guests.Work, "look", delayed_result)
+
+    thread = threading.Thread(target=lambda: got.append(pc.ask("look")))
+    thread.start()
+    try:
+        assert ready.wait(3)
+        assert pc.app.state()["phase"] == "working"
+        pc.settings.set(agents=False)
+        pc.settings.set(agents=True)   # a fresh grant is needed even after a quick toggle
+    finally:
+        release.set()
+        thread.join(5)
+    assert got and got[0]["status"] == "stopped" and "view" not in got[0]
+    assert not pc.desk.theirs and not pc.order.did
+    assert not pc.desk.guests.let
+    assert pc.ask("look")["ok"] and len(pc.questions) == 1
+
+
+def test_old_guest_cannot_deliver_a_late_event_or_response(pc, monkeypatch):
+    pc.in_()
+    calls, events, received = [], [], []
+    monkeypatch.setattr(pc.app, "request", lambda *args, **kwargs: calls.append(kwargs) or object())
+    monkeypatch.setattr(pc.app, "cancel", lambda job: None)    # the worker is still in flight
+    pc.desk._request("look", "visitor", done=received.append, group=pc.desk.guests,
+                     told=lambda kind, more: events.append((kind, more)))
+    call, = calls
+    call["told"]("waiting", {})
+    pc.settings.set(agents=False)
+    pc.settings.set(agents=True)
+    call["told"]("step", {"text": "secret value"})
+    call["told"]("hold", {"question": "secret question"})
+    answer = Outcome("unproven", "private outcome")
+    answer.picture = "private picture"
+    call["done"](answer)
+    call["done"](answer)
+    assert events == [("waiting", {})]
+    assert len(received) == 1 and received[0].status == "stopped"
+    assert "private" not in str(guests.answer(received[0])) and not pc.desk.theirs
+
+
 def test_nonwait_active_goal_is_stopped_and_noted(pc, tmp_path):
     pc.in_()
     pc.yes = None
