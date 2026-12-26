@@ -39,7 +39,29 @@ public enum Words {
     // MARK: stop, yes, no
 
     private static let stop = Rule(#"(?:(?:oh|no|wait|okay|ok|hey|terp|terp ?pilot|please|just|whoa|yo) )*(?:stop|cancel|abort|never ?mind|forget it|hold on|stop (?:it|that|everything|right there|now)|cancel (?:it|that|everything)|forget (?:about )?(?:it|that))(?: (?:please|terp ?pilot|terp|now|it|that))*"#)
+    /// Clear requests to stop, without matching a negation or a sentence that only mentions stopping.
+    private static let stopLead = #"(?:(?:oh|no|wait|okay|ok|hey|terp(?: ?pilot)?|please|just|whoa|yo) )*"#
+    private static let stopRequest = Rule(
+        #"^"# + stopLead + #"(?:"# +
+        #"(?:that(?:'?s| is| was) )?(?:the )?wrong (?:window|one|thing|app|tab|screen|field|button|page|file|item|place) (?:and |just |please |so )*stop"# +
+        #"|(?:i (?:said|told you|asked you)(?: to)?|i (?:wanted|needed|want|need) you to|i(?:'?ve| have) told you to|did(?:n'?t i| i not) (?:tell|told|ask|asked) you to|(?:can|could|would|will) you|you can)(?: (?:please|just|now))* stop"# +
+        #")"# +
+        #"(?: (?:it|that|this|please|now|right now|right away|at once|immediately|for now|already|thanks|thank you|terp(?: ?pilot)?))*$"#,
+        .caseInsensitive
+    )
+    private static let stopStatement = Rule(
+        #"^"# + stopLead + #"(?:that(?:'?ll| will) do(?: (?:please|thanks|thank you|terp(?: ?pilot)?))*|scrap (?:that|this|it)(?: (?:please|now|already|for now|thanks|thank you|terp(?: ?pilot)?))*)$"#,
+        .caseInsensitive
+    )
     public static func isStop(_ text: String) -> Bool { stop.full(joined(text)) != nil }
+    /// A stop or a clear request to stop while a job is running. `spoken` is Terp's own speech, so its echo does not interrupt it.
+    public static func isStopRequest(_ text: String, hearing spoken: String? = nil) -> Bool {
+        let said = joined(text)
+        let old = stop.full(said) != nil
+        guard old || stopRequest.full(said) != nil || (!text.contains("?") && !text.contains("？") && stopStatement.full(said) != nil) else { return false }
+        if !old, let spoken, !spoken.isEmpty, joined(spoken).contains(said) { return false }
+        return true
+    }
 
     private static let enough = Rule(#"(?:(?:ok|okay|alright|all right|yeah|yep|terp ?pilot|terp|right|perfect|nice|cool|and|just|you can|please) )*(?:stop (?:the )?scroll(?:ing)?|stop there|(?:right )?there|that's (?:good|enough|fine|it|perfect)|enough|hold it|hold up|pause|pause it|pause (?:the )?scroll(?:ing)?|wait|good|quit scrolling|don't scroll)(?: (?:please|now|there|terp ?pilot|terp|for now|thanks|thank you))*"#)
     /// While a page scrolls by itself, more words end it.
