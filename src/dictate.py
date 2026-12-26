@@ -378,6 +378,24 @@ def both_lists(first, more):
     return list(first) + [pair for pair in more if flat(pair)[0] not in known and pair[1].casefold() not in {h.casefold() for h, _ in first if h}]
 
 
+def for_dictation(more, ordinary=None):
+    """A single name from the file, like Will, needs ears that can tell an everyday word from a name."""
+    return [(heard, right) for heard, right in more if heard or len(right.split()) > 1 or ordinary and not ordinary(right.casefold())]
+
+
+def try_words(text, draft, path):
+    """The spelling alone, as in dictation without a model."""
+    first, more = word_list(draft), for_dictation(words_file(path))
+    own, seen, notes = both_lists(first, more), {}, []
+    for heard, right in own:
+        if heard and seen.setdefault(heard.casefold(), right) != right:
+            notes.append(f'Two spellings for "{heard}".')
+            break
+    if len(own) < len(first) + len(more):
+        notes.append("Your words override an entry in words.txt.")
+    return dict(text=mended(text, own, lambda word: False), note=" ".join(notes))
+
+
 def mended(text, own, ordinary):
     """Names and words of his that the listener writes the way they sound. An everyday word is never taken for one of them."""
     for heard, right in own:
@@ -1649,8 +1667,7 @@ class Dictation:
         """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits. more: his words from data/words.txt."""
         self.on, self.key, self.model, settings = True, key, model, settings or {}
         self.own, self.neat = word_list(settings.get("words")), settings.get("tidy") is True
-        knows = hasattr(model, "hf_tokenizer")      # that file was for calls so far, where a "Will" in it never touches "I will". Here it would, so a single everyday word is left out, and any single word when nobody can tell
-        self.own = both_lists(self.own, [(heard, right) for heard, right in more if heard or len(right.split()) > 1 or knows and not self.ordinary(right.casefold())])
+        self.own = both_lists(self.own, for_dictation(more, self.ordinary if hasattr(model, "hf_tokenizer") else None))
         styles.kept.look()                      # what they switched off a moment ago counts from the first word
         now, d, at = self.front(), self.s.desktop, time.monotonic()         # it looks five times a second, and he may have changed windows just before he pressed the key
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
