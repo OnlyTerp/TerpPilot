@@ -394,7 +394,10 @@ def counted(window, goal, standing):
             # has a source count as well as a limit on the work.
             action = operation(verb)
             modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
-            total = re.search(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I)
+            # Keep a restriction on hidden layers separate from the requested count.
+            # A negated quantity is never itself evidence of work to do.
+            quantities = re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I)
+            total = next((m for m in quantities if not re.search(r"\b(?:not|never|don['’]t)\s+$", goal[:m.start()], re.I)), None)
             if total:
                 if n > int(total[1].replace(",", "")):
                     continue
@@ -404,7 +407,7 @@ def counted(window, goal, standing):
                 each = rf"\b(?:each|every)\s+(?:of\s+(?:the\s+)?)?(?:new\s+)?{unit}s?\b"
                 if not re.search(each, goal, re.I) or verb in ("selected", "opened", "viewed", "focused", "highlighted", "visited", "clicked", "scrolled", "navigated"):
                     continue
-            if re.search(rf"\b(?:not|never|don['’]t)\s+{action}", goal, re.I):
+            if not total and re.search(rf"\b(?:not|never|don['’]t)\s+{action}", goal, re.I):
                 continue
             yield (verb, unit), n
 
