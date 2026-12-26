@@ -414,15 +414,16 @@ public final class Pilot: @unchecked Sendable {
         }
         let again = sought.flatMap { Reflexes.onward.full(Reflexes.plain(text)) != nil && $0.screen.key == screen?.key ? $0 : nil }
         guard let hit = again != nil ? .onward : Reflexes.find(text, screen: screen, desktop: desktop, rolling: rolling, rows: look) else { return nil }
+        if case .chromeTab = hit, quick || !Reflexes.wantsChromeTab(spoken) { return nil }
         // A window, location or condition can still follow the app name.
         if quick {
             if case .quit = hit { return nil }
             if case .step(let args) = hit, args["do"] == "pc",
-               ["close", "close tab", "shut down"].contains(args["act"] ?? "") { return nil }
+               ["close", "close tab", "new tab", "shut down"].contains(args["act"] ?? "") { return nil }
         }
         // Nobody else can do these better. What goes wrong with them is told, not handed to a brain, which would set the timer twice, or undo what it should not.
         if guest, !Guests.quick(hit) { return nil }
-        let own = switch hit { case .scroll, .arrange, .seek, .onward, .watch, .unwatch, .numbers, .grid, .aloud, .how, .step, .film: true; default: false }
+        let own = switch hit { case .scroll, .arrange, .seek, .onward, .watch, .unwatch, .numbers, .grid, .aloud, .how, .step, .film, .chromeTab: true; default: false }
         emit(.began); dropNumbers(); endGuide()
         if case .scroll = hit {} else if case .pace = hit {} else if case .roll = hit {} else { stopRolling() }
         let t = Date()
@@ -457,6 +458,9 @@ public final class Pilot: @unchecked Sendable {
             case .scroll(let to):
                 stopRolling()
                 try screen?.scroll(to); note("Scrolled \(to)")
+            case .chromeTab:
+                try await newChromeTab()
+                note("Opened a new Chrome tab")
             case .app(let name):
                 screen = try desktop.open(name); note("Opened \(screen?.app ?? name)")
                 if let s = screen, !s.bundle.isEmpty, s.bundle != "com.apple.finder",
@@ -534,6 +538,47 @@ public final class Pilot: @unchecked Sendable {
             if own || held { return finish(.fail, plainly(error)) }          // after a yes, nobody begins again from the start
             return nil                                      // the brain may know another way
         }
+    }
+
+    /// Use Chrome's menu once. An uncertain result must never send another command through the planner.
+    private func newChromeTab() async throws {
+        let bundle = "com.google.Chrome"
+        guard services?.isPrivate("Google Chrome", screen) != true else { throw Closed.no }
+        let s: Screen
+        if let current = screen, current.bundle == bundle { s = current }
+        else { s = try desktop.openChrome() }
+        func front() -> Bool {
+            guard let now = desktop.current() else { return false }
+            return now.bundle == bundle && now.key == s.key && !now.isClosed
+        }
+        try check()
+        guard s.bundle == bundle, s.isBrowser, !s.isClosed, front() else { throw Trouble("I could not confirm the Chrome window in front") }
+        screen = s
+        try s.read()
+        if s.partial { try s.readAll() }
+        let before = Set(s.tabs.map(\.id))
+        let paths = s.menuCommands().filter { $0 == ["File", "New Tab"] }
+        guard !s.partial, !before.isEmpty, paths.count == 1, let path = paths.first,
+              Gate.risk(Step(["do": "menu", "path": path]), s, typed: nil) == nil else {
+            throw Trouble("I could not verify Chrome's tab bar and New Tab command")
+        }
+        try check()
+        guard front(), !s.isClosed else { throw Trouble("the Chrome window changed") }
+        try s.pressChromeNewTab()
+        let end = Date().addingTimeInterval(1.6)
+        repeat {
+            try check()
+            guard front() else { break }
+            do {
+                try s.read()
+                try check()
+                let tabs = s.tabs, ids = Set(tabs.map(\.id)), selected = tabs.filter { $0.selected == true }
+                if !s.partial, tabs.allSatisfy({ $0.selected != nil }), ids.count == tabs.count, ids.count == before.count + 1, before.isSubset(of: ids),
+                   selected.count == 1, !before.contains(selected[0].id), front() { return }
+            } catch is Halt { throw Halt() } catch { if s.isClosed { break } }
+            try await Task.sleep(for: .milliseconds(80))
+        } while Date() < end
+        throw Unsure("I chose New Tab in Chrome but could not confirm a new tab")
     }
 
     // MARK: videos

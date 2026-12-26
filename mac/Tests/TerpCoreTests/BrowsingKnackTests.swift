@@ -43,6 +43,106 @@ private func trouble(_ job: () throws -> Void) -> String { do { try job(); retur
     }
 }
 
+@Suite struct NewChromeTab {
+    private func chrome() -> Fake {
+        let s = Fake([Row(id: 1, kind: .tab, label: "Existing", selected: true)])
+        s.bundle = "com.google.Chrome"; s.app = "Google Chrome"; s.isBrowser = true; s.key = 42
+        s.menus = [["File", "New Tab"]]
+        return s
+    }
+
+    @Test(arguments: ["Open a new Chrome tab", "Open a new tab in Chrome.", "New Google Chrome tab", "Could you open a new tab in Google Chrome, please?"])
+    func fromAnotherApp(_ text: String) async {
+        let other = Fake([]), target = chrome(), desk = Desk(other), (p, b) = pilot(desk, [])
+        desk.others["chrome"] = target
+        var reads = 0
+        target.onRead = { s in
+            if !s.did.isEmpty {
+                reads += 1
+                if reads == 2 { s.rows[0].selected = false; s.rows.append(Row(id: 2, kind: .tab, label: "Untitled", selected: true)) }
+            }
+        }
+        let result = await p.run(text)
+        #expect(result?.status == .done && b.asked.isEmpty && reads == 2)
+        #expect(desk.did == ["open Chrome"] && target.did == ["Chrome New Tab"] && other.did.isEmpty)
+    }
+
+    @Test func waitForTheWholeRequestInChrome() async {
+        let s = chrome(), d = Desk(s), (p, b) = pilot(d, [])
+        s.onRead = { s in if !s.did.isEmpty { s.rows[0].selected = false; s.rows.append(Row(id: 2, kind: .tab, label: "New", selected: true)) } }
+        for prefix in ["Open a new tab", "Open a new tab in Chrome"] {
+            let early = await p.run(prefix, quick: true)
+            #expect(early == nil && s.did.isEmpty)
+        }
+        let result = await p.run("Open a new Chrome tab")
+        #expect(result?.status == .done && d.did.isEmpty && b.asked.isEmpty && s.did == ["Chrome New Tab"])
+        #expect(reflex("new tab", s) == .step(["do": "pc", "act": "new tab"]))
+    }
+
+    @Test(arguments: ["Don't open a new Chrome tab", "No, open a new tab in Chrome", "“Open a new tab in Chrome”", "Type open a new Chrome tab", "Open a new Chrome tab and search for cats", "Open an incognito tab in Chrome"])
+    func noShortcut(_ text: String) {
+        let hit = reflex(text)
+        #expect(hit != .chromeTab && hit != .step(["do": "pc", "act": "new tab"]))
+    }
+
+    @Test(arguments: ["wrong app", "private", "no menu", "partial", "focus changed", "missing", "stop"])
+    func noBlindPress(_ reason: String) async {
+        let s = chrome(), other = Fake([]), d = Desk(other), (p, b) = pilot(d, [])
+        if reason != "missing" { d.others["chrome"] = s }
+        if reason == "wrong app" { s.bundle = "com.apple.Safari" }
+        if reason == "private" { s.cover = Shut(name: "private") }
+        if reason == "no menu" { s.menus = [["History", "New Tab"]] }
+        if reason == "partial" { s.partial = true }
+        if reason == "focus changed" { s.onRead = { _ in d.front = other } }
+        if reason == "stop" { s.onRead = { _ in p.halt() } }
+        let result = await p.run("Open a new tab in Chrome")
+        #expect(result?.status == (reason == "stop" ? .stopped : .fail))
+        #expect(s.did.isEmpty && other.did.isEmpty && b.asked.isEmpty)
+    }
+
+    @Test func exactLiveMenuTitlesOnly() throws {
+        let titles = ["File", "History", "New Tab"]
+        #expect(try AXScreen.exactMenuItem("File", in: titles, named: { $0 }) == "File")
+        for name in ["File", "New Tab"] {
+            #expect(throws: Trouble.self) { _ = try AXScreen.exactMenuItem(name, in: titles + [name], named: { $0 }) }
+            #expect(throws: Trouble.self) { _ = try AXScreen.exactMenuItem(name, in: [name.lowercased(), name + "…"], named: { $0 }) }
+        }
+    }
+
+    @Test func focusMustStayOnTheExactWindowUntilPress() throws {
+        var presses = 0
+        func attempt(_ app: Int32?, _ focus: Int?, _ after: Int32?) throws {
+            var front = app
+            try AXScreen.pressInChrome(10, window: 42, front: { front }, focused: { front = after; return focus }) { presses += 1 }
+        }
+        #expect(throws: Trouble.self) { try attempt(nil, 42, 10) }
+        #expect(throws: Trouble.self) { try attempt(20, 42, 10) }
+        #expect(throws: Trouble.self) { try attempt(10, nil, 10) }
+        #expect(throws: Trouble.self) { try attempt(10, 41, 10) }
+        #expect(throws: Trouble.self) { try attempt(10, 42, 20) }
+        #expect(presses == 0)
+        try attempt(10, 42, 10)
+        #expect(presses == 1)
+    }
+
+    @Test(arguments: ["page only", "partial", "two selected", "unknown selection", "old selected", "duplicate id"])
+    func incompleteOrAmbiguousProofNeverRetries(_ reason: String) async {
+        let s = chrome(), d = Desk(s), (p, b) = pilot(d, [])
+        s.onRead = { s in
+            guard !s.did.isEmpty else { return }
+            s.title = "New Tab"
+            s.partial = reason == "partial"
+            s.rows = [Row(id: 1, kind: .tab, label: "Changed", selected: reason == "two selected" || reason == "old selected"),
+                      Row(id: 2, kind: .tab, label: "New Tab", selected: reason != "old selected", web: reason == "page only")]
+            if reason == "duplicate id" { s.rows.append(Row(id: 2, kind: .tab, label: "Duplicate", selected: false)) }
+            if reason == "unknown selection" { s.rows[0].selected = nil }
+        }
+        let result = await p.run("Open a new Chrome tab")
+        #expect(result?.status == .unproven && b.asked.isEmpty)
+        #expect(s.did == ["Chrome New Tab"] && d.did.isEmpty)
+    }
+}
+
 @Suite struct BrowsingButtons {
     @Test(arguments: ["Reject all", "Reject All Cookies", "Decline", "Deny", "Use necessary cookies only", "Allow only necessary cookies", "Only essential", "Continue without accepting →", "Do not consent", "I do not accept",
                       "Alle ablehnen", "Ablehnen", "Nur notwendige Cookies verwenden", "Nur erforderliche Cookies erlauben", "Ohne Einwilligung fortfahren",
