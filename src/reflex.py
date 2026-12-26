@@ -1124,6 +1124,11 @@ def shaped(text):
         return address.endswith("/") and not address.endswith(".co/")           # "bbc dot co" goes on with "dot uk", and "slash r" with "slash programming"
     if UNSAID.search(text):
         return False
+    # A long chain is not a short command to act on mid-sentence. Splitting
+    # every growing partial transcript here repeats the work on every word.
+    # The final transcript still goes through the full planner and parts().
+    if len(said.split(None, 48)) > 48 and JOINED.search(said):
+        return False
     if len(parts(text)) > 1:
         return False
     if moves(said) or loudness(said):
