@@ -388,21 +388,40 @@ def batch_name(text):
     return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).casefold().split())
 
 
-def batch_target(masked, original, action):
+def batch_target(masked, original, action, known):
     """Use the same name on every window, even when a user wraps a long
     name. A new command starts its own line. Quoted names stay masked."""
     where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", masked, re.I | re.S)
     if not where:
         return ""
     start, end = where.span(1)
-    for br in re.finditer(r"\r\n?|\n", where[1]):
+    def read(stop):
+        return QUOTED.sub(lambda m: m[0][1:-1], original[start:stop]).strip()
+
+    breaks = list(re.finditer(r"\r\n?|\n", where[1]))
+    if known and breaks:
+        # Resolve a cancellation against the names actually requested. A
+        # following instruction may use any verb. Prefer Scene A over Scene
+        # when both are active and the user wrote "Scene\nA\nExport …".
+        longest = max(map(len, known))
+        found = ""
+        for stop in [start + br.start() for br in breaks] + [end]:
+            candidate = read(stop)
+            key = batch_name(candidate)
+            if len(key) > longest:
+                break
+            if key in known:
+                found = candidate
+        if found:
+            return found
+    for br in breaks:
         line = masked[start + br.end():].lstrip(" \t")
         if (not line or line.startswith(("\r", "\n")) or re.match(action, line, re.I)
                 or any(command.match(line) for command in (LITERAL, ACTION, MANAGE, REVIEW, INTENT))
                 or re.match(r"(?:please|cancel|stop|actually|no|not|i mean|correction|instead|rather)\b", line, re.I)):
             end = start + br.start()
             break
-    return QUOTED.sub(lambda m: m[0][1:-1], original[start:end]).strip()
+    return read(end)
 
 
 def requested_batch(goal, original, action, unit, title, reported):
@@ -414,8 +433,10 @@ def requested_batch(goal, original, action, unit, title, reported):
     for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
         count = int(amount[1].replace(",", ""))
         before, after = goal[:amount.start()], goal[amount.end():]
-        name = batch_target(after, original[amount.end():], action)
-        if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
+        negative = re.search(r"\b(?:not|never|don't)\s+$", before, re.I)
+        known = {batch_name(name) for n, name in jobs if n == count and name} if negative else set()
+        name = batch_target(after, original[amount.end():], action, known)
+        if negative:
             # A restriction on hidden layers does not cancel a numbered job.
             revoked = [j for j in jobs if j[0] == count and (not name or batch_name(name) == batch_name(j[1]))]
             cancelled.update(j[1] for j in revoked if j[1])

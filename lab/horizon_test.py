@@ -154,6 +154,15 @@ class Turns(unittest.TestCase):
             self.assertTrue(earns(elsewhere + " Render 300 layers in Scene A.", "Rendered layer 150", "Rendered layer 151", "Scene A"))
         wrapped = "Render 500 layers in Scene\nA"
         self.assertFalse(earns(wrapped + ", then don't render 500 layers in Scene A", "Rendered layer 150", "Rendered layer 151", "Editor"))
+        # A cancellation names an existing job. Never guess every verb
+        # the user could put on the next line to decide where that name ends.
+        for name in ("Scene A", "Scene\nA", '"Scene\nA"'):
+            for more in ("Export the project", "Zoom out", "Deselect all", "Frobnicate"):
+                stopped = f"Render 500 layers in Scene A\nDon't render 500 layers in {name}\n{more}"
+                self.assertFalse(earns(stopped, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        overlap_names = "Render 100 layers in Scene A. Render 100 layers in Scene.\nDon't render 100 layers in Scene\nA\nExport the project"
+        self.assertTrue(earns(overlap_names, "Rendered layer 98", "Rendered layer 99", "Scene"))
+        self.assertFalse(earns(overlap_names, "Rendered layer 98", "Rendered layer 99", "Scene A"))
         same = wrapped + "\nRender 500 layers in Scene\nDon't render 500 layers in Scene"
         self.assertTrue(earns(same, "Rendered layer 150", "Rendered layer 151", "Editor"))
         overlap = "Render 500 layers in Draft Copy, then render 200 layers in Draft. Don't render 500 layers in Draft Copy."
