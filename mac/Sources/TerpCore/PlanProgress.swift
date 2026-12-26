@@ -48,12 +48,10 @@ struct PlanProgress {
                     // Only credit a provable append in the same focused field.
                     // A replacement or an insertion in the middle is ambiguous.
                     value = old + Lay.typed(text, tabs: !r.web && r.kind == .area)
-                } else if step.bool("add") {
-                    guard !text.isEmpty else { return nil }
-                    let gap = old.isEmpty || old.hasSuffix("\n") || old.hasSuffix(" ") || text.hasPrefix("\n") ? "" : " "
-                    value = old + gap + text
                 } else {
-                    value = text
+                    let add = step.bool("add")
+                    guard !add || !text.isEmpty else { return nil }
+                    value = AXScreen.fieldText(r, v, add: add, after: old).whole
                 }
                 guard value != old else { return nil }
                 expected = value; selected = nil; change = text.hashValue

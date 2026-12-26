@@ -186,6 +186,7 @@ public final class Pilot: @unchecked Sendable {
     private var playing = false
     private struct Seen { let rows: [Row], text: String, url: String }
     private var firstLook: [Int: Seen] = [:], shownIDs: Set<Int> = [], shownAs: [Int: String] = [:]          // and the controls the brain was shown last
+    private var shownText: [Int: String] = [:]
 
     private func finish(_ status: Status, _ say: String, aloud: Bool = true, keepingPlan: Bool = false) -> Outcome {
         lock.withLock {
@@ -479,7 +480,8 @@ public final class Pilot: @unchecked Sendable {
             case .erase:
                 guard let (s, id, was, mine) = draft, s.key == screen?.key else { return nil }
                 try s.read()
-                guard let r = s.row(id), s.whole(r) == mine else { return nil }        // somebody wrote on since then
+                guard var r = s.row(id), r.kind.holdsText, s.whole(r) == mine else { return nil }        // somebody wrote on since then
+                r.value = mine                    // AX needs the whole expected value, even for a long document
                 try s.set(r, was, add: false); draft = nil; note("Erased it")
             case .roll(let to, let isSlow):
                 guard screen != nil else { return nil }
@@ -972,24 +974,49 @@ public final class Pilot: @unchecked Sendable {
                 if !row!.kind.holdsText && !(typed != nil && row!.web) { typed = nil }
                 draft = nil
             case "set":
-                let value = step.string("value") ?? "", old = row!.kind.holdsText ? s.whole(row!) : row!.value, was = row!
-                try s.set(row!, value, add: step.bool("add"))
-                let id = row!.id, mine = was.kind.holdsText ? (try? s.read()).flatMap { s.row(id) }.map { s.whole($0) } : nil
+                let value = step.string("value") ?? "", add = step.bool("add"), id = row!.id
+                var was = row!
+                if was.kind.holdsText {
+                    was.value = shownText[id] ?? was.value
+                    guard let live = s.row(id), live.kind == was.kind, live.enabled, live.label == was.label,
+                          s.whole(live) == was.value else {
+                        throw Unsure("the text changed since I looked, so I left it alone")
+                    }
+                }
+                let old = was.value
+                do { try s.set(was, value, add: add) }
+                catch let u as Unsure {
+                    if was.kind.holdsText { typed = nil; draft = nil; seal(step.told(name)) }
+                    throw u
+                }
+                var mine: String?
                 // Only what Terp wrote. What stood there before stays the user's.
-                if row!.kind.holdsText {
+                if was.kind.holdsText {
+                    let expected = AXScreen.fieldText(was, value, add: add, after: old).whole
+                    let now = (try? s.read()).flatMap { s.row(id) }.flatMap { $0.kind == was.kind ? s.whole($0) : nil }
+                    guard now == expected else {
+                        typed = nil; draft = nil; seal(step.told(name))
+                        if now == old { break }         // the field did not take the edit
+                        throw Unsure("the field does not show exactly what I wrote, so I stopped")
+                    }
+                    mine = expected
+                    if shownText[id] != nil { shownText[id] = expected }
                     let own = old.isEmpty || typed.map { $0.key == s.key && $0.id == id && $0.text == old } ?? false
-                    typed = (s.key, id, row!.name, !step.bool("add") ? value : own ? mine ?? old + value : value); picked = false
+                    typed = (s.key, id, row!.name, !add || own ? expected : value); picked = false
                 }
                 draft = mine.map { (s, id, old, $0) }
                 let box = row!.name.flat.cut(40)
                 filled.removeAll { $0.box == box }; filled.append((box, value.flat.cut(60)))
-                // Without having seen what stands there now, nobody could tell later whether it is still Terp's. And an old option that needs a yes is not chosen again in passing.
-                if was.kind.holdsText && mine == nil || was.kind == .popup && (approved != nil || Gate.label(old)) || was.kind == .checkbox && approved != nil { seal(step.told(name)) }
+                // An old option that needs a yes is not chosen again in passing.
+                if was.kind == .popup && (approved != nil || Gate.label(old)) || was.kind == .checkbox && approved != nil { seal(step.told(name)) }
                 else { keep {
                     try s.read()
-                    guard let r = s.row(id) else { throw Trouble("that field is not in the window any more") }
+                    guard var r = s.row(id), r.kind == was.kind else { throw Trouble("that field is not in the window any more") }
                     if was.kind == .checkbox { if r.selected != was.selected { try s.press(r) }; return }
-                    if let mine, s.whole(r) != mine { throw Trouble("that text was changed since I wrote it, so I left it alone") }
+                    if let mine {
+                        guard s.whole(r) == mine else { throw Trouble("that text was changed since I wrote it, so I left it alone") }
+                        r.value = mine
+                    }
                     try s.set(r, old, add: false)
                 } }
             case "type":
@@ -1417,6 +1444,7 @@ public final class Pilot: @unchecked Sendable {
             screen = now; return look(goal, room)           // that window was closed
         }
         shownIDs = Set(s.rows.map(\.id)); shownAs = Dictionary(s.rows.map { ($0.id, $0.wording) }, uniquingKeysWith: { a, _ in a }); aged = false
+        shownText = Dictionary(s.rows.filter { $0.kind.holdsText }.map { ($0.id, $0.value.utf8.count >= AXScreen.most ? s.whole($0) : $0.value) }, uniquingKeysWith: { a, _ in a })
         if firstLook[s.key] == nil { firstLook[s.key] = Seen(rows: s.rows, text: s.text, url: s.url) }
         // "This" is what was selected when the user said it. Something they select meanwhile is not.
         let now = s.selection
@@ -1521,6 +1549,7 @@ public final class Pilot: @unchecked Sendable {
     }
 
     private func plan(_ goal: String, _ talk: [String], _ already: [String], version: Int? = nil, resuming previous: PlanProgress.Pause? = nil) async throws -> Outcome {
+        defer { shownText = [:] }
         usedModel = true
         emit(.thinking)
         let brain = try await patient(60) { [planner] in try await planner() }

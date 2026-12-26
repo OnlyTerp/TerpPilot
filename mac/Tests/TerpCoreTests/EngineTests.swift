@@ -708,6 +708,47 @@ extension Pilot.Outcome: @retroactive Equatable { public static func == (a: Self
 }
 
 @Suite struct TakingBack {
+    @Test func anotherVerifiedEditInTheSamePlanCanBeUndone() async {
+        let s = Fake(form); s.rows[0].value = "Before"
+        let steps = [#"{"do":"set","id":1,"value":"Hello "}"#, #"{"do":"set","id":1,"value":"Ada","add":true}"#, #"{"do":"done","expect":[{"id":1,"value":"Hello Ada"}]}"#].joined(separator: "\n")
+        let (p, _) = pilot(Desk(s), [steps])
+        let outcome = await p.run("fill in the message in two steps for me")
+        #expect(outcome?.undo == true && s.rows[0].value == "Hello Ada")
+        _ = await p.run("undo that", quick: true)
+        #expect(s.rows[0].value == "Before")
+    }
+
+    @Test func aLaterStepCannotReplaceAnEditSinceThePlan() async {
+        let s = Fake([Row(id: 1, kind: .field, label: "Title"), Row(id: 2, kind: .area, label: "Message", value: "Before")])
+        let steps = [#"{"do":"set","id":1,"value":"Title A"}"#, #"{"do":"set","id":2,"value":"After"}"#].joined(separator: "\n")
+        let (p, b) = pilot(Desk(s), [steps, steps])
+        s.onRead = { if $0.did.count == 1 { $0.rows[1].value = "My edit" } }
+        let result = await p.run("fill in both parts of this form for me")
+        #expect(result?.status == .unproven && b.asked.count == 1)
+        #expect(s.did == ["set Title=Title A"] && s.rows[1].value == "My edit")
+    }
+
+    @Test func anEditJustAfterApprovalIsLeftAlone() async {
+        let s = Fake([Row(id: 1, kind: .area, label: "Message", value: String(repeating: "word ", count: 400))])
+        let (p, _) = pilot(Desk(s), [#"{"do":"set","id":1,"value":"After"}"#])
+        var approved = false
+        p.approve = { _ in approved = true; return true }
+        p.emit = { if case .touch(_, false) = $0, approved { s.rows[0].value += "My edit" } }
+        _ = await p.run("put after into the message for me")
+        #expect(approved && s.did.isEmpty && s.rows[0].value.hasSuffix("My edit"))
+    }
+
+    @Test(arguments: ["After, and more", "After ", "AFTER"])
+    func undoNeverAdoptsAnUnexpectedFirstReadback(_ changed: String) async {
+        let s = Fake(form); s.rows[0].value = "Before"
+        let (p, b) = pilot(Desk(s), [#"{"do":"set","id":1,"value":"After"}"# + "\n" + #"{"do":"done","expect":[{"id":1,"value":"After"}]}"#])
+        s.onRead = { if $0.rows[0].value == "After" { $0.rows[0].value = changed } }
+        let result = await p.run("put after into the message for me")
+        #expect(result?.status == .unproven && result?.undo == false && b.asked.count == 1)
+        _ = await p.run("undo that", quick: true)
+        #expect(s.did == ["set Message=After"] && s.rows[0].value == changed)
+    }
+
     @Test func whatWasWritten() async {
         let s = Fake(form); s.rows[0].value = "Before"
         let (p, _) = pilot(Desk(s), [#"{"do":"set","id":1,"value":"After"}"# + "\n" + #"{"do":"done","expect":[{"id":1,"value":"After"}]}"#])
