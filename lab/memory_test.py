@@ -201,6 +201,8 @@ def ways():
     r.s.hush = True; r.did("open the safe", "Safe"); r.s.hush = False; check("nothing from a private request", len(m.ways) == n)
     r.did("go to the next page", "Next page"); check("a word that shifts is fine when the control itself says it", len(m.ways) == n + 1)
     known = m.ways["x.com\topen drafts"]["path"][0]; check("found by name, with another count", m.spot(dict(known, name="Inbox (3)"), screen("Inbox (12)")) is not None)
+    got = {(x, y): m.spot(dict(known, name=x), screen(y)) is not None for x, y in (("Page 2", "Page 3"), ("2", "1"), ("2", ""), ("Order 1042", "Order 1043"), ("Likes 1,204", "Likes 1,310"), ("Drafts 2", "Drafts 3"))}
+    check("another number is another page or order, not another count", list(got.values()) == [False] * 4 + [True] * 2, got)
     check("two of that name: neither", m.spot(known, screen("More", "More")) is None); s = screen("More"); s.rows[1]["selected"] = True; check("a switch that is on already is left alone", m.spot(known, s) is None)
     w = m.way("open drafts", screen("More")); m.went(w, False); check("failed once: it has to prove itself again", m.way("open drafts", screen()) is None); r.did("open drafts", "More", "Drafts"); check("which it can", m.way("open drafts", screen()) is not None)
     m.went(w := m.way("open drafts", screen()), False); r.did("open drafts", "More", "Drafts"); check("failed twice: left to the brain for good", m.way("open drafts", screen()) is None, m.ways["x.com\topen drafts"])

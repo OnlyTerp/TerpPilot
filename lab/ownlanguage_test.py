@@ -5,6 +5,7 @@ No model, no window: what a sentence would do is written down instead of done.
     python lab/ownlanguage_test.py table      only the table, with every sentence that goes to the model
 """
 import ast, collections, itertools, os, re, sys, threading, time
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
@@ -26,6 +27,8 @@ class Page:
     at, url, blind, app, title, snapshot = dict(window_id=1), "https://example.com/", False, "chrome.exe", "A page", ""
     tabs = [tab(20, "A page", True), tab(21, "Tool: talk"), tab(22, "Home / X")]
     body = [row(1, "Edit", "Search"), row(2, "Button", "Share"), row(3, "Hyperlink", "Row 2", "https://a.example/")]
+    rows = {r["id"]: r for r in body}
+    def read(self): return self
     def tap(self): pass
 class Desktop:
     seen = {}
@@ -76,6 +79,7 @@ def shape(step, said):
         if key in ("items", "for") and isinstance(x, str): return "a name of his" if set(tongue.plain(x).split()) <= spoken | {"to"} else x
         return x
     if isinstance(step, dict): step = {k: v for k, v in step.items() if (k, v) not in (("day", "today"), ("of", "pc"))}        # "the weather today" is "the weather"
+    if isinstance(step, dict) and step == dict(do="scrolls", way=step.get("way"), bit=True): step = ["scroll", step["way"]]          # "scroll down a bit" is a scroll down, only a shorter one
     if isinstance(step, list) and isinstance(step[1], dict) and step[1].get("of") == "pc": step = [step[0], step[1]["act"]]
     return flat(step)
 
@@ -274,8 +278,12 @@ def way(s):
 
 def main():
     s = everything()
-    if "table" in sys.argv: table(s, True); return
-    count, lost = table(s)
+    # In the small hours "tomorrow at 7:30" needs a question. Compare the same
+    # unambiguous morning request in all six languages, even on a nightly build.
+    morning = time.mktime((*time.localtime()[:3], 10, 0, 0, 0, 0, -1))
+    with patch.object(when, "time", Fake(time=lambda: morning)):
+        if "table" in sys.argv: table(s, True); return
+        count, lost = table(s)
     check("English understands all that it did", count["en"]["quick"] >= 158, lost["en"])
     for c in CODES:
         check(f"{c}: nothing is understood wrong", not count[c]["WRONG"] and not count[c]["never: WRONG"], [x for x in lost[c] if x[0] == "WRONG"])

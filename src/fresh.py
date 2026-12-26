@@ -16,6 +16,7 @@ HEARD = c.WINFUNCTYPE(None, w.HANDLE, w.DWORD, w.HWND, w.LONG, w.LONG, w.DWORD, 
 u.SetWinEventHook.argtypes, u.SetWinEventHook.restype = [w.DWORD, w.DWORD, w.HMODULE, HEARD, w.DWORD, w.DWORD, w.DWORD], w.HANDLE
 u.UnhookWinEvent.argtypes = [w.HANDLE]
 u.GetAncestor.argtypes, u.GetAncestor.restype = [w.HWND, w.UINT], w.HWND
+u.GetWindow.argtypes, u.GetWindow.restype = [w.HWND, w.UINT], w.HWND
 u.GetWindowThreadProcessId.argtypes, u.GetWindowThreadProcessId.restype = [w.HWND, c.POINTER(w.DWORD)], w.DWORD
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 u.PeekMessageW.argtypes = [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT, w.UINT]
@@ -39,8 +40,12 @@ class Changes:
         if thing == -9:
             return                                  # only the mouse pointer
         top = hwnd and u.GetAncestor(hwnd, 2) or 0  # 0: a part that is gone already, so it can have been in any window
-        self.count[top] = self.count.get(top, 0) + 1
-        self.last[top] = time.perf_counter()
+        for _ in range(6):                          # and the windows it belongs to: a dialog or a browser's question is read together with the one behind it
+            self.count[top] = self.count.get(top, 0) + 1
+            self.last[top] = time.perf_counter()
+            top = top and u.GetWindow(top, 4)
+            if not top:
+                break
 
     def listen(self, up):
         call, m = HEARD(self.heard), w.MSG()
@@ -48,7 +53,8 @@ class Changes:
         self.id = c.windll.kernel32.GetCurrentThreadId()
         up.set()
         while True:
-            u.MsgWaitForMultipleObjectsEx(0, None, 10000, 0x4FF, 4)
+            if self.asks.empty():                   # one that came while the queue was being emptied: its message is gone with the rest, so nothing would wake this up
+                u.MsgWaitForMultipleObjectsEx(0, None, 10000, 0x4FF, 4)
             asked = []
             while not self.asks.empty():            # before the queue is emptied: what was announced before the question has to count
                 asked.append(self.asks.get())
@@ -146,7 +152,7 @@ class Fresh:
         now, calm = time.perf_counter(), begun - known.stirred > 1.2
         if known.stirred > begun or (now - begun > old if calm else now - done > .3) or not mark or place != frame_of(hwnd) or changes.mark(hwnd) != mark:
             return False
-        if not self.holds_still(was):
+        if not self.holds_still(was) or known.stirred > begun:      # the second: something was done to it while it was asked, which can take a moment
             return False
         self.__dict__.update(was, rows=dict(was["rows"]))
         return True

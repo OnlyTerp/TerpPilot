@@ -11,6 +11,7 @@
        {t:"draw", op:"gone", screen, ids:[...] or "*"}
        {t:"draw", op:"touch", screen, rect:[x, y, w, h], tone, hold}     {t:"draw", op:"untouch", screen}     what is about to be pressed; not a drawing
        {t:"draw", op:"digits", screen, seq, size, marks:[[n, x, y]], lines:[[x, y, x, y]]}     the small numbers of digits.py, always all of them; none takes them away
+       {t:"draw", op:"dwell", screen, x, y, ms, done, tone}     the ring of dwell.py around a resting pointer: full after ms. 0 takes it away, done lets it flash first
        {t:"draw", op:"here", at:{screen: [x, y, w, h]}}     where each monitor lies among the others
        {t:"draw", k:"cursor", x, y, down}     in the pixels of all monitors together: a pointer that glides along while a hand works in the background
        {t:"captions", screen, lines:[[text, dim], ...], wide, size, up}     the words of what plays, from captions.py. No lines: they go
@@ -42,6 +43,7 @@
 </style>
 <svg id="ink" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 <svg id="digits" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+<svg id="dwell" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 <svg id="touch" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 <div id="words" aria-hidden="true"></div>
 <script>
@@ -51,7 +53,7 @@ const TONES = { lime: "#b6ff3b", white: "#f4f6ee", amber: "#ffb224", red: "#ff61
 const EDGE = { lime: "#31480a", white: "#20221d", amber: "#5a3a00", red: "#5e130d", blue: "#123256", violet: "#2f1f5c", grey: "#23251f", ink: "none" };      // the rim that keeps each ink readable on white
 const PLATE = "rgb(10,11,9)", CASE = "rgba(9,10,8,.85)", NS = "http://www.w3.org/2000/svg";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const root = document.querySelector("#ink"), finger = document.querySelector("#touch"), counted = document.querySelector("#digits"), groups = new Map(), jobs = new Set();
+const root = document.querySelector("#ink"), finger = document.querySelector("#touch"), counted = document.querySelector("#digits"), dwelt = document.querySelector("#dwell"), groups = new Map(), jobs = new Set();
 let ticking = 0, socket = null;
 for (const f of ["hand", "clean", "loud", "code"]) document.fonts.load(`20px ${f}`);
 
@@ -61,7 +63,7 @@ const make = (tag, attrs, parent) => {
   if (parent) parent.append(e);
   return e;
 };
-const fitView = () => { for (const e of [root, finger, counted]) e.setAttribute("viewBox", `0 0 ${innerWidth * S} ${innerHeight * S}`); };
+const fitView = () => { for (const e of [root, finger, counted, dwelt]) e.setAttribute("viewBox", `0 0 ${innerWidth * S} ${innerHeight * S}`); };
 addEventListener("resize", () => { fitView(); clearTimeout(settled); settled = setTimeout(() => say({ t: "draw ready", again: true }), 300); });
 let settled = 0;
 fitView();
@@ -283,6 +285,24 @@ function crowd(marks, size) {
   });
   return small;
 }
+// ---- the ring around a pointer that rests and is about to click
+function dwell(m) {
+  const old = dwelt.firstElementChild;
+  if (!m.ms && !(m.done && old)) { dwelt.replaceChildren(); return rest(); }
+  if (m.done) {
+    old.lastElementChild.style.strokeDashoffset = 0;
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }).onfinish = () => { old.remove(); rest(); };
+    return;
+  }
+  if (window.shell) shell.show();
+  dwelt.replaceChildren();
+  const g = make("g", { transform: `translate(${m.x} ${m.y}) rotate(-90)` }, dwelt), ring = (stroke, wide, a) => make("circle", { r: 18 * S, fill: "none", stroke, "stroke-width": wide * S, "stroke-opacity": a }, g);
+  ring("#10130a", 6, .55);
+  const full = ring(TONES[m.tone] || TONES.lime, 3.5, 1);
+  full.setAttribute("pathLength", 1);
+  full.style.strokeDasharray = "1 1";
+  full.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: m.ms, fill: "forwards" });       // that it fills is what it is for, so also where movement is unwanted
+}
 // ---- the signature: what is about to be pressed, outlined
 function touch(m) {
   const [x, y, w, h] = m.rect, tone = TONES[m.tone] || TONES.lime, g = make("g", { class: m.hold ? "hold" : "once" });
@@ -377,19 +397,20 @@ function take(m) {
   if (m.op === "add") add(m);
   else if (m.op === "gone") gone(m.ids);
   else if (m.op === "digits") digits(m);
+  else if (m.op === "dwell") dwell(m);
   else if (m.op === "touch") touch(m);
   else if (m.op === "untouch") { if (finger.childElementCount) untouch(); }
   else if (m.op === "move") for (const [id, dx, dy, show] of m.moves) { const g = groups.get(id); if (g) put(g, dx, dy, show); }
   else if (m.op === "tone") for (const id of m.ids) groups.get(id)?.querySelectorAll("[data-tone]").forEach(e => { if (e.tagName !== "text") { e.style.fill = TONES[m.tone]; if (e.getAttribute("stroke")) e.setAttribute("stroke", EDGE[m.tone]); } });
 }
 let resting = 0;                              // the window stays a moment after a touch: the next press is usually near, and showing it again costs frames
-const empty = () => { if (!groups.size && !root.childElementCount && !finger.childElementCount && !counted.childElementCount && !caption && performance.now() >= resting) { say({ t: "draw empty" }); if (window.shell) shell.hide(); } };
+const empty = () => { if (!groups.size && !root.childElementCount && !finger.childElementCount && !counted.childElementCount && !caption && !dwelt.childElementCount && performance.now() >= resting) { say({ t: "draw empty" }); if (window.shell) shell.hide(); } };
 const say = m => { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ ...m, screen: screenNo })); };
 function connect(wait = 250) {
   socket = new WebSocket(`ws://${location.host}/live?k=${encodeURIComponent(ask.get("k"))}&role=overlay&screen=${screenNo}`);
   socket.onopen = () => { wait = 250; say({ t: "draw ready", w: innerWidth * S, h: innerHeight * S }); };
   socket.onmessage = e => take(JSON.parse(e.data));
-  socket.onclose = () => { write({ lines: [] }); finger.replaceChildren(); counted.replaceChildren(); pointer = null; gone([...groups.keys()]); setTimeout(connect, wait, Math.min(4000, wait * 2)); };
+  socket.onclose = () => { write({ lines: [] }); finger.replaceChildren(); counted.replaceChildren(); dwelt.replaceChildren(); pointer = null; gone([...groups.keys()]); setTimeout(connect, wait, Math.min(4000, wait * 2)); };
 }
 if (ask.get("k")) connect();
 </script>

@@ -394,7 +394,7 @@ def marks_of(cells):
 
 
 def same(want, got, marks=".,"):
-    """across.py's alike() takes 12,5 for 125."""
+    """across.py's alike() does not know what this list has before the cents, so 1.200 is never 1,200 there."""
     a, b = reads(want, marks), reads(got, marks)
     return want == got or bool(a & b) and not re.match(r"\D*0\d", want) if a and b else across.alike(want, got)
 
@@ -611,6 +611,7 @@ class Book:
                 raise Trouble("I cannot see the list any more")
             app.on(self.sheet)
             return f(app)
+        work.begun, self.work = False, work     # until something is written, a program that is busy for a moment is asked again
         return self.office.ask(self.window, work)
 
     @staticmethod
@@ -643,6 +644,7 @@ class Book:
         def go(app):
             if str(app.formulas((r, c, r, c))[0][0])[:1] == "=":
                 raise Trouble("there is a formula in that cell")
+            self.work.begun = True
             with app.turn("TerpPilot: count"):
                 app.write((r, c, r, c), [[office.cooked(text)[0]]])
         self.ask(go)
