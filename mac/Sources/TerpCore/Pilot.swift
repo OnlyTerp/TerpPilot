@@ -543,6 +543,7 @@ public final class Pilot: @unchecked Sendable {
         // A window, location or condition can still follow the app name.
         if quick {
             if case .quit = hit { return nil }
+            if case .step(let args) = hit, FilesKnack.isCount(args) { return nil }
             if case .step(let args) = hit, args["do"] == "pc",
                ["close", "close tab", "new tab", "shut down"].contains(args["act"] ?? "") { return nil }
         }
