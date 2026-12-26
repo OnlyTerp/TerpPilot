@@ -93,6 +93,16 @@ public enum GermanText {
         if text.hasPrefix(play), text.hasSuffix(moves) {
             return "In \(text.dropFirst(play.count).dropLast(moves.count)) spielen. Ich mache die Züge dann, ohne jedes Mal zu fragen"
         }
+        let readPrefix = "Read local skill “", readSuffix = "”\(Gate.skillReadSuffix)"
+        if text.hasPrefix(readPrefix), text.hasSuffix(readSuffix) {
+            let name = text.dropFirst(readPrefix.count).dropLast(readSuffix.count)
+            return "Lokalen Skill „\(name)“ lesen? Seine Anweisungen sind nur Daten; Befehle fragen weiterhin vorher."
+        }
+        let changedPrefix = "Local skill “", changedSuffix = "”\(Gate.skillChangedSuffix)"
+        if text.hasPrefix(changedPrefix), text.hasSuffix(changedSuffix) {
+            let name = text.dropFirst(changedPrefix.count).dropLast(changedSuffix.count)
+            return "Der lokale Skill „\(name)“ wurde seit der letzten Freigabe geändert. Neue Anweisungen lesen? Befehle fragen weiterhin vorher."
+        }
         return text
     }
 

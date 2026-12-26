@@ -50,6 +50,7 @@ struct Preferences: Codable, Equatable {
     var buttonApprovals = false         // require the Yes button for actions and new agents
     var pointer = true, recorded = true, pictures = false
     var outside = false                 // other programs may ask Terp for something
+    var skills = false                  // read local SKILL.md guides after asking first
 
     init() {}
     /// Settings from an older version may lack what is new. Those keep their defaults.
@@ -60,6 +61,7 @@ struct Preferences: Codable, Equatable {
         get(.ready, &ready); get(.brain, &brain); get(.chatgptModel, &chatgptModel); get(.claudeModel, &claudeModel); get(.thinkerModel, &thinkerModel); get(.geminiModel, &geminiModel); get(.geminiThinker, &geminiThinker); get(.serverAddress, &serverAddress); get(.serverModel, &serverModel); get(.serverSees, &serverSees); get(.serverThinks, &serverThinks)
         get(.speaks, &speaks); get(.voice, &voice); get(.speechServer, &speechServer); get(.voiceSpeed, &voiceSpeed); get(.language, &language); get(.shortcut, &shortcut); get(.bar, &bar); get(.wake, &wake); get(.spot, &spot); get(.pointer, &pointer); get(.recorded, &recorded); get(.pictures, &pictures); get(.outside, &outside)
         get(.buttonApprovals, &buttonApprovals)
+        get(.skills, &skills)
     }
 }
 

@@ -40,6 +40,7 @@ import TerpCore
     private(set) var routines: [Routine]
     private(set) var privates: [Shut]
     private(set) var helped: [Helper] = []                       // what helpers work on, and what they found
+    private(set) var skillCount: Int = 0
     var prefs: Preferences { didSet { if prefs != oldValue { store.save("settings", prefs); applied(oldValue) } } }
     private(set) var shortcut: String?             // the one macOS actually registered
     var shortcutTaken: Bool { !Shortcut.choices.indices.contains(prefs.shortcut) || shortcut != Shortcut.choices[prefs.shortcut].name }
@@ -98,6 +99,7 @@ import TerpCore
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let services: MacServices
+    @ObservationIgnored let skillIndex: SkillIndex
     @ObservationIgnored private let ears = Ears()
     @ObservationIgnored private let voice = Voice()
     @ObservationIgnored private let waker = Waker()
@@ -178,6 +180,9 @@ import TerpCore
     /// `only`: it looks at the windows of this one program and no others.
     init(store: Store = Store(), only: pid_t? = nil) {
         self.store = store
+        let skills = SkillIndex(store: store)
+        self.skillIndex = skills
+        self.skillCount = skills.count
         let services = MacServices(store: store), desktop = MacDesktop(only: only, closed: services.closed), brains = brains
         self.services = services; self.desktop = desktop
         prefs = store.load("settings", Preferences()); history = store.load("history", [])
@@ -197,6 +202,7 @@ import TerpCore
         }
         services.changed = { [weak self] in Task { @MainActor in self?.refresh() } }
         pilot.emit = { [weak self] e in DispatchQueue.main.async { MainActor.assumeIsolated { self?.on(e) } } }          // in this order, and all of them before the job counts as over
+        pilot.skills = prefs.skills ? skillIndex : nil
         pilot.approve = { [weak self] what in await self?.ask(what, caption: GermanText.approvalCaption) ?? false }
         pilot.room = { [weak self] w in await MainActor.run { self.map { $0.watches.count < 12 || $0.watches.contains { $0.same(as: w) } } ?? false } }
         ears.heard = { [weak self, weak ears = self.ears] text, age in
@@ -307,6 +313,10 @@ import TerpCore
         if prefs.shortcut != old.shortcut { retryShortcut() }
         if prefs.speechServer != old.speechServer { applySpeechServer() }
         overlay.pointer = prefs.pointer; overlay.recorded = prefs.recorded; DiagramWindow.shared.recorded = prefs.recorded
+        if prefs.skills != old.skills {
+            if prefs.skills { reloadSkills() }
+            pilot.skills = prefs.skills ? skillIndex : nil
+        }
         brains.use(prefs)
         if prefs.outside != old.outside { openGate() }
         if prefs.language != old.language { hangUp(); speakIn(prefs.language) }          // the ears open again in the new one
@@ -320,6 +330,10 @@ import TerpCore
             receipt = nil; tried = ""
             put("Using Apple for the rest of this call. Please repeat any unfinished request.")
         }
+    }
+    func reloadSkills() {
+        skillIndex.reload()
+        skillCount = skillIndex.count
     }
     private func refresh() {
         alarms = services.alarms; notes = services.notes; routines = services.routines

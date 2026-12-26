@@ -95,6 +95,15 @@ struct SettingsPage: View {
             Heading(text: "What Terp may do")
             Permissions(terp: terp, all: true)
             DoctorView(terp: terp)
+            Heading(text: "Local skills")
+            Block {
+                Line(title: "Local skills", about: "Read guides from ~/.agents/skills, ~/.claude/skills, or ~/.codex/skills (\(terp.skillCount) found). Reading a skill asks first, and commands still ask before running.") {
+                    HStack(spacing: 8) {
+                        Button("Reload") { terp.reloadSkills() }.buttonStyle(Pill(tall: 30))
+                        Toggle("Local skills", isOn: $terp.prefs.skills).labelsHidden().toggleStyle(Switch())
+                    }
+                }
+            }
             Heading(text: "Never look at")
             Privates(terp: terp)
             Heading(text: "Other agents")

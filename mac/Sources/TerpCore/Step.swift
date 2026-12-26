@@ -64,6 +64,7 @@ public struct Step: @unchecked Sendable, CustomStringConvertible {
         case "private": return bool("list") ? "Looked up what is private" : bool("off") ? "Looks there again" : "Keeps out of it"
         case "routine": return "Saved the routine \(string("name") ?? "")"
         case "find": return "Looked for files"
+        case "skill": return string("name").map { "Read skill \($0)" } ?? "Searched skills"
         case "undo": return "Took it back"
         case "pc":
             let a = string("act") ?? ""
