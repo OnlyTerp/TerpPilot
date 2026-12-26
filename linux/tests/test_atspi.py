@@ -138,6 +138,37 @@ def test_rows(monkeypatch):
     assert rows(s)["Gift"].selected is True
 
 
+@pytest.mark.parametrize("expected, replacement, changed", [("", "Ann", "Personal"), ("Ann", "", "Ann Smith")])
+@pytest.mark.parametrize("when", ["during_guard", "during_read", "after_guard"])
+def test_form_progress_user_edit_wins_even_when_undo_saw_our_prefix(monkeypatch, expected, replacement, changed, when):
+    box = Thing(61, "Name", text=expected, states=ON | S.EDITABLE | S.FOCUSABLE)
+    board = window(box)
+    bus = Bus(monkeypatch, board)
+    s = S.AtspiScreen(board.acc, hands=object(), activate=lambda: pytest.fail("unexpected activation"))
+    r = rows(s)["Name"]
+    ref = s.field_ref(r)
+    answer = bus.answer
+    checked = False
+
+    def edit(a, iface, method, *args):
+        if a == ref and ((when == "during_read" and method == "GetText") or
+                         (when == "after_guard" and checked and method == "GetState")):
+            box.text = changed
+        return answer(a, iface, method, *args)
+
+    def guard():
+        nonlocal checked
+        checked = True
+        if when == "during_guard":
+            box.text = changed
+
+    monkeypatch.setattr(bus, "answer", edit)
+    with pytest.raises(S.Unsure):
+        s.set_field(r, ref, expected, replacement, guard)
+    assert box.text == changed
+    assert not any(method == "SetTextContents" for _, _, method in bus.asked)
+
+
 @pytest.mark.parametrize("change", ["stop", "edited", "missing", "replaced", "locked", "ok"])
 def test_form_progress_only_direct_guarded_edits(monkeypatch, change):
     box = Thing(61, "Name", text="", states=ON | S.EDITABLE | S.FOCUSABLE)

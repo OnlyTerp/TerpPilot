@@ -1312,21 +1312,30 @@ class AtspiScreen:
         if not isinstance(count, int) or not 0 <= count <= 512:
             return None
         value = ask_all([(a, TEXT, "GetText", "ii", 0, count or -1)], .8)[0]
-        return value if isinstance(value, str) and len(value) == count else None
+        if not isinstance(value, str) or len(value) != count:
+            return None
+        # A bounded read can return our exact text as a prefix of someone
+        # else's longer edit. Some toolkits also reject -1 for the end.
+        size = ask_all([_get(a, TEXT, "CharacterCount")], .6)[0]
+        return value if isinstance(size, int) and size == count and self.field_ref(row) == a else None
 
     def set_field(self, row: Row, ref: Acc, expected: str, value: str, guard: Callable[[], None]) -> None:
         """For a long form, write once through the intended control. No keys or focus fallback."""
         self._check()
-        if ref is None or self.field_ref(row) != ref or self.field_text(row) != expected:
+        if ref is None or row.secret or self.field_ref(row) != ref:
             raise Unsure("the field changed before I wrote to it")
         guard()
         self._check()
         if self.field_ref(row) != ref or not self._state(ref) & EDITABLE or self._role(ref) != self._node(row).role:
             raise Unsure("the field is no longer editable")
+        # The frontmost-window check may block. Compare the exact value
+        # afterwards, including on Undo, as close to the write as possible.
+        if self.field_text(row) != expected or self.field_ref(row) != ref:
+            raise Unsure("the field changed before I wrote to it")
         if self.stopped():
             raise Halt()
         took = ask_all([(ref, EDIT, "SetTextContents", "s", value)], 1.5)[0]
-        if took is not True or self.field_text(row) != value:
+        if took is not True or self.field_text(row) != value or self.field_ref(row) != ref:
             raise Unsure("the field did not confirm that change")
 
     def whole(self, row: Row) -> str:
