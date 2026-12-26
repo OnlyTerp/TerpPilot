@@ -74,11 +74,91 @@ def words_alone():
     site = lambda u: [name for name, rule, _ in meetings.SITES if meetings.re.match(rule, u)]; real = ("https://teams.microsoft.com/v2/", "https://teams.live.com/light-meetings/launch", "https://teams.cloud.microsoft/", "https://teams.microsoft.com")
     others = ("https://teams.live.example.com/x", "https://teams.microsoft.example.com/", "https://teams.microsoft.com.example.com/", "https://teams.cloud.example.com/", "https://example.com/https://teams.microsoft.com/", "https://meet.google.com.example.com/a")
     check("a page counts as Teams by its whole address", all(site(u) == ["Teams"] for u in real) and not any(map(site, others)), {u: site(u) for u in real + others})
+    found, hit = meetings.Call.found, []
+    try:
+        meetings.Call.found = lambda c: True
+        m.windows = lambda: [(1, 17, "First", "ms-teams.exe"), (2, 17, "Small", "ms-teams.exe"), (3, 18, "Second", "ms-teams.exe")]
+        m.switch = lambda call, *_: hit.append(call.hwnd)
+        calls = [c.hwnd for c in m.calls()]
+        m.serve(dict(act="mute"), Fake(at=dict(window_id=3))); m.serve(dict(act="mute"))
+        check("two Teams processes: mute only the one in front, discounting its small window", calls == [1, 3] and hit == [3], (calls, hit))
+    finally:
+        meetings.Call.found = found
+        del m.windows, m.switch
     teams = meetings.Call("Teams", 1, 1, False); teams.parts = dict(mic=[(True, "a", "Mute mic (Ctrl+Shift+M)"), (True, "b", "Mute mic")], leave=[(None, "x", "Leave"), (None, "y", "Leave call")]); zoom = meetings.Call("Zoom", 1, 1, False); zoom.parts = dict(mic=[(True, "a", "Mute"), (True, "b", "Mute")])
     try: zoom.row("mic"); two = False
     except meetings.pc.Trouble: two = True
     check("Teams shows its buttons twice, somebody else's in Zoom are not his", teams.row("mic")[1] == "a" and teams.row("leave")[1] == "y" and two)
+    was, pressed = (meetings.press, meetings.owner), []
+    try:
+        meetings.owner = lambda h: 1
+        meetings.press = lambda e, ready: pressed.append(e.CurrentName)
+        for part, before, after in (("mic", "Mute", "Unmute"), ("cam", "Stop Video", "Start Video")):
+            button = Fake(CurrentName=after, GetCurrentPropertyValue=lambda _: None)
+            zoom.parts = {part: [(True, Fake(CurrentName="", GetCurrentPropertyValue=lambda _: None), before)]}
+            zoom.look = lambda: Fake(row=lambda _: (True, button, before))
+            m.flip(zoom, part, False)
+        check("a replacement button already says Unmute or Start Video, so it is left alone", not pressed, pressed)
+    finally: meetings.press, meetings.owner = was
+    del m.yes
+    changes(m)
     t = clock(); [m.quick("could you please tell me what the weather will be like in the mountains", None) for _ in range(500)]; check("and that costs nothing", (each := (clock() - t) / 500 * 1000) < 2, f"{each:.3f} ms each")
+
+
+def changes(m):
+    """The window, the button or the user's mind can change while Windows hands back a pattern."""
+    page, pressed = meetings.page, []
+    was = meetings.Call.look, meetings.owner, page.address, page.tabs, meetings.undo.note
+    def button(name):
+        el = Fake(CurrentName=name, CurrentIsEnabled=True, GetCurrentPropertyValue=lambda _: None)
+        def pattern(kind):
+            if change == "rename": el.CurrentName = "End meeting for all"
+            if change == "stop": m.host.terppilot.halted = True
+            if change == "mute": el.CurrentName = "Unmute"
+            return Fake(Invoke=lambda: pressed.append(el.CurrentName))
+        el.GetCurrentPattern = lambda _: Fake(QueryInterface=pattern)
+        return el
+    def look(call):
+        name = "Leave call" if not pressed else "Leave"
+        call.parts = dict(mic=[(True, button("Mute"), "Mute")], leave=[(None, button(name), name)]) if len(pressed) < 2 else {}
+        if change == "gone" and pressed: call.parts = {}
+        return call
+    try:
+        meetings.Call.look, meetings.undo.note = look, lambda *args: notes.append(args)
+        meetings.owner = lambda _: 20 if change == "process" and pressed else 19
+        page.address = lambda _: "https://meet.google.com/" + ("second" if change in ("url", "gone") and pressed else "first")
+        page.tabs = lambda _: [dict(id=2 if change == "tab" and pressed else 1, selected=True)]
+        m.windows = lambda: [(4, 19, "Meet", "chrome.exe")]
+        m.host.terppilot.goal = "leave this call"
+        for change in ("url", "tab", "process", "gone", "rename", "stop", "mute", "none"):
+            pressed.clear()
+            notes, failed, m.host.terppilot.halted = [], False, False
+            step = dict(act="mute" if change == "mute" else "leave")
+            try: m.serve(step)
+            except meetings.pc.Trouble: failed = True
+            want = ["Leave call", "Leave"] if change == "none" else [] if change in ("rename", "stop", "mute") else ["Leave call"]
+            check(f"only the unchanged call can be confirmed ({change})", pressed == want and failed == (change != "none") and bool(step.get("did")) == bool(notes) == (not failed), (pressed, step, len(notes)))
+        change = "stop"
+        m.host.terppilot.halted = False
+        m.windows = lambda: [(4, 19, "Zoom", "zoom.exe")]
+        pressed.clear()
+        try: m.serve(dict(act="mute"))
+        except meetings.pc.Trouble: pass
+        check("stop during a native button lookup", not pressed, pressed)
+        change, m.host.terppilot.halted = "manual", False
+        notes.clear()
+        call = meetings.Call("Zoom", 4, 19, False)
+        call.parts = dict(mic=[(True, button("Unmute"), "Mute")])
+        call.look = lambda: call
+        m.calls = lambda app: [call]
+        step = dict(act="mute", did=True)
+        answer = m.serve(step)
+        check("he muted himself: no press, no credit and no change to undo", not pressed and "already" in answer and not step["did"] and len(notes) == 1 and notes[0][2] == "", (pressed, step, answer))
+        del m.calls
+    finally:
+        meetings.Call.look, meetings.owner, page.address, page.tabs, meetings.undo.note = was
+        m.host.terppilot.halted = False
+        del m.windows
 
 
 def afterwards():
