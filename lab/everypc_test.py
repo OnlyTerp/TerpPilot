@@ -206,6 +206,74 @@ check("a downloaded cloud document can move between drives", lambda: source_test
 check("an online-only cloud document creates no duplicate", lambda: source_test("online", 0x9000301A))
 check("no move through a symlink or an unknown reparse tag", lambda: all(source_test("other", tag) for tag in (0xA000000C, 0x8000001A)))
 
+def stopped_after_copy(change):
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b = root / "old.txt", root / "new.txt"
+    s, did, pour = mine(), [], system.poured
+    a.write_bytes(b"mine")
+    def interrupt(x, y, stop):
+        receipt = pour(x, y, stop)
+        if change == "gone": a.unlink()
+        if change == "replaced":
+            new = root / "replacement"
+            new.write_bytes(b"edit")
+            os.replace(new, a)
+        s.halt = True
+        return receipt
+    lock = system.copy_handle(str(a)) if change == "held" else contextlib.nullcontext(True)
+    with lock as h, instead((system.os, "rename", other_drive), (system, "poured", interrupt)):
+        assert h
+        why = said(lambda: s.carry(str(a), str(b), True, did))
+    if did or "stopped" not in why: return False
+    if change == "held": return a.read_bytes() == b"mine" and not b.exists()
+    return b.read_bytes() == b"mine" and (not a.exists() if change == "gone" else a.read_bytes() == b"edit")
+check("Stop after copying a file open in a viewer leaves only the original", lambda: stopped_after_copy("held"))
+check("Stop with a missing original never deletes the last copy", lambda: stopped_after_copy("gone"))
+check("Stop after a different file takes the name preserves both", lambda: stopped_after_copy("replaced"))
+
+def replaced_file(change):
+    """Only the two scratch files can move here. No contact with the real Recycle Bin."""
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b, saved = root / "source.txt", root / "destination.txt", root / "in the bin"
+    a.write_bytes(b"mine"); b.write_bytes(b"kept")
+    s, did, bin_calls, real = mine(), [], [], system.move_identity
+    def identity(path):
+        if change == "offline" and path == str(a): raise pc.Trouble("cannot verify the original")
+        return real(path)
+    def approve(*args):
+        if change == "edit": b.write_bytes(b"edit")
+        if change == "stop": s.halt = True
+        if change == "source": a.write_bytes(b"edit")
+        return True
+    def recycle(path, notes):
+        assert path == str(b)
+        bin_calls.append(path); notes[path] = "this receipt"
+        os.replace(b, saved)
+        if change == "binned": s.halt = True
+    def fail(x, y, stop):
+        assert change != "binned"
+        if change == "arrival": b.write_bytes(b"new!")
+        raise pc.Trouble("copy failed")
+    def unbin(path, note):
+        assert path == str(b) and note == "this receipt" and not b.exists()
+        os.replace(saved, b)
+        return True
+    s.host.approve = approve
+    with instead((system, "move_identity", identity), (system, "bin_takes", lambda paths: None),
+                 (system, "recycle", recycle), (system, "binned", lambda path, name: name),
+                 (system, "unbin", unbin), (system.os, "rename", other_drive), (system, "poured", fail)):
+        why = said(lambda: s.carry(str(a), str(b), True, did))
+    if why == "it did not refuse" or a.read_bytes() != (b"edit" if change == "source" else b"mine"): return False
+    if change == "arrival":
+        return saved.read_bytes() == b"kept" and b.read_bytes() == b"new!" and did == [["bin", str(b), "this receipt"]]
+    return not did and not saved.exists() and len(bin_calls) == int(change in ("failure", "binned")) and b.read_bytes() == (b"edit" if change == "edit" else b"kept")
+check("an offline source never sends an approved destination to the bin", lambda: replaced_file("offline"))
+check("Stop during approval leaves both files alone", lambda: replaced_file("stop"))
+check("edits to either file during approval cancel replacement", lambda: all(replaced_file(x) for x in ("edit", "source")))
+check("a failed move restores only the receipt for this replacement", lambda: replaced_file("failure"))
+check("Stop during recycling restores the destination without creating a copy", lambda: replaced_file("binned"))
+check("nothing is restored over a new arrival", lambda: replaced_file("arrival"))
+
 def contested_folder():
     a, b = A / "Album", B / "Album"
     a.mkdir()
