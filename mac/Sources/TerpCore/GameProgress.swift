@@ -312,9 +312,34 @@ enum ChessMatch {
         return score == (whiteWon ? "1-0" : "0-1")
     }
 
+    // A score can prove the winner, never how the game ended. Read the
+    // original status before resultKey strips a header like "Checkmate!".
+    enum Ending: String {
+        case checkmate, stalemate, unknown
+        private static let byMate = Rule(#"\b(?:wins?|won|lost|loses) (?:by|on) checkmate$"#)
+
+        init(line: String) {
+            let key = resultKey(line)
+            guard ChessMatch.result.full(line) != nil else { self = .unknown; return }
+            if key == "stalemate" || key == "draw by stalemate" { self = .stalemate }
+            else if key == "checkmate" || line.lowercased().hasPrefix("checkmate") || Self.byMate.has(key) { self = .checkmate }
+            else { self = .unknown }
+        }
+    }
+    private static let untilEnd = Rule(#"\b(?:until|till) \#(gameEnd)"#, .caseInsensitive)
+    static func missingEnding(_ goal: String, shown: Ending) -> Ending? {
+        let command = analyze(goal).command
+        for limit in untilEnd.all(command) + afterGame.all(command) {
+            if let last = limit[0]?.split(separator: " ").last,
+               let required = Ending(rawValue: String(last)), required != shown { return required }
+        }
+        return nil
+    }
+
     /// A single verified game is enough to play. An explicit win request
     /// also needs a winner we can tie to the requested side.
-    static func winShown(_ goal: String, _ line: String, score: String? = nil, side: String? = nil) -> Bool {
+    static func winShown(_ goal: String, _ line: String, score: String? = nil, side: String? = nil, ending: Ending? = nil) -> Bool {
+        guard missingEnding(goal, shown: ending ?? Ending(line: line)) == nil else { return false }
         let status = resultKey(line)
         if let score, !consistent(status, with: score) { return false }
         // A verified score can supply a missing winner. It never supersedes
@@ -392,7 +417,9 @@ enum ChessMatch {
         /// AX sometimes exposes no frame. Then use the same AX text row only.
         private struct Slot {
             let x: Int?, y: Int?, row: Int?
+            let bounds: CGRect
             init(_ frame: CGRect, _ sight: Sight, _ id: Int? = nil) {
+                bounds = frame
                 row = id
                 if !frame.isEmpty, !sight.frame.isEmpty {
                     let p = sight.spot(CGPoint(x: frame.midX, y: frame.midY))
@@ -411,6 +438,14 @@ enum ChessMatch {
                 guard (row == nil) != (b.row == nil), let x, let y, let bx = b.x, let by = b.y else { return false }
                 return abs(x - bx) <= 8 && abs(y - by) <= 6
             }
+            func sameColumn(_ b: Slot) -> Bool {
+                if let x, let other = b.x { return abs(x - other) <= 145 }
+                return near(b)
+            }
+            func containsPrintedLine(_ line: Slot) -> Bool {
+                row != nil && line.row == nil && !line.bounds.isEmpty &&
+                bounds.contains(line.bounds) && sameColumn(line)
+            }
         }
 
         private var turns: [(slot: Slot, ours: Bool?, colour: String?)] = []
@@ -423,7 +458,7 @@ enum ChessMatch {
         }
         private var numbers: [(number: Int, slot: Slot)] = []
         private var records: [(ply: Int, text: String, slot: Slot)] = []
-        private var mates: [(ply: Int, notation: String, slot: Slot)] = []
+        private var mates: [(ply: Int, notation: String, slot: Slot, grouped: Bool)] = []
 
         // A move already on this board is not a fresh finish.
         var recordedPly: Int {
@@ -435,13 +470,24 @@ enum ChessMatch {
         func matingMove(_ result: String, replacing prior: Board, after ply: Int, pending first: Board? = nil) -> String? {
             let key = resultKey(result)
             guard let mate = mates.first, mate.ply > ply,
-                  mates.count == 1 || (mates.count == 2 && mate.notation == mates[1].notation && mate.slot.sameLine(mates[1].slot)),
                   (mate.ply + 1) / 2 >= (move?.number ?? 0),
                   prior.active.contains(where: { $0.near(mate.slot) }),
                   endings[key]?.allSatisfy({ $0.near(mate.slot) }) == true,
                   localScores(replacing: prior).allSatisfy({ $0 == Self.mateScore(mate.ply) }),
                   key == "checkmate" || Self.winner.full(key)?[1] == (mate.ply.isMultiple(of: 2) ? "black" : "white") else { return nil }
-            let latestHere = records.filter { $0.ply >= mate.ply && $0.slot.near(mate.slot) }
+            // OCR is read first. A single printed pair inside a grouped AX
+            // score supplies its own location, never an estimated bottom row.
+            if mates.count > 1 {
+                let duplicate = mates[1]
+                guard mates.count == 2, mate.notation == duplicate.notation,
+                      mate.slot.sameLine(duplicate.slot) ||
+                      (!mate.grouped && duplicate.grouped && duplicate.slot.containsPrintedLine(mate.slot)) else { return nil }
+            }
+            // Compare both halves of the last pair, including a conflicting
+            // AX reading whose midpoint is far above the printed line.
+            let latestHere = records.filter {
+                $0.ply >= mate.ply && ($0.slot.near(mate.slot) || $0.slot.containsPrintedLine(mate.slot))
+            }
             guard latestHere.count == mates.count, let record = latestHere.first,
                   latestHere.allSatisfy({ $0.ply == mate.ply && $0.text == record.text }) else { return nil }
             if let first, first.mates.first?.slot.near(mate.slot) != true { return nil }
@@ -597,19 +643,15 @@ enum ChessMatch {
                 read(row.label, at: slot); read(row.value, at: slot)
             }
             let anchors = prior.flatMap { $0.hasTurn ? $0.active : nil } ?? active
-            func sameColumn(_ a: Slot, _ b: Slot) -> Bool {
-                if let x = a.x, let other = b.x { return abs(x - other) <= 145 }
-                return a.near(b)
-            }
             historyColumn = prior?.historyColumn
             if historyColumn == nil, let anchor = anchors.first,
                anchors.allSatisfy({ $0.near(anchor) }),
-               records.contains(where: { sameColumn($0.slot, anchor) }) {
+               records.contains(where: { $0.slot.sameColumn(anchor) }) {
                 historyColumn = anchor
             }
             if let historyColumn {
-                records.removeAll { !sameColumn($0.slot, historyColumn) }
-                history.removeAll { !sameColumn($0.slot, historyColumn) }
+                records.removeAll { !$0.slot.sameColumn(historyColumn) }
+                history.removeAll { !$0.slot.sameColumn(historyColumn) }
             }
             // Use the original turn position for both ownership and stale
             // labels over a result. A second board may show the opposite turn.
@@ -654,7 +696,7 @@ enum ChessMatch {
                     // Quote only a numbered line of text, never a guess assembled from buttons.
                     if notation.hasSuffix("#"), let san = last[4] ?? last[3] {
                         let dots = ply.isMultiple(of: 2) ? "..." : "."
-                        mates.append((ply, "\((ply + 1) / 2)\(dots)\(san)", slot))
+                        mates.append((ply, "\((ply + 1) / 2)\(dots)\(san)", slot, rows.count > 1))
                     }
                 } else if Self.numbered.has(line) && Self.indexCell.full(line) == nil {
                     history.append((slot, []))
@@ -693,6 +735,23 @@ enum ChessMatch {
 
         func confirms(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
             !hasTurn && candidate(line, replacing: prior, pending: first)
+        }
+
+        // A separate Checkmate header and a nearby winner are one result.
+        // If we needed another reading, the method must survive it too.
+        func confirmedEnding(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Ending? {
+            guard confirms(line, replacing: prior, pending: first) else { return nil }
+            let key = resultKey(line)
+            func shown(_ board: Board) -> Ending {
+                guard let status = board.results.first(where: { resultKey($0) == key }) else { return .unknown }
+                let direct = Ending(line: status)
+                guard direct == .unknown, let header = board.endings["checkmate"] else { return direct }
+                if let old = prior.endings["checkmate"], old.contains(where: { slot in header.contains { $0.near(slot) } }) { return .unknown }
+                return .checkmate
+            }
+            let current = shown(self)
+            if let first, !first.candidate(line, replacing: prior) || shown(first) != current { return .unknown }
+            return current
         }
 
         // A number is never a game-ending signal. It must appear with the

@@ -70,6 +70,41 @@ import Testing
         #expect(board(["1.e4 e5"], side: previous).notation == ["1.e4 e5"])
     }
 
+    @Test func onlyAnIndependentPrintedLineLocatesMateInsideATallScore() {
+        let turn = CGRect(x: 200, y: 450, width: 80, height: 20)
+        let live = ChessMatch.Board(Sight(image: nil, lines: [
+            Sight.Line("Your turn", turn), Sight.Line("3. Bc4 Nf6", turn.offsetBy(dx: 0, dy: 30))
+        ], frame: frame), [])
+        let score = "1.e4 e5 2.Qh5 Nc6 3.Bc4 Nf6 4.Qxf7#"
+        let group = CGRect(x: 200, y: 100, width: 80, height: 400)
+        let last = CGRect(x: 200, y: 480, width: 80, height: 20)
+        let move = Sight.Line("4. Qxf7#", last)
+        func result(_ lines: [Sight.Line], in bounds: CGRect, label: String? = nil) -> ChessMatch.Board {
+            let winner = Sight.Line("White won", last.offsetBy(dx: 0, dy: -30))
+            let view = Sight(image: nil, lines: [winner] + lines, frame: frame)
+            let row = Row(id: 1, kind: .text, label: label ?? score, frame: bounds)
+            return ChessMatch.Board(view, [row], tracking: live)
+        }
+        func mate(_ lines: [Sight.Line]) -> String? {
+            result(lines, in: group).matingMove("White won", replacing: live, after: live.recordedPly)
+        }
+        let first = result([move], in: group)
+        #expect(mate([move]) == "4.Qxf7#")
+        #expect(result([move], in: group).matingMove("White won", replacing: live, after: 6, pending: first) == "4.Qxf7#")
+        #expect(mate([]) == nil)
+        #expect(mate([Sight.Line("4. Qh5#", last)]) == nil)
+        #expect(mate([Sight.Line("4. Qxf7+", last)]) == nil)
+        #expect(result([move], in: group, label: String(score.dropLast()) + "+")
+            .matingMove("White won", replacing: live, after: 6) == nil)
+        #expect(result([move], in: group, label: "4. Qxf7#")
+            .matingMove("White won", replacing: live, after: 6) == nil)
+        #expect(mate([move, Sight.Line("4. Qxf7 Ke7", last)]) == nil)
+        #expect(mate([move, move]) == nil)
+        #expect(mate([Sight.Line(move.text, last.offsetBy(dx: 640, dy: 0))]) == nil)
+        #expect(result([move], in: group.offsetBy(dx: 0, dy: -40))
+            .matingMove("White won", replacing: live, after: 6) == nil)
+    }
+
     @Test func incompleteOrMixedTextNeedsAnotherSource() {
         let invalid: [[String]] = [
             [], ["1...e5"], ["2.Nf3 Nc6"], ["1.e4", "2.Nf3 Nc6"],

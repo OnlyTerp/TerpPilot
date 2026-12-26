@@ -1524,12 +1524,13 @@ public final class Pilot: @unchecked Sendable {
         }
         let recap = chess && ChessMatch.wantsRecap(goal)
         let wantsScore = chess && ChessMatch.wantsScore(goal)
-        func reportMatch(_ line: String, mate: String?, score: String?) -> Outcome {
+        func reportMatch(_ line: String, ending: ChessMatch.Ending, mate: String?, score: String?) -> Outcome {
             let requests = ChessMatch.reports(goal)
             let needsWinner = ChessMatch.missingWinner(goal, line)
             let missingWinner = needsWinner && score == nil
             let missingScore = wantsScore && score == nil
-            let unproven = !missingWinner && !ChessMatch.winShown(goal, line, score: score, side: side)
+            let missingEnding = ChessMatch.missingEnding(goal, shown: ending)
+            let unproven = !missingWinner && !ChessMatch.winShown(goal, line, score: score, side: side, ending: ending)
             let status: Status = missingWinner || missingScore || unproven ? .unproven : .done
 
             func describe(_ parts: ChessMatch.Reports.Parts, split: Bool) -> String {
@@ -1551,7 +1552,9 @@ public final class Pilot: @unchecked Sendable {
                     default: sentences.append("The game ended, but I couldn't verify who won.")
                     }
                 }
-                if unproven {
+                if let missingEnding {
+                    sentences.append("I couldn't verify \(missingEnding.rawValue). I stopped after this game.")
+                } else if unproven {
                     sentences.append("I couldn't verify a win for you. I stopped after this game.")
                 } else if parts.recap {
                     if let mate {
@@ -1635,19 +1638,22 @@ public final class Pilot: @unchecked Sendable {
                     let score = held.score.flatMap { value in
                         !s.partial && board.finalScore(held.line, replacing: lastStatus, pending: held.first) == value ? value : nil
                     }
-                    if board.confirms(held.line, replacing: lastStatus, pending: held.first) {
-                        return reportMatch(held.line, mate: mate, score: score)
+                    if let ending = board.confirmedEnding(held.line, replacing: lastStatus, pending: held.first) {
+                        return reportMatch(held.line, ending: ending, mate: mate, score: score)
                     }
                     guard held.reads < 2, board.candidate(held.line, replacing: lastStatus, pending: held.first) else {
                         return finish(.unproven, "I couldn't confirm the result on the chessboard.")
                     }
                     pending = (held.line, held.first, held.reads + 1, mate, score)
                 } else if let result, moves > 0 {
-                    let mate = recap && !s.partial && ChessMatch.winShown(goal, result, side: side) ? board.matingMove(result, replacing: lastStatus, after: earlierPly) : nil
+                    let ending = board.confirmedEnding(result, replacing: lastStatus)
+                    let mate = recap && !s.partial && ChessMatch.winShown(goal, result, side: side, ending: ending) ? board.matingMove(result, replacing: lastStatus, after: earlierPly) : nil
                     let score: String? = wantsScore && !s.partial ? board.finalScore(result, replacing: lastStatus).flatMap {
                         earlierScores?.contains($0) == false ? $0 : nil
                     } : nil
-                    if mate == nil && score == nil && board.confirms(result, replacing: lastStatus) { return reportMatch(result, mate: nil, score: nil) }
+                    if mate == nil && score == nil, let ending {
+                        return reportMatch(result, ending: ending, mate: nil, score: nil)
+                    }
                     // Allow two fresh readings to clear a stale turn label. Also
                     // confirm a mating move or final score before quoting it.
                     // No input, other result or change of position in between.

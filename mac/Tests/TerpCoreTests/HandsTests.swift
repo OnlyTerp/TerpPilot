@@ -610,6 +610,41 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(remote.localResults(replacing: prior).isEmpty)
     }
 
+    @Test func aWinnerOrScoreCannotProveHowTheGameEnded() {
+        let mate = "Play chess until checkmate", stale = "Play chess until stalemate"
+        #expect(ChessMatch.requested(mate, in: nil) && ChessMatch.requested(stale, in: nil))
+        for line in ["White won by timeout", "You won on time", "Your opponent resigned", "White won", "Game over"] {
+            #expect(!ChessMatch.winShown(mate, line, score: "1-0"), "\(line)")
+        }
+        for line in ["Draw by agreement", "Game drawn", "Draw by repetition", "Game over"] {
+            #expect(!ChessMatch.winShown(stale, line, score: "1/2-1/2"), "\(line)")
+        }
+        for line in ["Checkmate!", "Game over: Checkmate", "Checkmate. White won", "White won by checkmate"] {
+            #expect(ChessMatch.winShown(mate, line, score: "1-0"), "\(line)")
+            #expect(!ChessMatch.winShown(stale, line), "\(line)")
+        }
+        #expect(ChessMatch.winShown(stale, "Draw by stalemate", score: "1/2-1/2"))
+        #expect(ChessMatch.winShown(stale, "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess till we reach checkmate.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and hand control back after stalemate.", "Draw by agreement"))
+        #expect(!ChessMatch.winShown("Win this chess game as White until checkmate", "Black won by checkmate"))
+        #expect(ChessMatch.winShown("Play chess and avoid stalemate", "White won by timeout"))
+    }
+
+    @Test func theCheckmateHeaderMustBelongToTheVerifiedResult() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        let line = "White won"
+        let mate = ChessMatch.Board(see([("Checkmate", 300, 90), (line, 300, 120)]), [])
+        let plain = ChessMatch.Board(see([(line, 300, 120)]), [])
+        let aside = ChessMatch.Board(see([("Checkmate", 900, 810), (line, 300, 120)]), [])
+        let stale = ChessMatch.Board(see([("Your turn", 300, 100), ("Checkmate", 300, 90)]), [])
+        #expect(mate.confirmedEnding(line, replacing: turn, pending: mate) == .checkmate)
+        #expect(mate.confirmedEnding(line, replacing: stale) == .unknown)
+        #expect(plain.confirmedEnding(line, replacing: turn, pending: mate) == .unknown)
+        #expect(mate.confirmedEnding(line, replacing: turn, pending: plain) == .unknown)
+        #expect(aside.confirmedEnding(line, replacing: turn) == nil)
+    }
+
     @Test func aScoreNeedsAFreshLocalResult() {
         let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
         func board(_ result: String, _ score: String, _ x: Double = 300) -> ChessMatch.Board {
@@ -1373,6 +1408,36 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
 }
 
 @Suite struct ChessRecaps {
+    @Test(arguments: ["timeout", "agreement", "mate", "stalemate", "header", "vanished"])
+    func oneGameStopsEvenWhenTheRequestedEndingIsMissing(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
+        let draw = mode == "stalemate" || mode == "agreement"
+        let requested = draw ? "stalemate" : "checkmate"
+        let score = draw ? "1/2-1/2" : "1-0"
+        let result = ["timeout": "White won by timeout", "agreement": "Draw by agreement",
+                      "stalemate": "Stalemate", "mate": "Checkmate"][mode] ?? "White won"
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            var words: [(String, Double, Double)] = [(result, 300, 100), (score, 300, 130)]
+            if mode == "header" || mode == "vanished" && reads == 1 { words.append(("Checkmate", 300, 75)) }
+            return see(words, 180)
+        }
+        let response = await p.run("Play chess until \(requested). Tell me the final score.")
+        let say = response?.say ?? ""
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(reads == 2 && say.contains(result) && say.contains(score))
+        if ["mate", "stalemate", "header"].contains(mode) {
+            #expect(response?.status == .done)
+        } else {
+            #expect(response?.status == .unproven && say.contains("couldn't verify \(requested)"))
+            #expect(!say.contains("verify a win"))
+        }
+    }
+
     @Test(arguments: ["generic", "named", "draw", "ordinary", "no report"])
     func theEndAndTheWinnerAreDifferentClaims(_ mode: String) async {
         let s = blank(), key = #"{"do":"key","keys":"left"}"#
