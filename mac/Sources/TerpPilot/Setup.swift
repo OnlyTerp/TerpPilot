@@ -23,7 +23,7 @@ enum BrainKind: String, Codable, CaseIterable, Identifiable {
     var missing: String? {
         switch self {
         case .apple: AppleBrain.trouble
-        case .chatgpt: CodexBrain.installed ? nil : "Needs the Codex app from OpenAI, signed in."
+        case .chatgpt: CodexBrain.installed ? nil : CodexBrain.missing
         case .claude: ClaudeBrain.installed ? nil : "Not found on this Mac. Install Claude Code or the Claude app from claude.com/download."
         case .antigravity: AntigravityBrain.installed ? nil : "Needs agy, the command line program of Google's Antigravity, from antigravity.google."
         default: nil

@@ -62,6 +62,9 @@ final class Program: @unchecked Sendable {
         for _ in 0..<150 where p.running { try? await Task.sleep(for: .milliseconds(20)) }         // it closed its mouth, now it goes
         guard !p.running else { p.kill(); return nil }
         guard p.p.terminationReason == .exit else { return nil }         // it was ended
+        // A status command can write a JSON object without a final newline.
+        let tail = p.lock.withLock { String(decoding: p.buffer, as: UTF8.self) }
+        if !tail.isEmpty { said.append(tail) }
         return (p.p.terminationStatus == 0, said.joined(separator: "\n"))
     }
 
@@ -118,15 +121,18 @@ final class Program: @unchecked Sendable {
 /// How the user signs in to a program that brings a plan of theirs. It opens its own page in the browser; Terp sees neither password nor key.
 public struct Login: Sendable {
     let find: @Sendable () -> URL?, check: [String], start: [String], drop: @Sendable () -> [String]
+    var interpret: @Sendable (Bool, String) -> Doctor.Sign = { ok, _ in ok ? .yes : .no }
     public var installed: Bool { find() != nil }
-    public func signedIn() async -> Bool {
-        guard let exe = find() else { return false }
-        return await Program.once(exe, check, drop: drop(), seconds: 15)?.ok ?? false
+    public func status() async -> Doctor.Sign {
+        guard let exe = find(), let result = await Program.once(exe, check, drop: drop(), seconds: 15) else { return .unknown }
+        return interpret(result.ok, result.said)
     }
+    public func signedIn() async -> Bool { await status() == .yes }
     /// Waits until it is done in the browser, for five minutes at most.
-    public func signIn() async -> Bool {
-        guard let exe = find() else { return false }
+    public func signInStatus() async -> Doctor.Sign {
+        guard let exe = find() else { return .unknown }
         _ = await Program.once(exe, start, drop: drop(), seconds: 300)
-        return await signedIn()
+        return await status()
     }
+    public func signIn() async -> Bool { await signInStatus() == .yes }
 }

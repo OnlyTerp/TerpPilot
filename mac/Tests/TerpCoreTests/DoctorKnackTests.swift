@@ -50,6 +50,18 @@ private func row(_ name: String, _ all: [Doctor.Check]) -> Doctor.Check? { all.f
         let gone = looked { $0.trouble = "Needs the Codex app."; $0.signed = .no }
         #expect(row("Signed in", gone) == nil); #expect(Doctor.code(gone) == 1)
     }
+    @Test func aPlanMustBeIdentified() {
+        #expect(DoctorMac.codexStatus("Logged in using ChatGPT") == .yes)
+        #expect(DoctorMac.codexStatus("Not logged in") == .no)
+        #expect(DoctorMac.codexStatus("Logged in using an API key") == .key)
+        #expect(DoctorMac.codexStatus("Logged in using another account") == .unknown)
+        #expect(DoctorMac.codexStatus("Login failed. Try ChatGPT.") == .unknown)
+        let claude = looked { $0.brain = "Claude Code"; $0.signed = .key; $0.untried = true }
+        #expect(row("Signed in", claude)?.fix.contains("Claude plan") == true)
+        #expect(row("Brain, Claude Code", claude)?.seen.contains("Try steps model") == true)
+        let chat = looked { $0.brain = "ChatGPT"; $0.signed = .key }
+        #expect(row("Signed in", chat)?.fix.contains("codex login") == true)
+    }
     @Test func picturesOnlyIfWanted() { #expect(row("Pictures of windows", looked { $0.picture = .no }) == nil) }
     @Test func told() throws {
         let all = looked { $0.hands = .no; $0.model = false }

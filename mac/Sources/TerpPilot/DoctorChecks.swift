@@ -55,8 +55,8 @@ enum DoctorChecks {
         if let no = p.brain.missing { f.trouble = no; return }
         switch p.brain {
         case .apple: break
-        case .chatgpt: f.signed = await DoctorMac.codex()
-        case .claude, .antigravity: if let l = p.brain.login { f.signed = await l.signedIn() ? .yes : .no }
+        case .chatgpt: f.untried = true; f.signed = await DoctorMac.codex()
+        case .claude, .antigravity: f.untried = true; f.signed = await p.brain.login?.status() ?? .unknown
         case .anthropic:
             f.untried = true
             if !keeps("anthropic") { f.trouble = "It has no key yet." }

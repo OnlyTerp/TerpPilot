@@ -3,7 +3,7 @@ import Foundation
 /// The official `claude` program, as the user signed it in. One long-lived process per conversation, all tools removed.
 public final class ClaudeBrain: Brain, @unchecked Sendable {
     public let name: String, room = 48_000, sees = true
-    private let rules: String, tools: String, once: Bool
+    private let rules: String, tools: String, once: Bool, checking: Bool
     private let lock = NSRecursiveLock()            // getting ready and the first question may come at the same moment, and need the same one
     private var p: Program?, spare: Program?, late: Program?, told = 0          // late: its answer was whole, but it has not said yet that it is ready
     /// It uses the plan it is signed in with, never a key that is billed, and nothing of a Claude Code that Terp may have been started from.
@@ -11,8 +11,29 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
     private static var drop: [String] { drop(ProcessInfo.processInfo.environment.keys) }
 
     /// `once`: there will be no second conversation, so none is kept ready.
-    public init(model: String, rules: String, web: Bool = false, once: Bool = false) { name = model; self.rules = rules; tools = web ? "WebSearch" : ""; self.once = once }
-    public static let login = Login(find: { Program.claude() }, check: ["auth", "status"], start: ["auth", "login"], drop: { drop })
+    public init(model: String, rules: String, web: Bool = false, once: Bool = false, checking: Bool = false) {
+        name = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.rules = checking ? "Reply with the word ready only." : rules
+        tools = web ? "WebSearch" : ""
+        self.once = once || checking; self.checking = checking
+    }
+    public enum Role {
+        case steps, questions, check
+        public func model(steps: String, questions: String) -> String {
+            switch self { case .steps, .check: steps; case .questions: questions }
+        }
+    }
+    public static let login = Login(find: { Program.claude() }, check: ["auth", "status"], start: ["auth", "login"], drop: { drop }, interpret: { status($0, $1) })
+    static func status(_ ok: Bool, _ text: String) -> Doctor.Sign {
+        guard let data = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+              let signed = data["loggedIn"] as? Bool else { return .unknown }
+        if !signed { return .no }
+        switch (data["authMethod"] as? String)?.lowercased() {
+        case "api_key", "apikey", "console": return .key
+        case "claude.ai", "oauth": return ok ? .yes : .unknown
+        default: return .unknown
+        }
+    }
     public static var installed: Bool { login.installed }
 
     private func start() throws -> Program {
@@ -24,6 +45,7 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
         return made
     }
     private func make() throws -> Program {
+        guard !name.isEmpty else { throw Down("Enter a Claude Code model in Settings under Brain.") }
         guard let exe = Program.claude() else { throw Down("Claude Code is not installed on this Mac.") }
         return try Program(exe, ["-p", "--model", name, "--effort", "low", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--tools", tools]
             + (tools.isEmpty ? [] : ["--allowedTools", tools]) + ["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", rules], drop: Self.drop, add: ["MAX_THINKING_TOKENS": "0"])
@@ -53,7 +75,7 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
             let e: [String: Any]
             do { e = try await p.json() } catch {
                 // It now and then dies at the start, when another Claude is just writing the settings they share. Not when it was ended from here.
-                guard silent, let other = try lock.withLock({ () -> Program? in
+                guard !checking, silent, let other = try lock.withLock({ () -> Program? in
                     guard self.p === p else { return nil }
                     self.p = nil; defer { told = text.count }; return try start()
                 }) else { throw Self.down(p.said) }
@@ -66,7 +88,7 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
                 if let all = end.add(v) { lock.withLock { late = p }; return all }
             } else if e["type"] as? String == "result" {
                 let text = e["result"] as? String ?? ""
-                if e["is_error"] as? Bool == true { throw Self.down(text) }
+                if e["is_error"] as? Bool == true { throw Self.down(text + "\n" + ((e["errors"] as? [String]) ?? []).joined(separator: "\n")) }
                 return text
             }
         }
@@ -87,8 +109,10 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
         }
     }
     static func down(_ why: String) -> Down {
-        if Rule(#"/login|not logged in|oauth token|authentication_error|invalid api key"#, .caseInsensitive).has(why) { return Down("Claude Code is signed out on this Mac. Press Sign in under Settings, Brain, then ask me again.") }
-        if let m = Rule(#"(?:you've hit|you have hit|usage limit|limit reached)[^\n]{0,90}"#, .caseInsensitive).find(why)?[0] { return Down(m.capital) }
+        if Rule(#"/login|not logged in|oauth token|authentication_error|invalid api key|\b401\b"#, .caseInsensitive).has(why) { return Down("Claude Code is signed out on this Mac. Run claude auth login in Terminal or press Sign in under Settings, Brain.") }
+        if Rule(#"you've hit|you have hit|usage limit|limit reached"#, .caseInsensitive).has(why) { return Down("Claude reached its usage limit. Check Claude Code for the reset time.") }
+        if Rule(#"unknown (?:option|flag)|unexpected argument"#, .caseInsensitive).has(why) { return Down("This version of Claude Code didn't recognize a startup option. Update Claude Code and try again.") }
+        if Down.unavailableModel.has(why) { return Down("Claude Code couldn't use this model. In Settings under Brain, enter a model your Claude plan offers.") }
         return Down("Claude stopped working on that. Ask me once more.")
     }
     /// It has no way to be interrupted that keeps the conversation, so the process ends and the next question starts another.

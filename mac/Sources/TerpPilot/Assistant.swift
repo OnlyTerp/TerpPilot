@@ -1192,13 +1192,15 @@ final class Brains: @unchecked Sendable {
     func done() { lock.withLock { [plans, thinks, webs].compactMap { $0 as? AntigravityBrain } }.forEach { $0.fresh() } }
     private var count = 0
 
-    private func make(_ p: Preferences, _ thinking: Bool, web: Bool, rules own: String? = nil) throws -> Brain {
+    private func make(_ p: Preferences, _ thinking: Bool, web: Bool, rules own: String? = nil, checking: Bool = false) throws -> Brain {
         let rules = own ?? (thinking ? Prompts.thinker : Prompts.planner), once = own != nil
         if let no = p.brain.missing { throw Down(no) }
         switch p.brain {
         case .apple: return AppleBrain(plans: !thinking)
         case .chatgpt: return CodexBrain(model: p.chatgptModel.isEmpty ? nil : p.chatgptModel, rules: rules, web: web)
-        case .claude: return ClaudeBrain(model: thinking ? p.thinkerModel : p.claudeModel, rules: rules, web: web, once: once)
+        case .claude:
+            let role: ClaudeBrain.Role = checking ? .check : (thinking ? .questions : .steps)
+            return ClaudeBrain(model: role.model(steps: p.claudeModel, questions: p.thinkerModel), rules: rules, web: web, once: once, checking: checking)
         case .antigravity: return AntigravityBrain(model: thinking ? p.geminiThinker : p.geminiModel, rules: rules, web: web, once: once)
         case .anthropic:
             let key = Keychain.get("anthropic")
@@ -1245,7 +1247,7 @@ final class Brains: @unchecked Sendable {
     func test() async throws -> Bool? {
         var p = lock.withLock { prefs }
         p.serverSees = true
-        let b = try make(p, true, web: false)          // one of its own, so that a running job is not disturbed
+        let b = try make(p, true, web: false, checking: true)
         defer { b.close() }
         let from = Date(), late = Task { try await Task.sleep(for: .seconds(60)); b.close() }
         defer { late.cancel() }

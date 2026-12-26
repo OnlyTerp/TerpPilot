@@ -95,13 +95,14 @@ public enum Doctor {
     private static func brain(_ f: Facts) -> [Check] {
         guard !f.brain.isEmpty else { return [] }
         if let t = f.trouble { return [Check("Brain, \(f.brain)", false, seen: t, fix: "Settings, Brain: put it right there, or choose another one. Short commands work without it")] }
-        var all = [Check("Brain, \(f.brain)", true, seen: f.untried ? "set up, but not asked. Try this brain in Settings does that" : "")]
+        let test = f.brain == "Claude Code" ? "Try steps model" : "Try this brain"
+        var all = [Check("Brain, \(f.brain)", true, seen: f.untried ? "model not asked. Press \(test) in Settings to test it" : "")]
         switch f.signed {
         case .notNeeded: break
         case .yes: all.append(Check(signin, true))
-        case .no: all.append(Check(signin, false, fix: f.brain == "ChatGPT" ? "Run codex login in Terminal" : "Press Sign in in TerpPilot's Settings, under Brain"))
-        case .key: all.append(Check(signin, false, seen: "with a key, which would cost per use", fix: "Run codex login in Terminal and choose your ChatGPT plan"))
-        case .unknown: all.append(Check(signin, false, seen: "it did not say", fix: "Press Try this brain in TerpPilot's Settings", needed: false))
+        case .no: all.append(Check(signin, false, fix: f.brain == "ChatGPT" ? "Run codex login in Terminal and choose ChatGPT" : "Press Sign in in TerpPilot's Settings, under Brain"))
+        case .key: all.append(Check(signin, false, seen: "API access can cost per use", fix: f.brain == "Claude Code" ? "Press Sign in under Settings, Brain and choose your Claude plan" : "Run codex login in Terminal and choose your ChatGPT plan"))
+        case .unknown: all.append(Check(signin, false, seen: "it did not say", fix: "Press \(test) in TerpPilot's Settings", needed: false))
         }
         return all
     }
