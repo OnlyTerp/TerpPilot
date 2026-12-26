@@ -255,6 +255,8 @@ class Parts:
     def _keys(self) -> Any:
         from .hotkeys import Hotkeys
         k = Hotkeys(lambda: self.app.key(True), lambda: self.app.key(False), self.app.escape)
+        k.cancel = self.app.hang_up                 # a lost release must not turn a short hold into an open call
+        k.changed = lambda: self.app.came("keys")
         k.use(self.settings.get("hotkey") or "")
         for why in k.why:
             log.info("keys: %s", core.cut(why, 120))
