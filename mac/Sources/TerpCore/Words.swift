@@ -41,7 +41,7 @@ public enum Words {
     private static let stop = Rule(#"(?:(?:oh|no|wait|okay|ok|hey|terp|terp ?pilot|please|just|whoa|yo) )*(?:stop|cancel|abort|never ?mind|forget it|hold on|stop (?:it|that|everything|right there|now)|cancel (?:it|that|everything)|forget (?:about )?(?:it|that))(?: (?:please|terp ?pilot|terp|now|it|that))*"#)
     public static func isStop(_ text: String) -> Bool {
         let said = joined(text)
-        return said == "and stop" || stop.full(said) != nil
+        return (said.hasPrefix("and ") && joined(repeatedAnd.replace(text, "")) == "and stop") || stop.full(said) != nil
     }
 
     private static let enough = Rule(#"(?:(?:ok|okay|alright|all right|yeah|yep|terp ?pilot|terp|right|perfect|nice|cool|and|just|you can|please) )*(?:stop (?:the )?scroll(?:ing)?|stop there|(?:right )?there|that's (?:good|enough|fine|it|perfect)|enough|hold it|hold up|pause|pause it|pause (?:the )?scroll(?:ing)?|wait|good|quit scrolling|don't scroll)(?: (?:please|now|there|terp ?pilot|terp|for now|thanks|thank you))*"#)
@@ -116,8 +116,10 @@ public enum Words {
     private static let whWord = Rule(#"\b(?:what|who|whom|whose|where|which|when|why|how)\b"#, .caseInsensitive)
     private static let infinitiveAtEnd = Rule(#"\b(?:want|need|have|has|had|going|supposed|ought|used|able|about|plan|plans|planned|planning|hope|hopes|hoping|try|tries|trying|like|love|hate|prefer|ready|expected|expect|expects|expecting|mean|meant|choose|chose|decide|decided|ask|asked|tell|told|know|learn|remember|forget|wish|wished|would|should|could|can|will|may|might|must|use|do)\s+to\W*$"#, .caseInsensitive)
     private static let objectInfinitiveAtEnd = Rule(#"\b(?:want|need|expect|ask|tell)(?: (?:you|me|him|her|us|them))?\s+to\W*$"#, .caseInsensitive)
-    // In “don't send it until I tell you to”, the missing verb is already known.
-    private static let untilTold = Rule(#"\b(?:don'?t|do not|never) (?:(?!(?:and|then|but|or)\b)[\w']+ )+until i (?:tell|ask) you to$"#)
+    // A prohibition starts a clause. “Keep Do Not Disturb on” names a setting.
+    private static let untilTold = Rule(
+        #"(?:^|\b(?:and|then|but)[ ,;:….]+)(?:please )?(?:don['’]?t|do not|never) "# +
+        #"(?:(?!(?:and|then|but|or)\b)[\w'’]+ )+until i (?:tell|ask) you to[ ,;:….]*$"#, .caseInsensitive)
     private static let whInfinitive = Rule(#"(?:(?:which|what|whose)(?:\s+\w+)?|(?:who|whom|where|when|why|how)(?:\s+not)?)\s+to\W*"#, .caseInsensitive)
     private static let refusesToEnd = Rule(#"\b(?:not|never|cannot|don['’]t|doesn['’]t|didn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|won['’]t|wouldn['’]t|can['’]t|couldn['’]t|shouldn['’]t|mustn['’]t|needn['’]t)\b[^.!?;:]*\b(?:want|wanted|need|needed|mean|meant|intend|intended|plan|planned|expect|expected|hope|hoped|like|liked|love|loved|have|has|had|going|supposed|able|ready|used|use|ought)\s+to\W*$"#, .caseInsensitive)
     private static let asksFrom = Rule(#"^\W*(?:what|who|whom|whose|where|which|when|why|how)\b"#, .caseInsensitive)
@@ -137,7 +139,7 @@ public enum Words {
         let command = Reflexes.civil(text)
         guard literalEnd.full(command) == nil else { return false }
         if endsTo.has(text) {
-            if refusesToEnd.has(text) || untilTold.has(command) { return false }
+            if refusesToEnd.has(text) || untilTold.has(text.flat) { return false }
             if infinitiveAtEnd.has(text) || objectInfinitiveAtEnd.has(text) { return true }
             if let question = whWord.find(text) {
                 // “Which button to” needs a verb. “Who you spoke to” already has one.
@@ -206,11 +208,9 @@ public enum Words {
     // “Open the draft and … don't send it” is one request. Only carry a
     // complete viewing request into a prohibition the action gate enforces.
     private static let viewing = Rule(#"(?:please )?(?:open|view|preview|show(?: me)?) (?:(?:the|my|our|this|that) )?(?:draft|message|email|letter|note|document|report) and"#)
-    private static let limit = Rule(#"(?:please )?(?:don['’]?t|do not) (\w+) (?:it|this|that)(?: (?:yet|now|(?:until|before) ([\w'’ ]+)))?(?:[.,!…]|\.{3})?"#, .caseInsensitive)
+    private static let limit = Rule(#"(?:and[ ,;:….]+)*(?:please )?(?:don['’]?t|do not) (\w+) (?:it|this|that)(?: (?:yet|now|(?:until|before) ([\w'’ ]+)))?(?:[.,!…]|\.{3})?"#, .caseInsensitive)
     private static func limitsViewing(_ text: String, after first: String) -> Bool {
-        guard viewing.full(first) != nil else { return false }
-        let rest = joined(text).hasPrefix("and ") ? connector.replace(text, "") : text
-        guard let m = limit.full(rest.flat), let verb = m[1],
+        guard viewing.full(first) != nil, let m = limit.full(text.flat), let verb = m[1],
               Gate.forbids(verb, text), !Gate.forbids(first, text) else { return false }
         guard let timing = m[2] else { return true }
         let tail = clean(timing)
@@ -229,17 +229,20 @@ public enum Words {
         // A negative inside “tell me if I'm not free” is about the calendar.
         return verdict(text) != nil && !asksForDetails.has(words)
     }
-    /// The recognizer can repeat the connector at the start of the next segment.
+    /// Keep the last “and” with its punctuation. Never eat a quoted word.
+    private static let repeatedAnd = Rule(#"^\s*(?:and[\s,;:….]+)+(?=and\b)"#, .caseInsensitive)
     private static let connector = Rule(#"^\W*(?:and|to)\W+"#, .caseInsensitive)
     private static func once(_ begun: String, _ rest: String) -> String? {
         let trim = begun.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:…!?"))
-        let first = joined(begun), cleanRest = joined(rest)
+        let first = joined(begun)
+        let next = first.hasSuffix(" and") ? repeatedAnd.replace(rest, "") : rest
+        let cleanRest = joined(next)
         for word in ["to", "and"] where first.hasSuffix(" " + word) {
             if cleanRest == word { return trim }
             if cleanRest.hasPrefix(word + " ") {
                 // Keep punctuation inside the new segment for separatedRequest.
-                if startsOver(rest, after: first, repeated: true) { return rest }
-                return String(trim.dropLast(word.count)) + rest.flat
+                if startsOver(next, after: first, repeated: true) { return rest }
+                return String(trim.dropLast(word.count)) + next.flat
             }
         }
         return nil
