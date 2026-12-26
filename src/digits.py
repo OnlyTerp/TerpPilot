@@ -74,7 +74,9 @@ def number(text):
     """"14", "fourteen", "one hundred and twelve", "one twelve", "one oh four", and "for teen"."""
     text = {"to": "two", "too": "two", "for": "four"}.get(text, text)          # only heard behind "number"
     text = TEEN.sub(lambda m: words.SOUNDS.get(m[1], m[1]).removesuffix("t") + "teen", text)
-    x = [t for t in words.numbers(text.replace("-", " ")) if t != "and"]
+    x = words.numbers(text.replace("-", " "))
+    if x[-3:-1] == ["hundred", "and"]:        # "one hundred and twelve" is 112, "one and twelve" is not
+        del x[-2]
     x = ["1"] + x[1:] if x[:2] == ["a", "hundred"] else ["1"] + x if x[:1] == ["hundred"] and len(x) > 1 else x
     if len(x) == 3 and x[1] in ("oh", "o", "0") and re.fullmatch("[1-9]", x[0]) and re.fullmatch("[1-9]", x[2]):
         return int(x[0] + "0" + x[2])

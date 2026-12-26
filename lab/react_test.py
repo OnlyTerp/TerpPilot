@@ -65,6 +65,29 @@ def again():
     try: anew(text("Place your bets"))
     except react.Trouble as e: got = str(e)
     check("a page that turns into one with bets: over", got and "bets" in got, got)
+    taps, r = [], react.React(Fake(terppilot=Fake(check=lambda: None)))
+    r.scene = lambda page: []; page.body = []; page.tap = lambda *a, **k: taps.append(a)
+    page.steady = lambda: setattr(page, "url", "https://other.test/")
+    try: r.press(dict(spot=(100, 120), at=(80, 100, 120, 140)), page, {}, clock()); got = ""
+    except react.Trouble as e: got = str(e)
+    check("another site came up during the last look: no press there", "another page" in got and not taps, (taps, got))
+    def refreshed(after, scene):
+        page.url, page.body, r.known, taps[:] = "https://x.test/play", [], None, []
+        r.scene = lambda page: []
+        def refresh():
+            page.url = after
+            r.scene = lambda page: scene
+        page.steady = refresh
+        try: r.press(dict(spot=(100, 120), at=(80, 100, 120, 140)), page, {}, clock())
+        except react.Trouble as e: return len(taps), str(e)
+        return len(taps), ""
+    got = refreshed("https://x.test/checkout", [])
+    check("a new page on the same site cannot inherit the spot", not got[0] and "another page" in got[1], got)
+    for kind, label, box in ((50020, "Buy now", (90, 110, 110, 130)), (50000, "OK", (40, 60, 160, 180))):
+        got = refreshed("https://x.test/play", [(kind, label, box, None)])
+        check(f"{label} appeared over the spot during the last look", not got[0] and "changed" in got[1], got)
+    got = refreshed("https://x.test/play", [text("Score 8", 500)])
+    check("a change away from the spot still permits one press", got == (1, ""), got)
     def broad(tab="Game", title="Reaction game", url="https://game.test/", label="Score 3", value=""):
         """Is a page with this on it left alone? The page itself has its words in `text`, together with what the tabs of the window are called."""
         try: return r.stakes(Fake(title=title, url=url, body=[dict(label=label, value=value)], labels=[label], tabs=[dict(label=tab)], text="\n".join([title, url, tab, label, value])))
@@ -80,7 +103,7 @@ def coloured():
         taps, page = [], Fake(tap=lambda *a, **k: taps.append(a)); r = react.React(Fake(terppilot=Fake(check=lambda: None))); r.scene = lambda page: [(50020, text, (110, 110, 290, 140), None)]; r.unchanged = r.rest = lambda *a: None
         try: r.press(dict(spot=(200, 125), at=(100, 100, 300, 150)), page, {}, clock()); return len(taps), ""
         except react.Trouble as e: return len(taps), str(e)
-    for text in ("Buy now", "Bet $50", "Stake 100", "Wager", "Reserve"): got = field(text); check(f"a coloured field that says {text} is not pressed", got[0] == 0 and text in got[1], got)
+    for text in ("Buy now", "Buy now and pay in four instalments", "Bet $50", "Stake 100", "Wager", "Reserve"): got = field(text); check(f"a coloured field that says {text} is not pressed", got[0] == 0 and text in got[1], got)
     for text in ("Click now!", "Go", "Better luck"): got = field(text); check(f"a coloured field that says {text} is", got == (1, ""), got)
 
 

@@ -49,6 +49,10 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
 - **Longer jobs.** TerpPilot used to stop after eight turns, even in the middle of a game. Now it keeps going while it can see progress. You can also ask it to [watch a window or your sessions](docs/COMMANDS.md) for changes. Say "Watch this window until I say stop."
 - **Signing a document and cancelling a subscription wait for your yes** in more words: "Digitally sign", "Unterschreiben", "Firmar", "Cancel your subscription", "Annuler mon abonnement". And a click belongs to one question: if you held the button down on Yes while another question took its place, letting go does not answer that one.
+- **A question leaves the decision open.** “Yes, no problem?” leaves Pay waiting. “Oui, supprime-le” can confirm a deletion only. A file drop stops if the target chat changes, and a paste stops if the cursor moves within the command while you answer.
+- **A yes only counts for the question that was asked.** If the voice had asked "Should I press Cancel?" while "Buy now" waited for you, your yes to that bought it. Now it asks about "Buy now" by name first, in all six languages.
+- **"Delete it" is no yes to a question about paying, buying or posting,** and what you take back at the end of a sentence is not done: "Close the calculator and open Spotify, just kidding."
+- "Every five minutes for an hour" no longer rings for ever, and "delete all reminders" leaves the timer for the pasta alone.
 - **"Be quiet and open YouTube" does both.** And "shut up Kyle" is not taken as meant for it.
 - **"Volume up ten" is ten more,** not ten.
 - **“Please don't” and “only if I say go” count after a pause.** TerpPilot now checks the rest of the sentence before opening a tab or starting a search. “Search in Outlook” stays out of the current page’s search box. Asking for Spotify leaves a paused YouTube video alone. You can ask for the temperature in Celsius.
