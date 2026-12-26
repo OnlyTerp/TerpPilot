@@ -1046,8 +1046,8 @@ def carry(b, a):
         except system.Trouble as trouble:
             raise OSError(str(trouble)) from trouble
         except OSError:
-            if os.path.exists(b) and stamp:
-                system.undo_partial({a: stamp})
+            if stamp:
+                system.discard_duplicate(b, a, original, stamp)
             raise
 
 
@@ -1102,14 +1102,17 @@ def folder(host, path):
     deed = note(host, "files", "", back)
 
 
-def recycled(host, paths, **more):
+def recycled(host, paths, *, receipts=None, **more):
     """Put into the Recycle Bin, and out of it again."""
     paths = [str(p) for p in paths]
     said, at = os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} files", time.time() - 60
     import system                               # which ones they are is looked up now: later there can be others from the same place
-    at_ = {p: system.really_at(p) for p in paths}
-    now = {d: system.bin_notes(d, 100 + len(paths)) for d in {os.path.splitdrive(x)[0] for x in at_.values()}}
-    notes = {p: n.name for p, x in at_.items() if (n := now[os.path.splitdrive(x)[0]].get(x.casefold()))}
+    if receipts is None:
+        at_ = {p: system.really_at(p) for p in paths}
+        now = {d: system.bin_notes(d, 100 + len(paths)) for d in {os.path.splitdrive(x)[0] for x in at_.values()}}
+        notes = {p: n.name for p, x in at_.items() if (n := now[os.path.splitdrive(x)[0]].get(x.casefold()))}
+    else:
+        notes = {str(p): name for p, name in receipts.items()}
 
     def back():
         his_order(host, f"Take {said} out of the Recycle Bin")
