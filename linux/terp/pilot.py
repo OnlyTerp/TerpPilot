@@ -2222,7 +2222,8 @@ class Pilot:
             if action == "play":
                 return view
             if action != "wait":
-                if action == "done" or game.on_return:
+                # A verified result can still leave a timed follow-up outstanding.
+                if game.result_verified:
                     self._same_game(dispatch=True)
                 result = self._finish(action, message, aloud=game.aloud)
                 result.on_return = game.on_return

@@ -206,6 +206,9 @@ def test_chess_ending_question_is_not_a_goal(question):
 
 
 @pytest.mark.parametrize("tail", ["within the next two days", "within my lunch break", "at my next break",
+                                  "within the time limit", "within the allotted time",
+                                  "at a rapid time control but stop at noon",
+                                  "at a blitz time control, but no later than sunset",
                                   "and end with checkmate if possible or the bell rings",
                                   "until checkmate or stalemate if possible, or I get home",
                                   "then report the result but stop at noon",

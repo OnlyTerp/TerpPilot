@@ -147,7 +147,8 @@ EARLIER = re.compile(r"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)
 TIME_REFERENCE = (
     r"(?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|"
     r"(?:(?!(?:and|then|but|or|stop|pause|quit|play|finish|until)\b)[\w'’-]+ ){0,4}"
-    r"(?:seconds?|minutes?|hours?|days?|weeks?|months?|time|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
+    r"(?:(?:allotted|remaining|available|agreed|appointed|specified) time|time (?:limit|remaining)|"
+    r"seconds?|minutes?|hours?|days?|weeks?|months?|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
     r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
 REPORT_VERB = r"(?:report|tell me|show me|let me know)"
 DETAIL_END = r"(?![.,;!?]? or\b)(?=$|[.,;!?]| (?:and|but|then)\b)"
@@ -156,16 +157,24 @@ RESULT_REASON = r"(?:(?:by|on|in|with) )?(?:checkmate|stalemate|time|timeout|res
 RESULT_QUESTION = re.compile(
     rf"\b{REPORT_VERB} (?:whether|if|how) (?:(?:you|i|we|they|it|the game) )?"
     rf"(?:win|won|lose|lost|draw|drew|end|ended)(?: {RESULT_REASON})?"
-    rf"(?: or (?:win|lose|draw|{RESULT_REASON}))*(?:{DETAIL_TIME})?{DETAIL_END}", re.I)
+    rf"(?: or (?:win|lose|draw|{RESULT_REASON}))*(?P<when>{DETAIL_TIME})?{DETAIL_END}", re.I)
 TIMED_DETAIL = re.compile(
-    rf"\b(?P<detail>{REPORT_VERB} (?:who won|(?:the )?(?:final )?(?:score|result|winner))"
-    r"|(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match))"
+    rf"\b(?:(?P<report>{REPORT_VERB} (?:who won|(?:the )?(?:final )?(?:score|result|winner)))"
+    r"|(?P<analysis>(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match)))"
     rf"{DETAIL_TIME}{DETAIL_END}", re.I)
 
 
-def _play_terms(text: str) -> str:
-    """For matching only. Keep the report object and any limits on play."""
-    return TIMED_DETAIL.sub(r"\g<detail>", RESULT_QUESTION.sub("report the result", text))
+def _play_terms(text: str) -> tuple[str, frozenset[str]]:
+    """Separate timing from play without claiming a scheduled follow-up.
+    The supported on-return clauses stay intact for the report parser."""
+    unscheduled = set()
+
+    def keep_detail(m: re.Match) -> str:
+        unscheduled.add("report" if m["report"] else "analysis")
+        return m["report"] or m["analysis"]
+
+    text = RESULT_QUESTION.sub(r"report the result\g<when>", text)
+    return TIMED_DETAIL.sub(keep_detail, text), frozenset(unscheduled)
 
 
 # Scope bare "by" and "before" to play or a new clause. "Within" must
@@ -271,6 +280,7 @@ class Request:
     play: str
     now: frozenset[str]
     later: frozenset[str]
+    unscheduled: frozenset[str]
 
     def wants(self, detail: str) -> bool:
         return detail in self.now or detail in self.later
@@ -294,7 +304,7 @@ class Request:
 def analyze(goal: str) -> Request:
     """Keep the command and every possible limit intact. Only complete, independent
     modifiers may be set aside, in any order. Never split an 'or' alternative."""
-    line = _play_terms(flat(goal).casefold().replace("’", "'").rstrip(".!?;"))
+    line, unscheduled = _play_terms(flat(goal).casefold().replace("’", "'").rstrip(".!?;"))
     keep = []
     recap = []
     now, later = set(), set()
@@ -329,7 +339,7 @@ def analyze(goal: str) -> Request:
     for move in recap:
         (later if move["later"] else now).add("recap")
     play = PAIRED_END.sub(r"\1 or \3", "".join(keep))
-    return Request(RESULT_ORDER.sub(r"\1", play), frozenset(now), frozenset(later))
+    return Request(RESULT_ORDER.sub(r"\1", play), frozenset(now), frozenset(later), unscheduled)
 
 
 def win_shown(goal: str, result: str) -> bool:
@@ -665,6 +675,7 @@ class Match:
         self._mate_allowed = bool(self.ending) and _shows_end("checkmate", self.ending)
         self._track_mate = self.request.wants("recap") or self._mate_allowed
         self.wants_score = self.request.wants("score")
+        self.result_verified = False
         self.on_return = ""
         self.aloud = True
         self._prior_ply = 0
@@ -772,6 +783,7 @@ class Match:
     def _report(self, line: str, confirmed: bool) -> tuple[str, str]:
         """Only reached after two matching readings. A score can prove a winner
         without permission to say the number now. Never infer a missing score."""
+        self.result_verified = True
         now, later = self.request.now, self.request.later
         split = bool(now and later)
         scored = line in SCORES
@@ -804,6 +816,12 @@ class Match:
             self.on_return = describe(later)
             self.aloud = split
         message = describe(now) if self.aloud else "Chess report ready. Say “I'm back”."
+        if self.request.unscheduled:
+            task = " or ".join(sorted(self.request.unscheduled))
+            notice = f" I couldn't schedule the requested {task}."
+            if not self.aloud:
+                self.on_return += notice
+            return "unproven", message + notice
         return ("done" if confirmed and achieved and not self.request.missing(line) else "unproven"), message
 
     def _more_specific(self, before: str, after: str) -> bool:

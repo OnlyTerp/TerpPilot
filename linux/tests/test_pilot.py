@@ -1221,6 +1221,8 @@ def test_chess_one_game_must_verify_an_explicit_win_request(result, side, want):
 
 @pytest.mark.parametrize("goal, ending, status, report", [
     ("Play chess", "Game over", "done", "Game over"),
+    ("Play chess at a rapid time control", "White won", "done", "White won"),
+    ("Play chess at a blitz time control and win", "You lost", "unproven", "You lost"),
     ("Play chess and win", "Game over", "unproven", "who won"),
     ("Play chess until we win or lose, whichever comes first. Tell me who won.", "Game over", "unproven", "who won"),
     ("Play chess and report the winner", "Checkmate", "unproven", "who won"),
@@ -1286,6 +1288,37 @@ def test_chess_report_timing(request_text, ending, immediate, deferred, status):
         assert "0-1" in (later if deferred else now)
     if ending not in P.chess_game.SCORES:
         assert not any(score in now + later for score in P.chess_game.SCORES)
+
+
+@pytest.mark.parametrize("request_text, task", [
+    ("then analyze the position at noon", "analysis"),
+    ("then review the game at my next break", "analysis"),
+    ("then report the score at my next break", "report"),
+    ("then tell me whether you win by checkmate or on time at noon", "report"),
+    ("then analyze the board at noon and report the score by sunset", "analysis or report"),
+])
+def test_chess_terminal_result_does_not_complete_an_unscheduled_followup(request_text, task):
+    s = chessboard()
+    s.rows.append(row(5, "button", "Rematch"))
+    s.on_press = lambda s, r: s.swap(2, label="1-0")
+    p, b = make(s, [CLICK(1), DONE(CHANGED, say="Scheduled. The bishop was brilliant.")], CLICK(5), words=True)
+    p._settle, p._rest = lambda: None, lambda seconds: p._check()
+    o = p.run("Play chess, " + request_text + ".")
+    assert (o.status, s.pressed, len(b.asked), o.on_return) == ("unproven", [1], 1, "")
+    assert "1-0" in o.say and "couldn't schedule" in o.say and task in o.say
+    assert "Scheduled" not in o.say and "bishop" not in o.say
+
+
+def test_chess_terminal_unscheduled_analysis_keeps_return_report_private():
+    s = chessboard()
+    s.on_press = lambda s, r: s.swap(2, label="0-1")
+    p, b = make(s, [CLICK(1), DONE(CHANGED, say="White won. Analysis scheduled.")], CLICK(1))
+    p._settle, p._rest = lambda: None, lambda seconds: p._check()
+    o = p.run("Play chess. Tell me who won when I get back. Analyze the position at noon.")
+    assert (o.status, s.pressed, len(b.asked), o.aloud) == ("unproven", [1], 1, False)
+    assert "couldn't schedule" in o.say and "analysis" in o.say
+    assert "0-1" not in o.say and "won" not in o.say and "Black won" in o.on_return
+    assert "White won" not in o.on_return and "scheduled" not in o.on_return
 
 
 @pytest.mark.parametrize("change", ["stop", "changed", "conflict"])
