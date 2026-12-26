@@ -218,7 +218,9 @@ public final class WebBrain: Brain, @unchecked Sendable {
             guard fields[name] == nil else { return nil }
             fields[name] = value
         }
-        return fields
+        // Null is an absent diagnosis. Check for duplicate keys first, even
+        // if one spelling has a null value.
+        return fields.filter { !($0.value is NSNull) }
     }
 
     private static func rejectedOptions(_ why: String, sent: [String: Any]) -> Set<String> {
@@ -229,7 +231,8 @@ public final class WebBrain: Brain, @unchecked Sendable {
             let validation = ["", "400", "422", "invalid_request_error", "invalid_request", "badrequesterror",
                               "bad_request", "bad_request_error", "validation_error", "invalid_parameter"]
             func tag(_ value: Any?) -> String {
-                (value as? String)?.lowercased() ?? (value as? NSNumber)?.stringValue ?? ""
+                guard let value else { return "" }
+                return (value as? String)?.lowercased() ?? (value as? NSNumber)?.stringValue ?? "<invalid>"
             }
             var error = root
             if let nested = root["error"] as? [String: Any] {
@@ -241,7 +244,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
             }
             let code = tag(error["code"]), type = tag(error["type"])
             guard [code, type].allSatisfy({ validation.contains($0) || parameterCodes.contains($0) }) else { return [] }
-            if let raw = error["param"], !(raw is NSNull) {
+            if let raw = error["param"] {
                 guard let name = raw as? String, let field = option(name.lowercased()) else { return [] }
                 parameter = field
             }
