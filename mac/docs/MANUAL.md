@@ -35,7 +35,7 @@ The first start walks you through two permissions, **Accessibility** and **Micro
 
 Something does not work? [Problems and answers](PROBLEMS.md).
 
-macOS has renamed the first one twice. Terp shows the name that your Mac uses, and **Allow** opens that page in System Settings, under Privacy & Security:
+macOS has renamed the first one twice. Terp shows the name that your Mac uses. Press **Allow** or **Open Settings** to open System Settings under Privacy & Security.
 
 | macOS | Name of the page |
 |---|---|
@@ -46,8 +46,9 @@ macOS has renamed the first one twice. Terp shows the name that your Mac uses, a
 **From macOS 27.3 on** nothing asks you, and TerpPilot is not in the list by itself. Press the plus button, pick TerpPilot, then choose **Override System Protections** for every app, or **Choose Apps** for the ones you
 pick. With chosen apps Terp works in those only, and says so when you ask for something in another one.
 
-**If you build it again,** macOS sees a new app and drops the Accessibility permission. Quit Terp, open it again, press **Allow** and switch it on
-in the list once more; Terp removes its old entry by itself. This does not happen when you sign with your own certificate: `SIGN_ID="Developer ID Application: ..." ./build.sh`. The app is not notarized, so on another
+**If the switch is already on,** press **Show app** on Home or in TerpPilot Settings to find the running copy. Quit TerpPilot and reopen that copy.
+If it still cannot see your windows, [check for an old entry](PROBLEMS.md#permissions). **Allow** leaves existing Accessibility choices in place.
+Signing each build with the same certificate can help macOS recognize it across updates. Run `SIGN_ID="Developer ID Application: ..." ./build.sh`. The app is not notarized, so on another
 Mac Gatekeeper blocks it until you do that.
 
 ## Use it

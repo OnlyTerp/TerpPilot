@@ -176,6 +176,16 @@ private func row(_ name: String, _ all: [Doctor.Check]) -> Doctor.Check? { all.f
         }
     }
     @Test func picturesOnlyIfWanted() { #expect(row("Pictures of windows", looked { $0.picture = .no }) == nil) }
+    @Test func permissionAdviceDoesNotPublishThePath() throws {
+        let place = "/Users/private/Other/TerpPilot.app"
+        let app = looked { $0.hands = .no; $0.place = place }
+        let advice = try #require(row("Accessibility", app))
+        #expect(advice.fix.contains("Show app") && advice.fix.contains("Quit and reopen"))
+        #expect(!Doctor.text(app).contains(place) && !Doctor.json(app).contains("private"))
+        let source = looked { $0.hands = .no; $0.place = "/build/debug" }
+        let terminal = try #require(row("Accessibility", source))
+        #expect(terminal.fix.contains("terminal") && !terminal.fix.contains("Show app"))
+    }
     @Test func told() throws {
         let all = looked { $0.hands = .no; $0.model = false }
         let t = Doctor.text(all)

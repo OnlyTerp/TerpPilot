@@ -66,7 +66,10 @@ public enum Doctor {
     public static func checks(_ f: Facts) -> [Check] {
         var all = [Check("macOS", f.major >= 26, seen: f.system, fix: "TerpPilot needs macOS 26 or newer. System Settings, General, Software Update shows whether this Mac can have it"),
                    Check("Apple silicon", f.silicon, fix: "TerpPilot needs a Mac with an M1 chip or newer"), place(f), signature(f.signature)]
-        all.append(permit("Accessibility", f.hands, fix: "\(HandsPane.place()): switch TerpPilot on. Is it on already? Then that entry belongs to an older build: quit TerpPilot, open it again and press Allow in its Settings"))
+        let hands = f.place.hasSuffix(".app")
+            ? "Turn on the copy shown by Show app in TerpPilot Settings. Already on? Quit and reopen that copy. If still blocked, remove the old entry, add this copy and reopen it"
+            : "macOS checks the terminal that started TerpPilot. To grant access to TerpPilot alone, build and open the app"
+        all.append(permit("Accessibility", f.hands, fix: "\(HandsPane.place()). \(hands)"))
         all.append(permit("Microphone allowed", f.mic, fix: "System Settings, Privacy & Security, Microphone: switch TerpPilot on. Until then you can type"))
         all.append(microphone(f))
         if f.pictures { all.append(permit("Pictures of windows", f.picture, fix: "System Settings, Privacy & Security, Screen & System Audio Recording: switch TerpPilot on, then quit it and open it again")) }

@@ -28,15 +28,18 @@ No. It needs Apple silicon and macOS 26.
 
 ## Permissions
 
-**I switched Accessibility on, and Terp still says "Allow".**
-Often it was built again. macOS then sees a new app, and the old entry stays in the list, switched on and without effect.
+**I switched Accessibility on, and Terp still can't see my windows.**
+The switch may belong to a different copy or an older build. Terp checks the access macOS gives the running copy.
 
-1. Quit TerpPilot and open it again.
-2. Press **Allow** in its Settings, and switch it on in the list once more. Terp removes the old entry by itself.
-3. Still not? Take TerpPilot off the list with the minus button, and add it again with the plus button.
+1. Press **Show app** on Home or in TerpPilot Settings. Finder selects the running copy. Quit TerpPilot and reopen that copy from Finder.
+2. Still blocked? Press **Allow** or **Open Settings**. In System Settings under **Privacy & Security**, check the page named in TerpPilot. If the entry is missing, add that copy with **+**.
+3. If an old entry is already on, remove that entry with **−**, then add the copy from Finder with **+**. Turn it on, quit TerpPilot and reopen that copy.
+
+If Terp already works in some apps, use **Choose Apps** to add just the ones you want. Keep the existing entry.
+If you ran the program from source without an app bundle, macOS checks the terminal. To give TerpPilot its own entry, build and open the app.
 
 **I have to do that after every build.**
-Yes, as long as it is signed for this Mac only. With your own certificate it stays: `SIGN_ID="Developer ID Application: ..." ./build.sh --install`.
+Signing builds with the same certificate can help macOS recognize them across updates. Run `SIGN_ID="Developer ID Application: ..." ./build.sh --install`.
 
 **Pictures of windows are on, but it sees none.**
 Allow TerpPilot in System Settings, Privacy & Security, Screen & System Audio Recording, then quit it and open it again. The brain has to be able to see pictures, too.

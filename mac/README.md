@@ -110,8 +110,8 @@ cd TerpPilot/mac
 open /Applications/TerpPilot.app
 ```
 
-**After you install a new version or build it again,** macOS sees a new app and drops the permissions. Quit Terp, open it, press **Allow** and switch it on in the list once more. Terp removes its old entry by itself. If it still shows
-**Allow**, remove TerpPilot from the list with the minus button and add it again. Signing with your own certificate avoids all this; see the [manual](docs/MANUAL.md#start).
+**Accessibility already on?** Use **Show app** on Home or in TerpPilot Settings to find the copy that is running. Quit TerpPilot and reopen that copy.
+If it still cannot see your windows, follow the [steps to check the entry in System Settings](docs/PROBLEMS.md#permissions).
 
 ## What you can say
 
