@@ -1,8 +1,10 @@
 """His plan is used up in the middle of a request: another brain he has goes on with it, after his yes and never without. The real session, with stand-ins for Claude Code and for a model server.
 
-    python lab/fallback_test.py [part ...]        parts: words places yes no think key gone back page slept others
+    python lab/fallback_test.py [part ...]        parts: words places yes no resets think key gone back page slept others
 """
+import datetime as dt
 import json, os, sys, tempfile, threading, time
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 HOME = Path(tempfile.mkdtemp(prefix="fallback-", dir=os.environ.get("TERPPILOT_OUT") or None)); os.environ["TERPPILOT_SETUP"] = str(HOME / "setup.toml")
@@ -78,7 +80,11 @@ def places():
 
 
 def yes():
-    s = begin(True); M.steps = TWO; r = halfway(s); first = next((t for t in M.asked if "Warm up" not in t), "")
+    s = begin(True); M.steps = TWO
+    # The plan in this example has a genuine future reset, even when run just after 3pm.
+    tomorrow = dt.datetime.now() + dt.timedelta(days=1)
+    meter.book.ends[accounts.NAMES["claude"]] = tomorrow.replace(hour=15, minute=0, second=0, microsecond=0).timestamp()
+    r = halfway(s); first = next((t for t in M.asked if "Warm up" not in t), "")
     check("after a yes the same request is finished by his own model", r and r[1] == "Both are written down.", r); check("no step ran twice", s.notes.all() == ["one", "two"], s.notes.all())
     check("he was asked once, until when", len(asked) == 1 and "3:00 PM" in asked[0][2], asked); check("the model knew the request and what had run", "remember one and two" in first and "already ran" in first, first[:300])
     check("a model at home gets the second look at its steps", s.terppilot.brain.careful); n = len(got("claude")); M.steps = []; r = ask(s, "and now?")
@@ -92,6 +98,36 @@ def no():
     r = ask(s, "again"); check("he is not asked twice about the same limit", len(asked) == 1 and "resets 3pm" in r[1], (asked, r)); check("the choice is as it was", parts.now()["brain"]["use"] == "claude"); s.close()
     s = begin(True); how(claude="dies"); ask(s); how(claude="out"); ask(s); check("a brain that breaks or is signed out is no used-up plan: no question", not asked and not M.asked, asked); how()
     s.close(); s = begin(None); how(claude="limit"); r = later(s, "wait"); until(lambda: s.pending); s.stop(); r = r(10); check("Stop at the question: stopped, and nothing went anywhere", r and r[0] == "stopped" and not M.asked, r); return s
+
+
+def resets():
+    """Do not ask twice if the reset passed before or during the question."""
+    s = begin(False)
+    reset = dt.datetime(2026, 12, 25, 15).timestamp()
+    with patch.object(fallback, "time", wraps=time) as clock:
+        for offset, delay in ((-60, 0), (-60, 30), (0, 0), (120, 0), (120, 60), (-1, 2)):
+            clock.time.return_value = reset + offset
+            questions = []
+            def decline(what, item, **kw):
+                questions.append(item)
+                clock.time.return_value += delay
+                return False
+            s.wanted = decline
+            spare = fallback.Spare(s)
+            spare.offer(RuntimeError(LIMIT))
+            spare.offer(RuntimeError(LIMIT))
+            check(f"one question for a refusal at {offset:+d}s, after {delay}s", len(questions) == 1, questions)
+            check("only a future reset is announced", questions and ("3:00 PM" in questions[0]) == (offset < 0), questions)
+            quiet = reset if offset + delay < 0 else clock.time() + fallback.QUIET
+            check("a real reset ends the refusal, a stale one gets a quiet period", spare.quiet.get("claude") == quiet, spare.quiet)
+            clock.time.return_value = quiet - 1
+            spare.offer(RuntimeError(LIMIT))
+            check("reading the card does not spend the quiet period", len(questions) == 1, questions)
+            clock.time.return_value = quiet + 1
+            spare.offer(RuntimeError(LIMIT))
+            check("a new limit can be offered after that", len(questions) == 2, questions)
+    check("declining never changed the provider", not M.asked and parts.now()["brain"]["use"] == "claude")
+    return s
 
 
 def think():
@@ -176,7 +212,7 @@ def others():
     choices.refit = refit; check("the plan is back while he changes the voice: the one that stood in does not come back unseen", parts.now()["brain"]["use"] == "claude" and "Choose it once more" in no and undone and not parts.FILE.exists(), (parts.now()["brain"]["use"], no)); how(); parts.FILE.unlink(missing_ok=True); return s
 
 
-ALL = dict(words=words, places=places, yes=yes, no=no, think=think, key=key, gone=gone, back=back, page=page, slept=slept, others=others)
+ALL = dict(words=words, places=places, yes=yes, no=no, resets=resets, think=think, key=key, gone=gone, back=back, page=page, slept=slept, others=others)
 if __name__ == "__main__":
     for part in sys.argv[1:] or ALL:
         print("==", part, flush=True); how(); s = None
