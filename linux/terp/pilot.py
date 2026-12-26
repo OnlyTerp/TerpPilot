@@ -1997,6 +1997,7 @@ class Pilot:
             if action != "wait":
                 if action == "done":
                     self._same_game(dispatch=True)
+                    message += game.recap()
                 return self._finish(action, message)
             if time.monotonic() - began >= 3600:
                 return self._finish("unproven", "I waited an hour without seeing our turn or a result.")

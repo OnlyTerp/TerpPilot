@@ -399,6 +399,7 @@ class Assistant:
         def go() -> None:
             if self.locked != gone:
                 self._visit += 1
+                self._watch_epoch += 1
             self.locked = gone
             if gone:
                 if not self.looking:
@@ -1050,7 +1051,7 @@ class Assistant:
 
     def _on(self, what: str, more: dict[str, Any], watch_epoch: int) -> None:
         # A Stop can already be queued when the pilot reports a new watch.
-        if what in ("watch", "unwatch") and (watch_epoch != self._watch_epoch or self.halting or self.closing or self.locked):
+        if what in ("watch", "unwatch") and (watch_epoch != self._watch_epoch or self.halting or self.closing or self._nobody()):
             return
         if what == "thinking":
             if self.phase == "working":
@@ -1072,6 +1073,8 @@ class Assistant:
         elif what == "watch":
             w = more.get("watch")
             if w is not None:
+                if getattr(w, "repeat", False) and self.parts.shut(w.screen):
+                    return
                 same = getattr(w, "same", None)
                 self.watches = [o for o in self.watches if not (same and same(o))] + [w]
         elif what == "unwatch":
@@ -1198,11 +1201,15 @@ class Assistant:
             news = []
             for w in all_:
                 try:
+                    if not self._watch_current(w, visit):
+                        # Still return a result so a lock clears any pending confirmation.
+                        news.append((w, "nothing", ""))
+                        continue
                     s = getattr(w, "screen", None)
                     if s is not None and self.parts.shut(s):                    # it was not when the watch began
                         news.append((w, "lost", f"I stopped waiting for {w.what}, because that window is private now"))
                     else:
-                        result = w.look()
+                        result = w.look(lambda w=w: self._watch_live(w, visit)) if getattr(w, "repeat", False) else w.look()
                         if s is not None and self.parts.shut(s):
                             result = "lost", "I stopped watching because the window became private"
                         news.append((w, *result))
@@ -1212,11 +1219,15 @@ class Assistant:
             self._do(self._seen, news, visit, previous)
         self.parts.later(go)
 
-    def _watch_live(self, watch: Any, visit: int) -> bool:
+    def _watch_current(self, watch: Any, visit: int) -> bool:
         # Stop/removal and screen changes can happen while a notification
         # is in the worker queue or the voice is waiting for a quiet moment.
         return (not self.closing and visit == self._visit and not self._nobody()
-                and any(w is watch for w in self.watches) and not self.parts.shut(watch.screen))
+                and any(w is watch for w in self.watches))
+
+    def _watch_live(self, watch: Any, visit: int) -> bool:
+        return (self._watch_current(watch, visit) and not getattr(watch.screen, "private_now", False)
+                and not self.parts.shut(watch.screen))
 
     def _seen(self, news: list, visit: int | None = None, previous: dict[int, bool] | None = None) -> None:
         self.looking = False
