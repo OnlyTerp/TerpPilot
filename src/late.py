@@ -150,10 +150,10 @@ class Late:
 
     def run(self):
         while not self.closed:
-            time.sleep(.05)                     # what is late at the same time comes in at the same time
-            end = time.monotonic() + 4
-            while not self.settled() and time.monotonic() < end:
+            end = time.monotonic() + 10         # a file has to stand still for five seconds first, a folder for eight
+            while not self.closed and not self.settled() and time.monotonic() < end:
                 time.sleep(.05)
+            time.sleep(.05)                     # the last watch comes off the list just before it hands in what it found
             asks = getattr(self.host, "wanted", None)
             while asks and not self.closed and not (getattr(self.host, "up", True) and self.there()):
                 time.sleep(.5)
@@ -330,16 +330,22 @@ class Line:
         if skip and g["do"] not in SURE and (not fresh or g["it"] or g["all"]):
             return None
         g = {k: g[k] or g.get("s_" + k) for k in ("all", "it", "n", "name", "one")}
+        some = self.told[1] if fresh else asks if g["n"] and asks else rows          # "that one", "both" and "the second one" are about what he heard
         if g["all"]:
-            return self.act(rows, skip) if skip and not (open_ and not fresh) else None
-        if g["it"]:
+            if not skip or open_ and not fresh:
+                return None
+            if not g["all"].startswith("both"):
+                return self.act(rows, skip)
+            if len(some) == 2:
+                return self.act(some, skip)
+            hit = []
+        elif g["it"]:
             if (open_ or g["it"] == "it" or skip and m["do"].startswith("do")) and not fresh:      # "skip it" may as well be about the song, and "don't do that" about what is being done
                 return None
-            hit = rows if len(rows) == 1 else []
+            hit = some if len(some) == 1 else []
         elif g["n"]:
             if many and not fresh:
                 return None
-            some = self.told[1] if fresh else asks or rows          # "the second one" is the second of those he was told
             if not -len(some) <= NTH[g["n"]] < len(some):
                 return f"Only {len(some)} {'is' if len(some) == 1 else 'are'} waiting.", False
             hit = [some[NTH[g["n"]]]]
