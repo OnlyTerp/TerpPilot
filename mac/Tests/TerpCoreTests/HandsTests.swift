@@ -184,6 +184,26 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(waits == 2 && s.touched.count == 1 && brain.asked.count == 2)
     }
 
+    @Test func resumeOnlyAfterTheOpponentOrStopDuringTheWait() async {
+        for stop in [false, true] {
+            let s = blank(), key = #"{"do":"key","keys":"left"}"#
+            let (p, brain) = pilot(Desk(s), [go, key, key])
+            var reads = 0
+            p.sight = { _ in
+                if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+                if s.touched.count == 2 { return see([("White won", 300, 100)], 160) }
+                reads += 1
+                if stop && reads == 2 { p.halt() }
+                return see([(reads <= 2 ? "Opponent’s turn" : "Your turn", 300, 100)], 80)
+            }
+            let o = await p.run("Play chess for me")
+            #expect(o?.status == (stop ? .stopped : .done))
+            #expect(reads == (stop ? 2 : 3))
+            #expect(s.touched.count == (stop ? 1 : 2))
+            #expect(brain.asked.count == (stop ? 2 : 3))
+        }
+    }
+
     @Test func finalScoreCanArriveJustBeforeTheTurnLabelClears() async {
         for final in ["confirmed", "delayed", "punctuation", "moved", "gone", "conflict"] {
             let s = blank(), (p, brain) = pilot(Desk(s), [go, #"{"do":"key","keys":"left"}"#])
@@ -226,13 +246,14 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         let d = blank()
         for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
                      "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
-                     "Play chess and castle only on move 5", "Play a full game of chess and on your fifth move develop a knight",
+                     "Play chess and castle only on move 5", "Play chess and develop the knight only on move 5", "Play a full game of chess and on your fifth move develop a knight",
                      "Play chess and don’t stop after the fifth move", "Play chess and don’t stop on move 3", "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
                      "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
-                     "Play chess until move 3", "Play chess but stop right on the fifth move", "Play chess until we are on the fifth move",
+                     "Play chess and on your fifth move castle, then stop", "Play chess and on move 5 castle, then please pause",
+                      "Play chess, but only on move 5. I’ll play the rest.", "Play chess only on move 5", "Play chess until move 3", "Play chess but stop right on the fifth move", "Play chess until we are on the fifth move",
                       "Play chess, don’t stop at move 5, but only at move 10", "Play chess and pause when you reach move 10", "Play chess and stop on your fifth move", "Play chess and pause on the 3rd move",
                       "Play chess and on your fifth move develop a knight but stop after eight moves", "Play chess through move #13", "Play chess through move 13th", "Play chess until the 22nd move", "Play chess through the fifth move", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
                      "Play chess for just one move in advance", "Play just one move in advance on Lichess", "Play chess and think two moves ahead but stop after five moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
