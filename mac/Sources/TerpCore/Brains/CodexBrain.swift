@@ -66,7 +66,7 @@ public final class CodexBrain: Brain, @unchecked Sendable {
             let left = (try await rpc("mcpServerStatus/list", [:])["data"] as? [[String: Any]] ?? []).filter { s in
                 (s["tools"] as? [String: Any]).map { !$0.isEmpty } ?? (s["tools"] as? [Any]).map { !$0.isEmpty } ?? false
             }.compactMap { $0["name"] as? String }
-            guard left.isEmpty else { throw Down("Codex still offers tools to its own agent: \(left.prefix(4).joined(separator: ", ")). I will not use it like that.") }
+            guard left.isEmpty else { throw Down("Codex still offers tools to its own agent. Check the Codex tool settings before trying again.") }
             if name.isEmpty {
                 let models = try await rpc("model/list", [:])["data"] as? [[String: Any]] ?? []
                 name = try Self.availableModel(models)
@@ -105,8 +105,8 @@ public final class CodexBrain: Brain, @unchecked Sendable {
         do { return try await p.json() } catch { throw down(p.said) }
     }
     static func down(_ why: String) -> Down {
-        if Rule(#"\b401\b|unauthori[sz]ed|token_(?:revoked|expired|invalidated)|signed out|not logged in|sign in again|could not be refreshed"#, .caseInsensitive).has(why) { return Down(signIn) }
-        if Rule(#"you've hit|you have hit|usage limit|limit reached"#, .caseInsensitive).has(why) { return Down("ChatGPT reached its usage limit. Check Codex for the reset time.") }
+        if Rule(#"\b401\b|unauthori[sz]ed|token[ _](?:revoked|expired|invalidated)|refresh_token_reused|invalid_grant|signed out|not logged in|sign in again|could not be refreshed"#, .caseInsensitive).has(why) { return Down(signIn) }
+        if let hint = Down.recovery(why, from: .codex) { return hint }
         if Rule(#"unknown (?:feature|option|flag)|unexpected argument|unrecognized subcommand"#, .caseInsensitive).has(why) { return Down("This Codex CLI didn't recognize a startup option. Update the Codex CLI and try again.") }
         if Down.unavailableModel.has(why) { return Down("ChatGPT couldn't use this model. In Settings under Brain, clear Model for Best available or enter a model your plan offers.") }
         return Down("ChatGPT didn't answer. Check the connection and run codex login status in Terminal.")
@@ -158,14 +158,21 @@ public final class CodexBrain: Brain, @unchecked Sendable {
                 close(); throw Down("Codex tried to use a tool of its own, so I stopped it.")
             case "item/completed" where type == "agentMessage":
                 last = item["text"] as? String ?? last
-                if !last.isEmpty, item["phase"] as? String == "final_answer" { late = true; return last }          // the user's own hooks run now, for up to two seconds
+                if !last.allSatisfy(\.isWhitespace), item["phase"] as? String == "final_answer" { late = true; return last }          // the user's own hooks run now, for up to two seconds
             case "turn/completed":
                 let t = params["turn"] as? [String: Any] ?? [:]
-                if t["status"] as? String == "failed" { throw Self.down((t["error"] as? [String: Any])?["message"] as? String ?? "no reason given") }
-                return last.isEmpty ? said : last
+                return try Self.completed(t, answer: last.isEmpty ? said : last)
             default: break
             }
         }
+    }
+    static func completed(_ turn: [String: Any], answer: String) throws -> String {
+        if turn["status"] as? String == "failed" {
+            let error = turn["error"] as? [String: Any]
+            throw down([error?["codexErrorInfo"] as? String, error?["message"] as? String].compactMap { $0 }.joined(separator: "\n"))
+        }
+        guard !answer.allSatisfy(\.isWhitespace) else { throw Down(String(localized: "Codex returned no text. Check the connection with Try this brain in Settings under Brain.")) }
+        return answer
     }
     public func stop() {
         guard let last = lock.withLock({ () -> Task<String, Error>? in self.ended += 1; return self.last }), let p else { return }

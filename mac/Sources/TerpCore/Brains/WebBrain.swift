@@ -59,10 +59,12 @@ public final class WebBrain: Brain, @unchecked Sendable {
         switch e.code {
         case .cannotFindHost, .dnsLookupFailed: "This Mac can't find a machine called \(who). A name from your ssh settings does not count here; use its IP address."
         case .appTransportSecurityRequiresSecureConnection: "macOS does not allow plain http to \(who). Use https, or a machine in your own network."
-        case .notConnectedToInternet: "macOS did not let me reach \(who). Check TerpPilot under Privacy & Security, Local Network."
+        case .notConnectedToInternet: isHome("https://" + who) ? String(localized: "Check the server's network connection and TerpPilot under Privacy & Security, Local Network.") : String(localized: "This Mac couldn't reach the model service. Check the internet connection.")
+        case .cannotConnectToHost: who == "api.anthropic.com" ? String(localized: "This Mac couldn't reach Anthropic. Check the internet connection and try again.") : String(localized: "The connection failed. Check that the server is running and that Address and port are correct in Settings under Brain.")
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid: String(localized: "The secure connection failed. Check the server certificate and the date and time on this Mac.")
         case .timedOut: "\(model) took too long to answer."
         case .networkConnectionLost: "The connection to \(who) broke off. Ask me once more."
-        default: "\(who) is there, but no model answers at that port. Is it running?"
+        default: String(localized: "This Mac couldn't connect to the model service. Check the network and the selected brain in Settings.")
         }
     }
     /// The models an OpenAI-style server offers, and the address that worked.
@@ -187,7 +189,10 @@ public final class WebBrain: Brain, @unchecked Sendable {
         return t.isEmpty ? nil : try? JSONSerialization.jsonObject(with: Data(t.utf8)) as? [String: Any]
     }
     static func read(_ o: [String: Any], _ maker: Maker) -> Bit {
-        if let e = o["error"] as? [String: Any] { return .failed(e["message"] as? String ?? "unknown") }
+        if let e = o["error"] as? [String: Any] {
+            let fields = ["type", "code", "message"].compactMap { e[$0] as? String }
+            return .failed(fields.isEmpty ? "unknown" : fields.joined(separator: "\n"))
+        }
         if let e = o["error"] as? String { return .failed(e) }
         if maker == .anthropic {
             let d = o["delta"] as? [String: Any]
@@ -224,6 +229,21 @@ public final class WebBrain: Brain, @unchecked Sendable {
     }
     /// Some servers silently drop the beginning of what is too long for them, and with it every rule. No language has nine characters to a token.
     static func dropped(_ tokens: Int?, of characters: Int) -> Bool { tokens.map { $0 > 0 && $0 < characters / 9 } ?? false }
+    /// HTTP failures and errors embedded in an otherwise successful stream use the same safe copy.
+    static func failure(_ maker: Maker, _ why: String, status: Int? = nil) -> Down {
+        let source: Down.Service = maker == .anthropic ? .anthropic : .server
+        if let status, (300..<400).contains(status) { return Down(String(localized: "The server redirected the request. Check the trusted address in Settings under Brain.")) }
+        if status == 401 || why.contains("authentication_error") { return Down(String(localized: "\(source.rawValue) rejected authentication. Check the key in Settings under Brain.")) }
+        if let hint = Down.recovery(why, from: source, status: status) { return hint }
+        if Down.unavailableModel.has(why) {
+            return Down(maker == .anthropic ? String(localized: "Anthropic couldn't use the selected model. Check both model names in Settings under Brain.") : String(localized: "The server couldn't use the selected model. Use Find models in Settings under Brain."))
+        }
+        if status == 403 { return Down(String(localized: "\(source.rawValue) denied access. Check whether the key can use the selected model.")) }
+        if maker == .openai, status == 404 { return Down(String(localized: "The server couldn't find the endpoint or model. Check Address and use Find models in Settings under Brain.")) }
+        if let status { return Down(String(localized: "\(source.rawValue) rejected the request (HTTP \(status)). Check the configuration in Settings under Brain.")) }
+        return Down(String(localized: "\(source.rawValue) reported an error while answering. Test the connection in Settings under Brain."))
+    }
+
     /// Seconds until it is worth asking again, or nothing. Only for what goes by.
     static func again(_ code: Int, _ after: String?, near: Bool) -> Double? {
         guard [408, 429, 502, 503, 504, 529].contains(code) || code == 500 && !near else { return nil }
@@ -257,13 +277,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
                     var why = ""
                     for try await l in bytes.lines { why += l; if why.count > 2000 { break } }
                     if extras, code == 400 || code == 422 { throw Unknown() }
-                    switch code {
-                    case 300..<400: throw Down("\(who) points to another address. Enter that one in Settings.")
-                    case 401, 403: throw Down("\(who) did not accept the key.")
-                    case 404: throw Down("\(who) has no model called \(model).")
-                    case 429: throw Down("\(who) says that is too much right now.")
-                    default: throw Down(why.contains("credit balance") ? "The key's account has no credit left." : "\(who) had a problem (\(code)).")
-                    }
+                    throw Self.failure(maker, why, status: code)
                 }
                 for try await l in Whole(bytes: bytes) {
                     if l.hasPrefix("data:"), l.dropFirst(5).trimmingCharacters(in: .whitespaces) == "[DONE]" { break }          // not every server hangs up then
@@ -285,7 +299,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
                     switch bit {
                     case .text(let t): let shown = hidden.add(t); if !shown.isEmpty { give(shown) }
                     case .refused: throw Down("\(model) turned that one down.")
-                    case .failed(let why): throw Down("\(who) had a problem: \(why.cut(120))")
+                    case .failed(let why): throw Self.failure(maker, why)
                     case .nothing: break
                     }
                 }

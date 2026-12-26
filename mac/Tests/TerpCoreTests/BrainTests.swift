@@ -67,6 +67,47 @@ import Testing
         #expect(CodexBrain.down("unknown feature").description.contains("Update"))
         #expect(ClaudeBrain.down("unknown option").description.contains("Update"))
     }
+    @Test func cliRecoveryDependsOnTheFailureAndNeverEchoesIt() throws {
+        let detail = " private@example.invalid https://example.invalid/login-token"
+        for (reason, hint) in [("context_length_exceeded", "shorter request"), ("prompt is too long", "shorter request"),
+                               ("rate_limit_error", "Wait a moment"), ("HTTP 429", "Wait a moment"),
+                               ("usageLimitExceeded", "Check usage"), ("ECONNREFUSED", "connection problem")] {
+            for error in [CodexBrain.down(reason + detail), ClaudeBrain.down(reason + detail)] {
+                #expect(error.description.contains(hint) && !error.description.contains("example.invalid"))
+            }
+        }
+        #expect(CodexBrain.down("refresh_token_reused").description.contains("codex login"))
+        #expect(ClaudeBrain.down("invalid_grant").description.contains("Sign in"))
+        #expect(ClaudeBrain.down("You've hit your limit").description.contains("usage limit"))
+        // A successful answer can discuss the same errors.
+        let answer = "HTTP 429 means too many requests."
+        #expect(try CodexBrain.completed(["status": "completed"], answer: answer) == answer)
+        #expect(try ClaudeBrain.result(["is_error": false, "result": answer]) == answer)
+        #expect(throws: Down.self) { try CodexBrain.completed(["status": "completed"], answer: "\n") }
+        #expect(throws: Down.self) { try ClaudeBrain.result(["result": 42]) }
+        do {
+            _ = try CodexBrain.completed(["status": "failed", "error": ["codexErrorInfo": "contextWindowExceeded", "message": detail]], answer: "partial")
+            Issue.record("A failed Codex turn returned partial text")
+        } catch let error as Down { #expect(error.description.contains("shorter request") && !error.description.contains("example.invalid")) }
+        do {
+            _ = try ClaudeBrain.result(["is_error": true, "result": detail, "errors": ["overloaded_error"]])
+            Issue.record("A Claude error became an answer")
+        } catch let error as Down { #expect(error.description.contains("temporarily unavailable") && !error.description.contains("example.invalid")) }
+    }
+
+    @Test func serverErrorsStayOutOfHistory() {
+        let line = #"data: {"error":{"code":"insufficient_quota","message":"private@example.invalid https://example.invalid/key"}}"#
+        guard case .failed(let reason) = WebBrain.read(line, .openai) else { Issue.record("Expected a stream error"); return }
+        let quota = WebBrain.failure(.openai, reason).description
+        #expect(quota.contains("usage limit") && !quota.contains("example.invalid"))
+        #expect(WebBrain.failure(.openai, reason, status: 429).description == quota)
+        #expect(WebBrain.failure(.openai, "https://example.invalid/key").description.contains("example.invalid") == false)
+        #expect(WebBrain.failure(.openai, "missing", status: 404).description.contains("Find models"))
+        #expect(WebBrain.failure(.anthropic, "missing", status: 401).description.contains("key"))
+        #expect(WebBrain.why(URLError(.notConnectedToInternet), "api.anthropic.com", "m").contains("internet connection"))
+        #expect(WebBrain.why(URLError(.cannotConnectToHost), "localhost", "m").contains("port"))
+        #expect(WebBrain.read(#"data: {"choices":[{"delta":{"content":"insufficient_quota"}}]}"#, .openai) == .text("insufficient_quota"))
+    }
     @Test func claudeStatusIsNotJustAnExitCode() async throws {
         let f = folder(), exe = f.appendingPathComponent("tool"); defer { try? FileManager.default.removeItem(at: f) }
         let login = Login(find: { exe }, check: ["status"], start: ["in"], drop: { [] }, interpret: { ClaudeBrain.status($0, $1) })
