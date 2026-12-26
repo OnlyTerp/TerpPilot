@@ -96,9 +96,12 @@ class Phrase:
 class Wake:
     """One thread takes in the sound, so that what he does and what he says come in the order in which they happened."""
 
+    hung_up = -1.0
+
     def __init__(self, session):
         self.s, self.sound, self.phrase, self.told = session, queue.Queue(), "", None
         self.spoken = False                     # what the program is given now he has said, and not typed
+        self.request = threading.local()        # a delayed spoken request must not cancel an unrelated typed one
         self.mode = ""                          # "said": the phrase was heard, "held": the key is down. Until that is over, no other ears get the sound
         self.judge, self.spare, self.looked, self.renewed = None, 1.0, time.monotonic(), -999
         self.at = self.began = self.pressed = 0.0          # when the newest sound came in, the first of what was read last, and when the key went down
@@ -143,6 +146,12 @@ class Wake:
         if self.mode == "held":
             self.sound.put("release" if held else "tap")
 
+    def hang_up(self):
+        """He hung up in the middle of the request behind his phrase. What comes next needs a phrase of its own."""
+        # It can still be looking for the start phrase, before mode is set.
+        self.hung_up = time.perf_counter()
+        self.sound.put((self.hung_up, b""))
+
     def close(self):
         self.sound.put(None)
 
@@ -177,7 +186,7 @@ class Wake:
                 x = self.sound.get()
                 if x is None:                   # the end of it all
                     return self.sound.put(x)
-                if isinstance(x, tuple):
+                if isinstance(x, tuple) and x[0] > self.hung_up:
                     self.s.ears.feed(x[1])
         self.s.push(t="catch", on=False)
 
@@ -195,12 +204,16 @@ class Wake:
                 self.over()
             return
         was, (self.at, x) = self.at, x
+        if self.at <= self.hung_up:
+            if self.at == self.hung_up and self.pressed <= self.hung_up:
+                self.over() if self.mode else self.fresh()
+            return
         if not self.mode and self.kept and self.at - was > 1:       # a call or a dictation had the microphone meanwhile: what he began before it is no part of what he says now
             self.fresh()
         if self.mode == "held" and self.at < self.pressed:      # from before the key, and still here because this PC's own model took long to load. Read in one go, it would reach his speech server
             return
         self.rest = np.concatenate((self.rest, np.frombuffer(x, np.int16).astype(np.float32) / 32768))
-        while len(self.rest) >= FRAME:
+        while len(self.rest) >= FRAME and self.at > self.hung_up:
             frame, self.rest = self.rest[:FRAME], self.rest[FRAME:]
             if self.mode == "held":
                 self.holds(frame)
@@ -274,6 +287,8 @@ class Wake:
         if self.quiet == REST or full:
             # A video on this PC does not begin a call. That is asked before the look, which can take seconds on a busy PC: what was playing is only remembered for eight. And where nobody can tell, he says it again
             heard = self.loud > 7 and self.s.speakers.theirs(self.since_first(), self.at) is False and self.affords() and self.hears(np.concatenate(self.kept))
+            if self.at <= self.hung_up or self.s.state == "live" or self.mode:
+                return                          # Talk, Stop or hang-up while the model was looking
             if heard:
                 return self.woke()
             if heard is None and not full:
@@ -344,8 +359,10 @@ class Wake:
 
     def hand(self, text):
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
-        s = self.s
-        if not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, self.began, self.at):
+        s, at = self.s, self.at
+        def still():
+            return at > self.hung_up
+        if not still() or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, self.began, at) or not still():
             return False
         p = s.pending
         if p and words.only_answer(text) and not words.is_stop(text):
@@ -354,6 +371,9 @@ class Wake:
         s.log("woke", how=self.mode)
 
         def does():
+            if not still():
+                return
+            self.request.still = still          # checked again when it gets its turn in the queue
             self.spoken = True
             try:
                 s.written(text[:4000])

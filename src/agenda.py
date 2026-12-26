@@ -444,7 +444,14 @@ class Agenda:
     def on(self, since, until):
         """What is on between these two times on his clock, from all his calendars, one that is in two of them once."""
         a, b = self.here.stamp(since), self.here.stamp(until)
-        return sorted({(e.start, e.end, e.name): e for f in self.feeds if f.cal for e in f.cal.between(a, max(b, a + 1))}.values(), key=lambda e: (e.start, e.end))
+        found = {}
+        for f in self.feeds:
+            if f.cal:
+                for e in f.cal.between(a, max(b, a + 1)):
+                    key = e.start, e.end, e.name
+                    if key not in found or not e.free or found[key].free:        # a second copy marked free cannot make him free
+                        found[key] = e
+        return sorted(found.values(), key=lambda e: (e.start, e.end))
 
     # ---- the answers
     def when(self, e, now, day=False, length=False, since=None):

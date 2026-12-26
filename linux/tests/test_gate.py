@@ -667,6 +667,16 @@ def test_left_alone():
 
 # ---- quick, and it never hangs on a long text
 
+def test_symbols_can_be_buttons_without_being_words():
+    assert not gate._foreign("(" * 3000)
+    for label in ("🗑️", "🛒", "⌦", "✈"):
+        assert not gate._foreign(label)
+        assert gate.reach([label], label)
+    for label in ("送信", "إرسال", "GÖNDER", "上書き"):
+        assert gate._foreign(label)
+        assert gate.reach([label], label)
+
+
 def test_quick():
     slow = []
     for n in ("x " * 2000, "a" * 5000, "S " * 2000, "(" * 3000, "delete " * 500, "é" * 3000, "Send" + ZW * 3000, "1a" * 2000, "http://" + "a." * 2000, "turn on " * 600, "a-" * 2000, " " * 4000, "in the " * 700):
