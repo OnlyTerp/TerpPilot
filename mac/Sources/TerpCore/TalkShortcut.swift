@@ -11,6 +11,15 @@ public enum TalkShortcut {
         ("⇧⌘Space", kVK_Space, shiftKey | cmdKey),
         ("⌃⌥J", kVK_ANSI_J, controlKey | optionKey)
     ]
+
+    /// Hold-to-dictate keys. Append new choices without moving old ones.
+    public static let pens: [(name: String, code: Int, mods: Int)] = [
+        ("⌃⌥D", kVK_ANSI_D, controlKey | optionKey),
+        ("⌃⌥E", kVK_ANSI_E, controlKey | optionKey),
+        ("⌃⌥W", kVK_ANSI_W, controlKey | optionKey),
+        ("⌃⌥T", kVK_ANSI_T, controlKey | optionKey),
+        ("F7", kVK_F7, 0)
+    ]
 }
 
 /// A failed change must never give away the key that still works.
@@ -22,6 +31,16 @@ public final class HotKeyBinding<Handle> {
 
     public init(release: @escaping (Handle) -> Bool) { self.release = release }
     deinit { if let current { _ = release(current.handle) } }
+
+    /// Only Automatic (nil) may try another shortcut. Report the actual
+    /// registration, including a previous key kept after a failed switch.
+    public func selectPen(_ preferred: Int?, take: (Int) -> Bool) -> (index: Int, name: String)? {
+        for i in TalkShortcut.pens.indices where preferred == nil || preferred == i {
+            if take(i) || active == i { break }
+        }
+        guard let i = active, TalkShortcut.pens.indices.contains(i) else { return nil }
+        return (i, TalkShortcut.pens[i].name)
+    }
 
     @discardableResult public func select(_ index: Int, refresh: Bool = false, register: () -> Handle?) -> Bool {
         if let held = current, held.index == index {
@@ -37,6 +56,25 @@ public final class HotKeyBinding<Handle> {
             return false
         }
         current = (index, next)
+        return true
+    }
+}
+
+/// Carbon may repeat a down after Stop has discarded the logical press.
+/// Only a release rearms the same shortcut. If one is lost, the next
+/// press/release pair rearms it without starting another recording.
+public struct ShortcutEdges {
+    private var down = false
+    private var last = -Double.infinity
+
+    public init() {}
+
+    public mutating func accept(press: Bool, at time: Double) -> Bool {
+        guard time.isFinite, time >= last else { return false }
+        // Even a repeat rules out a delayed release from before it.
+        last = time
+        guard press != down else { return false }
+        down = press
         return true
     }
 }
