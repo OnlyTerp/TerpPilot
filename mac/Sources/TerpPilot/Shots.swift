@@ -109,6 +109,46 @@ import TerpCore
         }
     }
 
+    /// No connection or Keychain access. Exercise the same decisions as Settings and Doctor.
+    private static func modelChoices(_ check: (String, Bool) -> Void) {
+        let root = "http://127.0.0.1:1234"
+        var asked = Preferences()
+        asked.brain = .server; asked.serverAddress = root + "/"; asked.serverModel = "second"
+        let found = (address: root + "/v1", names: ["first", "second"])
+        do {
+            let list = try ServerModels(found, for: asked)
+            check("Find keeps both choices at /v1 and preserves a selected model",
+                  list.address == found.address && list.at(found.address)?.names == found.names && list.model == "second")
+            check("Doctor directs a pathless server to Find models", try DoctorChecks.modelTrouble(asked, found)?.contains("Find models") == true)
+            var fallback = Doctor.Facts(), queried = false
+            func savedKey() -> Bool { queried = true; return true }
+            try DoctorChecks.checkModels(.needsKey(host: "127.0.0.1", viaFallback: true), asked, &fallback, hasKey: savedKey())
+            check("a key on the host cannot validate a failed configured route",
+                  !queried && !fallback.untried && fallback.trouble?.contains("Find models") == true)
+            var edited = asked
+            edited.serverAddress = list.address + "/"
+            var configured = Doctor.Facts(), missing = Doctor.Facts()
+            let direct = WebBrain.ModelProbe.needsKey(host: "127.0.0.1", viaFallback: false)
+            try DoctorChecks.checkModels(direct, edited, &configured, hasKey: savedKey())
+            check("a protected configured route with a saved key stays untested", queried && configured.untried && configured.trouble == nil)
+            try DoctorChecks.checkModels(direct, edited, &missing, hasKey: false)
+            check("a protected configured route still needs its missing key", !missing.untried && missing.trouble?.contains("wants a key") == true)
+            check("Doctor and chat agree on the trailing slash", try DoctorChecks.modelTrouble(edited, found) == nil)
+            check("a different address hides old choices and invalidates a pending search",
+                  list.at(edited.serverAddress) == nil && !ServerModels.current(asked, edited))
+            check("an empty list cannot confirm a model", try DoctorChecks.modelTrouble(edited, (found.address, [])) != nil)
+            check("Doctor still accepts a local model's latest tag", try DoctorChecks.modelTrouble(edited, (found.address, ["second:latest"])) == nil)
+            let single = try ServerModels((found.address, ["only"]), for: asked)
+            check("a single offered model is filled in", single.model == "only")
+            edited = asked; edited.serverModel = "new"
+            check("a late search cannot replace a newly typed model", !ServerModels.current(asked, edited))
+            edited = asked; edited.brain = .apple
+            check("a late search cannot change another brain", !ServerModels.current(asked, edited))
+            check("discovery cannot transfer a key to a different port",
+                  (try? ServerModels(("http://127.0.0.1:4321/v1", found.names), for: asked)) == nil)
+        } catch { check("model discovery settings", false) }
+    }
+
     /// No audio or networking. Deliver callbacks by hand, including after cancellation.
     private static func checkPlayback(_ check: (String, Bool) -> Void) {
         let a = "https://voice.invalid/a", b = "https://voice.invalid/b"
@@ -183,6 +223,7 @@ import TerpCore
         setvbuf(stdout, nil, _IOLBF, 0)
         DispatchQueue.main.asyncAfter(deadline: .now() + 55) { print("BAD  too slow: \(t.phase) “\(t.line)” “\(t.sub)” question “\(t.question)”"); exit(3) }
         func check(_ what: String, _ ok: Bool) { print(ok ? "ok  " : "BAD ", what); if !ok { bad += 1 } }
+        modelChoices(check)
         func shot(_ n: String, _ w: NSWindow) { if let i = grab?(.null, 1 << 3, UInt32(w.windowNumber), 1)?.takeRetainedValue() { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(n + ".png")) } }
         func wait(_ s: Double, _ until: () -> Bool = { false }) async { let end = Date() + s; while Date() < end && !until() { try? await Task.sleep(for: .milliseconds(20)) } }
         Task { @MainActor in
