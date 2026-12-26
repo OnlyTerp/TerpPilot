@@ -185,25 +185,26 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     }
 
     @Test func finalScoreCanArriveJustBeforeTheTurnLabelClears() async {
-        for final in ["confirmed", "moved", "gone", "conflict"] {
+        for final in ["confirmed", "delayed", "moved", "gone", "conflict"] {
             let s = blank(), (p, brain) = pilot(Desk(s), [go, #"{"do":"key","keys":"left"}"#])
             var reads = 0
             p.sight = { _ in
                 if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
                 reads += 1
-                if reads == 1 || final == "conflict" {
+                if reads == 1 || final == "conflict" || (final == "delayed" && reads == 2) {
                     return see([("Opponent resigned", 300, 100), ("Opponent’s turn", 300, 105)], 80)
                 }
                 if final == "gone" { return see([("Your turn", 300, 100)], 80) }
                 return see([("Opponent resigned", final == "moved" ? 900 : 300, 100)], 80)
             }
             let outcome = await p.run("Play a game of chess for me until I say stop")
-            if final == "confirmed" {
+            if final == "confirmed" || final == "delayed" {
                 #expect(outcome?.status == .done && outcome?.say.contains("resigned") == true)
             } else {
                 #expect(outcome?.status == .unproven)
             }
-            #expect(s.touched.count == 1 && reads == 2 && brain.asked.count == 2)
+            let expectedReads = (final == "conflict" || final == "delayed") ? 3 : 2
+            #expect(s.touched.count == 1 && reads == expectedReads && brain.asked.count == 2)
         }
     }
 
@@ -223,10 +224,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
 
     @Test func fullMatchOnly() {
         let d = blank()
-        for goal in ["Play chess", "Finish this chess game", "Win a game of chess for me"] {
+        for goal in ["Play chess", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
-        for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
+        for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
             #expect(!ChessMatch.requested(goal, in: d))
         }
         d.isBrowser = true; d.url = "https://lichess.org/example"
@@ -259,6 +260,49 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!chat.advanced(from: first))
         let two = ChessMatch.Board(see([(winner, 300, 90), (winner, 900, 800)]), [])
         #expect(!two.candidate(winner, replacing: turn))
+    }
+
+    @Test func aFrozenBoardCannotAdvanceAgainstItself() {
+        let label = ChessMatch.Board(see([]), [Row(id: 2, kind: .text, label: "Move 3", value: "Move 4")])
+        let list = ChessMatch.Board(see([("Move 3", 300, 100), ("Move 4", 300, 120)]), [])
+        #expect(!label.advanced(from: label))
+        #expect(!list.advanced(from: list))
+        let first = ChessMatch.Board(see([("Your turn", 300, 100), ("Move 3", 910, 800)]), [])
+        let chat = ChessMatch.Board(see([("White won", 910, 800)]), [])
+        #expect(!chat.confirms("White won", replacing: first))
+        let counter = ChessMatch.Board(see([("Move 3", 910, 800)]), [])
+        #expect(!counter.follows(first))
+    }
+
+    @Test func aResultInTheSidebarDoesNotConsumeTheRealResult() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go, key, key])
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100), ("Move 3", 910, 800)]) }
+            if s.touched.count == 1 { return see([("Your turn", 300, 100), ("White won", 910, 800)], 60) }
+            return see([("White won", 300, 100)], 120)
+        }
+        let o = await p.run("Play a full game of chess for me")
+        #expect(o?.status == .done && o?.say.contains("White won") == true)
+        #expect(s.touched.count == 2 && brain.asked.count == 3)
+    }
+
+    @Test func changedPageIsRejectedBeforeAnotherPicture() async {
+        let s = blank(), a = "https://lichess.org/first"
+        s.isBrowser = true; s.url = a
+        let (p, _) = pilot(Desk(s), [go, #"{"do":"key","keys":"left"}"#])
+        var other = 0
+        s.onTouch = { _, _ in s.url = "https://lichess.org/another" }
+        p.approve = { _ in true }
+        p.sight = { _ in
+            if s.url != a {
+                other += 1; s.url = a
+                return see([("White won", 300, 100)], 80)
+            }
+            return see([("Your turn", 300, 100)])
+        }
+        let o = await p.run("Play a chess game")
+        #expect(o?.status == .stopped && other == 0 && s.touched.count == 1)
     }
 
     @Test func noSecondMoveOnAnotherGameAtTheSameSite() async {

@@ -5,10 +5,11 @@ import Foundation
 enum ChessMatch {
     private static let name = Rule(#"\b(?:chess|lichess)\b"#, .caseInsensitive)
     private static let play = Rule(#"\b(?:play(?: out)?|finish|win|continue|keep playing|start)\b.{0,80}\b(?:chess|match|game|lichess)\b|\b(?:keep playing|continue playing|play on)\b"#, .caseInsensitive)
-    private static let short = Rule(#"\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|(?:for|only|next|just) (?:[\w-]+ ){1,4}moves?|(?:a|one|two|three|four|five|the next|just|single|\d+) moves?|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
+    private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop after (?:just |only )?(?:one|two|three|four|five|six|seven|eight|nine|ten|a|\d+) moves?\b"#, .caseInsensitive)
+    private static let short = Rule(#"\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|(?:for|only|next|just) (?:[\w-]+ ){1,4}moves?|(?:a|one|two|three|four|five|six|seven|eight|nine|ten|the next|just|single|\d+) moves?|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
-        guard play.has(line), !short.has(line) else { return false }
+        guard play.has(line), !short.has(notALimit.replace(line, " ")) else { return false }
         return name.has(line) || s?.bundle == "com.apple.Chess" || name.has(s?.host ?? "") || name.has(s?.title ?? "")
     }
 
@@ -43,12 +44,34 @@ enum ChessMatch {
 
         private var turns: [Slot] = []
         private var numbers: [(number: Int, slot: Slot)] = []
-        private var active: [Slot] { turns + numbers.map(\.slot) }
+        // A move list or a stale AX value alongside a newer label doesn't
+        // establish a current move. Comparing that frame with itself must be inert.
+        private var move: (number: Int, slot: Slot)? {
+            guard let first = numbers.first,
+                  numbers.allSatisfy({ $0.number == first.number && $0.slot.near(first.slot) }) else { return nil }
+            return first
+        }
+        private var active: [Slot] {
+            if !turns.isEmpty { return turns }
+            if let move { return [move.slot] }
+            return []
+        }
         private var endings: [String: [Slot]] = [:]
         private(set) var results: [String] = []
         private var us = false, other = false
         var waiting: Bool { other && !us }
-        var hasStatus: Bool { !turns.isEmpty || !numbers.isEmpty }
+        var hasStatus: Bool { !active.isEmpty }
+
+        func follows(_ prior: Board) -> Bool {
+            guard hasStatus else { return false }
+            // A move counter in the sidebar can't take over a missing turn label.
+            return prior.turns.isEmpty || !turns.isEmpty ||
+                active.contains { here in prior.turns.contains { here.near($0) } }
+        }
+
+        func localResults(replacing prior: Board) -> [String] {
+            results.filter { candidate($0, replacing: prior) }
+        }
 
         init(_ sight: Sight, _ rows: [Row]) {
             for line in sight.lines {
@@ -74,23 +97,21 @@ enum ChessMatch {
             }
         }
 
-        func candidate(_ line: String, replacing prior: Board) -> Bool {
+        func candidate(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
             // A result in a chat or on a second board cannot end this game.
             guard results.count == 1, let positions = endings[line] else { return false }
-            return prior.active.contains { here in positions.allSatisfy { $0.near(here) } }
+            guard prior.active.contains(where: { here in positions.allSatisfy { $0.near(here) } }) else { return false }
+            guard let first else { return true }
+            guard let before = first.endings[line] else { return false }
+            return positions.allSatisfy { end in before.allSatisfy { end.near($0) } }
         }
 
         func confirms(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
-            guard !us, !other, candidate(line, replacing: prior) else { return false }
-            guard let first else { return true }
-            guard let before = first.endings[line], let now = endings[line] else { return false }
-            return now.allSatisfy { end in before.allSatisfy { end.near($0) } }
+            !us && !other && candidate(line, replacing: prior, pending: first)
         }
 
         func advanced(from prior: Board) -> Bool {
-            if numbers.contains(where: { here in
-                prior.numbers.contains { here.slot.near($0.slot) && here.number > $0.number }
-            }) { return true }
+            if let move, let old = prior.move, move.slot.near(old.slot), move.number > old.number { return true }
             return waiting && prior.us && !prior.other &&
                 turns.contains { here in prior.turns.contains { here.near($0) } }
         }

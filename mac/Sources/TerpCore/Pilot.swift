@@ -1224,64 +1224,78 @@ public final class Pilot: @unchecked Sendable {
         if screen is Display { screen = desktop.current() }
         guard var s = screen else { throw Trouble("there is no window in front; open the game first") }
         guard !Gate.isShell(s, nil) else { return finish(.fail, "\(s.app) is no game, so I don't play in it.") }
+        // Moves are asked about far less, so they stay on the site they were meant for.
+        let home = s.host
+        let page = s.currentPage
+        func away(_ n: Int) -> Outcome { finish(.stopped, "Another page is there now, so I stopped playing after \(n) moves.", aloud: false) }
+        let chess = !guest && ChessMatch.requested(goal, in: s)
+        func sameGame(_ window: Screen) -> Bool {
+            guard !window.isClosed else { return false }
+            if chess && desktop.current()?.key != window.key { return false }
+            if chess && window.isBrowser { return !page.isEmpty && page == window.currentPage }
+            return window.host == home
+        }
+        if chess && s.isBrowser && page.isEmpty { return finish(.unproven, "I couldn't identify the chess page. Please open the match first.") }
+        // Bind the page before asking. Check both sides of every capture,
+        // including a retry after an unchanged thumbnail.
+        func gameView(_ window: Screen) async throws -> Sight? {
+            try check()
+            if chess && !sameGame(window) { throw Halt() }
+            let view = await picture(window)
+            try check()
+            if chess && !sameGame(window) { throw Halt() }
+            return view
+        }
         if let q = Gate.start(spoken, s) {
             do { try await ask(q, at: nil, source: .generated) } catch is Declined { return finish(.declined, "Okay, I don't play.") }
             guard desktop.current()?.key == s.key else { return finish(.fail, "Another window is in front now, so the yes was dropped.") }
         }
-        guard var now = await picture(s) else { return finish(.fail, "To play I have to see the game. Switch on “Pictures of windows” in Settings and allow it there.") }
+        guard var now = try await gameView(s) else { return finish(.fail, "To play I have to see the game. Switch on “Pictures of windows” in Settings and allow it there.") }
         try? s.read()
         let sees = brain.sees && now.image != nil
         if !sees, now.lines.isEmpty, s.rows.count < 3 { return finish(.fail, "I can't see this game: there are no words in it, and " + (brain.sees ? "“Pictures of windows” is off in Settings." : "the brain you chose can't look at pictures.")) }
         playing = true; eyes = true
         defer { playing = false }
-        // Moves are asked about far less, so they stay on the site they were meant for.
-        let home = s.host
-        let page = s.currentPage
-        func away(_ n: Int) -> Outcome { finish(.stopped, "Another page is there now, so I stopped playing after \(n) moves.", aloud: false) }
         var notes: [String] = how.flat.isEmpty ? [] : [how.flat], log: [String] = [], moves = 0, dead = 0, bad = 0, idle = 0, trouble = "", turn = 0
-        let chess = !guest && ChessMatch.requested(goal, in: s)
-        func sameGame(_ window: Screen) -> Bool {
-            guard !window.isClosed else { return false }
-            if chess && window.isBrowser { return !page.isEmpty && page == window.currentPage }
-            return window.host == home
-        }
-        if chess && s.isBrowser && page.isEmpty { return finish(.unproven, "I couldn't identify the chess page. Please open the match first.") }
         let clock = ContinuousClock(), began = clock.now
         var board = ChessMatch.Board(now, s.rows), lastStatus = board
-        var progress = GameProgress(at: .zero, initial: board.results)
-        var pending: (line: String, first: ChessMatch.Board)?
+        var progress = GameProgress(at: .zero, initial: board.hasStatus ? board.localResults(replacing: board) : board.results)
+        var pending: (line: String, first: ChessMatch.Board, reads: Int)?
         var changed = false
         while !progress.idle(at: began.duration(to: clock.now)) {
             try check()
             guard let f = try await ahead() else { return finish(.stopped, "Something else is in front of the game, so I stopped playing after \(moves) moves.", aloud: false) }
             if f.key != s.key {
                 guard !chess, still(f, s) else { return finish(.stopped, "You went to \(f.app), so I stopped playing after \(moves) moves.", aloud: false) }
-                s = f; screen = f; guard let g = await picture(s) else { return finish(.fail, "I can't see the game any more.") }; now = g
+                s = f; screen = f; guard let g = try await gameView(s) else { return finish(.fail, "I can't see the game any more.") }; now = g
                 try check(); try? s.read()
                 board = ChessMatch.Board(now, s.rows)
             }
             guard sameGame(s) else { return away(moves) }
-            let result = progress.observed(board.results, moved: changed && chess, at: began.duration(to: clock.now))
+            // Don't consume a result from a sidebar. It may appear on the board later.
+            let result = progress.observed(board.localResults(replacing: lastStatus), moved: changed && chess, at: began.duration(to: clock.now))
             changed = false
             if chess {
                 if let held = pending {
-                    guard board.confirms(held.line, replacing: lastStatus, pending: held.first) else {
+                    if board.confirms(held.line, replacing: lastStatus, pending: held.first) {
+                        return finish(.done, "The board says “\(held.line)”.")
+                    }
+                    guard held.reads < 2, board.candidate(held.line, replacing: lastStatus, pending: held.first) else {
                         return finish(.unproven, "I couldn't confirm the result on the chessboard.")
                     }
-                    return finish(.done, "The board says “\(held.line)”.")
-                }
-                if let result, moves > 0, board.candidate(result, replacing: lastStatus) {
+                    pending = (held.line, held.first, held.reads + 1)
+                } else if let result, moves > 0 {
                     if board.confirms(result, replacing: lastStatus) { return finish(.done, "The board says “\(result)”.") }
-                    // The picture and accessibility text can disagree for one frame.
-                    // Hold the original position and read once more before any input.
-                    pending = (result, board)
-                } else if board.hasStatus {
+                    // Allow two fresh readings to clear a stale turn label.
+                    // No input, other result or change of position in between.
+                    pending = (result, board, 1)
+                } else if board.follows(lastStatus) {
                     lastStatus = board
                 }
                 if pending != nil || board.waiting {
                     // Keep Stop and focus checks live while the opponent thinks. No planner calls here.
                     for _ in 0..<12 { try check(); try? await Task.sleep(for: .milliseconds(50)) }
-                    guard let view = await picture(s) else { return finish(.fail, "I can't see the game any more.") }
+                    guard let view = try await gameView(s) else { return finish(.fail, "I can't see the game any more.") }
                     try check(); now = view; try? s.read(); board = ChessMatch.Board(now, s.rows)
                     continue
                 }
@@ -1346,9 +1360,9 @@ public final class Pilot: @unchecked Sendable {
                 }
             }
             for _ in 0..<(made > 0 ? 12 : 1) { try check(); try? await Task.sleep(for: .milliseconds(20)) }          // so that the picture shows what came of it
-            guard var after = await picture(s) else { return finish(.fail, "I can't see the game any more.") }
+            guard var after = try await gameView(s) else { return finish(.fail, "I can't see the game any more.") }
             try check()
-            if made > 0, !after.differs(now) { for _ in 0..<17 { try check(); try? await Task.sleep(for: .milliseconds(20)) }; after = await picture(s) ?? after; try check() }
+            if made > 0, !after.differs(now) { for _ in 0..<17 { try check(); try? await Task.sleep(for: .milliseconds(20)) }; after = try await gameView(s) ?? after; try check() }
             let pictureChanged = made > 0 && after.differs(now)
             now = after; try? s.read()
             if chess {
