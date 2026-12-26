@@ -955,6 +955,11 @@ def test_chess_one_game_must_verify_an_explicit_win_request(result, side, want):
 
 
 @pytest.mark.parametrize("goal, result, ok", [
+    ("Play chess as Black against me and win", "black won", True),
+    ("Play chess against the computer, playing as White, and win", "white won", True),
+    ("Win this chess game playing as White", "white won", True),
+    ("Win or draw this chess game", "stalemate", True),
+    ("Win or draw this chess game", "you lost", False),
     ("Win the current game of chess", "you lost", False),
     ("Win a game of chess against a friend who is playing as White", "white won", False),
     ("Play chess against me, I’m White, and win", "white won", False),
@@ -965,7 +970,7 @@ def test_chess_does_not_infer_the_opponents_side(goal, result, ok):
     assert P.chess_game.win_shown(goal, result) == ok
 
 
-@pytest.mark.parametrize("table", ["new", "mixed", "frozen", "other game", "distant", "squares", "private"])
+@pytest.mark.parametrize("table", ["new", "mixed", "separate", "frozen", "other game", "distant", "squares", "private"])
 def test_chess_separate_move_cells_without_a_turn_change(table):
     s = chessboard()
     s.swap(2, frame=Rect(310, 235, 70, 23))
@@ -978,8 +983,10 @@ def test_chess_separate_move_cells_without_a_turn_change(table):
             cells.append("f6")
         x, y = (820, 730) if table == "distant" else (310, 270)
         s.rows[:] = [q for q in s.rows if q.id < 5]
-        if table == "mixed":
+        if table in ("mixed", "separate"):
             s.rows.append(row(88, "text", "1. d4 d5", frame=Rect(x, y - 22, 90, 20)))
+        if table == "separate":
+            s.rows.append(row(89, "text", "Other game", frame=Rect(x, y - 11, 90, 20)))
         for i, label in enumerate(cells):
             s.rows.append(row(5 + i, "text" if label.endswith(".") else "button", label,
                               secret=table == "private", frame=Rect(x + i * 45, y, 40, 21)))
