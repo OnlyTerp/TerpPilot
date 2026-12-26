@@ -50,7 +50,7 @@ def rows():
     check("what is private is taken out of the long form too", got[6]["again"] is False and "hunter2" not in json.dumps(got[6]), got[6])
 
     s, p, ran = Quiet(), app.undo.Past(), []
-    s.terppilot.past = p; server = types.SimpleNamespace(session=s, history=lambda: got, push=s.push)
+    s.terppilot.past = p; server = types.SimpleNamespace(session=s, logs=OUT, history=lambda: got, push=s.push)
     back = lambda: ran.append(True)
     p.begin(); p.add("sound", "older", back); p.begin(); p.add("text", "private", back).at -= app.undo.AGE
     p.add("files", "private rename", back); p.add("mail", "private message sent"); p.add("private", "", back, waits=back, settle=back)
