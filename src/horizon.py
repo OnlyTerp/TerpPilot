@@ -525,6 +525,40 @@ def ply(line):
     return 0
 
 
+# A move table can expose a number, White and Black as distinct controls.
+# These cells count only as progress. They cannot supply an outcome or a turn.
+MOVE_CELL = re.compile(SAN)
+MOVE_INDEX = re.compile(r"([1-9]\d{0,3})(\.|\.\.\.)?")
+
+
+def table_ply(window):
+    best, previous, last = 0, -1, 0
+    cells = []
+    for row in getattr(window, "body", None) or ():
+        if row.get("is_password") or row.get("role") not in ("Text", "Button"):
+            cells.append("")
+            continue
+        cells.append(str(row.get("label") or row.get("value") or "").strip())
+    for i, cell in enumerate(cells):
+        if not (index := MOVE_INDEX.fullmatch(cell)):
+            continue
+        moves = 0
+        for value in cells[i + 1:i + 4]:
+            if not MOVE_CELL.fullmatch(value):
+                break
+            moves += 1
+        number = int(index[1])
+        black = index[2] == "..."
+        if moves not in (1, 2) or black and moves != 1:
+            continue
+        # A bare digit beside a square is ambiguous. Require two
+        # consecutive rows when the notation omits the dot.
+        if index[2] or previous == i and number == last + 1:
+            best = max(best, 2 * number - (0 if black or moves == 2 else 1))
+        previous, last = i + 1 + moves, number
+    return best
+
+
 class Match:
     """Only evidence from this board can renew chess beyond normal patience."""
     def __init__(self, window):
@@ -532,6 +566,7 @@ class Match:
         lines = board_text(window)
         self.earlier = decisions(lines)
         self.high, self.ply, self.ours, self.theirs, self.cues = self.status(lines)
+        self.ply = max(self.ply, table_ply(window))
         self.bound = bool(self.high or self.ply or self.ours or self.theirs or self.cues)
         self.verified = False
 
@@ -560,6 +595,7 @@ class Match:
             return False
         self.played |= acted
         number, count, ours, theirs, cues = self.status(board_text(window))
+        count = max(count, table_ply(window))
         if number or self.high or count or self.ply:
             self.verified = number > self.high or count > self.ply
             self.high, self.ply = max(self.high, number), max(self.ply, count)

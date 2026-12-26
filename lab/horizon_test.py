@@ -518,6 +518,34 @@ class Turns(unittest.TestCase):
         self.assertEqual(horizon.ply("12. e8=Q#"), 23)
         self.assertEqual(horizon.ply("18. players"), 0)
 
+    def test_separate_move_controls_advance_but_cannot_decide_a_game(self):
+        def window(*values):
+            return rig.Page(dict(role="Text", label="Your turn"),
+                            *(v if isinstance(v, dict) else dict(role="Text" if v[:1].isdigit() else "Button", label=v)
+                              for v in values))
+        w = window("1.", "e4")
+        game = horizon.Match(w)
+        self.assertEqual(game.ply, 1)
+        self.assertFalse(game.advance(w, True, True))
+        for cells, count in [(("1.", "e4", "e5"), 2), (("1.", "e4", "e5", "2.", "Nf3"), 3),
+                             (("2...", "Nc6"), 4), (("2", "Nf3", "Nc6", "3", "Bb5", "a6"), 6)]:
+            w = window(*cells)
+            self.assertTrue(game.advance(w, True, True))
+            self.assertEqual(game.ply, count)
+            self.assertFalse(game.advance(w, True, True))
+        self.assertFalse(game.advance(window("1.", "e4", "e5"), True, True))
+        self.assertFalse(game.advance(window("3.", "Bb5", "a6", "09:54"), True, True))
+        w = window("4.", "Qxf7#", "White won")
+        self.assertTrue(game.advance(w, True, True))
+        w.rows[1]["label"] = ""
+        self.assertFalse(game.result(dict(expect=[dict(shows="White won")]), w))
+        for cells in [("1", "e4"), ("1", "e4", "e5", "3", "Bb5"), ("1..", "e4"),
+                      ("4...", "c5", "a6"), ("5.", "a1", "b1", "c1"), ("8.", "Square a2"),
+                      ("4.", "09:41", "Nf3"), ("4.", "White won", "Nf3"), ("1.", "2.", "players"),
+                      ("13.", dict(role="Edit", value="e4")), ("2.", dict(role="Text", label="e4", is_password=True)),
+                      ("3.", dict(role="TabItem", label="d4")), ("5.", dict(role="Link", label="Nc3"))]:
+            self.assertEqual(horizon.table_ply(window(*cells)), 0, cells)
+
     def test_only_actual_consistent_status_lines_can_finish(self):
         w = Stage(True)
         def verifies(label, claim):
