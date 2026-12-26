@@ -254,6 +254,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play a full game of chess and look for mate in two",
                      "Play chess until the match is complete",
                      "Play chess until the game has finished",
+                     "Play a full game of chess and move your pieces toward the center only if it is safe",
                      "Play chess and move your knight only if it is safe",
                      "Play chess and use the Queen’s Gambit only if Black responds with d5",
                      "Play a full game of chess and use the Queen's Gambit unless Black plays e5",
@@ -468,6 +469,17 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!ChessMatch.winShown("Play chess and win as White or Black, whichever side I’m on. I’m White.", "Black won"))
         #expect(!ChessMatch.winShown("Play chess and win as White or Black", "White won"))
         #expect(!ChessMatch.winShown("Play chess as Black and win. I’m White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess as White and win. Black is allowed to win or resign.", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win, allow Black to win or resign.", "You resigned"))
+        #expect(ChessMatch.winShown("Please win or resign this chess game", "You resigned"))
+        #expect(!ChessMatch.winShown("Please win or resign this chess game", "You lost"))
+        #expect(ChessMatch.winShown("Play chess as Black and win or resign", "Black resigned"))
+        #expect(!ChessMatch.winShown("Play chess as Black and win or resign", "Black timed out"))
+        #expect(ChessMatch.winShown("Play chess as Black and win or resign", "White resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win as White or Black. If you are White, open with e4.", "White won"))
+        #expect(ChessMatch.winShown("Play chess as Black and win. If you are White, open with e4.", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win, then tell me whether you expected to win or resign.", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win as White or Black. If I’m White, open with e4.", "White won"))
         #expect(!ChessMatch.winShown("Win as White or as Black", "White won"))
         #expect(!ChessMatch.winShown("Win the current game of chess", "You lost"))
         #expect(!ChessMatch.winShown("Win a game of chess against a friend who is playing as White", "White won"))
