@@ -895,7 +895,7 @@ class Calls(unittest.TestCase):
     def test_standing_order_is_not_idle_time(self):
         s = app.Session.__new__(app.Session)
         s.terppilot, s.desktop = planner(Stage(), lambda t: "look wait\n")
-        s.terppilot.brain.slow = True
+        s.terppilot.brain.slow = s.terppilot.brain.reads_ahead = True
         s.lane, s.jobs, s.epoch = threading.RLock(), queue.Queue(), 1
         s.state, s.alone, s.mode, s.playing, s.piece = "live", True, "", False, ("", 0)
         s.active = s.pending = s.head = None
