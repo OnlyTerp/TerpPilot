@@ -1235,6 +1235,13 @@ public final class Pilot: @unchecked Sendable {
         let home = s.host
         let page = s.currentPage
         func away(_ n: Int) -> Outcome { finish(.stopped, "Another page is there now, so I stopped playing after \(n) moves.", aloud: false) }
+        func reportMatch(_ line: String) -> Outcome {
+            let shown = "The board says “\(line)”."
+            guard ChessMatch.winShown(goal, line) else {
+                return finish(.unproven, shown + " I couldn't verify a win for you. I stopped after this game.")
+            }
+            return finish(.done, shown)
+        }
         let chess = !guest && ChessMatch.requested(goal, in: s)
         func sameGame(_ window: Screen) -> Bool {
             guard !window.isClosed else { return false }
@@ -1285,14 +1292,14 @@ public final class Pilot: @unchecked Sendable {
             if chess {
                 if let held = pending {
                     if board.confirms(held.line, replacing: lastStatus, pending: held.first) {
-                        return finish(.done, "The board says “\(held.line)”.")
+                        return reportMatch(held.line)
                     }
                     guard held.reads < 2, board.candidate(held.line, replacing: lastStatus, pending: held.first) else {
                         return finish(.unproven, "I couldn't confirm the result on the chessboard.")
                     }
                     pending = (held.line, held.first, held.reads + 1)
                 } else if let result, moves > 0 {
-                    if board.confirms(result, replacing: lastStatus) { return finish(.done, "The board says “\(result)”.") }
+                    if board.confirms(result, replacing: lastStatus) { return reportMatch(result) }
                     // Allow two fresh readings to clear a stale turn label.
                     // No input, other result or change of position in between.
                     pending = (result, board, 1)

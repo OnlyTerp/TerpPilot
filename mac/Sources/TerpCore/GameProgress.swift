@@ -34,12 +34,20 @@ enum ChessMatch {
     // “until you spot mate in two” the tactic is the stopping condition.
     private static let gameEnd = #"(?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?"# +
         #"(?:the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:game|match))?"# +
-        #"|(?:the |this |our |my )?(?:chess )?(?:game|match)(?:['’]s over| is over| ends| finishes| is finished| is done)"# +
-        #"|it(?:['’]s over| is over| ends| finishes| is done)"# +
+        #"|(?:the |this |our |my )?(?:chess )?(?:game|match)(?:['’]s over| is over| ends| finishes| has ended| has finished| is (?:finished|complete|completed|done))"# +
+        #"|it(?:['’]s over| is over| ends| finishes| has ended| has finished| is (?:finished|complete|completed|done))"# +
         #"|(?:i|we|you) (?:win|lose|draw)(?: or (?:win|lose|draw))?|checkmate|stalemate)"# +
         #"(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)"#
     private static let ownerStop = #"i (?:say |tell you to |ask you to |tell you |hit |press )?["“‘']?(?:stop|quit|pause|enough)\b"#
     private static let earlyEnd = Rule(#"\b(?:until|till) (?!(?:\#(ownerStop)|\#(gameEnd)))"#, .caseInsensitive)
+    // Scope a condition to its own action, e.g. “castle only if it is safe”.
+    // Keep all conditions attached to the game or to a handoff.
+    private static let tacticCondition = Rule(#"\b((?:castle|trade|move|take|capture|exchange|use|choose|sacrifice|defend|protect|keep (?:the|my|your|our) (?:king|queen|rook|bishop|knight|pawns?))"# +
+        #"(?: (?!(?:and|or|but|then|play|finish|continue|stop|halt|quit|end|only|until|till|unless)\b)[\w'’-]+){0,5}?)"# +
+        #" (?:only (?:if|while)|unless|until|till|as long as|provided that) "# +
+        #"(?=(?:white|black|(?:your|the|my|their|our) (?:king|queen|rook|bishop|knight|pawns?|opponent)"# +
+        #"|(?:it |that )(?:is |looks |seems )?(?:safe|legal|sound)"# +
+        #"|(?:you|we|i) (?:can |could |may )?(?:castle|trade|develop|defend|attack|promote|capture|exchange|sacrifice))\b)"#, .caseInsensitive)
     private static let condition = Rule(#"\b(?:as long as(?! it takes\b)|unless"# +
         #"|(?:stop|pause|quit|halt|hand (?:it|control) back) (?:if|unless|before|as soon as)|only (?:while|if)"# +
         #"|(?:but|and|then) only (?:(?:keep )?playing |play |continue )?(?:while|if)|provided (?:that|you)"# +
@@ -47,10 +55,27 @@ enum ChessMatch {
         #"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b"#, .caseInsensitive)
     private static let handBack = Rule(#"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b"#, .caseInsensitive)
     private static let tactic = Rule(#"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) \#(endpoint)"#, .caseInsensitive)
-    private static let carryOut = Rule(#"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b"#, .caseInsensitive)
+    private static let carryOut = Rule(#"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b(?! safe\b)"#, .caseInsensitive)
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
     private static let mateAdvice = Rule(#"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]\#(number)\b(?: moves?\b)?"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:check)?mate[ -]in[ -]\#(number)\b|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
+    private static let wantsWin = Rule(#"\b(?:(?:^|please |you |to |and |then )win (?:at |a |the |this |my |our |one )?(?:game|match|chess|lichess)\b|(?:until|till) (?:you |i |we )?(?:win\b(?! or )|(?:have )?won\b)|(?:and |to )win\b(?! or ))"#, .caseInsensitive)
+    private static let side = Rule(#"\b(?:play(?:ing)? as|i(?:['’]m| am)(?: playing)?(?: as)?|you(?:['’]re| are)(?: playing)?(?: as)?|as) (white|black)\b"#, .caseInsensitive)
+    private static let won = Rule(#"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out|ran out of time))\b"#)
+    private static let colour = Rule(#"^(white|black) (?:has )?(won|wins?|lost|loses|resigned|resigns|timed out|ran out of time)\b"#)
+
+    /// A single verified game is enough to play. An explicit win request
+    /// also needs a winner we can tie to the requested side.
+    static func winShown(_ goal: String, _ line: String) -> Bool {
+        let result = resultKey(line)
+        if !wantsWin.has(goal.flat) || won.has(result) { return true }
+        let sides = Set(side.all(goal.flat.lowercased()).compactMap { $0[1] })
+        guard sides.count == 1, let us = sides.first else { return false }
+        if result == (us == "white" ? "1-0" : "0-1") { return true }
+        guard let match = colour.find(result), let player = match[1], let action = match[2] else { return false }
+        return (us == player) == action.hasPrefix("w")
+    }
+
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
         let command = notALimit.replace(line, " ")
@@ -60,7 +85,8 @@ enum ChessMatch {
         // takes priority over advice about what to do on a certain move.
         let execute = carryOut.has(command)
         let limit = execute ? handoff : strategy.replace(handoff, " ")
-        guard play.has(line), !condition.has(command), !earlyEnd.has(command),
+        let limits = tacticCondition.replace(command, "$1 ")
+        guard play.has(line), !condition.has(limits), !earlyEnd.has(limits),
               !handBack.has(handoff), !phaseLimit.has(handoff),
               !part.has(openingStyle.replace(openingAdvice.replace(limit, "$1"), " ")) else { return false }
         // Strip only an independent instruction with its own action. The
@@ -145,7 +171,36 @@ enum ChessMatch {
             results.filter { candidate($0, replacing: prior) }
         }
 
+        // AX may expose one number and two move buttons rather than a
+        // single text row. Buttons can show progress, never a result.
+        private static let moveCell = Rule(ChessMatch.san)
+        private static let indexCell = Rule(#"([1-9]\d{0,3})(\.|\.\.\.)?"#)
+        private mutating func readTable(_ rows: [Row], _ sight: Sight) {
+            let cells = rows.map { row in
+                row.kind == .text || row.kind == .button ? (row.label.isEmpty ? row.value : row.label).flat : ""
+            }
+            var table: [(ply: Int, text: String, slot: Slot)] = []
+            var end: Int?, number = 0
+            for i in cells.indices {
+                guard let marker = Self.indexCell.full(cells[i]), let n = marker[1].flatMap({ Int($0) }) else { continue }
+                let moves = cells.dropFirst(i + 1).prefix(3).prefix { Self.moveCell.full($0) != nil }
+                let black = marker[2] == "..."
+                guard (1...2).contains(moves.count), !black || moves.count == 1 else { continue }
+                let sameRow = black && n == number && table.last?.ply == 2 * n - 1
+                if let end, end != i || (n != number + 1 && !sameRow) { return }
+                if marker[2] != nil || end != nil {
+                    let ply = 2 * n - (black || moves.count == 2 ? 0 : 1)
+                    let row = rows[i]
+                    table.append((ply, cells[i] + " " + moves.joined(separator: " "), Slot(row.frame, sight, row.id)))
+                }
+                number = n
+                end = i + 1 + moves.count
+            }
+            records += table
+        }
+
         init(_ sight: Sight, _ rows: [Row]) {
+            readTable(rows, sight)
             for line in sight.lines {
                 read(line.text, at: Slot(line.at, sight))
             }

@@ -251,6 +251,12 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play a full game of chess and trade queens at the start of the middlegame",
                      "Play chess until checkmate in this game", "Play chess until the end of the game as Black",
                      "Play a full game of chess and look for mate in two",
+                     "Play chess until the match is complete",
+                     "Play chess until the game has finished",
+                     "Play a full game of chess and castle only if it is safe",
+                     "Play a full game of chess and keep your king safe until you can castle",
+                     "Play a full game of chess and use the Sicilian unless White opens with d4",
+                     "Play a full game of chess, watch out for mate in two, and play it safe",
                      "Play a full game of chess and try to reach the end of the opening without losing a pawn",
                      "Play a full game of chess and look for mate in two every turn",
                      "Play chess until I say ‘stop’",
@@ -282,6 +288,13 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess, but on your fifth move develop a knight, then pause", "Continue playing chess for one move",
                      "Play chess until you reach the end of the opening and think one move ahead",
                       "Play chess and look for mate in two but get mate in three",
+                      "Play chess until you can castle",
+                      "Play chess only if White opens with d4",
+                      "Play chess unless White opens with d4",
+                      "Play chess and keep your king safe until you can castle, then stop",
+                      "Play chess and castle only if it is safe, but play only while winning",
+                      "Play chess and use the Sicilian unless White opens with d4, but stop after move ten",
+                      "Play chess and look for a mate in two, then play it immediately",
                       "Play chess until you spot mate in two",
                       "Play chess and look for a mate in two, then play it",
                       "Play chess but don't keep playing until you reach the end of the game. Leave me a winning position.",
@@ -369,6 +382,34 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!swapped.confirms("White won", replacing: prior, pending: first))
         let distant = ChessMatch.Board(see([("Game over", 800, 340), ("White won", 300, 460)]), [])
         #expect(!distant.confirms("White won", replacing: prior, pending: first))
+    }
+
+    @Test func separateMoveButtonsShowProgressButNeverDecideAGame() {
+        func board(_ texts: [String]) -> ChessMatch.Board {
+            let rows = texts.enumerated().map { i, value in
+                Row(id: i, kind: value.first?.isNumber == true ? .text : .button, label: value)
+            }
+            return ChessMatch.Board(see([("Your turn", 300, 100)]), rows)
+        }
+        let first = board(["1.", "e4", "e5"])
+        let second = board(["1.", "e4", "e5", "2.", "Nf3", "Nc6"])
+        #expect(second.advanced(from: first))
+        #expect(!second.advanced(from: second))
+        #expect(!board(["1.", "e4", "e5", "Other game", "9.", "Bc4", "b6"]).advanced(from: first))
+        #expect(!board(["3.", "a1", "b1", "c1"]).advanced(from: second))
+        #expect(!board(["4.", "06:44", "Nc6"]).advanced(from: second))
+        #expect(board(["1.", "e4", "e5", "White won"]).results.isEmpty)
+    }
+
+    @Test func aVerifiedLossDoesNotFulfilAWinRequest() {
+        let goal = "Play chess until you win, even if it takes a few games"
+        #expect(!ChessMatch.winShown(goal, "You lost"))
+        #expect(!ChessMatch.winShown(goal, "White won"))
+        #expect(ChessMatch.winShown(goal, "Your opponent resigned"))
+        #expect(ChessMatch.winShown("Win this game of chess as White", "Black timed out"))
+        #expect(!ChessMatch.winShown("Win a game of chess as Black", "White won by checkmate"))
+        #expect(ChessMatch.winShown("Play chess until we win or lose", "White won"))
+        #expect(ChessMatch.winShown("Play chess", "Stalemate"))
     }
 
     @Test func numberedMovesCanAdvanceBetweenReadingsOfTheSameTurn() {
