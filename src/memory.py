@@ -158,12 +158,25 @@ def american(text):
     return re.sub(r"\be mail", "email", re.sub(r"\b(fav|col|neighb|flav|harb)our", r"\1or", " ".join(words.clean(text))))
 
 
+SHORT_MONTHS = {name[:3]: name for name in when.MONTHS} | {"sept": "september"}
+
+
+def birthday(text):
+    """Use the ordinary date words, but check the year he gave, even before 2000."""
+    date, _, last = text.rpartition(" ")
+    dated = len(last) == 4 and last.isdecimal()
+    year = int(last) if dated else 2000         # without a year February 29 is possible
+    day = when.DAY.fullmatch(" ".join(SHORT_MONTHS.get(w, w) for w in (date if dated else text).split()))
+    if not year or not day or day["year"] or not (day["mon"] or day["mon2"]):
+        return False
+    found = when.on_day(day, dt.datetime(year, 1, 1))
+    return found is not None and found.year == year      # the next leap year cannot stand in for this one
+
+
 def replaces(note):
     """For birthdays the owner and a real calendar date both matter. Other facts use their usual topic."""
     if "birthday" in note.casefold() and (m := re.fullmatch(r"((?:(?:the )?user's|my|our|his|their) (?:[\w']+ )*birthday) is (.+)", american(note))):
-        day = when.DAY.fullmatch(m[2])
-        # A leap year before any explicit year the date parser accepts. Birthdays can be in the past.
-        if day and (day["mon"] or day["mon2"]) and when.on_day(day, dt.datetime(2000, 1, 1)):
+        if birthday(m[2]):
             return "birthday", m[1]
         return None                             # "a holiday" and "February 31" replace nothing
     return topic(note)
