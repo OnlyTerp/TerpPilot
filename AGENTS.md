@@ -87,6 +87,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
+| `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
 | `src/tastes.py` | the user's own names for things and the apps they prefer, read out of their notes |
 | `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
 | `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |
@@ -129,7 +130,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/late.py` | requests whose time went by, and what waits behind the one that is running |
 | `src/backup.py`, `src/copies.py`, `src/scheduler.py` | backups that go on while TerpPilot is closed: arranging them, the small program that copies, and Windows' own scheduler |
 | `src/draw.py`, `src/diagram.py`, `src/script.py`, `src/scene.py`, `src/guide.py`, `src/follow.py` | marks and diagrams on the screen, pointing the way step by step, following a video |
-| `src/agents.py`, `src/agent_connect/`, `src/workers.py`, `src/waits.py`, `src/deeds.py`, `src/agentlog.py` | messages to the user's Claude, Codex and Antigravity apps, background agents, agents that wait for an answer, what an agent really did, and what each was told and answered |
+| `src/agents.py`, `src/agent_connect/`, `src/workers.py`, `src/waits.py`, `src/deeds.py`, `src/agentlog.py` | messages to the user's Claude, Codex, Antigravity and T3 Code apps, background agents, agents that wait for an answer, what an agent really did, and what each was told and answered |
 | `src/outside.py`, `src/callers.py`, `src/terppilot.py`, `src/servers.py` | other programs using this PC through TerpPilot, and TerpPilot using MCP servers |
 | `src/rewrite.py`, `src/styles.py`, `src/digits.py`, `src/access.py`, `src/narrate.py` | changing marked text, saved texts, numbers on controls, screen readers, saying again what happened |
 | `src/media.py`, `src/tunes.py`, `src/listen.py`, `src/captions.py`, `src/hearsay.py`, `src/meetings.py`, `src/obs.py`, `src/onair.py`, `src/gaming.py`, `src/gamefeed.py` | editing recordings, music, what the PC plays, live captions, listening for a name, calls, OBS and streams, games |

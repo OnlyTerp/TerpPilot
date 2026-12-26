@@ -19,7 +19,7 @@ HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACT
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py", "t3_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "diffs_test.py",
          "instant_test.py", "narrate_test.py",
          "pulse_test.py plain",
@@ -77,6 +77,7 @@ TESTS.append("stepback_test.py")
 TESTS += ["devaddons_test.py " + x for x in ("code snippets editor", "git", "trace", "review codefind", "build terminal pair", "hub ports together")]; STRICT.add("devaddons")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("broken_test.py held_habits held_settings half_emoji left_out held_layouts held_calendar full_disk")
+ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
 TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
 TESTS.append("stopping_test.py")
@@ -365,6 +366,7 @@ ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
 TESTS.append("stepsdeep_test.py")
 TESTS.append("order_test.py")
 TESTS.append("dwell_test.py")
+TESTS.append("parts_early_test.py"); STRICT.add("parts_early")          # what begins while he is still talking
 
 
 def javascript(job):
@@ -545,6 +547,8 @@ TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("plaintalk_test.py")
 TESTS.append("formboxes_test.py")
 TESTS.append("joins_test.py")
+TESTS.append("horizon_test.py")
+ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS.append("restart_test.py")

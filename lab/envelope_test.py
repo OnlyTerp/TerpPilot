@@ -46,7 +46,7 @@ class Rig(practice.Rig):
         def ready():
             self.L.memory = Fake(notes=Fake(all=lambda: list(notes)), recall=lambda goal: "", knows=lambda goal: False)
             agents, files = self.host.addons["agents"], self.host.addons["system"]       # what the practice rig does not know yet
-            agents.find, agents.deliver, agents.partly = lambda n, reach=False: dict(app="claude", id=1, title=title), lambda c, text, ask, **k: self.did.append("sent to agent: " + text) or "has it", None
+            agents.find, agents.deliver, agents.partly = lambda n, reach=False, **_: dict(app="claude", id=1, title=title), lambda c, text, ask, **k: self.did.append("sent to agent: " + text) or "has it", None
             agents.pool = Fake(submit=lambda f, *a, **k: Fake(result=lambda: f(*a, **k)))
             files.layouts, files.carry = [], lambda a, b, move, *more: self.did.append(f"{'moved' if move else 'copied'} to {b}")
             files.files.where = lambda to: [HOME / to.removeprefix("documents").strip("/")] if to.startswith("documents") else [Path(to)]

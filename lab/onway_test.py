@@ -115,6 +115,7 @@ def addresses():
 
 class Desk(desktop.Desktop):
     """One Chrome window. go() and tab() are the real ones."""
+    def starting(self, since): return False      # only the simulated browser, no other process to look for
     def __init__(self, now, tabs=("Mail",), late=False, plot=(), sizes=2, url="https://mail.example/"):
         self.now, self.names, self.late, self.plot, self.opened, self.front, self.numbers, self.pressed, self.at_, self.quit = now, list(tabs), late, list(plot), [], None, {7: 1}, [], now.t, None
         self.on, self.url, self.busy, self.body, self.opener, self.told = 0, url, False, [1] * sizes, self.start, 0

@@ -223,6 +223,7 @@ class Words:
         self.formed = re.compile(rf"({either(self.forms)}) (?=\S)")
         self.unsought = re.compile("|".join((".* " if x.startswith("...") else "") + re.escape(plain(x)) + (r"(?: |$)" if x.endswith("...") else r"$" if x[0] in ".=" else "" if x.endswith("'") else r"(?: |$)") for x in d.get("unsought", [])) or "(?!)")
         self.remarks, self.few = (re.compile(rf"(?:{either(d.get(k, []))})(?: |$)") for k in ("remarks", "some"))
+        self.doubts = re.compile(rf"\b(?:{either(d.get('doubts', []))})\b")
         self.apart = re.compile(rf"(?:^|, ?| )(?:(?:{either(d['and'])}) )?(?:{either(d.get('apart', []))})(?: |$)")
         self.the = re.compile("(?:" + "|".join(re.escape(plain(x)) + ("" if x.endswith(("'", "-")) else " ") for x in d["the"]) + ")")
         self.own = of in FILES
@@ -231,7 +232,10 @@ class Words:
         self.then = re.compile(rf" (?:{either(d['and'])}) (?=(?:(?:{polite}) )*(?:{either(d['orders'] + d['asks'])})(?: |$))")
         self.join = re.compile(rf"\b(?:{either(d['and'])})\b")
         self.numbers = {plain(w): n for n, w in enumerate(d["numbers"]["words"])} | {plain(w): n for w, n in d["numbers"]["more"].items()}
-        self.breaks = [(re.compile(rf"[ ,.\u3001\u3002\uff0c\u060c]*+{OUTER}(?:{'|'.join(re.escape(x) for x in d[k])}){INNER}[,.\u3001\u3002\uff0c\u060c]? *", re.I), mark) for k, mark in (("paragraph", "\n\n"), ("line", "\n"))]
+        forms = lambda values: "|".join(map(re.escape, values)) or "(?!)"      # the words as spoken, with accents
+        self.before_line = re.compile(rf"\b(?:{forms(d['the'] + d.get('before_line', []))})$", re.I)
+        self.after_line = re.compile(rf" +(?:\d+|{forms(d.get('after_line', []))})\b", re.I)
+        self.breaks = [(re.compile(rf"([,\u3001\uff0c\u060c]?) *+{OUTER}({forms(d[k])}){INNER}[,.\u3001\u3002\uff0c\u060c]? *", re.I), mark) for k, mark in (("paragraph", "\n\n"), ("line", "\n"))]
         self.many = re.compile(rf"\b(?:\d+|{either(w for w, n in self.numbers.items() if n != 1)})\b")             # without "un" and "ein": "für die Nudeln und ein Ei" is one timer
         self.does = re.compile(rf"(?:{either(d['orders'])})(?:me|mi|te|le|les|lo|la|los|las|li|nos|gli)?(?: |$)")          # "mándale" as well
         self.clock = Clock(d["when"], self.numbers) if "when" in d else None
@@ -759,9 +763,17 @@ def wrong(text):
 
 
 def breaks(text):
-    """"Neue Zeile" while he dictates."""
-    for rule, mark in known(code).breaks if code != "en" else ():
-        text = rule.sub(mark, text)
+    """"Neue Zeile" while he dictates. "Eine neue Zeile" belongs in the text, as does the
+    full stop of the sentence before a break."""
+    if code == "en":
+        return text
+    w = known(code)
+    def replace(m):
+        if not m[1] and (w.before_line.search(m.string, 0, m.start()) or w.after_line.match(m.string, m.end(2))):
+            return m[0]
+        return mark
+    for rule, mark in w.breaks:
+        text = rule.sub(replace, text)
     return text
 
 

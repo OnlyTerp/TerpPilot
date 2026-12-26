@@ -10,8 +10,8 @@ plans for him. What comes back is looked at before it is used, because a shorter
   written()  the model's part of it. plainly.py does what needs none, onward.py is for "even shorter" after a change
   change()   the whole way from the order to the new text in its place, or on the clipboard
 """
-import ctypes as c
 import difflib
+import os
 import re
 import time
 import unicodedata
@@ -29,6 +29,9 @@ import undo
 import words
 
 MOST = 12_000               # letters. More takes a model too long to write again
+UNFINISHED = "I could not finish it. Check the box"
+PRIVATE = "Not into a password box"
+PAIRS = dict(zip("([{\"'`*_~<", ")]}\"'`*_~>"))
 
 # ---- is it an order? ------------------------------------------------------------
 FRONT = re.compile(r"^(?:(?:please|can you|can we|could we|can i|could you|would you|will you|i want you to|i'd like you to|i want|i need|let's|go ahead and|okay|ok|now|hey|terp ?pilot|terp|so|and|just|no|actually|wait|uh|um|only|then) )+")
@@ -266,6 +269,8 @@ def some(things):
 def change(d, mark, said):
     """From the order to the new text in its place. Gives what the bar says, and the line under it. Nothing at all when he pressed stop meanwhile."""
     s, stood, start, tried = d.s, mark.text, time.perf_counter(), ""
+    if getattr(mark, "box", None) and mark.box.password():
+        return PRIVATE, ""
     if AWAY.fullmatch(END.sub("", FRONT.sub("", plain(said) + " ").strip())):
         return "Press Delete for that", "It is still marked"
     if isinstance(mark, onward.Onward) and not mark.there():
@@ -299,8 +304,16 @@ def change(d, mark, said):
             return "Left as it was", f"{some(must)} would be gone" if must else f"It had made up {some(extra)}"
         if (new.strip() == stood.strip() if LAYOUT.search(asked) else flat(new) == flat(stood)):
             return ("It came out the same", "Say what should be different") if tried else ("Nothing to change there", "")
+    if not d.on:
+        return None
     gone, held = f"Gone from it: {some(may)}" if may else "", d.held()
+    if getattr(mark, "box", None) and mark.box.password():
+        return PRIVATE, ""
     stays = {dictate.CARD: "A question of mine is open", dictate.AWAY: "Another window came up"}.get(held) or mark.write(new)
+    if not d.on:
+        return None
+    if stays == PRIVATE or getattr(mark, "box", None) and mark.box.password():
+        return PRIVATE, ""
     if stays == "?":
         onward.over(s)
         return "Changed, but look at it", "Say \"undo that\" for the old text"
@@ -309,7 +322,7 @@ def change(d, mark, said):
             s.host.system.clip.text(new)
         except Exception as e:                      # another program holds the clipboard
             s.log("note", text=f"rewrite: {dictate.slip(e)}")
-            return "Could not write or copy it", f"{stays}. It is as it was"
+            return "Could not write or copy it", stays if stays == UNFINISHED else f"{stays}. It is as it was"
         return "The new text is copied", ". ".join(x for x in (stays, gone) if x)
     onward.remember(s, mark, stood, new, said, old)
     return "Changed", gone or "Say \"undo that\" for the old text"
@@ -369,24 +382,88 @@ def undone(d):
 
 
 # ---- what is marked -------------------------------------------------------------
+def entire(region, limit=5 * MOST):
+    """A truncated range can look exactly like a successful change. Windows
+    may count two units for a letter, so check the length before normalizing."""
+    raw = region.GetText(limit)
+    if len(raw.encode("utf-16-le")) < 2 * limit:
+        return dictate.reading(region, limit, raw)
+
+
+def pieces(before, after, at):
+    """Split between two edits inside a long unchanged stretch. Look near the
+    middle first. Keep enough on both sides for an insertion or a deletion."""
+    if before == after:
+        return
+    left = len(os.path.commonprefix((before, after)))
+    right = len(os.path.commonprefix((before[left:][::-1], after[left:][::-1])))
+    a, b = before[left:len(before) - right], after[left:len(after) - right]
+    if min(len(a), len(b)) >= 64:
+        for quarter in (2, 1, 3):
+            i, j = (len(a) - 32) * quarter // 4, (len(b) - 32) * quarter // 4
+            same = a[i:i + 32]
+            # With a repeated sentence, prefer the occurrence nearest this part of the draft.
+            hits = b.rfind(same, 0, j + 32), b.find(same, j)
+            where = min((k for k in hits if k >= 0), key=lambda k: abs(k - j), default=None)
+            if where is not None:
+                x, y = left + i + 16, left + where + 16
+                yield from pieces(before[:x], after[:y], at)
+                yield from pieces(before[x:], after[y:], at + x)
+                return
+    # Replace at least one character with at least one. Start at a letter if possible.
+    while left and any(left + right == len(t) or not t[left].isalnum() for t in (before, after)):
+        left -= 1
+    while right and any(left + right == len(t) or not t[-right - 1].isalnum() for t in (before, after)):
+        right -= 1
+    yield at + left, before[left:len(before) - right], after[left:len(after) - right]
+
+
+def changes(old, new):
+    """(Offset in the old text, what is there, what goes there). Keep the gaps
+    between changed words. If the words no longer line up, keep both ends."""
+    if min(len(old), len(new)) < 256 or max(len(old), len(new)) >= 2 * MOST:
+        return []
+    a, b = re.split(r"(\W+)", old), re.split(r"(\W+)", new)
+    if len(a) == len(b) and a[1::2] == b[1::2]:
+        at, edits = 0, []
+        for x, y in zip(a, b):
+            if x != y:
+                edits.append((at, x, y))
+            at += len(x)
+    else:
+        a, b = old.split("\n"), new.split("\n")
+        if len(a) != len(b):
+            return []
+        at, edits = 0, []
+        for x, y in zip(a, b):
+            edits.extend(pieces(x, y, at))
+            at += len(x) + 1
+    if any(not x or not y or x[0] in PAIRS or y[0] in PAIRS or "\n" in x + y for _, x, y in edits):
+        return []
+    return edits if sum(12 + len(y) for _, _, y in edits) < len(new) else []
+
+
 class Marked:
     """What is marked in the window in front, looked up while he is still speaking."""
 
     def __init__(self, session):
-        self.s, self.box, self.text, self.held, self.was, self.why = session, None, "", "", None, ""
+        self.s, self.box, self.text, self.held, self.why = session, None, "", "", ""
+        self.edges, self.splice = None, None
         window = session.desktop.current()
         try:
             self.box = dictate.Box(session)
         except dictate.NoPlace:                     # marked on a page that is only to be read: it can still be changed, just not there
             self.why = "It is not in a box"
             window.read()
-        except dictate.NoBox:                       # a password, a terminal, a private window: not even looked at
+        except dictate.Private:
+            raise                                   # remember the refusal even after the cursor moves
+        except dictate.NoBox:
             return
         box = self.box
         self.window = box.window if box else window
         if box and not box.page and box.el is None:         # a program that draws its boxes itself, and still tells Windows what is marked
             box.el = self.focus()
-        spot = box and self.spot()
+        self.region = spot = box and self.spot()
         self.held = stands(spot, MOST * 2) if spot else self.elsewhere() if not box else ""     # with the cursor in a box, what is marked in another one is not meant
         self.text = self.held.strip()
         if not self.text:
@@ -394,7 +471,7 @@ class Marked:
         if spot:
             self.why = "That cannot be written over" if self.fixed() else "There is a link or a picture in it" if self.linked(spot) else ""
         if box and box.page:
-            self.was = undo.full(self.window, box.row)
+            self.edges = self.sides(self.region)        # he may just dictate over it, without asking for a rewrite
 
     @staticmethod
     def focus():
@@ -445,12 +522,14 @@ class Marked:
 
     def same(self):
         """Is it still marked, in the window in front, with the cursor there?"""
-        spot = self.box and self.box.here(self.s) and self.spot()
-        return bool(spot) and stands(spot, MOST * 2) == self.held
+        return bool(self.box and self.region and self.box.still_marked(self.region, self.held))
 
     def write(self, new):
         """The new text over the marked one. What was marked around it, like the line break behind a whole line, stays. Says what is in the way, or nothing."""
         box = self.box
+        self.splice = None
+        if box and box.password():
+            return PRIVATE
         if self.why:
             return self.why
         if "\n" in new and (not box.many or not box.page and not box.hwnd):
@@ -460,10 +539,23 @@ class Marked:
         front, back = self.held[:len(self.held) - len(self.held.lstrip())], self.held[len(self.held.rstrip()):]
         if front or back:
             new = self.narrow(new, front, back)
+            if not self.same():                 # the editor can change focus while it takes the smaller selection
+                return "It is not marked any more"
+        if box.page:
+            self.edges = self.sides(self.region)
+            if not box.marked(self.region, self.held) or not box.here(self.s):
+                return "It is not marked any more"
         try:
-            self.put(new)
-        except Exception as e:                      # perhaps half of it stands there: the old text is kept all the same
-            self.s.log("note", text=f"rewrite: {dictate.slip(e)}")
+            if not (box.page and self.patch_words(self.region, self.held, new)):
+                self.put(new)
+        except Exception as e:
+            if isinstance(e, dictate.Private):
+                return PRIVATE
+            if not isinstance(e, dictate.NoBox):
+                self.s.log("note", text=f"rewrite: {dictate.slip(e)}")
+            return self.interrupted(new)
+        if box.password():
+            return PRIVATE
         self.keep(new)
         try:
             return "" if self.shows(new) else "?"
@@ -471,73 +563,239 @@ class Marked:
             self.s.log("note", text=f"rewrite: {dictate.slip(e)}")
             return "?"
 
+    def sides(self, region):
+        """Keep the two sides of this selection separately. The same words can appear
+        more than once. Never infer the selection from a later version of the draft."""
+        try:
+            doc = self.box.selection()[0].DocumentRange
+            left, right = doc.Clone(), doc.Clone()
+            left.MoveEndpointByRange(1, region, 0)
+            right.MoveEndpointByRange(0, region, 1)
+            a, b = (entire(r, 2 * MOST) for r in (left, right))
+            if a is not None and b is not None and len(a) + len(b) < 2 * MOST:
+                return a, b
+        except Exception:
+            pass
+
+    def interrupted(self, new):
+        """The box may have a length limit, or focus may have moved after the first
+        letter. Offer undo for exactly the part it accepted, never for a guess."""
+        if self.box.password():
+            return PRIVATE
+        if self.edges:
+            left, right = self.edges
+            try:
+                now = entire(self.box.selection()[0].DocumentRange)
+            except Exception:
+                now = None
+            if now == left + self.held + right:
+                return UNFINISHED
+            if now and now.startswith(left) and now.endswith(right):
+                piece = now[len(left):len(now) - len(right)]
+                # The editor may have accepted just the beginning of a replacement.
+                # A localized change also leaves the unedited tail in the field.
+                before, size, tail = self.splice or (0, len(new), 0)
+                end = len(piece) - tail
+                if before < end <= before + size and piece == new[:end] + self.held[len(self.held) - tail:]:
+                    self.keep(piece)
+                    return "?"
+            if now is not None and self.held in now:       # a quote went in before the old text
+                return UNFINISHED
+        if self.box.page:                 # he may have moved since, so offer the original without overwriting anything
+            self.keep(None)
+            return "?"
+        return UNFINISHED
+
     def narrow(self, new, front, back):
         """Mark only the words, without the space and the line breaks around them."""
         try:
-            spot = self.spot().Clone()
+            spot = self.region.Clone()
             for end, blank in ((0, front), (1, back)):
                 for _ in range(2 * len(blank)):
                     text = stands(spot, MOST * 2)
                     if (text[:1] if end == 0 else text[-1:]).strip():
                         break
                     spot.MoveEndpointByUnit(end, 0, 1 if end == 0 else -1)
-            if stands(spot, MOST * 2) == self.text:
+            if stands(spot, MOST * 2) == self.text and self.same():
                 spot.Select()
-                time.sleep(.2 if self.box.page else .03)           # some editors notice only a moment later
-                if stands(self.spot(), MOST * 2) == self.text:
-                    self.held = self.text
+                if soon(lambda: self.box.marked(spot, self.text), .5):
+                    self.region, self.held = spot, self.text
                     return new
         except Exception:
             pass
         return front + new + back
 
     def put(self, new):
+        """Use the exact selection verified by the rewrite or voice edit."""
         box = self.box
-        if (still := box.holds().get("still")) and not still():
-            raise dictate.NoBox("Click into the box first")
-        if not new and not box.at_once:                 # only emojis were marked: typing nothing would leave them there. One backspace, a second would take a letter of his
+        if box.password():
+            raise dictate.Private("Not into a password box")
+        if not self.same():
+            raise dictate.NoBox(dictate.STAYS)
+        if box.page:
+            if not new:
+                return box.remove(self.region, self.held)
+            if len(new) > 1 and new[0] in PAIRS:
+                if not self.quoted(new):
+                    raise dictate.NoBox(dictate.STAYS)
+                return
+            return box.put(new, (self.region, self.held))
+        if not new and not box.at_once:
             return box.erase(1)
-        if box.page and new[:1] in "([{\"'`*_~<":                  # some editors put brackets around what is marked instead of writing over it
-            self.window.key("backspace")
-            soon(lambda: self.spot() is None, .5)
         box.put(new)
 
+    def patch_words(self, region, old, new):
+        """Type only the changes. Once started, a failed check must never cause a retry."""
+        edits = changes(old, new)
+        if not edits or not self.edges or sum(map(len, self.edges)) + max(len(old), len(new)) >= 2 * MOST:
+            return False
+        # A unit can be a whole emoji. Use the ordinary path if the offsets would not line up.
+        length = region.Clone()
+        length.MoveEndpointByRange(1, length, 0)
+        if length.MoveEndpointByUnit(1, 0, len(old)) != len(old) or dictate.reading(length) != old:
+            return False
+        box, listener = self.box, getattr(self.s, "dictation", None)
+        listening = listener and listener.on
+        left, right = self.edges
+        current, marked, at, made = region, old, 0, 0
+        for i, was, want in edits:
+            skip = old[at:i]
+            span = current.Clone()
+            span.MoveEndpointByRange(1, span, 0)
+            span.MoveEndpointByUnit(1, 0, len(skip) + len(was))
+            if dictate.reading(span) != skip + was:
+                raise dictate.NoBox(dictate.STAYS)
+            span.MoveEndpointByUnit(0, 0, len(skip))
+            if not box.marked(current, marked) or not box.here(self.s):
+                raise dictate.NoBox(dictate.STAYS)
+            # The editor must show the new selection, then both whole sides.
+            # The writer checks the selection and its left side again at the key.
+            if not box.move_to(span, was) or not box.here(self.s) or listening and not listener.on:
+                raise dictate.NoBox(dictate.STAYS)
+            ready = time.perf_counter() + dictate.SELECTION_WAIT
+            if box.password():
+                raise dictate.Private("Not into a password box")
+            made += len(skip)
+            at = i + len(was)
+            before = left + new[:made]
+            if self.sides(span) != (before, old[at:] + right):
+                raise dictate.NoBox(dictate.STAYS)
+            # Reading both sides takes some of the time the site needs to react.
+            if (wait := ready - time.perf_counter()) > 0:
+                time.sleep(wait)
+            if listening and not listener.on:
+                raise dictate.NoBox(dictate.STAYS)
+            self.splice = made, len(want), len(old) - at
+            box.put(want, (span, was), before)
+            current, marked, made = box.last_letter, "", made + len(want)
+        rest = old[at:]
+        if rest:
+            end = current.Clone()
+            end.MoveEndpointByUnit(1, 0, len(rest))
+            if self.sides(current) != (left + new[:made], rest + right) or dictate.reading(end) != rest:
+                raise dictate.NoBox(dictate.STAYS)
+            if not box.marked(current, "") or not box.here(self.s):
+                raise dictate.NoBox(dictate.STAYS)
+            end.MoveEndpointByRange(0, end, 1)
+            end.Select()
+            if not undo.until(lambda: box.marked(end, ""), .5, .002):
+                raise dictate.NoBox(dictate.STAYS)
+        return True
+
+    def quoted(self, new):
+        """A quote can wrap a selection. Put it just before the selection, so that
+        even if focus moves, the old words are still there. If the editor supplies
+        the other quote too, fill in the middle and keep the pair."""
+        box, closing = self.box, PAIRS[new[0]]
+        pattern, start = box.selection()
+        start.MoveEndpointByRange(1, start, 0)
+        left = box.preceding(pattern, start, 40)
+        if not self.same():
+            return False
+        if not box.select(start, ""):
+            return False
+        box.put(new[0], (start, ""))
+
+        def after(want):
+            pattern, cursor = box.selection()
+            if cursor.CompareEndpoints(0, cursor, 1) or box.preceding(pattern, cursor, len(want)) != want:
+                return None
+            ahead = cursor.Clone()
+            ahead.MoveEndpointByUnit(1, 0, 2 * (len(self.held) + 1))
+            text = dictate.reading(ahead)
+            choices = [s for s in (self.held, closing + self.held) if text.startswith(s)]
+            if len(choices) == 1:
+                hit = ahead.FindText(choices[0], False, False)
+                if hit and not hit.CompareEndpoints(0, cursor, 0):
+                    return cursor, hit, choices[0]
+
+        taken = undo.until(lambda: after(left + new[0]), .5)
+        if not taken or not box.still_marked(taken[0], ""):
+            return False
+        _, spot, marked = taken
+        tail = new[1:]
+        if marked != self.held and new.endswith(closing):
+            if tail[:-1]:
+                box.put(tail[:-1], (taken[0], ""))
+                taken = undo.until(lambda: after(left + new[:-1]), 1 + len(new) / 1000)
+                if not taken or taken[2] != marked or not box.still_marked(taken[0], ""):
+                    return False
+                spot = taken[1]
+            spot.MoveEndpointByUnit(0, 0, 1)
+            marked, tail = self.held, ""
+        if not box.select(spot, marked):
+            return False
+        if tail:
+            box.put(tail, (spot, marked))
+        else:
+            box.remove(spot, marked)
+            # The replacement may already be visible while the original is still marked.
+            if not soon(lambda: not box.marked(spot, marked), .6):
+                return False
+        return True
+
     def shows(self, new):
-        def there():
-            if flat(self.box.before(len(new) + 8) or "").endswith(want):
-                return True
-            now = flat(undo.full(self.window, self.box.row)) if self.box.page else ""
-            return want in now and now != flat(self.was)            # half of the old text is in the old text, too
+        if self.box.page:
+            if not self.edges:
+                return False
+            left, right = self.edges
+            goal = left + dictate.visible(new) + right
+            return soon(lambda: entire(self.box.selection()[0].DocumentRange) == goal, .6)
         want = flat(new)
         if not new and not self.box.at_once:
             return soon(lambda: self.spot() is None, 1.5)
-        return soon(there, 1.5 + len(new) / 400)
+        return soon(lambda: flat(self.box.before(len(new) + 8) or "").endswith(want), 1.5 + len(new) / 400)
 
     # ---- and back ------------------------------------------------------------
     def keep(self, new):
         """For "undo that", with this key or in a call. It counts as a request of its own, later than whatever was done last."""
+        if self.box.password():
+            return
         past, old = undo.past(self.s.host), self.held
         self.wrote = new
         if self.box.at_once:
-            self.start = ends(self.box.hwnd)[1] - self.box.size(new)
+            self.start = dictate.ends(self.box.hwnd)[1] - self.box.size(new)
         if not past or len(old) >= 2 * MOST:            # so much was not read to its end
             return
-        if paged := self.box.page and max(len(self.was), len(new)) < 9_900 and new.split() != old.split():          # of a longer box a browser tells only the first 9,999 letters, and where only blank lines went, undo.py would see no difference
-            deed = undo.wrote(self.s.terppilot, self.window, self.box.row, self.box.row["id"], self.was, new, "type")
-            back = deed and deed.back
-        else:
-            deed, back = past.add("text", "your old text", lambda: None), lambda: self.old(new, old)
+        deed = past.add("text", "your old text", lambda: None)
         if not deed:
             return
 
         def home():
+            if self.box.password():
+                raise undo.Left("That is a password box. Nothing was copied.")
             try:
-                if paged:                           # a page takes in a long text only bit by bit, and that is not him changing it
-                    soon(lambda: flat(new) in flat(undo.full(self.window, self.box.row)), .3 + len(new) / 3000)
-                back()
+                if new is None:
+                    raise undo.Left("I stopped in the middle of the changes.")
+                if self.box.page:
+                    self.restore(new, old)
+                else:
+                    self.old(new, old)
             except undo.Gone:
                 raise
             except Exception as e:
+                if isinstance(e, dictate.Private) or self.box.password():
+                    raise undo.Left("That is a password box. Nothing was copied.") from None
                 why = str(e).rstrip(".") if isinstance(e, undo.Left) else "I could not put the old text back there"
                 try:
                     self.s.host.system.clip.text(old)
@@ -548,13 +806,45 @@ class Marked:
         deed.texts = new, old
         deed.back, deed.do, deed.said, deed.job = home, "rewrite", "your old text", past.job + 1 - 1 / (past.count + 2)
 
+    def restore(self, new, old):
+        """Find this occurrence by its two boundaries, even if the old or new word
+        occurs twice. A change on either side never becomes part of the replacement."""
+        box = self.box
+        if not self.edges or not box.here(self.s) or box.el.CurrentIsPassword:
+            raise undo.Left("I cannot tell where those words are now.")
+        left, right = self.edges
+        pattern, _ = box.selection()
+        doc = pattern.DocumentRange
+        text = entire(doc)
+        if text == left + old + right:
+            raise undo.Gone("Your old text is there already.")
+        if text != left + new + right:
+            raise undo.Left("You changed it since, so I left it.")
+        doc.MoveEndpointByRange(0, doc, 1)
+        if right:
+            tail = dictate.ending(doc, right, len(right))
+            if not tail:
+                raise undo.Left("I cannot mark just those words.")
+            doc.MoveEndpointByRange(0, tail[0], 0)
+            doc.MoveEndpointByRange(1, doc, 0)
+        found = dictate.ending(doc, new, len(new))
+        if not found or self.sides(found[0]) != self.edges or not box.here(self.s):
+            raise undo.Left("I cannot mark just those words.")
+        spot = found[0]
+        if not box.select(spot, new) or self.sides(spot) != self.edges:
+            raise undo.Left("It is not marked any more.")
+        if not self.patch_words(spot, new, old):
+            box.put(old, (spot, new))
+        if not soon(lambda: entire(pattern.DocumentRange) == left + old + right, .6):
+            raise undo.Left("I could not put it all back.")
+
     def old(self, new, old):
         """In a usual window or a very long box: mark the new text, if it still stands there as it was written, and put the old one over it."""
         box = self.box
         if not native.u.IsWindow(native.w.HWND(box.hwnd or self.window.at["window_id"])):
             raise undo.Left("That window is closed.")
         if box.at_once:
-            was, size = ends(box.hwnd), box.size(new)
+            was, size = dictate.ends(box.hwnd), box.size(new)
             native.send(box.hwnd, 0xB1, self.start, self.start + size)
             spot = self.spot()
             if flat(stands(spot) if spot else "") != flat(new):
@@ -564,23 +854,19 @@ class Marked:
             spot = self.behind(new) if box.here(self.s) else None
             if not spot or "\n" in old and not box.hwnd and not box.page:
                 raise undo.Left("You changed it since, so I left it.")
-            spot.Select()
-            time.sleep(.05)
+            if not box.select(spot, new):
+                raise undo.Left("You changed it since, so I left it.")
         box.put(old)
         if not self.shows(old):
             raise undo.Left("The box does not show it.")
 
     def behind(self, new):
         """The new text, if it stands right before the cursor."""
-        import page
         try:
-            spot = self.box.el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).GetSelection().GetElement(0).Clone()
-            spot.MoveEndpointByRange(0, spot, 1)
-            spot.MoveEndpointByUnit(0, 0, -len(new))
-            for _ in range(new.count("\n") + 1):                    # a line break is one step here and two there
-                if stands(spot) == new:
-                    return spot
-                spot.MoveEndpointByUnit(0, 0, -1)
+            _, cursor = self.box.selection()
+            if not cursor.CompareEndpoints(0, cursor, 1):
+                found = dictate.ending(cursor, new, len(new))
+                return found[0] if found else None
         except Exception:
             pass
         return None
@@ -593,12 +879,6 @@ def tidy(text):
 def stands(spot, most=-1):
     import page
     return tidy(page.paragraphs(spot, most))
-
-
-def ends(hwnd):
-    a, b = c.c_uint(), c.c_uint()
-    native.send(hwnd, 0xB0, c.addressof(a), c.addressof(b))
-    return a.value, b.value
 
 
 def soon(ok, wait):

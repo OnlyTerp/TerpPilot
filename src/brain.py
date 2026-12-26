@@ -44,6 +44,10 @@ BUSY = False                                   # has Claude Code said that the s
 WIDE = re.compile(r"[\u0900-\u11ff\u1780-\u17ff\u2e80-\ud7ff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff]+")       # writing in which a character is up to a token
 
 
+class Repeated(Down):
+    """A planner stream went in circles. This conversation has to end."""
+
+
 class Refused(RuntimeError):
     """The model turned the request down. That conversation is over, and the same request is not tried again some other way."""
 
@@ -941,7 +945,7 @@ class OpenBrain(Web):
                         if self.plans and (m := ENDING.search("".join(t.out))):       # it wrote its ending and then again and again: up to the first one it is a good answer, and nothing runs after that
                             t.out[:] = [m.string[:m.end()]]
                             return
-                        raise Down(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
+                        raise Repeated(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
                 if time.perf_counter() - t.start - self.tries.waited > self.most:
                     self.stream.close()
                     raise Down(whynot.of_service("late", self.called, self.name, home=self.near))

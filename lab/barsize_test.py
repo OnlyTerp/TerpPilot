@@ -108,9 +108,9 @@ setTimeout(()=>{fs.read=read;const cap=wins[0],tell=(w,kind,data)=>handlers.shel
 
 def window():
     if not shutil.which("node"): return print("LOOK  no Node.js here, so the place of the window was left out")
-    (OUT / "stand.js").write_text(NODE, "utf-8")
+    (OUT / "stand.cjs").write_text(NODE, "utf-8")
     def run(w, h, taskbar):
-        r = subprocess.run(["node", str(OUT / "stand.js"), str(SHELL / "main.js"), str(w), str(h), str(taskbar)], capture_output=True, encoding="utf-8", timeout=30, env=dict(os.environ, OUT_FILE=str(OUT / "shell.json")))
+        r = subprocess.run(["node", str(OUT / "stand.cjs"), str(SHELL / "main.js"), str(w), str(h), str(taskbar)], capture_output=True, encoding="utf-8", timeout=30, env=dict(os.environ, OUT_FILE=str(OUT / "shell.json")))
         try: return json.loads(r.stdout.strip().splitlines()[-1])
         except (IndexError, ValueError): check("main.js runs beside a pretended Electron", False, r.stderr[-600:]); return None
     for w, h in ((1366, 768), (1920, 1080)):

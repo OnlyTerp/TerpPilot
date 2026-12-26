@@ -554,6 +554,8 @@ class Place:
         """The text and what is marked in it, as it is now."""
         import rewrite
         tidy = rewrite.tidy
+        if self.box.password():
+            raise dictate.Private("Not into a password box")
         if not self.box.el:
             raise Trouble(BLIND)
         try:
@@ -629,6 +631,7 @@ class Place:
                 far == "all" or part.MoveEndpointByRange(int(far == "start"), self.doc, int(far != "start"))
             else:
                 part = self.part(a, b)
+            self.ready()
             part.Select()
         except (Trouble, dictate.NoBox):
             raise
@@ -707,6 +710,8 @@ class Place:
 
     def ready(self):
         """Right before a letter goes: is the cursor still there, and has he not said stop?"""
+        if self.box.password():
+            raise dictate.Private("Not into a password box")
         if not self.box.here(self.s):
             raise Trouble("Another window came up, so I left it")
         if self.host is self.s:
@@ -719,14 +724,16 @@ class Place:
 
     def put(self, new, marked):
         box = self.box
+        # mark() has just read back this selection. Use its range, even for
+        # undo or a pure insertion; the cursor at the start of the command is stale.
+        if marked:
+            self.mark_.region = self.spot
+            self.mark_.held = self.state.text[self.state.a:self.state.b]
+            if not self.mark_.held:
+                raise Trouble("It is not marked any more")
+            return self.mark_.put(new)
         if new:
-            return self.mark_.put(new) if marked else box.put(new)
-        if box.page:
-            box.window.key("backspace")
-        elif box.at_once:
-            box.swap("", "")
-        else:
-            box.erase(1)
+            return box.put(new, (self.spot, "")) if box.page else box.put(new)
 
     def shows(self, left, right):
         """Do these words stand before and behind the cursor?"""
@@ -924,6 +931,7 @@ def renew(d, now=None):
     d.count += len(d.text.split())
     d.earlier.append(d.text)                    # for "paste what I said"
     d.box, d.text, d.old, d.raw, d.cur, d.kept, d.waits = None, "", "", "", [], "", ""
+    d.literal_end = 0
 
 
 def spoken(d, text):
@@ -961,18 +969,24 @@ def spoken(d, text):
             step = dict(do="retouch", act="replace", what=["that"], to=to, said=True)
         if not step:
             return False
+    except dictate.Private as e:
+        d.refuse(str(e))
+        return True
     except Exception as e:                      # then it is typed, as before
         if not isinstance(e, (dictate.NoBox, Trouble)):
-            d.s.log("note", text=f"retouch: {e!r}"[:200])
+            d.s.log("note", text=f"retouch: {dictate.slip(e)}")
         d.picked = False
         return False
     try:
         told = place.do(step, False, None, True)
     except PermissionError:
         told = "That needs your yes, so say it without dictating"
+    except dictate.Private as e:
+        d.refuse(str(e))
+        return True
     except Exception as e:
         if not isinstance(e, (Trouble, dictate.NoBox)):
-            d.s.log("note", text=f"retouch: {e!r}"[:200])
+            d.s.log("note", text=f"retouch: {dictate.slip(e)}")
         told = str(e) if isinstance(e, (Trouble, dictate.NoBox)) else "That did not work. Look at the text"
     now = getattr(place, "state", None)
     renew(d, now)
@@ -1000,7 +1014,7 @@ def undone(d):
     except (undo.Left, undo.Gone) as e:
         told = str(e).rstrip(".") or "It is as it was already"
     except Exception as e:
-        d.s.log("note", text=f"retouch: {e!r}"[:200])
+        d.s.log("note", text=f"retouch: {dictate.slip(e)}")
         told = "I could not put it back"
     past and past.drop(deed)
     try:                                        # the cursor may stand in the middle of a sentence

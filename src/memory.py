@@ -406,6 +406,11 @@ class Memory:
         k = key(goal)
         return any(x.endswith("\t" + k) or way.get("blanks") and fits(x.partition("\t")[2], goal, way["blanks"], k.split()) is not None for x, way in list(self.ways.items()))
 
+    def starts(self, goal):
+        """Is there a way for a request that begins with these words? It starts from where he is now, so nothing of it may be done before. The last word may only be half there."""
+        k = key(goal)
+        return any(x.partition("\t")[2].startswith(k) for x in list(self.ways))
+
     def way(self, goal, window):
         """The way to try in this window, or nothing."""
         k, here = key(goal), (place(window) if window else "", ANYWHERE)

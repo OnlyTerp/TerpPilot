@@ -6,9 +6,10 @@
 
 A real session with all its parts runs here. Only the hands, the desktop, the PC's sound and clipboard and the model are stand-ins, and what a part would do is written down instead of done.
 A new sentence that is promised without a model and needs one fails at once. One for the planner is named here until a model has shown that it knows what to do; more than LATE of them fail. A quote that nobody is meant to say goes into QUOTES, with the reason."""
-import json, os, re, sys, time
+import json, os, re, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]
 import accounts
 PROGRAM = accounts.program              # the real one, before the stand-in below takes its place
@@ -25,9 +26,8 @@ keys = lambda t: [key(x) for x in t.split("|")]
 
 # ---- what stands in quotes and is not for saying to it --------------------------
 QUOTES = {
-    "what counts in another language, see tongue_test.py": "Weck mich morgen um halb acht.",
     "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Download|Like|Save|Your yes|Show it anyway|Private while others watch|Answer Claude Code here|Say when an agent waits|What it runs on|Knowing your apps",
-    "what the app shows, or its name": "has no model loaded|no model is asked at that address|is busy|Ollama does not answer|Ready for the plane|Online|No connection to Claude|TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|is signed out on this PC|plan is used up for now|has no credit left|There is no credit left for this key|did not accept the key|does not have the model I use|has no model called|that is too much right now|is overloaded right now|has a problem of its own right now|That was too much at once|cannot be reached|does not answer. Is it running?|is still loading|There is not enough memory|cannot use the chat template|does not trust the connection|Your network wants you to sign in first|is missing on this PC|is too old|stopped by itself|took too long to answer|broke off in the middle|does not take what I send it|Your plan's voice is used up|The voice did not start|My brain stopped working on that|Your key is missing|Windows blocked the microphone|Your microphone is silent|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Your screen is shared in ...|You are live|Say Hey Terp|failed|40 of these went in earlier|Claude Code cannot run here|The microphone did not open|Another program holds the microphone|No sound from your microphone",
+    "what the app shows, or its name": "That was too much at once for ...|has no model loaded|no model is asked at that address|is busy|Ollama does not answer|Ready for the plane|Online|No connection to Claude|TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|is signed out on this PC|plan is used up for now|has no credit left|There is no credit left for this key|did not accept the key|does not have the model I use|has no model called|that is too much right now|is overloaded right now|has a problem of its own right now|That was too much at once|cannot be reached|does not answer. Is it running?|is still loading|There is not enough memory|cannot use the chat template|does not trust the connection|Your network wants you to sign in first|is missing on this PC|is too old|stopped by itself|took too long to answer|broke off in the middle|does not take what I send it|Your plan's voice is used up|The voice did not start|My brain stopped working on that|Your key is missing|Windows blocked the microphone|Your microphone is silent|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Your screen is shared in ...|You are live|Say Hey Terp|failed|40 of these went in earlier|Claude Code cannot run here|The microphone did not open|Another program holds the microphone|No sound from your microphone",
     "answered only while he is new, hello_test.py has it": "what now?|how does this work?",
     "only an example of a name on the screen": "click Subscriptions",
     "a heading": "Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow|Dictation fits the program",
@@ -50,8 +50,8 @@ QUOTES = {
     "a step inside a routine, see cues_test.py and runs_test.py": "wait 10 seconds|wait until it says Ready|Wait until it says Ready, at most 2 minutes|if it says Offline, press Connect, otherwise open Twitch|ask me before you go on|repeat 3 times: press Refresh|say: we are live|if OBS is open, mute Discord|otherwise|open the chat with {who}|write {topic} is ready",
     "what he says while he dictates, see dictate_test.py": "All caps urgent|quote no way unquote|bullet point eggs|add Katrin to my words|add Y-A-V-U-Z to my words|We meet at three thirty pm.|It costs twenty five dollars and fifty cents.|I need twenty five chairs and two tables.|Write to sam dot lee at example dot com.|Smith ampersand Sons|Bring milk and slash or eggs.|The plan, open parenthesis, see page 4, close parenthesis, is good.|Snake case user name|Number one, buy milk. Number two, call the bank.|Bullet point fruit, sub bullet apples, next bullet bread.|Send it to the marketing team, no, to the sales team.|nineteen ninety nine|thumbs up emoji|literal comma|Numbered list|next item|end list|To-do item|heading|Tuesday, no, make that Thursday|to the marketing team, no, to the sales team|Catherine, that's K-A-T-H-R-Y-N",
     "what counts only with a text marked, changed or dictated a moment ago, see rewrite_test.py, onward_test.py, joins_test.py": "make the last sentence friendlier|all caps|title case|sort them alphabetically|number these lines|remove the emojis|How many words is this?|even shorter|no, warmer|try again|back to the original|the first version|paste what I said",
-    "it answers a question that is open, see voice/rules.py": "You sure?",
     "what counts only while a video is followed, see follow_test.py": "go back a step|which step is this?|let it play",
+    "what counts only in the window of T3 Code, or right after it named a thread, see t3_test.py": "Switch back.|Go there.",
     "what counts only while a test runs, see quiz_test.py": "Give me a hint|skip it|stop the quiz",
     "what was said in the clip on top of the README": "On my right monitor, draw me a diagram of how a rocket gets to orbit.",
     "what needs OBS, which is not here: obs_test.py has one": "Switch to the gaming scene.|Hide the webcam in OBS.|Mute my mic in OBS.|Start the replay buffer|Clip that|Clip that and make it vertical with subtitles|Any dropped frames?|Go live|End the stream|Start recording.|Pause the recording.|Stop recording.",
@@ -201,7 +201,7 @@ def ran(s, how="stopped", going=False):
 def taught(s): s.host.habits.lesson.begin("podcast setup"); s.host.habits.lesson.add("open OBS", dict(status="done", say="Done.", steps=[dict(do="open")]))
 def timer(s, what, **k): s.timers.put(s.timers.list + [dict(dict(at=time.time() + 600, what=what), **k)])
 def ringing(s): s.timers.ringing = [dict(at=time.time(), what="tea", rang=time.time())]; s.rang = 0
-def lesson(s): s.host.guide.lesson = Fake(open=True, lending=None, request="", past=["Settings"], n=2, goal="turn on dark mode", step=None, finish=lambda *a: None)
+def lesson(s): s.host.guide.lesson = Fake(open=True, lending=None, request="", n=2, past=[Fake(say="Open Settings")], goal="turn on dark mode", step=None, finish=lambda *a: None)
 def reading(s, on): b = listen.Book("Candles", "https://a.example/", [(True, "Wax"), (False, "Wax melts. It burns."), (True, "Price"), (False, "Four euros.")]); b.at = 2; s.host.listen.book, s.host.listen.reading = b, on
 def drawing(s): d = s.host.draw; d.made, d.drawn_at = [dict(k="ring", batch=1, glue=None, id="a"), dict(k="arrow", batch=1, glue=None, id="b")], time.time()
 def agent(s): s.host.workers.all = [Fake(id="a", name="laptop", state="working", boss=None, ended=None, private=False, step="reading", result="", files=[], begun=time.time(), stop=lambda *a: None, fields=dict)]
@@ -273,7 +273,7 @@ SCENES = [      # the page, what else is there, and the sentences
     ("social", running, "Stop.|Stop"),
     ("social", quiet, "You can talk again"), ("social", held, "I'm back"), ("social", ringing, "okay|snooze"),
     ("social", drawing, "Cross that out.|make it red|clear the drawings|Erase that."), ("social", diagram, "Make it simpler.|Move the diagram to my other screen.|Take the last one away.|Add a cache in front of the database."),
-    ("social", lesson, "Again.|Why?|Go back.|Skip this.|Do this one for me.|Do the rest."),
+    ("social", lesson, "Again.|Why?|Back.|Go back.|Skip this.|Do this one for me.|Do the rest."),
     ("social", deeds, "Undo|Undo that.|undo the last three|undo everything|undo the rename|put the volume back"),
     ("social", lambda s: found(s, "invoice.pdf"), "open it|show me where it is|rename it to invoice March|move it to Documents|Zip this folder."),
     ("social", lambda s: [found(s, "invoice.pdf"), talk("find the newest file in my downloads", "The newest is invoice.pdf, from today.")(s)], "Delete it."),
@@ -306,6 +306,9 @@ MARKED = "Dear Anna, the meeting is on Tuesday at four, and we need the numbers 
 STOPS = {"oh no stop"}              # a stop is one only while something runs
 TYPED = {**{k: lambda t: words.is_stop(t) for k in STOPS}, "new line": lambda t: "\n" in dictate.written(f"Dear Anna {t} see you there"), "new paragraph": lambda t: "\n\n" in dictate.written(f"Dear Anna {t} see you there"), "done": lambda t: words.DONE.match(key(t)),
          "scratch that": lambda t: "Tuesday" not in dictate.written(f"See you Tuesday. {t}. Call me."), "no make that thursday": lambda t: dictate.written("See you Tuesday, " + t) == "See you Thursday",
+         "you sure": lambda t: all(words.verdict(s) is None and words.asks_back(s) for s in (t, t.rstrip("?"))),
+         "all done": lambda t: words.DONE.fullmatch(key(t)), "stop dictating": lambda t: dictate.STOP.fullmatch(key(t)),
+         "type the words all done": lambda t: dictate.as_words(t) == "All done",
          "tidy that up": lambda t: dictate.Dictation(Quiet()).command(t), "no": lambda t: words.verdict(t) is False, "insert my address": lambda t: snippets(t), "click 14": lambda t: digits.PRESS.fullmatch(t), "type hello into 7": lambda t: digits.TYPE.search(t), **dict.fromkeys(("shorter", "more polite", "shorter and more polite", "make it a list", "in spanish"), lambda t: rewrite.order(t, MARKED))}
 
 
@@ -318,15 +321,15 @@ REAL = {"undo"}                     # these run for real: what they put back are
 SPLIT = {"app": "open", "app on": "open", "site": "go", "search": "go"}
 
 
-def world():
+def world(follow=False):
     app.Desktop, app.Hands = Desktop, Hands
     app.brains.make = host.make = lambda *a, **k: Brain()
     pulse.Boxes, system.Clip, system.Sound, system.Power, system.Display = Quiet, Clip, Quiet, Quiet, Quiet
     app.Session.bell = lambda s, kind: Fake(keep=lambda rows: None, shown=lambda: ())
     pc.frame = pc.shift = pc.sound = pc.media = lambda *a, **k: None; pc.covers = lambda *a: False
-    app.Session.no_ears, app.Session.dictate = lambda s: None, lambda s, key=False: DID.append("type what he says")
+    app.Session.no_ears, app.Session.dictate = lambda s: None, lambda s, key=False, first="": DID.append("type what he says")
     talk = lambda app_, *names: agents_test.App(app_, [(f"{app_}{n}", name, agents_test.IDLE, 30 + n, "") for n, name in enumerate(names)])
-    agents.Hub = lambda: agents_test.Hub(dict(claude=talk("claude", "Website", "Video edit"), codex=talk("codex", "Shop", "Login page")))
+    agents.Hub = lambda: agents_test.Hub(dict(claude=talk("claude", "Website", "Video edit"), codex=talk("codex", "Shop"), t3=talk("t3", "Login page", "Price list")))
     pins.Pins.front, workers.Workers.ready, workers.WORK = lambda s: None, lambda s: None, soak.OUT / "work"
     native.launch = os.startfile = lambda *a: DID.append("started " + str(a))
     listen.Listen.keep, studio.Obs.reach, studio.there = lambda s: None, lambda s: None, lambda: False         # what this PC plays is not listened to here, and nobody knocks at his OBS
@@ -351,6 +354,11 @@ def world():
         return dict(status="done", say="Done.", steps=self.steps, calls=0, repairs=0, first_action_ms=1, total_ms=1, focus_ms=0, quick=True, proof=["seen"])
 
     def served(self, step, window):
+        if follow and step["do"] == "habit" and step.get("act") == "long":
+            # This only dispatches its steps. Count what they actually do and
+            # what the planner is asked, still in this same simulated world.
+            s.ran.clear()
+            return serve(self, step, window)
         DID.append(step["do"]); STEP.append(step); self.steps.append(dict(step, ms=1)); self.served += 1
         if step["do"] in REAL: serve(self, step, window)
     reflex.find, L.reflex, L.serve = find, quick, served
@@ -360,6 +368,13 @@ def world():
     hush = s.silent_now; s.silent_now = lambda text: hush(text) and not DID.append("silent")
     s.quieted = lambda later=0: (DID.append("rung"), s.timers.answer(later))
     s.real = L; s.state = "live"
+    if follow:
+        s.ran = threading.Event(); s.ran.set()
+        go = s.host.habits.go
+        def run(*args, **kwargs):
+            try: return go(*args, **kwargs)
+            finally: s.ran.set()
+        s.host.habits.go = run
     return s
 
 
@@ -368,6 +383,7 @@ STEP = []           # the whole step behind the last word in DID
 
 def before(s, page="social", what=None):
     """As if nothing had been said yet, and then what this sentence needs."""
+    s.standing = None       # a watch belongs to the sentence that started it
     tongue.use("en"); silent.on = False; h = s.host; s.state, s.mode, s.active, s.recent, s.terppilot.open, s.terppilot.roll.on, s.timers.ringing = "live", "", None, [], False, False, []
     h.agenda.feeds, h.draw.script, h.tunes.last, h.gamefeed.last, h.gamefeed.tells = [], None, None, {}, []; [vars(h.gamefeed).pop(n, None) for n in ("front", "open")]
     h.onair.state, h.onair.on, h.hearsay.clip, s.rest = {}, None, None, None; vars(h.chores).pop("near", None); vars(s.line).pop("rows", None); vars(s.line).pop("act", None)
@@ -385,7 +401,15 @@ def before(s, page="social", what=None):
 def say(s, said, k=None, page="social"):
     """(what it did at once, was the planner asked, what he saw) for one sentence in the moment it belongs to."""
     before(s, *MOMENT.get(k or key(said), (page, None))); [x.clear() for x in (DID, STEP, HEARD, ASKED, soak.seen)]
-    s.written(said)
+    if k == key("Weck mich morgen um halb acht."):
+        # "Tomorrow" after midnight needs a question. Try the guide's example in the daytime.
+        morning = time.mktime((*time.localtime()[:3], 10, 0, 0, 0, 0, -1))
+        with patch.object(when, "time", Fake(time=lambda: morning)):
+            s.written(said)
+    else:
+        s.written(said)
+    if hasattr(s, "ran") and not s.ran.wait(10):
+        raise AssertionError(f"not all the steps of {said!r} came back")
     return list(DID), [h for h in HEARD if "said" in h.casefold() or "goal" in h.casefold()], [m for m in soak.seen if m["t"] in ("note", "result", "mode")]
 
 
@@ -472,6 +496,8 @@ def tries(s, every):
             continue
         t = time.perf_counter(); did, asked, saw = say(s, said, k); ms = 1000 * (time.perf_counter() - t)
         came[k] = "planner" if asked else "+".join(did)
+        if k in MOMENT and MOMENT[k][1] is lesson:
+            check(f"the guide takes it: {said}", came[k] == "guide", (at, came[k], STEP))
         if asked: thought[k] = asked[-1]
         if "-v" in sys.argv: print(f"      {at:16}{said[:72]:74}{came[k]:14}{ms:5.0f} ms  {'' if asked else str(STEP)[:150]}", flush=True)
         if now: check(f"at once, as promised: {said}", did and not asked, (at, came[k], saw))

@@ -22,6 +22,7 @@ class Range:
     def __init__(s, doc, a, z): s.doc, s.a, s.z = doc, a, z
     def GetText(s, most): return s.doc.text[s.a:s.z] if most < 0 else s.doc.text[s.a:s.z][:most]
     def Clone(s): return Range(s.doc, s.a, s.z)
+    def Compare(s, other): return s.doc is other.doc and (s.a, s.z) == (other.a, other.z)
     def GetChildren(s): return Fake(Length=0)
     def Select(s): s.doc.a, s.doc.z = s.a, s.z
     def MoveEndpointByRange(s, end, other, of): at = other.z if of else other.a; s.a, s.z = (at, max(at, s.z)) if end == 0 else (min(at, s.a), at)
@@ -34,6 +35,7 @@ class Range:
 class Doc:
     """text, with a to z marked. It is its own accessibility element, too."""
     def __init__(s, text, a=None, z=None): s.text, s.a = text, len(text) if a is None else a; s.z = s.a if z is None else z; s.focus = True
+    CurrentIsPassword = False
     CurrentHasKeyboardFocus = property(lambda s: s.focus)
     DocumentRange = property(lambda s: Range(s, 0, len(s.text)))
     def GetCurrentPattern(s, _): return s
@@ -65,11 +67,12 @@ def look(s, doc, many=True, app="notes", style="plain", window_id=7, at_once=Fal
     """What the look at the key gives: a Marked, made without Windows."""
     box = dictate.Box.__new__(dictate.Box); box.window = Fake(at=dict(window_id=window_id), app=app, title="", value_of=lambda row: doc.text, tabs=None)
     box.page, box.el, box.hwnd, box.at_once, box.many, box.style, box.row, box.rich = False, doc, None, False, many, style, dict(role="Edit", id=1, label="Text"), False
+    box.session, box.caret, box.stand, box.initial = s, None, None, None
     box.here = lambda session: doc.focus; box.hwnd = 55 if many else None        # a usual window that takes lines
     box.at_once = at_once; box.ask = lambda what, a=0, b=0: native.send(55, what, a, b); box.put = (lambda text: box.swap('', text)) if at_once else lambda text: text and doc.put(text)          # typing nothing leaves what is marked
     box.erase = lambda n: doc.put("")
     m = rewrite.Marked.__new__(rewrite.Marked); m.s, m.box, m.window, m.was, m.why, m.held = s, box, box.window, None, "", ""
-    spot = m.spot(); m.held = rewrite.tidy(spot.GetText(-1)) if spot else ""; m.text = m.held.strip(); return m
+    m.edges, m.splice = None, None; m.region = spot = m.spot(); m.held = rewrite.tidy(spot.GetText(-1)) if spot else ""; m.text = m.held.strip(); return m
 
 
 def say(s, doc, said, **how):
@@ -104,6 +107,9 @@ def going_on():
     for x in GO_TYPE: check(f"only words: {x}", onward.asked(x, ONE), None)
     s, doc = session(ONE, TWO), Doc("Before. " + OLD + " After.", 8, 8 + len(OLD))
     check("marked: changed", (say(s, doc, "Shorter."), doc.text), (CHANGED, "Before. " + ONE + " After."))
+    doc.CurrentIsPassword = True
+    check("private before the next change: no model call or copy", (say(s, doc, "Even shorter."), len(s.asked), s.clips, doc.text), ((rewrite.PRIVATE, ""), 1, [], "Before. " + ONE + " After."))
+    doc.CurrentIsPassword = False
     check("even shorter, with nothing marked", (say(s, doc, "Even shorter."), doc.text), (CHANGED, "Before. " + TWO + " After."))
     f, fd = session(ONE, TWO), Doc("Before. " + OLD + " After.", 8, 8 + len(OLD)); say(f, fd, "Shorter."); lastsaid.forget(time.time() - 600, f)
     check("forget the last ten minutes: no version of it is left", getattr(f, "changed", None), None); say(f, fd, "Try again."); check("  and nothing of it goes to the model again", len(f.asked), 1)
@@ -133,8 +139,11 @@ def going_on():
     check("no such version, and nothing was marked: the words are kept", (told, lastsaid.last() and lastsaid.last().text), ([onward.NONE_SUCH], "The third version."))
     lastsaid.said.clear()
     s, doc = session(), Doc("A\U0001f600B", 1, 2); m = look(s, doc); m.box.page, m.box.hwnd = True, None; del m.box.erase
-    def key(name): doc.a -= doc.a == doc.z; doc.put("")          # as a browser does it: what is marked goes, else the letter before the cursor
-    m.window.key = key; m.put(""); check("only an emoji marked, in a browser: it goes, and the letters beside it stay", (doc.text, m.shows("")), ("AB", True))
+    m.window.quit = lambda: False
+    def key(name, stay=None):
+        if stay: stay()
+        doc.a -= doc.a == doc.z; doc.put("")          # as a browser does it: what is marked goes, else the letter before the cursor
+    m.window.key = key; m.edges = m.sides(m.region); m.put(""); check("only an emoji marked, in a browser: it goes, and the letters beside it stay", (doc.text, m.shows("")), ("AB", True))
     s, doc = session(), Doc("a \U0001f600", 2, 3); say(s, doc, "Remove the emojis."); check("nothing is left of it, so there is nothing to go on with", (doc.text, s.changed, say(s, doc, "Shorter.")), ("a ", None, "typed"))
     s, doc = session(ONE, "The lamp broke.", "Lamp broke."), Doc(OLD + "\nThe lamp is broken now.", 0, len(OLD)); say(s, doc, "Shorter."); doc.a, doc.z = len(ONE) + 1, len(doc.text); say(s, doc, "Shorter.")
     check("a second marked text: they go on with that one", (say(s, doc, "Even shorter."), doc.text), (CHANGED, ONE + "\nLamp broke.")); say(s, doc, "The original."); check("and its original is its own", doc.text, ONE + "\nThe lamp is broken now.")

@@ -191,7 +191,7 @@ def schema(system):
     named, say = dict(name=text) if system.startswith(RULES) else {}, dict(say=text)
     check = dict(anyOf=[thing(shows=text), thing(gone=text), thing(id=whole, selected=yes), thing(id=whole, value=text), thing(changed=whole), thing(address=text)])
     own = dict(click=thing(do=do("click"), **named, id=whole), set=thing(dict(add=yes), do=do("set"), **named, id=whole, value=text),
-               menu=thing(do=do("menu"), path=dict(type="array", items=text, minItems=1)), key=thing(do=do("key"), keys=text), point=thing(do=do("point"), target=text), look=thing(do=do("look")),
+               menu=thing(do=do("menu"), path=dict(type="array", items=text, minItems=1)), key=thing(do=do("key"), keys=text), point=thing(do=do("point"), target=text), look=thing(dict(wait=yes), do=do("look")),
                done=thing(dict(expect=dict(type="array", items=check), say=text), do=do("done")), ask=thing(do=do("ask"), say=text), fail=thing(do=do("fail"), say=text),
                scroll=thing(do=do("scroll"), way=dict(enum=["up", "down", "top", "bottom"])), type=thing(do=do("type"), text=text), answer=thing(do=do("answer"), say=text),
                think=thing(do=do("think"), needs=dict(enum=["nothing", "window", "picture", "web"])), go=thing(say, do=do("go"), url=text), open=thing(say, do=do("open"), app=text),

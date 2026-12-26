@@ -129,7 +129,7 @@ const shown=()=>js('text.join(" ")'),out={};
 
 def bar():
     if not shutil.which("node"): return print("LOOK  no Node.js here, so what the bar does was left out")
-    at = Path(SCRATCH) / "pc_mic.js"; at.write_text(PAGE, encoding="utf-8")
+    at = Path(SCRATCH) / "pc_mic.cjs"; at.write_text(PAGE, encoding="utf-8")
     r = subprocess.run(["node", str(at), str(SRC / "ui/capsule.html")], capture_output=True, encoding="utf-8", timeout=60)
     if r.returncode: return check("the bar's page runs with stand-ins", False, r.stdout[-600:] + r.stderr[-600:])
     out = json.loads(r.stdout)

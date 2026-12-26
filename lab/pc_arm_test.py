@@ -46,9 +46,10 @@ def report():
     try:
         snapdragon, cloud, mac, plain = pc(("LENOVO", "21N1"), 0xAA64), pc(("Microsoft Corporation", "Virtual Machine"), 0x8664), pc(("Parallels International GmbH.", "Parallels ARM Virtual Machine"), 0xAA64), pc(("Microsoft Corporation", "Surface Pro 9"), 0x8664)
     finally: doctor.registry, doctor.ctypes.windll.kernel32 = real
-    check("the report says that the processor is an ARM", ", ARM," in snapdragon and "virtual" not in snapdragon, snapdragon)
+    check("the report says that the processor is an ARM", ", ARM," in snapdragon and "A virtual PC:" not in snapdragon, snapdragon)
     check("  and that a PC is a virtual one, and whose", "A virtual PC: Hyper-V, Windows 365 or Azure" in cloud and "A virtual PC: Parallels" in mac and ", ARM," in mac, (cloud, mac))
-    check("  an ordinary Surface is neither, and its model stays out", "ARM" not in plain and "irtual" not in plain and "Surface" not in plain, plain)
+    # A display adapter can have "Virtual" in its name on a physical PC.
+    check("  an ordinary Surface is neither, and its model stays out", ", ARM," not in plain and "A virtual PC:" not in plain and "Surface Pro 9" not in plain, plain)
 
 
 def microphone():

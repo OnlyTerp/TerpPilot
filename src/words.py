@@ -45,7 +45,7 @@ NAMES = [(re.compile(p, re.I), n) for p, n in (
     (r"\bgrock\b", "Grok"), *_app("grog", "Grok"),
     (r"\bco[ -]?dex\b|\bco(?:decks|dacks| decks)\b|\bkode(?:x|cs)\b", "Codex"), (_OPEN + r"(?:codecs|code ?x)\b" + _OVER, r"\1Codex"), *_app(r"(?:codecs|code x)\b", "Codex"), (r"(\b(?:in|into|with|from|switch to|back to) )code x\b" + _OVER, r"\1Codex"),
     (r"(?<!which )(?<!what )(?<!with )(?<!of )(?<!about )(?<!audio )(?<!video )\bcodecs(?= (?:is|says|said|has|was|wants|thinks|agent|session|chat|app|window|thread)\b)|(?<=\bdid )codecs(?= (?:do|find|change|write)\b)", "Codex"),
-    *_app("anti[ -]gravity", "Antigravity"), (_OPEN + "anti[ -]gravity" + _OVER, r"\1Antigravity"), (r"\banti[ -]gravity(?= (?:session|chat|app|window|agent|says|said)\b)", "Antigravity"),
+    (r"\b(?:tea|tee|t)[ -]?(?:3|three|tree)[ -]?(?:code|coat|chord)\b", "T3 Code"), *_app("anti[ -]gravity", "Antigravity"), (_OPEN + "anti[ -]gravity" + _OVER, r"\1Antigravity"), (r"\banti[ -]gravity(?= (?:session|chat|app|window|agent|says|said)\b)", "Antigravity"),
     (r"\b(?:chat|chad|chap|jack)[ -]?g[. ]?(?:p[. ]?t|b[. ]?t|t[. ]?p)\b\.?(?!\w)(?<!\.)|\bchat[ -]?g\.p\.t\b|\bchat[ -]?jpt\b", "ChatGPT"),
     (r"\b(?:clod|clawed|clawd|claud|klaud|cloude) code\b", "Claude Code"), (r"\b(?:cloud|clod|clawed) (opus|sonnet|haiku)\b", r"Claude \1"), (r"\b(?:claud|cloude|klaud)\b", "Claude"),
     (r"(\b(?:open(?: up)?|launch|start|close|quit|ask|tell|message|use|using|hey|let|have|run|restart|update|install|in|into|inside|(?:switch|go|over|back) to) |^\W*)cloud code\b(?! (?:reviews?|bases?|quality|that (?:runs|we|i)|we|i|for (?:aws|azure|gcp)|examples?|samples?|formation)\b)", r"\1Claude Code"),
@@ -474,6 +474,8 @@ def mode(text):
 def heard_mode(text):
     """mode(), the words it goes by, without his "um" and what comes after the quiet, and the match in them."""
     said = re.sub(r"(?<=\w) (?:uh|um|uhm|erm)(?= \w)", "", " ".join(clean(tongue.en(steady(steadied(text))))))         # "hold on, uh, a second"
+    if opening(text):                    # only the beginning is a command, even if what follows sounds like one too
+        return "dictate", said, None
     if CALLS.search(said):
         return None, said, None
     name, m = next(((name, m) for name, rule in (("dictate", DICTATE), ("loud", LOUD), ("hush", HUSH), ("hold", HOLD), ("back", BACK)) if (m := rule.match(said))), (None, None))
@@ -554,16 +556,48 @@ def since(text, short=lambda more: False):
     return more if has_order(more) or QUESTION.match(" ".join(clean(more))) or more and short(more) else ""
 
 
+SEPARATOR = re.compile(r"[,:;.!?…—–\n]+| +- +")
+DICTATE_OPTIONS = re.compile(r"(?:till|until|now|here|into|in|on|from|for|as|when|and|so|to|with|starting)\b|(?:please|right now|right here|word for word|next|exactly|out loud)$")
+
+
+def opening(text):
+    """A complete request to dictate, followed by the first words. Read only the request as
+    a command. Take even one word, a price or an emoji from the original, punctuation and all."""
+    other = tongue.known(tongue.code) if tongue.code != "en" else None
+    for mark in SEPARATOR.finditer(text, 0, 140):
+        rest = text[mark.end():].lstrip()
+        if not rest:
+            break
+        first = text[:mark.start()]
+        if not DICTATE.fullmatch(" ".join(clean(first))):
+            if not other or other.fixed.get(other.bare(tongue.plain(first))) != "type everything i say":
+                continue
+        if mark[0] == ",":
+            if DICTATE_OPTIONS.match(" ".join(clean(rest))):
+                return ""
+            if other and not other.bare(tongue.plain(rest)):
+                return ""
+        return rest
+    return ""
+
+
 def behind(text):
     """What he already says in the same breath as "type what I say". "Until I say done" is not part of it."""
+    if rest := opening(text):
+        return rest
     said = " ".join(clean(text))
     m = DICTATE.match(said)
     if m and re.search(r"\bspell", m[0]):
         return "Spell mode."
-    more = said[m.end():].split() if m else []
-    if m and re.search(r"dictat\w+$", m[0]) and re.match(r"(?:an?|my|the|this|another|some) (?:\w+ ){0,2}?(?:e-?mails?|mail|messages?|letters?|texts?|notes?|reply|answer|post|essay|report|list|story|paragraph|comment)\b", " ".join(more)):
+    more = said[m.end():].strip() if m else ""
+    if m and re.search(r"dictat\w+$", m[0]) and re.match(r"(?:an?|my|the|this|another|some) (?:\w+ ){0,2}?(?:e-?mails?|mail|messages?|letters?|texts?|notes?|reply|answer|post|essay|report|list|story|paragraph|comment)\b", more):
         return text.partition(":")[2].strip()       # "let me dictate an email to Priya: dear Priya": what it will be is no part of it
-    return tail(text, len(more)) if len(more) > 2 and more[0] not in {"till", "until", "now", "please", "for", "in", "into", "on", "here", "and", "so", "from", "to", "with", "as", "when"} else ""
+    if not more or DICTATE_OPTIONS.match(more):
+        return ""
+    # The listener often hears a single sentence without a pause. Give a greeting
+    # its initial capital back, leaving spellings such as iPhone alone.
+    rest = tail(text, len(more.split()))
+    return rest[:1].upper() + rest[1:] if re.match(r"(?:hi|hello|hey|dear|good|thank|thanks|please|i)\b", rest) else rest
 
 
 
@@ -611,6 +645,11 @@ ALL_SAID = re.compile(rf"(?i)(?:\bwhat(?:(?:'s| is| are| was| were)(?: that| tho
                    r"\bwhat(?:'s| is| was| are| were) (?:it|this|that|he|she|they) like|\bwhat (?:this|that|it|these|those)(?: \w+)? (?:is|are|was) for|\bwhat(?:'s| is| are| was) (?:this|that|it|these|those)(?: \w+)? for|"
                    r"\bhow (?:do|would|should) (?:you|i|we) (?:spell|pronounce) (?!(?:the|a|an|my|your|um|uh|uhm)\W?$)[\w']+)[.!?]?$")
 
+# Only how a request begins: "can you", "I want you", "no, I", "how about". Whoever stops there is looking for the word, and has asked for nothing yet.
+ONSET = re.compile(r"(?i)^\W*(?:(?:um+|uh+|okay|ok|so|and|then|well|hey|hi|please|now|also|but|actually|yeah|yes|no|or|terp ?pilot|terp)\W+)*(?:(?:can|could|would|will|should|do|did|are|have) you|(?:can|could|should) (?:we|i)|you (?:can|could|should)|"
+                    r"i(?: would|['\u2019]d)?(?: (?:really |just )?(?:want|need|like|think|was))?(?: you)?|maybe(?: (?:you|we|i))?(?: (?:can|could|should))?|if (?:you|we|i)(?: (?:can|could|would))?|(?:how|what) about|what if|let['\u2019]?s|let me|(?:is|are) there)"
+                    r"(?: (?:please|just|maybe|also|really|go ahead and))*\W*$")
+
 
 def trails(text, sure=False):
     """"Can you search for some...": the rest is still to come. sure: only what can hardly be anything else, for "That's what I. Stop!", where a stop must not be lost."""
@@ -618,6 +657,8 @@ def trails(text, sure=False):
         return False                            # "mach den Tab zu" ends there
     if re.match(r"(?i)\W*(?:what|who|where|which)\b.* (?:for|like|with|of|to|called|named)\?$", re.split(r"(?<=[.!?])\s+", text.strip())[-1]):
         return False                            # "what is this for?" is all of it
+    if not sure and ONSET.match(text):
+        return True
     if (STRANDED.match(text.strip()) or ALL_SAID.search(text.strip())) and not re.search(r"(?:\.\.|\u2026)\W*$", text):
         return False
     aloud = ALOUD.match(text)                   # "open the, you know"

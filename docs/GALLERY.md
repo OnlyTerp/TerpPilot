@@ -59,10 +59,10 @@ Checklists to use again and again, such as packing or closing the shop: it reads
 
 ### code
 
-Types names, symbols and single lines of code that you say, where the cursor is: "camel case user name", "if x equals five colon". By fixed rules, without a model. In a terminal, and whenever there is a new line in it, you are asked first. It cannot tell when the cursor is in the terminal inside a JetBrains editor or Visual Studio, so there it does not ask.
+Types names, symbols and single lines of code that you say, where the cursor is: "camel case user name", "if x equals five colon". By fixed rules, without a model. In a terminal, and whenever there is a new line in it, you are asked first. More than one line is pasted, and what you had copied comes back. It cannot tell when the cursor is in the terminal inside a JetBrains editor or Visual Studio, so there it does not ask.
 
 - **Say:** *Camel case user name.* *Type x equals open bracket one comma two close bracket.*
-- **It may:** read your open windows and work in them
+- **It may:** read your open windows and work in them; start programs and use Windows directly
 - **By:** TerpPilot, version 0\.1
 
 ### codefind

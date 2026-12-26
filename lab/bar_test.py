@@ -134,7 +134,7 @@ def clearing(server, js, push):
 
 def cues(js, push):
     """The short sounds for eyes that are elsewhere: it needs him, it is done, it did not work. Counted, never heard."""
-    js("""window.had_=[ctx,tones,sound,over,A,pc];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
+    js("""window.beforeCues=[ctx,tones,sound,over,A,pc,gone];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
     def got(*messages, wait=.3):
         js("cues=[];1")
         for m in messages: push(**m)
@@ -144,9 +144,9 @@ def cues(js, push):
     check("a question sounds once, also when it is shown again", got(ask, ask, dict(ask, quick=True), dict(ask, again=True)) == ["ask"], js("cues")); push(t="held", yes=True)
     check("done after a while, and done at once", (got(done), got(dict(done, ms=900))) == (["done"], []), js("cues")); check("it did not work, and it cannot tell", got(dict(done, status="error")) == got(dict(done, status="unproven")) == ["fail"], js("cues")); check("it asks which one he means", got(dict(done, status="ask", ms=900)) == ["ask"], js("cues"))
     check("what is said aloud, and what he stopped, has none", got(dict(done, unsaid=False)) == got(dict(done, status="stopped")) == [], js("cues"))
-    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=had_[4];1")
+    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=window.beforeCues[4];1")
     js("own=true;1"); check("none into a dictation", got(dict(ask, of="d"), wait=.6) == []); js("own=false;1"); time.sleep(.4); check("the question sounds after it", js("cues") == ["ask"], js("cues")); push(t="held", yes=False)
-    js("clearTimeout(due);[ctx,tones,sound,over,A,pc]=had_;gone=false;say('','','quiet');1")
+    js("clearTimeout(due);[ctx,tones,sound,over,A,pc,gone]=window.beforeCues;delete window.beforeCues;say('','','quiet');1")
 
 
 def stuck(js, push, server):
@@ -176,7 +176,11 @@ def main():
     (OUT / "data/settings.json").write_text('{"glow": 0.4, "record": true}')              # as an older version left it
     server = app.Server(port=app_test.port(47655), logs=OUT / "data/calls"); check("an old settings file with a glow in it loads", "glow" not in server.settings and server.settings["record"] is True, server.settings)
     server.run(); p = stage.shell(server.port, server.key, OUT / "data/shell.json", "--show-in-captures=1", "--test")
-    js = lambda code: ask(server, window="capsule", js=code)
+    def js(code):
+        out = ask(server, window="capsule", js=code)
+        if isinstance(out, dict) and set(out) == {"error"}:
+            raise RuntimeError(f"{out['error']} in {code[:180]}")
+        return out
     push = lambda **m: (server.push(**m), time.sleep(.12))
     went = lambda **f: [m for _, m in list(server.seen.queue) if all(m.get(k) == v for k, v in f.items())]
     cap = lambda: js("(()=>{const r=$('cap').getBoundingClientRect();return [Math.round(r.width),Math.round(r.height),[...document.querySelectorAll('#line div')].map(d=>d.textContent)]})()")

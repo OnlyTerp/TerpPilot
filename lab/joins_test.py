@@ -21,11 +21,15 @@ class Range:
     def GetEnclosingElement(self): return type("El", (), dict(CurrentFrameworkId="Win32"))
     def __init__(r, box, a, b): r.box, r.a, r.b = box, a, b
     def Clone(r): return Range(r.box, r.a, r.b)
+    def Compare(r, other): return r.box is other.box and (r.a, r.b) == (other.a, other.b)
+    def Select(r): r.box.mark(r.a, r.b)
     def GetText(r, most): t = r.box.text[r.a:r.b]; return t if most < 0 else t[:most]
     def MoveEndpointByUnit(r, end, unit, by):
+        old = r.b if end else r.a
         at = max(0, min(len(r.box.text), (r.b if end else r.a) + by))
         if end: r.b = at; r.a = min(r.a, at)
         else: r.a = at; r.b = max(r.b, at)
+        return at - old
     def CompareEndpoints(r, mine, other, its): return (r.b if mine else r.a) - (other.b if its else other.a)
     def MoveEndpointByRange(r, mine, other, its):
         at = other.b if its else other.a
@@ -40,8 +44,12 @@ class Page:
         marked = "[" in text and "|" not in text; p.a = text.index("[" if marked else "|") if marked or "|" in text else len(text)
         p.b, p.text = text.index("]") - 1 if marked else p.a, text.replace("[", "").replace("]", "") if marked else text.replace("|", "")
         p.most, p.swallow, p.many, p.keys, p.at, p.stop, p.app = most, swallow, many, 0, dict(window_id=window_id), None, "pad"
-        p.el = Fake(CurrentHasKeyboardFocus=True, GetCurrentPattern=lambda _: Fake(QueryInterface=lambda _: Fake(GetSelection=lambda: Fake(GetElement=lambda _: Range(p, p.a, p.b)), DocumentRange=Range(p, 0, len(p.text))))) if tells else None
+        p.el = Fake(CurrentHasKeyboardFocus=True, CurrentIsPassword=row.get("is_password", False), GetCurrentPattern=lambda _: Fake(QueryInterface=lambda _: p)) if tells else None
         p.row = dict(dict(id=1, role="Edit", el=p.el), **row)
+    DocumentRange = property(lambda p: Range(p, 0, len(p.text)))
+    def GetSelection(p): return Fake(Length=1, GetElement=lambda _: Range(p, p.a, p.b))
+    def quit(p): return False
+    def aimed(p): pass
     def read(p): return p
     def cursor(p): return p.row
     def hears(p, again=False): return True
@@ -52,11 +60,20 @@ class Page:
         if p.swallow: text, p.swallow = text[p.swallow:], 0
         if p.most is not None: text = text[:max(0, p.most - len(p.text) + p.b - p.a)]
         p.text = p.text[:p.a] + text + p.text[p.b:]; p.a = p.b = p.a + len(text)
-    def write(p, text, many):
+    def write(p, text, many, send=None, **kw):
         if "\n" in text and not many: raise AssertionError("a new line in a box of one line")
         if p.stop is not None: p.put(text[:p.stop]); p.stop = None; raise RuntimeError("he said stop in the middle of the text")
+        if send: return send(text)
         p.put(text)
-    def key(p, name):
+    def chars(p, text, direct, stay, between):
+        for i, char in enumerate(text):
+            (between if i else stay)()
+            p.put(char)
+    def chord(p, name, stay):
+        assert name == "shift+enter"
+        stay(); p.put("\n")
+    def key(p, name, stay=None):
+        if stay: stay()
         assert name == "backspace"; p.keys += 1
         size = p.b - p.a or joins.odd(p.text[:p.a]) if p.a else 0
         a = p.a if p.b > p.a else p.a - size
@@ -131,20 +148,34 @@ def lost():
         p = Page("Mine "); s, d = call(p); box = dictate.Box(s); box.show(box.fit(f"see you {mark}")); box.show(box.fit("see him")); check(f"{mark} is taken back, and no letter of his goes with it", p.shown(), "Mine see him|"); d.drop()
         p = Page("Mine "); s, d = call(p); box = dictate.Box(s); box.show(box.fit(f"so {mark} it is " + "fine " * 12)); box.show(box.fit("so")); check(f"{mark} in the middle of a long part", p.shown(), "Mine so|"); d.drop()
     p = Page("Mine "); s, d = call(p); box = dictate.Box(s); box.show(box.fit("ok " + thumb)); box.show(box.fit("ok \U0001f44d")); check("another colour of the same hand", p.shown(), "Mine ok \U0001f44d|"); d.drop()
-    p = Page("Mine "); p.key = lambda k: (setattr(p, "text", p.text[:-1]), setattr(p, "a", p.a - 1), setattr(p, "b", p.b - 1)); s, d = call(p); box = dictate.Box(s); box.show(box.fit("ok " + family)); box.show(box.fit("ok")); check("a program that takes such an emoji letter by letter", p.shown(), "Mine ok|"); d.drop()
+    p = Page("Mine ")
+    def single(k, stay=None):
+        if stay: stay()
+        if p.a == p.b: p.a = max(0, p.a - 1)
+        p.put("")
+    p.key = single; s, d = call(p); box = dictate.Box(s); box.show(box.fit("ok " + family)); box.show(box.fit("ok")); check("a program that takes such an emoji letter by letter", p.shown(), "Mine ok|"); d.drop()
     p = Page(""); s, d = call(p); d.add('He said "no" and I\'m fine.'); p.text = p.text.replace('"no"', "\u201cno\u201d").replace("'", "\u2019").replace(" and", "\xa0and"); d.add("Scratch that."); check("Word has turned the quotes round: still his own words", p.text, ""); d.drop()
-    # boxes that do not take all of it
-    was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
-    p = Page("", most=20); s, d = call(p); d.add("The lamp is here and the tea is cold."); d.add("Done."); check("a full box: he is told, and the rest is copied", (p.text, s.over, s.copied()), ("The lamp is here and", ["Done. 9 words typed", "The box took only part of it. The rest is copied"], ["and the tea is cold."]))
-    p = Page("My own words. ", most=30); s, d = call(p); d.add("The lamp is here."); d.add("It is quite big."); d.add("Done."); check("  also when it was not empty, over two sentences", (p.text, s.copied()), ("My own words. The lamp is here", ["here. It is quite big."]))
-    p = Page("", most=20); s, d = call(p); d.add("We meet on Tuesday at the coffee place."); d.add("No, make that Thursday."); d.add("Done."); check("  and a word far back is put right after that: nothing goes in twice, and nothing is lost", (p.text, s.copied()), ("We meet on Thursday ", ["at the coffee place."]))
-    p = Page("", swallow=1); s, d = call(p); d.add("The lamp is here."); d.add("Done."); check("a box that swallows the first letter: he is told, and all of it is copied", (p.text, s.over, s.copied()), ("he lamp is here.", ["Done. 4 words typed", "The box lost the first letters. It is copied"], ["The lamp is here."]))
-    p = Page(""); s, d = call(p); d.add("I like teh lamp."); p.text = "I like the lamp."; d.add("Done."); check("a word that the program put right is no fault", (s.over, s.copied()), (["Done. 4 words typed"], []))
-    p = Page(""); s, d = call(p); d.add("The lamp is here."); p.mark(4, 4); d.add("Done."); check("nor is a cursor that he put into the middle", (s.over, s.copied()), (["Done. 4 words typed"], []))
-    p = Page(""); s, d = call(p); d.add("The lamp is here."); p.text, p.a, p.b = "", 0, 0; d.add("Done."); check("nor a message that is sent", (s.over, s.copied()), (["Done. 4 words typed"], []))
-    p = Page(""); p.stop = 9; s, d = call(p); d.add("The lamp is here."); d.add("It is big."); check("broken off in the middle of typing: it goes on there, and nothing stands there twice", p.text, "The lamp is here. It is big."); d.drop(); dictate.Box.untouched = was
-    # he is told no, and his letters stay
-    p = Page("|", most=10); s, d = call(p); dictate.Box.untouched = lambda b: False; d.add("The lamp is here."); d.add("Done."); check("he has pressed keys himself since: no verdict on his box", s.copied(), []); dictate.Box.untouched = was
+    # These controls have a readable prefix but no selectable UIA range.
+    read, was = dictate.Box.before, dictate.Box.untouched
+    def prefix(text, **kw): return Page(text, tells=False, **kw)
+    try:
+        dictate.Box.before = lambda box, n: box.window.text[:box.window.a][-n:] if isinstance(box.window, Page) and not box.el else read(box, n)
+        dictate.Box.untouched = lambda b: True
+        p = prefix("", most=20); s, d = call(p); d.add("The lamp is here and the tea is cold."); d.add("Done."); check("a full box: he is told, and the rest is copied", (p.text, s.over, s.copied()), ("The lamp is here and", ["Done. 9 words typed", "The box took only part of it. The rest is copied"], ["and the tea is cold."]))
+        p = prefix("My own words. ", most=30); s, d = call(p); d.add("The lamp is here."); d.add("It is quite big."); d.add("Done."); check("  also when it was not empty, over two sentences", (p.text, s.copied()), ("My own words. The lamp is here", ["here. It is quite big."]))
+        p = prefix("", most=20); s, d = call(p); d.add("We meet on Tuesday at the coffee place."); d.add("No, make that Thursday."); d.add("Done."); check("  and a word far back is put right after that: nothing goes in twice, and nothing is lost", (p.text, s.copied()), ("We meet on Thursday ", ["at the coffee place."]))
+        p = prefix("", swallow=1); s, d = call(p); d.add("The lamp is here."); d.add("Done."); check("a box that swallows the first letter: he is told, and all of it is copied", (p.text, s.over, s.copied()), ("he lamp is here.", ["Done. 4 words typed", "The box lost the first letters. It is copied"], ["The lamp is here."]))
+        # Let the delayed check see both sides of the cursor. With just "The "
+        # before it, a cursor move would be indistinguishable from a full box.
+        p = Page(""); s, d = call(p); d.add("I like teh lamp."); p.text = "I like the lamp."; d.add("Done."); check("a word that the program put right is no fault", (s.over, s.copied()), (["Done. 4 words typed"], []))
+        p = Page(""); s, d = call(p); d.add("The lamp is here."); p.mark(4, 4); d.add("Done."); check("nor is a cursor that he put into the middle", (s.over, s.copied()), (["Done. 4 words typed"], []))
+        check("the cursor, selection and sentence stay as he left them", (p.a, p.b, p.text, p.keys), (4, 4, "The lamp is here.", 0))
+        p = Page(""); s, d = call(p); d.add("The lamp is here."); p.text, p.a, p.b = "", 0, 0; d.add("Done."); check("nor a message that is sent", (s.over, s.copied()), (["Done. 4 words typed"], []))
+        p = prefix(""); p.stop = 9; s, d = call(p); d.add("The lamp is here."); d.add("It is big."); check("broken off in the middle of typing: it goes on there, and nothing stands there twice", p.text, "The lamp is here. It is big."); d.drop()
+        # he is told no, and his letters stay
+        p = prefix("|", most=10); s, d = call(p); dictate.Box.untouched = lambda b: False; d.add("The lamp is here."); d.add("Done."); check("he has pressed keys himself since: no verdict on his box", s.copied(), [])
+    finally:
+        dictate.Box.before, dictate.Box.untouched = read, was
     # what is new, when the box was left
     for had, text, want in (("I think", "I think we go", "we go"), ("I think", "I thinking of", "thinking of"), ("Meet on Tuesday no", "Meet on Thursday at noon.", "Thursday at noon."), ("Hello Tom.", "Hello Jerry.", ""), ("a b c", "a X c d e", "d e"), ("one two", "one", ""), ("", "all of it", "all of it"), ("Dear Anna,", "Dear Anna,\nthe tea", "\nthe tea"), ("I think.", "I think, we go.", "we go.")):
         check(f"what is new in {text!r} behind {had!r}", joins.left(had, text), want)

@@ -155,7 +155,47 @@ def notes():
     r = tell(s, "delete everything you have on me"); check("and with everything it goes", not have() and "cash" not in files(), (r, have())); return s
 
 
-ALL = dict(undo=undo_, minutes=minutes, everything=everything, notes=notes)
+def interrupted():
+    import course
+    s = session()
+    h = s.host.addons["habits"]
+    marker = "the four practice words"
+    for phrase in ("forget the last ten minutes", "forget that run"):
+        run = course.new("morning", [marker, "read my notes"])
+        course.stop(run, 0, "paused")
+        with h.lock:
+            h.state["routines"]["morning"] = dict(steps=["read my notes"])
+            h.state["course"] = run
+            h.save()
+        with h.path.open("rb"):
+            r = tell(s, phrase)
+        check(f"{phrase}, with the file held: he hears why he must ask again", r[0] != "done" and "habits.json" in r[1] and h.state["course"] is run and marker in h.path.read_text("utf-8"), r)
+        r = tell(s, phrase)
+        kept = json.loads(h.path.read_text("utf-8"))
+        check("once it is free he can forget that run and keep the routine", r[0] == "done" and not h.state["course"] and not kept["course"] and "morning" in kept["routines"], (r, kept))
+    run["when"] = time.time() - 3600
+    with h.lock:
+        h.state["course"] = run
+        h.save()
+    r = tell(s, "forget the last ten minutes")
+    check("an earlier run stays", r[0] == "done" and h.state["course"] is run and marker in h.path.read_text("utf-8"), r)
+    return s
+
+
+def unfinished():
+    s = session()
+    pending, other = DATA / "habits.new", DATA / "my notes.new"
+    pending.write_text("an unfinished save", "utf-8")
+    other.write_text("mine", "utf-8")
+    with pending.open("rb"):
+        r = tell(s, "delete everything you have on me")
+    check("even an unfinished save that cannot be removed must be mentioned", r[0] != "done" and "habits.new" in r[1] and pending.exists() and len(asked) == 1, r)
+    r = tell(s, "delete everything you have on me")
+    check("after another yes it is gone and other files stay", r[0] == "done" and not pending.exists() and other.read_text("utf-8") == "mine" and len(asked) == 1, r)
+    return s
+
+
+ALL = dict(undo=undo_, minutes=minutes, everything=everything, notes=notes, interrupted=interrupted, unfinished=unfinished)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); s = None

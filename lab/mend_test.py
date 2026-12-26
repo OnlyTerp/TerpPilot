@@ -73,8 +73,8 @@ def twice():
     check("the window in Edge comes to the front", run(bar=False) == ["front"])
     check("it runs at another port: its windows are told there", (got := run(noted=app.SPARE[0])) == [("knock", app.SPARE[0])], got)
     if not shutil.which("node"): return print("LOOK  no Node.js here, so the windows' side of a second click was not tried")
-    (OUT / "twice.js").write_text(TWICE, "utf-8")
-    r = subprocess.run(["node", str(OUT / "twice.js"), str(HOME / "shell/main.js"), str(OUT / "shell.json")], input="KEY 1\n", capture_output=True, text=True, encoding="utf-8", timeout=60, creationflags=0x08000000)
+    (OUT / "twice.cjs").write_text(TWICE, "utf-8")
+    r = subprocess.run(["node", str(OUT / "twice.cjs"), str(HOME / "shell/main.js"), str(OUT / "shell.json")], input="KEY 1\n", capture_output=True, text=True, encoding="utf-8", timeout=60, creationflags=0x08000000)
     try: got = json.loads(r.stdout.splitlines()[-1])
     except (IndexError, ValueError): got = {}
     check("a second click before the bar is there: no error, nothing opens", got.get("early") == 0, got or r.stderr)
@@ -95,7 +95,7 @@ def slow():
             socket = property(lambda s: comes is not None and clock[0] - began >= comes or None)
         def sleep(n): clock[0] += n
         def opened(*a): raise KeyError("open")
-        put = dict(taken=lambda data: False, time=Fake(time=lambda: clock[0], sleep=sleep), native=Fake(ahead=lambda: None), shell=lambda *a, **k: ups.append(1) or window, access=Fake(Watch=opened), subprocess=Fake(run=lambda *a, **k: None))
+        put = dict(taken=lambda data: False, time=Fake(time=lambda: clock[0], monotonic=lambda: clock[0], sleep=sleep), native=Fake(ahead=lambda: None), shell=lambda *a, **k: ups.append(1) or window, access=Fake(Watch=opened), subprocess=Fake(run=lambda *a, **k: None))
         was = {k: getattr(app, k) for k in put}; [setattr(app, k, v) for k, v in put.items()]
         data = OUT / f"slow {comes} {dies}"
         try: app.main(Server(), data=data)

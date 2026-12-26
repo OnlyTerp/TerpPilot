@@ -109,6 +109,8 @@ These files have not been tried in the real apps yet.
 
 ## It plans the steps
 
+There’s no fixed number of turns for a job you give TerpPilot here. It keeps going as long as it sees progress. It can wait for a slow app or another player. If nothing changes after several attempts, it stops and tells you what it could check. A move alone won’t count as finishing a chess game.
+
 More about this: [Working in your apps](APPS.md).
 
 - "Add an order for Ada, two brass gears, high priority, gift wrapped."
@@ -183,11 +185,16 @@ More: [Drawing and teaching](DRAW.md).
 
 ## It gets others to work
 
+Try “Watch my sessions until I tell you to stop” or “Handle my sessions while I’m gone.” TerpPilot checks the connected apps locally between changes. If they stop answering, it waits up to a minute between checks until they come back. It can take another request meanwhile. For a single app, try “Watch this window until I say stop.” If the page changes to another address, it stops watching.
+
+You can have one watch at a time. The bar shows when it’s watching. Say or type **Stop**, press **Stop** on the bar, or hang up to end it. If the call goes quiet and ends by itself, the watch stays with the running app. Quitting TerpPilot clears it. An approval still needs your answer.
+
 More: [Agents: yours, and its own](TEAM.md).
 
 - "Have an agent compare these three laptops while I keep working."
 - "How are the agents doing?" "Tell the laptop one to leave out anything over two thousand."
-- "Ask Codex what broke the build." It writes to the Claude, Codex or Antigravity app you have open and reads you the answer.
+- "Ask Codex what broke the build." It writes to the Claude, Codex, Antigravity or T3 Code app you have open and reads you the answer.
+- "Go to the login thread." "Back to the other one." "Open the thread that is waiting for me." In [T3 Code](TEAM.md#t3-code), without a model.
 - "Ask Claude and Codex what we should charge, and tell me where they disagree."
 - "Give Codex what Claude just said." "Who is waiting for me?" "Read me the rest."
 - "What did you tell Codex?" "What did the agents do today?" In the panel, under Agents, every agent has a History: what you asked, exactly what was sent to it, what came back, and what it asked you.

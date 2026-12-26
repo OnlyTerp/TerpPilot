@@ -221,9 +221,16 @@ for where, name in ((policy, "IAudioSessionControl2"), (policy, "IAudioSessionMa
 check("Discord plays on the headset and the rest on the speakers: both are found, the usual output first", lambda: outs("b", Out("a", 11), Out("b", 22, 33)) == [(22, 220), (33, 330), (11, 110)])
 check("  one output was just unplugged: the others still are", lambda: outs("b", Out("a", 0), Out("b", 22)) == [(22, 220)])
 check("  nothing to play on at all", lambda: outs(None) == [])
-def nomic(*a): raise COMError(-2147023728, "Element not found", None)
 def mute():
-    with instead((AudioUtilities, "GetMicrophone", staticmethod(nomic))): return said(lambda: mine().do_mic({}, None))
+    looked = set()
+    def nomic(*args):
+        looked.add(args)
+        raise COMError(-2147023728, "Element not found", (None,) * 5)
+    devices = Fake(GetDefaultAudioEndpoint=nomic)
+    with instead((AudioUtilities, "GetDeviceEnumerator", staticmethod(lambda: devices)), (AudioUtilities, "GetMicrophone", staticmethod(nomic))):
+        message = said(lambda: mine().do_mic({}, None))
+    check("  Windows has no input for any of its three roles", lambda: looked == {(1, 0), (1, 1), (1, 2)})
+    return message
 check("a PC without a microphone: that is what he hears", lambda: "no microphone" in mute())
 
 # ---- drives and pictures --------------------------------------------------------------

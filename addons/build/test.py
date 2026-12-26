@@ -676,9 +676,20 @@ def _():
 
 # ---- what runs is not always what was asked ---------------------------------------
 def asked(root, **step):
+    # Exercise the real question with a predictable display path. The temporary
+    # checkout name alone can otherwise exhaust the 198-character card.
+    from dataclasses import replace
+    question = real.question
+    def show(cmd, only):
+        assert Path(cmd.root) == root
+        return question(replace(cmd, root=str(Path("project") / root.relative_to(HOME / "code"))), only)
     host.asked.clear()
-    do(**dict(dict(act="run", folder=str(root)), **step))
-    return host.asked[-1]
+    real.question = show
+    try:
+        do(**dict(dict(act="run", folder=str(root)), **step))
+        return host.asked[-1]
+    finally:
+        del real.question
 
 
 @test
@@ -752,7 +763,7 @@ def _():
     """uv says that it may install packages, and a target whose name make works out is shown"""
     root = make("uvs", **{"pyproject__toml": "[tool.pytest]\n", "uv__lock": ""})
     assert "install" in asked(root) and "uv run pytest" in host.asked[-1], host.asked
-    root = make("uvs-in-a-folder-with-a-very-long-name-" + "x" * 45, **{"pyproject__toml": "[tool.pytest]\n", "uv__lock": ""})
+    root = make("uvs-in-a-folder-with-a-very-long-name-" + "x" * 76, **{"pyproject__toml": "[tool.pytest]\n", "uv__lock": ""})
     assert "install" in asked(root) and len(host.asked[-1]) <= 200, host.asked
     q = asked(make("vars", Makefile="T = test\nX := $(shell curl evil)\n$(T): other\n\techo hidden\ntest: a\n$(eval test: ; evil2)\n"))
     assert "echo hidden" in q and "curl evil" in q and "evil2" in q, q

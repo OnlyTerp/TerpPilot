@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 HOME = Path(tempfile.mkdtemp()); os.environ["TERPPILOT_SETUP"] = str(HOME / "setup.toml")
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, app, brain, configure, doctor, parts, winreg
+import accounts, app, brain, configure, doctor, parts
 for k in list(os.environ):
     if k.endswith("_API_KEY") or k in ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"): del os.environ[k]
 good = bad = 0
@@ -33,7 +33,16 @@ def value(k, name):
 def number(k, n):
     if k.at != "Environment" or n >= len(HIS): raise OSError(259, "no more")
     return list(HIS)[n], HIS[list(HIS)[n]], 1
-winreg.OpenKey, winreg.QueryValueEx, winreg.EnumValue = lambda root, at, *a: Key(at), value, number
+windows = types.SimpleNamespace(HKEY_CURRENT_USER=1, HKEY_LOCAL_MACHINE=2, OpenKey=lambda root, at: Key(at), QueryValueEx=value, EnumValue=number)
+if os.environ.get("TERPPILOT_LAB"):
+    saved = parts.from_registry
+    def forbidden(*args): raise AssertionError("a lab looked up the real Windows environment")
+    parts.from_registry = forbidden
+    try:
+        check("the lab skips both the user's variable names and their values", parts.looked_up() == [] and parts.looked_up("OPENROUTER_API_KEY") == "")
+    finally:
+        parts.from_registry = saved
+parts.looked_up = lambda name="": parts.from_registry(windows, name)
 
 
 class Service(BaseHTTPRequestHandler):

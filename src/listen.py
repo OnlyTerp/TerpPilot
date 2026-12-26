@@ -479,6 +479,7 @@ More: jump in the video, read on or from a part.'''
         self.one = threading.Lock()
         self.host, self.skip = host, os.getpid()        # the program whose sound is left out, with everything it started: that is its own voice
         self.ring, self.full, self.failed, self.allowed, self.checked = Ring(), Ring(FULL, AGAIN, 2), None, False, 0.0
+        self.audio_lock, self.generation = threading.Lock(), 0
         self.flows = False                       # does the sound come in right now
         self.known, self.fetching, self.halted, self.refused = {}, None, False, 0.0     # refused: until when YouTube wants no more questions
         self.book, self.reading, self.turn = None, False, 0
@@ -520,7 +521,7 @@ More: jump in the video, read on or from a part.'''
                 continue
             tap = None
             try:
-                skip, due, thin = self.skip, 0.0, Thin()
+                skip, due, thin, generation = self.skip, 0.0, Thin(), self.generation
                 tap, self.failed = Tap(skip, full=True), None
                 self.flows, came = True, time.monotonic()
                 while skip == self.skip and (time.monotonic() < due or self.wanted()):
@@ -529,8 +530,12 @@ More: jump in the video, read on or from a part.'''
                     if not len(new) and now - came > .4:        # where nothing plays, Windows sends nothing at all, not even silence. It is put in here, or a video that was paused long ago would count as just heard
                         new = np.zeros((int(min(now - came, AGAIN) * FULL), 2), np.float32)
                     came = now if len(new) else came
-                    self.full.put(new)
-                    self.ring.put(thin(new))
+                    filtered = thin(new)
+                    with self.audio_lock:
+                        if generation != self.generation:
+                            break                # forget also the driver's backlog and the tail in Thin
+                        self.full.put(new)
+                        self.ring.put(filtered)
             except Exception as e:              # no sound card right now, or a Windows too old for this
                 self.failed = repr(e)[:200]
                 self.shut.wait(5)
@@ -543,12 +548,15 @@ More: jump in the video, read on or from a part.'''
                         pass
 
     def forget(self):
-        self.ring.clear()
-        self.full.clear()
+        # Neither a device read nor the filter has to finish before we can forget.
+        with self.audio_lock:
+            self.generation += 1
+            self.ring.clear()
+            self.full.clear()
 
     def hear(self, back):
         """The words of the last seconds as [seconds ago, words]. Between two pieces the ears get their turn: what he says to TerpPilot comes first."""
-        sound, ears = self.ring.last(back), self.host.s.ears
+        generation, sound, ears = self.generation, self.ring.last(back), self.host.s.ears
         if not len(sound) or float(np.abs(sound).max()) <= SILENT:
             return []
         until = time.monotonic() + 8
@@ -564,11 +572,13 @@ More: jump in the video, read on or from a part.'''
             until = time.monotonic() + 3
             while ears.talking and time.monotonic() < until:
                 time.sleep(.02)
-            if self.halted:
+            if self.halted or self.generation != generation:
                 raise Trouble("stopped")
             parts, _ = ears.model.transcribe(x * (.7 / top), language=None if getattr(ears.model, "many", False) else "en", beam_size=1, condition_on_previous_text=False, temperature=0)
             out += [[len(sound) / RATE - at - p.start, words.names(p.text.strip())] for p in parts
                     if p.no_speech_prob < .6 and p.avg_logprob > -1 and p.compression_ratio < 2.4 and p.text.strip(" .♪")]
+        if self.generation != generation:
+            raise Trouble("stopped")
         return out
 
     def just(self, step, window):

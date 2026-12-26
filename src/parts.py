@@ -179,6 +179,10 @@ def looked_up(name=""):
         # A private lab profile still shares the signed-in user's registry.
         return "" if name else []
     import winreg
+    return from_registry(winreg, name)
+
+
+def from_registry(winreg, name):
     out = []
     for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
         try:

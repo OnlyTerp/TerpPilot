@@ -15,6 +15,7 @@ import queue
 import re
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -245,7 +246,8 @@ def corrected(text):
             continue
         if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole or stop else after, kind == 2, twice):
             continue
-        if m[1] == "," and not middle and not ((more := CUE.match(after)) and more[2]):          # "ten, no, eleven, no, twelve": the next one needs its comma
+        comma = m[1] == "," or sure and re.match(r", (?:at|on|in|from|to|by|before|after)\b", after, re.I)
+        if comma and not middle and not ((once := CUE.match(after)) and once[2]):          # "ten, no, eleven, no, twelve": the next one needs its comma
             again = head[spot[1]:].strip()
             after = re.sub(rf"^((?: {re.escape(again)})?),(?= )(?! (?:i|we|you|he|she|they|it|ring|knock|ask|call|text|bring|mind|check|don't|but|so)\b)", r"\1", after, flags=re.I)       # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
         new, old = rest[:size], head[slice(*spot)]
@@ -508,6 +510,89 @@ class NoPlace(NoBox):
     """The cursor is in no box of this page. What is marked there can still be read."""
 
 
+class Private(NoBox):
+    """These words must not follow the cursor to a new box or the clipboard."""
+
+
+def visible(text):
+    """How the same text comes back from an edit box."""
+    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ")
+
+
+ROUND = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
+plain = lambda text: text.translate(ROUND)          # many editors make round quotes of straight ones while he dictates. One letter stays one letter
+bones = lambda text: "".join(x for x in unicodedata.normalize("NFKC", text).casefold() if x.isalnum())          # "- milk" is a list there, "--" a long dash and "1/2" one sign, and the words are the same
+symbols = lambda text: collections.Counter(x for x in text if unicodedata.category(x) in ("So", "Sk", "Sc"))      # an emoji is no letter, but it has to arrive too
+
+
+def rewritten(text, left):
+    """Did the editor write what was typed, left, its own way? What is only the beginning of it is still on its way."""
+    return not plain(left).startswith(plain(text)) and bones(text) == bones(left) and not symbols(left) - symbols(text)
+
+
+def reading(part, most=-1, raw=None):
+    """Firefox reports adjacent paragraphs as a single word through GetText."""
+    import page
+    return visible(page.paragraphs(part, most, raw))
+
+
+def ends(hwnd):
+    """The two ends of a Windows edit selection, in the box's own units."""
+    a, b = c.c_uint(), c.c_uint()
+    native.send(hwnd, 0xB0, c.addressof(a), c.addressof(b))
+    return a.value, b.value
+
+
+place = lambda text: (len(text), hash(plain(text)))
+
+
+def at_once(text):
+    """What goes between two looks at the page. A page that jumps to the next box or shuts this one does so at the first letter, so that one goes alone. After it, more and more at a time."""
+    most = 1, 40, 120
+    while text:
+        size = 1 if text[0] == "\n" else len(text[:most[0]].split("\n")[0])
+        yield text[:size]
+        text, most = text[size:], most[1:] or most
+
+
+def same_place(one, two):
+    """Opposite sides of a soft line wrap can compare unequal in Chrome.
+    If Windows disagrees on an endpoint, check that not even one character lies between."""
+    if one.Compare(two):
+        return True
+    for end in (0, 1):
+        order = one.CompareEndpoints(end, two, end)
+        if order:
+            first, last = (one, two) if order < 0 else (two, one)
+            gap = first.Clone()
+            gap.MoveEndpointByRange(0, first, end)
+            gap.MoveEndpointByRange(1, last, end)
+            if gap.GetText(1):
+                return False
+    return True
+
+
+def ending(cursor, owned, count):
+    """The shortest range behind the cursor covering at least count letters, wholly inside our text.
+    Windows may count a whole family emoji as one step, and a line break as two. The common
+    prefix of two readings may itself end inside a character. Include that character whole."""
+    low, high, steps, best = 1, 2 * count, count, None
+    while low <= high:
+        part = cursor.Clone()
+        part.MoveEndpointByUnit(0, 0, -steps)
+        text = reading(part)
+        if len(text) < count:
+            low = steps + 1
+        else:
+            if plain(owned).endswith(plain(text)):
+                best = part, text
+                if len(text) == count:
+                    break
+            high = steps - 1
+        steps = (low + high) // 2
+    return best
+
+
 class Box:
     el, own, open_end = None, (), ()          # words he wants written just so; the window and the end of the last text that was left without its full stop
     bars = {}                       # the address bar of each browser window
@@ -528,7 +613,7 @@ class Box:
         if window is None:
             raise NoBox("Click into the box first")
         if privacy.names.shut(window.at["window_id"], getattr(window, "url", "") or ""):
-            raise NoBox("You want that one left alone")
+            raise Private("You want that one left alone")
         if gaming.closed(window.at["window_id"]):
             raise NoBox("I never type in a game")
         if self.page:
@@ -545,11 +630,16 @@ class Box:
                 self.left = page.turned(window.at["window_id"], window.tabs, window.doc)
         else:
             secret = self.native(window.at["window_id"])
-        if secret:
-            raise NoBox("Not into a password box")
+        if secret or self.page and self.password():
+            raise Private("Not into a password box")
         if session.terppilot.risk(dict(do="type", text="words"), window):          # there every line can run
             raise NoBox("Not into a terminal")
-        self.reads = self.before(1) is not None
+        self.session, self.caret, self.sent, self.initial = session, None, None, None
+        self.stand = None                       # all text in front of the cursor, as a number: where he is in the box, also after the page has drawn itself again
+        self.last_letter, self.changed = None, False          # where the last letter went, and did the editor write some of it its own way
+        self.offset = self.cursor() if self.at_once else None
+        self.original_prefix = self.begin_at() if self.page and self.el else self.before(40)
+        self.reads = self.original_prefix is not None
         self.typed, self.whole, self.fresh, self.wrote = "", "", True, 0        # what stands in it, what that was written from, and when
         self.broke = None                       # the typing broke off: the text it was, and from where on. See landed()
         self.due = None                         # letters were taken back, and the page has not shown it yet: see caught_up()
@@ -610,21 +700,79 @@ class Box:
         except Exception:
             return False
 
+    def password(self):
+        """A form can change an ordinary input into a password box without moving focus."""
+        try:
+            row = getattr(self, "row", None)
+            return bool(row and row.get("is_password") or self.el and self.el.CurrentIsPassword)
+        except Exception:
+            return self.hidden()
+
+    def selection(self):
+        import page
+        pattern = self.el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+        parts = pattern.GetSelection()
+        if parts.Length != 1:
+            raise NoBox(STAYS)
+        return pattern, parts.GetElement(0)
+
+    @staticmethod
+    def preceding(pattern, cursor, n):
+        """Read and remember the very same cursor. A page can advance between two GetSelection calls."""
+        r = cursor.Clone()
+        r.MoveEndpointByUnit(0, 0, -2 * n)           # a new line counts as two in some
+        doc = pattern.DocumentRange
+        if r.CompareEndpoints(0, doc, 0) < 0:
+            r.MoveEndpointByRange(0, doc, 0)
+        return reading(r).replace("\u200b", "")[-n:]
+
+    def upto(self, now, end=0, pattern=None):
+        """All text of the box in front of this place, or behind it with end=1."""
+        # Read from the end of the box each time. A range kept over a line break or
+        # a change to a combined character can move in Chromium.
+        span = (pattern or self.selection()[0]).DocumentRange
+        span.MoveEndpointByRange(1 - end, now, end)
+        return reading(span) if getattr(self.window, "fox", False) else visible(span.GetText(-1))
+
+    def stands(self, part, now):
+        """Is this the place that was remembered? A page that draws itself again throws away what was remembered, though nobody typed or moved there. Then it is the same place if all text in front of it is the same."""
+        try:
+            if same_place(now, part):
+                return True
+        except Exception:
+            pass                                # thrown away
+        return self.stand is not None and (part is self.caret or bool(self.initial) and part is self.initial[0]) and place(self.upto(now)) == self.stand
+
+    def begin_at(self):
+        """The cursor, or the exact text marked for replacement, before the first word."""
+        try:
+            pattern, cursor = self.selection()
+            if cursor.CompareEndpoints(0, cursor, 1):
+                self.initial = cursor, reading(cursor)
+                cursor = cursor.Clone()
+                cursor.MoveEndpointByRange(1, cursor, 0)
+            else:
+                self.caret = cursor
+            try:
+                self.stand = place(self.upto(cursor, 0, pattern))
+            except Exception:
+                self.stand = None
+            return self.preceding(pattern, cursor, 40)
+        except NoBox:
+            raise
+        except Exception:
+            self.caret, self.initial = None, None
+            return None
+
     def before(self, n):
         """The n letters before the cursor, or nothing if this box does not tell. Only what stands in the box: a page would go on into the words above it."""
         if not self.el:
             return None
-        import page
         try:
-            words = self.el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
-            marked = words.GetSelection().GetElement(0)
+            words, marked = self.selection()
             if marked.GetText(1):                       # something is marked: typing replaces it, and nothing may be taken back until then
                 return ""
-            r = marked.Clone()
-            r.MoveEndpointByUnit(0, 0, -2 * n)           # a new line counts as two in some
-            if r.CompareEndpoints(0, words.DocumentRange, 0) < 0:
-                r.MoveEndpointByRange(0, words.DocumentRange, 0)
-            return page.paragraphs(r).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")[-n:]
+            return self.preceding(words, marked, n)
         except Exception:
             return None
 
@@ -637,7 +785,7 @@ class Box:
             import page
             words = self.el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
             marked, every = words.GetSelection().GetElement(0), words.DocumentRange
-            plain = lambda r: r.GetText(-1).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")
+            plain = lambda r: (reading(r) if getattr(self.window, "fox", False) else r.GetText(-1)).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")
             r = marked.Clone()                          # as in before(), and not by it: each question to the box takes time, and his words wait for this one
             if marked.GetText(1):                       # his words go in its place, so what counts is what stands on both sides of it
                 r.MoveEndpointByRange(1, marked, 0)
@@ -655,7 +803,7 @@ class Box:
                 row, inside = self.row or {}, self.window.value_of(self.row)
                 says = joins.fold(" ".join(str(row.get(k) or "") for k in ("label", "hint")))
                 if not (inside or "").strip() or joins.fold(then).strip() in says:
-                    then = None
+                    then = ""                         # known placeholder, no word to join
         except Exception:
             then = None
         return (self.before(n) or "") if had is None else had, then
@@ -669,7 +817,22 @@ class Box:
         if not self.el:
             return self.page or not self.hidden()
         try:
+            if still := self.holds().get("still"):
+                return bool(still())
             return bool(self.el.CurrentHasKeyboardFocus) and not (self.page and self.bar(self.window) not in (None, self.el))
+        except Exception:
+            return False
+
+    def before_word(self):
+        """At the beginning of a word in a draft, keep a space between it and the
+        dictation. A selection or the middle of a word may be a spelling repair."""
+        if not self.many or not self.reads or not self.el or self.style in ("code", "search"):
+            return False
+        try:
+            pattern, cursor = self.selection()
+            if cursor.CompareEndpoints(0, cursor, 1) or not cursor.MoveEndpointByUnit(1, 0, 1):
+                return False
+            return cursor.CompareEndpoints(1, pattern.DocumentRange, 1) <= 0 and cursor.GetText(1).isalnum()
         except Exception:
             return False
 
@@ -682,6 +845,7 @@ class Box:
             had, then = self.beside()
             line = joins.last_line(had)
             self.lead = safely(joins.lead, had, text, instead=" " * had[-1:].isalnum())
+            self.separate = then is None and (not had or had[-1].isspace()) and self.before_word()
             if self.lead and Box.open_end and Box.open_end[0] == self.window.at["window_id"] and had.endswith(Box.open_end[1]):      # the full stop that was left out comes back, now that more follows
                 self.lead = ". "
                 line += "."
@@ -712,6 +876,8 @@ class Box:
         if said and re.search(r"[=|(]", text) and any(styles.outward(self.brain, x, self.window, self.row) for x in (text, self.line.lstrip() + text)):          # a formula can be said as well. Looked at as it goes in: a mark that nobody sees, and that is gone by now, would hide it
             raise NoBox(reaches)
         self.trail = safely(joins.trail, self.line, self.then, text, instead="") if whole and self.style != "code" else ""          # while he speaks it would only go in and out again
+        if whole and self.separate and text and not text[-1].isspace():
+            self.trail = " "
         self.led, text = lead, lead + text + self.trail if text else ""
         return text if whole or self.at_once or not self.reads else safely(joins.steady, self.typed, text, instead=text)
 
@@ -833,35 +999,150 @@ class Box:
         last = (c.c_uint * 2)(8)
         return bool(native.u.GetLastInputInfo(last)) and c.c_int(last[1] - self.wrote).value <= 0
 
+    def at_end(self, text):
+        """A single cursor just after our text, with the user's words still on the left."""
+        try:
+            pattern, cursor = self.selection()
+            if cursor.CompareEndpoints(0, cursor, 1):
+                return None
+            want = self.original_prefix + visible(text if self.many else text.replace("\n", " "))
+            if plain(self.preceding(pattern, cursor, max(1, len(want)))) == plain(want):
+                return cursor
+            if self.changed and self.last_letter and same_place(cursor, self.last_letter):
+                return cursor                   # the editor made a dash of two. It was looked at when the last letter went there, and the cursor has not moved since
+        except Exception:
+            return None                         # the old range can go away while the page takes a change
+
+    def arrived(self, wait):
+        """Only a read can resolve a late write. A second write could put it there twice."""
+        cursor = undo.until(lambda: self.at_end(self.sent), wait, .01)
+        if not cursor:
+            raise NoBox(SLOW)
+        self.caret, self.typed, self.sent, self.initial = cursor, self.sent, None, None
+        if self.stand is None:
+            try:
+                self.stand = place(self.upto(cursor))
+            except Exception:
+                pass                            # then only the place itself counts
+
+    def marked(self, part, old):
+        try:
+            _, now = self.selection()
+            return reading(now) == old and self.stands(part, now)
+        except Exception:
+            return False
+
+    def still_marked(self, part, old):
+        """Chrome can report the previous selection for a few milliseconds after a move.
+        Check the range, its contents and the focus on both sides of a browser update."""
+        if not self.marked(part, old) or not self.here(self.session):
+            return False
+        if not self.page:
+            return True
+        time.sleep(SELECTION_WAIT)
+        return self.marked(part, old) and self.here(self.session)
+
+    def move_to(self, part, old):
+        """A request to select text is not a receipt that the box selected it."""
+        part.Select()
+        return undo.until(lambda: self.marked(part, old), .5, .002)
+
+    def select(self, part, old):
+        return self.move_to(part, old) and self.still_marked(part, old)
+
+    def at_start(self):
+        """On key release, is the cursor still where he began speaking?"""
+        if not self.here(self.session):
+            return False
+        if self.at_once:
+            return self.offset is not None and self.cursor() == self.offset and (not self.reads or self.before(40) == self.original_prefix)
+        if self.initial:
+            return self.still_marked(*self.initial)
+        if self.caret:
+            return self.still_marked(self.caret, "") and bool(self.at_end(""))
+        return True
+
+    def revise(self, text, same):
+        """On a page, overwrite the exact range the editor shows us. Never count backspaces.
+        A second look is essential: selection is asynchronous and focus can move in the meantime."""
+        back = len(self.typed) - same
+        if self.typed or self.caret:
+            for more in (2, 1, 0):              # the page may draw itself again in the middle of this, for a new font for example. Then all of it is looked at once more
+                try:
+                    cursor = self.at_end(self.typed)
+                    if not cursor or not self.caret or not self.stands(self.caret, cursor):
+                        raise NoBox(STAYS)
+                    self.caret = cursor
+                    if back:
+                        found = ending(cursor, visible(self.typed), back)
+                        if not found or not self.still_marked(cursor, ""):
+                            raise NoBox(STAYS)
+                        part, old = found
+                        if not self.select(part, old):
+                            raise NoBox(STAYS)
+                        same = len(self.typed) - len(old)
+                    break
+                except NoBox:
+                    if not more or not self.here(self.session):
+                        raise
+                    time.sleep(.05)
+        if not back and self.initial and not self.still_marked(*self.initial):
+            raise NoBox(STAYS)
+        if not back and self.caret and not self.still_marked(self.caret, ""):
+            raise NoBox(STAYS)                  # a selection made during dictation is not an invitation to overwrite it
+        if not self.here(self.session):
+            raise NoBox(AWAY)
+        self.sent, before = text, self.stand
+        if text[same:]:
+            self.put((outline.quiet(text) if self.sort == "forms" else text)[same:], (part, old) if back else None)
+        else:
+            self.remove(part, old)
+        if self.stand == before:
+            self.stand = None                   # nobody has looked yet where it ends now
+        self.arrived(1 + len(text[same:]) / 1000)
+
     def show(self, text, said=""):
         """Make the box say this in place of what was typed so far. Only the part that differs is touched. False when his own letters may be in the way. said: what this was written from."""
         if self.sealed:
             raise NoBox("That box is only to be read")
+        if self.password():
+            raise Private("Not into a password box")
         if self.due and not self.caught_up(.4):
             raise NoBox(SLOW)
+        if self.sent is not None:
+            self.arrived(.1)
         if self.broke:
             self.landed()
         text = self.three_dots(text)
         same = joins.whole(self.typed, next((i for i, (a, b) in enumerate(zip(self.typed, text)) if a != b), min(len(self.typed), len(text))))
         back = len(self.typed) - same
-        if back:
-            if not (self.owns(min(back + 8, len(self.typed))) if self.reads else self.untouched()):
+        if text == self.typed:
+            return True
+        if self.page and self.el and self.reads:
+            try:
+                self.revise(text, same)
+            except NoBox:
+                raise
+            except Exception as e:
+                raise NoBox(SLOW) from e
+        elif back and not (self.owns(min(back + 8, len(self.typed))) if self.reads else self.untouched()):
+            return False
+        elif self.at_once:
+            return self.at_a_stroke(text, same)
+        elif back:
+            if not self.typed[same:].isascii() and not self.reads:
                 return False
-            if self.at_once:
-                return self.at_a_stroke(text, same)
             if not self.reads:
                 self.erase(joins.presses(self.typed[same:]))
                 self.typed = self.typed[:same]
             elif not self.take_back(back):
                 return False
-        if len(text) > same:
-            if self.at_once:
-                return self.at_a_stroke(text, same)
+        if not (self.page and self.el and self.reads) and len(text) > same:
             try:
                 self.put((outline.quiet(text) if self.sort == "forms" else text)[same:])
             except Exception:                   # broken off in the middle: what stands there already must not go in once more
                 if self.page and self.reads:                       # it is tried again with the next words, see landed()
-                    self.typed, self.broke = text[:same + self.arrived(text, same)], (text, same)
+                    self.typed, self.broke = text[:same + self.partial(text, same)], (text, same)
                     raise
                 had, self.typed, self.wrote = self.typed, text, c.windll.kernel32.GetTickCount()
                 n = len(text) if self.reads and self.owns(min(60, len(text))) else self.standing()
@@ -879,12 +1160,12 @@ class Box:
         self.window.hears()                     # still stuck: then nothing is typed now either
         n, since, end = 0, time.perf_counter(), time.perf_counter() + 2
         while n < len(self.broke[0]) - self.broke[1] and (at := time.perf_counter()) < end and at - since < .3:
-            if (now := self.arrived(*self.broke)) != n:
+            if (now := self.partial(*self.broke)) != n:
                 n, since = now, at
             time.sleep(.01)
         self.typed, self.broke = self.broke[0][:self.broke[1] + n], None
 
-    def arrived(self, text, same):
+    def partial(self, text, same):
         """How many letters of this text behind `same` stand before the cursor, after the typing broke off."""
         had = self.reads and self.before(len(text) - same + 8) or ""
         return next((n for n in range(len(text) - same, 0, -1) if had.endswith(text[max(0, same - 8):same + n])), 0)
@@ -893,7 +1174,7 @@ class Box:
         """For edit boxes: what stands there is the beginning of this text already, as far as `same`. A box that is full takes in only a part, and says nothing."""
         if native.u.GetWindowLongW(native.w.HWND(self.hwnd), -16) & 0x800:
             raise NoBox("That box can only be read")
-        new, went = text[same:], self.swap(self.typed[same:], text[same:])
+        new, went = text[same:], self.swap(self.typed[same:], text[same:], following=True)
         self.wrote = c.windll.kernel32.GetTickCount()
         if went is None:
             self.typed = text
@@ -904,6 +1185,7 @@ class Box:
         self.typed = text[:same + n]
         self.whole = (self.typed if text[same + n].isspace() else re.sub(r"\S+\Z", "", self.typed)).strip()       # half a word is not there yet
         raise NoBox("No more fits into that box")
+
     def three_dots(self, text):
         """Word makes one letter of "..." as soon as a space follows. From then on it is written that way here as well: with two letters too many nothing could be taken back."""
         one = joins.DOTS.sub("\u2026", self.typed)
@@ -917,20 +1199,52 @@ class Box:
         """How many places an edit box counts for this text."""
         return len(text.replace("\n", ("\r" if self.rich else "\r\n") if self.many else " ").encode("utf-16-le")) // 2
 
-    def swap(self, old, new):
-        """Edit boxes do it in one step: mark the old letters, put the new ones in their place. Gives how many places of the new ones are there if that is not all of them, else nothing."""
-        spot, long = self.cursor(), self.ask(0xE)
-        if spot is None:                                # taken for 0, the marking would reach over all of his text
+    def swap(self, old, new, following=False):
+        """Only replace the verified selection. Return a short write in UTF-16 units."""
+        spot, length = self.cursor(), self.ask(0xE)
+        if spot is None:
             raise NoBox("The program did not keep up")
-        first = spot[0] - self.size(old)
+        if following and spot != self.offset:
+            raise NoBox(STAYS)
+        start, end = spot
+        at, extra = start - self.size(old), ""
         if old:
-            self.ask(0xB1, max(0, first), spot[1])
+            if start != end or at < 0:
+                raise NoBox(STAYS)
+            right = end
+            self.ask(0xB1, at, right)
+            selected = self.cursor()
+            if selected is None:
+                raise NoBox(SLOW)
+            start, end = selected
+            # RichEdit widens a selection to the whole character. Put back the part we meant
+            # to keep, down to its exact UTF-16 boundary, but never reach into the user's words.
+            keep = len(self.typed) - len(old)
+            i = keep
+            while i and start < at:
+                i -= 1
+                at -= self.size(self.typed[i])
+            if start != at or end != right:
+                if start < at and end == right:
+                    self.ask(0xB1, right, right)
+                raise NoBox(STAYS)
+            extra = self.typed[i:keep]
+        if self.password():
+            raise Private("Not into a password box")
+        if not self.here(self.session) or self.cursor() != (start, end):
+            raise NoBox(STAYS)
+        new = extra + new
         text = c.create_unicode_buffer(new.replace("\n", "\r\n" if self.many else " "))
-        self.ask(0xC2, 1, c.addressof(text))
+        if self.ask(0xC2, 1, c.addressof(text)) is None:
+            raise NoBox(SLOW)
         now, longer, size = self.cursor(), self.ask(0xE), self.size(new)
-        if None in (now, long, longer) or now[1] - first >= size or longer - long >= size - (spot[1] - first):       # one of the two is enough: not every box tells both
+        if following:
+            self.offset = (at + size,) * 2
+        if now is None or now[1] - at >= size or length is not None and longer is not None and longer - length >= size - (end - at):
             return None
-        return max(0, now[1] - first)
+        if following:
+            self.offset = now
+        return max(0, now[1] - at - self.size(extra))
 
     def ask(self, message, a=0, b=0):
         """One message to the edit box, with the time that a busy program needs. Nothing: no answer. It can still do it later, so nothing is sent twice."""
@@ -966,8 +1280,122 @@ class Box:
             if i % 32 == 31:
                 time.sleep(.004)
 
-    def put(self, text):
+    def guard(self):
+        """Recheck after the browser has waited for the keyboard, just before the key."""
+        stopped = self.window.quit()
+        listener = getattr(self.session, "dictation", None)
+        listening = listener and listener.on
+
+        def check():
+            if not self.here(self.session) or not stopped and self.window.quit() or listening and not listener.on:
+                raise NoBox(AWAY)
+            if self.password():
+                raise Private("Not into a password box")
+        return check
+
+    def remove(self, part, old):
+        check = self.guard()
+
+        def ready():
+            check()
+            if not self.marked(part, old):
+                raise NoBox(STAYS)
+        self.window.key("backspace", stay=ready)
+
+    def writer(self, target, left):
+        """One verified selection for this whole edit. A new piece, even the start
+        of another line, must continue exactly where the previous one arrived.
+        Focus and password checks run before every letter. Replacing a selection also
+        checks its place after each letter. For ordinary dictation reading the whole
+        prefix that often took five seconds for sixty words, so read it in pieces."""
+        window, check = self.window, self.guard()
+        replacing = bool(target or self.initial)
+        cursor, old = target or self.initial or (self.caret, "")
+        pattern, now = self.selection()
+        if not cursor or not self.stands(cursor, now):
+            raise NoBox(STAYS)
+        cursor, side = now, lambda point, end: self.upto(point, end, pattern)
+        prefix = lambda point: side(point, 0)
+
+        if left is None:
+            left = prefix(now)
+        begun, behind, last = left, side(now, 1), (None, 0)
+
+        def first():
+            check()
+            parts = pattern.GetSelection()
+            if parts.Length != 1:
+                raise NoBox(STAYS)
+            here = parts.GetElement(0)
+            if not same_place(cursor, here) or reading(here) != old or prefix(here) != left:
+                raise NoBox(STAYS)
+            check()
+
+        def caret():
+            selections = pattern.GetSelection()
+            if selections.Length != 1:
+                return None
+            now = selections.GetElement(0)
+            return None if now.CompareEndpoints(0, now, 1) else now
+
+        def between():
+            # A new selection in this very box is not ours to replace.
+            if not caret():
+                raise NoBox(STAYS)
+            check()
+
+        def arrived():
+            nonlocal left, last
+            now = caret()
+            if not now:
+                return None
+            if self.password():
+                raise Private("Not into a password box")
+            text = prefix(now)
+            if text != last[0]:
+                last = text, time.perf_counter()
+            if plain(text) != plain(left):      # does the editor write it its own way? Then the same words stand there, between what stood there before
+                if time.perf_counter() - last[1] < .06 or not text.startswith(begun) or not rewritten(text, left) or side(now, 1) not in (behind, ""):
+                    return None
+                self.changed = True
+            if getattr(window, "fox", False) and not self.here(self.session):
+                raise NoBox(AWAY)
+            left = text
+            return now
+
+        def after():
+            # The browser may still be taking the previous letter. One fresh read
+            # confirms it and checks the cursor for the next key, just before it goes.
+            here = undo.until(arrived, 1.5, .001)
+            if not here:
+                raise NoBox(SLOW)
+            check()
+            return here
+
+        def send(text):
+            nonlocal cursor, left, old
+            if not text:
+                return
+            window.aimed()
+            ready = first
+            for piece in text if replacing else at_once(text):
+                if piece == "\n":
+                    window.chord("shift+enter", stay=ready)
+                else:
+                    window.chars(piece, True, stay=ready, between=between)
+                left += visible(piece)
+                ready = after
+            self.last_letter = cursor = after()
+            self.stand = place(left)
+            old = ""
+        return send
+
+    def put(self, text, target=None, left=None):
+        if self.password():
+            raise Private("Not into a password box")
         if self.page:
+            if self.el and (self.reads or target is not None):
+                return self.window.write(text, self.many, send=self.writer(target, left), **self.holds())
             return self.window.write(text, self.many, **self.holds())
         if self.at_once:
             return self.swap("", text)
@@ -986,6 +1414,24 @@ class Box:
 
 # ---- listening --------------------------------------------------------------------
 WAITS = {"new", "next", "scratch", "strike", "no", "make", "open", "quote", "question", "exclamation", "full", "all", "in", "close", "end", "um", "uh", "wait", "sorry", "actually", "bullet", "caps", "quotes", "i", "semi", "or", "change", "well", "oh"} | outline.WAITS
+
+
+def as_words(text):
+    """Say "type the words all done" to write a command between two pauses.
+    Leave an ordinary sentence like "Type the words you hear" alone."""
+    if tongue.code != "en":
+        return ""
+    m = re.fullmatch(r"type the words?[,:.]?\s+(.+)", text.strip(), re.I)
+    if not m:
+        return ""
+    phrase = m[1]
+    said = " ".join(words.clean(phrase))
+    if words.DONE.fullmatch(said) or STOP.fullmatch(said) or words.SCRATCH.fullmatch(said) or said in ("yes", "no") or LINE.fullmatch(said) or any(rule.fullmatch(said) for rule, _ in MARKS):
+        # The listener sometimes treats a short command as a title ("Scratch That").
+        if phrase.istitle() and not re.search(r"\b(?:I|Terp|Pilot)\b", phrase):
+            return phrase.capitalize()
+        return phrase[:1].upper() + phrase[1:]
+    return ""
 
 
 def agreed(first, then):
@@ -1016,6 +1462,7 @@ def newest(text):
 
 STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$|(?:(?:okay|ok|alright) )*(?:(?:please )?(?:stop|end|finish|quit) (?:dictating|dictation|typing)(?: now)?(?: please)?|i'm (?:done|finished)(?: (?:dictating|typing|with dictation))?(?: now)?)$")
 AWAY, CARD = "Another window came up. Click back into the box", "Yes or no first, on the card"
+SELECTION_WAIT = .025      # allow the editor to respond to a selection before typing over it
 SLOW, STAYS = "The page did not keep up", "I could not change it. It stays as it was"
 FULL, HEADLESS = "The box took only part of it", "The box lost the first letters"
 NOTHING_IN = "The box took none of it"
@@ -1037,6 +1484,74 @@ def touched(session):
     return gone
 
 
+class Withheld:
+    """The voice can pass on just the words after 'type what I say', even after 'done'.
+    It gives a request an id but none to the words it heard. Remember only comparisons
+    within this call, never the text. A new ordinary utterance can say the very same thing.
+    """
+    def __init__(self):
+        self.part = False
+        self.recent = collections.deque(maxlen=16)     # eight turns of history, heard both here and by the voice
+        self.refused = collections.deque(maxlen=8)
+
+    @staticmethod
+    def key(text):
+        return hash(" ".join(words.clean(text)) or text.strip())      # local to this process
+
+    def private(self, text):
+        self.recent.append((self.key(words.behind(text) or text), True))
+
+    def heard(self, text, final, writing):
+        # A sentence that began in dictation can end after he lets go of the key.
+        skip = self.part or writing or words.mode(text) == "dictate"
+        self.part = skip and not final
+        if final:
+            if skip:
+                self.private(text)
+            else:
+                self.recent.append((self.key(text), False))
+        return skip
+
+    def request(self, data, writing):
+        """Keep a private request out altogether, and its words out of the next request."""
+        text, given = data["text"], data.get("id")
+        said = " ".join(words.clean(text))
+        key = self.key(text)
+        if (given, key) in self.refused:
+            return True
+        recent = list(self.recent)       # this PC's ears can go on writing
+        hidden = {k for k, private in recent if private}
+        turns = {k: [] for k in hidden}
+        for k, private in recent:
+            if k in turns:
+                turns[k].append(private)
+        skip = writing or self.part or words.mode(text) == "dictate" or dict(recent).get(key, False)
+        keep, found = [], False
+        for who, line in reversed(data.get("talk") or ()):
+            if who == "user":
+                name = words.names(line)
+                if words.mode(name) == "dictate":
+                    # An input can be just the middle of an earlier sentence. A later,
+                    # independent request in the same words still belongs to him.
+                    if not found and said and f" {said} " in f" {' '.join(words.clean(words.behind(name)))} ":
+                        skip = True
+                    continue
+                k = self.key(name)
+                if k in turns and (not turns[k] or turns[k].pop()):
+                    continue              # he may have said it more than once
+                if k == key:
+                    found = True
+            keep.append((who, line))
+        if skip:
+            if given:
+                self.refused.append((given, key))
+            if key not in hidden:
+                self.recent.append((key, True))
+        elif data.get("talk"):
+            data["talk"] = keep[::-1]
+        return skip
+
+
 class Dictation:
     """One go of it, from "type what I say" or a key to "done" or letting go."""
     dashed = False                              # is this a list whose items begin with the word "dash"?
@@ -1048,6 +1563,8 @@ class Dictation:
         self.sound, self.model, self.ending, self.simple = queue.Queue(), None, 0.0, {}
         self.onto = None                            # the text that was changed a moment ago, if "even shorter" could be about it here: see onward.py
         self.mark, self.looked, self.asked = None, None, ""          # what is marked while the key is down, the look at it, and "undo that" or an order said after a tap
+        self.start_box, self.refused = None, ""
+        self.literal_end = 0                   # the formatter must never read a quoted command a second time
         self.where, self.before_that, self.lock = None, None, threading.RLock()     # the window he is in, and the one before it; add() and watch() are two threads
         self.kept = ""                              # all of it up to the last sentence that had to wait
         self.sofar, self.earlier, self.shy = "", [], False          # the last sentences as they were heard while he still speaks; what went into boxes before this one; it was meant for a password box, and is never kept
@@ -1061,7 +1578,7 @@ class Dictation:
         self.noted, self.unkept = set(), False      # rules that broke, see tripped(); "forget everything" was said meanwhile, so this one is not kept either
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
-    def start(self, key=False, settings=None, model=None, after=None, more=()):
+    def start(self, key=False, settings=None, model=None, after=None, more=(), first=""):
         """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits. more: his words from data/words.txt."""
         self.on, self.key, self.model, settings = True, key, model, settings or {}
         self.own, self.neat = word_list(settings.get("words")), settings.get("tidy") is True
@@ -1075,11 +1592,11 @@ class Dictation:
         lazy.todo and threading.Thread(target=lazy.warm, daemon=True).start()          # so that the first words written do not wait for the rules
         if after and after.on:
             self.after = after
-            threading.Thread(target=self.begin, args=(key, new), daemon=True).start()
+            threading.Thread(target=self.begin, args=(key, new, first), daemon=True).start()
         else:
-            self.begin(key, new)
+            self.begin(key, new, first)
 
-    def begin(self, key, new=False):
+    def begin(self, key, new=False, first=""):
         """new: the window came up by itself, and he pressed the key for it."""
         while self.after and self.after.on:
             time.sleep(.01)
@@ -1092,6 +1609,12 @@ class Dictation:
         if key and self.front() in (None, self.where):
             self.looked = threading.Thread(target=self.look, daemon=True)
             self.looked.start()
+        # "Type what I say: Done." The first words belong in the box, before the next breath.
+        # They must not end dictation or answer an open question.
+        if first and not (getattr(self.s, "pending", None) and words.verdict(first) is not None):
+            if not self.literal(first):
+                self.raw = first
+                self.settle()
         if self.model:
             threading.Thread(target=self.listen, daemon=True).start()
 
@@ -1100,6 +1623,7 @@ class Dictation:
         import rewrite
         try:
             mark = rewrite.Marked(self.s)
+            self.start_box = mark.box
             if not mark.text:
                 import onward
                 self.onto = onward.further(self.s, mark)
@@ -1108,6 +1632,8 @@ class Dictation:
                 if self.on and self.key and not self.text:
                     self.tell("Listening", "Say what to change")
                 threading.Thread(target=self.ready, daemon=True).start()
+        except Private as e:
+            self.refuse(str(e))
         except Exception as e:
             self.s.log("note", text=f"marked: {slip(e)}")
 
@@ -1176,17 +1702,19 @@ class Dictation:
     # ---- words ------------------------------------------------------------
     def all(self, raw):
         """Everything said so far as it should be written. What lies far back is never touched again."""
-        far = max(0, len(self.old) - 400)
-        at = self.old.rfind("\n", 0, far) + 1
-        if not outline.ITEM.match(self.old, at):         # from inside an item nobody could see that it is one, and the next would get no number
-            at = max([at] + [m.end() for m in re.finditer(r"\. (?=[A-Z])", self.old[:far + 1])])
+        fixed, old = self.old[:self.literal_end], self.old[self.literal_end:]
+        far = max(0, len(old) - 400)
+        at = old.rfind("\n", 0, far) + 1
+        if not outline.ITEM.match(old, at):         # from inside an item nobody could see that it is one, and the next would get no number
+            at = max([at] + [m.end() for m in re.finditer(r"\. (?=[A-Z])", old[:far + 1])])
         if tongue.code == "en" and self.dashed and re.match(r"dash[,.:] ", raw, re.I):         # the list goes on as it began, behind a pause
             raw = "new line, " + raw
         raw = re.sub(r"^\s*-+\s+", "", raw)       # the listener begins with a dash now and then. A list begins only with the words for it
         if self.waits and raw and (outline.END.match(raw) or not outline.opens(raw)) and not LINE.match(raw) and not outline.OPEN.match(raw):          # "Two, eggs", "scratch that", "bread": that is number two now
             raw = self.waits + raw
-        gap = " " if self.old and raw and not self.old.endswith(("\n", spelling.marked(" "))) else ""
-        return self.old[:at] + written(self.old[at:] + gap + raw, self.own, self.ordinary)
+        gap = " " if old and raw and not old.endswith(("\n", spelling.marked(" "))) else ""
+        tail = old[:at] + written(old[at:] + gap + raw, self.own, self.ordinary)
+        return fixed + (" " if fixed and tail and not tail.startswith("\n") else "") + tail
 
     def tripped(self):
         """Rules that broke are in the log, each once: what kind of mistake and where, and nothing of what was said."""
@@ -1214,6 +1742,9 @@ class Dictation:
 
     def settle(self):
         """The last sentences stay as they are now."""
+        if self.refused:
+            self.raw, self.cur, self.sofar = "", [], ""
+            return
         listed, was = tongue.code == "en" and (self.dashed or bool(DASHED.search(self.old[-200:] + " " + self.raw))), self.all(self.raw)
         self.text, self.old, self.waits = was, was, "" if self.raw else self.waits
         self.dashed = listed and was.rsplit("\n", 1)[-1].startswith("- ")         # they say "dash" for each item
@@ -1221,15 +1752,35 @@ class Dictation:
         self.show(self.text, True)
         self.tripped()
 
+    def literal(self, text):
+        phrase = not self.key and as_words(text)
+        if not phrase:
+            return False
+        if getattr(self.s, "pending", None):
+            self.tell(CARD)
+            return True
+        self.settle()
+        if self.on and not self.refused:
+            gap = " " if self.old and not self.old.endswith("\n") else ""
+            self.text = self.old = self.old + gap + phrase
+            self.literal_end = len(self.old)
+            self.show(self.text, True)
+        return True
+
     def command(self, text):
         """Words said on their own, between two pauses, that are meant for the dictation and not for the box."""
+        if self.literal(text):
+            return True
         said, word = " ".join(words.clean(tongue.en(words.steadied(text)))), new_word(text)
         ends = re.sub(r"\b(\w+)(?: \1\b)+", r"\1", re.sub(r"\b(\w) (?=\1)", "", said))         # "stop stop", "s-stop"
         back = self.looked and not (self.old or self.raw) and undo.asked(said) or dict(n=0)
         if "n" not in back and "undo" not in said:      # "put it back" can be an answer to somebody, unless a text was changed just now
             import rewrite
             back = back if rewrite.last(self.s, 60) else dict(n=0)
-        if getattr(self.s, "pending", None) and words.verdict(text) is not None:
+        if self.refused:
+            if not self.key and (words.DONE.match(ends) or STOP.match(ends)):
+                self.finish()
+        elif getattr(self.s, "pending", None) and words.verdict(text) is not None:
             self.tell(CARD)                             # meant for the card, and not typed. It is no answer either: that has its buttons
         elif self.speller.take(text):
             pass
@@ -1256,6 +1807,7 @@ class Dictation:
             left = cut_last(self.old)
             item = outline.ITEM.fullmatch(self.old[len(left):].strip(" \n"))
             self.text = self.old = left
+            self.literal_end = min(self.literal_end, len(self.old))
             self.show(self.text, True, True)
             self.waits = item[1] + " " if item and self.old == left else ""         # it could not be taken back in every box
         else:
@@ -1272,9 +1824,24 @@ class Dictation:
             self.s.push(t="mode", to="dictate", text=spelling.real(signs.bare(text)), sub=("Let go to type it" if self.key else "Say \"done\" to end") if sub is None else sub)
 
     # ---- the box ----------------------------------------------------------
+    def refuse(self, why):
+        """Once refused, the rest of this dictation cannot go anywhere. Otherwise
+        a click into an ordinary box could reveal what was said in a private one."""
+        self.refused = self.wrong = why
+        self.text = self.old = self.raw = self.asked = self.kept = ""
+        self.shy, self.sofar, self.earlier = True, "", []
+        self.tell(why)
+
+    def private(self):
+        """A changed selection or a lost range must not send private words to the clipboard."""
+        target = self.box or self.start_box
+        if not self.refused and target and target.password():
+            self.refuse("Not into a password box")
+        return self.refused
+
     def show(self, text, whole=False, back=False):
         """Bring the box in step. Words that cannot go anywhere yet are kept until he has clicked into a box."""
-        if self.asked or not self.on:           # stopped while a sentence was still being read: it is not typed any more
+        if not self.on or self.asked or self.looked and self.looked.is_alive() or self.private():
             return
         if self.key or (self.mark or self.picked) and not whole and not self.box:
             return self.tell(newest(text) or "Listening", "Let go to change it" if self.key and self.order(text) else None)
@@ -1314,6 +1881,7 @@ class Dictation:
                     text = self.rest()
                     self.earlier.append(self.text[:len(self.text) - len(text)])
                 self.count += n
+                self.literal_end = max(0, self.literal_end - (len(self.old) - len(text))) if self.old.endswith(text) else 0
                 self.box, self.text, self.old, self.raw, self.cur = None, text, text, "", []
             if text:
                 self.box = box = Box(self.s, self.where)
@@ -1324,9 +1892,13 @@ class Dictation:
                 if self.wrong:
                     self.wrong = ""
                     self.tell("Dictating")
+        except Private as e:
+            self.refuse(str(e))
         except Exception as e:
             why = str(e) if isinstance(e, NoBox) else "Could not type there. Click into the box"
             self.shy = self.shy or private(why)
+            if back and box and box.whole and why == STAYS:
+                self.text = self.old = box.whole
             if not isinstance(e, NoBox):
                 self.s.log("note", text=f"dictate: {slip(e)}")
             if why != self.wrong:
@@ -1344,6 +1916,8 @@ class Dictation:
     def remember(self, lost=False):
         """For "paste what I said". Never what was meant for a password box, also when he stopped before anything was typed there."""
         try:
+            if self.private() or self.unkept:
+                return False
             if self.sofar:
                 self.text = self.all(self.sofar)
             away = self.box and not self.box.here(self.s)          # he went on to another place, and the last words were said there
@@ -1366,18 +1940,30 @@ class Dictation:
 
     def finish(self):
         """All of it is in the box, or on the clipboard when there is none."""
+        if self.looked:
+            self.looked.join(2)
+            if self.looked.is_alive():
+                self.refuse("I could not check that box")
+        if not self.on:
+            return
         self.speller.word()
         if self.waiting():                      # he ends it himself before the pause is over: an order all the same, and never words over what is marked
             self.asked = self.asked or self.text
         self.settle()
+        if self.refused:
+            self.on = False
+            self.s.dictated(self.refused)
+            return
         by_key, self.key = self.key, False
         if by_key:
             end = time.perf_counter() + 2       # his fingers may still be on ctrl and alt, and backspace with ctrl takes whole words
             while any(native.u.GetAsyncKeyState(k) & 0x8000 for k in (16, 17, 18, 91, 92)) and time.perf_counter() < end:
                 time.sleep(.005)
-            if self.looked:
-                self.looked.join(2)
             self.asked = self.asked or self.text * self.order(self.text)
+        if self.private():
+            self.on = False
+            self.s.dictated(self.refused)
+            return
         if self.asked:
             import onward
             import rewrite
@@ -1393,21 +1979,32 @@ class Dictation:
         if self.text:
             self.s.changed = None               # they go on with other words, so "shorter" is no longer about the text that was changed
         over = by_key and self.mark and self.mark.same()
-        if by_key:
+        start = self.start_box
+        if by_key and (self.mark and not over or not self.mark and start and start.window.at["window_id"] == self.where and not start.at_start()):
+            self.wrong = STAYS
+        elif by_key:
             self.show(self.text, True)
+        if not self.on:
+            return
         said = ""
         late = self.on and not self.wrong and self.box and self.box.whole and self.box.here(self.s) and not self.box.shows()
         if late and (self.neat or over):            # these go on with what stands there
             late = self.short()
-        lost = bool(self.on and self.text and (not (self.box and self.box.whole) or self.wrong and self.rest()))
+        changed = self.wrong and self.box and self.box.whole and not self.text.startswith(self.box.whole)
+        lost = bool(self.on and self.text and (changed or not (self.box and self.box.whole) or self.wrong and self.rest()))
         kept = self.on and self.remember(lost)
         if lost:
-            said = self.copied(self.wrong or "No box to type into", kept)
+            said = self.copied(self.wrong or "No box to type into", kept, self.text if changed else None)
+        elif self.wrong:
+            said = self.wrong
         elif self.neat:
             said = self.tidy()
-        if over and self.box and self.box.typed:        # "undo that" brings back what he dictated over, too
+        if over and self.box:                       # "undo that" brings back what he dictated over, too
             self.mark.box = self.box
-            self.mark.keep(self.box.typed)
+            if self.box.typed:
+                self.mark.keep(self.box.typed)
+            elif self.box.sent:
+                self.mark.interrupted(self.box.sent)
         n, typed = self.count + len(self.text.split()), self.box.typed if self.box else ""
         Box.open_end = (self.box.window.at["window_id"], typed[-40:]) if typed and self.box.style in ("chat", "casual") and typed[-1].isalnum() and self.text.endswith(".") and not self.box.inner else ()
         if self.on:
@@ -1437,12 +2034,14 @@ class Dictation:
         except Exception as e:                      # that window is gone
             self.s.log("note", text=f"dictate: {slip(e)}")
 
-    def copied(self, why, kept=False):
+    def copied(self, why, kept=False, whole=None):
         """What could not be typed is on the clipboard then, but a password has no business there. kept: he can also ask for it."""
+        if self.private():
+            return self.refused
         try:
             if "password" not in why and not self.shy:
-                self.s.host.system.clip.text(styles.kept.filled(spelling.real(signs.bare(outline.plain(self.rest()))), {}))
-                why += ". The rest is copied" if self.box and self.box.whole else ". It is copied"
+                self.s.host.system.clip.text(styles.kept.filled(spelling.real(signs.bare(outline.plain(self.rest() if whole is None else whole))), {}))
+                why += ". The rest is copied" if whole is None and self.box and self.box.whole else ". It is copied"
         except Exception as e:                  # another program holds the clipboard
             self.s.log("note", text=f"dictate: {slip(e)}")
             why += ". Say: paste what I said" if kept else ""
@@ -1463,6 +2062,7 @@ class Dictation:
             neat = same_meaning(text, neat) and spelling.again(neat, self.text)
             if self.on and neat and self.box.here(self.s) and self.box.show(self.box.fit(neat)):
                 self.text = self.old = self.box.whole = neat
+                self.literal_end = len(neat) if self.literal_end else 0
                 return "Tidied up"
         except NoBox as e:
             if not self.box.whole:              # it was partly taken back by then
@@ -1573,7 +2173,7 @@ class Dictation:
         if alone == "" or alone and loud < 9 and (NOTHING.fullmatch(alone) or tongue.has("nothing", alone)):          # out of silence or a cough it hears "Thank you."
             self.sofar = ""
             return self.cur.pop()
-        if short or long:
+        if short or long or alone and as_words(alone):
             self.cur.pop()                      # a command is no part of the text
             if self.command(alone):
                 return

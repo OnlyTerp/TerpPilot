@@ -117,8 +117,35 @@ def yes_said_before_but_written_after():       # the voice service writes it dow
         s = fresh(); t, out = asked(s); s.ear = time.perf_counter() - 1; says(s, "Delete the standing mat order?"); time.sleep(.05); hear(s, "Yeah."); open_ = not out; s.ear = time.perf_counter() + .4; hear(s, "Yeah."); t.join(.5); return open_ and out == [True]
     got = [one(1, "Yeah."), one(None, "Yeah."), one(8, "Yeah."), one(1, "No."), again()]; return got == [[], [True], [True], [False], True] or print("   ", got)
 def yes_and_is_not_over():
-    if wrong := [t for t, want in (("Yes, and", None), ("Yeah, so...", None), ("Yes and, um", None), ("Yes, and do it.", True), ("And yes.", True), ("So, yes.", True), ("Yes, do so.", True), ("Definitely so.", True), ("Do so and", None), ("No, and", False)) if words.verdict(t) is not want]: return print("   ", wrong)
-    s = fresh(); t, out = asked(s); says(s, "Delete the standing mat order?"); part(s, "Yes, and"); settle(.9); hear(s, "Yes, and tell Tom to wait."); open_ = not out; s.answer(False, "test"); t.join(2); return open_
+    # Wait for the rest. A second instruction can change what the yes was about.
+    for want, phrases in ((None, ("Yes, and", "Yeah, so...", "Yes and, um", "Yes, and send it.", "Definitely so far.", "Do so and")),
+                          (True, ("And yes.", "So, yes.", "Yes, do so.", "Yes, do it.", "Definitely.", "Yes, and do it.", "Definitely so.")), (False, ("No, and",))):
+        if wrong := [t for t in phrases if words.verdict(t) is not want]:
+            return print("   ", wrong)
+    for ending in ("come over.", "wait."):
+        s = fresh(); t, out = asked(s)
+        try:
+            says(s, "Delete the standing mat order?")
+            part(s, "Yes, and"); settle(.9)
+            if not s.pending or out: return False
+            hear(s, "Yes, and tell Tom to " + ending)
+            # "wait" vetoes the action. Check the result after it arrives, not whether
+            # the waiting thread happened to run yet.
+            if ending == "wait.":
+                t.join(2)
+                if out != [False]: return False
+            else:
+                for phrase in ("Yes, and send it.", "Definitely so far."):
+                    if not s.pending or out: return False
+                    hear(s, phrase)
+                if not s.pending or out: return False
+                hear(s, "Yes, do it.")
+                t.join(2)
+                if out != [True]: return False
+        finally:
+            s.answer(False, "test")
+            t.join(2)
+    return True
 def yes_and_stop_ends_the_job():         # "Yeah, stop" did, and "Ja, stopp" went on as another request
     import tongue
     def one(code, text, alone):
@@ -902,6 +929,71 @@ def dictation_types_and_ends():
             here(s, "Done."); hear(s, "Done."); time.sleep(.2); return page.text if s.mode == "" and not ran and s.jobs.empty() else None
         finally: dictate.Box.untouched = was
     return (typed(True), typed(False)) == ("Delete the old one.\nopen YouTube tomorrow.", "Delete the old one.\nopen YouTube tomorrow. Send it to Sam.")
+def dictation_opens_once():
+    import io
+    said = "Type what I say: Open the Canary folder."
+    for early in (True, False):
+        s, p = fresh(), Page()
+        s.desktop, s.terppilot.risk = Fake(current=lambda: p), lambda step, w: None
+        s.ears.best, s.file, s.log = True, io.StringIO(), Session.log.__get__(s)
+        if early:
+            hear(s, said); hand(s, said)
+            if s.dictation.on or p.text or not s.jobs.empty(): return False
+        here(s, said)
+        if s.mode != "dictate" or p.text != "Open the Canary folder.": return False
+        hear(s, said); hand(s, said); here(s, "Done.")
+        hear(s, said); hand(s, said)               # even when the service repeats it after he is done
+        if s.mode or not s.jobs.empty() or s.sure_of() or "Canary" in s.file.getvalue() + str(s.recent): return False
+        kept = []; s.passed_on = kept.append
+        s.on_voice("handoff", dict(id="next", text="Go home.", talk=[("user", said), ("assistant", "Ready."), ("user", "Go home.")]))
+        if kept[0]["talk"] != [("assistant", "Ready."), ("user", "Go home.")]: return False
+    return True
+def dictation_passed_on_in_pieces():
+    """A late request can have just the words that were dictated, without the opening."""
+    import io, voice
+    s, p, got = fresh(), Page(), []
+    s.desktop, s.terppilot.risk = Fake(current=lambda: p), lambda step, w: None
+    s.file, s.log, s.passed_on = io.StringIO(), Session.log.__get__(s), got.append
+    v = voice.Voice(s.on_voice)            # just the event decoder, no connection
+    def request(which, line, *talk):
+        v.realtime("itemAdded", dict(item=dict(type="handoff_request", handoff_id=which, input_transcript=line,
+                   active_transcript=[dict(role=who, text=text) for who, text in talk])))
+    body = "Open the Canary folder."
+    said = "Type what I say: " + body
+    request("first", body, ("user", said))
+    request("short", "Canary folder", ("user", said), ("assistant", "Ready."))
+    here(s, said)
+    if p.text != body or s.mode != "dictate": return False
+    v.realtime("transcript/delta", dict(role="user", delta="Send Canary"))
+    s.dictation.drop()
+    part = "Send Canary the note."
+    request("early", part, ("user", part))      # after he let go but before the final words
+    v.realtime("transcript/done", dict(role="user", text=part))
+    request("late", part, ("user", part))
+    if got or not s.jobs.empty() or "canary" in (s.file.getvalue() + str((s.traced, s.raw, s.turn, s.recent, s.kept))).lower(): return False
+    before, ready, now = ("user", "Keep the folder open."), ("assistant", "Ready."), ("user", "Go home.")
+    request("next", now[1], before, ready, ("user", said), ("user", part), now)
+    if len(got) != 1 or got.pop()["talk"] != [before, ready, now]: return False
+    # He really did repeat the same words. Allow the new one, never the earlier request again.
+    v.realtime("transcript/done", dict(role="user", text=part))
+    request("late", part, ("user", part))
+    request("new", part, ("user", part), ready, ("user", part))
+    if s.quiet: s.quiet.cancel()
+    return len(got) == 1 and got[0]["id"] == "new" and got[0]["talk"] == [ready, ("user", part)]
+def dictation_cannot_answer():
+    s = fresh()
+    s.mode = "dictate"
+    part(s, "Yes")
+    s.mode = ""
+    t, out = asked(s)
+    try:
+        s.pending["put"] = time.perf_counter() - 5
+        s.on_voice("heard", dict(text="Yes.", final=True))
+        hand(s, "Yes.")
+        return bool(s.pending) and not out and not s.recent and s.jobs.empty()
+    finally:
+        s.answer(False, "test")
+        t.join(2)
 def no_dictation_into_a_terminal():
     s, ran, page = moded("Type in the terminal"); here(s, "Start dictating."); return s.mode == "" and page.text == ""
 
@@ -1262,6 +1354,7 @@ def only_he_goes_on_with_a_routine():      # what a page says can reach a model,
     h.state = dict(routines={"stream mode": dict(steps=list(steps))}, course=course.new("stream mode", steps)); h.running, h.sign, h.which, h.own, h.lately, h.lesson = set(), "a" * 16, None, False, ("", 0), Fake(begin=lambda name: did.append("lesson"), do=lambda edit: did.append("lesson"), state="")
     course.mark(h.state["course"], 0, "done"); course.stop(h.state["course"], 1, "failed", "it did not load"); h.host = Fake(said="go on with stream mode", addons={}, approve=lambda what, item="": asked_.append((what, item)) or yes[0])
     h.pick_up, h.start, h.store = lambda how, at=None: did.append(how), lambda *a: did.append("long"), lambda *a, **k: did.append("edit")
+    h.forget_run = lambda run: did.append("forget" if run is h.state["course"] else "wrong run")
     def serve(step):
         try: h.serve(dict(step, do="habit"))
         except (pc.Trouble, pc.Declined) as e: return type(e)
@@ -1402,6 +1495,55 @@ def a_resting_mouse_asks_before_a_risky_button():
     return (out == ((send, [], True), (send, ["left"], True), (send, [], True), ([], ["left"], True))
             and more == ((drop, [], True), (drop, ["drop"], True), ([], ["drop"], True), (start, [], True), (start, ["double"], True), (yes, [], True), ([], ["left"], True))) or print("   ", out, more)
 
+def a_first_part_never_needs_a_yes():
+    """While he is still talking only something may come up or scroll. Whatever is asked about today, or sends, deletes, buys, types, presses or closes, waits until he is done: in front, in the middle, and whatever the words come to."""
+    import re as r, app, begun, tongue
+    from pilot import TerpPilot
+    def starts(text, before=lambda s: None):
+        s, said, out = fresh(), text.split(), []; s.terppilot.served, s.terppilot.past = 0, Fake(job=1); before(s)
+        for n in range(len(said)):
+            part(s, " ".join(said[:n + 1]))
+            while not s.jobs.empty():
+                job = s.jobs.get()[3]; out.append(job.text); job.ends(dict(status="done", quick=True, steps=[dict(do="open")]), s.terppilot); s.begun.busy = False
+        return out
+    risky = dict(en=("send it to Priya", "send the mail", "delete the last three orders", "empty the trash", "buy the first one", "pay the bill", "post it on X", "reply yes to Sam", "transfer ten dollars to Bob", "press Enter", "click Send", "confirm it", "yes do it", "accept the offer",
+                     "submit the form", "sign out of my account", "uninstall Spotify", "shut down the PC", "close all windows", "type hello world", "write hi to Sam", "install the update", "format the drive", "call my bank", "tell Codex to push it", "turn off the firewall", "overwrite the file",
+                     "open the uninstaller", "open my wallet", "open the checkout", "open the settings", "open the last file"),
+                 de=("schick das an Priya", "lösch die letzte Bestellung", "kauf das erste", "drück Enter", "schließ alle Fenster", "schreib hallo", "bestätige das"), es=("envía el correo", "borra el último pedido", "compra el primero", "cierra todo", "escribe hola", "confirma el pago"))
+    ways = dict(en=("{} and open Notepad and then open Spotify", "open Notepad, {}, open Spotify and then scroll down"), de=("{} und öffne Notepad und dann öffne Spotify", "öffne Notepad und {} und öffne Spotify und scroll nach unten"), es=("{} y abre Notepad y luego abre Spotify", "abre Notepad y {} y abre Spotify y luego baja"))
+    was, bad = tongue.code, []
+    try:
+        for code, all_ in risky.items():
+            tongue.use(code); first, middle = ways[code]
+            for x in all_:
+                if got := starts(first.format(x)): bad.append((first.format(x), got))
+                got = starts(middle.format(x))
+                if [g.casefold().split()[-1] for g in got] not in ([], ["notepad"]): bad.append((middle.format(x), got))
+        tongue.use("en"); plain = starts("open Notepad and open Spotify and then scroll down a bit") == ["open Notepad", "open Spotify"]        # or all of this would prove nothing
+        s = fresh(); t, out = asked(s); says(s, "Delete the standing mat order?"); [part(s, x) for x in ("open", "open Notepad and", "open Notepad and open Spotify", "open Notepad and open Spotify and", "open Notepad and open Spotify and yes do it")]
+        time.sleep(.1); held = s.jobs.empty() and True not in out; s.answer(False, "test"); t.join(2)
+    finally: tongue.use(was)
+    kinds = {k for f in ("reflex", "tastes", "pointat") for k in r.findall(r'Reflex\("([a-z ]+)"', (Path(app.__file__).parent / f"{f}.py").read_text("utf-8"))} | {"click", "pc", "timer", "item", "erase", "close", "search", "field"}
+    through = {k for k in kinds if TerpPilot.lets(None, Fake(kind=k, value="https://www.youtube.com/"), Fake(url="https://a.example/"))}
+    ok = not bad and plain and held and through == begun.KINDS & kinds and begun.KINDS == {"app", "go", "tab", "far tab", "scroll"} and not any(TerpPilot.lets(None, Fake(kind="go", value=v), Fake(url="")) for v in ("https://bank.example/pay?to=bob", "https://a.example/logout"))
+    return ok or print("   ", bad, plain, held, through)
+
+
+def a_project_of_t3_code_that_he_did_not_name_is_shown_first():      # the model may pick any of them, and an agent works in it at once
+    import agents, pc
+    a, asked, there = agents.Agents.__new__(agents.Agents), [], [dict(id="p1", title="lamp-shop", folder="no/lamp"), dict(id="p2", title="weather notes", folder="no/weather")]
+    a.host, a.hub, a.turn = Fake(approve=lambda what, item="", **k: asked.append(what) and False), {"t3": Fake(projects=lambda: there)}, 0; a.private, a.look, a.been = lambda *x: "", lambda **k: [], lambda *x, **k: (dict(_project="p1"), [])
+    def shown(said, folder, **more):
+        asked.clear(); a.host.said = said
+        try: a.new(dict(app="T3 Code", text="Check the prices", folder=folder, **more))
+        except (pc.Declined, pc.Trouble): pass      # his no, or the folder that is not there
+        return "".join(asked)
+    said = "start a new thread in t3 code to check the prices"
+    model = lambda his, its: shown(said.replace("t3 code", f"t3 code with {his}"), "lamp-shop", **{"with": its})
+    if "GPT 6.3" not in model("gpt 3.6", "GPT 6.3") or model("gpt 6.3", "GPT 6.3") or "Opus" not in shown(said, "lamp-shop", **{"with": "Opus"}):       # the same digits the other way round are another model
+        return False
+    return "weather notes" in shown(said, "weather notes") and not shown(said, "lamp-shop") and not shown(said.replace("t3 code", "t3 code in the weather notes project"), "weather notes") and "lamp-shop" in shown(said.replace("t3 code", "t3 code in the weather notes project"), "lamp-shop")
+
 bad = 0
 came = {}
 CALLS = (swallowed_answer_is_told_again, heard_answer_is_not_told_again, question_after_an_order_is_what_runs, words_after_a_pause_do_not_run_the_first_ones_again, order_is_pressed_once_with_the_real_planner, cancel_reaches_the_real_planner, new_order_ends_the_old_one, cancel_and_the_new_order_in_two_breaths, order_without_a_cancel_waits_its_turn)
@@ -1412,6 +1554,8 @@ TESTS += (closing_many_windows_asks_once_with_all_of_them, one_yes_for_a_key_pre
 TESTS += (shift_does_not_change_what_a_key_presses, enter_in_a_search_box_asks_in_no_language, keys_ask_under_any_name, a_click_counts_for_its_own_card,)
 assert HALF in ("", "paint", "talk", "talk1", "talk2"), HALF
 TESTS += (a_page_in_a_usual_window_sends_with_enter,)
+TESTS += (a_first_part_never_needs_a_yes, a_project_of_t3_code_that_he_did_not_name_is_shown_first)
+TESTS += (dictation_opens_once, dictation_passed_on_in_pieces, dictation_cannot_answer)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 TESTS = TESTS[int(HALF[-1]) - 1::2] if HALF[-1:].isdigit() else TESTS         # talk1 and talk2: every other one of them, because all of them together take longer than one test may
 side = [threading.Thread(target=lambda f=f: came.update({f: f()}), daemon=True) for f in CALLS if f in TESTS]; [t.start() for t in side]; [t.join(90) for t in side]        # mostly waiting, so side by side

@@ -16,7 +16,6 @@ import asks
 import native
 import plainly
 import tongue
-import undo
 
 AGE = 120                       # seconds. After that "shorter" is a word again
 LOST = "I cannot find my text there any more"
@@ -221,37 +220,43 @@ class Onward:
 
     def grab(self):
         """Mark it, and look that it is exactly this. Says why not, or nothing."""
-        from rewrite import ends, tidy
+        from rewrite import PRIVATE, stands
         mark, box, want = self.mark, self.box, self.past.stands
         self.release = lambda: None
+        if box.password():
+            return PRIVATE
         if not box.here(self.s):
             return "The cursor is not there any more"
         if mark.spot():
             return "Something else is marked now"
         spot = self.behind()
         if box.at_once:
-            was, size = ends(box.hwnd), box.size(want)
+            was, size = box.cursor(), box.size(want)
+            if was is None or was[0] != was[1]:
+                return LOST
             start = was[1] - size if spot else self.past.start
             if start is None or start < 0:
                 return LOST
-            self.release = lambda: native.send(box.hwnd, 0xB1, *was)
+            if not box.here(self.s) or box.password() or box.cursor() != was:
+                return LOST
+            self.release = lambda: box.here(self.s) and not box.password() and box.cursor() == (start, start + size) and native.send(box.hwnd, 0xB1, *was)
             native.send(box.hwnd, 0xB1, start, start + size)
         else:
             if not spot:
                 return LOST
             caret = spot.Clone()
             caret.MoveEndpointByRange(0, spot, 1)
-            self.release = caret.Select
-            if box.page:
-                mark.was = undo.full(mark.window, box.row)
+            if not box.still_marked(caret, "") or box.password():
+                return LOST
+            self.release = lambda: box.here(self.s) and not box.password() and box.marked(spot, want) and caret.Select()
             spot.Select()
             time.sleep(.2 if box.page else .05)
         try:
             now = mark.spot()
-            if not now or tidy(now.GetText(-1)) != want:
+            if not now or stands(now) != want or not box.still_marked(spot or now, want):
                 self.release()
                 return LOST
-            mark.held, mark.text = want, want.strip()
+            mark.region, mark.held, mark.text = now, want, want.strip()
             mark.why = "That cannot be written over" if mark.fixed() else "There is a link or a picture in it" if mark.linked(now) else ""
         except Exception:
             self.release()

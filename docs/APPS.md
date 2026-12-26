@@ -93,6 +93,12 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 
 Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No call is needed, and your voice stays on this PC, unless you chose ears on another one. In a call, "type everything I say" does the same until you say "done". The live voice gets silence meanwhile. Only words in the same breath as that sentence go to OpenAI.
 
+You can start the message in the same breath as the request. Try "Type what I say: Hi Ada." Even if the first words sound like a command, they go into the box. To finish, say "done" on its own.
+
+In English, a pause matters. "All done" on its own ends dictation. To write it and keep going, say "type the words all done" in one breath. This also works for "scratch that", "stop dictating" and "new line". Say "new line" by itself to make the actual line break.
+
+Dictation stays out of password boxes and terminals. If you move the cursor or select other words during a correction, check the message on the bar.
+
 **Say it as you would to a person.** "Tuesday, no, make that Thursday", "to the marketing team, no, to the sales team" and "scratch that" put it right. False starts and words said twice are left out. Spell a name right behind it: "Catherine, that's K-A-T-H-R-Y-N". If something could be meant as you said it, it usually stays.
 
 **Numbers, signs and lists** are written the way you would type them, and [the table below](#dictating-numbers-signs-and-lists) shows how. In a sentence about them they stay words.
@@ -158,5 +164,7 @@ The rules behind both parts were tested with written sentences and test boxes, n
 "Undo that", "undo the last three", "undo everything", "undo the rename", "put the volume back". Right after a request that can go back, a small **Undo** stands beside the bar for a few seconds. It does the same as saying "undo that".
 
 It puts back text, files, windows, settings, sound and drawings, also files it put in the Recycle Bin. What you changed yourself since then stays as you left it. What was sent, posted or deleted for good cannot be taken back, and it says so. If another program still has a file open, close it there and say "undo that" again. More than ten minutes later, "undo that" means your own last step in the app.
+
+If you changed a draft again after TerpPilot rewrote it, Undo can put your old words on the clipboard so you can paste them yourself. If the site has turned the same box into a password field, Undo leaves it alone and copies nothing.
 
 What it asks before it does it: [You stay in charge](SAFETY.md).

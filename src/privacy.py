@@ -39,6 +39,7 @@ FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
+FILES.append(("habits.new", "an unfinished save of your routines", True))
 FILES.append(("phones.json", "which phones you paired", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
@@ -572,6 +573,11 @@ class Privacy:
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
+        # Forget at the source first. A replay or caption started while we empty it
+        # must not pick up an old sample after its own copy has already been cleared.
+        for name in ("listen", "hearsay", "captions"):
+            if part := self.host.addons.get(name):
+                part.forget()
         import agentlog, extras, lastsaid, sent # here, because they need this file
         lastsaid.forget(since, s)
         sent.BOOK.forget(since)
@@ -607,14 +613,18 @@ class Privacy:
         with past.lock:
             past.done = [d for d in past.done if d.at < since]
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
+        s.truth = ("", -99.0)
+        if getattr(s, "traced", None):
+            s.traced.clear()                    # neither the next request nor the echo check gets those words
         for name, a in self.host.addons.items():
             if name == "habits":
                 a.recent = [r for r in a.recent if r[0] < since]
-                if a.state["course"].get("when", 0) >= since and not a.running:       # how far the last run got, with his words in it
-                    a.state["course"] = {}
-                    with a.lock:
-                        a.jot()
-                    a.followed()                # an open panel still shows it
+                run = a.state["course"]         # "delete everything" stops it and deletes the whole file in wipe
+                if since and run.get("when", 0) >= since and not a.running:
+                    try:
+                        a.forget_run(run)
+                    except Trouble:
+                        held.append("habits.json")
             elif name == "system":
                 a.clip.past.clear()             # it does not know when something was copied
                 a.pulse.forget(since)
@@ -624,9 +634,7 @@ class Privacy:
                     len(done) > len(a.kept["done"]) and a.save()
                 except Trouble:
                     held.append("system.json")
-            elif name == "listen":
-                a.forget()
-            elif name in ("inbox", "hearsay", "captions", "headings"):
+            elif name in ("inbox", "headings"):
                 a.forget()
             elif name == "trail":
                 a.lists = {k: x for k, x in a.lists.items() if x.when < since}        # the results he looked at

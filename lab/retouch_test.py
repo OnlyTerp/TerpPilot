@@ -107,6 +107,7 @@ class Range:
     """A piece of a text of UI Automation. The raw text has its own line breaks, and a step over one is one step or two."""
     def __init__(r, box, a, b): r.box, r.at = box, [a, b]
     def Clone(r): return Range(r.box, *r.at)
+    def Compare(r, other): return r.box is other.box and r.at == other.at
     def GetText(r, most): t = r.box.raw[slice(*r.at)]; return t if most < 0 else t[:most]
     def CompareEndpoints(r, end, other, its): return (r.at[end] > other.at[its]) - (r.at[end] < other.at[its])
     def put(r, end, i): r.at[end] = i; r.at[1 - end] = max(r.at[1 - end], i) if end == 0 else min(r.at[0], i)
@@ -133,12 +134,27 @@ class Pretend:
     def read(p): return p
     def cursor(p): return p.row
     def lines(p, box): return p.many
-    def write(p, text, many): p.keys.append(text); p.over(text.replace("\n", p.br))
+    def quit(p): return False
+    def aimed(p): pass
+    def write(p, text, many, send=None, **kw):
+        p.keys.append(text)
+        if send: return send(text)
+        p.over(text.replace("\n", p.br))
+    def chars(p, text, direct, stay, between):
+        for i, char in enumerate(text):
+            (between if i else stay)()
+            p.over(char)
     def over(p, raw): a, b = p.sel; p.raw = p.raw[:a] + raw + p.raw[b:]; p.sel = [a + len(raw)] * 2
-    def key(p, k): p.keys.append(k); a, b = p.sel; p.sel = [a - (a == b and a > 0) * (2 if p.raw[a - 2:a] == "\r\n" else 1), b]; p.over("")
-    def chord(p, k): p.keys.append(k); p.bold = tuple(p.sel) if not p.bold else None
+    def key(p, k, stay=None):
+        if stay: stay()
+        p.keys.append(k); a, b = p.sel; p.sel = [a - (a == b and a > 0) * (2 if p.raw[a - 2:a] == "\r\n" else 1), b]; p.over("")
+    def chord(p, k, stay=None):
+        if stay: stay()
+        if k == "shift+enter": return p.over(p.br)
+        p.keys.append(k); p.bold = tuple(p.sel) if not p.bold else None
     # what the box says to UI Automation
     CurrentHasKeyboardFocus, CurrentName, CurrentAriaRole = True, "Letter", ""
+    CurrentIsPassword = False
     def GetCurrentPattern(p, id): return p
     def QueryInterface(p, kind): return p
     def GetCurrentPropertyValue(p, id): return p.readonly
@@ -193,6 +209,7 @@ def box():
         except Trouble as e: got = str(e)
         check(why, (got, p.text, p.keys), (want, "one two", []))
     refuses("a password box", lambda p, h: p.row.update(is_password=True), want="Not into a password box"); refuses("a terminal", lambda p, h: setattr(h.terppilot, "risk", lambda s, w: "Run it"), want="Not into a terminal")
+    refuses("a password box despite a stale public row", lambda p, h: setattr(p, "CurrentIsPassword", True), want="Not into a password box")
     shut, closed = dictate.privacy.names.shut, dictate.gaming.closed
     try:
         dictate.privacy.names.shut = lambda *a: True; refuses("a private window", lambda p, h: None, want="You want that one left alone"); dictate.privacy.names.shut = shut

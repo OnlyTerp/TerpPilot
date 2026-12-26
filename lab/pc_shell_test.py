@@ -63,7 +63,7 @@ require(main)
 
 def panel():
     with tempfile.TemporaryDirectory() as tmp:
-        (at := Path(tmp) / "stand.js").write_text(STAND, "utf-8")
+        (at := Path(tmp) / "stand.cjs").write_text(STAND, "utf-8")
         r = subprocess.run([shutil.which("node"), str(at), str(Path(ROOT, "shell/main.js")), tmp], input="key 1\n", capture_output=True, encoding="utf-8", errors="replace", timeout=60)
     try: d = json.loads(r.stdout.splitlines()[-1])
     except (IndexError, ValueError): return check("main.js runs with the stand-in", False, r.stdout + r.stderr)
