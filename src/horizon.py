@@ -835,46 +835,50 @@ class Match:
 
 
 END_ACTION = r"(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by)"
-END_CONDITION = re.compile(
-    rf"\b{END_ACTION} (?:a )?(checkmate|stalemate)"
-    r"(?: or (checkmate|stalemate))?\b", re.I)
 END_OPTION = r"(?:if (?:at all )?possible|if (?:you|we) can|if (?:you|we) get the chance)"
 END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
-BEFORE_END = re.compile(r"\b(?:" + END_OPTION + r"|preferably|ideally|try to|aim to),? $", re.I)
-AFTER_END = re.compile(rf",? {END_OPTION}(?=[,.!?;:]|$| (?:and|then|but|{END_LINK})\b)", re.I)
+END_PREFIX = rf"(?:{END_OPTION}|preferably|ideally|try to|aim to),? (?:please )?"
+END_TAIL = rf"(?=[,.!?;:]|$| (?:and|then|but|please|for me|{END_LINK})\b)"
+AFTER_END = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?{END_TAIL}", re.I)
 END_CHOICE = r"(?:a )?(?:checkmate|(?:draw by )?(?:stalemate|repetition|agreement|insufficient material))"
+# An uninterrupted list shares its qualifier. A fallback can have its own.
+END_LIST = rf"{END_CHOICE}(?:, {END_CHOICE})*(?:,? or {END_CHOICE})?(?: will do)?"
+END_CONDITION = re.compile(rf"\b({END_PREFIX})?{END_ACTION} (?=(?:a )?(?:checkmate|stalemate|draw by )){END_LIST}\b", re.I)
 END_FALLBACK = re.compile(
-    rf"[,.;:]? {END_LINK},? (?:{END_ACTION} )?{END_CHOICE}(?:, {END_CHOICE})*"
-    rf"(?:,? or (?:{END_ACTION} )?{END_CHOICE})?"
-    rf"(?: will do)?(?=[,.!?;:]|$| (?:and|then|but|please|{END_OPTION})\b)", re.I)
+    rf"[,.;:]? {END_LINK},? (?:please )?({END_PREFIX})?(?:{END_ACTION} )?{END_LIST}"
+    rf"(?={END_TAIL}| {END_OPTION}\b)", re.I)
 END_REASON = re.compile(
     r"\b(checkmate|stalemate|time(?:out)?|resignation|resign(?:ed|s)|forfeit|abandonment|"
     r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
 
 
+def required_endings(text):
+    """Follow connected alternatives through the last required finish.
+    A later independent instruction starts with an empty set of choices."""
+    cursor = 0
+    while part := END_CONDITION.search(text, cursor):
+        choices, required = [], 0
+        while part:
+            choices.extend(END_REASON.findall(part[0].casefold()))
+            option = AFTER_END.match(text, part.end())
+            if not (part[1] or option):
+                required = len(choices)
+            cursor = option.end() if option else part.end()
+            part = END_FALLBACK.match(text, cursor)
+        if required:
+            yield list(dict.fromkeys(choices[:required]))
+
+
 def ending_mismatch(goal, lines):
     """A result can prove the game ended without proving the requested ending."""
-    text = order(goal)
-    for request in END_CONDITION.finditer(text):
-        option = AFTER_END.match(text, request.end())
-        fallback = END_FALLBACK.match(text, option.end() if option else request.end())
-        # A required fallback makes the alternatives a condition. If both
-        # are preferences, keep looking for a separate required finish.
-        if fallback and not AFTER_END.match(text, fallback.end()):
-            wanted = END_REASON.findall(text[request.start():fallback.end()].casefold())
-            break
-        if not option and not BEFORE_END.search(text, 0, request.start()):
-            wanted = [word.casefold() for word in request.groups() if word]
-            break
-    else:
-        return None
     reasons = {word.casefold() for line in lines for word in END_REASON.findall(line)}
-    if len(reasons) != 1:
-        return "unverified", "I couldn't confirm that it ended by " + " or ".join(wanted) + "."
-    reason = reasons.pop()
-    if reason not in wanted:
-        cause = {"time": "timeout", "resigns": "resignation", "resigned": "resignation"}.get(reason, reason)
-        return "fail", "It ended by " + cause + ". You asked for " + " or ".join(wanted) + "."
+    for wanted in required_endings(order(goal)):
+        if len(reasons) != 1:
+            return "unverified", "I couldn't confirm that it ended by " + " or ".join(wanted) + "."
+        reason = next(iter(reasons))
+        if reason not in wanted:
+            cause = {"time": "timeout", "resigns": "resignation", "resigned": "resignation"}.get(reason, reason)
+            return "fail", "It ended by " + cause + ". You asked for " + " or ".join(wanted) + "."
     return None
 
 

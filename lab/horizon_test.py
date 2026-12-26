@@ -757,6 +757,25 @@ class Turns(unittest.TestCase):
             w.mark(line + "\nOpponent is thinking")
             self.assertFalse(horizon.result(dict(proof=[dict(shows=claim)]), w))
 
+    def test_advice_qualifies_its_own_list_of_endings(self):
+        first = "Play chess and end with checkmate if possible"
+        two = first + ", otherwise stalemate, if possible"
+        three = two + ", otherwise a draw by repetition"
+        self.assertEqual(list(horizon.required_endings(two + " please")), [])
+        self.assertEqual(list(horizon.required_endings(three)), [["checkmate", "stalemate", "repetition"]])
+        for won in ["White won by checkmate", "Draw by stalemate", "Draw by repetition"]:
+            self.assertIsNone(horizon.ending_mismatch(three, [won]))
+        for wanted in (three, two + " please, otherwise end in a draw by repetition",
+                       first + ", otherwise if possible, end with stalemate, otherwise a draw by repetition"):
+            self.assertEqual(horizon.ending_mismatch(wanted, ["White won on time"])[0], "fail")
+            self.assertEqual(horizon.ending_mismatch(wanted, ["White won"])[0], "unverified")
+        for optional in (two + " please", three + ", if possible", three + " if you can, please."):
+            self.assertIsNone(horizon.ending_mismatch(optional, ["White won on time"]))
+        self.assertEqual(list(horizon.required_endings(two + ". But end with checkmate.")), [["checkmate"]])
+        self.assertEqual(list(horizon.required_endings(three + ". Also end with stalemate.")),
+                         [["checkmate", "stalemate", "repetition"], ["stalemate"]])
+        self.assertEqual(horizon.ending_mismatch(three + ". Also end with stalemate.", ["Draw by repetition"])[0], "fail")
+
     def test_end_preferences_do_not_require_an_optional_result(self):
         fallback = " and end with checkmate if you can, otherwise end with stalemate"
         preferences = " and end with checkmate if possible, otherwise end with stalemate, if possible"
