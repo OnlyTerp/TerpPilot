@@ -103,6 +103,7 @@ class Assistant:
         self.begun: tuple[str, float] | None = None         # "Open", and then a pause
         self.voice_state, self.quiet_since = "off", 0.0
         self.pressed = self.released = 0.0
+        self.key_source: object | None = None
         self.is_down = self.pushing = self.end_after = self.settling = False
         self.spoke = -99.0
         self.halting = self.instead = self.locked = self.looking = self.numbered = self.closing = self.cut_off = False
@@ -257,8 +258,12 @@ class Assistant:
     def hang_up(self) -> None:
         self._do(self._hang_up)
 
-    def key(self, down: bool) -> None:
-        self._do(self._key_down if down else self._key_up)
+    def key(self, down: bool, source: object | None = None) -> None:
+        self._do(self._key_down if down else self._key_up, source)
+
+    def cancel_key(self, source: object) -> None:
+        """A shortcut went away while held. Discard only the call that press opened."""
+        self._do(self._key_up, source, cancel=True)
 
     def mute(self, on: bool | None = None) -> None:
         self._do(self._mute, on)
@@ -414,21 +419,28 @@ class Assistant:
                 log.error("voice.%s: %s", what, trace(e))
         return None
 
-    def _key_down(self) -> None:
+    def _key_down(self, source: object | None) -> None:
         if self.is_down and time.monotonic() - self.pressed < .5:              # the keyboard repeats it
             return
-        self.pressed, self.is_down, self.pushing = time.monotonic(), True, not self.open
+        self.pressed, self.is_down, self.key_source = time.monotonic(), True, source
         if self.open:
             return self._end()
         self._open()
         if self.open:
+            self.pushing = True
             self._voice("press")                                               # as long as it is held, a pause does not end the sentence
 
-    def _key_up(self) -> None:
-        self.is_down = False
-        if self.open:
-            self._voice("release")
-        if not self.pushing or time.monotonic() - self.pressed <= PUSH or not self.open:
+    def _key_up(self, source: object | None, cancel: bool = False) -> None:
+        if not self.is_down or source is not self.key_source:
+            return
+        self.is_down, self.key_source = False, None
+        if not self.open or not self.pushing:
+            return
+        self.pushing = False
+        if cancel:
+            return self._hang_up()              # no release timer and no final transcription
+        self._voice("release")
+        if time.monotonic() - self.pressed <= PUSH:
             return
         self.end_after = self.settling = True                                  # the last word may still be on its way
         self.released = time.monotonic()
@@ -486,7 +498,7 @@ class Assistant:
             self._voice("stop")
         if not keep and self.job:
             self.sheet += 1                     # what should be written after this job is not any more: nobody knows where the cursor is then
-        self.open = self.dictating = self.muted = self.end_after = self.settling = False
+        self.open = self.dictating = self.muted = self.end_after = self.settling = self.pushing = False
         self.partial, self.loudness, self.held_final = "", 0.0, None
         if not self.busy:
             self.phase = "asleep"
@@ -817,6 +829,7 @@ class Assistant:
             self.phase, self.since, self.line, self.sub, self.yours, self.took = "working", time.time(), n.shown or n.goal, "", True, ""
             if n.source != "you":
                 self.line, self.yours = f"{cut(n.source, 30)}: {self.line}", False
+                self._snap()                  # name the guest before its worker can act, even with more events queued
         talk = tuple(self.talk_) if n.source == "you" else ()                  # what the user said is not told to another program
         threading.Thread(target=self._work, args=(n, quick, more, talk, self.writer), name="job", daemon=True).start()
 
