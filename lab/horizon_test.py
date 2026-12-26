@@ -314,7 +314,8 @@ class Turns(unittest.TestCase):
         self.assertTrue(all("Notepad was already opened" in b.prompts[0] for b in made))
 
     def test_until_i_say_stop_is_not_dictation(self):
-        for goal in ("Play chess until I say stop", "Play a game of chess for me until I tell you to stop",
+        for goal in ("Play a full game of chess for me", "Play a game of chess for me and don’t stop after three moves",
+                     "Play chess until I say stop", "Play a game of chess for me until I tell you to stop",
                      "Play chess until I say “stop”", 'Play chess until I say "stop"'):
             with self.subTest(goal=goal):
                 w, offered = Stage(True), []
@@ -331,7 +332,9 @@ class Turns(unittest.TestCase):
         self.assertTrue(horizon.chess("Play chess and don't stop until I say stop", None, []))
         for other in ("Play chess for one move until I say stop", "How should I play chess until I say stop?",
                       "Play chess for three moves or until I say stop", "Play chess for two minutes or until I say stop",
-                      "Play chess for 3 moves", "Play chess for twenty five moves", "Play a chess puzzle",
+                      "Play chess for 3 moves", "Play chess for three moves", "Play chess for twenty five moves", "Play a chess puzzle",
+                      "Play chess, don't stop after three moves but stop after five moves",
+                      "Play a full game of chess for two minutes", "Don't play a full game of chess",
                       "Say play chess until I say stop", 'Type "play chess until I say stop"', "Don't play chess",
                       "Play chess and say the moves", "Explain how to play chess", "Read ‘play chess’ aloud"):
             self.assertFalse(horizon.chess(other, None, []), other)
@@ -407,6 +410,7 @@ class Turns(unittest.TestCase):
     def test_a_stale_opponent_label_cannot_hide_a_new_turn_or_result(self):
         for status, field, fresh in (("Opponent is thinking", "words", "Playing White. Your turn. Click a piece."),
                                      ("Opponent is thinking", "ocr", "White won by checkmate"),
+                                     ("Opponent is thinking", "ocr", "It’s your move!"),
                                      ("Ready", "ocr", "It's your move!")):
             w, ticks = Stage(), Fake(now=0)
             w.mark(status)

@@ -13,8 +13,10 @@ PATIENCE = 8                   # calls without an advance, not calls in a job
 RECENT = 96
 MOST = 150                     # beyond this, a changing screen alone no longer earns more calls
 CLOCK = re.compile(r"(?<!\d)(?:\d{1,2}:){1,2}\d{2}(?:[.,]\d+)?(?:\s*[ap]m)?\b|\b\d+ (?:seconds?|minutes?|hours?) (?:ago|left|remaining)\b", re.I)
-MATCH = re.compile(r"\b(?:finish|win|play(?: out)?)\s+(?:(?:me|this|the|my|a|our|current|whole|entire|online|new)\s+)*(?:chess|game\b)", re.I)
-ONE = re.compile(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|single|next|first|last|a|\d+) moves?\b|"
+MATCH = re.compile(r"\b(?:finish|win|play(?: out)?)\s+(?:(?:me|this|the|my|a|our|current|full|whole|entire|online|new)\s+)*(?:chess\b|game\b)", re.I)
+MOVE_COUNT = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|single|next|first|last|a|\d+) moves?\b"
+NOT_A_LIMIT = re.compile(r"\b(?:don't|do not|never) stop after (?:just |only )?" + MOVE_COUNT, re.I)
+ONE = re.compile(r"\b" + MOVE_COUNT + r"|"
                  r"\b(?:for|only|just|next) (?:[\w-]+ ){1,4}moves?\b|\b(?:seconds?|minutes?|hours?|puzzles?|lessons?|"
                  r"how|why|help|teach|explain|type|write|say|tell me|what|could i|can i|should i|search|find)\b", re.I)
 WIN = re.compile(r"\b(?:(?:you|white|black|i) (?:have |has )?(?:won|wins?)|victory|checkmate|(?:your )?opponent resign(?:ed|s))\b|(?<![\d-])(?:1-0|0-1)(?![\d-])", re.I)
@@ -230,7 +232,11 @@ def chess(goal, window, talk):
     # "Say" in the owner's stop condition is not a request to dictate.
     command = UNTIL.sub(" ", order(goal))
     request = MATCH.search(command)
-    if not request or ONE.search(command) or LITERAL.search(command, 0, request.end()):
+    if not request or LITERAL.search(command, 0, request.end()):
+        return False
+    # “Don't stop after three moves” is not a three-move limit. Keep any
+    # other bounds in that request, including a later explicit stopping point.
+    if ONE.search(NOT_A_LIMIT.sub(" ", command)):
         return False
     where = " ".join((goal, getattr(window, "title", "") or "", getattr(window, "url", "") or "",
                       *(x for x in talk if x.startswith("user:"))))
@@ -364,6 +370,7 @@ def waiting(window, game):
 def board_ready(window):
     """Only shorten a wait. Reading a turn or a score never proves a win."""
     for line in board_lines(window):
+        line = line.translate(PUNCTUATION)
         if re.search(r"(?i)(?:^|[.!?]\s+)(?:it(?:'s| is) )?your (?:turn|move)(?:[.!:]|$)", line.strip()):
             return True
         if (WIN.search(line) or OVER.search(line)) and not PREDICTION.search(line):
