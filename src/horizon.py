@@ -74,6 +74,64 @@ CONDITION = re.compile(
     r"|(?:don['’]t|do not|never|not to|without) (?:finish(?:ing)?|complet(?:e|ing)|keep (?:on )?playing"
     r"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b", re.I)
 EARLY_END = re.compile(r"\b(?:until|till) (?!(?:" + OWNER_STOP + "|" + GAME_END + "))", re.I)
+# Only the play directive sets the game horizon. A report can ask about
+# outcomes, and reports and analysis can have their own timing. Recognize
+# complete objects only. A separate command or unknown 'or' stays intact.
+TIME_REFERENCE = (
+    r"(?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|"
+    r"(?:(?!(?:and|then|but|or|stop|pause|quit|play|finish|until)\b)[\w'’-]+ ){0,4}"
+    r"(?:(?:allotted|remaining|available|agreed|appointed|specified) time|time (?:limit|remaining)|"
+    r"seconds?|minutes?|hours?|days?|weeks?|months?|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
+    r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
+REPORT_VERB = r"(?:report|tell me|show me|let me know)"
+DETAIL_END = r"(?![.,;!?]? or\b)(?=$|[.,;!?]| (?:and|but|then)\b)"
+DETAIL_TIME = rf" (?:at|by|within|before|after|no later than) {TIME_REFERENCE}"
+RESULT_REASON = r"(?:(?:by|on|in|with) )?(?:checkmate|stalemate|time|timeout|resignation|repetition|agreement|insufficient material)"
+RESULT_QUESTION = re.compile(
+    rf"\b{REPORT_VERB} (?:whether|if|how) (?:(?:you|i|we|they|it|the game) )?"
+    rf"(?:win|won|lose|lost|draw|drew|end|ended)(?: {RESULT_REASON})?"
+    rf"(?: or (?:win|lose|draw|{RESULT_REASON}))*(?P<when>{DETAIL_TIME})?{DETAIL_END}", re.I)
+TIMED_DETAIL = re.compile(
+    rf"\b(?P<detail>{REPORT_VERB} (?:who won|(?:the )?(?:final )?(?:score|result|winner))"
+    r"|(?P<analysis>(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match)))"
+    rf"{DETAIL_TIME}{DETAIL_END}", re.I)
+
+
+def _play_terms(text, outstanding=None):
+    """Match the game without treating its clock or report time as a deadline.
+    Preserve separate directives. Verification of a game can't schedule a report."""
+    def retain(match):
+        if outstanding is not None:
+            outstanding.add("analysis" if match["analysis"] else "report")
+        return match["detail"]
+
+    text = re.sub(r"\bat (?:\d{1,3}\s*[+|]\s*\d{1,3}(?!\d)|(?:a |the )?(?:\d+|\w+)[ -]minutes? time controls?\b)", " ", text, flags=re.I)
+    text = RESULT_QUESTION.sub(r"report the result\g<when>", text)
+    text = TIMED_DETAIL.sub(retain, text)
+    # "Tell me a move" requests advice. "Tell me the result" does not.
+    return re.sub(rf"\btell me (?:who won|(?:the )?(?:final )?(?:score|result|winner)){DETAIL_END}",
+                  "report the result", text, flags=re.I)
+
+
+def unscheduled(goal):
+    pending = set()
+    _play_terms(order(goal), pending)
+    return " or ".join(sorted(pending))
+
+
+# Scope bare "by" and "before" to play or a new clause. "Within" must
+# introduce a time reference, since it can also describe a location.
+DEADLINE = re.compile(
+    r"\b(?:(?:no|not|never) (?:any )?(?:later than|longer than|past|beyond|after)|at (?:the )?(?:very )?latest"
+    r"|(?:is|as) (?:my |our |the )?(?:deadline|cut[- ]?off)|(?:deadline|cut[- ]?off) (?:is|of|at)"
+    rf"|(?:at|past|within) {TIME_REFERENCE})\b"
+    r"|(?:^|[.,;:!?] |\b(?:but|or|and|then|chess|game|match|checkmate|stalemate|repetition|agreement|insufficient material"
+    r"|be done|be finished|wrap (?:it )?up|finish|stop|pause|halt|quit|end) )"
+    r"(?:please )?(?:by(?! (?:checkmate|stalemate|repetition|agreement|insufficient material"
+    r"|using|playing|opening|controlling|developing|attacking|defending|castling)\b)"
+    r"|before(?! (?:moving|making|choosing|playing|castling|attacking|you move)\b)"
+    r"|(?:earlier|sooner) (?:if|when|once|than))\b", re.I)
+AWAY = re.compile(r"\bwhile (?:(?:i(?:'m| am)|we(?:'re| are)|you(?:'re| are)) )?(?:away|gone|out|busy|offline|asleep)\b", re.I)
 PHASE_LIMIT = re.compile(r"\b(?:(?:through|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?|to )(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))", re.I)
 HAND_BACK = re.compile(r"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b", re.I)
 TACTIC = re.compile(r"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) " + ENDPOINT, re.I)
@@ -459,9 +517,11 @@ class Watch:
 
 def chess(goal, window, talk):
     """A whole game, including 'win the game' after the owner named chess."""
-    command = order(goal)
+    command = _play_terms(order(goal))
     if recurring := RECURRING_TURN.fullmatch(command):
         command = recurring["game"] + (recurring["end"] or "")
+    if DEADLINE.search(command) or AWAY.search(command):
+        return False
     # "Say" in the owner's stop condition is not a request to dictate.
     command = UNTIL.sub(" ", command)
     request = MATCH.search(command)
@@ -482,7 +542,7 @@ def chess(goal, window, talk):
     # Keep an explicit handoff even if the same sentence contains advice.
     limit = handoff if execute else STRATEGY.sub(" ", handoff)
     limits = TACTIC_CONDITION.sub(r"\1 ", command)
-    if RESTRICT_MOVES.search(command) or CONDITION.search(limits) or EARLY_END.search(limits):
+    if RESTRICT_MOVES.search(command) or CONDITION.search(limits) or _early_end(limits):
         return False
     if PHASE_LIMIT.search(handoff) or HAND_BACK.search(handoff) or PART.search(OPENING_STYLE.sub(" ", OPENING_ADVICE.sub(r"\1", limit))):
         return False
@@ -834,7 +894,102 @@ class Match:
         return advanced
 
 
-def ending(outcome, goal, talk):
+END_ACTION = r"(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by)"
+END_OPTION = r"(?:if (?:at all )?possible|if (?:you|we) can|if (?:you|we) get the chance)"
+END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
+END_PREFIX = rf"(?:{END_OPTION}|preferably|ideally|try to|aim to),? (?:please )?"
+END_TAIL = r"(?:[,.!?;:]|$| (?:and|then|but|please|for me)\b)"
+# A comma before an unrecognized "or" still leaves a possible early stop.
+END_BOUNDARY = re.compile(END_TAIL, re.I)
+UNKNOWN_ALTERNATIVE = re.compile(r"[.,;:!?]? or\b", re.I)
+AFTER_END = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?(?={END_TAIL}| {END_LINK}\b)", re.I)
+END_CHOICE = r"(?:a )?(?:checkmate|(?:draw by )?(?:stalemate|repetition|agreement|insufficient material))"
+# A bare comma may introduce an exclusion. Accept through the last "or",
+# or the entire list when it closes with "whichever comes first".
+END_FIRST = r"whichever (?:comes |happens |is )?(?:first|earlier|sooner)"
+END_MARKER = r" (?:only|will do)"
+END_AFTER = rf"(?={END_TAIL}|{END_MARKER}\b| (?:{END_OPTION}|{END_FIRST}|{END_LINK})\b)"
+END_ITEM = re.compile(rf"(?:{END_MARKER})?(?:(?P<either>,? or )|, )(?:(?P<verb>{END_ACTION}) )?{END_CHOICE}{END_AFTER}", re.I)
+END_ORDER = re.compile(rf",? {END_FIRST}(?={END_TAIL})", re.I)
+END_CLOSE = re.compile(rf"{END_MARKER}(?={END_TAIL}| (?:{END_OPTION}|{END_LINK})\b)", re.I)
+END_CONDITION = re.compile(rf"\b({END_PREFIX})?{END_ACTION} (?=(?:a )?(?:checkmate|stalemate|draw by )){END_CHOICE}\b", re.I)
+END_FALLBACK = re.compile(
+    rf"[,.;:]? {END_LINK},? (?:please )?({END_PREFIX})?(?:{END_ACTION} )?{END_CHOICE}{END_AFTER}", re.I)
+# A condition in an explanation or a request to report the result cannot
+# introduce an additional requirement for how the game must end.
+END_MENTION = re.compile(
+    r"\b(?:if|when|whether|unless|in case|how|why) (?:(?:you|we|i|they|it|the (?:game|match)) )?"
+    r"(?:(?:can|could|did|do|should|might|happen to|manage to|eventually|actually|ever|also) )*$", re.I)
+END_REASON = re.compile(
+    r"\b(checkmate|stalemate|time(?:out)?|resignation|resign(?:ed|s)|forfeit|abandonment|"
+    r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
+
+
+def _end_list(text, part):
+    """Return the confirmed list boundary and whether a new verb overrides
+    a leading preference. A trailing qualifier still governs the whole list."""
+    cursor = accepted = part.end()
+    repeated = new_verb = False
+    while item := END_ITEM.match(text, cursor):
+        cursor = item.end()
+        repeated |= bool(item["verb"])
+        if item["either"]:
+            accepted, new_verb = cursor, repeated
+    if cursor > part.end() and (order := END_ORDER.match(text, cursor)):
+        return order.end(), repeated
+    close = END_CLOSE.match(text, accepted)
+    return close.end() if close else accepted, new_verb
+
+
+def _early_end(text):
+    """An unknown 'until' still limits play, including a partial list."""
+    cursor = 0
+    for start, end, _ in _ending_clauses(text):
+        if EARLY_END.search(text, cursor, start) or UNKNOWN_ALTERNATIVE.match(text, end):
+            return True
+        cursor = end if END_BOUNDARY.match(text, end) else start
+    return bool(EARLY_END.search(text, cursor))
+
+
+def _ending_clauses(text):
+    """Follow connected alternatives through the last required finish.
+    A later independent instruction starts with an empty set of choices."""
+    cursor = 0
+    while part := END_CONDITION.search(text, cursor):
+        start = part.start()
+        mention = END_MENTION.search(text, cursor, part.start())
+        choices, required = [], 0
+        while part:
+            end, new_verb = _end_list(text, part)
+            choices.extend(END_REASON.findall(text[part.start():end].casefold()))
+            option = AFTER_END.match(text, end)
+            if not option and (not part[1] or new_verb):
+                required = len(choices)
+            cursor = option.end() if option else end
+            part = END_FALLBACK.match(text, cursor)
+        yield start, cursor, [] if mention else list(dict.fromkeys(choices[:required]))
+
+
+def required_endings(text):
+    for _, _, choices in _ending_clauses(_play_terms(text)):
+        if choices:
+            yield choices
+
+
+def ending_mismatch(goal, lines):
+    """A result can prove the game ended without proving the requested ending."""
+    reasons = {word.casefold() for line in lines for word in END_REASON.findall(line)}
+    for wanted in required_endings(order(goal)):
+        if len(reasons) != 1:
+            return "unverified", "I couldn't confirm that it ended by " + " or ".join(wanted) + "."
+        reason = next(iter(reasons))
+        if reason not in wanted:
+            cause = {"time": "timeout", "resigns": "resignation", "resigned": "resignation"}.get(reason, reason)
+            return "fail", "It ended by " + cause + ". You asked for " + " or ".join(wanted) + "."
+    return None
+
+
+def ending(outcome, goal, talk, *, evidence=()):
     """A final score shows who won. Only call it a requested win when
     the winner is known to be the owner's side."""
     if not outcome:
@@ -844,7 +999,9 @@ def ending(outcome, goal, talk):
         saw = "The game ended in a draw by stalemate."
     elif re.match(r"(?i)drawn? by ", outcome):
         saw = "The game ended in a draw by " + outcome.split(" ", 2)[-1] + "."
-    request = order(goal)
+    if problem := ending_mismatch(goal, evidence or [outcome]):
+        return problem[0], saw + " " + problem[1]
+    request = _play_terms(order(goal))
     either = WIN_OR_DRAW.match(request)
     if not either and not re.search(r"\bwin\b(?! or lose\b)", request, re.I):
         return "done", saw
