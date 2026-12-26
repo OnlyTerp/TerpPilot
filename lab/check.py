@@ -31,7 +31,7 @@ TESTS.append("wake_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS.append("scrub_test.py")
-LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he ar hi ja zh ko th")
+LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
 TESTS.append("harms_test.py")
 STRICT.add("browsers")          # which windows are private
@@ -607,7 +607,7 @@ SECONDS = {"soak_test.py forgets net brain limit without handless barred disk fi
            "settingsdeep_test.py": 20, "undodeep_test.py": 30, "addon_together_test.py": 60}
 
 
-for test, times in [("wordsdeep_test.py", (40, 70, 70)), ("quiz_test.py", (9, 65, 80))]:
+for test, times in [("wordsdeep_test.py", (40, 70, 45, 50)), ("quiz_test.py", (9, 65, 45, 40))]:
     SECONDS.update({test + codes: seconds for codes, seconds in zip(LANGUAGE_GROUPS, times)})
 
 
