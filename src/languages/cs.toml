@@ -1,6 +1,5 @@
 # Czech. What each list means stands at the top of ../languages.toml and in README.md beside this file.
 # "jo" and "no" are said while listening, and "no" is a no in English: neither counts as a yes. "jo" in front of a real yes or an order does no harm.
-here = ["tady", "tu", "na této", "na tomto", "v tomto", "v této", "na téhle", "v tomhle"]
 
 [cs.wants]
 routine = ["když řeknu", "(pokaždé|vždy|vždycky|kdykoli|kdykoliv) když", "(kdykoli|kdykoliv|jakmile|až) řeknu", "(rutina|rutinu|rutiny|rutině|rutin)", "(režim|režimu)", "(makro|makra)", "(zkratka|zkratku|zkratky|zkratce)", "(pojmenuj|pojmenujte|pojmenovat|nazvi)", "říkej (tomu|mu|jí)", "(ulož|uložte|uložit) (to|ho|ji|mi|si|tohle|toto)", "(zapamatuj|zapamatujte|pamatuj|zapamatovat)", "(přidej|přidejte|přidat|doplň|doplnit)",
@@ -23,6 +22,7 @@ schedule = ["{n} (ledna|února|března|dubna|května|června|července|srpna|zá
 not = ["(dobré|dnes|dneska|včera) ráno", "(dobrý|včera) večer", "(dobré|včera|dnes|dneska) (dopoledne|odpoledne) (jsem|jsme|byl|byla|bylo)", "včera (ráno|dopoledne|odpoledne|večer|v noci)"]
 
 [cs]
+here = ["tady", "tu", "na této", "na tomto", "v tomto", "v této", "na téhle", "v tomhle"]
 before = ["nejdřív", "nejprve", "předtím", "napřed"]
 name = "Čeština"
 english = "Czech"

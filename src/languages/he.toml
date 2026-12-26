@@ -1,5 +1,4 @@
 # Hebrew. The comment at the top of ../languages.toml says what every list is for, README.md here what [he.presses] and [he.names] are.
-on = ["(המשך|להמשיך|הבא|אישור|אוקיי|בסדר)", "(סיום|בוצע|החל|התחל|שמור|שמירה|הבנתי|אני מבין|אני מבינה|אני בטוח|אני בטוחה)"]         # buttons that only go on, or say yes without saying to what
 #
 # "The", "in", "to", "from", "and" and "that" are one letter in front of the word, without a space: ה ב ל מ ו ש. So "ב{site}" and "ל{x}" have the hole right behind the letter,
 # and the same once more with a space, for "ב-YouTube". "and" has the verbs with a ו in front of them, or a second order would end up in the name of the first. Those with
@@ -223,6 +222,7 @@ lead = ["בבקשה", "נא", "אנא", "אז", "עכשיו", "גם", "וגם", 
 mine = ["צריך", "צריכה", "צריכים", "חייב", "חייבת", "חייבים", "הוא", "היא", "הם", "הן", "אנחנו", "אמר", "אמרה", "ניסיתי", "ניסה", "ניסתה", "שכחתי", "שכח", "שכחה", "קשה", "קל", "מנסה", "מתכוון", "מתכוונת", "אמא", "אבא", "הצלחתי", "מצליח", "מצליחה", "יכולתי", "עליי", "עלי", "עליו", "עליה", "חשוב", "כדאי", "היה", "הייתי", "הוא רוצה", "היא רוצה"]
 
 [he.presses]
+on = ["(המשך|להמשיך|הבא|אישור|אוקיי|בסדר)", "(סיום|בוצע|החל|התחל|שמור|שמירה|הבנתי|אני מבין|אני מבינה|אני בטוח|אני בטוחה)"]         # buttons that only go on, or say yes without saying to what
 backs = ["ביטול", "בטל", "לבטל", "חזרה", "חזור", "אחורה", "השאר", "שמור"]
 pushes = ["אלחץ", "ללחוץ", "לוחץ"]
 unsubscribe = ["(ביטול|בטל|בטלי|בטלו|לבטל) [את ](מינוי|המינוי|מנוי|המנוי)", "(ביטול|בטל|בטלי|בטלו|לבטל) [את ](הרשמה|ההרשמה|הרישום)", "(הסר|הסרה|הסירו|להסרה|להסיר) [אותי ](מרשימת התפוצה|מרשימת הדיוור|מרשימת הדואר|מרשימות התפוצה|מהרשימה|מרשימת תפוצה)", "(הסר|הסירו) אותי", "הפסקת קבלת"]

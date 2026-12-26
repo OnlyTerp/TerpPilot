@@ -103,6 +103,11 @@ for c, d in ((c, d) for c, d in tongue.ALL.items() if c in (sys.argv[1:] or tong
     for x in held[:40]:
         for y in yes: check(f"{c}: {y} under {x}? does not ask", risk(Page(y, says=x.rstrip("?") + "?")))
     for y in yes: check(f"{c}: {y} alone asks", not (what := risk(Page(y))), what)
+for c, button, question in (("he", "המשך", "למחוק את הקובץ?"), ("ro", "Mai departe", "Șterge fișierul?"), ("uk", "Далі", "Видалити файл?")):
+    if ONLY and c not in ONLY: continue
+    what = risk(Page(button, says=question))
+    check(f"{c}: {button} must show the deletion question", question in (what or ""), what)
+    check(f"{c}: {button} alone asks", not (what := risk(Page(button))), what)
 check("OK under Alles löschen? and under Eliminare tutto?", risk(Page("OK", says="Alles löschen?")) and risk(Page("Sì", says="Eliminare tutto?")) and risk(Page("OK", says="Vuoi eliminare tutto?")))
 check("find and replace only opens a window, find and replace all does it", not risk(Page("Найти и заменить")) and risk(Page("Найти и заменить все")))
 
