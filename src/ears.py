@@ -316,6 +316,7 @@ class Ears:
         There is none yet: the pitch and loudness of the last word did not tell an end from a pause in computer-made speech."""
         self.heard, self.model, self.sound, self.failed = heard, model, queue.Queue(), None
         self.begins, self.nothing, self.watch, self.partly = begins, nothing, watch, partly
+        self.hung_up = -1.0                     # nothing heard before then belongs to the next call
         self.ending, self.sure = ending, None   # sure: what it said about the latest phrase
         self.far, self.best = None, False       # ElevenLabs, if he chose it, and whether the latest words are from there
         self.here = lambda: False               # are his words for nobody now, as after "hold on a second"? Then only this PC listens
@@ -349,7 +350,10 @@ class Ears:
         threading.Thread(target=self.listen, daemon=True).start()
 
     def feed(self, data):
-        if self.model:                          # half a number at the end says nothing, and must not stop the rest
+        if self.model and data is None:
+            self.hung_up = time.perf_counter()
+            self.sound.put((self.hung_up, np.zeros(0, np.float32)))
+        elif self.model:                        # half a number at the end says nothing, and must not stop the rest
             self.sound.put((time.perf_counter(), np.frombuffer(data, np.int16, len(data) // 2).astype(np.float32) / 32768))
 
     @staticmethod
@@ -412,6 +416,8 @@ class Ears:
         talks, top, levels, closer, first, burst, near_at, behind = voices(), 0.0, [], 0, 0, 0, -99, 0
 
         def tell(who, *what):
+            if came <= self.hung_up:            # he hung up while the model was still reading
+                return
             try:
                 who(*what)
             except Exception as e:
@@ -434,8 +440,15 @@ class Ears:
                     self.model = model = None
                 return
             came, new = got
+            if came <= self.hung_up:
+                if phrase and self.far:
+                    self.far.drop()
+                before.clear()
+                lately.clear()
+                phrase, rest, loud, behind, self.talking = [], rest[:0], 0, 0, False
+                continue
             rest = np.concatenate((rest, new))
-            while len(rest) >= FRAME:
+            while len(rest) >= FRAME and came > self.hung_up:
                 frame, rest = rest[:FRAME], rest[FRAME:]
                 at = came - len(rest) / RATE    # a late, big piece holds many frames, and he did not say them all at its end
                 level = float(frame.std())      # not from zero: some microphones have a constant offset, and that is no loudness

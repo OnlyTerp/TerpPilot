@@ -70,6 +70,11 @@ def rules():
     check("the call comes up meanwhile", s.start("v=0", None) and s.state == "live"); hear(quiet(.3)); check("then the usual ears have the sound again", (w.mode, came("catch")[-1]["on"]), ("", False)); hear(noise(.5)); check("all of it, and nobody else", (len(fed) >= 15, len(asks)), (True, 1))
     check("such a call ends sooner when nobody speaks", (s.idle, s.soon), (app.BRIEF, -99)); s.active, s.moved = "x", time.time() - 100; time.sleep(2.3); check("but not while it works", s.state, "live"); s.active, s.moved = None, time.time() - 100; busy, s.host.busy = s.host.busy, lambda: True; time.sleep(2.3); check("nor while something waits for his password, or a lesson goes on", s.state, "live"); s.host.busy = busy; check("it ends by itself", until(lambda: s.state == "idle", 5), True)
     s.start("v=0", None); check("a call he starts with Talk waits as long as ever", s.idle, 0); s.end("", s.call)
+    # He hangs up before he has finished saying what he wanted. The microphone opens again for the phrase alone.
+    yes[0], said[0], was, s.written = True, "Hey Terp, open the calculator.", s.written, asks.append
+    asks.clear(); hear(quiet(), noise(2)); check("he is still speaking behind the phrase", w.mode, "said"); yes[0] = False
+    s.start("v=0", None); s.end("", s.call); hear(quiet()); said[0] = "Open the calendar."; hear(noise(1), quiet())
+    check("after he hangs up it waits for the phrase again", (w.mode, asks), ("", [])); w.over(); s.written = was
     # an answer is never taken out of these words
     s.terppilot.window = None; got = []; t = threading.Thread(target=lambda: got.append(s.ask_him("Send it", "to Ada")), daemon=True); t.start(); until(lambda: s.pending); s.pending["put"] = s.pending["at"]; asks.clear()
     for words_ in ("Hey Terp, yes, do it.", "Hey Terp. Go ahead."):

@@ -96,6 +96,8 @@ class Phrase:
 class Wake:
     """One thread takes in the sound, so that what he does and what he says come in the order in which they happened."""
 
+    hung_up = -1.0
+
     def __init__(self, session):
         self.s, self.sound, self.phrase, self.told = session, queue.Queue(), "", None
         self.spoken = False                     # what the program is given now he has said, and not typed
@@ -143,6 +145,12 @@ class Wake:
         if self.mode == "held":
             self.sound.put("release" if held else "tap")
 
+    def hang_up(self):
+        """He hung up in the middle of the request behind his phrase. What comes next needs a phrase of its own."""
+        if self.mode:
+            self.hung_up = time.perf_counter()
+            self.sound.put((self.hung_up, b""))
+
     def close(self):
         self.sound.put(None)
 
@@ -177,7 +185,7 @@ class Wake:
                 x = self.sound.get()
                 if x is None:                   # the end of it all
                     return self.sound.put(x)
-                if isinstance(x, tuple):
+                if isinstance(x, tuple) and x[0] > self.hung_up:
                     self.s.ears.feed(x[1])
         self.s.push(t="catch", on=False)
 
@@ -195,12 +203,16 @@ class Wake:
                 self.over()
             return
         was, (self.at, x) = self.at, x
+        if self.at <= self.hung_up:
+            if self.mode and self.pressed <= self.hung_up:
+                self.over()
+            return
         if not self.mode and self.kept and self.at - was > 1:       # a call or a dictation had the microphone meanwhile: what he began before it is no part of what he says now
             self.fresh()
         if self.mode == "held" and self.at < self.pressed:      # from before the key, and still here because this PC's own model took long to load. Read in one go, it would reach his speech server
             return
         self.rest = np.concatenate((self.rest, np.frombuffer(x, np.int16).astype(np.float32) / 32768))
-        while len(self.rest) >= FRAME:
+        while len(self.rest) >= FRAME and self.at > self.hung_up:
             frame, self.rest = self.rest[:FRAME], self.rest[FRAME:]
             if self.mode == "held":
                 self.holds(frame)
@@ -335,7 +347,7 @@ class Wake:
     def hand(self, text):
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
         s = self.s
-        if not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, self.began, self.at):
+        if self.at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, self.began, self.at):
             return False
         p = s.pending
         if p and words.only_answer(text) and not words.is_stop(text):

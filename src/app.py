@@ -934,6 +934,8 @@ class Session:
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
         self.fell = time.time()
+        if self.wake:
+            self.wake.hang_up()
         if count := getattr(self.host, "count", None):          # also when he dictates in the middle of it
             count.stop()
         p = self.pending
@@ -947,7 +949,7 @@ class Session:
             while one:                          # and the one before it, if that is still being written
                 one.shut, one = True, one.after
         held.let_go()                           # nobody hears his "stop" any more
-        self.ears.feed(bytes(12 * 1024))        # the microphone went in the middle of his sentence, and no quiet comes after it. Its first half would wait there and stand in front of the first words of the next call
+        self.ears.feed(None)                    # drop the unfinished sentence, also when its words come back in the next call
         self.voice.hang_up()
         self.mode = ""
         meter.book.stop()
@@ -2479,6 +2481,7 @@ class Session:
             v.halt = True
         spare = [a for a in beside if a is not self.terppilot.serving] if job and not (quiet or everybody) else []
         if self.alone:
+            self.piece = ("", 0.0)              # what he says after Stop is not the rest of that sentence
             self.voice.hush()
         self.epoch += 1             # drops anything still waiting or thinking. First, so that what is just beginning sees it too
         self.terppilot.halted = True

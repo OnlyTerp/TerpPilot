@@ -97,6 +97,9 @@ def lines():
         bad += not (new == was or [x[:len(y)] for x, y in zip(new, was)] == was or len(was) == 2 and new[0] == was[1]); was = new; now += .1
     check("a line that shows is only added to or moves up", not bad and tops == 2, bad); check("no line is wider than it may be", all(len(x) <= captions.WIDE for _, x in b.kept)); check("all words are there", " ".join(x for _, x in b.kept).split() == [f"word{i}" for i in range(120)])
     b.tick(now + 60); check("after a while of quiet they go", b.lines == [])
+    b = captions.Board(wide=5); b.put(["first", "next"], 1, 1); b.tick(1); b.rows = 1; b.put(["third", "last"], 2, 2); b.tick(2)
+    check("show both languages: one line each, with time to read each one", b.lines == ["third"] and len(b.queue) == 1, b.lines)
+    b.rows = 2; b.tick(3); check("only the translation again: just the last two lines", b.lines == ["third", "last"] and len(b.kept) == 4, b.lines)
     b = captions.Board(); b.put(("so " * 200).split(), 0, 0); t = 0
     while b.queue: t += .05; b.tick(t)
     check("however much comes at once, it can be read", 15 < t < 30, f"600 letters in {t:.0f} s"); check("Japanese is cut without spaces", captions.split("今日は、いい天気です。") == list("今日") + ["は、"] + list("いい天気で") + ["す。"])
