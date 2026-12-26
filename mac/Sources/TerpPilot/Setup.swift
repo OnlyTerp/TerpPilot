@@ -104,9 +104,10 @@ final class Shortcut {
     private var nextID: UInt32
     private var listening: UInt32?
     private var generation: UInt64 = 0
+    private var edges = ShortcutEdges()
 
     // Discard events already enqueued for an interrupted call.
-    func discardEvents() { generation &+= 1 }
+    func discardEvents() { generation &+= 1; edges = ShortcutEdges() }
 
     /// Every one of them hears of every key, so each has a number of its own.
     init(_ id: UInt32 = 1) {
@@ -118,6 +119,7 @@ final class Shortcut {
             let told = GetEventParameter(e, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &which)
             guard told == noErr, which.signature == 0x54455250, which.id == s.listening else { return OSStatus(eventNotHandledErr) }
             let time = GetEventTime(e), press = GetEventKind(e) == UInt32(kEventHotKeyPressed)
+            guard s.edges.accept(press: press, at: time) else { return noErr }
             let generation = s.generation, id = which.id
             // Enqueue both edges in Carbon delivery order. Do not keep EventRef.
             DispatchQueue.main.async { [weak s] in
@@ -139,6 +141,7 @@ final class Shortcut {
         // from it must not reach a new call. Talk uses odd IDs, pen even.
         let candidate = nextID
         nextID &+= 2
+        let previous = binding.active
         let success = binding.select(index, refresh: refresh) {
             var key: EventHotKeyRef?
             let hotKey = EventHotKeyID(signature: 0x54455250, id: candidate)
@@ -147,6 +150,8 @@ final class Shortcut {
         }
         if success { listening = candidate }
         if binding.active == nil { listening = nil }
+        // A pending Retry can reclaim the same key while it is still held.
+        if binding.active != previous { edges = ShortcutEdges() }
         return success
     }
     func usePen(_ preferred: Int? = nil, refresh: Bool = false) -> (index: Int, name: String)? {

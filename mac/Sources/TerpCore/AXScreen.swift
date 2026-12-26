@@ -363,8 +363,36 @@ public final class AXScreen: Screen, @unchecked Sendable {
         return e
     }
 
+    /// A held shortcut pins the AX object, before any slow window lookup.
+    /// This screen is shared, so the restriction belongs only to this read.
+    private struct HeldField: @unchecked Sendable { let element: AXUIElement }
+    @TaskLocal private static var heldField: HeldField?
+
+    private func liveField() -> AXUIElement? {
+        guard let field = AX.element(root, kAXFocusedUIElementAttribute) else { return nil }
+        if let held = Self.heldField {
+            guard !Task.isCancelled, Trust.covers(bundle), CFEqual(field, held.element), !Self.secret(field) else { return nil }
+        }
+        return field
+    }
+
+    func heldSource(_ field: AXUIElement, current: () -> Bool) -> (safe: Bool, source: (target: Dictation.Target, text: String?)?) {
+        Self.$heldField.withValue(HeldField(element: field)) {
+            guard !vault, !isClosed, current(), liveField() != nil else { return (false, nil) }
+            guard let target = Dictation.Target(self) else { return (liveField() != nil && current(), nil) }
+            guard target.matches(self), current(), liveField() != nil, !Task.isCancelled else { return (false, nil) }
+            // A parent page might have an unrelated selection. Never walk up
+            // the AX tree or fetch the selection of a newly focused sibling.
+            let text = target.allowsRewrite ? AX.string(field, kAXSelectedTextAttribute) : nil
+            guard !Task.isCancelled, current(), target.matches(self), liveField() != nil else { return (false, nil) }
+            if target.allowsRewrite, (range(field)?.length ?? 0) > 0, text?.isEmpty != false { return (false, nil) }
+            let selected = text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? text : nil
+            return (true, (target, selected))
+        }
+    }
+
     public func focused() -> Row? {
-        guard !vault, !isClosed, let f = AX.element(root, kAXFocusedUIElementAttribute) else { return nil }
+        guard !vault, !isClosed, let f = liveField() else { return nil }
         lock.lock(); defer { lock.unlock() }
         if let n = numbers[f], let r = rows.first(where: { $0.id == n }) { return r }
         guard let n = node(f) else { return nil }
@@ -376,7 +404,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     /// Check the live editor control without reading its contents or trusting a cached row.
     func editorField() -> Row? {
         guard !vault, !isClosed, Trust.covers(bundle),
-              let f = AX.element(root, kAXFocusedUIElementAttribute),
+              let f = liveField(),
               let box = editorBox(f, id: lock.withLock({ number(f) })),
               let selection = range(f), selection.length == 0 || !Gate.isShell(self, box) else { return nil }
         return box
@@ -701,7 +729,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     }
     public var selection: String? { holder()?.1 }
     public var textRange: NSRange? {
-        guard !vault, !isClosed, let f = AX.element(root, kAXFocusedUIElementAttribute), !Self.secret(f) else { return nil }
+        guard !vault, !isClosed, let f = liveField(), !Self.secret(f) else { return nil }
         return range(f)
     }
 

@@ -60,6 +60,25 @@ public final class HotKeyBinding<Handle> {
     }
 }
 
+/// Carbon may repeat a down after Stop has discarded the logical press.
+/// Only a release rearms the same shortcut. If one is lost, the next
+/// press/release pair rearms it without starting another recording.
+public struct ShortcutEdges {
+    private var down = false
+    private var last = -Double.infinity
+
+    public init() {}
+
+    public mutating func accept(press: Bool, at time: Double) -> Bool {
+        guard time.isFinite, time >= last else { return false }
+        // Even a repeat rules out a delayed release from before it.
+        last = time
+        guard press != down else { return false }
+        down = press
+        return true
+    }
+}
+
 /// A sleep, a locked screen and an inactive login session can overlap.
 /// Recover the shortcut once, when all three interruptions have ended.
 /// Dropping a press never synthesizes a release or submits an answer.

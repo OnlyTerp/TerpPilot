@@ -870,14 +870,7 @@ import TerpCore
         // A key release cancels the reservation even if Accessibility is
         // still resolving the window. Do not begin a selection read after it.
         let check = Task.detached(priority: .userInitiated) { () -> (safe: Bool, source: PenSource?) in
-            guard !Task.isCancelled, let s = desktop.dictationWindow(pid, number),
-                  !Task.isCancelled, s.bundle == bundle, !s.isClosed, Trust.covers(bundle) else { return (false, nil) }
-            guard let target = Dictation.Target(s) else { return (true, nil) }
-            guard !Task.isCancelled, target.matches(s), desktop.dictationWindow(pid, number)?.key == s.key,
-                  !Task.isCancelled, Trust.covers(bundle), !Task.isCancelled else { return (false, nil) }
-            let text = target.allowsRewrite ? s.selection : nil
-            guard !Task.isCancelled, target.matches(s), desktop.dictationWindow(pid, number)?.key == s.key else { return (false, nil) }
-            return (true, (target, text))
+            desktop.dictationSource(pid, number, bundle: bundle, at: time)
         }
         penCheck = check
         Task {

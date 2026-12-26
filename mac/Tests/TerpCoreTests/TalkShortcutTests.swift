@@ -3,6 +3,46 @@ import Testing
 @testable import TerpCore
 
 @Suite struct TalkShortcutTests {
+    @Test func focusCannotFollowALaterClickOrTab() {
+        #expect(MacDesktop.samePress(5, now: 5.25, keyAge: 0.25, clickAge: 1))
+        #expect(!MacDesktop.samePress(5, now: 5.25, keyAge: 0.25, clickAge: 0.13))
+        #expect(!MacDesktop.samePress(5, now: 5.25, keyAge: 0.1, clickAge: 1))
+        #expect(!MacDesktop.samePress(5, now: 4.99, keyAge: 1, clickAge: 1))
+    }
+
+    @Test func stoppingWhileHeldDoesNotReopenTheMicrophone() {
+        var edges = ShortcutEdges(), logical = TalkKeyState()
+        func press(_ time: Double) -> Bool {
+            edges.accept(press: true, at: time) && logical.press(at: time)
+        }
+        func release(_ time: Double) -> Double? {
+            edges.accept(press: false, at: time) ? logical.release(at: time) : nil
+        }
+        #expect(press(1))
+        logical.discard() // Stop or a failed preflight
+        #expect(!press(1.2))
+        #expect(release(1.1) == nil)
+        #expect(!press(30))
+        #expect(release(31) == nil)
+        #expect(!press(30.5))
+        #expect(press(32))
+        #expect(release(31) == nil)
+        #expect(release(32.25) == 0.25)
+    }
+
+    @Test func aMissingReleaseRecoversOnTheNextPair() {
+        var edges = ShortcutEdges()
+        func edge(_ press: Bool, _ time: Double) -> Bool { edges.accept(press: press, at: time) }
+        #expect(!edge(false, 0))
+        #expect(edge(true, 1))
+        #expect(!edge(false, .infinity))
+        #expect(!edge(true, 8))
+        #expect(edge(false, 9))
+        #expect(!edge(false, 9))
+        #expect(edge(true, 10))
+        #expect(edge(false, 10.5))
+    }
+
     @Test func explicitRetryReclaimsTheSameKeyAndReportsAFailedClaim() {
         var released: [Int] = [], claims = 0
         let b = HotKeyBinding<Int> { released.append($0); return true }

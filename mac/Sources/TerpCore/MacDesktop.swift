@@ -86,9 +86,40 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
         return Front.list().first { $0.pid == pid && $0.layer == 0 && !$0.at.isEmpty }?.number
     }
 
+    /// Count clicks or keystrokes that occurred while macOS was resolving
+    /// focus. Only event ages are needed, never the keys or coordinates.
+    static func samePress(_ pressed: Double, now: Double, keyAge: Double, clickAge: Double) -> Bool {
+        let elapsed = now - pressed
+        // The hotkey itself can share the timestamp of the key-down event.
+        return elapsed.isFinite && elapsed >= 0 && keyAge + 0.002 >= elapsed && clickAge >= elapsed
+    }
+
+    public func dictationSource(_ pid: pid_t, _ number: Int, bundle: String, at press: Double)
+        -> (safe: Bool, source: (target: Dictation.Target, text: String?)?) {
+        func unchanged() -> Bool {
+            guard !Task.isCancelled, Trust.covers(bundle), frontNumber(pid) == number else { return false }
+            let now = ProcessInfo.processInfo.systemUptime
+            let click = [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].map {
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+            }.min() ?? 0
+            return Self.samePress(press, now: now,
+                keyAge: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown), clickAge: click)
+        }
+        guard !Task.isCancelled, only == nil || only == pid, Trust.covers(bundle) else { return (false, nil) }
+        let app = AXUIElementCreateApplication(pid)
+        guard AXUIElementSetMessagingTimeout(app, 0.35) == .success else { return (false, nil) }
+        let field = AX.element(app, kAXFocusedUIElementAttribute)
+        guard unchanged(), let s = dictationWindow(pid, number), s.bundle == bundle, !s.isClosed, unchanged() else { return (false, nil) }
+        // A prior rewrite can still be undone with no insertion target.
+        guard let field else { return (true, nil) }
+        return s.heldSource(field) {
+            unchanged() && self.dictationWindow(pid, number)?.key == s.key && !Task.isCancelled
+        }
+    }
+
     /// A selection must come from the focused window, never from the main
     /// window behind a dialog or from a fallback chosen while the app was busy.
-    public func dictationWindow(_ pid: pid_t, _ number: Int) -> AXScreen? {
+    private func dictationWindow(_ pid: pid_t, _ number: Int) -> AXScreen? {
         guard !Task.isCancelled, frontNumber(pid) == number else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.8)
