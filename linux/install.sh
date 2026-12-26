@@ -291,6 +291,23 @@ if ! find_python 'import gi; gi.require_version("Atspi", "2.0"); import venv, en
     if ((dry)); then note 'After the packages above it would go on with:'; py=${py:-python3}
     else stop "There is no Python 3.10 or newer here that can reach the desktop's controls. Install the packages above that are not marked optional, then run this again."; fi
 fi
+# The old checkout is recorded in our Python before --clear or the .pth rewrite below.
+# A dangling link, even one called TerpPilot/linux/terppilot, is not proof by itself.
+link=$HOME/.local/bin/terppilot
+previous_launcher() {
+    local target dir record found=0
+    [[ -L $link && ! -e $link && -f $venv/pyvenv.cfg && ! -L $venv/pyvenv.cfg ]] || return 1
+    target=$(readlink "$link") || return 1
+    dir=${target%/terppilot}
+    [[ $target == /*/terppilot && ! -e $dir && ! -L $dir && $dir != *$'\n'* ]] || return 1
+    for record in "$venv"/lib{,64}/python*/site-packages/terppilot.pth; do
+        [[ -e $record || -L $record ]] || continue
+        [[ -f $record && ! -L $record ]] && printf '%s\n' "$dir" | diff -q - "$record" >/dev/null || return 1
+        found=1
+    done
+    ((found)) && printf '%s' "$target"
+}
+previous=$(previous_launcher) || previous=''
 half=$venv/unfinished
 flags=(--system-site-packages)
 kde=0; if [[ $desk == *kde* ]]; then kde=1; flags+=(--copies); fi        # KDE gives pictures of windows to a program by its file. A copy keeps that to TerpPilot, and away from every other Python program
@@ -449,8 +466,10 @@ else
     ! have update-desktop-database || update-desktop-database -q "$data/applications" 2>/dev/null || true
     [[ ! -e $data/icons/hicolor/icon-theme.cache ]] || ! have gtk-update-icon-cache || gtk-update-icon-cache -qtf "$data/icons/hicolor" 2>/dev/null || true
     for x in kbuildsycoca6 kbuildsycoca5; do if have "$x"; then timeout 30 "$x" >/dev/null 2>&1 || true; break; fi; done
-    link=$HOME/.local/bin/terppilot
-    if [[ -L $link || -e $link ]]; then
+    if [[ -n $previous && -L $link && ! -e $link && ! -e ${previous%/*} && ! -L ${previous%/*} ]] &&
+        printf '%s\n' "$previous" | diff -q - <(readlink "$link") >/dev/null; then
+        ln -sfnT "$here/terppilot" "$link" || warn "Could not repair $link. Start it with $here/terppilot"
+    elif [[ -L $link || -e $link ]]; then
         [[ -L $link && $(readlink "$link") == "$here/terppilot" ]] || warn "$link is there and is not ours. Start it with $here/terppilot"
     else mkdir -p "${link%/*}" && ln -sT "$here/terppilot" "$link"; fi
     [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || note 'The command terppilot works in a new terminal, once ~/.local/bin is on your path.'

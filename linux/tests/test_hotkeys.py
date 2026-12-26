@@ -355,12 +355,12 @@ def test_hyprkeys_reload(monkeypatch, lua):
     k._event(f"custom>>{old}-down")
     k._event("configreloaded>>")               # the config wiped both runtime bindings
     new = k.bound["talk"][3]
-    assert new != old and events == [True, False, "cancel", "F9"]
+    assert new != old and events == [True, "cancel", "F9"]
     bindings[:] = installed(new)
     count = len(calls)
     k._event("configreloaded>>")
     k._event(f"custom>>{old}-down")
-    assert len(calls) == count and events == [True, False, "cancel", "F9"]
+    assert len(calls) == count and events == [True, "cancel", "F9"]
     k._event(f"custom>>{new}-down")
     k._event(f"custom>>{new}-up")
     assert events[-2:] == [True, False]
@@ -387,6 +387,91 @@ def test_hyprkeys_reload(monkeypatch, lua):
     reload_keys()
     assert keys_.use("f9") == ""
     assert len(calls) == count and not k.bound
+
+
+@pytest.mark.parametrize("ending", ["retire", "reload", "lost", "reopen", "cli"])
+def test_hyprkeys_discard_only_the_owned_hold(monkeypatch, ending):
+    from types import SimpleNamespace
+
+    from terp.app import Assistant
+    from terp.wiring import Parts
+
+    bindings, calls, removals = [], [], []
+
+    def say(self, *cmd):
+        if cmd[:2] == ("keyword", "unbind"):
+            removals.append(cmd)
+            bindings.clear()
+            self._event("configreloaded>>")   # our own change must not bind again
+        return cmd[0] == "keyword"
+
+    monkeypatch.setattr(h, "kind", lambda: "hyprland")
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps(bindings))
+    monkeypatch.setattr(h.Hotkeys, "_tries", lambda self: [h.HyprKeys(self._on)])
+    monkeypatch.setattr(h.HyprKeys, "_listen", lambda self: None)
+    monkeypatch.setattr(h.HyprKeys, "_say", say)
+    voice = SimpleNamespace(start=lambda: calls.append("start"), stop=lambda: calls.append("stop"),
+                            press=lambda: calls.append("press"), release=lambda: calls.append("release"))
+    parts = SimpleNamespace(settings=dict(ready=True, ears="local", hotkey="ctrl+alt+l"),
+                            services=None, pilot=None, voice=voice, deaf=lambda: "",
+                            later=lambda fn: None, brains=SimpleNamespace(warm=lambda: None))
+    app = parts.app = Assistant(parts)
+    parts.keys = Parts._keys(parts)
+    way = parts.keys.way
+    tag = way.bound["talk"][3]
+
+    def drain():
+        while not app._line.empty():
+            fn, args, kw = app._line.get_nowait()
+            fn(*args, **kw)
+
+    if ending == "cli":
+        app.key(True)                        # the keyboard press below will be ignored
+    way._event(f"custom>>{tag}-down")
+    way._event(f"custom>>{tag}-down")         # immediate duplicate
+    drain()
+    assert calls == ["start", "press"] and app.is_down
+    app.dictating, app.partial, app.held_final = True, "unfinished", ("one more", 0)
+    if ending == "reopen":
+        app.hang_up()
+        app.talk()
+    if ending == "lost":
+        way.pressed -= 1                     # Hyprland 0.54: Ctrl came up first, no L-up
+        way._event(f"custom>>{tag}-down")
+        way._event(f"custom>>{tag}-up")
+    elif ending == "reload":
+        bindings[:] = [dict(key="l", modmask=12, dispatcher="event", arg=f"{tag}-{edge}", release=edge == "up")
+                       for edge in ("down", "up")]
+        assert way.current()
+        way._event("configreloaded>>")       # a pair can survive even if the release did not
+        assert len(removals) == 1 and way.bound["talk"][3] != tag
+        way._event(f"custom>>{tag}-down")
+        way._event(f"custom>>{tag}-up")
+    else:
+        way.unbind("talk")
+    drain()
+    assert not way.held
+    if ending == "cli":
+        assert app.open and app.is_down and app.pushing and app.partial == "unfinished"
+        assert calls == ["start", "press"]
+        app.key(False)
+        drain()
+        assert calls[-1] == "release"
+        return
+    assert not app.is_down and not app.pushing and not app.partial
+    assert not app.dictating and app.held_final is None
+    if ending == "reopen":
+        assert app.open and calls == ["start", "press", "stop", "start"]
+        return
+    assert not app.open and calls == ["start", "press", "stop"]
+    if ending in ("lost", "reload"):
+        fresh = way.bound["talk"][3]
+        for expected in (True, False):        # the next two taps open and hang up
+            way._event(f"custom>>{fresh}-down")
+            way._event(f"custom>>{fresh}-up")
+            drain()
+            assert app.open is expected
+        assert calls[3:] == ["start", "press", "release", "stop"]
 
 
 def test_lines_for_a_config_file(tmp_path, monkeypatch):

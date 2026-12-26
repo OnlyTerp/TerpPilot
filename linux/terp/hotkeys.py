@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -271,6 +272,7 @@ class HyprKeys:
         self.on, self.bound, self.sock, self.lua = on, {}, None, None
         self.early_lua = False
         self.lock, self.held = threading.RLock(), False
+        self.pressed = 0.0
         self.reload: Callable[[], None] | None = None
         self.cancel: Callable[[], None] | None = None
 
@@ -318,9 +320,26 @@ class HyprKeys:
         with self.lock:
             got = self.bound.get("talk")
             tag, _, edge = line[8:].rpartition("-")
-            if got and tag == got[3] and edge in ("down", "up") and self.held != (edge == "down"):
-                self.held = edge == "down"
-                self.on("talk", self.held)
+            if not got or tag != got[3] or edge not in ("down", "up"):
+                return
+            down = edge == "down"
+            if self.held == down:
+                # Legacy bindrt can miss L-up if Ctrl or Alt came up first. A later press
+                # ends that hold without sending it. Ignore immediate keyboard repeats.
+                if down and not got[0] and time.monotonic() - self.pressed >= .5:
+                    self._cancel_hold()
+                return
+            if down:
+                self.pressed = time.monotonic()
+            self.held = down
+            self.on("talk", down)
+
+    def _cancel_hold(self) -> None:
+        self.held = False
+        if self.cancel:
+            self.cancel()
+        else:
+            self.on("talk", False)
 
     def _say(self, *words: str) -> bool:
         return _out(["hyprctl", *words]).strip() == "ok"
@@ -422,10 +441,7 @@ local down = assert(hl.bind({key}, on_press, {{ description = {press} }}))"""
         with self.lock:
             got = self.bound.pop(name, None)
             if got and self.held:
-                self.held = False
-                self.on(name, False)
-                if self.cancel:
-                    self.cancel()
+                self._cancel_hold()
         if got:
             way, keys, combo, tag = got
             self._remove_if_ours(name, combo, way, keys, tag)
@@ -570,11 +586,17 @@ class Hotkeys:
         # The socket reader handles reloads in order. A delayed notification for our own
         # changes must not install a second pair or bring a closed backend back to life.
         with self.lock:
-            if self.changing or self.way is not way or way.current():
+            if self.changing or self.way is not way:
                 return
-            way.unbind("talk")             # release a hold before scanning for alternatives
-            way.lua = None                 # the new config can use the other dialect
-            self.use(self.wish)
+            if way.current() and (way.lua or not way.held):  # a legacy pair can survive a reload that lost its release
+                return
+            self.changing = True
+            try:
+                way.unbind("talk")         # discard a hold before scanning for alternatives
+                way.lua = None             # the new config can use the other dialect
+                self._choose(self.wish)
+            finally:
+                self.changing = False
             if self.changed:
                 self.changed()
 

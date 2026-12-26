@@ -200,6 +200,54 @@ def test_each_answer_goes_to_its_own_question(tmp_path, answers, extension, note
     assert r.returncode == 0 and ext.exists() == extension and (mine / "notes.json").exists() == notes, r.stdout
 
 
+@pytest.mark.parametrize("case", ["moved", "unrecorded", "lookalike", "live", "changed", "ambiguous", "newline"])
+def test_keep_repairs_only_a_recorded_missing_launcher(pc, tmp_path, case):
+    """No desktop libraries needed. The stand-in rewrites the .pth at the same step as the real venv."""
+    home = tmp_path / "home with a space"
+    old, other = home / "TerpPilot/linux", home / "other/TerpPilot/linux"
+    link, venv = home / ".local/bin/terppilot", home / ".local/share/terppilot/venv"
+    record = venv / "lib/python3.11/site-packages/terppilot.pth"
+    record.parent.mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    if case != "unrecorded":
+        record.write_text(f"{old}\n")
+    if case == "ambiguous":
+        extra = venv / "lib/python3.10/site-packages/terppilot.pth"
+        extra.parent.mkdir(parents=True)
+        extra.write_text(f"{other}\n")
+    if case == "live":
+        old.mkdir(parents=True)
+        (old / "terppilot").write_text("still in use")
+    link.parent.mkdir(parents=True)
+    target = str((other if case == "lookalike" else old) / "terppilot") + ("\n" if case == "newline" else "")
+    link.symlink_to(target)
+    inode = link.lstat().st_ino
+    py = venv / "bin/python"
+    py.parent.mkdir()
+    py.write_text('''#!/bin/bash
+if [[ $1 == -I && $2 == - ]]; then
+    echo "$3" >"$RECORD"
+    if [[ -n $CHANGE ]]; then ln -sfnT "$CHANGE" "$HOME/.local/bin/terppilot"; fi
+fi
+exit 0
+''')
+    py.chmod(0o755)
+
+    def python(root, _):
+        (root / "usr/bin/python3").symlink_to(py)
+
+    change = str(other / "terppilot") if case == "changed" else ""
+    r = pc("apt", "--keep", "--yes", "--no-system", "--voice", "none", desktop="XFCE", wayland=False,
+           before=python, extra=dict(RECORD=str(record), CHANGE=change))
+    assert r.returncode == 0 and record.read_text() == f"{TOP}\n", r.all
+    if case == "moved":
+        assert link.readlink() == TOP / "terppilot"
+    else:
+        assert os.readlink(link) == (change or target) and "not ours" in r.stdout
+        if not change:
+            assert link.lstat().st_ino == inode
+
+
 @pytest.mark.skipif(not ready(), reason="the distribution's packages are not here")
 def test_foreign_install_paths(tmp_path):
     command = tmp_path / ".local/bin/terppilot"
