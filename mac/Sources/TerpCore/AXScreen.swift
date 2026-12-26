@@ -559,6 +559,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
         guard let c = Chord(combo), let code = Keys.code(c.key) else { throw Trouble("there is no key called \(combo.json)") }
         try check(); try mine()
         if Keys.ansi[c.key] != nil, c.mods.isDisjoint(with: [.cmd, .ctrl]) || c.key == "v" { try neverSecret() } else if c.key == "space" || c.erases { try neverSecret() }
+        try checkWriting()
         for down in [true, false] {
             guard let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { throw Trouble("the key could not be sent") }
             e.flags = c.flags
@@ -568,8 +569,40 @@ public final class AXScreen: Screen, @unchecked Sendable {
         Thread.sleep(forTimeInterval: 0.03)
     }
 
+    // A dictation uses its own window handle so a new Pilot.arm() cannot
+    // re-enable an older writer after Stop. Do not change a shared screen's
+    // cancellation callback or bring a former window back to the front.
+    private var writing: (permit: Locked<Bool>, field: AXUIElement?)?
+    public func writer(for target: Dictation.Target?, permit: Locked<Bool>) throws -> AXScreen {
+        var field: AXUIElement?
+        if let target {
+            guard target.matches(self), let f = AX.element(root, kAXFocusedUIElementAttribute),
+                  lock.withLock({ numbers[f] }) == target.field, !Self.secret(f) else {
+                throw Trouble("the text box changed before I could write")
+            }
+            field = f
+        }
+        let copy = AXScreen(pid: pid, window: window, key: key, closed: closed)
+        copy.writing = (permit, field)
+        let stop = stopped
+        copy.stopped = { !permit.wrappedValue || stop() }
+        return copy
+    }
+    private func checkWriting() throws {
+        guard let writing else { return }
+        if let field = writing.field {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  let here = AX.element(root, kAXFocusedWindowAttribute), CFEqual(here, window),
+                  let now = AX.element(root, kAXFocusedUIElementAttribute), CFEqual(now, field), !Self.secret(now) else {
+                throw Trouble("the text box changed while I was dictating")
+            }
+        }
+        if !writing.permit.wrappedValue || stopped() { throw Halt() }
+    }
+
     /// Keys go to the app, and there to the window that has the cursor. That has to be this one.
     private func mine() throws {
+        if writing?.field != nil { return try checkWriting() }
         guard pid != getpid() else { return }
         func here() -> Bool {
             guard let f = AX.element(root, kAXFocusedWindowAttribute) else { return true }
@@ -611,6 +644,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
                 var take = min(16, rest.count)
                 if take < rest.count, UTF16.isLeadSurrogate(rest[rest.startIndex + take - 1]) { take -= 1 }
                 let part = Array(rest.prefix(take)); rest = rest.dropFirst(take)
+                try checkWriting()
                 for down in [true, false] {
                     guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { throw Trouble("the text could not be typed") }
                     e.flags = []
@@ -686,6 +720,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
             let n = (t as NSString).length
             guard n > 0, r.location >= n, r.location <= all.length, all.substring(with: NSRange(location: r.location - n, length: n)) == t else { continue }
             let from = r.location - n
+            try checkWriting()
             if select(e, from, n) {          // one Delete, and only for exactly these words
                 var sure = false
                 for _ in 0..<15 where !sure { if let now = range(e), now.location == from, now.length == n { sure = true } else { Thread.sleep(forTimeInterval: 0.02) } }

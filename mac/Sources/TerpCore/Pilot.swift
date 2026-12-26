@@ -213,7 +213,7 @@ public final class Pilot: @unchecked Sendable {
     /// `fix`: it corrects the request before. `marked`: the goal says how this selected text should be changed, and nothing else is done.
     /// `armed`: `arm` was called when the job was given. `more`: it belongs to the request before, as the steps of a routine do.
     /// `guest`: it comes from another program. None of its words count as the user's then, see `Guests`.
-    public func run(_ goal: String, talk: [String] = [], quick: Bool = false, armed: Bool = false, more: Bool = false, guest: Bool = false, fix: Slips.Fix? = nil, marked: String? = nil, direct: Bool = false) async -> Outcome? {
+    public func run(_ goal: String, talk: [String] = [], quick: Bool = false, armed: Bool = false, more: Bool = false, guest: Bool = false, fix: Slips.Fix? = nil, marked: String? = nil, markedTarget: Dictation.Target? = nil, direct: Bool = false) async -> Outcome? {
         if !armed { arm() }
         lock.withLock { if more { job = real } else { top += 1; job = top } }
         self.fix = fix; granted = fix?.granted ?? []
@@ -245,7 +245,7 @@ public final class Pilot: @unchecked Sendable {
         }
         // What the old request waited for would happen as well as the new one.
         if let fix, let v = vow, fix.steps.contains(v.line) { v.watch.drop(); emit(.drop(v.watch)); vow = nil }
-        if let marked { return await rewrite(goal, marked) }
+        if let marked { return await rewrite(goal, marked, markedTarget) }
         if quick && Reflexes.wantsSong(goal) { return nil }     // a title or an artist might follow
         if !guest, fix == nil, Self.quitsOpenedApp(goal) {
             // A partial transcript might still acquire a target or a condition.
@@ -1895,10 +1895,10 @@ public final class Pilot: @unchecked Sendable {
     }
 
     /// The brain only writes the new text here. It is looked at, and then put in the place of the old one by the same step, with the same questions, as any other.
-    private func rewrite(_ goal: String, _ old: String) async -> Outcome {
+    private func rewrite(_ goal: String, _ old: String, _ target: Dictation.Target?) async -> Outcome {
         dropNumbers(); endGuide(); stopRolling()
         do {
-            guard let s = screen, s.selection == old else { throw Trouble("that text is not selected any more") }
+            guard let s = screen, target?.matches(s) != false, s.selection == old else { throw Trouble("that text is not selected any more") }
             emit(.thinking)
             let (new, gone) = try await Rewrite.ask(goal, old) { [self] q in
                 let brain = try await patient(60) { [thinker] in try await thinker(false) }
@@ -1910,8 +1910,9 @@ public final class Pilot: @unchecked Sendable {
             }
             try check()
             guard let now = desktop.current(), now.key == s.key else { throw Trouble("you went to another window, so I left the text as it was") }
+            guard target?.matches(now) != false else { throw Trouble("the selected text is in a different field") }
             marking = old
-            try await act(Step(["do": "replace", "text": new]))
+            try await act(Step(["do": "replace", "text": new]), stillValid: { target?.matches(s) != false })
             return finish(.done, gone.isEmpty ? "Changed. Say undo that for the old text" : "Changed. Gone from it: \(Rewrite.some(gone))", aloud: !gone.isEmpty)
         }
         catch is Halt { return finish(.stopped, "", aloud: false) }

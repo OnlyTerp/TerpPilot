@@ -89,6 +89,8 @@ You need a Mac with Apple silicon and **macOS 26** or later. Use the disk image 
 2. Open TerpPilot. macOS blocks it the first time, because the app is not notarized by Apple.
 3. Go to **System Settings → Privacy & Security**, scroll down to TerpPilot and click **Open Anyway**.
 
+You don't need a signing certificate to download the app. The signing option below applies only when you compile your own copy.
+
 The first start walks you through three things:
 
 1. **Accessibility**, so that Terp can read and press the buttons in your windows. macOS 27 calls it **Device Control and Data Access**, and from 27.3 on **System & App Protection Override**. There you add TerpPilot yourself with the plus button, see the [manual](docs/MANUAL.md#start).
@@ -101,7 +103,7 @@ To try the selected [brain](#choose-the-brain), open a short sample document wit
 
 ### Build it yourself
 
-This needs **Xcode 26** or later.
+This needs **Xcode 26** or later. Quit TerpPilot first. `--install` replaces the copy in Applications, including one installed from a disk image. If you plan to rebuild often and already have a Developer ID Application identity, see [Signing local rebuilds](docs/MANUAL.md#signing-local-rebuilds) before installing.
 
 ```bash
 git clone https://github.com/OnlyTerp/TerpPilot.git
@@ -110,8 +112,11 @@ cd TerpPilot/mac
 open /Applications/TerpPilot.app
 ```
 
-**After you install a new version or build it again,** macOS sees a new app and drops the permissions. Quit Terp, open it, press **Allow** and switch it on in the list once more. Terp removes its old entry by itself. If it still shows
-**Allow**, remove TerpPilot from the list with the minus button and add it again. Signing with your own certificate avoids all this; see the [manual](docs/MANUAL.md#start).
+By default the script signs the app ad hoc. A changed build can make macOS ask for Accessibility access again. Check the running copy in **Settings → Check everything**.
+
+**Accessibility already on?** If Home shows **Open Applications**, [install the downloaded app first](docs/PROBLEMS.md#permissions).
+Otherwise use **Show app** on Home or in TerpPilot Settings to find the running copy. Quit TerpPilot and reopen that copy.
+If it still cannot see your windows, follow the [steps to check the entry in System Settings](docs/PROBLEMS.md#permissions).
 
 ## What you can say
 

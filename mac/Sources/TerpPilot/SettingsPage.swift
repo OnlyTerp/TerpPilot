@@ -25,6 +25,11 @@ struct SettingsPage: View {
         if let active = terp.shortcut { return "The selected shortcut is unavailable. \(active) still works." }
         return "The selected shortcut is unavailable. Click the microphone to talk, or choose a different shortcut."
     }
+    private var dictationHelp: String {
+        if terp.penName.isEmpty { return "No shortcut is available. Close the app using the key and retry, or say “start dictation” in a call." }
+        if terp.penName != Shortcut.pens.first?.name { return "⌃⌥D is unavailable. Hold the key shown here, or retry after freeing ⌃⌥D." }
+        return "Hold until Dictating appears, speak, then let go. Select text first to change it, for example “shorter”."
+    }
     private var spoken: String {
         let t = terp.prefs.language
         if deaf { return "macOS cannot turn spoken \(t.english) into text on this Mac. You can still type it." }
@@ -47,7 +52,10 @@ struct SettingsPage: View {
                 Line(title: "Language", about: spoken) {
                     Picker("Language", selection: $terp.prefs.language) { ForEach(Tongue.allCases, id: \.self) { Text($0.name).tag($0) } }.labelsHidden().fixedSize()
                 }
-                Line(title: "Dictation", about: terp.penName.isEmpty ? "Other apps use all the keys for it. Say “start dictation” in a call instead." : "Hold it, speak, let go. With text selected, say how to change it, such as “shorter”.") { Key(text: terp.penName.isEmpty ? "–" : terp.penName) }
+                Line(title: "Dictation", about: dictationHelp) {
+                    Button("Retry") { terp.retryDictation() }.accessibilityLabel("Retry dictation shortcut")
+                    Key(text: terp.penName.isEmpty ? "–" : terp.penName)
+                }
                 Line(title: "Start with a phrase", about: "Say “\(Wake.phrase), open YouTube”, without a key. The microphone is then open all the time, and the bar and the menu bar show it. It is closed while the screen is locked and while the Mac sleeps, and Terp does not listen while it speaks. Voices become text on this Mac only. What does not follow the phrase is forgotten within seconds, never saved and never sent. Anybody near your Mac can say it, and it takes some battery.") {
                     Toggle("Start with a phrase", isOn: Binding(get: { terp.prefs.wake }, set: { on in terp.prefs.wake = on; if on, !terp.permits.mic { terp.permits.askMic() } })).labelsHidden().toggleStyle(Switch())
                 }
@@ -276,22 +284,34 @@ struct Privates: View {
     }
 }
 
+struct HandsRecovery: View {
+    let recovery: HandsPane.Recovery
+    var body: some View {
+        if let app = recovery.app {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let hint = recovery.hint { Text(hint).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+                    Text(verbatim: "Running: \(app.path)").lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(app.path)
+                }
+                .font(.system(size: 12.5)).foregroundStyle(Look.dim)
+                Spacer(minLength: 8)
+                Button("Show app") { NSWorkspace.shared.activateFileViewerSelecting([app]) }.buttonStyle(Pill(tall: 28)).help("Show this copy in Finder")
+            }
+        }
+    }
+}
+
 struct Permissions: View {
     @Bindable var terp: Assistant
     var all = false
-    private var handsHelp: String { HandsPane.help(terp.permits.appName, bundled: terp.permits.isAppBundle, terp.permits.reach) }
+    private var handsHelp: String {
+        terp.permits.recovery.install ?? HandsPane.help(terp.permits.appName, bundled: terp.permits.isAppBundle, terp.permits.reach)
+    }
     var body: some View {
         Block {
             VStack(alignment: .leading, spacing: 10) {
-                row(HandsPane.name, handsHelp, terp.permits.reach == .all, label: terp.permits.reach == .some || terp.permits.askedHands ? "Open Settings" : "Allow") { terp.permits.askHands() }
-                if !terp.permits.hands && terp.permits.askedHands && terp.permits.isAppBundle {
-                    HStack(spacing: 12) {
-                        Text(HandsPane.hint(terp.permits.appName))
-                            .font(.system(size: 12.5)).foregroundStyle(Look.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        Button("Show app") { terp.permits.revealApp() }.buttonStyle(Pill(tall: 28))
-                    }
-                }
+                row(HandsPane.name, handsHelp, terp.permits.reach == .all, label: terp.permits.handsLabel) { terp.permits.askHands() }
+                HandsRecovery(recovery: terp.permits.recovery)
             }
             let capture = terp.prefs.wake ? "Open while you talk to Terp, and to wait for “\(Wake.phrase)”. The wake phrase stays on this Mac." : "Open only while you talk to Terp."
             row("Microphone", capture + " Apple transcribes locally unless you choose a speech server.", terp.permits.mic) { terp.permits.askMic() }

@@ -144,7 +144,12 @@ final class Shortcut {
         return success
     }
     /// Gives the name of the one it got, or nothing.
-    func usePen() -> String? { Self.pens.indices.first { take($0, Self.pens[$0]) }.map { Self.pens[$0].name } }
+    func usePen(refresh: Bool = false) -> String? {
+        for i in Self.pens.indices {
+            if take(i, Self.pens[i], refresh: refresh) || binding.active == i { return Self.pens[i].name }
+        }
+        return nil
+    }
 }
 
 /// macOS's own voice, made on this Mac.
@@ -205,7 +210,7 @@ final class Shortcut {
     var reach = Trust.reach                      // `hands` is on as soon as it is one app
     var mic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
     var picture = CGPreflightScreenCaptureAccess()
-    var askedHands = false
+    private var askedHands = false
     private var askedPicture = false
     func look() {
         let h = AXIsProcessTrusted(), r = Trust.reach, m = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, p = CGPreflightScreenCaptureAccess()
@@ -213,6 +218,7 @@ final class Shortcut {
     }
     var enough: Bool { hands && mic }
     var isAppBundle: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    private let readOnlyVolume = (try? Bundle.main.bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? false
     var appName: String {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
@@ -224,28 +230,26 @@ final class Shortcut {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security")!)
         }
     }
-    func revealApp() { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
-    /// A new build of the app counts as another app, and macOS keeps the old entry, switched on and without effect.
-    /// On the first click for a bundled build, clear the stale entry once, then prompt and open the page for it in System Settings, see HandsPane
-    /// (because macOS suppresses the system prompt on repeat attempts or unbundled source builds).
+    var recovery: HandsPane.Recovery {
+        HandsPane.Recovery(Bundle.main.bundleURL, named: appName, reach: reach, asked: askedHands, readOnly: readOnlyVolume)
+    }
+    var handsLabel: String { recovery.label }
+
+    /// Prompting is asynchronous. Recheck on return to TerpPilot, without removing anyone's choices.
     func askHands() {
-        guard !AXIsProcessTrusted() else { look(); if reach == .some { Self.open("Accessibility") }; return }          // what the user has chosen there stays
-        let first = !askedHands
-        askedHands = true
-        let id = first && isAppBundle ? Bundle.main.bundleIdentifier : nil
-        Task.detached {
-            // The second one keeps the chosen apps since 27.3. An older macOS does not know it, and nothing happens.
-            if let id { for what in ["Accessibility", "AccessibilityPerTarget"] {
-                let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil"); p.arguments = ["reset", what, id]
-                p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-                if (try? p.run()) != nil { p.waitUntilExit() }
-            } }
-            await MainActor.run {
-                let trusted = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-                self.look()
-                if !trusted { Self.open("Accessibility") }
+        look()
+        if recovery.install != nil {
+            if let folder = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first {
+                NSWorkspace.shared.open(folder)
             }
+            return
         }
+        if recovery.prompt {
+            askedHands = true
+            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+            look()
+        }
+        if reach != .all { Self.open("Accessibility") }
     }
     func askMic() { if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined { AVCaptureDevice.requestAccess(for: .audio) { _ in Task { @MainActor in self.look() } } } else { Self.open("Microphone") } }
     /// Here, too, the entry of an older build would stand in the way.
