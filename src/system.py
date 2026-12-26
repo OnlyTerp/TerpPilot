@@ -51,6 +51,9 @@ from pc import Declined, Trouble, patient
 u, k, g, dwm, shell = c.WinDLL("user32"), c.WinDLL("kernel32"), c.WinDLL("gdi32"), c.WinDLL("dwmapi"), c.WinDLL("shell32")
 H, I, P = w.HWND, c.c_int, c.c_void_p
 for f, args, back in ((k.GlobalAlloc, [w.UINT, c.c_size_t], P), (k.GlobalLock, [P], P), (k.GlobalUnlock, [P], w.BOOL), (k.GlobalSize, [P], c.c_size_t), (k.OpenProcess, [w.DWORD, w.BOOL, w.DWORD], P), (k.CloseHandle, [P], w.BOOL),
+                      (k.CreateFileW, [w.LPCWSTR, w.DWORD, w.DWORD, P, w.DWORD, w.DWORD, P], P),
+                      (k.GetFileInformationByHandleEx, [P, I, P, w.DWORD], w.BOOL),
+                      (k.SetFileInformationByHandle, [P, I, P, w.DWORD], w.BOOL),
                       (k.TerminateProcess, [P, w.UINT], w.BOOL), (k.CancelIoEx, [P, P], w.BOOL), (k.QueryFullProcessImageNameW, [P, w.DWORD, w.LPWSTR, c.POINTER(w.DWORD)], w.BOOL),
                       (u.OpenClipboard, [H], w.BOOL), (u.SetClipboardData, [w.UINT, P], P), (u.GetClipboardData, [w.UINT], P), (u.AddClipboardFormatListener, [H], w.BOOL), (u.PostThreadMessageW, [w.DWORD, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
                       (u.SendMessageTimeoutW, [H, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, P], w.LPARAM), (u.EnumChildWindows, [H, native.PROC, w.LPARAM], w.BOOL),
@@ -1005,6 +1008,88 @@ def poured(a, b, stopped):
         why = 1235 if stopped() else c.get_last_error()
         raise Trouble("stopped; the original is untouched") if why == 1235 else Trouble("there is not enough room for it there") if why in (39, 112) else c.WinError(why)
     return b
+
+
+def copy_stamp(h):
+    """The identity and change time of the open object, even if an edit restored its size and date."""
+    identity = (c.c_ulonglong * 3)()       # FILE_ID_INFO: volume serial and 128-bit file ID
+    basic = (c.c_longlong * 5)()           # FILE_BASIC_INFO: four timestamps and attributes
+    if (k.GetFileInformationByHandleEx(h, 18, c.byref(identity), c.sizeof(identity))
+            and k.GetFileInformationByHandleEx(h, 0, c.byref(basic), c.sizeof(basic))
+            and any(identity[1:]) and not basic[4] & 0x401400):
+        # Children change a directory's times. Windows only removes it once empty.
+        if basic[4] & stat.FILE_ATTRIBUTE_DIRECTORY:
+            return bytes(identity)
+        if basic[3]:
+            return bytes(identity), basic[2], basic[3]
+
+
+@contextlib.contextmanager
+def copy_handle(path, removing=False):
+    # Open a reparse point itself. Deny writes and renames during the final check.
+    h = k.CreateFileW(path, 0x10080 if removing else 0x81, 1 if removing else 3, None, 3, 0x02200000, None)
+    try:
+        yield h if h != P(-1).value else None
+    finally:
+        if h != P(-1).value:
+            k.CloseHandle(h)
+
+
+def undo_partial(created):
+    """Discard only entries we actually created, children first. Never traverse the destination."""
+    for path, stamp in reversed(created.items()):
+        if stamp:
+            with copy_handle(path, removing=True) as h:
+                if h and copy_stamp(h) == stamp:
+                    flags = w.DWORD(0x11)     # FileDispositionInfoEx: delete, including read-only copies.
+                    k.SetFileInformationByHandle(h, 21, c.byref(flags), c.sizeof(flags))
+
+
+def copy_folder(source, dest, bring, stopped, created, evidence):
+    """A name only belongs to us after exclusive creation. Keep a receipt even in the middle of a tree."""
+    skip = round_and_round(source, dest)
+
+    def walk(a, b):
+        entries = []
+        with os.scandir(a) as scan:
+            for entry in scan:
+                if stopped():
+                    raise Trouble("stopped; the original is untouched")
+                entries.append(entry)
+        ignore = set(skip(a, [entry.name for entry in entries])) if skip else set()
+        if stopped():
+            raise Trouble("stopped; the original is untouched")
+        os.mkdir(b)
+        # Hold the parent against renames until its children have been copied.
+        with copy_handle(b) as h:
+            created[b] = copy_stamp(h) if h else None
+            if not h:
+                raise Trouble("the destination folder could not be checked")
+            s = os.lstat(b)
+            if stat.S_ISDIR(s.st_mode) and not getattr(s, "st_file_attributes", 0) & 0x401400:
+                evidence[b] = s.st_dev, s.st_ino
+            else:
+                raise Trouble("the destination folder changed")
+            for entry in entries:
+                if entry.name in ignore:
+                    continue
+                if stopped():
+                    raise Trouble("stopped; the original is untouched")
+                x, y = entry.path, os.path.join(b, entry.name)
+                try:
+                    if entry.is_dir():
+                        walk(x, y)
+                    else:
+                        bring(x, y)
+                        with copy_handle(y) as h:
+                            created[y] = copy_stamp(h) if h else None
+                except shutil.Error:
+                    raise
+                except OSError as e:
+                    raise shutil.Error([(x, y, str(e))]) from e
+            shutil.copystat(a, b)
+
+    walk(source, dest)
 
 
 def cleared(folder):
@@ -2299,20 +2384,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def carry(self, a, b, move, did=None, new=None, stopped=None, home=False):
         """Move, rename or copy one thing. What is already there is never replaced without a yes, and then it goes to the Recycle Bin. stopped: has he called it off, for who has a stop of its own. home: it goes back to where it was."""
         stopped = stopped or (lambda: self.halt)
-        evidence = {}
+        evidence, created = {}, {}
 
         def bring(x, y):
             if move or new is None:
                 return poured(x, y, stopped)
             evidence[y] = undo.copied_file(x, y, poured, stopped) or ()
             return y
-
-        def record_directory(path):
-            # copytree calls ignore just before making a directory. By the next call the last one exists.
-            if path is not None:
-                with contextlib.suppress(OSError):
-                    s = os.lstat(path)
-                    evidence[path] = s.st_dev, s.st_ino
 
         real, ours = lambda p: os.path.normcase(os.path.realpath(p)), False
         same = os.path.normcase(a) == os.path.normcase(b) or os.path.exists(b) and real(a) == real(b)       # the second: one of them is said through a short name or a linked folder
@@ -2345,24 +2423,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     far = True
             if far or not move:
                 ours = not os.path.lexists(b)
-                if folder and not move and new is not None:
-                    skip, previous = round_and_round(a, b), None
-                    def ignore(path, names):
-                        nonlocal previous
-                        if stopped():
-                            raise Trouble("stopped; the original is untouched")
-                        record_directory(previous)
-                        previous = os.path.normpath(os.path.join(b, os.path.relpath(path, a)))
-                        return skip(path, names)
-                    shutil.copytree(a, b, ignore=ignore, copy_function=bring)
-                    record_directory(previous)
-                elif folder:
-                    shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring)
+                if folder:
+                    copy_folder(a, b, bring, stopped, created, evidence)
                 else:
                     bring(a, b)
         except (OSError, Trouble) as e:
-            # only the half copy of a folder that was begun here goes away again, never what was there before. Of a single file Windows takes the half away itself: one that lies there now is somebody else's
-            stays = ours and folder and not isinstance(e, FileExistsError) and not cleared(b)
+            # An empty log means we never created the destination. A new item from another app stays.
+            if created:
+                undo_partial(created)
+            stays = bool(created) and os.path.lexists(b)
             if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
                 bad = [os.path.basename(x[0]) for x in e.args[0]]
                 raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + (f". Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away" if stays else ", so I took the half copy away again"))

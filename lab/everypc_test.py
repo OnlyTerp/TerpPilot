@@ -149,6 +149,62 @@ def grows(far):
     with instead((system.os, "rename", rename), (system, "poured", more)): return said(lambda: mine().carry(str(a), str(b), True, did)), a.exists(), b.exists(), len(did)
 check("a log that grew while it moved has moved, and can be put back", lambda: grows(False) == ("it did not refuse", False, True, 1))
 check("  to another drive: a copy that is not the same goes away again", lambda: (lambda t, *x: "did not arrive" in t and x == (True, False, 0))(*grows(True)))
+def contested_folder():
+    a, b = A / "Album", B / "Album"
+    a.mkdir()
+    (a / "photo.jpg").write_bytes(b"original")
+    s, scan, attempts = mine(), os.scandir, []
+    def sync(path):
+        if path == str(a):
+            b.mkdir()
+            (b / "cover.jpg").write_bytes(b"new")
+            s.halt = True
+        return scan(path)
+    with instead((system.os, "scandir", sync), (system, "cleared", lambda p: attempts.append(p) or False)):
+        reason = said(lambda: s.carry(str(a), str(b), False, new={}))
+    return "stopped" in reason and not attempts and (b / "cover.jpg").read_bytes() == b"new" and not (b / "photo.jpg").exists()
+check("Stop during the first scan cannot claim a folder the sync client just created", contested_folder)
+
+def partial_folder(how):
+    a, b = A / how, B / how
+    a.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (a / name).write_bytes(b"mine")
+        if how == "readonly":
+            os.chmod(a / name, stat.S_IREAD)
+    pour, first, s = system.poured, [], mine()
+    def interrupt(x, y, stopped):
+        if not first:
+            first.append(Path(y))
+            return pour(x, y, stopped)
+        if how == "incoming":
+            (b / "cover.jpg").write_bytes(b"new")
+        if how == "replaced":
+            old = first[0].stat()
+            arrival = B / "arrival"
+            arrival.write_bytes(b"kept")
+            os.utime(arrival, ns=(old.st_atime_ns, old.st_mtime_ns))
+            os.replace(arrival, first[0])
+        if how == "edited":
+            old = first[0].stat()
+            first[0].write_bytes(b"kept")
+            os.utime(first[0], ns=(old.st_atime_ns, old.st_mtime_ns))
+        s.halt = True
+        return pour(x, y, stopped)
+    with instead((system, "poured", interrupt)):
+        reason = said(lambda: s.carry(str(a), str(b), False, new={}))
+    if "stopped" not in reason or not first or len(list(a.iterdir())) != 2:
+        return False
+    if how == "incoming":
+        return (b / "cover.jpg").read_bytes() == b"new" and not first[0].exists()
+    if how in ("replaced", "edited"):
+        return first[0].read_bytes() == b"kept"
+    return not b.exists()
+check("a half copy loses only its own files, not a new arrival", lambda: partial_folder("incoming"))
+check("an identically dated replacement in a half copy stays", lambda: partial_folder("replaced"))
+check("an edit in place with a restored date in a half copy stays", lambda: partial_folder("edited"))
+check("a half copy with a read-only file can still be removed", lambda: partial_folder("readonly"))
+
 def folder_far():
     a, b = HOME / "Tax", HOME / "far Tax"; a.mkdir(); (a / "x.pdf").write_text("x"); s = mine()
     with instead((system.os, "rename", other_drive), (system, "round_and_round", lambda *a: None), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): t = said(lambda: s.carry(str(a), str(b), True, []))

@@ -116,6 +116,26 @@ def overlaps(formula, area, sheet, sorting=None):
     return False
 
 
+def fixed_shares(rows, area, col):
+    """Every row's own amount divided by the same fixed sum, e.g. B2/SUM($B$2:$B$4)."""
+    first, left, last, right = area
+    m = re.match(r"(?i)=([A-Z]{1,3})\d+/", str(rows[0][col - left]))
+    if not m:
+        return False
+    name = m[1].upper()
+    source = number(name)
+    if source == col or not left <= source <= right:
+        return False
+    total = f"SUM(${name}${first + 1}:${name}${last + 1})"
+    for r, row in enumerate(rows, first + 1):
+        if str(row[col - left]).upper() != f"={name}{r}/{total}":
+            return False
+        # A calculated amount can itself depend on the order of the rows.
+        if not re.fullmatch(r"-?\d+(?:[.,]\d+)?(?:[Ee][+-]?\d+)?", str(row[source - left])):
+            return False
+    return True
+
+
 def year_heading(top, col):
     """A year alone could be a price. Look for the month heading and two month names under it."""
     if len(top) < 3 or not re.fullmatch(r"(?:19|20)\d\d", top[0][col].strip()):
@@ -1226,9 +1246,13 @@ They are checked here, so end with done and no checks. Answer questions about th
         if last <= first:
             raise Trouble("there is nothing to sort there")
         area, sheet = (first, box[1], last, box[3]), app.title()
-        for r, row in enumerate(app.formulas(area), first):
+        rows, shares = app.formulas(area), set()
+        for r, row in enumerate(rows, first):
             for x, f in enumerate(row, box[1]):
-                if overlaps(f, area, sheet, sorting=r):
+                if x not in shares and overlaps(f, area, sheet, sorting=r):
+                    if r == first and fixed_shares(rows, area, x):
+                        shares.add(x)
+                        continue
                     raise Trouble(f"{letters(x)}{r + 1} combines other rows in the table, so I cannot safely sort it")
         down, column = bool(step.get("down")), (first, col, last, col)
         now = [v for v, in app.values(column)]
@@ -1237,6 +1261,9 @@ They are checked here, so end with done and no checks. Answer questions about th
 
         def go():
             app.sort(area, col, down)
+            for x in shares:       # each numerator must still refer to its own row
+                if app.formulas((first, x, last, x)) != [[row[x - box[1]]] for row in rows]:
+                    raise Trouble(f"the shares in column {letters(x)} no longer refer to the right rows")
             after = [v for v, in app.values(column)]
             order = [v for v in after if isinstance(v, (int, float))]
             if order != sorted(order, reverse=down) or len(after) - after.count("") != len(now) - now.count(""):

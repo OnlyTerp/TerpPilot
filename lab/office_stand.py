@@ -148,8 +148,23 @@ class Cells(Thing):
     def Delete(self): r, x, r2, x2 = self.box; rows = x2 == 16384; self.s.shift(r if rows else x, -((r2 - r if rows else x2 - x) + 1), rows)
 
 
+def moved_formula(formula, delta):
+    """Translate relative rows of A1 references, keeping $-fixed rows and quoted text."""
+    def change(m):
+        ref = m[0]
+        for group in (5, 3):       # the end of a range first, so offsets stay valid
+            if m[group] and m.string[m.start(group) - 1] != "$":
+                row = int(m[group]) + delta
+                if not 1 <= row <= 1048576:
+                    return "#REF!"
+                ref = ref[:m.start(group) - m.start()] + str(row) + ref[m.end(group) - m.start():]
+        return ref
+    return re.sub(r'"(?:[^"]|"")*"|' + REF.pattern, change, formula)
+
+
 class Sort(Thing):
     Header = 0
+    Translate = True
     def __init__(self, s): self.__dict__.update(s=s, by=[], where=None); self.SortFields = bag(Clear=lambda: self.by.clear(), Add=lambda key, on, order: self.by.append((key, order)) or True)
     def SetRange(self, r): self.where = r
     def Apply(self):
@@ -159,6 +174,9 @@ class Sort(Thing):
         for new, a in enumerate(rows, r):
             for b in range(x, x2 + 1):
                 for store, was in ((self.s.raw, old), (self.s.looks, look)): store.pop((new, b), None); (a, b) in was and store.__setitem__((new, b), was[a, b])
+                v = old.get((a, b))
+                if self.Translate and new != a and isinstance(v, str) and v.startswith("="):
+                    self.s.raw[new, b] = moved_formula(v, new - a)
 
 
 class Sheets(Thing):
