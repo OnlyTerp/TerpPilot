@@ -301,7 +301,9 @@ public enum Reflexes {
             at = m.range.upperBound
             hunting = hunt.start(plain(String(text[at...]))) != nil
         }
-        return (out + [String(text[at...])]).filter { !plain($0).isEmpty }
+        let all = (out + [String(text[at...])]).filter { !plain($0).isEmpty }
+        // "How many files are on my desktop and put them in a folder": the number has to be said, and "them" are the files that were counted.
+        return all.dropLast().contains { let s = Knacks.asked($0); return s?["do"] == "files" && s?["act"] == "count" } ? [text] : all
     }
 
     private static let rollStart = Rule(#"^(?=(?:scroll|keep|continue|start|begin|auto ?scroll|slowly|automatically|continuously|go)\b)(?=.*\b(?:auto ?)?scroll(?:ing)?\b)(?=.*(?:\b(?:keep|continue|start|begin|auto|autoscroll|automatically|continuous|continuously|constantly|slowly|smoothly|non ?stop|forever)\b|\buntil (?:i|you hear)\b|\b(?:by itself|on (?:its|your) own)\b)).+$"#)
