@@ -469,7 +469,8 @@ class Form:
         style = str(up(w, "/DA") or self.acro.get("/DA") or "")
         size = float(next(iter(re.findall(r"([\d.]+)\s+Tf", style)), 0))
         colour = next(iter(re.findall(r"(?:[\d.]+\s+){1,4}(?:g|rg|k)\b", re.sub(r"/\S+\s+[\d.]+\s+Tf", " ", style))), "0 g")
-        lines, size = laid(text, wide - 4 - 2 * edge, high - 2 * edge, size, b.many, b.comb)
+        room = (wide / b.most if b.comb else wide - 4) - 2 * edge         # a comb must fit the widest letter in one box
+        lines, size = laid(text, room, high - 2 * edge, size, b.many, b.comb)
         out += f"/Tx BMC q {edge} {edge} {wide - 2 * edge:.2f} {high - 2 * edge:.2f} re W n BT {colour} "
         side = int(up(w, "/Q") or 0)
         for i, line in enumerate(lines):

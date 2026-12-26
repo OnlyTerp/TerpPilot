@@ -31,6 +31,7 @@ from urllib.parse import quote
 
 from aiohttp import web
 
+import tongue
 import words
 
 PAGE = Path(__file__).resolve().parent / "ui" / "phone.html"
@@ -549,8 +550,10 @@ class Phones:
     def carry_out(self, job):
         r = dict(status="stopped", say="Stopped before it began.")
         try:
-            r = r if job.halted else self.desk.ask(job.text, job.phone.name)
+            r = r if job.halted else self.desk.ask(job.text, job.phone.name, job)
             status, say = str(r.get("status") or "done"), str(r.get("say") or "")
+            if status == "stopped" and say == "Stopped before it began." and tongue.code != "en":
+                say = tongue.say("Stopped before I changed anything.")
         except Exception as e:
             logging.warning("phones: a request broke: %s", type(e).__name__)
             status, say = "error", "Something broke on the PC."
@@ -568,11 +571,11 @@ class Phones:
 
     def end(self, job):
         if self.job is job:                     # looked at again right before: it may be over by now, and something else runs
-            self.desk.stop()
+            self.desk.stop(job)
 
-    def saw(self, m):
+    def saw(self, m, owner=None):
         """What app.py tells its own windows. The phone gets the steps between the start of its request and its end, and a question only if that request brought it up."""
-        kind, job = m.get("t"), self.job
+        kind, job = m.get("t"), self.job if owner is None else owner
         if job is None or kind not in ("working", "step", "hold", "held"):
             return
         with self.lock:
@@ -586,6 +589,10 @@ class Phones:
             elif not job.mine:
                 return
             elif kind == "step":
+                doing = getattr(job, "doing", None)
+                if doing and (action := m.get("do") or m.get("doing")) and doing in ("save", action):
+                    job.steps.pop()             # as in the bar: the end of a step replaces its beginning
+                job.doing = m.get("doing")
                 job.steps = [*job.steps[-199:], dict(text=str(m.get("text") or "")[:300], ok=bool(m.get("ok")))]
             elif kind == "hold":
                 says, who = f"{m.get('what')} {m.get('item')}", str(m.get("who") or "")

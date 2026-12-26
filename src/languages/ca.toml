@@ -1,5 +1,4 @@
 # Catalan. The comment at the top of ../languages.toml explains every list, README.md the rest.
-here = ["aquí", "en aquest", "en aquesta", "dins d'aquest", "dins d'aquesta"]
 
 [ca.wants]
 routine = ["quan [jo ](digui|dic|diré)", "(cada vegada|cada cop|cada volta|sempre) que (jo|digui|dic)", "(rutina|rutines)", "mode", "(macro|macros)", "(drecera|dreceres)", "(anomena-ho|anomena'l|anomena-la|digue-li|digues-li|dir-li)", "(guarda|guardar|guarda-ho|guarda-la|guardi|desa|desar|desa-ho|desa-la|desi)", "(recorda|recordar|recorda-ho|recorda-te'n|memoritza|memoritzar)", "(afegeix|afegir|afegeixi|afegeix-ho|afegeix-hi|afegeix-li)",
@@ -49,6 +48,7 @@ never = ["no", "(mai|ni|sense|cap)", "com (puc|es|em|ho|bloquejo|surto|podria)",
 spares = ["llista de la compra", "historial de compra", "instal·lacions", "instal·lació", "instal·lat", "instal·lada", "instal·lats", "instal·lades", "elimina el filtre", "elimina els filtres", "eliminar filtres", "eliminar els filtres", "suprimeix el filtre", "suprimeix els filtres", "esborra el filtre", "esborra els filtres", "esborrar filtres", "esborrar els filtres", "esborra la cerca", "esborrar la cerca", "com enviar", "com pagar", "com comprar", "com eliminar", "com esborrar", "com suprimir", "com desinstal·lar", "com cancel·lar", "pendent d'enviar", "pendents d'enviar", "pendent de pagar", "pendents de pagar", "apaga el micròfon", "apaga la càmera", "desactiva el so", "desactivar el so", "desactiva el micròfon", "desactivar el micròfon", "desactiva la càmera", "desactivar la càmera", "desactiva els subtítols", "bloqueja els anuncis", "bloqueja anuncis", "bloquejar anuncis", "bloquejar els anuncis"]
 
 [ca]
+here = ["aquí", "en aquest", "en aquesta", "dins d'aquest", "dins d'aquesta"]
 before = ["abans", "primer", "prèviament"]
 name = "Català"
 english = "Catalan"
@@ -425,8 +425,10 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "And {} more." = "I {} més."
 "Click into the text you are writing first, then ask me again." = "Primer fes clic al text que estàs escrivint i torna-m'ho a demanar."
 "Dates, sums and names look right, but I could not check the spelling." = "Les dates, els números i els noms semblen bé, però no he pogut revisar l'ortografia."
+"I could not check the spelling." = "No he pogut revisar l'ortografia."
 "I found no mistakes." = "No he trobat cap error."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "No he trobat cap error, però només he revisat l'ortografia de la primera part. La resta era massa llarga."
+"I only checked part of the text. The rest was too long." = "Només he revisat una part del text. La resta era massa llarga."
 "Saving..." = "S'està desant..."
 "It is saved now." = "Ara ja està desat."
 "It was not saved." = "No s'ha desat."
@@ -494,6 +496,14 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "Reminder: {}." = "Recordatori: {}."
 "It's {}." = "Són les {}."
 "It's {}. Time to {}." = "Són les {}. Recordatori: {}."
+"Nothing answers at {}. I go on when it is back." = "No hi ha resposta de {}. Continuaré quan torni."
+"{} cannot be reached. I go on when it is back." = "No es pot arribar a {}. Continuaré quan torni."
+"Nothing answers at your model server. I go on when it is back." = "El teu servidor de models no respon. Continuaré quan torni."
+"Your model server cannot be reached. I go on when it is back." = "El teu servidor de models no respon. Continuaré quan torni."
+"It is back. Going on" = "Ja torna a haver-hi connexió. Continuo."
+"Nobody answered, so {}" = "Ningú ha respost. {}"
+"It's 1:{}." = "És la 1:{}."
+"It's 1:{}. Time to {}." = "És la 1:{}. Recordatori: {}."
 "I only opened {}, and chose nothing in it." = "Només he obert {}, i no hi he triat res."
 "I am not sure that was you, so this one needs a click." = "No tinc clar que hagis estat tu, o sigui que això necessita un clic."
 "You are live, so this one needs a click." = "Estàs en directe, o sigui que això necessita un clic."
@@ -610,6 +620,10 @@ blank = "buit"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "La veu en directe del teu pla s'ha esgotat de moment, així que aquesta trucada fa servir la veu pròpia d'aquest ordinador."
 
 [ca.cards]
+"Send excerpts from {} to your model for a summary" = "Enviar al teu model fragments de {} perquè en faci un resum"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Enviar al teu model fragments de {} des del teu últim missatge a cada xat perquè en faci un resum"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Enviar al teu model fragments de tots els xats dels teus agents {} perquè en faci un resum"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Enviar al teu model fragments de tots els xats dels teus agents des del teu últim missatge a cada xat perquè en faci un resum"
 "Go on with the routine" = "Continuar la rutina"
 "Pause the routine" = "Posar la rutina en pausa"
 "Forget the last run" = "Oblidar l'última execució"

@@ -54,7 +54,12 @@ for f, args, back in ((k.GlobalAlloc, [w.UINT, c.c_size_t], P), (k.GlobalLock, [
                       (k.DuplicateHandle, [P, P, P, c.POINTER(P), w.DWORD, w.BOOL, w.DWORD], w.BOOL),
                       (k.CreateFileW, [w.LPCWSTR, w.DWORD, w.DWORD, P, w.DWORD, w.DWORD, P], P),
                       (k.GetFileInformationByHandleEx, [P, I, P, w.DWORD], w.BOOL),
+                      (k.GetFinalPathNameByHandleW, [P, w.LPWSTR, w.DWORD, w.DWORD], w.DWORD),
+                      (k.GetVolumeInformationByHandleW, [P, w.LPWSTR, w.DWORD, P, P, P, w.LPWSTR, w.DWORD], w.BOOL),
                       (k.SetFileInformationByHandle, [P, I, P, w.DWORD], w.BOOL),
+                      (k.GetFileSizeEx, [P, c.POINTER(c.c_longlong)], w.BOOL),
+                      (k.SetFilePointerEx, [P, c.c_longlong, P, w.DWORD], w.BOOL),
+                      (k.ReadFile, [P, P, w.DWORD, c.POINTER(w.DWORD), P], w.BOOL),
                       (k.TerminateProcess, [P, w.UINT], w.BOOL), (k.CancelIoEx, [P, P], w.BOOL), (k.QueryFullProcessImageNameW, [P, w.DWORD, w.LPWSTR, c.POINTER(w.DWORD)], w.BOOL),
                       (u.OpenClipboard, [H], w.BOOL), (u.SetClipboardData, [w.UINT, P], P), (u.GetClipboardData, [w.UINT], P), (u.AddClipboardFormatListener, [H], w.BOOL), (u.PostThreadMessageW, [w.DWORD, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
                       (u.SendMessageTimeoutW, [H, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, P], w.LPARAM), (u.EnumChildWindows, [H, native.PROC, w.LPARAM], w.BOOL),
@@ -760,7 +765,7 @@ class Files:
     def inside(name, ext):
         return ext == "folder" and name.casefold() not in SKIP and not name.startswith(".")
 
-    def walk(self, start, root, until=None):
+    def walk(self, start, root, until=None, within=None):
         """The folders nearest the top first: what he asks for is hardly ever nine folders deep."""
         todo, count = collections.deque(self.rest.pop(root, ()) if until else [start]), 0
         while todo and not self.halt:
@@ -768,6 +773,9 @@ class Files:
                 self.rest.setdefault(root, collections.deque()).extend(todo)
                 break
             d = todo.popleft()
+            if within and not within(d):
+                self.rest.setdefault(root, collections.deque()).append(d)
+                continue
             rows = self.known(d)
             count += len(rows)
             if d[len(root):].count("\\") < 7:
@@ -819,6 +827,15 @@ class Files:
         with self.lock:
             for x in [x for x in self.dirs if x == d or x.startswith(d + "\\")]:
                 del self.dirs[x]
+            # A folder that disappeared from the visible listing may still be waiting
+            # for its first scan. Do not follow it later if it became hidden or a link.
+            for root, todo in list(self.rest.items()):
+                if under(d, root) or under(root, d):
+                    kept = collections.deque(p for p in todo if not under(p, d))
+                    if kept:
+                        self.rest[root] = kept
+                    else:
+                        self.rest.pop(root, None)
 
     def fresh(self):
         """Look again at the folders Windows said have changed."""
@@ -851,35 +868,67 @@ class Files:
         with self.lock:
             return list(self.dirs.items()), bool(late or self.rest)
 
-    def find(self, words="", kind="", where=None, when=None, deep=False):
+    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False):
         """The best matches first, [(path, bytes, time)], how many there are, and the folders that were still being looked through.
-        By name first. When no name fits, or with deep, by what is in the files. self.how says which it was, when that is worth saying."""
+        By name first. When no name fits, or with deep, by what is in the files. A picker asking for names_only must not read unrelated documents."""
         kind = str(kind or "").casefold()
         kind = next((CALLED.get(x, x) for x in (kind, kind.removesuffix("s")) if x in CALLED or x in KINDS), kind)
         ends = KINDS.get(kind, {kind} if kind else set())
+        if names_only:
+            words = unicodedata.normalize("NFC", str(words or ""))
         want, self.how, self.stopped = tidy.wanted(words), "", False
         a, b = span(when) if when else (0, 1e12)
         shots = bool(when) and kind == "picture"        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
         strict, end_shots, later = shots and b - a > 8 * 86400 and "download" not in str(where).casefold(), time.perf_counter() + 2.5, {}
         roots = [str(p) for p in self.where(where)] if where else self.roots
         self.hurry.set()
-        known = [] if kind == "folder" or strict else tidy.index(want, ends, roots, when and (a, b), self.ask)
+        known = [] if names_only or kind == "folder" or strict else tidy.index(want, ends, roots, when and (a, b), self.ask)
         end = time.perf_counter() + 4 * (not known)
         behind = [r for r in self.roots if any(under(x, r) for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
         self.fresh()
         more = self.waited(0)             # asked first: what it finds after the next lines is not in them
+
+        def overlaps(d):
+            return any(under(x, d) or under(d, x) for x in roots)
+
+        if names_only and self.rest and not more and not behind:
+            # A picker needs all namesakes, even after an early hit. Resume before taking
+            # the snapshot: a deferred folder can already have an old listing in memory.
+            end = time.perf_counter() + 3
+            for r in list(self.rest):
+                if not overlaps(r):
+                    continue
+                self.walk(r, r, end, overlaps if where else None)
+                if self.stopped:
+                    return [], 0, roots
         with self.lock:
             there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
         for r in [r for r in roots if r not in self.dirs]:                      # a folder outside the usual ones is looked through now, as far as a moment goes
             there += self.beyond(r)
         used, found, near, may = self.used.all(), {}, {}, []
+        targets = {}
+
+        def target(link):
+            if link not in targets:
+                targets[link] = self.used.leads(link)
+            return targets[link]
+
+        def matches(name):
+            flat = unicodedata.normalize("NFC", name).translate(GLUE)
+            return all(x in flat for x in want)
 
         def see(rows):
             for d, name, ext, n, made, changed in rows:
                 if (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db":
                     continue
                 low = name.casefold()
+                if names_only and want and not matches(low):
+                    continue
                 opened = used.get(low, (0,))[0] if when else 0
+                if names_only and opened:
+                    # A shortcut to yesterday's report is not evidence about a namesake elsewhere.
+                    if not a <= opened <= b or Path(target(used[low][1]) or "") != Path(d, name):
+                        opened = 0
                 fits, t = a <= made <= b or a <= changed <= b or when and a <= opened <= b, max(made, changed, opened)
                 if shots and max(made, changed) >= a and ext in tidy.SHOTS and (day := self.taken(os.path.join(d, name), (n, changed), end_shots)):       # no file is older than its photo
                     if a <= day <= b:
@@ -890,7 +939,7 @@ class Files:
                         continue
                 if not fits:
                     continue
-                if want:                        # this runs for every file he has, so the slow part comes last
+                if want and not names_only:     # this runs for every file he has, so the slow part comes last
                     flat = low.translate(GLUE)
                     hits = [x in flat for x in want]
                     if not all(hits) and not all(h or x in d.casefold() for h, x in zip(hits, want)):
@@ -911,15 +960,15 @@ class Files:
             see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
         if not where and (want or when):        # what he opened himself, wherever it lies
             mine = {os.path.basename(p).casefold() for p in [*found, *near]} | {m[3].casefold() for m in may}
-            far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if name not in mine and a <= t <= b and
-                   (not ends or os.path.splitext(name)[1][1:] in ends) and (not want or any(x in name for x in want))][:12]
-            see((os.path.dirname(p), *r) for p in filter(None, map(self.used.leads, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p)))
+            far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if (name not in mine or names_only and want) and a <= t <= b and
+                   (not ends or os.path.splitext(name)[1][1:] in ends) and (not want or (matches(name) if names_only else any(x in name for x in want)))][:12]
+            see((os.path.dirname(p), *r) for p in filter(None, map(target, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p)))
         named = bool(found) and not deep        # then a file that only mentions it is not one he asked for, and "all of them" must not mean it either
         for p, n, t in known:
             if not named or all(x in p.casefold().translate(GLUE) for x in want):
                 found.setdefault(p, (50, t, n))
-        slow = [r for r in self.rest if any(under(x, r) or under(r, x) for x in roots)]
-        if want and not known and (deep or not found):
+        slow = [r for r in list(self.rest) if overlaps(r)]
+        if want and not names_only and not known and (deep or not found):
             rows = [(os.path.join(d, name), size_, t) for t, size_, d, name in heapq.nlargest(3000, may)]
             inside, n = self.reader.look(rows, want, stopped=lambda: self.stopped)
             found.update({p: (inside[p], t, size_) for p, size_, t in rows if p in inside})
@@ -927,12 +976,12 @@ class Files:
                 self.how = "by what is in it"
             if n < len(may):
                 self.how += f"{'; ' if self.how else ''}I looked into the newest {n} of {len(may)} files that can be read"
-        if not found and slow and not self.stopped:         # more than the first look round got to: a little further now, and further still next time
+        if not names_only and not found and slow and not self.stopped:         # more than the first look round got to: a little further now, and further still next time
             end, had = time.perf_counter() + 3, set(self.dirs)
             for r in slow:
                 self.walk(r, r, end)
             see((d, *r) for d in list(self.dirs) if d not in had and any(under(d, x) for x in roots) for r in self.dirs[d])
-        if not found and later:
+        if not found and later and not names_only:
             found, self.how = {p: (1, t, n) for p, (t, n) in later.items()}, "saved then, but the photos are from another time"
         if shots and time.perf_counter() > end_shots:
             self.how += "; " * bool(self.how) + "not every photo was asked for its day; ask again and I go on"
@@ -941,6 +990,10 @@ class Files:
         if not found and (any(r in self.rest for r in slow) or self.waited(0)):
             self.how = "there is more in there than I got to; ask again and I go on"
         best = sorted(found.items(), key=lambda x: x[1][:2], reverse=True)
+        if names_only:
+            behind.extend(r for r in slow if r not in behind and (not where or any(map(overlaps, self.rest.get(r, ())))))
+            if more and not behind:
+                behind = roots
         return [(p, n, t) for p, (_, t, n) in best[:2000]], len(best), behind
 
     def taken(self, path, stamp, until):
@@ -1053,7 +1106,9 @@ def copy_stamp(h, source=False):
 @contextlib.contextmanager
 def copy_handle(path, removing=False, stable=False):
     # Open a reparse point itself. Deny writes and renames during the final check.
-    h = k.CreateFileW(os.fsdecode(path), 0x10080 if removing else 0x81, 1 if removing or stable else 3, None, 3, 0x02200000, None)
+    # A cross-volume move also needs FILE_READ_DATA on the handle used for deletion.
+    access = (0x10000 if removing else 0) | (0x81 if stable or not removing else 0x80)
+    h = k.CreateFileW(os.fsdecode(path), access, 1 if removing or stable else 3, None, 3, 0x02200000, None)
     try:
         yield h if h != P(-1).value else None
     finally:
@@ -1142,6 +1197,90 @@ def move_identity(path):
     return stamp
 
 
+def same_contents(source, target, stopped):
+    """Compare the two locked files without resolving either name again.
+    A rapid edit can have the same length, write time *and* change time."""
+    first, second = c.c_longlong(), c.c_longlong()
+    if (not k.GetFileSizeEx(source, c.byref(first)) or not k.GetFileSizeEx(target, c.byref(second))
+            or first.value < 0 or first.value != second.value):
+        return False
+    # A sharing violation can retry the whole check with the same target.
+    if not k.SetFilePointerEx(source, 0, None, 0) or not k.SetFilePointerEx(target, 0, None, 0):
+        return False
+    left = first.value
+    size = min(left, 512 * 1024)
+    a, b, read = c.create_string_buffer(size), c.create_string_buffer(size), w.DWORD()
+    while left:
+        n = min(left, size)
+        for h, buf in ((source, a), (target, b)):
+            if stopped() or not k.ReadFile(h, buf, n, c.byref(read), None) or read.value != n:
+                return False
+        if a[:n] != b[:n]:
+            return False
+        left -= n
+    return not stopped()
+
+
+def named_streams(h):
+    """Names and sizes on this handle, or None when the list can't be trusted."""
+    data = c.create_string_buffer(65536)
+    if not k.GetFileInformationByHandleEx(h, 7, data, len(data)):    # FileStreamInfo
+        flags = w.DWORD()
+        if (k.GetVolumeInformationByHandleW(h, None, 0, None, None, c.byref(flags), None, 0)
+                and not flags.value & 0x40000):                    # FILE_NAMED_STREAMS
+            return {}
+        return None
+    streams, at = {}, 0
+    while at + 24 <= len(data):
+        step, length, size = struct.unpack_from("<IIq", data, at)
+        end = at + 24 + length
+        if length % 2 or end > len(data) or size < 0 or step and at + step < end:
+            return None
+        try:
+            name = data[at + 24:end].decode("utf-16-le")
+        except UnicodeError:
+            return None
+        if name in streams or not re.fullmatch(r":[^:/\\\0]*:\$DATA", name):
+            return None
+        streams[name] = size
+        if not step:
+            if streams.pop("::$DATA", None) is None:
+                return None
+            return streams
+        at += step
+
+
+def identical_files(source, target, stopped, held):
+    """Hold every compared stream until the deletion decision. A browser's
+    download mark, for example, isn't part of the ordinary file bytes."""
+    if not same_contents(source, target, stopped):
+        return False
+    streams = named_streams(source)
+    if streams is None or named_streams(target) != streams:
+        return False
+
+    def opened(h, name):
+        path = c.create_unicode_buffer(32768)
+        if not 0 < k.GetFinalPathNameByHandleW(h, path, len(path), 0) < len(path):
+            return None
+        # Share the primary handle's delete access, but deny writes.
+        stream = k.CreateFileW(path.value + name, 0x81, 5, None, 3, 0x02200000, None)
+        if stream == P(-1).value:
+            return None
+        held.callback(k.CloseHandle, stream)
+        stamp = copy_stamp(h, source=True)
+        if stamp and copy_stamp(stream, source=True) == stamp:
+            return stream
+
+    for name in streams:
+        if stopped():
+            return False
+        a, b = opened(source, name), opened(target, name)
+        if not a or not b or not same_contents(a, b, stopped):
+            return False
+    return named_streams(source) == streams == named_streams(target) and not stopped()
+
+
 def discard_duplicate(a, b, original, receipt):
     """Keep a stable handle on the unchanged original while undoing just our copy."""
     if not original or not receipt:
@@ -1149,7 +1288,16 @@ def discard_duplicate(a, b, original, receipt):
     with copy_handle(a, stable=True) as source:
         if not source or copy_stamp(source, source=True) != original:
             return False
-        undo_partial({b: receipt})
+        # Stop must stay responsive even if the copy is very large. If the
+        # cleanup cannot finish its own check promptly, keep both files.
+        until = time.monotonic() + .3
+        with copy_handle(b, removing=True, stable=True) as target, contextlib.ExitStack() as held:
+            if (not target or copy_stamp(target) != receipt
+                    or not identical_files(source, target, lambda: time.monotonic() >= until, held)):
+                return False
+            flags = w.DWORD(0x11)
+            if not k.SetFileInformationByHandle(target, 21, c.byref(flags), c.sizeof(flags)):
+                return False
         return not os.path.lexists(b)
 
 
@@ -1209,7 +1357,7 @@ def finish_move(a, b, original, receipt, stopped):
     with copy_handle(b, stable=True) as target:
         if not receipt or not target or copy_stamp(target) != receipt:
             raise Trouble("I could not verify the copy, so I left the original where it is")
-        if patient(lambda: not stopped() and left_behind(a, original, stopped), .3):
+        if patient(lambda: not stopped() and left_behind(a, original, stopped, target), .3):
             return
     # Close the deny-delete handle before cleaning up our cancelled copy.
     if discard_duplicate(a, b, original, receipt):
@@ -1217,9 +1365,9 @@ def finish_move(a, b, original, receipt, stopped):
     raise Trouble("stopped; I could not safely remove the copy, so I left it in place")
 
 
-def left_behind(path, original, stopped):
+def left_behind(path, original, stopped, target):
     """Revalidate after every sharing violation. Do not reopen the name for deletion."""
-    with copy_handle(path, removing=True) as h:
+    with copy_handle(path, removing=True, stable=True) as h, contextlib.ExitStack() as held:
         if not h:
             reason = c.get_last_error()
             if reason == 2:     # Windows reports the file itself is gone
@@ -1227,6 +1375,10 @@ def left_behind(path, original, stopped):
             raise c.WinError(reason)
         if copy_stamp(h, source=True) != original:
             raise Trouble("the original changed during the move, so I left both files")
+        if not identical_files(h, target, stopped, held):
+            if stopped():
+                return False
+            raise Trouble("I could not verify identical contents, so I left both files")
         if stopped():
             return False
         flags = w.DWORD(0x11)         # FileDispositionInfoEx, including a read-only original
@@ -2107,7 +2259,24 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         made = getattr(getattr(self.host, "media", None), "last", None)
         return made if made and made[0] > self.fresh else None
 
+    def check_download(self, picked):
+        """A browser may have resumed writing to the same name since we said it was done."""
+        from habits import written_to
+        if self.found is not picked:
+            raise Trouble("the file selection changed, so I left it alone")
+        writing = written_to(picked[0])
+        if not writing:
+            try:
+                x = os.stat(picked[0])
+                if (x.st_size, max(x.st_mtime, x.st_ctime)) == (picked.size, picked.at):
+                    return
+            except OSError:
+                pass
+        self.found, self.every, self.fresh = [], [], 0
+        raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
+
     def open(self, path, app=None):
+        picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
         if app:
             offered, want = tidy.openers(path), simple(app)
@@ -2121,6 +2290,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Declined("the user said no, so it was not opened")
         was = self.windows()
         before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
+        if isinstance(picked, pulse.Download) and path in picked:
+            self.check_download(picked)
         start()
         new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
@@ -2191,6 +2362,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             paths = []
         if not paths:
             raise Trouble("there is no such file in what I found; use find first")
+        if not made and isinstance(self.found, pulse.Download):
+            self.check_download(self.found)
         gone = [p for p in paths if not os.path.exists(p)]
         if gone:
             raise Trouble(f"{os.path.basename(gone[0])} is not there any more")
@@ -2534,8 +2707,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                         bring(a, b)
             except (OSError, Trouble) as e:
                 # An empty log means we never created the destination. A new item from another app stays.
-                if created:
+                if created and folder:
                     undo_partial(created)
+                elif created:
+                    discard_duplicate(a, b, original or copy_identity(a, existing=True), created.get(b))
                 stays = bool(created) and os.path.lexists(b)
                 if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
                     bad = [os.path.basename(x[0]) for x in e.args[0]]
@@ -2545,9 +2720,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else os.path.lexists(a) and pc.barred(e, b) or f"Windows said no: {e.strerror or e}"
                 raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
             if ours and not folder and os.path.isfile(b) and os.path.getsize(b) != size_:        # only a copy can be too short. One that moved may have grown since, as a log does
-                if os.path.exists(a):
-                    undo_partial(created)
-                raise Trouble("it did not arrive as it should, so I left the old one where it is" if move else "it did not arrive as it should")
+                # A log may have grown before Windows copied it. Only remove
+                # that duplicate, never a longer copy someone else edited.
+                current = copy_identity(a, existing=True)
+                if current and (not original or original[0] == current[0]) and discard_duplicate(a, b, current, created.get(b)):
+                    raise Trouble("it did not arrive as it should, so I left the old one where it is")
+                raise Trouble("it did not arrive as it should, so I left both files in place")
             if not os.path.exists(b) or move and not far and not same and os.path.exists(a):
                 raise Trouble("it did not arrive as it should")
             if move and far:

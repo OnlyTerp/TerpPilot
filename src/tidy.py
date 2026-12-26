@@ -465,7 +465,7 @@ def names(paths, to="", swap=None):
     return out
 
 
-def again(a, b, wait=.6):
+def again(a, b, wait=1.0):
     """A new name, tried for a moment: a virus scanner looks at a file just after it got one, and Windows says then that it is in use."""
     return patient(lambda: os.rename(a, b), wait)
 

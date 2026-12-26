@@ -230,14 +230,41 @@ def his_tab():
     tabs = [1, 2]; w = types.SimpleNamespace(tabs=[dict(id=1), dict(id=2)], at=dict(window_id=1)); w.glance = lambda: types.SimpleNamespace(tabs=[dict(id=x) for x in tabs]); w.chord = lambda keys: tabs.append(3); tabs.remove(2); p.begin(); undo.on_pc(me, "close tab", w, {1, 2})
     return not none and written is None and kept == 1 and undo.take(me, dict(do="undo")) == (True, "Put back the tab I closed.") and tabs == [1, 3] and [d.said for d in p.done] == ["photo.png"] or print("    ", none, written, kept, tabs, p.done)
 check("he closed a tab himself: nothing else goes back for it, and one that I closed still does", his_tab)
-def twins(first="", second="his other note", more=0):
+def twins(first="", second="his other note", more=0, put=None, now=None, typed="hello world", add=False):
     acts, w = [], types.SimpleNamespace(rows={n: dict(role="Edit", label="", value=v) for n, v in ((1, first), (2, second))}, at=dict(window_id=1), app="own.exe"); w.read = lambda: w
     me, was = types.SimpleNamespace(past=undo.Past(), check=lambda: None, act=lambda step, window: acts.append((step["id"], step["value"]))), (undo.there, undo.native); me.past.begin(); undo.there, undo.native = lambda h: True, types.SimpleNamespace(kind=lambda h: "Own")
     try:
-        done = undo.about(me, dict(do="type", text="hello world"), w, None); w.rows[1]["value"] = first + "hello world"; done(dict(do="type", text="hello world"))
+        step = dict(do="set", id=1, value=put, add=add) if put else dict(do="type", text=typed)
+        done = undo.about(me, step, w, w.rows[1] if put else None)
+        w.rows[1]["value"] = first + " " + put if add else put or first + typed
+        done(step)
+        if now is not None: w.rows[1]["value"] = now
         if more: w.rows[3] = dict(role="Edit", label="", value="")
         return acts, undo.take(me, dict(do="undo"))
     finally: undo.there, undo.native = was
+check("he changed 12 to 123: undo does not turn it into 53", lambda: not (got := twins("5", put="12", now="123"))[0] and "left it" in got[1][1] or print("    ", got))
+check("a number left alone goes back, and words he added stay", lambda: twins("5", put="12")[0] == [(1, "5")] and twins("red", put="blue", now="blue lamp")[0] == [(1, "red lamp")])
+def left_alone(put, now):
+    acts, result = twins("old", put=put, now=now)
+    return not acts and not result[0] and "left it" in result[1] or print("    ", put, now, acts, result)
+check("a changed amount, also with units or a currency, stays", lambda: all(left_alone("12", x) for x in ("123 kg", "12.50 kg", "$12", "12%")))
+def amounts():
+    for tail in (".50", ",50", ",500.00", "\u202f500", " 500", "٫٥٠", "%"):
+        for what in (dict(first="USD 5", put="USD 12", now="USD 12" + tail),
+                     dict(first="Cost: ", typed="12", now="Cost: 12" + tail),
+                     dict(first="Cost:", put="12", add=True, now="Cost: 12" + tail)):
+            acts, result = twins(**what)
+            if acts or result[0] or "left it" not in result[1]:
+                print("   ", what, acts, result)
+                return False
+    return (not twins("Cost: ", typed="12", now="Cost: 5.12")[0]
+            and twins("Cost: ", typed="12")[0] == [(1, "Cost: ")]
+            and twins("USD 5", put="USD 12", now="USD 12, please")[0] == [(1, "USD 5, please")]
+            and twins("USD 5", put="USD 12", now="USD 12. Thanks.")[0] == [(1, "USD 5. Thanks.")])
+check("undo leaves amounts edited inside a sentence intact, including decimals and grouping", amounts)
+check("the word is part of his own word now: leave it alone", lambda: all(left_alone("blue", x) for x in ("blueberry", "skyblue", "sky-blue", "blue's", "blue_1")))
+check("a whole word between his own words goes back", lambda: twins("red", put="blue", now="a blue lamp!")[0] == [(1, "a red lamp!")] and twins("red", put="blue", now="blue, please")[0] == [(1, "red, please")])
+check("typing can finish a word, but a word he extended again stays", lambda: twins("pre")[0] == [(1, "pre")] and not twins("pre", now="prehello worlds")[0])
 check("app: two boxes without a name: the text of the other one does not come into this one", lambda: all(twins(a, b) == ([(1, a)], (True, "Put back the text in the box.")) or print("    ", a, b, twins(a, b)) for a, b in (("", "his other note"), ("", ""), ("my list. ", ""), ("my list. ", "his other note"))))
 check("  and with one more of them since, it leaves it and says so", lambda: twins(more=1)[0] == [] and "several boxes" in twins(more=1)[1][1])
 def interrupted(later, stream=True, failed=False, replacement=None):
@@ -448,8 +475,22 @@ def long_one():                     # one request that took twelve minutes, and 
     for job, ago in steps: me.past.job = job; me.past.add("text", f"step {ago}", lambda ago=ago: back.append(ago))
     for d, (_, ago) in zip(me.past.done, steps): d.at = now - ago
     me.past.expire()
+    preview = me.past.preview()
+    if preview != dict(text="Undo can try to restore text.", until=now - 5 + undo.AGE) or back:
+        return print("    ", preview, back)
     r = undo.take(me, dict(do="undo")); return back == [5, 400, 720] and undo.take(me, dict(do="undo")) is None or print("    ", back, r)
 check("a request that took twelve minutes goes back whole, and one from an hour ago does not", long_one)
+def preview_gap():
+    p, now, ran = undo.Past(), time.time(), []
+    p.begin()
+    for kind in ("sound", "text", "agent", "files"):
+        p.add(kind, "private", lambda: ran.append("back"), **(dict(waits=lambda: ran.append("asked")) if kind == "agent" else {}))
+    for d, ago in zip(p.done, (1400, 720, 400, 5)):
+        d.at = now - ago
+    p.expire()
+    preview = p.preview()
+    return not ran and preview == dict(text="Undo can try to restore files. Time has run out for sound. I am unsure about agent work and text.", until=now - 5 + undo.AGE) or print("    ", preview, ran)
+check("History skips a real gap and never asks a waiting agent to decide what it shows", preview_gap)
 def the_undo(said_):                # the brain is asked then, and it can only write "undo"
     me, back = after_undo(("something older", lambda: back.append(1)), ("the last one", lambda: None)), []; undo.take(me, dict(do="undo")); me.goal = said_; r = undo.take(me, dict(do="undo")); return r is None and not back or print("    ", said_, r)
 check("undo the undo: nothing older goes back for it", lambda: all([the_undo(x) for x in ("undo the undo", "No, undo that undo please", "undo your last undo", "put back what you just undid", "take back the undo")]))

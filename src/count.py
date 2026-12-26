@@ -214,6 +214,11 @@ def heard_as(text, rows, waiting=False):
     """What he said, one after the other: Bag(name, value, add, fix). name: the words of a row, or none for "the next one". value: a number, a mark, None when only a row was named,
     or a list when it is not clear which number. add: so many more. fix: it takes the place of what he said before. waiting: a row was named already, so a number belongs to that one."""
     t, seq, i, end, instead = tokens(text, True), [], 0, 0, False              # end: where the last number ended. instead: "fifteen, not fourteen", and no name with it
+    if t[:2] == ["i", "counted"] and len(t) > 2 and number(t, 2):
+        parts = heard_as(" ".join(t[2:]), rows)            # "I counted six large bowls, four small bowls": the numbers come first, even with a row called Counted
+        for part in parts:
+            part.talk = True                               # he may be talking to somebody else
+        return parts
     for k in range(len(t)):
         if none := none_of(t, k, rows):
             before = heard_as(" ".join(t[:k]), rows, waiting)
@@ -733,7 +738,7 @@ class Count:
 
     def clear(self):
         self.phrases, self.done, self.doubts, self.lost = queue.Queue(), [], [], []         # done: each number that is in, as Bag(row, value, was, text)
-        self.asking = self.last = self.stood = self.at = self.col = self.old = None      # asking: the doubt he is being asked about, only at the end; last: the number or doubt that "no, sixteen" is about; at: the row that was filled last
+        self.asking = self.last = self.at = self.col = self.old = None      # asking: the doubt he is being asked about, only at the end; last: the number or doubt that "no, sixteen" is about; at: the row that was filled last
         self.head, self.line, self.back, self.marks = "", "", "", ".,"                        # line: what the bar shows; back: what is being said back
         self.strangers, self.rest = [], False               # names that are not in the list and had no number; rest: the one that waits now only came behind a number
         self.between, self.typed = False, False         # somebody said something else after the name that waits; he wrote this one, so its letters count
@@ -1067,11 +1072,11 @@ class Count:
             other = hits[0] if len(hits) == 1 and sure and hits[0] is not before.row else None
             if before in self.doubts:                       # it takes the place of what he said just before, unless he puts right one from further up
                 other and self.mine(other) or self.doubts.remove(before)
-            elif other and not self.mine(other):
+            elif other and not self.mine(other) and before in self.done:
                 self.reverse(before)
                 gone += f"{before.row.short} is out. "
         elif not name:
-            row = self.stood or before.row if x.add and (self.stood or before) else self.next()
+            row = before.row if x.add and before else self.next()
             hits, sure = [row] if row else [], bool(row)
         try:
             line = self.settle(name, hits, sure, x.value, x.add, fix=x.fix, talk=talk)
@@ -1124,7 +1129,7 @@ class Count:
             value = written(sum(had) + value)
             value = float(value) if "." in value else int(value)
         elif now and same(self.form(value), now, self.marks):
-            self.at, self.last, self.stood = row, mine or self.last, row          # stood: it says that already, and "two more" is about this one
+            self.at, self.last = row, mine or Bag(row=row, value=value, name=[], fits=[row], sure=True)      # a correction is about this one, but there is nothing to undo
             self.known(row)
             return self.keep_line(row, value)
         if now and not mine and not self.over and ("filled", now) not in agreed:
@@ -1182,7 +1187,7 @@ class Count:
             return self.later(Bag(kind="refused", name=[], said=row.short, fits=[row], row=row, sure=True, value=value, add=False, tries=0))
         if mine:
             self.done.remove(mine)
-        self.last, self.at, self.stood = entry, row, None
+        self.last, self.at = entry, row
         self.doubts = [d for d in self.doubts if d.row is not row or d.kind == "twice"]
         self.known(row)
         self.show(f"{row.short}  {text}")
@@ -1201,7 +1206,7 @@ class Count:
 
     def later(self, doubt):
         self.doubts.append(doubt)
-        self.last, self.at, self.stood = doubt, doubt.row if doubt.row and doubt.kind != "talk" else self.at, None
+        self.last, self.at = doubt, doubt.row if doubt.row and doubt.kind != "talk" else self.at
         self.between = self.between or doubt.kind == "talk"         # a number alone behind it can be about anything too
         value = listed([told(v) for v in doubt.value], "or") if isinstance(doubt.value, list) else told(doubt.value)
         what = ", ".join(x for x in (doubt.row.short if doubt.row else doubt.said, value) if x)
@@ -1226,10 +1231,13 @@ class Count:
         name, good = what.row.short if what.row else " ".join(what.name) or "that", True
         if what in self.doubts:
             self.doubts.remove(what)
+        elif what not in self.done:
+            self.last = self.done[-1] if self.done else None
+            return self.say(f"{name} was there already, so it stays.")
         else:
             good = self.reverse(what)
         self.at = rows[rows.index(what.row) - 1] if what.row in rows and rows.index(what.row) else None
-        self.last, self.stood = self.done[-1] if self.done else None, None
+        self.last = self.done[-1] if self.done else None
         with self.lock:
             what.row and self.unsaid.pop(what.row.label, None)
         line = f"Took out {name}" if good else f"{name} was changed since, so it stays"
@@ -1312,7 +1320,7 @@ class Count:
     def answer(self, text, said):
         d, yes = self.asking, words.verdict(text)
         nth = next((NTH[w] for w in said.split() if w in NTH and w not in self.rows.words), None)
-        picked = [d.fits[nth]] if nth is not None and nth < len(getattr(d, "fits", ())) else self.by_letters(text, d.fits) if d.kind in ("two", "number") and len({x.tones for x in d.fits}) < len(d.fits) else []
+        picked = [d.fits[nth]] if nth is not None and getattr(d, "fits", None) and nth < len(d.fits) else self.by_letters(text, d.fits) if d.kind in ("two", "number") and len({x.tones for x in d.fits}) < len(d.fits) else []
         if d.kind == "over":
             if yes is None:
                 return self.unclear(d)

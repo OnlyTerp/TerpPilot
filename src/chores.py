@@ -42,7 +42,12 @@ def by_windows(path):
                 v.got.append(p)
                 return p
             maker = new(c.WinDLL("ole32").CoCreateInstance, guid("cacaf262-9370-4615-a13b-9f5539da4c0a"), None, 1, guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70"))
-            first = v.get(v.get(maker, 3, c.c_wchar_p(str(path)), None, c.c_uint32(0x80000000), c.c_uint32(0)), 13, c.c_uint32(0))
+            decoder = v.get(maker, 3, c.c_wchar_p(str(path)), None, c.c_uint32(0x80000000), c.c_uint32(0))
+            frames = c.c_uint32()
+            v.call(decoder, 12, c.byref(frames))   # IWICBitmapDecoder.GetFrameCount, before GetFrame(0)
+            if frames.value != 1:
+                raise Trouble("Windows could not read this as a single picture. I won't leave out pages")
+            first = v.get(decoder, 13, c.c_uint32(0))
             plain = new(c.WinDLL("windowscodecs").WICConvertBitmapSource, guid("6fddc324-4e03-4bfe-b185-3d77768dc90d"), first)
             w, h = c.c_uint32(), c.c_uint32()
             v.call(plain, 3, c.byref(w), c.byref(h))
@@ -59,7 +64,7 @@ def by_windows(path):
     return im
 
 
-def opened(path, side=0):
+def opened(path, side=0, single=False):
     """The pages of a picture, upright, in the colors every screen shows, no longer than side. Only a scan has several."""
     from PIL import Image, ImageOps, JpegImagePlugin
     if tidy.away(path):
@@ -74,7 +79,10 @@ def opened(path, side=0):
             raise Trouble("it has too many dots for me")
         im = JpegImagePlugin.JpegImageFile(path)
     with im:
-        for n in range(getattr(im, "n_frames", 1) if im.format == "TIFF" else 1):
+        pages = im.n_frames if im.format == "TIFF" else 1
+        if single and pages > 1:
+            raise Trouble("it has several pages. I can put them all into one PDF")
+        for n in range(pages):
             if n:
                 im.seek(n)
             elif side and im.format == "JPEG":
@@ -135,7 +143,7 @@ def smaller(path, most=MB, side=SIDE):
     """The same picture in at most so many bytes: (them, the ending). Nothing when that would gain nothing. Where it was taken stays out of it."""
     if moves(path):
         raise Trouble("it moves, and I can only make still pictures smaller")
-    im = next(opened(path, side))
+    im = next(opened(path, side, single=True))
     kind = "PNG" if im.mode == "RGBA" else "JPEG"
     for _ in range(12):
         data = packed(im, kind)
@@ -153,7 +161,7 @@ NOTES = {0x10e, 0x10f, 0x110, 0x131, 0x132, 0x13b, 0x8298, 0x8769, 0x8825}     #
 def another(path, kind):
     """The same picture as another kind of file, with all its dots and the camera's notes: (bytes, ending)."""
     from PIL import Image
-    im, notes = next(opened(path)), tidy.exif(path)
+    im, notes = next(opened(path, single=True)), tidy.exif(path)
     for x in set(notes) - NOTES:                # which way up it was, and how big: it stands upright now. And in a TIFF, where in that file its dots lie, or a whole Photoshop picture
         del notes[x]
     if len(notes.tobytes()) > 65_000:           # more than fits into a JPG
@@ -176,6 +184,8 @@ def pdf(paths, out, stopped=lambda: False):
         had = len(pages)
         try:
             for im in opened(path, 2600):       # 220 dots per inch on paper
+                if stopped():
+                    break
                 (w, h), data = im.size, packed(flat(im), "JPEG")
                 x, y = (n * PAGE / max(w, h) for n in (w, h))
                 picture = add(b"<</Type/XObject/Subtype/Image/Width %d/Height %d/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length %d>>" % (w, h, len(data)), data)
@@ -184,6 +194,8 @@ def pdf(paths, out, stopped=lambda: False):
                 pages.append(add(b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 %.2f %.2f]/Resources<</XObject<</P %d 0 R>>>>/Contents %d 0 R>>" % (x, y, picture, text)))
         except WRONG as e:
             bad.append((path, reason(e) + (f", from page {len(pages) - had + 1} on" if len(pages) > had else "")))
+    if stopped():                               # also while reading the last picture
+        raise Trouble("stopped, so there is no PDF")
     first = []
     for body in (b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count %d/Kids[%s]>>" % (len(pages), b" ".join(b"%d 0 R" % p for p in pages))):
         first.append(out.tell())
@@ -410,7 +422,10 @@ class Chores:
                         undo.folder(self.host, made)
                     to = tidy.free(os.path.join(made or base, Path(path).stem + tag * (not made) + got[1]), taken)
                     write(to, lambda f: f.write(got[0]))
-                    os.utime(to, (time.time(), os.path.getmtime(path)))         # so it stays where it belongs in a folder sorted by date
+                    try:
+                        os.utime(to, (time.time(), os.path.getmtime(path)))     # so it stays where it belongs in a folder sorted by date
+                    except OSError:
+                        pass                    # the copy is there even if its date cannot be set
                     new.append(to)
                     of.append(path)
                 except OSError as e:

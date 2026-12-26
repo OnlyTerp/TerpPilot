@@ -713,7 +713,7 @@ class Session:
             return False                        # what he dictates is text, "five more minutes" too
         if not heard:
             self.quieted(later)
-        return not (stop and (self.active or self.pending or self.dictation.on or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()))
+        return not (stop and (self.standing or self.active or self.pending or self.dictation.on or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()))
 
     def in_line(self, text, began=None):
         """"What's waiting?", "skip that one", "do the last one first": about what stands behind the work or the question of this moment, so it cannot wait behind it as well."""
@@ -1295,7 +1295,8 @@ class Session:
         if "hold" in (ask, words.mode(text)) and (thinks := door.ask(self.host, "quiz", "waits", text)) is not None:
             return thinks                   # a test waits for his answer: "give me a second" is for the question then
         for_ = reflex.quiet_for(text) if ask == "hush" else None
-        if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_):
+        changed = ask == self.mode == "hush" and self.quiet_till and re.fullmatch(rf" {silent.LASTS}(?: please| thanks| thank you)?", words.HUSH.sub("", " ".join(words.clean(tongue.en(text)))))
+        if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_ or changed):
             why = ask == "dictate" and (self.no_ears() or self.dictate(first=words.behind(text)))
             if why:
                 self.speak(tongue.say(why) + ".")
@@ -2842,18 +2843,22 @@ class Session:
 
     def at_work(self):
         """Is there anything that a typed stop, or Escape twice, could end?"""
-        return bool(self.standing or self.active or self.pending or self.part() or self.trying or self.his_part() or not self.jobs.empty() or self.waiting() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy() or self.dwelling())
+        return bool(self.standing or self.active or self.pending or self.part() or self.trying or self.his_part() or not self.jobs.empty() or self.waiting() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy() or self.dwelling() or self.summing())
 
     def running(self, text):
         """Is there anything that these words could end? A teammate that an add-on has at work beside the PC, and a video he follows, count only for a plain stop, and only when there is no job. So does a PC about to shut down,
         and a request that has not begun yet: the one before it is done, but for the last word about it."""
         plain = words.is_stop(text) or words.stops_all(text)
-        return bool(self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting() or plain and (self.routine() or not self.terppilot.roll.on and
+        return bool(self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting() or plain and (self.routine() or self.summing() or not self.terppilot.roll.on and
                     (not self.jobs.empty() or extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy() or self.dwelling())))
 
     def dwelling(self):
         """Does a resting mouse click by itself? A plain stop ends that too, also when nothing else runs."""
         return bool(getattr(getattr(self.host, "addons", {}).get("dwell"), "on", None))
+
+    def summing(self):
+        """What went on in his chats is being read, and he has not heard it yet."""
+        return bool(door.ask(self.host, "agents", "summing"))
 
     def routine(self):
         """A routine is going on, perhaps in a step that only waits: then nothing else shows that there is something to stop."""
@@ -2893,6 +2898,8 @@ class Session:
                 self.piece = ("", 0.0)          # what he says after Stop is not the rest of that sentence
             self.terppilot.halted = True
             watch, self.standing = self.standing, None
+        if not quiet:
+            door.ask(self.host, "agents", "letgo")      # what is only being put together for him to hear. Before the rest, which can take a moment
         if watch and not self.active and not quiet and not lined:
             self.push(t="result", status="stopped", text="Stopped watching.", ms=0)
         self.unasked()
@@ -3181,17 +3188,30 @@ class Session:
         news, call = dict(text=text, at=time.perf_counter(), of=of), self.call
         self.news.append(news)
 
+        digest = "digest" in of.get("conv", {})
+        epoch = self.epoch if digest else None
+
+        def stale():
+            return (of["heard"] or self.call != call or self.state != "live" or self.mode
+                    or digest and self.epoch != epoch or time.perf_counter() - news["at"] > 60)
+
+        def busy():
+            return self.active or self.pending or self.speaking or self.ears.talking or not self.jobs.empty()
+
         def check(last=False):
-            if of["heard"] or self.call != call or self.state != "live" or self.mode or time.perf_counter() - news["at"] > 60:
-                self.news = [n for n in self.news if n is not news]
-            elif self.active or self.pending or self.speaking or self.ears.talking or not self.jobs.empty():
-                later(2, last)                  # not into the middle of something else
-            elif not last:
-                news["at"] = time.perf_counter()
-                self.speak(text)
-                later(8, True)
-            else:
-                self.news = [n for n in self.news if n is not news]
+            if not stale() and not last:
+                if busy():
+                    return later(2, last)
+                # A private source can disappear or change hands after
+                # the first attempt. Recheck before repeating any summary.
+                current = not digest or door.ask(self.host, "agents", "may_repeat_summary", of, wait=6)
+                if current and not stale():
+                    if busy():
+                        return later(2, last)
+                    news["at"] = time.perf_counter()
+                    self.speak(text)
+                    return later(8, True)
+            self.news = [n for n in self.news if n is not news]
 
         def later(wait, last):
             t = threading.Timer(wait, check, (last,))
@@ -3483,6 +3503,7 @@ class Session:
         if failed <= 3:
             text = f"{e} I go on when it is back."
             self.log("away", why=text)
+            text = tongue.say(text)
             self.push(t="step", text=text, ok=False)
             threading.Thread(target=self.speak, args=(text,), daemon=True).start()      # with the live voice that may take as long as the internet does
         self.away = True
@@ -3495,7 +3516,7 @@ class Session:
             self.away = False
         if back:
             if failed < 3:
-                self.push(t="step", text="It is back. Going on", ok=True)
+                self.push(t="step", text=tongue.say("It is back. Going on"), ok=True)
             return True
         if not self.terppilot.halted and other():
             raise brains.Down(f"{e} You asked for something else, so I let the question before it go. Ask me again later.")
@@ -3600,6 +3621,24 @@ class Session:
                 turns = 8 if early or errand and (errand.waits or getattr(errand, "phone", False)) else LOCAL_TURNS
 
                 def go():
+                    nonlocal goal
+                    ahead = head
+                    if head and turns is LOCAL_TURNS and not ours:
+                        # This request may need neither the window nor a planner. The first
+                        # words in the queue can already have been replaced, even from "".
+                        with head.lock:
+                            heard = head.text
+                        if heard is None:
+                            return None
+                        if horizon.status_only(heard, starting=True):
+                            self.terppilot.halted = self.terppilot.gone()
+                            while True:
+                                heard, sure = self.all_said(head, heard, slow)
+                                if not heard or self.terppilot.halted or self.terppilot.gone():
+                                    return None
+                                if sure:
+                                    break
+                            goal, ahead = heard, None
                     ready = getattr(about, "ready", None)       # a watch knows more than the window: which tab, and whether it is still so
                     mode = horizon.watching(goal) if turns is LOCAL_TURNS else ""
                     if returning and returning.error:
@@ -3615,13 +3654,16 @@ class Session:
                             page = None
                         else:
                             page = ready(self.desktop) if ready else self.desktop.known(about) if about else self.desktop.current()
-                    except (pc.Trouble, Stop) as e:
-                        return dict(status="error", say=plain.failed(e))
+                    except Exception as e:
+                        if not went and not isinstance(e, (pc.Trouble, Stop)):
+                            raise
+                        why = plain.failed(e) if isinstance(e, (pc.Trouble, Stop)) else "I could not verify the window I waited for, so I stopped."
+                        return dict(status="error", say=why, steps=[], calls=0, lost_target=bool(went))
                     if about and not page:          # what was wanted for that window is not done in another one
-                        return dict(status="error", say="The window this was for is gone, so I did nothing.")
+                        return dict(status="error", say="The window this was for is gone, so I did nothing.", steps=[], calls=0, lost_target=bool(went))
                     return self.terppilot.run(goal, page, turns, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
                                            **(dict(returning=returning) if returning else {}),
-                                           **(dict(head=lambda known: self.all_said(head, known, slow)) if head else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
+                                           **(dict(head=lambda known: self.all_said(head, known, slow)) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
                                            **(dict(second=lambda: self.right_words(more)) if more and not self.alone and (head or upto == "whole") else {}))
                 if not ours:
                     deck.left.clear()           # what a watch, another agent or he himself has left behind is not this request's
@@ -3723,7 +3765,7 @@ class Session:
             self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
             self.goals += r.get("calls") != 0           # what needed no model left nothing in the planner's memory. A clean one has to read all its instructions again
             if r["status"] != "turn":
-                self.host.noted(goal, dict(r, steps=went.steps + r["steps"]) if went else r)
+                self.host.noted(goal, dict(r, steps=went.steps + (r.get("steps") or [])) if went else r)
             if errand:
                 errand.put(dict(r, status="stopped" if stopped else r["status"]))
             if stopped:
@@ -3954,6 +3996,7 @@ class Server:
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
         self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
+        self.keys, self.rekey, self.nextkeys = {}, {}, {}
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
         self.shelled, self.signing, self.waits = False, {}, ""            # when he last clicked which sign-in; what it waits for, before there is a session
@@ -3970,6 +4013,7 @@ class Server:
         self.lost, self.held = "", False                       # what could not be read at the start, for him; is his file still as he left it, and only out of reach
         self.failed_start = None                               # why it is not up yet, as the bar was told: a page that starts anew has to hear it again
         self.settings.update(meter.LIMITS)
+        self.settings.update(callkey="", typekey="")           # letters chosen in Settings, before the usual two
         self.settings.update(notice=True)                      # may it count what he does often, see notices.py
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
@@ -4088,8 +4132,40 @@ class Server:
             except (ConnectionError, RuntimeError, AttributeError):
                 pass
 
+    def shortcuts(self, pressed):
+        self.keys = dict(name=hotkey(lambda: pressed("toggle"), "L", "J", talk=self.talk, server=self, setting="callkey"),
+                         write=hotkey(lambda: pressed("write"), "K", "H", server=self, setting="typekey"))
+
+    def keys_busy(self):
+        s = self.session
+        return s and (s.state != "idle" or s.pending or s.dictation.on or s.wake and s.wake.mode)
+
+    def change_keys(self):
+        if self.nextkeys and not self.keys_busy():
+            new, self.nextkeys = self.nextkeys, {}
+            self.set(**new)
+
     def set(self, **new):
         """A choice on the settings page. Kept, and in force at once."""
+        for setting, field, other, owner in (("callkey", "name", "typekey", "typing"), ("typekey", "write", "callkey", "calls")):
+            if setting not in new:
+                continue
+            letter = new.pop(setting)
+            if not re.fullmatch("[A-Z]", str(letter)) or setting not in self.rekey:
+                continue
+            self.nextkeys.pop(setting, None)
+            if letter == self.settings[other]:       # the other key may be using a fallback for now
+                self.push(t="note", text=f"Ctrl + Alt + {letter} is saved for {owner}. Change that shortcut first or pick another letter")
+            elif self.keys_busy():
+                self.nextkeys[setting] = letter
+                self.push(t="note", text="The key will change when you are done")
+            elif self.rekey[setting](letter):
+                self.keys[field] = "Ctrl + Alt + " + letter
+                new[setting] = letter
+                access.beside.write = self.keys["write"]
+            else:
+                self.push(t="note", text=f"Ctrl + Alt + {letter} is taken. Pick another letter")
+            self.push(t="key", **self.keys)
         if "hold" in new and self.holds:        # the old key stays if another program owns the new one
             new["hold"] = self.holds.change(str(new["hold"]))
         if new.get("language", "en") != "en" and self.other_ears() is False:
@@ -4620,7 +4696,7 @@ class Server:
         if kind == "panel":
             return self.push(t="shell", do="open-panel", page=str(d.get("page") or "history"))
         if kind == "history":
-            return threading.Thread(target=lambda: self.push(t="history", rows=self.history(), asks=receipts.page(self.logs)), daemon=True).start()
+            return threading.Thread(target=lambda: self.push(t="history", rows=self.history(), asks=receipts.page(self.logs), preview=past.preview() if (past := undo.past(s)) else None), daemon=True).start()
         if kind == "meter":
             return threading.Thread(target=self.metered, daemon=True).start()
         if kind == "sent" and d.get("agent") and "/" not in str(d["agent"]) and self.loop:        # with a slash in it, it is the key of a history: agentlog.py
@@ -5026,16 +5102,47 @@ def taken(data):
 SHARED = "Somebody else who is signed in to this PC is using TerpPilot from this same folder. Two at once would mix up your settings, memory and calls. Put a copy of your own into a folder of yours and start that one, or ask them to close theirs."
 
 
-def hotkey(pressed, *keys, talk=lambda down, held=False: False):
+def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, setting=""):
     """A key that works from anywhere: the first of these that is free, and rather one that types no letter of his language. Returns its name, or nothing when other programs own them all.
     talk: is told when it goes down, and unless that gives False when it comes up again, and whether it was held or only tapped."""
-    result = queue.Queue()
+    result, requests = queue.Queue(), queue.Queue()
+
+    def change(letter):
+        done = concurrent.futures.Future()
+        requests.put((letter, done))
+        if not ctypes.windll.user32.PostThreadMessageW(thread.native_id, 0x8001, 0, 0):
+            requests.get()
+            return False
+        try:
+            return done.result(timeout=1)
+        except TimeoutError:                    # he may still be holding the old key
+            return False if done.cancel() else done.result()
 
     def loop():
         u, m = ctypes.windll.user32, native.w.MSG()
-        result.put(next(("Ctrl + Alt + " + key for key in sorted(keys, key=writes) if u.RegisterHotKey(None, 1, 0x4003, ord(key))), ""))
+        u.PeekMessageW(ctypes.byref(m), None, 0, 0, 0)
+        def take(letter, number):
+            if server and (3, ord(letter)) in (dictate.combo(server.settings["press"]), dictate.combo(server.settings["hold"])):
+                return False
+            return u.RegisterHotKey(None, number, 0x4003, ord(letter))
+        first = server.settings[setting] if server else ""
+        letters = sorted(keys, key=writes)
+        choices = (first, *letters) if re.fullmatch("[A-Z]", first) else letters
+        number = 1
+        other = server.settings["typekey"] if setting == "callkey" else ""       # a fallback must not take his typing key
+        current = next((k for k in dict.fromkeys(choices) if k != other and take(k, number)), "")
+        result.put("Ctrl + Alt + " + current if current else "")
         while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
-            if m.message == 0x312:
+            if m.message == 0x8001 and not requests.empty():
+                letter, done = requests.get()
+                if not done.set_running_or_notify_cancel():
+                    continue
+                if current != letter and take(letter, 3 - number):     # only give the old one back once we have the new one
+                    if current:
+                        u.UnregisterHotKey(None, number)
+                    number, current = 3 - number, letter
+                done.set_result(current == letter)
+            elif m.message == 0x312 and m.wParam == number and current:
                 since, key = time.perf_counter(), m.lParam >> 16
                 if not talk(True):
                     pressed()
@@ -5043,7 +5150,10 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False):
                 while u.GetAsyncKeyState(key) & 0x8000:
                     time.sleep(.008)
                 talk(False, time.perf_counter() - since > .3)
-    threading.Thread(target=loop, daemon=True).start()
+    thread = threading.Thread(target=loop, daemon=True)
+    thread.start()
+    if server:
+        server.rekey[setting] = change
     return result.get(timeout=5)
 
 
@@ -5165,13 +5275,14 @@ def main(server=None, data=DATA, more=(), ready=None):
                 native.u.SetForegroundWindow(hwnd)
             server.push(t=what)
         access.Watch(server.push, lambda: server.session and (server.session.state == "live" or server.session.dictation.on or server.session.wake.listens()), server.closed).start()
-        keys = {} if test else dict(name=hotkey(lambda: pressed("toggle"), "L", "J", talk=server.talk), write=hotkey(lambda: pressed("write"), "K", "H"))
-        access.beside.write = keys.get("write", "")
+        if not test:
+            server.shortcuts(pressed)
+        access.beside.write = server.keys.get("write", "")
         server.holds = None if test else dictate.Key(server.settings["hold"], lambda down: server.session and server.session.key_held(down))
         if server.holds:
             server.settings["hold"] = server.holds.name         # another one if that was taken
 
-        afar = doctor.far()
+        afar = server.keys["far"] = doctor.far()
         def begin():
             try:
                 server.prepare(window.pid)
@@ -5182,7 +5293,7 @@ def main(server=None, data=DATA, more=(), ready=None):
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
                 server.failed(e, begin)
-        server.push(t="key", **keys, far=afar)        # before all else: while it still waits for a sign-in or a key, the bar names the keys that get him there
+        server.push(t="key", **server.keys)        # before all else: while it still waits for a sign-in or a key, the bar names the keys that get him there
         # Sign-in can take hours. Watch the window meanwhile so a crash does not strand the prompt.
         starting = threading.Thread(target=begin, daemon=True)
         starting.start()
@@ -5201,12 +5312,13 @@ def main(server=None, data=DATA, more=(), ready=None):
             for _ in range(4):
                 time.sleep(.05)
                 server.shelled and server.pressed()
+            server.change_keys()
             if server.shelled and (now := film(full)) != full:       # over a film or a game the resting bar goes away
                 full = now
                 server.push(t="shell", do="full", box=now and now[1])
             if (now := doctor.far()) != afar:   # he went on from another PC, or came back to this one
-                afar = now
-                server.push(t="key", **keys, far=afar)
+                afar = server.keys["far"] = now
+                server.push(t="key", **server.keys)
             if hwnd:
                 stay_on_top(hwnd)
     finally:

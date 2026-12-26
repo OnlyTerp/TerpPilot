@@ -665,10 +665,31 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         bare = lambda x: unicodedata.normalize("NFC", x.casefold())         # a file from a Mac has é as two signs, an e and its accent
         want = [w for w in re.findall(r"[^\W_]+", re.sub(r"\.[a-z0-9]{2,4}$", "", bare(text))) if w not in ("the", "my", "that", "a", "last", "latest", "newest", "new", "original", "video", "clip", "file")]
         mine = self.recordings()
+        candidates = [*self.found, *reversed(self.kept["made"]), *mine]
+        if suffix := Path(text).suffix:
+            # A supplied ending makes this a filename, even when every
+            # word in its stem ("clip", "my video") would usually be ignored.
+            def exact(paths):
+                matches = {}
+                for p in paths:
+                    if bare(os.path.basename(p)) == bare(text) and Path(p).is_file():
+                        matches.setdefault(os.path.normcase(os.path.abspath(p)), Path(p))
+                if len(matches) > 1:
+                    raise trouble(f"I found several files called {text}. Give me the full path")
+                return next(iter(matches.values()), None)
+            if path := exact(candidates):
+                return path
+            if self.system:
+                hits, count, pending = self.system.files.find(text, suffix[1:], names_only=True)
+                if pending or count > len(hits):
+                    raise trouble(f"I could not check every match for {text}. Give me the full path")
+                if path := exact(p for p, *_ in hits):
+                    return path
+            raise trouble(f"I found no file called {text}")
         if want in ([], ["recording"]) and mine:
             return mine[0]
         flat = lambda p: re.sub(r"[\W_]+", "", bare(Path(p).name))             # letters of every alphabet: else a Russian name is no name at all, and he gets the newest recording
-        here = [Path(p) for p in [*self.found, *reversed(self.kept["made"]), *mine] if all(w in flat(p) for w in want) and Path(p).exists()]
+        here = [Path(p) for p in candidates if all(w in flat(p) for w in want) and Path(p).exists()]
         if here:                            # "demo" is demo.mp4 before it is demo - vertical.mp4
             return min(here, key=lambda p: re.sub(r"[\W_]+", "", bare(p.stem)) != "".join(want))
         for kind in ("video", "audio", "") if self.system else ():
@@ -696,7 +717,25 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             return busy[-1:] or [self.it()]
         if not out:
             raise trouble("I have no list of files to do that with; find them first")
+        if two:
+            self.distinct(out)
         return out
+
+    @staticmethod
+    def distinct(files):
+        """A number, two names or two hard links may point to the same recording."""
+        seen = set()
+        for path in files:
+            try:
+                info = path.stat()
+            except OSError:
+                raise trouble(f"I could not check {path.name} before joining")
+            if not stat.S_ISREG(info.st_mode) or not info.st_ino:
+                raise trouble(f"I could not identify {path.name} before joining")
+            key = info.st_dev, info.st_ino
+            if key in seen:
+                raise trouble(f"{path.name} would put the same file in twice. Which files should I join?")
+            seen.add(key)
 
     def marked(self, window):
         """The files marked in the File Explorer window in front, and its folder. With another app in front: only the folder of the one such window there is, because what is marked back there is not what he points at."""
@@ -864,6 +903,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             if job.after.state != "done" or not job.after.files:
                 raise trouble("the one before it did not work out")
             files = [Path(job.after.files[0])]
+        if len(files) > 1:
+            self.distinct(files)             # the job may have waited in the queue
         only = not any(e.get(x) for x in MORE)
         source, infos, tmp = files[0], [probe(f) for f in files], workroom(".terp-media-", files[0].parent, len(files) > 1 and not only)         # what is joined first is as big as all of them: it goes where the room was looked at, into a folder that the search for files leaves out
         try:

@@ -29,6 +29,12 @@ Open Steam, then search for cozy, open world games, then close Discord, then mut
 open discord next open steam next open obs | open discord / open steam / open obs
 Open Slack. Close Steam. Turn the volume to 30. Thanks! | Open Slack / Close Steam / Turn the volume to 30
 Open notepad, then open Paint, then text mom I'm late | Open notepad / open Paint / text mom I'm late
+Open Slack, then open Teams, then text Sam OK | Open Slack / open Teams / text Sam OK
+Open Slack, then open Teams, then write my shopping list please | Open Slack / open Teams / write my shopping list
+Open Slack, then open Teams, then text Sam send me the list please | Open Slack / open Teams / text Sam send me the list please
+Open Slack, then open Teams, then message Sam and Jo thanks for the help | Open Slack / open Teams / message Sam and Jo thanks for the help
+Open Slack, then open Teams, then text Sam call me first | Open Slack / open Teams / text Sam call me first
+Open Slack, then open Teams, then text Sam "I'm fine", thanks | Open Slack / open Teams / text Sam "I'm fine"
 Do three things: open Slack, close Steam and turn the lights off | open Slack / close Steam / turn the lights off
 open disney plus then mute discord then close steam | open disney plus / mute discord / close steam
 First open Discord, Slack and Teams, then close Steam, and then turn on dark mode | open Discord, Slack and Teams / close Steam / turn on dark mode
@@ -36,12 +42,17 @@ Hey Terp, please open Chrome, then close Slack, then set the volume to 40 please
 Take a screenshot, then open Paint and paste it there, then mute Discord, then open Spotify | Take a screenshot / open Paint / paste it there / mute Discord / open Spotify
 Open Gmail and tell me what it says, then open Slack, then mute Discord | Open Gmail / tell me what it says / open Slack / mute Discord
 Open Notepad and type "first we go, then we stop", then open Discord, then mute Slack | Open Notepad and type "first we go, then we stop" / open Discord / mute Slack
+Send this message to Sam \u2018Hello, then open Steam, then mute Discord\u2019, then open Teams, then open Paint | Send this message to Sam \u2018Hello, then open Steam, then mute Discord\u2019 / open Teams / open Paint
+Open Slack, then open Teams, then text Sam 'Um, I'm ready' | Open Slack / open Teams / text Sam 'Um, I'm ready'
+Open Slack, then open Teams, then text Sam \u00abUm, wait\u00bb | Open Slack / open Teams / text Sam \u00abUm, wait\u00bb
 Open Spotify, play some jazz, then open Word, and then turn on do not disturb | Open Spotify / play some jazz / open Word / turn on do not disturb
 Open Spotify, play some jazz, then open Word, and then turn off the lights | Open Spotify / play some jazz / open Word / turn off the lights
 search for salt and pepper on amazon then open discord then close steam | search for salt and pepper on amazon / open discord / close steam
 search youtube for drag and drop tutorials, then open Figma, then mute Teams | search youtube for drag and drop tutorials / open Figma / mute Teams
 Open Google Docs, Google Drive and Notion, then close Discord, then turn the volume down | Open Google Docs, Google Drive and Notion / close Discord / turn the volume down
 um first open obs, uh, then start recording, then, um, open twitch | open obs / start recording / open twitch
+Open Slack, then open Teams, then email ER Support I'm outside | Open Slack / open Teams / email ER Support I'm outside
+Open Slack, then open Teams, then text Jo meet me at the ER entrance | Open Slack / open Teams / text Jo meet me at the ER entrance
 I want you to do three things. Open Chrome, close Steam, and mute Discord. | Open Chrome / close Steam / mute Discord
 okay so open the budget spreadsheet then open the invoice folder then close outlook | open the budget spreadsheet / open the invoice folder / close outlook
 Open Slack, then go to the general channel, then mute Discord, then close Steam | Open Slack / go to the general channel / mute Discord / close Steam
@@ -251,6 +262,13 @@ Open Steam then Discord then open OBS then mute Slack then close Word
 Send an email to Anna that the invoice is late, then open Slack, then mute Discord
 Open Chrome, search for how to cook rice, then open Spotify, then mute Discord
 # more dictation
+Open Word, then open Slack, then text Pat thanks then open Steam
+Open Word, then open Slack, then text Pat thanks and close Steam
+Send this message to Pat \u2018the clients\u2019 meeting, then open Steam, then mute Discord\u2019, then open Teams, then open Word
+Send this message to Pat 'the clients' meeting, then open Steam, then mute Discord', then open Teams, then open Word
+Enter \u2018hello, then open Steam, then mute Discord, then open Paint
+Enter 'hello, then open Steam, then mute Discord, then open Paint
+Enter 'hello, then open Steam, then mute Discord\u2019, then open Paint
 Dictate open the window, then close the curtains, then call the landlord
 Type open Slack, close Steam, mute Discord
 Write down open the shop, then count the money, then close the shop

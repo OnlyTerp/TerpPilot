@@ -35,7 +35,7 @@ ORDER = "first second third fourth fifth sixth seventh eighth ninth tenth eleven
 PARTS = dict(morning=(5, 12), afternoon=(12, 18), evening=(17, 24), night=(18, 28))
 
 # ---- when he means --------------------------------------------------------------
-Span = namedtuple("Span", "label since until days at", defaults=(1, False))        # times on his clock. days: how many. at: one moment
+Span = namedtuple("Span", "label since until days at day", defaults=(1, False, None))        # day: the date named, even if "Friday night" begins after midnight
 _H = r"(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
 _C = rf"(?:half past |(?:a )?quarter past |(?:a )?quarter to )?{_H}(?: (?:\d\d|fifteen|thirty|forty five))?"
 _T, _AP = rf"(?:(?:(?:12|twelve) )?(?:noon|midnight)|{_C}(?: o'?clock)?(?: ?[ap] ?m\b)?)", rf"{_C} ?[ap] ?m"
@@ -46,10 +46,12 @@ _MON = rf"(?:{'|'.join(MONTHS)}|{'|'.join(x[:3] for x in MONTHS)}|sept)"
 _DAY, _ORD = "|".join(WEEK), rf"(?:\d{{1,2}}(?:st|nd|rd|th)?|{'|'.join(ORDER)}|(?:twenty|thirty) (?:{'|'.join(ORDER[:9])})|thirtieth)"
 
 
-def clock(text, part, floor=None):
+def clock(text, part, floor=None, *, start=False):
     """Seconds since midnight for "half past three". Without a.m. or p.m. it is the one that people have appointments at. floor: today it is later than this already."""
-    if text.endswith(("noon", "midnight")):
-        return 43200 if text.endswith("noon") else 86400
+    if text.endswith("noon"):
+        return 43200
+    if text.endswith("midnight"):
+        return 0 if start and part not in ("evening", "night") else 86400
     m = re.fullmatch(rf"(?:a (?=quarter))?(half past |quarter past |quarter to )?({_H})(?: (\d\d|fifteen|thirty|forty five))?(?: o'?clock)?(?: ?([ap]) ?m)?", text)
     h, more = reflex.number(m[2]), {"half past ": 30, "quarter past ": 15, "quarter to ": -15}.get(m[1], 0) + (45 if m[3] == "forty five" else reflex.number(m[3]) if m[3] else 0)
     if h > 24 or more > 59:
@@ -64,7 +66,7 @@ def clock(text, part, floor=None):
 
 def stretch(a, b, part, floor=None):
     """The same for "from nine to five": where it begins and ends. An a.m. or p.m. behind the second one is about the first one too: "from six to ten am" is no evening."""
-    x = clock(a, part, floor)
+    x = clock(a, part, floor, start=True)
     if re.search(r"[ap] ?m$", b) and not re.search(r"[ap] ?m$|noon|midnight", a):
         y = clock(b, part)
         if part in ("evening", "night") and y < 46800:  # "tonight from one to six am" is over tomorrow, and "tonight from nine to 12 pm" at midnight
@@ -158,7 +160,7 @@ def span(said, now):
         label, since, until = named(day, now, part), day + timedelta(hours=lo), day + timedelta(hours=hi)
         if how:
             past = (now - day).total_seconds() if day == today else None
-            x, y = stretch(a, b, part) if b else (clock(a, part, past), None)
+            x, y = stretch(a, b, part) if b else (clock(a, part, past, start=how == "after"), None)
             if b and past is not None and (y <= past or b == "midnight"):    # "from nine to five", said at ten, is the one that is still going on. Only when it is over he means the evening, and with "nine to midnight"
                 x, y = stretch(a, b, part, past)
             t, u = day + timedelta(seconds=x), day + timedelta(seconds=y or x)
@@ -169,7 +171,7 @@ def span(said, now):
                 return Span(f"{label} at {hour(t)}", t, t, at=True)
             since, until = (t, u) if b else (t, max(until, t + timedelta(hours=1))) if how == "after" else (min(since, t), t)
             label += f" {between(t, u)}" if b else f" {how} {hour(t)}"
-        return Span(label, now if since <= now < until else since, until)
+        return Span(label, now if since <= now < until else since, until, day=day.date())
     except (ValueError, StopIteration, TypeError, OverflowError):        # "at 45", "February 31"
         return None
 
@@ -193,6 +195,29 @@ def named(day, now, part=""):
     if n == 1:
         return f"tomorrow {part}" if part else "tomorrow"
     return f"on {day:%A}{' ' + part if part else ''}" + (f", {MONTHS[day.month - 1].capitalize()} {day.day}" if not 0 < n < 7 else "") + (f", {day.year}" if day.year != now.year and not 0 < n < 181 else "")
+
+
+def slot(here, start, stop, day, now):
+    """Name the actual day after midnight, and distinguish the two readings of a repeated hour."""
+    a, b = here.wall(start), here.wall(stop)
+    back = here.offset(start - ics.DAY) - here.offset(stop + ics.DAY)
+    def reading(at, wall):
+        if back > 0:
+            if here.wall(at + back) == wall:
+                return "the first " + hour(wall)
+            if here.wall(at - back) == wall:
+                return "the second " + hour(wall)
+        return hour(wall)
+    one, two = reading(start, a), reading(stop, b)
+    if a.date() != b.date() and (b.hour or b.minute or one == two):
+        text = f"from {one} {named(a, now)} to {two} {named(b, now)}"
+    else:
+        text = between(a, b) if (one, two) == (hour(a), hour(b)) else f"from {one} to {two}"
+        if a.date() != day:
+            text += " " + named(a, now)
+    if b - a != timedelta(seconds=stop - start):
+        text += f" ({pc.lasting(stop - start)} with the clock change)"
+    return text
 
 
 def listed(some):
@@ -316,6 +341,7 @@ SAYS = [(act, re.compile(rule)) for act, rule in (        # the one group in eac
     ("read", rf"(?:how's|how is|what's|what is) (?:my )?{_ROW}(.+?) look(?:ing)?(?: like)?"), ("read", rf"{_ASK}what(?:'s| is) (?:left|still (?:left|to come|coming))(?: on my {_CAL})? (?:for )?(.+)"))]
 NAME = re.compile(rf"{_ASK}(when|what time|where)(?:'s| is|s)? (?:my |the |our )?(?!(?:is )?(?:it|he|she|they|this|that|there)\b)(.+?)(?: (?:is|starts?))?")        # "what time is it in New York" is not about the call with New York
 MORE = re.compile(r"(?:(?:and|or|what about|how about) )*((?!the \w+$).+)")          # "the second" may be one of a list
+GAP = re.compile(rf"find(?: me)? ({reflex.SPAN}) (?:free )?(.+?)(?: leaving ({reflex.SPAN}) around each meeting)?")
 
 
 class Agenda:
@@ -438,7 +464,7 @@ class Agenda:
 
     def lost(self):
         """Asked after the answer is made: an entry that could not be worked out for it. Without a word about it "you are free" could be wrong."""
-        n = sum(len(f.cal.lost) for f in self.feeds if f.cal)
+        n = sum(f.cal.odd + len(f.cal.lost) for f in self.feeds if f.cal)
         return f"{'One entry' if n == 1 else f'{n} entries'} in your calendar cannot be read, so something may be missing here." if n else ""
 
     def on(self, since, until):
@@ -495,9 +521,26 @@ class Agenda:
             out = [f"{count}: {listed([self.called(e, now, length=len(timed) == 1, since=s.since) for e in some] + more)}."]
         if whole:
             some = whole[:max(1, most // 2)]
-            names = [f'"{title(e.name) or "something without a name"}"' + ("" if e.end - e.start < 100000 else ", " + self.when(e, now)) for e in some]
+            names = [f'"{title(e.name) or "something without a name"}"' + (", " + self.when(e, now) if e.end - e.start >= 100000 else " " + named(self.here.wall(e.start), now) if s.days > 1 else "") for e in some]
             out.append(f"All day{'' if timed else ' ' + s.label}: {listed(names + ([f'{len(whole) - len(some)} more'] if len(some) < len(whole) else []))}.")
         return " ".join(out)
+
+    def gaps(self, s, length, room):
+        """Leave room even for meetings just outside the hours he asked about. Count real minutes when the clocks change."""
+        feeds = [f for f in self.feeds if f.cal]
+        now = self.now()
+        at, end = max(self.here.stamp(s.since), now), self.here.stamp(s.until)
+        busy = sorted((e.start - room, e.end + room) for f in feeds for e in f.cal.between(at - room, end + room) if not e.free)
+        gaps = []
+        for a, b in busy + [(end, end)]:
+            start, stop = -(-at // 60) * 60, min(a, end) // 60 * 60       # round inwards: he hears whole minutes
+            if stop - start >= length:
+                gaps.append(slot(self.here, start, stop, s.day or s.since.date(), self.here.wall(now)))
+            at = max(at, b)
+        age = time.time() - min(f.at for f in feeds)
+        count = f"{len(feeds)} of {len(self.feeds)} calendars" if len(self.feeds) > 1 else "your calendar"
+        checked = f"I checked {count} just now." if age < NEW else f"I used {count}" + ("." if age > OLD else f", last checked {pc.lasting(age)} ago.")
+        return checked + (f" {s.label[0].upper()}{s.label[1:]}, you have time {listed(gaps)}." if gaps else f" No gap of {pc.lasting(length)} or more {s.label}.")
 
     def free(self, s, now):
         """When nothing is on. What he marked as free himself does not count."""
@@ -617,6 +660,10 @@ class Agenda:
                     return dict(do="agenda", act="free" if act == "when" else act, when=when or ("today" if act == "when" else ""), aloud=True, **(dict(more=True) if not when and act in ("free", "when", "read") else {}))
         if not self.feeds:
             return None
+        if (m := GAP.fullmatch(text)) and (s := span(m[2], now)) and not s.at and s.days == 1:
+            length, room = reflex.seconds(m[1]), reflex.seconds(m[3]) if m[3] else 0
+            if length and length <= ics.DAY and room is not None and room <= ics.DAY and not (length % 60 or room % 60):
+                return dict(do="agenda", act="gaps", when=m[2], length=int(length), room=int(room), aloud=True, more=not m[3])
         if self.last and time.time() - self.last[1] < GOES_ON and (m := MORE.fullmatch(text)) and span(m[1], now):
             return dict(do="agenda", act=self.last[0], when=m[1], aloud=True)
         if (m := NAME.fullmatch(text)) and (e := self.find(m[2], now)) and (m[1] != "where" or e.where):      # only what is there: anything else that he asks "when" about is not for here
@@ -642,6 +689,9 @@ class Agenda:
             text = self.next(now)
         elif not s:
             raise Trouble('say when like this: "today", "friday afternoon", "next week", "january 5 at 3 pm", or "next"')
+        elif act == "gaps":
+            text = self.gaps(s, step["length"], step["room"])
+            self.last = None
         else:
             text = self.free(s, now) if act == "free" or s.at else self.read(s, now) + ("" if act or s.days > 1 else " " + self.free(s, now))
         if act in ("free", "read"):

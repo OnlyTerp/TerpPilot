@@ -1012,6 +1012,8 @@ def asks_back(text):
 def verdict(text):
     """True for a clear yes, False for a clear no, None for anything else. A question of his is never a yes: "you sure?", "send it?".
     A no may be stuttered. A yes has to be a clear one, so "y-yes" is asked again: there is also a key for it, and resting the mouse."""
+    if tongue.QUOTATION.search(text):
+        return False if verdict(tongue.outside_quotes(text)) is False else None        # "no, I said 'yes' earlier" is a no. A quoted answer never grants permission.
     if (firm := steadied(text)) != text:
         return False if verdict(firm) is False else None
     theirs = tongue.verdict(text)
@@ -1266,7 +1268,7 @@ A_PLACE = re.compile(r"\b(open|launch|start|show|close|switch to|go to)\b(?=\W+(
 def steadied(text):
     """A command without its stuttered beginning: "s-s-scroll down", "open open open YouTube", "go go to to the next tab". Only for finding out what is meant:
     what is typed, sent or written down is never taken from here. "No no", "bye bye" and "the next next tab" are said on purpose."""
-    if len(text) > 600 or not FALTERS.search(text) or re.search(r'["\u201c\u201d]', text):
+    if len(text) > 600 or not FALTERS.search(text) or tongue.QUOTATION.search(text):
         return text
     if tongue.code != "en":                     # "nous nous levons", "die die kommen", "a a direita": there a double may well be meant, and "e era" is no stutter. Only "s-s-schließ" is one everywhere
         return CHOPPED.sub(lambda m: "" if m["more"] or not A_LETTER.match(m.string, m.start()) and m[1].islower() and m[1] not in "aeiouyàáâãéêèíìóôòúù" and "-" in m[0] else m[0], text)
@@ -1358,6 +1360,9 @@ def breathless(text):
 def called_off(text, doing="", asked=False, amiss=False):
     """"Cancel that and go home": he takes back what is running, and this gives the words behind that. "" if there are none, None if he takes nothing back.
     doing: the request that is running. "Forget the form" is about it only if there is a form in it, and "forget the customer name" is only about a part of it. asked: a question of ours is open, and then only a stop counts. amiss: it looks behind a complaint already, "that's wrong, stop", and does not do so at every comma again."""
+    if (mark := tongue.QUOTATION.search(text)) and called_off(text[:mark.start()], doing, asked, amiss) is None:
+        # A quoted Stop must never cancel the job or release a command from inside the quote.
+        return "" if is_stop(tongue.outside_quotes(text)) else None
     if is_stop(text) or is_stop(besides(text)):
         return ""
     text = breathless(steady(text)) if len(text) < 500 else text
@@ -1412,11 +1417,11 @@ def quotes(text):
 
 
 # A new sentence that is still about the one before it: "and make it urgent", "no, make that five", "send it".
-ABOUT_IT = re.compile(r"^(?:(?:um|uh|oh|please|just|actually) )*(?:(?:and|or|but|with|for|to|no|not|wait|sorry|oops|whoops|actually|instead|except|make it|make that)\b|(?!is\b|was\b|does\b|did\b)\w+ (?:it|that|them|those)\b)")
+ABOUT_IT = re.compile(r"^(?:(?:um|uh|oh|please|just|actually) )*(?:(?:and|or|but|with|for|to|no|not|wait|sorry|oops|whoops|actually|instead|except|i meant?|make it|make that)\b|(?!is\b|was\b|does\b|did\b)\w+ (?:it|that|them|those)\b)")
 
 
 # What is not to be done belongs to what is being done: "don't save it", "but please do not press send". "Don't worry", "don't forget the milk" and what he wants kept to from now on ("don't look at this site") do not
-DONT = re.compile(r"(?:(?:um|uh|oh|okay|ok|hey|wait|well|no|but|and|so|please|just|actually) )*(?:don't|dont|do not) (?!.*\b(?:(?:when|whenever|if) i|from now on|any ?more|ever|yourself|with windows)\b)"
+DONT = re.compile(r"(?:(?:um|uh|oh|okay|ok|hey|wait|well|no|but|and|so|please|just|actually|(?:hold|hang) on(?: a (?:second|sec|moment|minute))?) )*(?:don't|dont|do not) (?!.*\b(?:(?:when|whenever|if) i|from now on|any ?more|ever|yourself|with windows)\b)"
                   r"(?!(?:you|we|they|i|he|she|worry|mind|bother|forget|know|think|even|care|ask|be|stop|panic|sweat|laugh|talk|disturb|get me wrong|do (?:it|that|this)$|look|listen|watch|track|remember|limit|read|check my|(?:tell|let) (?:me|us)|(?:un)?mute)\b)\w")
 
 
@@ -1428,8 +1433,8 @@ def goes_on(first, second):
     """He was silent for a second or two in between. Is the second part more of the same request? Not if it stands by itself: another order, a question, an answer, or what a listener says."""
     said = " ".join(clean(second))
     dont = "?" not in second and (DONT.match(said) or LESS.match(said))
-    kept = dont or len(said.split()) > 2 and re.match(r"(?:(?:but|and|no|actually|please|just) )*(?:don't|dont|not)\b", said)       # "but don't send it": no answer to anything, and the most important half
-    if not said or not LESS.match(said) and any(is_stop(" ".join(said.split()[:n])) for n in range(1, 5)) or only_answer(second) and not kept or is_um(second) or is_nod(second) or is_goodbye(second) or mode(second) or only_complaint(second) or blames(second) and called_off(second) is not None:
+    kept = dont or len(said.split()) > 2 and re.match(r"(?:(?:but|and|no|wait|actually|please|just) )*(?:don't|dont|not)\b", said)       # "but don't send it": no answer to anything, and the most important half
+    if not said or not dont and any(is_stop(" ".join(said.split()[:n])) for n in range(1, 5)) or only_answer(second) and not kept or is_um(second) or is_nod(second) or is_goodbye(second) or mode(second) or only_complaint(second) or blames(second) and called_off(second) is not None:
         return False
     if settles(first) >= 1.8:
         return True                             # "find me a", "the invoice in": whatever comes is the rest of it
@@ -1453,6 +1458,8 @@ DOUBLED = re.compile(r"\b(\w[\w']*(?: [\w']+){0,2})(?: \1\b)+")
 
 
 def is_stop(text):
+    if tongue.QUOTATION.search(text):
+        return False
     text = steadied(steady(text))
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):

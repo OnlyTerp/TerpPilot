@@ -181,7 +181,7 @@ class Past:
         """said: what is put back ("the text in Notes"), or a sentence for when it is. Without back: what was done ("I pressed Send"), because then that is all there is to say."""
         if self.busy and job is None:
             return None                 # putting back is not one more thing to put back
-        deed = Deed(at=time.time(), job=job or self.job, kind=kind, said=said, back=back, **{**dict(do=None, settle=None, waits=lambda: False, part=None), **more})
+        deed = Deed(at=time.time(), job=job or self.job, kind=kind, said=said, back=back, **{**dict(do=None, settle=None, waits=bool, part=None), **more})
         with self.lock:                 # agents add theirs from the background
             self.count += 1
             deed.n = self.count
@@ -189,13 +189,18 @@ class Past:
         self.expire()
         return deed
 
+    @staticmethod
+    def recent(d, now, later=None, files=False):
+        """A long request stays together while consecutive steps are less than ten minutes apart."""
+        return now - d.at < (DAY if files and d.kind == "files" else AGE) or later is not None and later.at - d.at < AGE
+
     def expire(self):
         """Lets go of what jobs() gives no more: the way back holds whole windows, documents and pictures. Asked now and then too, because he may do nothing more for hours."""
         with self.lock:
             later = {}                          # when the step after this one of the same request was: a long request is one thing, as in jobs()
             for d in () if self.busy else reversed(self.done):        # not while some of it is being put back
-                if time.time() - d.at < AGE or later.get(d.job, d.at + AGE) - d.at < AGE:
-                    later[d.job] = d.at
+                if self.recent(d, time.time(), later.get(d.job)):
+                    later[d.job] = d
                 elif d.kind != "files":
                     d.back = d.settle = d.was = None
                     d.waits = bool          # no longer
@@ -213,10 +218,49 @@ class Past:
         """The requests, the newest first, each with what was done for it, the last step first. who: only those of one program, or with "" his own."""
         out, now, kinds = {}, time.time(), (what or "").split()
         for d in reversed(self.done):
-            near = d.job in out and out[d.job][-1].at - d.at < AGE         # a long request is one thing, also when it began more than ten minutes ago
-            if (near or now - d.at < (DAY if kinds and d.kind == "files" else AGE)) and (d.kind in kinds if kinds else not d.waits()):
+            later = out[d.job][-1] if d.job in out else None
+            if self.recent(d, now, later, files=bool(kinds)) and (d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
         return [out[job] for job in sorted(out, reverse=True) if who in (None, self.names.get(job, ""))]      # what an agent did belongs to the request that started it
+
+    def preview(self):
+        """For History. Start with the newest request before leaving anything out: jobs() would ask agents and skip expired steps."""
+        done, now = self.done, time.time()
+        if not done or self.busy:
+            return
+        job = max(d.job for d in done)
+        deeds = [d for d in reversed(done) if d.job == job]
+        until = deeds[0].at + AGE
+        if until <= now:
+            return
+        labels = dict(files="files", text="text", mail="mail", sound="sound", window="windows", setting="settings", clipboard="the clipboard", timer="timers", note="notes", list="lists", habit="routines", drawing="drawings", click="button presses", pick="selections", agent="agent work", event="calendar entries", tab="tabs", page="pages", went="where you were")
+        active, old = [], []
+        for d in deeds:
+            if self.recent(d, now, active[-1] if active else None):
+                active.append(d)
+            else:
+                old.append(labels.get(d.kind, "other steps"))
+        other = any(d.kind != "went" for d in active)
+        try_it, stays, unsure, stuck, later = [], [], [], False, None
+        for d in active:
+            name = labels.get(d.kind, "other steps")
+            # Never call an agent to build a preview. Steps kept alive only by
+            # one that may still be waiting are uncertain too.
+            uncertain = d.waits is not bool or not self.recent(d, now, later)
+            if not uncertain:
+                later = d
+            if d.kind == "went" and other or getattr(d.back, "nothing", False):
+                continue
+            if d.settle or uncertain or stuck and d.kind not in LOOSE:
+                unsure.append(name)
+            elif d.back is None:
+                stays.append(name)
+            else:
+                try_it.append(name)
+            stuck |= d.back is None or d.kind == "page"
+        text = " ".join(title.format(listed(items)) for title, items in (("Undo can try to restore {}.", try_it), ("Undo leaves {} alone.", stays), ("Time has run out for {}.", old), ("I am unsure about {}.", unsure)) if items)
+        if text:
+            return dict(text=text, until=until)
 
     def offer(self, job):
         """Would "undo that" put something back right now, and is it something of this request? Then the bar may show a button for it.
@@ -759,6 +803,20 @@ def about(me, step, window, row, held=False):
     return done
 
 
+def joined(left, right):
+    """Would removing text at this boundary split a word or an edited amount?"""
+    if not left or not right:
+        return False
+    if re.search(r"\w[-'’]?\Z", left) and re.match(r"[-'’]?\w", right):
+        return True
+    # A separator is part of a number only between digits. Keep "USD 12.50"
+    # intact, but still allow "USD 12, please" to go back to "USD 5, please".
+    separators = ".,٫٬ \u00a0\u202f\u2009"
+    if left[-1].isdecimal() and (right[0] in "%‰٪" or right[0] in separators and right[1:2].isdecimal()):
+        return True
+    return right[0].isdecimal() and (left[-1] in "+-−$£€" or left[-1] in separators and left[-2:-1].isdecimal())
+
+
 def wrote(me, window, row, id, was, ours, way="set"):
     """Text goes into a box. way: set (instead of what was there), add (behind it, with a space) or type (at the cursor, over what was marked). Without a row, was is boxes()."""
     from pilot import SHELL_APP, SHELL_BOX, SHELL_WINDOW
@@ -862,8 +920,12 @@ def wrote(me, window, row, id, was, ours, way="set"):
             raise Gone(f"{big(name)} is as it was already.")
         if flat(have) == flat(ours):
             part, instead, want = None, was, was
+        elif how == "set" and any(re.fullmatch(r"[+-]?[$€£]?\d[\d., ]*%?", flat(x)) for x in (have, ours)):
+            raise Left(f"You changed {name} since, so I left it.")
         elif len(mine) == 1:            # he wrote on, or it stands beside his own words: only my part goes
             part, left, right = mine[0][0], have[:mine[0].start()], have[mine[0].end():]
+            if (how == "set" or left + right != was) and (joined(left, part) or joined(part, right)):
+                raise Left(f"You changed {name} since, so I left it.")
             marked = was.startswith(left) and was.endswith(right) and was[len(left):len(was) - len(right)]
             if how == "type" and not marked and flat(was) not in flat(left + right):
                 raise Left(f"You changed {name} since, so I left it.")

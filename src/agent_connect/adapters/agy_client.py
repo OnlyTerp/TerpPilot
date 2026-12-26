@@ -351,8 +351,9 @@ class Agy:
                                      text=_clip(text, full), status="DONE", tools=[], sender=""))
         return rows
 
-    def read(self, ident: str, last: int = 20, only: Optional[List[str]] = None, full: bool = False) -> dict:
-        conv = self.resolve(ident)
+    def read(self, ident: str | dict, last: int = 20, only: Optional[List[str]] = None, full: bool = False) -> dict:
+        """Only a search string can match a title or prefix. A selected chat must still exist by ID."""
+        conv = self.summary(ident["id"]) if isinstance(ident, dict) else self.resolve(ident)
         try:
             steps = [n for i, s in enumerate(self.raw_steps(conv["id"])) if (n := normalize(s, i, full))]
             source = "rpc"

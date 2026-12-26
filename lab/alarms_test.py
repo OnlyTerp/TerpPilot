@@ -72,7 +72,10 @@ SAID_SLIPS = {
 BRAIN_SLIPS = ["wake me at quarter to 12 pm", "remind me to leave at 5 or 5:30 pm", "Set an alarm for 6 AM, no, 7 AM.", "Remind me to call mom at 4 pm, no, 5 pm", "Remind me to call mom at 4 pm, I mean 5 pm", "remind me to call mom at 4 actually 5 pm", "remind me at 5 to call mom, actually at 6", "remind me to leave at 3 or 3:30 pm",
                "wake me up at six, seven", "wake me up at six to seven", "wake me up at quarter to 12 am", "remind me tomorrow at quarter to 12 pm to eat", "no alarm at seven", "cancel alarm at 7", "delete alarm at 7 am", "snooze alarm for ten minutes", "change alarm for 7 am",
                "the alarm at seven", "my 7 am alarm", "the fire alarm at 3 am", "set the other alarm for 5 pm", "remind me that the store closes at 9 pm", "remind me that the meeting is at 3 pm", "remind me to take the bus that leaves at 6 pm", "remind me about my 3 pm",
-               "remind me about the 3 pm meeting on Friday"]
+               "remind me to phone home at half seven tonight", "remind me to check the post tomorrow arvo at four", "remind me to pay rent Friday week at noon", "remind me to book a cab a week on Monday at ten",
+               "remind me to ring Mum in a fortnight at five", "remind me to call in a week's time at nine", "remind me to call on Diwali at ten", "remind me to check in on Anzac Day at five", "remind me to call on Hogmanay at six",
+               "remind me about the 3 pm meeting on Friday",
+               "remind me to see médico el viernes at 10 am", "remind me to pay rent mañana at 5 pm", "remind me at 5 pm to call home demain", "remind me to call home am Mittwoch at 6 pm"]
 SAID |= SAID_SLIPS; BRAIN += BRAIN_SLIPS
 
 
@@ -267,6 +270,19 @@ def timers(name, rang, **more):
 
 def ringing_():
     rang = []; read = lambda name: json.loads((HOME / f"{name}.json").read_text("utf-8"))
+    with Clock(2027, 3, 12, 8, 0):              # Friday before the clocks change in the US
+        held = []; box = Fake(shown=lambda: set(), keep=held.append)
+        h = habits.Habits.__new__(habits.Habits); h.names = {}; h.timers = t = timers("ahead", [], bell=box)
+        ask = lambda name: (step := h.quick(f"When will {name} reminder go off the next three times?")) and h.serve(step)
+        t.set(dict(at="09:00", days="weekdays", **{"for": "to stretch"})); until(lambda: held and held[-1]); r = ask("that")
+        due = sorted(x[0] - t.AFTER for x in held[-1].values())[:3]
+        ok("the same three weekday mornings as on Windows' list", r == "It rings on Friday March 12, Monday March 15 and Tuesday March 16 at 9:00 AM." and [time.localtime(x).tm_mday for x in due] == [12, 15, 16], r)
+        t.set(dict(at="11:00", on="2027-03-17", **{"for": "to water plants"})); r = ask("my plants")
+        ok("only once, and it does not guess between two reminders", r and r.count("11:00 AM") == 1 and "9:00 AM" not in r and "Which reminder" in ask("that"), r)
+        t.set(dict(at="11:00", on="2027-03-15", **{"for": "to water plants"})); r = ask("my plants"); t.close()
+        ok("two dates saved under one name, in order, without inventing a third", r and r.count("11:00 AM") == 1 and 0 <= r.find("March 15") < r.find("March 17") and len(t.list) == 3, r)
+    with Clock(2027, 3, 18, 8, 0):
+        r = ask("that"); ok("before the list catches up after sleep, only future dates", r and r.count("9:00 AM") == 1 and "March 18, " in r and "11:00 AM" not in r, r)
     with Clock(2026, 12, 23, 14, 0) as c:
         t = timers("daily", rang); t.set(dict(at="09:00", days="daily", **{"for": "to take my pills"})); t.set(dict(at="09:00", days="daily", **{"for": "to take my pills"})); ok("the same one twice is one", len(t.list) == 1, t.list)
         for d in range(24, 31):
@@ -343,6 +359,21 @@ def answers_():
     now = time.perf_counter
     for way in ("here", "settled", "takes_turn", "written"):
         say = lambda s, text, began=None: s.written(text) if way == "written" else s.settled(text, began or now()) if way == "settled" else getattr(s, way)(text, began or now(), now())
+        for reply in ("stop", "stop everything", "stop the alarm"):
+            s = session("watch", alone=way == "takes_turn", live=way != "written")
+            try:
+                ring(s)
+                watch = s.standing = Fake(epoch=s.epoch)
+                say(s, reply)
+                quiet = not s.timers.ringing
+                if reply == "stop the alarm":
+                    ok(f"{way}: naming the alarm leaves a standing job alone",
+                       quiet and s.standing is watch and s.epoch == watch.epoch)
+                else:
+                    ok(f"{way}: {reply} also cancels an idle standing job",
+                       quiet and s.standing is None and s.epoch != watch.epoch)
+            finally:
+                s.timers.close()
         s = session(alone=way == "takes_turn", live=way != "written"); ring(s); said = [m for m in s.pushed if m["t"] == "ring"]
         ok(f"{way}: it rings on the bar with its two answers", said and said[-1]["on"] and said[-1]["alarm"] and said[-1]["text"].startswith("It's ") and said[-1]["loud"] > 590, said); ok(f"{way}: and is said in a call", bool(s.told) == (way != "written"), s.told)
         if way != "written": say(s, "okay", s.rang - 1); ok(f"{way}: an okay from before it rang does not count", s.timers.ringing)

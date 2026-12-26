@@ -11,10 +11,12 @@ The next version reads the plan that this one wrote, so its words stay as they a
 """
 import contextlib
 import ctypes
+import hashlib
 import json
 import msvcrt
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -32,6 +34,10 @@ class Held(Exception):
     """Another program holds a file open."""
 
 
+class Changed(Held):
+    """A user's replacement must stay put, with both update copies available."""
+
+
 def full(e):
     return isinstance(e, OSError) and (e.errno == 28 or getattr(e, "winerror", 0) in (39, 112))
 
@@ -39,30 +45,111 @@ def full(e):
 # ---- the plan --------------------------------------------------------------
 def write(path, text):
     """Whole or not at all, also when the power goes. On a full disk the room that was put aside for this is used."""
-    part, room = Path(f"{path}.part"), path.with_name("room")
+    room, left = path.with_name("room"), 20
     for last in not room.exists(), True:
+        part, mine = path.with_name(f"{path.name}.{os.urandom(8).hex()}.part"), False
         try:
-            with open(part, "w", encoding="utf-8") as f:
+            with open(part, "x", encoding="utf-8") as f:
+                mine = True
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())
-            return os.replace(part, path)
-        except OSError:
-            if last:
+            while True:
+                try:
+                    os.replace(part, path)
+                    mine = False
+                    return
+                except PermissionError:             # a virus scanner or the program itself reads the old one just now
+                    if not left:
+                        raise
+                    left -= 1
+                    time.sleep(.1)
+        except OSError as e:
+            if last or not full(e):
                 raise
             room.unlink()
+        finally:
+            if mine:                               # never unlink a concurrent writer's part
+                with contextlib.suppress(OSError):
+                    part.unlink()
+
+
+def usable(plan):
+    """A damaged primary must not hide a usable spare. In particular, fresh files have no original to restore."""
+    if not isinstance(plan, dict):
+        return False
+    state = plan.get("state")
+    if state not in ("ready", "switching", "trying", "done", "back"):
+        return False
+    if state == "ready" and type(plan.get("pid")) is not int:
+        return False
+    if state == "back" and not isinstance(plan.get("why"), str):
+        return False
+    if state == "done" and not isinstance(plan.get("note"), str):
+        return False
+    groups = ("files", "gone", "fresh")
+    for group in groups:
+        if not isinstance(plan.get(group), list):
+            return False
+        for name in plan[group]:
+            if not isinstance(name, str) or not name or "\\" in name or ":" in name or any(x in ("", ".", "..") for x in name.split("/")):
+                return False
+    files, gone, fresh = plan["files"], plan["gone"], plan["fresh"]
+    if len(set(fresh)) != len(fresh) or not set(fresh) <= set(files) or len({f.casefold() for f in files + gone}) != len(files) + len(gone):
+        return False
+    if (files or gone or state not in ("ready", "back")) and not (isinstance(plan.get("to"), str) and plan["to"]):
+        return False
+
+    def digest(value):
+        return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+    # Older versions wrote no hashes, then just "before". New switches also record the original bytes and each installed file.
+    current = any(k in plan for k in ("bytes", "installed", "checkout"))
+    for key in ("before", "bytes"):
+        if key not in plan and not current:
+            continue
+        hashes = plan.get(key)
+        if not isinstance(hashes, dict) or set(hashes) != set(files + gone):
+            return False
+        if {f for f, h in hashes.items() if h is None} != set(fresh) or any(h is not None and not digest(h) for h in hashes.values()):
+            return False
+    if plan.get("checkout") and (not isinstance(plan["checkout"], list) or len(plan["checkout"]) != 2 or not all(isinstance(x, str) for x in plan["checkout"])):
+        return False
+    if "retired" in plan and "installed" not in plan:
+        return False
+    if state == "ready" and "installed" in plan:
+        return False
+    if "installed" in plan or current and state in ("switching", "trying", "done"):
+        for key, names in (("installed", files), ("retired", gone)):
+            if key == "retired" and key not in plan:   # earlier switchers did not record these identities
+                continue
+            stamps = plan.get(key)
+            if not isinstance(stamps, dict) or set(stamps) != set(names):
+                return False
+            for f, s in stamps.items():
+                if not isinstance(s, list) or len(s) != 4 or not all(type(n) is int for n in s[:3]) or not digest(s[3]):
+                    return False
+                if key == "retired" and s[3] != plan["bytes"][f]:
+                    return False
+    return True
 
 
 def read(home):
-    try:
-        return json.loads((home / "plan.json").read_text("utf-8"))
-    except (OSError, ValueError):
-        return None
+    for name in ("plan.json", "spare.json"):
+        try:
+            plan = json.loads((home / name).read_text("utf-8"))
+            if usable(plan):
+                return plan
+        except (OSError, ValueError, RecursionError):
+            continue
+    return None
 
 
 def mark(home, plan, **new):
     plan.update(new)
-    write(home / "plan.json", json.dumps(plan, indent=1))
+    text = json.dumps(plan, indent=1)
+    write(home / "plan.json", text)
+    write(home / "spare.json", text)             # before the first file moves, two copies say how to put it back
 
 
 @contextlib.contextmanager
@@ -91,6 +178,11 @@ def busy(home):
 
 
 # ---- files -----------------------------------------------------------------
+def same(data):
+    """What two copies of a file have to agree in. Git may have changed how lines end."""
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def held(path):
     """Would Windows refuse to replace this file right now?"""
     h = k.CreateFileW(str(path), 0x00010000, 7, None, 3, 0x02000000, None)          # asks for the right to delete it, and shares everything
@@ -124,52 +216,175 @@ def patient(do, path, wait=10):
             time.sleep(.25)
 
 
-def put(new, path):
+def stamp(path):
+    """A path can have a new owner even when the bytes are identical."""
+    try:
+        with path.open("rb") as f:
+            info = os.fstat(f.fileno())
+            return [info.st_dev, info.st_ino, info.st_mtime_ns, hashlib.file_digest(f, "sha256").hexdigest()]
+    except FileNotFoundError:
+        return None
+
+
+def unchanged(at, expected):
+    if stamp(at) != expected:
+        raise Changed(f"{at.name} changed while I was waiting")
+
+
+def retired(root, path):
+    """Examine a retired file without following a link or junction on either side of the move."""
+    here = root
+    for name in path.relative_to(root).parts:
+        here /= name
+        try:
+            info = here.lstat()
+        except FileNotFoundError:
+            return None
+        kind = stat.S_ISREG if here == path else stat.S_ISDIR
+        if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT or not kind(info.st_mode):
+            raise Changed(f"{here} is a link or the wrong kind of file. Move it aside and start TerpPilot again")
+    return info
+
+
+def put(new, path, check, fresh=False):
     path.parent.mkdir(parents=True, exist_ok=True)
-    for old in (path.parent / "__pycache__").glob(path.stem + ".*.pyc") if path.suffix == ".py" else ():          # Python tells by size and second whether what it compiled still fits, and that can be wrong here
+    for old in (path.parent / "__pycache__").glob(path.stem + ".*.pyc") if path.suffix == ".py" else ():
         with contextlib.suppress(OSError):
             old.unlink()
-    patient(lambda: os.replace(new, path), path)
+    def move():
+        check()                                 # also on each retry after a sharing violation
+        if fresh:
+            os.rename(new, path)                # Windows refuses to overwrite a new arrival
+        else:
+            os.replace(new, path)
+    patient(move, path)
+
+
+def checkout(root, plan, finishing=False):
+    """Never reset another branch or a newly staged change while recording a release."""
+    expected = plan.get("checkout")
+    if not expected:                              # a release archive, or an earlier plan
+        return False
+    def git(*args):
+        return subprocess.run([plan["git"], "-C", str(root), *args], capture_output=True, stdin=subprocess.DEVNULL,
+                              creationflags=HIDE, check=True, timeout=30).stdout.decode("utf-8", "replace").splitlines()
+    try:
+        actual = git("rev-parse", "HEAD", "--symbolic-full-name", "HEAD")
+        if finishing and actual == [plan["commit"], expected[1]]:
+            return True                          # a crash between the reset and the receipt
+        if actual != expected:
+            raise Held("the Git checkout changed during the update")
+        git("diff", "--cached", "--quiet", "HEAD", "--")
+    except (OSError, subprocess.SubprocessError, IndexError) as e:
+        raise Held("the Git checkout changed or could not be checked") from e
+    return False
 
 
 def forth(home, plan):
-    """Every file of the new version into its place. What stood there is in old/ before the first one moves."""
-    root = home.parent
+    """Back up files to be replaced. Retire the others in a single move to old/."""
+    root, before, installed = home.parent, {}, {}
     for f in plan["files"] + plan["gone"]:
+        at = root / f
+        before[f] = stamp(at)
+        if f in plan.get("before", {}) and (same(at.read_bytes()) if before[f] else None) != plan["before"][f]:
+            raise Held(f"{at.name} changed while I was waiting")
+        if f in plan.get("bytes", {}) and (before[f][-1] if before[f] else None) != plan["bytes"][f]:
+            raise Held(f"{at.name} changed while I was waiting")
         if f not in plan["fresh"]:
-            twin(root / f, home / "old" / f)
-    if h := next((f for f in plan["files"] + plan["gone"] if f not in plan["fresh"] and held(root / f)), None):
-        raise Held(f"{Path(h).name} is open in another program")
-    mark(home, plan, state="switching")
+            if held(at):
+                raise Held(f"{at.name} is open in another program")
+            if f not in plan["gone"]:
+                twin(at, home / "old" / f)
     for f in plan["files"]:
-        put(home / "new" / f, root / f)
+        installed[f] = stamp(home / "new" / f)
+        if not installed[f]:
+            raise Held(f"{Path(f).name} is missing from the update")
+    checkout(root, plan)
+    mark(home, plan, state="switching", installed=installed, retired={f: before[f] for f in plan["gone"]})
+    for f in plan["files"]:
+        at = root / f
+        put(home / "new" / f, at, lambda: unchanged(at, before[f]), f in plan["fresh"])
     for f in plan["gone"]:
-        patient(lambda: (root / f).unlink(missing_ok=True), root / f)
+        at, was = root / f, home / "old" / f
+        retired(root, was)
+        was.parent.mkdir(parents=True, exist_ok=True)
+        def retire():
+            retired(root, at)
+            retired(root, was)
+            unchanged(at, before[f])
+            os.rename(at, was)                  # old/ exists for this file only once the path is vacant
+        patient(retire, at)
 
 
 def back(home, plan, why):
-    """Every file as it was, without taking any room. It can be cut off as well and done again: what is not in old/ any more is back already."""
+    """Files still in new/ never moved. Only reverse a move that we can account for."""
     root = home.parent
+    if plan["state"] == "trying":
+        # A late "up" after timeout must not commit a half-restored installation on the next start.
+        mark(home, plan, state="switching")
     if plan["state"] != "ready":
-        for f in plan["files"] + plan["gone"]:
-            was, at = home / "old" / f, root / f
+        for f in plan["files"]:
+            was, at, staged = home / "old" / f, root / f, home / "new" / f
+            if staged.exists() or f not in plan["fresh"] and not was.exists():
+                continue                        # never installed, or already restored
+            expected = plan.get("installed", {}).get(f)
+            if expected is None:
+                raise Changed(f"I cannot verify who last changed {at.name}")
             if f in plan["fresh"]:
-                patient(lambda: at.unlink(missing_ok=True), at)
-            elif was.exists():
-                put(was, at)
+                if at.exists():
+                    # Move back to its vacant staging slot. A repeated recovery sees it there.
+                    patient(lambda: (unchanged(at, expected), os.rename(at, staged)), at)
+            else:
+                put(was, at, lambda: unchanged(at, expected))
+        for f in plan["gone"]:
+            was, at = home / "old" / f, root / f
+            old, current = retired(root, was), retired(root, at)
+            if old is None:
+                if current is None:
+                    raise Changed(f"both {f} and its recovery copy .update/old/{f} are missing")
+                continue                        # never retired, or already put back
+            def original():
+                if "retired" in plan and stamp(was) != plan["retired"][f]:
+                    raise Changed(f"the recovery copy .update/old/{f} has changed")
+            conflict = f"another file now occupies {f}. Move it aside and start TerpPilot again to finish undoing the update"
+            if current:
+                if old.st_ino and os.path.samestat(old, current):
+                    original()
+                    continue                    # an earlier switcher made hard links before removing files
+                raise Changed(conflict)
+            def vacant():
+                if retired(root, at) is not None:
+                    raise Changed(conflict)
+                retired(root, was)
+                original()
+            try:
+                put(was, at, vacant, fresh=True)
+            except FileExistsError as e:        # a new arrival between the check and the Windows rename
+                raise Changed(conflict) from e
     mark(home, plan, state="back", why=why)
 
 
 def finish(home, plan):
     """The new one is up. Nothing in here may bring the old one back, and what did not get done is done at the next start."""
-    note, told = plan.get("note") or "", not plan.get("commit")
+    if not any(k in plan for k in ("files", "gone", "fresh")):         # Git receipt only, no file moves
+        plan.update(files=[], gone=[], fresh=[], before={}, bytes={}, installed={})
+    note, told, moved = plan.get("note") or "", not plan.get("commit"), False
     with contextlib.suppress(OSError, subprocess.SubprocessError):          # git is gone or hangs: that is not tried twice
         for again in range(20 * (not told)):        # a git clone: git is told that this is the release now. Its files are that already. Another git program can be at work there for a moment
+            try:
+                if checkout(home.parent, plan, finishing=True):
+                    told = True
+                    break
+            except Held:
+                moved = True
+                break
             told = not subprocess.run([plan["git"], "-C", str(home.parent), "reset", "--quiet", plan["commit"]], capture_output=True, stdin=subprocess.DEVNULL, creationflags=HIDE, timeout=60).returncode
             if told:
                 break
             time.sleep(.25)
-    if not told:
+    if moved:
+        note += " I left Git alone because its checkout changed or I could not check it. Run git status before updating again."
+    elif not told:
         note += f" Git could not be told and takes the new files for changes of your own. Before the next update, run this in my folder: git reset {plan['commit'][:10]}."
     with contextlib.suppress(OSError):
         mark(home, plan, state="done", note=note)
@@ -178,7 +393,7 @@ def finish(home, plan):
 # ---- who asks --------------------------------------------------------------
 def up(home, version):
     """The program says that it is up, and which one it is. Nothing happens if nobody waits for that."""
-    if (home / "plan.json").exists() and (read(home) or {}).get("state") == "trying":
+    if (read(home) or {}).get("state") == "trying":
         write(home / "up", version)
 
 
@@ -191,12 +406,16 @@ def came(home, plan):
 def settle(home):
     """Before anything of the program is loaded. True: start it. False: a switch is going on this minute, and that one starts it."""
     plan = read(home)
-    if not plan or plan["state"] in ("done", "back"):
+    if not home.is_dir() or plan and plan["state"] in ("done", "back"):
         return True
     with lock(home) as mine:
         plan = read(home)
         if not mine:
             return bool(plan) and plan["state"] not in ("ready", "switching")         # trying: it is being started to see whether it comes up
+        if not plan:
+            if (home / "old").exists():
+                raise Changed("the update plan is damaged")
+            return True
         if plan["state"] == "trying" and came(home, plan):
             finish(home, plan)
         elif plan["state"] not in ("done", "back"):

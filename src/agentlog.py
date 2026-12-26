@@ -275,16 +275,21 @@ def told(step):
 
 def day(rows=()):
     midnight = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+    def today(t):
+        return any(q[0] >= midnight for q in t.asked) if t.calls else t.over is None or t.over >= midnight
+
     with BOOK.lock:
-        all_ = [(x, t) for x in list(BOOK.all.values())[::-1] if not x["part"] and (t := [t for t in x["turns"] if t.at >= midnight or (t.over or midnight) > midnight])]
+        all_ = [(x, t) for x in list(BOOK.all.values())[::-1] if not x["part"] and (t := [t for t in x["turns"] if today(t)])]
         used = sum(t.tokens for x in BOOK.all.values() for t in x["turns"] if t.at >= midnight)
     sent.BOOK.settle()
 
     def line(x, turns):
-        t, name = turns[-1], x["call"]
+        t = turns[-1]
         cover = Cover(t)
+        name = cover(x["call"])
         if t.calls:
-            return f"{name} asked you {len(t.asked)} thing{'s' * (len(t.asked) != 1)}"
+            n = sum(q[0] >= midnight for q in t.asked)
+            return f"{name} asked you {n} thing{'s' * (n != 1)}"
         if t.over is None:
             return f"{name} is still at it"
         if t.why:

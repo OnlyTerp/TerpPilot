@@ -61,7 +61,7 @@ NOWHERE = re.compile(r"(?:the(?! hague\b)|this|that|these|those|my|your|his|her|
 SET = re.compile(r"(?:(?:change|set|switch) (?:my |the )?(?:weather )?(?:home ?town|town|city)(?: for the weather)? to|my (?:home ?town|town|city)(?: for the weather)? is(?: now)?) (.+)|use (.+) for the weather")
 DROP = re.compile(r"forget (?:my|which|what) (?:home ?town|town|city)(?: (?:i live in|i'm in|it is))?")
 REPLY = re.compile(r"(?:(?:it's|it is|i'm in|i am in|i live in|we're in|we live in|in|use|try|near|my (?:town|city) is) )?(.+)")
-TALK = re.compile(r"(?:i|i'm|i'd|i'll|we|you|he|she|they|who|why|how|what|when|where|is|are|am|do|does|did|can|could|would|will|should|not|no|none|nothing|nobody|hello|hi|hey|please|let|tell|say|ask|guess|just|maybe|same|any|anywhere|everywhere|whatever|really|wow|cool|new tab|faster|slower|nice one|bye|one second|one moment|second|top|bottom|next|of course|sounds|call|timer|good (?:question|morning|evening|night|idea|point|one))\b")          # no town begins like that, so it is not sent to anybody
+TALK = re.compile(r"(?:i|i'm|i'd|i'll|we|you|he|she|they|who|why|how|what|when|where|is|are|am|do|does|did|can|could|would|will|should|not|no|none|nothing|nobody|hello|hi|hey|please|let|tell|say|ask|guess|just|maybe|same|any|anywhere|everywhere|whatever|really|wow|cool|new tab|faster|slower|nice one|bye|one second|one moment|second|top|bottom|next|of course|sounds|call|timer|buy|get|pick up|pay|read (?:notes|my)|notes?|(?:shopping|grocery|packing|to do) list|.*\b(?:at \w+|\d+ ?[ap]m)|good (?:question|morning|evening|night|idea|point|one))\b")          # no town begins like that, so it is not sent to anybody
 MORE = re.compile(r"(?:(?:and|or|what about|how about) )*(?:(?P<by>in|for) (?P<town>.+?) )?")          # with the day taken out
 THING = re.compile(r".*\b(?:seconds?|minutes?|hours?|days?|screen|tab|window|mode|browser|chrome|edge|firefox|word|excel|outlook|spotify|discord|youtube|caps|bold|private|english|" + "|".join(t["english"].casefold() for t in tongue.ALL.values()) + r")")
 STATES = set("alabama alaska arizona arkansas california colorado connecticut delaware florida hawaii idaho illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska nevada ohio oklahoma oregon pennsylvania tennessee texas utah vermont virginia wisconsin wyoming".split()) | {"new hampshire", "new jersey", "new mexico", "north carolina", "north dakota", "rhode island", "south carolina", "south dakota", "west virginia"}          # the service does not know them, only hamlets of that name
@@ -160,7 +160,8 @@ class Sky:
         h, cur, day = got["hourly"], got["current"], got["daily"]
         self.hours = [Hour(datetime.datetime.fromisoformat(at), warm, warm if feels is None else feels, chance if chance is not None else 70 if (code or 0) > 50 else 0, code or 0, wind or 0)
                       for at, warm, feels, chance, code, wind in zip(h["time"], h["temperature_2m"], h["apparent_temperature"], h["precipitation_probability"], h["weather_code"], h["wind_speed_10m"]) if warm is not None]
-        self.cur = Hour(None, cur["temperature_2m"], cur["apparent_temperature"], 0, cur["weather_code"], cur["wind_speed_10m"])
+        warm, feels = cur["temperature_2m"], cur["apparent_temperature"]
+        self.cur = Hour(None, warm, warm if feels is None else feels, 0, cur["weather_code"], cur["wind_speed_10m"])
         self.sun = {rise[:10]: dict(sunrise=rise, sunset=down) for rise, down in zip(day["sunrise"], day["sunset"])}
 
     def now(self):

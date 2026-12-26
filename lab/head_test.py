@@ -166,7 +166,7 @@ s = session(("", 0.0)); check("silence: the question is asked", not s.answered_a
 
 # the voice service needs a second to pass his words on; the brain reads them meanwhile, and nothing happens twice
 def called(**more):
-    s = session(("", 0.0), voice=Fake(kind="chatgpt", know=lambda *_: None, go_on=lambda: None), playing=0.0, covered=0.0, caught=0.0, closed=0.0, mode="", wrote=0.0, tried="", outcome=None, turned=0.0, answered=0.0, ear=None, host=Fake(doing=lambda t: False),
+    s = session(("", 0.0), voice=Fake(kind="chatgpt", know=lambda *_: None, go_on=lambda: None), playing=0.0, covered=0.0, caught=0.0, closed=0.0, mode="", wrote=0.0, tried="", outcome=None, turned=0.0, answered=0.0, ear=None, host=Fake(doing=lambda t: False, addons={}),
                 terppilot=Fake(roll=Fake(on=False), halted=False), trying="", saying="", began=None, asked=(0, 0), fired=0.0, promised=0.0, turns=0, agreed=(-9.0, -1), head=None, dictation=Fake(on=False, drop=lambda why="": None), active=None, speaking=False, last=None, going=None, latest=None, near=0.0, **more)
     s.moded, s.took = lambda *_: False, []
     threading.Thread(target=lambda: [s.took.append(s.jobs.get()) for _ in range(9)], daemon=True).start()       # the one that does the work takes a job at once
@@ -184,6 +184,9 @@ s = called(); said(s, "Send Priya the invoice for the mats"); head = s.head
 check("it reads an order before the voice has passed it on", head and waits(s) == [head] and head.waits, waits(s))
 time.sleep(.6); check("a moment later it is certain, and that is the same job", not head.waits and head.text == "Send Priya the invoice for the mats" and waits(s) == [head] and not s.head and not head.known, (head.waits, waits(s)))
 handed(s, "Send Priya the invoice for the mats."); check("the voice passes it on after that: nothing runs twice", waits(s) == [head], waits(s))
+s, ended = called(), []; s.host.addons, s.host.stop, s.terppilot.roll.stop, s.terppilot.brain, s.answer = dict(agents=Fake(letgo=lambda: ended.append("sum"))), lambda: ended.append("rest"), lambda: None, Fake(drop=lambda: True), lambda *a: None; s.stop(quiet=True); s.stop()
+check("stop ends what is only being put together for him, before all that can take a moment, and hanging up does not", ended == ["rest", "sum", "rest"], ended)
+for on in (True, False): s = called(); s.jobs, s.routine, s.host.busy, s.host.addons, s.ringing, s.pending = outside.Jobs(), lambda: False, lambda: False, dict(agents=Fake(summing=lambda: on)), False, None; check(f"a stop {'reaches it, typed as well as said' if on else 'has nothing to end without one'}", (s.at_work(), s.running("stop"), s.running("what time is it")) == (on, on, False), (s.at_work(), s.running("stop")))
 s = called(); said(s, "Send Priya the invoice for the mats"); head = s.head; handed(s, "Send Priya the invoice for the mats, please.")
 check("the voice was faster: same words, no new start", not head.waits and head.text == "Send Priya the invoice for the mats" and waits(s) == [head], (head.text, waits(s)))
 time.sleep(.6); check("and still only once", waits(s) == [head], waits(s))

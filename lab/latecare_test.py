@@ -1,6 +1,6 @@
 """Being late: what was due while the PC slept, the program was closed or a question stood open, and what waits in line. With a made-up clock. No model, no window, no sound.
     python lab/latecare_test.py [part ...]        parts: words night watches zone session line nudge sound"""
-import ctypes, datetime as dt, json, os, sys, threading, time
+import ctypes, datetime as dt, json, os, queue, sys, threading, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import app, habits, late, soak_test as soak, when, words
@@ -75,6 +75,7 @@ def night():
     host, h = plan("away", ("send the report to Sam", at(2026, 12, 24, 3), {})); host.live = False; h.close(); (host.data / "habits.json").write_text(json.dumps(dict(schedules=[dict(id=1, request="send the report to Sam", next=at(2026, 12, 24, 3))])))
     host.asked.clear(); host.did.clear(); soak.LOCKED[0] = True; h = habits.Habits(host); rests(host, .8); check("behind the lock screen nobody is asked", not host.asked and len(h.state["late"]) == 1, host.asked)
     h.close(); h.late.closed = True; h = habits.Habits(host); rests(host, .3); check("  and a restart does not lose it", not host.asked and len(h.late.rows) == 1); soak.LOCKED[0] = False; until(lambda: host.did); rests(host, .2); check("  he is back: asked once, done once", len(host.asked) == 1 and host.did == ["send the report to Sam"], (host.asked, host.did)); h.close()
+    check("  what he answered after the restart is no longer missed", not h.state["missed"], h.state["missed"])
     h = habits.Habits(host); rests(host); check("  and not again after the next start", len(host.asked) == 1 and len(host.did) == 1); h.close()
     host, h = plan("nobody", ("send the report to Sam", at(2026, 12, 24, 3), {}), yes=None); rests(host); check("no answer is no yes, and it stays among the missed", not host.did and "send the report" in h.around() and not h.state["late"], h.state); h.close()
     host, h = plan("same", ("open the news", clock.time() + 1, {}), ("send the report", clock.time() + 1, {})); time.sleep(1.1); habits.k.SetEvent(h.wake); until(lambda: len(host.did) == 2, 4); rests(host); check("two for the same moment: each once, in their order", host.did == ["open the news", "send the report"] and not host.asked, host.did); h.close()
@@ -89,7 +90,7 @@ def night():
 def watches():
     clock.to(2026, 12, 23, 9, 0); f = OUT / "x.mp4"; f.write_text("x"); old = [dict(id=n, what=what, kind="file", file=str(file), where=file.name, since=1, then=then, there=True) for n, what, file, then in ((1, "the export is done", f, "upload it to the drive"), (2, "the copy is finished", OUT / "gone.zip", "open the folder"))]
     host, h = plan("watches", ("send the report to Sam", at(2026, 12, 23, 3), {}), watchers=old); until(lambda: len(host.did) == 2, 12); rests(host)
-    text = " ".join(a[1] for a in host.asked); check("what a watch found after a start and what was missed: one question", len(host.asked) <= 2 and "While I was closed: The export is done." in text and "stopped watching for the copy is finished" in text and "Upload it" in host.asked[-1][1], host.asked)
+    text = " ".join(a[1] for a in host.asked); check("what a watch found after a start and what was missed: one question", len(host.asked) == 1 and "While I was closed: The export is done." in text and "stopped watching for the copy is finished" in text and "Upload it" in host.asked[-1][1], host.asked)
     check("the follow-up of a file that is there is done after the yes, the other never", sorted(host.did) == ["send the report to Sam", "upload it to the drive"], host.did); h.close()
     f2 = OUT / "y.mp4"; f2.write_text("x"); host, h = plan("quietly", watchers=[dict(old[0], file=str(f2), where="y.mp4", then="open the folder")]); until(lambda: host.asked or host.did, 12); rests(host); check("a harmless follow-up of a watch that ended who knows when is asked as well", len(host.asked) == 1 and "open the folder" in host.asked[0][2], (host.asked, host.told)); h.close()
     host, h = plan("over"); x = dict(id=5, what="the export is done", kind="file", file=str(f), then="upload it to the drive"); so = lambda: h.still_so(x); slow = host.do
@@ -149,6 +150,14 @@ def session_():
 
 
 def line_():
+    jobs = queue.Queue(); line = late.Line(soak.Fake(jobs=jobs, host=soak.Fake(), epoch=0))
+    put = lambda text: jobs.put((0, text, [], None))
+    put("open the news"); line.asked("what's waiting?"); jobs.get(); put("send the report"); line.asked("skip that one")
+    check("the one he heard is gone: skip that one leaves its replacement alone", jobs.qsize() == 1)
+    put("open the calendar"); line.asked("what's waiting?"); put("post the picture"); line.asked("skip both")
+    check("skip both leaves the one that came after he asked", [t for t, _ in line.rows()] == ["post the picture"])
+    put("open the mail"); put("post the news"); line.asked("skip both of them")
+    check("three are waiting: both is not all", jobs.qsize() == 3)
     s, h = real("line"); q = lambda: [t for t, _ in s.line.rows()]; said = lambda text: (seen.clear(), s.in_line(text, time.perf_counter()), texts("saying"))[1:]
     check("nothing waits", said("What's waiting?") == (True, "Nothing is waiting.") and not s.in_line("skip that one") and not s.in_line("do the last one first")); how(steps=[dict(do="answer", say="Fine.")])
     busy(s); seen.clear(); [planned(h, x) for x in ("send the report to Sam", "open Twitch", "post the picture")]; until(lambda: any(m["t"] == "line" and len(m["rows"]) == 3 for m in seen), 2)

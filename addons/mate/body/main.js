@@ -165,7 +165,7 @@ class Body {
     if (g.do === 'sleep') return this.slept > this.began ? this.end('done') : s.night ? this.nap(s) : this.end('failed', { why: 'it is not night' })
     if (g.do === 'come') return close <= 3 ? this.end('done') : this.walk({ near: him, within: 2.9 }, him)
     if (g.do === 'follow') return close <= 4 ? null : this.walk({ near: him, within: 3 }, him)
-    if (g.do === 'go') { const [x, y, z] = g.to; return Math.hypot(s.me.x - x, s.me.z - z) <= 1.5 ? this.end('done') : this.walk({ near: { x, y, z }, within: 1.5 }, { x, y, z }) }
+    if (g.do === 'go') { const [x, y, z] = g.to; return Math.hypot(s.me.x - x, s.me.y - y, s.me.z - z) <= 1.5 ? this.end('done') : this.walk({ near: { x, y, z }, within: 1.5 }, { x, y, z }) }
     if (g.do === 'give') { const r = this.give(s, g); return r && this.end(r.n ? 'done' : 'failed', r) }
     if (g.do === 'eat') { const food = ['bread', 'apple', 'food'].find(x => s.bag[x]); return g.ate ? this.end('done') : food ? (g.ate = true, this.start({ do: 'eat', what: food })) : this.end('failed', { why: 'has nothing to eat' }) }
     if (g.do === 'light') return g.lit ? this.end('done') : s.bag.torch ? (g.lit = true, this.start({ do: 'place', what: 'torch', at: { x: s.me.x, y: s.me.y, z: s.me.z } })) : this.end('failed', { why: 'has no torch' })

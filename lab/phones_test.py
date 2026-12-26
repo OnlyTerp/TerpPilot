@@ -46,7 +46,7 @@ class Desk:
         self.answer, self.go, self.shot, self.halt = threading.Event(), threading.Event(), (b"\xff\xd8jpeg", "Bücher & more"), threading.Event(); self.answer.set()
         self.p, self.quiet = None, False
     def let(self, name, number): self.asked.append((name, number)); self.answer.wait(10); return self.yes
-    def ask(self, text, name):
+    def ask(self, text, name, job=None):
         self.asks.append((text, name)); self.halt.clear()
         if not self.quiet: self.p.saw(dict(t="working", text=text))
         while not self.go.wait(.01):
@@ -55,7 +55,7 @@ class Desk:
     def refuses(self, text): return "Not from a phone." if "password" in text else ""
     def hears(self): return self.ears
     def words(self, pcm): self.heard.append(len(pcm)); return "turn it down"
-    def stop(self): self.stops += 1; self.halt.set()
+    def stop(self, job=None): self.stops += 1; self.halt.set()
     def no(self, of): self.nos.append(of); return True
     def picture(self): return self.shot
     def locked(self): return self.shut

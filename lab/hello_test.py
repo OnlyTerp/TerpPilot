@@ -1,6 +1,6 @@
 """The first minute: the welcome, three things to try, "what can you do?" and the hints. No model, no microphone, no sound.
 
-    python lab/hello_test.py                                                    the rules, with stand-ins
+    python lab/hello_test.py [language ...]                                     the rules, with stand-ins, and the languages in languages.toml. With names: only those languages
     TERPPILOT_LAB=hello python lab/aside.py lab/hello_test.py pages [address ...]  on real pages in the test Chrome: every short command it suggests is carried out (sound only as far as the switch)
 """
 from here import LAB, ROOT, SCRATCH
@@ -248,7 +248,7 @@ def news():
     at[0] = 1; check("once something has worked it is only the reason", H.helped(r) is r)
 
 
-def tongues(server):
+def tongues(server, only=()):
     """The same in every language that has words for it."""
     class Desktop:
         seen, rolling = {}, staticmethod(lambda: False)
@@ -263,7 +263,7 @@ def tongues(server):
                  fr=("Qu'est-ce que tu sais faire ?", "Aide", "Et maintenant ?", "Comment ça marche ?", "Montre-moi l'introduction encore une fois"), pt=("O que você pode fazer?", "Ajuda", "E agora?", "Como isso funciona?", "Me mostra a introdução de novo"),
                  it=("Che cosa sai fare?", "Aiuto", "E adesso?", "Come funziona?", "Mostrami di nuovo l'introduzione"))
     try:
-        for c, d in tongue.ALL.items():
+        for c, d in {c: d for c, d in tongue.ALL.items() if (c in only if only else c not in tongue.FILES)}.items():         # all of them take minutes. lab/check.py names the others
             tongue.use("en"); w = d.get("hello", {}); at = [0]; h = host(); H = Hello(h); H.begin(lambda: at[0], None); H.closed.set()
             check(f"{c}: has the same as the others", {k: set(v) if isinstance(v, dict) else 0 for k, v in w.items()} == {k: set(v) if isinstance(v, dict) else 0 for k, v in whole.items()} and all(v.count("{}") == whole["lines"][k].count("{}") for k, v in w["lines"].items()))
             check(f"{c}: only things that are offered", set(w["try"]) <= known and {hello.BROWSER, *(x for _, x in hello.SURE)} <= set(w["try"]), set(w["try"]) - known)
@@ -283,6 +283,7 @@ def tongues(server):
             at[0] = 3; check(f"{c}: later 'what now' is no question about it", c not in asked or not asking(H, asked[c][2]))
     finally: tongue.use("en")
 
+    if not server: return
     # the real server: the lessons go back to none and the bar hears of it
     seen = []; real, server.learned, server.loop = server.push, 3, None; server.push = lambda **m: (seen.append(m), real(**m)); server.push(t="tour"); server.push = real
     check("the server begins again, and keeps that", server.learned == 0 and server.lessons() == 0 and dict(t="learned", n=0) in seen, seen)
@@ -312,6 +313,8 @@ def pages(addresses):
 
 
 if __name__ == "__main__":
-    pages(sys.argv[2:]) if sys.argv[1:2] == ["pages"] else rules()
+    if sys.argv[1:2] == ["pages"]: pages(sys.argv[2:])
+    elif sys.argv[1:]: check("they are all languages", {*sys.argv[1:]} <= {*tongue.ALL}, sys.argv[1:]); tongues(None, sys.argv[1:])
+    else: rules()
     print(f"{good}/{good + bad}", flush=True)
     import os; os._exit(bool(bad))

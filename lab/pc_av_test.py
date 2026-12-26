@@ -37,6 +37,34 @@ def put(name, text="old"):
     p = ROOT / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, "utf-8"); return p
 
 
+def rename_wait():
+    """The real handle below proves the collision. Here the clock proves how long we retry."""
+    for release in (.65, float("inf")):
+        now, attempts, files = 0, [], {"a.txt": "a", "b.txt": "b"}
+        def advance(seconds):
+            nonlocal now
+            now += seconds
+        def rename(a, b):
+            if b == "2.txt":
+                attempts.append(now)
+                if len(attempts) > 100: raise AssertionError("rename did not stop")
+                if now <= release:
+                    busy = PermissionError(13, "in use")
+                    busy.winerror = 32
+                    raise busy
+            files[b] = files.pop(a)
+        clock = types.SimpleNamespace(monotonic=lambda: now, sleep=advance)
+        disk = types.SimpleNamespace(path=os.path, getpid=os.getpid, rename=rename)
+        with mock.patch.object(pc, "time", clock), mock.patch.object(tidy, "os", disk):
+            said = failed(lambda: tidy.rename([("a.txt", "1.txt"), ("b.txt", "2.txt")]))
+        if release == .65:
+            check("a scanner holds the second file through 0.65 seconds: both names and contents survive",
+                  said is None and len(attempts) > 2 and .65 < now <= 1.1 and files == {"1.txt": "a", "2.txt": "b"}, (said, attempts, files))
+        else:
+            check("a scanner never lets go: stop after a second and restore both originals",
+                  said and "renamed nothing" in said and 1 <= now <= 1.1 and files == {"a.txt": "a", "b.txt": "b"}, (said, attempts, files))
+
+
 def held():
     p = put("settings.json"); scanned(p)
     check("a scanner holds a settings file for more than half a second: the new one is written all the same", failed(lambda: pc.keep(p, "new")) is None and p.read_text() == "new", p.read_text())
@@ -54,11 +82,24 @@ def held():
     a, b, m.book = put("clips/~2 Cup.mp4", "video"), ROOT / "clips/Cup.mp4", put("media2.json", "{}"); free = locked(m.book)
     said = failed(lambda: m.done((a, b), "ready")); free(); check("  the list of videos cannot be written: the video still counts as made", said is None and b.exists(), said)
     one, two, real, n = put("trip/a.txt", "a"), put("trip/b.txt", "b"), os.rename, []
+    conflicts, readers = [], []
     def rename(x, y):
-        real(x, y); n.append(y)
-        if len(n) == 2: scanned(y)
+        try:
+            real(x, y)
+        except PermissionError as e:
+            if len(n) >= 2 and x == n[1] and Path(y) == ROOT / "trip/2.txt":
+                conflicts.append(e.winerror)
+                if readers: readers.pop().close()
+            raise
+        n.append(y)
+        # Keep the new name open until the rename actually collides.
+        if len(n) == 2: readers.append(open(y, "rb"))
     with mock.patch.object(os, "rename", rename): said = failed(lambda: tidy.rename([(str(one), str(ROOT / "trip/1.txt")), (str(two), str(ROOT / "trip/2.txt"))]))
-    time.sleep(.7); check("two files get new names, and a scanner looks at one in between: both are renamed, none is left with a name of ours", said is None and sorted(os.listdir(ROOT / "trip")) == ["1.txt", "2.txt"], (said, os.listdir(ROOT / "trip")))
+    for reader in readers: reader.close()
+    names = sorted(os.listdir(ROOT / "trip"))
+    check("two files get new names, and a scanner looks at one in between: both are renamed, none is left with a name of ours",
+          said is None and names == ["1.txt", "2.txt"] and 32 in conflicts
+          and [(ROOT / "trip" / name).read_text() for name in names] == ["a", "b"], (said, names, conflicts))
     to = ROOT / "small.jpg"; said = failed(lambda: chores.write(str(to), lambda f: (f.write(b"x"), scanned(f"{to}.part")))); check("a small picture that a scanner reads gets its name", said is None and to.exists(), said)
     at = put("menus.json"); w = types.SimpleNamespace(at=dict(window_id=0), known=lambda: None, menus=[], memory=ROOT, file=lambda: at); free = locked(at)
     said = failed(lambda: pilot.Window.keep_paths(w, [["File", "Open"]])); free(); check("what a menu holds cannot be written down: the step goes on", said is None, said)
@@ -165,7 +206,7 @@ def sealed():
 
 
 if __name__ == "__main__":
-    for part in [held, guarded, advice, taken, sealed]:
+    for part in [rename_wait, held, guarded, advice, taken, sealed]:
         try: part()
         except Exception as e: check(f"{part.__name__} runs to its end", False, repr(e))
     [t.join() for t in KEPT]

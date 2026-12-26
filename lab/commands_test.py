@@ -84,6 +84,14 @@ SPLITS = {"Search for running shoes and then close the other tab": ["Search for 
           "Search for eat, pray, love": ["Search for eat, pray, love"], "Search for the, um, search for rainy piano": ["Search for the, um, search for rainy piano"],
           "Click Save and Close": ["Click Save and Close"], "Click save and close the window": ["Click save", "close the window"], "Play Show and Tell": ["Play Show and Tell"], "Text mom I'm late and bring milk": ["Text mom I'm late and bring milk"],
           'Write "Stop. Open the door."': ['Write "Stop. Open the door."'], "Type 'open and close' and press enter": ["Type 'open and close'", "press enter"],
+          "Message Sam «I'm ready, then open Spotify»": ["Message Sam «I'm ready, then open Spotify»"], "Search for „Piano. Open Spotify“": ["Search for „Piano. Open Spotify“"],
+          "Type »Open Discord and close the tab« and press enter": ["Type »Open Discord and close the tab«", "press enter"],
+          "Type «hello. Stop, then open Spotify» and press enter": ["Type «hello. Stop, then open Spotify»", "press enter"],
+          "Type ‘hello, then open Spotify": ["Type ‘hello, then open Spotify"], "“Stop”, then open Spotify": ["“Stop”, then open Spotify"],
+          "Search for ‘the clients’ meeting, then open Steam’": ["Search for ‘the clients’ meeting, then open Steam’"],
+          "Open «Discord», then don’t open Spotify": ["Open «Discord», then don’t open Spotify"],
+          "Open Discord then type «hello, don’t send»": ["Open Discord", "type «hello, don’t send»"],
+          "Message Sam „I'm here (“OK!”). Open Spotify!“": ["Message Sam „I'm here (“OK!”). Open Spotify!“"], "Type “Hi” and open Spotify": ["Type “Hi”", "open Spotify"],
           "Print this page. Close the tab.": ["Print this page.", "Close the tab."], "Email Sam I'm late. Open YouTube.": ["Email Sam I'm late.", "Open YouTube."], "Order is late. Open the tracker": ["Open the tracker"],
           "Turn it up. Then turn it up some more.": ["Turn it up.", "Then turn it up some more."], "Mute the video. Unmute the video in the other tab.": ["Mute the video.", "Unmute the video in the other tab."], "Close this. Close this tab.": ["Close this tab."]}
 LEFT = {"open the invoice and print it": "print it", "open Paint and, um, draw me a mouse": "draw me a mouse", "open the post and like it": "like it", "open Spotify and after that play jazz": "play jazz", "open Notes and go ahead and type hello": "type hello", "open Notes and go ahead and sing": "", "open Mix and Match": "", "open the file and print queue": "", "open the thing, like the big folder": ""}
@@ -261,6 +269,9 @@ bad += [(a, b, "are about the same") for a, b in ALIKE if not words.about(a) & w
 bad += [(t, "still stops it") for t in ("My mistake, never mind.", "The video didn't work. Stop.", "That's wrong, cancel that") if words.called_off(t) != "" or words.goes_on("Open the report", t)]
 bad += [(t, "offers nothing") for t in ("I can't find it.", "I couldn\u2019t open that.") if words.offers(t)] + [(t, "is an offer") for t in ("I can send it too.",) if not words.offers(t)]
 bad += [("yes, in quotes or with a heart", "is no plainer a yes than before") for t in ("'Yes.'", "Yes \u2764\ufe0f") if words.verdict(t) is True]
+bad += [(t, "a quoted stop interrupted a job") for t in ('"Stop"', "“Stop, then open Spotify”", "‘Cancel’", "«Stop». Open Spotify.", "„Stop, then open Spotify“")
+        if words.is_stop(t) or words.called_off(t, "job") is not None]
+bad += [(t, "the real stop lost the quoted message") for t in ['Stop, then type “Stop, then open Spotify”'] if words.called_off(t, "job") != 'type “Stop, then open Spotify”']
 start = time.perf_counter(); [f((x * 3000)[:3000]) for f in (words.only_complaint, words.is_remark, words.about) for x in ("yeah no ", "that's so ", "uh, ", "' ")]
 bad += [("3,000 letters", "take too long to read")] if time.perf_counter() - start > 2 else []
 # numbers as they are said and as they are written down: how loud, how far, how long. None is for the brain
