@@ -12,6 +12,8 @@ TerpPilot leaves a game alone, unless you switch that off in the settings. What 
 
 So it cannot play for you, and that is meant to stay so: an anti-cheat takes a program that presses keys for a cheat, whatever it was for.
 
+**Servers you connected** (MCP, such as the one of a Stream Deck) can press keys too. While a game is in front, TerpPilot uses none of their tools that could: it looks at the moment of the call, also after your yes, and says that it left it. What only looks something up works, and so does plain work on notes, mails, issues and the like: try "make an issue of this error in GitHub". It goes by what a tool says about itself, so one that hides what it does is not found out. This was tried with stand-ins, not with a real Stream Deck.
+
 A web page is not the window of a game: there it can play 2048, or press something the moment it appears, when you ask for it. If the page says that other people are playing, it does not.
 
 Every other window works as usual, and so do timers, music, notes and questions. "What does this item do?" is answered from a picture of the game, taken only when you ask.
@@ -40,12 +42,21 @@ It knows from the log OBS writes for itself (`%APPDATA%\obs-studio\logs`). It lo
 
 A few seconds after you go live your sticky notes go too, and TerpPilot's window covers your lists, memory and history. The bar stays visible: [what is hidden and what is not](SAFETY.md#when-others-see-your-screen-or-hear-you).
 
+**Say it to OBS.** It needs OBS 28 or newer, and to be let in once. In OBS: Tools, WebSocket Server Settings, tick Enable WebSocket server; Show Connect Info has the password. Paste it into the settings, under OBS. The port there is 4455, unless you changed it in OBS. Then these work, also while OBS is minimised:
+
+- "Switch to the BRB scene." "Go back to the previous scene." "What scenes do I have in OBS?"
+- "Hide my webcam on stream." "Show the chat overlay in OBS." "Mute my mic in OBS." "Mute the music on stream."
+- "Start the replay buffer." From then on "clip that" saves what just happened, and "clip that and make it vertical with subtitles" makes a short of it too, which needs [ffmpeg](https://ffmpeg.org).
+- "Go live." "End the stream." Both always ask first. "Am I live, and how many dropped frames?"
+- "Start recording." "Pause the recording." "Stop recording."
+- "Mark that: great fight." While OBS records, that puts a chapter with this name into the recording; "mark that" one without. OBS can do it since version 30.2 and only in its Hybrid MP4 format, and TerpPilot says so if yours cannot.
+
+**When something goes wrong while you are live,** the bar shows one line, and one more when it is over: OBS drops frames, it lost the connection, or you talk while your microphone is muted in OBS. It is never said out loud, because your viewers would hear it. For the last one OBS tells how loud your microphone is, only while it is muted; no sound reaches TerpPilot and nothing is kept. It needs the same connection. You can switch the lines off in the settings. Chapters and these lines were tried with a stand-in for OBS.
+
 **Title and category.** "Set my Twitch title to Ranked grind, category Valorant." It opens your own stream form in a new tab of your browser, fills it in, and asks you with exactly what viewers will see. Only your yes saves it. Then it loads the form again to see whether the site kept it, and closes the tab. YouTube (title only) and Kick work the same way. You have to be signed in there yourself; it needs no key and never signs in for you. While you are in another window of the same Firefox, the one it needs comes to the front for a moment, but not while others see your screen. It leaves the notification to your followers and the tags alone.
 
 **The chat.** Keep it open in a browser window of its own, it may lie behind the game but not be minimised. "Read me chat", "what's chat saying", "tell me when chat asks a question", "stop reading chat". "Tell chat I'll be right back" asks with the exact words before anything is sent, every time. Until it has once opened your stream form, for the title or the category, say which chat you mean: "Read me my Twitch chat".
 
 **When you go live** in OBS, the bar shows the title and category viewers see, once it knows where you stream, and says if another game is running. For that it opens your stream form in a tab behind the game for a few seconds, but not while you are in another window of the same Firefox. "Don't check my title when I go live" ends that.
 
-**OBS itself.** "Switch to the gaming scene." "Hide the webcam in OBS." "Mute my mic in OBS." "Start the replay buffer", and from then on "Clip that", or "Clip that and make it vertical with subtitles", which needs [ffmpeg](https://ffmpeg.org). "Am I live?" "Any dropped frames?" It works while OBS is minimised too. "Go live" and "End the stream" always ask you first. It needs OBS 28 or newer, and to be let in once: in OBS open Tools, WebSocket Server Settings, tick Enable WebSocket server, and choose Show Connect Info. Paste the password from there into TerpPilot's settings, under OBS. The port there is 4455, unless you changed it in OBS.
-
-**In the settings**, under Games and streams, are five switches, all on at first: leave games alone, short answers in a game, turn the game down while it talks, no pop-ups while you stream, and a click for yes while you stream. That last one is for what cannot be taken back: while OBS is live, your yes to it takes the mouse or a key, because a paid message that is read out can say yes as well. With the first one off, a game is a window like any other, and TerpPilot can press and type in it.
+**In the settings**, under Games and streams, are six switches, all on at first: leave games alone, short answers in a game, turn the game down while it talks, no pop-ups while you stream, a line when something goes wrong while you are live, and a click for yes while you stream. The click for yes is for what cannot be taken back: while OBS is live, your yes to it takes the mouse or a key, because a paid message that is read out can say yes as well. With the first one off, a game is a window like any other, and TerpPilot can press and type in it.

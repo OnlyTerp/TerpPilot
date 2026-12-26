@@ -42,7 +42,7 @@ class Agent:                                    # as Claude in workers.py: it is
     def close(self): pass
 
 
-hosts.make = lambda role, system: Brain(role, system)
+hosts.make = lambda role, system, setup=None: Brain(role, system)
 workers.Workers.hatch, workers.Workers.recall, workers.toolbox = lambda team: Agent(), lambda team: None, lambda: None
 
 

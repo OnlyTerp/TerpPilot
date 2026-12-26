@@ -61,6 +61,14 @@ def models(b):
     g.select_option('[data-k="model brain at home"]', 'two'); g.evaluate("C.brains[0].models=['one'];draw()")
     g.click('[data-k="try brain at home"]'); got = g.evaluate("out.at(-1).model")
     check("the only one shown is the one tried", got == "one", got); g.close()
+def old_press(b):
+    """A question is answered elsewhere while the mouse is still down on Yes. The same button is now on a different card."""
+    g = opened(b); g.emulate_media(reduced_motion="reduce"); g.goto((UI / "capsule.html").as_uri() + "?preview&test")
+    g.evaluate("window.sentHere=[];ws={readyState:1,send:t=>sentHere.push(JSON.parse(t))};preview({t:'ready',voice:'none',learned:3});preview({t:'hold',of:'a',head:'Send A?'})")
+    g.wait_for_function("!tooSoon()"); r = g.locator("#yes").bounding_box(); x, y = r["x"] + 32, r["y"] + 20; g.mouse.move(x, y); g.mouse.down()
+    g.evaluate("preview({t:'held',gone:true});preview({t:'hold',of:'b',head:'Send B?'})"); g.wait_for_function("!tooSoon()"); g.mouse.move(x + 20, y); g.mouse.up()
+    answers = lambda: g.evaluate("sentHere.filter(m=>m.t==='answer').map(m=>m.yes)")
+    check("letting go on the next question is no answer to it", not answers(), answers()); g.mouse.click(x + 20, y); check("a new click answers it", answers() == [True], answers()); check("  and no error", not g.wrong, g.wrong); g.close()
 
 
 def again(b):
@@ -89,7 +97,7 @@ def again(b):
     check("no error in the page", not g.wrong, g.wrong); g.close()
 
 
-PARTS = [tray, boxes, link, models, again]
+PARTS = [tray, boxes, link, models, old_press, again]
 
 if __name__ == "__main__":
     with sync_playwright() as play:

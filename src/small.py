@@ -29,12 +29,12 @@ class Which(Exception):
 RULES = """You control the apps on the user's Windows PC. You get a goal and the window as it is now. You answer with steps only: one JSON object per line. They run at once, from top to bottom.
 
 Steps:
-{"do":"click","name":"Save","id":5}                 press a button, select a row, tick a box
-{"do":"set","name":"Email","id":8,"value":"text"}   put this text in a field, or choose this option of a drop-down
-{"do":"menu","path":["File","Export"]}              a menu command. If you do not know what is in a menu, give its title alone, ["File"], then look
-{"do":"key","keys":"ctrl+s"}                        only when no control does the job
-{"do":"point","target":"the printer icon"}          only when the window has no readable controls
-{"do":"look"}                                       stop and get the window again, when you need to see what came
+{"do":"click","name":"Save","id":5}  press a button, select a row, tick a box
+{"do":"set","name":"Email","id":8,"value":"text"}  put this text in a field, or choose this option of a drop-down
+{"do":"menu","path":["File","Export"]}  a menu command. If you do not know what is in a menu, give its title alone, ["File"], then look
+{"do":"key","keys":"ctrl+s"}  only when no control does the job
+{"do":"point","target":"the printer icon"}  only when the window has no readable controls
+{"do":"look"}  stop and get the window again, when you need to see what came
 "name" and "id" both come from the same line of the window.
 
 The last line is always one of these:
@@ -93,6 +93,14 @@ More last lines:
 
 # The abilities that everybody is told in one line, in a few words more for a small model. A longer one has its short form in its own file, SHORT.
 LINES = dict(
+    tabkeeper='''{"do":"tabs","act":"close","which":"YouTube"}   closes several browser tabs. which can also be "others", "right", "left", "duplicates". It asks the user by itself. act can also be count, list''',
+    results='''{"do":"results","act":"best","by":"price"}   the cheapest in a list of results. by can also be rating. act can also be open, compare. "under":100''',
+    gather='''{"do":"gather","act":"best","by":"price","pages":5}   the same through several pages of results''',
+    trail='''{"do":"trail","act":"next"}   the next page of results. act can also be previous, more, results (back to them)''',
+    sitesearch='''{"do":"sitesearch","text":"red shoes"}   searches the site in front''',
+    sift='''{"do":"sift","act":"sort","by":"price"}   the site's own sort order. Or "act":"filter","text":"blue"''',
+    checkout='''{"do":"checkout","act":"check"}   reads the order before the user buys. It buys nothing''',
+    formcheck='''{"do":"formcheck"}   what is still empty or wrong in this web form''',
     redpen='''{"do":"check"}   finds and marks the mistakes in the text the user is writing, and says them itself. Then done without say''',
     quiz='''{"do":"quiz"}   "test me": covers the key words of this page and asks for them itself. Then done without say''',
     papers='''{"do":"papers","ask":"what does my lease say about pets"}   answers from the user's own files on this PC and says it itself. Then done without say. {"do":"papers","file":"lease"} gives you the text of that file, then look''',
@@ -109,6 +117,7 @@ LINES = dict(
     space='''{"do":"space","act":"full"}   what fills the disk. act can also be "free" (make room), "copies" (files that are there twice), "startup" (what starts with Windows; "app":"Discord","to":"off" stops one). It asks the user by itself''',
     chores='''{"do":"chore","act":"small"}   the pictures the user marked or found, made smaller to send. act can also be "jpg", "pdf" (all in one file), "empty bin", or "bluetooth" and "wifi" with "to":"on" or "off". It asks the user by itself''',
     tweaks='''{"do":"tweak","what":"ads in Start","to":"off"}   Windows' ads, tips, file endings, the old right-click menu, Start on the left. to: on, off or back''',
+    ease='''{"do":"ease","what":"magnifier","to":"on"}   Windows' own magnifier, narrator, on-screen keyboard, live captions, high contrast, color filter, sticky keys, mouse keys, animations: on or off. Pointer speed, text cursor, double click: more, less or a number''',
     programs='''{"do":"program","act":"install","name":"VLC"}   also remove, update ("all" for every one) and updates, which lists them. It asks the user by itself''',
     pdfform='''{"do":"pdf","act":"fill"}   fills in the PDF form in front from what the user said, saves a copy and reports by itself. "file":"lease" for one that is not open, "window":3 when the details are there. "act":"sign","picture":"my signature" puts in the picture the user named, and asks first''',
     pins='''{"do":"pin","on":"Maria Lopez","note":"pays cash"}   a note that shows beside that name, error or "this page" whenever it comes up. Without note: take it off''',
@@ -116,9 +125,16 @@ LINES = dict(
 )
 
 
+class Here(urllib.request.HTTPRedirectHandler):
+    """Nobody is followed to another address: a model at home is asked where he said and nowhere else, as brain.py does it too."""
+
+    def redirect_request(self, *_):
+        return None
+
+
 def get(url, send=None):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(ask, timeout=3) as r:        # past every proxy, as the questions go
+    with urllib.request.build_opener(urllib.request.ProxyHandler({}), Here).open(ask, timeout=3) as r:        # past every proxy, as the questions go
         return json.loads(r.read() or b"{}")
 
 
@@ -138,8 +154,9 @@ def size(address, model):
                 return found                # nobody there yet: asked again next time
             try:                            # Ollama
                 found = get(re.sub(r"/v1/?$", "", address) + "/api/show", dict(model=model))["model_info"]["general.parameter_count"] / 1e9
-            except Exception:
-                pass
+            except Exception as e:
+                if getattr(e, "code", 0) == 503:
+                    return found                # llama.cpp says so while it loads: asked again next time as well
         KNOWN[address, model] = found
     return KNOWN[address, model]
 
@@ -174,7 +191,7 @@ def schema(system):
     named, say = dict(name=text) if system.startswith(RULES) else {}, dict(say=text)
     check = dict(anyOf=[thing(shows=text), thing(gone=text), thing(id=whole, selected=yes), thing(id=whole, value=text), thing(changed=whole), thing(address=text)])
     own = dict(click=thing(do=do("click"), **named, id=whole), set=thing(dict(add=yes), do=do("set"), **named, id=whole, value=text),
-               menu=thing(do=do("menu"), path=dict(type="array", items=text, minItems=1)), key=thing(do=do("key"), keys=text), point=thing(do=do("point"), target=text), look=thing(do=do("look")),
+               menu=thing(do=do("menu"), path=dict(type="array", items=text, minItems=1)), key=thing(do=do("key"), keys=text), point=thing(do=do("point"), target=text), look=thing(dict(wait=yes), do=do("look")),
                done=thing(dict(expect=dict(type="array", items=check), say=text), do=do("done")), ask=thing(do=do("ask"), say=text), fail=thing(do=do("fail"), say=text),
                scroll=thing(do=do("scroll"), way=dict(enum=["up", "down", "top", "bottom"])), type=thing(do=do("type"), text=text), answer=thing(do=do("answer"), say=text),
                think=thing(do=do("think"), needs=dict(enum=["nothing", "window", "picture", "web"])), go=thing(say, do=do("go"), url=text), open=thing(say, do=do("open"), app=text),
@@ -199,7 +216,7 @@ def form(brain):
 SAME = {w: do for do, all_ in dict(click="press tap select check uncheck tick untick toggle", set="fill input enter_text set_value", key="press_key hotkey keypress", look="wait observe refresh",
                                    done="finish finished complete completed success", ask="clarify question", fail="error abort", answer="respond speak", go="navigate goto open_url", open="launch").items() for w in all_.split()}
 OTHER = dict(click=dict(target="id", element="id", element_id="id"), set=dict(text="value", content="value", element="id", element_id="id"), key=dict(key="keys", key_combination="keys"), type=dict(value="text", content="text"),
-             go=dict(address="url", link="url"), open=dict(name="app", application="app"), scroll=dict(direction="way", to="way"), menu=dict(items="path", menu="path"),
+             go=dict(address="url", link="url"), open=dict(name="app", application="app"), scroll=dict(direction="way"), menu=dict(items="path", menu="path"),
              **{do: dict(message="say", text="say", reason="say", question="say", answer="say") for do in ("done", "ask", "fail", "answer")})
 
 
@@ -208,6 +225,40 @@ def whole(v):
     v = v[0] if isinstance(v, list) and len(v) == 1 else v
     m = re.fullmatch(r"\s*\[?(\d+)\]?\s*", v) if isinstance(v, str) else None
     return int(m[1]) if m else v
+
+
+# What is only ever switched on or off in a step. In any other place "true" may be a word he wants written.
+FLAGS = frozenset("alarm all bin bold clear dash did each go light loop mine newest quiet real silence subtitles team undo vertical whole".split())
+
+
+def flags(step, names=FLAGS):
+    """"false" as text counts as yes everywhere in Python, so a model that wrote "bin":"false" had things thrown away."""
+    for k in names & step.keys():
+        if isinstance(step[k], str) and step[k].strip().casefold() in ("true", "false"):
+            step[k] = step[k].strip().casefold() == "true"
+    return step
+
+
+def sane(step, owner=None):
+    """For every model: a number that came as text is that number, "File > Export" is a way through the menus, ["ctrl","s"] are keys held together, and one check needs no list. Nothing else is read into a step here."""
+    do = step.get("do")
+    if not isinstance(do, str) or owner and owner(do):
+        return step
+    flags(step, {"add"})
+    for k in ("id", "window"):
+        if k in step:
+            v = step[k][0] if isinstance(step[k], list) and len(step[k]) == 1 else step[k]
+            if isinstance(v, (list, dict)):
+                return dict(do=f"unreadable {do}: {k} is one number, so write a step for each")
+            step[k] = int(v) if isinstance(v, float) and v.is_integer() else whole(v)
+    if do == "menu" and isinstance(step.get("path"), str):
+        step["path"] = [p for p in re.split(r"\s*[>\u2192]\s*", step["path"].strip()) if p]
+    elif do == "key" and isinstance(step.get("keys"), list):
+        step["keys"] = "+".join(map(str, step["keys"]))
+    elif do == "done" and step.get("expect"):          # one check that is not in a list: its letters were looked for, one by one, and nearly always found
+        checks = step["expect"] if isinstance(step["expect"], list) else [step["expect"]]
+        step["expect"] = [{k: whole(v) if k in ("id", "changed") else v for k, v in c.items()} if isinstance(c, dict) else str(c) for c in checks]
+    return step
 
 
 def tidy(step, owner=None):

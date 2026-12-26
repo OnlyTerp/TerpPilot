@@ -17,6 +17,7 @@ from collections import Counter, namedtuple
 from pathlib import Path
 from urllib.parse import urlencode
 
+import helper
 import parts
 import pc
 import reflex
@@ -80,7 +81,7 @@ def fold(text):
 
 def ask(url, **what):
     """One request, with nothing in it but this."""
-    with urllib.request.urlopen(urllib.request.Request(url + "?" + urlencode(what), headers={"User-Agent": "TerpPilot"}), timeout=WAIT) as r:
+    with urllib.request.build_opener(parts.through()).open(urllib.request.Request(url + "?" + urlencode(what), headers={"User-Agent": "TerpPilot"}), timeout=WAIT) as r:
         return json.loads(r.read(2_000_000))
 
 
@@ -383,7 +384,8 @@ class Weather:
             raise
         if tongue.code != "en":
             try:
-                text = self.host.brain("fast").ask(f"Say this to the user in {tongue.ALL[tongue.code]['english']}, with the same numbers and nothing else: {text}")["final"].strip() or text
+                numbers = lambda t: sorted(re.findall(r"\d+", t))
+                text = helper.ask(self.host, f"Say this to the user in {tongue.ALL[tongue.code]['english']}, with the same numbers and nothing else: {text}", lambda new: new and numbers(new) == numbers(text))["final"].strip() or text
             except Exception as e:              # better in English than not at all
                 self.host.log("note", text=f"weather: {e!r}"[:200])
         if not his:                             # that is told, and not what the brain expected
@@ -445,7 +447,7 @@ class Weather:
         except (OSError, ValueError, http.client.HTTPException) as e:      # no internet, too slow, or an answer that is none
             self.silent = time.time()
             self.host.log("note", text=f"weather: {e!r}"[:200])
-            raise Trouble("the weather service does not answer")
+            raise Trouble(parts.unsealed(e, "the weather service").rstrip(".") or "the weather service does not answer")
 
     def find(self, name):
         """The town of that name. The service knows names only, so what stands behind one is compared here: "London, Ontario", "Portland Maine"."""

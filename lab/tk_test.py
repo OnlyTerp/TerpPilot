@@ -29,7 +29,7 @@ class Tool:
         self.p = subprocess.Popen([sys.executable, str(LAB / of), str(self.file), *how], creationflags=0x08000000)
         find = lambda: next((h for h, q, t in native.titles() if t == title and q == self.p.pid), None)
         self.hwnd = until(lambda: self.file.exists() and find(), 20); time.sleep(.5)
-    def state(self): return json.loads(self.file.read_text("utf-8"))
+    def state(self): return json.loads(until(lambda: self.file.read_text("utf-8")))       # empty for the moment in which the window writes it
     def close(self): self.p.kill(); self.p.wait(5); self.file.unlink(missing_ok=True)
     def leave(self):
         """He works somewhere else: the window's own thread has no focus any more."""
@@ -93,7 +93,7 @@ def main():
         finally: t.close()
     t = Tool(title="Mixer Tool", of="tool.py"); t.leave(); time.sleep(.5); taken = []            # Tk looks for the real mouse a quarter of a second after a press, and a press at that very moment was lost
     try:
-        r = min((r for h, _, r in native.parts(t.hwnd) if native.kind(h).upper() == "BUTTON"), key=lambda r: (r[1], r[0])); at, loud = (r[0] + 20, r[1] + 12), lambda: json.loads(t.file.read_text("utf-8"))["volume"]
+        r = min((r for h, _, r in native.parts(t.hwnd) if native.kind(h).upper() == "BUTTON"), key=lambda r: (r[1], r[0])); at, loud = (r[0] + 20, r[1] + 12), lambda: t.state()["volume"]
         for k in range(20):
             was, first = loud(), time.perf_counter() + .3; time.sleep(.3); tk.press(t.hwnd, *at)
             while time.perf_counter() < first + .25 + k % 5 * .001: pass
