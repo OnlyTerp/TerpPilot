@@ -511,6 +511,47 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
         await closing.value
         #expect(!e.pendingSpeech && e.needsAnswerHold)
     }
+    @Test func aWakeReadingSurvivesASecondRequestWithoutReadingTheNewSelection() async throws {
+        let e = Ears(), s = Fake(form)
+        s.selection = "The first selection."
+        let d = Desk(s), (p, b) = pilot(d, [])
+        var replies = WakeReplies()
+        let reading = await p.run("read this to me", quick: true)
+        let text = try #require(reading?.voice)
+        e.got("open muse", at(0.3, 1), false)
+        let early = try #require(e.latest)
+        let held = replies.hold(text, by: .en, call: 1, listening: e.pendingSpeech)
+        #expect(held)
+        e.got("open Music", at(0.3, 1), true)
+        let premature = replies.take(call: 1, listening: e.pendingSpeech)
+        #expect(premature.isEmpty && !e.accept(early))
+        let current = try #require(e.latest)
+        try #require(e.accept(current))
+        s.selection = "Something else."; s.app = "Music"; s.bundle = "com.apple.Music"
+        let opened = await p.run(current.text)
+        #expect(opened?.status == .done && d.did == ["open music"] && b.asked.isEmpty)
+        let ready = replies.take(call: 1, listening: e.pendingSpeech)
+        #expect(ready.map { $0.text } == ["The first selection."])
+        let again = replies.take(call: 1, listening: false)
+        #expect(again.isEmpty && !e.accept(current))
+    }
+    @Test func deferredWakeSpeechStaysInOrderAndEndsWithItsCall() {
+        var replies = WakeReplies()
+        let immediate = replies.hold("now", by: .en, call: 1, listening: false)
+        #expect(!immediate && replies.isEmpty)
+        _ = replies.hold("eins", by: .de, call: 1, listening: true)
+        let behind = replies.hold("two", by: .en, call: 1, listening: false)
+        let ready = replies.take(call: 1, listening: false)
+        #expect(behind && ready.map { $0.text } == ["eins", "two"])
+        #expect(ready.map { $0.tongue } == [.de, .en])
+        _ = replies.hold("cancelled", by: .en, call: 1, listening: true)
+        replies.clear() // Stop, quiet mode or hang-up
+        let stopped = replies.take(call: 1, listening: false)
+        #expect(stopped.isEmpty)
+        _ = replies.hold("private", by: .en, call: 1, listening: true)
+        let next = replies.take(call: 2, listening: false)
+        #expect(next.isEmpty && replies.isEmpty)
+    }
     @Test func withdrawnWordsAndResolvedAnswersCannotHoldAWakeCallOpen() async throws {
         let e = Ears()
         e.got("open", at(0.3, 1), false)
