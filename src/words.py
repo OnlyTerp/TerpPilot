@@ -133,9 +133,7 @@ def numbered(text):
     return out
 
 
-def _whole_run(want, digits, raw, code):
-    if want == digits:
-        return True
+def _file_number(want, digits, raw, code):
     # "Order B13 2025" and "Invoice 42 2025" can end with a filing year.
     # Do not drop a dotted or hyphenated component or shorten a version.
     if code and want == digits[:1] and re.fullmatch(r"\d+(?:\s+|,\s*|_)(?:19|20)\d{2}", raw):
@@ -160,7 +158,7 @@ def _whole_run(want, digits, raw, code):
     return False
 
 
-def same_numbers(want, text):
+def same_numbers(want, text, *, filename=False):
     """Do the numbers he said stand in it, whole and behind the same word? "Invoice 42" is "Invoice 42 of 2026", but neither "Invoice 142, issue 42" nor is version 2.2 version 2.3."""
     need = numbered(want)
     if not need:
@@ -171,8 +169,10 @@ def same_numbers(want, text):
         if near:
             # Punctuation may already be gone: "version 2 2" must not
             # select "Version 2.2.1". Other numbered words are separate runs.
-            code = joined or word in ("invoice", "order", "receipt")
-            if not any(_whole_run(run, r, raw, code) for r, raw in near):
+            # A filing date can follow a document ID. It must never make
+            # a timer, tab, control or session with a longer ID eligible.
+            code = word in ("invoice", "order", "receipt") or joined and len(word) == 1
+            if not any(run == r or filename and _file_number(run, r, raw, code) for r, raw in near):
                 return False
         elif joined or word and len(have) != 1:
             return False                       # B13 is not C13. An unrelated issue number cannot stand in for the invoice.

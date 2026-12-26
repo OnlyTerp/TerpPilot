@@ -703,7 +703,7 @@ class Papers(Reader):
         said = " ".join(want)
         subject = [x for x in want if not x.isdigit()] if re.search(r"\d", said) else []
         for p in files:
-            if not words.same_numbers(said, stem(p)):
+            if not words.same_numbers(said, stem(p), filename=True):
                 continue
             name, folder = tokens(stem(p)), tokens(os.path.basename(os.path.dirname(p)))
             n = sum(1 if has(name, y) else .4 if has(folder, y) else 0 for y in want)
