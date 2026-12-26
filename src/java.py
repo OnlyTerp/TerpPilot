@@ -186,10 +186,14 @@ def hands(call, tool, args):
             raise ValueError(OFF if p.has else NONE)        # the driver says that it worked, and nothing arrives
         if looks:
             data = read(p, hwnd, args.get("query"))
-        elif not u.IsWindowEnabled(w.HWND(p.where.get(args.get("element_token"), hwnd))):
-            raise ValueError("a dialog of this program is open and has to be answered first")
         else:
-            DOES[tool](p, hwnd, args)
+            # One program can have several windows. Only a dialog still waiting on this one may take its press.
+            target = p.where.get(args.get("element_token"), hwnd) if tool in ("click", "set_value") else hwnd
+            if target != hwnd and target not in native.popups(hwnd):
+                raise ValueError("that control is in another window")
+            if not u.IsWindowEnabled(w.HWND(target)):
+                raise ValueError("a dialog of this program is open and has to be answered first")
+            DOES[tool](p, target, args)
     except ValueError as e:
         why = str(e)
         if looks and why.startswith("Java's bridge"):       # it has nothing to say about this window: then it is read as any other
@@ -251,7 +255,7 @@ def key(p, hwnd, args):
 def point(p, hwnd, args):
     if not args.get("element_token"):
         raise ValueError("what is only painted in a Java program cannot be pressed from the background")
-    p.ask("click", args["element_token"], press="the press")
+    p.ask("click", args["element_token"], hwnd, press="the press")
 
 
 def never(p, hwnd, args):
@@ -259,7 +263,7 @@ def never(p, hwnd, args):
 
 
 DOES = dict(right_click=never, double_click=never, drag=never, click=point, press_key=key, hotkey=key, scroll=scroll, type_text=lambda p, hwnd, a: p.ask("type", a["text"], hwnd, wait=2, press="the text"),
-            set_value=lambda p, hwnd, a: p.ask("set", a["element_token"], str(a["value"]), wait=4, press="the value"))
+            set_value=lambda p, hwnd, a: p.ask("set", a["element_token"], str(a["value"]), hwnd, wait=4, press="the value"))
 
 
 # ---- its menus and shortcuts ---------------------------------------------------

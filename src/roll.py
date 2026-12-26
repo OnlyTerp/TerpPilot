@@ -13,7 +13,7 @@ SLOWEST, FASTEST, LONGEST = 40, 1600, 20 * 60
 class Roll:
     def __init__(self, over=lambda why: None):
         self.over, self.on, self.starts, self.pace, self.way = over, False, 0, PACE, "down"
-        self.window = None
+        self.window, self.other = None, None
 
     def start(self, page, way="down", how=None):
         """Begins, and makes sure the page moves. On the same window it can change just the speed."""
@@ -23,7 +23,12 @@ class Roll:
         if how:
             self.change(how)
         if self.on and way == self.way and self.window == page.at["window_id"]:
-            return
+            mine = self.starts
+            changed = self.other()             # the same window can be showing another tab by now
+            if self.starts != mine or not self.on:
+                raise RuntimeError("scrolling was stopped")
+            if not changed:
+                return
         self.stop()
         mine = self.starts                       # stop counts even while the first reading is still under way
         gone, other = page.leaving(), self.another(page.at["window_id"])          # for the tab he said it in, before anything is read again
@@ -36,11 +41,12 @@ class Roll:
             raise RuntimeError(pages.COVERED)
         mark = lambda: [(r["id"], r["at"][1]) for r in page.steady().body[:80]]
         before, stood = mark(), pages.depth(page.doc)
-        if gone():
+        if gone() or other():
             raise RuntimeError(pages.ELSEWHERE)
         if self.starts != mine:
             raise RuntimeError("scrolling was stopped")
-        self.on, self.way, self.window = True, way, page.at["window_id"]
+        self.way, self.window, self.other = way, page.at["window_id"], other
+        self.on = True
         try:
             threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, mine, other, gone), daemon=True).start()
             begun = time.perf_counter()
@@ -51,6 +57,8 @@ class Roll:
                 pages.nudge(page.doc)
                 at = pages.depth(page.doc)
                 moved = mark() != before or None not in (at, stood) and abs(at - stood) > .01
+                if moved and (gone() or other()):
+                    raise RuntimeError(pages.ELSEWHERE)
                 if not self.on or self.starts != mine:
                     break
                 if moved:
@@ -88,7 +96,7 @@ class Roll:
         import page as pages
         hwnd = page.at["window_id"]
         begun = time.perf_counter()
-        last, owed, looked, ended = begun, 0.0, begun, None
+        last, owed, looked, ended = begun, 0.0, begun - 1, None   # verify the tab before the very first turn
 
         def place():
             b = page.doc.CurrentBoundingRectangle

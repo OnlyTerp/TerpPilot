@@ -64,6 +64,27 @@ check("faster on the same page keeps its wheel", len(workers) == first and r.pac
 r.start(page(2), "down")
 for work in workers[first-1:]: work()
 check("scroll down in the other window sends every turn there", sent and set(sent) == {2})
+now, tab = 0, "first"
+pages.tabs = lambda h: [dict(id=tab, selected=True)]
+r.start(page(1))
+first, tab = len(workers), "second"
+r.start(page(1))
+check("a new tab in the same window gets its own wheel", len(workers) == first + 1)
+sent.clear()
+workers[first - 1]()
+check("no wheel from the previous tab reaches this one", not sent)
+r.stop()
+now, tab = 0, "first"
+r.start(page(1))
+tab = "second"
+sent.clear()
+workers[-1]()
+check("a tab change before the first wheel turn sends nothing", not sent and not r.on)
+pages.tabs = lambda h: (r.on and r.stop(), [])[1]
+try: r.start(page(1))
+except RuntimeError as e: check("stop during the last tab check is heard", str(e) == "scrolling was stopped" and not r.on)
+else: check("stop during the last tab check is heard", False)
+pages.tabs = lambda h: []
 for way in ("up", "down"):
     now, ends = 0, []
     r = roll.Roll(ends.append)

@@ -75,16 +75,28 @@ def popup():
     w = Fake(at=dict(window_id=1, pid=1), snapshot=1, hands=Fake(call=lambda *a, **k: dict(ok=True)))
     item = Fake(CurrentName="Archive", CurrentIsEnabled=True)
     for kind in (knobs.POPUP, "Menu"):
-        u = Fake(IsWindowEnabled=lambda h: True, IsWindowVisible=lambda h: False, GetMenuState=lambda *a: 0x80, PostMessageW=lambda h, m, key, b: sent.append(key))
+        u = Fake(IsWindowEnabled=lambda h: True, IsWindowVisible=lambda h: False, GetMenuState=lambda *a: 0x80, PostMessageW=lambda h, m, key, b: sent.append(key) or True)
+        def ticked(*args):
+            nonlocal stopped, command
+            if change == "stop": stopped = True
+            if change == "replace": item.CurrentName, command = "Delete", 8
+            return False
+        def check():
+            if stopped: raise PermissionError
         with patch.multiple(knobs, u=u, native=Fake(kind=lambda h: kind), java=lambda h: None, tops=lambda pid: next(shown),
-                            entries=lambda m: [("Archive", True, None, 7)], send=lambda *a: 3, uia=lambda: [Fake(ElementFromHandle=lambda h: item)],
-                            elements=lambda *a: [item], opener=lambda el: None, ticked=lambda *a: False, invoke=lambda el: sent.append(knobs.ENTER)):
-            for path in (["Archive", "This month"], ["Archive"]):
+                            entries=lambda m: [(label, True, None, command)], send=lambda *a: 3, uia=lambda: [Fake(ElementFromHandle=lambda h: item)],
+                            elements=lambda *a: [item], opener=lambda el: None, ticked=ticked, invoke=lambda el: sent.append(knobs.ENTER)):
+            for change, label, path in (("submenu", "Archive", ["Archive", "This month"]), ("stop", "Archive", ["Archive"]),
+                                        ("replace", "Archive", ["Archive"]), ("ordinary", "Archive", ["Archive"]),
+                                        ("prefix", "Delete", ["Dele"]), ("prefix", "Delete", ["Del"]), ("ordinary", "Delete", ["Delete"])):
+                stopped, command, item.CurrentName = False, 7, label
                 sent.clear(); shown = iter([[], [2]])
-                try: done = knobs.menu(w, path, dict(role="ListItem", element_index=1)) == []
-                except ValueError: done = False
-                ok = (done, sent) == ((True, [knobs.ENTER]) if len(path) == 1 else (False, []))
-                good.append(ok); print("PASS" if ok else "FAIL", kind, path, sent)
+                try: done = knobs.menu(w, path, dict(role="ListItem", element_index=1), check) == []
+                except (ValueError, PermissionError) as e:
+                    if change == "prefix" and "is not in this menu" not in str(e): raise
+                    done = False
+                ok = (done, sent) == ((True, [knobs.ENTER]) if change == "ordinary" else (False, []))
+                good.append(ok); print("PASS" if ok else "FAIL", kind, change, path, sent)
 
 
 def asks():
@@ -116,15 +128,31 @@ def slider():
     """A page rounds a tap to the nearest ten, but does not say how big its steps are."""
     from unittest.mock import patch
     q = Fake(CurrentMinimum=0, CurrentMaximum=100, CurrentSmallChange=0, SetValue=lambda value: None)
-    r = dict(role="Slider", el=Fake(CurrentBoundingRectangle=Fake(left=0, right=101, top=0, bottom=10)))
-    p = Fake(point=lambda r: None, tap=lambda x, y: setattr(q, "CurrentValue", 10 * round(x / 10)),
-             key=lambda k: setattr(q, "CurrentValue", q.CurrentValue + (10 if k == "right" else -10)))
+    r = dict(role="Slider", el=Fake(CurrentHasKeyboardFocus=True, CurrentBoundingRectangle=Fake(left=0, right=101, top=0, bottom=10)))
+    def key(k, stay=None):
+        if stay: stay()
+        keys.append(k)
+        q.CurrentValue += 10 if k == "right" else -10
+        if change == "focus": r["el"].CurrentHasKeyboardFocus = False
+    p = Fake(point=lambda r: None, tap=lambda x, y: setattr(q, "CurrentValue", 10 * round(x / 10)), key=key,
+             quit=lambda: bool(keys) and change == "stop", had_stop=lambda: False)
     with patch.multiple(knobs, pattern=lambda *a: q, uia=lambda: (None, Fake(IUIAutomationRangeValuePattern=None)), until=lambda test, wait: test(), time=Fake(sleep=lambda s: None)):
+        change, keys = "", []
         for value in ("48%", "50%", "52%"):
             q.CurrentValue = 0
             try: ok = knobs.page_put(p, r, value) and q.CurrentValue == 50
             except ValueError: ok = False
             good.append(ok); print("PASS" if ok else "FAIL", "nearest step to", value, q.CurrentValue)
+        for change in ("stop", "focus"):
+            q.CurrentValue, keys = 0, []
+            try: knobs.page_put(p, r, "48%"); ok = False
+            except ValueError: ok = keys == ["left"]
+            good.append(ok); print("PASS" if ok else "FAIL", "no second arrow after", change, keys)
+        q.CurrentValue, keys = 0, []
+        p.point = lambda r: setattr(q, "CurrentValue", 50)
+        p.tap = lambda *a: keys.append("tap")
+        ok = knobs.page_put(p, r, "50%") and not keys
+        good.append(ok); print("PASS" if ok else "FAIL", "a slow SetValue needs no tap", keys)
 
 
 def windows(hands, old=False):
@@ -149,7 +177,11 @@ def windows(hands, old=False):
             b.yes = True; b.do("and is done after a yes", "menu {ListItem:notes}: Delete", last("Delete"), asks=True)
             b.stopped("stop while its menu is open: it closes", "menu {ListItem:notes}: Move to > Archive", lambda: [h for h in knobs.tops(d.pid) if knobs.native.kind(h) == knobs.POPUP], lambda w: not [h for h in knobs.tops(d.pid) if knobs.native.kind(h) == knobs.POPUP] and d.state()["did"][-1] == "Delete")
             knobs.u.EnableWindow(hwnd, False); b.do("nothing is chosen behind a dialog that is open", "menu File > New", last("Delete"), refuses="dialog", wait=.4); knobs.u.EnableWindow(hwnd, True)
-            b.do("a word that is only a part of Delete", "menu {ListItem:notes}: Del", lambda s: s["did"].count("Delete") == 1, refuses="is not in this menu", asks=False)
+            before = list(d.state()["did"])
+            unchanged = lambda s: s["did"] == before and before.count("Delete") == 1
+            b.do("a neutral prefix cannot pick Delete", "menu {ListItem:notes}: Dele", unchanged, refuses="is not in this menu", asks=False)
+            b.do("Del means Share in Danish and cannot pick Delete", "menu {ListItem:notes}: Del",
+                 lambda s: unchanged(s) and b.asked == ["Del: notes.txt"], refuses="is not in this menu", asks=True)
             return
         b.tells("what comes after a long table is told", lambda w: any(r["role"] == "TabItem" and r["label"] == "Shipping" for r in w.rows.values()))
         b.do("menu, submenu", "menu File > Export > As PDF", last("File > Export > As PDF"))

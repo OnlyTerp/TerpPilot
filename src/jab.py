@@ -110,13 +110,14 @@ class Thing:
     def raw(self, most, sure=False):
         """What is written in it, as Java counts it, and where the cursor stands."""
         t, out, at = Text(), b"", 0
-        if not self.b.d.getAccessibleTextInfo(self.b.vm, self.ac, c.byref(t), 0, 0):
+        if not self.b.d.getAccessibleTextInfo(self.b.vm, self.ac, c.byref(t), 0, 0) or t.size < 0:
             if sure:
                 raise ValueError("the field could not be read, so nothing was typed")
             return b"", 0
         while at < min(t.size, most):
             part, end = c.create_unicode_buffer(2001), min(t.size, most, at + 2000)
-            if not self.b.d.getAccessibleTextRange(self.b.vm, self.ac, at, end - 1, part, 2000) or not part.value:       # the last letter is meant to be in it
+            # A short answer leaves zeros in the buffer. Writing it back would cut off the rest of the field.
+            if not self.b.d.getAccessibleTextRange(self.b.vm, self.ac, at, end - 1, part, len(part)) or not part.value or sure and len(coded(part.value)) != 2 * (end - at):
                 if sure:
                     raise ValueError("the field could not be read, so nothing was typed")
                 break
@@ -387,16 +388,22 @@ class Bridge:
         return ""
 
     # ---- doing -----------------------------------------------------------------
-    def of(self, token):
+    def of(self, token, hwnd=None):
         """The thing with that number, if it is still what it was."""
         at, _, n = str(token).partition(":")
         x = self.things.get(int(n or 0)) if at == f"java{self.n}" else None
         if not x:
             raise ValueError("that control is not in the last reading of the window")
+        if hwnd is not None and hwnd != x.hwnd:
+            raise ValueError("that control is in another window")
         now, row = x.again(), x.role in ROWS
         said, was = (self.line(x.of, x.place, x.cols)[1], x.label) if x.role in ("DataItem", "ListItem") else (now.name or now.about, x.name or x.about)
         if now.kind != x.kind or said != was:
             raise ValueError(f"that control now says {said!r}")
+        if x.role == "TreeItem":             # a live node may now belong to a different branch
+            there = x.of.child(x.index)
+            if now.index != x.index or there.kind != x.kind or (there.name or there.about) != was:
+                raise ValueError("that branch of the tree has changed")
         states = (x.top if x.role == "TreeItem" else x.of).again().states if row else now.states    # a row can be out of view, but its list must still be there
         if "enabled" not in states:
             raise ValueError(f"{x.label!r} is disabled")
@@ -411,8 +418,8 @@ class Bridge:
         if was and was.ac not in (x.ac, *self.held, *self.old):
             self.free([was.ac])
 
-    def click(self, token):
-        x = self.of(token)
+    def click(self, token, hwnd=None):
+        x = self.of(token, hwnd)
         if x.role == "Edit":
             self.use(x)
         elif x.role in ROWS:
@@ -428,14 +435,14 @@ class Bridge:
 
     def pick(self, x):
         """Choose a row. That is no press: what a double click opens stays closed."""
-        at = x.again().index if x.role == "TreeItem" else x.place * x.cols
+        at = x.index if x.role == "TreeItem" else x.place * x.cols
         self.d.clearAccessibleSelectionFromContext(self.vm, x.top.ac if x.role == "TreeItem" else x.of.ac)
         self.d.addAccessibleSelectionFromContext(self.vm, x.of.ac, at)
         if not self.until(lambda: "selected" in x.again().states or self.d.isAccessibleChildSelectedFromContext(self.vm, x.of.ac, at)):
             raise ValueError(f"{x.label!r} was not selected")
 
-    def set(self, token, value):
-        x = self.of(token)
+    def set(self, token, value, hwnd=None):
+        x = self.of(token, hwnd)
         if x.role == "Edit":
             self.use(x)
             self.write(x, value)
@@ -505,6 +512,8 @@ class Bridge:
                 if "enabled" not in now.states:
                     raise ValueError(f"{x.label!r} is disabled")
                 if now.kind == x.kind and (now.name or now.about) == (x.name or x.about):
+                    if now.kind == "password text":
+                        raise ValueError("passwords are typed by the user himself")
                     x.states = now.states
                     return x
         except Gone:
@@ -517,6 +526,9 @@ class Bridge:
             raise ValueError("what was marked could not be read, so nothing was typed")
         old, caret = x.raw((max(part.start, part.end) if part.text else 0) + LONG + 1, sure=True)    # enough past the selection to know if the result would be too long
         a, b = sorted((part.start, part.end)) if part.text else (caret, caret)
+        if not 0 <= a <= b <= len(old) // 2 or part.text and not old[2 * a:2 * b].startswith(coded(part.text)):
+            raise ValueError("the text or the cursor changed. Nothing was changed")
+        self.cursor(hwnd)                       # reading a long selection can take a while
         self.write(x, (old[:2 * a] + coded(text) + old[2 * b:]).decode("utf-16-le", "surrogatepass"))
         self.d.setCaretPosition(self.vm, x.ac, a + len(coded(text)) // 2)
 
@@ -526,6 +538,7 @@ class Bridge:
             raise ValueError("enter cannot be pressed in this field from the background. Press the button for it")
         if name not in x.actions():
             raise ValueError(f"nothing happens there with {keys}")
+        self.cursor(hwnd)
         x.do(name)
 
     def press(self, hwnd, path):

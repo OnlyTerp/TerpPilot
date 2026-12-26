@@ -353,6 +353,11 @@ def pressing():
     leaf = Node("label", "Leaf"); tree = Node("tree", "Files", Node("label", "Top"), Node("label", "Open", Node("label", "Other"), leaf, states="enabled,showing,expanded"))
     b, java = bridge(tree); rows, _ = look(b); b.click(rows["Leaf"]["element_token"])
     check("an item deep in a tree: the whole tree is cleared, and the item chosen in its branch", tree.did == ["clear"] and tree.kids[1].did == [1] and "selected" in leaf.states, (tree.did, tree.kids[1].did))
+    branch, other = tree.kids[1], tree.kids[0]
+    branch.kids.remove(leaf); other.kids.append(leaf); leaf.up = other
+    check("moving a live item to another branch cannot select its old neighbour", why(b.click, to("Leaf")) and tree.did == ["clear"] and branch.did == [1], (tree.did, branch.did))
+    look(b)
+    check("the extra look at the branch gives back its loans once", set(java.loans) == set(b.held) and not java.wrong)
     for kind in ("list", "tree", "table"):
         group = Node(kind, "Places", Node("label", "Paris"), Node("label", "London"))
         group.shape = 2, 1
@@ -428,6 +433,10 @@ def writing():
     check("two lines do not go into a field with one", "only one line" in (why(put, "Line", "a\r\nb") or "") and len(line.did) == n)
     put("Page", "a\r\nb"); check("but into one with more, and with Java's own line end", says(page) == "a\nb")
     check("a password is never typed", "by the user himself" in (why(put, "Secret", "x") or "") and not secret.did)
+    reads, real = [], java.getAccessibleTextSelectionInfo
+    java.getAccessibleTextSelectionInfo = lambda *args: reads.append(True) or real(*args)
+    check("nor is its selection read before refusing to type", "himself" in (why(b.type, "x") or "") and not reads and not secret.did)
+    java.getAccessibleTextSelectionInfo = real
     check("a field that did not take it is not called written", "now says 'old'" in (why(put, "Fixed", "new") or ""))
     b.click(rows["Page"]["element_token"]); page.text, page.caret, page.marked = units("😀bc"), 2, None
     b.type("ä👍"); check("typed at the cursor, behind an emoji", says(page) == "😀ä👍bc" and page.caret == 5, (says(page), page.caret))
@@ -442,6 +451,18 @@ def writing():
         setattr(java, call, missed)
         s = why(b.type, "X")
         check(f"when {call} fails once, typing leaves the whole field alone", s and says(page) == "abcd" and len(page.did) == n, (s, says(page)))
+    real = java.getAccessibleTextRange
+    for change in ("partial", "disabled", "selection changed"):
+        page.text, page.marked, page.caret, n = units("abcd"), (1, 3), 2, len(page.did)
+        def changed(vm, ac, first, last, buffer, room):
+            java.getAccessibleTextRange = real
+            if change == "disabled": page.states.remove("enabled")
+            if change == "selection changed": page.text = units("a12d")
+            return real(vm, ac, first, 1 if change == "partial" else last, buffer, room)
+        java.getAccessibleTextRange = changed
+        s = why(b.type, "X")
+        check(f"a successful but {change} reading stops before typing", s and len(page.did) == n, (s, says(page)))
+        page.states.add("enabled")
     page.text, page.marked = units("a" + "c" * 2400 + "b"), (1, 2401)
     b.type("X"); check("even a long selection can be replaced", says(page) == "aXb")
     page.text, page.marked, page.caret = units("c" * 2500), None, 10
@@ -466,6 +487,14 @@ def writing():
     b.click(rows["Line"]["element_token"]); n = len(line.did)
     check("enter is not pressed where Java would do nothing without a word", "enter cannot be pressed" in (why(b.key, "return") or "") and len(line.did) == n)
     b.key("ctrl+end"); check("another key is", line.did[-1] == "caret-end")
+    real, n = java.getAccessibleActions, len(line.did)
+    java.getAccessibleActions = lambda *args: line.states.remove("showing") or real(*args)
+    check("a field hidden while its keys were read gets no key", why(b.key, "ctrl+end") and len(line.did) == n)
+    java.getAccessibleActions = real; line.states.add("showing")
+    token = rows["Line"]["element_token"]
+    check("a current token in another window takes no click or value", why(b.click, token, 88) and why(b.set, token, "wrong", 88) and len(line.did) == n)
+    b.click(token, HWND); b.set(token, "right", HWND)
+    check("its own window still takes the value", says(line) == "right")
     line.text = b""; ask(b, "read", [HWND]); ask(b, "read", [HWND]); b.type("ok"); check("the cursor's field outlives new readings", says(line).endswith("ok"))
     for change in ("disabled", "renamed"):
         if change == "disabled": line.states.remove("enabled")
