@@ -81,12 +81,27 @@ import Testing
         #expect(t.dictated(spoken) == spoken)
     }
 
+    @Test func aTitleCanBeginWithAConditionalWord() async {
+        let spoken = "在 YouTube 搜索如果爱，然后打开计算器"
+        #expect(t.parts(spoken) == ["search youtube for 如果爱", "open calculator"])
+        let d = Desk(Fake(form)), (p, b) = pilot(d, [])
+        p.tongue = t
+        let preview = await p.run(spoken, quick: true)
+        #expect(preview == nil && d.did.isEmpty)
+        let result = await p.run(spoken)
+        let search = "go https://www.youtube.com/results?search_query=" + Reflexes.query("如果爱")
+        #expect(result?.status == .done && d.did == [search, "open calculator"] && b.asked.isEmpty)
+        #expect(t.parts("搜索等到花儿也谢了，接着显示编号") == ["search for 等到花儿也谢了", "show numbers"])
+    }
+
     @Test func followUpsRespectConditionsAndSentenceBoundaries() {
         #expect(t.parts("搜索猫咪，然后打开计算器。然后显示编号") == ["search for 猫咪", "open calculator", "show numbers"])
         #expect(t.parts("在 YouTube 搜索猫咪，然后取消静音") == ["search youtube for 猫咪", "unmute"])
         for text in ["搜索猫咪，然后一旦有结果，再打开计算器", "搜索猫咪，等图片加载完，再打开计算器",
+                     "搜索如果爱，等我同意，再打开计算器", "搜索如果爱；如 果方便，然后打开计算器",
+                     "搜索如果爱，然后一旦有结果，再打开计算器", "搜索猫咪，然后打开计算器？",
                      "搜索猫咪，如果我同意，然后取消静音", "搜索猫咪，然后打开计算器，然后等我同意，再显示编号"] {
-            #expect(t.parts(text) == [text], "\(text)")
+            #expect(t.parts(text) == [text] && t.command(text) == text, "\(text)")
         }
     }
 
@@ -159,6 +174,23 @@ import Testing
             #expect(t.dictated(text) == text, "\(text)")
         }
         #expect(t.dictated("这里的逗号是多余的，不要换行") == "这里的逗号是多余的，不要换行")
+    }
+
+    @Test func spokenMarksReplaceTheMatchingPrintedSignOnly() {
+        for (text, expected) in [
+            ("名单冒号：张三", "名单：张三"),
+            ("名单冒号: 张三", "名单：张三"),
+            ("苹果顿号、香蕉", "苹果、香蕉"),
+            ("名单：另起一行，张三", "名单：\n张三"),
+            ("名单冒号：另起一行，苹果顿号、香蕉", "名单：\n苹果、香蕉"),
+            ("名单:另起一段，张三", "名单:\n\n张三"),
+        ] {
+            #expect(t.dictated(text) == expected, "\(text)")
+        }
+        for text in ["选项有两种：换行、不换行。", "选项： 换行，或者不换行。", "选项：另起一行、不另起一行。",
+                     "他说“名单冒号：张三”。", "苹果、香蕉", "名单：张三"] {
+            #expect(t.dictated(text) == text, "\(text)")
+        }
     }
 
     @Test func adjacentFormattingCommandsShareDelimiters() {

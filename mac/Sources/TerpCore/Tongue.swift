@@ -447,8 +447,11 @@ private enum Mandarin {
     private static let simple = Rule(#"[\p{Han}0-9]+"#)
     private static let app = Rule(#"(?:打开|启动) *([A-Za-z][A-Za-z0-9+.-]*(?: [A-Za-z0-9+.-]+){0,3})"#)
     private static let search = Rule(#"(?:在 *(Google|YouTube|GitHub|Reddit|Wikipedia) *)?(?:搜索一下|搜索|搜一下|搜一搜) *(.+)"#, .caseInsensitive)
-    private static let afterSearch = Rule(#"[，,；;。.!！] *(?:然后|接着|再) *"#)
-    private static let conditional = Rule(#"一旦|如果|假如|要是|除非|直到|等到|只要|若是|等[^，,。；;]{0,20}(?:后|完|好|了)|(?:成功|失败|完成|出现|返回)(?:时|后)|之后|的时候|再说|[？?]"#)
+    private static let searchPause = #"[，,；;。.!！]"#
+    private static let firstPause = Rule(searchPause)
+    private static let afterSearch = Rule(searchPause + #" *(?:然后|接着|再) *"#)
+    private static let conditional = Rule(#"一旦|如果|假如|要是|除非|直到|等到|只要|若是|等[^，,。；;]{0,20}(?:后|完|好|了)|(?:成功|失败|完成|出现|返回)(?:时|后)|之后|的时候|再说|"#
+        + searchPause + #" *(?:(?:然后|接着|再) *)?(?:请)?等"#)
     private static let uncertain = Rule(#"^(?:先别|不要|别|请勿|不许|不准|不可以|不用|取消|停止|等|先|请等)"#)
     private static let quotation = Rule(#"["“”‘’「」『』《》]"#)
     private static let symbols = Rule(#"[+#@$%&/\\*=<>]"#)
@@ -473,9 +476,12 @@ private enum Mandarin {
             var next: [Lingo.Piece] = []
             if !quotation.has(query) {
                 let boundaries = afterSearch.all(query)
-                // A conditional instruction cannot be reduced to two immediate
-                // actions or appended to an outbound search query.
-                if !boundaries.isEmpty && conditional.has(query) { return original }
+                // 如果爱 can be the title. Check every clause from the first
+                // pause, including a condition before a later 再 or 然后.
+                if !boundaries.isEmpty, let pause = firstPause.find(query) {
+                    let clauses = gaps.replace(String(query[pause.range.lowerBound...]), "")
+                    if query.contains("？") || query.contains("?") || conditional.has(clauses) { return original }
+                }
                 for boundary in boundaries {
                     let words = String(query[..<boundary.range.lowerBound]).trimmed
                     let tail = String(query[boundary.range.upperBound...])
@@ -533,7 +539,7 @@ private enum Mandarin {
         let literal = #""[^"]*(?:"|$)|“[^”]*(?:”|$)|‘[^’]*(?:’|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|《[^》]*(?:》|$)"#
         let edge = "[" + pause + sentence + "\r\n]"
         let token = "(" + layout.keys.joined(separator: "|") + ")"
-        let separate = "(?:^|(?<=" + edge + "))" + token + "(?=$|" + edge + ")"
+        let separate = "(?:^|(?<=" + edge + ")|(?<=[:：]))" + token + "(?=$|" + edge + ")"
         // 换行 also names word wrap. Without pauses require explicit line numbers.
         let numbered = "(?<=[行段])" + token + "(?=第[零一二三四五六七八九十百0-9]+[行段])"
         let inline = "(?<!的)(" + signs.keys.joined(separator: "|") + ")(?![符键是的怎么])"
@@ -549,11 +555,16 @@ private enum Mandarin {
             while start > at, pause.contains(t[t.index(before: start)]) { t.formIndex(before: &start) }
             let before = String(t[at..<start])
             if notAnOrder.has(before) { continue }
+            // After a colon, 换行 can name an option. Require the explicit verb 另起.
+            if layout[word] != nil, !word.hasPrefix("另起"), let last = before.last ?? out.last, ":：".contains(last) { continue }
             out += before + mark
             at = m.range.upperBound
             // A sentence ending before the command belongs to the speaker.
             // Punctuation attached to the command itself is replaced with it.
-            while at < t.endIndex, pause.contains(t[at]) || sentence.contains(t[at]) { t.formIndex(after: &at) }
+            let attached = mark == "：" ? "：:" : signs[word] ?? ""
+            while at < t.endIndex, pause.contains(t[at]) || sentence.contains(t[at]) || attached.contains(t[at]) {
+                t.formIndex(after: &at)
+            }
         }
         return out + t[at...]
     }
