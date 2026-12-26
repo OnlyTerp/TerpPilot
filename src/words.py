@@ -1,4 +1,5 @@
 """What counts as a spoken yes, no or stop. Decided here, never by a model."""
+import datetime
 import difflib
 import functools
 import re
@@ -114,9 +115,9 @@ DIGITS = {w: str(n) for n, w in enumerate("zero one two three four five six seve
 DIGITS |= {w: str(10 * n) for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 
 
-# "Invoice 42 2026-03-05" carries a separate date. A dot before
-# the year instead of a space makes it part of the identifier.
-_DATED = re.compile(r"(?<=\d)\s+(?:\d{4}(?:[-./ ]\d{1,2}[-./ ]\d{1,2})?|\d{1,2}[-./]\d{1,2}[-./]\d{4})$")
+# A file may append a date after a space, comma or underscore. A dot
+# joining the year to the number still belongs to the identifier.
+_DATED = re.compile(r"(?<=\d)(?:\s+|,\s*|_)(\d{1,4})([-./ ])(\d{1,2})\2(\d{1,4})$")
 
 
 def numbered(text):
@@ -132,15 +133,31 @@ def numbered(text):
     return out
 
 
-def _whole_run(want, digits, raw):
+def _whole_run(want, digits, raw, joined):
     if want == digits:
         return True
-    # Where both sides lost punctuation, an extra version component
-    # can look like a year. Require the complete multi-part number.
-    if len(want) > 1 and len(raw.split()) == len(digits):
+    # "Order B13 2025" has a year after the code. Never drop a lone
+    # component from a multi-part number, even if it looks like a year.
+    if joined and want == digits[:1] and re.fullmatch(r"\d+\s+(?:19|20)\d{2}", raw):
+        return True
+    if want != digits[:-3] or not (date := _DATED.search(raw)):
         return False
-    date = _DATED.search(raw)
-    return date is not None and want == re.findall(r"\d+", raw[:date.start()])
+    first, sep, middle, last = date.groups()
+    if len(first) == 4 and len(last) <= 2:
+        if sep == " " and len(want) > 1 and len(raw.split()) == len(digits):
+            return False  # punctuation is gone, so this could be a longer version
+        dates = [(first, middle, last)]
+    elif len(last) == 4 and len(first) <= 2 and sep != " ":
+        dates = [(last, middle, first), (last, first, middle)]
+    else:
+        return False
+    for year, month, day in dates:
+        try:
+            datetime.date(int(year), int(month), int(day))
+            return True
+        except ValueError:
+            continue
+    return False
 
 
 def same_numbers(want, text):
@@ -154,7 +171,7 @@ def same_numbers(want, text):
         if near:
             # Punctuation may already be gone: "version 2 2" must not
             # select "Version 2.2.1". Other numbered words are separate runs.
-            if not any(_whole_run(run, r, raw) for r, raw in near):
+            if not any(_whole_run(run, r, raw, joined) for r, raw in near):
                 return False
         elif joined or word and len(have) != 1:
             return False                       # B13 is not C13. An unrelated issue number cannot stand in for the invoice.
