@@ -1475,6 +1475,60 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
 }
 
 @Suite struct ChessRecaps {
+    @Test(arguments: ["opposite", "reverse", "name then score", "score then name", "two scores", "agree", "sidebar"])
+    func aBareFirstReadingCannotHideConflictingWinners(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            if reads == 1 { return see([("Checkmate", 300, 100)], 180) }
+            let middle = reads == 2
+            var words: [(String, Double, Double)] = []
+            if middle { words.append(("Your turn", 300, 120)) }
+            if mode == "two scores" || (middle ? mode == "score then name" : mode == "name then score") {
+                words.append(("Checkmate", 300, 100))
+                words.append((middle ? "1-0" : "0-1", 300, 140))
+            } else {
+                let white = mode == "agree" || mode == "sidebar" || (mode == "reverse" ? !middle : middle)
+                words.append((white ? "Checkmate. White won" : "Checkmate. Black won", 300, 100))
+                if middle && mode == "sidebar" { words.append(("0-1", 910, 800)) }
+            }
+            return see(words, 180)
+        }
+        let result = await p.run("Play chess until checkmate.")
+        let say = result?.say ?? ""
+        #expect(reads == 3 && s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(!say.contains("White") && !say.contains("Black"))
+        if mode == "agree" || mode == "sidebar" {
+            #expect(result?.status == .done && say.contains("“Checkmate”"))
+        } else {
+            #expect(result?.status == .unproven && !say.contains("“Checkmate"))
+        }
+    }
+
+    @Test(arguments: ["Checkmate. White won", "Black won by checkmate", "Checkmate"])
+    func aWithheldPartialResultCannotSupplyTheRequestedWinner(_ line: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 1 { p.halt() }
+            s.partial = true
+            return see([(line, 300, 100)], 180)
+        }
+        let result = await p.run("Play chess until checkmate. Tell me who won.")
+        let say = result?.say ?? ""
+        #expect(reads == 1 && s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(result?.status == .unproven && !say.contains("The board says"))
+        #expect(say.contains("couldn't verify who won") && say.contains("couldn't verify checkmate"))
+        #expect(!say.contains("White") && !say.contains("Black"))
+    }
+
     @Test(arguments: ["lost method", "late winner", "early winner", "requested winner", "stable"])
     func quoteOnlyTheConfirmedPartOfTheEnding(_ mode: String) async {
         let s = blank(), key = #"{"do":"key","keys":"left"}"#

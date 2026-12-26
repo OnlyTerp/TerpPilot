@@ -760,28 +760,41 @@ enum ChessMatch {
 
         // A header can stay put while the winner appears, disappears or
         // moves onto the same line. Keep only facts common to every reading.
-        func sharedResult(_ held: String, ending: Ending, replacing prior: Board, pending first: Board)
+        func sharedResult(_ held: String, ending: Ending, replacing prior: Board, pending first: Board, middle: Board? = nil)
             -> (line: String, ending: Ending, current: String)? {
-            guard let before = first.localResults(replacing: prior).first,
-                  let now = localResults(replacing: prior).first else { return nil }
-            let a = resultKey(before), b = resultKey(now)
-            let same = a == b
-            if same {
-                guard candidate(now, replacing: prior, pending: first) else { return nil }
-            } else if a != "checkmate" && b != "checkmate" { return nil }
-
-            let start = first.endings[first.methods[a] == nil ? "checkmate" : a] ?? []
+            guard let now = localResults(replacing: prior).first else { return nil }
+            let b = resultKey(now), numbers = localScores(replacing: prior)
             let finish = endings[methods[b] == nil ? "checkmate" : b] ?? []
-            let matched = ending != .unknown && first.candidateEnding(before, replacing: prior) == ending &&
-                candidateEnding(now, replacing: prior) == ending &&
-                finish.allSatisfy { end in start.allSatisfy { end.near($0) } }
-            if !same || resultKey(held) != a {
+            var matched = ending != .unknown && candidateEnding(now, replacing: prior) == ending
+            var same = resultKey(held) == b
+            // A fading turn can require a third look. The reduced quote
+            // omits one-off winners, but they still rule out a contrary one.
+            for previous in [first, middle].compactMap({ $0 }) {
+                guard let before = previous.localResults(replacing: prior).first else { return nil }
+                let a = resultKey(before)
+                if a == b {
+                    guard candidate(now, replacing: prior, pending: previous) else { return nil }
+                } else {
+                    guard a == "checkmate" || b == "checkmate" else { return nil }
+                    same = false
+                }
+                // Even an unrequested score can contradict a named winner.
+                // A generic "Game over" asserts neither a side nor a method.
+                if a != "game over" {
+                    let scores = numbers.union(previous.localScores(replacing: prior))
+                    guard scores.count <= 1, scores.allSatisfy({ consistent(a, with: $0) && consistent(b, with: $0) }) else { return nil }
+                }
+                let start = previous.endings[previous.methods[a] == nil ? "checkmate" : a] ?? []
+                matched = matched && previous.candidateEnding(before, replacing: prior) == ending &&
+                    finish.allSatisfy { end in start.allSatisfy { end.near($0) } }
+            }
+            if !same {
                 // Only the method was seen twice. Never promote a winner
                 // seen once, even if a stale turn calls for a third look.
                 guard matched && ending == .checkmate else { return nil }
                 return ("Checkmate", .checkmate, now)
             }
-            if !matched, Ending(line: held) == .checkmate, a != "checkmate" {
+            if !matched, Ending(line: held) == .checkmate, b != "checkmate" {
                 return (winnerText(held) ?? now, .unknown, now)
             }
             return (held, matched ? ending : .unknown, now)
