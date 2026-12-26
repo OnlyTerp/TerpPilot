@@ -136,15 +136,16 @@ def analyze(goal: str) -> Request:
             score |= m[2].endswith("score")
         elif RECAP.fullmatch(clause):
             recap.extend((join, text))
-        elif not (NO_COACHING.fullmatch(clause) or PLAY_STYLE.fullmatch(clause) or NO_REPLAY.fullmatch(clause)):
-            # A recap belongs at the end. If an action follows ("then play it"),
-            # keep the move in the command so it still limits the request.
+        elif not (NO_COACHING.fullmatch(clause) or PLAY_STYLE.fullmatch(clause)
+                  or NO_REPLAY.fullmatch(clause) or OPEN_WITH.fullmatch(clause)):
+            # A named opening is independent of the recap. A command like
+            # "then play it" refers to the move itself, so keep that limit.
             keep.extend(recap)
             recap.clear()
             if not DRAW_ALLOWED.fullmatch(clause) and (WIN_GOAL.match(clause) or WIN_OR_DRAW.fullmatch(clause)):
                 # "Play chess. Win or draw." has the same objective as "play chess and win or draw".
                 keep.extend((" and ", clause))
-            elif not OPEN_WITH.fullmatch(clause):
+            else:
                 keep.extend((join, text))
     play = PAIRED_END.sub(r"\1 or \3", "".join(keep))
     return Request(RESULT_ORDER.sub(r"\1", play), winner, score, bool(recap))

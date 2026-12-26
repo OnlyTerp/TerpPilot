@@ -939,6 +939,8 @@ def test_chess_game_over_in_the_sidebar_does_not_end_the_live_game():
     ("Play chess and win or draw. Open with e4.", "stalemate", True),
     ("Play chess and win or draw. Explain your best move.", "stalemate", True),
     ("Play chess and win or draw. Start with Nf3. Describe the final move.", "stalemate", True),
+    ("Play chess and win or draw. Describe the final move. Start with Nf3.", "stalemate", True),
+    ("Play chess and win or draw. Describe the final move. Start with Nf3.", "you lost", False),
     ("Play chess and win or draw. Open with e4, but don't draw.", "stalemate", False),
     ("Play chess and win or draw. Explain your best move.", "you lost", False),
     ("Play chess and play to win", "you lost", False),
@@ -1089,6 +1091,21 @@ def test_chess_same_mate_in_text_and_picture(native, ocr, x, y, quote):
         assert "4.Qxf7#" in o.say and "can't rank" in o.say
     else:
         assert "couldn't verify" in o.say and "#" not in o.say
+
+
+def test_chess_opening_after_recap_still_requires_a_result():
+    s = chessboard()
+    def moved(s, r):
+        if len(s.pressed) == 1:
+            s.swap(3, label="1. e4 e5")
+        else:
+            s.swap(2, label="Black won")
+    s.on_press = moved
+    p, b = make(s, [CLICK(1), DONE(CHANGED, say="Finished after e4.")], [CLICK(1), DONE(CHANGED)])
+    p._settle, p._rest = lambda: None, lambda seconds: p._check()
+    o = p.run("Play a full game of chess. Explain your best move. Start with e4.")
+    assert (o.status, s.pressed, len(b.asked)) == ("done", [1, 1], 2)
+    assert "Black won" in o.say and "couldn't verify" in o.say and "e4" not in o.say
 
 
 def test_chess_follows_the_board_past_a_premature_ending():
@@ -1319,6 +1336,9 @@ def test_chess_moving_the_window_preserves_the_board():
                                   "Play chess and explain your best move, then play again.",
                                   "Play chess and show me your best move, then stop.",
                                   "Play chess. Explain your best move. Don’t coach me. Then make it.",
+                                  "Play chess. Explain your best move. Start with e4. Then play it.",
+                                  "Play chess, show me the best move, then start with it.",
+                                  "Play chess. Show me the best move. Open with e4 only.",
                                   "Play chess, show me the best move, then play it or the alternative.",
                                   "Play chess and show me your first move, then play it.",
                                   "Play chess until the end, but don’t start a rematch or stop after move three.",
@@ -1419,6 +1439,9 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play a full game of chess, but try not to play the game too aggressively",
                                   "Play chess. Don’t coach me. Tell me who won.",
                                   "Play chess and explain your best move. Don’t coach me.",
+                                  "Play a full game of chess. Explain your best move. Start with e4.",
+                                  "Play a full game of chess. Open with e2-e4. Explain your best move.",
+                                  "Play chess. Describe the final move. Begin the game with Nf3. Tell me who won.",
                                   "Play chess until the end, but don’t start a rematch",
                                   "Play chess until the end. Show me your best move, but never play another game.",
                                   "Play chess until checkmate, then show me your best move and tell me who won.",
