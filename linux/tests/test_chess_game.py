@@ -163,6 +163,37 @@ def test_chess_ending_exclusion_is_not_an_alternative(tail):
     assert not game.win_shown(goal, "draw by stalemate")
 
 
+@pytest.mark.parametrize("tail", ["but no later than sunset", "not past my next call", "by lunchtime",
+                                  "but finish before my meeting", "and wrap up by 5 pm", "within half an hour",
+                                  "at 8:15", "at midnight at the latest", "but earlier if I'm losing",
+                                  "at my next alarm", "but 6:30 is the cutoff", "but only while I'm away"])
+def test_chess_ending_list_does_not_erase_a_deadline(tail):
+    for goal in ("Play chess", "Play chess until checkmate or stalemate",
+                 "Play chess and end in stalemate if possible, otherwise checkmate"):
+        assert not game.requested(goal + ", " + tail)
+
+
+@pytest.mark.parametrize("tail", ["then castle before attacking", "and develop the knight earlier if possible",
+                                  "then report the score when I get back", "then report who won", "then report the score by noon"])
+def test_chess_ending_tactics_and_reports_are_not_deadlines(tail):
+    assert game.requested("Play chess until checkmate or stalemate, " + tail)
+
+
+@pytest.mark.parametrize("marker", ["will do", "only"])
+def test_chess_ending_marker_does_not_truncate_alternatives(marker):
+    base = "Play chess and end with checkmate if possible, otherwise stalemate " + marker
+    for join in (" or ", ", or "):
+        goal = base + join + "a draw by repetition"
+        assert game.requested(goal)
+        for result in ("draw by repetition", "draw by stalemate", "white won by checkmate"):
+            assert game.win_shown(goal, result)
+        assert not game.win_shown(goal, "white won on time")
+        assert not game.requested(base + join + "my next meeting begins")
+        assert not game.requested("Play chess until checkmate, otherwise stalemate " + marker +
+                                  join + "my next meeting begins")
+    assert not game.win_shown(base + ", repetition is not allowed", "draw by repetition")
+
+
 @pytest.mark.parametrize("alternatives", ["stalemate or end in a draw by repetition",
                                          "end in stalemate, repetition, or end in a draw by agreement"])
 def test_chess_ending_options_qualify_the_whole_list(alternatives):
@@ -175,6 +206,7 @@ def test_chess_ending_options_qualify_the_whole_list(alternatives):
 
 
 @pytest.mark.parametrize("goal, result, ok", [
+    ("Play chess by controlling the center", "white won on time", True),
     (PREFERRED + ", or end in stalemate", "white won on time", False),
     (PREFERRED + ", or end in stalemate", "draw by stalemate", True),
     (PREFERRED + " or end in stalemate", "white won by checkmate", True),

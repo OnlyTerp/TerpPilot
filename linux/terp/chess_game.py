@@ -141,6 +141,18 @@ TACTIC_TIMING = re.compile(r"\b(castle|(?:develop|move|trade|exchange|sacrifice|
 EARLIER = re.compile(r"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever|until|till)"
                      r"|(?:when|once|before|by the time|as soon as|if|or) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:'m| am)|we(?:'re| are)) back)"
                      r"|(?:by|on|upon|before) (?:my|our) return)\b")
+# A deadline is separate from the choice of ending. Scope bare "by" and
+# "before" to the game or a new clause so tactical advice stays intact.
+DEADLINE = re.compile(
+    r"\b(?:(?:no|not|never) (?:any )?(?:later than|longer than|past|beyond|after)|at (?:the )?(?:very )?latest"
+    r"|(?:is|as) (?:my |our |the )?(?:deadline|cut[- ]?off)|(?:deadline|cut[- ]?off) (?:is|of|at)"
+    r"|(?:at|past) (?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|noon|midnight|sunset|sunrise|dusk|dawn|(?:my|our) (?:next )?\w+))\b"
+    r"|(?:^|[.,;:!?] |\b(?:but|or|and|then|chess|game|match|checkmate|stalemate|repetition|agreement|insufficient material"
+    r"|be done|be finished|wrap (?:it )?up|finish|stop|pause|halt|quit|end) )"
+    r"(?:please )?(?:by(?! (?:checkmate|stalemate|repetition|agreement|insufficient material"
+    r"|using|playing|opening|controlling|developing|attacking|defending|castling)\b)|within"
+    r"|before(?! (?:moving|making|choosing|playing|castling|attacking|you move)\b)"
+    r"|(?:earlier|sooner) (?:if|when|once|than))\b", re.I)
 RESULT_TAIL = r"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}$"
 WIN_GOAL = re.compile(OUTCOME_LEAD + r"win\b(?! or lose\b)", re.I)
 WIN_OR_DRAW = re.compile(OUTCOME_LEAD + r"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+?))?|(?:draw|tie) or win)" + RESULT_TAIL, re.I)
@@ -160,14 +172,16 @@ END_CHOICE = rf"(?:a )?(?:checkmate|(?:draw by )?{DRAW_REASON})"
 END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
 END_TAIL = r"(?:$|[.,;:!?]| (?:and|then|but|please|for me|as|against|with|on|in)\b)"
 # A comma before an unrecognized "or" still leaves a possible early stop.
-END_BOUNDARY = re.compile(rf"(?![.,;:!?] or\b){END_TAIL}")
+END_BOUNDARY = re.compile(END_TAIL)
+UNKNOWN_ALTERNATIVE = re.compile(r"[.,;:!?]? or\b")
 # A bare comma may introduce an exclusion. Accept through the last "or",
 # or the entire list when it closes with "whichever comes first".
 END_FIRST = r"whichever (?:comes |happens |is )?(?:first|earlier|sooner)"
-END_AFTER = rf"(?={END_TAIL}| (?:only|will do|{END_OPTION}|{END_FIRST}|{END_LINK})\b)"
-END_ITEM = re.compile(rf"(?:(?P<either>,? or )|, )(?:(?P<verb>{END_ACTION}) )?{END_CHOICE}{END_AFTER}")
+END_MARKER = r" (?:only|will do)"
+END_AFTER = rf"(?={END_TAIL}|{END_MARKER}\b| (?:{END_OPTION}|{END_FIRST}|{END_LINK})\b)"
+END_ITEM = re.compile(rf"(?:{END_MARKER})?(?:(?P<either>,? or )|, )(?:(?P<verb>{END_ACTION}) )?{END_CHOICE}{END_AFTER}")
 END_ORDER = re.compile(rf",? {END_FIRST}(?={END_TAIL})")
-END_CLOSE = re.compile(rf" (?:only|will do)(?={END_TAIL})")
+END_CLOSE = re.compile(rf"{END_MARKER}(?={END_TAIL}| (?:{END_OPTION}|{END_LINK})\b)")
 UNMATCHED_ORDER = re.compile(rf"\b{END_FIRST}\b")
 END_CLAUSE = re.compile(rf"\b(?P<before>{END_PREFIX})?(?P<action>{END_ACTION}) "
                         rf"(?=(?:a )?(?:checkmate|stalemate|draw by )){END_CHOICE}\b")
@@ -195,10 +209,11 @@ def _end_list(text: str, part: re.Match) -> tuple[int, bool]:
     return close.end() if close else accepted, new_verb
 
 
-def _endings(line: str) -> tuple[str, list[tuple[str, ...]]]:
+def _endings(line: str) -> tuple[str, list[tuple[str, ...]], bool]:
     """Remove only complete finish clauses. Each independent requirement
     accepts its connected alternatives through the last mandatory choice."""
     remaining, groups = [], []
+    unknown = False
     cursor = 0
     while clause := END_CLAUSE.search(line, cursor):
         remaining.append(line[cursor:clause.start()])
@@ -214,12 +229,14 @@ def _endings(line: str) -> tuple[str, list[tuple[str, ...]]]:
                 required = len(choices)
             cursor = option.end() if option else end
             part = END_FALLBACK.match(line, cursor)
+        if UNKNOWN_ALTERNATIVE.match(line, cursor):
+            unknown = True
         if not END_BOUNDARY.match(line, cursor):
             remaining.append(line[clause.start():cursor])  # unknown limit
         elif required and not mention and (clause["action"] != "win by" or WIN_GOAL.match(line) or WANTS_WIN.search(line)):
             groups.append(tuple(dict.fromkeys(choices[:required])))
     remaining.append(line[cursor:])
-    return " ".join(remaining), groups
+    return " ".join(remaining), groups, unknown
 
 
 @dataclass(frozen=True)
@@ -234,7 +251,7 @@ class Request:
     def required_end(self) -> list[tuple[str, ...]]:
         # Preserve other stopping points such as "hand control back after
         # stalemate", without turning "try to checkmate" into a requirement.
-        remaining, groups = _endings(self.play)
+        remaining, groups, _ = _endings(self.play)
         for rule in (WHOLE, AFTER):
             for clause in rule.finditer(remaining):
                 last = clause[0].rsplit(" ", 1)[-1]
@@ -391,7 +408,7 @@ def requested(goal: str) -> bool:
     # "Move your knight only if safe" uses move as a verb. Preserve any
     # separate count or handoff that follows it.
     line = TACTIC_CONDITION.sub(lambda m: m[1].removeprefix("move ") + " ", line)
-    if CONDITION.search(line):
+    if CONDITION.search(line) or DEADLINE.search(line):
         return False
     execute = EXECUTE.search(line)
     if not execute:
@@ -402,8 +419,8 @@ def requested(goal: str) -> bool:
     # owner explicitly asked for this whole game, with no intervening move.
     if re.search(r"\b(?:full|whole|entire) (?:chess )?(?:game|match)\b", line) and not re.search(r"\b(?:moves?|turns?)\b", line):
         line = re.sub(r"\bi(?:'ll| will) play the next one\b", "i will play the next game", line)
-    line, _ = _endings(line)
-    if UNMATCHED_ORDER.search(line):
+    line, _, unknown = _endings(line)
+    if unknown or UNMATCHED_ORDER.search(line):
         return False
     line = WHOLE.sub(" ", AFTER.sub(" ", KEEP.sub(" ", line)))
     line = OPENING_GOAL.sub(" ", line)
