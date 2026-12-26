@@ -80,6 +80,11 @@ OUTCOME_LEAD = (
 )
 RECAP = re.compile(r"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|final) moves?[.!?]?$")
 OPEN_WITH = re.compile(r"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:please )?(?:open|start|begin)(?: the game)? with (?:[kqrbn]?[a-h][1-8]|[a-h][1-8][- ]?[a-h][1-8])[.!?]?$")
+COACHING = re.compile(r"\b(?:as (?:a |my |our )?(?:chess )?(?:coach|teacher|tutor)|coach (?:me|us))\b")
+# Only a tie-break between two terminal outcomes is redundant. A second
+# instruction to hand back the game earlier must remain a stopping condition.
+RESULT_ORDER = re.compile(r"\b((?:until|till|when|once|after) (?:i|we|you) (?:win|lose|draw) or (?:win|lose|draw)),? whichever (?:comes |happens |is )?(?:first|earlier|sooner)(?=[.!?]?$)")
+TACTIC_TIMING = re.compile(r"\b(castle|(?:develop|move|trade|exchange|sacrifice|advance|push|promote|capture) (?:(?:the|my|your|our|their|a) )?(?:white |black )?(?:pieces?|knights?|bishops?|pawns?|queens?|rooks?|king)) (?:earlier|sooner) (?:if|when|once)\b")
 EARLIER = re.compile(r"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever)|whichever (?:comes |happens |is )?(?:first|earlier|sooner))\b")
 RESULT_TAIL = r"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}(?:[.!?]|[.!?] (?:then )?(?:(?:tell|show) me (?:who (?:has )?won|(?:the )?(?:result|winner|score))|report (?:the )?(?:final )?(?:result|winner|score))[.!?]?)?$"
 WIN_GOAL = re.compile(OUTCOME_LEAD + r"win\b(?! or lose\b)", re.I)
@@ -87,7 +92,7 @@ WIN_OR_DRAW = re.compile(OUTCOME_LEAD + r"(?:win or (?:(?:accept|take|settle for
 RESIGN_ALLOWED = re.compile(OUTCOME_LEAD + r"win or resign" + RESULT_TAIL, re.I)
 DRAW_ALLOWED = re.compile(r"(?:^|[.!?;] )(?:either )?(?:a )?(?:win or (?:a )?(?:draw|tie)|(?:draw|tie) or (?:a )?win) (?:is|are) (?:fine|okay|ok|acceptable)(?: (?:with|for) (?:me|us))?[.!]?$", re.I)
 DRAW = re.compile(r"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$")
-OPPOSING = re.compile(r"\b(?:against|versus|vs\.?) (?:me|us)\b", re.I)
+OPPOSING = re.compile(r"\b(?:against|versus|vs\.?|(?:play|playing|chess|lichess|game|match|as white|as black) with) (?:me|us)\b", re.I)
 WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out))\b")
 
 
@@ -96,6 +101,7 @@ def win_shown(goal: str, result: str) -> bool:
     # An independent opening or recap does not change the requested outcome.
     # Never erase an arbitrary clause that could restrict a draw or resignation.
     goal = OPEN_WITH.sub("", RECAP.sub("", flat(goal).casefold()))
+    goal = RESULT_ORDER.sub(r"\1", goal)
     choice = flat(goal.replace(",", " "))
     draw = WIN_OR_DRAW.match(choice)
     may_resign = RESIGN_ALLOWED.match(choice)
@@ -134,7 +140,9 @@ def best_move_requested(goal: str) -> bool:
 
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
-    line = RECAP.sub("", line)
+    if COACHING.search(line):
+        return False
+    line = TACTIC_TIMING.sub(r"\1", RESULT_ORDER.sub(r"\1", RECAP.sub("", line)))
     if not PLAY.search(line) or RESTRICT_MOVES.search(line) or EARLIER.search(line):
         return False
     # "Move your knight only if safe" uses move as a verb. Preserve any
