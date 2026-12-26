@@ -156,11 +156,19 @@ def plain():
             [("page 1", cut + left + "\r\n " + right + " paid " + cut, "")],
             [("page 1", left, ""), ("page 2", right + " paid", "")],
             list(papers.table("Bank", [(1, [left, right, "paid"])])))))
-    split = list(papers.table("Bank", [(1, ["Order ID", "First half", "Second half", "Status"]),
-                                      (2, ["2500", "4111111111", "111111", "paid"])]))
-    with patch.object(papers, "read", return_value=split):
-        check("redaction preserves cells and a preceding order number in both readings",
-              lambda: all("2500 | (not kept) | (not kept) | paid" in text for text in (papers.Papers.load("test.csv"), str(papers.bits(split)))))
+    # An adjacent order number or year can also form a valid card with
+    # part of another field. Keep those with failed checksums, mask ties.
+    for values, expected in (
+        (["2501", "4111111111", "111111"], "2501 | (not kept) | (not kept)"),
+        (["2500", "4111111111", "111111"], "(not kept) | (not kept) | (not kept)"),
+        (["20031111111", "46666", "66666668"], "(not kept) | (not kept) | (not kept)"),
+        (["20031111111", "46666 66666668"], "(not kept) | (not kept)"),
+        (["20041111111", "345-47-6789"], "(not kept) | (not kept)"),
+    ):
+        split = list(papers.table("Bank", [(1, ["Order ID", "Details", "Status"]), (2, values + ["paid"])]))
+        with patch.object(papers, "read", return_value=split):
+            check("overlapping numbers cannot expose either end in search or direct reading",
+                  lambda: all(expected + " | paid" in text for text in (papers.Papers.load("test.csv"), str(papers.bits(split)))))
     ids = list(papers.table("Orders", [(1, ["Order ID", "Shipment ID", "Status"]), (2, ["20261226", "73190268", "paid"])]))
     with patch.object(papers, "read", return_value=ids):
         check("when two IDs are indistinguishable from a card, headings cannot exempt them",
@@ -168,13 +176,18 @@ def plain():
     labels = ["Order ID", "Shipment ID", "Status"]
     check("a mislabeled card stays hidden", lambda: spans(list(papers.table("Imported", [(1, labels), (2, ["41111111", "11111111", "paid"])]))))
     for columns, values, expected in ((labels, ["20261226", "73190269", "paid"], "20261226 | 73190269 | paid"),
-                                      (["Card", "Fiscal Year", "Status"], ["4004 2000 0000 0004", "2024", "paid"], "(not kept) | 2024 | paid")):
+                                      (["Card", "Fiscal Year", "Status"], ["4004 2000 0000 0004", "2024", "paid"], "(not kept) | (not kept) | paid"),
+                                      (["Card", "Fiscal Year", "Status"], ["4004 2000 0000 0004", "2025", "paid"], "(not kept) | 2025 | paid")):
         separate = list(papers.table("Test", [(1, columns), (2, values)]))
         with patch.object(papers, "read", return_value=separate):
-            check("ordinary IDs and the year beside a complete card keep their cells",
+            check("preserve independent cells and protect either valid interpretation",
                   lambda: all(expected in text for text in (papers.Papers.load("test.csv"), str(papers.bits(separate)))))
     check("a single label cannot make a split card public", lambda: spans(list(papers.table("Bank", [
         (1, ["Order ID", "Notes", "Status"]), (2, ["41111111", "11111111", "paid"])]))))
+    for left, right in (("24", "4000000000006"), ("203", "4000000000006"), ("26", "40000000000002")):
+        check("the whole number and its last cell both pass the checksum", lambda: privacy.luhn(left + right) and privacy.luhn(right))
+        for wrapped in ([("page 1", left, ""), ("page 2", right + " paid", "")], list(papers.table("Test", [(1, [left, right, "paid"])]))):
+            check("a matching suffix cannot expose the other digits", lambda: hidden_in_both(wrapped, left) and hidden_in_both(wrapped, right))
     check("a number can cross several rows", lambda: spans([("", "4111", ""), ("", "1111", ""), ("", "1111", ""), ("", "1111 paid", "")]))
     check("an identifier wrapped after a hyphen stays out", lambda: hidden_in_both([("", "123-\n45-6789 paid", "")], "6789"))
     unchanged = [("page 1", "4111 1111", ""), ("page 2", "1111 1112", "")]
@@ -192,7 +205,11 @@ def plain():
         check("a folded secret is not copied into the Markdown heading", lambda: hidden_in_both(list(papers.plain(str(note), "md")), fragment))
     check("the repeated table label also loses its number fragment", lambda: hidden_in_both(
         list(papers.table("Test", [(1, ["Heading", "Ref 41"]), (2, ["11111111111111 paid"])])), "41"))
-    note.write_text("# Bearer\n## Responsibilities\npaid", encoding="utf-8")
+    for value in ("Abcdefghijklmnop", "Responsibilities"):
+        note.write_text(f"# Bearer\n## {value}\npaid", encoding="utf-8")
+        check("a single word that looks like a bearer value is masked even in a title",
+              lambda: hidden_in_both(list(papers.plain(str(note), "md")), value))
+    note.write_text("# Bearer\n## Rights and Responsibilities\npaid", encoding="utf-8")
     check("consecutive legal section headings stay searchable", lambda: "Responsibilities" in str(papers.bits(papers.plain(str(note), "md"))))
     note.write_text("# " + title + "\npaid", encoding="utf-8")
     headings = (papers.plain(str(note), "md"), papers.running(ET.fromstring(f"<body><h><t>{title}</t></h><p><t>paid</t></p></body>"), set()))
