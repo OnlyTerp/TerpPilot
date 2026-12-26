@@ -329,6 +329,48 @@ import TerpCore
                 check("approval result for \(route)", accepted == (route == "default" || route == "click"))
             }
             t.prefs.buttonApprovals = false
+            // Hold the dispatcher in its working state so the actual settled
+            // request is visible in the queue without running it.
+            for (first, whole) in [("Cancel", "Cancel the timer in the kitchen"), ("Stop!", "Stop the print job"), ("Stop", "Stop listening")] {
+                let pending = Watch(picture: "Uploaded", "Files", goal: "open Calculator")
+                t.pretend(.working, open: true, "Working", watches: [pending])
+                let age = t.demoSpeechAge
+                t.demoHear(first)
+                check("“\(first)” halts work before the pause without splitting the utterance", pending.cancelled && t.demoSpeechAge == age && t.waiting.isEmpty)
+                t.demoHear(whole)
+                check("no preview while “\(whole)” is still changing", t.waiting.isEmpty && t.open)
+                t.demoPause()
+                if whole == "Stop listening" {
+                    check("the whole request closes the microphone", !t.open && t.waiting.isEmpty)
+                    await t.demoAfterClose()
+                } else {
+                    check("the complete request reaches the queue once", t.waiting.map(\.goal) == [whole])
+                }
+                t.stop()
+            }
+            for tail in ["Stop!", "Stop stop", "Yes", "Cancel, yes", "the print job", ""] {
+                t.pretend(.working, open: true, "Working")
+                t.demoHear(tail.hasPrefix("Cancel") ? "Cancel" : "Stop")
+                let later = Watch(picture: "Finished", "Build", goal: "open Calculator")
+                t.pretend(.working, open: true, "Stopped", watches: [later])
+                t.demoHear(tail); t.demoCommit()
+                check("a revision “\(tail)” neither stops twice nor issues a new request", !later.cancelled && t.waiting.isEmpty)
+                t.stop()
+            }
+            t.pretend(.working, open: true, "Working")
+            t.demoHear("Stop"); t.demoHear("yes")
+            async let shadow = t.pretendAsk("Send: “Hi”")
+            await wait(1) { t.phase == .holding }
+            t.demoCommit()
+            check("an interrupted phrase cannot answer the next question", t.phase == .holding)
+            t.demoHear("Cancel")
+            check("Cancel still declines a live approval immediately", t.phase != .holding)
+            if t.phase == .holding { t.reply(false) }
+            check("the shadow yes never counted", await shadow == false)
+            t.demoHear("Cancel"); t.mute(); t.demoHear("Cancel the print job"); t.demoCommit(); t.mute()
+            check("muting drops an interrupted sentence", t.waiting.isEmpty)
+            t.demoHear("Stop"); t.hangUp(); t.demoHear("Stop the print job"); t.demoCommit()
+            check("no tail after hang-up", !t.open && t.waiting.isEmpty)
             t.pretend(.asleep, open: false, "")
             // Use the real Stop paths with inert watches and an isolated store.
             for route in ["voice", "escape", "approval"] {

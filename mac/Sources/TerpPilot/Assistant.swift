@@ -118,7 +118,12 @@ import TerpCore
     @ObservationIgnored private var past: (goal: String, out: Pilot.Outcome, fix: Slips.Fix?, at: Date, speech: UUID?)?
     @ObservationIgnored private var mending: Slips.Fix?          // what the job now was told about the one before
     @ObservationIgnored private var beginning = Words.Beginning()
-    @ObservationIgnored private var receipt: Ears.Receipt?
+    // A provisional Stop halts work immediately. Keep Apple's whole utterance
+    // until the pause: cutting at "Cancel" would turn its object into a command.
+    @ObservationIgnored private var stoppedPrefix: Ears.Receipt?
+    @ObservationIgnored private var receipt: Ears.Receipt? {
+        didSet { if receipt?.age != stoppedPrefix?.age { stoppedPrefix = nil } }
+    }
     private var heard: String { receipt?.text ?? "" }
     @ObservationIgnored private var changedAt = Date()
     @ObservationIgnored private var tried = ""
@@ -554,9 +559,17 @@ import TerpCore
         receipt = current; changedAt = Date(); lastWord = Date()
         if phase == .listening { line = text; sub = ""; yours = true; took = ""; shownAt = Date() }
         // Only the settled words at release can stop a held dictation.
-        if pen { return }
+        if pen || stoppedPrefix != nil { return }
         // "Stop" never waits for a pause.
-        if !tongue.isOpen(text), tongue.isStop(text) && (busy || trying || pilot.rolling) || pilot.rolling && tongue.isEnough(text), ears.accept(current) { stop() }
+        if !tongue.isOpen(text), tongue.isStop(text), busy || trying || pilot.rolling {
+            // Approval answers and dictation must never become fresh commands.
+            if phase == .holding || dictating {
+                if ears.accept(current) { stop() }
+            } else if current === ears.latest {
+                stoppedPrefix = current
+                interrupt(cancelActions: true, keepingSpeech: true)
+            }
+        } else if !tongue.isOpen(text), pilot.rolling, tongue.isEnough(text), ears.accept(current) { stop() }
     }
 
     /// Most requests are about the window in front. A model on the user's own machine reads it while they speak: when the microphone opens, and again with the first word, because it may be another window by then.
@@ -580,11 +593,11 @@ import TerpCore
         askKnacks()
         if !watches.isEmpty, !looking, !locked, Date().timeIntervalSince(lookedAt) > 0.25 { lookOut() }
         if undoable, Date().timeIntervalSince(undoAt) > 9 { undoable = false }
-        if let t = trial, let b = t.began, !t.shown, phase == .listening, Date().timeIntervalSince(b) > 0.3 { promote(t.goal, t.place, b) }
+        if !halting, let t = trial, let b = t.began, !t.shown, phase == .listening, Date().timeIntervalSince(b) > 0.3 { promote(t.goal, t.place, b) }
         if turn != nil, job == nil, !busy, !speaking { next() }
         if phase == .holding, approvalExpired { reply(false) }          // an old question is not answered by accident
         if !busy, !speaking, !locked, !talking, !late.isEmpty { let l = late.joined(separator: ". "); late = []; put(l); speak(l) }
-        if !heard.isEmpty, open, !speaking, !ears.transcribing, receipt === ears.latest {
+        if (!heard.isEmpty || stoppedPrefix != nil), open, !muted, !speaking, !ears.transcribing, receipt === ears.latest {
             let still = Date().timeIntervalSince(changedAt)
             // A no counts at once. After a yes there may still come a "wait".
             if phase == .holding, isDown {}                 // a tap or the tail of the original press cannot answer
@@ -598,6 +611,12 @@ import TerpCore
                 }
             }
             else if pen {}                                  // it is written when the key is let go
+            else if stoppedPrefix != nil {
+                // Never preview a cancellation while its target is still arriving.
+                if still > tongue.settles(heard), ears.levels.quietFor >= 0.65 || still >= 4 {
+                    if heard.isEmpty { receipt = nil } else { commit() }
+                }
+            }
             else if trying {}                               // the short command decides first, or it would be done twice
             else if !dictating, !pilot.onGrid(heard), tongue.speechContinues(quietFor: ears.levels.quietFor, unchangedFor: still, text: heard, beginning: beginning) {}
             else if !(woken && endAfter), !busy, !dictating, tried != heard, still > 0.32, pilot.chooses(heard) || !pilot.mayChoose(heard) && (Reflexes.shaped(tongue.command(heard)) || services.routine(for: heard) != nil) {
@@ -627,7 +646,20 @@ import TerpCore
         return text
     }
     private func commit(finishing: Bool = false) {
+        let stopped = stoppedPrefix
+        // Turns.left discards the queue when a stopped job returns. Leave
+        // this receipt for the next tick, except when closing the microphone.
+        if stopped != nil, halting, job != nil, !Words.isGoodbye(tongue.command(heard)) { return }
         guard let t = takeHeard(finishing: finishing) else { return }
+        if let stopped {
+            // An unanchored revision, another Stop or a stray answer to the
+            // interrupted task cannot authorize a new action.
+            let prefix = Words.clean(stopped.text), whole = Words.clean(t)
+            guard open, !muted, !locked, phase != .holding, !tongue.isStop(t),
+                  !prefix.isEmpty, whole.starts(with: prefix), whole.count > prefix.count else { return }
+            let tail = whole.dropFirst(prefix.count).joined(separator: " ")
+            guard tongue.verdict(tail) == nil, !tongue.isStop(tail) else { return }
+        }
         said(t, spoken: true)
     }
 
@@ -919,7 +951,7 @@ import TerpCore
             if quick { asked = goal }
             // A failed rewrite must never turn the previous job into a spoken undo.
             rewrote = marked != nil && !halting && o.status == .done && o.undo ? Date() : .distantPast
-            finish(goal, o, app, quick && !shown && o.status != .stopped ? place : nil, accepted: accepted)
+            finish(goal, o, app, quick && !shown && !halting && o.status != .stopped ? place : nil, accepted: accepted)
         }
     }
 
@@ -1051,10 +1083,11 @@ import TerpCore
 
     func stop() { interrupt(cancelActions: true) }
 
-    private func interrupt(cancelActions: Bool) {
+    private func interrupt(cancelActions: Bool, keepingSpeech: Bool = false) {
         for w in watches where (cancelActions ? w.canAct : w.presses) { remove(w) }
         for n in waiting { n.after?.drop() }
-        late += Turns.lost(waiting); waiting = []; beginning.clear(); pilot.forgetOpenedApp(); instead = false; fixing = nil; chain = nil; dictating = false; written = [:]; book += 1; sheet += 1; receipt = nil; tried = ""; aiming = nil; if open { ears.cut() }
+        late += Turns.lost(waiting); waiting = []; beginning.clear(); pilot.forgetOpenedApp(); instead = false; fixing = nil; chain = nil; dictating = false; written = [:]; book += 1; sheet += 1; tried = ""; aiming = nil
+        if !keepingSpeech { receipt = nil; if open { ears.cut() } }
         if pen { hangUp() }
         halting = job != nil; stopReading(); pilot.stopRolling(); pilot.halt(); pilot.dropChoice()
         if phase == .holding { reply(false) }
@@ -1339,6 +1372,9 @@ import TerpCore
     /// Listens without a microphone: `demoHear` brings the words instead. From there on everything is real.
     func demo() { prefs.ready = true; prefs.speaks = false; open = true; phase = .listening; ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } } }
     func demoHear(_ t: String) { ears.levels.pretend(); hear(ears.pretend(t)) }
+    var demoSpeechAge: Int { ears.age }
+    func demoPause() { changedAt = Date().addingTimeInterval(-2); tick() }
+    func demoAfterClose() async { await waker.before?.value }
     func demoCommit() { commit() }
     func demoTalkDown(at time: Double) { keyDown(at: time) }
     func demoTalkUp(at time: Double) { keyUp(at: time) }

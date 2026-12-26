@@ -43,6 +43,54 @@ private func trouble(_ job: () throws -> Void) -> String { do { try job(); retur
     }
 }
 
+@Suite struct BrowserDestination {
+    @Test func terminalCannotTakeChromesCloseShortcut() async {
+        let s = Fake([Row(id: 1, kind: .tab, label: "Shell")])
+        s.app = "Terminal"; s.bundle = "com.apple.Terminal"; s.commands["cmd+w"] = "Shell/Close Tab"
+        let desk = Desk(s), (p, b) = pilot(desk, [#"{"do":"ask","say":"Which Chrome window?"}"#])
+        let goal = "close the tab in Chrome"
+        #expect(await p.run(goal, quick: true) == nil)
+        #expect(b.asked.isEmpty && s.did.isEmpty)
+        let result = await p.run(goal)
+        #expect(result?.status == .ask && b.asked.count == 1)
+        #expect(b.asked.first?.contains(goal) == true)
+        #expect(s.did.isEmpty && desk.did.isEmpty)
+        #expect(reflex("close this tab", s) == .step(["do": "pc", "act": "close tab"]))
+        #expect(reflex("open a new tab in Chrome", s) == .chromeTab)
+    }
+
+    @Test(arguments: ["close the tab in Chrome", "Please close this tab on Google Chrome, thanks.",
+                      "next tab from Chrome", "switch to the previous tab using Chrome", "close this window with Chrome",
+                      "reload in Chrome", "scroll down in Chrome", "reopen the closed tab in Chrome", "zoom in on Chrome",
+                      "close this tab in my browser", "open a new tab in Safari", "next tab in the Mail tab"])
+    func anotherWindow(_ text: String) {
+        let s = Fake([Row(id: 1, kind: .button, label: "Close")])
+        s.app = "Terminal"; s.bundle = "com.apple.Terminal"
+        #expect(reflex(text, s) == nil)
+        #expect(reflex(text, nil) == nil)
+    }
+
+    @Test func matchTheActiveBrowserAndWindow() {
+        let s = browser([]), d = Desk(s)
+        let close = Reflex.step(["do": "pc", "act": "close tab"])
+        #expect(reflex("close the tab in Safari", s) == close)
+        #expect(reflex("close the tab in the browser", s) == close)
+        #expect(reflex("close the tab in Chrome", s) == nil)
+        s.app = "Google Chrome"
+        #expect(reflex("close the tab in Chrome", s) == nil)
+        s.bundle = "com.google.Chrome"
+        #expect(reflex("close the tab in Google Chrome please", s) == close)
+        #expect(reflex("close the tab in Safari", s) == nil)
+        #expect(reflex("close the tab in Chrome in Safari", s) == nil)
+        #expect(reflex("next tab in the Mail tab", s) == nil)
+        #expect(reflex("No, open a new tab in Chrome", s) == nil)
+        let other = browser([])
+        other.bundle = s.bundle; other.key = s.key + 1
+        d.front = other
+        #expect(Reflexes.find("close the tab in Chrome", screen: s, desktop: d, rows: { [] }) == nil)
+    }
+}
+
 @Suite struct NewChromeTab {
     private func chrome() -> Fake {
         let s = Fake([Row(id: 1, kind: .tab, label: "Existing", selected: true)])
