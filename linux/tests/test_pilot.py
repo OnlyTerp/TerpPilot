@@ -620,6 +620,249 @@ def test_not_without_looking():
 POINT = lambda on: {"do": "point", "x": 500, "y": 500, "on": on}
 
 
+def chessboard():
+    return FakeScreen([row(1, "button", "Square e4", frame=Rect(180, 280, 42, 42)), row(2, "text", "Your turn"),
+                       row(3, "text", "Move 1"), row(4, "text", "05:00")], app="Chess", title="Board",
+                      url="https://chess.invalid/one", browser=True, frame=ROOM)
+
+
+def test_chess_follows_the_board_past_a_premature_ending():
+    s = chessboard()
+    def moved(s, r):
+        n = len(s.pressed)
+        s.swap(3, label=f"Move {n + 1}")
+        if n == 17:
+            s.swap(2, label="Black won by checkmate")
+    s.on_press = moved
+    answers = [[CLICK(1), {"do": "look"}]] * 17
+    answers.insert(3, DONE(CHANGED, say="I won."))
+    p, b = make(s, *answers)
+    p._settle = lambda: None
+    o = p.run("Play a full game of chess for me and don’t stop after three moves")
+    assert o.status == "done" and "Black won by checkmate" in o.say
+    assert len(s.pressed) == 17 and len(b.asked) == 18
+    assert "no new result" in b.asked[4].lower()
+
+
+@pytest.mark.parametrize("mode", ["wait", "clock", "stale", "open", "nothing", "answer", "think", "prediction"])
+def test_chess_no_phantom_finish(mode):
+    s = chessboard()
+    if mode == "stale":
+        s.rows.append(row(5, "text", "White won"))
+    def change(s, r):
+        s.swap(4, label=f"04:{59 - len(s.pressed):02}")
+        if mode == "prediction":
+            s.swap(2, label="Checkmate in two moves")
+    s.on_press = change
+    end = DONE(CHANGED, say="I won.")
+    answer = {"wait": [{"do": "wait", "seconds": .05}, DONE(say="I won.")],
+              "open": {"do": "open", "app": "Chess", "say": "Finished."},
+              "nothing": DONE({"shows": "Your turn"}, say="I won."),
+              "answer": {"do": "answer", "say": "I won."},
+              "think": {"do": "think", "needs": "nothing"}}.get(mode, [CLICK(1), end])
+    p, b = make(s, *([answer] * 16))
+    p._settle = lambda: None
+    p._rest = lambda seconds: p._check()
+    o = p.run("Play a game of chess for me")
+    assert o.status == "unproven" and "I won" not in o.say
+    assert len(s.pressed) <= 8 and len(b.asked) <= 9
+
+
+@pytest.mark.parametrize("stop", [False, True])
+def test_chess_opponent_thinks_without_a_planner_or_a_second_input(stop):
+    s, waits = chessboard(), []
+    def moved(s, r):
+        s.swap(2, label="Opponent’s turn" if len(s.pressed) == 1 else "White won")
+    s.on_press = moved
+    # A reply changes the position before the same square can be pressed again.
+    p, b = make(s, [CLICK(1), CLICK(1), DONE(CHANGED)], [CLICK(1), DONE(CHANGED)])
+    p._settle = lambda: None
+    def wait(seconds):
+        if len(s.pressed) == 1:
+            waits.append((len(b.asked), len(s.did)))
+            if len(waits) == 6:
+                if stop:
+                    p.halt()
+                s.swap(2, label="Your turn")
+                s.swap(3, label="Move 2")
+            assert len(waits) < 8
+        p._check()
+    p._rest = wait
+    o = p.run("Play chess until I say stop")
+    assert waits == [(1, 1)] * 6
+    assert len(s.pressed) == len(b.asked) == (1 if stop else 2)
+    assert o.status == ("stopped" if stop else "done")
+
+
+@pytest.mark.parametrize("how", ["stop", "page", "focus"])
+@pytest.mark.parametrize("painted", [False, True])
+def test_chess_last_check_before_dispatch(how, painted):
+    s = blank() if painted else chessboard()
+    s.url = "https://chess.invalid/one"
+    p, _ = make(s, [POINT("e4") if painted else CLICK(1), DONE(CHANGED)])
+    p.sight = lambda screen: FakeSight([("Your turn", 300, 150), ("e4", 500, 500)])
+    def interrupt(what, **more):
+        if what == "touch":
+            if how == "stop":
+                p.halt()
+            elif how == "page":
+                s.url = "https://chess.invalid/two"
+            else:
+                p.desktop.front = FakeScreen()
+                p.desktop.front.key = 72
+    p.emit = interrupt
+    o = p.run("Play chess for me")
+    assert not s.pressed and not s.touched and o.status == "stopped"
+
+
+@pytest.mark.parametrize("bad", ["sidebar", "stale", "turn", "moved", "conflict", "expired", "none", "stop"])
+def test_chess_never_accepts_an_unrelated_or_unconfirmed_result(bad):
+    s = blank()
+    p, b = make(s, *([[POINT("e4"), DONE(CHANGED, say="I won")]] * 12))
+    p._settle = lambda: None
+    reads = []
+    def sight(s):
+        live = ("Your turn", 300, 200)
+        won = ("White won", 300, 200)
+        other = ("White won", 865, 870)
+        if not s.touched:
+            return FakeSight([won] if bad == "stale" else [] if bad == "none" else [live])
+        reads.append(len(s.touched))
+        if bad == "stop" and len(reads) > 1:
+            p.halt()
+        lines = {"sidebar": [live, other], "turn": [won, live], "conflict": [won, ("Black won", 310, 210)],
+                 "expired": [live] if len(reads) > 1 else [won],
+                 "moved": [other] if len(reads) > 1 else [won]}.get(bad, [won])
+        return FakeSight(lines, shade=len(reads) % 255)
+    p.sight, p._rest = sight, lambda seconds: p._check()
+    o = p.run("Play the entire chess game")
+    assert o.status == ("stopped" if bad == "stop" else "unproven")
+    assert len(s.touched) <= (8 if bad == "sidebar" else 1)
+    assert len(b.asked) <= 8
+
+
+def test_chess_no_inputs_or_model_calls_during_a_long_opponent_turn(monkeypatch):
+    s, elapsed = chessboard(), [0]
+    s.swap(2, label="Opponent is thinking")
+    p, b = make(s, [CLICK(1), DONE(CHANGED)])
+    monkeypatch.setattr(P, "time", type("Clock", (), {"monotonic": lambda: elapsed[0]}))
+    def wait(seconds):
+        elapsed[0] += 901
+        assert elapsed[0] <= 4505
+    p._rest = wait
+    o = p.run("Play chess")
+    assert o.status == "unproven" and not b.asked and not s.did
+    assert elapsed[0] >= 3600
+
+
+@pytest.mark.parametrize("change", ["tab", "url", "missing", "denied", "background"])
+def test_chess_browser_reads_fresh_document_before_the_press(change):
+    s, other = chessboard(), chessboard()
+    s.rows.append(row(5, "tab", "game", selected=True))
+    other.rows.append(row(6 if change == "tab" else 5, "tab", "game", selected=True))
+    s.twin = lambda: other
+    p, _ = make(s, [CLICK(1), DONE(CHANGED)])
+    if change == "url":
+        other.url = "https://chess.invalid/another"
+    elif change == "missing":
+        other.url = ""
+    elif change == "denied":
+        other.gone = Trouble("unavailable")
+    elif change == "background":
+        other.on_read = lambda _: setattr(p.desktop, "front", FakeScreen(key=9))
+    o = p.run("Play chess")
+    assert other.reads and not s.did and not other.did
+    assert o.status == ("unproven" if change in ("missing", "denied") else "stopped")
+
+
+@pytest.mark.parametrize("changed", ["url", "turn", "end", "stop"])
+def test_chess_change_during_an_in_place_document_refresh(changed):
+    s = chessboard()
+    p, _ = make(s, [CLICK(1), DONE(CHANGED)])
+    def change(t):
+        if changed == "stop":
+            p.halt()
+        elif changed == "url":
+            t.url = "https://chess.invalid/two"
+        else:
+            t.swap(2, label="Opponent's turn" if changed == "turn" else "White won")
+    def interrupt(what, **more):
+        if what == "touch":
+            s.on_read = change
+    p.emit = interrupt
+    p._rest = lambda seconds: p.halt()
+    o = p.run("Play chess")
+    assert not s.did and o.status in ("stopped", "unproven")
+
+
+@pytest.mark.parametrize("evidence", ["new row", "distant", "replay", "advancing"])
+def test_chess_progress_belongs_to_this_board(evidence):
+    s = chessboard()
+    s.swap(2, frame=Rect(310, 235, 70, 23))
+    def moved(s, r):
+        n = len(s.pressed)
+        if evidence == "new row":
+            s.rows[:] = [q for q in s.rows if q.id != 6] + [row(6, "text", f"Move {n + 12}", frame=None)]
+        else:
+            x, y = (860, 740) if evidence == "distant" else (310, 270)
+            s.swap(4, label=f"{n if evidence != 'replay' else 1 + n % 2}. e4 e5", frame=Rect(x, y, 88, 21))
+        if n == 14:
+            s.swap(2, label="Black resigned")
+    s.on_press = moved
+    p, b = make(s, *([[CLICK(1), DONE(CHANGED)]] * 14))
+    p._settle = lambda: None
+    p._rest = lambda seconds: p._check()
+    o = p.run("Play chess")
+    if evidence == "advancing":
+        assert o.status == "done" and len(s.pressed) == len(b.asked) == 14
+    else:
+        assert o.status == "unproven" and len(s.pressed) <= 10
+
+
+def test_chess_moving_the_window_preserves_the_board():
+    s = blank()
+    p, _ = make(s, [POINT("e4"), DONE(CHANGED)])
+    def move(s, a):
+        s.frame = Rect(40, 25, ROOM.w, ROOM.h)
+    s.on_touch = move
+    p._settle = lambda: None
+    p._rest = lambda seconds: p._check()
+    p.sight = lambda s: FakeSight([("White won" if s.touched else "Your turn", 300, 200)], frame=s.frame)
+    assert p.run("Play a whole chess game for me").status == "done"
+    assert len(s.touched) == 1
+
+
+@pytest.mark.parametrize("goal", ["Play chess and finish just the first half", "Play the chess opening only",
+                                  "Play a game of chess for the opening", "Play chess until turn six",
+                                  "Play chess and stop at checkmate or after move ten",
+                                  "Play chess and then let me take over", "Explain how to play chess"])
+def test_chess_keep_limited_jobs_on_the_normal_path(goal):
+    assert not P.chess_game.requested(goal)
+
+
+@pytest.mark.parametrize("goal", ["Play chess and use the Sicilian Defense for the opening", "Continue playing chess, then hand control back",
+                                  "Play chess and stop when it ends, but on your fifth move develop a knight",
+                                  "Play chess and on the third move, castle", "Play chess and on move 8 capture the rook"])
+def test_chess_advice_does_not_end_a_match(goal):
+    assert P.chess_game.requested(goal)
+    assert not P.chess_game.requested(goal + ", but stop after eight moves")
+
+
+def test_chess_guest_cannot_opt_into_a_whole_game():
+    s = chessboard()
+    p, b = make(s, DONE({"shows": "Your turn"}, say="The board is open."))
+    o = p.run("Play chess", guest=True)
+    assert p._game is None and len(b.asked) <= 1 and o.status != "stopped"
+
+
+def test_chess_explicitly_wants_only_one_move():
+    s = chessboard()
+    s.on_press = lambda s, r: s.swap(2, label="Opponent’s turn")
+    p, b = make(s, [CLICK(1), DONE({"shows": "Opponent’s turn"}, say="Moved.")])
+    assert p.run("Play chess for one move").status == "done"
+    assert len(s.pressed) == len(b.asked) == 1
+
+
 def test_looks_presses_and_proves():
     s, on = blank(), []
     s.on_touch = lambda s, a: on.append(1)
