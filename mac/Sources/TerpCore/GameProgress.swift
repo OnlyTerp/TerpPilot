@@ -107,14 +107,16 @@ enum ChessMatch {
         #"(?:(?:against|versus|vs\.?) (?:(?!(?:to|and|then|for|until|till|as|if|or|don['’]t|not|never|who|that|trained|programmed|trying|wants?)\b)[\w'’-]+ ){1,5})?"# +
         #"(?:(?:for me|with me|(?:playing )?as (?:white|black)) ){0,2}"# +
         #"(?:(?:and (?:then )?|then )(?:play to )?|(?:until|till) (?:we |you |i )?|to ))?(?:either )?"#
-    private static let recap = #"(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|final) moves?"#
+    private static let moveDescription = #"(?:the |your |our )?(?:best|winning|last|final) moves?"#
+    private static let recap = #"(?:explain|show me|describe) \#(moveDescription)"#
     private static let coaching = Rule(#"\b(?:as (?:a |my |our )?(?:chess )?(?:coach|teacher|tutor)|coach (?:me|us))\b"#, .caseInsensitive)
     // Only a separate preference can qualify how to play. Keep any
     // restrictions on permission, time, moves or acceptable outcomes.
     private static let preference = Rule(#"(?:[.!?;,] (?:and |but )?| (?:and|but) )(?:please )?(?:don['’]t|do not|never|try not to) "# +
         #"(?:coach (?:me|us)|play (?:(?:the|this) (?:chess )?(?:game|match) )?(?:too |so )?(?:aggressively|defensively|quickly|slowly|conservatively))[.!?]?$"#, .caseInsensitive)
     private static let noPlay = Rule(#"\b(?:don['’]t|do not|never|not to) (?:(?:want|ask|need) (?:you |us )?to )?(?:play(?: out)?|start|finish|continue|keep playing)(?=$|[.,;!?]| (?:a |the |this |my |our |full |whole |game |match |of )*(?:chess|lichess|game|match|playing)\b)"#, .caseInsensitive)
-    private static let openWith = Rule(#"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:please )?(?:open|start|begin)(?: the game)? with (?:[kqrbn]?[a-h][1-8]|[a-h][1-8][- ]?[a-h][1-8])[.!?]?$"#, .caseInsensitive)
+    private static let openingMove = #"(?:open|start|begin)(?: the game)? with (?:[kqrbn]?[a-h][1-8]|[a-h][1-8][- ]?[a-h][1-8])"#
+    private static let openWith = Rule(#"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:please )?\#(openingMove)[.!?]?$"#, .caseInsensitive)
     private static let earlier = Rule(#"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever)|whichever (?:comes |happens |is )?(?:first|earlier|sooner))\b"#, .caseInsensitive)
     // Check return limits before reducing a pair of game outcomes. The
     // first limit can be earlier in the sentence than "or until we win".
@@ -122,7 +124,21 @@ enum ChessMatch {
         #"|(?:when|once|before|by the time|as soon as|if|or) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)"# +
         #"|(?:by|on|upon|before) (?:my|our) return)\b"#, .caseInsensitive)
     private static let reportLead = #"(?:^|[.!?;,] (?:and )?| (?:and|then) )(?:then )?(?:please )?"#
-    private static let carryOut = Rule(#"\#(reportLead)(?:play|make|do) (?:it|that|those|them|(?:the|this|your) move)\b(?! safe\b)"#, .caseInsensitive)
+    private static let executeMove = #"(?:play(?:ing)?|mak(?:e|ing)|do(?:ing)?|execut(?:e|ing)) (?:it|that|those|them|(?:the|this|your) moves?)\b(?! safe\b)"#
+    private static let carryOut = Rule(#"\b\#(executeMove)"#, .caseInsensitive)
+    private static let moveOrder = Rule(#"\b(?:(\#(recap)|(?:recommend|suggest|find|tell me) \#(moveDescription))|(\#(openingMove))|\#(executeMove))\b"#, .caseInsensitive)
+
+    // “Play it” refers to the last move requested or named. Words between
+    // the two actions (“only then”, “after you explain why”) don't change it.
+    private static func playsSuggestedMove(_ line: String) -> Bool {
+        var suggested = false
+        for action in moveOrder.all(line) {
+            if action[1] != nil { suggested = true }
+            else if action[2] != nil { suggested = false }
+            else if suggested { return true }
+        }
+        return false
+    }
     private static let reportVerb = #"(?:tell me|show me|let me know|report) "#
     private static let who = #"(?:who (?:has )?won|(?:the )?(?:final )?winner)"#
     private static let points = #"(?:the )?(?:final )?score"#
@@ -156,13 +172,10 @@ enum ChessMatch {
     }
     private static func analyze(_ goal: String) -> Request {
         let line = goal.flat.lowercased()
-        var request = Request(command: report.replace(line, ""))
+        var request = Request(command: report.replace(line, ""), singleMove: playsSuggestedMove(line))
         for clause in report.all(line) {
-            // “Then play it” must follow the requested move. It can also
-            // refer to an opening chosen independently of a final recap.
-            if clause[2] != nil && carryOut.start(String(line[clause.range.upperBound...])) != nil {
-                request.singleMove = true
-            } else if clause[3] != nil {
+            if clause[2] != nil && request.singleMove { continue }
+            if clause[3] != nil {
                 request.reports.later.include(clause)
             } else {
                 request.reports.now.include(clause)

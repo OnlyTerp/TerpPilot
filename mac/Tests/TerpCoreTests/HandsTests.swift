@@ -305,6 +305,8 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess and explain your best move. Don’t coach me",
                      "Play a full game of chess. Start with e4, then play it. Explain your best move.",
                      "Play a full game of chess. Explain your best move. Start with e4, then play it.",
+                     "Play a full game of chess. Explain your best move. Open with Nf3, and only then play it.",
+                     "Play a full game of chess. Explain your best move, and play it safe.",
                      "Play chess and tell me who won, and the final score when I get back. Don’t coach me.",
                      "Play chess. Tell me who won and the final score. Be careful.",
                      "Play chess. Tell me who won. Report the score when I get back.",
@@ -370,6 +372,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess as a chess coach and explain the best move",
                      "Play chess and coach me, then show me the best move",
                      "Play chess, show me the best move, then play it",
+                     "Play chess, show me the best move, and only then play it.",
+                     "Play chess. Show me the best move. After that, please make it.",
+                     "Play chess, show me the best move before playing it.",
+                     "Play chess and recommend the winning move, then go ahead and execute it.",
+                     "Play chess. Start with e4. Show me the best move, think it over, then play that move.",
                      "Play chess and show me the best move, then play the move. Tell me who won.",
                      "Play chess. Explain your best move. Make that move.",
                      "Play chess. Start with e4. Show me the best move and then please play it.",
@@ -520,6 +527,8 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         let denied = ChessMatch.reports("Play chess. Don't tell me who won. Avoid blunders. Don't report the score when I return.")
         #expect(denied.now.isEmpty && denied.later.isEmpty)
         #expect(!ChessMatch.wantsRecap("Play chess, show me the best move, then play it"))
+        #expect(!ChessMatch.wantsRecap("Play chess, show me the best move, and only then play it."))
+        #expect(ChessMatch.wantsRecap("Play a full game of chess. Explain your best move. Open with Nf3, and only then play it."))
         #expect(ChessMatch.wantsRecap("Play a full game of chess. Start with e4, then play it. Explain your best move."))
         #expect(!ChessMatch.wantsRecap("Play chess. Start with e4. Show me the best move and then please play it."))
         #expect(!ChessMatch.wantsScore("Play chess. Report the score of yesterday’s game. Be careful."))
