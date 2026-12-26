@@ -325,5 +325,5 @@ if __name__ == "__main__":
     print("FAILED: " + str(len(soak.failed)) if soak.failed else "broken: all good", flush=True)
     for p in soak.psutil.Process().children(recursive=True):
         try: p.kill()
-        except soak.psutil.NoSuchProcess: pass          # it ended by itself in the meantime
+        except soak.psutil.NoSuchProcess: pass          # it ended by itself just now
     os._exit(bool(soak.failed))
