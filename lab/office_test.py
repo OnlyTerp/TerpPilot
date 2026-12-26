@@ -111,6 +111,26 @@ def table(d, look=True):
     d.cells(put=[["Units", "Price", "Combined"], [1, 3, "=SUM(Q2:R2)"], [2, 6, "=SUM(Q3:R3)"]], at="Q1")
     check("row sums move with both rows", lambda: d.cells(sort="Units", down=True) == "Sorted 2 rows by Units." and d.grid("Q2:Q3") == [[2], [1]] or d.grid("Q1:S3"))
     check("sums across other columns are ordinary data", lambda: d.cells(total="Combined") and d.grid("S4") == [[12]] or d.formulas("S1:S4")); d.cells(yes=True, delete="Q:S")
+    share = lambda r: f"=R{r}/SUM($R$2:$R$4)"
+    d.cells(put=[["Product", "Revenue", "Share"], ["Pen", 50, share(2)], ["Book", 20, share(3)], ["Ink", 30, share(4)]], at="Q1")
+    def unsafe_share(formula):
+        d.cells(put=formula, at="S3")
+        return refuses(lambda: d.cells(sort="Product"), says="S2") is True and d.grid("Q2:Q4") == [["Pen"], ["Book"], ["Ink"]]
+    for formula in ("=R3/SUM($R$2:$R$4,1)", "=R3/SUM($R$2:$R$3)", "=R3/SUM(R2:R4)", share(2), "=R3/SUM(SUM($R$2:$R$4))"):
+        check(f"a different or moving share stays put: {formula}", lambda: unsafe_share(formula))
+    d.cells(put=share(3), at="S3")
+    d.app(lambda a: contextless(a, "R3", "=RAND()"))
+    check("the amounts under a fixed sum must stay fixed too", lambda: refuses(lambda: d.cells(sort="Product"), says="S2") is True)
+    d.cells(put=20, at="R3")
+    before = d.formulas("Q2:S4")
+    if d.app(lambda a: a.app) == "Excel":      # make the stand-in move formulas verbatim
+        d.app(lambda a: setattr(a.sheet.Sort, "Translate", False))
+        try:
+            check("wrong share references roll the sort back", lambda: refuses(lambda: d.cells(sort="Product"), says="shares in column S") is True and d.formulas("Q2:S4") == before or d.formulas("Q2:S4"))
+        finally:
+            d.app(lambda a: setattr(a.sheet.Sort, "Translate", True))
+    check("a fixed sum for every share allows sorting by name", lambda: d.cells(sort="Product") == "Sorted 3 rows by Product." and d.grid("Q2:S4") == [["Book", 20, .2], ["Ink", 30, .3], ["Pen", 50, .5]] or d.grid("Q1:S4"))
+    check("undo restores the original shares and amounts", lambda: d.undo() and d.formulas("Q2:S4") == before or d.formulas("Q2:S4")); d.cells(yes=True, delete="Q:S")
     check("the formula stands before what it gives", lambda: "=SUM(C2:C5) is 509.5" in d.around() or d.around()[:900])
     check('"sort by date" finds the header by its meaning or not at all', lambda: d.o.quick("sort by date", d.window) is None)
     check('"sort by bought": oldest first, header and total stay', lambda: d.say("sort by bought") and [r[0] for r in d.grid("A1:A5")] == ["Item", "Rug", "Desk", "Chair", "Lamp"] and d.formulas("C6") == [["=SUM(C2:C5)"]] or d.grid("A1:C6"), 400)
