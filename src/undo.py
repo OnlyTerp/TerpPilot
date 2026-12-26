@@ -1098,9 +1098,11 @@ def carry(b, a):
             shutil.move(b, a)
             return
         import system
-        original = system.copy_identity(b)
+        # Workers pass Path objects, while the Windows wide-character API takes strings.
+        b, a = os.fsdecode(b), os.fsdecode(a)
         stamp = None
         try:
+            original = system.move_identity(b)
             stamp = system.poured(b, a, lambda: False)
             system.finish_move(b, a, original, stamp, lambda: False)
         except system.Trouble as trouble:

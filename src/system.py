@@ -48,7 +48,7 @@ from pilot import formula, runs, whole
 from pc import Declined, Trouble, patient
 
 # handles of its own, so the types set here change nothing for the other parts
-u, k, g, dwm, shell = c.WinDLL("user32"), c.WinDLL("kernel32"), c.WinDLL("gdi32"), c.WinDLL("dwmapi"), c.WinDLL("shell32")
+u, k, g, dwm, shell = c.WinDLL("user32"), c.WinDLL("kernel32", use_last_error=True), c.WinDLL("gdi32"), c.WinDLL("dwmapi"), c.WinDLL("shell32")
 H, I, P = w.HWND, c.c_int, c.c_void_p
 for f, args, back in ((k.GlobalAlloc, [w.UINT, c.c_size_t], P), (k.GlobalLock, [P], P), (k.GlobalUnlock, [P], w.BOOL), (k.GlobalSize, [P], c.c_size_t), (k.OpenProcess, [w.DWORD, w.BOOL, w.DWORD], P), (k.CloseHandle, [P], w.BOOL),
                       (k.DuplicateHandle, [P, P, P, c.POINTER(P), w.DWORD, w.BOOL, w.DWORD], w.BOOL),
@@ -1025,13 +1025,24 @@ def poured(a, b, stopped):
             k.CloseHandle(held)
 
 
-def copy_stamp(h):
+def hydrated_file(h, attributes):
+    """Only a local, non-directory cloud placeholder, never a symlink or junction."""
+    if attributes & (stat.FILE_ATTRIBUTE_DIRECTORY | 0x441000):  # offline or recall on open/data access
+        return False
+    info = (w.DWORD * 2)()     # FileAttributeTagInfo
+    return bool(k.GetFileInformationByHandleEx(h, 9, c.byref(info), c.sizeof(info))
+                and info[1] & ~0xF000 == 0x9000001A)     # IO_REPARSE_TAG_CLOUD through _F
+
+
+def copy_stamp(h, source=False):
     """The identity and change time of the open object, even if an edit restored its size and date."""
     identity = (c.c_ulonglong * 3)()       # FILE_ID_INFO: volume serial and 128-bit file ID
     basic = (c.c_longlong * 5)()           # FILE_BASIC_INFO: four timestamps and attributes
     if (k.GetFileInformationByHandleEx(h, 18, c.byref(identity), c.sizeof(identity))
             and k.GetFileInformationByHandleEx(h, 0, c.byref(basic), c.sizeof(basic))
-            and any(identity[1:]) and not basic[4] & 0x401400):
+            and any(identity[1:]) and not basic[4] & 0x401000):
+        if basic[4] & stat.FILE_ATTRIBUTE_REPARSE_POINT and not (source and hydrated_file(h, basic[4])):
+            return None
         # Children change a directory's times. Windows only removes it once empty.
         if basic[4] & stat.FILE_ATTRIBUTE_DIRECTORY:
             return bytes(identity)
@@ -1120,37 +1131,44 @@ def copy_identity(path):
         return copy_stamp(h) if h else None
 
 
+def move_identity(path):
+    # Check before creating the destination. A cloud placeholder may be a local
+    # file, but an online-only item, link or unverifiable source must stay put.
+    with copy_handle(path) as h:
+        stamp = copy_stamp(h, source=True) if h else None
+    if not stamp:
+        raise Trouble("I could not verify the original for a move, so I left it in place")
+    return stamp
+
+
 def finish_move(a, b, original, receipt, stopped):
-    """Do not sacrifice a newer original, or rely on a destination another app can still replace."""
+    """Keep the destination stable while removing exactly the file we copied."""
     with copy_handle(b, stable=True) as target:
         if not receipt or not target or copy_stamp(target) != receipt:
             raise Trouble("I could not verify the copy, so I left the original where it is")
-        if not original or copy_identity(a) != original:
-            raise Trouble("the original changed during the move, so I left both files")
-        if not stopped():
-            return left_behind(a)
+        if patient(lambda: left_behind(a, original, stopped), .3):
+            return
     # Close the deny-delete handle before cleaning up our cancelled copy.
     undo_partial({b: receipt})
     raise Trouble("stopped; the original is untouched")
 
 
-def left_behind(path):
-    """Deletes the first one, after it was copied. Write-protected is no reason to stay: that does not stop a file from moving on one drive either. OSError: it is still there, as it was."""
-    with contextlib.suppress(FileNotFoundError):        # somebody else took it away meanwhile, and the copy is all there is
-        try:
-            return patient(lambda: os.remove(path), .3)
-        except FileNotFoundError:
-            raise
-        except OSError:
-            mode = os.stat(path).st_mode
-        os.chmod(path, stat.S_IWRITE)
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            raise
-        except OSError:
-            os.chmod(path, mode)
-            raise
+def left_behind(path, original, stopped):
+    """Revalidate after every sharing violation. Do not reopen the name for deletion."""
+    with copy_handle(path, removing=True) as h:
+        if not h:
+            reason = c.get_last_error()
+            if reason == 2:     # Windows reports the file itself is gone
+                return True
+            raise c.WinError(reason)
+        if copy_stamp(h, source=True) != original:
+            raise Trouble("the original changed during the move, so I left both files")
+        if stopped():
+            return False
+        flags = w.DWORD(0x11)         # FileDispositionInfoEx, including a read-only original
+        if not k.SetFileInformationByHandle(h, 21, c.byref(flags), c.sizeof(flags)):
+            raise c.WinError(c.get_last_error())
+        return True
 
 
 def round_and_round(top, to):
@@ -2454,7 +2472,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if folder:
                     copy_folder(a, b, bring, stopped, created, evidence)
                 else:
-                    original = copy_identity(a) if move else None
+                    original = move_identity(a) if move else None
                     bring(a, b)
         except (OSError, Trouble) as e:
             # An empty log means we never created the destination. A new item from another app stays.
