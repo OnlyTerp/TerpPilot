@@ -434,7 +434,11 @@ def requested_batch(goal, original, action, unit, title, reported):
         count = int(amount[1].replace(",", ""))
         before, after = goal[:amount.start()], goal[amount.end():]
         negative = re.search(r"\b(?:not|never|don't)\s+$", before, re.I)
-        known = {batch_name(name) for n, name in jobs if n == count and name} if negative else set()
+        # Resolve the name before comparing quantities. A wrong count on
+        # "Scene B" must never redirect cancellation to a job named "Scene".
+        known = {batch_name(name) for _, name in jobs if name} if negative else set()
+        if negative:
+            known.update(batch_name(name) for name in cancelled)
         name = batch_target(after, original[amount.end():], action, known)
         if negative:
             # A restriction on hidden layers does not cancel a numbered job.

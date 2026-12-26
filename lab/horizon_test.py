@@ -170,6 +170,10 @@ class Turns(unittest.TestCase):
             self.assertTrue(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", title))
         self.assertFalse(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", "Draft Copy — Editor"))
         self.assertFalse(earns(overlap, "Rendered layer 150", "Rendered layer 151", "Draft Copy — Editor"))
+        mismatch = "Render 500 layers in Scene, then render 200 layers in Scene B.\nDon't render 500 layers in Scene\nB."
+        self.assertTrue(earns(mismatch, "Rendered layer 150", "Rendered layer 151", "Scene"))
+        self.assertTrue(earns(mismatch, "Rendered layer 150", "Rendered layer 151", "Scene B"))
+        self.assertFalse(earns(mismatch, "Rendered layer 200", "Rendered layer 201", "Scene B"))
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))
