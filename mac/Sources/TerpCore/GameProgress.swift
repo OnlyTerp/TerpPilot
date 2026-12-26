@@ -124,20 +124,51 @@ enum ChessMatch {
         #"|(?:when|once|before|by the time|as soon as|if|or) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)"# +
         #"|(?:by|on|upon|before) (?:my|our) return)\b"#, .caseInsensitive)
     private static let reportLead = #"(?:^|[.!?;,] (?:and )?| (?:and|then) )(?:then )?(?:please )?"#
+    private static let suggestMove = #"(?:\#(recap)|(?:recommend|suggest|find|tell me) \#(moveDescription))"#
     private static let executeMove = #"(?:play(?:ing)?|mak(?:e|ing)|do(?:ing)?|execut(?:e|ing)) (?:it|that|those|them|(?:the|this|your) moves?)\b(?! safe\b)"#
     private static let carryOut = Rule(#"\b\#(executeMove)"#, .caseInsensitive)
-    private static let moveOrder = Rule(#"\b(?:(\#(recap)|(?:recommend|suggest|find|tell me) \#(moveDescription))|(\#(openingMove))|\#(executeMove))\b"#, .caseInsensitive)
+    private static let eachTurn = #"(?:(?:on|at|for) )?(?:each|every) (?:single )?(?:turn|move)"#
+    private static let negative = #"(?:don['’]t|do not|never|not to|without|avoid)(?: (?:ever|actually|just))?"#
+    private static let moveOrder = Rule(#"\b(?:(?:^|(?<=[.!?;,] )|(?<=and )|(?<=then ))(\#(eachTurn)),? )?(\#(negative) )?"# +
+        #"(?:(\#(suggestMove))|(\#(openingMove))|\#(executeMove))\b(?:,? (\#(eachTurn))\b)?"#, .caseInsensitive)
+    private static let moveLimit = Rule(#"\b(?:(?:just|only) \#(suggestMove)|\#(executeMove) (?:just |only )?once"# +
+        #"|\#(negative) (?:(?:make|play) (?:a |any )?moves?|move(?=$|[.,;!?])|play for me))\b"#, .caseInsensitive)
+    private static let fullMatch = Rule(#"\b(?:full|whole|entire) (?:chess )?(?:game|match)\b"#, .caseInsensitive)
 
-    // “Play it” refers to the last move requested or named. Words between
-    // the two actions (“only then”, “after you explain why”) don't change it.
-    private static func playsSuggestedMove(_ line: String) -> Bool {
-        var suggested = false
-        for action in moveOrder.all(line) {
-            if action[1] != nil { suggested = true }
-            else if action[2] != nil { suggested = false }
-            else if suggested { return true }
+    // Pair “play it” with the most recent suggestion or named opening.
+    // Negation and repetition apply to that action, not the entire request.
+    // Keep the surrounding text for the independent stop and permission checks.
+    private static func moveInstructions(_ line: String) -> (text: String, limited: Bool) {
+        let actions = moveOrder.all(line)
+        var suggestion: Int?, omit = Set<Int>()
+        func repeated(_ action: Rule.Match) -> Bool { action[1] != nil || action[5] != nil }
+        for (i, action) in actions.enumerated() {
+            let denied = action[2] != nil
+            if action[3] != nil {
+                suggestion = i
+                if denied || repeated(action) { omit.insert(i) }
+            } else if action[4] != nil {
+                if !denied { suggestion = nil }
+            } else if denied {
+                // “Don't play it” on its own never grants permission to play.
+                guard let suggestion, actions[suggestion][2] == nil, fullMatch.has(line) else { return (line, true) }
+                omit.insert(i)
+            } else if let prior = suggestion {
+                if actions[prior][2] == nil && !repeated(actions[prior]) && !repeated(action) { return (line, true) }
+                omit.insert(prior)
+                omit.insert(i)
+                suggestion = nil
+            }
         }
-        return false
+        guard !omit.isEmpty else { return (line, false) }
+        var text = "", start = line.startIndex
+        for i in omit.sorted() {
+            let range = actions[i].range
+            text.append(contentsOf: line[start..<range.lowerBound])
+            start = range.upperBound
+        }
+        text.append(contentsOf: line[start...])
+        return (text.flat, false)
     }
     private static let reportVerb = #"(?:tell me|show me|let me know|report) "#
     private static let who = #"(?:who (?:has )?won|(?:the )?(?:final )?winner)"#
@@ -171,8 +202,9 @@ enum ChessMatch {
         var singleMove = false
     }
     private static func analyze(_ goal: String) -> Request {
-        let line = goal.flat.lowercased()
-        var request = Request(command: report.replace(line, ""), singleMove: playsSuggestedMove(line))
+        let original = goal.flat.lowercased()
+        let (line, limited) = moveInstructions(original)
+        var request = Request(command: report.replace(line, ""), singleMove: limited || moveLimit.has(original))
         for clause in report.all(line) {
             if clause[2] != nil && request.singleMove { continue }
             if clause[3] != nil {

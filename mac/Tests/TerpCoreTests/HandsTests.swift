@@ -307,6 +307,13 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play a full game of chess. Explain your best move. Start with e4, then play it.",
                      "Play a full game of chess. Explain your best move. Open with Nf3, and only then play it.",
                      "Play a full game of chess. Explain your best move, and play it safe.",
+                     "Play a full game of chess. Recommend the best move and play it every turn.",
+                     "Play a full game of chess. On each turn, show me the best move and then make it.",
+                     "Play a full game of chess. Find the best move on every turn and play it.",
+                     "Play a full game of chess. Don’t show me the best move, just play it.",
+                     "Play a full game of chess. Do not explain the best move. Just make it.",
+                     "Play a full game of chess. Explain your best move, but don’t play it.",
+                     "Play a full game of chess. Don’t move your queen early.",
                      "Play chess and tell me who won, and the final score when I get back. Don’t coach me.",
                      "Play chess. Tell me who won and the final score. Be careful.",
                      "Play chess. Tell me who won. Report the score when I get back.",
@@ -380,6 +387,22 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess and show me the best move, then play the move. Tell me who won.",
                      "Play chess. Explain your best move. Make that move.",
                      "Play chess. Start with e4. Show me the best move and then please play it.",
+                     "Play a full game of chess. Recommend the best move and play it once.",
+                     "Play chess. Consider the clock every turn. Recommend the best move and play it.",
+                     "Play chess. Consider the clock every turn, show me the best move and play it.",
+                     "Play chess. Show me the best move and play it. Watch for a fork each turn.",
+                     "Play chess. Don’t play it.",
+                     "Play a full game of chess. Don’t play it.",
+                     "Play a full game of chess. Don’t show me the best move, just play it once.",
+                     "Play a full game of chess. Explain your best move, but don’t play any moves.",
+                     "Explain your best move, but don’t play it.",
+                     "Play chess. Show me the best move, but do not play it.",
+                     "Play chess. Just recommend the best move.",
+                     "Play chess. Recommend the best move, but don’t make any moves.",
+                     "Play chess as my coach. Recommend the best move and play it every turn.",
+                     "Play chess for two moves. Recommend the best move and play it on each turn.",
+                     "Play chess. Don’t show me the best move, just play it until I get back.",
+                     "Don’t play a full game of chess. Recommend the best move and play it each turn.",
                      "Play chess. Tell me who won. Stop after five moves. Report the score when I return.",
                      "Play chess until I get back. Report the score when I get back. Be careful.",
                      "Play chess and tell me who won when I return, but stop if I ask.",
@@ -531,6 +554,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(ChessMatch.wantsRecap("Play a full game of chess. Explain your best move. Open with Nf3, and only then play it."))
         #expect(ChessMatch.wantsRecap("Play a full game of chess. Start with e4, then play it. Explain your best move."))
         #expect(!ChessMatch.wantsRecap("Play chess. Start with e4. Show me the best move and then please play it."))
+        #expect(!ChessMatch.wantsRecap("Play a full game of chess. Don’t show me the best move, just play it."))
+        #expect(!ChessMatch.wantsRecap("Play a full game of chess. On each turn, show me the best move and play it."))
+        #expect(ChessMatch.wantsRecap("Play a full game of chess. Explain your best move, but don’t play it."))
+        #expect(ChessMatch.wantsRecap("Play a full game of chess. Show me the best move and play it each turn. Explain your final move."))
         #expect(!ChessMatch.wantsScore("Play chess. Report the score of yesterday’s game. Be careful."))
     }
 
