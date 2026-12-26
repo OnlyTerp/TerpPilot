@@ -1383,11 +1383,24 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                 self.keeper.start()
         self.save()
 
+    def still_open(self, conv):
+        """A yes for a waiting message belongs to the chat and project he saw. Use its current connection."""
+        if self.veiled(conv):
+            return None
+        got = self.look(only=[conv["app"]])[0]
+        rows = [r for r in got["rows"] if r["id"] == conv["id"]]
+        if not got["ok"] or len(rows) != 1 or rows[0]["status"] == "closed":
+            return None
+        row = rows[0]
+        if all(row.get(key) == conv.get(key) for key in ("app", "title", "place", "_project", "by")) and not self.veiled(row):
+            return row
+
     def hand_over(self):
         """Looks now and then whether the chat a message waits for is open. Ends when nothing waits."""
         while not self.off.wait(self.LOOKS if any(time.time() - k["at"] < 600 for k in list(self.kept)) else 4 * self.LOOKS):
             for k in list(self.kept):
-                if k not in self.kept or k.get("asked"):
+                waiting = lambda k=k: any(x is k for x in self.kept)
+                if not waiting() or k.get("asked"):
                     continue
                 say = ""
                 try:
@@ -1396,18 +1409,27 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                     else:
                         got = self.look(only=[k["app"]])[0]
                         conv = got["ok"] and (next((r for r in got["rows"] if r["id"] == k["id"]), None) if k["id"] else self.find(k["name"], reach=True))
-                        if not conv or conv["status"] == "closed":
+                        if not conv or conv["status"] == "closed" or not waiting() or self.veiled(conv):
                             continue
                         ask = k.get("ask") or time.time() - k["at"] > FRESH      # hours later he may not want it any more
                         if ask and not getattr(self.host, "live", True) and not (silent.on and native.untouched() < 60):
                             continue            # nobody there to say yes: it waits for the next call, or where there are none until he is at the PC
                         if ask:
-                            pc.later(self.host, f"{self.name(conv)} is open again, and your message to it waits for your yes.", lambda: k in self.kept)
+                            conv = dict(conv)       # the adapter may reuse a row while he answers
+                            pc.later(self.host, f"{self.name(conv)} is open again, and your message to it waits for your yes.", waiting)
+                            if not waiting() or self.veiled(conv):
+                                continue
                         with agentlog.asking() as asked:
                             yes = not ask or self.approve(k["text"], conv["title"], conv["app"])
-                        if k not in self.kept:
+                        if ask and waiting():
+                            conv = self.still_open(conv)
+                        if not waiting():
                             continue            # he let go of it while he was asked
-                        if not yes:
+                        if not conv or self.veiled(conv):
+                            if yes:
+                                continue        # ask again when the chat is visible and open
+                            say = "I did not send your message."
+                        elif not yes:
                             self.host.know(f"The message to {self.name(conv)} that was not sent, in case he still wants it: {k['text'][:3000]}")
                             say = f"I did not send your message to {self.name(conv)}."
                         else:

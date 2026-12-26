@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, ROOT)
@@ -306,6 +307,48 @@ def queue_recovery():
             assert not a.save() and not a.forget(now - 600)[1] and file.read_bytes() == damaged
         finally:
             a.close()
+
+
+def waiting_chat():
+    """One pass of the queue. The same row can change while the question is on screen."""
+    def once(change="", yes=True, ask=True):
+        a = object.__new__(Agents)
+        ticks, sent, hidden = iter((False, True)), [], set()
+        a.host, a.lock, a.off = Host(), threading.RLock(), SimpleNamespace(wait=lambda _: next(ticks))
+        a.kept = [dict(app="claude", id="c1", name="Pricing", text="the draft", at=time.time(), answer=False, shut=False, ask=ask)]
+        row = dict(app="claude", id="c1", title="Pricing", place="Shop", status="idle", _pid=1)
+        a.private = lambda app, title="": title in hidden
+        a.look = lambda only: [dict(ok=not (a.host.asked and change == "timeout"), rows=[row])]
+        a.save = lambda: None
+        a.deliver = lambda conv, *args, **kw: sent.append(conv["_pid"])
+
+        def approve(*args):
+            nonlocal row
+            a.host.asked.append(args)
+            if change == "private":
+                hidden.add("Shop")
+            elif change == "replaced":
+                a.kept[:] = [dict(a.kept[0])]
+            elif change == "closed":
+                row["status"] = "closed"
+            elif not change or change == "timeout":
+                row = dict(row, _pid=2)
+            elif change:
+                row[change] = "changed"
+            return yes
+        a.approve = approve
+        a.hand_over()
+        assert len(a.host.asked) == int(ask)
+        return a, sent
+
+    for change in ("private", "app", "id", "title", "place", "_project", "by", "replaced", "closed", "timeout"):
+        a, sent = once(change)
+        assert not sent and a.kept and not a.host.known, change
+    a, sent = once("private", yes=False)
+    assert not sent and not a.kept and not a.host.known and not any("Pricing" in x or "the draft" in x for x in a.host.spoken)
+    a, sent = once(yes=False)
+    assert not sent and not a.kept and "the draft" in a.host.known[-1]
+    assert once()[1] == [2] and once(ask=False)[1] == [1]
 
 
 def chief():
@@ -737,4 +780,4 @@ def two_helpers():
 
 
 if __name__ == "__main__":
-    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), two_helpers(), offline(), queue_recovery(), chief(), on_it())
+    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), two_helpers(), offline(), queue_recovery(), waiting_chat(), chief(), on_it())
