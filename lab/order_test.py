@@ -47,6 +47,14 @@ def before_1970():
 check("a scanned photo with a date before 1970: sorted by month and renamed like the others", before_1970)
 
 
+def edited():
+    p = put("packs/draft/notes.txt", b"one")
+    with zipfile.ZipFile(OUT / "packs/draft.zip", "w") as z: z.writestr("draft/notes.txt", b"one")
+    os.utime(OUT / "packs/draft.zip", (OLD, OLD)); same = plan("packs")[1]; p.write_bytes(b"two")
+    return len(same) == 1 and not plan("packs")[1]
+check("the same number of letters after an edit: the zip still has the only original", edited)
+
+
 def dotted():
     with zipfile.ZipFile(OUT / "release-1.2.zip", "w") as z: z.writestr("a.txt", "a")
     return [os.path.basename(tidy.unzip(str(OUT / "release-1.2.zip"))[0]) for _ in range(2)] == ["release-1.2", "release-1.2 (2)"]

@@ -146,7 +146,8 @@ def ready():
 
 
 @pytest.mark.skipif(not ready(), reason="the distribution's packages are not here")
-def test_in_and_out_again(tmp_path):
+def test_in_and_out_again(tmp_path, monkeypatch):
+    from terp.services.timers import Later
     r = real("install.sh", tmp_path, "--brain", "local", "--address", "http://127.0.0.1:9/v1", "--model", "m", "--voice", "none", "--yes", "--no-system")
     assert "Health check" in r.stdout, r.stdout + r.stderr
     share = tmp_path / ".local/share"
@@ -159,22 +160,26 @@ def test_in_and_out_again(tmp_path):
     assert '"brain": "server"' in settings and '"server_model": "m"' in settings and '"ears": "off"' in settings
     assert stat.S_IMODE((tmp_path / ".config/terppilot").stat().st_mode) == 0o700
     link = tmp_path / ".local/bin/terppilot"
+    env_file = tmp_path / ".config/environment.d/60-terppilot-accessibility.conf"
+    icon = share / "icons/hicolor/scalable/apps/org.onlyterp.TerpPilot.svg"
+    assert env_file.is_file() and icon.is_file()
     v = subprocess.run([str(link), "version"], env={**os.environ, "HOME": str(tmp_path)}, cwd=tmp_path, capture_output=True, text=True, timeout=30)
     assert v.returncode == 0 and re.match(r"\d+\.\d+", v.stdout), v.stderr
     again = real("install.sh", tmp_path, "--keep", "--yes", "--no-system")
     assert "A Python of its own" not in again.stdout and (tmp_path / ".config/terppilot/settings.json").read_text() == settings
+    assert link.readlink() == TOP / "terppilot"
 
     kept = real("remove.sh", tmp_path)                                  # nobody there
     assert "Nothing was removed" in kept.stdout and entry.exists()
     (share / "applications/other.desktop").write_text("[Desktop Entry]\n")
     units = tmp_path / ".config/systemd/user"                           # as services/timers.py leaves them while a timer is set
-    (units / "default.target.wants").mkdir(parents=True)
-    (units / "terppilot-bell-1.service").write_text("[Service]\n")
-    (units / "default.target.wants/terppilot-bell-1.service").symlink_to(units / "terppilot-bell-1.service")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+    assert Later(share / "terppilot").lasts(True)
     (units / "other.service").write_text("[Service]\n")
     gone = real("remove.sh", tmp_path, "--yes")
     assert gone.returncode == 0, gone.stderr
     assert not entry.exists() and not link.is_symlink() and not (share / "terppilot/venv").exists() and (share / "applications/other.desktop").exists()
+    assert not env_file.exists() and not icon.exists()
     assert (tmp_path / ".config/terppilot/settings.json").exists()      # what is theirs stays
     assert sorted(p.name for p in units.rglob("*") if not p.is_dir()) == ["other.service"]
     real("remove.sh", tmp_path, "--yes", "--mine")
@@ -195,14 +200,125 @@ def test_each_answer_goes_to_its_own_question(tmp_path, answers, extension, note
     assert r.returncode == 0 and ext.exists() == extension and (mine / "notes.json").exists() == notes, r.stdout
 
 
+@pytest.mark.parametrize("case", ["moved", "unrecorded", "lookalike", "live", "changed", "ambiguous", "newline"])
+def test_keep_repairs_only_a_recorded_missing_launcher(pc, tmp_path, case):
+    """No desktop libraries needed. The stand-in rewrites the .pth at the same step as the real venv."""
+    home = tmp_path / "home with a space"
+    old, other = home / "TerpPilot/linux", home / "other/TerpPilot/linux"
+    link, venv = home / ".local/bin/terppilot", home / ".local/share/terppilot/venv"
+    record = venv / "lib/python3.11/site-packages/terppilot.pth"
+    record.parent.mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    if case != "unrecorded":
+        record.write_text(f"{old}\n")
+    if case == "ambiguous":
+        extra = venv / "lib/python3.10/site-packages/terppilot.pth"
+        extra.parent.mkdir(parents=True)
+        extra.write_text(f"{other}\n")
+    if case == "live":
+        old.mkdir(parents=True)
+        (old / "terppilot").write_text("still in use")
+    link.parent.mkdir(parents=True)
+    target = str((other if case == "lookalike" else old) / "terppilot") + ("\n" if case == "newline" else "")
+    link.symlink_to(target)
+    inode = link.lstat().st_ino
+    py = venv / "bin/python"
+    py.parent.mkdir()
+    py.write_text('''#!/bin/bash
+if [[ $1 == -I && $2 == - ]]; then
+    echo "$3" >"$RECORD"
+    if [[ -n $CHANGE ]]; then ln -sfnT "$CHANGE" "$HOME/.local/bin/terppilot"; fi
+fi
+exit 0
+''')
+    py.chmod(0o755)
+
+    def python(root, _):
+        (root / "usr/bin/python3").symlink_to(py)
+
+    change = str(other / "terppilot") if case == "changed" else ""
+    r = pc("apt", "--keep", "--yes", "--no-system", "--voice", "none", desktop="XFCE", wayland=False,
+           before=python, extra=dict(RECORD=str(record), CHANGE=change))
+    assert r.returncode == 0 and record.read_text() == f"{TOP}\n", r.all
+    if case == "moved":
+        assert link.readlink() == TOP / "terppilot"
+    else:
+        assert os.readlink(link) == (change or target) and "not ours" in r.stdout
+        if not change:
+            assert link.lstat().st_ino == inode
+
+
+@pytest.mark.skipif(not ready(), reason="the distribution's packages are not here")
+def test_foreign_install_paths(tmp_path):
+    command = tmp_path / ".local/bin/terppilot"
+    menu = tmp_path / ".local/share/applications/org.onlyterp.TerpPilot.desktop"
+    login = tmp_path / ".config/autostart" / menu.name
+    icon = tmp_path / ".local/share/icons/hicolor/scalable/apps/org.onlyterp.TerpPilot.svg"
+    env = tmp_path / ".config/environment.d/60-terppilot-accessibility.conf"
+    for path in (command, menu, login, icon, env):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(tmp_path / ("other-" + path.parent.name))
+    menu.write_text("X-TerpPilot=yes\nExec=somebody-else\n")
+    icon.write_text("my icon")
+    for installed in (False, True):
+        if installed:
+            command.write_text("my launcher")
+        r = real("install.sh", tmp_path, "--brain", "none", "--voice", "none", "--yes", "--no-system", "--autostart")
+        assert "Health check" in r.stdout, r.stdout + r.stderr
+        assert command.readlink() == tmp_path / "other-bin" and command.exists() == installed
+        assert "not ours" in r.stdout and not env.exists() and not login.exists()
+    assert real("remove.sh", tmp_path, "--yes").returncode == 0
+    assert all(p.is_symlink() for p in (command, menu, login, icon, env))
+    assert command.read_text() == "my launcher" and menu.read_text() == "X-TerpPilot=yes\nExec=somebody-else\n" and icon.read_text() == "my icon"
+
+
+def test_remove_only_our_timer_units(pc, tmp_path, monkeypatch):
+    from terp.services.timers import Later
+    home = tmp_path / "home with a space"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    bell = Later(home / "timers")
+    assert bell.lasts(True)
+    service, wants = bell.files()
+    units = service.parent
+    other = units / "terppilot-project.service"
+    other.write_text("[Service]\n")
+    impostor = units / "terppilot-bell-12345678.service"
+    impostor.write_text(service.read_text().replace("terp.services.timers arm", "other"))
+    alias = units / "terppilot-bell-87654321.service"
+    alias.symlink_to(service)
+    wants.unlink()
+    wants.symlink_to(other)
+    own, theirs = (f"{bell.name}-123-{suffix}" for suffix in ("abcd", "aabb"))
+
+    def mock(_, stand_in):
+        stand_in("systemctl", f'''case "$2 $3" in
+        list-units*) echo "{own}.timer loaded"; echo "{theirs}.timer loaded" ;;
+        "show {own}.service") echo "Transient=yes"; echo "ExecStart={{ path=/python ; argv[]=/python -m terp.services.timers ring ; }}" ;;
+        "show {theirs}.service") echo "Transient=yes"; echo "ExecStart={{ path=/other ; }}" ;;
+        esac''')
+
+    r = pc("apt", "--yes", script="remove.sh", before=mock)
+    assert r.returncode == 0 and not service.exists() and wants.readlink() == other
+    assert other.exists() and impostor.exists() and alias.is_symlink()
+    assert [line for line in r.log.splitlines() if " stop " in line or "disable" in line] == [f"systemctl --user stop {own}.timer"]
+
+
 def test_somebody_elses_files_stay(tmp_path):
     from terp import login
     os.environ.pop("XDG_CONFIG_HOME", None)
     d = tmp_path / ".config/autostart"
     d.mkdir(parents=True)
     (d / login.NAME).write_text("[Desktop Entry]\nExec=other\n")
+    env = tmp_path / ".config/environment.d/60-terppilot-accessibility.conf"
+    env.parent.mkdir()
+    text = "# From TerpPilot, so that apps let their controls be read. remove.sh takes it away.\nMY_SETTING=1\n"
+    env.write_text(text)
+    icon = tmp_path / ".local/share/icons/hicolor/32x32/apps/org.onlyterp.TerpPilot.png"
+    icon.parent.mkdir(parents=True)
+    icon.write_bytes(b"mine")
     r = real("remove.sh", tmp_path, "--yes")
     assert r.returncode == 0 and (d / login.NAME).exists()
+    assert env.read_text() == text and icon.read_bytes() == b"mine"
 
 
 def test_login(tmp_path, monkeypatch):
