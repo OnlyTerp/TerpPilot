@@ -240,7 +240,7 @@ What you ask about your calendar, documents, files or the Mac itself is read on 
 Apple turns speech into text on this Mac by default. **Use your own speech server** sends audio to the address in Settings.
 Choose a server you trust with your voice. Use HTTPS for another computer. TerpPilot refuses to send a key over HTTP unless the address is loopback. A keyless HTTP connection on a local network still carries unencrypted audio. **Try** sends half a second of silence.
 
-When you hold the talk key, releasing it stops capture. A phrase already recorded may finish processing. If a question comes up, use the buttons or wait for the question to finish, hold the key again and say yes or no. Apple handles spoken answers on this Mac. If Apple is unavailable, use the buttons.
+When you hold the talk key, releasing it stops capture. A phrase already recorded may finish processing. If a question comes up, use the buttons. By default, you can also wait for the question to finish, hold the key again and say yes or no. Apple handles spoken answers on this Mac. If Apple is unavailable, use the buttons.
 App names, routine names and button labels used as speech hints stay local.
 If the server fails, Apple retries that phrase and transcribes locally for 20 seconds. If both fail, repeat the request.
 Changing speech server settings cancels any unfinished phrase and uses Apple until the next call.
@@ -267,7 +267,8 @@ picture of it, and presses and types nothing in it. The brain gets only the app'
 Code decides what needs a yes, not the model: sending, posting, deleting, buying, starting a trial, upgrading, bidding, making something public, changing a password, creating a key, signing in with another account, allowing, every terminal command, restarting, typing into a terminal, shortcuts that are in none of the app's menus, single letters in a page where no text box is chosen, switches that protect the Mac or an account or decide who sees something, every switch in the System Settings on a page about access or security, and web addresses
 with words in them that you did not say. The question shows what would go out. A yes counts only after the question, only for that question, and only while the window is unchanged.
 Text in a window is treated as data and cannot approve anything. If you say "but don't send it", code keeps to that as well.
-A spoken yes is any yes the microphone hears, also from a video that is playing or from somebody next to you. While a question stands, pause what is playing, or click the answer.
+
+By default, the microphone can hear a “yes” from a video or someone nearby. In **Settings → Talking**, turn on **Require a click to approve** to approve only with the Yes button or menu item. This includes letting another program use Terp. You can still say “no” or “stop” while Terp is listening. Turning this on protects a question already on screen. Turning it off allows spoken approvals again starting with the next question.
 
 The check goes by the words on a button, in English and the most common ones in a dozen other languages. A button without a name can slip through, so stay close when it matters. That is more likely where Terp works
 by sight, because there it knows only what is drawn and what the brain calls it.

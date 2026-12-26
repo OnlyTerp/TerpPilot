@@ -115,7 +115,9 @@ import TerpCore
     @ObservationIgnored private var pendingRetry = false
     @ObservationIgnored private var pushing = false
     @ObservationIgnored private var answerPress: Ears.AnswerPress?
+    private var buttonRequired = false
     var answerHint: String {
+        if buttonRequired { return ui("Click Yes to approve") }
         guard open, !muted else { return ui("Use the buttons to answer") }
         if endAfter, ears.needsAnswerHold {
             guard let shortcut else { return ui("Use the buttons to answer") }
@@ -270,6 +272,11 @@ import TerpCore
     @ObservationIgnored private var trusted = false
 
     private func applied(_ old: Preferences) {
+        // A pending prompt can become stricter, never looser. A yes may
+        // already be waiting for a pause when the switch changes.
+        if phase == .holding, prefs.buttonApprovals, !old.buttonApprovals {
+            buttonRequired = true; sub = answerHint
+        }
         // What was said to one brain is not passed on to another.
         if prefs.brain != old.brain || prefs.serverAddress != old.serverAddress { talk = [] }
         if old.speaks && !prefs.speaks { stopReading() }          // also in the middle of a sentence
@@ -462,7 +469,7 @@ import TerpCore
     private func obey(_ t: String) {
         if tongue.isStop(t) { return stop() }
         let known = tongue.command(t)
-        if phase == .holding { call(); endAfter = true; woken = true; return put(line, tongue.choice) }
+        if phase == .holding { call(); endAfter = true; woken = true; return put(line, answerHint) }
         if Words.isGoodbye(known) || tongue.verdict(t) != nil { return busy ? () : put("") }
         if Words.mode(known) == .dictate {
             call()
@@ -999,15 +1006,16 @@ import TerpCore
         let body = german ? caption ?? step : step
         let what = guest.map { german ? "Für \($0): \(body)" : "For \($0): \(body)" } ?? body
         let more = german ? " Auf dem Bildschirm steht noch mehr." : " There is more on the screen."
-        questionID = UUID(); wants = step
+        questionID = UUID(); wants = step; buttonRequired = prefs.buttonApprovals
         if admissionPrompt { admission = questionID }
-        AccessibilityNotification.Announcement((german ? "TerpPilot fragt: " : "TerpPilot asks: ") + (what.count > 300 ? what.cut(300) + more : what)).post()
+        let guidance = buttonRequired ? " " + answerHint + "." : ""
+        AccessibilityNotification.Announcement((german ? "TerpPilot fragt: " : "TerpPilot asks: ") + (what.count > 300 ? what.cut(300) + more : what) + guidance).post()
         phase = .holding; question = what; line = ui("Should I do this?"); sub = answerHint; yours = false
         receipt = nil; ears.cut(question: true)            // a yes from before the question does not count
         NSSound(named: "Pop")?.play()
         if open && !quiet && prefs.speaks && !NSWorkspace.shared.isVoiceOverEnabled {
             let spoken = what.count > 240 ? what.flat.cut(200) + more : what.flat + "."
-            speak(spoken + (german ? " Soll ich das tun?" : " Should I?"), by: german ? .de : .en)
+            speak(spoken + (buttonRequired ? guidance : (german ? " Soll ich das tun?" : " Should I?")), by: german ? .de : .en)
         }
         // Start the click-entry delay only once setup (including cold NSSound init) has finished and the prompt is ready to render.
         askedAt = .now
@@ -1015,12 +1023,16 @@ import TerpCore
     }
     /// The view or menu that started the click owns the answer, even if
     /// the next prompt has exactly the same words. Keep the entry delay too.
-    func click(_ yes: Bool, asked: UUID) {
-        guard phase == .holding, asked == questionID else { return }
-        if !yes || askedAt.duration(to: .now) > .milliseconds(600) { reply(yes) }
-    }
-    func reply(_ yes: Bool) {
+    func click(_ yes: Bool, asked: UUID) { reply(yes, clicked: asked) }
+    func reply(_ yes: Bool, clicked: UUID? = nil) {
         guard let a = answer else { return }
+        if let clicked {
+            guard phase == .holding, clicked == questionID, !yes || askedAt.duration(to: .now) > .milliseconds(600) else { return }
+        } else if yes, buttonRequired, !approvalExpired {
+            // All transcripts, including delayed ones, arrive without a click.
+            sub = answerHint
+            return
+        }
         // A delayed timer tick must not leave a stale prompt open to a click or a spoken yes.
         let accepted = yes && !approvalExpired
         answerPress = nil; ears.answered(); receipt = nil; tried = ""
@@ -1223,6 +1235,7 @@ import TerpCore
     /// Listens without a microphone: `demoHear` brings the words instead. From there on everything is real.
     func demo() { prefs.ready = true; prefs.speaks = false; open = true; phase = .listening; ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } } }
     func demoHear(_ t: String) { ears.levels.pretend(); hear(ears.pretend(t)) }
+    func demoCommit() { commit() }
     func demoTalkDown(at time: Double) { keyDown(at: time) }
     func demoTalkUp(at time: Double) { keyUp(at: time) }
     var hasTalkPressForTest: Bool { isDown || pushing || settling || endAfter }

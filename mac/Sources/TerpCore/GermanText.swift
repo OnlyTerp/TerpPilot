@@ -18,6 +18,7 @@ public enum GermanText {
         "Should I do this?": "Soll ich das tun?",
         "Listening for your answer…": "Ich warte auf deine Antwort …",
         "Use the buttons to answer": "Antworte mit den Schaltflächen",
+        "Click Yes to approve": "Zum Bestätigen auf „Ja“ klicken",
         "I couldn't hear that. Use the buttons to answer.": "Ich habe dich nicht verstanden. Antworte mit den Schaltflächen.",
         "Let go to write it": "Zum Schreiben loslassen",
         "Scroll to read all of it": "Scrolle, um alles zu lesen",
