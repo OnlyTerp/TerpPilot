@@ -53,6 +53,26 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         try? Fingers.do(t) { if let n = stopAfter, all.count >= n { throw Halt() } }
         return all
     }
+    @Test func stopBetweenHoverAndPressAndAfterMouseDown() throws {
+        let old = Fingers.post
+        defer { Fingers.post = old }
+        let start = CGPoint(x: 130, y: 110)
+        for stopAfter in [0, 1, 2, 3] {
+            var events: [CGEvent] = []
+            Fingers.post = { events.append($0.copy()!) }
+            do {
+                try Fingers.fallbackClick(at: .zero, from: start) {
+                    if events.count >= stopAfter { throw Halt() }
+                }
+            } catch is Halt { #expect(stopAfter < 2) }
+            let posts = events.map(\.type)
+            if stopAfter == 0 { #expect(posts.isEmpty) }
+            else if stopAfter == 1 { #expect(posts == [.mouseMoved, .mouseMoved]) }
+            else { #expect(posts == [.mouseMoved, .leftMouseDown, .leftMouseUp, .mouseMoved]) }
+            if !events.isEmpty { #expect(events.last?.location == start) }
+            #expect(events.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == Fingers.mark })
+        }
+    }
     @Test func everythingComesUpAgain() {
         for (t, stop) in [(Touch.hold(["w", "shift"], seconds: 5), 2), (.click(.zero, right: false, times: 1, seconds: 5), 3), (.drag([.zero, CGPoint(x: 90, y: 0)], seconds: 5, right: false), 6), (.hold(["shift", "w"], seconds: 5), 1)] {
             let all = made(t, stopAfter: stop)
@@ -256,6 +276,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess until the game has finished",
                      "Play a full game of chess and move your pieces toward the center only if it is safe",
                      "Play chess and give control back to me after checkmate",
+                     "Play chess and stop after checkmate. Tell me who won.",
+                     "Play chess and stop after checkmate. Then report the result.",
+                     "Play chess and give control back after checkmate. Tell me who won.",
+                     "Play chess and stop when it ends. Explain your best move.",
                      "Play chess and hand control back to me after the game ends",
                      "Play chess and pass control to me after stalemate",
                      "Play a full game of chess and leave the rest to me after checkmate",
@@ -309,6 +333,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                       "Play chess and play the opening aggressively, then I’ll take it from here",
                       "Play chess and give control back to me after opening",
                       "Play chess and give control back to me after checkmate or after move ten",
+                      "Play chess and stop after checkmate. Or sooner if you start losing.",
+                      "Play chess and give control back after checkmate. But earlier if my queen falls.",
+                      "Play chess and give control back to me after checkmate, or if Black takes my queen",
+                      "Play chess and give control back to me after checkmate, but sooner if I’m losing",
+                      "Play chess and give control back to me after checkmate, or before then if my queen falls",
                       "Play chess, but hand it over to me after the first turn",
                       "Play chess and pass control to me after Black castles",
                       "Play chess but move only if White is losing",
@@ -514,6 +543,37 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!ChessMatch.winShown("Play chess and win, then tell me if your opponent wanted to win or resign", "You resigned"))
         #expect(ChessMatch.winShown("Play chess to win or draw", "Stalemate"))
         #expect(!ChessMatch.winShown("Play chess to win or draw", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and play to win", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and play to win", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and play to win or draw", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw as White", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw as White", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw as White", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw as White", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and win or resign as Black", "Black resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win or resign as Black", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and play to win or lose", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess as White to win or resign", "You lost"))
+        #expect(ChessMatch.winShown("Play chess against Stockfish to win or draw", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess as White to win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess against the computer to win or resign", "You lost"))
+        #expect(ChessMatch.winShown("Play chess against the computer to win or resign", "You resigned"))
+        #expect(ChessMatch.winShown("Play chess against a bot trained to play to win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win against a bot trained to play to win or resign", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess as White to win", "You lost"))
+        #expect(ChessMatch.winShown("Play chess as White to win", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win or settle for a draw by repetition", "Draw by agreement"))
+        #expect(ChessMatch.winShown("Play chess and win or settle for a draw by repetition", "Draw by repetition"))
+        #expect(!ChessMatch.winShown("Play chess and win or settle for a draw by repetition", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw by stalemate", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw by stalemate", "Draw by repetition"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw by agreement", "Game drawn"))
+        #expect(!ChessMatch.winShown("Play chess and win or settle for a draw by agreement", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess against Jack Frost to win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess against Ada to win or draw", "You lost"))
+        #expect(ChessMatch.winShown("Play chess to win or lose", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess and win. If your opponent wants to win or draw, ignore that.", "Stalemate"))
         #expect(!ChessMatch.winShown("Win as White or as Black", "White won"))
         #expect(!ChessMatch.winShown("Win the current game of chess", "You lost"))
         #expect(!ChessMatch.winShown("Win a game of chess against a friend who is playing as White", "White won"))
@@ -570,6 +630,28 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         }
         let o = await p.run("Play a full game of chess and think a few moves ahead")
         #expect(o?.status == .done && s.touched.count == 9 && brain.asked.count == 10)
+    }
+
+    @Test func aSidebarCannotTakeTheTurnOrFinishOurGame() async {
+        for recovers in [false, true] {
+            let s = blank(), key = #"{"do":"key","keys":"left"}"#
+            let (p, brain) = pilot(Desk(s), [go, key, key, key, key])
+            var reads = 0
+            p.sight = { _ in
+                let n = s.touched.count
+                if n < 3 { return see([("Your turn", 300, 100)], UInt8(40 * n)) }
+                if n == 4 { return see([("White won", 300, 100)], 200) }
+                reads += 1
+                if reads > 4 { p.halt() } // a failed test must not wait for an hour
+                if recovers && reads > 1 { return see([("Your turn", 300, 100)], 150) }
+                return see([(reads < 3 ? "Opponent’s turn" : "White won", 910, 800)], 120)
+            }
+            let outcome = await p.run("Play a game of chess")
+            #expect(outcome?.status == (recovers ? .done : .unproven))
+            #expect(s.touched.count == (recovers ? 4 : 3))
+            #expect(brain.asked.count == s.touched.count + 1)
+            #expect(reads == (recovers ? 2 : 3))
+        }
     }
 
     @Test func aFrozenSidebarCannotRenewEveryInput() async {

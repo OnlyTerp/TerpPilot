@@ -1275,6 +1275,7 @@ public final class Pilot: @unchecked Sendable {
         var board = ChessMatch.Board(now, s.rows), lastStatus = board
         var progress = GameProgress(at: .zero, initial: board.hasStatus ? board.localResults(replacing: board) : board.results)
         var pending: (line: String, first: ChessMatch.Board, reads: Int)?
+        var misplaced = 0
         var changed = false
         while !progress.idle(at: began.duration(to: clock.now)) {
             try check()
@@ -1303,10 +1304,20 @@ public final class Pilot: @unchecked Sendable {
                     // Allow two fresh readings to clear a stale turn label.
                     // No input, other result or change of position in between.
                     pending = (result, board, 1)
-                } else if board.follows(lastStatus) {
+                } else if board.hasTurn && board.follows(lastStatus) {
+                    // Fix the first turn position. Following each successive
+                    // label would let it walk all the way into a sidebar.
+                    if !lastStatus.hasTurn { lastStatus = board }
+                    misplaced = 0
+                } else if misplaced > 0 || board.hasTurn {
+                    // The original indicator may be between animation frames.
+                    // Give it two fresh reads without input or another plan.
+                    guard misplaced < 2 else { return finish(.unproven, "I lost track of whose turn it is on this chessboard.") }
+                    misplaced += 1
+                } else if !lastStatus.hasStatus && board.hasStatus {
                     lastStatus = board
                 }
-                if pending != nil || board.waiting {
+                if pending != nil || misplaced > 0 || board.waiting {
                     // Keep Stop and focus checks live while the opponent thinks. No planner calls here.
                     for _ in 0..<12 { try check(); try? await Task.sleep(for: .milliseconds(50)) }
                     guard let view = try await gameView(s) else { return finish(.fail, "I can't see the game any more.") }

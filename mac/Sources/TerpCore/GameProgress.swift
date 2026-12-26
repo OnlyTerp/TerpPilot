@@ -20,10 +20,10 @@ enum ChessMatch {
     private static let openingStyle = Rule(#"\b(?:and|but) play (?:the |your )?opening (?:aggressively|defensively|carefully|solidly|quickly|slowly|safely|conservatively|boldly)\b(?! (?:just|only)\b)"#, .caseInsensitive)
     private static let part = Rule(#"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play(?! (?:the )?next (?:chess )?(?:game|match)\b)|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b"#, .caseInsensitive)
     // A handoff when the match is over still requires a verified result.
-    private static let giveBack = #"(?:leave (?:the )?(?:rest|remainder|game|match|remaining moves?)(?: of (?:the |this )?(?:game|match))? (?:for|to) me|(?:hand|give|pass|turn) (?:it|the game|control)(?: back| over)? to me|(?:i(?:['’]ll| will)|let me) take it from here)"#
+    private static let giveBack = #"(?:leave (?:the )?(?:rest|remainder|game|match|remaining moves?)(?: of (?:the |this )?(?:game|match))? (?:for|to) me|(?:hand|give|pass|turn) (?:it|the game|control)(?: back| over)? to me|give (?:it|control) back|(?:i(?:['’]ll| will)|let me) take it from here)"#
     private static let afterGame = Rule(#"\b(?:stop|pause|halt|quit|\#(giveBack)|hand (?:it|control) back) (?:when|once|after|at|on) "# +
         #"(?:(?:the |this |our )?(?:chess )?(?:match|game)(?: ends| finishes|['’]s over| is over)?|it(?: ends| finishes|['’]s over| is over)|checkmate|stalemate|(?:you|we|i) (?:win|lose|draw)(?: or (?:win|lose|draw))?)"# +
-        #"(?=$|[,.!?]| (?:and|but)\b)"#, .caseInsensitive)
+        #"(?=$|[.!?](?! (?:or|sooner|earlier|instead|if|unless|except|otherwise|but)\b)|,? (?:and|but|then)\b(?! [^.!?;]*\b(?:or|sooner|earlier|instead|if|unless|before|except|otherwise|when|once)\b))"#, .caseInsensitive)
     private static let wholeGame = Rule(#"\b(?:play(?: out)?|finish|win|continue(?: playing)?|keep playing|start) (?:(?:a|the|this|my|our|current|new|whole|full|entire|online|game|match|of|on) )*(?:(?:chess|lichess)(?: (?:game|match))?|game|match)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$"#, .caseInsensitive)
     // "On your fifth move develop a knight" gives advice within the game.
     private static let adviceAt = Rule(#"(?:\b(?:and|but|then)|[,;]) +on \#(endpoint),? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check|play|push|use|try)\b)"#, .caseInsensitive)
@@ -61,19 +61,27 @@ enum ChessMatch {
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
     private static let mateAdvice = Rule(#"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]\#(number)\b(?: moves?\b)?"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:check)?mate[ -]in[ -]\#(number)\b|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
-    private static let wantsWin = Rule(#"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or lose\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) (?:either )?win\b(?! or lose\b)|\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b)"#, .caseInsensitive)
-    private static let side = Rule(#"(?:^playing as (?=(?:white|black),? (?:please )?(?:play|finish|continue|win)\b)|\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as) )(white|black)\b"#, .caseInsensitive)
+    private static let wantsWin = Rule(#"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or lose\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then) (?:either )?win\b(?! or lose\b)|\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b)"#, .caseInsensitive)
+    private static let side = Rule(#"(?:^playing as (?=(?:white|black),? (?:please )?(?:play|finish|continue|win)\b)|\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win|resign|tie|draw(?: by (?:stalemate|repetition|agreement|insufficient material))?)(?: for me)?(?: playing)? as) )(white|black)\b"#, .caseInsensitive)
     private static let laterGame = Rule(#"\b(?:when (?:the |this )?(?:chess )?(?:game|match) (?:starts|begins) again|next time|(?:in |for |on |during |when )?(?:the |a |our )?(?:rematch|next (?:chess )?(?:game|match)))\b[^.!?;]*"#, .caseInsensitive)
     private static let hypothetical = Rule(#"\b(?:if|whether|unless|when(?! (?:the |this )?(?:chess )?(?:game|match) (?:starts|begins)\b)|whenever|suppose|assuming|in case) [^,.;!?]*"#, .caseInsensitive)
     private static let alternateSides = Rule(#"\b(?:white|black) or (?:as )?(?:white|black)\b"#, .caseInsensitive)
     private static let speaker = Rule(#"(?:\bi(?:['’]m| am| play)(?: playing)?(?: as)?|(?:^|[,;] )playing as) (white|black)\b"#, .caseInsensitive)
     // Only an affirmative choice about this game can relax a requested win.
+    // Only the game, side and opponent qualify an instruction about our result.
+    // An opponent can itself be trained to play to win or resign.
     private static let outcomeLead = #"^(?:(?:please|now|can you|could you|would you|will you|i want you to) )*"# +
         #"(?:(?:play(?: out)?|finish|continue(?: playing)?|keep playing) "# +
-        #"(?:(?!(?:no|not|never|don['’]t|win|draw|resign|let|allow|ask|tell|whether|if)\b)[\w'’-]+ ){0,18}"# +
-        #"(?:and |then |until (?:we |you |i )?|(?<=chess )to |(?<=game )to |(?<=match )to |(?<=play )to ))?(?:either )?"#
-    private static let winOrDraw = Rule(outcomeLead + #"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)|(?:draw|tie) or win)\b"#, .caseInsensitive)
-    private static let resignAllowed = Rule(outcomeLead + #"win or resign(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?[.!]?$"#, .caseInsensitive)
+        #"(?:(?:a|the|my|this|our|whole|full|entire|online|current|new|game|match|of|on|chess|lichess) ){0,9}"# +
+        #"(?:(?:for me|(?:playing )?as (?:white|black)) ){0,2}"# +
+        #"(?:(?:against|versus|vs\.?) (?:(?!(?:to|and|then|for|until|as|if|or|don['’]t|not|never|who|that|trained|programmed|trying|wants?)\b)[\w'’-]+ ){1,5})?"# +
+        #"(?:(?:for me|(?:playing )?as (?:white|black)) ){0,2}"# +
+        #"(?:(?:and (?:then )?|then )(?:play to )?|until (?:we |you |i )?|to ))?(?:either )?"#
+    private static let recap = Rule(#"[.!?] (?:then )?(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|final) moves?[.!?]?$"#, .caseInsensitive)
+    private static let resultTail = #"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|(?:playing )?as (?:white|black))){0,2}(?:[.!?]|[.!?] (?:then )?(?:(?:tell|show) me (?:who (?:has )?won|(?:the )?(?:result|winner|score))|report (?:the )?(?:final )?(?:result|winner|score))[.!?]?)?$"#
+    private static let winGoal = Rule(outcomeLead + #"win\b(?! or lose\b)"#, .caseInsensitive)
+    private static let winOrDraw = Rule(outcomeLead + #"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+?))?|(?:draw|tie) or win)"# + resultTail, .caseInsensitive)
+    private static let resignAllowed = Rule(outcomeLead + #"win or resign"# + resultTail, .caseInsensitive)
     private static let drawAllowed = Rule(#"(?:^|[.!?;] )(?:either )?(?:a )?(?:win or (?:a )?(?:draw|tie)|(?:draw|tie) or (?:a )?win) (?:is|are) (?:fine|okay|ok|acceptable)(?: (?:with|for) (?:me|us))?[.!]?$"#, .caseInsensitive)
     private static let eitherResult = Rule(#"^(?:please |now )?win or (?:draw|tie)[.!]?$"#, .caseInsensitive)
     private static let drawn = Rule(#"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$"#)
@@ -87,11 +95,16 @@ enum ChessMatch {
         let result = resultKey(line)
         let request = goal.flat.lowercased()
         if won.has(result) { return true }
-        let mayResign = resignAllowed.has(request.replacingOccurrences(of: ",", with: " ").flat)
+        let choice = request.replacingOccurrences(of: ",", with: " ").flat
+        let draw = winOrDraw.find(choice)
+        let mayResign = resignAllowed.has(choice)
         if mayResign && ["you resigned", "you have resigned", "you resign"].contains(result) { return true }
-        if drawAllowed.has(request) || winOrDraw.has(request.replacingOccurrences(of: ",", with: " ").flat) {
-            if drawn.has(result) { return true }
-        } else if !mayResign && !wantsWin.has(request) { return true }
+        if draw != nil || drawAllowed.has(request) {
+            if drawn.has(result) {
+                guard let reason = draw?[1] else { return true }
+                return result == "draw by " + reason || (result == "stalemate" && reason == result)
+            }
+        } else if !mayResign && !winGoal.has(choice) && !wantsWin.has(request) { return true }
         // Discard a choice of sides without erasing a separate assignment.
         let assignment = alternateSides.replace(hypothetical.replace(laterGame.replace(request, " "), " "), " ")
         var sides = Set(side.all(assignment).compactMap { $0[1] })
@@ -107,7 +120,7 @@ enum ChessMatch {
 
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
-        let command = notALimit.replace(line, " ")
+        let command = notALimit.replace(recap.replace(line, ""), " ")
         // Keep the stop verb available for a second limit in the same sentence.
         let handoff = afterGame.replace(wholeGame.replace(command, " "), " ")
         // Remove analysis before looking for a limit. A stopping clause
@@ -188,12 +201,14 @@ enum ChessMatch {
         private var us = false, other = false
         var waiting: Bool { other && !us }
         var hasStatus: Bool { !active.isEmpty }
+        var hasTurn: Bool { !turns.isEmpty }
 
         func follows(_ prior: Board) -> Bool {
             guard hasStatus else { return false }
-            // A move counter in the sidebar can't take over a missing turn label.
-            return prior.turns.isEmpty || !turns.isEmpty ||
-                active.contains { here in prior.turns.contains { here.near($0) } }
+            // A move counter may be separate from the first turn indicator.
+            // Once a turn is known, a second board cannot inherit it.
+            if !prior.hasTurn { return true }
+            return prior.turns.contains { anchor in active.allSatisfy { $0.near(anchor) } }
         }
 
         func localResults(replacing prior: Board) -> [String] {
