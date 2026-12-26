@@ -133,7 +133,74 @@ def test_recurring_turn_does_not_erase_limits_or_grant_permission(goal):
     assert not game.requested(goal)
 
 
+TWO_PREFERENCES = "Play chess and end with checkmate if possible, otherwise stalemate, if possible"
+THREE_CHOICES = TWO_PREFERENCES + ", otherwise a draw by repetition"
+
+
+@pytest.mark.parametrize("tail", ["or when I get back", "or after three moves", "but stop after 3 turns",
+                                  "but ask before moving", "or until I tell you to wait"])
+def test_chess_ending_preferences_preserve_limits(tail):
+    assert not game.requested("Play chess until checkmate or stalemate, " + tail)
+    assert not game.requested(THREE_CHOICES + ", " + tail)
+
+
+@pytest.mark.parametrize("tail", ["stalemate doesn’t count", "stalemate is not allowed", "stalemate would be a failure"])
+def test_chess_ending_exclusion_is_not_an_alternative(tail):
+    goal = "Play chess and end with checkmate, " + tail
+    assert game.requested(goal)
+    assert game.win_shown(goal, "white won by checkmate")
+    assert not game.win_shown(goal, "draw by stalemate")
+
+
+@pytest.mark.parametrize("alternatives", ["stalemate or end in a draw by repetition",
+                                         "end in stalemate, repetition, or end in a draw by agreement"])
+def test_chess_ending_options_qualify_the_whole_list(alternatives):
+    goal = "Play chess and end with checkmate if possible, otherwise " + alternatives
+    assert game.requested(goal)
+    assert game.win_shown(goal, "draw by repetition")
+    assert not game.win_shown(goal, "white won on time")
+    assert game.requested(goal + ", if possible.")
+    assert game.win_shown(goal + ", if possible.", "white won on time")
+
+
 @pytest.mark.parametrize("goal, result, ok", [
+    ("Play chess until checkmate if possible", "white won on time", True),
+    ("Play chess until checkmate, if possible", "white won on time", True),
+    ("Play chess and end with checkmate", "white won on time", False),
+    ("Play chess, if possible, end with checkmate", "white won on time", True),
+    ("Play chess and try to checkmate", "white won on time", True),
+    ("Play chess until checkmate, then recap if possible", "white won on time", False),
+    ("Play chess and end with checkmate if possible, otherwise stalemate", "white won on time", False),
+    ("Play chess and end with checkmate if you can, otherwise end with stalemate", "draw by stalemate", True),
+    (TWO_PREFERENCES, "white won on time", True),
+    (THREE_CHOICES, "white won on time", False),
+    (THREE_CHOICES, "white won", False),
+    (THREE_CHOICES, "white won by checkmate", True),
+    (THREE_CHOICES, "draw by stalemate", True),
+    (THREE_CHOICES, "draw by repetition", True),
+    (THREE_CHOICES + ", if possible", "white won on time", True),
+    (THREE_CHOICES + " if you can, please.", "white won on time", True),
+    (THREE_CHOICES + ". Also end with stalemate.", "draw by repetition", False),
+    (THREE_CHOICES + ". Also end with stalemate.", "stalemate", True),
+    (TWO_PREFERENCES + " please, otherwise end in a draw by repetition", "white won on time", False),
+    ("Play chess and end with checkmate if possible, otherwise if possible, end with stalemate, "
+     "otherwise a draw by repetition", "white won by checkmate", True),
+    ("Play chess and end with checkmate if possible, but end with stalemate", "white won by checkmate", False),
+    ("Play chess and end with checkmate if possible, otherwise stalemate, repetition, or a draw by agreement will do",
+     "draw by repetition", True),
+    ("Play chess until checkmate or stalemate", "you lost by checkmate", True),
+    ("Play chess until checkmate or stalemate", "stalemate", True),
+    ("Play chess until checkmate or stalemate. If you end with checkmate, tell me how you did it.", "stalemate", True),
+    ("Play chess until checkmate or stalemate. Tell me whether you end with checkmate.", "stalemate", True),
+    ("Play chess until checkmate or stalemate. When you win by checkmate, report it.", "stalemate", True),
+    ("Play chess until checkmate or stalemate. Also end with checkmate.", "stalemate", False),
+    ("Play chess until checkmate or stalemate if possible", "white won on time", True),
+    ("Play chess and stop at checkmate or stalemate", "draw by agreement", False),
+    ("Play chess and win by checkmate", "you won by timeout", False),
+    ("Play chess and win by checkmate", "you lost by checkmate", False),
+    ("Play chess and win by checkmate", "you won by checkmate", True),
+    ("Play chess against a bot trained to win by checkmate", "white won on time", True),
+    ("Play chess and tell me if it was checkmate", "white won on time", True),
     ("Play chess until checkmate", "white won by timeout", False),
     ("Play chess until checkmate", "checkmate", True),
     ("Play chess till checkmate", "you lost by checkmate", True),

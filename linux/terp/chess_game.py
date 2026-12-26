@@ -150,6 +150,56 @@ DRAW = re.compile(r"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)
 OPPOSING = re.compile(r"\b(?:against|versus|vs\.?|(?:play|playing|chess|lichess|game|match|as white|as black) with) (?:me|us)\b", re.I)
 WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out))\b")
 
+# Only bind preferences and alternatives that belong to the finish itself.
+# "Then recap if possible" cannot turn a required checkmate into a preference.
+END_OPTION = r"if (?:(?:at all )?possible|(?:you|we) (?:can|get the chance))"
+END_PREFIX = rf"(?:{END_OPTION}|try to|aim to|preferably|ideally),? (?:please )?"
+END_ACTION = r"(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by)"
+DRAW_REASON = r"(?:stalemate|repetition|agreement|insufficient material)"
+END_CHOICE = rf"(?:a )?(?:checkmate|(?:draw by )?{DRAW_REASON})"
+END_ITEM = rf"(?:{END_ACTION} )?{END_CHOICE}"
+END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
+END_TAIL = r"(?=$|[.,;:!?]| (?:and|then|but|please|for me|as|against|with|on|in)\b)"
+END_BOUNDARY = re.compile(END_TAIL)
+# A comma can introduce an exclusion. Only 'or' joins a list, even when
+# the last item repeats the verb ("stalemate or end in a draw by repetition").
+END_LIST = (rf"{END_CHOICE}(?:(?:, {END_ITEM})*,? or {END_ITEM}"
+            rf"(?={END_TAIL}| (?:will do|{END_OPTION}|{END_LINK})\b))?(?: will do)?")
+END_CLAUSE = re.compile(rf"\b(?P<before>{END_PREFIX})?(?P<action>{END_ACTION}) "
+                        rf"(?=(?:a )?(?:checkmate|stalemate|draw by )){END_LIST}\b")
+END_SUFFIX = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?(?={END_TAIL}| {END_LINK}\b)")
+END_FALLBACK = re.compile(rf"[,.;:]? {END_LINK},? (?:please )?(?P<before>{END_PREFIX})?(?:{END_ACTION} )?"
+                          rf"{END_LIST}(?={END_TAIL}| (?:{END_LINK}|{END_OPTION})\b)")
+END_MENTION = re.compile(
+    r"\b(?:if|when|whether|unless|in case|how|why) (?:(?:you|we|i|they|it|the (?:game|match)) )?"
+    r"(?:(?:can|could|did|do|should|might|happen to|manage to|eventually|actually|ever|also) )*$")
+
+
+def _endings(line: str) -> tuple[str, list[tuple[str, ...]]]:
+    """Remove only complete finish clauses. Each independent requirement
+    accepts its connected alternatives through the last mandatory choice."""
+    remaining, groups = [], []
+    cursor = 0
+    while clause := END_CLAUSE.search(line, cursor):
+        remaining.append(line[cursor:clause.start()])
+        # A report about a possible finish doesn't narrow the permitted results.
+        mention = clause["action"].startswith(("end ", "win ")) and END_MENTION.search(remaining[-1])
+        choices, required = [], 0
+        part = clause
+        while part:
+            choices.extend(re.findall(rf"checkmate|{DRAW_REASON}", part[0]))
+            option = END_SUFFIX.match(line, part.end())
+            if not (part["before"] or option):
+                required = len(choices)
+            cursor = option.end() if option else part.end()
+            part = END_FALLBACK.match(line, cursor)
+        if not END_BOUNDARY.match(line, cursor):
+            remaining.append(line[clause.start():cursor])  # unknown limit
+        elif required and not mention and (clause["action"] != "win by" or WIN_GOAL.match(line) or WANTS_WIN.search(line)):
+            groups.append(tuple(dict.fromkeys(choices[:required])))
+    remaining.append(line[cursor:])
+    return " ".join(remaining), groups
+
 
 @dataclass(frozen=True)
 class Request:
@@ -160,15 +210,16 @@ class Request:
     def wants(self, detail: str) -> bool:
         return detail in self.now or detail in self.later
 
-    def required_end(self) -> str:
-        # Only a stopping point names a required ending. "Win or draw by
-        # stalemate" still permits a win by any means.
+    def required_end(self) -> list[tuple[str, ...]]:
+        # Preserve other stopping points such as "hand control back after
+        # stalemate", without turning "try to checkmate" into a requirement.
+        remaining, groups = _endings(self.play)
         for rule in (WHOLE, AFTER):
-            for clause in rule.finditer(self.play):
+            for clause in rule.finditer(remaining):
                 last = clause[0].rsplit(" ", 1)[-1]
-                if last in ("checkmate", "stalemate"):
-                    return last
-        return ""
+                if last in ("checkmate", "stalemate") and not remaining[:clause.start()].endswith(("try ", "aim ")):
+                    groups.append((last,))
+        return groups
 
     def missing(self, result: str) -> bool:
         return (self.wants("score") and result not in SCORES
@@ -330,6 +381,7 @@ def requested(goal: str) -> bool:
     # owner explicitly asked for this whole game, with no intervening move.
     if re.search(r"\b(?:full|whole|entire) (?:chess )?(?:game|match)\b", line) and not re.search(r"\b(?:moves?|turns?)\b", line):
         line = re.sub(r"\bi(?:'ll| will) play the next one\b", "i will play the next game", line)
+    line, _ = _endings(line)
     line = WHOLE.sub(" ", AFTER.sub(" ", KEEP.sub(" ", line)))
     line = OPENING_GOAL.sub(" ", line)
     # An instruction to execute the moves or stop there overrides tactical advice.
@@ -343,17 +395,21 @@ def requested(goal: str) -> bool:
 OURS = re.compile(r"(?:(?:it(?:'s| is) )?your (?:turn|move)|you (?:are )?to move)")
 COLOR_TURN = re.compile(r"(white|black) to move")
 THEIRS = re.compile(r"(?:opponent(?:'s)? (?:turn|move)|(?:your )?opponent is thinking|waiting for (?:your |the )?opponent(?:'s move)?)")
-RESULT = re.compile(r"(?:(?:white|black|you|your opponent|opponent) (?:has |have )?(?:won|wins?|lost|loses|resigned|resigns|timed out)"
-                    r"(?: by (?:checkmate|resignation|timeout|time|abandonment|forfeit))?|checkmate|stalemate|game over|game drawn|"
-                    r"draw by (?:agreement|repetition|stalemate|insufficient material)|1-0|0-1|½-½|1/2-1/2)")
+RESULT = re.compile(r"(?:(?:white|black|you|your opponent|opponent) (?:has |have )?(?:(?:won|wins?|lost|loses) on time|"
+                    r"(?:won|wins?|lost|loses|resigned|resigns|timed out)(?: by (?:checkmate|resignation|timeout|time|abandonment|forfeit))?)"
+                    rf"|checkmate|stalemate|game over|game drawn|draw by {DRAW_REASON}|1-0|0-1|½-½|1/2-1/2)")
 SCORES = {"1-0", "0-1", "½-½", "1/2-1/2"}
 MATE_RESULT = re.compile(r"(?:(?:white|black|you|your opponent|opponent) (?:has |have )?(?:won|wins?|lost|loses)(?: by checkmate)?|1-0|0-1)")
 
 
-def _shows_end(line: str, ending: str) -> bool:
-    if ending == "stalemate":
-        return line in ("stalemate", "draw by stalemate")
-    return line == "checkmate" or bool(line.endswith(" by checkmate") and MATE_RESULT.fullmatch(line))
+def _shows_end(line: str, groups: list[tuple[str, ...]]) -> bool:
+    if line == "checkmate" or line.endswith(" by checkmate") and MATE_RESULT.fullmatch(line):
+        reason = "checkmate"
+    elif line == "stalemate" or re.fullmatch(rf"draw by {DRAW_REASON}", line):
+        reason = line.removeprefix("draw by ")
+    else:
+        return False
+    return all(reason in choices for choices in groups)
 
 
 def agrees_with_score(line: str, score: str) -> bool:
@@ -539,7 +595,8 @@ class Match:
         self.request = analyze(goal)
         self.side = _side(self.request.play) or side
         self.ending = self.request.required_end()
-        self._track_mate = self.request.wants("recap") or self.ending == "checkmate"
+        self._mate_allowed = bool(self.ending) and _shows_end("checkmate", self.ending)
+        self._track_mate = self.request.wants("recap") or self._mate_allowed
         self.wants_score = self.request.wants("score")
         self.on_return = ""
         self.aloud = True
@@ -672,7 +729,8 @@ class Match:
             elif "recap" in parts:
                 out.append(self._recap())
             if not confirmed:
-                out.append(f"I couldn't verify {self.ending} on this board.")
+                wanted = " and ".join(" or ".join(choices) for choices in self.ending)
+                out.append(f"I couldn't verify {wanted} on this board.")
             return " ".join(out)
 
         if later:
@@ -743,7 +801,7 @@ class Match:
                 self._mate = mate if not self.candidate or self._mate == mate else None
             if self.candidate and not (ours or theirs):
                 previous = self.candidate[2]
-                confirmed = (not self.ending or self.ending == "checkmate" and self._mate is not None
+                confirmed = (not self.ending or self._mate_allowed and self._mate is not None
                              or bool(proof and previous and proof[0] == previous[0] and proof[1].near(previous[1])))
                 return self._report(line, confirmed)
             self.candidate = line, spot, proof
