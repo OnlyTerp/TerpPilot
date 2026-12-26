@@ -193,6 +193,13 @@ def cards(s):
             if c != "en":
                 seen = re.sub(r'"[^"]*"', "", q); check(f"{c}: {q[:120]!r} is all in his language ({where})", not ENGLISH.search(seen), seen[:120] + " | a new question gets a line in [xx.cards] of languages.toml, once per language")
                 check(f"{c}: the bar says no English either: {card['what'][:60]!r}", card["what"] != what or what.startswith(("Press", "Type", "Send", "Open", "Run")) or below or what in ("Delete", "Standing mat: Delete"), card)
+        if c != "en":
+            scope = "“Zebra run” in Codex, “Kiwi” in Claude in the last two hours"
+            what = f"Send excerpts from {scope} to your model for a summary"
+            q, card, counts = put(s, what, "", "")
+            check(f"{c}: the summary names both chats and the period, on the bar and aloud", counts and card["what"] != what and scope in card["what"] and scope in q, (card, q))
+            all_chats = "Send excerpts from all your agents' chats since you last wrote there to your model for a summary"
+            check(f"{c}: the default scope and period are translated too", not ENGLISH.search(tongue.card(all_chats)), tongue.card(all_chats))
         for what, other in (("Delete the routine Morning run", "Delete the routine Evening run"), ('Press "Follow" on each of these 12', 'Press "Block" on each of these 12'), ("Restart the PC", "Shut the PC down"), ("Clear your shopping list, 5 things", "Empty the Recycle Bin: 5 things, 2 MB")):
             if c == "en": continue              # there it is as it was: its own "Should I?" about anything counts
             q = put(s, other, "", "")[0]; check(f"{c}: {q!r} is no question about {what!r}", not put(s, what, "", q)[2])
