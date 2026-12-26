@@ -113,7 +113,11 @@ def numbers():
                                                  ("version 2.2", "Version 2.2.1_2026-03-05", 0), ("version 2.2", "Version 2.2.2026-03-05", 0), ("version 2.2", "Version 2.2 2028-02-29", 1),
                                                  ("version 2 2", "version 2 2 2025", 0), ("version 2 2", "Version 2.2 2026-03-05", 1),
                                                  ("version 2 2", "Version 2.2 notes of 12 May", 1), ("version 2.2", "Version 22", 0), ("budget 2025", "Budget Q3 2025", 1), ("budget 2025", "Budget 2026", 0), ("order B13", "Order B133", 0), ("rider42", "rider142", 0),
-                                                 ("room 12", "open room 120 at 12", 0), ("the lease", "Lease 7", 1), ("page 2 of report 7", "Report 7, page 2", 1), ("invoice 42", "Invoice", 0)], lambda c: words.same_numbers(c[0], c[1]) == bool(c[2]))
+                                                 ("room 12", "open room 120 at 12", 0), ("the lease", "Lease 7", 1), ("page 2 of report 7", "Report 7, page 2", 1), ("invoice 42", "Invoice", 0)], lambda c: words.same_numbers(c[0], c[1], filename=True) == bool(c[2]))
+    every("a dated name cannot stand in for a shorter control label",
+          [("invoice 42", "Invoice 42 2025"), ("order B13", "Order B13 2025"), ("version2", "Version2_2025"),
+           ("version 2.2", "Version 2.2 2028-02-29"), ("invoice 42", "Invoice 42 2026-03-05")],
+          lambda c: words.same_numbers(c[0], c[0]) and not words.same_numbers(c[0], c[1]))
     every("0 to 99, with a space, a hyphen or in capitals", [(n, f(name(n))) for n in range(100) for f in (str, lambda t: t.replace(" ", "-"), str.upper)], lambda x: words.numbers(x[1]) == [str(x[0])])
     every("and among other words", range(100), lambda n: words.numbers(f"Add {name(n)} lamps, and {name(99 - n)} more.") == ["add", str(n), "lamps", "and", str(99 - n), "more"])
     # digits one after the other stay apart: a code and a phone number are no sum
