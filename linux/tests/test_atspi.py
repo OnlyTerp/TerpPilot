@@ -138,6 +138,41 @@ def test_rows(monkeypatch):
     assert rows(s)["Gift"].selected is True
 
 
+@pytest.mark.parametrize("change", ["stop", "edited", "missing", "replaced", "locked", "ok"])
+def test_form_progress_only_direct_guarded_edits(monkeypatch, change):
+    box = Thing(61, "Name", text="", states=ON | S.EDITABLE | S.FOCUSABLE)
+    board = window(box)
+    bus = Bus(monkeypatch, board)
+    s = S.AtspiScreen(board.acc, hands=object(), activate=lambda: pytest.fail("unexpected activation"))
+    r = rows(s)["Name"]
+    ref = s.field_ref(r)
+    assert ref == box.acc
+    if change == "locked":
+        box.locked = True
+    elif change == "missing":
+        box.text = None
+    elif change == "replaced":
+        ref = S.Acc(":1.120", ref.path)
+    elif change == "edited":
+        box.text = "Personal"
+    def guard():
+        if change == "stop":
+            s.stopped = lambda: True
+    if change == "ok":
+        s.set_field(r, ref, "", "Ann", guard)
+        assert box.text == "Ann"
+        box.text = "Personal"
+        with pytest.raises(S.Unsure):
+            s.set_field(r, ref, "Ann", "", guard)
+        assert box.text == "Personal"
+    else:
+        with pytest.raises(S.Halt if change == "stop" else S.Unsure):
+            s.set_field(r, ref, "", "Ann", guard)
+        assert box.text in ("", "Personal", None)
+    assert sum(method == "SetTextContents" for _, _, method in bus.asked) == int(change in ("ok", "locked"))
+    assert not any(method in ("GrabFocus", "InsertText", "DoAction") for _, _, method in bus.asked)
+
+
 def test_writing(monkeypatch):
     box = Thing(61, "Name", text="", states=ON | S.EDITABLE | S.FOCUSABLE)
     stuck = Thing(61, "Stuck", text="old", locked=True, states=ON | S.EDITABLE | S.FOCUSABLE)

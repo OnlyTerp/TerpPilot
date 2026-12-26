@@ -1296,6 +1296,39 @@ class AtspiScreen:
             return Row(self._number(f), "field", "password", secret=True)
         return Row(self._number(f), kind, flat(_or(name, "")), value)
 
+    def field_ref(self, row: Row) -> Acc | None:
+        """A real editable text box. Never a spreadsheet, spin button or secret."""
+        n = self._node(row)
+        if self._private or n.acc in self._cells or n.role in (SECRET, 52) or not n.states & EDITABLE:
+            return None
+        return n.acc
+
+    def field_text(self, row: Row) -> str | None:
+        """An unanswered query is different from a verified empty box."""
+        a = self.field_ref(row)
+        if a is None or row.secret or self._role(a) != self._node(row).role:
+            return None
+        count = ask_all([_get(a, TEXT, "CharacterCount")], .6)[0]
+        if not isinstance(count, int) or not 0 <= count <= 512:
+            return None
+        value = ask_all([(a, TEXT, "GetText", "ii", 0, count or -1)], .8)[0]
+        return value if isinstance(value, str) and len(value) == count else None
+
+    def set_field(self, row: Row, ref: Acc, expected: str, value: str, guard: Callable[[], None]) -> None:
+        """For a long form, write once through the intended control. No keys or focus fallback."""
+        self._check()
+        if ref is None or self.field_ref(row) != ref or self.field_text(row) != expected:
+            raise Unsure("the field changed before I wrote to it")
+        guard()
+        self._check()
+        if self.field_ref(row) != ref or not self._state(ref) & EDITABLE or self._role(ref) != self._node(row).role:
+            raise Unsure("the field is no longer editable")
+        if self.stopped():
+            raise Halt()
+        took = ask_all([(ref, EDIT, "SetTextContents", "s", value)], 1.5)[0]
+        if took is not True or self.field_text(row) != value:
+            raise Unsure("the field did not confirm that change")
+
     def whole(self, row: Row) -> str:
         if self._private or row.secret:
             return ""

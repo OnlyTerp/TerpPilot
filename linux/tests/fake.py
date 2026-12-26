@@ -129,6 +129,18 @@ class FakeScreen:
     def focused(self) -> Row | None:
         return self.row(self.at)
 
+    def field_ref(self, row: Row):
+        return row.id
+
+    def field_text(self, row: Row):
+        return self.whole(row)
+
+    def set_field(self, row, ref, expected, value, guard):
+        if self.field_ref(row) != ref or self.field_text(row) != expected:
+            raise Trouble("the field changed")
+        guard()
+        self.set(row, value)
+
     def whole(self, row: Row) -> str:
         now = self.row(row.id)
         return now.value if now else row.value
