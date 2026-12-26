@@ -115,7 +115,7 @@ def the_glide():
     ends = lambda text, **s: Session.ends(Fake(**{**dict(terppilot=Fake(roll=Fake(on=False)), pending=None, active=None, his_part=lambda: "", routine=lambda: False), **s}), text)
     check("the app: nothing glides, these words are not spent", not ends("stop")); go(); check("the app: stop ends the glide at once", ends("stop") and ends("that's good") and ends("wait"))
     check("the app: a question comes first, and in a job stop means all of it", not ends("stop", pending=dict(yes=None)) and not ends("stop", active="a job")); glide.let_go()
-    go(); nothing = lambda *a, **k: None; call = Fake(state="live", desktop=Fake(eager=True), host=Fake(), pending=None, no_head=nothing, dictation=Fake(on=False), held=0.0, voice=Fake(hang_up=nothing), ears=Fake(feed=nothing), instead=None, log=nothing, push=nothing, shut=nothing)
+    go(); nothing = lambda *a, **k: None; call = Fake(state="live", wake=None, desktop=Fake(eager=True), host=Fake(), pending=None, no_head=nothing, dictation=Fake(on=False), held=0.0, voice=Fake(hang_up=nothing), ears=Fake(feed=nothing), instead=None, log=nothing, push=nothing, shut=nothing)
     Session.finish(call, "The connection dropped", kept=True); check("the app: a call that broke off ends the glide, for nobody hears his stop any more", not glide.on()); glide.let_go()
 
 
