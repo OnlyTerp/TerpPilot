@@ -112,6 +112,9 @@ def plain():
     quote = ROOT / "quote.csv"; quote.write_text('Thing;Note\nTape;"24 inch\n' + "".join(f"Shop {i};row {i}\n" for i in range(20000)) + "Rossi;the last one\n", "utf-8"); check("a quote that nobody closed, with a long table behind it: it is read to its end, and not called damaged", lambda: "the last one" in papers.bits(papers.plain(str(quote), "csv"))[-1][1])
     check("keys, card and social security numbers are not kept", lambda: (lambda t: "4111" not in t and "sk-ant" not in t and "keep me" in t)(papers.bits([("", "keep me 4111 1111 1111 1111 and " + "sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz0123456789", "")])[0][1]))
     card = "4111 1111 1111 1111"
+    for raw in ("://:x@", "Authorization: Basic abcdefgh", "xoxb-abcdefghij", "123-45-6789", card):
+        expected = privacy.KEYS.sub(privacy.GONE, raw) if raw not in (card, "123-45-6789") else privacy.GONE
+        check("short credentials and spaced numbers are still hidden", lambda: expected != raw and papers.safe(raw) == expected)
     check("also when a card number crosses the cut", lambda: all("4111" not in t and "1111" not in t for _, t in papers.bits([("", "word " * (papers.BIT // 5 - 2) + card + " paid", "")])))
     check("nor does the heading give it away", lambda: "4111" not in papers.bits([(papers.under(card), "paid", "")])[0][0])
     import xml.etree.ElementTree as ET

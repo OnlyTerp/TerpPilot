@@ -436,7 +436,11 @@ S.terppilot.past = undo.Past()
 def far():                          # the same between two drives, where moving is copying and then deleting
     base = ROOT / "far"; shutil.rmtree(base, True); base.mkdir(parents=True); a, b, real = str(base / "two.txt"), str(base / "other drive.txt"), os.path.splitdrive; Path(a).write_text("two")
     os.path.splitdrive = lambda p: ("X:", "") if p == b else real(p); S.terppilot.past.busy = True
-    try: locked("two.txt", lambda: S.sys.carry(a, b, True)); why = ""
+    try:
+        with system.copy_handle(a) as handle:
+            assert handle           # Windows now denies deleting the actual source handle
+            S.sys.carry(a, b, True)
+        why = ""
     except pc.Trouble as e: why = str(e)
     finally: os.path.splitdrive, S.terppilot.past.busy = real, False
     return "open" in why and os.path.exists(a) and not os.path.exists(b) or print("    ", why, os.listdir(base))

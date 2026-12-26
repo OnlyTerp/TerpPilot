@@ -98,38 +98,36 @@ def carried(a, b, **more):
 check("Documents is a link to another drive: a file is moved there all the same", lambda: carried(A / "lease.pdf", B / "lease.pdf") == [["move", str(A / "lease.pdf"), str(B / "lease.pdf")]] and (B / "lease.pdf").stat().st_size == 500 and not (A / "lease.pdf").exists())
 def held():
     """It could be copied and not taken away: another program has it open."""
-    a, b, real = A / "held.pdf", B / "held.pdf", os.remove
-    def remove(p, *k):
-        if str(p) == str(a): raise PermissionError(13, "in use")
-        return real(p, *k)
-    with instead((system.os, "remove", remove)): return said(lambda: carried(a, b)), a.exists(), b.exists()
+    a, b = A / "held.pdf", B / "held.pdf"
+    a.write_bytes(b"x" * 500)
+    with system.copy_handle(str(a)) as h:
+        assert h
+        return said(lambda: carried(a, b)), a.exists(), b.exists()
 check("the old one is open in another program: he hears that there are two now", lambda: (lambda t, a, b: "still there" in t and "copied" in t and a and b)(*held()))
 def shielded():
     """Write-protected, as files from a CD or a camera are: Windows refuses to delete them, and renames them without a word."""
-    a, b, real = A / "shield.jpg", B / "shield.jpg", os.remove
-    def remove(p, *k):
-        if not os.stat(p).st_mode & stat.S_IWRITE: raise PermissionError(13, "access denied")
-        return real(p, *k)
+    a, b = A / "shield.jpg", B / "shield.jpg"
     a.write_bytes(b"x" * 500)
     os.chmod(a, stat.S_IREAD)
-    with instead((system.os, "remove", remove), (system.os, "rename", other_drive)): mine().carry(str(a), str(b), True, [])
+    with instead((system.os, "rename", other_drive)): mine().carry(str(a), str(b), True, [])
     return b.exists() and not a.exists() and not os.stat(b).st_mode & stat.S_IWRITE
 check("a write-protected file moves to another drive too, and stays write-protected", shielded)
 
 def gone_home(why="held", readonly=False, by="book"):
     """A file that went to another drive goes back, and it can be copied but not taken away there. Gives (is the first one there, is the one at home, was it a refusal, may it still be written to)."""
-    d = Path(tempfile.mkdtemp(dir=HOME)); (d / "far").mkdir(); a, b, real = d / "a.pdf", d / "far" / "a.pdf", os.remove; b.write_bytes(b"x" * 50); readonly and os.chmod(b, stat.S_IREAD); seen = [2]
-    def remove(p, *k):
-        if str(p) == str(b):
-            if why == "gone": real(p); raise FileNotFoundError(2, "somebody took it")
-            raise PermissionError(13, "in use")
-        if not os.stat(p).st_mode & stat.S_IWRITE: raise PermissionError(13, "access denied")
-        if seen[0]: seen[0] -= 1; raise PermissionError(13, "a scanner looks at the new one")
-        return real(p, *k)
+    d = Path(tempfile.mkdtemp(dir=HOME)); (d / "far").mkdir(); a, b = d / "a.pdf", d / "far" / "a.pdf"; b.write_bytes(b"x" * 50); readonly and os.chmod(b, stat.S_IREAD)
+    retire = system.left_behind
+    def in_use(path, *args):
+        if why == "gone":
+            b.unlink()
+            return retire(path, *args)
+        with system.copy_handle(str(b)) as h:
+            assert h
+            return retire(path, *args)
     def rename(x, y):
         if str(x) != str(y): other_drive(x, y)
     s = mine(host=Fake(said="undo that", hands=None, approve=lambda *a: True, terppilot=Fake(past=undo.Past())), save=lambda: None); s.host.addons = {}
-    with instead((system.os, "remove", remove), (system.os, "rename", rename)):
+    with instead((system, "left_behind", in_use), (system.os, "rename", rename)):
         if by == "book": lost = s.returned(dict(id=1, at=0, what="moved", made=[], did=[["move", str(a), str(b)]]))[0]
         else:
             undo.files(s.host, [(a, b)], "a.pdf")
@@ -172,6 +170,41 @@ def contested_move(change):
 check("another drive without a copy receipt keeps the original", lambda: contested_move("missing"))
 check("an edit to the original before the move finishes stays", lambda: contested_move("source"))
 check("Stop before removing the original cancels a move across drives", lambda: contested_move("stop"))
+
+def source_test(change, tag=0):
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b = root / "old.txt", root / "new.txt"
+    a.write_bytes(b"mine")
+    real, retire = system.k.GetFileInformationByHandleEx, system.left_behind
+    s, did, original, on_source = mine(), [], None, False
+    def tagged(h, kind, out, length):
+        nonlocal original, on_source
+        good = real(h, kind, out, length)
+        if kind == 18:
+            original = original or bytes(out._obj)
+            on_source = bytes(out._obj) == original
+        if kind == 0 and on_source:
+            out._obj[4] |= 0x400
+            if change == "online": out._obj[4] |= 0x400000
+        if kind == 9:
+            out._obj[1] = tag
+            return True
+        return good
+    def replace(path, *args):
+        newer = root / "replacement"
+        newer.write_bytes(b"edit")
+        os.replace(newer, path)
+        return retire(path, *args)
+    extra = (system, "left_behind", replace) if change == "swap" else (system.k, "GetFileInformationByHandleEx", tagged)
+    with instead((system.os, "rename", other_drive), extra):
+        why = said(lambda: s.carry(str(a), str(b), True, did))
+    if change == "swap": return not did and a.read_bytes() == b"edit" and b.read_bytes() == b"mine"
+    if change == "local": return len(did) == 1 and not a.exists() and b.read_bytes() == b"mine" and original is not None
+    return not did and a.read_bytes() == b"mine" and not b.exists() and "original" in why
+check("the original is replaced just before removal: the edit stays", lambda: source_test("swap"))
+check("a downloaded cloud document can move between drives", lambda: source_test("local", 0x9000001A))
+check("an online-only cloud document creates no duplicate", lambda: source_test("online", 0x9000301A))
+check("no move through a symlink or an unknown reparse tag", lambda: all(source_test("other", tag) for tag in (0xA000000C, 0x8000001A)))
 
 def contested_folder():
     a, b = A / "Album", B / "Album"
