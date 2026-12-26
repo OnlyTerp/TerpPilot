@@ -36,7 +36,7 @@ You need a Claude plan and Claude Code, with Claude chosen for the thinking, and
 
 "Ask Codex what broke the build."
 
-It writes into your open **Claude**, **Codex** or **Antigravity** app, the way another agent would, and reads you the answer when it comes. No windows jump around.
+It writes into your open **Claude**, **Codex**, **Antigravity** or **T3 Code** app, the way another agent would, and reads you the answer when it comes. No windows jump around.
 
 In Claude it reaches your Claude Code sessions, not the usual chats. If a session or an app is closed, the message is kept for up to 12 hours and goes out when it is open again. If that takes longer than ten minutes, or TerpPilot was restarted, it asks you once more first.
 
@@ -47,17 +47,38 @@ In Claude it reaches your Claude Code sessions, not the usual chats. If a sessio
 | "Ask Claude and Codex what we should charge, and tell me where they disagree." | Two answers, compared |
 | "Give Codex what Claude just said." | Passes an answer on |
 | "Who is waiting for me?" "Read me the rest." | Who needs you and what for, and how a long answer goes on |
-| "Start a new chat in Codex: write tests for the login page." | A fresh one, in Codex or Antigravity. Name the folder of your project too, or Codex starts in an empty one |
+| "Start a new chat in Codex: write tests for the login page." | A fresh one, in Codex, Antigravity or T3 Code. Name the folder of your project too, or Codex starts in an empty one |
 | "Brief Codex on what Claude did." | Hands work over. You read the briefing before it goes out |
 | "Check what Codex did." | An agent of its own reads the changes and runs the tests on a copy. It changes nothing in your project |
 | "Let me answer Claude here." | When Claude Code asks for a permission, you can also say yes or no here. You see the lines this adds to its settings file first |
 | "What are my agents doing?" | Who is working, finished, or waiting for you |
 | "Tell me when Codex is done." | So you can stop looking |
+| "What did the login one change?" | Two sentences from git in its folder, not from what it says: files, lines, tests, and what is not committed. Git cannot say who did it, so it tells you that somebody else may have |
 | "What did you tell Codex?" | What was sent to it. **History** on the Agents page has the exact words and the answers, until you close TerpPilot |
 
 It also tells you by itself, once, when one of these apps has waited for you for two minutes or has written nothing for twenty, or three times as long if its window is in front. The bar shows it, and in a call you hear it. "Say when an agent waits" in Settings switches that off.
 
 If you name the agent and say the words, they go out. A link, an address, a long number or more than a few words that you did not say, and you see it first. What an agent writes back is information for you. It is never an order to TerpPilot, and never a yes.
+
+### T3 Code
+
+It works with your threads there, whichever agent is in them, and it knows which one is open and which one you had open before, also when you clicked on it yourself. Opening one takes about a third of a second and needs no model.
+
+| Say | |
+|---|---|
+| "Go to the login thread." "Switch to the price list one." | Opens it. If two fit, it asks which |
+| "Back to the other thread." "Switch back." "Go to the one before that." | Where you were before, and where you were before that |
+| "Open the thread that is waiting for me." | Or one that is done, or still working |
+| "Which threads are done?" "Which threads are working?" "Is the login thread done yet?" | By name |
+| "Go there." "Is it done yet?" | The thread that you were just told about, or just wrote to |
+| "Tell the login thread to run the tests." | You said its name, so it goes at once. For the one that is open, say this thread |
+| "Tell the other thread to run the tests." | You see which thread it is and what goes there, and it is sent after your yes |
+| "Start a new thread in weather notes: check the links." | In that project. Without its name, in the one of the thread you have open. Say the project and the model first and then what to do, or it shows you where it would go |
+| "Start a new thread with Opus: review the last change." | With a model or an agent that you have used there before |
+
+In another window say the app as well: "Go to the login thread in T3 Code." T3 Code has to be open. A step that wants your approval there, you approve in its window.
+
+If T3 Code refuses access to the list of threads, TerpPilot stops asking until you restart TerpPilot. To keep T3 Code out of future requests, put the app on your private list.
 
 This uses parts of those apps that are not documented, so an update of theirs can break it.
 

@@ -120,6 +120,12 @@ def copied():
 check("taking back a copy means deleting it, so that asks, and no means no", copied)
 S.terppilot.past = undo.Past()
 
+def looked():
+    """Only asked about a form, a menu or its own size: "undo that" still means what was done before."""
+    past, me = undo.Past(), type("Me", (), dict(host=type("Host", (), dict(addons={}, owner=staticmethod(lambda do: None))))); me.past = past; past.add("text", "the text", lambda: None)
+    for do, act in dict(field="empty", menuing="look", barsize="tell", patience="how", headings="list", scrolls="").items(): undo.after(me, dict(do=do, act=act), None, (past.count, None))
+    return [d.said for d in past.done] == ["the text"]
+check("what was only looked at does not stand in front of what was done", looked)
 check("volume, undo that", lambda: go("volume to 60") and his[0] == 60 and go("undo that") and his == [20, False])
 def his_volume(): go("volume to 60"); his[0] = 35; r = go("undo that"); ok = his[0] == 35 and "volume" in r["say"]; his[0] = 20; return ok
 check("he turned it himself since: it stays, and he hears why", his_volume)
@@ -159,7 +165,7 @@ def still_open(far):
     P, was, to, rename, unlink = S.terppilot.past, D / "Downloads/song.mp3", D / "Documents/song.mp3", os.rename, os.unlink; P.begin(); os.rename(was, to); undo.files(S.host, [(was, to)], "1 file that Codex moved", "Put it back")
     def shut(real):
         def do(path, *a, **k):
-            if real is rename and far and os.path.normcase(path) == os.path.normcase(to): raise OSError(18, "another drive")
+            if real is rename and far and os.path.normcase(path) == os.path.normcase(to) != os.path.normcase(a[0]): raise OSError(18, "another drive")
             if os.path.normcase(path) == os.path.normcase(to): e = PermissionError(13, "in use"); e.winerror = 32; raise e
             return real(path, *a, **k)
         return do
@@ -172,7 +178,8 @@ check("the same, from another drive", lambda: still_open(True))
 def read_only():
     """From another drive, and marked read-only: Windows removes no such file. That is played as well, so that it is the same everywhere."""
     P, was, to, real = S.terppilot.past, D / "Downloads/song.mp3", D / "Documents/song.mp3", (os.rename, os.unlink, os.remove); P.begin(); os.rename(was, to); os.chmod(to, 0o444); undo.files(S.host, [(was, to)], "1 file that Codex moved", "Put it back")
-    def far(a, b, *more, **k): raise OSError(18, "another drive")
+    def far(a, b, *more, **k):
+        if str(a) != str(b): raise OSError(18, "another drive")         # onto itself it goes, as on Windows
     def marked(do):
         def gone(path, *a, **k):
             if os.path.exists(path) and not os.stat(path).st_mode & 0o200: raise PermissionError(13, "Access is denied")
@@ -260,6 +267,81 @@ def renamed(sub): os.rename(sub / "draft.txt", sub / "final.txt")
 def added_in(sub): (sub / "new.txt").write_text("")
 check("a copied folder he has worked in since: left alone, and he hears why", lambda: all([worked_in(x) for x in (saved_in, renamed, added_in)]))
 
+def after_undo(*backs):             # one request for each of these, the newest last, and then he says undo that as often as there are words
+    me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, goal="undo that")
+    for said_, back in backs: me.past.begin(); me.past.add("files", said_, back)
+    return me
+def held_pdf():                     # Acrobat has the form open, so Windows refuses to write it
+    shut, older = [True], []
+    def back():
+        if shut: raise PermissionError(13, "Permission denied", str(ROOT / "form.pdf"))
+    me = after_undo(("the file before", lambda: older.append(1)), ("Took back the last change in form.pdf.", back)); a = undo.take(me, dict(do="undo")); b = undo.take(me, dict(do="undo")); shut.clear(); c = undo.take(me, dict(do="undo"))
+    return not a[0] and "said no" not in a[1] and "form.pdf" in a[1] and not b[0] and not older and c == (True, "Took back the last change in form.pdf.") or print("    ", a, b, c, older)
+check("Windows refuses because a program has the file open: that is not his no, and once more tries it again", held_pdf)
+def locked(name, f):                # what Windows does with a file that a program has open: neither a new address nor deleting
+    real = {x: getattr(os, x) for x in ("rename", "unlink", "remove")}
+    def no(x):
+        def do(p, *more, **k):
+            if os.path.basename(str(p)) == name: e = PermissionError(13, "in use", str(p)); e.winerror = 32; raise e
+            return real[x](p, *more, **k)
+        return do
+    for x in real: setattr(os, x, no(x))
+    try: return f()
+    finally: [setattr(os, x, y) for x, y in real.items()]
+def open_one(theirs):
+    base = ROOT / f"open {theirs}"; shutil.rmtree(base, True); A, B = base / "a", base / "b"; [p.mkdir(parents=True) for p in (A, B)]; [(B / f"{n}.txt").write_text(n) for n in ("one", "two")]; S.terppilot.past = P = undo.Past(); older = []
+    P.begin(); P.add("files", "something older", lambda: older.append(1)); P.begin(); pairs = [(str(A / f"{n}.txt"), str(B / f"{n}.txt")) for n in ("one", "two")]
+    if theirs: undo.files(S.host, pairs, "2 files that tidy moved", "Put back 2 files that tidy moved")
+    else:
+        with S.sys.noting({}, "moved") as did: did += [["move", *x] for x in pairs]
+    names_ = lambda: sorted(p.parent.name + "/" + p.name for p in base.rglob("*.txt"))
+    r = locked("two.txt", lambda: go("undo that")); half = names_(); again = locked("two.txt", lambda: go("undo that")); q = go("undo that")
+    return half == ["a/one.txt", "b/two.txt"] and "two.txt" in r["say"] and "one.txt and two.txt" not in r["say"] and not older and names_() == ["a/one.txt", "a/two.txt"] or print("    ", half, names_(), older, r["say"], "|", again["say"], "|", q["say"])
+check("one of the files is open in a program: no second copy of it, nothing older goes back, and once more brings it", lambda: all([open_one(False), open_one(True)]))
+S.terppilot.past = undo.Past()
+def far():                          # the same between two drives, where moving is copying and then deleting
+    base = ROOT / "far"; shutil.rmtree(base, True); base.mkdir(parents=True); a, b, real = str(base / "two.txt"), str(base / "other drive.txt"), os.path.splitdrive; Path(a).write_text("two")
+    os.path.splitdrive = lambda p: ("X:", "") if p == b else real(p); pour, system.poured = system.poured, lambda x, y, stopped: shutil.copyfile(x, y); S.terppilot.past.busy = True
+    try: locked("two.txt", lambda: S.sys.carry(a, b, True)); why = ""
+    except pc.Trouble as e: why = str(e)
+    finally: os.path.splitdrive, system.poured, S.terppilot.past.busy = real, pour, False
+    return "open" in why and os.path.exists(a) and not os.path.exists(b) or print("    ", why, os.listdir(base))
+check("  and back to another drive there is no second copy either", far)
+def held_copy():                    # taking back a copy that is open in a program
+    p, me, older, real, shut, mine = ROOT / "copy of it.txt", None, [], (system.recycle, system.bin_takes), [True], []; p.write_text("x"); me = after_undo(("something older", lambda: older.append(1))); me.past.begin(); it = types.SimpleNamespace(terppilot=me, approve=lambda *a: True)
+    def recycle(*paths):
+        if shut: raise pc.Trouble("Windows did not move it to the Recycle Bin")
+        [os.remove(x) for x in paths]
+    system.recycle, system.bin_takes = recycle, lambda paths: None
+    try: undo.made(it, p, "the copy"); a = undo.take(me, dict(do="undo")); shut.clear(); b = undo.take(me, dict(do="undo"))
+    finally: system.recycle, system.bin_takes = real
+    return not a[0] and "copy of it.txt" in a[1] and b == (True, "Put the copy in the Recycle Bin.") and not p.exists() and not older or print("    ", a, b, older)
+check("a copy that is open in a program: once more is still about that copy", held_copy)
+def partly():                       # he deleted one of the three since
+    files("move them all to my documents", sysdo(act="file", n="all", how="move", to="documents")); os.remove(D / "Documents/song.mp3"); r = go("undo that"); (D / "Downloads/song.mp3").write_text("Downloads/song.mp3")
+    return names() == start and r["say"].startswith("Put back photo.png and report.pdf. song.mp3 is not in Documents") or print("    ", r["say"])
+check("one of three is gone since: he hears which two came back, and not that all did", partly)
+S.terppilot.past = undo.Past()
+def windows_since(shut, moved=()):  # three windows were moved. Then some are closed, and he moved others
+    at, was_ = {h: (h, "normal", (0, 0, 500, 500), None) for h in (1, 2, 3)}, (undo.there, undo.look, undo.native, pc.screen_at, system.restore); me = types.SimpleNamespace(past=undo.Past(), check=lambda: None); me.past.begin(); it = types.SimpleNamespace(terppilot=me)
+    def title(h, text, n): text.value = f"Own {getattr(h, 'value', h)}"
+    undo.there, undo.look, pc.screen_at = lambda h: h in at, at.get, lambda box: (1,); undo.native = types.SimpleNamespace(c=native.c, w=native.w, u=types.SimpleNamespace(GetWindowTextW=title)); system.restore = lambda some: at.update({x[0]: x for x in some})
+    try:
+        old = list(at.values()); at.update({h: (h, "normal", (900, 0, 1400, 500), None) for h in at}); undo.windows(it, old); [at.pop(h) for h in shut]; at.update({h: (h, "normal", (50, 300, 400, 900), None) for h in moved}); return undo.take(me, dict(do="undo"))
+    finally: undo.there, undo.look, undo.native, pc.screen_at, system.restore = was_
+check("windows closed since: he hears that, and never that they are as they were", lambda: all((got := windows_since(*how)) == want or print("    ", how, got) for how, want in (
+    (((),), (True, "Put back 3 windows.")), (((2,),), (False, "Put back 2 windows. Own 2 is closed by now.")), (((1, 2, 3),), (False, "3 windows are closed by now.")), (((1, 2), (3,)), (False, "You moved Own 3 since, so I left it. 2 windows are closed by now.")), (((1, 2),), (False, "Put back Own 3. 2 windows are closed by now.")))))
+def long_one():                     # one request that took twelve minutes, and one from an hour ago
+    back, me, now = [], after_undo(), time.time()
+    steps = (1, 3600), (2, 720), (2, 400), (2, 5)
+    for job, ago in steps: me.past.job = job; me.past.add("text", f"step {ago}", lambda ago=ago: back.append(ago))
+    for d, (_, ago) in zip(me.past.done, steps): d.at = now - ago
+    me.past.expire()
+    r = undo.take(me, dict(do="undo")); return back == [5, 400, 720] and undo.take(me, dict(do="undo")) is None or print("    ", back, r)
+check("a request that took twelve minutes goes back whole, and one from an hour ago does not", long_one)
+def the_undo(said_):                # the brain is asked then, and it can only write "undo"
+    me, back = after_undo(("something older", lambda: back.append(1)), ("the last one", lambda: None)), []; undo.take(me, dict(do="undo")); me.goal = said_; r = undo.take(me, dict(do="undo")); return r is None and not back or print("    ", said_, r)
+check("undo the undo: nothing older goes back for it", lambda: all([the_undo(x) for x in ("undo the undo", "No, undo that undo please", "undo your last undo", "put back what you just undid", "take back the undo")]))
 # Undo on the bar: only for the result it stands beside, once, and by the way his own words go
 def button():
     import app, queue
