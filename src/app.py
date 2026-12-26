@@ -2768,6 +2768,8 @@ class Session:
             if yes and self.too_early(p, began, put):
                 return
             others = yes and (self.speakers.others() or self.live(p) or self.played(text))
+            if yes and not others:              # played() may have waited for what the PC was playing
+                others = self.speakers.others()
             if yes and (why := access.doubt(asked, began, others)):
                 p["doubts"] = p.get("doubts", 0) + 1
                 return self.speak(why) if p["doubts"] < 4 else None
@@ -2811,6 +2813,9 @@ class Session:
         label = re.sub(r"^(?:Press|Answer) |[\"\u201c\u201d]", "", re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0])         # not what is written in the message
         asked, said = {card.get("does"), effects.DOES.get(effects.effect(label))}, effects.effect(text)
         drops, sends = effects.DOES["delete"], {effects.DOES["send"], effects.DOES["post"]}
+        # "Envoie-le" only answers a question about sending, even when the button says "Delete" in another language.
+        if tongue.wants("yes_send", text) and not sends & asked or tongue.wants("yes_delete", text) and drops not in asked:
+            return True
         gives = bool(asked & (sends | {effects.DOES["buy"]})) or re.match(r"(?i)(?:post|submit|reply|tweet|comment|share|transfer)\b", label)         # "Post" alone has no kind of its own
         return said == "delete" and bool(gives) and drops not in asked or said in ("send", "post") and drops in asked and not sends & asked
 

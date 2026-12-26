@@ -280,6 +280,11 @@ def look(lines, title="", at=None, before="", known=None):
 
 def ticks(sign):
     """Is a clock running in the lines that a yes would be about? Then none holds, because they are different ones a second later."""
+    if isinstance(sign, tuple):       # earlier versions gave the two halves of the cursor line separately
+        before, after, above = sign
+        sign = [*above, before + after]
+    elif sign and len(sign) >= 2 and sign[-1].startswith(sign[0]):
+        sign = sign[1:]              # the prefix only marks the cursor. Read the clock on the complete line.
     return any(WORK.search(x) and re.search(r"\b\d+ ?[ms]\b", x) for x in sign or ())
 
 

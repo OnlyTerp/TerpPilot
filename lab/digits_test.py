@@ -46,6 +46,7 @@ def words_alone():
     for t in ("14", "bigger numbers", "links only", "only the buttons", "drag 5 to 12", "right click 14", "click for", "hover over 14"): check(f"nothing while none are up: {t}", not q(t), q(t))
     d.shown = s
     for t in ("don't click 14", "don't type hello into 7", "click the red button", "open 3 tabs", "what is 14", "press enter", "click", "scroll down", "I got 14 of them"): check(f"left alone: {t}", not q(t), q(t))
+    for t in ("click one and twelve", "check one and eleven", "type hello into one and twelve", "click one and"): check(f"not one number: {t}", not q(t), q(t))
     check("click twenty waits for the three", q("click twenty").get("more") and q("click 1").get("more") and not q("click 23").get("more") and not q("click 7").get("more"))
     check("four after the word number, but it may go on", all((q(f"click number {w}").get("n"), q(f"click number {w}").get("more")) == (n, True) for w, n in dict(to=2, ate=8, **{"for": 4}).items()))
     d.host.said = "Click for."; s.marks = {i: dict(role="Button", label=f"B{i}") for i in range(1, 60)}

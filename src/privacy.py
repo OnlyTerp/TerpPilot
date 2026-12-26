@@ -136,23 +136,41 @@ flat = lambda text: " ".join(re.sub(r"[^\w]+", " ", words.pluses(re.sub(r"(?i)\.
 class Names:
     """The list he makes, one name per line in data/private.txt. "not Bitwarden" opens a password manager again."""
 
+    UNREAD = ["everything"]
+
     def __init__(self, path=None):
         self.path, self.stamp, self.list, self.free, self.tests = path and Path(path), None, [], set(), []
+        self.lock = threading.RLock()
         self.sites, self.programs = {}, {}      # window -> its title and address when it was last read; (window, process) -> program
 
     def all(self):
+        with self.lock:
+            return self.load()
+
+    def load(self):
+        if not self.path:
+            return self.list
+        def version():
+            s = self.path.stat()
+            return s.st_mtime_ns, s.st_size, s.st_ino
+
         try:
-            stamp = self.path.stat().st_mtime_ns if self.path else None
-        except OSError:
-            stamp = None
-        if stamp != self.stamp:
             try:
-                lines = [x.strip() for x in self.written().splitlines()] if stamp else []
-            except OSError:                     # another program has it open: what was private stays private
+                stamp = version()
+            except FileNotFoundError:
+                stamp = "missing"
+            if stamp == self.stamp:
                 return self.list
-            self.list = [x for x in lines if x and not x.startswith("#") and not x.casefold().startswith("not ")]
-            self.free = {flat(x[4:]) for x in lines if x.casefold().startswith("not ")}
-            self.tests, self.stamp = [(n, *self.test(n)) for n in self.list], stamp
+            lines = [x.strip() for x in self.written().splitlines()] if stamp != "missing" else []
+            if stamp != "missing" and version() != stamp:
+                raise OSError("private list changed during the read")
+        except OSError:                         # an older list can miss a name he just added. File and history searches must match everything too
+            self.stamp = None
+            self.list, self.free, self.tests = self.UNREAD, set(), [("everything", "", re.compile(""), "", "everything")]
+            return self.list
+        self.list = [x for x in lines if x and not x.startswith("#") and not x.casefold().startswith("not ")]
+        self.free = {flat(x[4:]) for x in lines if x.casefold().startswith("not ")}
+        self.tests, self.stamp = [(n, *self.test(n)) for n in self.list], stamp
         return self.list
 
     def written(self):
@@ -174,17 +192,33 @@ class Names:
 
     def hides(self, app="", title="", url=""):
         """The name on his list that this is, or nothing."""
-        names, program = self.all(), flat(app)
-        if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in self.free:
+        with self.lock:
+            names, free, tests = self.all(), self.free, self.tests
+        if names is self.UNREAD:
+            return "everything"
+        return self._match(app, title, url, free, tests)
+
+    def private_targets(self, targets):
+        """One consistent list for pruning. Unknown must block use without erasing history."""
+        with self.lock:
+            if self.all() is self.UNREAD:
+                return None
+            free, tests = self.free, self.tests
+        return {name for name in targets if self._match(name, name, "", free, tests)}
+
+    @staticmethod
+    def _match(app, title, url, free, tests):
+        if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in free:
             return m[0]
-        if VAULTS.search(url or "") and not any(f.replace(" ", "") in url.casefold() for f in self.free):
+        if VAULTS.search(url or "") and not any(f.replace(" ", "") in url.casefold() for f in free):
             return "a password manager"
-        if not names:
+        if not tests:
             return None
+        program = flat(app)
         shown = words.site(title)        # "Google" is a site here, and not every window of Google Chrome
         said, host = flat(shown), (urlsplit(url or "").hostname or "").casefold()
         ends = {flat(p) for p in re.split(r" [-|\u2013\u2014/] | \u2022 ", str(title or ""))} | ({flat(title).split()[-1]} if shown != str(title or "") else set())
-        for name, plain, words_, home, joined in self.tests:
+        for name, plain, words_, home, joined in tests:
             if plain and (words_.search(program) or joined == program.replace(" ", "") or plain in ends or len(joined) > 2 and words_.search(said) or
                           home and (host == home or host.endswith("." + home)) or joined in (host.replace("-", "").split(".")[:-1] or [host])):
                 return name
@@ -212,7 +246,10 @@ class Names:
         name = " ".join(str(name or "").split())[:60]
         if len(flat(name)) < 1 or flat(name) in ("it", "this", "that", "me", "him", "her", "them", "us", "you", "everything", "anything"):
             raise Trouble("say which app or site")
-        if not self.hides(name, name):
+        hidden = self.hides(name, name)
+        if self.list is self.UNREAD:
+            raise Trouble("I could not read the private list")
+        if not hidden:
             self.write(self.lines() + [name])
         return name
 
@@ -226,8 +263,14 @@ class Names:
         self.write(rest)
 
     def lines(self):
-        self.all()
-        return [x for x in self.written().splitlines() if x.strip()] if self.path.exists() else []
+        if self.all() is self.UNREAD:
+            raise Trouble("I could not read the private list")
+        try:
+            return [x for x in self.written().splitlines() if x.strip()]
+        except FileNotFoundError:
+            return []
+        except OSError:
+            raise Trouble("I could not read the private list")
 
     def write(self, lines):
         pc.keep(self.path, "".join(x + "\n" for x in lines))
@@ -254,6 +297,42 @@ CLOSED = "it is private: he asked for {} to be left alone"
 
 
 # ---- what is on disk ---------------------------------------------------------
+def discard(paths, since):
+    held = []
+    for path in paths:
+        try:
+            with pc.KEEPS.get(os.path.normcase(path.with_suffix("")), threading.Lock()):     # let an active pc.keep finish
+                if not since or path.lstat().st_mtime >= since:
+                    path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            held.append(path.name)
+    return held
+
+
+def copies(data, since):
+    """A failed save or a power cut can leave a second copy. Only our own names, even when the part is switched off."""
+    paths = [data / name for name in ("agents_open.new", "habits.new", "agents.cut", "agents.old.cut", "feedback.cut")]
+    paths += [data / f"{name}.new" for name, _, goes in FILES if goes and (not since or "." in name)]
+    return paths
+
+
+def unfinished(data, since):
+    held = discard(copies(data, since), since)
+    if since:                                   # the wipe takes these folders whole
+        for folder, pattern in (("calls", r".+\.cut"), ("memory", r"(learned|noticed|pins)\.json\.new"), ("lists", r".+\.txt\.new"),
+                                ("backups", r"(names|once|\d+(\.result)?)\.new"), ("addons-data", r"(skills|meetings)\.json\.new")):
+            try:
+                if not os.lstat(data / folder).st_file_attributes & 0x400:     # never through a link
+                    held += discard((p for p in (data / folder).iterdir() if re.fullmatch(pattern, p.name, re.I)), since)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                held.append(folder)
+    return held
+
+
 def cut(path, stays):
     """Rewrite a file with only the lines that stay. Gives how many went."""
     try:
@@ -450,12 +529,21 @@ class Privacy:
         """What there is, in his words: "12 call logs", "1 timer"."""
         data, s, out = Path(self.host.data), self.host.s, []
         habits = getattr(self.host.addons.get("habits"), "state", {})
-        count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (len(s.notes.all()), len(s.timers.all) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", "?")), len(list(data.glob("calls/*.jsonl"))),
+        try:
+            notes = len(s.notes.all(True))
+        except Trouble:
+            notes = None                        # name the file's contents even when we cannot count them
+        count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (notes, len(s.timers.all) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", ())), len(list(data.glob("calls/*.jsonl"))),
                                                                                     sum(len(habits.get(x, ())) for x in ("routines", "watchers", "schedules")) + bool(habits.get("course")))))
+        for name, owner in (("timers.json", s.timers), ("calendar.json", self.host.addons.get("agenda")), ("habits.json", self.host.addons.get("habits"))):
+            if owner is None or getattr(owner, "unread", False):
+                count[name] = None
         for name, what, goes in FILES:
             n = count.get(name)
             if goes and (data / name).exists() and n != 0:
                 out.append(f"{n} " + (re.sub(r"s\b", "", what, count=1) if n == 1 else what) if n and name != "habits.json" else what)
+        if any(path.exists() for path in copies(data, 0)):
+            out.append("unfinished saves")
         return out
 
     def wipe(self, step, _):
@@ -505,7 +593,8 @@ class Privacy:
         for name in ("skills", "meetings"):
             if a := self.host.addons.get(name):
                 a.forget()
-        left = [name for name, _, goes in FILES if goes and not (self.gone(data / name) and self.gone(data / f"{name}.new"))]          # .new: half written when the power went
+        left = [name for name, _, goes in FILES if goes and not self.gone(data / name)]
+        left += unfinished(data, 0)
         left += self.notes(0)
         if left:
             raise Trouble(f"most of it is deleted, but another program is holding {', '.join(left)}")
@@ -523,7 +612,33 @@ class Privacy:
     def agents(self, since):
         """What was said to the other AI apps from then on, and what is on its way there."""
         agents = self.host.addons.get("agents")
-        return agents.forget(since) if agents else ("", True)
+        if agents:
+            return agents.forget(since)
+        if not since:
+            return "", True                     # the wipe takes the whole file
+        path = Path(self.host.data) / "agents_open.json"
+        try:
+            before = os.lstat(path)
+            if before.st_file_attributes & 0x400:
+                return "", False
+            from agents import Agents
+            queue = Agents.saved(path)
+            if queue is None:
+                return "", False
+            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"))}
+            if left != queue:
+                now = os.lstat(path)
+                if (before.st_ino, before.st_size, before.st_mtime_ns) != (now.st_ino, now.st_size, now.st_mtime_ns):
+                    return "", False
+                if left["open"] or left["kept"]:
+                    pc.keep(path, json.dumps(left, ensure_ascii=False))
+                else:
+                    path.unlink()
+        except FileNotFoundError:
+            pass
+        except (OSError, Trouble, ImportError):
+            return "", False
+        return "", True
 
     def gone(self, path):
         """Deletes a file, or a folder with what is in it. Never follows a link out of the folder."""
@@ -565,7 +680,7 @@ class Privacy:
         if memory := self.host.addons.get("memory"):
             memory.show()
         if held:
-            raise Trouble(f"I forgot {told}, but another program is holding {', '.join(held)}.{lost}".rstrip("."))
+            raise Trouble(f"I could not finish forgetting {told}. I could not clear {', '.join(dict.fromkeys(held))}.{lost}".rstrip("."))
         return f"Done, I forgot {told}." + lost + (" What you told me to remember before I last started has no date, so that stays." if undated else "") + self.elsewhere()
 
     def elsewhere(self):
@@ -668,6 +783,8 @@ class Privacy:
                 notices.older(data / "memory" / "noticed.json", since)
             except (Trouble, OSError):
                 held.append("noticed.json")
+        if since:
+            held += unfinished(data, since)
         held += self.notes(since)
         out = s.outside                         # what other programs asked for, and what they saw
         if not out.now:

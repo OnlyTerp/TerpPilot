@@ -211,6 +211,12 @@ def look():
     (root / "data/news.json").write_text(json.dumps(d | dict(looked=time.time() + 9e6))); h2.r.daily(); check("a clock that was wrong does not end it for ever", len(GOT) == 3 * n)
     for bad in ("", "[1]", "{"): (root / "data/news.json").write_text(bad); check(f"a damaged note about it is no trouble: {bad!r}", h2.r.kept() == {})
     GOT.clear(); (root / "data/news.json").unlink(); (root / "data/settings.json").write_text('{"news": false}'); h2.r.daily(); check("switched off: nothing goes out", not GOT, GOT)
+    read = Path.read_text
+    def held(path, *a, **k):
+        if path.name == "settings.json": raise PermissionError
+        return read(path, *a, **k)
+    with mock.patch.object(Path, "read_text", held): h2.r.daily()
+    check("  also while another program holds the settings", not GOT, GOT); GOT.clear(); (root / "data/news.json").unlink(missing_ok=True)
     (root / "data/settings.json").write_text("{}")
     with mock.patch.object(parts, "stays", lambda: True): h2.r.daily()
     check("every part on this PC: nothing goes out by itself", not GOT, GOT); r = h2.ask("Is there a new version?"); check("  and it looks when he asks", GOT and r == 'Yes, 0.3.1 is out, and you are on 0.3.0. Say "what\'s new" or "update yourself".', r)

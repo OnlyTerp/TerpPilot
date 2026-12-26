@@ -87,5 +87,8 @@ for t in ("Yes, delete this one.", "Yes, just that one."): ok(f"{t!r} is a yes t
 for t in ("Yes.", "Yes, delete them.", "Yes, do it."): ok(f"{t!r} is no yes to all 3", answer(MANY, t, many=True) is True)
 ok("the only one of a list", answer('Press "Delete" on this one', "Yes, delete this one.", many=True) is True and answer("Delete order", "Yes, that one.") is True)
 
+tongue.use("pt")
+for t in ("Sim, não tem problema?", "Sim, não há problema?", "Sim, sem problema?"): ok(f"{t!r} answers a request to send", answer("Press Send", t) is None)
+tongue.use("en")
 for b in bad[:60]: print("WRONG", b)
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))

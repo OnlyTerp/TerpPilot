@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, ROOT)
@@ -274,6 +275,146 @@ def desk(said="", yes=False, file=None, apps=None):
     h.model = Compares()
     h.brain = lambda kind="fast": h.model
     return Agents(h, Hub(apps), file), h, apps
+
+
+def queue_recovery():
+    """An unreadable queue is not empty. Retrying Forget never sends a recovered message."""
+    import msvcrt
+    from unittest.mock import patch
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    file, now = SCRATCH / "held-queue.json", time.time()
+    old, new = [dict(app="claude", id="c1", name="Pricing", text=text, answer=True, at=at) for text, at in (("earlier", now - 3600), ("recent", now))]
+    before = json.dumps(dict(kept=[old, new], open=[])).encode()
+    file.write_bytes(before)
+    with file.open("rb+") as lock, patch.object(agents.parts, "stays", return_value=True):
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        a, _, apps = desk(file=file)
+        a.resume()
+        assert not a.save() and not a.forget(now - 600)[1]
+    try:
+        assert file.read_bytes() == before and not a.save()
+        assert a.forget(now - 600)[1] and json.loads(file.read_text("utf-8")) == dict(kept=[old], open=[])
+        a.resume()                             # a slow startup finishing after Forget still cannot take up the old queue
+        assert not a.kept and not a.open and not any(x.sent for x in apps.values())
+    finally:
+        a.close()
+    for damaged in (b'{"kept":[{"text":"partial', b'{"kept":[{"name":"earlier","at":"unknown"}]}',
+                    b'{"open":[{"since":3}]}', b'{"other":["keep this"]}'):
+        file.write_bytes(damaged)
+        with patch.object(agents.parts, "stays", return_value=True):
+            a, _, _ = desk(file=file)
+        try:
+            a.resume()
+            assert not a.save() and not a.forget(now - 600)[1] and file.read_bytes() == damaged
+        finally:
+            a.close()
+
+
+def queue_writes():
+    """No receipt or delivery before a durable save. Only an explicit reopen recovers a held queue."""
+    from unittest.mock import patch
+    old = dict(app="claude", id="c1", name="Pricing", text="earlier", answer=True, at=time.time())
+    file, before = object(), json.dumps(dict(kept=[old], open=[])).encode()
+    with (patch.object(agents.parts, "stays", return_value=True),
+          patch.object(agents.agentlog, "Turn", return_value=SimpleNamespace(shut=False)),
+          patch.object(Agents, "veiled", return_value=False),
+          patch.object(pc, "bytes_of", side_effect=pc.Busy("held")) as read,
+          patch.object(pc, "keep") as write):
+        a, _, apps = desk(file=file)
+        try:
+            def resolve(name, **kw):
+                if name == "Claude":
+                    raise agents.Shut("claude", "Claude is not open")
+                return apps["codex"].list()[0]
+            sent = []
+            a.find, a.allow = resolve, lambda *args: False
+            a.deliver = lambda conv, *args, **kw: sent.append(conv["id"]) or "has it"
+            step = dict(do="agent", act="send", to=["Claude", "Codex"], text="recent")
+            for _ in range(2):
+                why = fails(lambda: a.serve(step), "did not queue", "reopen TerpPilot", "Billing in Codex")
+                assert agents.LATER not in why
+                read.side_effect, read.return_value = None, before  # readable now, but no automatic retry
+                a.resume()
+            assert sent == ["x1"] and not a.kept and not a.keeper
+            assert read.call_count == 1 and not write.called
+        finally:
+            a.close()
+
+        b, _, apps = desk(file=file)
+        try:
+            b.keeper = SimpleNamespace(is_alive=lambda: True)   # an existing worker can see kept at any time
+            b.resume()
+            assert [k["text"] for k in b.kept] == ["earlier"] and b.kept[0]["ask"] and not write.called
+            apps["claude"].door("c1", "closed")
+            conv = apps["claude"].list()[0]
+            def blocked(path, data):
+                assert path is file and [k["text"] for k in b.kept] == ["earlier"]
+                raise pc.Busy("held")
+            write.side_effect = blocked
+            why = fails(lambda: b.deliver(conv, "recent", False), "did not queue", "file access")
+            assert agents.LATER not in why and b.left()["kept"] == [old] and not apps["claude"].sent
+            assert [k["text"] for k in b.kept] == ["earlier"]
+            write.side_effect = lambda path, data: setattr(read, "return_value", data.encode())
+            try:
+                b.deliver(conv, "recent", False)
+            except NotOpen as e:
+                assert agents.LATER in str(e)
+            else:
+                raise AssertionError("the chat is still closed")
+            assert [k["text"] for k in b.left()["kept"]] == ["earlier", "recent"]
+        finally:
+            b.close()
+
+        c, _, apps = desk(file=file)
+        try:
+            c.keeper = SimpleNamespace(is_alive=lambda: True)
+            c.resume()
+            assert [(k["text"], k["ask"]) for k in c.kept] == [("earlier", True), ("recent", True)]
+            assert not any(x.sent for x in apps.values()) and write.call_count == 2
+        finally:
+            c.close()
+
+
+def waiting_chat():
+    """One pass of the queue. The same row can change while the question is on screen."""
+    def once(change="", yes=True, ask=True):
+        a = object.__new__(Agents)
+        ticks, sent, hidden = iter((False, True)), [], set()
+        a.host, a.lock, a.off = Host(), threading.RLock(), SimpleNamespace(wait=lambda _: next(ticks))
+        a.kept = [dict(app="claude", id="c1", name="Pricing", text="the draft", at=time.time(), answer=False, shut=False, ask=ask)]
+        row = dict(app="claude", id="c1", title="Pricing", place="Shop", status="idle", _pid=1)
+        a.private = lambda app, title="": title in hidden
+        a.look = lambda only: [dict(ok=not (a.host.asked and change == "timeout"), rows=[row])]
+        a.save = lambda: None
+        a.deliver = lambda conv, *args, **kw: sent.append(conv["_pid"])
+
+        def approve(*args):
+            nonlocal row
+            a.host.asked.append(args)
+            if change == "private":
+                hidden.add("Shop")
+            elif change == "replaced":
+                a.kept[:] = [dict(a.kept[0])]
+            elif change == "closed":
+                row["status"] = "closed"
+            elif not change or change == "timeout":
+                row = dict(row, _pid=2)
+            elif change:
+                row[change] = "changed"
+            return yes
+        a.approve = approve
+        a.hand_over()
+        assert len(a.host.asked) == int(ask)
+        return a, sent
+
+    for change in ("private", "app", "id", "title", "place", "_project", "by", "replaced", "closed", "timeout"):
+        a, sent = once(change)
+        assert not sent and a.kept and not a.host.known, change
+    a, sent = once("private", yes=False)
+    assert not sent and not a.kept and not a.host.known and not any("Pricing" in x or "the draft" in x for x in a.host.spoken)
+    a, sent = once(yes=False)
+    assert not sent and not a.kept and "the draft" in a.host.known[-1]
+    assert once()[1] == [2] and once(ask=False)[1] == [1]
 
 
 def chief():
@@ -705,4 +846,4 @@ def two_helpers():
 
 
 if __name__ == "__main__":
-    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), two_helpers(), offline(), chief(), on_it())
+    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), two_helpers(), offline(), queue_recovery(), queue_writes(), waiting_chat(), chief(), on_it())

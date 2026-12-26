@@ -82,6 +82,9 @@ def counts():
         n.lately(0); on = n.on; n.on = lambda: (setattr(n, "on", on), do(), True)[-1]; tell(n, "open Discord"); check(f"{what}, while a request is being counted: it is not written behind that", n.written() and not n.rows and not n.path.exists(), n.rows)
     n.switch(True)
     tell(n, "open Discord"); tell(n, "undo that", []); check("what he takes back at once does not count", not n.rows, texts(n))
+    at = ago(1, 9)
+    for goal in ("open OBS", "mute", "open OBS", "undo that"): tell(n, goal, at=at)
+    check("twice in one minute: undo takes back the last one", texts(n) == ["open OBS", "mute"], texts(n)); n.lately(0)
     tell(n, "open Discord"); check("what is kept: the minute and those words, nothing else", file(n) == dict(rows=[[int(time.time()) // 60 * 60, "open Discord"]], no=[]) or abs(file(n)["rows"][0][0] - time.time()) < 120, file(n))
     t = time.perf_counter(); [n.quick("play the next song on spotify") for _ in range(1000)]; check("it costs nothing while he speaks", time.perf_counter() - t < 1)
     h.addons["habits"].close(); n.close()
@@ -148,6 +151,7 @@ def offers():
     step = n.quick("set up the second one"); h.terppilot.guest = object(); check("nor another program", refused(lambda: n.serve(step)) and made() == ([], [])); h.terppilot.guest = None
     h.s.job = (1, "", [], Fake(waits=True)); check("nor a schedule", refused(lambda: n.serve(step)) and made() == ([], [])); h.s.job = (1, "", [], None)
     check("only a clear one", not any(n.quick(x) for x in ("set it up", "set up the third one", "set up the printer", "the second one", "yes", "no, set up the first one", "don't set up the first one")) and n.quick("set the first one up") and n.quick("no to the second one")["act"] == "no")
+    check("a no after his greeting still counts", not n.quick("Hey Terp, no, set up the second one") and (n.quick("Hey Terp, no to the second one") or {}).get("act") == "no")
     said = n.serve(step); x = hb.state["schedules"]; check("his words set it up", len(x) == 1 and x[0]["request"] == "open my calendar" and x[0]["at"] == "09:00" and x[0]["next"] > time.time() and "Scheduled" in said, (said, x))
     check("through the file of habits.py", json.loads(hb.path.read_text("utf-8"))["schedules"] == x and [o["kind"] for o in n.offers()] == ["routine"], n.offers())
     n.offered = ["x"]; tell(n, "scroll down", [dict(do="scroll")]); check("after something else, the first one is no offer any more", not n.quick("set up the first one"))
@@ -216,7 +220,38 @@ def files():
     h.addons["habits"].close(); n.close(); b.close()
 
 
-for part in (counts, months, offers, files):
+def held_private_list():
+    from unittest.mock import patch
+
+    h, n = rig("held-names")
+    old, privacy.names = privacy.names, privacy.Names(OUT / "held-private.txt")
+    try:
+        fill(n, (["open Discord", "open OBS", "mute"], 19), (["open my calendar"], 9))
+        n.save()
+        saved = file(n)
+        check("the sample would offer both a routine and a schedule", len(n.offers()) == 2)
+        privacy.names.path.write_text("OBS\n", "utf-8")
+        with patch.object(privacy.names, "written", side_effect=PermissionError("held")):
+            n.show()
+            check("an unreadable list hides every suggestion", not n.offers() and not n.seen)
+            check("an unreadable list is not a request to forget", file(n) == saved and n.rows == saved["rows"])
+            tell(n, "mute")
+            check("the outage does not collect new requests", n.rows == saved["rows"])
+            n.close()
+            n = notices.Notices(h)
+            check("starting up while the private list is held also preserves the history",
+                  not n.offers() and file(n) == saved and n.rows == saved["rows"])
+        offers = n.offers()
+        check("recovery prunes the actual private app, and keeps the rest on disk",
+              offers and "open OBS" not in texts(n) and "open Discord" in texts(n)
+              and file(n)["rows"] == n.rows and all("OBS" not in str(o) for o in offers))
+    finally:
+        privacy.names = old
+        n.close()
+        h.addons["habits"].close()
+
+
+for part in (counts, months, offers, files, held_private_list):
     try: part()
     except Exception as e: import traceback; traceback.print_exc(); check(f"{part.__name__} ran to its end", False, e)
 print(f"{good}/{good + bad}", flush=True); os._exit(bool(bad))

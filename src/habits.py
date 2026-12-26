@@ -39,12 +39,13 @@ import course
 import fields
 import runs
 import tongue
+import tutor
 import undo
 import when
 import words
 from pilot import No, Stop
 from native import u
-from pc import Alarm, Declined, Trouble, bytes_of, clock, held, lasting, news
+from pc import Alarm, Declined, Trouble, bytes_of, clock, held, keep, lasting, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
 for f, args, out in ((k.CreateEventW, [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR], w.HANDLE), (k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
@@ -485,20 +486,7 @@ After these, end with done and no expect.'''
                 x["wall"] = dt.datetime.fromtimestamp(x["next"]).isoformat()       # nine o'clock stays nine o'clock in another time zone, see moved
         if self.unread:
             raise Trouble("the habits file could not be read when I started, so I keep nothing new until I am started again")
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        new = self.path.with_suffix(".new")
-        with open(new, "w", encoding="utf-8", errors="replace") as f:           # as in pc.keep: a name on the screen can be cut off in the middle of an emoji, and must not cost him everything that is kept from then on
-            json.dump(dict(self.state, course={} if self.state["course"].get("private") or self.state["course"].get("how") and not course.fresh(self.state["course"]) else self.state["course"], watchers=[x for x in self.state["watchers"] if not x.get("private")]), f, ensure_ascii=False, indent=1)       # what he waits for in a private window stands in no file
-            f.flush()
-            os.fsync(f.fileno())
-        for left in range(9, -1, -1):
-            try:
-                os.replace(new, self.path)
-                break
-            except PermissionError:                     # a virus scanner or an editor is looking at it
-                if not left:
-                    raise Trouble("the habits file is locked by another program")
-                time.sleep(.03)
+        keep(self.path, json.dumps(dict(self.state, course={} if self.state["course"].get("private") or self.state["course"].get("how") and not course.fresh(self.state["course"]) else self.state["course"], watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
         self.names = {key(n): n for n in self.state["routines"]}
 
     def jot(self):
@@ -704,8 +692,11 @@ After these, end with done and no expect.'''
         if request not in self.errands and not self.remote():         # what a schedule or a watcher does is no step of a lesson, and no word of his. What a phone asks for is no step of one either
             self.lesson_noted(request, result, sent.BOOK.here())
         self.own = False
-        if not mine and not self.running and (result or {}).get("status") == "done" and not sent.BOOK.here():
-            self.recent = [r for r in self.recent if time.time() - r[0] < 1800][-20:] + [(time.time(), one(request, 300), any(s.get("do") == "numbers" and s.get("act") in ("press", "fill", "drag") for s in result.get("steps") or []))]
+        if not mine and not self.running and (result or {}).get("status") == "done" and not sent.BOOK.here() and not tutor.secret(request):
+            text = tutor.one(request)           # joining lines can put a code beside its name
+            if text != request and tutor.secret(text):
+                return
+            self.recent = [r for r in self.recent if time.time() - r[0] < 1800][-20:] + [(time.time(), text[:300], tutor.numbered(result.get("steps") or []))]
 
     def busy(self):
         return bool(self.running)
