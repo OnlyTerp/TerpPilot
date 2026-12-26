@@ -144,6 +144,11 @@ f, r, m = job(goal, put(2, "4") + put(5, "lunch") + end, end)
 check("filling in two boxes is not saving", r["status"] == "unproven" and "did not press Save" in r["say"], r)
 f, r, m = job(goal, put(2, "4") + put(5, "lunch") + end, click(6) + done("Saved.", shows="Saved: lunch"))
 check("it can still save after filling in both", f.v["said"] == "Saved: lunch" and r["status"] == "done" and len(m.asked) == 2, r)
+goal = "Choose Friday, set note to lunch and save it."
+f, r, m = job(goal, click(1) + put(5, "lunch") + end, end)
+check("choosing a day and filling in a box is not saving either", r["status"] == "unproven" and "did not press Save" in r["say"], r)
+f, r, m = job(goal, click(1) + put(5, "lunch") + end, click(6) + done("Saved.", shows="Saved: lunch"))
+check("the missing Save can still be pressed once", f.v["said"] == "Saved: lunch" and r["status"] == "done" and len(m.asked) == 2, r)
 
 class More(Form):
     def rows(s): return super().rows() + [dict(role="Edit", label="Room", value=s.v.get("room", ""))]
@@ -151,6 +156,8 @@ Plain, Form = Form, More
 end = done("All three are set.", id=5, value="lunch")
 f, r, m = job("Set seats to 4, set note to lunch and set room to Oak.", put(2, "4") + put(5, "lunch") + end, end)
 check("one of three boxes still empty", r["status"] == "unproven" and "Room" in r["say"] and "empty" in r["say"], r)
+f, r, m = job("Set note to lunch, tick take out the bins and set room to Oak.", put(5, "lunch") + click(3) + end, end)
+check("a tick does not fill in the last box", r["status"] == "unproven" and "Room is still empty" in r["say"], r)
 for empty in ("empty", "an empty string"):
     f, r, m = job(f"Set seats to 4, set note to lunch and set room to {empty}.", put(2, "4") + put(5, "lunch") + end)
     check(f"an empty box can be what he wanted: {empty}", r["status"] == "done" and len(m.asked) == 1, r)
