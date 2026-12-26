@@ -29,7 +29,22 @@ enum ChessMatch {
     private static let onMove = Rule(#"\bon (?:the |my |your )?(?:\#(number)[- ]){1,5}move\b"#, .caseInsensitive)
     // A duration ending at a phase is a limit. Tactics at that phase
     // ("trade queens at the start of the middlegame") are not a handoff.
-    private static let phaseLimit = Rule(#"\b(?:until|till|through|to|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))"#, .caseInsensitive)
+    private static let phaseLimit = Rule(#"\b(?:(?:through|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?|to )(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))"#, .caseInsensitive)
+    // Rule out conditional tasks before removing tactical advice. In
+    // “until you spot mate in two” the tactic is the stopping condition.
+    private static let gameEnd = #"(?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?"# +
+        #"(?:the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:game|match))?"# +
+        #"|(?:the |this |our |my )?(?:chess )?(?:game|match)(?:['’]s over| is over| ends| finishes| is finished| is done)"# +
+        #"|it(?:['’]s over| is over| ends| finishes| is done)"# +
+        #"|(?:i|we|you) (?:win|lose|draw)(?: or (?:win|lose|draw))?|checkmate|stalemate)"# +
+        #"(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)"#
+    private static let ownerStop = #"i (?:say |tell you to |ask you to |tell you |hit |press )?["“‘']?(?:stop|quit|pause|enough)\b"#
+    private static let earlyEnd = Rule(#"\b(?:until|till) (?!(?:\#(ownerStop)|\#(gameEnd)))"#, .caseInsensitive)
+    private static let condition = Rule(#"\b(?:as long as(?! it takes\b)|unless"# +
+        #"|(?:stop|pause|quit|halt|hand (?:it|control) back) (?:if|unless|before|as soon as)|only (?:while|if)"# +
+        #"|(?:but|and|then) only (?:(?:keep )?playing |play |continue )?(?:while|if)|provided (?:that|you)"# +
+        #"|(?:don['’]t|do not|never|not to|without) (?:finish(?:ing)?|complet(?:e|ing)|keep (?:on )?playing"# +
+        #"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b"#, .caseInsensitive)
     private static let handBack = Rule(#"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b"#, .caseInsensitive)
     private static let tactic = Rule(#"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) \#(endpoint)"#, .caseInsensitive)
     private static let carryOut = Rule(#"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b"#, .caseInsensitive)
@@ -45,7 +60,8 @@ enum ChessMatch {
         // takes priority over advice about what to do on a certain move.
         let execute = carryOut.has(command)
         let limit = execute ? handoff : strategy.replace(handoff, " ")
-        guard play.has(line), !handBack.has(handoff), !phaseLimit.has(handoff),
+        guard play.has(line), !condition.has(command), !earlyEnd.has(command),
+              !handBack.has(handoff), !phaseLimit.has(handoff),
               !part.has(openingStyle.replace(openingAdvice.replace(limit, "$1"), " ")) else { return false }
         // Strip only an independent instruction with its own action. The
         // words "stop on your fifth move" are still an explicit limit.
