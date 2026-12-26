@@ -48,7 +48,22 @@ public enum Gate {
     private static let pastes = Rule(#"\b(?:paste|run|execute)\b"#, .caseInsensitive)
     private static let sends = Rule(#"\b(send|submit|post|publish|share|reply|tweet|repost)\b"#, .caseInsensitive)
 
-    private static let hold = Rule(#"\b(?:don['’]?t|do not|never|without)\b(?: \w+){0,2}? (send|post|submit|publish|share|reply|tweet|delete|buy|order|save|clos|quit)"#, .caseInsensitive)
+    // Only a direct suggestion is affirmative. "Why don't you stop sending"
+    // and "why don't we avoid sending" still forbid Send and Return.
+    private static let direct = #"(?:send|post|submit|publish|share|reply|tweet|delete|buy|order|save|close|quit|forward|remove|archive|install)"#
+    private static let no = #"\b(?:(?<!\bwhy )don['’]?t|don['’]?t(?! (?:you|we) \#(direct)\b)|do not|never|without)\b(?! (?:forget|hesitate|fail|neglect) to \#(direct)\b)"#
+    private static let existing = #"(send|post|submit|publish|share|reply|tweet|delete|buy|order|save|clos|quit)"#
+    private static let hold = Rule(no + #"(?: \w+){0,2}? "# + existing, .caseInsensitive)
+    // The first match consumes the negation. Both verbs in "don't send or
+    // delete" are out, while "don't delete but archive" permits Archive.
+    private static let either = #"\#(direct)(?: it| this| that)? (?:or|nor)"#
+    private static let second = Rule(no + " " + either + " " + existing, .caseInsensitive)
+    // Whole words only, so "Installed Apps" isn't the Install command.
+    private static let exact = ["forward", "remov", "archiv", "install"]
+    private static let holdExact = exact.map {
+        Rule(no + #"(?: (?:\#(either)|\w+ (?:or|nor)|(?:want|need|have|like|try) to|(?:you|we) (?:stop|avoid|skip)|ever|even|you|please))? (\#($0))(?:e|ing)?\b"#, .caseInsensitive)
+    }
+    private static func held(_ goal: String) -> [String] { ([hold, second] + holdExact).flatMap { $0.all(goal) }.compactMap { $0[1]?.lowercased() } }
     private static let machine = #"(?:(?:the|this|my|our) )?(?:mac|macbook(?: pro| air)?|imac|computer|laptop|machine|system|pc|device)"#
     private static let power: [String: Rule] = {
         let start = #"(?:(?:ok|okay|please|hey|terp ?pilot|terp|can you|could you|would you|i want you to|now|just|go ahead and) )*"#
@@ -69,7 +84,7 @@ public enum Gate {
     }
     /// "But don't send it" is kept by this code, whatever a model writes. Gives why, if this step is one the user ruled out.
     /// Did the user say not to do what a button of this name does?
-    static func forbids(_ name: String, _ goal: String) -> Bool { hold.all(goal).compactMap { $0[1]?.lowercased() }.contains { says(name, $0, goal) } }
+    static func forbids(_ name: String, _ goal: String) -> Bool { held(goal).contains { says(name, $0, goal) } }
     // What the same button is called on a Mac in another language.
     private static let kin: [String: [String]] = [
         "send": ["absend", "abschick", "verschick", "schick", "enviar", "envoyer", "invia", "mandar"], "post": ["veroffentlich", "publi", "pubblica"], "publish": ["veroffentlich", "publi", "pubblica"], "share": ["teilen", "partager", "compart", "condividi"],
@@ -77,11 +92,11 @@ public enum Gate {
         "order": ["bestell", "commander", "pedir", "ordina"], "save": ["speicher", "sicher", "guardar", "enregistr", "salva"], "clos": ["schlie", "cerrar", "fermer", "fechar", "chiudi"], "quit": ["beenden", "salir", "quitter", "sair", "esci"]]
     private static func says(_ name: String, _ verb: String, _ goal: String) -> Bool {
         if verb == "save", GermanControls.requestedDiscard(name, goal: goal) { return false }
-        return Words.clean(plain(name.folding(options: .diacriticInsensitive, locale: nil))).contains { w in w.hasPrefix(verb) || kin[verb]?.contains { w.hasPrefix($0) } ?? false }
+        return Words.clean(plain(name.folding(options: .diacriticInsensitive, locale: nil))).contains { w in (exact.contains(verb) ? w == verb || w == verb + "e" : w.hasPrefix(verb)) || kin[verb]?.contains { w.hasPrefix($0) } ?? false }
     }
     static func ruledOut(_ step: Step, _ s: Screen, goal: String, seen: [String] = []) -> String? {
         if let why = powerMismatch(step, goal: goal) { return why }
-        let verbs = hold.all(goal).compactMap { $0[1]?.lowercased() }
+        let verbs = held(goal)
         guard !verbs.isEmpty else { return nil }
         let name = switch step.act {
         case "click": s.row(step.id)?.name ?? ""
@@ -94,7 +109,7 @@ public enum Gate {
         }
         let hit = verbs.first { v in ([name] + seen).contains { says($0, v, goal) } }
         let enters = (step.act == "key" && Chord(step.string("keys") ?? "")?.key == "return" || step.act == "hold" && Fingers.keys(step.string("keys") ?? "")?.contains("return") == true) && verbs.contains { ["send", "post", "submit", "publish", "reply", "tweet"].contains($0) }
-        return hit != nil || enters ? "the user said not to \(hit == "clos" ? "close" : hit ?? "send") it. Leave that out and end with done" : nil
+        return hit != nil || enters ? "the user said not to \(hit.map { ["clos", "remov", "archiv"].contains($0) ? $0 + "e" : $0 } ?? "send") it. Leave that out and end with done" : nil
     }
 
     /// Copy, select all, find: these write nothing, unless this app has given them to another command.
