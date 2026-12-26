@@ -182,11 +182,24 @@ def open_in(name, title):
     """The folders an editor like VS Code has open, as it wrote them down, if the title of the window names them."""
     said = data(Path(os.environ.get("APPDATA") or HOME / "AppData/Roaming") / name / "User/globalStorage/storage.json").get("windowsState")
     said = said if isinstance(said, dict) else {}
+    found = {}
     for x in [said.get("lastActiveWindow"), *(said.get("openedWindows") if isinstance(said.get("openedWindows"), list) else ())]:
-        at = urlsplit(str(isinstance(x, dict) and x.get("folder") or ""))
+        try:
+            at = urlsplit(str(isinstance(x, dict) and x.get("folder") or ""))
+        except ValueError:
+            continue
         path = unquote(at.path).lstrip("/")
-        if at.scheme == "file" and not at.netloc and path and Path(path).name.casefold() in [y.strip().casefold() for y in re.split(r" [-\u2013\u2014] ", title)]:
-            yield path
+        folder = Path(path).name.casefold()
+        if at.scheme == "file" and not at.netloc and folder and "\0" not in path:
+            match = re.search(r"(?:^| [-\u2013\u2014] )\s*(" + re.escape(folder) + r")\s*(?: [-\u2013\u2014] |$)", title.casefold())
+            if match:
+                found[os.path.normcase(path)] = (path, match.span(1))
+    # "lamp - spring" names one folder, not also the shorter "lamp". A title
+    # that still fits two different projects cannot establish either one.
+    if found:
+        best, (a, b) = max(found.values(), key=lambda x: x[1][1] - x[1][0])
+        if all(path == best or a <= c and d <= b and (a, b) != (c, d) for path, (c, d) in found.values()):
+            yield best
 
 
 def stands(pid):

@@ -133,7 +133,21 @@ t = threading.Thread(target=lambda: s.like("endless")[0].read().odd(), daemon=Tr
 s.page = "left over from one that was stopped"; s.serve(dict(do="skill", act="list")); check("nothing of a skill that was stopped is left for the next request", s.page == "")
 
 # ---- those of plugins, and of the project he has open ---------------------------------
+def editor_titles():
+    from unittest.mock import patch
+    title = "main.py - lamp - spring - Visual Studio Code"
+    def opened(*folders):
+        state = dict(windowsState=dict(openedWindows=[dict(folder=x) for x in folders]))
+        with patch.object(skills, "data", return_value=state):
+            return list(skills.open_in("Code", title))
+    spring = "file:///C:/work/lamp%20-%20spring"
+    check("one dashed workspace, not also its prefix or suffix", opened("file:///C:/work/lamp", spring, "file:///C:/work/spring") == ["C:/work/lamp - spring"])
+    check("a stale malformed window cannot hide a good one", opened("file://[", spring, spring) == ["C:/work/lamp - spring"])
+    check("same title in two folders: do not mix their skills", not opened(spring, "file:///C:/other/lamp%20-%20spring"))
+
+
 def others():
+    editor_titles()
     import subprocess, carry
     dot, plug = skills.CLAUDE, HOME / "plug"; (dot / "plugins/synced/acct-1/new~g2/.claude-plugin").mkdir(parents=True); (dot / "plugins/synced/acct-0").mkdir(parents=True); say = lambda at, x: (at.parent.mkdir(parents=True, exist_ok=True), at.write_text(json.dumps(x), "utf-8"))
     put("skills/mend-sums", "---\nname: mend-sums\ndescription: Checks the sums\n---\nAdd it up twice.", plug / "acme", {"scripts/run.py": "print(1)"}); put("skills/release-notes", "---\nname: release-notes\n---\nIn the way of Acme.", plug / "acme"); put("more/extra", "---\nname: extra\n---\nMore.", plug / "acme"); put("skills/cloudflare", (A / "cloudflare/SKILL.md").read_text("utf-8"), plug / "acme")
@@ -156,7 +170,8 @@ def others():
     keep, carry.folders = carry.folders, lambda quick=False: [(5, str(lamp), []), (6, str(HOME / "far"), []), (7, str(HOME / "me"), []), (8, "//server/share", [])]
     check("a folder window: that folder. His own folder, the network and Windows are none", at(dict(app_name="explorer.exe"))[0] == str(lamp) and not at(dict(app_name="explorer.exe", window_id=7)) and not at(dict(app_name="explorer.exe", window_id=8)) and not at(dict(app_name="chrome.exe")), at(dict(app_name="explorer.exe")))
     was, os.environ["APPDATA"] = os.environ.get("APPDATA", ""), str(HOME / "roaming"); say(HOME / "roaming/Code/User/globalStorage/storage.json", dict(windowsState=dict(lastActiveWindow=dict(folder="file:///" + str(lamp).replace("\\", "/").replace(":", "%3A", 1)), openedWindows=[dict(folder="file:///c%3A/other"), 3])))
-    got = at(dict(app_name="Code.exe", title="main.py - lamp - Visual Studio Code")); check("an editor: the folder that its title names, and no other", got and got[0].casefold() == str(lamp).casefold() and not at(dict(app_name="Code.exe", title="main.py - vase - Visual Studio Code")), got); os.environ["APPDATA"] = was
+    got = at(dict(app_name="Code.exe", title="main.py - lamp - Visual Studio Code")); check("an editor: the folder that its title names, and no other", got and got[0].casefold() == str(lamp).casefold() and not at(dict(app_name="Code.exe", title="main.py - vase - Visual Studio Code")), got)
+    spring = HOME / "work/lamp - spring"; say(HOME / "roaming/Code/User/globalStorage/storage.json", dict(windowsState=dict(lastActiveWindow=dict(folder=spring.as_uri())))); check("the folder name itself can have a dash with spaces", list(skills.open_in("Code", "main.py - lamp - spring - Visual Studio Code")) == [spring.as_posix()] and not list(skills.open_in("Code", "main.py - lamp - springtime - Visual Studio Code"))); os.environ["APPDATA"] = was
     h.desktop = Fake(windows=lambda: [dict(app_name="explorer.exe", window_id=5, title="lamp", pid=0)]); s.looked = 0; names = {x.name: x for x in s.there()}
     check("so the skills of the project he has open are there, called by it where his own has that name", names.get("house-style") and names["house-style"].of() == "the project lamp" and "lamp:release-notes" in names and "not-mine" not in names, sorted(names))
     s.serve(dict(do="skill", name="house-style")); check("with the same card before the first time", "It belongs to the project lamp" in h.asked[-1][1], h.asked[-1:]); s.using = None; h.desktop.windows = lambda: []; s.looked = 0
