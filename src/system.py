@@ -1126,16 +1126,17 @@ def cleared(folder):
     return not os.path.lexists(folder)
 
 
-def copy_identity(path):
+def copy_identity(path, *, existing=False):
+    # A downloaded cloud document can be one of the user's two existing files.
+    # We still never claim a reparse point as a copy that we made.
     with copy_handle(path) as h:
-        return copy_stamp(h) if h else None
+        return copy_stamp(h, source=existing) if h else None
 
 
 def move_identity(path):
     # Check before creating the destination. A cloud placeholder may be a local
     # file, but an online-only item, link or unverifiable source must stay put.
-    with copy_handle(path) as h:
-        stamp = copy_stamp(h, source=True) if h else None
+    stamp = copy_identity(path, existing=True)
     if not stamp:
         raise Trouble("I could not verify the original, so I left it in place")
     return stamp
@@ -1156,7 +1157,7 @@ def discard_duplicate(a, b, original, receipt):
 def replacing(host, a, b, did, stopped):
     """The approval covers these two entries. Keep this replacement's exact bin receipt until it succeeds."""
     def entries():
-        return move_identity(a), copy_identity(b), os.lstat(a).st_mtime_ns, os.lstat(b).st_mtime_ns
+        return move_identity(a), copy_identity(b, existing=True), os.lstat(a).st_mtime_ns, os.lstat(b).st_mtime_ns
 
     before = entries()                 # even a same-letter move may cross a mount point
     if not before[1]:

@@ -56,7 +56,9 @@ class Shown:
         if self.works() and not after:
             return None
         # A timer in the command is part of it. Only previous lines can be ignored as changing output.
-        return self.before, after, [x for x in self.lines[:self.at] if x and not BUSY.search(x)][-2:]
+        above = [x for x in self.lines[:self.at] if x and not BUSY.search(x)][-2:]
+        # Add-ons read a list of lines. The prefix records the cursor position, the last line the entire command.
+        return [self.before, *above, self.before + after]
 
     def since(self, ran):
         """The lines that came after this was run, or nothing if it does not stand there or was not run yet. ran: the prompt, and what was typed behind it."""

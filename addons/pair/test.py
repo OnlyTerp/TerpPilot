@@ -229,6 +229,9 @@ p = show(Pane(box("his own words"), "✳ Shop", on=claude)); fails("typed in the
 p = show(Pane(box().replace("▓", "") + "\n▓", "✳ Shop", on=claude)); fails("cursor is not in the box", "tell", text="also add a test"); check("no guard, no typing", not p.keys)
 p = show(gold("codex_working")); fails("would not hold", "tell", text="also add a test"); fails("Press Escape there yourself", "stop"); check("no question whose yes cannot count", not host.asked)
 check("a running clock split by the cursor still counts", scr.ticks(Shown("• Working (3", "s • esc to interrupt)").sign()))
+check("a clock on the cursor line is not ignored as past output", scr.ticks(Shown("• Working… (3", "s • esc to interrupt)").sign()))
+check("a cursor inside a word does not make it a clock", not scr.ticks(Shown("Working (esc to interrupt, 3s", "uffix)").sign()))
+check("the clock in a previous line still counts when it is part of the approval", scr.ticks(Shown("• Working (3s • esc to interrupt)\n› ").sign()))
 p = show(Pane(GOLD["claude_working"][1], "⠂ Shop", on=claude)); got = do("tell", text="also add a test")
 check("while it works", "taken up" in got or "takes that up" in got, got)
 long = "please add a test for the expired session and one for a user who has two tabs open at once and logs out in one of them"
