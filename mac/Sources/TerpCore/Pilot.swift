@@ -187,6 +187,10 @@ public final class Pilot: @unchecked Sendable {
         }
     }
     private var sideQuestion: SideQuestion?
+    // "Search local skills for …" belongs to the on-device index. A
+    // partial transcript must never hand it to the ordinary web shortcut.
+    private static let guideSearch = Rule(#"^(?:(?:search|look in|find in|check) (?:(?:my|the) )?(?:local |installed )?skills?\b|(?:suche|such|durchsuche) (?:in )?(?:den |die |meinen )?(?:lokalen? |installierten? )?(?:skills|fähigkeiten|fahigkeiten)\b)"#)
+    private static func searchesGuides(_ goal: String) -> Bool { guideSearch.has(Reflexes.civil(goal)) }
     private static let sideReply = Rule(#"(?:i(?:['’]m| am| play)(?: playing)?(?: as)? |play as )?(white|black)(?: please)?"#)
     private static let quitLast = Rule(#"(?:(?:and|then|now|please|can you|could you|would you|go ahead and) )*(?:shut (?:it|that app|this app) down|shut down (?:that|this) app|quit (?:it|that app|this app)|close (?:that app|this app))(?: (?:now|please|for me))*"#)
     static func quitsOpenedApp(_ text: String) -> Bool { quitLast.full(Words.joined(text)) != nil }
@@ -432,6 +436,14 @@ public final class Pilot: @unchecked Sendable {
         }
         let split = tongue.parts(goal), parts = split.isEmpty ? [goal] : split
         if quick && parts.count > 1 { return nil }
+        if Self.searchesGuides(goal) || parts.contains(where: Self.searchesGuides) {
+            if quick { return nil }
+            guard interactive, lock.withLock({ skills != nil }) else {
+                return finish(.ask, "Load local skills in Settings and ask me directly. I didn't search the web.")
+            }
+            stopRolling()
+            return await planned(goal, talk, [], version: version)
+        }
         if !quick, !guest, let k = Reflexes.kept(goal), k.act != "private" || k.bool("list") || k.bool("sure") || (k.bool("off") ? services?.isPrivate(k.string("name") ?? "", screen) == true : desktop.has(k.string("name") ?? "")) {
             do {
                 if k.act == "private", k.bool("off") {
@@ -2150,6 +2162,10 @@ public final class Pilot: @unchecked Sendable {
         }
         // The job cannot inherit a newly started server between turns.
         let skillSession = brain is AppleBrain ? nil : requestedSession
+        let localSearch = Self.searchesGuides(goal) || tongue.parts(goal).contains(where: Self.searchesGuides)
+        if localSearch && skillSession == nil {
+            return finish(.ask, "This model can’t search local skills. I didn’t search the web.")
+        }
         let offered = guest || tongue.isLater(goal) || brain is AppleBrain ? [] : (mcp?.catalog() ?? [])
         // A planner can start a new process on any turn. Keep all approved
         // results together for this request only, independent of its memory.
@@ -2208,6 +2224,9 @@ public final class Pilot: @unchecked Sendable {
                 if step.act != "look" && step.act != "see" { scroll = nil }
                 do {
                     if guest, let no = Guests.barred(step) { throw Trouble(no) }
+                    if localSearch, !["skill", "look", "answer", "ask", "fail", "done"].contains(step.act) {
+                        throw Trouble("search only the local skill index with the skill step, or ask for clarification")
+                    }
                     if waits, Self.actions.subtracting(["scroll", "mark"]).union(Self.reaching).union(["run", "play", "shortcut", "each"]).contains(step.act) || step.act == "pc" || step.act == "mcp" || step.act == "skill" { throw Trouble("the user only wants to be told, so nothing may be pressed or written. Use watch, a timer, or ask") }
                     if Self.actions.contains(step.act) {
                         let edit = guest || waits ? nil : PlanProgress.Edit(step, on: screen)

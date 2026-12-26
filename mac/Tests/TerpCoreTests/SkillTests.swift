@@ -10,9 +10,9 @@ private final class SkillApprovals: @unchecked Sendable {
 }
 
 private final class SkillMCPProbe: MCPHost, Sendable {
-    func catalog() -> [MCPToolInfo] {
-        [MCPToolInfo(server: "notes", name: "search", description: "Find notes.", signature: "query*", readOnly: true)]
-    }
+    // The same running server keeps its tool identity between catalog reads.
+    private let tool = MCPToolInfo(server: "notes", name: "search", description: "Find notes.", signature: "query*", readOnly: true)
+    func catalog() -> [MCPToolInfo] { [tool] }
     func call(_ tool: MCPToolInfo, args: Data) async throws -> String {
         Issue.record("A skill approval was used to dispatch an MCP call")
         throw Trouble("Unexpected dispatch")
@@ -173,6 +173,21 @@ private final class SkillMCPProbe: MCPHost, Sendable {
                 #expect(!text.contains("Private calendar metadata") && !text.contains("Private forecast metadata"))
             }
         }
+    }
+
+    @Test func localSkillSearchCannotBecomeABrowserSearch() async throws {
+        let screen = Fake(form)
+        let (p, b) = pilot(Desk(screen), [#"{"do":"go","url":"https://example.com"}"#, fail])
+        let partial = await p.run(searchGoal, quick: true, direct: true)
+        #expect(partial == nil && b.asked.isEmpty && screen.did.isEmpty)
+        let off = await p.run(searchGoal, direct: true)
+        #expect(off?.status == .ask && b.asked.isEmpty && screen.did.isEmpty)
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        p.configureSkills(SkillIndex(directory: dir), destination: destination)
+        let out = await p.run(searchGoal, direct: true)
+        #expect(out?.status == .fail && screen.did.isEmpty)
+        #expect(b.asked.count == 2 && !b.asked.contains { $0.contains("PRIVATE_") })
     }
 
     @Test func everyDisclosureNeedsAClickAndAFreshTurn() async throws {
