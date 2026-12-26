@@ -173,6 +173,21 @@ def lets_in():
     check("before there is a session: said plainly", "still starting" in phonedesk.Desk(None, None).ask("open my mail", "x")["say"] and "still starting" in phonedesk.Desk(None, None).picture() and not phonedesk.Desk(None, None).hears())
 
 
+def progress():
+    import phones
+    back, job = Fake(begun=True), Fake(mine=True, steps=[], phone=None)
+    line = Fake(job=job, lock=threading.Lock(), mark=lambda phone: None)
+    d = phonedesk.Desk(Fake(job=(0, "", [], back)), Fake(phones=Fake(saw=lambda m: phones.Phones.saw(line, m)))); d.back = back
+    for _ in range(2):
+        d.saw(dict(t="step", doing="click", text="Clicked Next", ok=True))
+        d.saw(dict(t="step", do="click", text="Clicked Next", ok=True))
+    check("two clicks show twice, once for each press", job.steps == [dict(text="Clicked Next", ok=True)] * 2, job.steps)
+    d.saw(dict(t="step", doing="save", text="Saving...", ok=True))
+    check("while it saves the phone sees that too", job.steps[-1]["text"] == "Saving...", job.steps)
+    d.saw(dict(t="step", do="key", text="Pressed Ctrl+S", ok=False))
+    check("how it went takes the place of Saving", len(job.steps) == 3 and job.steps[-1] == dict(text="Pressed Ctrl+S", ok=False), job.steps)
+
+
 def sees():
     s = made(); d = s.desk; s.push(t="working", text="his"); s.push(t="step", text="Opened his bank", ok=True); s.errand("open his diary"); check("what he does himself is not told", not s.got, s.got)
     t, out = begin(d.ask, "send this to Ada", "Pixel"); until(lambda: s.pending); of = s.pending["card"]["of"]; kinds = [m["t"] for m in s.got]
@@ -184,6 +199,13 @@ def sees():
     until(lambda: s.got[-1]["t"] == "held"); check("and it hears that the question is gone", s.got[-1] == dict(t="held"), s.got[-1]); n = len(s.got); s.errand("open his diary"); check("afterwards it hears nothing more", len(s.got) == n, s.got[n:])
     s.terppilot.run = lambda *a, **k: dict(status="answer", say="The password is hunter2hunter, and it is 4 o'clock", steps=[]); r = d.ask("what does the note say?", "Pixel"); check("the answer goes without a secret too", r["status"] == "answer" and "hunter2" not in r["say"], r)
     check("an answer it can refer to later", s.recent[-1][0] == "assistant" and s.recent[-2] == ("user", "what does the note say?"), s.recent[-2:])
+    was = tongue.pick; tongue.use("es")
+    try:
+        s.terppilot.run = lambda *a, **k: dict(status="done", say="Okay, 10 minutes.", steps=[])
+        r = d.ask("temporizador de diez minutos", "Pixel")
+        check("the phone gets the same Spanish answer as the bar", r["say"] == "Vale, 10 minutos.", r)
+    finally:
+        tongue.use(was)
 
 
 def named():
@@ -304,4 +326,4 @@ def switch():
 
 if __name__ == "__main__":
     check("nothing of it runs on somebody's own setup", parts and words)
-    yes(); stops(); lets_in(); sees(); named(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    yes(); stops(); lets_in(); progress(); sees(); named(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
