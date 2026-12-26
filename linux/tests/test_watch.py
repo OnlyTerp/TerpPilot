@@ -3,7 +3,7 @@ import pytest
 from fake import FakeScreen, form, row
 
 from terp.core import Trouble
-from terp.watch import Watch, bad
+from terp.watch import Watch, bad, ongoing
 
 
 def bar(v): return FakeScreen([row(9, "progress", "Copying", v)])
@@ -36,6 +36,34 @@ def test_ongoing_watch_ignores_old_text_and_secret_fields():
     assert all(w.look()[0] == "nothing" for _ in range(4))
     s.rows = [row(1, "text", "Failed")]
     assert w.look()[0] == "nothing" and w.look()[0] == "happened"
+
+
+@pytest.mark.parametrize("phrase,other", [("C++ build failed", "C build failed"), ("C# build failed", "C build failed"),
+                                          ("Error 1.2", "Error 1 2"), ("Build failed!", "Build failed")])
+def test_ongoing_watch_keeps_literal_punctuation(phrase, other):
+    s = FakeScreen([row(1, "text", "Ready")])
+    requested = ongoing(f'Tell me every time this window says "{phrase}"')
+    assert requested == phrase
+    w = Watch(s, shows=requested, repeat=True)
+    s.swap(1, label=other)
+    assert w.look()[0] == w.look()[0] == "nothing"
+    s.swap(1, label=f"Log: {phrase.upper()}.")
+    assert w.look()[0] == "nothing" and w.look()[0] == "happened"
+
+
+@pytest.mark.parametrize("switch", [1, 2])
+def test_ongoing_watch_rejects_tab_change_during_registration(switch):
+    s = FakeScreen([row(1, "tab", "Log", selected=True)])
+    s.tab_identity = lambda: "original"
+    s.partial = True
+    def change(screen):
+        if screen.reads == switch:
+            screen.tab_identity = lambda: "other"
+            screen.partial = False
+    s.on_read = change
+    with pytest.raises(Trouble, match="tab"):
+        Watch(s, shows="Failed", repeat=True)
+    assert s.reads == switch
 
 
 @pytest.mark.parametrize("replacement", ["other-tab", None])

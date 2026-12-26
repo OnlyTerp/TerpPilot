@@ -654,6 +654,73 @@ def test_deferred_recurring_alert_respects_cancellation_but_timer_survives(terp,
     assert ("complete" in sounds) == (action == "keep")
 
 
+def watch_queue():
+    """Run the loop inline and hold the worker, without a desktop or a clock race."""
+    from types import SimpleNamespace
+    pending = []
+    a = Assistant(SimpleNamespace(settings={}, services=None, voice=None, pilot=None, hush=lambda: None,
+                                  later=pending.append, shut=lambda s: "", away=SimpleNamespace(now=lambda: False)))
+    a._do = lambda fn, *args: fn(*args)
+    return a, pending
+
+
+@pytest.mark.parametrize("event", ["stop", "remove", "lock", "unlock", "away", "private", "close", "keep"])
+def test_recurring_worker_checks_each_queued_read(event):
+    from terp.watch import Watch
+    a, pending = watch_queue()
+    s = FakeScreen([row(1, "text", "Ready")])
+    w = Watch(s, shows="Failed", repeat=True)
+    a.watches = [w]
+    s.reads = 0
+    a._look_out()
+    if event == "stop":
+        a._stop()
+    elif event == "remove":
+        a.remove_watch(str(id(w)))
+    elif event in ("lock", "unlock"):
+        a.away(True)
+        if event == "unlock":
+            a.away(False)
+    elif event == "away":
+        a.parts.away.now = lambda: True
+    elif event == "private":
+        a.parts.shut = lambda screen: "private"
+    elif event == "close":
+        a.closing = True
+    pending.pop(0)()
+    assert s.reads == int(event == "keep") and not a.looking
+    assert (w in a.watches) == (event not in ("stop", "remove", "private"))
+
+
+@pytest.mark.parametrize("event", ["unlock", "private"])
+def test_recurring_registration_and_long_reads_recheck_permission(event):
+    from terp.watch import Watch
+    a, pending = watch_queue()
+    first, second = FakeScreen(), FakeScreen()
+    one, two = [Watch(s, shows="Failed", repeat=True) for s in (first, second)]
+    epoch = a._watch_epoch
+    a.watches = [one, two]
+    first.rows, first.partial = [row(1, "area", "Log")], True
+    first.reads = second.reads = 0
+    whole = []
+    first.whole = lambda r: whole.append(r) or ""
+    one.whole -= 99
+    def changed(screen):
+        if event == "unlock":
+            a.away(True)
+            a.away(False)
+        else:
+            a.parts.shut = lambda s: "private"
+    first.on_read = changed
+    a._look_out()
+    pending.pop()()
+    assert (first.reads, second.reads, whole) == (1, 0, [])
+    assert a.watches == ([one, two] if event == "unlock" else [])
+    a.watches.clear()
+    a._on("watch", {"watch": one}, epoch)
+    assert not a.watches
+
+
 def test_recurring_read_spanning_lock_and_unlock_needs_fresh_confirmation(terp):
     from terp.watch import Watch
     s = FakeScreen([row(1, "text", "Ready")])
