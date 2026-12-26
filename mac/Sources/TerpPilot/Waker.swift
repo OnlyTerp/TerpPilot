@@ -19,7 +19,7 @@ import TerpCore
     init() {
         ears = Ears(sieve: sieve)
         ears.heard = { [weak self] t, age in Task { @MainActor in if let self, self.on, !self.quiet, age == self.ears.age { self.got(self.turn.heard(t, at: Self.now)) } } }
-        ears.broke = { [weak self] _ in Task { @MainActor in self?.close(); self?.again = Date().addingTimeInterval(20) } }
+        ears.broke = { [weak self] _ in self?.close(); self?.again = Date().addingTimeInterval(20) }
     }
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
     var called: Bool { turn.called }

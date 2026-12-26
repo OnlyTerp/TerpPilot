@@ -1016,10 +1016,32 @@ public final class Pilot: @unchecked Sendable {
 
     // MARK: the hands
 
-    private func act(_ step: Step, numbered: Row? = nil, stillValid: () -> Bool = { true }) async throws {
+    // A window can contain two identical text boxes. Keep only opaque IDs
+    // while the model or the approval dialog is waiting. Never keep the text.
+    private struct TypingPlace: Equatable {
+        let screen: ObjectIdentifier
+        let window: Int, field: Int
+        let page: String
+
+        init?(_ s: Screen?) {
+            guard let s, !s.isClosed, let box = s.focused() else { return nil }
+            let current = s.currentPage
+            guard !s.isBrowser || !current.isEmpty else { return nil }
+            page = current
+            screen = ObjectIdentifier(s); window = s.key; field = box.id
+        }
+    }
+
+    private func act(_ step: Step, numbered: Row? = nil, typing: TypingPlace? = nil, stillValid: () -> Bool = { true }) async throws {
         try check()
         guard let s = screen else { throw Trouble("there is no window in front; open an app first") }
         if let need = ["set": "value", "type": "text", "replace": "text", "key": "keys", "menu": "path"][step.act], need == "path" ? step.strings(need).isEmpty : step.string(need) == nil { throw Trouble("\(step.act) needs \(need.json)") }          // null is no empty text
+        func checkCursor() throws {
+            guard let typing, typing.window == desktop.current()?.key, TypingPlace(s) == typing else {
+                throw Trouble("the text box changed or I couldn't verify the cursor. Ask where to write")
+            }
+        }
+        if step.act == "type" { try checkCursor() }
         var row: Row?
         if ["click", "set", "mark"].contains(step.act) {
             guard let r = s.row(step.id) else { throw Trouble("there is no control with id \(step.id ?? -1)") }
@@ -1123,7 +1145,13 @@ public final class Pilot: @unchecked Sendable {
                 } }
             case "type":
                 let text = step.string("text") ?? ""
-                try s.type(text)
+                try checkCursor()
+                try check()
+                if let ax = s as? AXScreen, let typing {
+                    try ax.type(text, into: typing.field, on: typing.page)
+                } else {
+                    try s.type(text)
+                }
                 let at = s.focused(), on = typed.map { $0.key == s.key && $0.id == at?.id } ?? false
                 typed = (s.key, at?.id, at?.name ?? "", (on ? typed!.text : "") + text); picked = false
             case "key":
@@ -1372,6 +1400,7 @@ public final class Pilot: @unchecked Sendable {
         defer { playing = false }
         // Moves are asked about far less, so they stay on the site they were meant for.
         let home = s.host
+        let typing = TypingPlace(s)
         let page = s.currentPage
         func away(_ n: Int) -> Outcome { finish(.stopped, "Another page is there now, so I stopped playing after \(n) moves.", aloud: false) }
         var notes: [String] = how.flat.isEmpty ? [] : [how.flat], log: [String] = [], moves = 0, dead = 0, bad = 0, idle = 0, trouble = "", turn = 0
@@ -1440,7 +1469,7 @@ public final class Pilot: @unchecked Sendable {
                     case "wait": try await reach(step); waited = true; log.append("waited")
                     case "key": try await reach(Step(["do": "hold", "keys": step.string("keys") ?? "", "seconds": step.double("seconds") ?? 0.08])); made += 1; log.append("key \(step.string("keys") ?? "")")
                     case "point", "drag", "hold", "turn", "wheel": try await reach(step); made += 1; log.append(step.description.cut(110))
-                    case "click", "type": try await act(step); made += 1; log.append(step.description.cut(110))
+                    case "click", "type": try await act(step, typing: typing); made += 1; log.append(step.description.cut(110))
                     case "done", "ask", "fail", "answer": ending = step
                     case "look", "see", "play": break
                     default: throw Trouble("in a game there is no step \(step.act.cut(40).json)")
@@ -1662,6 +1691,8 @@ public final class Pilot: @unchecked Sendable {
     private func plan(_ goal: String, _ talk: [String], _ already: [String], version: Int? = nil, resuming previous: PlanProgress.Pause? = nil) async throws -> Outcome {
         defer { shownText = [:] }
         usedModel = true
+        var typing = TypingPlace(screen)
+        var lostCursor = false
         emit(.thinking)
         let brain = try await patient(60) { [planner] in try await planner() }
         try check()
@@ -1712,6 +1743,12 @@ public final class Pilot: @unchecked Sendable {
             for await piece in stream {
                 if case .failed(let e) = piece { if halted { throw Halt() }; brain.stop(); throw e }
                 guard case .step(let step) = piece, trouble == nil, asked == nil, ending == nil else { continue }     // nothing runs after a problem or an ending
+                // A new observation lets the model ask an informed question.
+                // It cannot turn the new field into an implicit retry target.
+                if lostCursor && !["ask", "fail"].contains(step.act) {
+                    brain.stop()
+                    return finish(.ask, "The text box changed. Click where you want me to write and ask again.")
+                }
                 guard matchesForm(read: true) else { return changedForm() }
                 do {
                     if guest, let no = Guests.barred(step) { throw Trouble(no) }
@@ -1726,7 +1763,18 @@ public final class Pilot: @unchecked Sendable {
                             brain.stop()
                             return finish(.ask, "I already checked that edit. What still needs doing?")
                         }
-                        try await act(step, stillValid: { matchesForm() })
+                        do {
+                            try await act(step, typing: typing, stillValid: { matchesForm() })
+                        } catch {
+                            if step.act == "type" { lostCursor = true }
+                            throw error
+                        }
+                        // A deliberate press on a numbered text field is a new
+                        // destination only if that exact field got the cursor.
+                        if step.act == "click", let id = step.id, screen?.row(id)?.kind.holdsText == true {
+                            let placed = TypingPlace(screen)
+                            typing = placed?.field == id ? placed : nil
+                        }
                         if step.act == "scroll", live != nil {
                             await settle()
                             try check()
@@ -1853,6 +1901,7 @@ public final class Pilot: @unchecked Sendable {
             let old = window
             (window, shot) = await view(goal, brain)
             try check()
+            if Self.going.contains(kind), trouble == nil, !lostCursor { typing = TypingPlace(screen) }
             if !edits.isEmpty, trouble == nil, asked == nil, let s = screen, desktop.current()?.key == s.key {
                 progress.observe(edits, on: s, turn: turn + 1, resumable: resumable)
             }
@@ -1988,6 +2037,7 @@ public final class Pilot: @unchecked Sendable {
     private func rewrite(_ goal: String, _ old: String, _ target: Dictation.Target?) async -> Outcome {
         dropNumbers(); endGuide(); stopRolling()
         do {
+            guard target?.allowsRewrite != false else { throw Trouble("this field only accepts direct dictation") }
             guard let s = screen, target?.matches(s) != false, s.selection == old else { throw Trouble("that text is not selected any more") }
             emit(.thinking)
             let (new, gone) = try await Rewrite.ask(goal, old) { [self] q in
@@ -2001,6 +2051,7 @@ public final class Pilot: @unchecked Sendable {
             try check()
             guard let now = desktop.current(), now.key == s.key else { throw Trouble("you went to another window, so I left the text as it was") }
             guard target?.matches(now) != false else { throw Trouble("the selected text is in a different field") }
+            try target?.validateInsertion(new)          // replace can fall back to typing the result
             marking = old
             try await act(Step(["do": "replace", "text": new]), stillValid: { target?.matches(s) != false })
             return finish(.done, gone.isEmpty ? "Changed. Say undo that for the old text" : "Changed. Gone from it: \(Rewrite.some(gone))", aloud: !gone.isEmpty)
@@ -2044,4 +2095,6 @@ public final class Pilot: @unchecked Sendable {
 public extension Pilot {
     /// Would this step be held for a yes?
     static func needsYes(_ step: Step, _ s: Screen) -> Bool { Gate.risk(step, s, typed: nil) != nil }
+    /// Should direct hold-to-dictate stay out of this window or control?
+    static func dictationBlocked(_ s: Screen) -> Bool { Gate.dictationRisk(s) != nil }
 }

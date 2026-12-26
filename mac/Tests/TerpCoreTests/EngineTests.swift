@@ -335,6 +335,9 @@ func temporary() -> Store { Store(folder: FileManager.default.temporaryDirectory
         #expect(Words.isStopRequest("Scrap that", hearing: "I will open that plan."))
         #expect(Words.isStopRequest("That'll do", hearing: "I am still working."))
         #expect(Words.isStopRequest("stop", hearing: "Please stop everything."))          // legacy Stop still gets through
+        #expect(Words.isStop("And stop!"))
+        #expect(Tongue.en.isStopRequest("And stop!", hearing: "And stop!"))
+        #expect(!Words.isStopRequest("And stop the timer"))
     }
     @Test(arguments: ["That's the wrong window — stop!", "That is the wrong window, so stop please.", "Wrong window, stop now.", "I said stop!", "I said, please stop.", "I told you to stop", "I asked you to stop",
                       "I want you to stop", "I need you to stop", "Could you stop?", "Would you stop now?", "Will you please stop?", "You can stop now.", "Did I not tell you to stop?", "Didn't I tell you to just stop?",

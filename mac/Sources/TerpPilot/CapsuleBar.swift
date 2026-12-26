@@ -74,9 +74,12 @@ struct CapsuleBar: View {
             Mark(mood: terp.mood, levels: terp.levels, speaking: terp.speaking)
             if !tiny {
                 if box {
-                    TextField(terp.ui("Tell Terp what to do"), text: $text).textFieldStyle(.plain).font(.system(size: 15)).focused($writing).onSubmit { if !foreign { send() } }.onExitCommand { leave() }
-                        .onKeyPress(.upArrow) { old(up: true) }.onKeyPress(.downArrow) { old(up: false) }
-                        .onAppear { writing = true }
+                    VStack(alignment: .leading, spacing: 1) {
+                        TextField(terp.ui("Tell Terp what to do"), text: $text).textFieldStyle(.plain).font(.system(size: 15)).focused($writing).onSubmit { if !foreign { send() } }.onExitCommand { leave() }
+                            .onKeyPress(.upArrow) { old(up: true) }.onKeyPress(.downArrow) { old(up: false) }
+                            .onAppear { writing = true }
+                        if let hint = terp.draftHint { Text(hint).font(.system(size: 13)).foregroundStyle(Look.dim).lineLimit(2) }
+                    }
                 } else {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(words).font(.system(size: 15, weight: terp.yours || terp.busy ? .medium : .regular)).lineLimit(near ? 6 : terp.sub.isEmpty ? 2 : 1).truncationMode(terp.yours || !terp.streamed.isEmpty ? .head : .tail)
@@ -100,7 +103,7 @@ struct CapsuleBar: View {
     private var tools: some View {
         HStack(spacing: 2) {
             Spacer(minLength: 0)
-            Button { withAnimation(Look.ease) { terp.typing.toggle() } } label: { Image(systemName: "keyboard") }.buttonStyle(RoundIcon(active: terp.typing)).help("Type instead").accessibilityLabel("Type instead")
+            Button { withAnimation(Look.ease) { if terp.typing { leave() } else { terp.typing = true } } } label: { Image(systemName: "keyboard") }.buttonStyle(RoundIcon(active: terp.typing)).help("Type instead").accessibilityLabel("Type instead")
             Button { terp.show("home") } label: { Image(systemName: "macwindow") }.buttonStyle(RoundIcon()).help("Open TerpPilot").accessibilityLabel("Open TerpPilot")
             Button { terp.prefs.speaks.toggle() } label: { Image(systemName: terp.prefs.speaks ? "speaker.wave.2" : "speaker.slash.fill") }.buttonStyle(RoundIcon(active: !terp.prefs.speaks))
                 .help(terp.prefs.speaks ? "Stop answering out loud" : "Answer out loud").accessibilityLabel(terp.prefs.speaks ? "Stop answering out loud" : "Answer out loud")
@@ -126,8 +129,10 @@ struct CapsuleBar: View {
     }
 
     private func send() {
-        let t = text, link = foreign; text = ""; foreign = false; recall = Recall()
-        leave(); if link { terp.request(t) } else { terp.said(t) }          // words from a link are never an answer, and are not written down as dictation
+        terp.sendDraft(text, fromLink: foreign) {
+            text = ""; foreign = false; recall = Recall()
+            leave()
+        }
     }
     /// What was asked before. Words from a link stay as they are, and so does the rule that Return alone does not send them.
     private func old(up: Bool) -> KeyPress.Result {
@@ -136,7 +141,10 @@ struct CapsuleBar: View {
         if let t = up ? recall.up(past, now: text) : recall.down(past, now: text) { text = t }
         return .handled
     }
-    private func leave() { writing = false; terp.typing = false }
+    private func leave() {
+        if foreign { text = ""; foreign = false }
+        writing = false; terp.typing = false
+    }
     /// What the user is writing is not replaced.
     private func take() {
         guard let t = terp.given else { return }
@@ -147,7 +155,6 @@ struct CapsuleBar: View {
     private func swap(_ on: Bool) {
         if on { box = true; writing = true; return }
         writing = false
-        if foreign, !terp.typing { text = ""; foreign = false }
         Task { try? await Task.sleep(for: .milliseconds(60)); if !(terp.typing && !asking) { box = false } }
     }
 }

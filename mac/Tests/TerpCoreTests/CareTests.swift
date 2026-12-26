@@ -247,6 +247,354 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             #expect(expired == word)
         }
     }
+    @Test func aLongRequestMayBreakOffAtAnd() {
+        let at = Date(), first = "I want you to look at the files on my screen and", rest = "tell me which one is the oldest"
+        var pending = Words.Beginning()
+        #expect(pending.take(first, listening: true, at: at) == nil)
+        #expect(pending.waiting(at: at.addingTimeInterval(2)))
+        #expect(pending.take(rest, listening: true, at: at.addingTimeInterval(2)) == first + " " + rest)
+        #expect(!pending.waiting(at: at.addingTimeInterval(3)))
+    }
+    @Test func aLongRequestMayBreakOffAtTo() {
+        let at = Date(), first = "I want you to look at the files on my screen to", rest = "see which one is the oldest"
+        var pending = Words.Beginning()
+        #expect(pending.take(first, listening: true, at: at) == nil)
+        #expect(pending.waiting(at: at.addingTimeInterval(2)))
+        #expect(pending.take(rest, listening: true, at: at.addingTimeInterval(2)) == first + " " + rest)
+        #expect(!pending.waiting(at: at.addingTimeInterval(3)))
+    }
+    @Test func aLongFragmentExpiresLikeAShortBeginning() {
+        let at = Date(), rest = "tell me which one is the oldest"
+        for first in ["I want you to look at the files on my screen and", "I want you to look at the files on my screen to"] {
+            var pending = Words.Beginning()
+            #expect(pending.take(first, listening: true, at: at) == nil)
+            #expect(pending.waiting(at: at.addingTimeInterval(11.999)))
+            #expect(!pending.waiting(at: at.addingTimeInterval(12)))
+            #expect(pending.take(rest, listening: true, at: at.addingTimeInterval(12)) == rest)
+            #expect(!pending.waiting(at: at.addingTimeInterval(13)))
+        }
+    }
+    @Test func pausesWithinOneRequestKeepEveryPart() {
+        let at = Date(), first = "I want you to look at the files on my screen and", second = "compare them to the ones on the left and", last = "tell me which one is the oldest"
+        var pending = Words.Beginning()
+        #expect(pending.take(first, listening: true, at: at) == nil)
+        #expect(pending.take(second, listening: true, at: at.addingTimeInterval(2)) == nil)
+        #expect(pending.waiting(at: at.addingTimeInterval(3)))
+        #expect(pending.take(last, listening: true, at: at.addingTimeInterval(4)) == first + " " + second + " " + last)
+        #expect(!pending.waiting(at: at.addingTimeInterval(5)))
+        var lead = Words.Beginning()
+        #expect(lead.take("I want you to", listening: true, at: at) == nil)
+        #expect(lead.take(second, listening: true, at: at.addingTimeInterval(2)) == nil)
+        #expect(lead.take(last, listening: true, at: at.addingTimeInterval(4)) == "I want you to " + second + " " + last)
+    }
+    @Test func aVerbCanWaitThroughTwoPauses() {
+        let at = Date(), goal = "Open the settings page and tell me which options are enabled"
+        for (verb, page, rest, full) in [
+            ("Open", "the settings page and", "tell me which options are enabled", goal),
+            ("Open…", "the settings page and,", "and tell me which options are enabled.", goal + ".")
+        ] {
+            var pending = Words.Beginning()
+            #expect(pending.take(verb, listening: true, at: at) == nil)
+            #expect(pending.take(page, listening: true, at: at.addingTimeInterval(2)) == nil)
+            #expect(pending.waiting(at: at.addingTimeInterval(3)))
+            #expect(pending.take(rest, listening: true, at: at.addingTimeInterval(4)) == full)
+            #expect(!pending.waiting(at: at.addingTimeInterval(5)))
+        }
+    }
+    @Test func aBareLabelCanCompleteAPausedClick() {
+        for label in ["Save", "Send", "Copy", "Download"] {
+            var pending = Words.Beginning()
+            #expect(pending.take("Click", listening: true) == nil)
+            #expect(pending.take(label, listening: true) == "Click " + label)
+        }
+        #expect(Words.whole("Click", "stop") == "stop")
+        #expect(Words.whole("Click", "Send the report to") == "Send the report to")
+    }
+
+    @Test func aCopyCommandAfterAPauseIsNotTyped() {
+        for (first, rest, expected) in [
+            ("Type", "Copy", "Copy"),
+            ("Write", "Cut", "Cut"),
+            ("Type in", "Paste", "Paste"),
+            ("Click", "Paste", "Click Paste"),
+            ("Please type…", "Copy.", "Copy."),
+            ("Write", "Copy", "Copy"),
+            ("Click on", "Copy", "Click on Copy"),
+            ("Type", "“Copy”", "Type “Copy”"),
+            ("Type", "the word Copy", "Type the word Copy")
+        ] {
+            var pending = Words.Beginning()
+            #expect(pending.take(first, listening: true) == nil)
+            #expect(pending.take(rest, listening: true) == expected)
+            #expect(!pending.waiting())
+        }
+    }
+
+    @Test func aReplacementActionDoesNotBorrowAnOldVerb() {
+        for request in ["Send the report to", "Please forward this to", "Save a copy to"] {
+            var pending = Words.Beginning()
+            #expect(pending.take("Open", listening: true) == nil)
+            #expect(pending.take(request, listening: true) == nil)
+            #expect(pending.take("Alex", listening: true) == request + " Alex")
+        }
+    }
+
+    @Test func aConditionOrAnIndirectQuestionCanFinishTheRequest() {
+        for (first, rest, full) in [
+            ("Tell me which report you need and", "when you need to have it", "Tell me which report you need and when you need to have it"),
+            ("Tell me who is on call and", "when you can reach them", "Tell me who is on call and when you can reach them"),
+            ("Tell me what's in the order and", "when you think the watering can you ordered will arrive", "Tell me what's in the order and when you think the watering can you ordered will arrive"),
+            ("Tell me who is on call and", "when you think the will you signed takes effect", "Tell me who is on call and when you think the will you signed takes effect"),
+            ("Tell me who is on call and", "and when you need to have it", "Tell me who is on call and when you need to have it"),
+            ("Tell me which reports arrived and", "when I should read them", "Tell me which reports arrived and when I should read them"),
+            ("Open Calendar and", "tell me if I'm not free", "Open Calendar and tell me if I'm not free"),
+            ("Open Calendar and…", "and tell me if I’m not free.", "Open Calendar and tell me if I’m not free."),
+            ("Tell me who is on call and", "when their shift ends", "Tell me who is on call and when their shift ends"),
+            ("Tell me who produced the song and", "when they recorded Could You Be Loved", "Tell me who produced the song and when they recorded Could You Be Loved"),
+            ("Tell me who named the book and", "and when they published Would You Rather", "Tell me who named the book and when they published Would You Rather"),
+            ("Tell me who is on call and,", "and when their shift ends.", "Tell me who is on call and when their shift ends.")
+        ] {
+            var pending = Words.Beginning()
+            #expect(Words.whole(first, rest) == full)
+            #expect(pending.take(first, listening: true) == nil)
+            #expect(pending.take(rest, listening: true) == full)
+            #expect(!pending.waiting())
+        }
+    }
+    @Test func aRestrictionOnAnotherActionStaysWithTheDraft() {
+        for (first, rest, full, blocked) in [
+            ("Open the draft and", "do not send it until I get back from lunch", "Open the draft and do not send it until I get back from lunch", "Send"),
+            ("Open the draft and", "don't send it", "Open the draft and don't send it", "Send"),
+            ("Open the draft and", "And… don’t send it,", "Open the draft And… don’t send it,", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to", "Open the draft and don’t send it until I tell you to", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to.", "Open the draft and don’t send it until I tell you to.", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to…", "Open the draft and don’t send it until I tell you to…", "Send"),
+            ("Preview this document and", "do not share it until I ask you to", "Preview this document and do not share it until I ask you to", "Share"),
+            ("Show me my message and…", "and please don’t delete it.", "Show me my message and please don’t delete it.", "Delete"),
+            ("Preview this document and", "do not share it yet", "Preview this document and do not share it yet", "Share")
+        ] {
+            var pending = Words.Beginning()
+            #expect(Words.whole(first, rest) == full)
+            #expect(pending.take(first, listening: true) == nil)
+            let goal = pending.take(rest, listening: true)
+            #expect(goal == full)
+            #expect(!pending.waiting())
+            #expect(Gate.ruledOut(Step(["do": "click", "id": 1]), Fake([button(blocked)]), goal: goal ?? "") != nil)
+        }
+    }
+    @Test func aRefusalOrDirectQuestionStartsOver() {
+        for (first, next) in [
+            ("Open the draft and", "And don’t open that, okay?"),
+            ("Open the draft and", "And… don’t do it,"),
+            ("Open the draft and", "don't do it"),
+            ("Open the draft and", "no"),
+            ("Open the draft and", "never mind"),
+            ("Open the draft and", "don't send it and don't open it"),
+            ("Open the draft and", "do not send it until I get back, actually never mind"),
+            ("Open the draft and", "don't send it?"),
+            ("Open the and", "do not send it"),
+            ("Send the draft and", "do not send it"),
+            ("Open the draft and send it and", "do not delete it"),
+            ("Delete the draft and", "do not send it until I get back from lunch"),
+            ("Open Calendar and", "No, don’t open that."),
+            ("Open Calendar and", "don’t open that."),
+            ("Open Calendar and", "And don’t open that, okay?"),
+            ("Send this to", "do not send this, okay?"),
+            ("Open Calendar and", "And please don't open that?"),
+            ("Open Calendar and", "and nope, can you undo that?"),
+            ("Open Calendar and tell me who is on call and", "What the heck is that?"),
+            ("Tell me who is on call and", "What the heck are you doing"),
+            ("Tell me who is on call and", "When does their shift end?"),
+            ("Tell me who is on call and", "When does their shift end"),
+            ("Tell me who is on call and", "When you have a moment, could you open Notes?"),
+            ("Tell me who is on call and", "When you have a moment could you open Notes"),
+            ("Tell me who is on call and", "When the page loads, could you open Notes?"),
+            ("Tell me who is on call and", "And when your meeting ends, could you open Notes?"),
+            ("Tell me who is on call and", "When you finish could you open Notes?"),
+            ("Tell me who is on call and", "When you finish can you open Notes?"),
+            ("Tell me who is on call and", "When you get back will you open Notes?"),
+            ("Tell me who is on call and", "and when your meeting ends would you open Notes"),
+            ("Tell me who is on call and", "And when your meeting ends, can you open Notes?"),
+            ("Tell me who is on call and", "And, when your meeting ends, will you open Notes?"),
+            ("Tell me who is on call and", "and when you're ready would you open Notes?"),
+            ("Tell me who is on call and", "and when does their shift end?")
+        ] {
+            var pending = Words.Beginning()
+            #expect(Words.whole(first, next) == next)
+            #expect(pending.take(first, listening: true) == nil)
+            #expect(pending.take(next, listening: true) == next)
+            #expect(!pending.waiting())
+        }
+    }
+    @Test func theObjectOfToWasAlreadyNamed() {
+        for text in ["Show me all the newsletters I subscribed to", "Find the people I spoke to",
+                     "List the channels I’m subscribed to", "Open the folder you saved it to", "Show me all the emails I replied to"] {
+            var pending = Words.Beginning()
+            #expect(Words.stump(text) == nil, "\(text)")
+            #expect(pending.take(text, listening: true) == text)
+            #expect(!pending.waiting())
+            #expect(pending.take("open Notes", listening: true) == "open Notes")
+        }
+    }
+    @Test func aMissingRecipientOrVerbStillNeedsTheRest() {
+        for (first, rest, full) in [
+            ("Show me the letter I wrote to", "Alex", "Show me the letter I wrote to Alex"),
+            ("Find the emails I have written to", "Dana", "Find the emails I have written to Dana"),
+            ("Send X to", "Alex", "Send X to Alex"),
+            ("Send this to", "Alex", "Send this to Alex"),
+            ("I want you to", "open Notes", "I want you to open Notes"),
+            ("Send this email to…", "Dana", "Send this email to Dana"),
+            ("I subscribed to", "the newsletter", "I subscribed to the newsletter"),
+            ("I already sent it to", "Sam", "I already sent it to Sam"),
+            ("Show me the newsletters I want to", "read", "Show me the newsletters I want to read"),
+            ("Show me the person I asked you to", "call", "Show me the person I asked you to call"),
+            ("Show me the invoices I need to send to", "Lee", "Show me the invoices I need to send to Lee")
+        ] {
+            var pending = Words.Beginning()
+            #expect(Words.stump(first) == "Go on?", "\(first)")
+            #expect(pending.take(first, listening: true) == nil)
+            #expect(pending.waiting())
+            #expect(pending.take(rest, listening: true) == full)
+            #expect(!pending.waiting())
+        }
+    }
+    @Test func aRepeatedConnectorIsNotDuplicated() {
+        let at = Date()
+        for (first, rest, full) in [
+            ("I want you to look at the files on my screen and", "and tell me which one is the oldest", "I want you to look at the files on my screen and tell me which one is the oldest"),
+            ("I want you to look at the files on my screen to", "to see which one is the oldest", "I want you to look at the files on my screen to see which one is the oldest"),
+            ("I want you to look at the files on my screen and,", "and tell me which one is the oldest", "I want you to look at the files on my screen and tell me which one is the oldest"),
+            ("I want you to look at the files on my screen to;", "to see which one is the oldest", "I want you to look at the files on my screen to see which one is the oldest")
+        ] {
+            #expect(Words.whole(first, rest) == full)
+            var pending = Words.Beginning()
+            #expect(pending.take(first, listening: true, at: at) == nil)
+            #expect(pending.take(rest, listening: true, at: at.addingTimeInterval(2)) == full)
+        }
+    }
+    @Test func repeatingTheConnectorCannotReviveACancelledRequest() {
+        for (first, next) in [
+            ("Open Notes and", "and could you scroll down"),
+            ("Open Notes and", "and what time is it?"),
+            ("Open Notes and", "and don't open that"),
+            ("Open Notes and", "and stop"),
+            ("I want you to", "to cancel"),
+            ("Compare the files to", "to what time is it?")
+        ] {
+            var pending = Words.Beginning()
+            let start = pending.take(first, listening: true)
+            let result = pending.take(next, listening: true)
+            #expect(start == nil && result == next && !pending.waiting(), "\(next)")
+            #expect(Words.whole(first, next) == next)
+        }
+        #expect(Tongue.en.isStop("And stop!"))
+        for text in ["to stop", "and stop by the store", "and don't stop", "type and stop"] {
+            #expect(!Tongue.en.isStop(text), "\(text)")
+        }
+    }
+    @Test func aLongFragmentDoesNotOwnANewRequest() {
+        let at = Date()
+        for first in ["I want you to look at the files on my screen and", "I want you to look at the files on my screen to"] {
+            for next in ["stop", "never mind", "no", "yes", "could you scroll down"] {
+                var pending = Words.Beginning()
+                #expect(pending.take(first, listening: true, at: at) == nil)
+                #expect(pending.take(next, listening: true, at: at.addingTimeInterval(2)) == next)
+                #expect(!pending.waiting(at: at.addingTimeInterval(3)))
+            }
+        }
+        var pending = Words.Beginning()
+        #expect(pending.take("I want you to look at the files on my screen and", listening: true, at: at) == nil)
+        #expect(pending.take("what time is it?", listening: true, at: at.addingTimeInterval(2)) == "what time is it?")
+        #expect(!pending.waiting(at: at.addingTimeInterval(3)))
+        for next in ["Do you", "Maybe we could", "If you could"] {
+            var pending = Words.Beginning()
+            #expect(pending.take("I want you to look at the files on my screen and", listening: true, at: at) == nil)
+            #expect(pending.take(next, listening: true, at: at.addingTimeInterval(2)) == nil, "\(next)")
+            #expect(pending.waiting(at: at.addingTimeInterval(3)), "\(next)")
+        }
+    }
+    @Test func aQuestionWordCanStillLeaveAnInfinitiveOpen() {
+        let at = Date()
+        for (first, rest, full) in [
+            ("Can you show me how to", "take a screenshot", "Can you show me how to take a screenshot"),
+            ("I need you to tell me what to", "say next", "I need you to tell me what to say next"),
+            ("Could you tell me which to", "choose", "Could you tell me which to choose"),
+            ("I don't know how to", "open that file", "I don't know how to open that file"),
+            ("I don't know which one to", "pick", "I don't know which one to pick"),
+            ("Could you tell me which button to", "press", "Could you tell me which button to press"),
+            ("What do you want me to", "open", "What do you want me to open")
+        ] {
+            var pending = Words.Beginning()
+            #expect(pending.take(first, listening: true, at: at) == nil, "\(first)")
+            #expect(pending.waiting(at: at.addingTimeInterval(2)), "\(first)")
+            #expect(pending.take(rest, listening: true, at: at.addingTimeInterval(2)) == full, "\(first)")
+            #expect(!pending.waiting(at: at.addingTimeInterval(3)), "\(first)")
+        }
+    }
+    @Test func aLateTranscriptUpdateIsNotAPauseInSpeech() {
+        var pause = Levels.Pause()
+        let at = Date(), request = "I want you to look at the files on my desktop and tell me which one is the oldest."
+        // Apple has not changed the words for longer than the normal commit
+        // delay, but audio is still arriving throughout the same sentence.
+        for (i, text) in ["I want you to look", "I want you to look at the files on my desktop",
+                          "I want you to look at the files on my desktop and tell me which one"].enumerated() {
+            let last = at.addingTimeInterval(Double(i))
+            pause.take(0.18, at: last.addingTimeInterval(0.85))
+            let quiet = pause.quiet(at: last.addingTimeInterval(0.9))
+            #expect(Words.settles(text) < 0.9)
+            #expect(Tongue.en.speechContinues(quietFor: quiet, unchangedFor: 0.9, text: text), "\(text)")
+            #expect(!Tongue.en.speechContinues(quietFor: 0, unchangedFor: 4, text: text))
+        }
+        pause.take(0.18, at: at.addingTimeInterval(3))
+        let quiet = pause.quiet(at: at.addingTimeInterval(3.9))
+        #expect(!Tongue.en.speechContinues(quietFor: quiet, unchangedFor: 0.9, text: request))
+        var pending = Words.Beginning()
+        #expect(pending.take(request, listening: true) == request)
+        for text in ["open Music", "scroll down", "stop", "cancel"] {
+            #expect(!Tongue.en.speechContinues(quietFor: 0.05, unchangedFor: 0.9, text: text), "\(text)")
+        }
+    }
+    @Test func finishedRequestsKeepTheirTiming() {
+        for text in ["open Music", "scroll down", "tell me which one is the oldest"] {
+            #expect(Words.stump(text) == nil)
+            #expect(Words.settles(text) < 0.8)
+            #expect(!Tongue.en.speechContinues(quietFor: 0.05, unchangedFor: 0.4, text: text))
+            var pending = Words.Beginning()
+            #expect(pending.take(text, listening: true) == text)
+            #expect(!pending.waiting())
+        }
+    }
+    @Test func connectorScrapsAreStillAsked() {
+        for text in ["and", "to", "to.."] {
+            #expect(Words.stump(text) == "Say that again?")
+            var pending = Words.Beginning()
+            #expect(pending.take(text, listening: true) == text)
+            #expect(pending.take("open Safari", listening: true) == "open Safari")
+        }
+    }
+    @Test func aLabelOrAQuestionDoesNotStealTheNextCommand() {
+        for text in ["Click To", "Click AND", "Please tap on To", "Type the word and", "Write the word to",
+                     "Type and", "Open example.to", "Tell me who you spoke to", "Show me what this links to",
+                     "Tell me which folder the link points to", "Who Sam spoke to"] {
+            var pending = Words.Beginning()
+            let command = pending.take(text, listening: true)
+            #expect(command == text && !pending.waiting(), "\(text)")
+            let next = pending.take("open Notes", listening: true)
+            #expect(next == "open Notes", "\(text)")
+        }
+        let to = button("To")
+        #expect(reflex("Click To", Fake([to])) == .click(to))
+        #expect(Words.stump("Click Save and") == "Go on?")
+        #expect(Words.stump("I need you to click Save and") == "Go on?")
+    }
+    @Test func finishedSentencesEndingInToOrAndAreNotHeld() {
+        for text in ["Who are you talking to", "Who are you talking to?", "Who did you give what to", "Which folder did you save it to", "What does this button go to", "What does this button go to?", "Tell me who you were talking to", "I don't want to", "I don't want to.", "We're not going to", "We're not going to.", "I wasn't going to", "I never meant to", "I never wanted to", "I wasn't able to", "I didn't use to", "The word is “and”.", "Search for “to”", "Search for “and”"] {
+            #expect(Words.stump(text) == nil, "\(text)")
+            var pending = Words.Beginning()
+            #expect(pending.take(text, listening: true) == text, "\(text)")
+            #expect(!pending.waiting(), "\(text)")
+        }
+    }
     @Test func playCanBeAButtonOrTheStartOfASongRequest() {
         for words in ["Play", "Play me", "Please play", "Could you play me", "put on"] {
             #expect(Tongue.en.speechContinues(quietFor: 0.05, unchangedFor: 0.4, text: words))

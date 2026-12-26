@@ -345,11 +345,11 @@ import TerpCore
                 check("a revised interruption keeps working: \(whole)", t.line == "Working")
             }
             t.demoHear("Can you stop")
-            t.demoPendingRevision("Can you stop the music?")
+            t.demoBuffer("Can you stop the music?")
             t.demoSettleStop(after: 1)
             check("a newer receipt wins before its callback arrives", t.line == "Working")
             t.demoHear("Scrap that")
-            t.demoPendingRevision("Scrap that")
+            t.demoBuffer("Scrap that")
             t.demoSettleStop(after: 1)
             check("even identical words need the current receipt", t.line == "Working")
             t.demoHear("Scrap that")
@@ -357,6 +357,8 @@ import TerpCore
             t.demoSettleStop(after: 1)
             check("a withdrawn interruption cannot halt a job", t.line == "Working")
             t.demoHear("That’ll do")
+            t.demoCommit(finishing: true)
+            check("key release cannot rush a spoken interruption", t.line == "Working" && t.demoBuffered == "That’ll do")
             t.demoSettleStop(after: 1)
             check("a settled request stops the running job", t.line == "Stopped")
             t.pretend(.working, "Working")
@@ -380,6 +382,116 @@ import TerpCore
             t.pretend(.working, "Working")
             t.demoHear("Stop!")
             check("legacy Stop still works immediately", t.line == "Stopped")
+            t.stop()
+            // Give the dispatcher two distinct, inert task identities. The
+            // owner of a request can't change while its callback is delayed.
+            for replacement in ["Scrap that", "Stop!", "Open Calculator"] {
+                t.pretend(.working, "First")
+                t.demoJob(Task {})
+                t.demoHear("Can you stop", from: 0, to: 600)
+                t.demoBuffer(replacement)
+                t.demoSettleStop(after: 1)
+                t.demoJob(Task {})
+                t.pretend(.working, "Second")
+                t.demoHear(replacement, from: 0, to: 600)
+                t.demoCommit(finishing: true)
+                t.demoSettleStop(after: 1)
+                check("a delayed revision “\(replacement)” cannot affect another job",
+                      t.line == "Second" && t.waiting.isEmpty && t.demoBuffered == nil)
+                t.demoJob(nil); t.stop()
+            }
+            for fresh in [false, true] {
+                t.pretend(.working, "First")
+                t.demoJob(Task {})
+                t.demoHear("Scrap that", from: 0, to: 600)
+                t.demoHear("", from: 0, to: 600)
+                t.demoJob(Task {})
+                t.pretend(.working, "Second")
+                t.demoSettleStop(after: 2)
+                t.demoHear("Can you stop", from: fresh ? 800 : 0, to: fresh ? 1400 : 600)
+                t.demoSettleStop(after: 1)
+                check("only new audio after a withdrawal can stop the next job (fresh: \(fresh))",
+                      t.line == (fresh ? "Stopping" : "Second") && t.waiting.isEmpty)
+                t.demoJob(nil); t.stop()
+            }
+            t.pretend(.working, "Working")
+            t.said("Can you stop", spoken: true)
+            t.demoHear("Can you")
+            t.demoBuffer("Can you stop")
+            t.demoCommit(finishing: true)
+            check("neither bare speech nor a substituted final receipt bypasses the pause",
+                  t.line == "Working" && t.waiting.isEmpty && t.demoBuffered == nil)
+            t.demoHear("Can you stop")
+            t.demoHear("Can you stop the timer?")
+            t.demoCommit()
+            check("a correction for the same job still queues once", t.waiting.map(\.goal) == ["Can you stop the timer?"])
+            t.stop()
+            // Hold the dispatcher in its working state so the actual settled
+            // request is visible in the queue without running it.
+            for (first, whole) in [("Cancel", "Cancel the timer in the kitchen"), ("Stop!", "Stop the print job"), ("Stop", "Stop listening")] {
+                let pending = Watch(picture: "Uploaded", "Files", goal: "open Calculator")
+                t.pretend(.working, open: true, "Working", watches: [pending])
+                let age = t.demoSpeechAge
+                t.demoHear(first)
+                check("“\(first)” halts work before the pause without splitting the utterance", pending.cancelled && t.demoSpeechAge == age && t.waiting.isEmpty)
+                t.demoHear(whole)
+                check("no preview while “\(whole)” is still changing", t.waiting.isEmpty && t.open)
+                t.demoPause()
+                if whole == "Stop listening" {
+                    check("the whole request closes the microphone", !t.open && t.waiting.isEmpty)
+                    await t.demoAfterClose()
+                } else {
+                    check("the complete request reaches the queue once", t.waiting.map(\.goal) == [whole])
+                }
+                t.stop()
+            }
+            for tail in ["Stop!", "Stop stop", "Stop, can you stop", "Cancel, scrap that", "Yes", "Cancel, yes", "the print job", ""] {
+                t.pretend(.working, open: true, "Working")
+                t.demoHear(tail.hasPrefix("Cancel") ? "Cancel" : "Stop")
+                let later = Watch(picture: "Finished", "Build", goal: "open Calculator")
+                t.pretend(.working, open: true, "Stopped", watches: [later])
+                t.demoHear(tail); t.demoCommit()
+                check("a revision “\(tail)” neither stops twice nor issues a new request", !later.cancelled && t.waiting.isEmpty)
+                t.stop()
+            }
+            // A withdrawal can outlast the pause without ending the original
+            // audio range. A revision must not interrupt newer work.
+            for replacement in ["Stop", "Can you stop", "Open Calculator", "Yes", "Stop the print job"] {
+                t.pretend(.working, open: true, "Working")
+                t.demoHear("Stop", from: 0, to: 600)
+                let later = Watch(picture: "Finished", "Build", goal: "open Calculator")
+                t.pretend(.working, open: true, "Stopped", watches: [later])
+                t.demoHear("", from: 0, to: 600)
+                t.demoPause()
+                t.demoHear(replacement, from: 0, to: 600)
+                t.demoPause()
+                let expected = replacement == "Stop the print job" ? [replacement] : []
+                check("withdrawn Stop revised to “\(replacement)” keeps its original owner",
+                      !later.cancelled && t.waiting.map(\.goal) == expected)
+                t.stop()
+            }
+            t.pretend(.working, open: true, "Working")
+            t.demoHear("Stop", from: 0, to: 600)
+            t.demoHear("", from: 0, to: 600)
+            t.demoPause()
+            t.demoHear("Open Calculator", from: 800, to: 1600)
+            t.demoPause()
+            check("new speech after a withdrawal can still be queued", t.waiting.map(\.goal) == ["Open Calculator"])
+            t.stop()
+            t.pretend(.working, open: true, "Working")
+            t.demoHear("Stop"); t.demoHear("yes")
+            async let shadow = t.pretendAsk("Send: “Hi”")
+            await wait(1) { t.phase == .holding }
+            t.demoCommit()
+            check("an interrupted phrase cannot answer the next question", t.phase == .holding)
+            t.demoHear("Cancel")
+            check("Cancel still declines a live approval immediately", t.phase != .holding)
+            if t.phase == .holding { t.reply(false) }
+            check("the shadow yes never counted", await shadow == false)
+            t.demoHear("Cancel"); t.mute(); t.demoHear("Cancel the print job"); t.demoCommit(); t.mute()
+            check("muting drops an interrupted sentence", t.waiting.isEmpty)
+            t.demoHear("Stop"); t.hangUp(); t.demoHear("Stop the print job"); t.demoCommit()
+            check("no tail after hang-up", !t.open && t.waiting.isEmpty)
             t.pretend(.asleep, open: false, "")
             // Use the real Stop paths with inert watches and an isolated store.
             for route in ["voice", "escape", "approval"] {
@@ -428,6 +540,97 @@ import TerpCore
             t.prefs.language = .en
             t.typing = true; await wait(0.4); check("typing makes the bar take the keyboard", bar.isKeyWindow); shot("try-typing", bar); t.typing = false; await wait(0.3); check("and gives it back", !bar.isKeyWindow)
             t.start(); check("the shortcut is ours", !t.shortcutTaken)
+            check("the dictation shortcut is ours", !t.penTaken && t.penName == "⌃⌥D")
+            let malformed = try? JSONDecoder().decode(Preferences.self, from: Data(#"{"penShortcut":"invalid","buttonApprovals":true}"#.utf8))
+            check("a malformed shortcut never silently claims a key or resets manual approval", malformed?.penShortcut == -1 && malformed?.buttonApprovals == true)
+            t.prefs.penShortcut = 1
+            check("switching the dictation shortcut rebinds it", !t.penTaken && t.penName == "⌃⌥E")
+            t.prefs.penShortcut = 0
+            check("switching the dictation shortcut back works", !t.penTaken && t.penName == "⌃⌥D")
+            // No receipt at End. The reader can publish its first result and
+            // correction before the main actor receives either callback.
+            var finalWords: [String] = []
+            await t.demoListening()
+            var clearedDrafts = 0
+            t.request("dictation")
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            t.sendDraft("Stop", fromLink: true) { clearedDrafts += 1 }
+            check("typed and linked drafts stay put during call dictation",
+                  t.dictating && t.open && t.draftHint != nil && clearedDrafts == 0)
+            t.demoEndCall { finalWords.append($0) }
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            t.demoBuffer("Open male")
+            t.demoBuffer("Open Mail")
+            t.end()
+            await wait(2) { !t.open }
+            check("ending call dictation takes the delayed final words exactly once",
+                  !t.open && !t.dictating && finalWords == ["Open Mail"])
+            for cancel in ["stop", "mute", "lock"] {
+                await t.demoListening()
+                t.request("dictation")
+                t.demoEndCall { finalWords.append($0) }
+                switch cancel {
+                case "stop": t.stop()
+                case "mute": t.mute(); t.mute()
+                default: t.awayFromKeyboard()
+                }
+                t.demoBuffer("Discard this")
+                await wait(2) { !t.open }
+                check("\(cancel) revokes a draining call dictation", !t.open && finalWords == ["Open Mail"])
+            }
+            await t.demoListening()
+            t.demoBuffer("Open Calculator")
+            t.demoEndCall { finalWords.append($0) }
+            check("an ordinary call closes without submitting a command", !t.open && finalWords == ["Open Mail"])
+            // Model audio that was admitted before release, with no words yet.
+            // An empty call with no reader has nothing left to drain.
+            let (pendingRead, deliverRead) = AsyncStream<Void>.makeStream()
+            let heldReader = Task { for await _ in pendingRead {} }
+            await t.demoListening(reading: heldReader)
+            t.demoPenDown(at: 6)
+            check("no editable target leaves the call open without entering dictation",
+                  t.open && !t.dictating && t.line == t.ui("Click in a text box and try dictating again."))
+            t.demoRewritten {}
+            let stalePen = t.demoPenDown(at: 7, pending: true)
+            t.demoPenUp(at: 7.6)
+            check("release during the target check cancels only this press", t.open && !t.dictating && !t.canStopForTest)
+            let currentPen = t.demoPenDown(at: 8, pending: true)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            check("checking a dictation target keeps the draft", clearedDrafts == 0 && t.draftHint != nil)
+            t.demoResolvePen(stalePen)
+            check("an old target check cannot open the microphone for a new press",
+                  stalePen != nil && currentPen != nil && !t.dictating)
+            t.demoResolvePen(currentPen)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            t.demoPenUp(at: 8.8)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            check("neither holding nor releasing a key spends a draft", t.dictating && clearedDrafts == 0)
+            await wait(0.12)
+            check("an empty first poll is not the last transcript", t.open && t.dictating)
+            t.demoHear("Stop by the store")
+            deliverRead.finish()
+            await wait(3) { !t.dictating }
+            check("a transcript posted after release belongs to the held press",
+                  t.open && !t.dictating && t.line == t.ui("Click in a text box and try dictating again."))
+            t.demoPenDown(at: 10)
+            check("dictation key works while already listening", t.dictating && t.open)
+            t.demoTalkDown(at: 10.02); t.demoTalkUp(at: 10.05)
+            check("Talk cannot force dictation to finish early", t.open && t.dictating)
+            t.demoPenUp(at: 10.1)
+            check("short dictation tap keeps an open call alive", t.open && !t.dictating && t.line.contains("⌃⌥D"))
+            t.demoSpeechEnded()
+            t.demoPenDown(at: 11); t.demoPenUp(at: 10.1)
+            t.demoBuffer("First words")
+            await wait(0.45)
+            check("a delayed cut after narration keeps the first words of a newer hold", t.demoBuffered == "First words")
+            check("a stale key-up cannot end the next press", t.dictating && t.open)
+            t.sendDraft("Stop") { clearedDrafts += 1 }
+            t.demoPenUp(at: 12)
+            check("a cancelled live press cannot write on release", !t.open && !t.dictating && !t.canStopForTest)
+            check("manual Stop is still available in a draft", clearedDrafts == 1 && t.draftHint == nil)
+            t.sendDraft("Stop", fromLink: true) { clearedDrafts += 1 }
+            check("a manual retry clears a link once after dictation", clearedDrafts == 2)
+            t.hangUp()
             let old = Set(NSApp.windows.map(\.windowNumber))
             t.overlay.touch(CGRect(x: 300, y: 300, width: 120, height: 34), amber: false); t.overlay.mark(CGRect(x: 520, y: 290, width: 180, height: 50), "Search"); await wait(0.9)
             let glass = NSApp.windows.filter { !old.contains($0.windowNumber) && $0.isVisible }

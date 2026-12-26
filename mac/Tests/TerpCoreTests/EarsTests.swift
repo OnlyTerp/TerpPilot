@@ -1,6 +1,198 @@
 import AVFoundation
+import Speech
 import Testing
 @testable import TerpCore
+
+@Suite struct AppleDictationWindow {
+    private func sound(_ level: Float, other: Float = 0) throws -> AVAudioPCMBuffer {
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 2, interleaved: true))
+        let b = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
+        b.frameLength = 1024
+        let c = try #require(b.floatChannelData)
+        for i in 0..<1024 {
+            c[0][2 * i] = level * sin(Float(i) * 2 * .pi * 440 / 16_000)
+            c[0][2 * i + 1] = other
+        }
+        return b
+    }
+
+    private func range(_ start: Int64, _ end: Int64) -> CMTimeRange {
+        CMTimeRange(start: CMTime(value: start, timescale: 1000), end: CMTime(value: end, timescale: 1000))
+    }
+
+    @Test(arguments: [false, true]) func quietWordsAfterClickAndSwitch(warming: Bool) async throws {
+        let ears = Ears(), front = Locked(wrappedValue: 17)
+        let quiet = try sound(0.006)
+        ears.pretendCall(warming: warming)
+        var stream = warming ? nil : ears.pretendAnalyzer(quiet.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        ears.trackDictation { front.wrappedValue }
+        // Each frame is 64 ms. A loud click isn't part of the spoken range.
+        ears.sift(try sound(0.2), session: 1, route: 0)
+        let click = await ears.lastObservation?.value
+        #expect(click == 17 && ears.speechWindow == nil)
+        ears.sift(try sound(0, other: 0.3), session: 1, route: 0)
+        #expect(ears.lastObservation == nil)
+        front.wrappedValue = 29
+        ears.sift(quiet, session: 1, route: 0)
+        let onset = try #require(ears.lastObservation)
+        let first = await onset.value
+        #expect(first == 29 && ears.latest == nil && ears.speechWindow == nil)
+        #expect(ears.levels.loudness > 0 && ears.levels.loudness < 0.015)
+        front.wrappedValue = 41
+        ears.sift(try sound(0.22), session: 1, route: 0)
+        ears.finishCapture()
+        if warming { stream = ears.pretendAnalyzer(quiet.format, session: 1) }
+        ears.got(".", range(0, 64), true, session: 1)
+        #expect(ears.speechWindow == nil)
+        ears.got("First words.", range(128, 256), true, session: 1)
+        let drained = await ears.flush(endStream: true)
+        #expect(drained && ears.speechWindow == onset)
+        let receipt = try #require(ears.latest)
+        #expect(ears.finish(receipt) == "First words.")
+        #expect(ears.speechWindow == nil)
+        await ears.stop()
+    }
+
+    @Test(arguments: [false, true]) func withdrawnWordsCannotChooseTheNextDestination(finishing: Bool) async throws {
+        let ears = Ears(), front = Locked(wrappedValue: 17)
+        let quiet = try sound(0.006)
+        ears.pretendCall()
+        let stream = ears.pretendAnalyzer(quiet.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        ears.trackDictation { front.wrappedValue }
+        ears.sift(quiet, session: 1, route: 0)
+        let one = await ears.lastObservation?.value
+        ears.got("Yes.", range(0, 64), false, session: 1)
+        let old = try #require(ears.latest)
+        let initial = await ears.speechWindow?.value
+        #expect(one == 17 && initial == 17)
+
+        // The analyzer can be behind the tap. The replacement audio arrives
+        // before the first result has even been retracted.
+        ears.sift(try sound(0), session: 1, route: 0)
+        front.wrappedValue = 29
+        ears.sift(quiet, session: 1, route: 0)
+        let replacement = await ears.lastObservation?.value
+        front.wrappedValue = 41
+        ears.got(".", range(0, 64), false, session: 1)
+        #expect(ears.speechWindow == nil && !ears.accept(old))
+        ears.got("New sentence.", range(128, 192), true, session: 1)
+        let current = try #require(ears.latest)
+        #expect(!ears.accept(old))
+        if finishing { ears.finishCapture() }
+        let phrase = try #require(ears.consume(finishing ? old : current, finishing: finishing))
+        let destination = await phrase.target?.value
+        #expect(replacement == 29 && destination == 29 && phrase.text == "New sentence.")
+        #expect(ears.latest == nil && !ears.accept(current))
+        await ears.stop()
+    }
+
+    @Test func anUnknownWindowStaysUnknownUntilTheCut() async throws {
+        let ears = Ears(), front = Locked<Int?>(wrappedValue: nil)
+        ears.pretendCall()
+        ears.trackDictation { front.wrappedValue }
+        let voice = try sound(0.2)
+        let stream = ears.pretendAnalyzer(voice.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        voice.frameLength = 128
+        ears.sift(voice, session: 1, route: 0)
+        let unknown = try #require(ears.lastObservation)
+        let first = await unknown.value
+        #expect(first == nil)
+        front.wrappedValue = 29
+        ears.sift(try sound(0.006), session: 1, route: 0)
+        ears.got("Hello", range(0, 72), false, session: 1)
+        ears.sift(voice, session: 1, route: 0)
+        ears.got("Hello again.", range(0, 80), true, session: 1)
+        #expect(ears.speechWindow == unknown)
+        ears.cut()
+        ears.sift(try sound(0), session: 1, route: 0)
+        ears.got("Old final.", range(0, 80), true, session: 1)
+        #expect(ears.speechWindow == nil)
+        ears.sift(voice, session: 1, route: 0)
+        ears.got("Fresh.", range(80, 152), true, session: 1)
+        let next = await ears.speechWindow?.value
+        #expect(next == 29)
+        await ears.stop()
+    }
+
+    @Test func serverSpeechKeepsItsOwnWindow() async throws {
+        let ears = Ears(recognize: { _, _, _ in "Server speech." })
+        ears.pretendCall()
+        ears.configureSpeechServer(SpeechServerConfig(enabled: true), key: "")
+        try #require(ears.beginBatch())
+        ears.trackDictation { 17 }
+        ears.sift(try sound(0.2), session: 1, route: 0)
+        #expect(ears.pendingSpeech && ears.speechWindow == nil)
+        await ears.stop()
+    }
+
+    @Test func missingOnsetCannotBeFilledByLaterAudioOrAFinal() async throws {
+        let ears = Ears(), quiet = try sound(0.003)
+        ears.pretendCall()
+        let stream = ears.pretendAnalyzer(quiet.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        ears.sift(quiet, session: 1, route: 0)
+        ears.trackDictation { 17 }
+        ears.sift(quiet, session: 1, route: 0)
+        #expect(ears.lastObservation != nil)
+        ears.got("Missing", range(0, 128), false, session: 1)
+        #expect(ears.latest != nil && ears.speechWindow == nil)
+        ears.sift(quiet, session: 1, route: 0)
+        ears.got("Missing onset.", range(64, 192), true, session: 1)
+        #expect(ears.speechWindow == nil && ears.lastObservation == nil)
+        await ears.stop()
+    }
+
+    @Test func trackingBelongsOnlyToTheCurrentPhraseAndCall() async throws {
+        let ears = Ears(), voice = try sound(0.2)
+        ears.pretendCall(warming: true)
+        ears.trackDictation { 17 }
+        ears.sift(voice, session: 1, route: 0)
+        let old = try #require(ears.lastObservation)
+        ears.trackDictation { 29 }
+        #expect(ears.lastObservation == nil)
+        ears.sift(voice, session: 1, route: 0)
+        let previous = await old.value
+        _ = await ears.lastObservation?.value
+        let stream = ears.pretendAnalyzer(voice.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        ears.got("Earlier.", range(0, 64), true, session: 1)
+        #expect(ears.speechWindow == nil)
+        ears.cut()
+        ears.sift(voice, session: 1, route: 0)
+        let current = await ears.lastObservation?.value
+        #expect(current == 29 && previous == 17)
+        ears.muted = true
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.lastObservation == nil)
+        ears.muted = false
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.lastObservation != nil)
+        _ = await ears.lastObservation?.value
+        #expect(ears.beginHold())
+        #expect(ears.lastObservation == nil)
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.lastObservation != nil)
+        _ = await ears.lastObservation?.value
+        ears.trackDictation(nil)
+        ears.sift(voice, session: 1, route: 0)
+        #expect(ears.lastObservation == nil)
+        ears.trackDictation { 41 }
+        ears.sift(voice, session: 1, route: 0)
+        ears.got("New words.", range(384, 448), true, session: 1)
+        #expect(ears.speechWindow != nil)
+        let closing = ears.close()
+        #expect(ears.speechWindow == nil)
+        await closing.value
+        ears.pretendCall()
+        ears.sift(voice, session: 1, route: 0)
+        ears.got("Late words.", range(384, 448), true, session: 1)
+        #expect(ears.speechWindow == nil && ears.latest == nil && ears.lastObservation == nil)
+        await ears.stop()
+    }
+}
 
 // A microphone of many channels: channel 0 alone still reaches the speech model.
 
@@ -93,5 +285,395 @@ import Testing
         var conv: AVAudioConverter?, single: AVAudioConverter?
         let out = Ears.fitBuffer(b, to: to, converter: &conv, single: &single)
         #expect(out != nil && single == nil)
+    }
+    @Test func delayedTranscriptCannotEnterTheNextCall() async {
+        let ears = Ears()
+        let phrase = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))
+        ears.got("Stop.", phrase, true, session: 0)
+        #expect(ears.latest?.text == "Stop.")
+        let closing = ears.close()
+        ears.got("Yes.", phrase, true, session: 0)
+        #expect(ears.latest == nil)
+        await closing.value
+        let newer = ears.pretend("Leave it alone.")
+        ears.got("Delete it.", phrase, true, session: 0)
+        #expect(ears.latest === newer)
+    }
+
+    @Test func releaseBeforeStartupDoesNotOpenAMicrophone() async {
+        let ears = Ears()
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        let before = Task { for await _ in wait {} }
+        let start = ears.open(after: before)
+        ears.finishCapture()
+        gate.finish()
+        let result = await start.value
+        if case .success = result { Issue.record("A released key opened a microphone") }
+        if case .failure(let error) = result { #expect(error is CancellationError) }
+        ears.resumeCall()
+        #expect(ears.needsAnswerHold && ears.latest == nil)
+        await ears.stop()
+    }
+
+    @Test func releaseUsesTheLastRevisionOnce() async throws {
+        let ears = Ears()
+        let phrase = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))
+        ears.got("Test", phrase, false)
+        let first = try #require(ears.latest)
+        ears.finishCapture()
+        ears.got("Test dictation.", phrase, true)
+        let done = await ears.flush(endStream: true)
+        #expect(done)
+        let final = ears.finish(first)
+        #expect(final == "Test dictation.")
+        #expect(ears.finish(first) == nil)
+    }
+
+    private func segment(_ start: Int64, _ end: Int64) -> CMTimeRange {
+        CMTimeRange(start: CMTime(value: start, timescale: 1000), end: CMTime(value: end, timescale: 1000))
+    }
+
+    @Test(arguments: [Int64(0), 300, 600, 900])
+    func withdrawalKeepsOnlyOverlappingStopRevisions(_ start: Int64) throws {
+        let ears = Ears(), first = segment(0, 600)
+        ears.got("Stop", first, false)
+        let stop = try #require(ears.latest)
+        ears.got(".", first, false)
+        let withdrawn = try #require(ears.latest)
+        #expect(withdrawn.text.isEmpty && withdrawn.revises(stop))
+        #expect(!ears.accept(stop))
+        ears.finishCapture()
+        // The main actor has not had a chance to see the withdrawal or the
+        // replacement. End must identify the exact revision it consumed.
+        ears.got("Open Calculator", segment(start, start + 600), true)
+        let final = try #require(ears.latest)
+        #expect(final !== stop && final.age == stop.age && !ears.accept(stop))
+        let consumed = try #require(ears.consumeReceipt(stop, finishing: true))
+        #expect(consumed.receipt === final)
+        #expect(consumed.receipt.revises(stop) == (start < 600))
+        #expect(ears.latest == nil && !ears.accept(final))
+    }
+
+    @Test func identicalStopRevisionsStayTogetherUntilACut() throws {
+        let ears = Ears()
+        ears.got("Stop", segment(0, 600), false)
+        let original = try #require(ears.latest)
+        ears.got("Stop", segment(0, 700), true)
+        let revised = try #require(ears.latest)
+        #expect(original !== revised && revised.revises(original))
+        #expect(!ears.accept(original))
+        #expect(ears.accept(revised))
+        ears.got("Stop", segment(700, 1300), true)
+        let later = try #require(ears.latest)
+        #expect(!later.revises(original))
+    }
+
+    @Test(arguments: [false, true]) func borrowedReleaseWaitsForTheReader(receivesFinal: Bool) async throws {
+        let ears = Ears()
+        let phrase = segment(1000, 1850)
+        let (release, gate) = AsyncStream<Bool>.makeStream()
+        let reader = Task {
+            for await _ in release {
+                try? await Task.sleep(for: .milliseconds(40))
+                if receivesFinal { ears.got("Meet me on Tuesday.", phrase, true) }
+            }
+        }
+        ears.pretendCall(at: CMTime(value: 1, timescale: 1), reading: reader)
+        #expect(ears.beginHold())
+        ears.got("Meet me on", phrase, false)
+        let first = try #require(ears.latest)
+        ears.finishCapture(continuingCall: true)
+        gate.yield(true); gate.finish()
+        let drained = await ears.flush()
+        #expect(drained == receivesFinal)
+        if receivesFinal {
+            #expect(ears.finish(first) == "Meet me on Tuesday.")
+            #expect(ears.finish(first) == nil)
+            #expect(ears.resumeCall())
+            ears.got("Next request.", segment(1900, 2700), true)
+            #expect(ears.latest?.text == "Next request.")
+        } else {
+            #expect(ears.latest == nil)
+            #expect(!ears.resumeCall())
+        }
+        await ears.stop()
+    }
+
+    @Test func aBorrowedHoldRejectsSpeechThatBeganBeforeKeyDown() throws {
+        let ears = Ears()
+        ears.pretendCall(at: CMTime(value: 1, timescale: 1))
+        let previous = ears.age
+        #expect(ears.beginHold())
+        #expect(ears.age == previous + 1)
+        ears.got("Stop", segment(800, 1500), false)
+        ears.got("Stop!", segment(800, 1500), true)
+        ears.got("Too early.", segment(974, 1500), true)
+        #expect(ears.latest == nil && !ears.pendingSpeech)
+        ears.got("Fresh words.", segment(1000, 1600), true)
+        let fresh = try #require(ears.latest)
+        ears.finishCapture(continuingCall: true)
+        #expect(ears.finish(fresh) == "Fresh words.")
+        ears.resumeCall()
+        ears.got("Late hold revision.", segment(1100, 2000), true)
+        #expect(ears.latest == nil && !ears.needsAnswerHold)
+        ears.got("Next request.", segment(1650, 2300), true)
+        #expect(ears.latest?.text == "Next request.")
+    }
+
+    @Test func aHoldKeepsClockSlackWithoutChangingOrdinaryCuts() {
+        let held = Ears(), call = Ears(), at = CMTime(value: 1, timescale: 1)
+        held.pretendCall(at: at)
+        #expect(held.beginHold())
+        held.got("At the tolerance.", segment(975, 1500), true)
+        #expect(held.latest?.text == "At the tolerance.")
+        call.pretendCall(at: at)
+        call.cut()
+        call.got("Still part of this request.", segment(800, 1500), true)
+        #expect(call.latest?.text == "Still part of this request.")
+    }
+
+    @Test func targetChecksPauseAdmissionAndCannotRestartAClosedCall() async {
+        let ears = Ears()
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        #expect(ears.needsAnswerHold)
+        #expect(!ears.beginHold())
+        #expect(ears.resumeCall())
+        #expect(!ears.needsAnswerHold)
+        #expect(!ears.resumeCall())
+        #expect(ears.beginHold(checking: true))
+        await ears.close().value
+        #expect(!ears.resumeCall())
+    }
+
+    @Test func aDeviceChangeDuringTheTargetCheckCannotResumeTheOldTap() async {
+        let ears = Ears(), firstCall: UInt64 = 1
+        let (notices, send) = AsyncStream<String>.makeStream()
+        defer { send.finish() }
+        ears.broke = { reason in send.yield(reason) }
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        let before = ears.age
+        let restart = ears.inputChanged(session: firstCall) { _ in Issue.record("Reopened during the target check") }
+        #expect(restart == nil)
+        #expect(ears.age != before && !ears.resumeCall())
+        ears.got("Late transcript.", segment(0, 700), true, session: firstCall)
+        #expect(ears.latest == nil && ears.needsAnswerHold)
+        let told = await Ears.bounded(.seconds(2)) {
+            for await reason in notices { return reason.contains("microphone") }
+            return false
+        }
+        #expect(told)
+        await ears.stop()
+    }
+
+    @Test func aQueuedDeviceRestartMustFinishBeforeBorrowingTheCall() async throws {
+        let ears = Ears()
+        ears.pretendCall()
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        defer { gate.finish() }
+        let work = ears.inputChanged(session: 1) { _ in for await _ in wait {} }
+        let restart = try #require(work)
+        #expect(!ears.beginHold(checking: true))
+        gate.finish()
+        await restart.value
+        #expect(ears.beginHold(checking: true))
+        #expect(ears.resumeCall())
+        await ears.stop()
+    }
+
+    @Test func releaseCannotResumeACallWhoseDeviceIsStillChanging() async throws {
+        let ears = Ears()
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        #expect(ears.resumeCall())
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        defer { gate.finish() }
+        let work = ears.inputChanged(session: 1) { _ in for await _ in wait {} }
+        let restart = try #require(work)
+        ears.finishCapture(continuingCall: true)
+        gate.finish()
+        await restart.value
+        #expect(!ears.resumeCall() && ears.needsAnswerHold)
+        await ears.stop()
+    }
+
+    @Test func aLateDeviceChangeCannotInvalidateANewerTargetCheck() async {
+        let ears = Ears()
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        await ears.stop()
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        let age = ears.age
+        let stale = ears.inputChanged(session: 1) { _ in Issue.record("Restarted a retired microphone") }
+        #expect(stale == nil && ears.age == age)
+        #expect(ears.resumeCall())
+        #expect(!ears.needsAnswerHold)
+        await ears.stop()
+    }
+
+    @Test(arguments: [false, true]) func aChangedInputWaitsForTheAnswerKey(beforeQuestion: Bool) async throws {
+        let ears = Ears(recognize: { _, _, _ in Issue.record("Uploaded an approval"); return "yes" }, local: { _ in "no" })
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
+        let sound = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4000))
+        sound.frameLength = 4000
+        let samples = try #require(sound.floatChannelData)
+        for i in 0..<4000 { samples[0][i] = 0.2 }
+        let (routes, changed) = AsyncStream<UInt64>.makeStream()
+        let active = Locked(wrappedValue: UInt64(0))
+        defer { changed.finish() }
+        ears.pretendCall()
+        ears.configureSpeechServer(SpeechServerConfig(enabled: true), key: "")
+        #expect(ears.beginBatch())
+        ears.finishCapture()
+        if !beforeQuestion { ears.cut(question: true) }
+        let old = ears.inputChanged(session: 1) { _ in Issue.record("Reopened a superseded route") }
+        let latest = ears.inputChanged(session: 1) { route in active.wrappedValue = route; changed.yield(route) }
+        #expect(old == nil && latest == nil)
+        if beforeQuestion { ears.cut(question: true) }
+        let blocked = ears.pressForAnswer(when: false)
+        #expect(blocked.release(after: 0.2) == .hangUp && blocked.release(after: 1) == .ignore)
+        ears.sift(sound, session: 1, route: 0)
+        #expect(!ears.pendingSpeech)
+        #expect(ears.pressForAnswer(when: true) == .listening)
+        let ready = await Ears.bounded(.seconds(2)) {
+            for await route in routes { return ears.acceptsInput(session: 1, route: route) }
+            return false
+        }
+        #expect(ready && ears.needsAnswerHold && !ears.acceptsInput(session: 1, route: 0))
+        ears.sift(sound, session: 1, route: 0)
+        #expect(!ears.pendingSpeech)
+        ears.sift(sound, session: 1, route: active.wrappedValue)
+        #expect(ears.pendingSpeech)
+        ears.finishCapture()
+        await ears.flush()
+        #expect(ears.latest?.text == "no")
+        ears.answered()
+        ears.sift(sound, session: 1, route: active.wrappedValue)
+        #expect(!ears.pendingSpeech)
+        await ears.stop()
+    }
+
+    @Test func aRestartCannotFollowAReleasedAnswerIntoTheNextPress() async throws {
+        let ears = Ears()
+        ears.pretendCall()
+        ears.finishCapture()
+        ears.cut(question: true)
+        #expect(ears.holdForAnswer())
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        defer { gate.finish() }
+        let (routes, changed) = AsyncStream<UInt64>.makeStream()
+        defer { changed.finish() }
+        let work = ears.inputChanged(session: 1) { route in
+            changed.yield(route)
+            for await _ in wait {}
+        }
+        let restart = try #require(work)
+        let first = Locked(wrappedValue: UInt64(0))
+        let started = await Ears.bounded(.seconds(2)) {
+            for await route in routes { first.wrappedValue = route; return true }
+            return false
+        }
+        #expect(started && ears.acceptsInput(session: 1, route: first.wrappedValue))
+        ears.finishCapture()
+        #expect(!ears.acceptsInput(session: 1, route: first.wrappedValue))
+        #expect(ears.holdForAnswer())
+        #expect(!ears.acceptsInput(session: 1, route: first.wrappedValue))
+        gate.finish()
+        await restart.value
+        let fresh = await Ears.bounded(.seconds(2)) {
+            for await route in routes { return route != first.wrappedValue && ears.acceptsInput(session: 1, route: route) }
+            return false
+        }
+        #expect(fresh)
+        ears.answered()
+        #expect(!ears.holdForAnswer())
+        await ears.stop()
+    }
+
+    @Test func stopDropsADeferredAnswerRoute() async {
+        let ears = Ears()
+        ears.pretendCall()
+        ears.finishCapture()
+        ears.cut(question: true)
+        let waiting = ears.inputChanged(session: 1) { _ in Issue.record("Restarted a closed call") }
+        #expect(waiting == nil)
+        let closed = ears.close()
+        #expect(!ears.holdForAnswer())
+        await closed.value
+        ears.pretendCall()
+        ears.finishCapture()
+        ears.cut(question: true)
+        #expect(ears.holdForAnswer())
+        let stale = ears.inputChanged(session: 1) { _ in Issue.record("Restarted a previous session") }
+        #expect(stale == nil)
+        await ears.stop()
+    }
+
+    @Test func aHoldCannotTakeOverPendingSpeechOrAnAnswer() async {
+        let ears = Ears()
+        #expect(!ears.beginHold())
+        ears.pretendCall()
+        let pending = ears.pretend("Open Mail.")
+        #expect(!ears.beginHold())
+        #expect(ears.latest === pending && ears.age == pending.age)
+        ears.cut(question: true)
+        let question = ears.age
+        #expect(!ears.beginHold() && ears.age == question)
+        ears.answered()
+        ears.muted = true
+        #expect(!ears.beginHold())
+        ears.muted = false
+        #expect(ears.beginHold())
+        ears.finishCapture(continuingCall: true)
+        #expect(!ears.beginHold())
+        await ears.stop()
+        #expect(!ears.beginHold())
+    }
+
+    @Test func aHoldCannotEraseBufferedServerAudio() async {
+        let ears = Ears(recognize: { _, _, _ in "Buffered speech." })
+        ears.pretendCall()
+        ears.configureSpeechServer(SpeechServerConfig(enabled: true), key: "")
+        #expect(ears.beginBatch())
+        let age = ears.age
+        ears.capture([Float](repeating: 0.2, count: 4000), age: age)
+        #expect(!ears.beginHold() && ears.age == age)
+        await ears.flush()
+        #expect(ears.latest?.text == "Buffered speech.")
+        await ears.stop()
+    }
+
+    @Test func heldCallCannotResumeAfterStop() async {
+        let ears = Ears()
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        let before = Task { for await _ in wait {} }
+        let opening = ears.open(after: before)
+        ears.finishCapture(continuingCall: true)
+        let closing = ears.close()
+        ears.resumeCall()
+        #expect(ears.needsAnswerHold)
+        gate.finish()
+        _ = await opening.value
+        await closing.value
+        #expect(ears.needsAnswerHold && !ears.pendingSpeech)
+    }
+
+    @Test func aLateRecognizerCannotWinTheDeadline() async {
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        let timedOut = await Ears.bounded(.milliseconds(20)) {
+            for await _ in wait {}
+            return true
+        }
+        gate.finish()
+        let ready = await Ears.bounded(.seconds(2)) { true }
+        #expect(!timedOut && ready)
+    }
+    @Test(arguments: [false, true]) func flushCompletesCleanlyAfterFinishCapture(endStream: Bool) async {
+        let e = Ears()
+        e.finishCapture()
+        await e.flush(endStream: endStream)
+        #expect(e.place == .zero)
     }
 }

@@ -22,7 +22,15 @@ import TerpCore
     private(set) var quiet = false
     private(set) var dictating = false {
         didSet {
-            if dictating { ears.trackDictation { [desktop] in desktop.current()?.key } }
+            if dictating && !pen {
+                ears.trackDictation { [desktop] in
+                    guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid(),
+                          let number = desktop.frontNumber(pid), let s = desktop.current(), !s.isClosed,
+                          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                          desktop.frontNumber(pid) == number else { return nil }
+                    return s.key
+                }
+            }
             else { ears.trackDictation(nil) }
         }
     }
@@ -56,6 +64,13 @@ import TerpCore
     private(set) var open = false                                // the microphone is on
     private(set) var awaits = false                              // it is on, but only for "Hey Terp"
     var mood: Mark.Mood { phase == .holding ? .ask : phase == .working ? .working : failed ? .broken : open && !muted ? .on : .off }
+    private(set) var penShortcutIndex: Int?
+    var penTaken: Bool {
+        if let wanted = prefs.penShortcut {
+            return !Shortcut.pens.indices.contains(wanted) || penShortcutIndex != wanted
+        }
+        return penName.isEmpty
+    }
     func retryShortcut() {
         // Reclaim the same key on Retry or after returning to this session.
         // Keep the release for a genuine push-to-talk or approval press.
@@ -63,21 +78,28 @@ import TerpCore
         pendingRetry = false
         shortcut = key.use(prefs.shortcut, refresh: true)
     }
-
     func retryDictation() {
-        // Rebinding mid-press would lose the matching release.
-        guard !locked, !pen else { pendingPenRetry = true; return }
+        guard !locked, !pen, !penPress.down else { pendingPenRetry = true; return }
         pendingPenRetry = false
-        penName = penKey.usePen(refresh: true) ?? ""
+        if let bound = penKey.usePen(prefs.penShortcut, refresh: true) {
+            penShortcutIndex = bound.index
+            penName = bound.name
+        } else {
+            penShortcutIndex = nil
+            penName = ""
+        }
     }
+
     private func clearPen() {
+        penCheck?.cancel(); penCheck = nil
         penPress.discard()
-        pen = false; penDone = false; marked = nil
+        pen = false; penDone = false; penOpenedMic = false; marked = nil; checkingPen = nil
         if pendingPenRetry && !locked { retryDictation() }
     }
 
     private func suspendKey(_ reason: TalkKeyState.Interruption) {
         talkKey.suspend(reason)
+        penPress.suspend(reason)
         key.discardEvents()
         penKey.discardEvents()
         // A writer may still be waiting after its microphone has closed.
@@ -88,10 +110,13 @@ import TerpCore
     }
 
     private func resumeKey(_ reason: TalkKeyState.Interruption) {
-        guard talkKey.resume(reason) else { return }
+        let talkBack = talkKey.resume(reason)
+        let penBack = penPress.resume(reason)
+        guard talkBack || penBack else { return }
         key.discardEvents()
         penKey.discardEvents()
-        retryShortcut(); retryDictation()
+        if talkBack { retryShortcut() }
+        if penBack { retryDictation() }
     }
 
     // MARK: parts
@@ -103,6 +128,8 @@ import TerpCore
     @ObservationIgnored private var spokenText = ""                // what Terp is saying, so its echo is not taken for a command
     @ObservationIgnored private let waker = Waker()
     @ObservationIgnored private var talkKey = TalkKeyState()
+    @ObservationIgnored private var penPress = TalkKeyState()
+    @ObservationIgnored private var pendingPenRetry = false
     @ObservationIgnored private var woken = false                // this call began with the phrase
     @ObservationIgnored private var wakeReplies = WakeReplies()
     @ObservationIgnored private var dismissedWakeJob = false
@@ -119,8 +146,18 @@ import TerpCore
     @ObservationIgnored private var past: (goal: String, out: Pilot.Outcome, fix: Slips.Fix?, at: Date, speech: UUID?)?
     @ObservationIgnored private var mending: Slips.Fix?          // what the job now was told about the one before
     @ObservationIgnored private var beginning = Words.Beginning()
-    @ObservationIgnored private var receipt: Ears.Receipt?
-    @ObservationIgnored private var pendingStop: (words: Ears.Receipt, since: Date, job: Task<Void, Never>?)?
+    // A longer request must settle before it can interrupt. Its owner stays
+    // the same through withdrawals and revisions, even if another job starts.
+    @ObservationIgnored private var pendingStop: (origin: Ears.Receipt, job: Task<Void, Never>?)?
+    // A provisional Stop halts work immediately. Keep Apple's whole utterance
+    // until the pause: cutting at "Cancel" would turn its object into a command.
+    @ObservationIgnored private var stoppedPrefix: Ears.Receipt?
+    @ObservationIgnored private var receipt: Ears.Receipt? {
+        didSet {
+            if receipt?.age != stoppedPrefix?.age { stoppedPrefix = nil }
+            if let pendingStop, receipt?.revises(pendingStop.origin) != true { self.pendingStop = nil }
+        }
+    }
     private var heard: String { receipt?.text ?? "" }
     @ObservationIgnored private var changedAt = Date()
     @ObservationIgnored private var tried = ""
@@ -148,6 +185,7 @@ import TerpCore
     @ObservationIgnored private var shownAt = Date()
     @ObservationIgnored private var endAfter = false
     @ObservationIgnored private var settling = false             // the key was let go just now, and the last word may still be on its way
+    @ObservationIgnored private var endingDictation: Int?         // only the end-of-call drain may take this round's final words
     @ObservationIgnored private var aiming: Task<Int?, Never>?   // the window in front when this phrase of a dictation began
     @ObservationIgnored private var round = 0                    // which opening of the microphone this is
     @ObservationIgnored private var trying = false               // a short command runs while the sentence may still go on
@@ -206,7 +244,7 @@ import TerpCore
             Task { @MainActor in self?.hear(current) }
         }
         ears.serverHeard = { [weak self] phrase, age in self?.receive(phrase, age: age) }
-        ears.broke = { [weak self] why in Task { @MainActor in self?.hangUp(); self?.tell(why, bad: true) } }
+        ears.broke = { [weak self] why in self?.hangUp(); self?.tell(why, bad: true) }
         ears.onServerNotice = { [weak self] note, age in
             Task { @MainActor in
                 guard let self, self.ears.age == age else { return }
@@ -268,6 +306,7 @@ import TerpCore
         }
         openGate()
         if CGPreflightScreenCaptureAccess() { Task.detached(priority: .utility) { [language = tongue] in Eyes.warm(language: language) } }
+        warmSpeech()
         // Escape twice ends everything, in whichever app the mouse is being moved. The Escape that Terp presses in a game does not count.
         let twice: (NSEvent) -> Void = { [weak self] e in
             guard e.keyCode == 53, !e.isARepeat, e.cgEvent?.getIntegerValueField(.eventSourceUserData) != Fingers.mark else { return }
@@ -307,11 +346,18 @@ import TerpCore
         if prefs.brain != old.brain || prefs.serverAddress != old.serverAddress { talk = [] }
         if old.speaks && !prefs.speaks { stopReading() }          // also in the middle of a sentence
         if prefs.shortcut != old.shortcut { retryShortcut() }
+        if prefs.penShortcut != old.penShortcut { retryDictation() }
+        if prefs.language != old.language || prefs.speechServer != old.speechServer { warmSpeech() }
         if prefs.speechServer != old.speechServer { applySpeechServer() }
         overlay.pointer = prefs.pointer; overlay.recorded = prefs.recorded; DiagramWindow.shared.recorded = prefs.recorded
         brains.use(prefs)
         if prefs.outside != old.outside { openGate() }
         if prefs.language != old.language { hangUp(); speakIn(prefs.language) }          // the ears open again in the new one
+    }
+    private func warmSpeech() {
+        guard prefs.ready, !prefs.speechServer.enabled else { return }
+        let language = prefs.language
+        Task.detached(priority: .utility) { await Ears.warmInstalled(language) }
     }
     private func speakIn(_ t: Tongue) { ears.tongue = t; waker.tongue = t; pilot.tongue = t; Task.detached(priority: .utility) { t.warm() } }
     func applySpeechServer() {
@@ -344,7 +390,7 @@ import TerpCore
     }
 
     private func keyDown(at time: Double) {
-        guard talkKey.press(at: time) else { return }
+        guard !pen, talkKey.press(at: time) else { return }
         pushing = !open && !opening
         if open, endAfter, ears.needsAnswerHold, phase == .holding {
             answerPress = ears.pressForAnswer(when: !settling && !speaking && Date() >= deaf)
@@ -353,27 +399,37 @@ import TerpCore
         }
         if open || opening { end() } else { call() }
     }
+
     /// By the user. What was dictated up to here still counts.
-    func end() {
+    func end() { endCall { [self] in said($0, spoken: true) } }
+
+    private func endCall(_ submit: @escaping (String) -> Void) {
         if pen { return penUp(at: ProcessInfo.processInfo.systemUptime) }
+        guard endingDictation != round else { return }
         // Only an explicit end of dictation drains text. Stop, mute, screen
         // lock and cancelling an approval must still discard pending audio.
         ears.finishCapture()
-        guard dictating, !busy, !settling else { hangUp(); return }
-        if !ears.transcribing {
-            commit(finishing: true)
-            hangUp()
-            return
-        }
+        guard open, dictating, !busy, !settling, !muted, !locked, !speaking, Date() >= deaf else { return hangUp() }
+        // Use the destination at the recognized speech onset, even during
+        // warmup. A window selected just before End is never a fallback.
+        let mine = round, page = sheet, session = book, age = ears.age
+        endingDictation = mine
         settling = true
-        let mine = round
         Task {
-            await ears.flush()
+            defer { if endingDictation == mine { endingDictation = nil } }
             guard mine == round else { return }
-            if dictating, !busy { commit(finishing: true) }
-            hangUp()
+            guard page == sheet, session == book, dictating, !muted, !locked, ears.age == age else { return hangUp() }
+            guard await ears.flush(endStream: true), mine == round else { return }
+            defer { hangUp() }
+            // Server phrases already consumed by receive() have no receipt.
+            // Apple may have finished before its last callback reached MainActor.
+            guard page == sheet, session == book, dictating, !busy, !muted, !locked, !speaking, Date() >= deaf,
+                  let latest = ears.latest, latest.age == age, let phrase = ears.consume(latest, finishing: true) else { return }
+            receipt = nil; tried = ""; aiming = phrase.target
+            submit(phrase.text)
         }
     }
+
     private func keyUp(at time: Double) {
         guard let held = talkKey.release(at: time) else { return }
         defer { if pendingRetry { retryShortcut() } }
@@ -404,7 +460,7 @@ import TerpCore
             // The microphone may still be opening, and the last word may still be on its way.
             while self.opening && mine == self.round { try? await Task.sleep(for: .milliseconds(50)) }
             guard mine == self.round, self.open, prompt == self.questionID else { return }
-            await self.ears.flush()
+            guard await self.ears.flush() else { return }
             try? await Task.sleep(for: .milliseconds(380)); guard mine == self.round, self.open else { return }
             for _ in 0..<20 where Date().timeIntervalSince(self.changedAt) < 0.25 { try? await Task.sleep(for: .milliseconds(40)) }
             while self.trying && self.phase != .holding && mine == self.round && prompt == self.questionID { try? await Task.sleep(for: .milliseconds(40)) }
@@ -418,7 +474,7 @@ import TerpCore
     func toggle() { open || opening ? end() : call() }
 
     func call() {
-        guard !locked, !open, !opening else { return }
+        guard !locked, !open, !opening, checkingPen == nil else { return }
         guard prefs.ready else { discardTalkPress(); return show("home") }
         opening = true; endAfter = false; woken = false; settling = false; failed = false; typing = false
         wakeReplies.clear()
@@ -438,9 +494,11 @@ import TerpCore
                 names(); if !pen { Task { await brains.warm().value; if mine == round { readAhead() } } }
             } catch {
                 discardTalkPress()
+                let released = penDone || endAfter
                 clearPen(); endAfter = false; settling = false
                 if phase == .opening { phase = .asleep }
-                tell((error as? Down)?.description ?? "The microphone could not be opened.", bad: true)
+                if released && error is CancellationError { put(ui("Hold the key until Dictating appears, then speak and release.")) }
+                else { tell((error as? Down)?.description ?? "The microphone could not be opened.", bad: true) }
             }
             opening = false
             permits.look()
@@ -478,7 +536,7 @@ import TerpCore
         if !busy { phase = .asleep; put("") }
         pilot.stopRolling(); if !keep { pilot.dropChoice() }
     }
-    func mute() { beginning.clear(); pilot.forgetOpenedApp(); muted.toggle(); ears.muted = muted; receipt = nil; tried = ""; aiming = nil; ears.cut(); put(ui(muted ? "Muted" : "Listening")) }
+    func mute() { if pen { return hangUp() }; beginning.clear(); pilot.forgetOpenedApp(); muted.toggle(); ears.muted = muted; receipt = nil; tried = ""; aiming = nil; ears.cut(); put(ui(muted ? "Muted" : "Listening")) }
 
     // MARK: "Hey Terp"
 
@@ -541,31 +599,45 @@ import TerpCore
     private var interruptible: Bool { !pen && !dictating && phase != .holding && (busy || trying || pilot.rolling) }
     private var possibleEcho: String? { speaking || Date() < deaf ? spokenText : nil }
 
-    /// “Can you stop” can still become “Can you stop the timer?”. These
-    /// candidates never enter the command queue, including during playback.
+    /// “Can you stop” can still become “Can you stop the timer?”. Only the
+    /// original job can receive that correction through the ordinary queue.
+    private var awaitingStop: Bool {
+        guard let pendingStop else { return false }
+        return pendingStop.job != job || !interruptible || tongue.isStopRequest(heard)
+    }
+
     private func settleStop(at now: Date, quiet: TimeInterval) {
-        guard let pending = pendingStop else { return }
-        guard open, !muted, !locked, interruptible, job == pending.job, pending.words === ears.latest else {
-            pendingStop = nil
-            return
-        }
-        let unchanged = now.timeIntervalSince(pending.since)
+        // A newer revision may still be waiting to reach hear(). Neither a
+        // missing callback nor an empty hypothesis releases the original job.
+        guard let pendingStop, awaitingStop, open, !muted, !locked, !pen, !dictating, phase != .holding,
+              let receipt, !receipt.text.isEmpty, receipt === ears.latest else { return }
+        let unchanged = now.timeIntervalSince(changedAt)
         guard !ears.transcribing, unchanged >= 0.75, quiet >= 0.65 || unchanged >= 4 else { return }
-        pendingStop = nil
-        guard tongue.isStopRequest(pending.words.text, hearing: possibleEcho), ears.accept(pending.words) else { return }
-        stop()
+        let cancel = interruptible && job == pendingStop.job && tongue.isStopRequest(receipt.text, hearing: possibleEcho)
+        guard takeHeard(finishing: false) === receipt else { return }
+        if cancel { stop() }
     }
 
     private func hear(_ current: Ears.Receipt) {
         guard open, !muted, current === ears.latest else { return }
+        // Even an empty hypothesis can come back as different words. Keep it
+        // with the interruption before considering playback or another Stop.
+        if let stoppedPrefix {
+            if current.revises(stoppedPrefix) {
+                remember(current)
+                return
+            }
+            self.stoppedPrefix = nil
+        }
         let text = current.text
-        let prior = pendingStop
-        pendingStop = nil
+        if let pendingStop, current.revises(pendingStop.origin), pendingStop.job != job || !interruptible {
+            remember(current)
+            return
+        }
         if interruptible, !tongue.isStop(text), tongue.isStopRequest(text, hearing: possibleEcho) {
-            var since = Date()
-            if let prior, prior.words.text == text, prior.words.age == current.age, prior.job == job { since = prior.since }
-            pendingStop = (current, since, job)
-            receipt = nil; tried = ""
+            remember(current)
+            if pendingStop == nil { pendingStop = (current, job) }
+            tried = ""
             return
         }
         if speaking || Date() < deaf {              // it may be hearing itself. Only "stop" gets through
@@ -575,17 +647,32 @@ import TerpCore
             } else if tongue.isStop(text), ears.accept(current) { stop() }
             return
         }
-        // A final result can move the end of the audio without changing
-        // any words. Refresh its receipt without restarting the pause.
-        if text == heard, current.age == receipt?.age { receipt = current; return }
-        if dictating, !pen, heard.isEmpty { aiming = job == nil || unasked ? Task.detached { [desktop] in desktop.current()?.key } : nil }
         if heard.isEmpty { readAhead() }
-        receipt = current; changedAt = Date(); lastWord = Date()
-        if phase == .listening { line = text; sub = ""; yours = true; took = ""; shownAt = Date() }
+        guard remember(current) else { return }
         // Only the settled words at release can stop a held dictation.
         if pen { return }
         // "Stop" never waits for a pause.
-        if !tongue.isOpen(text), tongue.isStop(text) && (busy || trying || pilot.rolling) || pilot.rolling && tongue.isEnough(text), ears.accept(current) { stop() }
+        if !tongue.isOpen(text), tongue.isStop(text), busy || trying || pilot.rolling {
+            // Approval answers and dictation must never become fresh commands.
+            if phase == .holding || dictating {
+                if ears.accept(current) { stop() }
+            } else if current === ears.latest {
+                stoppedPrefix = current
+                interrupt(cancelActions: true, keepingSpeech: true)
+            }
+        } else if !tongue.isOpen(text), pilot.rolling, tongue.isEnough(text), ears.accept(current) { stop() }
+    }
+
+    /// A final result can move the end of the same words. Refresh the
+    /// receipt without restarting the pause or interrupting a second time.
+    @discardableResult private func remember(_ current: Ears.Receipt) -> Bool {
+        if let receipt, current.revises(receipt), current.text == receipt.text {
+            self.receipt = current
+            return false
+        }
+        receipt = current; changedAt = Date(); lastWord = Date()
+        if phase == .listening { line = current.text; sub = ""; yours = true; took = ""; shownAt = Date() }
+        return true
     }
 
     /// Most requests are about the window in front. A model on the user's own machine reads it while they speak: when the microphone opens, and again with the first word, because it may be another window by then.
@@ -597,25 +684,29 @@ import TerpCore
     private func sounding(_ on: Bool) {
         speaking = on
         if on { spokenText = "" }
-        guard !on else { return }
+        guard !on, !pen else { return }
         deaf = Date().addingTimeInterval(0.35); lastWord = Date(); receipt = nil; ears.cut()
-        let mine = round
-        Task { try? await Task.sleep(for: .milliseconds(360)); guard !self.speaking, mine == self.round else { return }; self.ears.cut(); self.finishPush() }
+        let mine = round, age = ears.age
+        Task {
+            try? await Task.sleep(for: .milliseconds(360))
+            guard !self.speaking, !self.pen, mine == self.round, self.ears.age == age else { return }
+            self.ears.cut(); self.finishPush()
+        }
     }
 
     private func tick() {
         if pendingStop != nil { settleStop(at: Date(), quiet: ears.levels.quietFor) }
-        waker.look(want: prefs.wake && prefs.ready && permits.mic && !locked && !open && !opening, hush: speaking || Date() < deaf)
+        waker.look(want: prefs.wake && prefs.ready && permits.mic && !locked && !open && !opening && !pen, hush: speaking || Date() < deaf)
         if waker.called { shownAt = Date() }
         for a in services.due() { ring(a) }
         askKnacks()
         if !watches.isEmpty, !looking, !locked, Date().timeIntervalSince(lookedAt) > 0.25 { lookOut() }
         if undoable, Date().timeIntervalSince(undoAt) > 9 { undoable = false }
-        if let t = trial, let b = t.began, !t.shown, phase == .listening, Date().timeIntervalSince(b) > 0.3 { promote(t.goal, t.place, b) }
+        if !halting, let t = trial, let b = t.began, !t.shown, phase == .listening, Date().timeIntervalSince(b) > 0.3 { promote(t.goal, t.place, b) }
         if turn != nil, job == nil, !busy, !speaking { next() }
         if phase == .holding, approvalExpired { reply(false) }          // an old question is not answered by accident
         if !busy, !speaking, !locked, !talking, !late.isEmpty { let l = late.joined(separator: ". "); late = []; put(l); speak(l) }
-        if !heard.isEmpty, open, !speaking, !ears.transcribing, receipt === ears.latest {
+        if endingDictation != round, !awaitingStop, !heard.isEmpty, open, !muted, !speaking, !ears.transcribing, receipt === ears.latest {
             let still = Date().timeIntervalSince(changedAt)
             // A no counts at once. After a yes there may still come a "wait".
             if phase == .holding, isDown {}                 // a tap or the tail of the original press cannot answer
@@ -629,6 +720,12 @@ import TerpCore
                 }
             }
             else if pen {}                                  // it is written when the key is let go
+            else if stoppedPrefix != nil {
+                // Never preview a cancellation while its target is still arriving.
+                if still > tongue.settles(heard), ears.levels.quietFor >= 0.65 || still >= 4 {
+                    commit()
+                }
+            }
             else if trying {}                               // the short command decides first, or it would be done twice
             else if !dictating, !pilot.onGrid(heard), tongue.speechContinues(quietFor: ears.levels.quietFor, unchangedFor: still, text: heard, beginning: beginning) {}
             else if !(woken && endAfter), !busy, !dictating, tried != heard, still > 0.32, pilot.chooses(heard) || !pilot.mayChoose(heard) && (Reflexes.shaped(tongue.command(heard)) || services.routine(for: heard) != nil) {
@@ -650,15 +747,33 @@ import TerpCore
         if Date().timeIntervalSince(looked) > 1.5 { looked = Date(); permits.look(); listenForEscape() }
     }
 
-    private func takeHeard(finishing: Bool) -> String? {
+    private func takeHeard(finishing: Bool) -> Ears.Receipt? {
         guard let settled = receipt else { return nil }
-        let text = finishing ? ears.finish(settled) : (ears.accept(settled) ? settled.text : nil)
-        guard let text else { return nil }
+        guard let phrase = ears.consumeReceipt(settled, finishing: finishing) else { return nil }
+        if dictating && !pen { aiming = job == nil || unasked ? phrase.target : nil }
         receipt = nil; tried = ""
-        return text
+        return phrase.receipt
     }
     private func commit(finishing: Bool = false) {
-        guard let t = takeHeard(finishing: finishing) else { return }
+        guard !awaitingStop else { return }
+        let stopped = stoppedPrefix, expected = receipt
+        // Turns.left discards the queue when a stopped job returns. Leave
+        // this receipt for the next tick, except when closing the microphone.
+        if stopped != nil, halting, job != nil, !Words.isGoodbye(tongue.command(heard)) { return }
+        guard let consumed = takeHeard(finishing: finishing) else { return }
+        let t = consumed.text
+        // Release can substitute unseen words. They cannot become an
+        // interruption or start a fresh job after the previous one finished.
+        if consumed !== expected, !dictating, !tongue.isStop(t), tongue.isStopRequest(t) { return }
+        if let stopped, consumed.revises(stopped) {
+            // An unanchored revision, another Stop or a stray answer to the
+            // interrupted task cannot authorize a new action.
+            let prefix = Words.clean(stopped.text), whole = Words.clean(t)
+            guard open, !muted, !locked, phase != .holding, !tongue.isStop(t),
+                  !prefix.isEmpty, whole.starts(with: prefix), whole.count > prefix.count else { return }
+            let tail = whole.dropFirst(prefix.count).joined(separator: " ")
+            guard tongue.verdict(tail) == nil, !tongue.isStopRequest(tail) else { return }
+        }
         said(t, spoken: true)
     }
 
@@ -685,8 +800,29 @@ import TerpCore
         }
     }
 
+    // A typed request has no speech target. Keep the draft in its own
+    // text field until it can be submitted, including while the key is
+    // being checked and after release while the recognizer finishes.
+    var draftHint: String? {
+        guard pen || dictating else { return nil }
+        return prefs.language == .de ? "Erst das Diktat beenden, dann senden." : "Finish dictating before sending."
+    }
+
+    func sendDraft(_ text: String, fromLink: Bool = false, clear: () -> Void) {
+        let clean = Words.mend(text)
+        guard !Words.clean(clean).isEmpty, !locked else { return }
+        guard prefs.ready else { return show("home") }
+        if !fromLink, tongue.isStop(clean) { clear(); stop(); return }
+        guard phase != .holding, !pen else { return }
+        if dictating {
+            guard !fromLink, endingDictation == nil, Words.endsDictation(tongue.command(clean)) else { return }
+        }
+        clear()
+        if fromLink { request(text) } else { said(text) }
+    }
+
     /// From a button: always a new request. It never answers an open question, and is never written down as dictation.
-    func request(_ t: String) { guard phase != .holding else { return }; beginning.clear(); dictating = false; said(t) }
+    func request(_ t: String) { guard phase != .holding, !dictating, !pen else { return }; beginning.clear(); said(t) }
 
     /// Something was said or typed.
     func said(_ raw: String, spoken: Bool = false) {
@@ -709,7 +845,12 @@ import TerpCore
             if Words.endsDictation(known) { dictating = false; return tell("Dictation is off", aloud: false) }
             return write(t)
         }
-        if interruptible, tongue.isStopRequest(t, hearing: spoken ? possibleEcho : nil) { return stop() }
+        // Only settleStop can authorize a longer spoken interruption. A
+        // replacement picked up at key release has not had its own pause.
+        if interruptible, tongue.isStopRequest(t) {
+            if !spoken { stop() }
+            return
+        }
         if Words.isGoodbye(known) && open { voice.hush(); hangUp(); return }
         if Words.mode(known) != nil { beginning.clear() }
         if let speed = Words.voiceSpeed(known, current: prefs.voiceSpeed) {
@@ -786,13 +927,14 @@ import TerpCore
     private func write(_ t: String, heldIn: Dictation.Target? = nil) {
         let held = heldIn != nil, call = round
         let desktop = desktop, tongue = tongue, mine = sheet, book = held ? 0 : self.book
-        let aim = held ? nil : (aiming ?? (job == nil || unasked ? Task.detached { desktop.current()?.key } : nil)); aiming = nil          // where it was said. It is not written anywhere else
+        let aim = held ? nil : aiming
+        aiming = nil
         if job == nil { pilot.arm() }                       // from here on, "stop" is for this
         enqueueWrite { permit in
             var target = heldIn?.window
             if let aim { target = await aim.value }
             guard await MainActor.run(body: { self.sheet == mine && !self.locked && !self.spoiled.contains(book) }) else { return }
-            guard let s = desktop.current(), (aim == nil && !held) || target == s.key, heldIn?.matches(s) != false else {
+            guard let s = desktop.current(), target == s.key, heldIn?.matches(s) != false else {
                 return await MainActor.run {
                     guard self.sheet == mine, !self.locked, !held || call == self.round else { return }
                     self.tell(self.ui("I couldn't confirm the original window. I didn't write anything."), bad: true, aloud: false)
@@ -800,7 +942,7 @@ import TerpCore
             }
             // In a terminal, typed words can run. Dictation stays out of there.
             let step = Step(["do": "type", "text": t])
-            if Pilot.needsYes(step, s) {
+            if held ? Pilot.dictationBlocked(s) : Pilot.needsYes(step, s) {
                 return await MainActor.run {
                     guard self.sheet == mine, !self.locked, !held || call == self.round else { return }
                     self.tell("I don't dictate there. Click into a text box first.", aloud: self.wrong(book))
@@ -813,6 +955,7 @@ import TerpCore
                 if said == nil, !same { throw Trouble("I can only take back what I wrote last, where I wrote it") }
                 var page = same && old?.sheet.language == tongue ? old!.sheet : Dictation.Sheet(language: tongue)
                 let change = try page.hear(said ?? "scratch that", before: s.before(80), many: box?.kind != .field)
+                try heldIn?.validateInsertion(change.put)
                 guard await MainActor.run(body: {
                     guard self.sheet == mine, !self.locked, !self.spoiled.contains(book) else { return false }
                     self.written[book] = nil
@@ -853,42 +996,118 @@ import TerpCore
 
     // MARK: the key for dictation. Hold it, speak, let go. No call, and no brain, unless something is selected and the words say how to change it.
 
+    private typealias PenSource = (target: Dictation.Target, text: String?)
     private func penDown(at time: Double) {
-        guard !locked, !pen, !open, !opening, !busy, job == nil else { return }
-        guard prefs.ready else { return show("home") }
-        guard penPress.press(at: time) else { return }
-        voice.hush(); pen = true
-        let desktop = desktop
-        // One snapshot for writing and rewriting. A focus change between two
-        // independent reads must not send the selection to another window.
-        marked = Task.detached { () -> (target: Dictation.Target, text: String?)? in
-            guard let s = desktop.current(), let target = Dictation.Target(s) else { return nil }
-            let text = s.selection
-            return target.matches(s) ? (target, text) : nil
+        guard let token = preparePen(at: time) else { return }
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid(),
+              let bundle = front.bundleIdentifier, !bundle.isEmpty else {
+            return cancelCheck(ui("Click in a text box and try dictating again."))
         }
-        call()
+        guard Trust.covers(bundle) else { return blockedPen() }
+        let desktop = desktop, pid = front.processIdentifier, page = sheet
+        guard let number = desktop.frontNumber(pid) else {
+            return cancelCheck(ui("Click in a text box and try dictating again."))
+        }
+        // A key release cancels the reservation even if Accessibility is
+        // still resolving the window. Do not begin a selection read after it.
+        let check = Task.detached(priority: .userInitiated) { () -> (safe: Bool, source: PenSource?) in
+            desktop.dictationSource(pid, number, bundle: bundle, at: time)
+        }
+        penCheck = check
+        Task {
+            let found = await check.value
+            guard self.checkingPen == token else { return }
+            self.penCheck = nil
+            guard Trust.covers(bundle) else { return self.blockedPen() }
+            guard found.safe, self.sheet == page, desktop.frontNumber(pid) == number else {
+                return self.cancelCheck(self.ui("Click in a text box and try dictating again."))
+            }
+            self.startPen(token, found.source)
+        }
     }
+
+    private func preparePen(at time: Double) -> UUID? {
+        guard !locked, !pen, !isDown, !opening, !busy, job == nil, !muted, !dictating, !settling, !endAfter else { return nil }
+        if open {
+            guard phase == .listening, !woken, !speaking, !wakeInput, heard.isEmpty, waiting.isEmpty else { return nil }
+        }
+        guard prefs.ready else { show("home"); return nil }
+        guard penPress.press(at: time) else { return nil }
+        if open {
+            guard ears.beginHold(checking: true) else { penPress.discard(); return nil }
+            beginning.clear(); receipt = nil; tried = ""
+        } else {
+            waker.close()
+        }
+        let token = UUID()
+        checkingPen = token
+        voice.hush(); pen = true; penDone = false; penOpenedMic = !open
+        put(ui("One moment"))
+        return token
+    }
+
+    private func cancelCheck(_ message: String) {
+        if penOpenedMic { clearPen() } else { finishPen(opened: false) }
+        if !busy { put(message) }
+    }
+
+    private func blockedPen() {
+        permits.look()
+        cancelCheck(permits.recovery.install ?? "Allow TerpPilot to use this app in " + HandsPane.place())
+    }
+
+    private func startPen(_ token: UUID, _ source: PenSource?) {
+        guard checkingPen == token, pen, penPress.down else { return }
+        guard !locked, !busy, job == nil, !muted, !dictating, !opening, open != penOpenedMic else {
+            return cancelCheck(ui("Another task started. I didn't write anything."))
+        }
+        // A recent rewrite is reversible even after clicking out of a text field.
+        // No other utterance can write without the original target.
+        guard source != nil || canUndo else { return cancelCheck(ui("Click in a text box and try dictating again.")) }
+        checkingPen = nil; marked = source
+        if open {
+            guard ears.resumeCall() else { return hangUp() }
+            dictating = true
+            put(ui("Dictating"), ui("Let go to write it"))
+            NSSound(named: "Tink")?.play()
+        } else {
+            call()
+        }
+    }
+    private func finishPen(opened: Bool) {
+        if opened { return hangUp() }
+        clearPen(); dictating = false; aiming = nil; receipt = nil; tried = ""
+        ears.resumeCall()
+        if !busy { put("") }
+    }
+
     private func penUp(at time: Double) {
         guard pen, !penDone, let held = penPress.release(at: time) else { return }
-        penDone = true; ears.finishCapture()
-        if held < 0.3 { hangUp(); return put("Hold \(penName), speak, then let go") }
+        let opened = penOpenedMic
+        if checkingPen != nil {
+            return cancelCheck(ui("Hold the key until Dictating appears, then speak and release."))
+        }
+        penDone = true
+        ears.finishCapture(continuingCall: !opened)
+        if held < 0.3 {
+            finishPen(opened: opened)
+            return put("Hold \(penName.isEmpty ? "the dictation key" : penName), speak, then let go")
+        }
         let mine = round, page = sheet, early = opening
         Task {
             while self.opening && mine == self.round { try? await Task.sleep(for: .milliseconds(50)) }
-            guard mine == self.round, self.open else { return }
-            await self.ears.flush()
-            try? await Task.sleep(for: .milliseconds(380)); guard mine == self.round, self.open else { return }
-            for _ in 0..<20 where Date().timeIntervalSince(self.changedAt) < 0.25 { try? await Task.sleep(for: .milliseconds(40)) }
-            guard mine == self.round, self.open else { return }
-            // Keep this press cancellable until its selection has arrived.
-            // No suspension between the final check, hang-up and dispatch.
+            guard mine == self.round, self.open, self.pen else { return }
+            guard await self.ears.flush(endStream: opened), mine == self.round, self.open, self.pen else { return }
             let accepted = ContinuousClock.now
-            let source = await self.marked?.value
-            guard mine == self.round, page == self.sheet, self.open, self.pen, !self.locked else { return }
-            let t = self.muted ? "" : Words.mend(self.takeHeard(finishing: true) ?? "")
+            let source = self.marked
+            guard mine == self.round, self.open, self.pen, self.penDone, !self.locked else { return }
+            guard page == self.sheet, !self.muted else { return self.finishPen(opened: opened) }
+            // The reader may have finished before MainActor ran the last
+            // callback. Only this press owns the stopped capture's receipt.
+            let t = Words.mend(self.ears.latest.flatMap { self.ears.finish($0) } ?? "")
             if self.tongue.isStop(t) { return self.stop() }
             let again = self.canUndo
-            self.hangUp()
+            self.finishPen(opened: opened)
             guard !Words.clean(t).isEmpty else {
                 return self.put(self.ui(early ? "Hold the key until Dictating appears, then speak and release." : "I heard nothing"))
             }
@@ -904,12 +1123,13 @@ import TerpCore
     }
     /// A text was changed with the key not long ago, and nothing was done since.
     private var canUndo: Bool { Date().timeIntervalSince(rewrote) < 300 }
-    @ObservationIgnored private var pen = false
+    private var pen = false
     @ObservationIgnored private var penDone = false
-    @ObservationIgnored private var penPress = TalkKeyState()
-    @ObservationIgnored private var pendingPenRetry = false
+    @ObservationIgnored private var penOpenedMic = false
     @ObservationIgnored private var rewrote = Date.distantPast
-    @ObservationIgnored private var marked: Task<(target: Dictation.Target, text: String?)?, Never>?          // what was selected when the key went down
+    @ObservationIgnored private var checkingPen: UUID?
+    @ObservationIgnored private var penCheck: Task<(safe: Bool, source: PenSource?), Never>?
+    @ObservationIgnored private var marked: PenSource?
     private(set) var penName = ""                               // empty: every one of these keys is taken
 
     // MARK: a job
@@ -951,7 +1171,7 @@ import TerpCore
             if quick { asked = goal }
             // A failed rewrite must never turn the previous job into a spoken undo.
             rewrote = marked != nil && !halting && o.status == .done && o.undo ? Date() : .distantPast
-            finish(goal, o, app, quick && !shown && o.status != .stopped ? place : nil, accepted: accepted)
+            finish(goal, o, app, quick && !shown && !halting && o.status != .stopped ? place : nil, accepted: accepted)
         }
     }
 
@@ -1083,11 +1303,12 @@ import TerpCore
 
     func stop() { interrupt(cancelActions: true) }
 
-    private func interrupt(cancelActions: Bool) {
+    private func interrupt(cancelActions: Bool, keepingSpeech: Bool = false) {
         pendingStop = nil
         for w in watches where (cancelActions ? w.canAct : w.presses) { remove(w) }
         for n in waiting { n.after?.drop() }
-        late += Turns.lost(waiting); waiting = []; beginning.clear(); pilot.forgetOpenedApp(); instead = false; fixing = nil; chain = nil; dictating = false; written = [:]; book += 1; sheet += 1; receipt = nil; tried = ""; aiming = nil; if open { ears.cut() }
+        late += Turns.lost(waiting); waiting = []; beginning.clear(); pilot.forgetOpenedApp(); instead = false; fixing = nil; chain = nil; dictating = false; written = [:]; book += 1; sheet += 1; tried = ""; aiming = nil
+        if !keepingSpeech { receipt = nil; if open { ears.cut() } }
         if pen { hangUp() }
         halting = job != nil; stopReading(); pilot.stopRolling(); pilot.halt(); pilot.dropChoice()
         if phase == .holding { reply(false) }
@@ -1203,7 +1424,7 @@ import TerpCore
     private func away() -> String? { locked ? "the Mac is locked" : !prefs.ready ? "the user has not set TerpPilot up yet" : nil }
     private func asksForGuest() -> String? { guest != nil && phase == .holding ? question : nil }
     /// Nobody is talking, nothing runs and nothing waits.
-    private var idle: Bool { (phase == .asleep || phase == .listening) && job == nil && guest == nil && answer == nil && !trying && !opening && !dictating && !speaking && !settling && waiting.isEmpty && !talking && !locked }
+    private var idle: Bool { (phase == .asleep || phase == .listening) && job == nil && guest == nil && answer == nil && !trying && !opening && !pen && !dictating && !speaking && !settling && waiting.isEmpty && !talking && !locked }
     private func passing(_ what: String) { if idle { put(what) } }
     /// May this program come in? Asked once, until TerpPilot is quit. Nothing: the user is busy.
     private func admit(_ who: Caller) async -> Bool? {
@@ -1377,18 +1598,25 @@ import TerpCore
     func demo() { prefs.ready = true; prefs.speaks = false; open = true; phase = .listening; ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } } }
     func demoHear(_ t: String) { ears.levels.pretend(); hear(ears.pretend(t)) }
     func demoSettleStop(after delay: TimeInterval, quiet: TimeInterval = 1) {
-        if let pendingStop { settleStop(at: pendingStop.since.addingTimeInterval(delay), quiet: quiet) }
+        settleStop(at: changedAt.addingTimeInterval(delay), quiet: quiet)
     }
-    func demoPendingRevision(_ text: String) { _ = ears.pretend(text) }
+    func demoJob(_ task: Task<Void, Never>?) { job = task; halting = false }
     func demoPlayback(_ text: String) { speaking = !text.isEmpty; spokenText = text }
-    func demoCommit() { commit() }
+    func demoHear(_ t: String, from start: Int64, to end: Int64) {
+        let range = CMTimeRange(start: CMTime(value: start, timescale: 1000), end: CMTime(value: end, timescale: 1000))
+        hear(ears.pretend(t, range: range))
+    }
+    var demoSpeechAge: Int { ears.age }
+    func demoPause() { changedAt = Date().addingTimeInterval(-2); tick() }
+    func demoAfterClose() async { await waker.before?.value }
+    func demoCommit(finishing: Bool = false) { commit(finishing: finishing) }
     func demoTalkDown(at time: Double) { keyDown(at: time) }
     func demoTalkUp(at time: Double) { keyUp(at: time) }
     /// Exercise a release in --try without opening a microphone or targeting a real window.
     func demoDictation(from: Double, to: Double? = nil, hearing: [String] = []) async {
         await waker.before?.value    // a previous close advances the age of the transcript
         guard !pen, !open, !opening, penPress.press(at: from) else { return }
-        pen = true
+        pen = true; penOpenedMic = true
         guard let to else { opening = true; phase = .opening; return }
         open = true; phase = .listening; dictating = true
         for words in hearing { demoHear(words) }
@@ -1402,6 +1630,27 @@ import TerpCore
     func demoWriter(_ perform: @escaping @Sendable (Locked<Bool>) async -> Void) -> Task<Void, Never> {
         enqueueWrite(perform)
     }
+    func demoListening(reading: Task<Void, Never>? = nil) async {
+        await waker.before?.value
+        pretend(.listening, open: true, "")
+        ears.pretendCall(at: reading == nil ? .zero : CMTime(value: 1, timescale: 16_000), reading: reading)
+    }
+    @discardableResult func demoPenDown(at time: Double, pending: Bool = false) -> UUID? {
+        guard open, let token = preparePen(at: time) else { return nil }
+        if !pending { startPen(token, nil) }
+        return token
+    }
+    func demoResolvePen(_ token: UUID?) {
+        if let token { startPen(token, nil) }
+    }
+    func demoSpeechEnded() { sounding(false) }
+    func demoBuffer(_ text: String) { _ = ears.pretend(text) }
+    /// Exercise the actual end-of-call drain without looking up or typing in any window.
+    func demoEndCall(_ submit: @escaping (String) -> Void) {
+        endCall(submit)
+    }
+    var demoBuffered: String? { ears.latest?.text }
+    func demoPenUp(at time: Double) { penUp(at: time) }
     var hasTalkPressForTest: Bool { isDown || pushing || settling || endAfter }
     func agePromptForTest() { askedAt = askedAt.advanced(by: .seconds(-181)) }
     func pretendAsk(_ q: String, caption: String? = nil) async -> Bool { await ask(q, caption: caption) }
