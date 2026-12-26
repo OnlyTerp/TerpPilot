@@ -218,6 +218,7 @@ final class Shortcut {
     }
     var enough: Bool { hands && mic }
     var isAppBundle: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    private let readOnlyVolume = (try? Bundle.main.bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? false
     var appName: String {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
@@ -230,13 +231,19 @@ final class Shortcut {
         }
     }
     var recovery: HandsPane.Recovery {
-        HandsPane.Recovery(Bundle.main.bundleURL, named: appName, reach: reach, asked: askedHands)
+        HandsPane.Recovery(Bundle.main.bundleURL, named: appName, reach: reach, asked: askedHands, readOnly: readOnlyVolume)
     }
-    var handsLabel: String { recovery.prompt ? "Allow" : "Open Settings" }
+    var handsLabel: String { recovery.label }
 
     /// Prompting is asynchronous. Recheck on return to TerpPilot, without removing anyone's choices.
     func askHands() {
         look()
+        if recovery.install != nil {
+            if let folder = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first {
+                NSWorkspace.shared.open(folder)
+            }
+            return
+        }
         if recovery.prompt {
             askedHands = true
             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)

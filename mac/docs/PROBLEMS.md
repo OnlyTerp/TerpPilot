@@ -17,8 +17,8 @@ more: a check started in Terminal gets macOS's answer for Terminal, so it says "
 That is Gatekeeper. TerpPilot is not notarized by Apple, so a copy that came from the internet or from another Mac is stopped. The best way is to [build it yourself](../README.md#install): what you built on this Mac opens without that. If you were given a copy and
 trust where it comes from, try to open it once, then look in System Settings, Privacy & Security, for **Open Anyway**. Do not switch Gatekeeper off for it.
 
-**The check says "from a hidden copy" or "on the disk image".**
-macOS runs a downloaded app from a hidden place until you move it, and permissions do not stick there. Quit TerpPilot, drag it into Applications in the Finder, and open it there.
+**The check says “temporary copy” or “read-only volume”.**
+macOS can run a download from a temporary location. Follow the [installation steps below](#permissions) before granting access.
 
 **`./build.sh` stops.**
 You need macOS 26 and Xcode 26 or later, not the Command Line Tools alone. Open Xcode once, so that it can finish its own setup.
@@ -30,6 +30,8 @@ No. It needs Apple silicon and macOS 26.
 
 **I switched Accessibility on, and Terp still can't see my windows.**
 The switch may belong to a different copy or an older build. Terp checks the access macOS gives the running copy.
+
+If Home or Settings shows **Open Applications**, press it to open the folder in Finder. Quit TerpPilot. Copy the original downloaded app from your download or disk image into Applications, then open that copy. Leave the temporary copy out of the Accessibility list.
 
 1. Press **Show app** on Home or in TerpPilot Settings. Finder selects the running copy. Quit TerpPilot and reopen that copy from Finder.
 2. Still blocked? Press **Allow** or **Open Settings**. In System Settings under **Privacy & Security**, check the page named in TerpPilot. If the entry is missing, add that copy with **+**.

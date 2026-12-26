@@ -37,6 +37,32 @@ import Testing
             #expect(hint.contains("Already on? Quit and reopen") && hint.contains("Remove the old entry (−), add this copy (+)"))
         }
     }
+    @Test func temporaryCopiesNeverOfferTheirPathForAccessibility() throws {
+        let mounted = "/private/var/folders/ab/T/AppTranslocation/1234/d/Renamed.app"
+        for (path, readOnly, source) in [(mounted, false, "original downloaded app"),
+                                        ("/Volumes/Installer/Renamed.app", true, "app from that volume")] {
+            for reach in [Trust.Reach.none, .some] {
+                for asked in [true, false] {
+                    let r = HandsPane.Recovery(URL(fileURLWithPath: path), named: "TerpPilot", reach: reach, asked: asked, readOnly: readOnly)
+                    let message = try #require(r.install)
+                    #expect(message.contains(source) && message.contains("Open that copy"))
+                    #expect(!message.contains(path) && !message.contains("Show app"))
+                    #expect(r.label == "Open Applications" && r.app == nil && r.hint == nil && !r.prompt)
+                }
+            }
+        }
+        let granted = HandsPane.Recovery(URL(fileURLWithPath: mounted), named: "TerpPilot", reach: .all, asked: true)
+        #expect(granted.install == nil && granted.app == nil && !granted.prompt)
+    }
+
+    @Test func writableVolumesAndSimilarFolderNamesStillRevealTheRealCopy() {
+        for path in ["/Volumes/External/Renamed.app", "/Applications/AppTranslocation/TerpPilot.app", "/Applications/TerpPilot.app"] {
+            let url = URL(fileURLWithPath: path)
+            let r = HandsPane.Recovery(url, named: "TerpPilot", reach: .none, asked: false, pane: "Accessibility")
+            #expect(r.app == url && r.install == nil && r.prompt && r.label == "Allow")
+        }
+    }
+
     @Test func chosenAppsDoNotGetStaleEntryAdvice() {
         let copy = URL(fileURLWithPath: "/Applications/TerpPilot.app")
         let some = HandsPane.Recovery(copy, named: "TerpPilot", reach: .some, asked: false)
