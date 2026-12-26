@@ -1843,6 +1843,32 @@ class Pilot:
         else:
             self._host(step)
 
+    def _enter_board(self, game: chess_game.Match) -> None:
+        """A Play button can open a match at its own URL. Wait locally for
+        the first active turn before handing this address to the planner."""
+        end = time.monotonic() + 12
+        while time.monotonic() < end:
+            self._check()
+            front = self.desktop.current()
+            if front is None or front.key != game.target[0]:
+                raise Halt()
+            probe = front.twin()
+            if not self._reads(probe) or not probe.url:
+                raise Unsure("I couldn't read the new chessboard")
+            self._fresh = None
+            self._check()
+            if not game.same_site(probe) or not self._in_front(probe):
+                raise Halt()
+            board = chess_game.Board(probe, None)
+            if board.results:
+                raise Unsure("I couldn't confirm the start of a new game")
+            if board.ours or board.theirs:
+                self.screen = probe
+                game.target = probe.key, probe.url
+                return
+            self._rest(.25)
+        raise Unsure("I couldn't see whose turn it is on the new chessboard")
+
     def _same_game(self, *, dispatch: bool = False) -> None:
         """Called after refresh, approval and the final touch highlight, before input."""
         game, s = self._game, self.screen
@@ -1946,13 +1972,19 @@ class Pilot:
                         asked = "stay with this game in its own window"
                     elif a in ACTIONS or a in REACHING or a in HOSTED:
                         move = a in ("click", "key", "drag", "hold") or a == "point" and step.get("how") != "hover"
+                        launch = False
                         if game:
                             if move and self.screen is not None:
+                                launch = a == "click" and game.launch(self.screen, row_of(self.screen, step.id))
                                 game.pin(self.screen)
                             self._same_game()
                         self._run_step(step, waits)
                         if game and move:
-                            game.pending = game.moved = moved = True
+                            moved = True
+                            if launch:
+                                self._enter_board(game)
+                            else:
+                                game.pending = game.moved = True
                             self._same_game()
                     elif a in GOING or a in ENDINGS:
                         ending = step

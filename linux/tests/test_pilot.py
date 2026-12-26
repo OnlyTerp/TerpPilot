@@ -626,6 +626,49 @@ def chessboard():
                       url="https://chess.invalid/one", browser=True, frame=ROOM)
 
 
+@pytest.mark.parametrize("change", ["board", "later", "tab", "origin", "denied", "stop", "result", "twice", "other", "unknown"])
+def test_chess_enter_from_lobby(change, monkeypatch):
+    s = chessboard()
+    s.url = "https://chess.invalid/lobby"
+    s.rows = [row(1, "button", "News" if change == "other" else "Play"),
+              row(5, "tab", "Chess", selected=change != "unknown")]
+    def move(s, r):
+        if len(s.pressed) > 1:
+            if change == "twice":
+                s.url = "https://chess.invalid/another-game"
+            else:
+                s.swap(2, label="White won")
+            return
+        s.url = "https://other.invalid/game" if change == "origin" else "https://chess.invalid/game"
+        s.rows = [row(1, "button", "Square e4"), row(6 if change == "tab" else 5, "tab", "Chess", selected=change != "unknown")]
+        if change != "later":
+            s.rows.append(row(2, "text", "White won" if change == "result" else "Your turn"))
+        if change == "stop":
+            p.halt()
+        if change == "denied":
+            s.gone = Trouble("can't see this page")
+    s.on_press = move
+    p, b = make(s, [CLICK(1), CLICK(1), DONE(CHANGED)], [CLICK(1), DONE(CHANGED)])
+    p._settle = lambda: None
+    elapsed = [0.]
+    monkeypatch.setattr(P, "time", type("Clock", (), {"monotonic": lambda: elapsed[0]}))
+    def wait(seconds):
+        elapsed[0] += seconds
+        if change == "later" and s.pressed and len(s.rows) == 2:
+            assert len(b.asked) == 1
+            s.rows.append(row(2, "text", "Your turn"))
+        assert elapsed[0] <= 24
+        p._check()
+    p._rest = wait
+    o = p.run("Play a new game of chess")
+    if change in ("board", "later"):
+        assert o.status == "done" and "White won" in o.say
+        assert len(s.pressed) == len(b.asked) == 2
+    else:
+        assert o.status in ("unproven", "stopped")
+        assert len(s.pressed) == len(b.asked) == (2 if change == "twice" else 1)
+
+
 def test_chess_follows_the_board_past_a_premature_ending():
     s = chessboard()
     def moved(s, r):
@@ -835,13 +878,15 @@ def test_chess_moving_the_window_preserves_the_board():
 @pytest.mark.parametrize("goal", ["Play chess and finish just the first half", "Play the chess opening only",
                                   "Play a game of chess for the opening", "Play chess until turn six",
                                   "Play chess and stop at checkmate or after move ten",
-                                  "Play chess and then let me take over", "Explain how to play chess"])
+                                  "Play chess for the opening and then let me play", "Play chess against a computer for the opening",
+                                  "Play chess, but on move five castle as your final move", "Play chess and then let me take over", "Explain how to play chess"])
 def test_chess_keep_limited_jobs_on_the_normal_path(goal):
     assert not P.chess_game.requested(goal)
 
 
 @pytest.mark.parametrize("goal", ["Play chess and use the Sicilian Defense for the opening", "Continue playing chess, then hand control back",
                                   "Play chess and stop when it ends, but on your fifth move develop a knight",
+                                  "Play chess to the end", "Play chess until the game is over", "Play chess until checkmate",
                                   "Play chess and on the third move, castle", "Play chess and on move 8 capture the rook"])
 def test_chess_advice_does_not_end_a_match(goal):
     assert P.chess_game.requested(goal)

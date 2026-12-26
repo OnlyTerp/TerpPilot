@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from .core import Rect, Screen, flat
 
@@ -16,16 +17,20 @@ ADVICE = re.compile(r"\b(?:castle|develop|promote|capture|move|trade|sacrifice|e
                     r"|\b(?:and |but |then |, )on (?:" + MOVE + r"),? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check)\b)")
 AFTER = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|hand control back)[.!]?$"
                    r"|\bstop (?:when|once|after|at) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=[.!]|$|,? (?:and|but)\b)")
+OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
+WHOLE = re.compile(r"\b(?:to the (?:very )?end|(?:until|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate|the end))\b")
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
-                   r"explain|teach|hand (?:control|it) back|take over|play the rest|opening only|"
-                   r"(?:finish|play|do|only|just|(?:chess|lichess|game|match|play|for me|as white|as black|only|just) for) (?:just |only )?(?:the |this |my )?(?:first (?:half|part|phase)|opening)(?= of\b| only\b|[.,!?]|$))\b")
+                   r"explain|teach|hand (?:control|it) back|opening only)\b")
+PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b")
 
 
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
     if not PLAY.search(line):
         return False
-    line = AFTER.sub(" ", KEEP.sub(" ", line))
+    line = WHOLE.sub(" ", AFTER.sub(" ", KEEP.sub(" ", line)))
+    if PART.search(OPENING_ADVICE.sub(r"\1", line)):
+        return False
     # An instruction to execute the moves or stop there overrides tactical advice.
     if not re.search(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", line):
         line = ADVICE.sub(" ", PLAN.sub(" ", line))
@@ -105,8 +110,33 @@ class Match:
             self.tab = self.selected(s)
 
     @staticmethod
-    def selected(s: Screen) -> int | None:
-        return next((r.id for r in s.rows if r.kind == "tab" and r.selected), None) if s.is_browser else None
+    def selected(s: Screen) -> object | None:
+        if not s.is_browser:
+            return None
+        if identity := getattr(s, "tab_identity", None):
+            return identity()
+        return next((r.id for r in s.rows if r.kind == "tab" and r.selected), None)
+
+    def launch(self, s: Screen, row: Any) -> bool:
+        """Only a named Start control before the first board permits a lobby transition."""
+        return bool(self.target is None and s.is_browser and row and row.kind in ("button", "link")
+                    and re.fullmatch(r"(?:(?:play|start)(?: a)?(?: new)?(?: chess)?(?: game)?(?: now)?|new game|"
+                                     r"play (?:with|against|vs[.]?) (?:the )?computer)", flat(row.label), re.I))
+
+    def same_site(self, s: Screen) -> bool:
+        if not s.is_browser or not self.target or self.target[0] != s.key or self.tab != self.selected(s):
+            return False
+        if self.target[1] == s.url:
+            return True
+        # Never transfer to a new URL without positive tab identity.
+        if self.tab is None:
+            return False
+        try:
+            before, now = urlsplit(self.target[1]), urlsplit(s.url)
+            return bool(before.scheme in ("http", "https") and before.scheme == now.scheme
+                        and before.hostname and before.netloc == now.netloc and now.username is None)
+        except ValueError:
+            return False
 
     def local(self, spot: Spot) -> bool:
         return not self.anchors or any(spot.near(at) for at in self.anchors)

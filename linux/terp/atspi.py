@@ -565,6 +565,12 @@ class AtspiScreen:
     def read_all(self) -> None:
         self._read(5, 4000)
 
+    def tab_identity(self) -> Acc | None:
+        """Unlike a row number, the accessible belongs to the tab across independent reads."""
+        with self._lock:
+            return next((n.acc for r in self.rows if r.kind == "tab" and r.selected
+                         and (n := self._nodes.get(r.id)) is not None and not n.web), None)
+
     def twin(self) -> "AtspiScreen":
         t = type(self)(self.acc, hands=self.hands, activate=self.activate, act=self._act, move=self._move, frame=self._frame, is_private=self.is_private)
         t.app, t.bundle, t.is_browser, t.stopped = self.app, self.bundle, self.is_browser, self.stopped
@@ -1992,9 +1998,12 @@ class AtspiScreen:
 
     def _holder(self) -> tuple[Acc, int, int, str] | None:
         f = self._focused()
-        if f and self._role(f) == SECRET:
+        role = self._role(f) if f else None
+        if role == SECRET:
             return None
-        tries = [f] if f else []
+        # A GTK button keeps focus after each press. Asking it for selected
+        # text trips an ATK assertion in the other app on every observation.
+        tries = [f] if f and KIND.get(role) != "button" else []
         with self._lock:
             if any(r.secret and self._ids.get(f) == r.id for r in self.rows if f):
                 return None

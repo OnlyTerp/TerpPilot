@@ -189,6 +189,44 @@ def test_gone_and_hanging(monkeypatch):
         s.press(pay)                                          # nothing old may be pressed
 
 
+def test_selection_after_square_press_skips_button_but_reads_labels(monkeypatch):
+    button = Thing(43, "e2", states=ON | S.FOCUSED | S.FOCUSABLE, acts=["Click"])
+    status = Thing(29, "Your turn", (5, 50, 200, 24))
+    w = window(button, status)
+    bus = Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    rows(s)
+    bus.asked.clear()
+    assert s.selection() == ""
+    asked = [t for t, i, m in bus.asked if i == S.TEXT and m == "GetNSelections"]
+    assert button not in asked and status in asked
+
+
+def test_chess_same_tab_survives_renumbering_but_not_replacement(monkeypatch):
+    from terp.chess_game import Match
+    welcome = Thing(37, "Welcome", (10, 0, 90, 25))
+    game = Thing(37, "Game", (120, 0, 90, 25), states=ON | S.SELECTED)
+    page = Thing(95, "Game", (0, 100, 800, 500), [Thing(116, "Your turn", (10, 120, 100, 20))], url="https://chess.invalid/one")
+    w = window(welcome, game, page, title="Game - Firefox")
+    bus = Bus(monkeypatch, w, kit="Gecko", name="Firefox")
+    s = S.AtspiScreen(w.acc)
+    first = rows(s)["Game"].id
+    mark = Match.selected(s)
+    assert mark is not None
+    w.kids.remove(welcome)
+    fresh = s.twin()
+    fresh_id = rows(fresh)["Game"].id
+    assert fresh_id != first
+    assert Match.selected(fresh) == mark
+    other = Thing(37, "Game", (120, 0, 90, 25), states=ON | S.SELECTED)
+    bus.note(other)
+    other.up = w
+    w.kids[0] = other
+    changed = s.twin()
+    assert rows(changed)["Game"].id == fresh_id
+    assert Match.selected(changed) != mark
+
+
 def test_private(monkeypatch):
     page = Thing(95, "Bank", (0, 100, 800, 500), [Thing(116, "Balance 12", (10, 120, 100, 20))], url="https://www.chase.com/x")
     w = window(page, title="Bank - Firefox")
