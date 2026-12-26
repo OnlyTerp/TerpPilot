@@ -101,6 +101,9 @@ def plain():
     check("keys, card and social security numbers are not kept", lambda: (lambda t: "4111" not in t and "sk-ant" not in t and "keep me" in t)(papers.bits([("", "keep me 4111 1111 1111 1111 and " + "sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz0123456789", "")])[0][1]))
     card = "4111 1111 1111 1111"
     check("also when a card number crosses the cut", lambda: all("4111" not in t and "1111" not in t for _, t in papers.bits([("", "word " * (papers.BIT // 5 - 2) + card + " paid", "")])))
+    key, cut = "sk-" + "a1B2c3D4" * 5, "word " * (papers.BIT // 5 - 2)
+    check("nor a key: in a long text, at a cut, in a short row, or put together from two rows", lambda: not any(key in t for rows in ([("", cut * 3 + key + " paid", "")], [("", cut + "bearer " + key[3:], "")], [("", key, ""), ("", cut + "a", "")],
+                                                                                                                           [("", cut * 2 + "a", ""), ("", "the key " + key, "")], [("", "paid", "Key " + key)]) for _, t in papers.bits(rows)) and key[3:] not in str(papers.bits([("", cut + "bearer " + key[3:], "")])))
     check("nor does the heading give it away", lambda: "4111" not in papers.bits([(papers.under(card), "paid", "")])[0][0])
     check("a long line is cut between words and nothing gets lost", lambda: (lambda b: max(len(x) for _, x in b) <= papers.BIT and " ".join(x for _, x in b).split() == [f"w{i}" for i in range(3000)])(papers.bits([("", " ".join(f"w{i}" for i in range(3000)), "")])))
     long, few = ROOT / "bank.csv", ROOT / "milk.csv"; few.write_text("Thing;Price\nMilk;2\n", "utf-8"); long.write_text("Date;What;Amount\n" + "".join(f"2026-01-05;Shop {i};{i},00\n" for i in range(25000)) + "2026-12-01;Rossi Garage;412,50\n", "utf-8"); made.xlsx(ROOT / "bank.xlsx", [("What", "Amount"), *((f"Shop {i}", i) for i in range(25000)), ("Rossi Garage", 412)], "Year")

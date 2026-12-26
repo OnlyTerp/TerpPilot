@@ -308,24 +308,25 @@ def read(path):
     return out
 
 
-def safe(text):
-    """Without keys, card numbers and social security numbers: these are neither kept a second time nor sent."""
-    return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], privacy.KEYS.sub(privacy.GONE, text)))
+def safe(text, keys=True):
+    """Without keys, card numbers and social security numbers: these are neither kept a second time nor sent. keys: not when they were taken out already, looking for them is what takes long."""
+    return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], privacy.KEYS.sub(privacy.GONE, text) if keys else text))
 
 
 def bits(rows):
     """Pieces of about 900 letters: [(place, text)]. None goes over two pages, so each has one place."""
-    out, had, size, at = [], [], 0, ("", "")
+    out, had, size, at, keys = [], [], 0, ("", ""), False         # keys: there can be some in it
 
     def close():
         if had:
-            out.append((safe(at[0]), safe("\n".join(filter(None, [at[1], *had])))))
+            out.append((safe(at[0]), safe("\n".join(filter(None, [at[1], *had])), keys)))
     for place, text, head in rows:
         for piece in split(safe(text) if len(text) > BIT else text):       # a card number can straddle the cut
             if (place, head) != at or size + len(piece) > BIT:
                 close()
-                had, size, at = [], 0, (place, head)
+                had, size, at, keys = [], 0, (place, head), bool(head)
             if not head or not piece.endswith(": " + head):         # that row is on top of every piece already
+                keys = keys or bool(had) or len(text) <= BIT
                 had.append(piece)
                 size += len(piece) + 1
     close()
