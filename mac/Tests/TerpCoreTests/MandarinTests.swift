@@ -200,6 +200,21 @@ import Testing
         }
     }
 
+    @Test func aNewSentenceCanBeginWithTheNameOfAFormattingOption() {
+        for (spoken, expected) in [
+            ("温馨提示，换行，不换行的文字可能超出边框。", "温馨提示\n不换行的文字可能超出边框。"),
+            ("提示，另起一行，或者不另起一行也可以。", "提示\n或者不另起一行也可以。"),
+            ("提示, 另起一段, 不另起一段 的文字仍然相连。", "提示\n\n不另起一段 的文字仍然相连。"),
+            ("提示，换行，不要换行，保留原文。", "提示\n不要换行，保留原文。"),
+        ] {
+            #expect(t.dictated(spoken) == expected, "\(spoken)")
+        }
+        for options in ["选项：另起一行，或者不另起一行。", "换行，不换行", "另起一段, 或者 不另起一段 !",
+                        "换行，还是不换行？", "换行，不换行，请选一种。"] {
+            #expect(t.dictated(options) == options, "\(options)")
+        }
+    }
+
     @Test func adjacentFormattingCommandsShareDelimiters() {
         for (text, expected) in [
             ("你好，换行，换行，明天见", "你好\n\n明天见"),

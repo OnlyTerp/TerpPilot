@@ -538,9 +538,10 @@ private enum Mandarin {
         let literal = #""[^"]*(?:"|$)|“[^”]*(?:”|$)|‘[^’]*(?:’|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|《[^》]*(?:》|$)"#
         let edge = "[" + pause + sentence + "\r\n]"
         let name = "(?:" + layout.keys.joined(separator: "|") + ")"
-        // Like a quotation, an explicit choice between formats is literal.
-        // A shared comma alone still permits consecutive commands.
-        let alternatives = name + #"\h*[，,、]\h*(?:(?:或者|还是|或)\h*(?:不\h*)?|不\h*)"# + name
+        // A choice ends at punctuation or the end of the phrase. In
+        // “换行，不换行的文字…” the second phrase starts a new sentence.
+        let optionEnd = "(?=\\h*(?:$|[，,、" + sentence + "\r\n]))"
+        let alternatives = name + #"\h*[，,、]\h*(?:(?:或者|还是|或)\h*(?:不\h*)?|不\h*)"# + name + optionEnd
         let token = "(" + name + ")"
         let separate = "(?:^|(?<=" + edge + ")|(?<=[:：]))" + token + "(?=$|" + edge + ")"
         // 换行 also names word wrap. Without pauses require explicit line numbers.
