@@ -13,6 +13,8 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 
 **On a Mac?** There is a native app in [mac/](mac/README.md). It is new and does less.
 
+**On Linux?** There is a program of its own in [linux/](linux/README.md), for X11 and Wayland. It is a first version that nobody has tried on a real PC or with a real voice yet, and it does less. How much it can do depends on your desktop.
+
 <p align="center"><img src="docs/media/demo.gif" alt="Someone asks out loud for a diagram of how a rocket gets to orbit, and TerpPilot draws it with labels" width="860"></p>
 <p align="center"><sub>"On my right monitor, draw me a diagram of how a rocket gets to orbit." While it plans, the clip runs 8 times faster. The rest is real speed.</sub></p>
 
