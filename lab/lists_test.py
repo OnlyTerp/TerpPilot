@@ -105,6 +105,8 @@ def real_talk():
 
 
 def files():
+    r = Room(notes="Version 2.3\nVersion 2.2 notes\n")
+    check("version 2.2 means both twos", r.k.hits("notes", "version 2.2") == ["Version 2.2 notes"])
     r = Room(); f = r.file("shopping"); check("the first thing starts the list, and he hears what was understood", r.says("Add milk, 2 eggs and bread to my shopping list") == "Added milk, 2 eggs and bread to your shopping list." and f.read_bytes() == b"milk\r\n2 eggs\r\nbread\r\n" and r.r["steps"][0]["aloud"] and r.r["calls"] == 0, (r.r, f.exists() and f.read_bytes()))
     check("read back out loud", r.says("What's on my shopping list?") == "3 things on your shopping list: milk, 2 eggs and bread." and r.s.hush, r.r)
     check("'read it to me' right after it", r.says("Read it to me.") == "3 things on your shopping list: milk, 2 eggs and bread.", r.r)
@@ -157,8 +159,21 @@ def files():
         r = Room(shopping=was); [r.says(x) for x in says]; mid = r.k.items("shopping"); [r.k.lately(time.time() - 60) for _ in range(2)]; check(f"forget the last ten minutes: what he only changed in them is as it was: {says[-1]}", r.k.items("shopping") == then and (mid != then or len(says) > 1), (mid, r.k.items("shopping")))
 
 
+def places():
+    """The second one, and the fourth: by where they stand, all counted before anything goes."""
+    def after(text): r = Room(shopping="milk\r\n2 eggs\r\nbread\r\nbutter\r\nsecond toothbrush\r\nsalt\r\n"); s = r.step(text); s and r.says(text); return s and r.k.items("shopping")
+    all_ = ["milk", "2 eggs", "bread", "butter", "second toothbrush", "salt"]; but = lambda *n: [x for i, x in enumerate(all_, 1) if i not in n]
+    for text, w in {"take the second one off my shopping list": but(2), "take the second and the fourth one off my shopping list": but(2, 4), "take the first, the third and the last one off my shopping list": but(1, 3, 6), "take the sixth one off my shopping list": but(6), "take the second toothbrush off my shopping list": but(5)}.items(): got = after(text); check(text, got == w, got)
+    for text in ("take the ninth one off my shopping list", "take the second and the ninth one off my shopping list", "take number 3 off my shopping list", "take the second to last one off my shopping list", "take milk and the second one off my shopping list"): got = after(text); check(f"the brain looks at the list first: {text}", got is None, got)
+    r = Room(shopping="milk\r\nMilk\r\nsalt\r\n"); r.says("take milk off my shopping list"); check("the same thing on it twice: both go, and no question that nobody can answer", r.k.items("shopping") == ["salt"], r.r)
+
+
 def checked():
     """What the checker found: the wrong list, too much taken off, something gone that was not shown, a click that did nothing."""
+    import veil
+    for text in ("remove the last note from my notes", "change the call on my notes to tomorrow"):
+        r = Room(yes=False, notes="Call the clinic\r\n"); r.s.real = False; r.host.addons["veil"] = air = veil.Veil(r.host); air.why = "your screen is shared in Teams"
+        said = r.says(text); check(f"{text} asks before it says the old note", r.asked and "clinic" not in str((r.asked, said)) and r.k.items("notes") == ["Call the clinic"], (r.asked, said))
     r = Room(shopping="milk\r\n12 eggs\r\n", todo="call Bo\r\n")
     for text in ("Put on some jazz and go to my shopping list", "Put the phone on silent and switch to my to-do list", "add Dune to my Netflix list", "add nothing to my shopping list", "add 2 more to my shopping list", "take the first two off my shopping list", "write a poem on my shopping list", "add my shopping list to my notes", "take a note to Sam", "write a note to Ada saying hello"):
         got = [r.step(x) for x in reflex.parts(reflex.gist(text))]; check(f"left alone: {text}", all((x or {}).get("do") != "list" for x in got), got)
@@ -261,7 +276,7 @@ def panel():
     finally: tab.close(); chrome.stop(); H.close()
 
 
-ALL = dict(words=words_, real_talk=real_talk, files=files, checked=checked, brain=brain, app=app_)
+ALL = dict(words=words_, real_talk=real_talk, files=files, places=places, checked=checked, brain=brain, app=app_)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)

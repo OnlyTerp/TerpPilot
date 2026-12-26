@@ -26,9 +26,11 @@ SURE, OVER = 2, 3               # looks in a row until it counts, and until it i
 SAYS = re.compile(r"(?:https?://)?(?:[\w-]+\.)+[\w-]+(?::\d+)?\W? ?\S|.*\bis sharing (?:your|a|the) (?:screen|window)", re.I)
 # What shows or says something of his: what he is asked first, and by which acts of that step
 READS = {"agenda": ("Look up your day", lambda act: True), "inbox": ("Read out your notifications", lambda act: act != "leave"), "recall": ("Say what I know about you", lambda act: True),
-         "list": ("Say what is on your lists", lambda act: act in ("", "read", "has", "lists", "open", "clear")), "pin": ("Show your sticky notes", lambda act: act in ("show", "list")),
+         "list": ("Say what is on your lists", lambda act: act in ("", "read", "has", "lists", "open", "clear", "remove", "change")), "pin": ("Show your sticky notes", lambda act: act in ("show", "list")),
          "habit": ("Say what your reminders and routines are", lambda act: act in ("list", "timers")), "backup": ("Say what is scheduled", lambda act: act == "list"),
-         "call": ("Read out what came in", lambda act: act == "missed")}
+         "call": ("Read out what came in", lambda act: act == "missed"),
+         "narrate": ("Say what you said yes and no to", lambda act: act == "asked"),
+         "seen": ("Read out of your browsers' history", lambda act: True), "hours": ("Say how long you were in each program", lambda act: act in ("", "all", "one"))}       # add-ons that come with TerpPilot
 HIDDEN = "Your sticky notes are hidden, what a reminder is about waits, and I ask before I show or read out your lists, your day or your notifications."
 BARS = set()                    # the windows of browsers that said so. "Hide" on one ends nothing: only when the window itself is gone is the sharing over
 

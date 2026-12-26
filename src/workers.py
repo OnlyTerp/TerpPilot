@@ -12,6 +12,7 @@ import datetime
 import difflib
 import html
 import json
+import math
 import msvcrt
 import os
 import queue
@@ -45,9 +46,9 @@ from brain import DEFAULT, THINKER
 from pilot import whole
 
 NOWINDOW = 0x08000000
-WORK = Path.home() / "TerpPilot"
+HOME = Path(os.path.realpath(Path.home()))      # where it really is: some have moved it to another drive and left a link, and real() below follows that. What is private is told by this
+WORK = HOME / "TerpPilot"
 TOOLS = WORK / ".tools"
-HOME = Path.home()
 CAP, KEEP, LINGER = 6, 2, 600       # working at once; finished ones kept awake for a follow-up, and for how many seconds
 LONGEST = 3600                      # seconds that one command of an agent may take. How long the whole job may take is a setting, see LIMITS in meter.py
 SHOWN = 2 * 86400           # seconds: how long results stay known
@@ -194,12 +195,13 @@ def printed(raw):
 
 
 def follow(out, p, job, seconds):
-    got = []
+    got, cut = [], []
 
     def read():
         with open(out, "rb", 0) as f:
             while piece := f.read(65536):
                 got.append(piece)
+                cut[:] = cut or got[200:-200]
                 del got[200:-200]                   # a command that never stops printing must not fill the memory
     t = threading.Thread(target=read, daemon=True)
     t.start()
@@ -210,6 +212,8 @@ def follow(out, p, job, seconds):
     t.join(5)
     for h in (p.thread, p.process):
         k.CloseHandle(w.HANDLE(h))
+    if cut:                     # half a letter on either side of the gap would make a whole line of UTF-8 look like the console's own way of writing
+        got[199], got[200] = re.sub(rb"[\xc0-\xff][\x80-\xbf]{0,3}$", b"", got[199]), got[200].lstrip(bytes(range(0x80, 0xc0)))
     return None if late else code.value, printed(b"".join(got))
 
 
@@ -248,6 +252,7 @@ def toolbox():
 
 # ---- what is his alone --------------------------------------------------------
 PRIVATE = [HOME / n for n in ("AppData", ".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".config", ".claude", ".claude.json", ".codex", ".gemini", ".grok", ".omp")] + [Path(__file__).resolve().parents[1] / "data"]
+PRIVATE += [x for p in PRIVATE if (x := Path(os.path.realpath(p))) != p]          # one of them alone can be such a link too
 SECRET = re.compile(r"(?i)^(\.env(?!\.(example|sample|template)$).*|.*\.(pem|key|pfx|p12|kdbx|ppk|jks|keystore)|id_(rsa|dsa|ecdsa|ed25519).*|\.?credentials?(\..*)?|(client_)?secrets?(\..*)?|(auth|access|refresh)?[-_]?tokens?(\.(json|txt|yaml|yml))?|"
                     r"cookies(\.\w+)?|login data.*|web data|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|wallet\.dat|passwords?(\..*)?|seed[-_ ]?phrase.*)$")
 SPAWNERS = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".lnk", ".reg", ".scr", ".com", ".hta", ".jar", ".py", ".pyw", ".url"}
@@ -284,7 +289,13 @@ def place(text):
     head, _, rest = text.replace("/", "\\").removeprefix("~\\").partition("\\")
     if head.lower() in ("desktop", "documents", "downloads", "pictures", "videos", "music"):
         import win32com.shell.shell as shell, win32com.shell.shellcon as con
-        text = os.path.join(shell.SHGetKnownFolderPath(getattr(con, "FOLDERID_" + head.capitalize()), 0, None), rest)        # OneDrive may have moved it
+        from pywintypes import com_error
+        try:
+            base = shell.SHGetKnownFolderPath(getattr(con, "FOLDERID_" + head.capitalize()), 0, None)
+        except (com_error, OSError) as error:
+            # A redirected or disconnected folder must never be guessed from the profile.
+            raise pc.Trouble(f"Windows could not find {head}. Tell me the full path of the folder") from error
+        text = os.path.join(base, rest)
     try:
         path = real(os.path.expanduser(text))
     except ValueError:
@@ -593,10 +604,9 @@ class Worker:
                          open=[[str(x.own), claude.box.text] for x in [self, *self.kids] if (claude := x.claude) and claude.box])
                 if self.private:
                     d.update(name=self.known, private=True, ask="", said="", result="", details="", had=[], did=[])
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.with_suffix(".new").write_text(json.dumps(d), "utf-8")
-                os.replace(file.with_suffix(".new"), file)
-        except OSError as e:
+                pc.keep(file, json.dumps(d))
+                return True
+        except (OSError, pc.Trouble) as e:
             self.team.log(f"not written down: {e!r}")
 
     @classmethod
@@ -912,7 +922,7 @@ class Worker:
             if name == "Glob" and re.search(r":|\.\.|^[/\\~]", str(a.get("pattern"))):
                 return "deny", "Put the folder in path and only a relative pattern in pattern.", a, None
         path = real(a[key])
-        if name == "Read" and self.claude and self.claude.session in path.parts and "tool-results" in path.parts and inside(path, HOME / ".claude/projects"):
+        if name == "Read" and self.claude and self.claude.session in path.parts and "tool-results" in path.parts and inside(path, os.path.realpath(HOME / ".claude/projects")):
             return "allow", "", a, None                 # a long answer Claude Code set aside for this very worker
         if inside(path, self.own):
             return "allow", "", a, None
@@ -1243,16 +1253,38 @@ def every(name):
 def clear(home, since, stay=()):
     """Deletes the notes of the agents of this TerpPilot from then on. Also when background agents are switched off: the notes are still there. Gives those that another program holds."""
     held = []
-    for file in (WORK / ".jobs").glob("*.*"):
+    try:
+        files = list((WORK / ".jobs").iterdir())
+    except FileNotFoundError:
+        return []
+    except OSError:
+        return [".jobs"]
+    for file in files:
+        if file.suffix not in (".json", ".new"):
+            continue
+        note = re.fullmatch(r"[0-9a-f]{8}\.(?:json(?:\.new)?|new)", file.name, re.I)
         try:
-            if file.stem in stay or (last := file.stat().st_mtime) < since:
+            if (file.suffix != ".new" and file.stem in stay) or (last := file.stat().st_mtime) < since:
                 continue
             d = json.loads(file.read_text("utf-8"))     # a note is written once more when TerpPilot is closed, so it says itself how old the answer in it is
-            if d.get("home") == home and (d.get("ended") or last) >= since:
+            if not isinstance(d, dict) or not isinstance(d.get("home"), str) or not d["home"]:
+                if note:
+                    held.append(file.name)              # could be ours, but a name alone is no proof
+                continue
+            if d["home"] != home:
+                continue
+            ended = last if d.get("ended") is None else d["ended"]
+            if since and (type(ended) not in (int, float) or not math.isfinite(ended)):
+                held.append(file.name)                  # no telling how old the answer is
+            elif not since or ended >= since:
                 file.unlink()
-                agentlog.BOOK.drop(f"work/{file.stem}")
-        except ValueError:                              # nobody can tell whose it was
-            pass
+                if file.suffix != ".new":
+                    agentlog.BOOK.drop(f"work/{file.stem}")
+        except FileNotFoundError:
+            pass                                        # a save finished while the folder was being read
+        except (ValueError, RecursionError, OverflowError):
+            if note:
+                held.append(file.name)                  # a truncated save can still contain his words
         except OSError:
             held.append(file.name)
     return held
@@ -1648,13 +1680,17 @@ After a start say in a few words that an agent is on it, never that the job is d
             them = [x for x in self.all if max((x.boss or x).heard, (x.boss or x).ended or 0) >= since]
             gone = [x for x in them if x.ended]
             self.all[:] = [x for x in self.all if x not in gone]
+        held = []
         for x in them:
             with x.saving:                              # a note that is being written is through first, and the next one has no word of his
                 x.private = True
             agentlog.BOOK.drop(f"work/{x.id}")
-            x.drop() if x in gone else x.save()
+            if x in gone:
+                x.drop()
+            elif not x.save():                          # the old note can still have his words
+                held.append(f"{(x.boss or x).id}.json")
         self.push(do="gone", ids=[x.id for x in gone])
-        return clear(self.home, since, {x.id for x in self.all})        # also of those that are on the list no more, and what is left of one that could not be written
+        return held + clear(self.home, since, {x.id for x in self.all})        # also of those that are on the list no more, and what is left of one that could not be written
 
     def stop(self):
         self.end_all(self.going())

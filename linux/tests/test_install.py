@@ -1,4 +1,5 @@
 """install.sh, remove.sh, update.sh and the launcher, with a home of their own. No package manager and no download is ever really started: stand-ins write down what they were told."""
+import json
 import os
 import re
 import shutil
@@ -67,6 +68,31 @@ def test_the_list_fits_the_desktop(pc):
     assert "espeak-ng" not in gnome                                                            # who types needs no voice
 
 
+@pytest.mark.parametrize("voice, wheel", [("none", False), ("local", False), ("local", True)])
+def test_speech_download_requires_a_compatible_package(pc, tmp_path, voice, wheel):
+    venv = tmp_path / "venv"
+    py = venv / "bin/python"
+    py.parent.mkdir(parents=True)
+    py.write_text('''#!/bin/bash
+echo "$*" >>"$CALLS"
+case "$*" in
+    -V) echo "Python 3.12" ;;
+    *"-m pip install"*) if [[ $WHEEL == no ]]; then echo "ERROR: No matching distribution found for sherpa-onnx"; exit 1; fi ;;
+    *"--speech list"*) echo "Speech model" ;;
+esac
+''')
+    py.chmod(0o755)
+    calls = tmp_path / "calls"
+    def python(root, _):
+        (root / "usr/bin/python3").symlink_to(py)
+    r = pc("pacman", "--yes", "--no-system", "--brain", "none", "--voice", voice, desktop="Hyprland", before=python,
+           extra=dict(TERPPILOT_VENV=str(venv), CALLS=str(calls), WHEEL="yes" if wheel else "no"))
+    assert r.returncode == 0 and "type your first request" in r.stdout, r.all
+    assert ("-m pip install" in calls.read_text()) == (voice == "local")
+    assert ("--speech get" in calls.read_text()) == wheel
+    assert ("no compatible speech package for Python 3.12" in r.stdout) == (voice == "local" and not wheel)
+
+
 def test_nobody_there_is_a_no(pc):
     r = pc("dnf", "--brain", "none", "--voice", "none")
     assert "nobody is here to answer, so no" in r.stdout and " install -y " not in r.log.replace("repoquery", "")
@@ -124,8 +150,145 @@ def test_not_with_sudo(pc):
     assert r.returncode == 1 and "without sudo" in r.stderr
 
 
+def test_fresh_setup_without_a_cli_saves_short_commands_only(pc):
+    auto = pc("dnf", "--dry-run", "--yes", "--voice", "none")
+    assert auto.returncode == 0 and "It would save: brain none, voice none" in auto.stdout
+    assert "--brain chatgpt" in auto.stdout and "pip install" not in auto.stdout
+    assert "--brain claude" in auto.stdout
+
+
+@pytest.mark.parametrize("cli,brain", [("claude", "claude"), ("codex", "chatgpt")])
+@pytest.mark.parametrize("folder", ["PATH", ".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin",
+                                     ".local/share/pnpm", "bin", ".nvm/versions/node/v22.1.0/bin", "/snap/bin", "/usr/local/bin"])
+def test_setup_finds_installed_cli_without_starting_it(pc, tmp_path, monkeypatch, cli, brain, folder):
+    from terp.brains import program
+    home = tmp_path / "home with a space"
+    monkeypatch.setenv("HOME", str(home))
+
+    def installed(root, stand_in):
+        if folder == "PATH":
+            stand_in(cli)
+        else:
+            at = root / folder.lstrip("/") if folder.startswith("/") else home / folder
+            at.mkdir(parents=True, exist_ok=True)
+            stand_in("fake-cli")
+            (at / cli).symlink_to(tmp_path / "bin/fake-cli")
+            assert (folder if folder.startswith("/") else str(at)) in program.folders()
+
+    r = pc("dnf", "--dry-run", "--no-system", "--yes", "--voice", "none", before=installed)
+    assert r.returncode == 0 and f"It would save: brain {brain}, voice none" in r.stdout, r.all
+    assert "offer the maker's own installer" not in r.stdout and not re.search(r"^(?:claude|codex|fake-cli) ", r.log, re.M)
+
+
+def test_setup_ignores_unusable_cli_files(pc, tmp_path):
+    home = tmp_path / "home with a space"
+    for folder in (".local/bin", ".npm-global/bin"):
+        (home / folder).mkdir(parents=True)
+    (home / ".local/bin/claude").mkdir()
+    (home / ".local/bin/codex").write_text("not executable")
+    (home / ".npm-global/bin/claude").symlink_to(home / "missing")
+    r = pc("dnf", "--dry-run", "--yes", "--voice", "none")
+    assert r.returncode == 0 and "It would save: brain none, voice none" in r.stdout, r.all
+
+
+def test_explicit_none_differs_from_no_brain_option(pc, tmp_path):
+    saved = tmp_path / "home with a space/.config/terppilot/settings.json"
+    saved.parent.mkdir(parents=True)
+    saved.write_text('{"brain":"server"}')
+    auto = pc("dnf", "--dry-run", "--yes", "--voice", "none")
+    off = pc("dnf", "--dry-run", "--yes", "--voice", "none", "--brain", "none")
+    assert auto.returncode == off.returncode == 0
+    assert "It would save: brain unchanged" in auto.stdout
+    assert "It would save: brain none" in off.stdout
+
+
+@pytest.mark.parametrize("options", [
+    ["--model", "private-name"], ["--maker=openai"], ["--address=https://private.example/v1?token=hidden"], ["--key", "PRIVATE_KEY"],
+])
+def test_voice_only_setup_requires_a_brain_for_model_options(pc, tmp_path, options):
+    saved = tmp_path / "home with a space/.config/terppilot/settings.json"
+    saved.parent.mkdir(parents=True)
+    old = '{"brain":"none","ears":"off"}'
+    saved.write_text(old)
+    for mode in ([], ["--yes"], ["--dry-run"]):
+        r = pc("dnf", "--voice", "local", *options, *mode, before=lambda _, fake: fake("claude"))
+        assert r.returncode == 1 and "explicit --brain" in r.stderr
+        assert not any(x in r.all for x in ("private-name", "private.example", "token=hidden", "PRIVATE_KEY"))
+        assert not r.log and saved.read_text() == old
+
+
+def test_setup_preview_keeps_the_address_and_key_private(pc):
+    r = pc("dnf", "--dry-run", "--brain", "api", "--voice", "none", "--model", "m",
+           "--address", "https://private.example/v1?token=hidden", "--key", "PRIVATE_KEY")
+    assert r.returncode == 0 and "It would save: brain api" in r.stdout
+    assert not any(x in r.all for x in ("private.example", "token=hidden", "PRIVATE_KEY"))
+
+
+@pytest.mark.parametrize("saved, cli, args, answers, path, expected, ears", [
+    ("server", "", [], "\nlocal\n", "home", "server", ""),
+    ("server", "claude", ["--voice", "local"], "", "xdg", "server", ""),
+    ("none", "codex", ["--yes"], "", "external", "none", ""),
+    ("none", "claude", ["--yes", "--voice", "none"], "", "home", "none", "off"),
+    ("none", ".local/bin/claude", ["--yes", "--voice", "none"], "", "home", "none", "off"),
+    ("server", ".local/bin/codex", [], "\nnone\n", "home", "server", "off"),
+    ("none", "claude", ["--yes", "--keep", "--voice", "local"], "", "home", "none", "off"),
+    ("server", "", [], "5\nnone\n", "home", "none", "off"),
+    ("none", "codex", ["--yes", "--brain", "chatgpt", "--voice", "none"], "", "xdg", "chatgpt", "off"),
+    (None, "codex", ["--yes", "--voice", "none"], "", "home", "chatgpt", "off"),
+    (None, ".local/bin/claude", ["--yes", "--voice", "none"], "", "home", "claude", "off"),
+    (None, ".nvm/versions/node/v22.1.0/bin/codex", [], "\nnone\n", "home", "chatgpt", "off"),
+    (None, ".local/bin/codex", ["--yes", "--brain", "none", "--voice", "none"], "", "home", "none", "off"),
+    (None, "", ["--yes", "--voice", "none"], "", "home", "none", "off"),
+    (None, "", [], "\nnone\n", "home", "none", "off"),
+    (None, "claude", ["--yes", "--brain", "none", "--voice", "none"], "", "external", "none", "off"),
+])
+def test_installer_brain_choice(pc, tmp_path, saved, cli, args, answers, path, expected, ears):
+    """Run the real settings writer. Leave package installation, health probes and speech downloads to stand-ins."""
+    venv = tmp_path / "external venv"
+    py = venv / "bin/python"
+    py.parent.mkdir(parents=True)
+    py.write_text('''#!/bin/bash
+if [[ $1 == -I && $2 == -m && $3 == terp.doctor && $4 == --set ]]; then
+    exec "$PYTHON" -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from terp import doctor; sys.exit(doctor.main(sys.argv[2:]))' "$SOURCE" "${@:4}"
+fi
+exit 0
+''')
+    py.chmod(0o755)
+
+    def python(root, stand_in):
+        (root / "usr/bin/python3").symlink_to(py)
+        if "/" in cli:
+            path = tmp_path / "home with a space" / cli
+            path.parent.mkdir(parents=True)
+            stand_in("fake-cli")
+            path.symlink_to(tmp_path / "bin/fake-cli")
+        elif cli:
+            stand_in(cli)
+
+    env = dict(TERPPILOT_VENV=str(venv), PYTHON=sys.executable, SOURCE=str(TOP))
+    config = tmp_path / "home with a space/.config/terppilot"
+    if path == "xdg":
+        config = tmp_path / "custom config/terppilot"
+        env["XDG_CONFIG_HOME"] = str(config.parent)
+    elif path == "external":
+        config = tmp_path / "other home/config"
+        env["TERPPILOT_HOME"] = str(config.parent)
+    file = config / "settings.json"
+    old = {}
+    if saved:
+        old = dict(brain=saved, ears="off", server_model="saved", server_address="http://127.0.0.1:11434/v1", server_key="MY_KEY", thinker="server")
+        config.mkdir(parents=True)
+        file.write_text(json.dumps(old))
+    r = pc("pacman", "--no-system", *args, say=answers, desktop="XFCE", wayland=False, before=python, extra=env)
+    assert r.returncode == 0, r.all
+    assert not re.search(r"^(?:claude|codex|fake-cli) ", r.log, re.M) and "maker's page" not in r.stdout
+    want = dict(old, ears=ears, brain=expected)
+    assert json.loads(file.read_text()) == want, r.all
+
+
 def test_help_and_list(pc):
-    assert "--dry-run" in pc("apt", "--help").stdout
+    help_text = pc("apt", "--help").stdout
+    assert all(x in help_text for x in ("--dry-run", "--brain none", "--brain chatgpt", "--brain claude", "keep your choice"))
     for m in ("apt", "dnf", "pacman", "zypper", "apk"):
         names = pc(m, "--list").stdout.split()
         assert len(names) > 15 and len(names) == len(set(names)) and "-" not in names
@@ -146,7 +309,8 @@ def ready():
 
 
 @pytest.mark.skipif(not ready(), reason="the distribution's packages are not here")
-def test_in_and_out_again(tmp_path):
+def test_in_and_out_again(tmp_path, monkeypatch):
+    from terp.services.timers import Later
     r = real("install.sh", tmp_path, "--brain", "local", "--address", "http://127.0.0.1:9/v1", "--model", "m", "--voice", "none", "--yes", "--no-system")
     assert "Health check" in r.stdout, r.stdout + r.stderr
     share = tmp_path / ".local/share"
@@ -159,22 +323,26 @@ def test_in_and_out_again(tmp_path):
     assert '"brain": "server"' in settings and '"server_model": "m"' in settings and '"ears": "off"' in settings
     assert stat.S_IMODE((tmp_path / ".config/terppilot").stat().st_mode) == 0o700
     link = tmp_path / ".local/bin/terppilot"
+    env_file = tmp_path / ".config/environment.d/60-terppilot-accessibility.conf"
+    icon = share / "icons/hicolor/scalable/apps/org.onlyterp.TerpPilot.svg"
+    assert env_file.is_file() and icon.is_file()
     v = subprocess.run([str(link), "version"], env={**os.environ, "HOME": str(tmp_path)}, cwd=tmp_path, capture_output=True, text=True, timeout=30)
     assert v.returncode == 0 and re.match(r"\d+\.\d+", v.stdout), v.stderr
     again = real("install.sh", tmp_path, "--keep", "--yes", "--no-system")
     assert "A Python of its own" not in again.stdout and (tmp_path / ".config/terppilot/settings.json").read_text() == settings
+    assert link.readlink() == TOP / "terppilot"
 
     kept = real("remove.sh", tmp_path)                                  # nobody there
     assert "Nothing was removed" in kept.stdout and entry.exists()
     (share / "applications/other.desktop").write_text("[Desktop Entry]\n")
     units = tmp_path / ".config/systemd/user"                           # as services/timers.py leaves them while a timer is set
-    (units / "default.target.wants").mkdir(parents=True)
-    (units / "terppilot-bell-1.service").write_text("[Service]\n")
-    (units / "default.target.wants/terppilot-bell-1.service").symlink_to(units / "terppilot-bell-1.service")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+    assert Later(share / "terppilot").lasts(True)
     (units / "other.service").write_text("[Service]\n")
     gone = real("remove.sh", tmp_path, "--yes")
     assert gone.returncode == 0, gone.stderr
     assert not entry.exists() and not link.is_symlink() and not (share / "terppilot/venv").exists() and (share / "applications/other.desktop").exists()
+    assert not env_file.exists() and not icon.exists()
     assert (tmp_path / ".config/terppilot/settings.json").exists()      # what is theirs stays
     assert sorted(p.name for p in units.rglob("*") if not p.is_dir()) == ["other.service"]
     real("remove.sh", tmp_path, "--yes", "--mine")
@@ -195,14 +363,126 @@ def test_each_answer_goes_to_its_own_question(tmp_path, answers, extension, note
     assert r.returncode == 0 and ext.exists() == extension and (mine / "notes.json").exists() == notes, r.stdout
 
 
+@pytest.mark.parametrize("case", ["moved", "unrecorded", "lookalike", "live", "changed", "ambiguous", "newline"])
+def test_keep_repairs_only_a_recorded_missing_launcher(pc, tmp_path, case):
+    """No desktop libraries needed. The stand-in rewrites the .pth at the same step as the real venv."""
+    home = tmp_path / "home with a space"
+    old, other = home / "TerpPilot/linux", home / "other/TerpPilot/linux"
+    link, venv = home / ".local/bin/terppilot", home / ".local/share/terppilot/venv"
+    record = venv / "lib/python3.11/site-packages/terppilot.pth"
+    record.parent.mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    if case != "unrecorded":
+        record.write_text(f"{old}\n")
+    if case == "ambiguous":
+        extra = venv / "lib/python3.10/site-packages/terppilot.pth"
+        extra.parent.mkdir(parents=True)
+        extra.write_text(f"{other}\n")
+    if case == "live":
+        old.mkdir(parents=True)
+        (old / "terppilot").write_text("still in use")
+    link.parent.mkdir(parents=True)
+    target = str((other if case == "lookalike" else old) / "terppilot") + ("\n" if case == "newline" else "")
+    link.symlink_to(target)
+    inode = link.lstat().st_ino
+    py = venv / "bin/python"
+    py.parent.mkdir()
+    py.write_text('''#!/bin/bash
+if [[ $1 == -I && $2 == - ]]; then
+    echo "$3" >"$RECORD"
+    if [[ -n $CHANGE ]]; then ln -sfnT "$CHANGE" "$HOME/.local/bin/terppilot"; fi
+fi
+exit 0
+''')
+    py.chmod(0o755)
+
+    def python(root, _):
+        (root / "usr/bin/python3").symlink_to(py)
+
+    change = str(other / "terppilot") if case == "changed" else ""
+    r = pc("apt", "--keep", "--yes", "--no-system", "--voice", "none", desktop="XFCE", wayland=False,
+           before=python, extra=dict(RECORD=str(record), CHANGE=change))
+    assert r.returncode == 0 and record.read_text() == f"{TOP}\n", r.all
+    if case == "moved":
+        assert link.readlink() == TOP / "terppilot"
+    else:
+        assert os.readlink(link) == (change or target) and "not ours" in r.stdout
+        if not change:
+            assert link.lstat().st_ino == inode
+
+
+@pytest.mark.skipif(not ready(), reason="the distribution's packages are not here")
+def test_foreign_install_paths(tmp_path):
+    command = tmp_path / ".local/bin/terppilot"
+    menu = tmp_path / ".local/share/applications/org.onlyterp.TerpPilot.desktop"
+    login = tmp_path / ".config/autostart" / menu.name
+    icon = tmp_path / ".local/share/icons/hicolor/scalable/apps/org.onlyterp.TerpPilot.svg"
+    env = tmp_path / ".config/environment.d/60-terppilot-accessibility.conf"
+    for path in (command, menu, login, icon, env):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(tmp_path / ("other-" + path.parent.name))
+    menu.write_text("X-TerpPilot=yes\nExec=somebody-else\n")
+    icon.write_text("my icon")
+    for installed in (False, True):
+        if installed:
+            command.write_text("my launcher")
+        r = real("install.sh", tmp_path, "--brain", "none", "--voice", "none", "--yes", "--no-system", "--autostart")
+        assert "Health check" in r.stdout, r.stdout + r.stderr
+        assert '"brain": "none"' in (tmp_path / ".config/terppilot/settings.json").read_text()
+        assert command.readlink() == tmp_path / "other-bin" and command.exists() == installed
+        assert "not ours" in r.stdout and not env.exists() and not login.exists()
+    assert real("remove.sh", tmp_path, "--yes").returncode == 0
+    assert all(p.is_symlink() for p in (command, menu, login, icon, env))
+    assert command.read_text() == "my launcher" and menu.read_text() == "X-TerpPilot=yes\nExec=somebody-else\n" and icon.read_text() == "my icon"
+
+
+def test_remove_only_our_timer_units(pc, tmp_path, monkeypatch):
+    from terp.services.timers import Later
+    home = tmp_path / "home with a space"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    bell = Later(home / "timers")
+    assert bell.lasts(True)
+    service, wants = bell.files()
+    units = service.parent
+    other = units / "terppilot-project.service"
+    other.write_text("[Service]\n")
+    impostor = units / "terppilot-bell-12345678.service"
+    impostor.write_text(service.read_text().replace("terp.services.timers arm", "other"))
+    alias = units / "terppilot-bell-87654321.service"
+    alias.symlink_to(service)
+    wants.unlink()
+    wants.symlink_to(other)
+    own, theirs = (f"{bell.name}-123-{suffix}" for suffix in ("abcd", "aabb"))
+
+    def mock(_, stand_in):
+        stand_in("systemctl", f'''case "$2 $3" in
+        list-units*) echo "{own}.timer loaded"; echo "{theirs}.timer loaded" ;;
+        "show {own}.service") echo "Transient=yes"; echo "ExecStart={{ path=/python ; argv[]=/python -m terp.services.timers ring ; }}" ;;
+        "show {theirs}.service") echo "Transient=yes"; echo "ExecStart={{ path=/other ; }}" ;;
+        esac''')
+
+    r = pc("apt", "--yes", script="remove.sh", before=mock)
+    assert r.returncode == 0 and not service.exists() and wants.readlink() == other
+    assert other.exists() and impostor.exists() and alias.is_symlink()
+    assert [line for line in r.log.splitlines() if " stop " in line or "disable" in line] == [f"systemctl --user stop {own}.timer"]
+
+
 def test_somebody_elses_files_stay(tmp_path):
     from terp import login
     os.environ.pop("XDG_CONFIG_HOME", None)
     d = tmp_path / ".config/autostart"
     d.mkdir(parents=True)
     (d / login.NAME).write_text("[Desktop Entry]\nExec=other\n")
+    env = tmp_path / ".config/environment.d/60-terppilot-accessibility.conf"
+    env.parent.mkdir()
+    text = "# From TerpPilot, so that apps let their controls be read. remove.sh takes it away.\nMY_SETTING=1\n"
+    env.write_text(text)
+    icon = tmp_path / ".local/share/icons/hicolor/32x32/apps/org.onlyterp.TerpPilot.png"
+    icon.parent.mkdir(parents=True)
+    icon.write_bytes(b"mine")
     r = real("remove.sh", tmp_path, "--yes")
     assert r.returncode == 0 and (d / login.NAME).exists()
+    assert env.read_text() == text and icon.read_bytes() == b"mine"
 
 
 def test_login(tmp_path, monkeypatch):

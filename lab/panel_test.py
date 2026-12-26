@@ -25,7 +25,7 @@ class Quiet(app.Session):
     """The real asking and answering, without a voice, a window or a model."""
     def __init__(self):
         self.asking, self.pending, self.state, self.mode, self.sent, self.terppilot = threading.Lock(), None, "idle", "", [], types.SimpleNamespace(card=None, window=None)
-        self.data, self.answered, self.outside = OUT, 0.0, types.SimpleNamespace(now=types.SimpleNamespace(who="Codex"), about=lambda job: "Made by OpenAI")
+        self.data, self.answered, self.alone, self.outside = OUT, 0.0, False, types.SimpleNamespace(now=types.SimpleNamespace(who="Codex"), about=lambda job: "Made by OpenAI")
     def push(self, **m): self.sent.append(m)
     def log(self, *_, **__): pass
     def speak(self, text): pass
@@ -48,6 +48,20 @@ def rows():
     check("one that is longer than what can be typed cannot", got[4]["again"] is False)
     check("an old yes cannot: it was the answer to something else", got[5]["again"] is None, got[5])
     check("what is private is taken out of the long form too", got[6]["again"] is False and "hunter2" not in json.dumps(got[6]), got[6])
+
+    s, p, ran = Quiet(), app.undo.Past(), []
+    s.terppilot.past = p; server = types.SimpleNamespace(session=s, logs=OUT, history=lambda: got, push=s.push)
+    back = lambda: ran.append(True)
+    p.begin(); p.add("sound", "older", back); p.begin(); p.add("text", "private", back).at -= app.undo.AGE
+    p.add("files", "private rename", back); p.add("mail", "private message sent"); p.add("private", "", back, waits=back, settle=back)
+    app.Server.asks(server, dict(t="history")); until(lambda: s.sent)
+    preview = s.sent[0].get("preview") or {}
+    check("History previews only the last request, without names or trying any step", preview.get("text") == "Undo can try to restore files. Undo leaves mail alone. Time has run out for text. I am unsure about other steps." and preview["until"] > time.time() and not ran and len(p.done) == 5, preview)
+    p.begin(); p.add("note", "", back).at -= app.undo.AGE; s.sent.clear()
+    app.Server.asks(server, dict(t="history")); until(lambda: s.sent)
+    check("an expired request never shows the older one instead", not s.sent[0].get("preview") and not ran)
+    p.begin(); p.add("went", "private tab", back); p.add("went", "private page", back)
+    check("going from page to page was the whole request, so Undo can try to go back", (p.preview() or {}).get("text") == "Undo can try to restore where you were." and not ran)
 
 
 def cut_lines():
@@ -127,7 +141,7 @@ def coming_up():
     with socket.socket() as x: x.bind(("127.0.0.1", 0)); port = x.getsockname()[1]
     server, did, go = app.Server(port=port, logs=OUT / "coming/calls"), [], threading.Event(); server.shelled = True
     def start(sdp, voice): did.append("dials"); go.wait(5); did.append("call"); return "sdp"
-    s = server.session = types.SimpleNamespace(call=0, wake=None, drafting=False, line=types.SimpleNamespace(shown=[]), rings=lambda: None, back_again=lambda: None, start=start, end=lambda why="", call=None: did.append(f"end {why or call}"), stop=lambda: did.append("stop"), clicked=lambda yes: did.append(yes),
+    s = server.session = types.SimpleNamespace(call=0, wake=None, drafting=False, line=types.SimpleNamespace(shown=[]), rings=lambda: None, back_again=lambda: None, start=start, end=lambda why="", call=None: did.append(f"end {why or call}"), stop=lambda: did.append("stop"), clicked=lambda yes, of=None: did.append(yes),
                                                sound=lambda data: did.append("sound"), written=lambda text: did.append(text), host=None, dictation=types.SimpleNamespace(drop=lambda: None))
     server.run()
 
@@ -148,7 +162,7 @@ def coming_up():
 
 
 def timers():
-    at = time.time() + 720; h = types.SimpleNamespace(lock=threading.RLock(), state=dict(routines={}, watchers=[], schedules=[]), live={}, timers=types.SimpleNamespace(list=[dict(at=at, what="tea")], name=pc.Timers.name, often=pc.Timers.often))
+    at = time.time() + 720; h = types.SimpleNamespace(lock=threading.RLock(), state=dict(routines={}, watchers=[], schedules=[]), live={}, timers=types.SimpleNamespace(list=[dict(at=at, what="tea")], paused=[], name=pc.Timers.name, often=pc.Timers.often))
     got = habits.Habits.listed(h)["timers"][0]; check("a timer comes with the moment it rings", got["at"] == at and got["text"] == "Tea" and got["about"].startswith("Rings at "), got); h.timers.list[0].update(what="take my pills", days=[0, 1, 2, 3, 4, 5, 6])
     got = habits.Habits.listed(h)["timers"][0]; check("and one that comes back says so", got["at"] == at and got["about"].startswith("Every day at "), got)
 
@@ -175,7 +189,7 @@ def opening():
 
     async def go(hears, early=False):
         s, known, asked = object.__new__(app.Server), threading.Event(), []; s.others, s.session, s.settings = {}, None, dict(language="en", talk=True); s.latest = {("settings", None): dict(t="settings", language="de")}
-        s.saw, s.asks = lambda d: None, asked.append
+        s.saw, s.asks, s.program = lambda d: None, asked.append, None
         def other_ears():
             known.wait(5)
             if isinstance(hears, Exception): raise hears

@@ -13,7 +13,7 @@ def like(module, **other): return Fake(**{**{n: getattr(module, n) for n in dir(
 print("--- a folder is renamed, moved or thrown away: Windows tells only of the folder it was in")
 top, disk = r"C:\Pictures", {r"C:\Pictures": ["Trip", "Work"], r"C:\Pictures\Trip": ["harbor.jpg", "Day 2"], r"C:\Pictures\Trip\Day 2": ["boat.jpg"], r"C:\Pictures\Work": ["desk.jpg"]}
 shut, real = set(), system.os; system.os = Fake(path=like(ntpath, isdir=lambda p: p in disk))
-F = system.Files.__new__(system.Files); F.places, F.dirs, F.dirty, F.limit, F.lock, F.hurry, F.halt, F.rest, F.stopped, F.roots = {}, {}, set(), 40_000, threading.RLock(), threading.Event(), False, {}, False, [top]
+F = system.Files.__new__(system.Files); F.places, F.dirs, F.dirty, F.limit, F.lock, F.hurry, F.halt, F.rest, F.stopped, F.roots, F.blind = {}, {}, set(), 40_000, threading.RLock(), threading.Event(), False, {}, False, [top], {}
 F.scan = lambda d, only=None: [] if d in shut else [(n, "folder" if f"{d}\\{n}" in disk else "jpg", 5, 1e9, 1e9) for n in disk.get(d, [])]
 def knows(*changed): F.dirty.update(changed); F.fresh(); return sorted(f"{d}\\{r[0]}"[len(top) + 1:] for d, rows in F.dirs.items() for r in rows if r[1] != "folder")
 F.hurry.set(); F.walk(top, top); check("all of it is known", knows() == [r"Trip\Day 2\boat.jpg", r"Trip\harbor.jpg", r"Work\desk.jpg"], knows())
@@ -22,6 +22,20 @@ got = knows(top); check("renamed: its files are found once, where they are now",
 shut.add(top); got = knows(top); check("a folder that cannot be read just now: what is in the folders below is still known", len(got) == 3, got); shut.clear(); knows(top)
 disk[top] = ["Work"]; del disk[r"C:\Pictures\Lisbon"], disk[r"C:\Pictures\Lisbon\Day 2"]
 got = knows(top + "\\*"); check("thrown away, and too much happened at once to tell of each: gone here as well", got == [r"Work\desk.jpg"], got); system.os = real
+
+opened = []; s = system.System.__new__(system.System); s.host, s.files, s.open = Fake(), Fake(how=""), opened.append
+def open_one(want, kind, *names):
+    s.host.said = "open " + want
+    s.files.find = lambda *a: ([(n, 5, 1e9) for n in names], len(names), [])
+    s.do_find(dict(words=want, kind=kind, open=True), None)
+open_one("invoice 42", "pdf", "Invoice 142.pdf"); open_one("invoice 42", "pdf", "Invoice 142.pdf", "Invoice 42.pdf")
+check("open only the invoice with his number", opened == ["Invoice 42.pdf"], opened)
+opened.clear(); open_one("invoice 42", "pdf", "Invoice 42 of 2026-03-05.pdf"); check("a date behind the number does no harm", opened == ["Invoice 42 of 2026-03-05.pdf"], opened)
+opened.clear(); open_one("lecture 4", "video", "Lecture.mp4"); open_one("lecture 4", "video", "Lecture.mp4", "Lecture 4.mp4")
+check("the 4 in mp4 does not count as the lecture number", opened == ["Lecture 4.mp4"], opened)
+for want, wrong, right in (("version 2.2", "Version 2.3.pdf", "Version 2.2.pdf"), ("invoice 42", "Invoice No 142, issue 42.pdf", "Invoice No. 42.pdf"), ("order B13", "Order C13.pdf", "Order B13.pdf")):
+    opened.clear(); open_one(want, "pdf", wrong); open_one(want, "pdf", wrong, right)
+    check(f"open {want} only when its whole number fits", opened == [right], opened)
 
 print("--- undo for another microphone")
 class Sound:

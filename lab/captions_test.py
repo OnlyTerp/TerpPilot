@@ -97,6 +97,9 @@ def lines():
         bad += not (new == was or [x[:len(y)] for x, y in zip(new, was)] == was or len(was) == 2 and new[0] == was[1]); was = new; now += .1
     check("a line that shows is only added to or moves up", not bad and tops == 2, bad); check("no line is wider than it may be", all(len(x) <= captions.WIDE for _, x in b.kept)); check("all words are there", " ".join(x for _, x in b.kept).split() == [f"word{i}" for i in range(120)])
     b.tick(now + 60); check("after a while of quiet they go", b.lines == [])
+    b = captions.Board(wide=5); b.put(["first", "next"], 1, 1); b.tick(1); b.rows = 1; b.put(["third", "last"], 2, 2); b.tick(2)
+    check("show both languages: one line each, with time to read each one", b.lines == ["third"] and len(b.queue) == 1, b.lines)
+    b.rows = 2; b.tick(3); check("only the translation again: just the last two lines", b.lines == ["third", "last"] and len(b.kept) == 4, b.lines)
     b = captions.Board(); b.put(("so " * 200).split(), 0, 0); t = 0
     while b.queue: t += .05; b.tick(t)
     check("however much comes at once, it can be read", 15 < t < 30, f"600 letters in {t:.0f} s"); check("Japanese is cut without spaces", captions.split("今日は、いい天気です。") == list("今日") + ["は、"] + list("いい天気で") + ["す。"])
@@ -106,6 +109,86 @@ def lines():
     check("saved: the lines of one translated sentence come one after the other", len(at) == 4 and all(b - a > 1 for a, b in at) and all(abs(x[1] - y[0]) < .01 for x, y in zip(at, at[1:])) and at[3][0] == 7, at)
     for x in ("Thank you.", "Thanks for watching!", "Subtitles by the Amara.org community", "you", ""): check(f"not a caption: {x!r}", captions.EMPTY.fullmatch(x))
     check("but this is", not captions.EMPTY.fullmatch("Thank you for coming tonight"))
+
+
+def forgotten():
+    """Old and new speech have opposite signs. Forget in the middle of each kind of work."""
+    def across(where):
+        h = Host(); c, ring = h.c, h.listen.ring
+        c.on, c.of, c.hears = True, "en", "en"
+        if where == "translation":
+            c.of, c.hears, c.to, c.both = "es", "es", "en", True
+        if where == "language":
+            c.of = c.hears = None
+        ready, entered, resume = threading.Event(), threading.Event(), threading.Event()
+        def pause():
+            entered.set()
+            resume.wait(3)
+        def identify(x):
+            if x.max() > .1: pause()
+            return "en"
+        def reader(english):
+            def read(x, before):
+                old = x.max() > .1
+                if old and (where == "reading" or where == "translation" and english): pause()
+                return ("Old" if old or "Old" in before else "New") + (" English" if english else " speech")
+            return read
+        def speak(level, n):
+            return np.full(captions.FRAME * n, level, np.float32)
+        c.follow, c.reader, c.language = lambda: ready.set() or True, reader, identify
+        thread = threading.Thread(target=c.go, args=(lambda: c.on,), daemon=True)
+        thread.start()
+        try:
+            assert ready.wait(2)
+            if where == "unfinished":
+                ring.put(speak(.3, 8))
+                assert until(lambda: any(s.sound for s in list(c.streams.values())), 2)
+            else:
+                ring.put(np.r_[speak(.3, 32), speak(0, 18)])
+                assert until(lambda: "Old" in str(h.lines), 2) if where == "visible" else entered.wait(2)
+            ring.clear()
+            c.forget()
+            clear, mark = not h.lines, len(h.sent)
+            ring.put(np.r_[speak(-.3, 48), speak(0, 18)])
+            resume.set()
+            fresh = until(lambda: "New speech" in h.lines and (where != "translation" or "New English" in h.lines), 3)
+        finally:
+            resume.set()
+            c.close()
+            thread.join(2)
+        kept = [b.kept for b in c.boards.values()]
+        check("forget during " + where + ": only new words on screen and for the file",
+              clear and fresh and not thread.is_alive() and "Old" not in str((kept, h.sent[mark:])), kept)
+
+    voices, ears.voices = ears.voices, lambda: lambda x: float(abs(x).max() > .1)
+    try:
+        for where in ("unfinished", "visible", "reading", "language", "translation"):
+            across(where)
+    finally:
+        ears.voices = voices
+    h = Host(); c = h.c
+    with tempfile.TemporaryDirectory(dir=OUT) as d:
+        folder = Path(d)
+        downloads = captions.habits.Habits.downloads
+        captions.habits.Habits.downloads = staticmethod(lambda: folder)
+        try:
+            c.boards["spoken"] = b = captions.Board()
+            b.kept.append([0., "Old words"])
+            h.approve = lambda *a: c.forget() or True
+            check("forget while the question is open: a late yes cannot save those words",
+                  "gone" in (catch(c.save) or "") and not list(folder.iterdir()))
+            c.boards["spoken"] = b = captions.Board()
+            b.kept.append([0., "New words"])
+            def accept(*a):
+                b.kept[0][1] += " Later"
+                return True
+            h.approve = accept
+            c.save()
+            saved, = folder.glob("*.srt")
+            text = saved.read_text("utf-8")
+            check("a fresh yes saves just the lines when asked", "New words" in text and "Later" not in text)
+        finally:
+            captions.habits.Habits.downloads = staticmethod(downloads)
 
 
 def runs():
@@ -248,5 +331,5 @@ def look():
 if __name__ == "__main__":
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
     if kind: dict(say=say, look=look)[kind]()
-    else: says(); lines(); runs(); app_()
+    else: says(); lines(); forgotten(); runs(); app_()
     over()

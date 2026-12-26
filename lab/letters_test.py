@@ -16,15 +16,31 @@ def check(name, ok, seen=""):
 
 class Loses:
     """Reads two lines, and in the larger picture only one. Each call says how large its picture was."""
-    def __init__(self): self.wide, self.at_once, self.most = [], 0, 0
+    def __init__(self, readers=1):
+        self.wide, self.at_once, self.most = [], 0, 0
+        self.lock = threading.Lock()
+        self.ready = threading.Barrier(readers, timeout=4)
+
     def words(self, picture):
-        wide = cv2.imdecode(np.frombuffer(picture, np.uint8), 1).shape[1]; self.wide.append(wide); self.at_once += 1; self.most = max(self.most, self.at_once); time.sleep(.05); self.at_once -= 1; k, e = {self.real: (1, 0), 2 * self.real + 80: (2, 40)}.get(wide, (1.5, 0))
+        wide = cv2.imdecode(np.frombuffer(picture, np.uint8), 1).shape[1]
+        with self.lock:
+            self.wide.append(wide)
+            self.at_once += 1
+            self.most = max(self.most, self.at_once)
+        try:
+            # Even on a busy runner both reads must be in progress together.
+            # A serial implementation breaks the barrier instead of passing.
+            self.ready.wait()
+        finally:
+            with self.lock:
+                self.at_once -= 1
+        k, e = {self.real: (1, 0), 2 * self.real + 80: (2, 40)}.get(wide, (1.5, 0))
         return [[("Save", e + 10 * k, e + 10 * k, 30 * k, 12 * k), ("draft", e + 44 * k, e + 10 * k, 30 * k, 12 * k)]] + ([[("File", 10 * k, 50 * k, 20 * k, 12 * k)]] if k == 1 else [])
 
 
 def logic():
     for size, wide, asked in ((1, 800, [800, 1680]), (1.25, 800, [800, 1200]), (1.25, 1900, [1900, 2850]), (1, 2560, [2560, 3840]), (1.5, 1900, [1900]), (1, 3840, [3840])):
-        r = Loses(); r.real = wide; got = sight.lines_in(np.zeros((400, wide, 3), np.uint8), r, size)
+        r = Loses(len(asked)); r.real = wide; got = sight.lines_in(np.zeros((400, wide, 3), np.uint8), r, size)
         check(f"{wide} wide at {size:.0%}: read in {len(asked)} sizes, nothing lost and nothing twice", sorted(r.wide) == asked and sorted(w[0] for line in got for w in line) == ["File", "Save", "draft"] and r.most == len(asked), (r.wide, r.most, got))
         check("  and each word is where it is in the picture", all(abs(w[1] - x) < .01 and abs(w[2] - y) < .01 for line in got for w in line for n, x, y in [("Save", 10, 10), ("draft", 44, 10), ("File", 10, 50)] if n == w[0]), got)
 

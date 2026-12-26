@@ -36,6 +36,11 @@ def boxes(b):
     """The settings ask five parts of the program how things are, and some answer only seconds later: he is typing by then."""
     g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
     g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};on({t:'settings',words:'',skip:'',inbox:true,phrase:'',language:'en',tongues:[['en','English',true]]})")
+    g.evaluate("C={brains:[],told:{ears:'ElevenLabs',voice:'Windows',brain:'On this PC',thinker:'On this PC'},addons:[],speech:{ears:[],voice:[]},hears:[{id:'elevenlabs',name:'ElevenLabs'},{id:'auto',name:'On this PC'}],voice:'local',ears:'elevenlabs',voices:[],tried:{},leaves:''};open.add('set voice');draw()")
+    voice = lambda: g.inner_text('[data-k="voice local"]')
+    check("with Windows speaking and ElevenLabs listening, the voice row says where his sound goes", "ElevenLabs" in voice() and "No sound leaves" not in voice(), voice())
+    g.evaluate("C.ears='auto';draw()"); check("only with his own ears as well does the sound stay here", "No sound leaves" in voice(), voice())
+    g.evaluate("C=null;draw()")
     for box in ("own", "skip", "own-phrase"):
         for late in ("{t:'obs',say:'OBS is open',has:true,port:4455}", "{t:'skills',rows:[],more:0}", "{t:'agenda',rows:[]}", "{t:'agent',do:'hook',on:false}"):
             g.evaluate("()=>{set.words=set.skip=set.phrase='';draw();out.length=0}"); g.focus("#" + box); g.keyboard.type("Siob"); g.evaluate(f"on({late})"); g.wait_for_timeout(150); g.keyboard.type("han")
@@ -43,11 +48,31 @@ def boxes(b):
     g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.wait_for_timeout(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main")); check("  and no error", not g.wrong, g.wrong); g.close()
 
 
+def undo_time(b):
+    """The bar goes back to rest by itself. A short answer needs the same eight seconds for Undo as a long one."""
+    g = opened(b); g.clock.install(); g.goto((UI / "capsule.html").as_uri() + "?preview&test")
+    for call in (False, True):
+        g.evaluate("call=>{preview({t:'ready',voice:'local',learned:3});if(call){pc={close(){}};mood='listening'}preview({t:'job',text:'Move it'});preview({t:'result',status:'done',text:'Done: Moved it.',ms:600,undo:7})}", call)
+        g.clock.fast_forward(6800); there = g.is_visible("#undo"); g.clock.fast_forward(2000)
+        check(f"Undo stays eight seconds, then goes (in a call: {call})", there and not g.is_visible("#undo"), (there, g.is_visible("#undo")))
+    check("  and no error", not g.wrong, g.wrong); g.close()
+
+
 def link(b):
     """A pasted link, a key or a picture as text: one word of thousands of letters."""
     g = opened(b); g.goto((UI / "capsule.html").as_uri() + "?preview"); g.evaluate("preview({t:'ready',voice:'none',learned:3})")
     took = g.evaluate("(()=>{const t=performance.now();preview({t:'job',text:'open https://practice.test/?a='+'aB3%'.repeat(990)});paint();return performance.now()-t})()"); check("a link of 4000 letters does not hold the bar and its Stop", took < 1500, f"{took:.0f} ms")
     rows = g.evaluate("(()=>{const t='aW.%i'.repeat(80);const r=wrap(t,300);return [r.join('')===t,r.every(x=>wide(x,15)<=300),r.slice(0,-1).every((x,i)=>wide(x+r[i+1][0],15)>300),wrap('i',20),wrap('two words',300)]})()"); check("each line of it is as full as it can be, and nothing is left out", rows == [True, True, True, ["i"], ["two words"]], rows); g.close()
+
+
+def old_press(b):
+    """A question is answered elsewhere while the mouse is still down on Yes. The same button is now on a different card."""
+    g = opened(b); g.emulate_media(reduced_motion="reduce"); g.goto((UI / "capsule.html").as_uri() + "?preview&test")
+    g.evaluate("window.sentHere=[];ws={readyState:1,send:t=>sentHere.push(JSON.parse(t))};preview({t:'ready',voice:'none',learned:3});preview({t:'hold',of:'a',head:'Send A?'})")
+    g.wait_for_function("!tooSoon()"); r = g.locator("#yes").bounding_box(); x, y = r["x"] + 32, r["y"] + 20; g.mouse.move(x, y); g.mouse.down()
+    g.evaluate("preview({t:'held',gone:true});preview({t:'hold',of:'b',head:'Send B?'})"); g.wait_for_function("!tooSoon()"); g.mouse.move(x + 20, y); g.mouse.up()
+    answers = lambda: g.evaluate("sentHere.filter(m=>m.t==='answer').map(m=>m.yes)")
+    check("letting go on the next question is no answer to it", not answers(), answers()); g.mouse.click(x + 20, y); check("a new click answers it", answers() == [True], answers()); check("  and no error", not g.wrong, g.wrong); g.close()
 
 
 def again(b):
@@ -76,7 +101,7 @@ def again(b):
     check("no error in the page", not g.wrong, g.wrong); g.close()
 
 
-PARTS = [tray, boxes, link, again]
+PARTS = [tray, boxes, undo_time, link, old_press, again]
 
 if __name__ == "__main__":
     with sync_playwright() as play:

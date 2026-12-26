@@ -125,6 +125,7 @@ for r, at in ((skills.ORDER, "use my "), *((r, x) for _, r in skills.ODD for x i
     took.append((round(spent, 3), n))
 check("thousands of apostrophes in a row hold nothing up", all(n >= 20_000 for _, n in took), took)
 check("words with an apostrophe count as one, as before", skills.ODD[0][1].search("Don't, if it's done and that's fine, ask.") is None and all(skills.ODD[0][1].search(x) for x in ("Don't, if it's done, ask.", "never 'just' ask", "never it'ask", "Don't you'd they'd we'd it'd ask")))
+check("a skill that leaves out the space before the quote still gets a warning", skills.ODD[0][1].search("Never click'approve' for me."))
 odd = [(x.name, x.read().odd()) for x in s.there() if x.name in ("release-notes", "cloudflare-one", "ui-craft", "deep-one", "Übersetzer") and x.read().odd()]; check("nothing odd about the ordinary ones", not odd, odd)
 
 put("endless", "---\nname: endless\n---\nDo it.\n" + "add-" * 45_000); s.looked, start = 0, time.perf_counter()
@@ -266,6 +267,9 @@ def made(soak, app, one, page):
     r, asked, told = one("make a skill out of what we just did, call it lamp note", [], say=soak_said.replace("two words", "three words")); check("again under that name: it says that the old one is replaced", asked and asked[0][0] == "Replace the skill lamp note" and b"three words" in files[0].read_bytes() and b"three words" in files[1].read_bytes(), (r, asked))
     r, asked, told = one("undo that", []); check("and undo brings the old one back", b"at most two words" in files[0].read_bytes() and b"at most two words" in files[1].read_bytes() and not told, (r, asked));
     files[1].write_text("his own changes", "utf-8"); r, asked, told = one("make a skill out of what we just did, call it lamp note", []); check("one that he has changed since is never written over", asked and asked[0][0] == "Save the skill lamp note 2" and files[1].read_text("utf-8") == "his own changes" and (NEW[0] / "lamp-note-2/SKILL.md").exists(), (r, asked))
+    with s.path.open("rb"):
+        check("if forgetting cannot be saved, it says so", "skills.json" in why(lambda: s.serve(s.quick("forget my lamp note 2 skill"))))
+    s.serve(s.quick("forget my lamp note 2 skill")); fresh = skills.Skills(app.host); check("forgetting a skill he made takes back the yes for both copies", not fresh.known(fresh.like("lamp-note-2")[0]))
     def late(p): (NEW[1] / "slow-note").mkdir(parents=True); (NEW[1] / "slow-note/SKILL.md").write_text("of somebody else", "utf-8"); return True
     r, asked, told = one("make a skill out of what we just did, call it slow note", [], late); check("something else was put there while the card stood there: it stays, and nothing is saved", len(asked) == 1 and (NEW[1] / "slow-note/SKILL.md").read_text("utf-8") == "of somebody else" and not (NEW[0] / "slow-note").exists() and "saved nothing" in json.dumps(r), (r, asked)); shutil.rmtree(NEW[1] / "slow-note")
     r, asked, told = one("make a skill out of what we just did", [], say=soak_said + "One more line of it.\n" * 2000); check("one that is too long to be shown whole is not offered", not asked and "could not make a skill" in json.dumps(r), r)

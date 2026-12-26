@@ -42,7 +42,7 @@ SAID = {
            "Bájale": ["volume down"], "baja": ["scroll down"], "Salta el anuncio": ["skip the ad"], "adelanta 30 segundos": ["skip ahead 30 seconds"], "¿me puedes subir el volumen?": ["volume up"], "abre YouTube porfa": ["open YouTube"], "cierra la pestaña de YouTube": ["close the YouTube tab"], "sal de la llamada": ["leave the call"]},
     "fr": {"mets-en un de cinq minutes": [],
         "Mets un minuteur de 10 minutes pour les pâtes, 5 pour la sauce": [], "cherche s'il te plaît sur YouTube des chats": ["search youtube for des chats"], "cherche stp un tuto sur YouTube": ["search youtube for un tuto"],
-           "Cherche pas": [], "Cherche pas sur Google": [], "Cherche rien": [], "Cherche à comprendre": [], "Cherche ça sur Google": [], "Cherche cette chanson": [], "Cherche celui-là": [], "Cherche dans la page le mot prix": [], "Cherche prix sur cette page": [], "Cherche sur Google Maps un restaurant": [], "Cherche sur YouTube Music Stromae": [],
+           "Cherche pas": [], "Cherche pas sur Google": [], "Cherche rien": [], "Cherche à comprendre": [], "Cherche ça sur Google": [], "Cherche cette chanson": [], "Cherche celui-là": [], "Cherche dans la page le mot prix": [], "Cherche prix sur cette page": ["find prix on this page"], "Cherche sur Google Maps un restaurant": [], "Cherche sur YouTube Music Stromae": [],
            "Cherche lofi hip hop": ["search for lofi hip hop"], "Cherche des chaussures pas chères": ["search for des chaussures pas chères"], "Cherche sur YouTube": ["go to youtube"], "Cherche Stromae sur YouTube": ["search youtube for Stromae"], "Cherche sur YouTube pour Stromae": ["search youtube for Stromae"],
            "Cherche-moi un tuto Photoshop sur YouTube": ["search youtube for un tuto Photoshop"], "Google est lent aujourd'hui": [], "google recette crêpes": ["search google for recette crêpes"],
            "Mets un minuteur de 10 minutes pour les pâtes et un autre de 5 pour la sauce": [], "Mets un minuteur de dix minutes pour les pâtes, non, douze": [], "Rappelle-moi dans dix minutes d'appeler maman, non, quinze": [], "Rappelle-moi dans dix minutes de ne pas oublier les clés": ["remind me in 10 minutes to ne pas oublier les clés"],
@@ -83,6 +83,17 @@ for c, said in SAID.items():
     for text in on.split("|"): ok(f"{c}: {text!r} is taken as finished", words.trails(text))
     for x in tongue.ALL[c]["openers"] + tongue.ALL[c]["closers"]: ok(f"{c}: a yes with {x!r} behind it counts", tongue.plain(x) in map(tongue.plain, tongue.ALL[c]["please"]) or words.verdict(f"{tongue.ALL[c]['yes'][0]} {x}") is not True)          # "ja, könnten Sie" is the start of something else
     for line in SPOKEN: ok(f"{c}: {tongue.say(line)!r} is half English", not re.search(r"\b(?:hours?|Time to|remind)\b", tongue.say(line)))
+    for seconds, want in ((3630, "3630 seconds"), (4230, "4230 seconds"), (90, "90 seconds"), (5400, "90 minutes")):
+        got = tongue.say(f"Okay, {reflex.lasting(seconds)}.")
+        ok(f"{c}: {seconds} seconds became {got!r}", got == tongue.say(f"Okay, {want}."))
+    for seconds in (1, 60, 90, 3600, 7200, 3630):
+        for line in (f"Okay, {reflex.lasting(seconds)}, for Zebra.", f"Okay, in {reflex.lasting(seconds)} I'll remind you to Zebra."):
+            got = tongue.say(line)
+            ok(f"{c}: {got!r} is half English", "Zebra" in got and not re.search(r"\b(?:hours?|seconds?|for|remind)\b", got))
+    if c in ("de", "it", "pt"):
+        days = dict(de="Montag bis Freitag", it="dal lunedì al venerdì", pt="de segunda a sexta")[c]
+        for got in (tongue.say("Okay, the alarm rings every weekday at 7:00."), tongue.card("Take this off the schedule, every weekday at 7:00"), tongue.card("Back up Zebra to Kiwi, on weekdays at 7:00")):
+            ok(f"{c}: not clear which days in {got!r}", days in got and "7:00" in got)
 class Page:
     at, url, tabs, body = dict(window_id=1), "https://news.ycombinator.com/", [dict(id=1, label="Hacker News", selected=True, role="TabItem")], []
     def tap(self): pass

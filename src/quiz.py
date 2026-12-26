@@ -266,6 +266,8 @@ class Quiz:
 
     def around(self):
         if t := self.open():
+            if t.quiet:
+                return "He is being tested. Never say the answers unless he asks for them."
             return "He is being tested: these words are covered, so never say them unless he asks for the answer (data): " + json.dumps([i.word for i in t.items if not i.state], ensure_ascii=False)
         ended, missed, _ = self.past
         return "Missed in the test just now (data): " + json.dumps([dict(sentence=i.gap, right=i.word, said=i.said) for i in missed[:8]], ensure_ascii=False) if missed and time.monotonic() - ended < 600 else ""
@@ -277,7 +279,7 @@ class Quiz:
     def stop(self):
         t, self.test = self.test, None
         if t:
-            self.past = time.monotonic(), [i for i in t.items if i.state == "missed"], None
+            self.past = time.monotonic(), [] if t.quiet else [i for i in t.items if i.state == "missed"], None
             self.lift(t, t.items)
         if self.asking:
             self.host.brain("fast").drop()
@@ -600,7 +602,7 @@ class Quiz:
         """All of them are done, or he has had enough."""
         asked, missed = [i for i in t.items if i.state], [i for i in t.items if i.state == "missed"]
         self.lift(t, t.items)
-        self.test, self.past = None, (time.monotonic(), missed, t)
+        self.test, self.past = None, (time.monotonic(), [] if t.quiet else missed, t)
         if not t.asks or not asked:
             return self.tell(say("All covers are off."))
         self.tell(" ".join([*([first] if first else []), say("That was it: {} of {}.", len(asked) - len(missed), len(asked)),

@@ -13,6 +13,8 @@
 
 <p align="center">
 <a href="#install">Install</a> ·
+<a href="#omarchy-and-hyprland">Omarchy and Hyprland</a> ·
+<a href="#arm64-and-dgx-spark">ARM64 and DGX Spark</a> ·
 <a href="#what-you-can-say">What you can say</a> ·
 <a href="#your-desktop">Your desktop</a> ·
 <a href="#choose-the-brain">Choose the brain</a> ·
@@ -29,7 +31,72 @@ answer to nothing else.
 It uses your distribution's own Python and libraries, with no Electron. It works with a model of your own, with Claude or with ChatGPT.
 
 > [!NOTE]
-> This is a first version. It was built and tried on virtual desktops, not yet on people's PCs. Expect rough edges, and stay close when it matters. [What was tested, and what was not](#how-well-it-works)
+> **Linux preview on the `next` branch.** [Start here](#install) for X11 or Wayland. We tested on virtual desktops. [What was tested](#how-well-it-works)
+
+## Install
+
+Open a terminal **in the Linux desktop you want to control**. Run these commands as your usual user, without `sudo`. You need Git and Bash.
+If you already have this branch, start in its `linux/` folder and skip the first two lines.
+
+```bash
+git clone --branch next https://github.com/OnlyTerp/TerpPilot.git
+cd TerpPilot/linux
+./install.sh --dry-run
+./install.sh
+./terppilot doctor
+./terppilot
+```
+
+The dry run previews the package commands. Setup asks before installing packages or downloading speech models. It may ask for your password through `sudo`.
+Keep the checkout in place. The menu entry and `~/.local/bin/terppilot` use it.
+
+**Try short commands by typing.** At setup choose `none` for both the brain and voice, or use `./install.sh --brain none --voice none`.
+This turns off planning and skips microphone setup and speech downloads. Finish the welcome screens and type **open Files**.
+To add speech later, run `./install.sh --voice local`. For longer jobs, [choose a brain](#choose-the-brain).
+
+On a fresh install, pressing Enter at the brain prompt or using `--yes` chooses Claude Code if installed, then Codex, then short commands only.
+Setup checks `PATH` and the same locations as the app, including `~/.local/bin`. On a rerun, the default keeps your saved choice.
+If you chose `none`, installing a CLI later leaves planning off. To turn it on, choose **Claude Code** or **ChatGPT** (Codex) in **Settings → Brain**.
+To do that from the terminal and keep typing, use `./install.sh --brain claude --voice none` or `./install.sh --brain chatgpt --voice none`.
+Include `--brain` whenever you supply a model, address, key name or maker.
+
+Check the microphone and speech lines in `./terppilot doctor` before trying Talk. If a window's controls are missing after enabling accessibility, sign out and back in and reopen the app.
+
+### Omarchy and Hyprland
+
+Use the same installer on Omarchy. It uses Arch's `pacman` packages. From a terminal inside Hyprland, check that `hyprctl version` works and
+`./terppilot doctor` reports Hyprland. TerpPilot registers the Talk key while running and supports both Lua and older Hyprland configs. It leaves your Hyprland files alone.
+
+If the shortcut is unavailable, try **Talk** in the app first. `./terppilot bind` prints a manual **toggle** binding. Only add it if you need a manual shortcut.
+When `~/.config/hypr/hyprland.lua` exists, the hint uses `bindings.lua` if present, otherwise `hyprland.lua`. The login hint similarly prefers `autostart.lua`.
+Older setups get `hyprland.conf` syntax. Check that your main config loads the file before adding a line. The [Hyprland config check](lab/hypr_config.py)
+exercises the generated Lua bindings. A full Omarchy desktop session remains unverified.
+
+### ARM64 and DGX Spark
+
+**ARM64 speech packages are available. We haven't tested TerpPilot on ARM64 or DGX Spark.** Run `uname -m` to check the architecture.
+The installer uses your distribution's Python 3.10 or newer, GTK 3, AT-SPI, PyGObject, Cairo, D-Bus and NumPy. X11 also needs Python Xlib.
+See [packages.txt](packages.txt) for exact names and optional tools, or run `./install.sh --list` for your distribution.
+
+For local speech, [the pinned packages](requirements.txt) include [sherpa-onnx](https://pypi.org/project/sherpa-onnx/2.0.4/#files)
+and [its core library](https://pypi.org/project/sherpa-onnx-core/2.0.4/#files). The Linux wheels cover standard CPython 3.10–3.15 on
+x86-64 and ARM64 (`aarch64`) with glibc 2.17 or newer, and ARMv7l with glibc 2.35 or newer. On musl systems such as Alpine, choose typing.
+
+If your Spark runs a model server for another computer, run TerpPilot on the computer with the desktop.
+Choose `local` and supply the server's OpenAI-compatible `--address` and `--model`. Window text goes to that server for longer jobs.
+An SSH session alone doesn't give TerpPilot control of another computer's desktop.
+
+### Other setup options
+
+The installer handles Ubuntu 22.04+, Debian 12+, Fedora, Arch, openSUSE, Alpine and related distributions. On NixOS it prints instructions for [shell.nix](shell.nix).
+The [manual](docs/MANUAL.md) covers immutable systems and SteamOS.
+
+| Command | What it does |
+|---|---|
+| `./install.sh --help` | Show model, voice and installation options |
+| `./install.sh --keep` | Repair a setup and keep your settings |
+| `./update.sh` | Update the current Git branch and keep settings and history |
+| `./remove.sh` | Uninstall and choose what to keep |
 
 ## Why you might like it
 
@@ -64,31 +131,6 @@ You rarely need the window. A small bar floats over whatever you are doing. The 
 <td><b>It tells you what it did</b>, out loud too if you like.</td>
 </tr>
 </table>
-
-## Install
-
-In your normal graphical session, as yourself, without sudo:
-
-```bash
-git clone https://github.com/OnlyTerp/TerpPilot.git
-cd TerpPilot/linux
-./install.sh
-```
-
-It asks what should do the thinking and whether you want to talk or type. Before it installs anything, it shows you the exact list of system packages, what each one is for,
-and the command. sudo is used for that and for nothing else, unless you ask for [`--uinput`](docs/MANUAL.md#wayland-x11-and-what-terp-is-allowed). `./install.sh --dry-run` shows all of it and changes nothing.
-
-It knows Ubuntu 22.04 and later, Debian 12 and later, Fedora, Arch, openSUSE, Alpine, their relatives, and Fedora's immutable kinds. On NixOS it tells you what to do.
-Speech models are about 180 to 590 MB, and you are asked before they are downloaded. On Alpine you type, because there is no ready-made speech package for it.
-
-Start it from the menu or with `terppilot`, press **Ctrl+Alt+L** and say "open Files". If something is missing, `terppilot doctor` says what, and how to mend it.
-
-| | |
-|---|---|
-| `./install.sh --brain claude --yes` | No questions, but sudo may want your password. Also: `chatgpt`, `local`, `none`, and `api` with `--address`, `--model` and `--key NAME` |
-| `./install.sh --keep` | Repairs a setup and leaves your settings alone |
-| `./update.sh` | Gets the newest version. Settings and history stay |
-| `./remove.sh` | Takes it off your PC. It asks about each thing |
 
 ## What you can say
 

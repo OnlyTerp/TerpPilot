@@ -19,7 +19,7 @@ def program(kind):
         if mute: continue
         if kind == "claude":
             if m["type"] == "control_request": out(type="control_response"); stop.set(); continue
-            word = m["message"]["content"][-1]["text"].split("\n")[0].split()[-1]; mute = word == "mute"; end = lambda w=word: (out(type="stream_event", event=dict(type="content_block_delta", delta=dict(type="text_delta", text=w))), out(type="result", result=w))
+            word = m["message"]["content"][-1]["text"].split("\n")[0].split()[-1]; mute = word == "mute"; end = lambda w=word: (out(type="stream_event", event=dict(type="content_block_delta", delta=dict(type="text_delta", text=w))), out(type="stream_event", event=dict(type="message_stop")), out(type="result", result=w))
         else:
             do, p, id = m.get("method"), m.get("params") or {}, m.get("id")
             if id is None: continue
@@ -131,7 +131,7 @@ def planner():
         except queue.Empty: return "nothing", None
     r1, r2 = said(one), said(two); check("the planner is free again: the next request hears that this brain is gone", (r1[0], r2[0]) == ("error", "error") and brain.lost(b, r2[1]), (r1, r2))
     if r2[0] != "error": return brain.end(b.p)
-    s = Fake(terppilot=it, log=lambda *a, **k: None, new_brain=lambda: new.append(made("Claude")) or new[-1], goals=3)
+    s = Fake(spare=Fake(gave_up=lambda role, e, old=None: e, planner=lambda *a: None), standin=None, terppilot=it, log=lambda *a, **k: None, new_brain=lambda: new.append(made("Claude")) or new[-1], goals=3)
     it.brain = app.Session.mend(s, r2[1]); r = said(think('{"do":"done"}')); check("and the usual repair gives it a new one, which answers", len(new) == 1 and it.brain is new[0] and r[0] == "step" and r[1].get("do") == "done", r); new[0].kill()
 
 

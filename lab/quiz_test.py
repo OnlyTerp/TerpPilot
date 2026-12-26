@@ -155,7 +155,7 @@ def plain():
         check("the question is long ago, or there is none: on hold", lambda: moded("Give me a second", late) == (True, "hold", False) and (setattr(t, "asks", False), moded("Give me a second"), setattr(t, "asks", True))[1] == (True, "hold", False)); t.put = time.monotonic()
         check("about the test, and no answer", lambda: [on(x).get("act") for x in ("Let me think for a second", "It's on the tip of my tongue", "I can't think of it", "One more time")] == ["wait", "wait", "show", "again"])
         t.now = quiz.Item("minute", "It takes a ____."); check("the word itself is the answer", lambda: on("a minute").get("act") == "say"); t.now = by["chlorophyll"]
-        for c in tongue.ALL:
+        for c in [c for c in tongue.ALL if c in (sys.argv[1:] or {*tongue.ALL} - tongue.FILES)]:          # the five in languages.toml, or those that are named: all of them take minutes. lab/check.py names them
             tongue.use(c); lost = [(act, x, got) for act, ways in tongue.ALL[c].get("quiz", {}).items() for way in ways for x in tongue.spread(way) if (h.__setattr__("asked", tongue.en(x)), got := on(h.asked).get("act"))[1] != act]
             check(f"{c}: what he says about the test is no answer", lambda: set(tongue.ALL[c].get("quiz", ())) == {act for act, _ in quiz.IN} and not lost or lost[:5])
             check(f"{c}: a moment to think", lambda: moded(dict(es="Un momento", de="Moment", fr="Un instant", pt="Um momento", it="Un attimo").get(c, "One second")) == (True, "", True)); h.asked = ""
@@ -179,6 +179,12 @@ def plain():
         check("'that's what I said' takes the miss back", lambda: f.read_text("utf-8") == was and h.said[-1] == "Okay, that counts.")
         z.test = t; t.items = [quiz.Item("sun", "It lives on ____ alone.")]; t.last = None; z.ask(t); h.mind.text = '{"right":false}'; z.answer(t, "son of a"); check("also after the last word, when the result is said already", lambda: z.test is None and z.past[1] and z.quick("that's what i said", None) == dict(do="quiz", act="counts") and (z.serve(dict(do="quiz", act="counts"), None), h.said[-1], z.past[1], f.read_text("utf-8") == was)[1:] == ("Okay, that counts.", [], True) or (h.said, z.past))
         t.quiet = True; z.keep(t, quiz.Item("secret", "a ____ b"), False); check("nothing from a private window", lambda: "secret" not in f.read_text("utf-8")); t.quiet = False
+        def shared(quiet, stop):
+            t = z.test = quiz.Test(None, True, False); t.quiet = quiet; t.items = [quiz.Item("starch", "A ____ B"), quiz.Item("xylem", "C ____ D")]
+            z.ask(t); before = z.around(); z.shown(t, t.now); z.stop() if stop else z.end(t)
+            return "starch" in before, "starch" in z.around()
+        check("no words from a private quiz go to the next request, even after stop", lambda: all(shared(True, stop) == (False, False) for stop in (False, True)))
+        check("an ordinary quiz can still be talked about", lambda: shared(False, False) == (True, True))
         with open(f, "rb") as held: check("the file is held open: he is told, nothing breaks", lambda: (z.keep(t, quiz.Item("nucleus", "a ____ b"), False), any("not kept" in m.get("text", "") for m in h.notes))[1] or z.load())
         for name, broken in dict(broken='[{"word":', other='{"a":1}', odd='[{"word":1},7]', empty="").items(): f.write_text(broken, "utf-8"); check(f"a file with {name} text in it", lambda: z.load() == [])
         good_ = dict(word="w", gap="a ____ b", also=[], tip="", due="2026-01-01", step=0, at=1); f.write_text(json.dumps([good_, 7, dict(good_, step=None)]), "utf-8"); check("one bad row does not take the others with it", lambda: z.load() == [good_])

@@ -195,12 +195,33 @@ def new_ones():
     check("a new folder with a file in it saved again, just as long: it stays", p.exists() and p.read_bytes() == b"two" and not r[0] and "You changed copied since" in r[1] and not w.asked, r)
     w = World(9); p = D / "one/new.txt"; w.write(p); w.begin(); undo.made(w.host, p, "the copy"); data = p.read_bytes(); w.undo()
     check("a new file that goes is kept in the bin", not p.exists() and data in inside(BIN))
+    w = World(9); a, b = D / "notes.txt", D / "other.txt"; w.write(a); w.write(b); w.begin(); undo.made(w.host, [a, b], "the copies")
+    w.host.approve = lambda *args: bool(w.write(a, b"his edit")); r = w.undo()
+    check("he saves one while the question is up: only the other goes", a.exists() and a.read_bytes() == b"his edit" and not b.exists() and not r[0] and "notes.txt" in r[1], r)
+    for nested in (False, True):
+        w = World(9); f = D / "copy"; p = f / "deep/note.txt" if nested else f
+        p.parent.mkdir(parents=True, exist_ok=True); w.write(p, b"one"); stamp = p.stat().st_mtime_ns
+        w.begin(); undo.made(w.host, f, "the copy")
+        def replace(*args):
+            other = D / "replacement.txt"
+            w.write(other, b"two"); os.utime(other, ns=(stamp, stamp)); os.replace(other, p)
+            return True
+        w.host.approve = replace; r = w.undo()
+        check(f"same size and date but a different file during approval (nested={nested}): it stays", p.exists() and p.read_bytes() == b"two" and p.stat().st_mtime_ns == stamp and not r[0] and "You changed copy since" in r[1] and not inside(BIN), r)
+    w = World(9); f = D / "copy"; p = f / "empty"; p.mkdir(parents=True); w.begin(); undo.made(w.host, f, "the copy")
+    def replace_folder(*args):
+        os.rename(p, D / "previous"); p.mkdir()
+        return True
+    w.host.approve = replace_folder; r = w.undo()
+    check("a replacement empty folder inside the copy while the question was up stays", p.is_dir() and not r[0] and not inside(BIN), r)
     w = World(9); a = w.write(D / "loose.txt") and D / "loose.txt"; f = D / "copied"; f.mkdir(); w.write(f / "a.txt"); os.utime(f, ns=(OLD, OLD)); before = seen()
     w.begin(); undo.made(w.host, f, "the copy"); w.begin(); os.rename(a, f / a.name); undo.files(w.host, [(a, f / a.name)], a.name); r = w.undo(n="all")
     check("a file that I moved into the new folder, undo everything: both go back, and nobody says that he changed it", r[0] and not f.exists() and seen() == {k: v for k, v in before.items() if not k.startswith("copied")}, r)
     for name, change in dict(new=lambda: w.write(f / "his.txt"), renamed=lambda: os.rename(f / "a.txt", f / "b.txt"), deleted=lambda: os.remove(f / "a.txt"), a_folder=lambda: (f / "his").mkdir()).items():
         w = World(9); f = D / "copied"; f.mkdir(); w.write(f / "a.txt"); w.begin(); undo.made(w.host, f, "the copy"); change(); was = seen(); r = w.undo()
         check(f"  but what he did in it himself still counts ({name}): it stays", seen() == was and not r[0] and "You changed copied since" in r[1] and not w.asked, r)
+    w = World(9); f = D / "copied"; f.mkdir(); w.begin(); undo.made(w.host, f, "the copy"); os.rename(f, D / "kept"); f.mkdir(); r = w.undo()
+    check("the new folder was empty and is called something else now, and his own empty one has its name: his stays", f.is_dir() and (D / "kept").is_dir() and not r[0] and not w.asked, r)
 
 
 # ---- it does not work, or not all of it -------------------------------------------
@@ -253,7 +274,9 @@ def agent_held():
     with open(b, "rb"): r = move(a, b)
     check("  the second of two is open: the first is moved, and undo brings it back", isinstance(r, Exception) and (to / a.name).exists() and not (to / b.name).exists() and w.undo()[0] and seen() == was, (r, differ(was, seen())))
     real = os.rename
-    def far(x, y, **k): raise OSError(errno.EXDEV, "another drive", str(x), 17)
+    def far(x, y, **k):
+        if str(x) != str(y): raise OSError(errno.EXDEV, "another drive", str(x), 17)           # onto itself it goes, as on Windows, unless it is open
+        return real(x, y)
     os.rename = far
     try:
         with open(a, "rb"): r = move(a)

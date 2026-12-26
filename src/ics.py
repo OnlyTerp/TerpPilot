@@ -383,12 +383,14 @@ class Calendar:
             v, _, long = v.partition("/")               # "start/end" or "start/how long": a day more that has a length of its own
             w, own = moment(v)[0], {}
             if not whole:
-                start = self.place(v, q)[0].stamp(w)
+                there = self.place(v, q)[0]
+                start, begins = there.stamp(w), w
                 w = place.wall(start)
                 if long:
-                    own = dict(zip(("days", "more"), lasting(long) if "P" in long.upper() else (0, max(0, self.place(long, q)[0].stamp(moment(long)[0]) - start))))
-                    if own["days"] * DAY + own["more"] > LONG * DAY:
+                    d, s = lasting(long) if "P" in long.upper() else (0, max(0, self.place(long, q)[0].stamp(moment(long)[0]) - start))
+                    if d * DAY + s > LONG * DAY:
                         raise ValueError("ten years")
+                    own = dict(days=0, more=there.stamp(begins + timedelta(d)) - start + s)       # a day is one where this was written, and the clocks may change only here
             x["extra"].append((w, own))
         try:
             x["rule"] = Rule(p["RRULE"][0][0], wall, None if whole else place.stamp) if p.get("RRULE") else None
@@ -407,7 +409,7 @@ class Calendar:
             x["last"] = wall
             x = {**x, "first": wall, "last": datetime.max}
             if y:
-                x.update({k: y[k] for k in ("place", "days", "more", "name", "where", "whole", "free", "sure")}, shift=y["wall"] - wall)
+                x.update({k: y[k] for k in ("place", "days", "more", "name", "where", "whole", "free", "sure")}, shift=y["wall"] - wall, extra=[(w, {}) for w, _ in x["extra"]])         # how long they are is new as well, also for a day that had a length of its own
                 self.series.append(x)
 
     @staticmethod
@@ -420,7 +422,7 @@ class Calendar:
 
     def times(self, x, since, until):
         """When one series is on between these two moments."""
-        place, room, shift, out = x["place"], timedelta(x["days"] + 1, x["more"]), x["shift"], []          # shift: how far these were moved from where the rule has them
+        place, room, shift, out = x["place"], timedelta(x["days"] + 1, x["more"]), x["shift"], []           # shift: how far these were moved from where the rule has them
         a, b = place.wall(since) - room - shift, place.wall(until) + timedelta(1) - shift
         walls = dict.fromkeys(islice(x["rule"].walls(a, b), MOST) if x["rule"] else [x["wall"]], {}) | {w: own for w, own in x["extra"] if a - timedelta(own.get("days", 0), own.get("more", 0)) <= w <= b}
         for w, own in walls.items():

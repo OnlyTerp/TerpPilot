@@ -29,7 +29,7 @@ class Turn:
         self.at, self.said, self.short, self.lost = at or time.time(), said, short, lost        # short: the same without what stands around it. lost: from before this program was started
         self.texts, self.went, self.asked, self.open = [], [], [], {}
         self.answer, self.over, self.why, self.tokens, self.calls = "", None, "", 0, False      # calls: it only holds what the agent asked him
-        self.windows = windows or sent.BOOK.windows()
+        self.windows, self.more_windows = windows or sent.BOOK.windows(), []
 
     def tell(self, text):
         self.texts.append((time.time(), text[:ROOM], len(text)))
@@ -37,7 +37,7 @@ class Turn:
 
     def more(self):
         """He says something else in the middle of it, and may have another window in view by now."""
-        self.windows = {**self.windows[0], **sent.BOOK.windows()[0]}, self.windows[1]
+        self.more_windows.append(sent.BOOK.windows())        # another tab in the same window must not replace the first one
 
     def tool(self, id, name, given):
         """It wants to see something. That counts once it got it."""
@@ -56,7 +56,12 @@ class Turn:
     def end(self, answer="", why="", tokens=0):
         self.answer, self.why, self.tokens, self.over = answer[:ROOM], why, tokens, time.time()
 
-    shut = property(lambda self: any(sent.BOOK.veiled.get(h, True) is not False or privacy.names.hides(*x) for h, x in self.windows[0].items()))        # was a private window in view? What a restart leaves of it has to know that
+    @property
+    def shut(self):
+        """An unknown window stays hidden. Firefox may have named a private window since the first look."""
+        return any(sent.BOOK.veiled.get(h) is not False or sent.BOOK.shut(h) or privacy.names.hides(*x)
+                   for windows in (self.windows, *self.more_windows) for h, x in windows[0].items())
+
     size = property(lambda self: len(self.said) + len(self.answer) + sum(len(x[1]) for x in self.texts))
 
     def forget(self, since):
@@ -121,6 +126,8 @@ class Book:
             if not last or last.over and not last.calls:
                 last = self.add(key, app, name, Turn(), **more)
                 last.calls, last.over = True, last.at
+            elif asked:
+                last.more()                     # the question may have come while another window was in view
             last.asked = [*last.asked, *asked][-LINES:]
 
     def forget(self, since=0):
@@ -170,8 +177,10 @@ BOOK = Book()
 # ---- what must not be seen, as on the page "Last request" ----
 class Cover(sent.Cover):
     def __init__(self, t):
-        super().__init__(Plain(goal=t.said), [Plain(text=x, windows=t.windows) for x in (*(x[1] for x in t.texts), t.answer)], sent.BOOK.veiled)
-        self.shut = self.shuts(t.windows)
+        calls = [Plain(text=x, windows=t.windows) for x in (*(x[1] for x in t.texts), t.answer)]
+        calls.extend(Plain(text="", windows=w) for w in t.more_windows)
+        super().__init__(Plain(goal=t.said), calls, sent.BOOK.veiled)
+        self.shut = t.shut
 
     def all(self, text):
         return "\n".join(map(self, privacy.scrub(text).split("\n")))            # first as a whole: a private key has many lines
@@ -194,9 +203,9 @@ def shown(t):
     for _, kind, what in list(t.went):
         went.setdefault(kind, []).append(cover(what))
     cut = lambda x: x if len(x) < 400 else x[:400] + "..."
-    return dict(at=t.at, said=cover.all(t.said), lost=t.lost, calls=t.calls, shut=cover.shut, chars=sum(x[2] for x in texts), sent=[] if cover.shut else [dict(at=at, chars=n, text=cover.all(x)) for at, x, n in texts],
+    return dict(at=t.at, said="" if cover.shut else cover.all(t.said), lost=t.lost, calls=t.calls, shut=cover.shut, chars=sum(x[2] for x in texts), sent=[] if cover.shut else [dict(at=at, chars=n, text=cover.all(x)) for at, x, n in texts],
                 went={} if cover.shut else went, asked=[dict(at=at, text=sent.HIDDEN if cover.shut else cut(cover.all(x)), by=by(*how)) for at, x, *how in asked],
-                answer="" if cover.shut else cover.all(answer), why=cover(t.why), live=over is None, ms=None if over is None or t.calls else round(1000 * (over - t.at)), tokens=t.tokens)
+                answer="" if cover.shut else cover.all(answer), why="" if cover.shut else cover(t.why), live=over is None, ms=None if over is None or t.calls else round(1000 * (over - t.at)), tokens=t.tokens)
 
 
 # ---- when he asks, without a model ----
@@ -279,7 +288,7 @@ def day(rows=()):
         if t.over is None:
             return f"{name} is still at it"
         if t.why:
-            return f"{name}: {brief(cover(t.why), 110)}"
+            return f"{name}: a private window was in view" if cover.shut else f"{name}: {brief(cover(t.why), 110)}"
         if x["app"] and not t.answer:                   # nobody waited for an answer, so nobody knows how far it is
             return f"I passed a message to {name}"
         first = "" if cover.shut else re.split(r"(?<=[.!?])\s", cover.all(t.answer).strip(), maxsplit=1)[0]

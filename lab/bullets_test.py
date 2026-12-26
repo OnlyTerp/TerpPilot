@@ -30,6 +30,11 @@ for want, now, yes in (("- jam", "• milk • jam", True), ("- jam", "• • j
     check(f"  {want!r} is a part of {now!r}: {'yes' if yes else 'no'}", bool(page.same(want, now, True)) == yes)
 check("  'Thanks' is not where another number stands in front of it", not page.same("Thanks", "3Thanks", "start") and bool(page.same("Thanks", "Thanks 5", "start")))
 at = time.perf_counter(); page.same("\n".join(["- - -"] * 60), "\n".join(["• - -"] * 59 + ["x"])); took = time.perf_counter() - at; check("sixty entries made of dashes: known at once", took < .5, took)
+check("the first name is filled in, the next is the same", page.same("@ada @ada please", "Ada Ada Ada please") == "Ada Ada Ada please")
+check("a name and list numbers in part of a longer message", page.same("1. @ada hi", "1. start 2. Ada Lovelace hi", True) == "1. Ada Lovelace hi")
+names = "@ada " * 18
+at = time.perf_counter(); got = page.same(names + "please check", "Ada " * 27 + "please wait"); took = time.perf_counter() - at
+check("a list of names and a different last word: known at once", not got and took < .5, took)
 want = "\n".join(f"- thing number {i}" for i in range(80))
 for what, sign, end, yes in (("nothing for the dash, and another end", "", "X", False), ("dots, and another end", "• ", "X", False), ("nothing for the dash", "", "79", True), ("dots", "• ", "79", True)):
     at = time.perf_counter(); got = bool(page.same(want, "\n".join(f"{sign}thing number {i}" for i in range(79)) + f"\n{sign}thing number {end}")); took = time.perf_counter() - at; check(f"a list of 80, the box shows {what}: known at once", got == yes and took < .5, (got, took))
@@ -242,7 +247,7 @@ def more(P, tab, box, shows, flow, said):
     P.keeps_numbers = late
     try: why = said(lambda: P.set(box("Notes"), "1. First\n3. Third"))
     finally: del P.keeps_numbers
-    check("  it does that when all the time is up: he is told what the box shows now", "2. Third" in why, why)
+    check("  it does that when all the time is up: he is told what the box shows now, or it is right after all", "2. Third" in why or not why and shows("Notes").strip().endswith("1. First\n3. Third"), (why, shows("Notes")))
     P.set(box("Notes"), "1. old\n2. older"); why = said(lambda: P.add(box("Notes"), "1. milk\n2. eggs")); check("a list with numbers behind one with numbers: the editor goes on with 3 and 4, and that is fine", not why and shows("Notes") == "1. old\n2. older\n3. milk\n4. eggs", (why, shows("Notes"))); tab.js("lines=[''];show()")
     # a sign that waits, and more than one line for it
     for name, js in (("Notes", "lines=['• milk','• '];show();notes.focus()"), ("Readme", "readme.value='- milk\\n- '")):
@@ -261,6 +266,41 @@ def more(P, tab, box, shows, flow, said):
     tab.js("drawn=0;lines=[''];show()")
     tab.js("notes.insertAdjacentHTML('afterend','<div id=folk role=listbox><div id=bob role=option>Bob</div></div>');notes.setAttribute('aria-controls','folk');notes.ariaExpanded='true';lines=[''];show();notes.setAttribute('aria-activedescendant','bob')")
     why = said(lambda: flow(box("Notes"), "- milk\n- eggs")); check("a list is open under the box while it is written: it goes on", not why and shows("Notes") == "• milk\n• eggs", (why, shows("Notes"))); tab.js("folk.remove();['aria-controls','aria-expanded','aria-activedescendant'].map(x=>notes.removeAttribute(x));lines=[''];show()")
+
+
+# ---- a page that shows late what a key did: the sign of the line that comes goes away, and never what he wrote above it
+class Slow(page.Page):
+    fox, signs = False, None
+
+    def __init__(self, lines, behind):
+        self.lines, self.behind, self.told = lines, behind, [(0, "\n".join(lines))]
+
+    def bare(self): return [text for at, text in self.told if at <= time.perf_counter() - self.behind or not at][-1]
+    def value_of(self, box): return self.bare().strip()
+    def bare_line(self, box): return self.bare().rpartition("\n")[2]
+    def astray(self, box): return False
+    further_up = astray
+    def only_a_sign(self, box): return True
+    def chord(self, keys): assert keys == "shift+home"
+
+    def key(self, name):
+        assert name == "backspace"
+        if self.lines[-1]: self.lines[-1] = ""
+        else: self.lines.pop()
+        self.told.append((time.perf_counter(), "\n".join(self.lines)))
+
+
+for behind in (0, .12, .2, .35):
+    P, why = Slow(["• milk", "• eggs", "• "], behind), ""
+    try: P.unsign(None)
+    except page.Stop as e: why = str(e)
+    check(f"a page that is {behind:g} s late: his last entry stays", P.lines == ["• milk", "• eggs", ""] and not why, (P.lines, why))
+P, why = Slow(["• milk", "• eggs", "• "], 9), ""
+try: P.unsign(None)
+except page.Stop as e: why = str(e)
+check("a page that never shows it: one press, and he hears of it", P.lines == ["• milk", "• eggs", ""] and "did not show" in why, (P.lines, why))
+for want, now in (("- milk\nThanks", "• milkThanks"), ("- milk\n- eggs\nSee you", "• milk\n• eggsSee you"), ("- call Bob", "• callBob")):
+    check(f"{want!r} and the box shows {now!r}: a lost space or line is noticed", not page.same(want, now))
 
 
 if "words" not in sys.argv: boxes()

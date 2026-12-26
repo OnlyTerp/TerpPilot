@@ -15,11 +15,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from shlex import join, quote, split
 from typing import Any, Callable
@@ -119,11 +121,21 @@ def kind() -> str:
 
 
 def _hypr_event(b: dict) -> str:
-    if b.get("dispatcher") == "event":
-        return str(b.get("arg", ""))
-    if b.get("dispatcher") == "HL.Dispatcher(event)":
-        return str(b.get("description", ""))
-    return ""
+    """Recognize old fixed names for cleanup too. Only the current pair can actually speak."""
+    dispatcher = b.get("dispatcher")
+    if b.get("submap") or dispatcher not in ("event", "HL.Dispatcher(event)", "__lua"):
+        return ""
+    event = str(b.get("arg" if dispatcher == "event" else "description", ""))
+    if not re.fullmatch(r"terppilot-talk-(?:[0-9a-f]{16}-)?(?:down|up)", event):
+        return ""
+    if dispatcher == "__lua":
+        # 0.55/0.56 expose only the callback's registry index, even for hl.dsp.event.
+        ref = b.get("arg")
+        if not isinstance(ref, str) or not re.fullmatch(r"[1-9][0-9]*", ref) or "release" not in b:
+            return ""
+    if "release" in b and b["release"] is not event.endswith("-up"):
+        return ""
+    return event
 
 
 def _hypr_used() -> tuple[dict[str, str], str]:
@@ -141,7 +153,7 @@ def _hypr_used() -> tuple[dict[str, str], str]:
         if not isinstance(b, dict):
             incomplete = True
             continue
-        if _hypr_event(b) in ("terppilot-talk-down", "terppilot-talk-up"):
+        if _hypr_event(b):
             continue
         mask, key = b.get("modmask"), b.get("key")
         if isinstance(mask, str) and re.fullmatch(r"[0-9]{1,3}", mask):
@@ -301,9 +313,23 @@ class HyprKeys:
 
     def __init__(self, on: Callable[[str, bool], None]):
         self.on, self.bound, self.sock, self.lua = on, {}, None, None
+        self.early_lua = False
+        self.lock, self.held = threading.RLock(), False
+        self.pressed = 0.0
+        self.reload: Callable[[], None] | None = None
+        self.cancel: Callable[[], None] | None = None
+
+    @staticmethod
+    def _early_lua() -> bool:
+        try:
+            version = json.loads(_out(["hyprctl", "version", "-j"])).get("version")
+        except (ValueError, TypeError, AttributeError):
+            return False
+        return bool(re.match(r"^v?0\.(55|56)\.", str(version)))
 
     def _listen(self) -> None:
         me = os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
+        self.early_lua = self._early_lua()
         for base in (Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "hypr", Path("/tmp/hypr")):
             s = socket.socket(socket.AF_UNIX)
             s.settimeout(2)
@@ -320,16 +346,48 @@ class HyprKeys:
         def read() -> None:
             try:
                 for line in s.makefile("r", errors="replace"):
-                    if m := re.fullmatch(r"custom>>terppilot-(\S+)-(down|up)", line.strip()):
-                        self.on(m[1], m[2] == "down")
+                    self._event(line.strip())
             except (OSError, ValueError):
                 pass
+            finally:
+                self.unbind("talk")             # the socket can go away before the key comes up
         threading.Thread(target=read, name="hypr-keys", daemon=True).start()
+
+    def _event(self, line: str) -> None:
+        if line == "configreloaded>>":
+            if reload_keys := self.reload:
+                reload_keys()
+            return
+        if not line.startswith("custom>>"):
+            return
+        with self.lock:
+            got = self.bound.get("talk")
+            tag, _, edge = line[8:].rpartition("-")
+            if not got or tag != got[3] or edge not in ("down", "up"):
+                return
+            down = edge == "down"
+            if self.held == down:
+                # Legacy bindrt can miss L-up if Ctrl or Alt came up first. A later press
+                # ends that hold without sending it. Ignore immediate keyboard repeats.
+                if down and not got[0] and time.monotonic() - self.pressed >= .5:
+                    self._cancel_hold()
+                return
+            if down:
+                self.pressed = time.monotonic()
+            self.held = down
+            self.on("talk", down)
+
+    def _cancel_hold(self) -> None:
+        self.held = False
+        if self.cancel:
+            self.cancel()
+        else:
+            self.on("talk", False)
 
     def _say(self, *words: str) -> bool:
         return _out(["hyprctl", *words]).strip() == "ok"
 
-    def _ours(self, name: str, combo: str) -> bool:
+    def _ours(self, name: str, combo: str) -> list[str]:
         """Unbind affects every action on a key. Leave shared and reassigned shortcuts alone."""
         *mods, key = re.split(r"\+(?=.)", combo)
         mask = sum(self.MASK[m] for m in mods)
@@ -340,12 +398,49 @@ class HyprKeys:
             here = [b for b in binds if b.get("modmask") == mask and str(b.get("key")).lower() == _xkb(key).lower()]
         except (ValueError, TypeError, AttributeError):
             raise Trouble("Hyprland did not list its shortcuts") from None
-        if any(_hypr_event(b) not in (f"terppilot-{name}-down", f"terppilot-{name}-up") for b in here):
+        events = [_hypr_event(b) for b in here]
+        if any(not e.startswith(f"terppilot-{name}-") for e in events):
             raise Trouble("another program uses that key already")
-        return bool(here)
+        return events
+
+    def current(self) -> bool:
+        """A reload can leave a working pair alone, remove it or replace it with the user's own key."""
+        if got := self.bound.get("talk"):
+            try:
+                return sorted(self._ours("talk", got[2])) == [got[3] + "-down", got[3] + "-up"]
+            except Trouble:
+                pass
+        return False
 
     def _remove(self, lua: bool, keys: str) -> bool:
         return self._say("eval", f"hl.unbind({json.dumps(keys)})") if lua else self._say("keyword", "unbind", keys)
+
+    @staticmethod
+    def _early_pair(keys: str, down: str, up: str) -> str:
+        """Before 0.57, release tests today's modifiers, not those at press time.
+        Arm a non-consuming release only for this key's exact press, in one Lua scope."""
+        key, press, release = map(json.dumps, (keys, down, up))
+        return f"""local up
+local function on_release()
+    if not up.enabled then return end
+    up:set_enabled(false)
+    return hl.dispatch(hl.dsp.event({release}))
+end
+local function on_press()
+    up:set_enabled(true)
+    return hl.dispatch(hl.dsp.event({press}))
+end
+up = assert(hl.bind({key}, on_release, {{ release = true, transparent = true, non_consuming = true, ignore_mods = true, description = {release} }}))
+up:set_enabled(false)
+local down = assert(hl.bind({key}, on_press, {{ description = {press} }}))"""
+
+    def _remove_if_ours(self, name: str, combo: str, lua: bool, keys: str, tag: str) -> None:
+        try:
+            events = self._ours(name, combo)
+            if events and all(e in (tag + "-down", tag + "-up") for e in events):
+                self._remove(lua, keys)
+        except Trouble:
+            pass                          # the user changed it, or Hyprland is gone
 
     def bind(self, name: str, combo: str) -> str:
         if self.sock is None:
@@ -353,12 +448,19 @@ class HyprKeys:
         *mods, key = re.split(r"\+(?=.)", combo)
         old_keys = " ".join(self.MODS[m] for m in mods) + ", " + _xkb(key)
         lua_keys = " + ".join([self.MODS[m] for m in mods] + [_xkb(key)])
-        down, up = f"terppilot-{name}-down", f"terppilot-{name}-up"
-        stale = self._ours(name, combo)
+        self.unbind(name)
         for way in (False, True) if self.lua is None else (self.lua,):
+            tag = f"terppilot-{name}-{secrets.token_hex(8)}"
+            down, up = tag + "-down", tag + "-up"
             keys = lua_keys if way else old_keys
-            if stale and not self._remove(way, keys):
+            if self._ours(name, combo) and not self._remove(way, keys):
                 continue
+            if way and self.early_lua:
+                if not self._say("eval", self._early_pair(keys, down, up)):
+                    self._remove_if_ours(name, combo, way, keys, tag)
+                    raise Trouble("Hyprland did not take that key")
+                self.lua = way
+                break
             if way:
                 press = ("eval", f"hl.bind({json.dumps(keys)}, hl.dsp.event({json.dumps(down)}), {{ description = {json.dumps(down)} }})")
                 release = ("eval", f"hl.bind({json.dumps(keys)}, hl.dsp.event({json.dumps(up)}), {{ release = true, transparent = true, description = {json.dumps(up)} }})")
@@ -367,28 +469,28 @@ class HyprKeys:
                 release = ("keyword", "bindrt", f"{keys}, event, {up}")
             if self._say(*press):
                 if not self._say(*release):
-                    self._remove(way, keys)
+                    self._remove_if_ours(name, combo, way, keys, tag)
                     raise Trouble("Hyprland did not take the key release")
                 self.lua = way
-                entry = (way, keys, combo)
                 break
         else:
             raise Trouble("Hyprland did not take that key")
-        if name in self.bound and self.bound[name][2] != combo:
-            self.unbind(name)
-        self.bound[name] = entry
+        with self.lock:
+            self.bound[name] = (way, keys, combo, tag)
         return combo
 
     def unbind(self, name: str) -> None:
-        if got := self.bound.pop(name, None):
-            way, keys, combo = got
-            try:
-                if self._ours(name, combo):
-                    self._remove(way, keys)
-            except Trouble:
-                pass                          # the user changed it, or Hyprland is gone
+        # Retire the event before IPC. A shared shortcut cannot safely be removed as a whole.
+        with self.lock:
+            got = self.bound.pop(name, None)
+            if got and self.held:
+                self._cancel_hold()
+        if got:
+            way, keys, combo, tag = got
+            self._remove_if_ours(name, combo, way, keys, tag)
 
     def close(self) -> None:
+        self.reload = None
         for n in list(self.bound):
             self.unbind(n)
         if self.sock:
@@ -495,6 +597,9 @@ class Hotkeys:
         self.down, self.up, self.escape, self.taken = down, up, escape, taken
         self.way, self.fixed = way, way is not None
         self.combo, self.note, self.name, self.why = "", "", "", []         # the key that works, and what the user should know about it
+        self.lock, self.changing, self.closed, self.wish = threading.RLock(), False, False, ""
+        self.changed: Callable[[], None] | None = None
+        self.cancel: Callable[[], None] | None = None
 
     @property
     def shown(self) -> str:
@@ -511,6 +616,34 @@ class Hotkeys:
 
     def use(self, wish: str = "") -> str:
         """Takes the key the user chose, or the first of CHOICES that nothing else uses. Gives the one that works, or "". `note` says what there is to say."""
+        with self.lock:
+            if self.closed:                       # a settings change queued before shutdown
+                return ""
+            self.wish, self.changing = wish, True
+            try:
+                return self._choose(wish)
+            finally:
+                self.changing = False
+
+    def _reloaded(self, way: HyprKeys) -> None:
+        # The socket reader handles reloads in order. A delayed notification for our own
+        # changes must not install a second pair or bring a closed backend back to life.
+        with self.lock:
+            if self.changing or self.way is not way:
+                return
+            if way.current() and (way.lua or not way.held):  # a legacy pair can survive a reload that lost its release
+                return
+            self.changing = True
+            try:
+                way.unbind("talk")         # discard a hold before scanning for alternatives
+                way.lua = None             # the new config can use the other dialect
+                self._choose(self.wish)
+            finally:
+                self.changing = False
+            if self.changed:
+                self.changed()
+
+    def _choose(self, wish: str) -> str:
         busy, want = self.taken(), norm(wish) if wish else ""
         self.note, self.why, old = "", [], self.combo
         if wish and not want:
@@ -520,6 +653,9 @@ class Hotkeys:
         for way in [self.way] if self.way else self._tries():
             if way is None:
                 continue
+            if isinstance(way, HyprKeys):
+                way.reload = lambda backend=way: self._reloaded(backend)
+                way.cancel = self.cancel
             if self.escape and hasattr(way, "escapes"):
                 try:
                     way.escapes(self.escape)
@@ -549,6 +685,9 @@ class Hotkeys:
                 return self.combo
             if not self.way:
                 _shut(way)
+        if isinstance(self.way, HyprKeys):
+            self.way.unbind("talk")
+            self.name = ""
         self.combo, self.note = "", (self.note + " " if self.note else "") + "No key could be set up. " + advice(kind(), order[0])
         return ""
 
@@ -560,9 +699,11 @@ class Hotkeys:
                 self.why.append(f"{name}: {e}")
 
     def close(self) -> None:
-        if self.way:
-            _shut(self.way)
-            self.way = None
+        with self.lock:
+            self.closed = True
+            if self.way:
+                way, self.way = self.way, None
+                _shut(way)
 
 
 def _shut(way: Any) -> None:

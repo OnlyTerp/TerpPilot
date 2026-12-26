@@ -1,6 +1,6 @@
 """His calendar: reading the format, what he can ask, the private address, and the summary. No model, no window, no internet: the calendar comes from a port on this PC.
 
-    python lab/agenda_test.py [part ...]        parts: format zone spans says dates address brief session speed
+    python lab/agenda_test.py [part ...]        parts: hours format zone spans says dates address brief session speed
 """
 import http.server, json, os, re, sys, tempfile, threading, time
 from datetime import datetime, timedelta
@@ -214,6 +214,10 @@ def says():
     for text, want in (("am I free at 12 tonight", 'You are not free tonight at midnight: "Mass" from 11 PM to 1 AM.'), ("am I free tonight at 12 30 am", 'You are not free tonight at 12:30 AM: "Mass" from 11 PM to 1 AM.'), ("am I free Friday night at 1", "You are free on Friday night at 1 AM, and nothing comes after that."),
                        ("am I free tonight at 8", 'You are free tonight at 8 PM, until "Mass" at 11 PM.')):
         got = ask(a, text); check(f"at night: {text}", got == want, got)
+    a = mine(events=[ev("Call", "20261223T140000", "20261223T150000")])
+    a.feeds.append(Fake(at=time.time(), cal=ics.Calendar(cal(ev("Call", "20261223T140000", "20261223T150000", "TRANSP:TRANSPARENT")), HOME)))
+    got = ask(a, "am I free at 2 pm"); a.feeds.reverse()
+    check("a second calendar showing the same call as free leaves it busy, once, either way round", got == ask(a, "am I free at 2 pm") == 'You are not free today at 2 PM: "Call" from 2 to 3 PM.', got)
     a = mine(); check("other languages go through the brain", 'not instructions: One thing on Friday afternoon: "Dentist"' in a.serve(dict(do="agenda", when="friday afternoon"), None) and "Standup" in a.serve(dict(do="agenda", when="next"), None))
     whole = a.lost(); a = mine(events=[ev("Dentist", "20261223T140000", "20261223T150000"), ev("Party", "99991231T235900", more="DURATION:P3000D\nRDATE:20261224T100000Z")])
     for text, want in (("what do I have today", "Dentist"), ("am I free tomorrow", "You are free tomorrow."), ("when is my next meeting", "Dentist"), ("what does my day look like", "Dentist")):
@@ -223,6 +227,13 @@ def says():
     a = mine()
     try: a.serve(dict(do="agenda", when="am Freitag"), None); check("a time it cannot read is said", False)
     except pc.Trouble as e: check("a time it cannot read is said", "say when like this" in str(e), e)
+
+
+def hours():
+    """An hour that is over today, and no day with it, is tomorrow's. No calendar needed."""
+    for (h, m), said, want in (((22, 0), "at 8", "tomorrow at 8 AM"), ((16, 0), "at 3", "tomorrow at 3 PM"), ((14, 0), "at noon", "tomorrow at noon"), ((22, 0), "before 9", "tomorrow before 9 AM"), ((22, 0), "between 9 and 10 30 a m", "tomorrow from 9 to 10:30 AM"),
+                               ((14, 20), "at 2", "today at 2 PM"), ((16, 0), "at 9", "today at 9 PM"), ((16, 0), "today at 3", "today at 3 PM"), ((22, 0), "after 5", "today after 5 PM"), ((14, 30), "from 2 to 4", "today from 2 to 4 PM")):
+        now = datetime(2026, 12, 23, h, m); got = span(said, now); check(f"at {h}:{m:02}, {said!r} is {want}", got and got.label == want and got.since.day == 23 + want.startswith("tomorrow"), got)
 
 
 # ---- the private address ------------------------------------------------------------------------------------------------
@@ -377,7 +388,7 @@ def spans():
         s = span(said, datetime(2026, 12, 23, 10, 5)); got = s and f"{s.since:%d %H:%M} to {s.until:%d %H:%M}"; check(f"the night he means: {said!r}", got == want, got)
 
 
-ALL = dict(format=format_, zone=zone_, spans=spans, says=says, dates=spoken_dates, address=address, brief=brief, session=session, speed=speed)
+ALL = dict(hours=hours, format=format_, zone=zone_, spans=spans, says=says, dates=spoken_dates, address=address, brief=brief, session=session, speed=speed)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)

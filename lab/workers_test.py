@@ -237,9 +237,26 @@ def gate():
     old.do_finish("It opens at seven."); late.do_finish("There are three of them."); old.heard, old.log.at, old.ended, still_.heard, told.heard = ago, ago, ago + 60, ago, ago; told.tell("and is the lift broken"); [x.save() for x in (old, still_, late)]
     import privacy; from types import SimpleNamespace as Plain; p = privacy.Privacy.__new__(privacy.Privacy); p.fresh = lambda s: None           # what "forget the last ten minutes" calls, with nothing else in it
     p.host = Plain(data=host.data, addons=dict(workers=t), s=Plain(file=None, notes=Plain(new={}), outside=Plain(now=True), terppilot=Plain(past=Plain(lock=threading.Lock(), done=[]))))
+    damaged = W.WORK / ".jobs/7.json"; damaged.write_text("[1]", "utf-8")
+    staged = [damaged.with_name(f"{told.id}{end}") for end in (".new", ".json.new")]
+    for path in staged: path.write_text(json.dumps(dict(home=t.home, ask="lift broken")))
     left = lambda: "".join(f.read_text("utf-8") for f in (W.WORK / ".jobs").glob("*")); before, held, now = left(), p.lately(time.time() - 600), left()
     check("forget the last ten minutes: what he told an agent since, and what it found, is in no note and on no list", all(x in before for x in ("knee clinics", "There are three", "lift broken")) and not held and not any(x in now for x in ("knee clinics", "There are three", "lift broken")) and late not in t.all and not any(f"work/{x.id}" in W.agentlog.BOOK.all for x in (late, told)) and f"work/{old.id}" in W.agentlog.BOOK.all, (held, now[-600:]))
+    check("a note without an owner stays, but does not stop him forgetting", damaged.exists() and p.host.s.goals > 0); damaged.unlink()
+    check("an agent still at work keeps its note, not an unfinished copy", (staged[0].with_suffix(".json")).exists() and not any(x.exists() for x in staged))
     check("an older one and those at work stay", "It opens at seven" in now and "ferry times" in now and t.all == [old, still_, told] and still_.state == told.state == "working", [x.name for x in t.all])
+    note = damaged.with_name(f"{told.id}.json"); told.private = False; told.save()
+    with note.open("rb") as lock:
+        check("if a running agent's note cannot be replaced, forget says which one", note.name in p.notes(time.time() - 600) and b"lift broken" in lock.read())
+    check("on a second try the note is private", not p.notes(time.time() - 600) and "lift broken" not in note.read_text("utf-8"))
+    foreign = damaged.with_name("abcd1234.json.new")
+    foreign.write_text(json.dumps(dict(home=t.home + "-other", ask="not ours")), "utf-8")
+    for path in staged: path.write_bytes(b'{"ask":"unfinished')
+    held = W.clear(t.home, time.time() - 600, {x.id for x in t.all})
+    check("truncated copies are reported, a sibling name is not proof of ownership", sorted(held) == sorted(x.name for x in staged) and all(x.read_bytes() == b'{"ask":"unfinished' for x in staged) and foreign.exists() and note.exists(), held)
+    for path in [foreign, *staged]: path.unlink()
+    damaged.write_text(json.dumps(dict(home=t.home, ended="unknown")))
+    check("a damaged date cannot stop the rest or cost him an older note", damaged.name in p.notes(time.time() - 600) and damaged.exists()); damaged.unlink()
     told.save(); note = W.WORK / ".jobs" / f"{old.id}.json"; held = open(note, "rb"); real, W.Path.unlink = W.Path.unlink, lambda s, *a, **m: (_ for _ in ()).throw(PermissionError("in use")) if s == note else real(s, *a, **m)
     check("one that another program holds is named", note.name in p.notes(0), note.name); W.Path.unlink = real; held.close()
     told.private = False; told.save(); p.host.addons.clear(); note = W.WORK / ".jobs" / f"{told.id}.json"; note.write_text(json.dumps(dict(json.loads(note.read_text("utf-8")), ended=time.time() - 3600)), "utf-8"); p.lately(time.time() - 600); stays = bool(left()); p.lately(0); check("agents that are switched off: their notes go all the same", stays and not left(), left()[-600:]); p.host.addons["workers"] = t
@@ -251,7 +268,18 @@ def gate():
             check(f"not a folder to hand over: {folder}", False)
         except pc.Trouble:
             check(f"not a folder to hand over: {folder}", True)
-    check("Downloads is a folder he can name", W.place("Downloads").is_dir())
+    from unittest.mock import patch
+    from pywintypes import com_error
+    from win32com.shell import shell, shellcon
+    redirected = SCRATCH / "Moved downloads"
+    redirected.mkdir(exist_ok=True)
+    with patch.object(shell, "SHGetKnownFolderPath", return_value=str(redirected)) as known:
+        check("Downloads follows its Windows location", W.place("Downloads") == redirected.resolve())
+        known.assert_called_once_with(shellcon.FOLDERID_Downloads, 0, None)
+    with patch.object(shell, "SHGetKnownFolderPath", side_effect=com_error(-2147024894, "offline", None, None)):
+        try: W.place("Downloads")
+        except pc.Trouble as error: check("a missing redirected folder is not guessed", "Downloads" in str(error))
+        else: check("a missing redirected folder is not guessed", False)
     w.close_with("stopped", "")
     team.all.append(w)
     for text, want in (("what are the agents working on", "status"), ("how are my agents doing", "status"), ("are the agents done yet", "status"), ("stop the agents", "stop"), ("stop all the agents", "stop"),
@@ -405,7 +433,7 @@ def results():
         check(f"says why: {text[:30]}", want in W.sorry(text) and "Error" not in W.sorry(text), W.sorry(text))
     import brain, sent
     for text in ("You've hit your limit \u00b7 resets 5pm", "You've reached your Opus limit \u00b7 resets 5pm", "You're out of extra usage \u00b7 resets 5pm", "You're out of usage credits", "Your org is out of usage", "Credit balance is too low"):
-        e = RuntimeError(text); check(f"a plan that is used up is called that: {text}", brain.plainly(e) == text + "." and "used up" in W.sorry(text) and sent.wrong(e) == "It ran out", (brain.plainly(e), W.sorry(text), sent.wrong(e)))
+        e = RuntimeError(text); check(f"a plan that is used up is called that: {text}", re.search(r"^Your Claude (?:plan is used up|account has no credit left)", brain.plainly(e)) and ("It resets 5pm" in brain.plainly(e)) == ("5pm" in text) and "used up" in W.sorry(text) and sent.wrong(e) == "It ran out", (brain.plainly(e), W.sorry(text), sent.wrong(e)))
     check("and an ordinary crash is not", "once more" in brain.plainly(RuntimeError("KeyError 'x'")))
     t, spoke = Pretend(host), host.spoke
     x = begun(t, name="report", ask="look into https://given.example.net/a and write a report")

@@ -27,6 +27,12 @@ def words_alone():
     for both in ("Allow essential and optional cookies", "Accept necessary & analytics", "Accept required, functional and marketing cookies"):          # it was pressed as the no
         got = said([T(ask), B("Only allow essential cookies"), B(both)], "no"); check(f"all of them is no no: {both}", got == "Only allow essential cookies" and said([T(ask), B(both)], "no") is None, got)
     for no in ("Accept necessary and close", "Accept essential and continue", "Allow necessary and functional cookies", "Accept necessary and dismiss", "Accept only essential cookies, and decline the rest"): check(f"still a no: {no}", said([T(ask), B("Accept all"), B(no)], "no") == no)
+    for paid in ("Reject and subscribe for €3", "Reject and become a member", "Continue without consent for 4,99 EUR", "Continue without ads", "Ablehnen und abonnieren", "Ablehnen und kostenpflichtig weiterlesen", "Ablehnen (werbefrei für 3,99 EUR)", "Ablehnen mit PUR",
+                 "Refuser et s’abonner", "Refuser et devenir membre", "Rifiuta e accedi a pagamento", "Rechazar y acceder al contenido de pago", "Weigeren en lid worden", "Odrzuć i wykup dostęp", "拒否して有料プランに進む", "拒否して購読する", "拒否(月額500円)", "同意せずに有料会員になる"):
+        got = said([T(ask), B("Accept all"), B(paid)], "no"); check(f"a no with a price is no no: {paid}", got is None, got or "")
+    for no in ("Reject all & close", "Reject all optional cookies", "Ablehnen und schließen", "Refuser tous les cookies", "Continuer sans accepter", "Rechazar todas las cookies", "Rifiuta tutti i cookie", "Alles weigeren", "Rejeitar todos", "Odrzuć wszystkie", "I don’t accept", "すべて拒否", "拒否する", "同意しない", "必須Cookieのみ", "必要なCookieのみ許可"):
+        check(f"a plain no in every language: {no}", said([T(ask), B("Accept all"), B(no)], "no") == no)
+    sell = "Do not sell or share my personal information"; check("that one opens the settings on real notices, see cookies_test.py, so it is no no", said([T(ask), B("Accept all"), B(sell)], "no") is None and said([T(ask), B("Accept all"), B(sell)], "more") == sell)
     check("the settings", said([T(ask), B("Accept"), B("Manage options")], "more") == "Manage options" and said([T(ask), B("Accept"), B("Cookie settings")], "more") == "Cookie settings")
     check("a saved choice", said([T("Your cookie choices"), B("Allow all"), B("Accept selected")], "save") == "Accept selected" and said([T("Your cookie choices"), B("Allow all"), B("Confirm my choices")], "save") == "Confirm my choices")
     check("a section of the settings is no no", said([T(ask), B("Accept all"), B("Strictly Necessary Cookies")], "no") is None)
@@ -34,6 +40,12 @@ def words_alone():
     check("an invitation is no notice", overlay.notice([T("Sam invites you to lunch"), B("Accept"), B("Decline")]) is None)
     box = (0, 0, 500, 500)
     check("what closes a popup", [r["label"] for r in overlay.closer([T("Join us"), B("Sign up"), B("No thanks"), B("Closed deals"), B("Close account"), B("Skip to checkout")], box)] == ["No thanks"])
+    shut = "Schließen", "Nein, danke", "Nicht jetzt", "Vielleicht später", "Fermer", "Non merci", "Plus tard", "Cerrar", "No, gracias", "Ahora no", "Chiudi", "No grazie", "Sluiten", "Nee, bedankt", "Fechar", "Não, obrigado", "Zamknij"
+    got = [r["label"] for r in overlay.closer([B(x) for x in shut], box)]; check("what closes a popup in other languages", got == list(shut), str(set(shut) - set(got)))
+    also = "Konto schließen", "Ticket schließen", "Nein, danke, kündigen", "Später bezahlen", "Fermer le compte", "Cerrar sesión", "Cerrar la cuenta", "No, gracias, cancelar", "Chiudi conto", "Nein", "Sluiten en verwijderen"
+    got = [r["label"] for r in overlay.closer([B(x) for x in also], box)]; check("and what does more than that is not pressed on the way", got == [], str(got))
+    wait = "Loading...", "Wird geladen…", "Bitte warten", "Einen Moment bitte", "Chargement en cours…", "Veuillez patienter", "Cargando...", "Un momento, por favor", "Caricamento in corso", "Even geduld", "Carregando", "Ładowanie…"
+    got = [x for x in wait if not overlay.waiting([T(x)])]; check("a page that only says it is loading, in other languages", not got and not overlay.waiting([T("Laden"), T("Der Wagen wird geladen und fährt dann nach Hamburg weiter"), T("Un momento inolvidable en la playa")]), str(got))
     check("not while his own words are in it", overlay.closer([B("subject", "Edit", value="Dear Ada"), B("Close")], box) == [])
     check("human or not", bool(overlay.HUMAN.search("Verify you are human")) and bool(overlay.HUMAN.search("I'm not a robot")) and not overlay.HUMAN.search("The human body"))
     s = surf.Surf(types.SimpleNamespace()); page = types.SimpleNamespace(tap=1, app="chrome.exe", at=dict(window_id=1)); s.last = surf.Last(1, "", "refund", 0, time.time())
@@ -52,6 +64,11 @@ def words_alone():
     tabs = [dict(label=x, id=n, selected=not n) for n, x in enumerate(("Inbox (4) - Gmail", "Invoice 2291 - Northbank Billing", "Flights Lisbon to Oslo", "Oslo weather", "The Voice - finals"))]
     pick = lambda x: (reflex.tab_with(x, tabs) or {}).get("id")
     check("the tab by words in its name", pick("invoice") == 1 and pick("invoices") == 1 and pick("the flights to lisbon") == 2 and pick("oslo") is None and pick("voice") == 4 and pick("recipe") is None and pick("the") is None)
+    invoices = [dict(label=x, selected=False) for x in ("Invoice 42", "Invoice 42 2025", "Invoice 42 2026-03-05")]
+    check("a tab name is not a dated file", all(reflex.tab_with("invoice 42", [invoices[0], other]) is invoices[0] and
+          reflex.tab_with("invoice 42", [other]) is None for other in invoices[1:]))
+    versions = [dict(label=x, selected=False) for x in ("Version 2.3", "Version 2.2 notes")]
+    check("the tab for version 2.2", not reflex.tab_with("version 2 2", versions[:1]) and reflex.tab_with("version 2 2", versions) == versions[1])
     mail = [dict(label=x, id=n, selected=not n) for n, x in enumerate(("Weekly news", "Inbox (2) - me@example.com - Gmail", "Best email clients - PCMag", "Order 12 - ada@example.com - Gmail"))]; other = mail + [dict(label="Mail - Ada - Outlook", id=4, selected=False)]
     r = [(reflex.tab_with(*x) or {}).get("id") for x in (("mail", mail[:3]), ("my e mail", mail[:3]), ("my inbox", mail[:3]), ("mail about order 12", mail), ("mail", mail, {mail[3]["label"]: 9}), ("mail", other), ("mail", mail[::2]))]
     check("the tab with his mail, also when that is Gmail", r == [1, 1, 1, 3, 3, 4, None], r)
@@ -62,6 +79,15 @@ def words_alone():
     check("no tab is his mail: it says so, and does not stop at a page that asks for an address", said == ["none of your tabs is your mail"] * 3 and not pressed, (said, pressed))
     x = types.SimpleNamespace(tap=1, tabs=[dict(t, role="TabItem") for t in tabs], body=[], at=dict(window_id=1)); r = reflex.find("go to the billing tab", x); check("go to the billing tab", bool(r) and r.kind == "tab" and r.value["id"] == 1)
     loading_tab()
+    # The next rows may be there already when the page first answers after a scroll.
+    scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=0, CurrentVerticalViewSize=50)
+    scroll.SetScrollPercent = lambda x, y: setattr(scroll, "CurrentVerticalViewSize", 25)
+    real = surf.pages.scrolling, surf.places
+    surf.pages.scrolling, surf.places = lambda doc: scroll, lambda p, text: [text] if scroll.CurrentVerticalViewSize == 25 else []
+    try:
+        s.check = lambda: None
+        check("words in rows loaded at once", s.further(types.SimpleNamespace(doc=1), "lighthouse", 3) == ["lighthouse"])
+    finally: surf.pages.scrolling, surf.places = real
 
 
 def loading_tab():

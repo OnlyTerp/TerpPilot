@@ -78,6 +78,7 @@ class Book:
     def __init__(self):
         self.lock, self.path = threading.RLock(), None
         self.now, self.days, self.plans, self.warned = Count(), {}, {}, {}
+        self.ends = {}                          # plan -> when it starts again, once its service has said that it is used up
         self.since, self.saved, self.dirty = None, 0.0, False       # since: up to when the open call is counted, on a clock that nobody sets
 
     # ---- the file -----------------------------------------------------------
@@ -99,10 +100,10 @@ class Book:
             self.saved, self.dirty = time.monotonic(), False
             self.drop()
             text = json.dumps({d: x.told() for d, x in self.days.items()})
-        try:
-            pc.keep(self.path, text)
-        except pc.Trouble:                      # a full disk: it is counted on, and tried again
-            self.dirty = True
+            try:                                # forget must wait for this copy to reach the disk
+                pc.keep(self.path, text)
+            except pc.Trouble:                  # a full disk: it is counted on, and tried again
+                self.dirty = True
 
     def drop(self):
         """By their date, not by how many there are: this program can run for weeks and be used on Sundays only."""
@@ -183,6 +184,8 @@ class Book:
     def claude(self, info):
         """And as Claude Code tells it, after an answer."""
         name = lambda kind: window(dict(five_hour=300, seven_day=10080).get(kind)) if kind in ("five_hour", "seven_day") else "this week, " + kind.removeprefix("seven_day_").replace("_", " ")
+        if info.get("status") == "rejected" and info.get("resetsAt"):
+            self.ends["Claude"] = info["resetsAt"]
         several = info.get("unifiedWindows") or ({info["rateLimitType"]: info} if info.get("rateLimitType") and info.get("utilization") is not None else {})
         self.plan("Claude", [(name(k), 100 * w["utilization"], w.get("resetsAt")) for k, w in several.items() if w.get("utilization") is not None])
 

@@ -59,6 +59,34 @@ def test_names(heard, meant):
     assert ears.mend(heard, NAMES) == meant
 
 
+@pytest.mark.parametrize("heard, names, meant", [
+    ("open git hub", ["GitHub", "GITHUB"], "open GitHub"),
+    ("open git hub", ["GITHUB", "GitHub"], "open GITHUB"),
+    ("open git, hub", ["GitHub"], "open git, hub"),
+    ("save", ["Save"], "save"),
+    ("Open coobek.", ["Kubek"], "Open Kubek."),
+    ("open git hub desktop", ["GitHub", "GitHub Desktop"], "open GitHub Desktop"),
+    ("Open git hub", ["Githib", "GitHub"], "Open GitHub"),
+])
+def test_name_boundaries_and_ties(heard, names, meant):
+    assert ears.mend(heard, names) == meant
+
+
+def test_pronounce_each_span_once(monkeypatch):
+    calls = []
+    original = ears.sounds
+
+    def count(word):
+        calls.append(word)
+        return original(word)
+
+    monkeypatch.setattr(ears, "sounds", count)
+    names = [f"ProjectModule{i}" for i in range(100)]
+    heard = "switch to obsidean notes"
+    assert ears.mend(heard, names) == heard
+    assert len(calls) <= len(names) + 3 * len(heard.split())
+
+
 # ---- the own voice in the microphone ----
 
 SAID = "I looked through your mail. There are three new messages from Priya, and one of them is about the invoice."
@@ -160,6 +188,40 @@ def test_held_key_ignores_pauses(hearing):
     assert not [x for x in got if x[1]]
     e.hold(False)
     assert until(lambda: [x for x in got if x[1]]) == [("Open Firefox.", True)]
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_old_release_cannot_finish_a_new_hold(monkeypatch, stopped):
+    alarms, edges = [], []
+
+    class Timer:
+        def __init__(self, delay, fn):
+            self.fn = fn
+
+        def start(self):
+            alarms.append(self.fn)
+
+    monkeypatch.setattr(talk.threading, "Timer", Timer)
+    t = talk.Talk(dict(ears="off", voice="off", echo="off"))
+    monkeypatch.setattr(t.ears, "warm", lambda: None)
+    monkeypatch.setattr(t.ears, "hold", edges.append)
+    try:
+        t.live = True                         # no microphone
+        t.press()
+        t.release()
+        t.release()
+        assert len(alarms) == 1
+        if stopped:
+            t.stop()
+            t.live = True
+        t.press()
+        alarms[0]()
+        assert t.held and edges == [True, True]
+        t.release()
+        alarms[-1]()
+        assert not t.held and edges == [True, True, False]
+    finally:
+        t.close()
 
 
 def test_a_very_long_one_is_whole(hearing):

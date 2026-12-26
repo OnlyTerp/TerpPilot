@@ -22,6 +22,7 @@ for text, want in {
     "The meeting is at 14:30 on 2026-12-23.": "The meeting is at 2 30 P M on December 23, 2026.",
     "From 9:05 a.m. to 3:00 PM": "From 9 oh 5 A M to 3 P M", "He left at 4 p.m.": "He left at 4 P M.", "On 12/25/2026 or by 12/25": "On December 25, 2026 or by December 25",
     "It costs $1,250.50, down from $1.2M.": "It costs 1,250 dollars and 50 cents, down from 1.2 million dollars.", "$0.99, €3 and £3.01": "99 cents, 3 euros and 3 pounds and 1 penny",
+    "12,50 € and €0,01": "12 euros and 50 cents and 1 cent", "1.234,56 € or 1\u202f234,56 €": "1,234 euros and 56 cents or 1,234 euros and 56 cents", "€1,234.56": "1,234 euros and 56 cents",
     "A plan for $5/month, or a $5 coupon": "A plan for 5 dollars a month, or a 5 dollar coupon", "$10-20 or 20€": "10 to 20 dollars or 20 euros", "He owes -$20": "He owes minus 20 dollars",
     "See https://github.com/OnlyTerp/TerpPilot/issues/12?tab=all#x for more.": "See a page on github dot com for more.", "Go to example.com/pricing.": "Go to example dot com slash pricing.",
     "Mail ada.lovelace@example.com today.": "Mail ada dot lovelace at example dot com today.",
@@ -154,7 +155,7 @@ class Shop(http.server.BaseHTTPRequestHandler):
     def log_message(s, *_): pass
 shop = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Shop); threading.Thread(target=shop.serve_forever, daemon=True).start()
 p = list(configure.SPEAKERS["kokoro"]); p[3] = f"http://127.0.0.1:{shop.server_port}/"; configure.SPEAKERS["kokoro"] = p; ran = []; answers = iter(("", "n", "yes", "y"))
-configure.parts = types.SimpleNamespace(HERE=home / "his", read=lambda: dict(voice=dict(use="local"))); configure.subprocess = types.SimpleNamespace(run=lambda a, **k: ran.append(a) or types.SimpleNamespace(returncode=0)); had, builtins.input = builtins.input, lambda *_: next(answers)
+configure.parts = types.SimpleNamespace(**{**vars(parts), "HERE": home / "his", "read": lambda: dict(voice=dict(use="local")), "way_out": lambda host: {}}); configure.subprocess = types.SimpleNamespace(run=lambda a, **k: ran.append(a) or types.SimpleNamespace(returncode=0)); had, builtins.input = builtins.input, lambda *_: next(answers)
 def fetch():
     try: configure.speaker("kokoro", False)
     except SystemExit: return False

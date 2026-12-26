@@ -17,6 +17,7 @@ from ctypes import wintypes as w
 import comtypes
 import numpy as np
 
+import access
 import envelope
 import gaming
 import native
@@ -143,8 +144,11 @@ class Pins:
             self.off, self.pins = kept.get("off") is True, [dict({n: x[n] for n in ("kind", "on", "note", "title", "app", "url") if isinstance(x.get(n), str)}, id=i, at=x["at"] if isinstance(x.get("at"), (int, float)) else 0) for i, x in enumerate(good, 1)]
         except Trouble:
             return False
-        except (ValueError, KeyError, TypeError, AttributeError):       # he may have broken it while editing, and may want to repair it
-            pc.aside(self.path)
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            try:
+                self.path.rename(self.path.with_name("pins.unreadable.json"))   # Windows refuses to overwrite a previous recovery copy
+            except OSError:
+                return False
         return True
 
     # ---- what he says ------------------------------------------------------
@@ -356,12 +360,27 @@ class Pins:
     def lately(self, since):
         """He wants everything from then on forgotten. Gives the file, if another program holds it."""
         with self.lock:
+            if self.unread:                      # the file was held at the start, so the empty list says nothing
+                self.unread = not self.load()
+                if self.unread:
+                    return [self.path.name]
+                self.begin()
+            held = []
+            if since:                           # a full wipe removes the memory folder itself
+                recovery = self.path.with_name("pins.unreadable.json")
+                try:
+                    if recovery.stat().st_mtime >= since:
+                        held.append(recovery.name)       # no way to tell which notes it still contains
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    held.append(recovery.name)
             if any(x.get("at", 0) >= since for x in self.pins):
                 try:
                     self.keep([x for x in self.pins if x.get("at", 0) < since])
                 except Trouble:
-                    return [self.path.name]
-        return []
+                    held.append(self.path.name)
+        return held
 
     def stop(self):
         pass                                    # "stop" ends what is being done. The notes are his
@@ -715,7 +734,7 @@ class Pins:
 # ---- what it looks like --------------------------------------------------------
 def slip(rects, notes, at, hwnd, others=()):
     """A thin line under the words, and a small note where the window is empty: (parts, box of the note). In the pixels of that monitor."""
-    pen = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"])
+    pen = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"], large=access.large())
     e, size = pen.e, 14 * pen.e
     rows = [r for text in notes for r in scene.wrap(text, size, 270 * e, 500)]
     if len(rows) > 6:

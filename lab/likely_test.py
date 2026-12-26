@@ -40,6 +40,7 @@ def plain():
     check("an empty screen changes nothing", Likely([]).mend("Add Priya", Willing()) == "Add Priya"); check("nothing heard", Likely(desk).mend("", Willing()) == "")
 
     said_aloud()
+    still_shown()
 
     shut = []; desk = Fake(front=7, names=lambda front: ["Priya Nair", "Khruangbin"]); a = Around(desk, lambda: ["Biscuit"], lambda: shut)
     a.look(); time.sleep(.1)
@@ -64,6 +65,28 @@ def plain():
     s.better("Add a lamp for Priya Nair, and two chairs."); check("but what it has more than the ears does", "two chairs" in head.text, head.text)
 
 
+def still_shown():
+    import page, scribe
+    labels, taught, own = ["Kubek"], ["Marlo"], list(scribe.OWN)
+    desk = Fake(front=7, shy=lambda h: False, inside=lambda h: labels[:], names=lambda h: [])
+    a = Around(desk, taught=lambda: taught); a.far = True; a.look()
+    check("the window and his list", a.hints() == own + ["Marlo", "Kubek"])
+    labels[:] = ["Another tab"]
+    check("a new tab in the same window before ElevenLabs gets the names", a.hints() == own + ["Marlo"], a.hints())
+    labels[:] = ["Kubek", "Three new mails"]
+    check("something else on the page has changed, and the name still stands there", a.hints() == own + ["Marlo", "Kubek"], a.hints())
+    labels[:] = [page.Typed("Kubek")]
+    check("the same word now stands only in a box", a.hints() == own + ["Marlo"] and "Kubek" not in str(a.prompt()), (a.hints(), a.prompt()))
+    labels[:] = ["Kubek"]; taught.clear()
+    check("a word taken out of his list stays here", a.hints() == own + ["Kubek"], a.hints())
+    taught.append("Marlo"); desk.shy = lambda h: True
+    check("a private browser window shares neither labels nor taught words", a.hints() == own and not a.prompt())
+    desk.shy = lambda h: False; a.sharing = lambda: False
+    check("the call ended before the request", a.hints() == own and not a.prompt())
+    a.sharing = lambda: True; desk.shy = lambda h: setattr(desk, "front", 8)
+    check("another window came up during the check", a.hints() == own)
+
+
 def one_list_of_words(s):
     """A name taught for dictation is known in a call, and the other way round. Neither file is touched."""
     import app, dictate, json, scribe, tempfile
@@ -74,7 +97,7 @@ def one_list_of_words(s):
         s.notes.add("My dog is called Biscuit"); got = s.own_words(); check("a call knows both lists, only as they are written right", got == ["Yavuz", "Claude Code", "Siobhan", "Zsofia", "Priya Nair", "My dog is called Biscuit"], got)
         a = Around(Fake(front=7, names=lambda front: []), s.own_words); a.look(); time.sleep(.1); text = a.mend("Add a lamp for Yavooz", Willing(), 1); check("a name from the settings is heard in a call", text == "Add a lamp for Yavuz", text)
         check("what is only heard wrong is no name to listen for", not {"cloud code", "shivaun", "pre and air"} & {n.casefold() for n in a.likely.names}, a.likely.names)
-        hidden, shut, own = [], [], list(scribe.OWN); desk = Fake(front=7, names=lambda front: [], private=lambda front: bool(hidden), inside=lambda front: ["Kubek"])
+        hidden, shut, own = [], [], list(scribe.OWN); desk = Fake(front=7, names=lambda front: [], shy=lambda front: bool(hidden), inside=lambda front: ["Kubek"])
         def told(words=lambda: [right for _, right in s.taught_words()], far=True):
             a = Around(desk, s.own_words, lambda: shut, words); a.far = far; a.look(); time.sleep(.1); return a.hints()
         check("ElevenLabs is told the words from the settings and the window's names, no notes and nothing of words.txt", told() == own + ["Siobhan", "Claude Code", "Yavuz", "Kubek"], told())

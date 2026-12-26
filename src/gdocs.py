@@ -9,12 +9,14 @@
 No sign-in, no key, no setting of his is touched, and the clipboard is not used.
 """
 import collections
+import ctypes as c
 import functools
 import json
 import re
 import threading
 import time
 import unicodedata
+from urllib.parse import parse_qsl, urlsplit
 
 import page                                 # first: it decides how COM runs in this program
 import comtypes
@@ -24,8 +26,9 @@ import gecko
 import habits
 import undo
 from across import BROWSERS, COLUMN, GRID, ITEM, ROW, Across, Table, alike, flat
+from cues import JOINS
 from listen import whole
-from pilot import Stop
+from pilot import Halt, Stop
 from office import MANY, boxed, called, cut, letters, number
 from pc import Declined, Trouble
 
@@ -35,11 +38,14 @@ TITLE = re.compile(r"(?i)[ -]+(?:google (?:sheets|tabellen)|planilhas google|fog
 FILE = r"/(?:a/[\w.-]+/|u/\d+/)?(spreadsheets|document)/(?:u/\d+/)?d/(?!e/)[\w-]+(?=/(?:edit|view)\b)"
 SPAN = 30066, 30067                         # over how many rows and columns a cell goes
 PUT = re.compile(r"(?i)\W*(?:(?:(?:can|could) you|please|okay|ok|just)\W+)*(?:put|enter|type|write) (?P<v>-?[$€£]?-?\d(?:[\d.,]*\d)?%?) (?:in|into)(?: cell)? (?P<at>[a-z]{1,2} ?[1-9]\d{0,4})(?:,? please)?[.!?]?")
+WITH = r"-?[$\u20ac\u00a3]? ?(?:\d+|\d{1,3}(?:[.,]\d{3})+)%s\d{1,2}(?: ?[$\u20ac\u00a3%%])?"      # a number with a point in it, or with the comma that much of the world has there
 EMPTY = "\ufffc"                            # how the text of a page says that there is something without words, such as an empty cell
 SLOW = 8000                                 # cells that may be asked for one by one, half a millisecond each
 MOST = 2000                                 # cells that are typed into in one step
 PIECE = 5500                                # letters the planner gets at once
 QUOTES = str.maketrans("\u2018\u2019\u201c\u201d\u00a0", "''\"\" ")
+JOINED = JOINS + "\u31f0-\u31ff\uff66-\uff9f\U00020000-\U000323af"     # also small and half-width kana, and supplementary Han
+RUN = re.compile(f"[{JOINED}]+")
 DAYS = re.compile(r"(?i)\d{4}-\d\d?-\d\d?|\d\d?([/.-])\d\d?\1\d{2,4}|\d\d?:\d\d(:\d\d)?( ?[ap]m)?|[^\W\d]{3,9}\.? \d\d?(,? \d{4})?|\d\d?\.? [^\W\d]{3,9}( \d{4})?")
 KEPT = re.compile(r"(?i)\d+[/.: -]+\d+[\d/.: -]*( ?[ap]m)?")      # a date or a time the way the bar shows it
 
@@ -80,6 +86,13 @@ def money(text):
 
 def held(want, got):
     """Is that what was put in? The bar shows a formula as it is written, and a date or a time in the sheet's own way."""
+    if isinstance(want, undo.Begun) or isinstance(got, undo.Begun):
+        return want == got              # no folding case, spaces, line breaks or literal formulas for a partial edit
+    if str(want).lstrip().removeprefix("'").startswith("="):
+        def formula(text):              # spaces and capitals in quoted text are part of the value
+            parts = re.split(r"""("[^"]*"|'[^']*')""", str(text).strip().removeprefix("'"))
+            return [part if i % 2 else "".join(part.split()).casefold() for i, part in enumerate(parts)]
+        return formula(want) == formula(got)
     want, got = flat(want).removeprefix("'"), flat(got).removeprefix("'")
     if re.fullmatch(r"[-+\d.,$\u20ac\u00a3% ]+", want + got):       # 8,5 is not 85, and 5 dollars are not 5 euros
         if money(want) and money(got) and money(want) != money(got):
@@ -87,8 +100,6 @@ def held(want, got):
         want, got = (x.replace(".", "").replace(",", ".") if re.search(r",(?!\d{3}(?!\d))", x) else x for x in (want, got))
     if alike(want, got) or want[-1:] == got[-1:] == "%" and alike(want[:-1], got[:-1]):
         return True
-    if want[:1] == "=":
-        return "".join(want.split()).casefold() == "".join(got.split()).casefold()
     if DAYS.fullmatch(want) and KEPT.fullmatch(got):
         there = [int(x) for x in re.findall(r"\d+", got)]
         return all(int(x) in there or int(x) + (1900 if len(x) == 2 and int(x) > 29 else 2000) in there for x in re.findall(r"\d+", want))
@@ -198,6 +209,57 @@ class Paper:
         self.text = "\n".join(self.lines)
 
 
+def document_tab(url):
+    """An empty name means the default tab. Missing or conflicting values for a named tab are ambiguous."""
+    address = urlsplit(url)
+    tabs = [v for part in (address.query, address.fragment) for k, v in parse_qsl(part, keep_blank_values=True) if k == "tab"]
+    if not tabs:
+        return ""
+    if len(tabs) == 1 and re.fullmatch(r"[\w.-]+", tabs[0]):
+        return tabs[0]
+    return None
+
+
+def joined_count(text):
+    """Windows ICU uses the dictionaries for the scripts it encounters, even in a mixed document."""
+    problem = Trouble("I could not separate the words in this writing, so I cannot give a word count")
+    try:
+        icu = c.CDLL("icu.dll", winmode=0x800)       # only the copy in System32
+        icu.ubrk_open.restype = c.c_void_p
+        icu.ubrk_open.argtypes = [c.c_int, c.c_char_p, c.c_wchar_p, c.c_int32, c.POINTER(c.c_int)]
+        for f in (icu.ubrk_next, icu.ubrk_getRuleStatus, icu.ubrk_close):
+            f.argtypes = [c.c_void_p]
+        icu.ubrk_close.restype = None
+    except (OSError, AttributeError):
+        raise problem from None
+    data, error = c.create_unicode_buffer(text), c.c_int()
+    it = icu.ubrk_open(1, b"", data, len(data) - 1, c.byref(error))       # UBRK_WORD, in UTF-16 units
+    if not it:
+        raise problem
+    try:
+        if error.value > 0:
+            raise problem
+        n = 0
+        while icu.ubrk_next(it) != -1:
+            if icu.ubrk_getRuleStatus(it) >= 100:        # number, letter, kana or ideograph, skipping punctuation
+                n += 1
+        if not n and any(x.isalnum() for x in text):
+            raise problem
+        return n
+    finally:
+        icu.ubrk_close(it)
+
+
+def word_count(text):
+    """Separate only the runs written without spaces. One-word, Ada's and 1,200.50 still count as one each."""
+    runs = RUN.findall(text)
+    n = 0
+    if runs:
+        n = joined_count("\n".join(runs))
+        text = RUN.sub(" ", text)
+    return n + sum(any(c.isalnum() for c in word) for word in text.split())
+
+
 class Gdocs:
     WHOLE = True                                # quick gets his words as they are: without its marks, -5 would be 5
     DO, PROMPT = {"gsheet", "gdoc"}, ""         # the planner is told in seen, and only while such a page is in front
@@ -207,11 +269,14 @@ class Gdocs:
 They are checked here, so end with done and no checks. For a question about the sheet use page."""
     DOC = """Its text is not among the controls:
 {"do":"gdoc","read":1}   the first part of it, 2 the next; then look.
+{"do":"gdoc","count":"words"}   the word count of the saved text of the current tab; then look.
+{"do":"gdoc","find":"bank transfer"}   how often and where those whole words occur in the saved text of the current tab, ignoring capitals. Only reads; then look.
 {"do":"gdoc","add":"First paragraph.\\nSecond one.","at":"end"}   new paragraphs at the "end" or the "start". It is checked here, so end with done and no checks. type writes where his cursor is.
-For a question about the text use page."""
+For other questions about the text use page."""
 
     def __init__(self, host):
         self.lock = threading.RLock()
+        self.commas = set()                     # the files that write 8,5
         self.host, self.kept, self.last, self.loose = host, {}, "", None       # kept: what was read last in each window; loose: what was typed and not seen yet
         self.wrote = None, 0.0, {}              # the last cells that were filled in: in which sheet, when, what
         self.lags, self.of, self.ended = collections.deque(maxlen=8), None, 0.0          # how late the bar with the text was the last few times, in which sheet, and when the last tour through its cells ended
@@ -227,6 +292,9 @@ For a question about the text use page."""
     def key(url):
         """(address of the file, "spreadsheets" or "document", which sheet or tab of it), or nothing when it is no such page."""
         m = re.match(re.escape(HOST) + FILE, url or "")
+        if m and m[1] == "document":
+            tab = document_tab(url)
+            return (m[0], m[1], tab) if tab is not None else None
         part = m and (re.search(r"#(?:.*&)?gid=(\d+)", url) or re.search(r"[?&](?:gid|tab)=([\w.-]+)", url))
         return m and (m[0], m[1], part[1] if part else "")
 
@@ -242,6 +310,18 @@ For a question about the text use page."""
         except (Stop, comtypes.COMError):
             pass
         raise Trouble(f"that {'sheet' if key[1] == 'spreadsheets' else 'document'} is not showing in the window you are in; go there first and look again")
+
+    def note(self, key, sheet):
+        """How are numbers written in this file? 8.5 is the eighth of May where they write 8,5. Only what its own cells show counts, and only when they agree. A sheet without such numbers says nothing about the file."""
+        texts = [x["text"] for x in sheet.cells.values()]
+        many = lambda mark: sum(bool(re.fullmatch(WITH % mark, x)) for x in texts)
+        if many(r"\."):
+            self.commas.discard(key[0])
+        elif many(",") > 1:
+            self.commas.add(key[0])
+
+    def local(self, key, value):
+        return value.replace(".", ",") if key and key[0] in self.commas and re.fullmatch(r"-?\d+\.\d+", value) else value
 
     # ---- the plain copy --------------------------------------------------------
     def aside(self, window, url, got, wait=12):
@@ -318,6 +398,8 @@ For a question about the text use page."""
         if still:
             return None
         base, kind, part = key
+        if kind == "document":
+            self.kept.pop(hwnd, None)             # a failed refresh must not leave the earlier copy in use
         if not ready and self.wrote[0] == key and time.time() - self.wrote[1] < 6:       # Google may not have saved those yet, and what is missing would be put in twice
             ready = lambda t, cells=self.wrote[2]: all(bool(t.text(*at)) == bool(v) for at, v in cells.items())
         url = f"{base}/htmlview" + (f"#gid={part}" if part else "") if kind == "spreadsheets" else f"{base}/mobilebasic" + (f"?tab={part}" if part else "")
@@ -326,7 +408,12 @@ For a question about the text use page."""
         def got(side):
             nonlocal last, again, end
             if not side.doc or side.loading() or "/htmlview" not in side.url and "/mobilebasic" not in side.url:
+                last = None
                 return None
+            if kind == "document":
+                saved = urlsplit(side.url)._replace(query="", fragment="").geturl()
+                if saved != base + "/mobilebasic" or document_tab(side.url) != part:
+                    raise Trouble("Google did not show the saved copy of this document tab")
             text, had = whole(side.doc), last
             last = text
             if text != had or not text.strip(EMPTY + " \n"):        # it is still coming in
@@ -338,6 +425,7 @@ For a question about the text use page."""
                 if not grid or part and not grid.FindFirst(4, client().CreatePropertyCondition(page.AUTO, f"{part}R0")):       # it begins with the first sheet of the file
                     return None
                 found = Sheet(self, key, grid, side.doc)
+                self.note(key, found)
             now = time.perf_counter()
             if ready and not ready(found) and (end is None or now < end):
                 end, again = end or now + 8, again or now + 1
@@ -349,7 +437,10 @@ For a question about the text use page."""
         with gecko.raised(self.host, window):
             found = self.aside(window, url, got, 20 if ready else 12)
         window.steady()
-        self.kept[hwnd] = key, time.time(), window.glimpse(), found
+        if kind == "document" and self.fits(window) != key:
+            raise Trouble("the document tab changed while I was reading it")
+        if found is not None:
+            self.kept[hwnd] = key, time.time(), window.glimpse(), found
         return found
 
     def opened(self):
@@ -465,11 +556,23 @@ For a question about the text use page."""
         if not undo.until(same, .3):                # a busy browser says nothing for a moment
             raise Trouble("another tab or sheet was opened meanwhile, so it ends there")
 
+    def check_cell(self, window, on, at):
+        # A new chars() call would treat a stop between pieces as an old one.
+        # Only the cell edit stops here. Escape and restoring the name box must still work.
+        if at is on.get("cells"):
+            if self.host.terppilot.halted:
+                raise Halt()
+            if window.quit():
+                raise Stop("he said stop in the middle of the text")
+
     def hit(self, window, on, keys, at):
         """A key for where the cursor has to be. He can have gone to another tab since the last look, or clicked beside it."""
-        self.stay(window, on)
-        self.at_it(on, at)
-        window.chord(keys)
+        def ready():
+            self.stay(window, on)
+            self.at_it(on, at)
+            if keys != "escape":
+                self.check_cell(window, on, at)
+        window.chord(keys, stay=ready)   # after waiting for him to let go of any modifiers
 
     @staticmethod
     def that_cell(on, at):
@@ -502,16 +605,22 @@ For a question about the text use page."""
         def there():
             self.stay(window, on)
             self.at_it(on, at)
-            on["sent"] = text[:len(on["sent"]) + 1]          # one more goes out now
-        on["sent"] = ""
+            self.check_cell(window, on, at)
+            on["sent"] = text[:len(on["typed"]) + 1]          # one more goes out now
+
+        def delivered():
+            on["typed"] = on["sent"]
+            self.check_cell(window, on, at)
+
+        on["sent"] = on["typed"] = ""
         if not text:
             return
         was = shown()
-        window.chars(text[:1], True, there)
+        window.chars(text[:1], True, there, delivered=delivered)
         if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
             on["echo"] = False                  # this box does not say what is typed into it
         if text[1:]:
-            window.chars(text[1:], True, there)
+            window.chars(text[1:], True, there, delivered=delivered)
         if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()) or not self.that_cell(on, at), .3, .003) or not self.that_cell(on, at):
             there()                             # the browser says it late when he clicks on another cell: that one has the rest of it then
 
@@ -619,7 +728,14 @@ For a question about the text use page."""
         hasty = not late and on["same"] > 2
         wait = min(.4, max(on["least"], 3 * late)) if late else .1 if hasty else .4
         while True:
-            now, at = says(on["bar"]), time.perf_counter()
+            if isinstance(want, undo.Begun):
+                # The bar pads its text with one final newline. Preserve any
+                # line break or space before that, even at the end of a prefix.
+                value = on["bar"]["el"].GetCurrentPropertyValue(page.VALUE)
+                now = str(value or "").replace("\r\n", "\n").removesuffix("\n")
+            else:
+                now = says(on["bar"])
+            at = time.perf_counter()
             if now != last:
                 last, since = now, at
             if now != on["before"] and not new:
@@ -639,7 +755,7 @@ For a question about the text use page."""
 
     def walk(self, window, cells, want=None):
         """What is in these cells right now, exactly: {(row, column): text}. want: what should be in them."""
-        return self.tour(window, cells, lambda on, at: self.shows(on, want and want[at]), again=True)
+        return self.tour(window, cells, lambda on, at: self.shows(on, want.get(at) if want else None), again=True)
 
     def write(self, window, want, was, kept):
         """Type these values into the cells and read each one back. was: what is in them as far as anybody knows; a cell with something else in it ends it there.
@@ -648,7 +764,7 @@ For a question about the text use page."""
             raise Trouble(f"that is more than the {MOST} cells I type into in one go")
         if any(r["hint"] == "docs-access-level-indicator" for r in window.body):
             raise Trouble("this sheet is only there to be read")
-        now = dict(was)
+        now, key = dict(was), self.fits(window)
 
         def one(on, at, slow):
             seen = self.shows(on, now[at])
@@ -656,20 +772,26 @@ For a question about the text use page."""
                 raise Trouble(f"{named(at)} has {seen[:60]!r} in it now, so it ends there")
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
-            kept[at], on["sent"] = undo.Begun(want[at]), ""
+            on["sent"] = on["typed"] = ""
+            completed = []
             try:
                 if not want[at]:
                     self.hit(window, on, "delete", on["cells"])
-                for n, line in enumerate(raw(want[at]).split("\n") if want[at] else ()):
+                for n, line in enumerate(raw(self.local(key, want[at])).split("\n") if want[at] else ()):
                     if n:
                         self.hit(window, on, "alt+enter", on["cells"])
+                        completed.append(on["typed"])   # the line break itself went through
                     self.type(window, on, line, on["cells"])
                 if slow and want[at]:                   # a sheet likes to finish a word from the cells above it: take that away again
                     time.sleep(.15)
                     self.hit(window, on, "delete", on["cells"])
-            except (Trouble, Stop) as e:           # to go on to another cell would keep the half of it that is there
+            except (Trouble, Stop, Halt) as e:     # to go on to another cell would keep the half of it that is there
                 if self.drop(window, on):
                     raise
+                # Keep a precise prefix only when we know how many keys went
+                # through. A shorter prefix typed later is the user's edit.
+                if typed := "\n".join([*completed, on["typed"]]):
+                    kept[at] = undo.Begun(typed)
                 on["half"] = True
                 raise type(e)(f"{e}. A part of it can be in {named(at)} now") from None
             kept[at] = want[at]
@@ -689,7 +811,7 @@ For a question about the text use page."""
     # ---- the steps ---------------------------------------------------------------
     def serve(self, step, window):
         sheet = step["do"] == "gsheet"
-        may = ("read", "put") if sheet else ("read", "add")
+        may = ("read", "put") if sheet else ("read", "add", "count", "find")
         act = [k for k in may if step.get(k) is not None]
         if window is None or not hasattr(window, "tap") or not self.fits(window.read(), "spreadsheets" if sheet else "document"):
             raise Trouble(f"there is no Google {'sheet' if sheet else 'document'} in front")
@@ -699,7 +821,7 @@ For a question about the text use page."""
             got = getattr(self, f"{step['do']}_{act[0]}")(window, step)
         except comtypes.COMError:
             raise Trouble("the browser does not answer any more")
-        self.last = "Read it" if act[0] == "read" else got.rstrip(".")
+        self.last = "Read it" if act[0] in ("read", "find", "count") else got.rstrip(".")
         return got
 
     def gsheet_read(self, window, step):
@@ -729,6 +851,8 @@ For a question about the text use page."""
         want = {(at[0] + 1 + y, at[1] + x): plain(v) for y, r in enumerate(rows) for x, v in enumerate(r) if v is not None}
         if not want or len(want) > MOST:
             raise Trouble(f"that is more than the {MOST} cells I type into in one go" if want else "there is nothing to put there")
+        if ":" in str(step["at"]) and any(r > at[2] + 1 or c > at[3] for r, c in want):
+            raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
         place = called((min(r for r, _ in want) - 1, min(c for _, c in want), max(r for r, _ in want) - 1, max(c for _, c in want)))
         key, was = self.fits(window), self.walk(window, want)
         new = {c: v for c, v in want.items() if not held(v, was[c])}
@@ -760,13 +884,15 @@ For a question about the text use page."""
             self.here(window, key)
         except Trouble:
             raise undo.Left("That sheet is not showing any more, so its cells stay as they are.")
-        seen = self.walk(window, kept)
-        other = {c for c, x in seen.items() if not held(was[c], x)}         # not as it was
-        mine = {c: was[c] for c in kept if c in other and (held(now.get(c, kept[c]), seen[c]) or isinstance(kept[c], undo.Begun) and kept[c].left(seen[c]))}
+        partial = {c: x for c, x in kept.items() if isinstance(x, undo.Begun)}
+        seen = self.walk(window, kept, partial)
+        other = {c for c, x in seen.items() if (was[c] != x if c in partial else not held(was[c], x))}
+        mine = {c: was[c] for c in kept if c in other and held(now.get(c, kept[c]), seen[c])}
         if not mine:
             raise undo.Left("You changed those cells since, so I left them.") if other else undo.Gone("Those cells are as they were already.")
         self.kept.pop(window.at["window_id"], None)
-        got = self.write(window, mine, {c: seen[c] for c in mine}, {})
+        # Keep the exact check when write reads the cell again, just before typing.
+        got = self.write(window, mine, {c: partial.get(c, seen[c]) for c in mine}, {})
         if any(not held(v, got[c]) for c, v in mine.items()):
             raise Trouble("not every cell took its old value")
         his = len(other) - len(mine)
@@ -782,17 +908,52 @@ For a question about the text use page."""
             return f"The formula is in {named(cells[0])}. I could not read what comes out of it: {e}."
         bad = next((c for c in cells if re.fullmatch(r"#\S{2,}[!?]|#N/\w", t.text(*c))), None)
         if bad:
-            raise Trouble(f"the formula in {named(bad)} gives {t.text(*bad)}")
+            how = ". This sheet writes 8,5 for 8.5, so its formulas want ; between their parts, as in =IF(A1>8,5;1;2)" * bool((key := self.fits(window)) and key[0] in self.commas)
+            raise Trouble(f"the formula in {named(bad)} gives {t.text(*bad)}{how}")
         if not all(t.text(*c) for c in cells):
             return f"The formula is in {named(cells[0])}, but it shows no result yet."
         return ", ".join(f"{named(c)} is now {t.text(*c)}" for c in cells[:3]) + (f", and {len(cells) - 3} more formulas work" if len(cells) > 3 else "") + "."
 
+    def gdoc_count(self, window, step):
+        if step["count"] != "words":
+            raise Trouble('count is "words" for the saved text of this tab')
+        self.host.private()
+        paper = self.whole(window, lambda t: True)       # what he just wrote need not change the way the page looks
+        n = word_count(paper.text)
+        return f"I counted {n} word{'s' if n != 1 else ''} in the saved text of this tab."
+
+    def gdoc_find(self, window, step):
+        want = flat(step["find"]) if isinstance(step["find"], str) else ""
+        if not want or len(want) > 200:
+            raise Trouble("give the words to look for, at most 200 letters")
+        self.host.private()
+        # A comma or point between digits is part of the number. A sentence can still end with it.
+        left = "" if RUN.match(want[0]) else rf"(?<![^\W{JOINED}])"
+        right = "" if RUN.match(want[-1]) else rf"(?![^\W{JOINED}])"
+        if want[0].isdecimal():
+            left += r"(?<!\d)(?<!\d[.,])"
+        if want[-1].isdecimal():
+            right += r"(?!\d|[.,]\d)"
+        rule = re.compile(left + re.escape(want.translate(QUOTES)) + right, re.I)
+        found, out = 0, []
+        for n, line in enumerate(self.whole(window, lambda t: True).lines, 1):
+            for m in rule.finditer(line.translate(QUOTES)):
+                found += 1
+                if found <= 8:
+                    a, b = max(0, m.start() - 100), m.end() + 100
+                    out.append(f"Nonempty line {n}: " + "..." * bool(a) + line[a:b] + "..." * (b < len(line)))
+        head = f"{found} match{'es' if found != 1 else ''} in the saved text." + (" Only the first 8 shown." if found > 8 else "")
+        return "\n".join([head, *out])
+
     def gdoc_read(self, window, step):
+        self.host.private()
         lines, parts = self.whole(window).lines, [""]
-        for x in lines:
-            if parts[-1] and len(parts[-1]) + len(x) > PIECE:
-                parts.append("")
-            parts[-1] += x[:PIECE] + "\n"
+        for line in lines:
+            for i in range(0, len(line), PIECE):
+                x = line[i:i + PIECE]
+                if parts[-1] and len(parts[-1]) + len(x) > PIECE:
+                    parts.append("")
+                parts[-1] += x + "\n"
         n = int(step["read"]) if str(step["read"]).isdigit() else 1
         if not 0 < n <= len(parts):
             raise Trouble(f"the text has only {len(parts)} parts")
@@ -866,6 +1027,9 @@ For a question about the text use page."""
     # ---- what every add-on has -----------------------------------------------------
     def quick(self, text, window):
         """"Put 45 in C7" needs no model."""
+        if re.fullmatch(r"(?i)(?:please )?(?:(?:how many words (?:are )?in|count the words in) this (?:document|doc)|what(?:'s| is) the word count)[.?!]?", text.strip()):
+            if hasattr(window, "tap") and (self.key(page.address(window.at["window_id"])) or ("", ""))[1] == "document":
+                return dict(do="gdoc", count="words", more=True)
         m = PUT.fullmatch(text.strip())
         if not m or not hasattr(window, "tap") or (self.key(page.address(window.at["window_id"])) or ("", ""))[1] != "spreadsheets":
             return None

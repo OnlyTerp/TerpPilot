@@ -224,7 +224,7 @@ class Face:
         from . import brains
         from .wiring import brain_settings
         s = self.app.settings
-        got = brains.status(brain_settings(s))
+        got = brains.status()                  # list the choices even when planning is switched off
         rows = []
         for i in ("claude", "chatgpt"):
             g = got[i]

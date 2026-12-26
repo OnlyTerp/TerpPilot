@@ -4,6 +4,8 @@
 
 - "Put Chrome left and Discord right." "Move this to my other monitor." "Hide everything."
 - "Keep this window on top."
+- "Set the brightness to 40." It is made for the built-in screen of a laptop too, but nobody has tried that yet. A screen on a cable may need DDC/CI switched on in its own menu.
+- "Pause." If a video plays in front of you, it stops just that one. Otherwise it stops every player that Windows knows of, and for the next hour, telling it to play goes on with those, unless you started one again yourself.
 - "Save this layout as my streaming setup." Later: "Put up my streaming setup."
 - "Switch the sound to my headphones." "Turn Discord down to 30." "Mute my mic."
 - "Dark mode." "Open the Bluetooth settings." "Why is my PC so slow?"
@@ -29,6 +31,7 @@ Deleting always asks, and goes to the Recycle Bin. Emptying the bin asks too, an
 - "My printer is offline." "My Wi-Fi keeps dropping." "No sound." It looks for the cause first. Each repair waits for your yes, and Windows may ask for its permission too. It never deletes or installs anything for this.
 - "What's eating my space?" only looks. "Free up space" shows you second copies, old installers and unpacked ZIPs, and puts them in the Recycle Bin after one yes. The space is free once you empty the bin.
 - "Back up my documents to the external drive every Sunday at 8 pm." Without a time it does it once, now. It asks before it sets anything up. Nothing is deleted there, and of a file that changed, the version before is kept too. It runs while TerpPilot is closed, as long as you are signed in to Windows and the drive is plugged in. Files that are only in the cloud are left out, and it tells you how many. "Did my backup work?" "Run my backup now." "Stop my backup."
+- "Check my documents backup." It reads the originals and their copies in that scheduled backup and counts which match, differ or could not be checked. Say Stop at any time. It changes nothing and leaves earlier versions out of the check.
 - "What starts with Windows?" Then "stop Discord from starting with Windows". The program stays installed.
 - "Install VLC." "What needs updating?" "Update everything." "Uninstall VLC." This goes through winget, Windows' own package manager. You see the exact program and version first, and your yes also accepts its licence. "Undo that" does not bring back a program you removed.
 - "Turn off the ads in Windows." "Show file endings." "Bring back the old right-click menu." You see each setting as it is and as it will be before you say yes. "Put my Windows settings back" works weeks later too.

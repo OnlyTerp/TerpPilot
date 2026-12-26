@@ -70,6 +70,9 @@ def plain():
     why = []; h = hold(same=lambda: False, over=why.append); h.thread.join(3); check("another tab is showing: let go, and he is told", until(lambda: b.has(0x101) == 1) and why == ["that is no longer showing"], why)
     why, t = [], time.perf_counter(); h = hold(gone=lambda: time.perf_counter() - t > .62, over=why.append); h.thread.join(3); check("  where that can be asked quicker, not one more is sent to it", until(lambda: b.has(0x101) == 1) and b.got[-1][0] - t < .75 and why == ["that is no longer showing"], (b.got[-1][0] - t, why))
     S = strokes.Strokes(host()); hold(); check("it counts as busy, so Escape twice and a typed stop reach it", S.busy()); S.stop(); check("and stop lets go", not held.on())
+    import gaming; closed, gaming.closed, S.poke = gaming.closed, lambda h: "", lambda window, act, at, step: S.careful
+    try: here = Fake(at=dict(window_id=1), url="", title="", rows={}); one = S.serve(dict(do="drag", act="double", at=[1, 1], careful="Drop that on number 12"), here); check("what an add-on wants asked is about that step alone", S.careful is None and S.serve(dict(do="drag", act="double", at=[1, 1]), here) is None, one)
+    finally: gaming.closed = closed
     hold(); S.close(); check("so does closing the program", not held.on())
     try: held.subprocess = Fake(Popen=lambda *a, **k: (_ for _ in ()).throw(OSError("no")), PIPE=-1, DEVNULL=-3); b.got.clear(); hold(); ok = False
     except OSError: ok = not b.got and not held.on()
@@ -229,13 +232,13 @@ def raise_(hwnd):
 
 
 def roams(tab, js, S, g, go, where):
-    """Firefox gives each key to whatever has the cursor. He goes somewhere else while one is held: it ends there."""
+    """A browser gives each key to whatever has the cursor. He goes somewhere else while one is held: it ends there."""
     his, hwnd = "All of this is his, and none of it may go.", g.at["window_id"]
     tab.js("""document.body.insertAdjacentHTML('beforeend',`<div id=more><textarea id=his></textarea><input id=combo role=combobox aria-expanded=false aria-label=Town><div id=free contenteditable aria-label=Free>free</div><button id=buy onclick="window.bought=(window.bought||0)+1">Buy</button>
         <div role=listbox aria-label=Songs id=songs>${[...Array(40)].map((_,i)=>`<span role=option tabindex=-1>Song ${i}</span> `).join('')}</div></div>`);$('songs').onkeydown=e=>{const n=e.target.nextElementSibling;if(e.code=='ArrowDown'&&n){n.focus();e.preventDefault()}}""")
     to = lambda id: f"(e=>{{e.focus();if(e.setSelectionRange)e.setSelectionRange(9999,9999)}})($('{id}'))"
     def field(): page.field(hwnd).SetFocus()
-    lost, gone = lambda: len(his) - len(js("$('his').value")), 0          # Firefox tells a moment late that the cursor is elsewhere, so a letter that was on its way can still arrive there. Not a third one
+    lost, gone = lambda: len(his) - len(js("$('his').value")), 0          # A browser tells a moment late that the cursor is elsewhere, so a letter that was on its way can still arrive there. Not a third one
     for name, begin, then, key in (("from one box into another", "note", "his", "backspace"), ("from a box with a list into another", "combo", "his", "backspace"), ("from no box into one", "", "his", "backspace"), ("from an editor into a box", "free", "his", "backspace"),
                                    ("from a box to a button", "note", "buy", "space"), ("from a row of a list into a box", "songs", "his", "down"), ("from a box into the address field", "note", field, "backspace")):
         if then is field and where != "in front": continue          # he can only click there when it is
@@ -284,8 +287,8 @@ def pages(h):
         tab.js("document.body.insertAdjacentHTML('beforeend','<div style=height:3000px></div>');log.length=0"); time.sleep(.3); go(dict(act="middle", at="Practice"), lambda s: True, name="page: a middle click on plain text does not leave the page scrolling", wait=.2)
         go(dict(act="hold", at="Record", seconds=.5), lambda s: s["said"].startswith("rec held 0."), name="page: and the next press arrives")
         tab.js("document.body.lastChild.remove();scrollTo(0,0)"); time.sleep(.3); through(js, p, hwnd); g.read()
-        if g.fox:       # every key goes to whatever is in front there, so it is asked before each one
-            roams(tab, js, S, g, go, "behind")
+        roams(tab, js, S, g, go, "behind")
+        if g.fox:
             if front:   # a desktop that nobody sees has no window in front
                 raise_(hwnd); time.sleep(.5); check("page: its window is in front now", u.GetForegroundWindow() == hwnd); roams(tab, js, S, g, go, "in front"); raise_(front); time.sleep(.5)
             lc.tab(at + "second"); time.sleep(1); other = lc.Tab(next(x for x in lc.pages() if "second" in x["url"])["webSocketDebuggerUrl"]); other.js("window.got=[];addEventListener('keydown',e=>got.push(e.code),true)"); tab.call("Page.bringToFront"); time.sleep(.6); g.read()

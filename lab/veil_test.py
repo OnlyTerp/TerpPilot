@@ -94,6 +94,7 @@ def rules():
     check("the model knows that others listen", "Others see his screen" in H.around()); steps_ = lambda *a: [bool(air.asks(dict(do=d, act=x))) for d, x in a]
     check("his day, notifications, notes and reminders are asked too", steps_(("agenda", "brief"), ("agenda", None), ("inbox", "missed"), ("inbox", None), ("recall", None), ("pin", "list"), ("pin", "show"), ("habit", "timers"), ("list", None)) == [True] * 9); check("the rest is not", steps_(("agent", "send"), ("pin", ""), ("inbox", "leave"), ("habit", "watch"), ("list", "add"), ("open", None)) == [False] * 6)
     check("what is scheduled is asked too, also when the backups answer it", air.asks(dict(do="backup", act="list", jobs=True)).startswith("Say what is scheduled while ")); check("how the backups went is not", not air.asks(dict(do="backup", act="list")) and not air.asks(dict(do="backup", act="now")))
+    check("the pages out of his browsers' history and his hours are asked too, and changing what is counted is not", steps_(("seen", "find"), ("seen", None), ("seen", "open"), ("hours", "all"), ("hours", "one"), ("hours", None), ("hours", "on"), ("hours", "off"), ("hours", "forget")) == [True] * 6 + [False] * 3)
     r, shown = yes("show my sticky notes", True); check("he can have his notes back all the same", bool(shown) and not H.pins.hid(), (r, shown)); feed[0] = ""; air.turn(); air.turn(); check("another window to share: nothing flickers", bool(air.why)); air.turn(); check("it is over: all of it is back by itself", not air.why and not H.pins.hid() and until(lambda: H.pins.thread, 2))
     feed[0] = "Discord"; air.turn(); air.turn(); check("the next time they are hidden again", H.pins.hid()); feed[0] = ""; [air.turn() for _ in range(3)]
 
@@ -139,6 +140,15 @@ def rules():
 def agent():
     """Claude Code itself, started the way workers.py starts it. The model behind it is made up and on this PC."""
     import claude_stand as stand, parts, privacy, sent, workers as W
+    me = Fake(steps=[], results=[])
+    first = dict(type="tool_result", tool_use_id="one", content="ok")
+    for row in ([dict(first, cache_control=dict(type="ephemeral"))], [first, dict(first, tool_use_id="two")]):
+        stand.Claude.answer(me, dict(messages=[dict(content=row)]))
+    check("the same answer twice with a different cache mark counts once, another tool counts too", [x["tool_use_id"] for x in me.results] == ["one", "two"])
+    changed = dict(first, content="changed")
+    failed = dict(first, is_error=True)
+    stand.Claude.answer(me, dict(messages=[dict(content=[changed, failed])]))
+    check("one tool id cannot hide a changed answer or an error", me.results == [first, dict(first, tool_use_id="two"), changed, failed])
     if not REAL: return print("     Claude Code is not on this PC, so its own messages were not tried")
     home = Path(SCRATCH) / f"veil-{os.getpid()}"; shutil.rmtree(home, ignore_errors=True); (home / "conf").mkdir(parents=True); accounts.program = lambda who: REAL; privacy.names = privacy.Names(home / "private.txt"); W.WORK = home / "work"; W.WORK.mkdir()
     (home / "conf/.claude.json").write_text(json.dumps(dict(hasCompletedOnboarding=True))); me = Fake(steps=[], results=[]); bodies = []

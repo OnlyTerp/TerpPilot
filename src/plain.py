@@ -92,9 +92,10 @@ def declined(what, before=0, filled=(), other=0):
     """He said no to one step. before: how many had changed something already, because then "nothing was changed" is not true.
     filled: what was put into which field by then, so he knows; None instead of a password. other: whether anything else was done."""
     short = lambda text: json.dumps(" ".join(str(text).split())[:60], ensure_ascii=False)
-    said = [name or "a password" if text is None else f"{name}: {short(text)}" if name else short(text) for name, text in filled if text != ""][:5]
+    said = [name or tongue.say("a password") if text is None else f"{name}: {short(text)}" if name else short(text) for name, text in filled if text != ""][:5]
     if before and said:
-        return f"I did not do it: {tongue.card(str(what).split(': ')[0])}. " + ("What I had done before that stays, and so does" if other else "Nothing was sent, but it still has") + f" what I filled in: {', '.join(said)}."
+        stays = ("What I had done before that stays, and so does" if other else "Nothing was sent, but it still has") + f" what I filled in: {', '.join(said)}."
+        return tongue.say(f"I did not do it: {tongue.card(str(what).split(': ')[0])}.") + " " + tongue.say(stays)
     return f"I did not do it: {tongue.card(str(what).split(': ')[0])}. " + ("What I had done before that stays." if before else "Nothing was sent or changed.")
 
 
@@ -112,7 +113,12 @@ def stuck(step, name, e, ran):
 def lacks(check, row=None):
     """What should be there by now and is not, said with what was looked for, so that he sees at one glance whether it matters. row: the control it is about."""
     x, q = dict(shows=check) if isinstance(check, str) else check if isinstance(check, dict) else {}, lambda t: json.dumps(short(t, 60), ensure_ascii=False)
-    name = short((row or {}).get("label") or "", 60)
+    import privacy
+    row = row or {}
+    shown = (row.get("label"), row.get("value"), x.get("value"), x.get("shows"), x.get("gone"))
+    if row.get("is_password") or any(privacy.BOX.search(str(v)) or privacy.secret(str(v)) for v in shown if v):
+        return "I cannot see that it changed anything"
+    name = short(row.get("label") or "", 60)
     if x.get("shows"):
         return f"I do not see {q(x['shows'])} anywhere"
     if x.get("gone"):
@@ -121,7 +127,7 @@ def lacks(check, row=None):
         return "it is not the page I expected"
     if name and "selected" in x:
         return f"{name} is still {'off' if x['selected'] else 'on'}"
-    if name and "value" in x and row.get("value") and not row.get("is_password"):
+    if name and "value" in x and row.get("value"):
         return f"{name} says {q(row['value'])} and not {q(x['value'])}"
     return "I cannot see that it changed anything"
 

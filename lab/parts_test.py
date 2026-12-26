@@ -51,6 +51,15 @@ def rules():
                        ('[brain]\nuse="local"', "say which model"), ('[brain]\ncontext="8k"', "a number"), ('[brain]\nuse="api"\nkey="sk-abc"', "that is a key itself"), ("[brain", "cannot be read"), ('[brain]\nuse="local"\nmodel="x"\naddress="localhost:11434/v1"', "localhost:11434/v1 is no address of a model"), ('[brain]\nuse="local"\nmodel="x"\naddress="http://localhost:114x4/v1"', "is no address of a model"), ('[voice]\nuse="local"\n[ears]\nuse="off"', "needs this PC's ears")]:
         got = raises(parts.Wrong, lambda: setup(text))
         check(f"a mistake is told plainly: {says}", says in got and "sk-abc" not in got, got)
+    names = {"low": "glimmer_1_5|muse-glimmer-1.5-30b|Muse-Glimmer-1.5-30B-Heretic-NVFP4|terppilot-muse-glimmer-1.5-30b|glimmer1.5:30b|qwen4-35b-a3b|Qwen/Qwen4-35B-A3B-Instruct|qwen4:35b|inkling-2-mini-26b|Inkling2-Mini-NVFP4",
+             "none": "qwen3.8-27b|qwen3:32b|Qwen_3.6-27B-Q4", "": "gemma-12b|glimmer-1.5-7b|glimmer-15b|glimmer-2|qwen4-9b|qwen4-235b|qwen40-35b|qwen3.5-35b-a3b|qwen3-4b|inkling-2-27b|inkling-20-mini|mistral-5-nano|"}
+    odd = [(m, parts.light(m)) for want, ms in names.items() for m in ms.split("|") if parts.light(m) != want]; check("how much a model thinks first: less only for those that were measured with it", not odd, odd)
+    ask = lambda got: (lambda body: sent.append(body) or (got if not isinstance(got, Exception) else (_ for _ in ()).throw(got))); says = lambda text, **more: dict(choices=[dict(message=dict(content=text, **more))]); sent = []
+    for model, got, want in (("glimmer-1.5", says("Ready", reasoning_content="one word"), "low"), ("glimmer-1.5", says("Ready."), "low"), ("glimmer-1.5", says("<think>ready</think>Ready"), ""), ("glimmer-1.5", says(None, reasoning_content="ready"), ""), ("glimmer-1.5", OSError("400"), ""), ("glimmer-1.5", dict(choices=5), ""),
+                             ("glimmer-1.5", says("not ready"), ""), ("glimmer-1.5", says("already"), ""),
+                             ("qwen3.8-27b", says("Ready"), "none"), ("qwen3.8-27b", says("Ready", reasoning_content="one word"), ""), ("gemma-12b", says("Ready"), "")):
+        check(f"  and only if its server takes it: {model}, {str(got)[:70]}", parts.less(model, ask(got)) == want, parts.less(model, ask(got)))
+    check("  one that was never measured is not even asked", {b["model"] for b in sent} == {"glimmer-1.5", "qwen3.8-27b"} and {b["reasoning_effort"] for b in sent} == {"none", "low"}, sent)
     body = "aB3dE5fG7hJ9" * 3
     for one in ("gs" + "k_" + body, "xa" + "i-" + body, "AI" + "za" + body, "h" + "f_" + body, "gh" + "p_" + body, body[:32], "0123456789abcdef" * 2, "secret_" + body, "github" + "_pat_" + body[:22] + "_" + body):
         got = raises(parts.Wrong, lambda: setup(f'[brain]\nuse="api"\nmaker="openai"\nmodel="m"\nkey="{one}"')), raises(parts.Wrong, lambda: setup(f'[servers.shop]\ncommand="x"\nkeys=["{one}"]'))
@@ -108,7 +117,7 @@ class Pretend(BaseHTTPRequestHandler):
         self.close_connection = True
         def put(d, name=""):
             self.wfile.write((f"event: {name}\n" if name else "").encode() + b"data: " + (d if isinstance(d, bytes) else json.dumps(d).encode()) + b"\n\n"); self.wfile.flush()
-        words = plan.get("say", ["Hel", "lo."])
+        words = [] if plan.pop("empty_once", False) else plan.get("say", ["Hel", "lo."])
         if self.path.endswith("/chat/completions"):
             for w in words:
                 put(dict(id="1", object="chat.completion.chunk", created=1, model="m", choices=[dict(index=0, delta=dict(content=w), finish_reason=None)]))
@@ -168,12 +177,16 @@ def pretend():
     P.plan.update(status=401); check("a key that is not accepted", "did not accept the key" in raises(brain.Down, lambda: b.ask("Hi")))
     P.plan.clear(); P.plan.update(end="content_filter"); check("a refusal is a refusal", "qwen turned that one down" == raises(brain.Refused, lambda: b.ask("Hi")))
     P.plan.clear(); P.plan.update(say=[]); check("an empty answer is not a success", "gave no answer" in raises(brain.Down, lambda: b.ask("Hi")))
-    for code, why in ((429, "too much right now"), (502, "in the middle of its answer")):
+    for code, why in ((429, "too much right now"), (502, "could not run qwen")):
         P.plan.clear(); P.plan.update(breaks=dict(code=code, message="Provider returned error 0x55")); b = local(); said = raises(brain.Down, lambda: b.ask("Hi"))
         check(f"an answer that ends in a mistake after its 200: {code}", why in said and "0x55" not in said and len(b.talk) == 1, (said, b.talk))
     P.plan.clear(); P.plan.update(breaks=dict(code=502, message="read ECONNRESET")); check("a line that broke further on is still seen as one", "ECONNRESET" in raises(Exception, lambda: local().ask("Hi")))
-    P.plan.clear(); P.plan.update(say=[], formless=True); b = local(); b.form = dict(type="json_object"); raises(brain.Down, lambda: b.ask("Hi"))
-    check("a server that says no to the form after its 200 is asked without it", b.form is None and "response_format" in P.got[-2][2] and "response_format" not in P.got[-1][2], (b.form, P.got[-1][2]))
+    P.plan.clear(); P.plan.update(say=[], formless=True); b = local(); b.form = dict(type="json_object"); n = len(P.got); why = raises(brain.Down, lambda: b.ask("Hi"))
+    check("a server that says no to the form after its 200 is asked without it", b.form is None and ["response_format" in x[2] for x in P.got[n:]] == [True, False, False] and "gave no answer" in why and len(b.talk) == 1, (b.form, P.got[n:], why))
+    P.plan.clear(); P.plan.update(empty_once=True); n = len(P.got); heard = []; r = b.ask("Retry", heard.append)
+    check("one empty turn at home, then one answer and one pair in the conversation", len(P.got) == n + 2 and r["text"] == "Hello." and heard == ["Hel", "lo."] and len(b.talk) == 3, (P.got[n:], heard, b.talk))
+    P.plan.update(say=[], end="length"); n = len(P.got); why = raises(brain.Down, lambda: b.ask("Long"))
+    check("no retry when the model ran out of room", len(P.got) == n + 1 and "ran out of room" in why and len(b.talk) == 3, (P.got[n:], why))
     P.plan.clear(); b = local(); b.at_once(); b.ask("Draw"); check("a drawing is begun without thinking first", P.got[-1][2].get("reasoning_effort") == "none", P.got[-1][2])
     b = local(effort="high"); b.at_once(); b.ask("Draw"); check("unless the setup says how much", P.got[-1][2].get("reasoning_effort") == "high", P.got[-1][2])
     b = local(); b.at_once(); P.plan.update(picky=True); r = b.ask("Draw"); b.ask("Again"); check("a server that does not know the word is asked without it", r["text"] == "Hello." and "reasoning_effort" not in P.got[-1][2] and len(P.got[-1][2]["messages"]) == 4, P.got[-1][2])
@@ -204,9 +217,11 @@ def pretend():
     check("Claude with a key", r["final"] == "Hello." and heard == ["Hel", "lo."], (r, heard))
     check("what it thought goes back unchanged", [c["type"] for c in sent["messages"][1]["content"]] == ["thinking", "text"] and sent["messages"][1]["content"][0]["signature"] == "sig", sent["messages"][1])
     check("low effort, and the rules are kept ready", sent["output_config"] == dict(effort="low") and sent["system"][0]["cache_control"]["ttl"] == "1h" and "thinking" not in sent and "tools" not in sent, sent)
-    P.plan.update(nothing=True); r = a.ask("Hi"); P.plan.clear(); a.ask("Again"); sent = P.got[-1][2]["messages"]
-    check("Claude ends without a word: no empty answer goes back, which the service would refuse from then on", r["final"] == "" and all(m["content"] and all(c.get("text", "x") for c in m["content"]) for m in sent), sent)
-    for blank in ("", "\n\n"):
+    before = list(a.talk); P.plan.update(nothing=True); r = raises(brain.Down, lambda: a.ask("Hi"))
+    check("an empty Claude turn keeps neither the question nor a made-up answer", a.talk == before, a.talk[len(before):])
+    P.plan.clear(); a.ask("Again"); sent = P.got[-1][2]["messages"]
+    check("Claude ends without a word: no empty answer goes back, which the service would refuse from then on", "gave no answer" in r and all(m["content"] and all(c.get("text", "x") for c in m["content"]) for m in sent), sent)
+    for blank in ("\n\n",):
         P.plan.update(blank=blank); a.ask("Hi"); P.plan.clear(); a.ask("Again"); back = P.got[-1][2]["messages"][-2]["content"]
         check(f"Claude thinks and then says {blank!r}: the thought goes back with a word behind it, else the service refuses", [c["type"] for c in back] == ["thinking", "text"] and back[0]["signature"] == "sig" and back[1]["text"].strip(), back)
     P.plan.update(end="refusal"); n = len(a.talk); check("Claude refuses", raises(brain.Refused, lambda: a.ask("Hi")) == "Claude turned that one down" and len(a.talk) == n, len(a.talk) - n)
@@ -215,8 +230,8 @@ def pretend():
     P.plan.update(breaks="overloaded_error"); n, app = len(a.talk), (Path(brain.__file__).with_name("app.py")).read_text("utf-8")
     busy = re.compile(re.search(r're\.search\(r"(\S.*?)", str\(broke\.get\("brain"\)\)\)', app)[1])          # a new version that meets this at its start is not taken back for it
     why = raises(brain.Down, lambda: a.ask("Hi")); check("Claude is overloaded in the middle of an answer: that is what he hears, and not a number that means all is well", "is overloaded" in why and busy.search(why) and len(a.talk) == n, why)
-    P.plan.update(breaks="api_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or it breaks there", "problem (500)" in why and busy.search(why), why)
-    P.plan.update(breaks="rate_limit_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or that was too much for the key", "too much for this key" in why, why); P.plan.clear()
+    P.plan.update(breaks="api_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or it breaks there", "problem of its own" in why and busy.search(why), why)
+    P.plan.update(breaks="rate_limit_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or that was too much for the key", "too much right now" in why, why); P.plan.clear()
     os.environ.pop("TERP_NO_KEY", None); check("no key set", "There is no key in TERP_NO_KEY" in raises(brain.Down, lambda: brain.AnthropicBrain("m", "r", "TERP_NO_KEY")))
 
 
@@ -320,6 +335,7 @@ def short_ones(Steps):
     for name, wrote, want in [
         ("mixed with JSON", 'click 3\n{"do":"set","id":8,"value":"Ada"}\ndone shows "Ada" "ok"', [a, b, c]), ("in a code block, with words", 'Sure.\n```\nclick 3\nset 8 "Ada"\ndone shows "Ada" say "ok"\n```\nThat is all.', [a, b, c]),
         ("written a little differently", 'click [3]\nset 8 = Ada\ndone [{"shows":"Ada"}] "ok"', [a, b, c]), ("a line break inside the quotes", 'set 8 "one\ntwo"\nclick 3', [dict(do="set", id=8, value="one\ntwo"), a]),
+        ("a click in a text", 'type "one\nclick 3\ntwo"\nclick 3', [dict(do="type", text="one\nclick 3\ntwo"), a]),
         ("a comma too many behind the last check", 'click 3\nset 8 "Ada"\ndone shows "Ada",\n', [a, b, dict(do="done", expect=[dict(shows="Ada")])]),
         ("words that only look like a step", "Click the button, then look around.\nDone with that.\nclick 3", [a])]:
         for size in (1, 7, 1000):
@@ -329,6 +345,37 @@ def short_ones(Steps):
     for wrong in ("click the row", 'set 8 "Ada', "set the name to Ada", "key all of them", "done and dusted", "done and", 'click 3 and 4'):
         s = Steps(); got = s.add(wrong + "\n" + "click 7\n") + s.end()
         check(f"not a step, and said so: {wrong}", got and str(got[0]["do"]).startswith("unreadable"), got)
+    def read(wrote):
+        """What is understood, if it is the same in pieces of every size."""
+        every = []
+        for size in (1000, 1, 2, 7):
+            s = Steps(); every.append([x for i in range(0, len(wrote), size) for x in s.add(wrote[i:i + size])] + s.end())
+        return every[0] if every.count(every[0]) == 4 else every
+    put, press, many = lambda t: dict(do="set", id=8, value=t), dict(do="click", id=3), "word " * 14
+    for wrote, want in [("click 3.", press), ('set 8 "Ada";', put("Ada")), ("look.", dict(do="look")), ("done.", dict(do="done", expect=[])), ('done shows "Ada",', dict(do="done", expect=[dict(shows="Ada")])), ("look\r", dict(do="look")),
+                        ('answer: "It is three."', dict(do="answer", say="It is three.")), ('set: 8 "Ada"', put("Ada")), ('set 8, "Ada"', put("Ada")), ('set "City", "Rome"', dict(do="set", name="City", value="Rome")), ("set 8 'it's me'", put("it's me")), ("set 8 „Ada“", put("Ada")),
+                        ("menu File → Save as...", dict(do="menu", path=["File", "Save as..."])), ('menu ["File","Save"]', dict(do="menu", path=["File", "Save"])), ("key ctrl + s", dict(do="key", keys="ctrl+s")), ("key ctrl+.", dict(do="key", keys="ctrl+.")),
+                        ("scroll to bottom", dict(do="scroll", way="bottom")), ('think "web"', dict(do="think", needs="web")), ("go to https://a.com/b", dict(do="go", url="https://a.com/b")), ('go https://a.com "Here."', dict(do="go", url="https://a.com", say="Here.")),
+                        ('done "Saved." shows "Ada"', dict(do="done", expect=[dict(shows="Ada")], say="Saved.")), ('done 8 = 5 "ok"', dict(do="done", expect=[dict(id=8, value="5")], say="ok"))]:
+        got = read("click 7\n" + wrote + "\nclick 9\n"); check(f"almost the short form: {wrote!r}", got == [dict(do="click", id=7), want, dict(do="click", id=9)], got)
+    for text, wrote in [('He said "hi" to me', 'set 8 "He said "hi" to me"'), (many + 'he said "hi" and (see "notes") left', f'set 8 "{many}he said "hi" and (see "notes") left"'), (many + 'he said "hi" now', '{"do":"set","id":8,"value":"' + many + 'he said "hi" now"}'),
+                        (r"C:\new\test\bob.txt", r'set 8 "C:\new\test\bob.txt"'), (r"C:\new\test\bob.txt", r'{"do":"set","id":8,"value":"C:\new\test\bob.txt"}'), (r"C:\new\test", r'set 8 "C:\\new\\test"'), (r"C:\Work\bob", r'{"do":"set","id":8,"value":"C:\Work\bob"}'),
+                        (r"\\server\share\new", r'set 8 "\\server\share\new"'), ("C:\\Work\\bob\\new" + "\\test" * 12, 'set 8 "C:\\Work\\bob\\new' + "\\test" * 12 + '"'), ("Q" ":\nWho? \\d", 'set 8 "Q' r':\nWho? \d"'), (many + "a ", f'set 8 "{many}a "')]:
+        got = read(wrote + "\nclick 3\n"); got = [dict(x, value=str(x["value"])) if "value" in x else x for x in got]; check(f"the whole text, as it was meant: {wrote[-44:]!r}", got == [put(text), press], got)
+    for wrong in ('set 8 "a" "b"', 'done "a" "b"', "done and", "click 3, click 7", "click 3 and 4.", "menu [5]"):
+        got = read(wrong + "\nclick 7\n"); check(f"still no step, and said so: {wrong}", str(got[0].get("do")).startswith("unreadable"), got)
+    got = read('click 3\n{"do":"click","id":1'); check("an answer that broke off in a number: nobody knows whether it was 1 or 12", got[0] == press and len(got) == 2 and str(got[1]["do"]).startswith("unreadable"), got)
+    for text, wrote in [("- add milk\n- look at the sea\nopen the door", 'set 8 "- add milk\n- look at the sea\nopen the door"'), (many + "\n- add milk\nlook at the sea\nend", f'set 8 "{many}\n- add milk\nlook at the sea\nend"'), (many + '\n\n"Hi" is all', f'set 8 "{many}\\n\\n"Hi" is all"'),
+                        (r"\bmat\b\d+", r'set 8 "\bmat\b\d+"'), (r"\frac{a}{b} \beta", r'{"do":"set","id":8,"value":"\frac{a}{b} \\beta"}'), ("D" ":\nNext", 'set 8 "D' r':\nNext"'), ("\\\\" + "n", r'set 8 "\\\\n"')]:
+        got = read(wrote + "\nclick 3\n"); got = [dict(x, value=str(x["value"])) if "value" in x else x for x in got] if isinstance(got[0], dict) else got; check(f"nothing in a text is taken for a step or a sign: {wrote[-44:]!r}", got == [put(text), press], got)
+    from steps import Flow
+    for wrote in (f'set 8 "{many}a 6" pipe"', '{"do":"set","id":8,"value":"' + many + 'a 6" pipe"}'):
+        s = Steps(); got = s.add(wrote[:-12]); flow = got[0]["value"]; s.add(wrote[-12:]); s.add("\nclick 3\n"); s.end()
+        check(f"a text that stops at a quote in the middle is not passed off as all of it: {wrote[-12:]}", isinstance(flow, Flow) and "stopped at a quote" in raises(ValueError, flow.whole), got)
+    for name, wrote in (("spread out", dict(indent=1)), ("half spread out", None)):
+        want = dict(do="done", expect=[dict(shows="Ada"), dict(gone="Bo")], say="ok"); wrote = json.dumps(want, **wrote) if wrote else '{"do":"done","expect":[\n {"shows":"Ada"},\n {"gone":"Bo"}\n],"say":"ok"}'
+        got = read(wrote + "\nclick 3\n"); check(f"every check of a step counts that is {name} over lines", got == [want, press], got)
+    got = read('{\n"do":"click",\n"id":3\n{\n"do":"click",\n"id":7\n}'); check("a bracket that is missing there costs no step", got == [press, dict(do="click", id=7)], got)
     s = Steps(); check("half a number is not a number yet", s.add("click 1") == [] and s.add("2\n") == [dict(do="click", id=12)])
     s = Steps(); check("a whole object runs before the line is over", s.add('{"do":"click","id":3}') == [a] and s.add("\n") + s.end() == [])
     b = brain.OpenBrain("m", "rules", "http://127.0.0.1:9/v1"); b.talk += [dict(role="user", content="q"), dict(role="assistant", content='Sure! {"do":"click", "id":3}')]; b.wrote("click 3")

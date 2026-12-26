@@ -1,10 +1,11 @@
 """ElevenLabs as the ears, against a stand-in server on this PC. Nothing goes out, no microphone, no window, no key.    python lab/scribe_test.py"""
-import asyncio, base64, sys, threading, time
+import asyncio, base64, os, sys, threading, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
 from aiohttp import web
+os.environ.setdefault("TERPPILOT_LAB", "scribe")
 import ears, page, scribe
 
 seen, mode, bad = [], dict(way="good"), 0
@@ -66,11 +67,26 @@ def once(s, names=lambda: ["Kubek"]):
     return s.end()
 
 
+def while_opening(s):
+    usual, names = s.open, ["Marlo"]
+    async def slow():
+        await asyncio.sleep(.1)
+        names.clear()                    # he went to a private window
+        return await usual()
+    s.open = slow
+    try:
+        seen.clear(); once(s, lambda: [*scribe.OWN, *names])
+        check("the window became private while the line was opening", seen[0][:2] == ("hints", list(scribe.OWN)), seen[:1])
+    finally:
+        s.open = usual
+
+
 got = scribe.hints(["MARLO - KUBEK", "Marlo - River's End", page.Typed("my private note"), "someone@example.com", "sk-ant-api03-" + "a" * 40, "4111 1111 1111 1111", "https://x.com/abc", "Marlo", "a sentence that is much too long to be a name of anything"])
 check("hints", got == ["TerpPilot", "Terp", "Marlo", "Kubek", "River's End"], got)
 many = scribe.hints([f"Song number {chr(65 + i // 26)}{chr(97 + i % 26)}{'xyz' * 3}" for i in range(400)]); check("never more than they take", len(many) <= 100 and sum(map(len, many)) <= 1000, (len(many), sum(map(len, many))))
 s = new(); check("his words", once(s) == "Click Kubek.", f"{1000 * s.took:.0f} ms"); check("the hints come before the sound", [x[0] for x in seen] == ["open", "hints", "sound"] and seen[1][1:] == (["Kubek"], 0)); check("all of the sound", seen[2][1] == 30 * 512 * 2)
 seen.clear(); once(s); check("the same line, the same hints are not told twice", [x[0] for x in seen] == ["sound"])
+while_opening(s)
 seen.clear(); once(s, lambda: time.sleep(.15) or ["Marlo"]); check("a slow page is waited for", seen[0][:2] == ("hints", ["Marlo"]) and seen[0][2] == 0)
 seen.clear(); once(s, lambda: time.sleep(2) or ["Wrong"]); check("a very slow page: no hints rather than old ones", seen[0][:2] == ("hints", ["TerpPilot", "Terp"]), seen[:1])
 mode["text"] = "(laughs) Open YouTube."; check("noises are no words", once(s) == "Open YouTube.", s.failed); mode.pop("text")
@@ -150,7 +166,7 @@ page.modern, at, privacy.program = lambda hwnd: True, dict(names=["Kubek", "Chas
 page.labels = lambda hwnd, inside=False: at["names"] + ([] if inside else ["Account overview", "Money folder"])         # the browser around the page: another tab and a bookmark
 page.address = lambda hwnd: at["url"] if not at.get("next") else at["next"].pop(0)
 class Desk:
-    front, private, inside = 7, desktop.Desktop.private, desktop.Desktop.inside
+    front, shy, inside = 7, desktop.Desktop.private, desktop.Desktop.inside
     def names(s, front): return page.labels(front)
 def named(far=True, **k):
     at.update(k); a = likely.Around(Desk()); a.far = far; a.look(); time.sleep(.05); got = a.hints(); at.pop("next", None); return got
@@ -166,7 +182,6 @@ check("names: none of a site that he has just made private", before == own + ["K
 check("names: with ears on this PC nothing is prepared for sending", named(far=False) == own); privacy.names = was; folder.cleanup()
 
 # the setup says ElevenLabs, and there is no key: this PC's model is loaded, and once more when it fails
-import os
 key, loads = os.environ.pop(scribe.KEY, None), []; told.clear(); ears.load = lambda use, *a: loads.append(use) or Local()
 n = ears.Ears(lambda *a: heard.append((a[0], n.best)), None, want=dict(use="elevenlabs", device="auto"), tell=lambda *a: told.append(a)); n.up.wait(5)
 check("ears: no key, so this PC's model hears, and he is told", loads == ["auto"] and n.model and not n.far and "no ElevenLabs key" in told[0][0], (loads, told))

@@ -77,6 +77,7 @@ def case(s, name, way):
     """Everything he does in a day, with this part broken that way. Gives what went wrong."""
     seen.clear(); over.clear(); wrong, ok = [], lambda what, got, right: right or wrong.append((what, got)); good = "java" if name != "java" else "meter"; mod, was = importlib.import_module(name), importlib.import_module(good)
     keep = getattr(mod, REAL[name]), getattr(was, REAL[good]); setattr(mod, REAL[name], broken(name, way)); setattr(was, REAL[good], Practice); parts.NOW["addons"]["use"] = []
+    parts.NOW["servers"] = dict(practice={}) if name == "servers" else {}          # without one that is connected this part is not started at all
     try:
         h = host.Host(s); t = time.time(); r = within(6, h.load, [name, good]); ok("the others are loaded", r, r is h and isinstance(h.addons.get(good), Practice)); s.host = s.terppilot.host = h; p = h.addons.get(good); s.epoch += 1
         if not p: return wrong
@@ -146,12 +147,13 @@ def safe():
         def quick(self, text, window): return dict(do="sleeper") if text == "sleep" else None
         def serve(self, step, window):
             woke.wait(30)
+            did.append(L.halted)
             did.append(self.host.approve("Delete everything", "")); self.host.say("I am back")
             try: L.check(); did.append("goes on")
             except pilot.Halt: did.append("halted")
     A["sleeper"], A["practice"] = Sleeper(s.host), Practice(s.host); got = []; threading.Thread(target=lambda: got.append(ask(s, "sleep")), daemon=True).start(); until(lambda: L.serving); t = time.time(); s.stop(); until(lambda: got)
     check("a step that hangs: stopped, and the next request gets its turn", got and got[0][0] == "stopped" and ask(s, "practice word") == ("done", "Practised."), (got, round(time.time() - t, 1)))
-    seen.clear(); woke.set(); until(lambda: len(did) == 2); check("it wakes up after that: no question, no word, no step", did == [False, "halted"] and not any(m["t"] in ("hold", "saying") for m in seen), (did, seen))
+    seen.clear(); woke.set(); until(lambda: len(did) == 3); check("it wakes up still stopped: no question, no word, no step", did == [True, False, "halted"] and not any(m["t"] in ("hold", "saying") for m in seen), (did, seen))
     A.clear(); got = []; A["practice"] = p = Practice(s.host); p.stop = lambda: got.append(door.me() is threading.current_thread()); s.worker_ = 0; p.busy = lambda: got.append(s.approve and door.me()) and False; s.host.busy(); check("a part is asked in the name of the one who asks", got == [threading.current_thread()], got)
     with s.lane: check("and may take what that one holds", door.each(s.host, "around")[0][1] and door.ask(s.host, "practice", "mode", part=Bad(mode=lambda: s.set_mode("", "x") or "through")) == "through")
     got = []; t = threading.Thread(target=lambda: s.lane.__enter__() and None or got.append(1) or s.lane.__exit__()); s.lane.__enter__(); t.start(); time.sleep(.1); held = not got; s.lane.__exit__(); t.join(3); check("  nobody else may", held and got == [1], got)
@@ -322,5 +324,7 @@ if __name__ == "__main__":
         try: print("==", name, flush=True); ALL[name]()
         except Exception as e: import traceback; traceback.print_exc(); check(f"{name} ran", False, repr(e))
     print("FAILED: " + str(len(soak.failed)) if soak.failed else "broken: all good", flush=True)
-    for p in soak.psutil.Process().children(recursive=True): p.kill()
+    for p in soak.psutil.Process().children(recursive=True):
+        try: p.kill()
+        except soak.psutil.NoSuchProcess: pass          # it ended by itself just now
     os._exit(bool(soak.failed))

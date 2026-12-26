@@ -145,6 +145,8 @@ def told():
     odd = [t for t in ("in Chrome", "in full screen", "in five minutes", "in Spanish", "for John", "for me") if w.quick(reflex.plain(t), None)]; check("what may be about something else goes to nobody", not odd, odd)
     w.noted("open youtube", dict(steps=[dict(do="go")])); check("after something else, 'tomorrow' is no weather any more", w.quick("tomorrow", None) is None)
     us = fresh(LONDON, unit=dict(f=True, miles=True, noon=False)); check("Fahrenheit, miles and 24 hours, as Windows is set", "54 degrees" in tell(us, "What's the weather?") and "19 miles" in tell(us, "How windy is it tomorrow?") and "15:54" in tell(us, "When is sunset?"))
+    got = tell(us, "What's the temperature in degrees Celsius?"); check("Celsius when asked, then back to Fahrenheit", "12 degrees" in got and "54 degrees" in tell(us, "What's the weather?"), got)
+    w = fresh(LONDON); got = tell(w, "What's the weather in Fahrenheit?"); check("Fahrenheit for this question and the next day", "54 degrees" in got and "48 to 55 degrees" in tell(w, "And tomorrow?") and len(asked) == 1, got)
     got = tell(fresh(LONDON), "What's the weather in London, Ontario?"); check("London, Ontario is not London, England, and it says so", "London, Ontario" in got and asked[-1]["q"]["latitude"] == "42.98", (got, asked))
     for said, full in (("Bath", "Bath, England"), ("Rio", "Rio de Janeiro, Brazil"), ("Bali", "island"), ("Florida", "state")):
         try: got = fresh().find(said)["full"]
@@ -167,6 +169,7 @@ def town():
     check("another town for one question changes nothing", "Paris" in tell(again, "What's the weather in Paris?") and again.town() == "London, England")
     tell(again, "Change my town to Oslo"); check("change my town to Oslo", again.town() == "Oslo, Norway", again.town())
     tell(again, "Forget my town"); check("forget my town", again.town() == "" and "Oslo" not in again.path.read_text("utf-8"))
+    w = fresh(); tell(w, "When is sunset?"); tell(w, "Forget my town"); check("forgetting ends the question about his town", w.quick("london", None) is None and not asked)
     for text in ("", "{", "[]", '{"town": "London"}', '{"town": {"name": 1}, "at": "x"}'):
         again.path.write_text(text, "utf-8"); check(f"a damaged file ({text[:12]!r}) means that it asks again", "Which town" in tell(again, "What's the weather?"))
     w = fresh(LONDON); w.lately(5.0); check("what is older than what he wants forgotten stays", w.path.exists()); check("forgotten with the rest", w.lately(0.5) and not w.path.exists())

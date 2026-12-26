@@ -181,6 +181,11 @@ def did():
     check("the window, the keyboard, how it begins, and what to use", said[0].startswith("Orders: Order Desk. The keyboard is in the Customer box. It says: Maya.") and "It begins: Three orders wait for you today." in said[0] and "You can use: Customer, Password, Item, Priority, Add, Refresh, and 2 more." in said[0], said)
     check("no password, no title bar, short sentences", "hunter2" not in said[0] and "Close" not in said[0] and max(len(x.split()) for x in lines) <= 25, said)
     c.shop.w.rows[1]["focused"], c.shop.w.rows[2]["focused"] = False, True; said, _ = c.ask("where is the cursor"); check("in the password box: what is in it stays there", said == ["The keyboard is in the Password box. What is in it I do not read out."], said)
+    for label, hint in (("To confirm your account please enter the six digit verification code", ""), ("Enter here", "OTP")):
+        c.shop.w.rows[2].update(label=label, hint=hint, is_password=False)
+        for act in ("focus", "screen"):
+            text = c.n.serve(dict(act=act), c.shop.w)
+            check(f"{act}: a code at the end of a long label or in the hint stays private", "hunter2" not in text and "do not read out" in text, text)
     c.shop.w.blind = True; said, asked = c.ask("what is on the screen", [dict(do="answer", say="A chess board.")]); check("only a picture in it: the brain looks at that, as before", said == ["A chess board."] and asked == 1, (said, asked)); c.shop.w.blind = False
     was, gaming.games.at = gaming.games.at, lambda hwnd: True; got = c.n.quick("what is on the screen", c.s.desktop.current()); gaming.games.at = was; check("a game: that is the brain's too, nothing is read in it", got is None, got)
     def private(): raise pilot.Private("no")

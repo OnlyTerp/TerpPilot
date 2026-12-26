@@ -14,6 +14,7 @@ import re
 import time
 
 import amend
+import privacy
 import reflex
 import words
 
@@ -103,6 +104,15 @@ COUNTS = "One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve".split(
 
 def key(text):
     return " ".join(words.clean(str(text or "")))
+
+
+def secret(text):
+    return SECRET.search(key(text)) or CARD.search(text) or privacy.secret(text)
+
+
+def numbered(steps):
+    """A screen number can point to something else the next time a routine runs."""
+    return any(isinstance(s, dict) and s.get("do") == "numbers" and s.get("act") in ("press", "fill", "drag") for s in steps)
 
 
 def one(text):
@@ -195,7 +205,7 @@ class Lesson:
         said = key(text)
         if COUNTED.fullmatch(" ".join(words.numbers(text))):
             return "I did not note that, because next time the number can be on something else. Say it with the name of the button."
-        if SECRET.search(said) or CARD.search(text):
+        if secret(text):
             return "I did not note that, because I never keep passwords, codes or card numbers."
         if len(self.noted) >= MOST:
             return f"I did not note that, because a routine has room for {MOST} steps. Say done and I save it."
@@ -224,7 +234,7 @@ class Lesson:
         answers, self.asked = self.asked and not (words.has_order(said) or reflex.shaped(said)), status == "ask"
         if words.is_stop(said) or words.is_goodbye(said):
             return False                        # "stop" ends what is going on, and in the routine it would end that
-        if any(s.get("do") == "numbers" and s.get("act") in ("press", "fill") for s in did):       # as in habits.keep
+        if numbered(did):
             self.why = "I did not note that, because next time the number can be on something else. Say it with the name of the button."
         elif bad := self.bad(text):
             self.why = "" if status == "answer" else bad

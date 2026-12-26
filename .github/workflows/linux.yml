@@ -45,7 +45,7 @@ jobs:
       matrix:
         include:
           - {name: Fedora, image: 'fedora:latest', first: dnf install -y findutils diffutils, more: python3-pytest python3-pyflakes ShellCheck desktop-file-utils procps-ng git-core, with: dnf install -y}
-          - {name: Arch, image: 'archlinux:latest', first: 'pacman -Syu --noconfirm diffutils', more: python-pytest python-pyflakes shellcheck desktop-file-utils procps-ng git, with: pacman -S --needed --noconfirm}
+          - {name: Arch, image: 'archlinux:latest', first: 'pacman -Syu --noconfirm diffutils', more: python-pytest python-pyflakes shellcheck desktop-file-utils procps-ng git hyprland util-linux, with: pacman -S --needed --noconfirm}
           - {name: Debian 12, image: 'debian:12', first: apt-get update, more: python3-pytest python3-pyflakes shellcheck desktop-file-utils procps git, with: apt-get install -y --no-install-recommends}
           - {name: Debian 13, image: 'debian:13', first: apt-get update, more: python3-pytest python3-pyflakes shellcheck desktop-file-utils procps git, with: apt-get install -y --no-install-recommends}
           - {name: openSUSE Tumbleweed, image: 'opensuse/tumbleweed:latest', first: zypper --non-interactive install findutils diffutils tar gzip, more: python3-pytest python3-pyflakes ShellCheck desktop-file-utils procps git-core, with: zypper --non-interactive install --no-recommends, soft: true}
@@ -73,6 +73,9 @@ jobs:
       - name: Every package on the list is there, by that name
         run: ${{ matrix.with }} $(linux/install.sh --list) ${{ matrix.more }}
       - run: cd linux && /usr/bin/python3 lab/check.py
+      - name: Validate press, release and rebind with Hyprland itself
+        if: matrix.name == 'Arch'
+        run: runuser -u nobody -- /usr/bin/python3 -B linux/lab/hypr_config.py
       - name: The installer, whole
         run: |
           cd linux

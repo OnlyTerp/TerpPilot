@@ -147,10 +147,12 @@ check("a tarp and the turf stay what they are", words.names("Put the tarp on the
 
 
 # ---- falling silent, going deaf, typing along and hanging up: only when he means it, and always a way out
-def turned(said):
-    c = Call(); c.mode, c.active, c.pending, c.terppilot, c.dictate, c.no_ears, c.dictation, c.state, c.wake, c.host = "", None, None, NS(roll=NS(on=False)), lambda: None, lambda: None, NS(add=c.did.append), "live", None, NS(addons={})
+def turned(said, opening=None):
+    c = Call(); c.mode, c.active, c.pending, c.terppilot, c.dictate, c.no_ears, c.dictation, c.state, c.wake, c.host = "", None, None, NS(roll=NS(on=False)), lambda first="": opening.append(first) if opening is not None else None, lambda: None, NS(add=c.did.append), "live", None, NS(addons={})
     return c.moded(said, "here") and c.mode or ""
 app.held.on = lambda: False
+opening = []
+check("the opening words go to dictation once", turned("Type what I say. Hello John.", opening) == "dictate" and opening == ["Hello John."], opening)
 for mode, all_ in dict(hush=("Um, be quiet please.", "Turn on quiet mode.", "Shut the hell up.", "Don't talk to me right now.", "Be quiet, my boss is calling.", "Hush, the baby's asleep.", "Quiet mode for the next hour."),
                        hold=("Hold on.", "Sorry, one second.", "Hold on, he's calling me.", "Hang on, let me grab a coffee.", "Hold on bro, I gotta answer this.", "Give me a couple of minutes.", "I'll be right back.", "Stop listening for a minute."),
                        dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.")).items():
@@ -260,6 +262,9 @@ def opens(name):
     try: return E.open(name)
     except desktop.Stop as e: return e
 got = [opens(n) for n in ("Калькулятор", "блокнот", "微信")]; check("other alphabets: and is opened by it", got == ["1 - Калькулятор", "1 - Блокнот", "1 - 微信"] and began == ["Калькулятор", "Блокнот", "微信"], got)
+E.apps["editor 2026"] = dict(name="Editor 2026", launch_path="Editor 2026")
+E.hands.call = lambda *a, apps=list(E.apps.values()): dict(ok=True, data=dict(apps=apps))     # a miss refreshes the list of installed apps
+check("an app of another year stays closed", isinstance(opens("Editor 2025"), desktop.Stop) and "Editor 2026" not in began and opens("Editr 2026") == "1 - Editor 2026", began)
 import privacy
 kept = privacy.Names(); kept.list, kept.tests = ["Notepad++"], [("Notepad++", *kept.test("Notepad++"))]; kept.all = lambda: kept.list
 check("private: Notepad++, by its program and by its title, and not Notepad", kept.hides("notepad++.exe") and kept.hides(title="new 1 - Notepad++") and not kept.hides("notepad.exe", "new 1 - Notepad"), kept.tests)
@@ -283,7 +288,7 @@ def run(goal, steps, say, quick=0, slow=False):
         if not left[0]: return None
         left[0] -= 1; M.steps.append(dict(do="go", ms=1)); return dict(status="done", quick=True, say="")
     def act(step, w, meant=None):               # what the real one keeps of a press
-        M.landed(); M.leads = object.__new__(proof.Press); M.leads.url = w.url
+        M.landed(); M.leads = object.__new__(proof.Press); M.leads.url, M.leads.rows, M.leads.step, M.leads.name = w.url, {}, {}, ""
         to = leads.pop(0) or w.url; M.steps.append(dict(step, ms=1))
         if slow: w.steady = lambda: setattr(w, "url", to)
         else: w.url = to
@@ -324,7 +329,7 @@ def visits(url, loads=(), after=None, title_after=None):
     def key(k, stay=None):
         if k == "enter": bar.text = "en.wiki.example/wiki/Cat"; after and p.__dict__.update(url=after, title=title_after)
     p.key, p.steady = key, lambda: p
-    kept, pages.tabs = (pages.client, pages.tabs), lambda hwnd: []; pages.client = lambda: NS(edit=1, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
+    kept, pages.tabs = (pages.client, pages.tabs), lambda hwnd: []; pages.client = lambda: NS(edit=1, tab=2, ControlViewWalker=NS(GetParentElement=lambda e: None), ElementFromHandle=lambda h: NS(FindAll=lambda *a: NS(Length=1, GetElement=lambda i: bar))); t = time.perf_counter()
     try: how = "the same" if p.visit(url) else "there"
     except pages.Stop as e: how = str(e)
     finally: pages.client, pages.tabs = kept

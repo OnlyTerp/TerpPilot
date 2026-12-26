@@ -74,8 +74,13 @@ put("src/host.py", "ADDONS = dict(mine='Mine')\nADDONS['mine'] = 'Mine'\n"); put
 for what, more, says in [("a good one", "    def stop(self): self.all = 1\n    close = stop\n", ""), ("a lock under the name busy", "    def __init__(self, h):\n        self.busy = 1\n", "self.busy is a value"), ("a value for all of them", "    stop = None\n", "stop is a value"),
                          ("a function of its own under that name", "    def heard(self, who, text, start): pass\n", "heard() has to take 1"), ("one that asks for more", "    def around(self, *, now): pass\n", "around() has to take 0")]:
     put("src/mine.py", fine + more); got = c.loaded(TOP / "src"); check(f"a part: {what}", [says in x for *_, x in got] == [True] * bool(says), got)
+for how, asks in (("import half", "half.Half"), ("from half import Half", "Half")):
+    put("src/half.py", "class Half:\n    def __init__(self, h):\n        self.own, self.doing = 1, ''\n"); put("src/mine.py", how + "\n" + fine.replace("class Mine:", f"class Mine({asks}):")); got = c.loaded(TOP / "src")
+    check(f"a part whose other half is in a file of its own ({how}): that is read as well", [(p.name, "self.doing is a value" in x) for p, _, x in got] == [("half.py", True)], got)
 put("src/mine.py", fine.replace("told", "said")); got = c.loaded(TOP / "src"); check("a part: something is missing", [x for *_, x in got] == ["Mine has no told"], got)
 put("src/mine.py", "x = 1\n"); got = c.loaded(TOP / "src"); check("a part: not the class that is loaded", len(got) == 1 and "no class Mine" in got[0][2], got); c.shutil.rmtree(TOP / "src")
+
+check("the list says which practice windows need PowerShell 7", all("pwsh" in c.ELSEWHERE[n] for n in ("drops", "proof", "controls", "longday", "reader", "yourown", "real")) and "pwsh" not in c.ELSEWHERE["carry"])
 
 # ---- one list for several machines
 def whole_list(some, of): return sorted(t for n in range(1, of + 1) for t in c.share(some, n, of)) == sorted(some)
@@ -98,7 +103,7 @@ def goes(*words):
 every = goes(); got = [goes(f"share={n}/3") for n in (1, 2, 3)]
 check("the three shares together run what one run does, and only the first reads", [x[0] for x in got] == [0] * 3 and sorted(sum((x[1] for x in got), [])) == every[1] and [x[2] for x in (every, *got)] == [1, 1, 0, 0], (every, got))
 c.CHROME = not c.CHROME; other = [goes(f"share={n}/3")[1] for n in (1, 2, 3)]; c.CHROME = not c.CHROME
-check("a machine without a Chrome does not move the others about", all(set(a) ^ set(b[1]) <= {"sheet_test.py startup"} for a, b in zip(other, got)), other)
+check("a machine without a Chrome does not move the others about", all({x for x in set(a) ^ set(b[1]) if not x.startswith("barmic_test.py")} <= {"sheet_test.py startup"} for a, b in zip(other, got)), other)
 got = [goes(*x) for x in (["share=4/3"], ["share=0/3"], ["share=2"], ["share=1/3", "rules"], ["share=1/3", "quick"], ["share=1/3", "share=2/3"])]; check("a share that makes no sense runs nothing and is no success", got == [(2, None, 0)] * 6, got)
 for x, y in kept.items(): setattr(c, x, y)
 

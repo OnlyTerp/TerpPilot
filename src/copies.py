@@ -64,7 +64,7 @@ def part(plan):
     return f"unfinished {zlib.crc32(json.dumps([platform.node(), plan['id'], plan['from']]).encode()):08x}.terppilot"
 
 
-def walk(top, not_in, left, links):
+def walk(top, not_in, left, links, check=lambda: None):
     """Every file below, as (path from the top, what Windows says about it). Links are not followed: some lead in circles."""
     todo = [""]
     while todo:
@@ -72,6 +72,7 @@ def walk(top, not_in, left, links):
         try:
             with os.scandir(long(os.path.join(top, rel))) as here:
                 for e in here:
+                    check()
                     s, name = e.stat(follow_symlinks=False), os.path.join(rel, e.name)
                     if s.st_reparse_tag in LINKS:
                         if not s.st_file_attributes & 6:        # hidden ones are Windows' own, such as "My Music" in the documents
@@ -99,9 +100,15 @@ def why(e):
 
 
 def like(a, b):
-    """Is b the copy of a? An older kind of drive keeps the time in steps of two seconds, and is an hour off when the clocks change."""
+    """Is b the copy of a? An older kind of drive keeps the time in steps of two seconds, and is an hour off when the clocks change. Others keep whole seconds."""
     apart = abs(a.st_mtime - b.st_mtime)
-    return a.st_size == b.st_size and (apart <= 2 or abs(apart - 3600) <= 2 and b.st_mtime % 2 == 0)
+    rounded = b.st_mtime % 2 == 0 and (apart <= 2 or abs(apart - 3600) <= 2) or b.st_mtime_ns % 10_000_000 == 0 and apart < .01 or b.st_mtime_ns % 1_000_000_000 == 0 and 0 <= a.st_mtime - b.st_mtime < 1        # FAT, exFAT, and some drives in the network
+    return a.st_size == b.st_size and (a.st_mtime_ns == b.st_mtime_ns or rounded)
+
+
+def newer(a, b):
+    """A quick edit of the copy must stay there too, even if it changed size."""
+    return b.st_mtime_ns > a.st_mtime_ns
 
 
 def look(path):
@@ -109,6 +116,112 @@ def look(path):
         return os.stat(long(path), follow_symlinks=False)
     except (FileNotFoundError, NotADirectoryError):
         return None
+
+
+def install(src, dst):
+    """Only take an empty name. A file can appear during a copy or its rollback."""
+    if os.name == "nt":
+        os.rename(src, dst)                    # Windows refuses an existing destination
+    else:
+        os.link(src, dst)                      # rename would overwrite it on POSIX
+        os.unlink(src)
+
+
+def direct(folder):
+    """The walk skipped links. Check again in case a parent changed since then."""
+    path = long(folder)
+    return os.path.normcase(os.path.realpath(path, strict=True)) == os.path.normcase(os.path.normpath(path))
+
+
+def compare(src, dst, check):
+    """Read both files, even when their dates and sizes agree. Neither may change under us."""
+    a, b = look(src), look(dst)
+    if not a:
+        return "changed during the check"
+    if a.st_file_attributes & 0x401000 or b and b.st_file_attributes & 0x401000:
+        return "only in the cloud"
+    if not b:
+        return "missing"
+    if a.st_reparse_tag in LINKS or b.st_reparse_tag in LINKS or a.st_ino and os.path.samestat(a, b):
+        return "linked instead of copied"
+    same = a.st_size == b.st_size
+    if same:
+        parents = os.path.dirname(src), os.path.dirname(dst)
+        if not all(map(direct, parents)):
+            return "linked instead of copied"
+        with open(long(src), "rb") as original, open(long(dst), "rb") as copy:
+            while same:
+                check()
+                block = original.read(1 << 20)
+                same = block == copy.read(1 << 20)
+                if not block:
+                    break
+        if not all(map(direct, parents)):
+            return "changed during the check"
+    stamp = lambda s: s and (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_reparse_tag)
+    if stamp(a) != stamp(look(src)) or stamp(b) != stamp(look(dst)):
+        return "changed during the check"
+    return "match" if same else "newer on the backup and different" if newer(a, b) else "different"
+
+
+def route(folder, links, check):
+    """Identity of each folder, starting at the drive or share. Never step through a junction."""
+    path = Path(folder)
+    if not path.is_absolute() or ".." in path.parts:
+        raise OSError("not a full backup path")
+    chain = []
+    for part in (*reversed(path.parents), path):
+        check()
+        info = look(str(part))
+        if info is None:
+            return None                         # a missing copy still counts as missing
+        if info.st_reparse_tag in LINKS:
+            links.append(str(part))
+            return False
+        chain.append((info.st_dev, info.st_ino))
+    if not direct(str(path)):
+        links.append(str(path))
+        return False
+    return chain
+
+
+def verify(top, base, name, left, links, check, *, root):
+    """Compare one pair of folders, never earlier versions or a link standing in for a folder."""
+    target = os.path.join(base, name)
+    if not Path(base).is_relative_to(root) or Path(target).parent != Path(base):
+        raise OSError("outside the backup folder")
+    source = route(top, links, check)
+    if source is False:
+        return
+    if source is None:
+        raise FileNotFoundError(top)
+    copy = route(target, links, check)
+    if copy is False:
+        return
+    # Only read files reached by walking the copy itself. A junction in place of a subfolder must not take us elsewhere.
+    before = len(left)
+    remaining = {os.path.normcase(rel) for rel, _ in walk(target, None, left, links, check)} if copy else set()
+    unreadable = {Path(folder) for folder, _ in left[before:]}
+    errors = len(left)
+    for rel, entry in walk(top, os.path.normcase(base), left, links, check):
+        key = os.path.normcase(rel)
+        if key not in remaining:
+            if entry.st_file_attributes & 0x401000:
+                yield "only in the cloud"
+            elif not unreadable or unreadable.isdisjoint(Path(target, rel).parents):
+                yield "missing"                # a folder we could not list is already reported in left
+            continue
+        remaining.remove(key)
+        try:
+            yield compare(os.path.join(top, rel), os.path.join(target, rel), check)
+        except OSError:
+            yield "unreadable"
+    if len(left) == errors:             # a folder we could not read might still have the originals
+        for _ in remaining:
+            check()
+            yield "only on the backup"
+    if source != route(top, links, check) or copy != route(target, links, check):
+        raise OSError("a folder changed during the check")
 
 
 def swap(old, new):
@@ -182,18 +295,18 @@ def copy(src, dst, base, name, part):
         else:
             raise OSError(0, "it was being written to")
         with alone(base):                           # two backups with a folder in common can run at the same hour: the second must not put the first one's new copy over the version before
-            if (there := look(dst)) and (like(after, there) or there.st_mtime > after.st_mtime + 2):
+            if (there := look(dst)) and (like(after, there) or newer(after, there)):
                 os.chmod(part, stat.S_IWRITE)
                 os.remove(part)
                 return False
-            kept = keep(base, name) if os.path.lexists(long(dst)) else None
+            kept = keep(base, name) if there is not None else None
             folders(base, name, lambda up: keep(base, up))
             try:
-                os.replace(part, long(dst))
+                install(part, long(dst))
             except OSError:                     # a virus scanner can be looking at it. Then the one from before goes back, or the backup would have none in its place
                 if kept:
                     with contextlib.suppress(OSError):
-                        os.replace(kept, long(dst))
+                        install(kept, long(dst))
                 raise
         return True
 
@@ -214,7 +327,7 @@ def run(plan, tell=lambda **more: None):
                 continue
             if there and like(s, there):
                 r["same"] += 1
-            elif there and there.st_mtime > s.st_mtime + 2:         # he worked on the copy: that one stays. Or an older file has taken the name here, and only he can tell
+            elif there and newer(s, there):         # he worked on the copy: that one stays. Or an older file has taken the name here, and only he can tell
                 r["newer"] += 1
                 stayed.append(os.path.join(top, rel))
             elif s.st_file_attributes & 0x401000:                   # only in the cloud: copying would download it

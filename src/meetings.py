@@ -26,7 +26,7 @@ from native import u, w
 from system import OBS, procs, program, rect, until
 
 APPS = {"zoom.exe": "Zoom", "ms-teams.exe": "Teams", "teams.exe": "Teams", "discord.exe": "Discord", "discordptb.exe": "Discord", "discordcanary.exe": "Discord", "slack.exe": "Slack"}
-OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
+OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "whatsapp.root.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
 WEB = {**{x: x[:-4].capitalize() for x in reflex.BROWSERS}, "msedge.exe": "Edge", "firefox.exe": "Firefox"}
 # the address of the page, and the title of its tab when another one is showing
 SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft\.(?:com|us)|live\.com|cloud\.microsoft)(?:[/:?#]|$)", r".*\bMicrosoft Teams$"),
@@ -490,7 +490,7 @@ class Meetings:
             a = page.client()
             for name, what in (("streamButton", "live"), ("recordButton", "recording")):
                 e = a.ElementFromHandle(h).FindFirst(4, a.CreatePropertyCondition(page.AUTO, OBS + name))
-                if e and (e.GetCurrentPropertyValue(page.TOGGLE) == 1 or re.match(r"Stop|Detener|Arr\u00eater|Parar|Interrompi|Ferma|.*beenden", e.CurrentName or "")):
+                if e and (e.GetCurrentPropertyValue(page.TOGGLE) == 1 or re.match(r"Stop|Detener|Arr\u00eater|Parar|Interromp(?:i|er)\b|Ferma|Termina\b|.*beenden", e.CurrentName or "")):
                     return what
 
     @staticmethod
@@ -517,7 +517,7 @@ class Meetings:
         """What it became in the list when it is written instead of said, or nothing. Only while a call with TerpPilot is open: without one nothing is said anyway.
         still: whether it is so yet, for what may be over before he hears of it."""
         at = self.host.live and not getattr(self.host.s, "mode", "") and self.others()
-        if not at:
+        if not at or (still and not still()):
             return None
         with self.lock:
             first, self.where, item = not self.waiting, at, [text, exact, of, still]
@@ -545,10 +545,16 @@ class Meetings:
         elif len(some) > 1:
             self.host.say(f"{NUMBERS.get(len(some), len(some))} things came in meanwhile. Say \u201cwhat came in\u201d to hear them.")
         elif some:
-            self.say("Meanwhile this came in: " + some[0][0], *some[0][1:3])
+            self.say("Meanwhile this came in: " + some[0][0], *some[0][1:])
 
-    def say(self, text, exact, of=None):
-        self.host.quote(text, secret=exact == "secret") if exact else self.host.say(text, of=of)
+    def say(self, text, exact, of=None, still=None):
+        if still and not still():
+            return False
+        if exact:
+            if still:
+                return self.host.quote(text, secret=exact == "secret", before=still)
+            return self.host.quote(text, secret=exact == "secret")
+        self.host.say(text, of=of)
 
     def missed(self):
         with self.lock:
@@ -556,13 +562,22 @@ class Meetings:
         if not self.host.live or getattr(self.host.s, "mode", ""):          # nobody says it. One after the other on the bar he would see the last one, and that only until "What came in" stands there
             if any(x[1] for x in some):             # somebody else's words: what comes of this is in no log
                 self.host.private()
-            self.outcome = "\n".join(x[0] for x in some)
+            text = "\n".join(x[0] for x in some)
+            exact = "secret" if any(x[1] == "secret" for x in some) else any(x[1] for x in some)
+            checks = [x[3] for x in some if x[3]]
+            if self.say(text, exact, still=(lambda: all(f() for f in checks)) if checks else None) is False:
+                # Leave unrelated messages available for a fresh request.
+                remaining = [x for x in some if not x[3] or x[3]()]
+                with self.lock:
+                    self.kept[:0] = remaining
+                return
+            self.outcome = text
             for x in some:
                 if x[2]:
                     x[2]["heard"] = True
-            return self.say(self.outcome, "secret" if any(x[1] == "secret" for x in some) else any(x[1] for x in some))
+            return
         for item in some:
-            self.say(*item[:3])
+            self.say(*item)
 
     def talk(self):
         self.save(sorted({*self.aloud, self.where[1]}))

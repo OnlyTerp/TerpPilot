@@ -22,6 +22,7 @@ import page
 import reflex
 import scene
 import tongue
+import undermouse
 import undo
 from ears import POINTS
 from native import u, w
@@ -126,6 +127,16 @@ def command(text):
         ref = begin, at("what") + len(what) - 1
         return Bag(act=act, verb=said[0], noun=noun, many=bool(many), n=n, side=got.get("side") or "", what=ref, to=(at("to"), at("to") + len(m["to"].split()) - 1) if got.get("to") else None, said=whole)
     return None
+
+
+def beneath(text):
+    """Is this about the words under his mouse, said with just those words? ("copy" or "read", which part of them), or nothing."""
+    said = " ".join(bare(text))
+    front = POLITE.match(said + " ")
+    said = (said[len(front[0]):] if front else said).split()
+    while said and said[-1] in ("please", "thanks"):
+        said.pop()
+    return undermouse.asks(said)
 
 
 # ---- when each word was said -------------------------------------------------------
@@ -437,6 +448,8 @@ class Pointat:
         if not (self.question or POINTS.search(text) or tongue.has("points", text)) or getattr(self.host.terppilot, "guest", None):
             return window
         try:
+            if beneath(text) and (at := self.aim(text)):
+                return (top := self.under(*at).top) and self.win(top, window) or window
             if self.question and (plan := self.answer(text)):
                 return self.win(plan.what[0].top, window) or window
             if not command(text):               # "turn that up": which window is all there is to know now, and that needs nothing read. The rest is looked up if the brain gets it
@@ -463,6 +476,19 @@ class Pointat:
         if self.read:
             self.read.wins[top] = made
         return made
+
+    def aim(self, text):
+        """The place that "under my mouse" means: where it was as he said that, or where it is, if he typed it or was still on his way. However long it has been lying there: he says himself that it counts."""
+        said, now = bare(text), self.trail.where()
+        k = next((i for i, x in enumerate(said) if x in ("mouse", "pointer", "cursor", "pointing", "hovering")), 0)
+        span = self.ready(said, k, k)
+        if not span or time.perf_counter() - span[1] > LATE:
+            return now
+        path = list(self.trail.path)
+        if hurry(path, *span):
+            self.trail.settle(self.host.terppilot.check)
+            return self.trail.where() or now
+        return there(path, sum(span) / 2)
 
     def over_window(self, span):
         """The window the mouse was over for most of a word, or nothing."""
@@ -695,6 +721,12 @@ class Pointat:
                     self.read.rows, self.read.wins = {}, {}         # that was how it looked when he was asked
                 plan.what, plan.to = [self.now(t, window) for t in plan.what], plan.to and self.now(plan.to, window)
                 return self.go(plan, window)
+        if ask := beneath(text):
+            if ask[0] == "copy" and "system" not in self.host.addons:
+                return None                     # he switched that part off
+            if not hasty:
+                self.todo = Bag(act="beneath", read=ask[0] == "read", unit=ask[1], at=self.aim(text))
+            return Sure(do="pointed", act=ask[0])
         if not POINTS.search(text) or not (cmd := command(text)):
             return None
         if hasty:                               # he has just said it: only whether this will do, and nothing is asked of any window
@@ -931,6 +963,8 @@ class Pointat:
         plan, self.todo = self.todo, None
         if not isinstance(step, Sure) or not plan:
             raise Trouble("only his own words and his own mouse do this")
+        if plan.act == "beneath":
+            return self.beneath(plan)
         L, one = self.host.terppilot, plan.what[0]
         if len(plan.what) > 1 and not plan.many:
             return self.ask(plan, window)
@@ -962,6 +996,29 @@ class Pointat:
                 L.act(dict(do="click", id=one.id), it)
             return f"Opened {name}."
         return self.delete(plan, one, it, name)
+
+    def allowed(self, top):
+        """Not one of our own windows."""
+        pid = w.DWORD()
+        u.GetWindowThreadProcessId(w.HWND(top), c.byref(pid))
+        return self.host.desktop.allowed(pid.value)
+
+    def beneath(self, plan):
+        """The words under his mouse, copied or read out."""
+        if not plan.at:
+            raise Trouble("I cannot tell where your mouse is")
+        got, file = undermouse.words(self, *map(int, plan.at), plan.unit)
+        if file and not plan.read:
+            return self.copy(Bag(what=[file], noun=""), file, None)
+        got = got or file.label
+        if plan.read and not self.host.live:        # typed, and no voice is there: it stands in the bar, and in no log
+            self.host.private()
+            return got
+        if plan.read:
+            self.host.quote(got, secret=True)
+            return "Read out what is under your mouse."
+        self.host.system.copied(got)
+        return f"Copied {undermouse.brief(got)}."
 
     def copy(self, plan, one, it):
         got = [self.text(t, plan.noun) for t in plan.what]
@@ -1031,28 +1088,58 @@ class Pointat:
 
     def redraw(self, plan, one):
         """Our own drawings: gone, somewhere else, or of another size."""
-        draw, m, all_, gone = self.host.addons["draw"], one.ours, [t.ours for t in plan.what], plan.act in ("delete", "close")
-        if any(x not in draw.made for x in all_):
+        draw = self.host.addons["draw"]
+        with draw.lock:
+            return self.change_drawing(draw, plan, one)
+
+    def change_drawing(self, draw, plan, one):
+        m, all_, gone = one.ours, [t.ours for t in plan.what], plan.act in ("delete", "close")
+        screens = {s["id"]: s for s in draw.screens()}
+        if any(x["screen"] not in screens or not any(x is item for item in draw.made) for x in all_):
             raise Trouble("that drawing is gone already")
-        olds = [dict(x) for x in all_]
+        # Keep both the original dimensions and the live screen object that follows a monitor through a renumbering.
+        olds = [(dict(x), dict(screens[x["screen"]]), screens[x["screen"]]) for x in all_]
+
+        def show(x, old):
+            if old is not None and x["screen"] != old:
+                self.host.push(t="draw", op="gone", screen=old, ids=[x["id"]])
+            if x["screen"] != old:
+                self.host.shell("show-overlay", screen=x["screen"])
+            draw.shows(x)
 
         def again():
-            if not gone and any(x not in draw.made for x in all_):         # wiped away since: put up again, nothing would know of it, and nothing could take it off
-                raise undo.Gone("That drawing is gone already.")
-            for x, was in zip(all_, olds):
+            with draw.lock:
+                draw.screens()
+                if not gone and any(not any(x is item for item in draw.made) for x in all_):
+                    raise undo.Gone("That drawing is gone already.")
+                for x, (was, before, now) in zip(all_, olds):
+                    old = None if gone else x["screen"]
+                    x.clear()
+                    x.update(was)
+                    draw.fit([x], before, now)
+                    if gone:
+                        draw.made.append(x)
+                    show(x, old)
                 if gone:
-                    draw.made.append(x)
-                x.clear()
-                x.update(was)
-                draw.shows(x)
+                    draw.tell()
         if gone:
             draw.drop(all_)
         else:
             x0, y0, x1, y1 = scene.box_of_all(m["parts"])
             k = dict(bigger=1.3, smaller=1 / 1.3).get(plan.act, 1)
-            dx, dy = (plan.to.point[0] - one.point[0], plan.to.point[1] - one.point[1]) if plan.act == "put" else ((x0 + x1) / 2 * (1 - k), (y0 + y1) / 2 * (1 - k))
+            old = m["screen"]
+            if plan.act == "put":
+                src = screens[old]
+                to = draw.over([plan.to.point * 2])
+                if not to:
+                    raise Trouble("that place is not on a screen any more")
+                # Mouse positions are on the desktop, drawings start at the corner of their own screen.
+                dx, dy = (plan.to.point[i] - one.point[i] + src[a] - to[a] for i, a in enumerate(("x", "y")))
+                m["screen"] = to["id"]
+            else:
+                dx, dy = (x0 + x1) / 2 * (1 - k), (y0 + y1) / 2 * (1 - k)
             m.update(parts=[scene.moved(p, k, dx, dy) for p in m["parts"]], glue=None if plan.act == "put" else m["glue"])
-            draw.shows(m)
+            show(m, old)
         undo.note(self.host, "drawing", "Put my drawing back as it was.", again)
         return ("Took it away." if len(all_) == 1 else f"Took {len(all_)} of them away.") if gone else dict(put="Moved it.", bigger="It is bigger now.", smaller="It is smaller now.")[plan.act]
 
