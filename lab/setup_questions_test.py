@@ -88,7 +88,7 @@ home = configure.local
 def go(*args, found=None, answer=()):
     answer, said, looked, real = list(answer), [], [], builtins.input
     configure.look = lambda brain=True, **k: looked.append(brain) or found
-    configure.local = lambda a: dict(use="local", model="m", address="http://127.0.0.1:1234/v1")
+    configure.local = lambda a, was=None: dict(use="local", model="m", address="http://127.0.0.1:1234/v1")
     configure.print = lambda *a, **k: said.append(" ".join(map(str, a)))
     builtins.input, sys.argv = lambda q="": answer.pop(0), ["configure.py", *args]
     try:
