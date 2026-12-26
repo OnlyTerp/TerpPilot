@@ -94,11 +94,11 @@ class Look(Thing):
     def __init__(self, cells, part): self.__dict__.update(cells=cells, part=part)
     def __getattr__(self, k):
         if k.startswith("_") or k not in ("Bold", "Italic", "Underline", "Color", "Size", "ColorIndex"): raise AttributeError(k)
-        return self.cells.one(self.part + k, dict(Bold=False, Italic=False, Underline=-4142, Color=0, Size=11.0, ColorIndex=-4142).get(k))
+        return self.cells.one(self.part + k, dict(Bold=False, Italic=False, Underline=-4142, Color=0, Size=11.0, ColorIndex=-4105 if self.part == "Font" else -4142).get(k))
     def __setattr__(self, k, v):
         if k == "_com_": self.__dict__[k] = v; return
         self.cells.all(self.part + k, v)
-        if self.part == "Fill" and k == "Color": self.cells.all("FillColorIndex", 3)
+        if k == "Color": self.cells.all(self.part + "ColorIndex", 3)
 
 
 class Cells(Thing):
