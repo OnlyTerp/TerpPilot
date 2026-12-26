@@ -231,6 +231,12 @@ def says():
     except pc.Trouble as e: check("a time it cannot read is said", "say when like this" in str(e), e)
     got = ask(mine(events=[ev("Call", "20261224T256000")]), "am I free tomorrow")
     check("a time that cannot be read: he hears that a meeting may be missing", "One entry in your calendar cannot be read" in got, got)
+    for count in ("oops", "1", "2"):
+        a = mine(events=[ev("Call", "20261223T100000", "20261223T110000", f"RRULE:FREQ=DAILY;COUNT={count}")])
+        today, tomorrow = ask(a, "what do I have today"), ask(a, "am I free tomorrow")
+        check(f"a daily call with count {count}: keep the first and report an unreadable rule even on a later day",
+              '"Call"' in today and ('"Call"' in tomorrow) == (count == "2")
+              and all(("One entry in your calendar cannot be read" in text) == (count == "oops") for text in (today, tomorrow)), (today, tomorrow))
 
 
 def hours():

@@ -396,6 +396,7 @@ class Calendar:
             x["rule"] = Rule(p["RRULE"][0][0], wall, None if whole else place.stamp) if p.get("RRULE") else None
         except (KeyError, ValueError, AttributeError):  # at least its first day is known
             x["sure"] = False
+            self.lost.add(len(self.series))       # a later day can look empty when its repetitions cannot be read
         self.series.append(x)
         return x
 
