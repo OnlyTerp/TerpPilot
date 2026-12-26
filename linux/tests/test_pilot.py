@@ -971,7 +971,8 @@ def test_chess_moving_the_window_preserves_the_board():
 
 
 @pytest.mark.parametrize("goal", ["Play chess and finish just the first half", "Play the chess opening only",
-                                  "Play chess until the end of the opening", "Play chess to the end of the first phase",
+                                  "Play chess until the end of the opening", "Play chess until the end of our game’s opening",
+                                  "Play chess until the end of the match setup", "Play chess through the end of our game plan", "Play chess to the end of the first phase",
                                   "Play a game of chess through the end of the middlegame", "Play chess then I'll play the middlegame",
                                   "Play chess but stop and evaluate your last move", "Play chess until the end of my opening",
                                   "Play a game of chess, then I’ll play the next move",
@@ -990,7 +991,7 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play chess until checkmate, then let me play the next game",
                                   "Play a full game of chess and think about your last move before choosing the next one",
                                   "Play chess to the end", "Play chess until the game is over", "Play chess until checkmate",
-                                  "Play chess to the end of our game", "Play a full game of chess, then I’ll play the next one",
+                                  "Play chess to the end of our game", "Play chess to the end of this match, then stop at checkmate", "Play a full game of chess, then I’ll play the next one",
                                   "Play chess and on the third move, castle", "Play chess and on move 8 capture the rook"])
 def test_chess_advice_does_not_end_a_match(goal):
     assert P.chess_game.requested(goal)

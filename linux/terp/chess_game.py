@@ -18,7 +18,11 @@ ADVICE = re.compile(r"\b(?:castle|develop|promote|capture|move|trade|sacrifice|e
 AFTER = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|hand control back)[.!]?$"
                    r"|\bstop (?:when|once|after|at) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=[.!]|$|,? (?:and|but)\b)")
 OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer|go with|opt for)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
-WHOLE = re.compile(r"\b(?:to the (?:very )?end|(?:until|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate|the end))(?: of (?:the |this |our |my )?(?:chess )?(?:match|game))?\b(?! of\b)")
+# Only remove a complete duration clause. Stopping at the end of the
+# game's opening, for example, must leave the limiting words intact.
+WHOLE = re.compile(r"\b(?:(?:to|until|through) the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:match|game))?"
+                   r"|(?:until|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate))"
+                   r"(?=$|[.!?,;:]| (?:and|then|but)\b)")
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
                    r"explain|teach|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b")
 OPENING_STYLE = re.compile(r"\b(?:and|but) play (?:the |your )?opening (?:aggressively|defensively|carefully|solidly|quickly|slowly|safely|conservatively|boldly)\b(?! (?:just|only)\b)")
