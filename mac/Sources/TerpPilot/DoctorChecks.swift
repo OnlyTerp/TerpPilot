@@ -66,13 +66,25 @@ enum DoctorChecks {
             // Only this Mac itself is asked. For any other machine macOS might want a permission for the local network first.
             guard let h = URL(string: p.serverAddress)?.host, ["127.0.0.1", "localhost", "::1"].contains(h) else { f.untried = true; return }
             do {
-                let found = try await WebBrain.models(address: p.serverAddress, key: "")
-                f.trouble = try modelTrouble(p, found)
+                let probe = try await WebBrain.probeModels(address: p.serverAddress, key: "")
+                try checkModels(probe, p, &f, hasKey: keeps(Keychain.server(p.serverAddress)))
             } catch {
-                let why = (error as? Down)?.description ?? "It does not answer."
-                // It is there and wants the key. The key is not read here, because macOS could ask about that.
-                if why.hasSuffix("wants a key."), keeps(Keychain.server(p.serverAddress)) { f.untried = true } else { f.trouble = why }
+                f.trouble = (error as? Down)?.description ?? "It does not answer."
             }
+        }
+    }
+
+    /// Only a challenge at the configured route warrants checking whether a
+    /// key exists. Doctor never reads the key or changes the address.
+    static func checkModels(_ probe: WebBrain.ModelProbe, _ p: Preferences, _ f: inout Doctor.Facts,
+                            hasKey: @autoclosure () -> Bool) throws {
+        switch probe {
+        case .listed(let address, let names):
+            f.trouble = try modelTrouble(p, (address, names))
+        case .needsKey(_, viaFallback: true):
+            f.trouble = "The configured address returned no model list and /v1 denied access. Check the key and use Find models in Settings under Brain."
+        case .needsKey(let host, viaFallback: false):
+            if hasKey() { f.untried = true } else { f.trouble = "\(host) wants a key." }
         }
     }
 

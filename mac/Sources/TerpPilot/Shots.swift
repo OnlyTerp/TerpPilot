@@ -120,8 +120,19 @@ import TerpCore
             check("Find keeps both choices at /v1 and preserves a selected model",
                   list.address == found.address && list.at(found.address)?.names == found.names && list.model == "second")
             check("Doctor directs a pathless server to Find models", try DoctorChecks.modelTrouble(asked, found)?.contains("Find models") == true)
+            var fallback = Doctor.Facts(), queried = false
+            func savedKey() -> Bool { queried = true; return true }
+            try DoctorChecks.checkModels(.needsKey(host: "127.0.0.1", viaFallback: true), asked, &fallback, hasKey: savedKey())
+            check("a key on the host cannot validate a failed configured route",
+                  !queried && !fallback.untried && fallback.trouble?.contains("Find models") == true)
             var edited = asked
             edited.serverAddress = list.address + "/"
+            var configured = Doctor.Facts(), missing = Doctor.Facts()
+            let direct = WebBrain.ModelProbe.needsKey(host: "127.0.0.1", viaFallback: false)
+            try DoctorChecks.checkModels(direct, edited, &configured, hasKey: savedKey())
+            check("a protected configured route with a saved key stays untested", queried && configured.untried && configured.trouble == nil)
+            try DoctorChecks.checkModels(direct, edited, &missing, hasKey: false)
+            check("a protected configured route still needs its missing key", !missing.untried && missing.trouble?.contains("wants a key") == true)
             check("Doctor and chat agree on the trailing slash", try DoctorChecks.modelTrouble(edited, found) == nil)
             check("a different address hides old choices and invalidates a pending search",
                   list.at(edited.serverAddress) == nil && !ServerModels.current(asked, edited))
