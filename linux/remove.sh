@@ -44,24 +44,44 @@ fi
 say 'Remove TerpPilot from this PC'
 if ! ask "Delete the icon in the menu, the command terppilot, and TerpPilot's own Python in $venv?"; then note 'Nothing was removed.'; exit 0; fi
 for f in "$data/applications/$id.desktop" "$config/autostart/$id.desktop"; do
-    if [[ -f $f ]] && grep -q '^X-TerpPilot=yes' "$f"; then rm -f "$f"; fi
+    if [[ -f $f && ! -L $f ]] && grep -Fxq 'X-TerpPilot=yes' "$f"; then rm -f "$f"; fi
 done
-for f in "$data"/icons/hicolor/*/apps/"$id".{png,svg}; do [[ ! -f $f ]] || rm -f "$f"; done
+icon=$data/icons/hicolor/scalable/apps/$id.svg
+if [[ -f $icon && ! -L $icon ]] && diff -q "$here/terp/ui/terppilot.svg" "$icon" >/dev/null; then rm -f "$icon"; fi
 link=$HOME/.local/bin/terppilot
 if [[ -L $link && $(readlink "$link") == "$here/terppilot" ]]; then rm -f "$link"; fi
 if [[ -f $venv/pyvenv.cfg ]]; then rm -rf "$venv"; fi
 rm -rf "$mine/installers"
-for f in "$config"/systemd/user/terppilot-*; do        # what rings a timer while TerpPilot is closed
-    [[ -f $f ]] || continue
-    timeout 10 systemctl --user disable --now "${f##*/}" >/dev/null 2>&1
+# services/timers.py makes one sign-in service per folder. A similar name alone proves nothing.
+units=$config/systemd/user
+for f in "$units"/terppilot-bell-*.service; do
+    unit=${f##*/}
+    [[ -f $f && ! -L $f && $unit =~ ^terppilot-bell-[0-9a-f]{8}\.service$ ]] || continue
+    grep -Fxq '# TerpPilot made this because a timer is set, and takes it away with the last one.' "$f" &&
+        grep -Eq '^ExecStart=".+" -m terp\.services\.timers arm$' "$f" || continue
+    bell=${unit%.service}
+    while read -r timer _; do
+        [[ $timer =~ ^${bell}-[0-9]+-[0-9a-f]{4}\.timer$ ]] || continue
+        service=${timer%.timer}.service
+        details=$(timeout 5 systemctl --user show "$service" -p Transient -p ExecStart 2>/dev/null) || continue
+        if grep -Fxq 'Transient=yes' <<<"$details" && [[ $details == *' -m terp.services.timers ring ;'* ]]; then
+            timeout 10 systemctl --user stop "$timer" >/dev/null 2>&1
+        fi
+    done < <(timeout 5 systemctl --user list-units --all --plain --no-legend --type=timer "$bell-*" 2>/dev/null)
+    # Do not use systemctl disable: a same-named link could belong to another service.
+    wants=$units/default.target.wants/$unit
+    if [[ -L $wants && $(readlink "$wants") == "$f" ]]; then rm -f "$wants"; fi
+    rm -f "$f"
 done
-rm -f "$config"/systemd/user/terppilot-* "$config"/systemd/user/default.target.wants/terppilot-*
-! command -v systemctl >/dev/null || timeout 10 systemctl --user stop 'terppilot-bell-*.timer' >/dev/null 2>&1 || true
 ! command -v update-desktop-database >/dev/null || update-desktop-database -q "$data/applications" 2>/dev/null || true
 note 'done'
 
 file=$config/environment.d/60-terppilot-accessibility.conf
-if [[ -f $file ]] && ask "Delete $file? It made Chrome, Firefox and Qt apps let their controls be read. A screen reader of yours does not need it"; then rm -f "$file"; note 'done. It counts from your next sign-in'; fi
+if [[ -f $file && ! -L $file ]] &&
+    printf '%s\n' '# From TerpPilot, so that apps let their controls be read. remove.sh takes it away.' GNOME_ACCESSIBILITY=1 QT_ACCESSIBILITY=1 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 | diff -q - "$file" >/dev/null &&
+    ask "Delete $file? It made Chrome, Firefox and Qt apps let their controls be read. A screen reader of yours does not need it"; then
+    rm -f "$file"; note 'done. It counts from your next sign-in'
+fi
 
 kept=() lines=()
 [[ ! -f $notes ]] || mapfile -t lines <"$notes"          # all at once: the questions below read what the user types

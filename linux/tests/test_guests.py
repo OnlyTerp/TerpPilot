@@ -351,8 +351,24 @@ def test_check(pc):
 
 # ---- stop, turns, limits, the bar, what is written down ----
 
-def test_the_bar_shows_it_and_stop_ends_it(pc):
+def test_the_bar_shows_it_and_stop_ends_it(pc, monkeypatch):
     pc.in_()
+    # Let the worker win the race with the loop's next idle snapshot.
+    # At the first press the bar must already say who is in control.
+    pressed, seen = threading.Event(), []
+    begin, press = pc.app._begin, pc.order.press
+
+    def start(*args, **kw):
+        begin(*args, **kw)
+        pressed.wait(2)
+
+    def first(row):
+        seen.append(pc.app.state())
+        press(row)
+        pressed.set()
+
+    monkeypatch.setattr(pc.app, "_begin", start)
+    monkeypatch.setattr(pc.order, "press", first)
     got = []
     t = threading.Thread(target=lambda: got.append(pc.act({"do": "click", "name": "Save order"}, {"do": "wait", "shows": "never", "seconds": 15}, {"do": "click", "name": "Gift wrap"})))
     t.start()
@@ -362,6 +378,7 @@ def test_the_bar_shows_it_and_stop_ends_it(pc):
     pc.app.stop()
     t.join(5)
     assert got[0]["status"] == "stopped" and "1 step ran" in got[0]["say"] and "press Gift wrap" not in pc.order.did
+    assert seen[0]["phase"] == "working" and seen[0]["source"] == "claude-code"
 
 
 def test_the_user_comes_first(pc):

@@ -62,6 +62,7 @@ slides = lambda *names: win(*(("ListItem", n, n == "Budget") for n in names))
 check("where it stands in its list is counted", truth.place("Move the budget to the top", slides("Intro", "Budget", "Team"), slides("Intro", "Team", "Budget")) == ("Budget", 2, 3, False)
       and truth.place("Budget has to come last", slides("Intro", "Team", "Budget"), slides("Budget", "Intro", "Team"))[3] and not truth.place("Open the first one, the budget", slides("Intro", "Budget"), slides("Intro", "Budget")) and not truth.place("Go to the end of the budget", slides("Budget", "Intro"), slides("Budget", "Intro")))
 check("a password is never repeated to him", "hunter2" not in truth.done(dict(do="set", value="hunter2"), dict(label="Password", role="Edit", is_password=True)))
+check("an account number in a plain text box is not read out", truth.done(dict(do="set", value="1234"), dict(label="Account number", role="Edit")) == "filled in Account number")
 
 
 # ---- the real planner

@@ -278,6 +278,7 @@ class Session:
     waking, gone = None, False              # the thread that fetches the thinker; is all of this over
     standing = None                # an explicit request to watch until Stop, in this session only
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
+    speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
     alone = False                       # is there no voice service, only this PC's own ears and voice?
     unseen = ()                         # what rang while others saw his screen and what it was about, for when that is over
@@ -735,8 +736,8 @@ class Session:
         if self.alone:
             self.voice.hush()
         if p and self.pending is p and not again and not p.get("aside"):       # it says something else into the question, so that is asked again, and only then a yes counts
-            if not (self.mode or access.reads()):
-                p.update(at=time.perf_counter(), put=None, heard=None, begun=None)
+            if not (self.mode or access.reads()) and not self.repeating(p):
+                return True
             self.speak(f"{say} {p['question']}")
         elif not again or not door.ask(self.host, "habits", "late.rows"):
             self.speak(say)
@@ -1036,11 +1037,9 @@ class Session:
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
         self.fell = time.time()
+        self.drop_speech(kept)
         for one in ("count", "formfill"):         # also when he dictates in the middle of it
             door.ask(self.host, one, "stop")
-        p = self.pending
-        if p and kept:                          # it was heard in this call. In the next one a yes may be about anything, so it is asked again first
-            p.update(put=None, heard=None, anew=True)
         self.no_head() if kept else self.stop(quiet=True)
         self.before_it = ""
         if self.dictation.on and not self.held:         # its microphone went with the call, and nothing else would ever end it. What he has said is still written. A held key ends it when he lets go
@@ -1050,7 +1049,6 @@ class Session:
                 one.shut, one = True, one.after
         held.let_go()                           # nobody hears his "stop" any more
         glide.let_go()
-        self.ears.feed(bytes(12 * 1024))        # the microphone went in the middle of his sentence, and no quiet comes after it. Its first half would wait there and stand in front of the first words of the next call
         self.voice.hang_up()
         spare_voice.over(self)
         self.mode = ""
@@ -1394,6 +1392,7 @@ class Session:
             self.ears.feed(data)
 
     def on_voice(self, kind, data):
+        speech = self.speech_cut
         if kind != "heard" or self.mode in ("hold", "dictate"):         # words alone are no sign of him: a television has them too. An answer or a request is one
             self.moved = time.time()
         if kind in ("heard", "said", "handoff"):
@@ -1457,14 +1456,18 @@ class Session:
             if self.last and time.perf_counter() - self.last[1] > .2:
                 self.last = None            # the outcome is being said
             cut = data.pop("cut", None)
-            if self.pending:
-                p = self.pending
-                if cut and p.get("full"):
-                    p["begun"] = None           # he does not look at the card, so it is asked again, and only then a yes counts
-                elif not p["put"] and not p.get("aside") and (words.puts(data["text"], about := p["question"] if p.get("lent") else f"{p['what']} {p['item']}", p["own"], p["question"]) or p["card"].get("many") and tongue.put(data["text"], p["question"], about)):
-                    p["begun"] = p.get("begun") or time.perf_counter()
-                    p["put"] = p["begun"] if data["final"] or not p.get("full") else None
-                p["heard"] = time.perf_counter()
+            if p := self.pending:
+                asked = p.get("at")
+                interrupted = cut and p.get("full")
+                matches = not (interrupted or p["put"] or p.get("aside")) and (words.puts(data["text"], about := p["question"] if p.get("lent") else f"{p['what']} {p['item']}", p["own"], p["question"]) or p["card"].get("many") and tongue.put(data["text"], p["question"], about))
+                with self.showing:
+                    if speech == self.speech_cut and self.state == "live" and self.pending is p and p.get("at") == asked and not p.get("stopped"):
+                        if interrupted:
+                            p["begun"] = None
+                        elif matches:
+                            p["begun"] = p.get("begun") or time.perf_counter()
+                            p["put"] = p["begun"] if data["final"] or not p.get("full") else None
+                        p["heard"] = time.perf_counter()
             if not self.speaking and data["text"]:
                 self.spoke = time.perf_counter()
             self.speaking, self.saying = not data["final"], data["text"]
@@ -1777,8 +1780,9 @@ class Session:
     def here(self, text, began, ended):
         """This PC's own ears heard a phrase, about a second before the voice service sends its words. Only a stop and a short, finished
         command are acted on. Anything else waits for the voice, and so does whatever comes right behind an earlier request."""
+        cut = self.speech_cut
         now, (earlier, until) = time.perf_counter(), self.piece
-        if self.state != "live" or self.played(text, began, ended):
+        if self.state != "live" or self.played(text, began, ended) or cut != self.speech_cut:
             return
         if now - self.off[0] > 8:
             self.put_off = []                   # those never came
@@ -1815,6 +1819,8 @@ class Session:
             return self.spend(text, ended)
         if words.has_order(text):               # that is how loud he is, see far()
             self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
+        if not rest and cut != self.speech_cut:
+            return
         if earlier and not rest and (began - until < (1.6 if self.voice.kind == "chatgpt" and words.wants_advice(earlier + " " + text) else .8) + words.extra()
                         or (self.owed or words.trails(earlier)) and began - until < within() + 1 and words.goes_on(earlier, text)):
             text, self.owed = earlier + " " + text, 0.0     # "I think we should ... go back": one sentence, and not a command
@@ -1973,7 +1979,7 @@ class Session:
                 self.head.idle, self.head.early = False, True       # it is reading already
                 return
         if (self.state == "live" and self.mode != "hold" and not (self.playing or self.active or self.pending or self.head or self.piece[0]) and self.jobs.empty()
-                and getattr(self.terppilot.brain, "slow", False)):
+                and getattr(self.terppilot.brain, "reads_ahead", False)):
             self.head = Head("")
             self.jobs.put((self.epoch, "", self.recent[-8:], self.head))
 
@@ -1981,7 +1987,7 @@ class Session:
         """Nothing to do for a moment. A model on his own PC reads the window now, so that his next words are all it still has to read."""
         with self.lane:
             if (self.alone and self.state == "live" and self.mode != "hold" and not (self.standing or self.active or self.pending or self.head or self.his_part()) and self.jobs.empty()
-                    and getattr(self.terppilot.brain, "slow", False)):
+                    and getattr(self.terppilot.brain, "reads_ahead", False)):
                 self.head = Head("")
                 self.head.idle = not self.ears.talking
                 self.jobs.put((self.epoch, "", self.recent[-8:], self.head))
@@ -2031,8 +2037,11 @@ class Session:
 
     def takes_turn(self, text, began, ended):
         """Says whether these words go on to the brain, or are part of what does."""
+        cut = self.speech_cut
         if self.state != "live" or self.played(text, began, ended):
             return
+        if cut != self.speech_cut:
+            return True                         # the new call has no need of nothing() from the old one
         now = time.perf_counter()
         kept = self.noted_here(text, now, ms=round(1000 * (now - ended)), loud=round(self.ears.level, 3))
         if self.mode == "count":                        # what he says over its voice is most often the next number, so that is judged there
@@ -2096,17 +2105,18 @@ class Session:
             return                              # it only had to be quiet
         if words.is_goodbye(text):
             return self.goodbye(text)
-        if self.pending:
+        if p := self.pending:
             if door.ask(self.host, "narrate", "again", text):
-                self.pending.update(at=now, again=True)
-                return self.speak(self.pending["question"])
+                if self.repeating(p, again=True):
+                    self.speak(p["question"])
+                return
             if not (self.wants_else(text) and not self.speaking and began > self.stilled + .3):
-                p = self.pending
                 self.settled(text, began)       # an answer to the question, or nothing at all
                 if (not p["done"].is_set() and words.asks_back(text) and p.get("put") and not p.get("aside") and p.get("back", 0) < 2
                         and not (self.speaking or self.far()) and began > self.stilled + .3):
-                    p.update(at=now, again=True, back=p.get("back", 0) + 1)          # "You sure?": he hears once more what it is about. No third time, in case that was the room
-                    return self.speak(p["question"])
+                    if self.repeating(p, again=True, back=p.get("back", 0) + 1):    # "You sure?": he hears once more what it is about. No third time, in case that was the room
+                        self.speak(p["question"])
+                    return
                 if not p["done"].is_set() or p["yes"] or not words.instead(text):
                     return                      # "No, just open the folder" is a no and a new request
             else:
@@ -2118,15 +2128,21 @@ class Session:
         else:
             self.onset = began
             self.breaths.append(0.0)
-        self.piece = (text, ended)
+        with self.lane:
+            if not rest and cut != self.speech_cut:
+                return True
+            epoch = self.epoch
+            self.piece = (text, ended)
         self.push(t="heard", text=text, final=False)
         quick = reflex.shaped(reflex.gist(text)) or words.is_complaint(text)
+        if epoch != self.epoch or self.piece != (text, ended):
+            return True
         if self.head and (quick and not self.head.text or self.head.more(text)):
             pass                                # what needs no model waits for the end, it does not send one thinking
         elif not self.active and self.jobs.empty() and not quick:
             self.head = Head(text)              # it can think while it waits to see whether that was all of it
             self.asked = (ended, time.perf_counter())
-            self.jobs.put((self.epoch, text, self.recent[-7:] + self.onto(text, ended) + [("user", text)], self.head))
+            self.jobs.put((epoch, text, self.recent[-7:] + self.onto(text, ended) + [("user", text)], self.head))
         self.later(words.extra() + .05 if reflex.shaped(reflex.gist(text)) and not words.trails(text) else max(words.patience(text, getattr(self.ears, "sure", None)), words.settles(text), self.slowly()) + words.extra())       # at the latest: see rested()
         return True
 
@@ -2136,7 +2152,10 @@ class Session:
 
     def later(self, wait):
         """If he says nothing more until then, that was all of it."""
-        t = threading.Timer(wait, self.turn_over, (*self.piece, self.epoch))
+        with self.lane:
+            if not self.piece[0]:
+                return
+            t = threading.Timer(wait, self.turn_over, (*self.piece, self.epoch))
         t.daemon = True
         t.start()
 
@@ -2215,10 +2234,11 @@ class Session:
 
     def turn_over(self, text, ended, epoch):
         """He is quiet, so that was all of it. Somebody has to answer, so everything goes to the brain, small talk too."""
+        cut = self.speech_cut
         while self.ears.talking and self.piece == (text, ended) and not self.far():
             time.sleep(.01)                     # the ears hand over his words before they call him quiet, so once he is, nothing is still on its way
         with self.lane:
-            if self.piece != (text, ended):
+            if self.piece != (text, ended) or cut != self.speech_cut:
                 return
             if self.pending and epoch == self.epoch and self.state == "live" and time.perf_counter() - ended < 60 and not words.only_answer(text):
                 if self.wants_else(text):
@@ -2240,6 +2260,8 @@ class Session:
         if words.only_complaint(text) or lately and (words.is_remark(text) or words.is_scrap(text)) and not self.host.awaits(text) or words.only_answer(text) and time.perf_counter() - self.answered < 8:
             return head and head.over(None)
         with self.lane:
+            if epoch != self.epoch or cut != self.speech_cut or self.state != "live":
+                return head and head.over(None)
             on = self.going
             if on and not self.terppilot.halted and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.breaths and self.onset - on.ended < within():
@@ -2253,7 +2275,7 @@ class Session:
         if head and head.over(text):
             return
         self.going = on
-        self.jobs.put((self.epoch, text, self.recent[-8:], None))
+        self.jobs.put((epoch, text, self.recent[-8:], None))
 
     def ends(self, text):
         """Do these words only end what goes on by itself: a page that scrolls, a key that is held, the mouse that glides? An open question comes first, and in the middle of a job or a routine "stop" means all of it."""
@@ -2563,6 +2585,7 @@ class Session:
 
     def hear(self, turn, final):
         """Follow the user's words as they come. A phrase ends at a pause, at a hand-off, or with the turn."""
+        cut = self.speech_cut
         self.turn = turn
         with self.lane:
             self.settle_claim()
@@ -2589,7 +2612,7 @@ class Session:
                 self.settled(raw, self.began)
                 self.terppilot.clear.set()
             else:
-                self.quiet = threading.Timer(.35 if stop else .7, self.pause, (raw, self.began, len(turn)))
+                self.quiet = threading.Timer(.35 if stop else .7, self.pause, (raw, self.began, len(turn), cut))
                 self.quiet.daemon = True
                 self.quiet.start()
         if final:
@@ -2603,8 +2626,12 @@ class Session:
             self.turn, self.taken, self.phrase, self.began = [], 0, 0, None
             self.turns += 1
 
-    def pause(self, phrase, began, end):
+    def pause(self, phrase, began, end, cut):
+        if cut != self.speech_cut:
+            return
         self.settled(phrase, began)
+        if cut != self.speech_cut:
+            return
         if len(self.turn) == end:
             self.phrase, self.began = end, None
         if len(self.turn) in (0, end):          # nothing newer, or the turn closed
@@ -2688,9 +2715,7 @@ class Session:
             self.line.show()
         if tick % 40 == 0 and self.state == "live":
             self.tell_front()
-        if self.drifted():
-            p = self.pending
-            p["asked"], p["at"], p["anew"] = p["asked"] + 1, time.perf_counter(), False
+        if (p := self.pending) and self.drifted() and self.repeating(p, asked=p["asked"] + 1, anew=False):
             self.speak(p["question"])
         if self.deaf():
             self.moved_by = "reconnect"
@@ -2707,8 +2732,18 @@ class Session:
         p, said = self.pending, words.clean(text)
         return bool(p and p.get("lent") and not p["job"] and not any(words.verdict(" ".join(said[:n])) is not None for n in (1, 2, len(said))) and (words.has_order(text) or reflex.shaped(reflex.gist(text))))
 
+    def repeating(self, p, **changes):
+        """An old pause timer must not answer a second reading, even with the same card."""
+        with self.showing:
+            if self.pending is not p or p.get("stopped") or p.get("done") and p["done"].is_set():
+                return False
+            now = time.perf_counter()
+            p.update(at=now, begun=None, heard=None, put=now if p.get("unread") and p.get("put") else None, **changes)
+            return True
+
     def settled(self, text, began):
         """The user paused. Act on a stop, or on the answer to an open question."""
+        cut = self.speech_cut
         if self.was_played(text):
             return
         if self.rung(text, began) or self.in_line(text, began):
@@ -2722,26 +2757,38 @@ class Session:
         if words.is_goodbye(text):
             return self.played(text) or self.goodbye(text)
         p = self.pending
-        yes = self.verdict(p, text) if p else None
-        if yes is not None and (p["put"] and began > p["put"] or yes is False and p.get("full") and began > p["at"]):         # only words that began after the question was heard. A long one he need not hear out to say no
-            if yes and self.too_early(p, began):
+        if not p or cut != self.speech_cut:
+            return
+        asked, put = p.get("at"), p.get("put")
+        yes = self.verdict(p, text)
+        if yes is not None and (put and began > put or yes is False and p.get("full") and began > asked):         # only words that began after the question was heard. A long one he need not hear out to say no
+            if yes and self.too_early(p, began, put):
                 return
             others = yes and (self.speakers.others() or self.live(p) or self.played(text))
-            if yes and (why := access.doubt(p["at"], began, others)):
+            if yes and (why := access.doubt(asked, began, others)):
                 p["doubts"] = p.get("doubts", 0) + 1
                 return self.speak(why) if p["doubts"] < 4 else None
-            why = yes and not others and self.whose.doubt(p["at"], began)
+            why = yes and not others and self.whose.doubt(asked, began)
             if others or why:
                 return self.by_hand(p, why)
             if yes and p.get("unread") and self.hurried(p, began):       # nobody read it to him, so it is as with a click
                 return
-            if yes:
-                self.agreed = time.perf_counter(), self.turns
-            self.answer(yes, "voice", p)        # to this question, and not to one that has come up in its place meanwhile
+            # Neither Stop nor a dropped call waits for speaker verification. Even the same card
+            # needs a fresh answer if the question was put again while we were listening.
+            with self.showing:
+                if cut != self.speech_cut or self.pending is not p or p["done"].is_set() or p.get("stopped"):
+                    return
+                if yes and (self.state != "live" or p.get("at") != asked or p["put"] != put):
+                    return
+                if not yes or not self.live(p):
+                    if yes:
+                        self.agreed = time.perf_counter(), self.turns
+                    return self.answer(yes, "voice", p)
+            self.by_hand(p)
 
-    def too_early(self, p, began):
+    def too_early(self, p, began, put):
         """Was that yes said before he can have known of this question? began: with the live voice that is when it was written down, up to a second or two after he said it."""
-        if not self.alone and self.ear and self.ear - .3 < p["put"] and began - self.ear < 3:        # the microphone has been quiet since before the question. Later than that, it only missed a soft word
+        if not self.alone and self.ear and self.ear - .3 < put and began - self.ear < 3:        # the microphone has been quiet since before the question. Later than that, it only missed a soft word
             return True
         at, turn = self.agreed                  # with the card alone the next question is there at once, and "yes ... do it" was all for the last one
         return bool(p.get("unread")) and (began - at < 1 or not self.alone and turn == self.turns and began - at < 3)
@@ -2804,8 +2851,22 @@ class Session:
         """A routine is going on, perhaps in a step that only waits: then nothing else shows that there is something to stop."""
         return bool(door.ask(self.host, "habits", "busy", broke=True))
 
+    def drop_speech(self, kept=False):
+        """Discard unfinished speech without waiting for either recognizer, even when a standing order continues."""
+        with self.showing:
+            self.speech_cut += 1
+            if p := self.pending:
+                # On reconnect even the first syllable must be from the new reading of the question.
+                p.update(put=None, begun=None, heard=None, anew=kept, stopped=not kept)
+        if self.wake:
+            self.wake.hang_up()
+        if feed := getattr(getattr(self, "ears", None), "feed", None):
+            feed(None)
+
     def stop(self, quiet=False, everybody=False):
         """With a job on the PC, an add-on that works by itself beside it goes on, unless he means everybody or the call is over."""
+        if not quiet:                           # finish() already did this when the microphone closed
+            self.drop_speech()
         beside = extras.those(self.host, "busy")
         if self.standing or self.active or self.pending or self.part() or beside or self.his_part() or self.waiting() or not self.jobs.empty():        # what only stood in line as well: the slower listener writes the same stop down a second later, and by then the next request may be running
             self.over = time.perf_counter()
@@ -2820,6 +2881,8 @@ class Session:
             with self.jobs.mutex:                   # his requests that have not begun. Not what is only read ahead, another program's, or what started by itself
                 lined = any(j[0] == self.epoch and (j[1] or getattr(j[3], "text", "")) and not getattr(j[3], "waits", False) and not isinstance(j[3], outside.Job) for j in self.jobs.queue)
             self.epoch += 1             # invalidate work in flight before accepting another job
+            if self.alone:
+                self.piece = ("", 0.0)          # what he says after Stop is not the rest of that sentence
             self.terppilot.halted = True
             watch, self.standing = self.standing, None
         if watch and not self.active and not quiet and not lined:
@@ -3187,8 +3250,13 @@ class Session:
     def written(self, text, still=None):
         """He typed it in the bar. What is dealt with at once when he says it is dealt with at once here too: a stop must not wait behind the work it is about.
         A yes is not among them: that has its own key on the card."""
+        spoken = self.wake and getattr(self.wake.request, "still", None)
+        if spoken and not spoken():
+            return
         if found := door.ask(self.host, "agenda", "pasted", text, broke="broke" if privacy.CALENDAR.search(text) else ""):       # his calendar's private address: it is not written down and goes to nobody
             return self.push(t="note", text="broke" != found and door.ask(self.host, "agenda", "asked", dict(do="add", address=found), wait=60, right=door.text) or "That looks like the private address of a calendar. I cannot take it just now, and I passed it on to nobody")
+        if spoken and not spoken():
+            return
         self.moved = self.his = time.time()
         live, at_work = self.state == "live", words.is_stop(text) and self.at_work()       # asked before its voice is quiet: that counts as well
         if self.alone:
@@ -3217,6 +3285,10 @@ class Session:
             text = self.besides
         if self.beside(text):
             return
+        if spoken and not rest:                 # "cancel that and ..." deliberately stopped the old job itself
+            if not spoken():
+                return
+            still = spoken
         r = self.errand(text, None, still=still)
         if r.get("say") and r["status"] != "done" and (self.mode or self.state != "live"):      # nobody says it aloud, so it is noted here: "the second one" has to mean something
             self.recent = (self.recent + [("assistant", r["say"])])[-8:]
@@ -4638,7 +4710,8 @@ class Server:
             over, out = lambda: getattr(p, "poll", lambda: None)(), began          # out: nobody was signed in when he clicked
             while p and self.signing.get(who) is mine and time.time() < mine + 600 and not self.closed.is_set():
                 code = over()                   # before it is asked: what it wrote down last counts
-                now = "" if starting() else accounts.state(who)
+                preparing = starting()
+                now = "" if preparing else accounts.state(who)
                 if began and self.session and now == "in":           # prepare() saw it and went on
                     return self.sign_said(who, "")
                 if now == "in" and (out or code == 0) or now == "unknown" and code == 0:         # one that ChatGPT or Claude refuses still looks like a sign-in, so "in" alone says nothing
@@ -4651,7 +4724,8 @@ class Server:
                     self.sign_said(who, "It was not finished. Click to try again" if code and (now or accounts.state(who)) != "in" or code and not began or now in ("out", "key", "missing") else "")
                     return self.choices.found and self.choices.look()          # the program itself may be there now
                 for _ in range(15):
-                    if self.closed.wait(.2) or over() is not None:
+                    # If startup just failed, this window now has to notice the sign-in.
+                    if self.closed.wait(.2) or over() is not None or preparing and not starting():
                         break
         threading.Thread(target=wait, daemon=True).start()
 

@@ -27,6 +27,7 @@ import native
 import page                                 # noqa: F401  it sets up COM the same way for every part
 import reflex
 import undo
+import when
 from pc import Declined, Trouble
 
 import pythoncom                            # noqa: E402
@@ -40,6 +41,11 @@ SUMS = dict(sum="SUM", total="SUM", average="AVERAGE", count="COUNT", max="MAX",
 ERRORS = {-2146826288: "#NULL!", -2146826281: "#DIV/0!", -2146826273: "#VALUE!", -2146826265: "#REF!", -2146826259: "#NAME?", -2146826252: "#NUM!", -2146826246: "#N/A", -2146826243: "#SPILL!", -2146826238: "#CALC!"}
 BLANK = re.compile(r"'?\s*|=\s*\"\s*\"\s*")       # a cell with this in it is as good as empty
 ADDED = re.compile(r"(?i)^(?:grand |sub)?(?:total|sum|average|gesamt|summe)\b")
+COLUMN_TOTAL = re.compile(r"(?i)=\s*(?:(?:SUM|AVERAGE|COUNT|MAX|MIN)\s*\(|SUBTOTAL\s*\(\s*\d+\s*[,;])\s*([^)]+)\)\s*")
+TOTAL_PARTS = re.compile(r'''(?ix)"(?:[^"]|"")*" | (?P<total>\b(?:SUM|AVERAGE|COUNT|MAX|MIN|SUBTOTAL)\s*\() | [()] |
+    (?<![\w.!]) (?:(?P<sheet>'(?:[^']|'')+'|[\w.]+)!)?
+    (?P<cells>\$?[A-Z]{1,3}\$?\d+(?:\s*:\s*\$?[A-Z]{1,3}\$?\d+)?) (?![\w.(])''')
+NUMBER_TEXT = re.compile(r"\W*\d[\d.,'’\s]*+\W*")          # also 1 250,50 and 1’250.50
 MANY = 10                                   # replacing more filled cells than this is asked first, as a "Replace all" button is
 PIECE = 6000                                # letters of a long text the planner gets at once
 PLAIN = str.maketrans("\u2018\u2019\u201a\u201c\u201d\u201e\u2010\u2011\u2013\u2014\u00a0\u202f", "'''\"\"\"----  ")      # what Word makes of plain quotes, lines and spaces, and what a model makes of those again
@@ -80,6 +86,67 @@ def boxed(at):
     cols = sorted(map(number, (c0, c1))) if c0 else (None, None)
     rows = sorted(int(r) - 1 for r in (r0, r1)) if r0 else (None, None)
     return rows[0], cols[0], rows[1], cols[1]
+
+
+def column_total(formula, first, last, col):
+    """A total of exactly these cells in its own column, including a table of one row."""
+    m = COLUMN_TOTAL.fullmatch(str(formula))
+    return m and boxed(m[1].replace(" ", "")) == (first, col, last, col)
+
+
+def overlaps(formula, area, sheet, sorting=None):
+    """An aggregate uses part of this range. For a sort, a sum across the row itself moves with it."""
+    if not isinstance(formula, str) or not formula.startswith("="):
+        return False
+    first, left, last, right = area
+    depth = 0
+    for m in TOTAL_PARTS.finditer(formula):
+        if m["total"] or depth and m[0] == "(":
+            depth += 1
+        elif depth and m[0] == ")":
+            depth -= 1
+        elif depth and m["cells"]:
+            if m["sheet"] and m["sheet"].strip("'").replace("''", "'").casefold() != sheet.casefold():
+                continue
+            box = boxed("".join(m["cells"].split()))
+            if not box or box[0] == box[2] == sorting:
+                continue
+            if box[0] <= last and first <= box[2] and box[1] <= right and left <= box[3]:
+                return True
+    return False
+
+
+def fixed_shares(rows, area, col):
+    """Every row's own amount divided by the same fixed sum, e.g. B2/SUM($B$2:$B$4)."""
+    first, left, last, right = area
+    m = re.match(r"(?i)=([A-Z]{1,3})\d+/", str(rows[0][col - left]))
+    if not m:
+        return False
+    name = m[1].upper()
+    source = number(name)
+    if source == col or not left <= source <= right:
+        return False
+    total = f"SUM(${name}${first + 1}:${name}${last + 1})"
+    for r, row in enumerate(rows, first + 1):
+        if str(row[col - left]).upper() != f"={name}{r}/{total}":
+            return False
+        # A calculated amount can itself depend on the order of the rows.
+        if not re.fullmatch(r"-?\d+(?:[.,]\d+)?(?:[Ee][+-]?\d+)?", str(row[source - left])):
+            return False
+    return True
+
+
+def year_heading(top, col):
+    """A year alone could be a price. Look for the month heading and two month names under it."""
+    if len(top) < 3 or not re.fullmatch(r"(?:19|20)\d\d", top[0][col].strip()):
+        return False
+    months = {word: name for name in when.MONTHS for word in (name, name[:3])}
+    for x, label in enumerate(top[0]):
+        if str(label).strip().casefold() == "month":
+            a, b = (months.get(str(row[x]).strip().rstrip(".").casefold()) for row in top[1:3])
+            if a and b and a != b:
+                return True
+    return False
 
 
 def lines(box):
@@ -482,6 +549,11 @@ def grid(rows):
 
 class Excel:
     app = "Excel"
+    MIXED = 400                              # maximum individual entries kept for one format
+    RGB_CHECK = 1024                         # limit on checking an ambiguous range for one uniform colour
+    Theme = collections.namedtuple("Theme", "slot tint")
+    Pattern = collections.namedtuple("Pattern", "base style ink")
+    PATTERNS = {1, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, -4121, -4124, -4125, -4126, -4128, -4162, -4166}
     LOOKS = {"bold": "Font.Bold", "italic": "Font.Italic", "underline": "Font.Underline", "color": "Font.Color", "size": "Font.Size", "fill": "Interior.Color",
              "align": "HorizontalAlignment", "wrap": "WrapText", "as": "NumberFormat"}
 
@@ -516,13 +588,14 @@ class Excel:
 
     def now(self, s):
         """What is in the cells of this change now. In new rows that is nothing, or else he wrote there and they stay."""
-        sheet, box = self.book.Worksheets(s[1]), s[2]
-        if s[0] == "lines":
-            return self.win.Application.WorksheetFunction.CountA(sheet.Range(lines(box)))
-        return self.formulas(box, sheet) if s[0] == "cells" else None
+        what, sheet, box, _ = s
+        self.on(sheet)
+        if what == "lines":
+            return self.win.Application.WorksheetFunction.CountA(self.cells(lines(box)))
+        return self.formulas(box) if what == "cells" else self.looked(box, what)
 
     def back(self, title, kept):
-        if not kept or [self.now(s) for s in kept[0]] != kept[1]:
+        if not kept or None in kept[1] or [self.now(s) for s in kept[0]] != kept[1]:
             return False
         for what, sheet, box, old in reversed(kept[0]):
             self.on(sheet)
@@ -532,7 +605,8 @@ class Excel:
                 self.cells(lines(box)).Delete()
             else:
                 for at, value in old:
-                    self.set(at, what, value)
+                    if self.get(at, what) != value:       # leave unchanged formats, including defaults, alone
+                        self.set(at, what, value)
         return True
 
     def title(self):
@@ -616,20 +690,111 @@ class Excel:
     def like(self, box, other):
         self.apply(box, "as", self.cells(other).NumberFormat)
 
+    def rgb_box(self, at):
+        box = at if isinstance(at, tuple) else boxed(at)
+        if box and None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= self.RGB_CHECK:
+            return box
+
+    def outside_theme(self, rgb):
+        """A uniform untinted RGB cannot hide a theme link if no slot has that colour.
+        Read the current scheme again at undo. Zero can also mean mixed colours."""
+        if not rgb:
+            return False
+        try:
+            scheme = self.book.Theme.ThemeColorScheme
+            for slot in range(1, 13):
+                colour = scheme.Colors(slot).RGB
+                if type(colour) is not int or not 0 <= colour <= 0xffffff or colour == rgb:
+                    return False
+        except (AttributeError, TypeError, pythoncom.com_error) as e:
+            if busy(e):
+                raise
+            return False
+        return True
+
+    def read_colour(self, at, k, paint=None):
+        if paint is None:
+            r = self.cells(at)
+            paint = r.Font if k == "color" else r.Interior
+        prefix = "Pattern" if k == "pattern" else ""
+        index = getattr(paint, prefix + "ColorIndex")
+        if k != "fill" and index == -4105:
+            return "none" if k != "pattern" or paint.PatternTintAndShade == 0 else None
+        if not isinstance(index, int) or index <= 0:  # a mixed range can report black for Color
+            return None
+        check = False
+        try:
+            slot = getattr(paint, prefix + "ThemeColor")
+        except pythoncom.com_error as e:
+            # Excel error 1004 on ThemeColor for a plain RGB. A range can
+            # also mix RGB with theme colours that look exactly the same.
+            if e.hresult != -2146827284 and not (e.hresult == -2147352567 and e.excepinfo and e.excepinfo[5] == -2146827284):
+                raise
+            slot, check = 0, True
+        tint = getattr(paint, prefix + "TintAndShade")
+        if not isinstance(tint, (int, float)) or not -1 <= tint <= 1:
+            return None
+        if slot == 0:
+            rgb = getattr(paint, prefix + "Color")
+            if tint != 0 or type(rgb) is not int or not 0 <= rgb <= 0xffffff:
+                return None                      # the untinted RGB is unknown
+            if check:
+                box = self.rgb_box(at)
+                if not box:
+                    return rgb if self.outside_theme(rgb) else None
+                a, b, c, d = box
+                if (a, b) != (c, d) and any(self.read_colour((r, x, r, x), k) != rgb for r in range(a, c + 1) for x in range(b, d + 1)):
+                    return None
+            return rgb
+        return self.Theme(slot, tint) if isinstance(slot, int) and 1 <= slot <= 12 else None
+
     def get(self, at, k):
+        if k == "color":
+            return self.read_colour(at, k)
         r = self.cells(at)
-        if k == "fill" and r.Interior.ColorIndex == -4142:
-            return "none"
+        if k == "fill":
+            paint = r.Interior
+            style = paint.Pattern
+            if style == -4142 and paint.ColorIndex == -4142:
+                return "none"
+            if style not in self.PATTERNS:            # mixed, automatic, or a gradient with its own stops
+                return None
+            ink = self.read_colour(at, "pattern", paint)
+            if ink is None:
+                return None
+            base = self.read_colour(at, "fill", paint)
+            if base is None or style == 1 and ink == "none":
+                return base
+            return self.Pattern(base, style, ink)
         for name in self.LOOKS[k].split("."):
             r = getattr(r, name)
         return r
+
+    def write_colour(self, paint, k, value):
+        prefix = "Pattern" if k == "pattern" else ""
+        if isinstance(value, self.Theme):
+            setattr(paint, prefix + "ThemeColor", value.slot)
+            setattr(paint, prefix + "TintAndShade", value.tint)
+        elif value == "none":
+            setattr(paint, prefix + "ColorIndex", -4142 if k == "fill" else -4105)
+        else:
+            setattr(paint, prefix + "Color", value)
 
     def set(self, at, k, value):
         r, (*way, last) = self.cells(at), self.LOOKS[k].split(".")
         for name in way:
             r = getattr(r, name)
-        if value == "none":
-            last, value = "ColorIndex", -4142 if k == "fill" else -4105
+        if k == "fill" and value != "none":
+            base, style, ink = value if isinstance(value, self.Pattern) else (value, 1, "none")
+            self.write_colour(r, k, base)
+            r.Pattern = style
+            self.write_colour(r, "pattern", ink)
+            if not isinstance(ink, self.Theme):
+                r.PatternTintAndShade = 0
+            return
+        if k in ("color", "fill"):
+            self.write_colour(r, k, value)
+            return
         setattr(r, last, value)
 
     def looked(self, at, k):
@@ -637,28 +802,56 @@ class Excel:
         was, box = self.get(at, k), at if isinstance(at, tuple) else boxed(at)
         if was is not None:
             return [(at, was)]
-        if None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= 400:
-            return [(a, self.get(a, k)) for a in ((r, x, r, x) for r in range(box[0], box[2] + 1) for x in range(box[1], box[3] + 1))]
+        if None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= self.MIXED:
+            cells = [(a, self.get(a, k)) for a in ((r, x, r, x) for r in range(box[0], box[2] + 1) for x in range(box[1], box[3] + 1))]
+            return cells if all(value is not None for _, value in cells) else None
         return None
 
-    def apply(self, at, k, value):
-        """Change one thing about how cells look, and keep how it was."""
+    def before_paint(self, at, k, value):
         old = self.looked(at, k)
+        if not old or value != "none" and not self.rgb_box(at) and not self.outside_theme(value):
+            raise Trouble("I cannot keep the colours for undo, so I left the formatting as it was")
+        return old
+
+    def apply(self, at, k, value, old=None):
+        """Change one thing about how cells look, and keep how it was."""
+        if old is None:
+            old = self.before_paint(at, k, value) if k in ("fill", "color") else self.looked(at, k)
         self.saved.append(old and (k, self.title(), at, old))
         self.set(at, k, value)
 
     def look(self, at, how):
+        # Check both colours before changing anything, including column widths.
+        paints = {k: bgr(colour(v), "none") for k, v in how.items() if k in ("fill", "color")}
+        before = {k: self.before_paint(at, k, v) for k, v in paints.items()}
         for k, v in how.items():
             if k == "as":
                 self.shown_as(at, v)
             elif k == "width":
                 self.cells(at).EntireColumn.AutoFit()
+            elif k in paints:
+                self.apply(at, k, paints[k], before[k])
             else:
                 self.apply(at, k, bool(v) if k in ("bold", "italic", "wrap") else (2 if v else -4142) if k == "underline" else float(v) if k == "size" else
-                           dict(left=-4131, center=-4108, right=-4152)[v] if k == "align" else bgr(colour(v), "none"))
+                           dict(left=-4131, center=-4108, right=-4152)[v])
 
     def sort(self, box, col, down):
-        self.saved.append(("cells", self.title(), box, self.formulas(box)))
+        # Sort moves the formats too. Keep uniform columns cheap even in a long
+        # table, and refuse before changing anything if a snapshot is incomplete.
+        sheet, formats = self.title(), []
+        top, left, bottom, right = box
+        columns = [(top, x, bottom, x) for x in range(left, right + 1)] if right - left < self.MIXED else [box]
+        for k in self.LOOKS:
+            remaining = self.MIXED
+            for column in columns:
+                old = self.looked(column, k) if bottom - top < remaining else [(column, self.get(column, k))]
+                if not old or any(value is None for _, value in old):
+                    raise Trouble(f"I cannot keep all the formatting in {called(column)} for undo, so I left the table as it was")
+                if len(old) > 1:
+                    remaining -= len(old)
+                formats.append((k, sheet, column, old))
+        self.saved.append(("cells", sheet, box, self.formulas(box)))
+        self.saved.extend(formats)
         s = self.sheet.Sort
         s.SortFields.Clear()
         s.SortFields.Add(self.cells((box[0], col, box[2], col)), 0, 2 if down else 1)
@@ -1043,7 +1236,9 @@ They are checked here, so end with done and no checks. Answer questions about th
                 return plan
             question, go = plan
             question = question and question._replace(state=(sheet and app.title(), question.state))        # not on another sheet that came to the front meanwhile
-            if question and question != yes:
+            if question != yes:
+                if yes:                         # even if the new plan would no longer ask
+                    raise Trouble("it changed while the question was open, so nothing was done")
                 return question
             if late:                                    # he was told already that it did not work, so it must not happen later on
                 raise Trouble("nobody waits for this any more")
@@ -1061,8 +1256,6 @@ They are checked here, so end with done and no checks. Answer questions about th
                 raise
             if not isinstance(got, Ask):
                 break
-            if yes:
-                raise Trouble("it changed while the question was open, so nothing was done")
             if not self.host.approve(got.what, cut(got.item)):
                 raise Declined("the user said no, so nothing was changed")
             yes = got
@@ -1099,7 +1292,7 @@ They are checked here, so end with done and no checks. Answer questions about th
             return None, number(want)
         raise Trouble(f"there is no column called {text}")
 
-    def about(self, app, text, bare=False):
+    def about(self, app, text, bare=False, totalling=False):
         """The table with this column: its box, the first and last row of the data, the row with the totals or None, the column, and what it is called. bare: he says that it has no headings."""
         head, col = self.column(app, text)
         end, marked, self.guessed = app.used(), app.marked(), False
@@ -1125,11 +1318,22 @@ They are checked here, so end with done and no checks. Answer questions about th
             elif any(map(only_words, zip(top[at], top[at + 1]))):       # that can be one of the rows, with "tbd" for a price. The header is the fullest one then, and what is less full over it a title
                 at = max((i for i in rows if i <= at), key=lambda i: full(top[i]))
             head = None if at is None else box[0] + at
+            if totalling and at is not None:    # a price kept as text is not a heading
+                for i, row in enumerate(top[:at + 1]):
+                    v = row[col - box[1]]
+                    if isinstance(v, str) and NUMBER_TEXT.fullmatch(v):
+                        if i == at == 0 and year_heading(top, col - box[1]):
+                            continue
+                        raise Trouble(f"{letters(col)}{box[0] + i + 1} looks like a number but is text, so the formula would leave it out. Make it a number first")
         first, last, total = start if head is None else head + 1, box[2], None
         if last > first:
             low = (last, box[1], last, box[3])
-            adds = any(re.match(rf"=(?:SUM|SUBTOTAL|AVERAGE)\((?:\d+,)?[A-Z]+{first + 1}(?::[A-Z]+{last})?\)", str(f).replace("$", "")) for f in app.formulas(low)[0])
-            if adds or ADDED.match(str(next((v for v in app.values(low)[0] if v != ""), ""))):
+            formulas = app.formulas(low)[0]
+            adds = {x for x, f in enumerate(formulas, box[1]) if column_total(f, first, last - 1, x)}
+            label = ADDED.match(str(next((v for v in app.values(low)[0] if v != ""), "")))
+            if adds or label:
+                if col not in adds and formulas[col - box[1]] != "" and (totalling or not label):
+                    raise Trouble(f"{letters(col)}{last + 1} is filled in on a row that looks like totals, so I cannot tell if it is part of the table")
                 total, last = last, last - 1
         name = str(top[head - box[0]][col - box[1]]) if head is not None and head - box[0] < len(top) else ""
         return box, first, last, total, col, name or f"column {letters(col)}"
@@ -1138,13 +1342,20 @@ They are checked here, so end with done and no checks. Answer questions about th
         kind = SUMS.get(str(step.get("as") or "sum").casefold())
         if not kind:
             raise Trouble(f"I can put a sum, average, count, max or min there, not {step['as']}")
-        _, first, last, total, col, name = self.about(app, text)
+        _, first, last, total, col, name = self.about(app, text, totalling=True)
         data, at = (first, col, last, col), (last + 1, col, last + 1, col)
-        values = [v for v, in app.values(data) if v != ""]
+        sheet = app.title()
+        for r, (f,) in enumerate(app.formulas(data), first):
+            if overlaps(f, data, sheet):
+                raise Trouble(f"there is a total in {letters(col)}{r + 1} that would count some of these cells twice")
+        values = [v for v, in app.values(data)]
+        text_row = next((r for r, v in enumerate(values, first + 1) if isinstance(v, str) and NUMBER_TEXT.fullmatch(v)), None)
         if not any(isinstance(v, (int, float)) for v in values) and kind != "COUNT":
-            raise Trouble(f"there are no numbers in {name}" + (", only text that looks like numbers" if any(re.fullmatch(r"\W*\d[\d.,]*\W*", str(v)) for v in values) else ""))
+            raise Trouble(f"there are no numbers in {name}" + (", only text that looks like numbers" if text_row else ""))
         if total is not None and app.formulas(at)[0][0] != "":
             return f"There is a total in {called(at)} already."
+        if text_row:
+            raise Trouble(f"{letters(col)}{text_row} looks like a number but is text, so the formula would leave it out. Make it a number first")
 
         def go():
             app.write(at, [[f"={kind}({called(data)})"]])
@@ -1159,13 +1370,25 @@ They are checked here, so end with done and no checks. Answer questions about th
         guessed = self.guessed and not step.get("named")
         if last <= first:
             raise Trouble("there is nothing to sort there")
+        area, sheet = (first, box[1], last, box[3]), app.title()
+        rows, shares = app.formulas(area), set()
+        for r, row in enumerate(rows, first):
+            for x, f in enumerate(row, box[1]):
+                if x not in shares and overlaps(f, area, sheet, sorting=r):
+                    if r == first and fixed_shares(rows, area, x):
+                        shares.add(x)
+                        continue
+                    raise Trouble(f"{letters(x)}{r + 1} combines other rows in the table, so I cannot safely sort it")
         down, column = bool(step.get("down")), (first, col, last, col)
         now = [v for v, in app.values(column)]
         if sum(isinstance(v, str) and bool(re.fullmatch(r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", v)) for v in now) > len(now) / 2:
             raise Trouble(f"the dates in {name} are only text, so they would be sorted by their first digit. Write them as real dates first")
 
         def go():
-            app.sort((first, box[1], last, box[3]), col, down)
+            app.sort(area, col, down)
+            for x in shares:       # each numerator must still refer to its own row
+                if app.formulas((first, x, last, x)) != [[row[x - box[1]]] for row in rows]:
+                    raise Trouble(f"the shares in column {letters(x)} no longer refer to the right rows")
             after = [v for v, in app.values(column)]
             order = [v for v in after if isinstance(v, (int, float))]
             if order != sorted(order, reverse=down) or len(after) - after.count("") != len(now) - now.count(""):
@@ -1210,6 +1433,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             wide = at[3] - at[1] + 1
             rows = [rows[0] * wide] * (at[2] - at[0] + 1)
         box = at[0], at[1], at[0] + len(rows) - 1, at[1] + wide - 1
+        if ":" in str(step["at"]) and (box[2] > at[2] or box[3] > at[3]):
+            raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
         new, was = [[cooked(v) for v in r + [None] * (wide - len(r))] for r in rows], app.formulas(box)
         shut = app.shut()
         if shut and not all(app.free((box[0] + y, box[1] + x, box[0] + y2, box[1] + x2)) for y, x, y2, x2 in self.pieces(new)):
