@@ -242,6 +242,17 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
             url = b
         } else if let m = match(name) { url = m.1 }
         else { throw Trouble("no installed app is called \(name.json)") }
+        return try launch(url, name)
+    }
+
+    public func openChrome() throws -> Screen {
+        guard only == nil, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome"),
+              Bundle(url: url)?.bundleIdentifier == "com.google.Chrome" else { throw Trouble("Google Chrome is not available here") }
+        return try launch(url, "Google Chrome")
+    }
+
+    private func launch(_ url: URL, _ name: String) throws -> Screen {
+        try check()
         let c = NSWorkspace.OpenConfiguration(); c.activates = true
         let gate = DispatchSemaphore(value: 0)
         var bad: Error?

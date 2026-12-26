@@ -48,6 +48,7 @@ final class Fake: Screen {
     }
     func shortcut(_ p: [String]) -> String? { p == ["File", "Export…"] ? "⇧⌘E" : nil }
     func menu(_ p: [String]) throws { did.append("menu \(p.joined(separator: "/"))") }
+    func pressChromeNewTab() throws { did.append("Chrome New Tab") }
     func menuCommands() -> [[String]] { menus }
     func focused() -> Row? { row(at) }
     func window(_ a: String) throws { did.append("window \(a)"); if stuck { throw Trouble("this window stays where it is") }; place = CGRect(x: a.hasPrefix("left") ? 0 : 500, y: 0, width: 500, height: 600) }
@@ -63,6 +64,12 @@ final class Desk: Desktop {
     func windows() -> [WindowInfo] { [] }
     func view(_ n: Int) throws -> Screen { s! }
     func open(_ a: String) throws -> Screen { did.append("open \(a)"); return s! }
+    func openChrome() throws -> Screen {
+        did.append("open Chrome")
+        guard let chrome = others["chrome"] else { throw Trouble("Chrome is unavailable") }
+        front = chrome
+        return chrome
+    }
     func go(_ u: String, from: Screen?) throws -> Screen { did.append("go \(u)"); return s! }
     func has(_ a: String) -> Bool { apps.contains(a) }
     func isRunning(_ a: String) -> Bool { a == "music" || (apps.contains("chrome") && ["chrome", "google chrome"].contains(a)) }

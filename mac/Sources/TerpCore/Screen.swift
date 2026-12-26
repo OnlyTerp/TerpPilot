@@ -106,6 +106,8 @@ public protocol Screen: AnyObject {
     func focus(_ row: Row) throws
     func scroll(_ way: String) throws
     func menu(_ path: [String]) throws
+    /// Never raise a window or substitute a different menu command when creating a named Chrome tab.
+    func pressChromeNewTab() throws
     func menuCommands() -> [[String]]
     func focused() -> Row?
     /// All of the text in it. A row holds only the beginning of a long one.
@@ -170,6 +172,7 @@ public extension Screen {
     func called(_ at: CGPoint) -> String? { rows.filter { ($0.kind.pressable || $0.kind.holdsText) && $0.frame.contains(at) }.min { $0.frame.size.area < $1.frame.size.area }?.name }
     func twin() -> Screen { self }
     func command(_ c: Chord) -> [String]? { nil }
+    func pressChromeNewTab() throws { throw Trouble("I cannot verify Chrome's New Tab command here") }
     func retract(_ text: String) throws { throw Trouble("I can't take that back here") }
     func before(_ n: Int) -> String? { nil }
     var dialog: [String]? { nil }
@@ -199,6 +202,8 @@ public protocol Desktop: AnyObject {
     /// The same window, only to be read: it stays where it is.
     func peek(_ number: Int) throws -> Screen
     func open(_ app: String) throws -> Screen
+    /// Target the installed Chrome bundle without fuzzy app matching.
+    func openChrome() throws -> Screen
     func go(_ url: String, from: Screen?) throws -> Screen
     func has(_ app: String) -> Bool
     func isRunning(_ app: String) -> Bool
@@ -212,6 +217,7 @@ public protocol Desktop: AnyObject {
     func whole(_ number: Int) throws -> Screen
 }
 public extension Desktop {
+    func openChrome() throws -> Screen { throw Trouble("I cannot open Google Chrome here") }
     func peek(_ number: Int) throws -> Screen { throw Trouble("I can only read the window in front here") }
     func quitOpened(_ target: Screen) throws {
         let name = Words.joined(target.app)

@@ -903,6 +903,46 @@ public final class AXScreen: Screen, @unchecked Sendable {
     }
 
     private func only(_ all: [AXUIElement]) -> AXUIElement? { all.count == 1 ? all[0] : nil }
+
+    static func exactMenuItem<T>(_ title: String, in items: [T], named: (T) -> String?) throws -> T {
+        let matches = items.filter { named($0) == title }
+        guard matches.count == 1 else { throw Trouble("I could not verify a unique \(title) menu item in Chrome") }
+        return matches[0]
+    }
+
+    /// A focused-window lookup can take time. Check the foreground process on both sides of it.
+    static func pressInChrome<T: Equatable>(_ pid: pid_t, window: T, front: () -> pid_t?, focused: () -> T?, press: () throws -> Void) throws {
+        guard front() == pid, let current = focused(), current == window, front() == pid else {
+            throw Trouble("the Chrome window changed")
+        }
+        try press()
+    }
+
+    public func pressChromeNewTab() throws {
+        try check()
+        guard bundle == "com.google.Chrome", let bar = AX.element(root, kAXMenuBarAttribute) else {
+            throw Trouble("I could not verify Chrome's menu bar")
+        }
+        func title(_ item: AXUIElement) -> String? { AX.string(item, kAXTitleAttribute) }
+        let file = try Self.exactMenuItem("File", in: AX.elements(bar, kAXChildrenAttribute), named: title)
+        let menus = AX.elements(file, kAXChildrenAttribute)
+        guard AX.string(file, kAXRoleAttribute) == kAXMenuBarItemRole, menus.count == 1,
+              AX.string(menus[0], kAXRoleAttribute) == kAXMenuRole else { throw Trouble("Chrome's File menu changed") }
+        let item = try Self.exactMenuItem("New Tab", in: AX.elements(menus[0], kAXChildrenAttribute), named: title)
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(item, &owner) == .success, owner == pid,
+              AX.string(item, kAXRoleAttribute) == kAXMenuItemRole, AX.get(item, kAXEnabledAttribute) as? Bool == true,
+              title(file) == "File", title(item) == "New Tab" else { throw Trouble("Chrome's New Tab command changed") }
+        try check()
+        try Self.pressInChrome(pid, window: window, front: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+                               focused: { AX.element(self.root, kAXFocusedWindowAttribute) }) {
+            if self.stopped() { throw Halt() }
+            let got = AX.perform(item, kAXPressAction)
+            self.lock.withLock { self.menus = nil }
+            guard got == .success || got == .cannotComplete else { throw Unsure("Chrome did not confirm the New Tab command") }
+        }
+    }
+
     public func menu(_ path: [String]) throws {
         guard path.count > 1, let bar = AX.element(root, kAXMenuBarAttribute) else { throw Trouble("give the full path of the menu command") }
         var level = Array(AX.elements(bar, kAXChildrenAttribute).dropFirst()), at: AXUIElement?
