@@ -617,16 +617,19 @@ class Session:
             raise pc.Trouble(f"{act!r} is not something I can do. There is {', '.join([*sorted(pc.SOUND | pc.MEDIA), 'seek', *pc.FRAME, 'move', 'close', 'close tab', 'back', 'forward', 'reload', 'keep scrolling', 'stop scrolling'])}")
 
     def save_game_reminder(self, step, expected):
-        """Commit an approved one-off result, or leave the existing timers
+        """Commit a separately approved one-off, or leave the existing timers
         untouched. Ordinary timers may ring despite a failed disk write."""
         timers = self.timers
         with self.lane, timers.lock:
             if self.terppilot.halted or self.terppilot.gone() or timers.closed:
                 return False
             try:
-                if set(step) != {"at", "for", "on"} or when.row(step, time.time()) != expected:
+                if when.row(step, time.time()) != expected:
                     return False
-                if timers.bare(step["for"]) != expected["what"]:
+                if set(step) == {"at", "for", "on"}:
+                    if not step["for"] or timers.bare(step["for"]) != expected["what"]:
+                        return False
+                elif set(step) != {"at", "alarm", "on"} or step["alarm"] is not True:
                     return False
                 had = timers.list
                 # swap rolls back if persistence fails. Repeating a request

@@ -119,11 +119,45 @@ def _play_terms(text, details=None):
                   "report the result", text, flags=re.I)
 
 
+def _clock(text):
+    import when
+    clock = text.casefold()
+    if re.search(r"[ap]", clock) and not re.fullmatch(r"(?:0?[1-9]|1[0-2])(?::[0-5]\d)? ?[ap]\.?m\.?", clock):
+        return ""
+    return {"noon": "12:00", "midnight": "00:00"}.get(clock) or when.on_clock(clock)
+
+
+# One final independent instruction, never part of a condition, a quoted
+# sentence, or a time limit on play. Unknown tails stay in the request.
+SEPARATE = re.compile(
+    r",? and (?:please )?(?P<task>(?:(?P<alarm>set (?:an? )?alarm (?:for|at))|remind me at|set a reminder for) "
+    r"(?P<clock>noon|midnight|\d\d?(?::\d\d)?(?: ?[ap]\.?m\.?)?)"
+    r"(?: (?P<what>to [\w'-]+(?: [\w'-]+){0,10}))?)[.!?]?$", re.I)
+DEPENDENT = re.compile(
+    r"\b(?:and|then|but|or|unless|when|after|before|if|until|within|by|at|stop|finish|quit|pause|"
+    r"win|won|lose|lost|draw|drew|stalemate|mate|score|winner|result|chess|board|move|game|match|it|this|that|"
+    r"report|tell|alarm|remind|every|daily|instead|actually|not|never|tomorrow|today)\b", re.I)
+
+
+def split_reminder(goal):
+    text = order(goal)
+    if not (m := SEPARATE.search(text)) or QUOTED.search(goal):
+        return text, None
+    prefix, what = text[:m.start()], m["what"]
+    if (bool(m["alarm"]) == bool(what) or not _clock(m["clock"])
+            or what and (len(what) > 120 or DEPENDENT.search(what))
+            or not any(x.end() == len(prefix) and not x["analysis"] for x in TIMED_DETAIL.finditer(prefix))
+            or re.search(r"\b(?:if|unless|whether|never|not|don't|instead|alarm|reminder|remind)\b", prefix, re.I)):
+        return text, None
+    return prefix, m
+
+
 class FollowUp:
     """What the owner asked for, before a planner has seen the board."""
     def __init__(self, goal):
         details = []
-        text = order(goal)
+        self.separate, self.task = None, ""
+        text, extra = split_reminder(goal)
         _play_terms(text, details)
         self.timed = bool(details)
         self.pending = " or ".join(sorted({what for what, _ in details if what}))
@@ -140,14 +174,43 @@ class FollowUp:
         at = m["when"].strip().casefold()
         if not at.startswith("at "):
             return
-        import when
-        clock = at[3:]
-        if re.search(r"[ap]", clock) and not re.fullmatch(r"(?:0?[1-9]|1[0-2])(?::[0-5]\d)? ?[ap]\.?m\.?", clock):
-            return
-        self.at = {"noon": "12:00", "midnight": "00:00"}.get(clock) or when.on_clock(clock)
+        self.at = _clock(at[3:])
         if self.at:
             self.began = time.time()
             self.field = m["detail"].split()[-1].casefold()
+            if extra:
+                self.task = extra["task"]
+                self.separate = self._independent(extra)
+
+    def _independent(self, extra):
+        import reflex
+        import when
+        # Require the normal timer parser and the owner's explicit spelling
+        # to agree. No imputed AM/PM, inferred days, or shortened labels.
+        expected = {"at": _clock(extra["clock"])}
+        if extra["alarm"]:
+            expected["alarm"] = True
+        else:
+            expected["for"] = extra["what"]
+        try:
+            row = when.row(expected, self.began)
+            expected["on"] = row["on"]
+            asked = when.asked(reflex.plain(self.task), self.began)
+            if asked and asked.get("for") and asked["for"].casefold() == expected.get("for", "").casefold():
+                asked["for"] = expected["for"]
+            if asked == expected and when.row(expected, self.began) == row:
+                return expected, row
+        except (ValueError, OverflowError, OSError):
+            pass
+        return None
+
+    def covers(self, rest):
+        rest = rest.strip(".!? ")
+        if self.task and rest.casefold() == self.task.casefold():
+            return True
+        if self.task and rest.casefold().endswith(" and " + self.task.casefold()):
+            rest = rest[:-len(self.task) - 5].rstrip(" ,")
+        return self.at and TIMED_DETAIL.fullmatch(rest)
 
     def reminder(self, score):
         """One exact, unambiguous local time and only the verified result."""
@@ -567,7 +630,7 @@ class Watch:
 
 def chess(goal, window, talk):
     """A whole game, including 'win the game' after the owner named chess."""
-    command = _play_terms(order(goal))
+    command = _play_terms(split_reminder(goal)[0])
     if recurring := RECURRING_TURN.fullmatch(command):
         command = recurring["game"] + (recurring["end"] or "")
     if DEADLINE.search(command) or AWAY.search(command):

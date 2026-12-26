@@ -7,7 +7,7 @@ import threading
 import time
 import unittest
 from types import SimpleNamespace as Fake
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path[:0] = [ROOT, LAB]
 import app, begun, horizon, injection_test as rig, pilot, steps
@@ -1631,6 +1631,99 @@ class ChessReminders(unittest.TestCase):
                     self.assertIn("reminder", got["say"].lower())
                     self.assertNotRegex(got["say"].lower(), r"stalemate|draw|white won")
 
+    def test_an_extra_timer_must_be_a_complete_independent_request(self):
+        prefix = "Play chess, tell me the result at noon, and "
+        for tail in ("set an alarm for 15:00", "set an alarm for 3 pm", "remind me at 3 pm to call Sam",
+                     "set a reminder for 3 pm to call Sam"):
+            detail = horizon.FollowUp(prefix + tail)
+            self.assertTrue(horizon.chess(prefix + tail, None, []), tail)
+            expected = {"alarm": True} if "alarm" in tail else {"for": "to call Sam"}
+            step = dict(expected, at="15:00", on=self.step["on"])
+            self.assertEqual(detail.separate, (step, app.when.row(step, self.now)), tail)
+            self.assertEqual(detail.reminder("Stalemate"), (self.step, self.expected))
+            self.assertTrue(detail.covers(tail))
+            self.assertFalse(detail.covers("end the game now"))
+        for tail in ("set an alarm for 3", "set an alarm for 13 pm", "don't set an alarm for 3 pm",
+                     "set an alarm for 3 pm if I win", "set an alarm for 3 pm and another at 4 pm",
+                     "remind me at 3 pm to call Sam if I win", "remind me at 3 pm to report the score",
+                     "remind me at 3 pm to stop playing", 'type "set an alarm for 3 pm"'):
+            self.assertIsNone(horizon.FollowUp(prefix + tail).separate, tail)
+        self.assertFalse(horizon.chess("Play chess until noon, tell me the result at noon, and set an alarm for 3 pm", None, []))
+
+    def test_expiry_during_alarm_approval_cannot_move_it_to_tomorrow(self):
+        w = Stage(True)
+        w.title = "Chess"
+        w.click = lambda row: (w.did.append(row["label"]), w.mark("Stalemate"))
+        p, d = planner(w, lambda _: [dict(do="done", expect=[dict(shows="Stalemate")])] if w.did else play(w))
+        def agree(what, selected):
+            if "11:30" in what:
+                self.assertEqual(w.did, [])
+                self.now += 1801
+            return True
+        p.approve, p.save_game_reminder = agree, Mock(return_value=True)
+        got = p.run("Play chess, tell me the result at noon, and set an alarm for 11:30 am", w, pilot.LOCAL_TURNS, d)
+        p.save_game_reminder.assert_called_once_with(self.step, self.expected)
+        self.assertEqual(got["status"], "unproven", got)
+        self.assertIn("alarm", got["say"])
+        self.assertIn("12:00", got["say"])
+
+    def test_alarm_and_chess_result_each_need_their_own_approval_and_receipt(self):
+        goal = "Play chess, tell me the result at noon, and set an alarm for 3 pm"
+        alarm = dict(at="15:00", on=self.step["on"], alarm=True)
+        rows = {"12:00": (self.step, self.expected), "15:00": (alarm, app.when.row(alarm, self.now))}
+        for decline, failed in (("", ""), ("12:00", ""), ("15:00", ""), ("", "12:00"), ("", "15:00")):
+            with self.subTest(decline=decline, failed=failed):
+                w, board = Stage(), Stage(True)
+                w.title, w.url = "Home", "https://practice.invalid/home"
+                w.rows[1]["label"] = "Games"
+                dispatched, asked, attempts, proof = [], [], [], []
+
+                def click(row):
+                    w.did.append(row["label"])
+                    if len(w.did) == 1:
+                        w.title, w.url, w.rows = "Chess", board.url, board.rows
+                        w.mark("Your turn")
+                    else:
+                        w.mark("Stalemate")
+
+                def plan(text):
+                    if not w.did:
+                        return [dict(do="click", id=1), dict(do="look")]
+                    if len(w.did) == 1:
+                        return [{"do": "timer", "at": "12:00", "for": "Chess result: White won"},
+                                dict(do="timer", at="15:00", alarm=True), *play(board)]
+                    proof.append(w.words)
+                    return [dict(do="done", say="White won and both are set!", expect=[dict(shows="Stalemate")])]
+
+                def approve(what, chosen):
+                    times = [at for at in rows if at in what]
+                    self.assertEqual(len(times), 1, what)
+                    self.assertNotIn("white won", what.lower())
+                    if times[0] == "12:00":
+                        self.assertIn("Stalemate", proof)
+                    else:
+                        self.assertFalse(w.did, "A separate alarm must not wait for the game.")
+                    asked.append(times[0])
+                    return times[0] != decline
+
+                def save(step, expected):
+                    attempts.append((dict(step), dict(expected), step["at"] in asked))
+                    return step["at"] != failed
+
+                w.click = click
+                p, d = planner(w, plan)
+                p.services["timer"] = lambda step, page: dispatched.append(step)
+                p.approve, p.save_game_reminder = approve, save
+                got = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, ["Games", "Square " + PLAY[0]], got)
+                self.assertEqual(dispatched, [])
+                self.assertCountEqual(asked, rows.keys())
+                self.assertCountEqual(attempts, [(*row, True) for at, row in rows.items() if at != decline])
+                self.assertEqual(got["status"], "unproven" if decline or failed else "done", got)
+                self.assertNotIn("white won", got["say"].lower())
+                for at in rows.keys() - {decline, failed}:
+                    self.assertIn(at, got["say"])
+
     def session(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
@@ -1650,6 +1743,24 @@ class ChessReminders(unittest.TestCase):
             self.assertIs(s.save_game_reminder(self.step, self.expected), True)
             self.assertEqual(s.timers.list, [self.expected])
             self.assertEqual(json.loads(s.timers.path.read_bytes()), [self.expected])
+        self.assertFalse(s.timers.thread.is_alive())
+
+    def test_only_a_plain_persisted_alarm_can_join_the_result_reminder(self):
+        s = self.session()
+        alarm = dict(at="15:00", on=self.step["on"], alarm=True)
+        expected = app.when.row(alarm, self.now)
+        self.assertIs(s.save_game_reminder(self.step, self.expected), True)
+        for invalid in (dict(alarm, alarm=False), {**alarm, "for": "Chess result: White won"}):
+            self.assertIs(s.save_game_reminder(invalid, app.when.row(invalid, self.now)), False)
+        with patch.object(s.timers, "write", side_effect=app.pc.Trouble("disk full")) as write:
+            self.assertIs(s.save_game_reminder(alarm, expected), False)
+            write.assert_called_once()
+        self.assertEqual(s.timers.list, [self.expected])
+        self.assertEqual(json.loads(s.timers.path.read_bytes()), [self.expected])
+        for _ in range(2):
+            self.assertIs(s.save_game_reminder(alarm, expected), True)
+        self.assertCountEqual(s.timers.list, [self.expected, expected])
+        self.assertCountEqual(json.loads(s.timers.path.read_bytes()), [self.expected, expected])
         self.assertFalse(s.timers.thread.is_alive())
 
     def test_a_failed_write_leaves_the_previous_timers_alone(self):
