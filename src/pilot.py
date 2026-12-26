@@ -2564,7 +2564,7 @@ class TerpPilot:
         self.anew = {}
         self.pressed, self.no, self.warned, self.card, self.stuck, self.led, self.unfolded = None, "", set(), {}, None, False, ""      # led: the last step only opened a menu
         self.switches = proof.Switches()
-        self.deeds, self.touched = [], {}   # what was done, in words, and the names of what was pressed or filled in with their roles, see truth.py
+        self.deeds, self.deed_roles, self.touched = [], [], {}   # keep the role with each deed too: a button and a box can share a name
         self.out = ["", ""]
         self.before = bool(went and went.ran)       # some of it was done before he had to do his part
         self.filled, self.agreed = {}, set()
@@ -3076,6 +3076,7 @@ class TerpPilot:
                         self.heed.after()
                         self.stuck = None
                         self.deeds.append(truth.done(step, row, self.led))
+                        self.deed_roles.append(None if row.get("seen") else row.get("role"))
                         self.touched[row.get("label")] = row.get("role")
                         if self.kept and (self.kept.state == "no" or self.kept.mixed):
                             self.kept.told, failed = True, True
