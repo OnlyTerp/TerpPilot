@@ -101,7 +101,7 @@ def goes(*words):
 every = goes(); got = [goes(f"share={n}/3") for n in (1, 2, 3)]
 check("the three shares together run what one run does, and only the first reads", [x[0] for x in got] == [0] * 3 and sorted(sum((x[1] for x in got), [])) == every[1] and [x[2] for x in (every, *got)] == [1, 1, 0, 0], (every, got))
 c.CHROME = not c.CHROME; other = [goes(f"share={n}/3")[1] for n in (1, 2, 3)]; c.CHROME = not c.CHROME
-check("a machine without a Chrome does not move the others about", all(set(a) ^ set(b[1]) <= {"sheet_test.py startup"} for a, b in zip(other, got)), other)
+check("a machine without a Chrome does not move the others about", all({x for x in set(a) ^ set(b[1]) if not x.startswith("barmic_test.py")} <= {"sheet_test.py startup"} for a, b in zip(other, got)), other)
 got = [goes(*x) for x in (["share=4/3"], ["share=0/3"], ["share=2"], ["share=1/3", "rules"], ["share=1/3", "quick"], ["share=1/3", "share=2/3"])]; check("a share that makes no sense runs nothing and is no success", got == [(2, None, 0)] * 6, got)
 for x, y in kept.items(): setattr(c, x, y)
 

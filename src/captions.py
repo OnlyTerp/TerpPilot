@@ -238,7 +238,9 @@ class Captions:
         self.host, self.turn, self.on, self.asked = host, 0, False, 0.0         # asked: when he last said something about them
         self.shut, self.lock = threading.Event(), threading.RLock()
         self.to, self.of, self.both, self.hears = None, None, False, None       # to: "en" when it is translated. of: the language he named. hears: the one that is spoken
+        self.odd = None                         # the last language suggested by the model
         self.own, self.scout, self.streams, self.boards = None, None, {}, {}    # own: a speech model that his ears do not have
+        self.after = None                       # sound already in the ring when these captions began
         self.window, self.screen, self.drawn, self.began = None, 0, None, 0.0
         self.put, self.seen = 0.0, False        # when the first words went to the screen, and whether the window there has them
         self.file = Path(host.data) / "captions.json"
@@ -399,27 +401,41 @@ class Captions:
 
     def forget(self):
         """What was said is gone. Captions that are on go on."""
-        self.boards, self.began = {}, time.monotonic()
-        for s in list(self.streams.values()):
-            s.past.clear()
+        with self.lock:
+            # A stream holds the unfinished sentence, the lead-in and the recognizer's
+            # last guess as well as the translation history. Start with fresh streams.
+            ring = getattr(self.listen, "ring", None)
+            self.after = None
+            if ring is not None:
+                with ring.lock:
+                    self.after = ring.n
+            self.streams, self.boards, self.began = {}, {}, time.monotonic()
+            self.hears, self.odd = self.of, None
+            self.paint([])
+            self.put, self.seen = 0.0, False
 
     def save(self):
         """Asks, and never writes over a file that is there."""
-        spoken, english = (b.kept if (b := self.boards.get(name)) else [] for name in ("spoken", "english"))
+        with self.lock:
+            boards, both = self.boards, self.both
+            spoken, english = ([tuple(row) for row in boards[name].kept] if name in boards else [] for name in ("spoken", "english"))
         if not spoken and not english:
             raise Trouble("there are no captions to save")
-        files = [("", spoken), (" in English", english)] if self.both and spoken and english else [("", sorted(spoken + english, key=lambda row: row[0]))]
+        files = [("", spoken), (" in English", english)] if both and spoken and english else [("", sorted(spoken + english, key=lambda row: row[0]))]
         folder, name = habits.Habits.downloads(), time.strftime("Captions %Y-%m-%d %H.%M")
         if not self.host.approve("Save the captions in Downloads", " and ".join(f"{name}{more}.srt" for more, _ in files)):
             raise Trouble("the captions were not saved")
-        for more, rows in files:
-            path, n = folder / f"{name}{more}.srt", 2
-            while path.exists():
-                path, n = folder / f"{name}{more} ({n}).srt", n + 1
-            text = srt(rows)
-            pc.keep(path, text)
-            if path.read_text("utf-8") != text:
-                raise Trouble(f"{path.name} was not written as it should be")
+        ready = [(more, srt(rows)) for more, rows in files]
+        with self.lock:                         # no lock while waiting for his answer
+            if boards is not self.boards:
+                raise Trouble("those captions are gone, so nothing was saved")
+            for more, text in ready:
+                path, n = folder / f"{name}{more}.srt", 2
+                while path.exists():
+                    path, n = folder / f"{name}{more} ({n}).srt", n + 1
+                pc.keep(path, text)
+                if path.read_text("utf-8") != text:
+                    raise Trouble(f"{path.name} was not written as it should be")
 
     # ---- the models -----------------------------------------------------------
     listen = property(lambda self: self.host.addons.get("listen"))
@@ -467,6 +483,7 @@ class Captions:
 
     def language(self, sound):
         """Which one that is. Asked again now and then: the next video may be in another one. Two answers in a row have to say so, because one can be a name or a song."""
+        boards = self.boards
         lent, want = self.here()
         if self.to and not self.own and ears.many(want["use"], want["device"], True):
             who = self.model(True)              # it will be needed, and is the best judge
@@ -479,15 +496,20 @@ class Captions:
         *_, all_ = who.detect_language(sound[-20 * RATE:] * (.7 / max(1e-6, float(np.abs(sound).max()))))
         # Nobody asks for English to be put into English, so it has to be sure of that. And nobody talks Latin or Welsh here: that is what it takes an accent for
         found, sure = max(((x, p) for x, p in all_ if x not in ("la", "cy", "nn")), key=lambda x: x[1] * (.1 if self.to and x[0] == "en" else 1))
-        change = not self.hears or found == self.odd and sure > .6
-        self.odd = found
-        return found if change else self.hears
+        with self.lock:
+            change = not self.hears or found == self.odd and sure > .6
+            if boards is self.boards:
+                self.odd = found
+            return found if change else self.hears
 
     # ---- at work --------------------------------------------------------------
     def run(self, turn):
         mine, why = lambda: self.on and self.turn == turn, ""
         try:
-            self.listen.also = True
+            with self.lock:
+                if self.turn != turn:
+                    return
+                self.listen.also = self.on      # he may already have stopped this turn
             why = self.go(mine)
         except Trouble as e:
             why = str(e)
@@ -501,14 +523,35 @@ class Captions:
                 self.host.push(t="note", text=f"Captions off: {why}")
             self.off()
             self.listen.also, self.own, self.scout, self.streams = False, None, None, {}        # the memory on the graphics card goes back
-        if not self.shut.wait(600) and self.turn == turn:       # long enough to say "save these captions"
-            self.forget()
+        if not self.shut.wait(600):              # long enough to say "save these captions"
+            with self.lock:
+                if self.turn == turn:
+                    self.forget()
 
     def go(self, mine):
         """Until he stops them, or there is nothing more to write down: then it says why."""
-        ring, at, looked, asked, self.odd = self.listen.ring, self.listen.ring.n, 0.0, 0.0, None
-        heard = came = time.monotonic()
         while mine():
+            with self.lock:
+                boards, at = self.boards, self.after
+            current = lambda: mine() and boards is self.boards
+            try:
+                why = self.track(current, boards, at)
+            except Exception:
+                if current():
+                    raise
+                continue                        # only the old reading failed
+            if current():
+                return why
+        return ""
+
+    def track(self, current, boards, at):
+        """One stretch of sound between two requests to forget. Never wait for a model
+        under the lock. Only the stretch still on the screen may publish its answer."""
+        ring, streams, looked, asked = self.listen.ring, {}, 0.0, 0.0
+        if at is None:
+            at = ring.n
+        heard = came = time.monotonic()
+        while current():
             now = time.monotonic()
             if now - looked > 2:
                 looked, there = now, self.follow()
@@ -526,35 +569,48 @@ class Captions:
             if len(x):
                 came, heard = now, now if float(np.abs(x).max()) > SILENT else heard
                 x = x[-LATE * RATE:]            # while a model was loading, more came than anybody wants to read now
-            elif now - came > 1 and any(s.sound for s in self.streams.values()):
+            elif now - came > 1 and any(s.sound for s in streams.values()):
                 x = np.zeros(round(PAUSE * RATE) + 2 * FRAME, np.float32)           # a video that stands still sends nothing at all, not even silence
-            for name in self.names():
-                stream, board = self.streams[name], self.boards.setdefault(name, Board())
+            streams = self.names(streams)
+            for name, stream in streams.items():
+                if not current():
+                    break
                 stream.feed(x)
                 if stream.due() and (self.hears or stream.quiet >= PAUSE or stream.long() > 1.5):
                     if self.of or not self.hears or now - asked > 8 and stream.long() > 3:
-                        asked, was, self.hears = now, self.hears, self.of or self.language(np.concatenate(stream.sound))
-                        if was != self.hears:
-                            self.streams = {}   # made anew for that language, with the sound that is waiting
-                            self.names(stream.sound)
+                        asked, lang = now, self.of or self.language(np.concatenate(stream.sound))
+                        with self.lock:
+                            if not current():
+                                break
+                            was, self.hears = self.hears, lang
+                        if was != lang:
+                            streams = self.names({}, stream.sound)
                             break
                     said = now - self.began - stream.long()
-                    board.put(stream.look(), time.monotonic(), max(0.0, said if stream.whole else max(said, now - self.began - 1)))
-            if mine():
-                self.show()
+                    words = stream.look()
+                    with self.lock:
+                        if not current():
+                            break
+                        boards.setdefault(name, Board()).put(words, time.monotonic(), max(0.0, said if stream.whole else max(said, now - self.began - 1)))
+            with self.lock:
+                if current():
+                    self.streams = streams
+                    self.show()
             self.shut.wait(.05)
         return ""
 
-    def names(self, sound=()):
+    def names(self, streams, sound=()):
         """What is written down now: the words as they are spoken, in English, or both. Before the language is known, only the sound is kept."""
         other = self.to and self.hears not in (None, "en")
         want = ["spoken"] * (not other or self.both) + ["english"] * bool(other)
+        kept = {}
         for name in want:
-            if name not in self.streams:
-                self.streams[name] = new = Stream(self.reader(name == "english"), ears.voices() or (lambda frame: float(np.abs(frame).max()) > .02), name == "english")
+            if name in streams:
+                kept[name] = streams[name]
+            else:
+                kept[name] = new = Stream(self.reader(name == "english"), ears.voices() or (lambda frame: float(np.abs(frame).max()) > .02), name == "english")
                 new.sound = list(sound)
-        self.streams = {name: self.streams[name] for name in want}
-        return want
+        return kept
 
     def show(self):
         two, lines, now = len(self.streams) > 1, [], time.monotonic()

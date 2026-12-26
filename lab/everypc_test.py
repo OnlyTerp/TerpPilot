@@ -1,0 +1,407 @@
+"""system.py and tidy.py on PCs that are set up differently: a laptop's own screen, no microphone, two sound outputs, folders on another drive or a server, Windows in German, files that are in use.
+
+    python lab/everypc_test.py          stand-ins for the hardware, files only in a folder of its own. Opens nothing, changes nothing on this PC
+"""
+from here import LAB, ROOT, SCRATCH
+import contextlib, errno, os, shutil, stat, sys, tempfile, time, zipfile
+from pathlib import Path
+from types import SimpleNamespace as Fake
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+import page, pc, system, tidy, undo
+page.client = lambda: None              # COM is not needed for what is a stand-in here
+good = []
+
+
+def check(name, f):
+    try: ok, why = f(), ""
+    except Exception as e: ok, why = False, repr(e)[:300]
+    good.append(bool(ok)); print("PASS" if ok else "FAIL", name, why, "" if ok or why else repr(ok)[:300], flush=True)
+
+
+def said(f):
+    """What it says when it cannot do it."""
+    try: f()
+    except pc.Trouble as e: return str(e)
+    return "it did not refuse"
+
+
+@contextlib.contextmanager
+def instead(*many):
+    """(where, name, stand-in), and everything as it was afterwards."""
+    was = [(a, n, a.__dict__.get(n, instead)) for a, n, _ in many]
+    for a, n, x in many: setattr(a, n, x)
+    try: yield
+    finally:
+        for a, n, x in was: delattr(a, n) if x is instead else setattr(a, n, x)
+
+
+class Host:
+    said, hands = "", None
+    def __init__(s): s.asked, s.terppilot = [], Fake(past=undo.Past())
+    def approve(s, what, item=""): s.asked.append(what); return True
+
+
+HOME = Path(tempfile.mkdtemp(prefix="everypc-")); A, B = HOME / "one", HOME / "two"; A.mkdir(); B.mkdir()
+def mine(**more):
+    """The part itself, without its threads."""
+    s = object.__new__(system.System)
+    s.__dict__.update(dict(host=Host(), clip=Fake(image=lambda im: None), sound=system.Sound(), files=Fake(dirty=set(), places=dict(screenshots=[HOME / "shots"])), halt=False, found=[], every=[], fresh=0, layouts=[], kept=dict(layouts={}, done=[]), home=None), **more)
+    return s
+
+
+# ---- the screen of a laptop ----------------------------------------------------
+import win32com.client
+class Panel:
+    """What Windows tells of the built-in screen, and how it is set there."""
+    def __init__(s, now=40, levels=range(101)): s.now, s.levels = now, list(levels)
+    def ExecQuery(s, sql):
+        return [Fake(CurrentBrightness=s.now, Level=tuple(s.levels), Levels=len(s.levels), InstanceName="P1")] if "Methods" not in sql else [Fake(InstanceName="P1", Methods_=Fake(Item=lambda n: Fake(InParameters=Fake(SpawnInstance_=s.blank))), ExecMethod_=s.set)]
+    def blank(s):
+        them = dict(Timeout=Fake(Value=None), Brightness=Fake(Value=None)); return Fake(Properties_=Fake(Item=them.__getitem__), them=them)
+    def set(s, name, given): v = given.them["Brightness"].Value; s.now = v if name == "WmiSetBrightness" and v in s.levels and given.them["Timeout"].Value == 0 else s.now
+def bright(panel, to, **more):
+    def ask(where):
+        if panel is None: raise OSError("not supported")           # as on a PC without such a screen
+        return panel
+    s = mine(**more)
+    with instead((win32com.client, "GetObject", ask), (pc, "screens", lambda: [])): return s.do_brightness(dict(to=to), None)
+p = Panel(); check("a laptop's own screen gets the brightness he says", lambda: bright(p, "70") is None and p.now == 70)
+check("  and tells how bright it is", lambda: bright(p, "") == "Your screens are at 70 percent.")
+p2 = Panel(40, range(0, 101, 10)); check("  one with only eleven steps takes the nearest, and that counts as done", lambda: bright(p2, "57") is None and p2.now == 60)
+check("no such screen: he hears why, as before", lambda: "DDC/CI" in said(lambda: bright(None, "50")) and "laptop" in said(lambda: bright(None, "50")))
+s = mine(); looks = iter([[(50, 100, lambda v: None)]]); s.lamps = lambda: next(looks, [])
+check("a screen that does not answer afterwards has not taken it", lambda: "did not take" in said(lambda: s.do_brightness(dict(to="80"), None)))
+
+# ---- sleep ---------------------------------------------------------------------
+def sleeps(s3=0, s1=0, connected=0, tells=1):
+    """What happens on a PC that can do this much: (the answer, what was done)."""
+    did, real = [], system.c.WinDLL
+    def able(at):
+        if tells: at = system.c.cast(at, system.c.POINTER(system.c.c_ubyte)); at[3], at[5], at[20] = s1, s3, connected
+        return tells
+    lib = Fake(GetPwrCapabilities=able, SetSuspendState=lambda *a: did.append("suspend"))
+    timer = lambda wait, f, args=(): Fake(start=lambda: f(*args))
+    power = system.Power(); power.dark = lambda: did.append("screen off") or True
+    with instead((system.c, "WinDLL", lambda n, *a, **k: lib if n == "powrprof" else real(n, *a, **k)), (system.threading, "Timer", timer)): return bool(power.sleep()), did
+check("a PC with the old kind of sleep is put to sleep", lambda: sleeps(s3=1) == (True, ["suspend"]))
+check("a newer laptop only knows standby, which begins when its screen goes off", lambda: sleeps(connected=1) == (True, ["screen off"]))
+check("one that cannot sleep at all: that is said, and not that it goes to sleep", lambda: "cannot sleep" in said(sleeps))
+check("Windows does not tell what it can: tried all the same", lambda: sleeps(tells=0) == (True, ["suspend"]))
+
+# ---- files between drives, and files in use --------------------------------------
+def other_drive(a, b): raise OSError(errno.EXDEV, "The system cannot move the file to a different disk drive")
+def carried(a, b, **more):
+    did = []; s = mine(**more); a.write_bytes(b"x" * 500)
+    with instead((system.os, "rename", other_drive), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): s.carry(str(a), str(b), True, did)
+    return did
+check("Documents is a link to another drive: a file is moved there all the same", lambda: carried(A / "lease.pdf", B / "lease.pdf") == [["move", str(A / "lease.pdf"), str(B / "lease.pdf")]] and (B / "lease.pdf").stat().st_size == 500 and not (A / "lease.pdf").exists())
+def held():
+    """It could be copied and not taken away: another program has it open."""
+    a, b, real = A / "held.pdf", B / "held.pdf", os.remove
+    def remove(p, *k):
+        if str(p) == str(a): raise PermissionError(13, "in use")
+        return real(p, *k)
+    with instead((system.os, "remove", remove)): return said(lambda: carried(a, b)), a.exists(), b.exists()
+check("the old one is open in another program: he hears that there are two now", lambda: (lambda t, a, b: "still there" in t and "copied" in t and a and b)(*held()))
+def shielded():
+    """Write-protected, as files from a CD or a camera are: Windows refuses to delete them, and renames them without a word."""
+    a, b, real = A / "shield.jpg", B / "shield.jpg", os.remove
+    def remove(p, *k):
+        if not os.stat(p).st_mode & stat.S_IWRITE: raise PermissionError(13, "access denied")
+        return real(p, *k)
+    a.write_bytes(b"x" * 500)
+    def copy(x, y, stopped): os.chmod(x, stat.S_IREAD); shutil.copy(x, y)
+    with instead((system.os, "remove", remove), (system.os, "rename", other_drive), (system, "poured", copy)): mine().carry(str(a), str(b), True, [])
+    return b.exists() and not a.exists() and not os.stat(b).st_mode & stat.S_IWRITE
+check("a write-protected file moves to another drive too, and stays write-protected", shielded)
+
+def gone_home(why="held", readonly=False, by="book"):
+    """A file that went to another drive goes back, and it can be copied but not taken away there. Gives (is the first one there, is the one at home, was it a refusal, may it still be written to)."""
+    d = Path(tempfile.mkdtemp(dir=HOME)); (d / "far").mkdir(); a, b, real = d / "a.pdf", d / "far" / "a.pdf", os.remove; b.write_bytes(b"x" * 50); readonly and os.chmod(b, stat.S_IREAD); seen = [2]
+    def remove(p, *k):
+        if str(p) == str(b):
+            if why == "gone": real(p); raise FileNotFoundError(2, "somebody took it")
+            raise PermissionError(13, "in use")
+        if not os.stat(p).st_mode & stat.S_IWRITE: raise PermissionError(13, "access denied")
+        if seen[0]: seen[0] -= 1; raise PermissionError(13, "a scanner looks at the new one")
+        return real(p, *k)
+    def rename(x, y):
+        if str(x) != str(y): other_drive(x, y)
+    s = mine(host=Fake(said="undo that", hands=None, approve=lambda *a: True, terppilot=Fake(past=undo.Past())), save=lambda: None); s.host.addons = {}
+    with instead((system.os, "remove", remove), (system.os, "rename", rename), (system, "poured", lambda x, y, stopped: shutil.copy(x, y))):
+        if by == "book": lost = s.returned(dict(id=1, at=0, what="moved", made=[], did=[["move", str(a), str(b)]]))[0]
+        else:
+            undo.files(s.host, [(a, b)], "a.pdf")
+            try: lost = s.host.terppilot.past.done[-1].back()
+            except undo.Left as e: lost = str(e)
+    out = b.exists(), a.exists(), bool(lost), b.exists() and bool(os.stat(b).st_mode & stat.S_IWRITE)
+    for x in (a, b): x.exists() and os.chmod(x, stat.S_IWRITE)
+    return out
+check("it goes back from another drive, and a program holds it there: there is one of it afterwards, so the next try can work", lambda: [gone_home(by=x) for x in ("book", "agent")] == [(True, False, True, True)] * 2)
+check("  a write-protected one too, and it keeps that", lambda: [gone_home(readonly=True, by=x) for x in ("book", "agent")] == [(True, False, True, False)] * 2)
+check("  somebody took the first one away meanwhile: the copy is all there is, and stays", lambda: [gone_home("gone", by=x) for x in ("book", "agent")] == [(False, True, False, False)] * 2)
+def grows(far):
+    """A log that a program goes on writing to while it is moved."""
+    a, b, real = A / "app.log", B / "app.log", os.rename; b.exists() and b.unlink(); a.write_bytes(b"x" * 50); did = []
+    def more(x, y, *k): b.write_bytes(a.read_bytes() + b"more"); return b
+    def rename(x, y): other_drive(x, y) if far else real(x, y); b.write_bytes(b.read_bytes() + b"more")
+    with instead((system.os, "rename", rename), (system, "poured", more)): return said(lambda: mine().carry(str(a), str(b), True, did)), a.exists(), b.exists(), len(did)
+check("a log that grew while it moved has moved, and can be put back", lambda: grows(False) == ("it did not refuse", False, True, 1))
+check("  to another drive: a copy that is not the same goes away again", lambda: (lambda t, *x: "did not arrive" in t and x == (True, False, 0))(*grows(True)))
+def folder_far():
+    a, b = HOME / "Tax", HOME / "far Tax"; a.mkdir(); (a / "x.pdf").write_text("x"); s = mine()
+    with instead((system.os, "rename", other_drive), (system, "round_and_round", lambda *a: None), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): t = said(lambda: s.carry(str(a), str(b), True, []))
+    return "copied the folder" in t and [d.said for d in s.host.terppilot.past.done]
+check("a folder is copied to another drive and stays here as well: undo that is about this copy, and not about something older", lambda: folder_far() == ["Put the copy in the Recycle Bin."])
+
+# ---- his folders ------------------------------------------------------------------
+def offline():
+    """Documents lie on the server of his office, and he is at home."""
+    server, real, there = str(HOME / "server" / "Documents"), os.stat, HOME / "me"; (there / "Downloads").mkdir(parents=True)
+    def ask(p, *a, **k):
+        if str(p) == server: raise OSError(errno.EINVAL, "The network location cannot be reached", server, 1231)
+        return real(p, *a, **k)
+    class Key:
+        def __enter__(s): return s
+        def __exit__(s, *a): pass
+    def value(key, name):
+        if name == "Personal": return server, 1
+        raise FileNotFoundError(name)
+    with instead((system.winreg, "OpenKey", lambda *a, **k: Key()), (system.winreg, "QueryValueEx", value), (os, "stat", ask), (Path, "home", staticmethod(lambda: there))): return system.places()
+check("Documents on a server that cannot be reached: the other folders are there all the same", lambda: (lambda x: x["documents"] == [] and [p.name for p in x["downloads"]] == ["Downloads"])(offline()))
+
+def shown(path, title, calls):
+    """Which window it takes for the folder, when File Explorer opens one with this title."""
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, "explorer.exe", title)], front.append
+    def info(p, a, out, n, flags): calls.append(p); system.c.cast(out, system.c.POINTER(system.Shown))[0].name = "Dokumente"; return 1
+    lib = Fake(ILCreateFromPathW=lambda p: 5, SHOpenFolderAndSelectItems=lambda *a: 0, ILFree=lambda p: None, SHGetFileInfoW=info)
+    class Slot: pass
+    make = Slot(); make.__class__.__call__ = lambda s_, p: 5; lib.ILCreateFromPathW = make
+    with instead((system, "shell", lib), (system.native, "kind", lambda h: "CabinetWClass"), (system, "until", lambda f, *a: f())): s.show(path)
+    return front
+check("Windows in German calls the folder Dokumente: its window is known by that name", lambda: shown(str(B / "Documents" / "lease.pdf"), "Dokumente \u2013 Explorer", []) == [7])
+check("  and by its own name", lambda: shown(str(B / "Taxes" / "lease.pdf"), "Taxes", []) == [7])
+
+def twice():
+    """The same file two times in Downloads, and a program holds the first."""
+    d = HOME / "dl"; d.mkdir(); old = time.time() - 9000
+    for n in ("a.pdf", "a (1).pdf", "b.png"): (d / n).write_bytes(b"x" * 90); os.utime(d / n, (old, old))
+    def cmp(*a): raise PermissionError(13, "in use")
+    class Entry:                    # what Windows says of a file, on any PC
+        def __init__(s, e): s.e, s.name, s.path = e, e.name, e.path
+        def stat(s, follow_symlinks=True): return Fake(st_file_attributes=0, st_size=90, st_mtime=old, st_ctime=old)
+        def __getattr__(s, n): return getattr(s.e, n)
+    scan = os.scandir
+    with instead((tidy.filecmp, "cmp", cmp), (tidy, "away", lambda p: False), (tidy.os, "scandir", lambda p: [Entry(e) for e in scan(p)])): return tidy.plan(str(d), system.KINDS)
+check("one file in Downloads is held by a program: the folder is tidied, and nothing it could not compare is thrown away", lambda: (lambda moves, out: len(moves) == 3 and not out)(*twice()))
+
+# ---- sound -------------------------------------------------------------------------
+from comtypes import COMError
+from pycaw.utils import AudioUtilities
+class Session:
+    def __init__(s, pid): s.pid = pid
+    def QueryInterface(s, kind): return Fake(GetProcessId=lambda: s.pid) if "Control" in kind.__name__ else s.pid * 10
+class Out:
+    """One sound output, and the programs that play there."""
+    def __init__(s, id, *pids): s.id, s.pids = id, pids
+    def GetId(s): return s.id
+    def Activate(s, *a):
+        if s.pids == (0,): raise COMError(-2004287484, "the device was just unplugged", None)
+        return s
+    def QueryInterface(s, kind): return s
+    def GetSessionEnumerator(s): return Fake(GetCount=lambda: len(s.pids), GetSession=lambda i: Session(s.pids[i]))
+def outs(default, *many):
+    def main(*a):
+        if default is None: raise COMError(-2147023728, "Element not found", None)
+        return next(x for x in many if x.id == default)
+    them = Fake(GetDefaultAudioEndpoint=main, EnumAudioEndpoints=lambda *a: Fake(GetCount=lambda: len(many), Item=lambda i: many[i]))
+    with instead((AudioUtilities, "GetDeviceEnumerator", staticmethod(lambda: them)), (AudioUtilities, "GetAllSessions", staticmethod(lambda: [Fake(ProcessId=p, SimpleAudioVolume=p * 10) for p in main().pids]))): return system.Sound().apps()
+import pycaw.api.audiopolicy as policy, pycaw.api.audioclient as client
+for where, name in ((policy, "IAudioSessionControl2"), (policy, "IAudioSessionManager2"), (client, "ISimpleAudioVolume")): getattr(getattr(where, name), "_iid_", None) or setattr(getattr(where, name), "_iid_", name)
+check("Discord plays on the headset and the rest on the speakers: both are found, the usual output first", lambda: outs("b", Out("a", 11), Out("b", 22, 33)) == [(22, 220), (33, 330), (11, 110)])
+check("  one output was just unplugged: the others still are", lambda: outs("b", Out("a", 0), Out("b", 22)) == [(22, 220)])
+check("  nothing to play on at all", lambda: outs(None) == [])
+def mute():
+    looked = set()
+    def nomic(*args):
+        looked.add(args)
+        raise COMError(-2147023728, "Element not found", (None,) * 5)
+    devices = Fake(GetDefaultAudioEndpoint=nomic)
+    with instead((AudioUtilities, "GetDeviceEnumerator", staticmethod(lambda: devices)), (AudioUtilities, "GetMicrophone", staticmethod(nomic))):
+        message = said(lambda: mine().do_mic({}, None))
+    check("  Windows has no input for any of its three roles", lambda: looked == {(1, 0), (1, 1), (1, 2)})
+    return message
+check("a PC without a microphone: that is what he hears", lambda: "no microphone" in mute())
+
+# ---- drives and pictures --------------------------------------------------------------
+def drives():
+    """C, and D that is locked by BitLocker."""
+    def usage(d):
+        if d[0] == "D": raise OSError(errno.EINVAL, "This drive is locked by BitLocker Drive Encryption")
+        return Fake(free=50 << 30, total=100 << 30)
+    s = mine(pulse=Fake(answer=lambda *a: None))
+    with instead((system, "k", Fake(GetLogicalDrives=lambda: 0b1100, GetDriveTypeW=lambda d: 3)), (system.shutil, "disk_usage", usage)): return s.do_pc(dict(about="disk"), None)
+check("one of his drives is locked: the free space of the others is told", lambda: drives() == "Free space: 50 GB of 100 GB on C. I cannot look into D.")
+
+def shot(times=1, clip=None, folder=None):
+    from PIL import Image
+    s = mine(clip=Fake(image=clip or (lambda im: None)), windows=lambda: []); r = Fake(left=0, top=0, right=60, bottom=40); out = []
+    if folder: s.files.places["screenshots"] = [folder]
+    with instead((pc, "screens", lambda: [(1, r, r, True)]), (system, "picture", lambda *a, **k: Image.effect_noise((60, 40), 50).convert("RGB")), (system.time, "strftime", lambda *a: "2026-12-21 23-10-00")):
+        for _ in range(times): out.append(s.do_shot({}, None)); out.append(s.found[0] if s.found else "")
+    return out
+check("two pictures in the same second are two files", lambda: (lambda x: x[1] != x[3] and os.path.exists(x[1]) and os.path.exists(x[3]))(shot(2)))
+def held_clip(im): raise pc.Trouble("another program is holding the clipboard")
+check("another program holds the clipboard: the picture is saved, and he hears that it is not copied", lambda: (lambda x: "clipboard" in x[0] and os.path.exists(x[1]))(shot(clip=held_clip)))
+(HOME / "file").write_text("x")
+check("Windows guards the folder against programs: the picture is copied, and he hears that it is not saved", lambda: (lambda x: "copied" in x[0] and "not save" in x[0])(shot(folder=HOME / "file" / "no")))
+
+# ---- zips ---------------------------------------------------------------------------------
+def packed(name, inside="a.txt"):
+    p = HOME / name; zipfile.ZipFile(p, "w").writestr(inside, "hello"); return str(p)
+z = packed("Invoice .zip"); check("a zip with a space before its ending gets a folder without one, as Windows keeps no such name", lambda: (lambda to, n: os.path.basename(to) == "Invoice" and n == 1)(*tidy.unzip(z)))
+def cannot(e):
+    def extract(s, *a): raise e
+    z = packed(f"{len(good)}.zip")
+    with instead((zipfile.ZipFile, "extract", extract)): return said(lambda: tidy.unzip(z))
+check("a path in it is too long for Windows: not called damaged", lambda: "too long" in cannot(FileNotFoundError(errno.ENOENT, "No such file", "x" * 270)) and "damaged" not in cannot(FileNotFoundError(errno.ENOENT, "No such file", "x" * 270)))
+check("  the disk is full", lambda: "room" in cannot(OSError(errno.ENOSPC, "No space left on device")))
+check("  a virus scanner keeps it from being written", lambda: "damaged" not in cannot(PermissionError(13, "Access is denied")) and "ccess is denied" in cannot(PermissionError(13, "Access is denied")))
+check("  one that is damaged is still called that", lambda: "damaged" in cannot(zipfile.BadZipFile("bad")))
+
+# ---- what is found, and opened ----------------------------------------------------------------
+import pywintypes, win32file
+def rows(d, only=None): return [(e.name, "folder" if e.is_dir() else os.path.splitext(e.name)[1][1:], 5, time.time(), time.time()) for e in os.scandir(d)]
+def silent():
+    """A folder on a server that never says when something in it has changed."""
+    d = HOME / "nas"; (d / "in").mkdir(parents=True); (d / "old.pdf").write_text("x")
+    def refuse(*a): raise pywintypes.error(1, "CreateFile", "Incorrect function.")
+    with instead((win32file, "CreateFile", refuse), (system.Files, "scan", staticmethod(rows))):
+        f = system.Files(dict(documents=[d]), wait=0, used=HOME / "recent"); f.ready[str(d)].wait(5); time.sleep(.1)
+        (d / "in" / "new.pdf").write_text("x"); got = {r[0] for _, some in f.all()[0] for r in some}; f.close()
+    return got
+check("a server that does not tell what changed is looked at again: a new file is found", lambda: silent() == {"in", "old.pdf", "new.pdf"})
+
+def out_of_reach():
+    """He left the office, and Windows takes its time to say that the server cannot be reached."""
+    d = HOME / "nas2"; d.mkdir(); (d / "old.pdf").write_text("x"); slow = [0]
+    def refuse(*a): raise pywintypes.error(1, "CreateFile", "Incorrect function.")
+    def scan(p, only=None): time.sleep(slow[0]); return rows(p)
+    with instead((win32file, "CreateFile", refuse), (system.Files, "scan", staticmethod(scan))):
+        f = system.Files(dict(documents=[d]), wait=0, used=HOME / "recent"); f.ready[str(d)].wait(5); time.sleep(.1); slow[0] = 6
+        t = time.perf_counter(); got = [r[0] for _, some in f.all()[0] for r in some]; f.all(); f.close(); return time.perf_counter() - t < 4 and got == ["old.pdf"]
+check("  one that is out of reach by now does not hold up a search", out_of_reach)
+
+def far_away():
+    """Three folders on a server with a slow line. (how long he waits for a file that is known, whether a new one at the top is found, and one deep down)."""
+    roots = [HOME / f"far{n}" for n in range(3)]; lag = [0]
+    for r in roots:
+        for n in range(40): (r / f"in{n:02}").mkdir(parents=True)
+    (roots[0] / "invoice.png").write_text("x")
+    def refuse(*a): raise pywintypes.error(1, "CreateFile", "Incorrect function.")
+    def quiet(f): [t.join(9) for t in getattr(f, "rounds", ())]
+    def slow(d, only=None): time.sleep(lag[0]); return rows(d, only)
+    with instead((win32file, "CreateFile", refuse), (system.Files, "scan", staticmethod(slow)), (tidy, "index", lambda *a: [])):
+        f = system.Files(dict(documents=[roots[0]], downloads=[roots[1]], pictures=[roots[2]]), wait=0, used=HOME / "recent"); [f.ready[str(r)].wait(5) for r in roots]; time.sleep(.1); lag[0] = .01
+        look = lambda what: [os.path.basename(p) for p, *_ in f.find(what)[0]]
+        t = time.perf_counter(); known = look("invoice"); took = time.perf_counter() - t; quiet(f)
+        (roots[2] / "ticket.png").write_text("x"); f.blind.update(dict.fromkeys(f.blind, 0)); top = look("ticket"); quiet(f)
+        (roots[2] / "in39" / "passport.png").write_text("x"); f.blind.update(dict.fromkeys(f.blind, 0)); lag[0] = .003; deep = look("passport"); f.close()
+    return took, known, top, deep
+far = far_away()
+check("  on a slow line he does not wait for all of it when the file is known", lambda: far[1] == ["invoice.png"] and far[0] < .9 or print(far))
+check("  and a new file is found there, at the top and deep down", lambda: far[2:] == (["ticket.png"], ["passport.png"]) or print(far))
+
+def folder_of(name):
+    f = object.__new__(system.Files); f.places, f.dirs = {}, {}
+    with instead((system.os.path, "isdir", lambda p: str(p).casefold() == "d:\\")): return [str(x).upper() for x in f.where(name)]
+check("his D drive, however it is said", lambda: all(folder_of(x) == [str(Path("D:\\"))] for x in ("D:", "D drive", "my D: drive", "drive D", "d:\\")))
+check("  a drive that is not there, and a letter alone, are no folder", lambda: all("do not know a folder" in said(lambda: folder_of(x)) for x in ("E:", "D", "drive")))
+
+def again(title, name="Taxes", program="explorer.exe", app=None):
+    """He opens what is open already. Windows brings its window up again, and there is no new one."""
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, program, title), (8, 1, "notes.exe", "Notes")], front.append; "." in name or (HOME / name).mkdir(exist_ok=True)
+    with instead((os, "startfile", lambda p: None), (system, "starts", lambda p: False), (system, "until", lambda f, *a: f()), (system.u, "IsWindow", lambda h: 1), (tidy, "openers", lambda p: [("Word", lambda: None)])): return s.open(str(HOME / name), app), front
+check("opening what is open already: its window counts, and he does not hear that nothing came up", lambda: again("Taxes \u2013 File Explorer") == (None, [7]))
+check("  no window with its name: he hears that, as before", lambda: "no window" in again("Music")[0])
+check("  a document too, with or without its ending", lambda: all(again(t, "report.docx", "WINWORD.EXE") == (None, [7]) for t in ("report.docx - Word", "report - Word", "*report \u2013 Word")))
+check("  its app is slow, and another window only has that word in its title: that one is not taken for it", lambda: all("no window" in (again(t, "report.docx", p)[0] or "") for t, p in
+      (("Weekly report - Slack", "slack.exe"), ("Report - Google Docs - Google Chrome", "chrome.exe"), ("Report - Q3 numbers - Word", "WINWORD.EXE"), ("report", "explorer.exe"), ("My report.docx.bak", "x.exe"))[:4]))
+check("  nor the window of the app he did not want", lambda: "no window" in (again("report.docx - WordPad", "report.docx", "wordpad.exe", "Word")[0] or ""))
+
+# ---- names ---------------------------------------------------------------------------------------
+def renamed(busy, times):
+    """A virus scanner looks at a file for a moment, right after it got its first new name."""
+    d = Path(tempfile.mkdtemp(dir=HOME)); real, left = os.rename, [times]
+    for n in "ab": (d / f"{n}.txt").write_text(n)
+    def rename(a, b):
+        if os.path.basename(b) == busy and left[0]:
+            left[0] -= 1; e = PermissionError(13, "in use"); e.winerror = 32; raise e
+        return real(a, b)
+    with instead((os, "rename", rename)): out = said(lambda: tidy.rename([(str(d / "a.txt"), str(d / "1.txt")), (str(d / "b.txt"), str(d / "2.txt"))]))
+    return out, sorted(os.listdir(d))
+check("many names at once, and a scanner holds one for a moment: it is tried again", lambda: renamed("2.txt", 2) == ("it did not refuse", ["1.txt", "2.txt"]))
+check("  for good: nothing is renamed", lambda: (lambda t, x: "renamed nothing" in t and x == ["a.txt", "b.txt"])(*renamed("2.txt", 10**6)))
+def halfway(back=False):
+    """The second name does not work, and then a program holds the first file, so that it cannot get its old name again. Later it lets go."""
+    d = Path(tempfile.mkdtemp(dir=HOME)); real, n = os.rename, [0]; pairs = [(str(d / f"{x}.txt"), str(d / f"{i}.txt")) for i, x in enumerate("abc")]
+    for x, _ in pairs: Path(x).write_text(os.path.basename(x)[0])
+    def rename(a, b):
+        n[0] += 1
+        if os.path.basename(b) == "c.txt" or n[0] > 5 and os.path.basename(b) == "2.txt": e = PermissionError(13, "in use"); e.winerror = 32; raise e
+        return real(a, b)
+    s = mine(save=lambda: None); s.host.said = "undo that"
+    with instead((os, "rename", rename)): t = said(lambda: s.rename({}, pairs))
+    first = sorted(os.listdir(d)); lost = s.returned(s.kept["done"][-1])[0] if s.kept["done"] else "nothing written down"
+    return t, first, lost, {x: (d / x).read_text() for x in os.listdir(d)}
+check("many names at once, and one cannot even get its old name back: the others do, he hears which, and undo that finds it later", lambda: (lambda t, first, lost, now: "c.txt is called" in t and {"a.txt", "b.txt"} < set(first) and not lost and now == {"a.txt": "a", "b.txt": "b", "c.txt": "c"})(*halfway()))
+def scanned():
+    a, b, real, left = A / "fresh.pdf", B / "fresh.pdf", os.rename, [2]; a.write_text("x")
+    def rename(x, y):
+        if left[0]: left[0] -= 1; raise PermissionError(13, "in use")
+        return real(x, y)
+    with instead((os, "rename", rename)): mine().carry(str(a), str(b), True, [])
+    return b.exists() and not a.exists()
+check("one file that is just being scanned moves all the same", scanned)
+
+# ---- virtual desktops, and outputs with names in other scripts ---------------------------------------
+def desks(kept):
+    """What it makes of the registry: {the end of a key: its values}."""
+    class Key:
+        def __init__(s, values): s.values = values
+        def __enter__(s): return s
+        def __exit__(s, *a): pass
+    def open_(root, path, *a):
+        if (at := next((x for x in kept if path.endswith(x)), None)) is None: raise FileNotFoundError(2, "no such key")
+        return Key(kept[at])
+    def value(key, name):
+        if name not in key.values: raise FileNotFoundError(2, "no such value")
+        return key.values[name], 3
+    with instead((system.winreg, "OpenKey", open_), (system.winreg, "QueryValueEx", value)): return system.System.spaces()
+one, two = b"1" * 16, b"2" * 16
+check("a PC on which nobody ever made a second desktop has one, and a new one can be made", lambda: desks({}) == (0, 1) and desks({r"Explorer\VirtualDesktops": {}}) == (0, 1))
+check("Windows 11: the second of two is showing", lambda: desks({r"Explorer\VirtualDesktops": dict(VirtualDesktopIDs=one + two, CurrentVirtualDesktop=two)}) == (1, 2))
+check("Windows 10 writes down elsewhere which one is showing", lambda: desks({r"Explorer\VirtualDesktops": dict(VirtualDesktopIDs=one + two), r"\VirtualDesktops": dict(CurrentVirtualDesktop=two)}) == (1, 2))
+def switched(to, *names):
+    now = ["0"]; s = mine(sound=Fake(all=lambda flow=0: [(str(i), n, str(i) == now[0]) for i, n in enumerate(names)], use=lambda id: now.__setitem__(0, id)))
+    return s.do_output(dict(to=to), None), int(now[0])
+check("an output with a Japanese name is taken by it", lambda: switched("\u30d8\u30c3\u30c9\u30db\u30f3", "\u30b9\u30d4\u30fc\u30ab\u30fc (Realtek)", "\u30d8\u30c3\u30c9\u30db\u30f3 (Arctis)") == (None, 1))
+check("  a German one too, and an English one as before", lambda: switched("Kopfh\u00f6rer", "Lautsprecher (Realtek)", "Kopfh\u00f6rer (Arctis)") == (None, 1) and switched("headphones", "Speakers (Realtek)", "Headphones (Arctis)") == (None, 1))
+
+# ---- a whole drive as his Documents ------------------------------------------------------------------
+import ntpath, papers, privacy
+D = chr(68) + ":\\"
+def whole_drive():
+    """He pointed Documents at the drive itself. That is all of the drive, folders too."""
+    f = object.__new__(system.Files); at, row = time.time(), lambda name, ext: (name, ext, 5, time.time(), time.time())
+    f.__dict__.update(places=dict(documents=[Fake(__str__=0)]), roots=[D], dirs={D: [row("Taxes", "folder"), row("a.pdf", "pdf")], D + "Taxes": [row("lease.pdf", "pdf")]}, ready={D: Fake(wait=lambda s: True)}, lock=contextlib.nullcontext(),
+                      hurry=Fake(set=lambda: None), rest={}, used=Fake(all=dict, leads=lambda p: None), days={}, dirty=set(), blind={}, ask=lambda q: [], stopped=False)
+    f.where = lambda name: [D]
+    return [os.path.basename(p.replace("\\", "/")) for p, *_ in f.find("lease", "pdf")[0] + f.find("lease", "pdf", "documents")[0]]
+check("Documents are a whole drive: what lies in its folders is found", lambda: whole_drive() == ["lease.pdf"] * 2)
+def kept_out(path):
+    s = Fake(host=Fake(system=Fake(files=Fake(roots=[D]))))
+    with instead((privacy, "names", Fake(all=lambda: [])), (papers, "os", Fake(path=ntpath))): return bool(papers.Papers.secret(s, D + path))
+check("  and a folder called after passwords is left alone there too, however deep", lambda: kept_out("Passwords\\old\\bank\\x.pdf") and not kept_out("Taxes\\old\\bank\\x.pdf"))
+
+print(f"{sum(good)}/{len(good)}"); shutil.rmtree(HOME, True); sys.stdout.flush(); os._exit(0 if all(good) else 1)

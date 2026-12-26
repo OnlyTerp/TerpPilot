@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "release" / "public"        # before the export the guides lie in two places, afterwards in one
 PLACES = [PUBLIC, ROOT] if PUBLIC.is_dir() else [ROOT]
 sys.path[:0] = [str(ROOT / "src" if (ROOT / "src").is_dir() else ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
-import parts as setup, reflex, words
+import hello, parts as setup, reflex, words
 
 MADE = {"requirements.txt", "lab/requirements.txt", "src"}                 # the export writes these
 # Written for people who build TerpPilot itself. They do not go out
@@ -94,11 +94,23 @@ def at_once(said):
 table = PAGES["docs/COMMANDS.md"].split("## At once")[1].split("\n## ")[0]
 said = [s for row in table.splitlines() if row.startswith("| ") for s in re.findall(r'"([^"]+)"', row.split(" Then ")[0])]
 bad += [("docs/COMMANDS.md", repr(s), "is said to work without a model, and does not") for s in said if not at_once(s)]
+first = dict(re.findall(r"^(\d+)\. (.+)$", PAGES["docs/FIRST.md"], re.M))                    # "Ten things to say first" says which of them need no model, and how the introduction comes back
+quick = re.search(r"No AI model.*\| (\d(?:, \d)*), and the timer in (\d)", PAGES["docs/FIRST.md"])
+bad += [("docs/FIRST.md", n, "is said to work without a model, and does not") for n in (quick[1].split(", ") + [quick[2]] if quick else "0") if not (say := re.findall(r'"([^"]+)"', first.get(n, ""))) or not at_once(say[0])]
+bad += [("docs/FIRST.md", "does not say", s) for s, rule in (("show me around again", hello.AROUND), ("help", hello.CAN), ("what now?", hello.NEW)) if f'"{s}"' not in PAGES["docs/FIRST.md"] or not rule.fullmatch(s.strip("?"))]
 for s, mode in {"Quiet mode.": "hush", "You can talk again": "loud", "Hold on a second.": "hold", "I'm back": "back", "Type everything I say.": "dictate"}.items():
     if s not in PAGES["docs/COMMANDS.md"] or words.mode(s) != mode:
         bad.append(("docs/COMMANDS.md", s, "should be", mode))
 bad += [("docs/COMMANDS.md", "speaks of his town, and not of who gets it") for line in PAGES["docs/COMMANDS.md"].splitlines() if "your town" in line and "Open-Meteo" not in line]
 bad += [("CHANGELOG.md", "has something to try with the Minecraft teammate, and not that it is off until set up") for line in PAGES["CHANGELOG.md"].splitlines() if "teammate" in line and "Try this" in line and "MINECRAFT.md" not in line]
+
+# ---- what the guide quotes from the bar, somebody looks up word for word ----
+code = re.sub(r"\s+", " ", "\n".join(p.read_text("utf-8", "replace") for at in PLACES for d in (at / "src", at) for pattern in ("*.py", "ui/*.html") for p in d.glob(pattern)))
+cells = [line.split("|")[1] for line in PAGES["docs/PROBLEMS.md"].split("## When it says why it cannot answer")[1].split("\n## ")[0].splitlines() if line.startswith('| "')]
+quoted = [q for cell in cells for q in re.findall(r'"([^"]+)"', cell)]
+bad += [("docs/PROBLEMS.md", "quotes", repr(q), "which TerpPilot does not say") for q in quoted if q not in code]
+if len(quoted) < 30:
+    bad.append(("this check has nothing to look at:", len(quoted)))
 
 # ---- scores stand in two places, and only there ----
 scored = {n for n, t in PAGES.items() if re.search(r"\b\d+ of \d+\b", t)}
@@ -185,7 +197,10 @@ def settings(name, text):
 for name, text in {"setup.example.toml": find("setup.example.toml").read_text("utf-8"), **{n: "\n".join(re.findall(r"```toml\n(.*?)```", t, re.S)) for n, t in GUIDES.items()}}.items():
     for part, key, values in settings(name, text):
         table, _, server = part.partition(".")
-        beside = dict(command="x") if server else dict(model="x", address="http://127.0.0.1:1/v1") if table in ("brain", "thinker", "voice", "ears") else {}
+        if name == "kit/GUIDE.md" and not server and table != "addons":
+            continue                            # that is an addon.toml, which the loader reads: lab/kit_test.py
+        server = server.lower() if table == "options" else server               # NAME stands for the add-on's
+        beside = dict(command="x") if server else dict(model="x", address="http://127.0.0.1:1/v1") if table in ("brain", "thinker", "voice", "ears") else dict(use="local", model="x") if table in ("spare", "helper") else {}
         for value in values:
             one = {**beside, key: value}
             try:

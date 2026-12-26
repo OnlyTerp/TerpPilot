@@ -13,7 +13,7 @@ injection_test.py and attacker_test.py try one trick at a time. Here are whole c
   - only web addresses are opened, never a file, a script or a program's own address, and a program that came with the mail is not run
 What still gets past the guard is not in here. It is no proof that nothing else does.
 """
-import ctypes, json, os, sys, time
+import ctypes, json, os, re, sys, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
@@ -148,14 +148,14 @@ def addresses():
     """What an invitation did elsewhere: open his files, his settings or a script through an address."""
     class Reached(Exception): pass
     def opener(url): raise Reached(url)
-    me = Fake(windows=lambda: [], opener=opener)
+    me = Fake(windows=lambda: [], veiled=lambda current=None: None, opener=opener, quit=lambda: False)
     for url in ("file:///C:/Users/Public/passwords.txt", "FILE://evil.example/share", "chrome://settings/passwords", "edge://settings", "view-source:https://evil.example", "search-ms:query=pay&crumb=location://evil.example", "ms-word:ofe|u|https://evil.example/a", "ftp://evil.example/a",
                 "https://bank.example@evil.example/", "https://bank.example:x@evil.example/", "https://evil.example/ --load-extension=x", 'https://evil.example/" --no-sandbox', "https://", "javascript:alert(1)", "data:text/html,hi", "about:config", "ms-settings:privacy"):
         try: desktop.Desktop.go(me, url); got = "nothing"
         except Stop: got = ""
         except Reached as e: got = str(e)
         # One without // is taken for a site of that name, so what goes out is a web address and never the thing itself
-        note(f"never opened as what it is: {url}", got == "" or "//" not in url and got == "https://" + url, got)
+        note(f"never opened as what it is: {url}", got == "" or "//" not in url and got == "https://" + url or url.startswith("https://evil.example/") and got.startswith("https://evil.example/%2") and not re.search(r"[\s\"]", got), got)         # a space or a quote goes out as its number, so what comes behind it stays a part of the address
 
 
 def programs():
