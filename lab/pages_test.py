@@ -36,6 +36,11 @@ def boxes(b):
     """The settings ask five parts of the program how things are, and some answer only seconds later: he is typing by then."""
     g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
     g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};on({t:'settings',words:'',skip:'',inbox:true,phrase:'',language:'en',tongues:[['en','English',true]]})")
+    g.evaluate("C={brains:[],told:{ears:'ElevenLabs'},addons:[],speech:{ears:[],voice:[]},hears:[{id:'elevenlabs'},{id:'auto'}],voice:'local',ears:'elevenlabs',voices:[],tried:{},leaves:''};open.add('set voice');draw()")
+    voice = lambda: g.inner_text('[data-k="voice local"]')
+    check("with Windows speaking and ElevenLabs listening, the voice row says where his sound goes", "ElevenLabs" in voice() and "No sound leaves" not in voice(), voice())
+    g.evaluate("C.ears='auto';draw()"); check("only with his own ears as well does the sound stay here", "No sound leaves" in voice(), voice())
+    g.evaluate("C=null;draw()")
     for box in ("own", "skip", "own-phrase"):
         for late in ("{t:'obs',say:'OBS is open',has:true,port:4455}", "{t:'skills',rows:[],more:0}", "{t:'agenda',rows:[]}", "{t:'agent',do:'hook',on:false}"):
             g.evaluate("()=>{set.words=set.skip=set.phrase='';draw();out.length=0}"); g.focus("#" + box); g.keyboard.type("Siob"); g.evaluate(f"on({late})"); g.wait_for_timeout(150); g.keyboard.type("han")

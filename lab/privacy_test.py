@@ -149,6 +149,19 @@ def rules():
     check("his logs from before stay, new ones have an end, and his choice stands", server("had", '{"record": false}', True) == (0, dict(record=False, keep=0)) and server("new")[0] == 30 and server("chose", '{"keep": 7}', True)[0] == 7)
 
     # names
+    from unittest.mock import patch
+    path = HOME / "held.txt"; path.write_text("PracticeForms\n")
+    for call in ("stat", "read_bytes"):
+        known, fresh = privacy.Names(path), privacy.Names(path); known.all()
+        if call == "read_bytes": os.utime(path, (now - 3600, now - 3600))
+        with patch.object(Path, call, side_effect=PermissionError):
+            check(f"private list held at {call}: keep the last list", known.hides("PracticeForms") and not known.hides("Other"))
+            check(f"private list held at {call} on startup: leave everything alone", fresh.all() and fresh.hides("Other") and fresh.hides(url="https://example.org"))
+        check("read it again as soon as possible", fresh.hides("PracticeForms") and not fresh.hides("Other"))
+    path.unlink(); check("removing the file really removes the names", not known.hides("PracticeForms") and known.hides("Bitwarden"))
+    with patch.object(Path, "stat", side_effect=PermissionError):
+        check("no previous file is no list to fall back on", known.hides("Other"))
+    check("once the file is known to be absent again only the usual names are private", not known.hides("Other") and known.hides("Bitwarden"))
     n = privacy.names; n.add("Chase"); n.add("x.com"); n.add("gmail")
     check("a name covers the app and the site", n.hides("Chase.exe") and n.hides("chrome.exe", "Accounts", "https://secure.chase.com/a") and n.hides(title="Chase Online - Google Chrome") and n.hides(url="https://x.com/home")
           and n.hides(title="Home / X") and n.hides(url="https://mail.google.com/mail/u/0"))

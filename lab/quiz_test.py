@@ -179,6 +179,12 @@ def plain():
         check("'that's what I said' takes the miss back", lambda: f.read_text("utf-8") == was and h.said[-1] == "Okay, that counts.")
         z.test = t; t.items = [quiz.Item("sun", "It lives on ____ alone.")]; t.last = None; z.ask(t); h.mind.text = '{"right":false}'; z.answer(t, "son of a"); check("also after the last word, when the result is said already", lambda: z.test is None and z.past[1] and z.quick("that's what i said", None) == dict(do="quiz", act="counts") and (z.serve(dict(do="quiz", act="counts"), None), h.said[-1], z.past[1], f.read_text("utf-8") == was)[1:] == ("Okay, that counts.", [], True) or (h.said, z.past))
         t.quiet = True; z.keep(t, quiz.Item("secret", "a ____ b"), False); check("nothing from a private window", lambda: "secret" not in f.read_text("utf-8")); t.quiet = False
+        def shared(quiet, stop):
+            t = z.test = quiz.Test(None, True, False); t.quiet = quiet; t.items = [quiz.Item("starch", "A ____ B"), quiz.Item("xylem", "C ____ D")]
+            z.ask(t); before = z.around(); z.shown(t, t.now); z.stop() if stop else z.end(t)
+            return "starch" in before, "starch" in z.around()
+        check("no words from a private quiz go to the next request, even after stop", lambda: all(shared(True, stop) == (False, False) for stop in (False, True)))
+        check("an ordinary quiz can still be talked about", lambda: shared(False, False) == (True, True))
         with open(f, "rb") as held: check("the file is held open: he is told, nothing breaks", lambda: (z.keep(t, quiz.Item("nucleus", "a ____ b"), False), any("not kept" in m.get("text", "") for m in h.notes))[1] or z.load())
         for name, broken in dict(broken='[{"word":', other='{"a":1}', odd='[{"word":1},7]', empty="").items(): f.write_text(broken, "utf-8"); check(f"a file with {name} text in it", lambda: z.load() == [])
         good_ = dict(word="w", gap="a ____ b", also=[], tip="", due="2026-01-01", step=0, at=1); f.write_text(json.dumps([good_, 7, dict(good_, step=None)]), "utf-8"); check("one bad row does not take the others with it", lambda: z.load() == [good_])

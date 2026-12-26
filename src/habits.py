@@ -39,6 +39,7 @@ import course
 import fields
 import runs
 import tongue
+import tutor
 import undo
 import when
 import words
@@ -693,8 +694,11 @@ After these, end with done and no expect.'''
         if request not in self.errands and not self.remote():         # what a schedule or a watcher does is no step of a lesson, and no word of his. What a phone asks for is no step of one either
             self.lesson_noted(request, result, sent.BOOK.here())
         self.own = False
-        if not mine and not self.running and (result or {}).get("status") == "done" and not sent.BOOK.here():
-            self.recent = [r for r in self.recent if time.time() - r[0] < 1800][-20:] + [(time.time(), one(request, 300), any(s.get("do") == "numbers" and s.get("act") in ("press", "fill") for s in result.get("steps") or []))]
+        if not mine and not self.running and (result or {}).get("status") == "done" and not sent.BOOK.here() and not tutor.secret(request):
+            text = tutor.one(request)           # joining lines can put a code beside its name
+            if text != request and tutor.secret(text):
+                return
+            self.recent = [r for r in self.recent if time.time() - r[0] < 1800][-20:] + [(time.time(), text[:300], any(s.get("do") == "numbers" and s.get("act") in ("press", "fill") for s in result.get("steps") or []))]
 
     def busy(self):
         return bool(self.running)

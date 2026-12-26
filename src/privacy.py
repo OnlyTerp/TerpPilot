@@ -133,23 +133,31 @@ flat = lambda text: " ".join(re.sub(r"[^\w]+", " ", words.pluses(re.sub(r"(?i)\.
 class Names:
     """The list he makes, one name per line in data/private.txt. "not Bitwarden" opens a password manager again."""
 
+    UNREAD = ["everything"]
+
     def __init__(self, path=None):
         self.path, self.stamp, self.list, self.free, self.tests = path and Path(path), None, [], set(), []
         self.sites, self.programs = {}, {}      # window -> its title and address when it was last read; (window, process) -> program
 
     def all(self):
+        if not self.path:
+            return self.list
         try:
-            stamp = self.path.stat().st_mtime_ns if self.path else None
-        except OSError:
-            stamp = None
-        if stamp != self.stamp:
             try:
-                lines = [x.strip() for x in self.written().splitlines()] if stamp else []
-            except OSError:                     # another program has it open: what was private stays private
+                stamp = self.path.stat().st_mtime_ns
+            except FileNotFoundError:
+                stamp = "missing"
+            if stamp == self.stamp:
                 return self.list
-            self.list = [x for x in lines if x and not x.startswith("#") and not x.casefold().startswith("not ")]
-            self.free = {flat(x[4:]) for x in lines if x.casefold().startswith("not ")}
-            self.tests, self.stamp = [(n, *self.test(n)) for n in self.list], stamp
+            lines = [x.strip() for x in self.written().splitlines()] if stamp != "missing" else []
+        except OSError:                         # keep the last good list. Before the first read even the file and history searches must match everything
+            if self.stamp in (None, "missing"):
+                self.stamp = None
+                self.list, self.free, self.tests = self.UNREAD, set(), [("everything", "", re.compile(""), "", "everything")]
+            return self.list
+        self.list = [x for x in lines if x and not x.startswith("#") and not x.casefold().startswith("not ")]
+        self.free = {flat(x[4:]) for x in lines if x.casefold().startswith("not ")}
+        self.tests, self.stamp = [(n, *self.test(n)) for n in self.list], stamp
         return self.list
 
     def written(self):
@@ -172,6 +180,8 @@ class Names:
     def hides(self, app="", title="", url=""):
         """The name on his list that this is, or nothing."""
         names, program = self.all(), flat(app)
+        if names is self.UNREAD:
+            return "everything"
         if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in self.free:
             return m[0]
         if VAULTS.search(url or "") and not any(f.replace(" ", "") in url.casefold() for f in self.free):
@@ -209,7 +219,10 @@ class Names:
         name = " ".join(str(name or "").split())[:60]
         if len(flat(name)) < 1 or flat(name) in ("it", "this", "that", "me", "him", "her", "them", "us", "you", "everything", "anything"):
             raise Trouble("say which app or site")
-        if not self.hides(name, name):
+        hidden = self.hides(name, name)
+        if self.list is self.UNREAD:
+            raise Trouble("I could not read the private list")
+        if not hidden:
             self.write(self.lines() + [name])
         return name
 
@@ -224,7 +237,12 @@ class Names:
 
     def lines(self):
         self.all()
-        return [x for x in self.written().splitlines() if x.strip()] if self.path.exists() else []
+        try:
+            return [x for x in self.written().splitlines() if x.strip()]
+        except FileNotFoundError:
+            return []
+        except OSError:
+            raise Trouble("I could not read the private list")
 
     def write(self, lines):
         pc.keep(self.path, "".join(x + "\n" for x in lines))

@@ -179,7 +179,7 @@ class Runs:
 
     def long(self, raw):
         """One request with at least three parts, done as a run. "more": he may not be done talking."""
-        if self.sign and not self.remote() and not self.running and not self.lesson.open() and (steps := split.steps(raw)) and not tutor.SECRET.search(" ".join(words.clean(raw))) and not tutor.CARD.search(raw) and privacy.scrub(raw) == raw:
+        if self.sign and not self.remote() and not self.running and not self.lesson.open() and (steps := split.steps(raw)) and not tutor.secret(raw):
             return self.sure("long", steps=steps, more=True)
         return None
 
