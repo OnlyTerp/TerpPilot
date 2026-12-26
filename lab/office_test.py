@@ -362,7 +362,7 @@ def rgb_ranges():
     import office_stand
     book = office_stand.Book()
     sheet = book.ActiveSheet
-    x = office.Excel(types.SimpleNamespace(Parent=types.SimpleNamespace(Worksheets=book.sheet), ActiveSheet=sheet))
+    x = office.Excel(types.SimpleNamespace(Parent=types.SimpleNamespace(Worksheets=book.sheet, Theme=book.Theme), ActiveSheet=sheet))
     sheet.Range("A1:B501").Formula = tuple((501 - n, n) for n in range(501))
     at, area, rgb = "B1:B501", (0, 0, 500, 1), 0x224405
     sheet.ThemeError = (-2146827284, "ThemeColor", None, None)
@@ -377,6 +377,27 @@ def rgb_ranges():
     x.cells("B369").Font.ThemeColor = 5         # identical RGB, different link, well inside the range
     check("one hidden theme link prevents flattening the whole range", lambda: x.cells(at).Font.Color == rgb and refuses(lambda: x.apply(at, "color", 123), says="colours for undo") is True and x.cells("B369").Font.ThemeColor == 5 and x.cells("B1").Font.Color == rgb)
     check("the hidden link also prevents sorting without a complete snapshot", lambda: refuses(lambda: x.sort(area, 0, False), says="formatting") is True and x.cells("A1").Value == 501)
+    def large_fill(where):
+        with x.turn("fill"):
+            x.look(where, {"fill": "#ff8000"})
+        return x.kept()
+    for where in ("C1:C1025", "C:C"):
+        kept = large_fill(where)
+        check(f"one snapshot for {where}, and undo to no fill", lambda: kept[1] == [[(where, 0x0080ff)]] and x.back("fill", kept) and x.get(where, "fill") == "none")
+    x.set("C:C", "fill", office.Excel.Theme(5, .25))
+    kept = large_fill("C:C")
+    check("whole column undo keeps the original theme and tint", lambda: x.back("fill", kept) and x.get("C:C", "fill") == office.Excel.Theme(5, .25))
+    kept = large_fill("C:C")
+    x.cells("C3000").Interior.TintAndShade = -.5
+    check("a single tint edit blocks whole column undo", lambda: not x.back("fill", kept) and x.cells("C3000").Interior.TintAndShade == -.5 and x.cells("C1").Interior.Color == 0x0080ff)
+    x.cells("C3000").Interior.TintAndShade = 0.
+    slot = book.Theme.ThemeColorScheme.Colors(12)
+    slot.RGB = 0x0080ff
+    x.cells("C3000").Interior.ThemeColor = 12
+    check("even the last theme slot can now match the RGB and block undo", lambda: x.cells("C:C").Interior.Color == 0x0080ff and not x.back("fill", kept) and x.cells("C3000").Interior.ThemeColor == 12)
+    check("a colour that might hide a link stops the whole change", lambda: refuses(lambda: x.look("D:D", {"bold": True, "fill": "#ff8000"}), says="colours for undo") is True and not x.cells("D:D").Font.Bold and x.get("D:D", "fill") == "none")
+    slot.RGB = None
+    check("an incomplete scheme gives no assurance for a large fill", lambda: refuses(lambda: large_fill("D:D"), says="colours for undo") is True and x.get("D:D", "fill") == "none")
     def other_error():
         sheet.ThemeError = (-2147467259, "read failed", None, None)
         try: x.apply("B1", "color", 123)

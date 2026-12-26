@@ -106,7 +106,7 @@ class Look(Thing):
         if k in ("Color", "ThemeColor"): self.cells.all(self.part + "ColorIndex", 3)
         if k in ("Color", "ColorIndex"): self.cells.all(self.part + "ThemeColor", 0)
         if k in ("Color", "ColorIndex", "ThemeColor"): self.cells.all(self.part + "TintAndShade", 0.)
-        if k == "ThemeColor": self.cells.all(self.part + "Color", 0x224400 + v)     # the stand-in's palette
+        if k == "ThemeColor": self.cells.all(self.part + "Color", self.cells.s.book.Theme.ThemeColorScheme.Colors(v).RGB)
 
 
 class Cells(Thing):
@@ -196,7 +196,10 @@ class Sheets(Thing):
 
 class Book(Thing):
     """The workbook, and also its window."""
-    def __init__(self): self.Worksheets = Sheets(self); self.Parent = self; self.ActiveSheet = Sheet(self, "Data"); self.Worksheets.all.append(self.ActiveSheet); self.RangeSelection = Cells(self.ActiveSheet, 1, 1, 1, 1); self.Application = App()
+    def __init__(self):
+        palette = {i: bag(RGB=0x224400 + i) for i in range(1, 13)}
+        self.Theme = bag(ThemeColorScheme=bag(Colors=palette.__getitem__))
+        self.Worksheets = Sheets(self); self.Parent = self; self.ActiveSheet = Sheet(self, "Data"); self.Worksheets.all.append(self.ActiveSheet); self.RangeSelection = Cells(self.ActiveSheet, 1, 1, 1, 1); self.Application = App()
     def sheet(self, name): return next(s for s in self.Worksheets.all if s.Name.casefold() == name.casefold())
 class App(Thing):
     WorksheetFunction = bag(CountA=lambda r: sum(k in r.s.raw for k in r.keys()))

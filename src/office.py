@@ -693,6 +693,23 @@ class Excel:
         if box and None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= self.RGB_CHECK:
             return box
 
+    def outside_theme(self, rgb):
+        """A uniform untinted RGB cannot hide a theme link if no slot has that colour.
+        Read the current scheme again at undo. Zero can also mean mixed colours."""
+        if not rgb:
+            return False
+        try:
+            scheme = self.book.Theme.ThemeColorScheme
+            for slot in range(1, 13):
+                colour = scheme.Colors(slot).RGB
+                if type(colour) is not int or not 0 <= colour <= 0xffffff or colour == rgb:
+                    return False
+        except (AttributeError, TypeError, pythoncom.com_error) as e:
+            if busy(e):
+                raise
+            return False
+        return True
+
     def get(self, at, k):
         r = self.cells(at)
         if k in ("fill", "color"):
@@ -723,7 +740,7 @@ class Excel:
                 if check:
                     box = self.rgb_box(at)
                     if not box:
-                        return None
+                        return rgb if self.outside_theme(rgb) else None
                     a, b, c, d = box
                     if (a, b) != (c, d) and any(self.get((r, x, r, x), k) != rgb for r in range(a, c + 1) for x in range(b, d + 1)):
                         return None
@@ -757,7 +774,7 @@ class Excel:
 
     def before_paint(self, at, k, value):
         old = self.looked(at, k)
-        if not old or value != "none" and not self.rgb_box(at):
+        if not old or value != "none" and not self.rgb_box(at) and not self.outside_theme(value):
             raise Trouble("I cannot keep the colours for undo, so I left the formatting as it was")
         return old
 
