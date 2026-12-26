@@ -365,6 +365,11 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         for (first, rest, full, blocked) in [
             ("Open the draft and", "do not send it until I get back from lunch", "Open the draft and do not send it until I get back from lunch", "Send"),
             ("Open the draft and", "don't send it", "Open the draft and don't send it", "Send"),
+            ("Open the draft and", "And… don’t send it,", "Open the draft And… don’t send it,", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to", "Open the draft and don’t send it until I tell you to", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to.", "Open the draft and don’t send it until I tell you to.", "Send"),
+            ("Open the draft and", "don’t send it until I tell you to…", "Open the draft and don’t send it until I tell you to…", "Send"),
+            ("Preview this document and", "do not share it until I ask you to", "Preview this document and do not share it until I ask you to", "Share"),
             ("Show me my message and…", "and please don’t delete it.", "Show me my message and please don’t delete it.", "Delete"),
             ("Preview this document and", "do not share it yet", "Preview this document and do not share it yet", "Share")
         ] {
@@ -380,6 +385,7 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
     @Test func aRefusalOrDirectQuestionStartsOver() {
         for (first, next) in [
             ("Open the draft and", "And don’t open that, okay?"),
+            ("Open the draft and", "And… don’t do it,"),
             ("Open the draft and", "don't do it"),
             ("Open the draft and", "no"),
             ("Open the draft and", "never mind"),
@@ -435,6 +441,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Show me the letter I wrote to", "Alex", "Show me the letter I wrote to Alex"),
             ("Find the emails I have written to", "Dana", "Find the emails I have written to Dana"),
             ("Send X to", "Alex", "Send X to Alex"),
+            ("Send this to", "Alex", "Send this to Alex"),
+            ("I want you to", "open Notes", "I want you to open Notes"),
             ("Send this email to…", "Dana", "Send this email to Dana"),
             ("I subscribed to", "the newsletter", "I subscribed to the newsletter"),
             ("I already sent it to", "Sam", "I already sent it to Sam"),
