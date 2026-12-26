@@ -38,8 +38,8 @@ The switch may belong to a different copy or an older build. Terp checks the acc
 If Terp already works in some apps, use **Choose Apps** to add just the ones you want. Keep the existing entry.
 If you ran the program from source without an app bundle, macOS checks the terminal. To give TerpPilot its own entry, build and open the app.
 
-**I have to do that after every build.**
-Signing builds with the same certificate can help macOS recognize them across updates. Run `SIGN_ID="Developer ID Application: ..." ./build.sh --install`.
+**Why does Accessibility keep asking after local rebuilds?**
+Look at **Signature** in **Check everything**. “For this Mac only” means the build was signed ad hoc. A changed build can need approval again. If you already have a Developer ID Application identity, follow [Signing local rebuilds](MANUAL.md#signing-local-rebuilds). If the check says “with a certificate”, compare the signing identity across builds using the commands there. That message alone cannot tell you whether the identity changed.
 
 **Pictures of windows are on, but it sees none.**
 Allow TerpPilot in System Settings, Privacy & Security, Screen & System Audio Recording, then quit it and open it again. The brain has to be able to see pictures, too.
@@ -102,7 +102,7 @@ There is [a crash in macOS itself](MANUAL.md#what-was-tested) that no app can pr
 
 ## Everything else
 
-**How do I update it?** Quit it, run `git pull` and `./build.sh --install` in the folder `mac`, and open it. Settings and history stay. The permissions may have to be given again, see above.
+**How do I update it?** Quit TerpPilot. If you installed a download, use the [Mac release](../README.md#install). If you build from source, update your checkout and rerun the same build command in `mac`, including [`SIGN_ID` if you used it before](MANUAL.md#signing-local-rebuilds). Open the copy in Applications and check its permissions.
 
 **How do I get rid of it?** Turn off **Open at login** in Settings, quit it, and move TerpPilot from Applications to the Trash. Settings, history, notes and routines are in `~/Library/Application Support/TerpPilot`; to lose them too, move that folder to the Trash. A key you saved is in
 the Keychain, under `com.onlyterp.TerpPilot`.

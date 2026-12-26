@@ -89,6 +89,8 @@ You need a Mac with Apple silicon and **macOS 26** or later. Use the disk image 
 2. Open TerpPilot. macOS blocks it the first time, because the app is not notarized by Apple.
 3. Go to **System Settings → Privacy & Security**, scroll down to TerpPilot and click **Open Anyway**.
 
+You don't need a signing certificate to download the app. The signing option below applies only when you compile your own copy.
+
 The first start walks you through three things:
 
 1. **Accessibility**, so that Terp can read and press the buttons in your windows. macOS 27 calls it **Device Control and Data Access**, and from 27.3 on **System & App Protection Override**. There you add TerpPilot yourself with the plus button, see the [manual](docs/MANUAL.md#start).
@@ -101,7 +103,7 @@ To try the selected [brain](#choose-the-brain), open a short sample document wit
 
 ### Build it yourself
 
-This needs **Xcode 26** or later.
+This needs **Xcode 26** or later. Quit TerpPilot first. `--install` replaces the copy in Applications, including one installed from a disk image. If you plan to rebuild often and already have a Developer ID Application identity, see [Signing local rebuilds](docs/MANUAL.md#signing-local-rebuilds) before installing.
 
 ```bash
 git clone https://github.com/OnlyTerp/TerpPilot.git
@@ -109,6 +111,8 @@ cd TerpPilot/mac
 ./build.sh --install
 open /Applications/TerpPilot.app
 ```
+
+By default the script signs the app ad hoc. A changed build can make macOS ask for Accessibility access again. Check the running copy in **Settings → Check everything**.
 
 **Accessibility already on?** Use **Show app** on Home or in TerpPilot Settings to find the copy that is running. Quit TerpPilot and reopen that copy.
 If it still cannot see your windows, follow the [steps to check the entry in System Settings](docs/PROBLEMS.md#permissions).
