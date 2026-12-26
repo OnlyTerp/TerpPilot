@@ -34,7 +34,9 @@ WHOLE_GAME = re.compile(r"\b(?:play(?: out)?|finish|win|continue(?: playing)?|ke
 # "On your fifth move develop a knight" gives advice within the game.
 ADVICE_AT = re.compile(r"(?:\b(?:and|but|then)|[,;]) +on " + ENDPOINT + r",? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check|play|push|use|try)\b)", re.I)
 ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
-HAND_BACK = re.compile(r"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b|\b(?:end|start|beginning|middle) of (?:the |this |my )?(?:opening|middle ?game|end ?game|first (?:part|half|phase))\b", re.I)
+# A limit ending at a phase is different from a tactic at that phase.
+PHASE_LIMIT = re.compile(r"\b(?:until|till|through|to|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|against|with|on|in)\b)))", re.I)
+HAND_BACK = re.compile(r"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b", re.I)
 TACTIC = re.compile(r"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) " + ENDPOINT, re.I)
 CARRY_OUT = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", re.I)
 NOT_A_LIMIT = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:just |only )?" + ENDPOINT, re.I)
@@ -345,7 +347,7 @@ def chess(goal, window, talk):
     execute = CARRY_OUT.search(command)
     # Keep an explicit handoff even if the same sentence contains advice.
     limit = handoff if execute else STRATEGY.sub(" ", handoff)
-    if HAND_BACK.search(handoff) or PART.search(OPENING_STYLE.sub(" ", OPENING_ADVICE.sub(r"\1", limit))):
+    if PHASE_LIMIT.search(handoff) or HAND_BACK.search(handoff) or PART.search(OPENING_STYLE.sub(" ", OPENING_ADVICE.sub(r"\1", limit))):
         return False
     scope = command if execute else ADVICE_AT.sub(" ", TACTIC.sub(" ", STRATEGY.sub(" ", command)))
     if NUMBERED_END.search(scope) or ONE.search(scope if execute else ON_MOVE.sub(" ", scope)):
