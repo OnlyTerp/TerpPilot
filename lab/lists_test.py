@@ -105,6 +105,8 @@ def real_talk():
 
 
 def files():
+    r = Room(notes="Version 2.3\nVersion 2.2 notes\n")
+    check("version 2.2 means both twos", r.k.hits("notes", "version 2.2") == ["Version 2.2 notes"])
     r = Room(); f = r.file("shopping"); check("the first thing starts the list, and he hears what was understood", r.says("Add milk, 2 eggs and bread to my shopping list") == "Added milk, 2 eggs and bread to your shopping list." and f.read_bytes() == b"milk\r\n2 eggs\r\nbread\r\n" and r.r["steps"][0]["aloud"] and r.r["calls"] == 0, (r.r, f.exists() and f.read_bytes()))
     check("read back out loud", r.says("What's on my shopping list?") == "3 things on your shopping list: milk, 2 eggs and bread." and r.s.hush, r.r)
     check("'read it to me' right after it", r.says("Read it to me.") == "3 things on your shopping list: milk, 2 eggs and bread.", r.r)

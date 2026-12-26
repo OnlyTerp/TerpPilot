@@ -1048,7 +1048,7 @@ def tab_with(want, tabs, recent={}):
     """The one open tab with all of these words somewhere in its name, or nothing. "Invoices" and "invoice" are the same word here."""
     same = lambda a, b: a == b or min(len(a), len(b)) > 3 and (a.rstrip("s") == b.rstrip("s"))
     need = [x for x in want.split() if x not in SMALL]
-    fits = lambda like: [t for t in tabs if need and all(any(like(n, x) for x in re.findall(r"\w+", t["label"].casefold())) for n in need)]
+    fits = lambda like: [t for t in tabs if need and words.same_numbers(want, t["label"]) and all(any(like(n, x) for x in re.findall(r"\w+", t["label"].casefold())) for n in need)]
     if hits := fits(same):
         return hits[0] if len(hits) == 1 else None
     # the title of Gmail says neither mail nor email. With several, the one he is at or looked at last
