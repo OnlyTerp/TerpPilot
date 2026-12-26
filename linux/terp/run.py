@@ -152,12 +152,12 @@ class Desk:
             return group is not self.guests or not self.app.settings.get("agents")
 
         def admitted(p: Any) -> Outcome | None:
-            # Once posted, switching off cancels the job, even if the
-            # worker has only just reached the initial question.
+            # Refuse entry locally. A general Stop here would also forget
+            # queued user requests. finish reports cancellation to the guest.
             if revoked():
-                return Outcome("stopped", "Stopped", aloud=False)
+                return Outcome("declined", OFF, aloud=False)
             result = enter(p)
-            return Outcome("stopped", "Stopped", aloud=False) if revoked() else result
+            return Outcome("declined", OFF, aloud=False) if revoked() else result
 
         def finish(o: Outcome) -> None:
             nonlocal finished
@@ -168,7 +168,9 @@ class Desk:
                 # Never return the old job's view, controls or picture after
                 # access was withdrawn, even if the switch is already back on.
                 if revoked():
-                    o = Outcome("stopped", "Stopped", aloud=False)
+                    count = getattr(o, "guest_steps", None)
+                    ran = "" if count is None else f" {count} {'step' if count == 1 else 'steps'} ran."
+                    o = Outcome("stopped", "Access was switched off." + ran + " Check before retrying.", ms=o.ms, aloud=False)
                 if n is not None:
                     self.theirs.discard(n)
             done(o)
@@ -236,7 +238,7 @@ class Desk:
 
         def work(p: Any) -> Outcome:
             if group is not self.guests or not self.app.settings.get("agents"):
-                return Outcome("stopped", "Stopped", aloud=False)
+                return Outcome("declined", OFF, aloud=False)
             w = guests.Work(p, g)
             try:
                 return w.look(window, str(m.get("find") or ""), bool(m.get("picture"))) if cmd == "look" else w.act(steps, window) if cmd == "act" else \

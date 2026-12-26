@@ -284,6 +284,7 @@ class Work:
             break
         n = len(now)
         o = p._finish(status, f"{n} {'step' if n == 1 else 'steps'} ran." + (f" {say}" if say else ""), aloud=False)
+        o.guest_steps = n      # the count can be returned even after the window details become private
         if p.halted:
             o.now = [s for s, *_ in now]
             return o

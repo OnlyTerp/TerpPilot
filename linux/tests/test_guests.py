@@ -239,6 +239,30 @@ def test_old_guest_cannot_deliver_a_late_event_or_response(pc, monkeypatch):
     assert "private" not in str(guests.answer(received[0])) and not pc.desk.theirs
 
 
+def test_revoked_guest_gets_the_count_but_no_window_or_step_details(pc, monkeypatch):
+    pc.in_()
+    ready, got = threading.Event(), []
+    wait = guests.Work.wait
+
+    def checking(self, *args, **kw):
+        ready.set()
+        return wait(self, *args, **kw)
+
+    monkeypatch.setattr(guests.Work, "wait", checking)
+    t = threading.Thread(target=lambda: got.append(pc.act({"do": "click", "name": "Save order"},
+                         {"do": "wait", "shows": "never", "seconds": 15}, {"do": "click", "name": "Gift wrap"})))
+    t.start()
+    try:
+        assert ready.wait(4)
+    finally:
+        pc.settings.set(agents=False)
+        t.join(5)
+    reply, = got
+    assert pc.order.did == ["press Save order"]
+    assert reply["status"] == "stopped" and "1 step ran" in reply["say"]
+    assert set(reply) == {"ok", "status", "say", "ms"} and "Save" not in reply["say"]
+
+
 def test_nonwait_active_goal_is_stopped_and_noted(pc, tmp_path):
     pc.in_()
     pc.yes = None
