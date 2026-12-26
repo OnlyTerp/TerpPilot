@@ -56,8 +56,10 @@ CONDITION = re.compile(
 WHOLE = re.compile(r"\b(?:(?:to|until|till|through) " + GAME_END + r"|(?:until|till) " + OWNER_STOP + ")")
 EXECUTE = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b(?! safe\b)")
 OPENING_GOAL = re.compile(r"\b(?:try|aim) to (?:get to|reach) the end of (?:the |this )?opening\b")
+REPLAY = r"(?:play|start) (?:again|a rematch|another (?:chess )?(?:game|match))"
+NO_REPLAY = re.compile(r"(?:don't|do not|never) " + REPLAY)
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|till|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
-                   r"explain|teach|(?:play|start) (?:again|a rematch|another (?:chess )?(?:game|match))|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b"
+                   r"explain|teach|" + REPLAY + r"|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b"
                    r"|\bto (?:the )?(?:start|middle|beginning) of\b")
 STYLE = r"(?:aggressively|defensively|carefully|solidly|quickly|slowly|safely|conservatively|boldly|passively|recklessly)"
 OPENING_STYLE = re.compile(r"\b(?:and|but) play (?:the |your )?opening " + STYLE + r"\b(?! (?:just|only)\b)")
@@ -122,7 +124,8 @@ def analyze(goal: str) -> Request:
     modifiers may be set aside, in any order. Never split an 'or' alternative."""
     parts = CLAUSE.split(flat(goal).casefold().replace("’", "'").rstrip(".!?;"))
     keep = [parts[0]]
-    winner = score = recap = reporting = False
+    recap = []
+    winner = score = reporting = False
     for join, text in zip(parts[1::2], parts[2::2]):
         clause = text.removeprefix("please ")
         linked = reporting and join.strip(", ") == "and"
@@ -132,14 +135,19 @@ def analyze(goal: str) -> Request:
             winner |= m[2].endswith(("won", "winner"))
             score |= m[2].endswith("score")
         elif RECAP.fullmatch(clause):
-            recap = True
-        elif not DRAW_ALLOWED.fullmatch(clause) and (WIN_GOAL.match(clause) or WIN_OR_DRAW.fullmatch(clause)):
-            # "Play chess. Win or draw." has the same objective as "play chess and win or draw".
-            keep.extend((" and ", clause))
-        elif not (NO_COACHING.fullmatch(clause) or PLAY_STYLE.fullmatch(clause) or OPEN_WITH.fullmatch(clause)):
-            keep.extend((join, text))
+            recap.extend((join, text))
+        elif not (NO_COACHING.fullmatch(clause) or PLAY_STYLE.fullmatch(clause) or NO_REPLAY.fullmatch(clause)):
+            # A recap belongs at the end. If an action follows ("then play it"),
+            # keep the move in the command so it still limits the request.
+            keep.extend(recap)
+            recap.clear()
+            if not DRAW_ALLOWED.fullmatch(clause) and (WIN_GOAL.match(clause) or WIN_OR_DRAW.fullmatch(clause)):
+                # "Play chess. Win or draw." has the same objective as "play chess and win or draw".
+                keep.extend((" and ", clause))
+            elif not OPEN_WITH.fullmatch(clause):
+                keep.extend((join, text))
     play = PAIRED_END.sub(r"\1 or \3", "".join(keep))
-    return Request(RESULT_ORDER.sub(r"\1", play), winner, score, recap)
+    return Request(RESULT_ORDER.sub(r"\1", play), winner, score, bool(recap))
 
 
 def win_shown(goal: str, result: str) -> bool:

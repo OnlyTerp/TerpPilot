@@ -752,6 +752,8 @@ def test_chess_one_game_must_verify_an_explicit_win_request(result, side, want):
     ("Play chess and tell me the score and who won. Don’t coach me.", "1-0", "done", "White won"),
     ("Play chess until we win or until we draw and tell me the final score", "½-½", "done", "½-½"),
     ("Play chess until we win or until we draw and tell me the final score", "Game drawn", "unproven", "final score"),
+    ("Play chess until the end, but don’t start a rematch. Tell me who won.", "White won", "done", "White won"),
+    ("Play chess until we win or draw. Do not play again.", "Stalemate", "done", "Stalemate"),
     ("Play chess till we win or draw, whichever comes first", "Stalemate", "done", "Stalemate"),
 ])
 def test_chess_terminal_header_never_authorizes_another_game(goal, ending, status, report):
@@ -1315,6 +1317,12 @@ def test_chess_moving_the_window_preserves_the_board():
                                   "Play chess. Don’t coach me. Try not to play the game. Tell me who won.",
                                   "Play chess and explain your best move, but stop if I return. Don’t coach me.",
                                   "Play chess and explain your best move, then play again.",
+                                  "Play chess and show me your best move, then stop.",
+                                  "Play chess. Explain your best move. Don’t coach me. Then make it.",
+                                  "Play chess, show me the best move, then play it or the alternative.",
+                                  "Play chess and show me your first move, then play it.",
+                                  "Play chess until the end, but don’t start a rematch or stop after move three.",
+                                  "Play chess until the end, then start another match.",
                                   "Play chess. Don’t coach me. Report the score and start a rematch.",
                                   "Play chess until we win or until I return and tell me the final score.",
                                   "Play chess. Tell me who won, and the final score, but only play the opening.",
@@ -1411,6 +1419,9 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play a full game of chess, but try not to play the game too aggressively",
                                   "Play chess. Don’t coach me. Tell me who won.",
                                   "Play chess and explain your best move. Don’t coach me.",
+                                  "Play chess until the end, but don’t start a rematch",
+                                  "Play chess until the end. Show me your best move, but never play another game.",
+                                  "Play chess until checkmate, then show me your best move and tell me who won.",
                                   "Play chess until we win or until we draw and tell me the final score",
                                   "Play chess. Report the winner, and the final score. Don’t coach us.",
                                   "Play chess and do not play the match so defensively. Don't coach me.",
@@ -1466,12 +1477,19 @@ def test_chess_guest_cannot_opt_into_a_whole_game():
     assert p._game is None and len(b.asked) <= 1 and o.status != "stopped"
 
 
-def test_chess_explicitly_wants_only_one_move():
+@pytest.mark.parametrize("goal, questions", [("Play chess for one move", 1),
+                                             ("Play chess, show me the best move, then play it", 2),
+                                             ("Play chess. Describe your best move. Play that one.", 1)])
+def test_chess_explicitly_wants_only_one_move(goal, questions):
+    assert not P.chess_game.requested(goal) and not P.chess_game.best_move_requested(goal)
     s = chessboard()
     s.on_press = lambda s, r: s.swap(2, label="Opponent’s turn")
-    p, b = make(s, [CLICK(1), DONE({"shows": "Opponent’s turn"}, say="Moved.")])
-    assert p.run("Play chess for one move").status == "done"
-    assert len(s.pressed) == len(b.asked) == 1
+    done = DONE({"shows": "Opponent’s turn"}, say="Moved.")
+    p, b = make(s, [CLICK(1), done], done)
+    assert p.run(goal).status == "done"
+    assert s.pressed == [1] and len(b.asked) == questions
+    if questions == 2:
+        assert "more than one part" in b.asked[1]
 
 
 def test_looks_presses_and_proves():
