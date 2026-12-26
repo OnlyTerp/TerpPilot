@@ -1538,7 +1538,7 @@ public final class Pilot: @unchecked Sendable {
                 // A number can identify the winner even if it is reserved
                 // for the return report. Only say what was requested now.
                 var sentences: [String] = []
-                if !split || parts.result || parts.winner {
+                if !split || parts.result || parts.winner, missingEnding != ChessMatch.Ending(line: line) {
                     sentences.append("The board says “\(line)”.")
                 }
                 if parts.score {
@@ -1633,21 +1633,23 @@ public final class Pilot: @unchecked Sendable {
             changed = false
             if chess {
                 if let held = pending {
-                    let mate = held.mate.flatMap { notation in
-                        !s.partial && board.matingMove(held.line, replacing: lastStatus, after: earlierPly, pending: held.first) == notation ? notation : nil
-                    }
-                    let score = held.score.flatMap { value in
-                        !s.partial && board.finalScore(held.line, replacing: lastStatus, pending: held.first) == value ? value : nil
-                    }
-                    if let ending = board.confirmedEnding(held.line, replacing: lastStatus, pending: held.first) {
-                        let verified = !s.partial && ending == held.ending
-                        return reportMatch(held.line, ending: verified ? ending : .unknown, mate: mate, score: score)
-                    }
-                    guard held.reads < 2, board.candidate(held.line, replacing: lastStatus, pending: held.first) else {
+                    guard let shared = board.sharedResult(held.line, ending: s.partial ? .unknown : held.ending,
+                                                         replacing: lastStatus, pending: held.first) else {
                         return finish(.unproven, "I couldn't confirm the result on the chessboard.")
                     }
-                    let agrees = !s.partial && board.candidateEnding(held.line, replacing: lastStatus) == held.ending
-                    pending = (held.line, held.first, held.reads + 1, agrees ? held.ending : .unknown, mate, score)
+                    let mate = held.mate.flatMap { notation in
+                        !s.partial && board.matingMove(shared.current, replacing: lastStatus, after: earlierPly, pending: held.first) == notation ? notation : nil
+                    }
+                    let score = held.score.flatMap { value in
+                        !s.partial && board.finalScore(shared.current, replacing: lastStatus, pending: held.first) == value ? value : nil
+                    }
+                    if !board.hasTurn {
+                        return reportMatch(shared.line, ending: shared.ending, mate: mate, score: score)
+                    }
+                    guard held.reads < 2 else {
+                        return finish(.unproven, "I couldn't confirm the result on the chessboard.")
+                    }
+                    pending = (shared.line, held.first, held.reads + 1, shared.ending, mate, score)
                 } else if let result, moves > 0 {
                     let ending: ChessMatch.Ending = s.partial ? .unknown : board.candidateEnding(result, replacing: lastStatus)
                     let mate = recap && !s.partial && ChessMatch.winShown(goal, result, side: side, ending: ending) ? board.matingMove(result, replacing: lastStatus, after: earlierPly) : nil

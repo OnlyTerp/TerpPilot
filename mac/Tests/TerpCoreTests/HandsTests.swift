@@ -667,6 +667,47 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         }
     }
 
+    @Test func onlyFactsSharedByBothReadingsCanBeReported() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        func result(_ lines: [String]) -> ChessMatch.Board {
+            ChessMatch.Board(see(lines.enumerated().map { ($0.element, 300.0, 90.0 + Double($0.offset) * 20) }), [])
+        }
+        let mate = "Checkmate", white = "White won", combined = "Checkmate. White won"
+        let cases: [([String], [String], String, ChessMatch.Ending)] = [
+            ([combined], [white], white, .unknown),
+            ([white], [combined], white, .unknown),
+            (["White won by checkmate!"], [white], white, .unknown),
+            ([combined], ["CHECKMATE! WHITE WON!"], combined, .checkmate),
+            ([combined], [mate, white], combined, .checkmate),
+            ([white, combined], [combined, white], white, .checkmate),
+            ([combined, white], [white], white, .unknown),
+            ([mate], [mate, white], mate, .checkmate),
+            ([white, mate], [mate], mate, .checkmate),
+            (["Game over: Checkmate"], [combined], mate, .checkmate),
+            ([combined], ["Checkmate!"], mate, .checkmate),
+            (["Game over: White won"], [white], "Game over: White won", .unknown)
+        ]
+        for (before, after, quote, method) in cases {
+            let first = result(before), last = result(after)
+            let line = first.localResults(replacing: turn).first ?? ""
+            let shared = last.sharedResult(line, ending: first.candidateEnding(line, replacing: turn),
+                                           replacing: turn, pending: first)
+            #expect(shared?.line == quote && shared?.ending == method, "\(before) then \(after)")
+        }
+        let first = result([combined])
+        for after in [["Checkmate. Black won"], [mate, "Black won"], [mate, "White won by timeout"],
+                      [mate, white, "Black won"], ["Stalemate"], ["Game over"]] {
+            #expect(result(after).sharedResult(combined, ending: .checkmate, replacing: turn, pending: first) == nil)
+        }
+        let aside = ChessMatch.Board(see([(mate, 300, 90), (white, 860, 830)]), [])
+        #expect(aside.sharedResult(mate, ending: .checkmate, replacing: turn, pending: result([mate])) == nil)
+        let fading = result([mate, "Your turn"])
+        let held = fading.sharedResult(combined, ending: .checkmate, replacing: turn, pending: first)
+        #expect(held?.line == mate && fading.hasTurn)
+        let last = first.sharedResult(held?.line ?? "", ending: held?.ending ?? .unknown, replacing: turn, pending: first)
+        #expect(last?.line == mate && last?.ending == .checkmate)
+    }
+
     @Test func aScoreNeedsAFreshLocalResult() {
         let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
         func board(_ result: String, _ score: String, _ x: Double = 300) -> ChessMatch.Board {
@@ -681,6 +722,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(board("Black won", "0-1", 900).finalScore("Black won", replacing: turn) == nil)
         #expect(board("Stalemate", "½–½").finalScore("Stalemate", replacing: turn) == "1/2-1/2")
         #expect(board("Checkmate", "½–½").finalScore("Checkmate", replacing: turn) == nil)
+        let bare = board("Checkmate", "1-0"), named = board("Checkmate. White won", "1-0")
+        #expect(named.finalScore("Checkmate. White won", replacing: turn, pending: bare) == "1-0")
+        #expect(bare.finalScore("Checkmate", replacing: turn, pending: named) == "1-0")
+        #expect(named.finalScore("Checkmate. White won", replacing: turn, pending: board("Checkmate", "0-1")) == nil)
         let generic = board("Game over", "0-1")
         #expect(generic.finalScore("Game over", replacing: turn) == "0-1")
         #expect(generic.finalScore("Game over", replacing: turn, pending: board("Game over", "1-0")) == nil)
@@ -1430,6 +1475,40 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
 }
 
 @Suite struct ChessRecaps {
+    @Test(arguments: ["lost method", "late winner", "early winner", "requested winner", "stable"])
+    func quoteOnlyTheConfirmedPartOfTheEnding(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 2 { p.halt() }
+            if mode == "lost method" || mode == "stable" {
+                return see([(mode == "stable" || reads == 1 ? "Checkmate. White won" : "White won", 300, 100)], 180)
+            }
+            var words: [(String, Double, Double)] = [("Checkmate", 300, 90)]
+            if reads == (mode == "early winner" ? 1 : 2) { words.append(("White won", 300, 110)) }
+            return see(words, 180)
+        }
+        let goal = "Play chess until checkmate." + (mode == "requested winner" ? " Tell me who won." : "")
+        let result = await p.run(goal)
+        let say = result?.say ?? ""
+        #expect(reads == 2 && s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        switch mode {
+        case "lost method":
+            #expect(result?.status == .unproven && say.contains("“White won”") && say.contains("couldn't verify checkmate"))
+            #expect(!say.contains("“Checkmate"))
+        case "stable":
+            #expect(result?.status == .done && say.contains("“Checkmate. White won”"))
+        default:
+            #expect(say.contains("“Checkmate”") && !say.contains("White"))
+            if mode == "requested winner" {
+                #expect(result?.status == .unproven && say.contains("couldn't verify who won"))
+            } else { #expect(result?.status == .done) }
+        }
+    }
+
     @Test(arguments: ["stable", "different", "absent", "partial first", "partial last", "lost header", "flicker"])
     func aFadingTurnKeepsOnlyACorroboratedMatingMove(_ mode: String) async {
         let s = blank(), key = #"{"do":"key","keys":"left"}"#

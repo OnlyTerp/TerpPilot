@@ -316,13 +316,12 @@ enum ChessMatch {
     // original status before resultKey strips a header like "Checkmate!".
     enum Ending: String {
         case checkmate, stalemate, unknown
-        private static let byMate = Rule(#"\b(?:wins?|won|lost|loses) (?:by|on) checkmate$"#)
 
         init(line: String) {
             let key = resultKey(line)
             guard ChessMatch.result.full(line) != nil else { self = .unknown; return }
             if key == "stalemate" || key == "draw by stalemate" { self = .stalemate }
-            else if key == "checkmate" || line.lowercased().hasPrefix("checkmate") || Self.byMate.has(key) { self = .checkmate }
+            else if key == "checkmate" || line.lowercased().hasPrefix("checkmate") || mateSuffix.full(line) != nil { self = .checkmate }
             else { self = .unknown }
         }
     }
@@ -759,18 +758,50 @@ enum ChessMatch {
             return method
         }
 
+        // A header can stay put while the winner appears, disappears or
+        // moves onto the same line. Keep only facts common to every reading.
+        func sharedResult(_ held: String, ending: Ending, replacing prior: Board, pending first: Board)
+            -> (line: String, ending: Ending, current: String)? {
+            guard let before = first.localResults(replacing: prior).first,
+                  let now = localResults(replacing: prior).first else { return nil }
+            let a = resultKey(before), b = resultKey(now)
+            let same = a == b
+            if same {
+                guard candidate(now, replacing: prior, pending: first) else { return nil }
+            } else if a != "checkmate" && b != "checkmate" { return nil }
+
+            let start = first.endings[first.methods[a] == nil ? "checkmate" : a] ?? []
+            let finish = endings[methods[b] == nil ? "checkmate" : b] ?? []
+            let matched = ending != .unknown && first.candidateEnding(before, replacing: prior) == ending &&
+                candidateEnding(now, replacing: prior) == ending &&
+                finish.allSatisfy { end in start.allSatisfy { end.near($0) } }
+            if !same || resultKey(held) != a {
+                // Only the method was seen twice. Never promote a winner
+                // seen once, even if a stale turn calls for a third look.
+                guard matched && ending == .checkmate else { return nil }
+                return ("Checkmate", .checkmate, now)
+            }
+            if !matched, Ending(line: held) == .checkmate, a != "checkmate" {
+                return (winnerText(held) ?? now, .unknown, now)
+            }
+            return (held, matched ? ending : .unknown, now)
+        }
+
         func confirmedEnding(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Ending? {
-            guard confirms(line, replacing: prior, pending: first) else { return nil }
-            let current = candidateEnding(line, replacing: prior)
-            if let first, first.candidateEnding(line, replacing: prior) != current { return .unknown }
-            return current
+            guard !hasTurn else { return nil }
+            if let first {
+                guard first.candidate(line, replacing: prior) else { return nil }
+                return sharedResult(line, ending: first.candidateEnding(line, replacing: prior),
+                                    replacing: prior, pending: first)?.ending
+            }
+            return candidate(line, replacing: prior) ? candidateEnding(line, replacing: prior) : nil
         }
 
         // A number is never a game-ending signal. It must appear with the
         // result in the live status area and agree with any identified side.
         func finalScore(_ result: String, replacing prior: Board, pending first: Board? = nil) -> String? {
             let key = resultKey(result)
-            guard let positions = endings[key], candidate(result, replacing: prior, pending: first) else { return nil }
+            guard let positions = endings[key], candidate(result, replacing: prior) else { return nil }
             func local(_ score: Slot) -> Bool {
                 prior.active.contains { $0.near(score) } && positions.contains { $0.near(score) }
             }
@@ -780,7 +811,12 @@ enum ChessMatch {
                   mates.allSatisfy({ !local($0.slot) || Self.mateScore($0.ply) == found.value }),
                   !prior.scores.contains(where: { $0.value == found.value && $0.slot.near(found.slot) }) else { return nil }
             if let first {
-                guard first.finalScore(result, replacing: prior) == found.value,
+                // Check each number against its own label. The same score
+                // can accompany "Checkmate" and then "Checkmate. White won".
+                guard let before = first.localResults(replacing: prior).first,
+                      sharedResult(before, ending: first.candidateEnding(before, replacing: prior),
+                                   replacing: prior, pending: first) != nil,
+                      first.finalScore(before, replacing: prior) == found.value,
                       first.scores.contains(where: { $0.value == found.value && local($0.slot) && $0.slot.near(found.slot) }) else { return nil }
             }
             return consistent(key, with: found.value) ? found.value : nil
@@ -804,10 +840,13 @@ enum ChessMatch {
 
 // A second capture may supply different capitalization or final punctuation.
 // Keep the actual visible wording for the owner, and compare only the identity.
-private let resultHeader = Rule(#"(?:game over|checkmate)[.!:, -]+(checkmate|(?:white|black|you) (?:wins?|won))"#)
+private let resultHeader = Rule(#"(?:game over|checkmate)[.!:, -]+(checkmate|(?:white|black|you) (?:wins?|won))[.!]?"#, .caseInsensitive)
+private let mateSuffix = Rule(#"((?:white|black|you|your opponent|opponent) (?:has |have )?(?:wins?|won|lost|loses)) (?:by|on) checkmate[.!]?"#, .caseInsensitive)
+private func winnerText(_ line: String) -> String? {
+    resultHeader.full(line)?[1] ?? mateSuffix.full(line)?[1]
+}
 private func resultKey(_ line: String) -> String {
-    let key = line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
-    return resultHeader.full(key)?[1] ?? key
+    (winnerText(line) ?? line).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
 }
 
 /// An hour without a move that changed the game ends an unattended session.
