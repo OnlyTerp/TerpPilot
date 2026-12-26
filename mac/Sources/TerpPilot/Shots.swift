@@ -252,6 +252,17 @@ import TerpCore
             t.prefs.language = .en
             t.typing = true; await wait(0.4); check("typing makes the bar take the keyboard", bar.isKeyWindow); shot("try-typing", bar); t.typing = false; await wait(0.3); check("and gives it back", !bar.isKeyWindow)
             t.start(); check("the shortcut is ours", !t.shortcutTaken)
+            check("the dictation shortcut is ours", !t.penTaken && t.penName == "⌃⌥D")
+            t.prefs.penShortcut = 1
+            check("switching the dictation shortcut rebinds it", !t.penTaken && t.penName == "⌃⌥E")
+            t.prefs.penShortcut = 0
+            check("switching the dictation shortcut back works", !t.penTaken && t.penName == "⌃⌥D")
+            t.pretend(.listening, open: true, "")
+            t.demoPenDown(at: 10)
+            check("dictation key works while already listening", t.dictating && t.open)
+            t.demoPenUp(at: 10.1)
+            check("short dictation tap keeps an open call alive", t.open && !t.dictating && t.line.contains("⌃⌥D"))
+            t.hangUp()
             let old = Set(NSApp.windows.map(\.windowNumber))
             t.overlay.touch(CGRect(x: 300, y: 300, width: 120, height: 34), amber: false); t.overlay.mark(CGRect(x: 520, y: 290, width: 180, height: 50), "Search"); await wait(0.9)
             let glass = NSApp.windows.filter { !old.contains($0.windowNumber) && $0.isVisible }

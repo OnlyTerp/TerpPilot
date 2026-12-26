@@ -53,6 +53,23 @@ private func auditDialog(_ button: String, _ words: String, _ kind: Kind = .butt
         #expect(Gate.opening(["Profile.mobileconfig"]) != nil); #expect(Gate.opening(["Notes on shell commands", "command", "report.txt", "a.commander"]) == nil)
     }
     @Test(arguments: ["dev.commandline.waveterm", "com.termius-dmg.mac", "org.gnu.Emacs"]) func more(_ b: String) { let s = Fake([]); s.bundle = b; #expect(Gate.isShell(s, nil)) }
+    @Test func holdToDictateAllowsEditorChatButBlocksTerminals() {
+        let agy = Fake([Row(id: 1, kind: .other, label: "")]); agy.bundle = "com.google.antigravity"; agy.at = 1
+        #expect(Gate.isShell(agy, agy.focused()))
+        #expect(Gate.dictationRisk(agy) == nil)
+        let vscode = Fake([Row(id: 1, kind: .area, label: "")]); vscode.bundle = "com.microsoft.VSCode"; vscode.at = 1
+        #expect(Gate.dictationRisk(vscode) == nil)
+        let ideTerm = Fake([Row(id: 1, kind: .area, label: "Terminal 1")]); ideTerm.bundle = "com.google.antigravity"; ideTerm.at = 1
+        #expect(Gate.dictationRisk(ideTerm) != nil)
+        let palette = Fake([Row(id: 1, kind: .field, label: "Show All Commands")]); palette.bundle = "com.microsoft.VSCode"; palette.at = 1
+        #expect(Gate.dictationRisk(palette) != nil)
+        let term = Fake([]); term.bundle = "com.apple.Terminal"
+        #expect(Gate.dictationRisk(term) != nil)
+        let own = Fake([]); own.bundle = "com.onlyterp.terppilot"
+        #expect(Gate.dictationRisk(own) != nil)
+        let gmail = Fake([Row(id: 1, kind: .other, label: "Inbox", web: true)]); gmail.bundle = "com.apple.Safari"; gmail.isBrowser = true; gmail.at = 1
+        #expect(Gate.dictationRisk(gmail) != nil)
+    }
 }
 
 @Suite struct AuditDialogs {

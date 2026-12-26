@@ -107,6 +107,24 @@ public enum Gate {
         let says = box.label + " " + box.hint + " " + plain(box.label + " " + box.hint)
         return shellBox.has(says) || editor.has(s.bundle) && (launcher.has(says) || box.label.isEmpty && !(box.kind.holdsText && searchy.has(box.hint)))
     }
+    /// Direct hold-to-dictate is spoken by the user (no model choosing text) and never sends bare Return.
+    /// Dedicated terminals, explicit terminal panes, command launchers, TerpPilot's own window, and unfocused browser pages stay blocked,
+    /// while editor chat/code panes (such as Antigravity, VS Code, Cursor, or Xcode) are allowed.
+    static func dictationRisk(_ s: Screen) -> String? {
+        if let q = own(Step(["do": "type", "text": ""]), s) { return q }
+        let app = s.app.isEmpty ? "this app" : s.app
+        if shellApp.has(s.bundle) { return "Type in \(app)" }
+        if let box = s.focused() {
+            let says = box.label + " " + box.hint + " " + plain(box.label + " " + box.hint)
+            if shellBox.has(says) || editor.has(s.bundle) && launcher.has(says) {
+                return "Type in \(app)"
+            }
+            if !box.kind.holdsText, s.isBrowser || box.web, !Film.isOpen(s.url) {
+                return "Type in \(app), where no text box is chosen"
+            }
+        }
+        return nil
+    }
     /// In an editor a shortcut can build, run or open the terminal, wherever the cursor is.
     private static func drives(_ keys: String, _ s: Screen) -> Bool { editor.has(s.bundle) && Chord(keys).map { !$0.mods.isDisjoint(with: [.cmd, .ctrl]) } ?? false }
 

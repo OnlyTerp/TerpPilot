@@ -44,6 +44,7 @@ struct Preferences: Codable, Equatable {
     var language = Tongue.en            // what the user speaks, and what the brains answer in
     var speechServer = SpeechServerConfig()
     var shortcut = 0
+    var penShortcut: Int? = nil         // nil: first free key in Shortcut.pens (⌃⌥D first)
     var bar = false                     // stays on screen while Terp is asleep
     var spot: Spot?                     // where the user dragged it
     var wake = false                    // waits for "Hey Terp", with the microphone open
@@ -57,7 +58,7 @@ struct Preferences: Codable, Equatable {
         let c = try d.container(keyedBy: CodingKeys.self)
         func get<T: Decodable>(_ k: CodingKeys, _ v: inout T) { if let x = try? c.decode(T.self, forKey: k) { v = x } }
         get(.ready, &ready); get(.brain, &brain); get(.chatgptModel, &chatgptModel); get(.claudeModel, &claudeModel); get(.thinkerModel, &thinkerModel); get(.geminiModel, &geminiModel); get(.geminiThinker, &geminiThinker); get(.serverAddress, &serverAddress); get(.serverModel, &serverModel); get(.serverSees, &serverSees); get(.serverThinks, &serverThinks)
-        get(.speaks, &speaks); get(.voice, &voice); get(.speechServer, &speechServer); get(.voiceSpeed, &voiceSpeed); get(.language, &language); get(.shortcut, &shortcut); get(.bar, &bar); get(.wake, &wake); get(.spot, &spot); get(.pointer, &pointer); get(.recorded, &recorded); get(.pictures, &pictures); get(.outside, &outside)
+        get(.speaks, &speaks); get(.voice, &voice); get(.speechServer, &speechServer); get(.voiceSpeed, &voiceSpeed); get(.language, &language); get(.shortcut, &shortcut); get(.penShortcut, &penShortcut); get(.bar, &bar); get(.wake, &wake); get(.spot, &spot); get(.pointer, &pointer); get(.recorded, &recorded); get(.pictures, &pictures); get(.outside, &outside)
     }
 }
 
@@ -91,8 +92,8 @@ enum Keychain {
 final class Shortcut {
     static let choices = TalkShortcut.choices
     var down: @MainActor (Double) -> Void = { _ in }, up: @MainActor (Double) -> Void = { _ in }
-    /// Hold it, speak, let go: it is written where the cursor is. The first of these that no other app has.
-    static let pens: [(name: String, code: Int, mods: Int)] = [("⌃⌥D", kVK_ANSI_D, controlKey | optionKey), ("⌃⌥E", kVK_ANSI_E, controlKey | optionKey), ("⌃⌥W", kVK_ANSI_W, controlKey | optionKey), ("⌃⌥T", kVK_ANSI_T, controlKey | optionKey), ("F7", kVK_F7, 0)]
+    /// Hold it, speak, let go: it is written where the cursor is.
+    static let pens = TalkShortcut.pens
     private let binding = HotKeyBinding<EventHotKeyRef> { UnregisterEventHotKey($0) == noErr }
     private var handler: EventHandlerRef?
     private var nextID: UInt32
@@ -143,8 +144,15 @@ final class Shortcut {
         if binding.active == nil { listening = nil }
         return success
     }
-    /// Gives the name of the one it got, or nothing.
-    func usePen() -> String? { Self.pens.indices.first { take($0, Self.pens[$0]) }.map { Self.pens[$0].name } }
+    /// Binds the chosen dictation shortcut (or the first free one if `preferred` is nil).
+    func usePen(_ preferred: Int? = nil, refresh: Bool = false) -> (index: Int, name: String)? {
+        if let n = preferred, Self.pens.indices.contains(n) {
+            take(n, Self.pens[n], refresh: refresh)
+        } else {
+            _ = Self.pens.indices.first { take($0, Self.pens[$0], refresh: refresh) }
+        }
+        return binding.active.map { ($0, Self.pens[$0].name) }
+    }
 }
 
 /// macOS's own voice, made on this Mac.

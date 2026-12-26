@@ -1940,4 +1940,6 @@ public final class Pilot: @unchecked Sendable {
 public extension Pilot {
     /// Would this step be held for a yes?
     static func needsYes(_ step: Step, _ s: Screen) -> Bool { Gate.risk(step, s, typed: nil) != nil }
+    /// Should direct hold-to-dictate stay out of this window or control?
+    static func dictationBlocked(_ s: Screen) -> Bool { Gate.dictationRisk(s) != nil }
 }
