@@ -38,6 +38,12 @@ def boxes(b):
     """The settings ask five parts of the program how things are, and some answer only seconds later: he is typing by then."""
     g = opened(b); g.clock.install(); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
     g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};on({t:'settings',words:'',skip:'',inbox:true,phrase:'',language:'en',tongues:[['en','English',true]]})")
+    g.fill("#own", "acme = Acme Inc."); g.fill("#sentence", "acme"); g.wait_for_function("out.some(m=>m.t==='try words')", timeout=3000)
+    got = g.evaluate("out.filter(m=>m.t==='set'||m.t==='try words')"); check("trying a spelling before it is saved", len(got) == 1 and got[0]["words"] == "acme = Acme Inc." and got[0]["text"] == "acme", got)
+    g.evaluate("on({...out.find(m=>m.t==='try words'),text:'Acme Inc.'})"); check("the spelling beside the sentence", g.inner_text("#spelling") == "Acme Inc.")
+    g.evaluate("on({t:'veil',why:'sharing'});on({t:'veil',why:''});on({...out.find(m=>m.t==='try words'),text:'Late'})")
+    check("screen sharing clears the sample and a late reply stays gone", g.evaluate("!$('sentence').value&&!$('spelling').textContent&&!out.some(m=>m.t==='set')"))
+    g.focus("#own"); g.focus("#skip"); check("leaving both boxes saves just the words", g.evaluate("out.filter(m=>m.t==='set')") == [dict(t="set", words="acme = Acme Inc.")])
     g.evaluate("C={brains:[],told:{ears:'ElevenLabs',voice:'Windows',brain:'On this PC',thinker:'On this PC'},addons:[],speech:{ears:[],voice:[]},hears:[{id:'elevenlabs',name:'ElevenLabs'},{id:'auto',name:'On this PC'}],voice:'local',ears:'elevenlabs',voices:[],tried:{},leaves:''};open.add('set voice');draw()")
     voice = lambda: g.inner_text('[data-k="voice local"]')
     check("with Windows speaking and ElevenLabs listening, the voice row says where his sound goes", "ElevenLabs" in voice() and "No sound leaves" not in voice(), voice())
@@ -58,6 +64,38 @@ def boxes(b):
     g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.clock.run_for(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main"))
     g.focus("#own"); g.evaluate("on({t:'settings',record:false});document.activeElement.blur()"); g.clock.run_for(250)
     check("he only looked in the box: a switch changed elsewhere still catches up when he leaves it", g.get_attribute('[aria-label="Show in recordings"]', 'aria-checked') == "false"); check("  and no error", not g.wrong, g.wrong); g.close()
+
+
+def spelling(b):
+    """Only the latest sentence in this panel, on this connection, may appear."""
+    g = opened(b); g.clock.install()
+    g.add_init_script("""window.out=[]; window.WebSocket=class {
+        static OPEN=1;
+        constructor(){this.readyState=1;queueMicrotask(()=>this.onopen?.())}
+        send(t){out.push(JSON.parse(t))}
+    }""")
+    g.goto((UI / "panel.html").as_uri() + "?preview#settings")
+    g.evaluate("connect();on({t:'settings',words:'',language:'en',tongues:[['en','English',true]]})")
+    g.fill("#own", "acme = Old"); g.fill("#sentence", "acme"); g.clock.fast_forward(500)
+    g.fill("#own", "acme = New"); g.clock.fast_forward(500)
+    got = g.evaluate("out.filter(m=>m.t==='try words')")
+    check("editing only the word list asks for a fresh spelling", [m["words"] for m in got] == ["acme = Old", "acme = New"], got)
+    g.evaluate("""()=>{const [first,last]=out.filter(m=>m.t==='try words');
+        on({...last,text:'New <b>literal</b> & $5',note:'<i>note</i>'});on({...first,text:'Old'})}""")
+    check("a late reply loses and both the spelling and the note are plain text",
+          g.evaluate("[$('spelling').textContent,$('spelling').childElementCount]") == ["New <b>literal</b> & $5\n<i>note</i>", 0])
+    g.focus("#sentence"); g.evaluate("on({t:'key',name:'F9'})"); g.clock.fast_forward(500)
+    check("a key status update while trying a sentence neither erases nor saves the draft",
+          g.evaluate("[$('own').value,$('sentence').value,out.filter(m=>m.t==='set')]") == ["acme = New", "acme", []])
+    g.fill("#sentence", "private"); g.clock.fast_forward(500)
+    cleared = g.evaluate("""()=>{const m=out.filter(m=>m.t==='try words').at(-1);on({...m,text:'Private'});
+        const shown=$('spelling').textContent==='Private';ws.readyState=3;ws.onclose();on({...m,text:'Late'});out.length=0;
+        const e=$('sentence'),gone=!e.value&&!$('spelling').textContent;
+        if(!e.readOnly&&!e.disabled){e.value='offline';e.dispatchEvent(new Event('input'))}return shown&&gone}""")
+    check("losing the connection clears the sample and its reply", cleared)
+    g.clock.fast_forward(1000)
+    check("nothing typed offline goes to a new session", g.evaluate("ws.readyState===1&&!out.some(m=>m.t==='try words')"))
+    check("  and no error", not g.wrong, g.wrong); g.close()
 
 
 def undo_time(b):
@@ -141,7 +179,7 @@ def again(b):
     check("no error in the page", not g.wrong, g.wrong); g.close()
 
 
-PARTS = [tray, boxes, undo_time, link, models, old_press, again]
+PARTS = [tray, boxes, spelling, undo_time, link, models, old_press, again]
 
 if __name__ == "__main__":
     with sync_playwright() as play:
