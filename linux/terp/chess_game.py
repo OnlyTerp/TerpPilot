@@ -18,6 +18,9 @@ ADVICE = re.compile(r"\b(?:castle|develop|promote|capture|move|trade|sacrifice|e
 AFTER = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|hand control back)[.!]?$"
                    r"|\bstop (?:when|once|after|at) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=[.!]|$|,? (?:and|but)\b)")
 OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer|go with|opt for)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
+# A mate-in-N challenge can omit the word "moves". Check it before
+# removing a request to continue until checkmate.
+MATE_IN = re.compile(r"\b(?:check)?mate[ -]in[ -](?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b")
 # Only remove a complete duration clause. Stopping at the end of the
 # game's opening, for example, must leave the limiting words intact.
 WHOLE = re.compile(r"\b(?:(?:to|until|till|through) the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:match|game))?"
@@ -32,7 +35,7 @@ PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:
 
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
-    if not PLAY.search(line):
+    if not PLAY.search(line) or MATE_IN.search(line):
         return False
     # "The next one" may be a move. Only call it another game when the
     # owner explicitly asked for this whole game, with no intervening move.
