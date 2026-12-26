@@ -20,7 +20,7 @@ import pc
 import reflex
 import rowbook
 import words
-from native import k, u
+from native import ansi, k, u
 from pc import Trouble
 
 GONE = "(not kept)"
@@ -39,10 +39,13 @@ FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
+FILES.append(("habits.new", "an unfinished save of your routines", True))
 FILES.append(("phones.json", "which phones you paired", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
+FILES.append(("addons-removed", "add-ons you removed or replaced", False))
+FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 
 # ---- secrets --------------------------------------------------------------
 _PASS = r"passwor[dt]|kennwort|mots? de passe|contrase[nñ]a|senha|palavra-passe|parola d'ordine|clave (?:secreta|de acceso|del? wi-?fi)|passcode|passphrase"          # in the six languages he can speak
@@ -158,7 +161,7 @@ class Names:
         try:
             return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
         except UnicodeDecodeError:
-            return raw.decode("cp1252", "replace")
+            return raw.decode(ansi(), "replace")
 
     @staticmethod
     def test(name):
@@ -263,7 +266,7 @@ def cut(path, stays):
         new = path.with_suffix(".cut")
         try:
             new.write_text("".join(left), "utf-8")
-            new.replace(path)
+            pc.patient(lambda: new.replace(path))
         finally:
             new.unlink(missing_ok=True)
     elif lines and not left:
@@ -441,7 +444,7 @@ class Privacy:
         """What there is, in his words: "12 call logs", "1 timer"."""
         data, s, out = Path(self.host.data), self.host.s, []
         habits = getattr(self.host.addons.get("habits"), "state", {})
-        count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (len(s.notes.all()), len(s.timers.list) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", "?")), len(list(data.glob("calls/*.jsonl"))),
+        count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (len(s.notes.all()), len(s.timers.all) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", "?")), len(list(data.glob("calls/*.jsonl"))),
                                                                                     sum(len(habits.get(x, ())) for x in ("routines", "watchers", "schedules")) + bool(habits.get("course")))))
         for name, what, goes in FILES:
             n = count.get(name)
@@ -460,6 +463,7 @@ class Privacy:
             self.host.push(t="rung", text="")
         s.unseen = ()
         lost, _ = self.agents(0)                # the file goes below
+        s.timers.paused = []
         s.timers.put([])                        # Windows' own reminders for them go as well
         if habits:
             habits.stop()                       # a routine that is going on ends here, and the lesson with it
@@ -475,6 +479,8 @@ class Privacy:
             backup.forget()                     # Windows' scheduler would go on with them
         if media:
             media.kept = dict(made=[], renames=[])
+        if trail := self.host.addons.get("trail"):
+            trail.close()                       # the lists of results he was in
         if papers := self.host.addons.get("papers"):
             papers.forget()
         if system := self.host.addons.get("system"):
@@ -483,9 +489,6 @@ class Privacy:
             agenda.forget()
         if stream := self.host.addons.get("onair"):
             stream.state, stream.on = {}, None
-        for name in ("skills", "meetings"):
-            if a := self.host.addons.get(name):
-                a.forget()
         line = getattr(s, "phones", None)
         own = bool(line) and line.desk.mine()   # he asked for this from a phone: ending its request would end this
         for one in line.list() if line else ():         # they are let in from memory, so the file alone is not enough
@@ -493,6 +496,9 @@ class Privacy:
                 line.remove(one["id"], halt=not own)
             except Exception:
                 pass                            # it is out already, and a file that stays is told below
+        for name in ("skills", "meetings"):
+            if a := self.host.addons.get(name):
+                a.forget()
         left = [name for name, _, goes in FILES if goes and not (self.gone(data / name) and self.gone(data / f"{name}.new"))]          # .new: half written when the power went
         left += self.notes(0)
         if left:
@@ -557,13 +563,23 @@ class Privacy:
         return f"Done, I forgot {told}." + lost + (" What you told me to remember before I last started has no date, so that stays." if undated else "") + self.elsewhere()
 
     def elsewhere(self):
-        who = sorted({dict(Anthropic="Claude", OpenAI="ChatGPT").get(to, "your model service") for to in (*(parts.goes(parts.now()[r]) for r in ("brain", "thinker")), "OpenAI" if parts.now()["voice"]["use"] == "chatgpt" else "") if to})
-        return f" What already went to {' and '.join(who)} is there under their rules, I cannot take that back." if who else ""
+        import spare                            # here, because it needs brain.py, which needs this file
+        name = lambda to: dict(Anthropic="Claude", OpenAI="ChatGPT").get(to, "your model service")
+        who = sorted({name(to) for to in (*(parts.goes(parts.now()[r]) for r in ("brain", "thinker", "helper") if parts.now().get(r)), *spare.USED, "OpenAI" if parts.now()["voice"]["use"] == "chatgpt" else "") if to})
+        then = parts.now().get("spare") and parts.goes(parts.now()["spare"])         # it may have stood in before the last start, and nobody wrote that down
+        maybe = f" If your spare model ever stood in, what it got went to {name(then)} and is there under their rules as well." if then and then not in spare.USED and name(then) not in who else ""
+        return (f" What already went to {' and '.join(who)} is there under their rules, I cannot take that back." if who else "") + maybe
 
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
-        import agentlog, sent                   # here, because they need this file
+        # Forget at the source first. A replay or caption started while we empty it
+        # must not pick up an old sample after its own copy has already been cleared.
+        for name in ("listen", "hearsay", "captions"):
+            if part := self.host.addons.get(name):
+                part.forget()
+        import agentlog, extras, lastsaid, sent # here, because they need this file
+        lastsaid.forget(since, s)
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
         try:
@@ -593,17 +609,22 @@ class Privacy:
             held.append(s.notes.path.name)
         since or meter.book.forget()
         past = s.terppilot.past
+        s.terppilot.brought = [x for x in getattr(s.terppilot, "brought", ()) if x[0] < since]
         with past.lock:
             past.done = [d for d in past.done if d.at < since]
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
+        s.truth = ("", -99.0)
+        if getattr(s, "traced", None):
+            s.traced.clear()                    # neither the next request nor the echo check gets those words
         for name, a in self.host.addons.items():
             if name == "habits":
                 a.recent = [r for r in a.recent if r[0] < since]
-                if a.state["course"].get("when", 0) >= since and not a.running:       # how far the last run got, with his words in it
-                    a.state["course"] = {}
-                    with a.lock:
-                        a.jot()
-                    a.followed()                # an open panel still shows it
+                run = a.state["course"]         # "delete everything" stops it and deletes the whole file in wipe
+                if since and run.get("when", 0) >= since and not a.running:
+                    try:
+                        a.forget_run(run)
+                    except Trouble:
+                        held.append("habits.json")
             elif name == "system":
                 a.clip.past.clear()             # it does not know when something was copied
                 a.pulse.forget(since)
@@ -613,10 +634,10 @@ class Privacy:
                     len(done) > len(a.kept["done"]) and a.save()
                 except Trouble:
                     held.append("system.json")
-            elif name == "listen":
+            elif name in ("inbox", "headings"):
                 a.forget()
-            elif name in ("inbox", "hearsay", "captions"):
-                a.forget()
+            elif name == "trail":
+                a.lists = {k: x for k, x in a.lists.items() if x.when < since}        # the results he looked at
             elif name == "memory":
                 held += a.lately(since)
             elif name == "narrate":
@@ -633,6 +654,8 @@ class Privacy:
                 a.draft = a.fresh = None        # what he showed and has not kept
             elif name == "servers":
                 a.forget()
+            elif isinstance(a, extras.Extra) and not a.wipe(since):
+                held.append(f"what the add-on {name} keeps")
         if "notices" not in self.host.addons:   # switched off, so nobody else empties it
             import notices                      # here, because that one needs this file
             try:

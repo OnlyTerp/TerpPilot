@@ -44,11 +44,18 @@ FIELDS, ROWS = ("Edit", "ComboBox", "Slider", "Spinner", "ProgressBar"), ("ListI
 LONG, ALL, MORE, MOST = 1000, 150, 5, 2          # letters that can be written at once; so many cells are read in any case, else those in view and a few more on both sides; seconds for one reading of a window
 KEYS = {"enter": "insert-break", "return": "insert-break", "backspace": "delete-previous", "delete": "delete-next", "del": "delete-next", "home": "caret-begin-line", "end": "caret-end-line", "left": "caret-backward",
         "right": "caret-forward", "up": "caret-up", "down": "caret-down", "ctrl+a": "select-all", "ctrl+c": "copy-to-clipboard", "ctrl+x": "cut-to-clipboard", "ctrl+v": "paste-from-clipboard", "ctrl+home": "caret-begin", "ctrl+end": "caret-end"}
-CODES = {8: "backspace", 9: "tab", 32: "space", 33: "pageup", 34: "pagedown", 35: "end", 36: "home", 37: "left", 38: "up", 39: "right", 40: "down", 127: "delete", 155: "insert",
-         224: "up", 225: "down", 226: "left", 227: "right"}             # ACCESSIBLE_VK_... in AccessBridgePackages.h, the last four from the number pad
-plain = lambda x: " ".join((html.unescape(re.sub(r"(?is)<(?:style|head).*?</(?:style|head)>|<[^<>]*>", " ", x)) if re.match(r"(?i)\s*<html", x) else x).split())
+HELD = {"\t": "tab", " ": "space", "\b": "backspace", "\x7f": "delete", "\x9b": "insert", "!": "pageup", '"': "pagedown", "#": "end", "$": "home", "%": "left", "&": "up", "'": "right", "(": "down", "\xe0": "up", "\xe1": "down",
+        "\xe2": "left", "\xe3": "right", "\n": "enter", "\x1b": "escape", "\u0209": "plus"}         # keys that are no letter come as Java's own numbers for them
 flat = lambda x: " ".join(str(x).split()).casefold()
 coded = lambda x: x.encode("utf-16-le", "surrogatepass")         # Java counts an emoji as two letters, Python as one. So places and lengths are counted in this
+
+
+def plain(x):
+    """What is seen of a name. In "<html><b>S</b>ave &amp; go<br>on" that is "Save & go on": only what begins a new line parts words. A long one can be cut off in the middle of a tag."""
+    if re.match(r"(?i)\s*<html", x):
+        x = re.sub(r"(?is)<(style|head)\b.*?</\1>|<!--.*?-->|</?(?:html|body|br|hr|p|div|center|h[1-6]|ul|ol|li|dl|dt|dd|table|tr|td|th|pre|blockquote)\b[^<>]*>", " ", x)
+        x = html.unescape(re.sub(r"<[^<>]*>|</?\w[^<>]*$", "", x))
+    return " ".join(x.split())
 
 
 class Gone(ValueError):
@@ -57,6 +64,7 @@ class Gone(ValueError):
 
 class Thing:
     """One accessible object, with what was read of it."""
+    within = ""                                 # the title of the frame it stands in
 
     def __init__(self, bridge, ac, held=True):
         self.b, self.ac, i = bridge, ac, Info()
@@ -66,7 +74,9 @@ class Thing:
             raise Gone("that is not there any more")
         bridge.alive()
         self.name, self.about, self.kind, self.states, self.kids, self.index = plain(i.name), plain(i.about), i.role_en, set(i.states_en.split(",")), i.kids, i.index
-        self.at = i.x, i.y, i.x + i.wide, i.y + i.high
+        if self.kind == "text" and re.fullmatch(r"[a-z]+/[\w.+-]+", self.about):         # "text/html" is what is in it, not what it is for
+            self.about = ""
+        self.at = bridge.seen(i.x, i.y, i.x + i.wide, i.y + i.high)
 
     def child(self, n):
         return Thing(self.b, self.b.d.getAccessibleChildFromContext(self.b.vm, self.ac, n))
@@ -124,7 +134,7 @@ class Bridge:
         for name, args in FUNCTIONS.items():
             getattr(self.d, name).argtypes = args
         self.d.getAccessibleChildFromContext.restype = self.d.getAccessibleParentFromContext.restype = A
-        self.asking, self.told = None, 0
+        self.asking, self.told, self.fit, self.big = None, 0, None, 1
         self.d.Windows_run()
 
     def alive(self):
@@ -156,8 +166,21 @@ class Bridge:
         vm, ac = V(), A()
         if not self.until(lambda: self.d.isJavaWindow(hwnd), .8) or not self.d.getAccessibleContextFromHWND(hwnd, c.byref(vm), c.byref(ac)):       # they greet each other first
             raise ValueError("Java's bridge says nothing about this window")
-        self.vm = vm.value
-        return Thing(self, ac.value)
+        self.vm, self.fit = vm.value, None
+        top, r = Thing(self, ac.value), w.RECT()
+        (x0, y0, x1, y1), self.big = top.at, 1
+        if u.GetWindowRect(w.HWND(hwnd), c.byref(r)) and x1 > x0 and (k := (r.right - r.left) / (x1 - x0)) > 1.04 and abs((y1 - y0) * k - (r.bottom - r.top)) < 4:
+            self.fit, self.big = (k, x0, y0, r.left, r.top), k
+            top.at = self.seen(*top.at)
+        self.big = max(self.big, u.GetDpiForWindow(w.HWND(hwnd)) / 96)
+        return top
+
+    def seen(self, *at):
+        """Where that is on the screen. The bridge of Java 8, 11 and the first ones of 17 does not know of display scaling: at 150 % it calls a window 800 wide that is 1200. So its own frame is held against the real one."""
+        if not self.fit:
+            return at
+        k, x, y, left, top = self.fit
+        return tuple(round(b + (v - a) * k) for v, a, b in zip(at, (x, y, x, y), (left, top, left, top)))
 
     def free(self, some):
         for ac in some:
@@ -173,20 +196,33 @@ class Bridge:
         for self.hwnd in windows:
             top = self.root(self.hwnd)
             self.lines.append(f"- Window {json.dumps(top.name, ensure_ascii=False)}")
-            self.walk(top, 1, None, (0, 0, 0, 0))
+            self.walk(top, 1, None, top.at)
         for row in self.rows:
-            if not row["label"] and row["role"] in FIELDS:
-                row["label"] = self.things[row["element_index"]].label = self.beside(row)
+            x = self.things[row["element_index"]]
+            if not x.name and row["role"] in FIELDS:            # what stands beside it says more than its tool tip
+                row["label"] = x.label = self.beside(row) or x.label
+        same = {}
+        for row in self.rows:
+            if row["role"] in (*FIELDS, "CheckBox", "RadioButton") and row["label"]:
+                same.setdefault((row["role"], row["label"]), []).append(row)
+        for rows in same.values():              # a street under "Billing" and one under "Shipping"
+            if len({self.things[r["element_index"]].within for r in rows}) > 1:
+                for row in rows:
+                    x = self.things[row["element_index"]]
+                    row["label"] = x.label = f"{x.within}: {x.label}" if x.within else x.label
         return dict(snapshot_id=f"java{self.n}", elements=self.rows, tree_markdown="\n".join(self.lines))
 
     def beside(self, row):
-        """The words that belong to a field without a name: before it, or right above it."""
-        f, near = row["frame"], []
-        for text, (x0, y0, x1, y1), hwnd in self.labels:
-            if hwnd == row["window"] and y0 < f["y"] + f["h"] and y1 > f["y"] and -2 <= f["x"] - x1 < 60:
-                near.append((f["x"] - x1, text))
-            elif hwnd == row["window"] and x0 < f["x"] + f["w"] / 2 and x1 > f["x"] and -2 <= f["y"] - y1 < 24:
-                near.append((60 + f["y"] - y1, text))
+        """The words that belong to a field without a name: before it, or right above it. In a form the short ones stand further away, below each other with one that is long enough to reach the fields.
+        A label can be as wide as the window, but its words begin at its left edge."""
+        f, near, big = row["frame"], [], self.big
+        mine = [(text, at) for text, at, hwnd in self.labels if hwnd == row["window"]]
+        columns = [x0 for _, (x0, _, x1, _) in mine if -2 <= f["x"] - x1 < 60 * big]
+        for text, (x0, y0, x1, y1) in mine:
+            if y0 < f["y"] + f["h"] and y1 > f["y"] and (-2 <= (gap := f["x"] - x1) < 60 * big or gap > 0 and any(abs(x0 - x) < 3 for x in columns)):
+                near.append((gap, text))
+            elif f["x"] - 30 * big < x0 < f["x"] + f["w"] / 2 and x1 > f["x"] and -2 <= f["y"] - y1 < 24 * big:
+                near.append((60 * big + f["y"] - y1, text))
         return min(near)[1].rstrip(" :") if near else ""
 
     def write_down(self, deep, text):
@@ -208,7 +244,7 @@ class Bridge:
                     self.write_down(0, "this window is too big to be read in time, so what comes after this is not listed")
                 self.end = 0
                 return
-            role = ROLES.get(x.kind)
+            role, x.within = ROLES.get(x.kind), top.within
             if "showing" not in x.states or x.kind in ("scroll bar", "separator"):
                 continue
             if x.kind == "label":
@@ -228,9 +264,9 @@ class Bridge:
                     self.write_down(deep, " ".join(said.split()))
             elif role == "ComboBox":
                 rows = self.choices(x)
-                self.add(x, role, deep, up, options=[r.name for r in rows], value=next((r.name for r in rows if "selected" in r.states), "") or next((y.text() for y in x.children(4) if y.kind == "text"), ""))
+                self.add(x, role, deep, up, options=[r.name for r in rows], value=(x.kids > 1 and next((y.text() for y in x.children(4) if y.kind == "text"), "")) or next((r.name for r in rows if "selected" in r.states), ""))       # one that can be written in has a field, and that is what counts
             elif role in FIELDS:
-                self.add(x, role, deep, up, value=x.number(), **dict(range=[x.number("Minimum"), x.number("Maximum")]) if role == "Slider" else {})
+                self.add(x, role, deep, up, value=x.number() or x.kind == "spinbox" and self.stands(x) or "", **dict(range=[x.number("Minimum"), x.number("Maximum")]) if role == "Slider" else {})
             elif role:
                 n = self.add(x, role, deep, up)
                 x.of = top
@@ -238,9 +274,16 @@ class Bridge:
                     self.walk(x, deep + 1, n, clip)
             else:
                 own = x.kind in ("internal frame", "dialog")
+                if x.kind == "panel" and x.name:
+                    self.write_down(deep, x.name)
+                    x.within = x.name
                 if own:
                     self.lines.append(f"{'  ' * deep}- Window {json.dumps(x.name, ensure_ascii=False)}")
                 self.walk(x, deep + own, up, x.at if x.kind == "viewport" else clip)
+
+    def stands(self, x, deep=2):
+        """What a counter shows that goes through days or words: the text of the field in it."""
+        return next((said for y in x.children(4) if (said := y.text() if y.kind == "text" else deep and self.stands(y, deep - 1))), "")
 
     def choices(self, x):
         """What a drop-down offers. The list hangs in a menu that is not open."""
@@ -268,7 +311,8 @@ class Bridge:
                 cells.append(x.child(n * cols + i))
             except Gone:
                 pass
-        return cells, ", ".join(y.name[:400] for y in cells if y.name)
+        ticked = lambda y: ("checked" if "checked" in y.states else "not checked") if y.kind == "check box" else ""         # a column of boxes to tick has no words
+        return cells, ", ".join(said for y in cells if (said := (y.name or ticked(y) or y.about)[:400]))
 
     def rows_of(self, x, deep, up, clip):
         """A list or a table: all of a short one, else what is in view and a few rows around that."""
@@ -282,7 +326,7 @@ class Bridge:
             if cells:
                 y = cells[0]
                 y.of, y.place, y.cols, y.at = x, n, cols, (x.at[0], round(x.at[1] + n * tall), x.at[2], round(x.at[1] + (n + 1) * tall))
-                self.add(y, "DataItem" if x.kind == "table" else "ListItem", deep, up, said, enabled="enabled" in x.states, selected=any("selected" in z.states for z in cells) or None)
+                self.add(y, "DataItem" if x.kind == "table" else "ListItem", deep, up, said, enabled="enabled" in x.states, selected=bool(self.d.isAccessibleChildSelectedFromContext(self.vm, x.ac, n * cols) if x.kind == "table" else "selected" in y.states) or None)        # the cells of a table never say it themselves
         if last - first < count:
             self.write_down(deep, f"{count - last + first} more rows of this {x.kind} are not listed. scroll to the words of the one you need goes there")
 
@@ -328,11 +372,13 @@ class Bridge:
             return ""
         for one in all_.all[:max(0, min(all_.n, 50))]:
             held = [name for bit, name in ((2, "ctrl"), (8, "alt"), (1, "shift")) if one.held & bit]
-            if one.held & 512:                  # a key without a letter: 40 is the arrow down then, and not a bracket
-                if ord(one.letter) in CODES:
-                    return "+".join(held + [CODES[ord(one.letter)]])
-            elif one.held & 256 or "ctrl" in held:
-                return "+".join(held + [f"f{ord(one.letter)}" if one.held & 256 else one.letter.casefold() if one.letter > " " else chr(ord(one.letter) + 96)])
+            if one.held & 4:                    # the Windows key, and there is no name for that here
+                continue
+            if one.held & 256:
+                return "+".join(held + [f"f{ord(one.letter)}"])
+            last = HELD.get(one.letter) if one.held & 512 or one.letter in "\n\x1b\u0209" else one.letter.casefold() if re.fullmatch(r"[A-Z0-9,./;=()\[\]\\-]", one.letter) else chr(ord(one.letter) + 96) if "\x01" <= one.letter <= "\x1a" else ""       # "a" is no letter but the 1 of the number pad
+            if last and (one.held & 512 and held or "ctrl" in held):
+                return "+".join(held + [last])
         return ""
 
     # ---- doing -----------------------------------------------------------------
@@ -353,10 +399,16 @@ class Bridge:
         x.states = now.states
         return x
 
+    def use(self, x):
+        """The field that is written in from now on. The one before it is given back, unless that is still to come with all the others."""
+        was, self.box = self.box, x
+        if was and was.ac not in (x.ac, *self.held, *self.old):
+            self.free([was.ac])
+
     def click(self, token):
         x = self.of(token)
         if x.role == "Edit":
-            self.box = x
+            self.use(x)
         elif x.role in ROWS:
             self.pick(x)
         elif x.kind == "menu":
@@ -379,7 +431,7 @@ class Bridge:
     def set(self, token, value):
         x = self.of(token)
         if x.role == "Edit":
-            self.box = x
+            self.use(x)
             self.write(x, value)
         elif x.role == "ComboBox":
             rows = self.choices(x)
@@ -533,6 +585,9 @@ def one(want, names):
 def main():
     for s in (sys.stdin, sys.stdout):
         s.reconfigure(encoding="utf-8")
+    u.GetWindowRect.argtypes = [w.HWND, c.c_void_p]
+    if not (dpi := getattr(u, "SetProcessDpiAwarenessContext", None)) or not dpi(w.HANDLE(-4)):         # else Windows tells this program smaller numbers than are on the screen
+        u.SetProcessDPIAware()
     k.CreateEventW.restype, k.OpenProcess.restype, k.SetEvent.argtypes, k.WaitForSingleObject.argtypes = w.HANDLE, w.HANDLE, [w.HANDLE], [w.HANDLE, w.DWORD]
     asked, b = queue.Queue(), Bridge(sys.argv[1])
 
