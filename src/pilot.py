@@ -2606,9 +2606,16 @@ class TerpPilot:
             return False
         self.said_more = said_more
         local = turns is LOCAL_TURNS and not self.guest
-        mode = horizon.watching(goal) if local else ""
         self.first_sessions = self.session_reads = None
-        self.tracking_sessions = mode == "sessions"
+
+        def watch_mode(text):
+            # The final words can turn an empty look-ahead or a partial
+            # request into a standing order before its first status read.
+            kind = horizon.watching(text) if local else ""
+            self.tracking_sessions = kind == "sessions"
+            return kind
+
+        mode = watch_mode(goal)
         watched_page = returning.where if returning else None
         if mode == "sessions":
             self.window = None
@@ -3124,7 +3131,7 @@ class TerpPilot:
                 if goal:
                     self.emit("repair", why=f"heard {goal!r}, it was {misheard!r}"[:300])
                 new, goal, spoken = not goal, misheard, misheard + " " + spoken
-                mode = horizon.watching(goal) if progress else ""
+                mode = watch_mode(goal)
                 self.spoken, self.goal, self.order = "" if self.guest else spoken, goal, "" if self.guest else words.order(goal, talk)
                 if not kept:                    # nor are the instructions that came with it
                     self.read_up = None, 0, set()
@@ -3167,7 +3174,7 @@ class TerpPilot:
                 return his(ending["kind"])
             if more:
                 goal, spoken, calls = more, more + " " + spoken, calls - 1
-                mode = horizon.watching(goal) if progress else ""
+                mode = watch_mode(goal)
                 if mode == "sessions":
                     self.window = None
                 game = horizon.Match(self.window) if progress and horizon.chess(goal, self.window, talk) else None

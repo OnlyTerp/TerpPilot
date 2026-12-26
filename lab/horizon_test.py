@@ -1392,8 +1392,8 @@ class Calls(unittest.TestCase):
 
     def test_first_status_survives_a_change_while_the_planner_thinks(self):
         import agents
-        for act in ("status", "waiting"):
-            with self.subTest(act=act):
+        for act, prefix in (("status", None), ("waiting", None), ("status", ""), ("waiting", "Manage my sessions")):
+            with self.subTest(act=act, prefix=prefix):
                 w, heard, changed = Stage(), [], threading.Event()
                 row = dict(app="codex", id="local", state="working", title="Editor", updated=1)
                 part = agents.Agents.__new__(agents.Agents)
@@ -1419,12 +1419,18 @@ class Calls(unittest.TestCase):
                 s.host.addons["agents"] = part
                 s.host.owner = lambda do: part if do == "agent" else None
                 s.terppilot.host = s.host
-                s.jobs.put((s.epoch, SESSIONS, [], None))
+                # The worker may start reading before the owner has finished speaking.
+                head = app.Head(prefix) if prefix is not None else None
+                if head:
+                    self.assertTrue(head.over(SESSIONS))
+                s.jobs.put((s.epoch, prefix if head else SESSIONS, [], head))
                 self.until(s, lambda: changed.is_set() and len(heard) >= 2 or any(m.get("status") == "fail" for m in s.pushed))
                 self.until(s, lambda: s.standing and "1 waiting" in s.standing.line)
                 time.sleep(.08)
                 self.assertEqual(heard, ["working", "needs_you"])
-                self.assertEqual(len(s.terppilot.brain.prompts), 4)
+                # A speculative prompt for the prefix may have started
+                # before Head supplied the complete request. Never replay it.
+                self.assertIn(len(s.terppilot.brain.prompts), (4, 5) if prefix else (4,))
                 self.assertFalse(w.did)
                 s.stop()
                 self.assertFalse(s.standing)
