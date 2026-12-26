@@ -759,6 +759,8 @@ class Turns(unittest.TestCase):
 
     def test_end_preferences_do_not_require_an_optional_result(self):
         fallback = " and end with checkmate if you can, otherwise end with stalemate"
+        preferences = " and end with checkmate if possible, otherwise end with stalemate, if possible"
+        alternatives = " and end with checkmate if possible, otherwise stalemate, repetition, or a draw by agreement will do"
         for words, score, expected in (
             (" and end with checkmate", "White won on time", "fail"),
             (" and end with checkmate if possible", "White won on time", "done"),
@@ -769,6 +771,15 @@ class Turns(unittest.TestCase):
             (fallback, "Draw by stalemate", "done"),
             (fallback, "White won on time", "fail"),
             (fallback, "White won", "unverified"),
+            (preferences, "White won on time", "done"),
+            (preferences + ". But end with checkmate.", "Draw by stalemate", "fail"),
+            (alternatives, "White won by checkmate", "done"),
+            (alternatives, "Draw by stalemate", "done"),
+            (alternatives, "Draw by repetition", "done"),
+            (alternatives, "Draw by agreement", "done"),
+            (alternatives, "Draw by insufficient material", "fail"),
+            (alternatives, "Game drawn", "unverified"),
+            (" and end with checkmate if possible, otherwise stalemate or a draw by repetition", "White won on time", "fail"),
             (" and end with checkmate or end in stalemate", "Draw by stalemate", "done"),
             (" and end with checkmate if possible or stalemate", "Draw by stalemate", "done"),
             (". If possible, end in stalemate. If not, end with checkmate.", "Draw by stalemate", "done"),

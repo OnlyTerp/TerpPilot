@@ -839,11 +839,14 @@ END_CONDITION = re.compile(
     rf"\b{END_ACTION} (?:a )?(checkmate|stalemate)"
     r"(?: or (checkmate|stalemate))?\b", re.I)
 END_OPTION = r"(?:if (?:at all )?possible|if (?:you|we) can|if (?:you|we) get the chance)"
+END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
 BEFORE_END = re.compile(r"\b(?:" + END_OPTION + r"|preferably|ideally|try to|aim to),? $", re.I)
-AFTER_END = re.compile(r",? (?:" + END_OPTION + r")(?=[,.!?;:]|$| (?:and|then|but)\b)", re.I)
+AFTER_END = re.compile(rf",? {END_OPTION}(?=[,.!?;:]|$| (?:and|then|but|{END_LINK})\b)", re.I)
+END_CHOICE = r"(?:a )?(?:checkmate|(?:draw by )?(?:stalemate|repetition|agreement|insufficient material))"
 END_FALLBACK = re.compile(
-    rf"(?:,? {END_OPTION})?[,.;:]? (?:or|(?:or,? )?(?:otherwise|if not|failing that)),? "
-    rf"(?:{END_ACTION} )?(?:a )?(checkmate|stalemate)(?=[,.!?;:]|$| (?:and|then|but|please)\b)", re.I)
+    rf"[,.;:]? {END_LINK},? (?:{END_ACTION} )?{END_CHOICE}(?:, {END_CHOICE})*"
+    rf"(?:,? or (?:{END_ACTION} )?{END_CHOICE})?"
+    rf"(?: will do)?(?=[,.!?;:]|$| (?:and|then|but|please|{END_OPTION})\b)", re.I)
 END_REASON = re.compile(
     r"\b(checkmate|stalemate|time(?:out)?|resignation|resign(?:ed|s)|forfeit|abandonment|"
     r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
@@ -853,12 +856,14 @@ def ending_mismatch(goal, lines):
     """A result can prove the game ended without proving the requested ending."""
     text = order(goal)
     for request in END_CONDITION.finditer(text):
-        # "Checkmate if you can, otherwise stalemate" requires one of the two.
-        # Only join adjacent alternatives, never a separate instruction.
-        if not request[2] and (fallback := END_FALLBACK.match(text, request.end())):
-            wanted = [request[1].casefold(), fallback[1].casefold()]
+        option = AFTER_END.match(text, request.end())
+        fallback = END_FALLBACK.match(text, option.end() if option else request.end())
+        # A required fallback makes the alternatives a condition. If both
+        # are preferences, keep looking for a separate required finish.
+        if fallback and not AFTER_END.match(text, fallback.end()):
+            wanted = END_REASON.findall(text[request.start():fallback.end()].casefold())
             break
-        if not BEFORE_END.search(text, 0, request.start()) and not AFTER_END.match(text, request.end()):
+        if not option and not BEFORE_END.search(text, 0, request.start()):
             wanted = [word.casefold() for word in request.groups() if word]
             break
     else:
