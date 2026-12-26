@@ -151,6 +151,10 @@ for name, (layout, _) in LAYOUTS.items():
         h.change(all_); wrong += [] if len(h.boxes()) == full + 1 and inside(h) else [(gone["name"], "plugged in again", h.boxes()[:2])]
     check(f"{name}: unplugged in the middle of a drawing, it goes on where he can see it", not wrong, wrong[:2])
 
+h, d = pen(LAYOUTS["a second one on the right"][0]); d.serve(dict(do="draw", shapes=BOARD), win()); d.serve(dict(do="draw", to="right"), None)
+h.change(h.all[:1]); d.serve(dict(do="draw", undo=True), None); check("after unplugging the other screen, undo leaves the diagram on the main one", bool(h.boxes()) and inside(h), h.boxes())
+d.serve(dict(do="draw", undo=True), None); check("undo once more after unplugging: gone", not h.boxes(), h.boxes())
+
 three = LAYOUTS["three in a row, main in the middle"][0]
 h, d = pen(three, (-1900, 0, -900, 900)); d.serve(dict(do="draw", shapes=[dict(k="ring", on=1)]), win(row_(1, -1500, 300))); d.serve(dict(do="draw", shapes=[dict(k="box", text="hi", x=800, y=500)]), None)
 h.change([dict(s) for s in made_up(three) if s["name"] != "D2"]); check("another screen goes: a ring stays on its button, a box where it was", (g := h.boxes())[0][0] in "D0D1" and any(n == "D1" and ring(b, -1500, 300) for n, b in g) and len(g) == 2, g)
@@ -163,6 +167,9 @@ h, d = pen(three); h.said = h.order = "show me on the left one"; d.serve(dict(do
 h.said = h.order = ""; q = d.quick("move the diagram to my right screen", None); check("\"move the diagram to my right screen\"", q == dict(do="draw", to="right"), q); d.serve(q, None); check("it does, as a whole", {n for n, _ in h.boxes()} == {"D2"} and len(h.boxes()) == len(first) and inside(h), h.boxes()); check("and is told so", d.told(q) == "Moved the drawing")
 d.serve(dict(do="draw", undo=True), None); check("undo: back where it was, not wiped", sorted(b for _, b in h.boxes()) == first, h.boxes()); d.serve(dict(do="draw", undo=True), None); check("undo once more: gone", not h.boxes(), h.boxes())
 check("nothing of ours is up: that is about something of his", d.quick("move the diagram to my right screen", None) is None); d.serve(dict(do="draw", shapes=BOARD), win()); check("\"put it on the left screen\" is about the window", d.quick("put it on the left screen", None) is None); check("\"show it on the left one\" is about the drawing", d.quick("show it on the left one", None) == dict(do="draw", to="left"))
+h, d = pen([(0, 0, *UHD), (-1080, -300, *TALL)]); d.serve(dict(do="draw", shapes=BOARD), win()); first = h.boxes()
+d.serve(dict(do="draw", to="left"), None); check("on an upright screen: the whole diagram fits", inside(h) and {n for n, _ in h.boxes()} == {"D1"}, h.boxes())
+d.serve(dict(do="draw", undo=True), None); check("undo brings back the diagram at its old size and place", len(h.boxes()) == len(first) and all(n == m and max(abs(x - y) for x, y in zip(a, b)) <= 1 for (n, a), (m, b) in zip(first, h.boxes())), (first, h.boxes()))
 h, d = pen(LAYOUTS["one above"][0]); h.said = h.order = "draw a box on the left screen"; check("there is no left one: said, nothing drawn", "left of" in str(says(d.serve, dict(do="draw", shapes=[dict(k="box", text="x")]), None)) and not h.boxes())
 h.said = h.order = "circle save on my left monitor"; d.serve(dict(do="draw", shapes=[dict(k="ring", on=1)]), win(row_(1, 300, 300))); check("but a mark goes where its thing is, whatever he calls that screen", [n for n, _ in h.boxes()] == ["D0"], h.boxes())
 h, d = pen(three); at = d.map[0]; d.script = dict(batch=1); d.batch = 1; d.put([dict(id="board", k="board", parts=[scene.Scene(dict(screen=(0, 0, 1920, 1080)), 1, board=True).plate(100, 100, 900, 700)])], at); d.serve(dict(do="draw", to="left"), None)

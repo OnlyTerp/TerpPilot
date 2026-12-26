@@ -640,6 +640,10 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
     def bend(self, items, a, b, src, to, first, last):
         """Drawings go from monitor a to b. What is glued to a thing in a window stays where that is; the rest gets as large as it fits, and what is still to come for it follows."""
         k = min(b["w"] / a["w"], b["h"] / a["h"])
+        if first and self.bends:
+            old, batch, _, by, new = self.bends[-1]
+            if batch == first and old is to and new is src:     # going straight back: fitting twice shrinks it on an upright screen
+                k = 1 / by[0]
         by = (k, (b["w"] - k * a["w"]) / 2, (b["h"] - k * a["h"]) / 2)
         for m in items:
             m["screen"] = b["id"]
@@ -662,6 +666,8 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             back = isinstance(where, dict)
             to = all_[where["id"]] if back else self.named(where, src)
             if to is src:
+                if back:                                        # unplugging brought it back already: the next undo is for the drawing
+                    self.went = None
                 return
             self.host.push(t="draw", op="gone", screen=src["id"], ids=[m["id"] for m in items])
             self.bend(items, src, to, src, to, last, last)
