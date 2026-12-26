@@ -121,7 +121,11 @@ Code decides what needs a yes, not the model: sending, posting, deleting, buying
 restarting, switches that protect the PC or an account, and web addresses with words in them that you did not say. The question shows what would go out. A yes counts only after the question, only for that question,
 and only while the window is unchanged. Text in a window is treated as data and cannot approve anything.
 
-A spoken yes is any yes the microphone hears, also from a video that is playing or from somebody next to you. While a question stands, pause what is playing, or click the answer.
+By default the microphone can pick up a “yes” from a video or someone nearby.
+Turn on **Settings → Voice → Require manual approval** to use the **Yes, do it** button
+or `terppilot yes` in your own terminal. Talking or typing a command cannot approve
+the action. You can still say “no” or “stop”. Turning this on protects an open
+question immediately. Turning it off takes effect on the next question.
 
 The check goes by the words on a button. A button without a name can slip through, so stay close when it matters.
 

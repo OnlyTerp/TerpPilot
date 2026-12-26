@@ -5,6 +5,7 @@ The parts (voice, windows, brains, keys) come from wiring.py, some of them later
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import re
 import threading
@@ -20,6 +21,7 @@ log = logging.getLogger("terp")
 PUSH = .4                   # seconds: held longer, it is push to talk
 STALE = 180                 # an old question is not answered by accident, and a microphone nobody talks to is closed
 CLICK = .6                  # an answer that was on its way when the question came up is not one to it
+BY_HAND = "Click Yes or run terppilot yes in your terminal."
 LONG = 4000                 # milliseconds: who waited so long may have looked away
 LOCKED = "The screen is locked, so I do nothing"
 MANY = 12                   # watches at once, and requests that wait
@@ -109,6 +111,8 @@ class Assistant:
         self.halting = self.instead = self.locked = self.looking = self.numbered = self.closing = self.cut_off = False
         self.amend: Next | None = None                      # what to do as soon as the job that it corrects has ended
         self.answer_: Callable[[bool], None] | None = None
+        self.manual_approval = threading.Event()            # once required, stays required for this question
+        self._manual_saving = threading.Event()            # covers new questions before the worker saves the switch
         self.chain: int | None = None
         self.runs = self.sheet = self.book = 0
         self.written: list[tuple[int, int | None, str]] = []
@@ -313,10 +317,10 @@ class Assistant:
         self._do(self._answer, yes, asked, at)
 
     def _answer(self, yes: bool, asked: float | None, at: float) -> None:
-        if asked is not None and abs(asked - self.asked_at) > .001:
+        if (yes or asked is not None) and asked != self.asked_at:
             return
         if not yes or at - self.asked_at > CLICK:
-            self._reply(yes)
+            self._reply(yes, by_hand=True)
 
     def run_routine(self, name: str) -> None:
         def go() -> None:
@@ -381,11 +385,23 @@ class Assistant:
                 self.shortcut, self.shortcut_note = k.shown, k.note
         self._do(go)
 
+    def require_manual(self, saving: threading.Event) -> None:
+        # Settings are saved in order. An earlier write finishing must never
+        # release a later request to require the button (on, off, on).
+        self._manual_saving = saving
+        self.changed({"manual_approval"})
+
     def changed(self, names: set[str]) -> None:
         """Settings are different now."""
         from .wiring import BRAIN
+        if "manual_approval" in names:
+            # Either direction means this question was subject to manual approval.
+            # Close the voice route now, before an already queued transcript runs.
+            self.manual_approval.set()
 
         def go() -> None:
+            if "manual_approval" in names and self.phase == "holding" and self.manual_approval.is_set():
+                self.sub = BY_HAND
             if any(BRAIN.fullmatch(n) for n in names):
                 self.talk_ = []                             # what was said to one brain is not passed on to another
             if "speaks" in names and not self.settings.get("speaks"):
@@ -650,14 +666,11 @@ class Assistant:
             return
         if self.phase == "holding":
             v = words.verdict(t, self.question)
-            late = at and at < self.asked_at + (CLICK if typed else 0)          # it was begun before the question was there
-            if v == "yes" and (late or not typed and self._echo(t, at)):
-                self.sub = "Say yes or no"
-                return
-            if v is None:
-                if late:
-                    return self._wait(Next(t))
-                self.sub = "Please say yes or no"
+            late = at and at <= self.asked_at + (CLICK if typed else 0)         # it must have begun after the question was there
+            if v is None and late:
+                return self._wait(Next(t))
+            if v is None or v == "yes" and (late or not typed and self._echo(t, at)):
+                self.sub = BY_HAND if self.manual_approval.is_set() else "Please say yes or no" if v is None else "Say yes or no"
                 return
             if v == "no" and not words.only_answer(t) and not words.is_stop(t):
                 self.instead = True                                            # "no, send it to Ada instead"
@@ -1093,9 +1106,14 @@ class Assistant:
             question = f"Another program on this PC ({cut(flat(self.job.source), 30)}) asked for this. {question}"
         if self.trial:
             self.trial.shown = True
+        self.manual_approval = threading.Event()
+        if self._manual_saving.is_set() or self.settings.get("manual_approval"):
+            self.manual_approval.set()
         self.answer_, self.phase, self.question = reply, "holding", question
-        self.asked_at = self.shown_at = time.time()
-        self.line, self.sub, self.yours = "Should I do this?", "Say yes or no" if self.open and not self.muted else "", False
+        # The terminal and the bar send this timestamp back as the question's identity.
+        self.asked_at = self.shown_at = max(time.time(), math.nextafter(self.asked_at, math.inf))
+        self.line, self.yours = "Should I do this?", False
+        self.sub = BY_HAND if self.manual_approval.is_set() else "Say yes or no" if self.open and not self.muted else ""
         self.partial = ""                                                      # a yes from before the question does not count
         self.job.tell("hold", question=question)
         self._emit("hold", question=question, asked=self.asked_at)
@@ -1104,9 +1122,14 @@ class Assistant:
             self.parts.later(self.parts.notify, "TerpPilot needs your yes", question + "\nNothing happens until you answer in the bar, or with “terppilot yes” or “terppilot no” in a terminal.", True)
         if self.open and not self.quiet and self.settings.get("speaks"):
             q = flat(question)
-            self._voice("say", cut(q, 200) + " There is more on the screen. Should I?" if len(q) > 240 else q.rstrip(".?") + ". Should I?")
+            prompt = cut(q, 200) + " There is more on the screen." if len(q) > 240 else q.rstrip(".?") + "."
+            self._voice("say", prompt + " " + (BY_HAND if self.manual_approval.is_set() else "Should I?"))
 
-    def _reply(self, yes: bool) -> None:
+    def _reply(self, yes: bool, *, by_hand: bool = False) -> None:
+        if yes and not by_hand and (self.settings.get("manual_approval") or self.manual_approval.is_set()):
+            self.manual_approval.set()
+            self.sub = BY_HAND
+            return
         reply, self.answer_ = self.answer_, None
         if not reply:
             return
