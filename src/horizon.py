@@ -383,24 +383,43 @@ def operation(verb):
     return r"\b(?:" + "|".join(forms) + r")\b"
 
 
+def batch_name(text):
+    """The same comparison for a named job, its cancellation and a window."""
+    return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).casefold().split())
+
+
+def batch_target(masked, original, action):
+    """Use the same name on every window, even when a user wraps a long
+    name. A new command starts its own line. Quoted names stay masked."""
+    where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", masked, re.I | re.S)
+    if not where:
+        return ""
+    start, end = where.span(1)
+    for br in re.finditer(r"\r\n?|\n", where[1]):
+        line = masked[start + br.end():].lstrip(" \t")
+        if (not line or line.startswith(("\r", "\n")) or re.match(action, line, re.I)
+                or any(command.match(line) for command in (LITERAL, ACTION, MANAGE, REVIEW, INTENT))
+                or re.match(r"(?:please|cancel|stop|actually|no|not|i mean|correction|instead|rather)\b", line, re.I)):
+            end = start + br.start()
+            break
+    return QUOTED.sub(lambda m: m[0][1:-1], original[start:end]).strip()
+
+
 def requested_batch(goal, original, action, unit, title, reported):
     """The first matching job stays active until a correction or a different
     visible target. A source quantity is not itself a job."""
     modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
-    jobs = []
+    jobs, cancelled = [], set()
+    heading = batch_name(title)
     for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
         count = int(amount[1].replace(",", ""))
         before, after = goal[:amount.start()], goal[amount.end():]
-        where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", after, re.I)
-        name = ""
-        if where:
-            # Only restore the target. Quoted instructions stay inert.
-            start, end = where.span(1)
-            name = original[amount.end() + start:amount.end() + end]
-            name = QUOTED.sub(lambda m: m[0][1:-1], name).strip()
+        name = batch_target(after, original[amount.end():], action)
         if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
             # A restriction on hidden layers does not cancel a numbered job.
-            jobs = [j for j in jobs if j[0] != count or name and name.casefold() != j[1].casefold()]
+            revoked = [j for j in jobs if j[0] == count and (not name or batch_name(name) == batch_name(j[1]))]
+            cancelled.update(j[1] for j in revoked if j[1])
+            jobs = [j for j in jobs if j not in revoked]
             continue
         correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
         if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
@@ -412,18 +431,29 @@ def requested_batch(goal, original, action, unit, title, reported):
     # "Draft" within "Draft Copy" identifies only the longer name. When
     # two distinct names appear, use the reported total to break the tie.
     matches = []
-    for job in jobs:
-        if not job[1]:
+    # A cancellation must not fall through to an unrelated batch's limit.
+    # A later explicit request for the same target can start it again.
+    active = {batch_name(name) for _, name in jobs}
+    jobs += [(0, name) for name in sorted(cancelled) if batch_name(name) not in active]
+    for i, (_, name) in enumerate(jobs):
+        if not name:
             continue
-        pattern = r"\s+".join(map(re.escape, job[1].translate(PUNCTUATION).split()))
-        if hit := re.search(r"(?<!\w)" + pattern + r"(?!\w)", title.translate(PUNCTUATION), re.I):
-            # Prefer the original spelling over a looser match at the same place.
-            raw = title[hit.start():hit.end()]
-            precision = (raw == job[1], raw.casefold() == job[1].casefold(), hit[0].casefold() == job[1].translate(PUNCTUATION).casefold())
-            matches.append((hit.start(), hit.end(), precision, job))
+        pattern = r"(?<!\w)" + re.escape(batch_name(name)) + r"(?!\w)"
+        exact = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
+        # Folded offsets can differ from the original (for example Straße).
+        precision = 2 if re.search(exact, title) else 1 if re.search(exact, title, re.I) else 0
+        for hit in re.finditer(pattern, heading):
+            matches.append((hit.start(), -hit.end(), -precision, i))
     if matches:
-        start, end, best, _ = max(matches, key=lambda m: (m[1] - m[0], m[2]))
-        jobs = [job for a, b, p, job in matches if (a, b, p) == (start, end, best) or a < start or b > end]
+        # Longest first at each position. A containing name hides only the
+        # occurrences inside it. Preserve request order for matching totals.
+        visible, right, best = set(), -1, None
+        for a, b, p, i in sorted(matches):
+            if -b > right:
+                right, best = -b, (a, b, p)
+            if (a, b, p) == best:
+                visible.add(i)
+        jobs = [job for i, job in enumerate(jobs) if i in visible]
     return next((job for job in jobs if job[0] == reported), jobs[0])
 
 
