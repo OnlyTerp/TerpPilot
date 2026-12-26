@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake import FakeDesktop, FakeScreen, row  # noqa: E402
 from terp.app import Assistant, corrects  # noqa: E402
 from terp.core import Halt, Outcome, Trouble  # noqa: E402
+from terp.pilot import Told  # noqa: E402
 from terp.services import LinuxServices  # noqa: E402
 from terp.wiring import Parts  # noqa: E402
 
@@ -120,6 +121,133 @@ def test_typed(terp):
     assert until(lambda: terp.pilot.ran) and idle(terp)
     assert terp.state()["line"] == "Did rename the file" and terp.v.said == ["Did rename the file"]
     assert until(lambda: [h["goal"] for h in terp.history()] == ["rename the file"])
+
+
+CHESS = "Play chess and tell me who won when I get back"
+READY = "Chess report ready. Say “I’m back”."
+
+
+def chess_report(text="White won."):
+    return Told(status="done", say=READY, aloud=False, on_return=text)
+
+
+def play_chess(terp):
+    terp.pilot.does[CHESS] = chess_report()
+    terp.said(CHESS)
+    assert until(lambda: terp.state()["line"] == READY) and idle(terp)
+
+
+def test_chess_report_is_private_until_the_owner_returns_once(terp, caplog):
+    caplog.set_level("DEBUG", logger="terp")
+    events, done = [], []
+    terp.on_event(lambda name, data: events.append((name, repr(data))))
+    terp.pilot.does[CHESS] = chess_report()
+    terp.request(CHESS, done=done.append)
+    assert until(lambda: done) and idle(terp)
+    assert done[0].say == READY and not terp.v.said
+    assert until(lambda: any(h["say"] == READY for h in terp.history()))
+    assert any(name == "rest" and READY in data for name, data in events)
+
+    # A caller that can see the response does not count as the owner returning.
+    terp.request("tell me the chess result", done=done.append)
+    assert until(lambda: len(done) == 2) and idle(terp)
+    assert "White won" not in repr((done, events, terp.history(), terp.pilot.talk, terp.v.said))
+    ran = list(terp.pilot.ran)
+    terp.said("I’m back")
+    assert until(lambda: terp.state()["line"] == "White won.") and idle(terp)
+    assert terp.pilot.ran == ran and terp.v.said.count("White won.") == 1
+    terp.said("tell me the chess result")
+    assert until(lambda: terp.pilot.ran == ran + ["tell me the chess result"]) and idle(terp)
+    assert "White won" not in repr((terp.state(), done, events, terp.history(), terp.talk_, terp.pilot.talk, caplog.text))
+
+
+@pytest.mark.parametrize("second", ["immediate", "unproven", "deferred"])
+def test_a_new_owner_game_supersedes_the_previous_report(terp, second):
+    play_chess(terp)
+    goal = "Play a full game of chess."
+    if second == "deferred":
+        goal += " Report the score on my return."
+        terp.pilot.does[goal] = chess_report("0-1")
+    else:
+        terp.pilot.does[goal] = Outcome("done", "Black won.") if second == "immediate" else Outcome("unproven", "Result unclear.")
+    terp.said(goal)
+    assert until(lambda: goal in terp.pilot.ran) and idle(terp)
+    terp.said("I'm back")
+    expected = "0-1" if second == "deferred" else "Did I'm back"
+    assert until(lambda: terp.state()["line"] == expected) and idle(terp)
+    assert "White won" not in repr((terp.v.said, terp.history(), terp.pilot.talk))
+
+
+def test_clear_history_withdraws_a_chess_report_still_in_flight(terp):
+    release = threading.Event()
+    def playing(p, goal):
+        release.wait(5)
+        return chess_report()
+    terp.pilot.does[CHESS] = playing
+    try:
+        terp.said(CHESS)
+        assert until(lambda: terp.pilot.ran == [CHESS])
+        resets = terp.parts.brains.resets
+        terp.clear_history()
+        assert until(lambda: terp.parts.brains.resets > resets)
+    finally:
+        release.set()
+    assert idle(terp) and not terp.chess_report
+    terp.said("I'm back")
+    assert until(lambda: terp.state()["line"] == "Did I'm back") and idle(terp)
+    assert "White won" not in repr((terp.v.said, terp.history(), terp.pilot.talk))
+
+
+def test_queued_return_uses_the_finished_game_without_another_plan(terp):
+    release = threading.Event()
+
+    def playing(p, goal):
+        release.wait(5)
+        return chess_report()
+
+    terp.pilot.does[CHESS] = playing
+    try:
+        terp.said(CHESS)
+        assert until(lambda: terp.pilot.ran == [CHESS])
+        terp.said("tell me the chess result")
+        assert until(lambda: terp.state()["next"] == ["tell me the chess result"])
+    finally:
+        release.set()
+    assert until(lambda: terp.state()["line"] == "White won.") and idle(terp)
+    assert terp.pilot.ran == [CHESS]
+
+
+@pytest.mark.parametrize("source", ["codex", "schedule", "routine"])
+def test_automation_cannot_read_or_replace_the_owners_chess_report(terp, source):
+    play_chess(terp)
+    got = []
+    ask, plant = "tell me the chess result", "Play a full game of chess. Report the result when I return."
+    terp.pilot.does[plant] = chess_report("Black won.")
+    if source == "routine":
+        terp.parts.services.routines.add("morning", [ask, plant])
+        terp.run_routine("morning")
+        assert until(lambda: plant in terp.pilot.ran) and idle(terp)
+    else:
+        terp.request(ask, source=source, done=got.append)
+        terp.request(plant, source=source, done=got.append)
+        assert until(lambda: len(got) == 2) and idle(terp)
+    assert "White won" not in repr((got, terp.v.said, terp.history()))
+    assert "Black won" not in repr(got)
+    ran = list(terp.pilot.ran)
+    terp.said("tell me the chess result")
+    assert until(lambda: terp.state()["line"] == "White won.") and idle(terp)
+    assert terp.pilot.ran == ran
+
+
+@pytest.mark.parametrize("cancel", ["stop", "clear_history"])
+def test_forgetting_the_chess_report(terp, cancel):
+    play_chess(terp)
+    getattr(terp, cancel)()
+    terp.said("check the time")
+    assert until(lambda: terp.state()["line"] == "Did check the time") and idle(terp)
+    terp.said("I’m back")
+    assert until(lambda: terp.state()["line"] != "Did check the time") and idle(terp)
+    assert "White won" not in repr((terp.state(), terp.v.said))
 
 
 def test_one_at_a_time(terp):

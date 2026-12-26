@@ -13,7 +13,7 @@ from collections import deque
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
-from . import core
+from . import chess_game, core
 from .core import Halt, Outcome, Step, Trouble, cut, flat
 
 log = logging.getLogger("terp")
@@ -37,6 +37,7 @@ class Next:
     enter: Callable[[Any], Outcome | None] | None = None    # asked before it begins: is this program let in? An Outcome ends it there
     work: Callable[[Any], Outcome] | None = None            # done with the pilot instead of a goal: a look or steps of another program
     first: str = ""                                         # short words to try before the goal: a correction may be a request of its own
+    direct: bool = False                                # a final phrase or the owner typing into this window
 
     def tell(self, what: str, **more: Any) -> None:
         if self.told:
@@ -98,6 +99,8 @@ class Assistant:
         # what goes on
         self.job: Next | None = None
         self.trial: Trial | None = None
+        self.chess_report = ""                          # only the latest requested return, in memory
+        self._report_job: Next | None = None             # Clear History can withdraw it before the game finishes
         self.talk_: list[str] = []                          # the conversation so far, for the brain
         self.partial, self.began, self.tried, self.held_final = "", 0.0, "", None
         self.begun: tuple[str, float] | None = None         # "Open", and then a pause
@@ -331,6 +334,8 @@ class Assistant:
     def clear_history(self) -> None:
         def go() -> None:
             self.talk_ = []
+            self.chess_report = ""
+            self._report_job = None
             self.parts.clear_history()
             self.parts.brains.reset()
         self._do(go)
@@ -656,7 +661,7 @@ class Assistant:
                 return
             if v is None:
                 if late:
-                    return self._wait(Next(t))
+                    return self._wait(Next(t, direct=True))
                 self.sub = "Please say yes or no"
                 return
             if v == "no" and not words.only_answer(t) and not words.is_stop(t):
@@ -689,7 +694,7 @@ class Assistant:
             self.dictating, self.written = True, []
             self.book += 1
             return self._put("Dictating", "Say “done” to end")
-        self._request(Next(t))
+        self._request(Next(t, direct=True))
 
     def _echo(self, t: str, at: float = 0.0) -> bool:
         """Terp may hear itself read the question out. A yes that stands in the question counts only once it is quiet."""
@@ -721,6 +726,8 @@ class Assistant:
             return self._halt()
         if self.job or self.busy or self.waiting:
             return self._wait(n)
+        if self._returning(n):
+            return self._begin(n)
         r = self.parts.routine(n.goal) if mine else None
         if r:
             return self._run(r)
@@ -814,6 +821,13 @@ class Assistant:
 
     # ---- a job ----
 
+    def _returning(self, n: Next) -> bool:
+        if not self.chess_report or not n.direct or n.source != "you" or n.of is not None or n.done or n.told:
+            return False
+        words = flat(n.goal).lower().replace("’", "'").rstrip(".!?")
+        return words in {"i'm back", "im back", "i am back", "we're back", "we are back", "i've returned", "i have returned",
+                         "what was the chess result", "what was the chess score", "tell me the chess score", "tell me the chess result"}
+
     def _begin(self, n: Next, quick: bool = False) -> None:
         if self._nobody():                                                      # every way to a job leads through here: undo, a routine, one that waited
             self._rested()
@@ -822,6 +836,18 @@ class Assistant:
         self._voice("hush")
         self.halting, self.cut_off, self.streamed, self.did, self.job = False, False, "", [], n
         self.trial = Trial(n.goal) if quick else None
+        if not quick and self._returning(n):
+            # The owner sees and hears this once. Normal job completion would
+            # copy it into history, the next model prompt and event callbacks.
+            report, self.chess_report = self.chess_report, ""
+            self.job = None
+            self._rested()
+            self._tell(report)
+            return self._finish_push()
+        if (not quick and n.source == "you" and n.of is None and not n.work and not n.enter
+                and chess_game.requested(n.goal)):
+            self.chess_report = ""
+            self._report_job = n
         if self.parts.pilot:
             self.parts.pilot.arm()
         if not quick:
@@ -875,6 +901,15 @@ class Assistant:
         shown = bool(self.trial and self.trial.shown)
         self.job = self.trial = None
         self.answer_ = None                                                    # nobody waits for one any more
+        reporting, self._report_job = self._report_job is n, None
+        if o and (report := getattr(o, "on_return", "")):
+            # Separate the deferred reply before history, callbacks or a
+            # correction can copy the outcome. A guest cannot replace it.
+            o = replace(o, on_return="")
+            if reporting and not self.amend and not self.halting and not private and o.status in ("done", "unproven"):
+                self.chess_report = report
+            elif not o.aloud:
+                o = replace(o, say="The chess game ended." if o.status == "done" else "I couldn't verify the result.")
         if self.amend:
             a, self.amend, self.halting = self.amend, None, False
             did = "; ".join(cut(d, 80) for d in self.did[-6:])
@@ -971,7 +1006,7 @@ class Assistant:
         if not self.waiting or self.job or self._talks() or self.busy:
             return
         n = self.waiting.popleft()
-        if n.of is None and n.source == "you" and (r := self.parts.routine(n.goal)):
+        if not self._returning(n) and n.of is None and n.source == "you" and (r := self.parts.routine(n.goal)):
             self.waiting.extendleft(reversed(self._steps(r)))
             n.over(Outcome("done", "Started"))
             return self._next()
@@ -997,6 +1032,8 @@ class Assistant:
             self._reply(False)
 
     def _stop(self) -> None:
+        self.chess_report = ""
+        self._report_job = None
         self._forget()
         a, self.amend = self.amend, None
         if a:

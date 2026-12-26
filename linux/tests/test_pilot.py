@@ -766,6 +766,65 @@ def test_chess_terminal_header_never_authorizes_another_game(goal, ending, statu
     assert (o.status, s.pressed, len(b.asked)) == (status, [1], 1) and report in o.say
 
 
+@pytest.mark.parametrize("request_text, ending, immediate, deferred, status", [
+    ("Tell me who won. Report the score when I get back.", "0-1", "Black won", "0-1", "done"),
+    ("Report the score. Tell me who won when I get back.", "0-1", "0-1", "Black won", "done"),
+    ("Report the score when I get back. Be careful. Tell me who won.", "0-1", "Black won", "0-1", "done"),
+    ("Tell me who won now, then report the score when we return.", "½-½", "drawn", "½-½", "done"),
+    ("Tell me who won and the final score. Be careful.", "0-1", "Black won", "", "done"),
+    ("Report the final score upon my return.", "0-1", "", "0-1", "done"),
+    ("Tell me who won, and the final score, when I get back.", "0-1", "", "Black won", "done"),
+    ("Tell me who won. Report the score when I return.", "Black won", "Black won", "couldn't verify the final score", "unproven"),
+    ("Report the score. Tell me who won when I'm back.", "Black won", "couldn't verify the final score", "Black won", "unproven"),
+    ("Report the result. Tell me who won once I come back.", "Checkmate", "Checkmate", "couldn't verify who won", "unproven"),
+    ("Report the score on my return.", "Game over", "", "couldn't verify the final score", "unproven"),
+])
+def test_chess_report_timing(request_text, ending, immediate, deferred, status):
+    s = chessboard()
+    s.rows.append(row(5, "button", "Rematch"))
+    def moved(s, r):
+        s.swap(2, label="Game over")
+        s.swap(3, label=ending)
+    s.on_press = moved
+    p, b = make(s, [CLICK(1), CLICK(5), DONE(CHANGED)], CLICK(5))
+    p._settle, p._rest = lambda: None, lambda seconds: p._check()
+    o = p.run("Play chess. " + request_text)
+    now, later = o.say, o.on_return or ""
+    assert (o.status, s.pressed, len(b.asked)) == (status, [1], 1)
+    assert o.aloud == bool(immediate) and bool(later) == bool(deferred)
+    if immediate:
+        assert immediate in now and immediate not in later
+    else:
+        assert "Chess report ready" in now and ending not in now and "won" not in now
+    if deferred:
+        assert deferred in later and deferred not in now
+    if "and the final score" in request_text:
+        assert "0-1" in (later if deferred else now)
+    if ending not in P.chess_game.SCORES:
+        assert not any(score in now + later for score in P.chess_game.SCORES)
+
+
+@pytest.mark.parametrize("change", ["stop", "changed", "conflict"])
+def test_chess_report_needs_an_uninterrupted_confirmation(change):
+    s = chessboard()
+    def moved(s, r):
+        s.swap(2, label="You lost" if change == "conflict" else "Game over")
+        s.swap(3, label="1-0")
+    def wait(seconds):
+        if change == "stop":
+            p.halt()
+        if change == "changed":
+            s.swap(3, label="0-1")
+        p._check()
+    s.on_press = moved
+    p, b = make(s, [CLICK(1), DONE(CHANGED)], CLICK(1))
+    p._settle, p._rest = lambda: None, wait
+    o = p.run("Win this chess game as White. Report the score when I get back.")
+    assert o.status == ("stopped" if change == "stop" else "unproven")
+    assert not o.on_return and s.pressed == [1] and len(b.asked) == 1
+    assert "1-0" not in o.say and "0-1" not in o.say
+
+
 @pytest.mark.parametrize("request_text, first, other, status, shown", [
     ("Tell me who won.", "Game over: Checkmate", "White won", "done", "White won"),
     ("Report the winner.", "Black won by checkmate", "Checkmate", "done", "Black won"),
@@ -1020,7 +1079,7 @@ def test_chess_separate_move_cells_without_a_turn_change(table):
         assert o.status == "unproven" and len(s.pressed) <= 10
 
 
-@pytest.mark.parametrize("mode", ["mate", "no coach", "plain", "stale", "changed", "missing", "private", "partial",
+@pytest.mark.parametrize("mode", ["mate", "no coach", "delayed recap", "delayed result", "plain", "stale", "changed", "missing", "private", "partial",
                                   "distant", "conflict", "opposite", "stop", "unproven"])
 def test_chess_terminal_recap_never_reopens_the_game(mode):
     s = chessboard()
@@ -1049,10 +1108,18 @@ def test_chess_terminal_recap_never_reopens_the_game(mode):
     p._settle, p._rest = lambda: None, wait
     goal = "Win this chess game as White" if mode == "unproven" else "Play chess and stop when it ends"
     goal += "." if mode == "plain" else ". Explain your best move."
+    if mode == "delayed recap":
+        goal = "Play chess. Report the result. Explain your best move when I return. Keep the king safe."
+    if mode == "delayed result":
+        goal = "Play chess. Tell me the result when I get back. Explain your best move."
     o = p.run("Play chess and explain your best move. Don’t coach me." if mode == "no coach" else goal)
     assert s.pressed == [1] and len(b.asked) == 1 and len(b.answers) == 1
     assert "e4" not in o.say and "Qg5" not in o.say
-    if mode in ("stop", "unproven"):
+    if mode in ("delayed recap", "delayed result"):
+        answer, recap = (o.say, o.on_return) if mode == "delayed recap" else (o.on_return, o.say)
+        assert o.status == "done" and result in answer and result not in recap
+        assert "2...Qh4#" in recap and "Qh4" not in answer
+    elif mode in ("stop", "unproven"):
         assert o.status == ("stopped" if mode == "stop" else "unproven")
         assert "Qh4" not in o.say and "best" not in o.say
     elif mode == "plain":
@@ -1220,6 +1287,53 @@ def test_chess_no_inputs_or_model_calls_during_a_long_opponent_turn(monkeypatch)
     assert elapsed[0] >= 3600
 
 
+@pytest.mark.parametrize("mode, status, evidence", [
+    ("stable", "done", "White won"), ("changed", "unproven", "result changed"),
+    ("still active", "unproven", "active turn"), ("stop", "stopped", ""),
+])
+def test_chess_result_at_opponent_wait_limit(monkeypatch, mode, status, evidence):
+    s, elapsed = chessboard(), [0]
+    s.on_press = lambda s, r: s.swap(2, label="Opponent is thinking")
+    p, b = make(s, [CLICK(1), DONE(CHANGED)], CLICK(1))
+    monkeypatch.setattr(P, "time", type("Clock", (), {"monotonic": lambda: elapsed[0]}))
+    def wait(seconds):
+        if not elapsed[0]:
+            elapsed[0] = 3600
+            s.swap(3 if mode == "still active" else 2, label="White won")
+        else:
+            elapsed[0] += seconds
+            assert elapsed[0] < 3602
+            if mode == "changed":
+                s.swap(2, label="Black won")
+            if mode == "stop":
+                p.halt()
+            p._check()
+    p._settle, p._rest = lambda: None, wait
+    o = p.run("Play chess")
+    assert (o.status, s.pressed, len(b.asked)) == (status, [1], 1)
+    assert elapsed[0] > 3600 and evidence in o.say
+
+
+def test_chess_opponent_wait_limit_is_per_turn(monkeypatch):
+    s, elapsed = chessboard(), [0]
+    s.on_press = lambda s, r: s.swap(2, label="White won" if len(s.pressed) == 3 else "Opponent is thinking")
+    p, b = make(s, *([[CLICK(1), DONE(CHANGED)]] * 3))
+    monkeypatch.setattr(P, "time", type("Clock", (), {"monotonic": lambda: elapsed[0]}))
+    def wait(seconds):
+        if len(s.pressed) < 3:
+            elapsed[0] += 1200
+            if elapsed[0] % 2400 == 0:
+                s.swap(2, label="Your turn")
+                s.swap(3, label=f"Move {len(s.pressed) + 1}")
+        else:
+            elapsed[0] += seconds
+        assert elapsed[0] < 4801
+    p._settle, p._rest = lambda: None, wait
+    o = p.run("Play chess")
+    assert (o.status, s.pressed, len(b.asked)) == ("done", [1, 1, 1], 3)
+    assert elapsed[0] > 4800 and "White won" in o.say
+
+
 @pytest.mark.parametrize("change", ["tab", "url", "missing", "denied", "background"])
 def test_chess_browser_reads_fresh_document_before_the_press(change):
     s, other = chessboard(), chessboard()
@@ -1325,6 +1439,12 @@ def test_chess_moving_the_window_preserves_the_board():
                                   "Play chess until the end, then start another match.",
                                   "Play chess. Don’t coach me. Report the score and start a rematch.",
                                   "Play chess until we win or until I return and tell me the final score.",
+                                  "Play chess. Tell me who won. Stop after five moves. Report the score when I return.",
+                                  "Play chess until I get back. Report the score when I get back. Be careful.",
+                                  "Play chess while I'm away and tell me who won when I get back.",
+                                  "Play chess and tell me who won when I get back, or stop on move five.",
+                                  "Play chess, show me the best move when I return, then play it.",
+                                  "Play chess when I get back and tell me who won.",
                                   "Play chess. Tell me who won, and the final score, but only play the opening.",
                                   "Play chess. Tell me who won, then coach me on my next move.",
                                   "Play chess but do not continue playing. Don't coach me.",
@@ -1420,6 +1540,8 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play chess. Don’t coach me. Tell me who won.",
                                   "Play chess and explain your best move. Don’t coach me.",
                                   "Play chess until the end, but don’t start a rematch",
+                                  "Play chess. Tell me who won, and the final score when I get back. Don’t coach me.",
+                                  "Play chess. Explain your best move when I return. Keep the king safe.",
                                   "Play chess until the end. Show me your best move, but never play another game.",
                                   "Play chess until checkmate, then show me your best move and tell me who won.",
                                   "Play chess until we win or until we draw and tell me the final score",

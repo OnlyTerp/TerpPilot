@@ -67,6 +67,7 @@ class Unknown(Exception):
 @dataclass
 class Told(Outcome):
     voice: str | None = None            # what to say aloud, if that is not what to show. "": it was all said already
+    on_return: str = ""                 # requested by the owner, never part of the next planner prompt
 
 
 Seen = namedtuple("Seen", "rows text url")
@@ -1921,11 +1922,14 @@ class Pilot:
             if action == "play":
                 return view
             if action != "wait":
-                if action == "done":
+                if action == "done" or game.on_return:
                     self._same_game(dispatch=True)
-                    message += game.recap()
-                return self._finish(action, message)
-            if time.monotonic() - began >= 3600:
+                result = self._finish(action, message, aloud=game.aloud)
+                result.on_return = game.on_return
+                return result
+            # A result seen at the cutoff still needs confirmation. Match.read
+            # bounds those readings and never authorizes input while pending.
+            if game.candidate is None and time.monotonic() - began >= 3600:
                 return self._finish("unproven", "I waited an hour without seeing our turn or a result.")
             self._rest(.6)                            # local readings, no planner calls or inputs
 
