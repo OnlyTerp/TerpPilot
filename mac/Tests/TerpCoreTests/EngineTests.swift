@@ -395,6 +395,21 @@ func temporary() -> Store { Store(folder: FileManager.default.temporaryDirectory
     @Test(arguments: [("Send", "write hello and don't forget to send it"), ("Save", "fill it in, and don't forget to save"), ("Send", "don't hesitate to send it"), ("Archive", "read it and do not forget to archive it"), ("Archive", "archive it, but don't send anything"), ("Archive", "don't delete but archive it"), ("Archive", "don't delete it just archive it"), ("Archive", "continue without sending and archive the draft"), ("Archive", "why don't you archive it"), ("Send", "why don't you send it"), ("Install Now", "I never managed to install it, do it for me"),
         ("Installed Apps", "show me the installed apps but don't install anything"), ("Install Now", "install the update but don't show installed apps"), ("Removable Drives", "show the drives but don't remove anything"), ("Archived Messages", "show the old ones but don't archive this one"), ("Installation History", "open the history but don't install anything")])
     func notRuledOut(_ button: String, _ goal: String) { #expect(!refused(button, goal)) }
+    @Test(arguments: ["Why don't you stop sending it", "Why don’t we avoid sending it", "why dont we skip sending it",
+                      "don't delete it or send it", "don't archive this or send it"])
+    func anIndirectRefusalStillBlocksSendAndReturn(_ goal: String) {
+        #expect(refused("Send", goal))
+        #expect(Gate.ruledOut(Step(["do": "key", "keys": "return"]), Fake(form), goal: goal) != nil)
+    }
+    @Test func preserveBothPartsOfARefusal() {
+        #expect(refused("Delete", "don't send or delete it"))
+        #expect(refused("Archive", "don't remove this or archive it"))
+        #expect(refused("Install Now", "why don't we avoid installing it"))
+        #expect(!refused("Install Now", "why don't we install it"))
+        #expect(!refused("Send", "why don’t you send it"))
+        #expect(!refused("Delete", "don't send it but delete it"))
+    }
+
     @Test func saysWhatWasRuledOut() {
         for (button, goal, why) in [("Archive", "don't archive it", "archive"), ("Remove", "don't remove it", "remove"), ("Install", "don't install it", "install"), ("Forward", "don't forward it", "forward"), ("Close", "don't close it", "close")] {
             #expect(Gate.ruledOut(Step(["do": "click", "id": 1]), Fake([Row(id: 1, kind: .button, label: button)]), goal: goal)?.hasPrefix("the user said not to \(why) it.") == true)
