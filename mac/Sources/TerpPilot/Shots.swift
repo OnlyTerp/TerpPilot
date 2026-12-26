@@ -484,7 +484,11 @@ import TerpCore
             t.demoBuffer("Open Calculator")
             t.demoEndCall { finalWords.append($0) }
             check("an ordinary call closes without submitting a command", !t.open && finalWords == ["Open Mail"])
-            await t.demoListening()
+            // Model audio that was admitted before release, with no words yet.
+            // An empty call with no reader has nothing left to drain.
+            let (pendingRead, deliverRead) = AsyncStream<Void>.makeStream()
+            let heldReader = Task { for await _ in pendingRead {} }
+            await t.demoListening(reading: heldReader)
             t.demoPenDown(at: 6)
             check("no editable target leaves the call open without entering dictation",
                   t.open && !t.dictating && t.line == t.ui("Click in a text box and try dictating again."))
@@ -506,6 +510,7 @@ import TerpCore
             await wait(0.12)
             check("an empty first poll is not the last transcript", t.open && t.dictating)
             t.demoHear("Stop by the store")
+            deliverRead.finish()
             await wait(3) { !t.dictating }
             check("a transcript posted after release belongs to the held press",
                   t.open && !t.dictating && t.line == t.ui("Click in a text box and try dictating again."))

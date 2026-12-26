@@ -1515,10 +1515,10 @@ import TerpCore
     func demoWriter(_ perform: @escaping @Sendable (Locked<Bool>) async -> Void) -> Task<Void, Never> {
         enqueueWrite(perform)
     }
-    func demoListening() async {
+    func demoListening(reading: Task<Void, Never>? = nil) async {
         await waker.before?.value
         pretend(.listening, open: true, "")
-        ears.pretendCall()
+        ears.pretendCall(at: reading == nil ? .zero : CMTime(value: 1, timescale: 16_000), reading: reading)
     }
     @discardableResult func demoPenDown(at time: Double, pending: Bool = false) -> UUID? {
         guard open, let token = preparePen(at: time) else { return nil }
