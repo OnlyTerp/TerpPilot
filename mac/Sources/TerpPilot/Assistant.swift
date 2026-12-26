@@ -395,11 +395,14 @@ struct MCPSession {
     func applySpeechServer() {
         let config = prefs.speechServer
         let key = config.enabled ? Keychain.get(Keychain.speechServer(config.address)) : ""
-        if ears.configureSpeechServer(config, key: key) {
+        let voiceReady = config.ttsEnabled && (try? SpeechServer.validatedVoiceURL(config.effectiveTTSAddress)) != nil
+        let ttsKey = voiceReady ? Keychain.get(Keychain.speechVoice(config.effectiveTTSAddress)) : ""
+        if ears.configureSpeechServer(config.transcription, key: key) {
             beginning.clear(); pilot.forgetOpenedApp()
             receipt = nil; tried = ""
             put("Using Apple for the rest of this call. Please repeat any unfinished request.")
         }
+        voice.configureSpeechServer(config, key: ttsKey)
     }
     private func refresh() {
         alarms = services.alarms; notes = services.notes; routines = services.routines
@@ -1336,7 +1339,8 @@ struct MCPSession {
         NSSound(named: "Pop")?.play()
         if !mcp && open && !quiet && prefs.speaks && !NSWorkspace.shared.isVoiceOverEnabled {
             let spoken = what.count > 240 ? what.flat.cut(200) + more : what.flat + "."
-            speak(spoken + (buttonRequired ? guidance : (german ? " Soll ich das tun?" : " Should I?")), by: german ? .de : .en)
+            voice.sayLocal(spoken + (buttonRequired ? guidance : (german ? " Soll ich das tun?" : " Should I?")),
+                           voice: prefs.voice, german ? .de : .en, speed: prefs.voiceSpeed)
         }
         // Start the click-entry delay only once setup (including cold NSSound init) has finished and the prompt is ready to render.
         askedAt = .now
@@ -1492,7 +1496,7 @@ struct MCPSession {
     }
     /// Terp's own lines are English, and an English voice reads them. What a brain wrote is in the language of the user.
     private func speak(_ t: String, by who: Tongue = .en) { if prefs.speaks && !quiet { voice.say(t, voice: prefs.voice, who, speed: prefs.voiceSpeed) } }
-    func sample(_ id: String, speed: Double? = nil) { voice.hush(); voice.say(tongue.sample, voice: id, tongue, speed: speed ?? prefs.voiceSpeed) }
+    func sample(_ id: String, speed: Double? = nil) { voice.sayLocal(tongue.sample, voice: id, tongue, speed: speed ?? prefs.voiceSpeed) }
 
     /// Every other second: is there something they want to tell or do by themselves?
     private func askKnacks() {

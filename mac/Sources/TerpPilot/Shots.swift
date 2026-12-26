@@ -149,6 +149,70 @@ import TerpCore
         } catch { check("model discovery settings", false) }
     }
 
+    /// No audio or networking. Deliver callbacks by hand, including after cancellation.
+    private static func checkPlayback(_ check: (String, Bool) -> Void) {
+        let a = "https://voice.invalid/a", b = "https://voice.invalid/b"
+        check("reply credentials belong to one service and path",
+              Keychain.speechVoice(a) != Keychain.speechVoice(b) && Keychain.speechVoice(a) != Keychain.speechServer(a))
+        let voice = Voice()
+        var sent = [String](), here = [String](), edges = [Bool]()
+        var ends = [(Bool) -> Void](), tasks = [Task<Void, Never>]()
+        voice.changed = { edges.append($0) }
+        voice.localForTest = { here.append($0) }
+        voice.playbackForTest = { text, address, key, done in
+            sent.append("\(address) \(key) \(text)")
+            ends.append(done)
+            let task = Task { @MainActor in }
+            tasks.append(task)
+            return task
+        }
+        func say(_ text: String) { voice.say(text, voice: "", .en) }
+        let first = SpeechServerConfig(ttsEnabled: true, ttsAddress: a)
+        var second = SpeechServerConfig(ttsEnabled: true, ttsAddress: b)
+        say("default")
+        voice.configureSpeechServer(first, key: "one")
+        say("first"); say("private")
+        voice.configureSpeechServer(second, key: "one")
+        say("second"); say("next")
+        ends.first?(false)
+        check("changing servers cancels old requests and drops queued text",
+              tasks.first?.isCancelled == true && sent == ["\(a) one first", "\(b) one second"]
+              && here == ["default"] && edges == [true, false, true])
+        let secondClip = ends.last
+        secondClip?(true)
+        secondClip?(false)
+        check("an old playback deadline cannot stop the next clip",
+              sent.count == 3 && sent.last == "\(b) one next" && edges == [true, false, true] && here == ["default"])
+        let prior = ends.last
+        say("old queue")
+        voice.configureSpeechServer(second, key: "two")
+        say("fresh")
+        prior?(true)
+        check("rotating credentials discards queued speech", sent.count == 4 && sent.last == "\(b) two fresh")
+        voice.sayLocal("approval", voice: "", .en)
+        ends.last?(false)
+        check("approval stays local and supersedes remote speech",
+              here == ["default", "approval"] && sent.count == 4 && tasks.last?.isCancelled == true)
+        say("last"); say("unsent")
+        second.ttsEnabled = false
+        voice.configureSpeechServer(second, key: "")
+        ends.last?(false)
+        say("off")
+        check("opting out silences callbacks without replaying old text",
+              here == ["default", "approval", "off"] && sent.count == 5 && tasks.allSatisfy { $0.isCancelled })
+        voice.configureSpeechServer(first, key: "one")
+        say("interrupted")
+        let interrupted = ends.last
+        voice.hush()
+        say("reply"); say("continued")
+        interrupted?(false)
+        check("Stop cannot leave a late callback that unmutes a new reply",
+              edges.last == true && sent.count == 7 && here.last == "off")
+        ends.last?(false)
+        check("a current failure falls back in order and unmutes once",
+              here.suffix(2) == ["reply", "continued"] && edges.suffix(2) == [true, false] && sent.count == 7)
+    }
+
     /// Session state and the exact review text, without reading a file,
     /// opening a confirmation panel or creating a process.
     private static func localTools(_ check: (String, Bool) -> Void) {
@@ -203,6 +267,7 @@ import TerpCore
         func shot(_ n: String, _ w: NSWindow) { if let i = grab?(.null, 1 << 3, UInt32(w.windowNumber), 1)?.takeRetainedValue() { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(n + ".png")) } }
         func wait(_ s: Double, _ until: () -> Bool = { false }) async { let end = Date() + s; while Date() < end && !until() { try? await Task.sleep(for: .milliseconds(20)) } }
         Task { @MainActor in
+            checkPlayback(check)
             await wait(1); check("the bar is on screen", bar.isVisible)
             for (say, right) in [("set a timer for 10 minutes", { t.alarms.count == 1 }), ("remember that Ada likes tea", { t.notes.count == 1 }),
                                  ("when I say quiet time, set a timer for 5 minutes and set a timer for 6 minutes", { t.routines.count == 1 })] as [(String, () -> Bool)] {
