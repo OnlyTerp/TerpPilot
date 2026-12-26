@@ -119,9 +119,11 @@ def plain():
     key, cut = "sk-" + "a1B2c3D4" * 5, "word " * (papers.BIT // 5 - 2)
     check("nor a key: in a long text, at a cut, in a short row, or put together from two rows", lambda: not any(key in t for rows in ([("", cut * 3 + key + " paid", "")], [("", cut + "bearer " + key[3:], "")], [("", key, ""), ("", cut + "a", "")],
                                                                                                                            [("", cut * 2 + "a", ""), ("", "the key " + key, "")], [("", "paid", "Key " + key)]) for _, t in papers.bits(rows)) and key[3:] not in str(papers.bits([("", cut + "bearer " + key[3:], "")])))
-    for label in ("Authorization:\nBasic ", "Authorization: Basic\n ", "Bearer\n"):
+    for label in ("Authorization:\nBasic ", "Authorization: Basic\n ", "Bearer\n", "Authorization: Bearer\n"):
         joined = label + key[3:] + " " + cut * 2
         check("a folded header stays private even across a cut", lambda: key[3:] not in str(papers.bits([("", joined, "")])))
+    contract = [("", "The bearer", ""), ("", "acknowledges receipt of the notice.", "")]
+    check("a wrapped sentence about the bearer stays searchable", lambda: papers.bits(contract) == [("", "The bearer\nacknowledges receipt of the notice.")])
     check("unrelated rows stay separate", lambda: papers.safe("First page\nAnother example") == "First page\nAnother example")
     check("nor does the heading give it away", lambda: "4111" not in papers.bits([(papers.under(card), "paid", "")])[0][0])
     import xml.etree.ElementTree as ET
