@@ -95,18 +95,25 @@ class Look(Thing):
     def __init__(self, cells, part): self.__dict__.update(cells=cells, part=part)
     def __getattr__(self, k):
         defaults = dict(Bold=False, Italic=False, Underline=-4142, Color=0, Size=11.0, ColorIndex=-4105 if self.part == "Font" else -4142, ThemeColor=0, TintAndShade=0.)
+        if self.part == "Fill":
+            defaults.update(Pattern=-4142, PatternColor=0, PatternColorIndex=-4105, PatternThemeColor=0, PatternTintAndShade=0.)
         if k not in defaults: raise AttributeError(k)
         value = self.cells.one(self.part + k, defaults[k])
-        if k == "ThemeColor" and not value and self.cells.s.ThemeError:
+        if k in ("ThemeColor", "PatternThemeColor") and not value and self.cells.s.ThemeError:
             raise pythoncom.com_error(*self.cells.s.ThemeError)
         return value
     def __setattr__(self, k, v):
         if k == "_com_": self.__dict__[k] = v; return
         self.cells.all(self.part + k, v)
-        if k in ("Color", "ThemeColor"): self.cells.all(self.part + "ColorIndex", 3)
-        if k in ("Color", "ColorIndex"): self.cells.all(self.part + "ThemeColor", 0)
-        if k in ("Color", "ColorIndex", "ThemeColor"): self.cells.all(self.part + "TintAndShade", 0.)
-        if k == "ThemeColor": self.cells.all(self.part + "Color", self.cells.s.book.Theme.ThemeColorScheme.Colors(v).RGB)
+        if self.part == "Fill":
+            if k in ("Color", "ThemeColor") and self.Pattern == -4142: self.cells.all("FillPattern", 1)
+            if k == "ColorIndex" and v == -4142: self.cells.all("FillPattern", -4142)
+        part = self.part
+        if k.startswith("Pattern"): part, k = part + "Pattern", k[7:]
+        if k in ("Color", "ThemeColor"): self.cells.all(part + "ColorIndex", 3)
+        if k in ("Color", "ColorIndex"): self.cells.all(part + "ThemeColor", 0)
+        if k in ("Color", "ColorIndex", "ThemeColor"): self.cells.all(part + "TintAndShade", 0.)
+        if k == "ThemeColor": self.cells.all(part + "Color", self.cells.s.book.Theme.ThemeColorScheme.Colors(v).RGB)
 
 
 class Cells(Thing):

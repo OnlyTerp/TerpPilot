@@ -388,6 +388,10 @@ def rgb_ranges():
     kept = large_fill("C:C")
     check("whole column undo keeps the original theme and tint", lambda: x.back("fill", kept) and x.get("C:C", "fill") == office.Excel.Theme(5, .25))
     kept = large_fill("C:C")
+    x.cells("C3000").Interior.Pattern = 9
+    check("one pattern among matching solid colours blocks whole column undo", lambda: not x.back("fill", kept) and x.cells("C3000").Interior.Pattern == 9)
+    check("the hidden pattern stops a large sort before it moves a row", lambda: refuses(lambda: x.sort((0, 2, 3999, 2), 2, False), says="formatting") is True and x.cells("C3000").Interior.Pattern == 9)
+    x.cells("C3000").Interior.Pattern = 1
     x.cells("C3000").Interior.TintAndShade = -.5
     check("a single tint edit blocks whole column undo", lambda: not x.back("fill", kept) and x.cells("C3000").Interior.TintAndShade == -.5 and x.cells("C1").Interior.Color == 0x0080ff)
     x.cells("C3000").Interior.TintAndShade = 0.
@@ -406,10 +410,55 @@ def rgb_ranges():
     check("another COM error is never evidence for a plain RGB", other_error)
 
 
+def pattern_fills():
+    import office_stand
+    book = office_stand.Book()
+    sheet = book.ActiveSheet
+    x = office.Excel(types.SimpleNamespace(Parent=types.SimpleNamespace(Worksheets=book.sheet, Theme=book.Theme), ActiveSheet=sheet))
+    sheet.ThemeError = (-2146827284, "ThemeColor", None, None)
+    area = (0, 0, 2, 1)
+    sheet.Range("A1:B3").Formula = ((3, 30), (1, 10), (2, 20))
+    x.set("B1:B3", "fill", 0x0080ff)
+    a, b, c = [x.cells(f"B{i}").Interior for i in (1, 2, 3)]
+    a.Pattern, a.PatternColor = 9, 0x224405
+    b.Pattern, b.PatternThemeColor = 9, 5
+    c.Pattern, c.PatternThemeColor, c.PatternTintAndShade = 16, 8, .25
+    def original():
+        return (x.cells("A1").Value == 3 and x.cells("B1:B3").Interior.Color == 0x0080ff
+                and a.Pattern == 9 and a.PatternColor == 0x224405 and x.get("B1", "fill").ink == 0x224405
+                and b.Pattern == 9 and b.PatternThemeColor == 5 and b.PatternTintAndShade == 0
+                and c.Pattern == 16 and c.PatternThemeColor == 8 and c.PatternTintAndShade == .25)
+    def sort():
+        with x.turn("sort"):
+            x.sort(area, 0, False)
+        return x.kept()
+    kept = sort()
+    check("sort and undo keep patterns, theme links and pattern tints with their rows", lambda: a.PatternThemeColor == 5 and b.Pattern == 16 and x.back("sort", kept) and original())
+    with x.turn("paint"):
+        x.look("B1:B3", {"fill": "#ff8000"})
+    check("a solid fill over patterns can be taken back", lambda: x.cells("B1:B3").Interior.Pattern == 1 and x.back("paint", x.kept()) and original())
+    kept = sort()
+    for key, v, old in (("Pattern", 15, 16), ("PatternThemeColor", 7, 8), ("PatternTintAndShade", -.25, .25)):
+        setattr(b, key, v)
+        if key == "PatternThemeColor": b.PatternTintAndShade = .25
+        check(f"editing only {key} blocks sort undo", lambda: not x.back("sort", kept) and getattr(b, key) == v and x.cells("A1").Value == 1)
+        setattr(b, key, old)
+        b.PatternTintAndShade = .25
+    a.PatternColor = a.PatternColor
+    check("unlinking a pattern colour without changing its RGB blocks undo", lambda: not x.back("sort", kept) and x.cells("A1").Value == 1)
+    a.PatternTintAndShade = .5
+    check("an unknown base pattern RGB blocks the sort", lambda: refuses(lambda: x.sort(area, 0, True), says="formatting") is True and x.cells("A1").Value == 1)
+    a.PatternTintAndShade, a.Pattern = 0., 4000
+    check("a gradient stops painting before any change", lambda: refuses(lambda: x.look("B1", {"bold": True, "fill": "blue"}), says="colours for undo") is True and not x.cells("B1").Font.Bold and a.Pattern == 4000)
+    x.set("D:D", "fill", x.Pattern(0x0080ff, 9, 0x224405))
+    x.cells("D3000").Interior.PatternThemeColor = 5
+    check("one linked pattern among identical RGBs stops a large fill", lambda: x.cells("D:D").Interior.PatternColor == 0x224405 and refuses(lambda: x.look("D:D", {"fill": "blue"}), says="colours for undo") is True and x.cells("D3000").Interior.PatternThemeColor == 5)
+
+
 def microsoft():
     global TIMED
     TIMED = False
-    if "excel" in WHAT: lists(); rgb_ranges()
+    if "excel" in WHAT: lists(); rgb_ranges(); pattern_fills()
     for kind, cls, run in (("excel", "XLMAIN", table), ("word", "OpusApp", text)):
         if kind not in WHAT: continue
         p = subprocess.Popen([sys.executable, str(HERE / "office_stand.py"), kind])
