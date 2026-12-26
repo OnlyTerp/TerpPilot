@@ -10,6 +10,7 @@ What cannot be read is counted and said: scans, locked files, those that lie onl
 import collections
 import csv
 import datetime as dt
+import heapq
 import html
 import io
 import json
@@ -33,7 +34,7 @@ WHOLE, ROOM, FEW = 30_000, 16_000, 6000                 # letters that go to the
 SHELF = 300_000_000                                     # letters that are kept in all, the newest files first
 WAIT = 7                                                # seconds the first question waits for the reading
 TEXT = 5600                                             # letters of a document that the planner gets at once
-VERSION = 9
+VERSION = 10
 VAGUE = STOPS | set("my our mine his her me us we i am be been being if or not no yes of on in at to by do so as up it's i'm look looking search find check tell according much many long often big ever still have's let know need want files documents paper papers paperwork "
                     "folder folders pc computer anything something mention mentions mentioned state states written stand stands somewhere please just really exactly under will again then than also more most other some them they he she s ll ve re m t".split())
 JOINED = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\u00a0": " ", "\u00ad": None, "\u200b": None, "\ufeff": None, "\ufff9": None, "\ufffa": None, "\ufffb": None, "\x07": " | "})
@@ -352,13 +353,19 @@ def headers(text, pending=""):
 ROW_PREFIX = re.compile(r"row \d+: ")
 MARKDOWN = re.compile(r"#{1,6}[ \t]+")
 SOCIAL_WRAP = re.compile(r"\b\d{3}\s*-\s*\d{2}\s*-\s*\d{4}\b")
-# A complete card in one cell takes priority over a suffix and a nearby
-# year. Try each supported length separately so a neighboring digit cannot
-# spoil the checksum of a shorter number. Never trust the sheet's labels.
-CARD_START = r"(?<!\d)(?<!\d\.)[2-6]"
-CARD_END = r"(?!\d|\.\d)"
-CARD_FORMS = (re.compile(CARD_START + r"(?:[ \t\u2013-]*\d){15}" + CARD_END),
-              *(re.compile(CARD_START + rf"(?:[\s|\u2013-]*\d){{{width - 1}}}" + CARD_END) for width in (16, 15, 14, 13)))
+# Match on the original layout. Substituting a card as soon as it matches
+# can make an overlapping number impossible to recognize. In an ambiguous
+# row both matches need protection, including any digits unique to either.
+CARD_FORMS = tuple(re.compile(rf"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){{{width - 1}}}(?!\d|\.\d)")
+                   for width in (16, 15, 14, 13))
+
+
+def card_spans(pattern, text):
+    start = 0
+    while m := pattern.search(text, start):
+        if privacy.luhn(m[0]):
+            yield m.span()
+        start = m.start() + 1
 
 
 def masked_number(value):
@@ -367,19 +374,23 @@ def masked_number(value):
 
 
 def protect_numbers(text):
-    for pattern in CARD_FORMS:
-        pieces, start, cursor = [], 0, 0
-        while m := pattern.search(text, start):
-            if not privacy.luhn(m[0]):
-                # A preceding number may have consumed the first group of a card.
-                start = m.start() + 1
-                continue
-            pieces.append(text[cursor:m.start()])
-            pieces.append(masked_number(m[0]))
-            start = cursor = m.end()
-        if pieces:
-            text = "".join(pieces) + text[cursor:]
-    return SOCIAL_WRAP.sub(lambda m: masked_number(m[0]), text)
+    if len(text) < 11:
+        return text
+    social = (m.span() for m in SOCIAL_WRAP.finditer(text))
+    cards = (card_spans(pattern, text) for pattern in CARD_FORMS)
+    # Merge the five ordered streams without storing every match in a sheet.
+    pieces, start, end = [], 0, 0
+    for a, b in heapq.merge(social, *cards):
+        if a >= end:
+            if end:
+                pieces.append(masked_number(text[start:end]))
+            pieces.append(text[end:a])
+            start = a
+        end = max(end, b)
+    if not end:
+        return text
+    pieces.extend((masked_number(text[start:end]), text[end:]))
+    return "".join(pieces)
 
 
 def protected_rows(rows):
