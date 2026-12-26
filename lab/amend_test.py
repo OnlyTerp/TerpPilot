@@ -140,6 +140,7 @@ becomes("Add open Slack and wait ten seconds to stream mode", O, D, V, T, "open 
 becomes("Add say sorry to stream mode", O, D, V, T, "say sorry")
 becomes("Add turn on do not disturb to stream mode", O, D, V, T, "turn on do not disturb")
 for x in """add open Slack to stream mode, never mind|add open Slack to stream mode, no don't|add open Slack to stream mode, wait|remove step two from stream mode, scratch that|remove step two from stream mode no|remove step three, not step two, from stream mode
+replace step two in stream mode with open Paint. Do not do that.|rename stream mode to work, do not do it|replace step two in stream mode with open Paint, dont do that
 add open Slack not Teams to stream mode|add open Microsoft Word, no, Excel to stream mode|add open Slack after step two, no wait, open Teams to stream mode|rename stream mode to big show no wait podcast|copy stream mode as late show, no, early show|add tell Sam sorry, running late to stream mode
 add tell Sam no worries to stream mode|delete, I mean, don't delete step two from stream mode|add open Slack instead of Discord to stream mode|remove step two from stream mode, wait, I'm not sure|add turn the lights off, I mean on to stream mode""".replace("\n", "|").split("|"):
     ok("not certain: " + x, quick(x) is None, quick(x))

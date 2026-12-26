@@ -138,6 +138,8 @@ def pieced(kind, left, old, middle, new, after):
         return True                                     # "9 to 5, no, 9 to 6"
     if kind != 2:
         return False
+    if re.search(r"(?<!\w)[-−] ?$|\b(?:minus|negative) $", left, re.I):
+        return True                                     # "-5, no, 2" must not become -2
     of = None if middle.split() else re.match(r" of (us|you|them|these|those)?([^,.!?;\n]*)", after, re.I)
     then = of[2].casefold().split() if of else []
     if VERBS & set(then) or then and of[1] and then[0] not in JOINS:
@@ -285,7 +287,9 @@ def mended(text, own, ordinary):
             """How much these words sound like it, or 0 when they are not meant, and how long they are."""
             if text[parts[i].start()].casefold()[:1] not in ("_", key[0]):             # most words, and this runs at every reading
                 return 0, 0
-            was = re.sub(r"['’]s$", "", text[parts[i].start():parts[i + n - 1].end()])
+            was = text[parts[i].start():parts[i + n - 1].end()]
+            if not right.casefold().endswith(("'s", "’s")):        # the 's may be part of the name itself
+                was = re.sub(r"['’]s$", "", was)
             got = flat(was)
             if set(re.findall(r"[^\w\s'’-]", was)) - set(right) or not got:                  # not across a comma
                 return 0, 0
@@ -348,6 +352,8 @@ def same_meaning(before, after):
         for wrong, right in (("nothing", "anything"), ("nobody", "anybody"), ("no more", "anymore")):          # "don't have nothing" is one no, not two
             t = re.sub(rf"(\bnot\b[^.,;!?\n]*)\b{wrong}\b", rf"\1{right}", t, flags=re.I)
         t = re.sub(r"\bwell\b", "good", t)
+        # Count a sign with the numbers, before words.numbers takes out punctuation: -5 is not 5, nor is 2.5 the same as 2/5.
+        t = re.sub(r"[$€£%]|[-+−](?=\s*[$€£]?\d)|(?<=\d)(?:[.:/]|,(?!\d{3}(?!\d)))(?=\d)", lambda m: f" sign{ord(m[0])} ", t)
         return [w for w in words.numbers(re.sub(r"['’](?:m|re|ll|ve|d)\b", "", t)) if w not in LOOSE]
     a, b, at = parts(before), parts(after), 0
     hard = lambda ws: [w for w in ws if w in NOTS or any(ch.isdigit() for ch in w)]

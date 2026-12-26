@@ -348,7 +348,9 @@ class Weather:
 
     def meant(self, text):
         """The day, the town and what about it. Nothing unless every word of it is understood."""
-        text = re.sub(r" in (?:degrees )?(?:celsius|fahrenheit)\b", "", text)
+        unit = re.search(r" in (?:degrees )?(celsius|fahrenheit)\b", text)
+        if unit:
+            text = text[:unit.start()] + text[unit.end():]
         days = DAY.findall(text)
         if len(days) > 1:
             return None
@@ -367,7 +369,7 @@ class Weather:
                         return None
                     if not days and re.match(r"is it (?:still )?(?:raining|pouring|drizzling|snowing)", said):
                         days = ["now"]
-                    return {k: v for k, v in dict(day=days[0] if days else "", place=town, about=about).items() if v}
+                    return {k: v for k, v in dict(day=days[0] if days else "", place=town, about=about, unit=unit and unit[1]).items() if v}
         return None
 
     # ---- the answer
@@ -394,7 +396,7 @@ class Weather:
         if his and step.get("town") == "":
             self.keep(town=None)
             return "Okay, I forgot your town."
-        kept, want = self.kept(), {k: str(step[k]) for k in ("day", "about") if step.get(k)}
+        kept, want = self.kept(), {k: str(step[k]) for k in ("day", "about", "unit") if step.get(k)}
         name = " ".join(str(step.get("town") or step.get("place") or "").split())[:60]
         waits = bool(self.want and time.time() - self.want[0] < OPEN)
         home = bool(name) and (bool(his and step.get("town")) or not his and waits)
@@ -407,7 +409,10 @@ class Weather:
         if home:
             self.keep(town=town, knows=kept["knows"] or parts.stays())
             self.want = None
-        text = self.sky(town).say(want.get("day"), want.get("about"), full=home or town.get("rare") and bool(name))
+        sky = self.sky(town)
+        if want.get("unit") in ("celsius", "fahrenheit"):
+            sky.unit = dict(sky.unit, f=want["unit"] == "fahrenheit")
+        text = sky.say(want.get("day"), want.get("about"), full=home or town.get("rare") and bool(name))
         self.last = time.time(), dict(want, **(dict(place=name) if name and not home else {}))
         return text
 

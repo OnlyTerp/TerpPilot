@@ -75,8 +75,14 @@ for code, text, want in (("de", "Such nach meinem Mietvertrag", None), ("de", "S
                          ("es", "Busca en internet un fontanero", "google results for un fontanero"), ("fr", "Cherche des vols pour Oslo", "results for des vols pour oslo"), ("it", "Cerca voli per Oslo", "results for voli per oslo")):
     tongue.use(code); got = reflex.find(tongue.en(text), Page(), desktop=Desktop()); check("and in the other languages: " + text, (got and got.name) == want, got)
 tongue.use("en")
+for code, text in (("es", "Busca vuelos baratos en internet"), ("fr", "Cherche des vols pas chers sur internet"), ("pt", "Pesquisa voos baratos na internet"), ("it", "Cerca voli economici su internet"),
+                    ("es", 'Busca "vuelos baratos en internet"'), ("es", "Busca mi número de cuenta en internet")):
+    tongue.use(code); got = reflex.find(tongue.en(text), Page(), desktop=Desktop()); check("the web is not this site: " + text, got is None, got)
+tongue.use("en")
 class Has(Desktop):
-    def has(s, name): return name == "discord"
+    def has(s, name): return name in ("discord", "outlook", "in touch")
+for text in ("search in Outlook for the address", "search on Outlook for the meeting", "search through Outlook for the invite", "search In Touch for the invoice"):
+    check("he said where to search: " + text, reflex.find(text, Page(), desktop=Has()) is None)
 check("nor is what he wants looked up in a program he has", reflex.find("search discord for the address", Page(), desktop=Has()) is None and reflex.find("search gifts for dad", Page(), desktop=Has()).name == "results for gifts for dad")
 for text, what in {"search the web for lease": "lease", "search the internet for lease law": "lease law"}.items():
     got = at_once(text); check("the web is the web, and not this site: " + text, got == [("site", "google results for " + what)], got)

@@ -135,7 +135,7 @@ def is_scrap(text):
     return len(said) == 1 and said[0] in SCRAPS
 
 
-THEN = re.compile(r"(?:\b(?:and|then)\b|,)(?: (?:and|then|also|please|just|there|in it|(?:can|could|would|will) you|now|after that|afterwards|finally|go ahead and|i (?:want|need) you to|uh|um|uhm)\b,?){0,5}+ (draw|sketch|paint|write|type|put|add|make|create|set|start|play|pause|search|find|look|go|open|close|click|press|scroll|read|tell|show|send|save|copy|paste|fill|turn|move|change|rename|delete|remove|pick|select|calculate|check|give|summarize|explain|(?:summarise|describe|print|download|email|translate|share|reply|refresh|reload|mute|unmute|unpause|resume|skip|follow|(?<!, )like|buy|submit|export|drag|switch|maximize|minimize|archive|star|bookmark|upload|attach|highlight)"
+THEN = re.compile(r"(?:\b(?:and|then)\b|,)(?>(?: (?:and|then|also|please|just|there|in it|(?:can|could|would|will) you|now|after that|afterwards|finally|go ahead and|i (?:want|need) you to|uh|um|uhm)\b,?){0,5}) (draw|sketch|paint|write|type|put|add|make|create|set|start|play|pause|search|find|look|go|open|close|click|press|scroll|read|tell|show|send|save|copy|paste|fill|turn|move|change|rename|delete|remove|pick|select|calculate|check|give|summarize|explain|(?:summarise|describe|print|download|email|translate|share|reply|refresh|reload|mute|unmute|unpause|resume|skip|follow|(?<!, )like|buy|submit|export|drag|switch|maximize|minimize|archive|star|bookmark|upload|attach|highlight)"
                   r"(?= (?:it|that|this|these|those|them|the|my|me|a|an|to|all|every|everyone)\b))\b", re.I)          # "open the invoice and print it": only opened is not done
 
 

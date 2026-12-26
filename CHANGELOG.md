@@ -46,6 +46,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Every five minutes for an hour" no longer rings for ever, and "delete all reminders" leaves the timer for the pasta alone.
 - **"Be quiet and open YouTube" does both.** And "shut up Kyle" is not taken as meant for it.
 - **Corrections and lists of orders.** "Open Word, open Excel, open Spotify" opens all three, "close Notepad, don't close the calculator" leaves the calculator open, and "volume up ten" is ten more, not ten.
+- **"Please don't" and "only if I say go" count behind a pause, too.** "Search for cats. Please don't." and "Only if I say go. Close this tab." were done at once. "Search in Outlook for the invite" no longer searches the page in front if you have Outlook, "play music on Spotify" leaves the song that you paused on YouTube alone, and "what's the temperature in Celsius?" is answered in Celsius.
 - **Reminders and notes.** "Dentist on Tuesday the 29th at 3" does not ring today, "every day until Friday" does not ring for ever, and "take a note, never mind" saves nothing. Where it is not sure, a model reads the sentence.
 - **What you had copied is still there** after it draws or pastes for you: text, pictures, files and Excel cells, also when you stop it halfway.
 - **"Sent" comes as soon as your message stands in the chat.** A chat with an AI says "Working..." while it answers, and TerpPilot waited ten seconds for that to end. "Sending..." and "Queued" are still waited for.
@@ -104,6 +105,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - A key of another service that you name to the setup moves to that service. In a hotel's Wi-Fi you are told to sign in there first, not to switch the router off.
 - "What came in" shows all of it, without what is settled by now. The Usage page counts no night with the lid closed as a call.
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
+- Dictation: a name in your word list may end in 's, "it is minus five, no, two" stays as you said it, and tidying up never makes 5 out of -5 or £25 out of $25. A price with a comma, such as 12,50 €, is read out with its cents.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
 - A slider with two handles, such as "price from ... to ...": a handle that is held up by the other one is no longer pulled the wrong way for a moment.
 - "Envoyer Ctrl+Alt+Suppr" in a French menu is a name of its own, not "Envoyer" with a shortcut behind it.

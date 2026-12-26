@@ -83,7 +83,7 @@ SPLITS = {"Search for running shoes and then close the other tab": ["Search for 
           'Write "Stop. Open the door."': ['Write "Stop. Open the door."'], "Type 'open and close' and press enter": ["Type 'open and close'", "press enter"],
           "Print this page. Close the tab.": ["Print this page.", "Close the tab."], "Email Sam I'm late. Open YouTube.": ["Email Sam I'm late.", "Open YouTube."], "Order is late. Open the tracker": ["Open the tracker"],
           "Turn it up. Then turn it up some more.": ["Turn it up.", "Then turn it up some more."], "Mute the video. Unmute the video in the other tab.": ["Mute the video.", "Unmute the video in the other tab."], "Close this. Close this tab.": ["Close this tab."]}
-LEFT = {"open the invoice and print it": "print it", "open Paint and, um, draw me a mouse": "draw me a mouse", "open the post and like it": "like it", "open Spotify and after that play jazz": "play jazz", "open Mix and Match": "", "open the file and print queue": "", "open the thing, like the big folder": ""}
+LEFT = {"open the invoice and print it": "print it", "open Paint and, um, draw me a mouse": "draw me a mouse", "open the post and like it": "like it", "open Spotify and after that play jazz": "play jazz", "open Notes and go ahead and type hello": "type hello", "open Notes and go ahead and sing": "", "open Mix and Match": "", "open the file and print queue": "", "open the thing, like the big folder": ""}
 GOODBYE = ["hang up", "okay goodbye", "thanks, that's all, bye"]
 NO_GOODBYE = ["turn it off", "say goodbye to Sam for me", "shut down the PC", "thank you", "that's it"]
 

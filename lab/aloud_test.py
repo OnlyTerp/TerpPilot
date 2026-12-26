@@ -22,6 +22,7 @@ for text, want in {
     "The meeting is at 14:30 on 2026-12-23.": "The meeting is at 2 30 P M on December 23, 2026.",
     "From 9:05 a.m. to 3:00 PM": "From 9 oh 5 A M to 3 P M", "He left at 4 p.m.": "He left at 4 P M.", "On 12/25/2026 or by 12/25": "On December 25, 2026 or by December 25",
     "It costs $1,250.50, down from $1.2M.": "It costs 1,250 dollars and 50 cents, down from 1.2 million dollars.", "$0.99, €3 and £3.01": "99 cents, 3 euros and 3 pounds and 1 penny",
+    "12,50 € and €0,01": "12 euros and 50 cents and 1 cent", "1.234,56 € or 1\u202f234,56 €": "1,234 euros and 56 cents or 1,234 euros and 56 cents", "€1,234.56": "1,234 euros and 56 cents",
     "A plan for $5/month, or a $5 coupon": "A plan for 5 dollars a month, or a 5 dollar coupon", "$10-20 or 20€": "10 to 20 dollars or 20 euros", "He owes -$20": "He owes minus 20 dollars",
     "See https://github.com/OnlyTerp/TerpPilot/issues/12?tab=all#x for more.": "See a page on github dot com for more.", "Go to example.com/pricing.": "Go to example dot com slash pricing.",
     "Mail ada.lovelace@example.com today.": "Mail ada dot lovelace at example dot com today.",
