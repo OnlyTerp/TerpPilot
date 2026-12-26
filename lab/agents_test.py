@@ -17,7 +17,7 @@ from agents import APPS, ME, NOTE, Agents, brief, promises, spoken, upto        
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, NotOpen, receipt_for      # noqa: E402
 from agent_connect.hub import Hub                                               # noqa: E402
 
-SCRATCH = Path(SCRATCH + "/agents")
+SCRATCH = Path(SCRATCH) / f"agents-{os.getpid()}"
 
 
 class Host:
@@ -109,6 +109,19 @@ def offline():
     print("not here:", fails(lambda: a.find("the video edit one in Grok Bot"), "cannot send messages to grok bot"))
     a.hub.apps["grok"] = kept
     fails(lambda: a.find("the banana one"), "banana")
+    real = apps["claude"].list; apps["claude"].list = lambda limit=20: [dict(r, title={"c1": "Invoice 142", "c3": "Release 2.10 notes"}.get(r["id"], r["title"])) for r in real(limit)]        # nearly the same number is another one
+    fails(lambda: a.find("the invoice 42 chat in Claude"), "invoice 42"); fails(lambda: a.find("the invoice 1420 chat"), "invoice 1420"); assert (who("the invoice 142 chat"), who("the invoyce 142 chat"), who("the release 2.10 one")) == ("c1", "c1", "c3")
+    for other in ("2.1", "2.2", "2.11", "10.2", "10.10"): fails(lambda: a.find(f"the release {other} chat in Claude"), "release")
+    apps["claude"].list = lambda limit=20: [dict(r, title={"c1": "Invoice 142 issue 42", "c3": "C1234"}.get(r["id"], r["title"])) for r in real(limit)]
+    fails(lambda: a.find("the invoice 42 chat in Claude"), "invoice 42")
+    fails(lambda: a.find("the B1234 chat in Claude"), "b1234")
+    assert who("the C1234 chat") == "c3" and who("the invoice 142 issue 42 chat") == "c1"
+    apps["claude"].list = lambda limit=20: [dict(r, title="Invoice 42 of 2026") if r["id"] == "c1" else r for r in real(limit)]
+    assert who("the invoice 42 chat") == who("the invoice 42 of 2026 chat") == "c1"
+    for request, title in (("case 77 issue 77", "Case 77 issue 7"), ("release 2.10", "Release 12.2.10")):
+        assert not Agents.fit(agents.spelled(request), [dict(title=title)])
+        assert Agents.fit(agents.spelled(request), [dict(title=request + " notes")])
+    apps["claude"].list = real
 
     a.serve(dict(do="agent", act="send", to="the research bot", text="Check the top posts"))
     assert apps["grok"].sent == [("g1", "Check the top posts", ME, NOTE)] and not h.asked

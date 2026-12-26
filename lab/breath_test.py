@@ -2,7 +2,7 @@
 
     python lab/breath_test.py        no sound, no model, no window. Seconds
 """
-import sys, time
+import sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 HERE = Path(__file__).resolve().parent
@@ -52,6 +52,8 @@ for think, least, most in ((.05, .05, .35), (2.0, .4, .7)):       # the brain is
 def once():
     c = call(); says(c, "Send the invoice."); says(c, "To Karen.", .8); time.sleep(.9); c.s.state = "over"; return [k["text"] for _, kind, k in c.log if kind == "heard"] == ["Send the invoice. To Karen."], c.log
 timed("waits for the rest", once)
+c = call(think=3.0); says(c, "Look for the invoice in"); c.s.stop(); says(c, "Open the calculator.")
+check("Stop during a pause: the next request begins with its own words", c.s.piece[0] == "Open the calculator.", c.s.piece); c.s.state = "over"
 
 def slow_speaker(before):
     """He always stops for a second in the middle. Closed after the first half, or did it wait?"""
@@ -119,19 +121,85 @@ end = time.time() + 5
 while time.time() < end and (e.model or e.talking): time.sleep(.01)
 check("the model is gone in the middle of a sentence: he does not count as talking for ever", (e.model, e.talking, over) == (None, False, ["nothing"]), (e.model, e.talking, over)); ears.read, ears.load = had
 
-def hung_up():
+def hung_up(late=False):
     """He hangs up, or the line drops, in the middle of a sentence: no quiet comes after it, the microphone is just gone."""
     was, ears.read, heard = ears.read, lambda model, sound, likely=None: str(round(len(sound) / 16000, 1)), []        # what it hears is how long it was
+    if late:
+        reading, back, read = threading.Event(), threading.Event(), ears.read
+        ears.read = lambda *a: (reading.set(), back.wait(5), read(*a))[-1]
     c = call(); s = c.s; s.ears = e = ears.Ears(lambda text, *t: heard.append((s.state, float(text))), Fake(), whole=True, nothing=lambda: None); e.up.wait(5); talk, calm = ((x * 32767).astype(np.int16) for x in (noise[:12800], np.zeros(8000)))
     s.stop, s.push, s.log, s.file, s.dictation, s.voice, s.speakers, s.wake = lambda **k: None, lambda **k: None, lambda *a, **k: None, None, Fake(on=False), Fake(hang_up=lambda: None), Fake(clean=lambda data: data), None
     s.desktop.eager, s.held = False, 0.0
     def mic(*what):
         for x in np.array_split(np.concatenate(what), 9): s.sound(x.tobytes())
         time.sleep(.4)
-    s.state = "live"; mic(calm, talk); before = e.talking; s.finish("he hung up"); time.sleep(.4); after = e.talking
+    s.state = "live"; mic(calm, talk)
+    if late: s.sound(calm.tobytes()); blocked = reading.wait(3)
+    before = e.talking; s.finish("he hung up")
+    if late: s.state = "live"; back.set()        # the last words of the old call come back only now
+    time.sleep(.4); after = e.talking
     s.state = "live"; mic(talk, calm); s.state = "over"; e.close(); ears.read = was; new = [n for state, n in heard if state == "live"]
-    return before and not after and len(new) == 1 and new[0] < 1.4, (before, after, heard)
+    return (not late or blocked) and before and not after and len(new) == 1 and new[0] < 1.4, (before, after, heard)
 timed("he hangs up in the middle of a sentence: it is not the beginning of the next call", hung_up)
+timed("the next call opens before his last words come back: only the new words count", lambda: hung_up(True))
+
+def stopped():
+    """The Stop button interrupts a read, without closing this call. Only the next breath gets through."""
+    reading, back, fresh = threading.Event(), threading.Event(), threading.Event()
+    was, heard, s = ears.read, [], call().s
+    def read(*a):
+        if reading.is_set():
+            return "fresh"
+        reading.set()
+        back.wait(5)
+        return "old"
+    def deliver(text, *t):
+        heard.append(text)
+        if text == "fresh":
+            fresh.set()
+    ears.read = read
+    s.ears = e = ears.Ears(deliver, Fake(), whole=True)
+    try:
+        chunk = (sound * 32767).clip(-32768, 32767).astype(np.int16).tobytes()
+        e.up.wait(3)
+        e.feed(chunk)
+        blocked = reading.wait(3)
+        s.stop()
+        e.feed(chunk)
+        back.set()
+        check("Stop while reading: only the new request reaches this same call", blocked and fresh.wait(3) and s.state == "live" and heard == ["fresh"], heard)
+    finally:
+        back.set()
+        e.close()
+        s.state, ears.read = "over", was
+stopped()
+
+def delivering(stage):
+    """Stop after recognition but before local playback checks or the final handoff to the planner return."""
+    s, sent, blocked, back = call().s, [], threading.Event(), threading.Event()
+    def hold(*a):
+        blocked.set()
+        back.wait(5)
+        return False
+    s.jobs.put = sent.append
+    text, at = "Open the calculator.", time.perf_counter()
+    if stage == "playback":
+        s.played = hold
+        deliver = lambda: s.turn_here(text, at - .5, at)
+    else:
+        s.beside, s.piece = hold, (text, at)
+        deliver = lambda: s.turn_over(text, at, s.epoch)
+    returned = threading.Event()
+    worker = threading.Thread(target=lambda: (deliver(), returned.set()), daemon=True)
+    worker.start()
+    paused = blocked.wait(3)
+    s.stop()
+    back.set()
+    worker.join(3)
+    check("Stop during " + stage + ": no old request enters the new queue", paused and returned.is_set() and not s.piece[0] and not sent, (s.piece, sent))
+    s.state = "over"
+delivering("playback")
+delivering("handoff")
 
 c = call(think=.05); c.s.ears.sure = .1; at = says(c, "The total looks wrong."); time.sleep(.9); check("the sound says that more is coming", not c.closed(), c.log); c.s.state = "over"
 

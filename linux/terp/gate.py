@@ -175,6 +175,10 @@ _FRONT = re.compile(r"\W*(?:(?:ja|oui|s[ií]|sim|jetzt|maintenant|ahora|agora|or
 
 
 def _foreign(t: str) -> bool:
+    # Both lists contain words. Picture-only buttons are checked separately
+    # by _ICON, even when a label has no letters in any script.
+    if not re.search(r"\w", t):
+        return False
     return bool(_ABROAD.search(t) or _FRONT.match(t))
 
 

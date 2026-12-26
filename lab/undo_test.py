@@ -240,6 +240,44 @@ def twins(first="", second="his other note", more=0):
     finally: undo.there, undo.native = was
 check("app: two boxes without a name: the text of the other one does not come into this one", lambda: all(twins(a, b) == ([(1, a)], (True, "Put back the text in the box.")) or print("    ", a, b, twins(a, b)) for a, b in (("", "his other note"), ("", ""), ("my list. ", ""), ("my list. ", "his other note"))))
 check("  and with one more of them since, it leaves it and says so", lambda: twins(more=1)[0] == [] and "several boxes" in twins(more=1)[1][1])
+def interrupted(later, stream=True, failed=False, replacement=None):
+    """A stop can skip the normal callback. The old value and what landed are known before the next request."""
+    row = dict(id=1, role="Edit", label="Note", value="old")
+    w = types.SimpleNamespace(at=dict(window_id=1), app="own.exe", rows={1: row}); w.read = lambda: w
+    acts, was = [], (undo.there, undo.native)
+    me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, act=lambda step, window: acts.append(step["value"]))
+    me.past.begin(); undo.there, undo.native = lambda h: True, types.SimpleNamespace(kind=lambda h: "Own")
+    try:
+        value = types.SimpleNamespace(text="abcdefghi") if stream else "abcdefghi"
+        if replacement:
+            old, selection, written, intended = replacement
+            row["value"] = old
+            w.marked = lambda box: selection
+            done = undo.about(me, dict(do="type", text=types.SimpleNamespace(text=intended)), w, row)
+            row["value"] = written
+        else:
+            done = undo.about(me, dict(do="set", id=1, value=value), w, row)
+            row["value"] = "abcdef"
+        if failed: done(None)
+        undo.finished(me)
+        row["value"] = later
+        return acts, undo.take(me, dict(do="undo"))
+    finally: undo.there, undo.native = was
+def stopped_replacement():
+    old = "Before the original long passage after."
+    selection = ("the original long passage", " after.")
+    shown, intended = "Before Replacement so far after.", "Replacement so far and some more"
+    def acts(now=shown, picked=selection, landed=shown, failed=False):
+        return interrupted(now, failed=failed, replacement=(old, picked, landed, intended))[0]
+    return (acts() == [old] and acts(failed=True) == [old] and not acts(shown + " more")
+            and not acts(picked=None) and not acts(picked=("wrong", " after."))
+            and not acts(landed="Before His edit after.") and not acts(landed="Before Replacement so far later."))
+check("a streamed replacement shorter than the selection goes back only while its exact result remains", stopped_replacement)
+for stream, failed in ((True, False), (True, True), (False, True)):
+    check(f"interrupted text goes back as it landed (stream={stream}, failed={failed})", lambda: interrupted("abcdef", stream, failed)[0] == ["old"])
+    check("  a shorter or longer prefix he wrote afterwards stays", lambda: all(not acts and not result[0] and "left it" in result[1] for acts, result in
+          (interrupted(text, stream, failed) for text in ("abc", "abcdefgh", "abcdef "))))
+
 def table(change, step=dict(do="set", id=99, value="14"), items=("Honey", "Tea", "Rice"), at=0, end=""):
     """A box is open in the cell In stock of one row and gets 14. Then change(rows, open) does something, and he says undo that."""
     lines, acts, w = [[x, shelf, n] for x, shelf, n in zip(items, ("C2", "B1", "D1"), ("17", "14", "31"))], [], types.SimpleNamespace(at=dict(window_id=1), app="own.exe")
@@ -254,7 +292,9 @@ def table(change, step=dict(do="set", id=99, value="14"), items=("Honey", "Tea",
     finally: undo.there, undo.native = was
 one, typed = ("In stock Row 1", "17"), dict(do="type", text="14")
 def sorts(lines, draw): lines.sort(key=lambda x: x[0], reverse=True); draw()
+def corrected(lines, draw): lines[0][2] = "13"; draw()
 for name, change, want, how in (
+        ("he corrected 14 to 13 by hand", corrected, None, {}),
         ("the box is closed since", lambda lines, draw: draw(), one, {}), ("the box is open in another row by now, which says 14 as well", lambda lines, draw: draw(1), one, {}), ("the table has been sorted: the row is found by its name", sorts, ("In stock Row 3", "17"), {}),
         ("sorted, and the program says behind each cell whether it is", sorts, ("In stock Row 3, Not sorted.", "17"), dict(end=", Not sorted.")), ("two rows of that name: the one with the same shelf", sorts, ("In stock Row 2", "17"), dict(items=("Honey", "Tea", "Honey"))), ("the row is gone", lambda lines, draw: (lines.pop(0), draw()), None, {}),
         ("typed into the box, which is still open", lambda lines, draw: draw(0), one, dict(step=typed)), ("typed, and the box is open in another row that says the same", lambda lines, draw: draw(1), None, dict(step=typed))):
@@ -266,6 +306,73 @@ def saved_in(sub): (sub / "draft.txt").write_text("one and an hour of work")
 def renamed(sub): os.rename(sub / "draft.txt", sub / "final.txt")
 def added_in(sub): (sub / "new.txt").write_text("")
 check("a copied folder he has worked in since: left alone, and he hears why", lambda: all([worked_in(x) for x in (saved_in, renamed, added_in)]))
+
+def edited_copy():
+    from unittest.mock import patch
+    folder = ROOT / "edited copy"
+    folder.mkdir()
+    p = folder / "draft.txt"
+    def approve(*args):
+        old = p.stat()
+        p.write_bytes(b"two")
+        os.utime(p, ns=(old.st_atime_ns, old.st_mtime_ns))
+        return True
+    with patch.object(system, "bin_takes"), patch.object(system, "recycle") as recycle:
+        for target in (p, folder):
+            p.write_bytes(b"one")
+            me = types.SimpleNamespace(past=undo.Past(), check=lambda: None)
+            me.past.begin()
+            undo.made(types.SimpleNamespace(terppilot=me, approve=approve), target, "the copy")
+            ok, said = undo.take(me, dict(do="undo"))
+            if ok or "changed" not in said or recycle.called or p.read_bytes() != b"two":
+                return False
+    return True
+check("an edit during approval with the same length and date protects the copy and its folder", edited_copy)
+
+def stopped_copies():
+    from unittest.mock import patch
+    source, dest = ROOT / "batch", ROOT / "batch copies"
+    source.mkdir(); dest.mkdir()
+    folder = source / "album"
+    (folder / "empty").mkdir(parents=True)
+    (folder / "photo.txt").write_bytes(b"one")
+    for name in ("edited", "unreadable", "finished", "later"):
+        (source / name).write_bytes(b"one")
+    me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, halted=False)
+    me.past.begin()
+    part = system.System.__new__(system.System)
+    part.host = types.SimpleNamespace(terppilot=me, approve=lambda *args: True)
+    part.files = types.SimpleNamespace(where=lambda _: [dest], places={"documents": [dest]}, dirty=set())
+    part.found = [str(source / x) for x in ("album", "edited", "unreadable", "finished", "later")]
+    part.every, part.fresh, part.kept, part.down = [], 0, dict(done=[]), 0
+    digest, pour = undo.file_digest, system.poured
+    def read(path, stopped):
+        if Path(path) == source / "unreadable":
+            raise OSError("no evidence")
+        return digest(path, stopped)
+    def interrupt(a, b, stopped):
+        result = pour(a, b, stopped)
+        if Path(a) == source / "finished":
+            me.halted = True
+            part.stop()
+            p = dest / "edited"
+            old = p.stat()
+            p.write_bytes(b"two")
+            os.utime(p, ns=(old.st_atime_ns, old.st_mtime_ns))
+        return result
+    with patch.object(system, "poured", interrupt), patch.object(undo, "file_digest", read):
+        try:
+            part.do_file(dict(n="all", how="copy", to="documents"), None)
+            return False
+        except pc.Trouble as e:
+            if "stopped" not in str(e) or (dest / "later").exists():
+                return False
+    me.halted = False
+    with patch.object(system, "bin_takes"), patch.object(system, "recycle") as recycle:
+        undo.take(me, dict(do="undo"))
+        recycle.assert_called_once_with(str(dest / "album"), str(dest / "finished"))
+    return (dest / "edited").read_bytes() == b"two" and (dest / "unreadable").exists()
+check("Stop keeps completed copies undoable without claiming edits or unreadable content", stopped_copies)
 
 def after_undo(*backs):             # one request for each of these, the newest last, and then he says undo that as often as there are words
     me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, goal="undo that")
@@ -301,10 +408,14 @@ check("one of the files is open in a program: no second copy of it, nothing olde
 S.terppilot.past = undo.Past()
 def far():                          # the same between two drives, where moving is copying and then deleting
     base = ROOT / "far"; shutil.rmtree(base, True); base.mkdir(parents=True); a, b, real = str(base / "two.txt"), str(base / "other drive.txt"), os.path.splitdrive; Path(a).write_text("two")
-    os.path.splitdrive = lambda p: ("X:", "") if p == b else real(p); pour, system.poured = system.poured, lambda x, y, stopped: shutil.copyfile(x, y); S.terppilot.past.busy = True
-    try: locked("two.txt", lambda: S.sys.carry(a, b, True)); why = ""
+    os.path.splitdrive = lambda p: ("X:", "") if p == b else real(p); S.terppilot.past.busy = True
+    try:
+        with system.copy_handle(a) as handle:
+            assert handle           # Windows now denies deleting the actual source handle
+            S.sys.carry(a, b, True)
+        why = ""
     except pc.Trouble as e: why = str(e)
-    finally: os.path.splitdrive, system.poured, S.terppilot.past.busy = real, pour, False
+    finally: os.path.splitdrive, S.terppilot.past.busy = real, False
     return "open" in why and os.path.exists(a) and not os.path.exists(b) or print("    ", why, os.listdir(base))
 check("  and back to another drive there is no second copy either", far)
 def held_copy():                    # taking back a copy that is open in a program
@@ -429,6 +540,12 @@ try:
             [(on_text(text[i:i + 6]), time.sleep(.01)) for i in range(0, 700, 6)]; S.terppilot.halted = True; return text
         js("$('note').value=''"); time.sleep(.2); S.go("write something long", [slow]); time.sleep(.3); some = js("$('note').value"); r = go("undo that"); return 20 < len(some) and "word3" in some and js("$('note').value") == "" or print("   ", len(some), some[:60], "|", js("$('note').value")[:60])
     fresh(); check("page: stop in the middle of writing, undo that", cut_off)
+    def on_their_way():             # a busy page shows the last letters a moment later
+        real, seen = undo.full, []
+        undo.full = lambda w, row: (seen.append(1), real(w, row))[1][:-8 if len(seen) == 2 else None]
+        try: return cut_off() and len(seen) > 2
+        finally: undo.full = real
+    fresh(); check("page: the last letters come after the stop: they go, too", on_their_way)
     def cut_early():                # stopped after a few letters, and his own text begins with the same ones
         text = json.dumps(dict(do="set", id=slot("Note"), value="Dear Samuel, " + "word " * 90, add=True)); at_ = text.index("Dear") + 6
         def slow(on_text): on_text(text[:at_]); time.sleep(.6); S.terppilot.halted = True; return text
