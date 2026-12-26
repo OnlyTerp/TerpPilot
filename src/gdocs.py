@@ -80,6 +80,11 @@ def money(text):
 
 def held(want, got):
     """Is that what was put in? The bar shows a formula as it is written, and a date or a time in the sheet's own way."""
+    if str(want).lstrip().removeprefix("'").startswith("="):
+        def formula(text):              # spaces and capitals in quoted text are part of the value
+            parts = re.split(r"""("[^"]*"|'[^']*')""", str(text).strip().removeprefix("'"))
+            return [part if i % 2 else "".join(part.split()).casefold() for i, part in enumerate(parts)]
+        return formula(want) == formula(got)
     want, got = flat(want).removeprefix("'"), flat(got).removeprefix("'")
     if re.fullmatch(r"[-+\d.,$\u20ac\u00a3% ]+", want + got):       # 8,5 is not 85, and 5 dollars are not 5 euros
         if money(want) and money(got) and money(want) != money(got):
@@ -87,8 +92,6 @@ def held(want, got):
         want, got = (x.replace(".", "").replace(",", ".") if re.search(r",(?!\d{3}(?!\d))", x) else x for x in (want, got))
     if alike(want, got) or want[-1:] == got[-1:] == "%" and alike(want[:-1], got[:-1]):
         return True
-    if want[:1] == "=":
-        return "".join(want.split()).casefold() == "".join(got.split()).casefold()
     if DAYS.fullmatch(want) and KEPT.fullmatch(got):
         there = [int(x) for x in re.findall(r"\d+", got)]
         return all(int(x) in there or int(x) + (1900 if len(x) == 2 and int(x) > 29 else 2000) in there for x in re.findall(r"\d+", want))

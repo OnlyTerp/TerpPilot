@@ -4040,7 +4040,7 @@ class Server:
         if kind == "panel":
             return self.push(t="shell", do="open-panel", page=str(d.get("page") or "history"))
         if kind == "history":
-            return threading.Thread(target=lambda: self.push(t="history", rows=self.history()), daemon=True).start()
+            return threading.Thread(target=lambda: self.push(t="history", rows=self.history(), preview=past.preview() if (past := undo.past(s)) else None), daemon=True).start()
         if kind == "meter":
             return threading.Thread(target=self.metered, daemon=True).start()
         if kind == "sent" and d.get("agent") and "/" not in str(d["agent"]) and self.loop:        # with a slash in it, it is the key of a history: agentlog.py

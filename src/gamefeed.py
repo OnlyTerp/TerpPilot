@@ -471,15 +471,18 @@ class Gamefeed:
             raise Trouble(f"{e}, in the folder of {NAME[game]}")
         if self.there(at) != text:
             raise Trouble("the file is not there as I wrote it")
-        undo.note(self.host, "other", f"{NAME[game]} is disconnected.", lambda: self.disconnect(game) and None)
+        undo.note(self.host, "other", f"{NAME[game]} is disconnected.", lambda: self.disconnect(game, (at, text)) and None)
         return f"Done. {AFTER[game]}"
 
-    def disconnect(self, game):
+    def disconnect(self, game, written=None):
         """Takes out the file that it put there, and no other."""
         if game == "lol":
             return "There is nothing of mine in League. I only ask it when you ask me."
         at = self.place(game)
-        if not at or not self.there(at).startswith(OURS):
+        text = self.there(at) if at else ""
+        if written and (at, text) != written:
+            raise undo.Left(f"The file for {NAME[game]} has changed since, so I left it.")
+        if not text.startswith(OURS):
             return f"{NAME[game]} is not connected."
         try:
             at.unlink()

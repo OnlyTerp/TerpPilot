@@ -223,14 +223,18 @@ def his_tab():
     tabs = [1, 2]; w = types.SimpleNamespace(tabs=[dict(id=1), dict(id=2)], at=dict(window_id=1)); w.glance = lambda: types.SimpleNamespace(tabs=[dict(id=x) for x in tabs]); w.chord = lambda keys: tabs.append(3); tabs.remove(2); p.begin(); undo.on_pc(me, "close tab", w, {1, 2})
     return not none and written is None and kept == 1 and undo.take(me, dict(do="undo")) == (True, "Put back the tab I closed.") and tabs == [1, 3] and [d.said for d in p.done] == ["photo.png"] or print("    ", none, written, kept, tabs, p.done)
 check("he closed a tab himself: nothing else goes back for it, and one that I closed still does", his_tab)
-def twins(first="", second="his other note", more=0):
+def twins(first="", second="his other note", more=0, put=None, now=None):
     acts, w = [], types.SimpleNamespace(rows={n: dict(role="Edit", label="", value=v) for n, v in ((1, first), (2, second))}, at=dict(window_id=1), app="own.exe"); w.read = lambda: w
     me, was = types.SimpleNamespace(past=undo.Past(), check=lambda: None, act=lambda step, window: acts.append((step["id"], step["value"]))), (undo.there, undo.native); me.past.begin(); undo.there, undo.native = lambda h: True, types.SimpleNamespace(kind=lambda h: "Own")
     try:
-        done = undo.about(me, dict(do="type", text="hello world"), w, None); w.rows[1]["value"] = first + "hello world"; done(dict(do="type", text="hello world"))
+        step = dict(do="set", id=1, value=put) if put else dict(do="type", text="hello world")
+        done = undo.about(me, step, w, w.rows[1] if put else None); w.rows[1]["value"] = put or first + "hello world"; done(step)
+        if now is not None: w.rows[1]["value"] = now
         if more: w.rows[3] = dict(role="Edit", label="", value="")
         return acts, undo.take(me, dict(do="undo"))
     finally: undo.there, undo.native = was
+check("he changed 12 to 123: undo does not turn it into 53", lambda: not (got := twins("5", put="12", now="123"))[0] and "left it" in got[1][1] or print("    ", got))
+check("a number left alone goes back, and words he added stay", lambda: twins("5", put="12")[0] == [(1, "5")] and twins("red", put="blue", now="blue lamp")[0] == [(1, "red lamp")])
 check("app: two boxes without a name: the text of the other one does not come into this one", lambda: all(twins(a, b) == ([(1, a)], (True, "Put back the text in the box.")) or print("    ", a, b, twins(a, b)) for a, b in (("", "his other note"), ("", ""), ("my list. ", ""), ("my list. ", "his other note"))))
 check("  and with one more of them since, it leaves it and says so", lambda: twins(more=1)[0] == [] and "several boxes" in twins(more=1)[1][1])
 def table(change, step=dict(do="set", id=99, value="14"), items=("Honey", "Tea", "Rice"), at=0, end=""):

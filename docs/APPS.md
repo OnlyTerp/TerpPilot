@@ -89,6 +89,8 @@ On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday
 
 "Undo that", "undo the last three", "undo everything", "undo the rename", "put the volume back". Right after a request that can go back, a small **Undo** stands beside the bar for a few seconds. It does the same as saying "undo that".
 
+Open **History** first to see what Undo can try to put back, what stays and what is uncertain. The preview changes nothing. An edit you made since can still prevent Undo.
+
 It puts back text, files, windows, settings, sound and drawings, also files it put in the Recycle Bin. What you changed yourself since then stays as you left it. What was sent, posted or deleted for good cannot be taken back, and it says so. More than ten minutes later, "undo that" means your own last step in the app.
 
 What it asks before it does it: [You stay in charge](SAFETY.md).

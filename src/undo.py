@@ -160,7 +160,7 @@ class Past:
         """said: what is put back ("the text in Notes"), or a sentence for when it is. Without back: what was done ("I pressed Send"), because then that is all there is to say."""
         if self.busy and job is None:
             return None                 # putting back is not one more thing to put back
-        deed = Deed(at=time.time(), job=job or self.job, kind=kind, said=said, back=back, **{**dict(do=None, settle=None, waits=lambda: False), **more})
+        deed = Deed(at=time.time(), job=job or self.job, kind=kind, said=said, back=back, **{**dict(do=None, settle=None, waits=bool), **more})
         with self.lock:                 # agents add theirs from the background
             self.count += 1
             deed.n = self.count
@@ -192,6 +192,37 @@ class Past:
             if now - d.at < (DAY if kinds and d.kind == "files" else AGE) and (d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
         return [out[job] for job in sorted(out, reverse=True) if who in (None, self.names.get(job, ""))]      # what an agent did belongs to the request that started it
+
+    def preview(self):
+        """For History. Start with the newest request before leaving anything out: jobs() would ask agents and skip expired steps."""
+        done, now = self.done, time.time()
+        if not done or self.busy:
+            return
+        job = max(d.job for d in done)
+        deeds = [d for d in reversed(done) if d.job == job]
+        until = min((d.at + AGE for d in deeds if d.at + AGE > now), default=None)
+        if not until:
+            return
+        labels = dict(files="files", text="text", mail="mail", sound="sound", window="windows", setting="settings", clipboard="the clipboard", timer="timers", note="notes", list="lists", habit="routines", drawing="drawings", click="button presses", pick="selections", agent="agent work", event="calendar entries", tab="tabs", page="pages", went="where you were")
+        other = any(d.kind != "went" and d.at + AGE > now for d in deeds)
+        try_it, stays, old, unsure, stuck = [], [], [], [], False
+        for d in deeds:
+            name = labels.get(d.kind, "other steps")
+            if d.at + AGE <= now:
+                old.append(name)
+                continue
+            if d.kind == "went" and other or getattr(d.back, "nothing", False):
+                continue
+            if d.settle or d.waits is not bool or stuck and d.kind not in LOOSE:
+                unsure.append(name)
+            elif d.back is None:
+                stays.append(name)
+            else:
+                try_it.append(name)
+            stuck |= d.back is None or d.kind == "page"
+        text = " ".join(title.format(listed(items)) for title, items in (("Undo can try to restore {}.", try_it), ("Undo leaves {} alone.", stays), ("Time has run out for {}.", old), ("I am unsure about {}.", unsure)) if items)
+        if text:
+            return dict(text=text, until=until)
 
     def offer(self, job):
         """Would "undo that" put something back right now, and is it something of this request? Then the bar may show a button for it.
@@ -720,6 +751,8 @@ def wrote(me, window, row, id, was, ours, way="set"):
             raise Gone(f"{big(name)} is as it was already.")
         if flat(have) == flat(ours):
             part, instead, want = None, was, was
+        elif how == "set" and re.fullmatch(r"[+-]?\d[\d., ]*", flat(have)):
+            raise Left(f"You changed {name} since, so I left it.")
         elif len(mine) == 1:            # he wrote on, or it stands beside his own words: only my part goes
             part, left, right = mine[0][0], have[:mine[0].start()], have[mine[0].end():]
             marked = was.startswith(left) and was.endswith(right) and was[len(left):len(was) - len(right)]
