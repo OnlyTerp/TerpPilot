@@ -24,8 +24,7 @@ class Roll:
         if self.on and way == self.way:
             return
         self.stop()
-        shown = lambda: next((t["id"] for t in pages.tabs(page.at["window_id"]) if t["selected"]), None)
-        gone, tab = page.leaving(), shown()          # for the tab he said it in, before anything is read again
+        gone, other = page.leaving(), self.another(page.at["window_id"])          # for the tab he said it in, before anything is read again
         if not page.doc:
             page.steady()
         box = page.doc.CurrentBoundingRectangle if page.doc else None
@@ -38,7 +37,7 @@ class Roll:
         if gone():
             raise RuntimeError(pages.ELSEWHERE)
         self.on, self.way, self.starts = True, way, self.starts + 1
-        threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, self.starts, lambda: shown() != tab, gone), daemon=True).start()
+        threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, self.starts, other, gone), daemon=True).start()
         begun = time.perf_counter()
         while self.on and (took := time.perf_counter() - begun) < 4:
             time.sleep(.05)
@@ -57,6 +56,19 @@ class Roll:
     def stop(self):
         was, self.on = self.on, False
         return was
+
+    @staticmethod
+    def another(hwnd):
+        """Tells whether another tab is in front than at first. While the browser draws its tabs anew it names none, and that is no other tab."""
+        import page as pages
+        shown = lambda: next((t["id"] for t in pages.tabs(hwnd) if t["selected"]), None)
+        first = [shown()]
+
+        def other():
+            now = shown()
+            first[0] = first[0] or now
+            return now is not None and now != first[0]
+        return other
 
     def run(self, page, sign, mine, other, gone):
         import page as pages

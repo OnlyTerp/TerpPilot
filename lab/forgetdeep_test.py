@@ -128,7 +128,9 @@ def used(name, began=NOON - 3 * HOUR, spoke=NOON - 20 * MINUTE, more=False):
     for x, text in ((old, OLD + " l2"), (new, NEW)):
         clock[0] = x; add(text); s.notes.add(text.replace("l2", "m1")); s.terppilot.past.add("note", text)
     lister.save("shopping", lambda had, end: [x.replace(OLD + " l1", NEW + " cake") for x in had]); lister.save("ideas", lambda had, end: [NEW + end]); clock[0] = NOON
-    host.addons.update(lists=lister, pins=pins.Pins(host), memory=memory.Memory(host), weather=weather.Weather(host), habits=Fake(recent=[(old, OLD), (new, NEW)], late=Fake(drop=lambda: None), lock=threading.RLock(), state=dict(course={}), names={}, live={}, running=set(), stop=lambda: None, lesson=Fake(end=lambda: None), wake=None, jot=lambda: None, followed=lambda: None, show=lambda: None), inbox=Fake(forget=lambda: s.seen.append("inbox")))
+    habits = Fake(recent=[(old, OLD), (new, NEW)], late=Fake(drop=lambda: None), lock=threading.RLock(), state=dict(course={}), names={}, live={}, wake=None, show=lambda: None,
+                  running=set(), stop=lambda: s.seen.append("stop"), lesson=Fake(end=lambda: s.seen.append("lesson")), jot=lambda: s.seen.append("saved"), followed=lambda: s.seen.append("panel"))
+    host.addons.update(lists=lister, pins=pins.Pins(host), memory=memory.Memory(host), weather=weather.Weather(host), habits=habits, inbox=Fake(forget=lambda: s.seen.append("inbox")))
     system = host.addons["system"] = Fake(kept=json.loads((data / "system.json").read_text("utf-8")), found=[NEW], every=[NEW], clip=Fake(past=[NEW]), pulse=Fake(forget=lambda since: s.seen.append(since))); system.save = lambda: pc.keep(data / "system.json", json.dumps(system.kept))
     meter.book.open(data)
     agentlog.BOOK.all, sent.BOOK.list, sent.BOOK.agents = {}, [], []
@@ -187,6 +189,9 @@ check("without a call it says so and leaves everything", "no call" in fails(lamb
 
 # ---- a no, and what nobody can read ------------------------------------------------
 s.yes = False; model = lambda span: dict(do="privacy", act="forget", **{"for": span})
+from_pc = s.from_phone; s.from_phone = lambda: "practice phone"
+check("from a phone, even ten minutes need his yes on the PC", fails(lambda: say(s, "forget the last ten minutes")) and len(s.asked) == 1 and was == all_of(s.data.parent), s.asked)
+s.from_phone = from_pc; s.asked.clear()
 check("a model that wants to forget has to ask, and a no changes nothing", all(fails(lambda: s.p.serve(model(x), None)) for x in ("10 minutes", "today", "the last 2 hours", "past 3 days")) and len(s.asked) == 4 and was == all_of(s.data.parent), s.asked)
 s.asked.clear(); check("his own words ask when it is more than a day", fails(lambda: say(s, "forget the last 2 days")) and fails(lambda: say(s, "forget the last week")) and len(s.asked) == 2 and was == all_of(s.data.parent), s.asked)
 s.asked.clear(); s.yes = True; odd = ["", "0 minutes", "0 days", "-5 minutes", "everything", "a while", "minutes ago", "ten", "nine thousand days", "\n", "99999999999 days", "1e9 hours", "None", "today or so", "call me"]
@@ -202,6 +207,7 @@ check("what PRIVACY.md says of each file is what the list does", [n for n, _, g 
 source = {n for f in Path(ROOT).glob("*.py") for n in re.findall(r"""(?<!\w)(?:host\.data|self\.data|s\.data|\bdata)\)? / "([^"]+)\"""", f.read_text("utf-8"))}
 check("every file of data/ that the source names is on the list", len(source) > 35 and source - OWN <= {n for n, *_ in privacy.FILES}, source - {n for n, *_ in privacy.FILES})
 hold = open(s.data / "addons-data/deep/er/Grüße 日本.json", "rb"); told = fails(lambda: say(s, "Delete everything you have on me")); hold.close(); now = all_of(s.data); after = {top(n) for n in now}
+check("deleting everything stops what was running and ends an open lesson", "stop" in s.seen and "lesson" in s.seen and not s.host.addons["habits"].state["course"])
 check("another program holds one file, deep in a folder: he hears which, and the rest is gone", "addons-data" in told and after - {"calls"} == stays | {"addons-data"} and [n for n in now if top(n) == "addons-data"] == [str(Path("addons-data/deep/er/Grüße 日本.json"))], (told, after))
 told = say(s, "Delete everything you have on me"); after = all_of(s.data)
 check("said once more: nothing is left but what stays, and the empty log of this call", {n: x for n, x in after.items() if top(n) != "calls"} == {n: x for n, x in before.items() if top(n) in stays} and [x for n, x in after.items() if top(n) == "calls"] == [b""], after.keys())
