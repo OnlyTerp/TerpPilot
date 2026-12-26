@@ -2084,7 +2084,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             def fits(row):
                 name = os.path.basename(row[0])
                 stem, ext = os.path.splitext(name)
-                return words.same_numbers(step["words"], stem if re.match(r"\.[a-zA-Z]", ext) and ext[1:].casefold() not in terms else name)
+                return words.same_numbers(step["words"], stem if re.match(r"\.[a-zA-Z]", ext) and ext[1:].casefold() not in terms else name, filename=True)
             hits = sorted(hits, key=fits, reverse=True)          # "invoice 42" may have found a newer invoice 142 too
             if not fits(hits[0]):
                 how = "not all of your words fit"

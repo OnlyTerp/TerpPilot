@@ -87,6 +87,13 @@ w.timers.add(600, "Version 2.2")
 ok("both present: only the shorter version is selected", (w.step("cancel the Version 2.2 timer") or {}).get("cancel") == "Version 2.2")
 w.close()
 
+w = World("numbered names")
+for label in ("Version2_2025", "Version2 2025", "Invoice 42 2025", "Invoice 42 2025-04-01"):
+    w.timers.add(600, label)
+    name = "Version2" if label.startswith("Version") else "Invoice 42"
+    ok(f"a timer name is not a dated file: {label}", not w.step("pause the timer for " + name))
+w.close()
+
 w = World("versions"); w.timers.add(600, "Version 2.3")
 ok("one 2 cannot pause, extend or cancel version 2.3 as version 2.2", not any(w.step(text) for text in ("pause the version 2 2 timer", "add five minutes to the version 2 2 timer", "cancel the version 2 2 timer")))
 try: w.timers.cancel("version 2.2"); kept = False
