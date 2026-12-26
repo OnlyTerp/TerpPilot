@@ -708,6 +708,24 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(last?.line == mate && last?.ending == .checkmate)
     }
 
+    @Test func onlyAFreshScoreBesideTheResultCanContradictIt() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        let stale = ChessMatch.Board(see([("Your turn", 300, 100), ("1-0", 300, 145)]), [])
+        let line = "Checkmate. Black won"
+        let clean = ChessMatch.Board(see([(line, 300, 165)]), [])
+        let apart = ChessMatch.Board(see([(line, 300, 165), ("1-0", 300, 35)]), [])
+        let close = ChessMatch.Board(see([(line, 300, 165), ("1-0", 300, 145)]), [])
+        let bare = ChessMatch.Board(see([("Checkmate", 300, 100), ("1-0", 300, 35)]), [])
+        #expect(apart.finalScore(line, replacing: turn) == nil)
+        #expect(apart.confirmedEnding(line, replacing: turn, pending: clean) == .checkmate)
+        #expect(clean.confirmedEnding(line, replacing: turn, pending: apart) == .checkmate)
+        #expect(clean.confirmedEnding("Checkmate", replacing: turn, pending: bare) == .checkmate)
+        #expect(close.confirmedEnding(line, replacing: stale, pending: clean) == .checkmate)
+        #expect(clean.confirmedEnding(line, replacing: stale, pending: close) == .checkmate)
+        #expect(close.confirmedEnding(line, replacing: turn, pending: clean) == nil)
+        #expect(clean.confirmedEnding(line, replacing: turn, pending: close) == nil)
+    }
+
     @Test func aScoreNeedsAFreshLocalResult() {
         let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
         func board(_ result: String, _ score: String, _ x: Double = 300) -> ChessMatch.Board {

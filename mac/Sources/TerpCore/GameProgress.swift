@@ -472,7 +472,7 @@ enum ChessMatch {
                   (mate.ply + 1) / 2 >= (move?.number ?? 0),
                   prior.active.contains(where: { $0.near(mate.slot) }),
                   endings[key]?.allSatisfy({ $0.near(mate.slot) }) == true,
-                  localScores(replacing: prior).allSatisfy({ $0 == Self.mateScore(mate.ply) }),
+                  resultScores(for: key, replacing: prior).allSatisfy({ $0.value == Self.mateScore(mate.ply) }),
                   key == "checkmate" || Self.winner.full(key)?[1] == (mate.ply.isMultiple(of: 2) ? "black" : "white") else { return nil }
             // OCR is read first. A single printed pair inside a grouped AX
             // score supplies its own location, never an estimated bottom row.
@@ -595,6 +595,19 @@ enum ChessMatch {
 
         func localScores(replacing prior: Board) -> Set<String> {
             Set(scores.compactMap { score in prior.active.contains { $0.near(score.slot) } ? score.value : nil })
+        }
+
+        private func besideResult(_ slot: Slot, key: String, replacing prior: Board) -> Bool {
+            prior.active.contains { $0.near(slot) } && endings[key]?.contains { $0.near(slot) } == true
+        }
+
+        // A score can challenge an outcome only where it could establish
+        // one. Check it against the label from its own reading first.
+        private func resultScores(for key: String, replacing prior: Board) -> [(value: String, slot: Slot)] {
+            scores.filter { score in
+                besideResult(score.slot, key: key, replacing: prior) &&
+                    !prior.scores.contains { $0.value == score.value && $0.slot.near(score.slot) }
+            }
         }
 
         // AX may expose one number and two move buttons rather than a
@@ -746,7 +759,7 @@ enum ChessMatch {
         func candidateEnding(_ line: String, replacing prior: Board) -> Ending {
             guard candidate(line, replacing: prior) else { return .unknown }
             let key = resultKey(line)
-            let local = localScores(replacing: prior)
+            let local = Set(resultScores(for: key, replacing: prior).map(\.value))
             guard local.count <= 1, local.allSatisfy({ consistent(key, with: $0) }) else { return .unknown }
             let source = methods[key] == nil ? "checkmate" : key
             guard let method = methods[source], let positions = endings[source] else { return .unknown }
@@ -763,7 +776,7 @@ enum ChessMatch {
         func sharedResult(_ held: String, ending: Ending, replacing prior: Board, pending first: Board, middle: Board? = nil)
             -> (line: String, ending: Ending, current: String)? {
             guard let now = localResults(replacing: prior).first else { return nil }
-            let b = resultKey(now), numbers = localScores(replacing: prior)
+            let b = resultKey(now), numbers = resultScores(for: b, replacing: prior)
             let finish = endings[methods[b] == nil ? "checkmate" : b] ?? []
             var matched = ending != .unknown && candidateEnding(now, replacing: prior) == ending
             var same = resultKey(held) == b
@@ -781,8 +794,12 @@ enum ChessMatch {
                 // Even an unrequested score can contradict a named winner.
                 // A generic "Game over" asserts neither a side nor a method.
                 if a != "game over" {
-                    let scores = numbers.union(previous.localScores(replacing: prior))
-                    guard scores.count <= 1, scores.allSatisfy({ consistent(a, with: $0) && consistent(b, with: $0) }) else { return nil }
+                    let evidence = numbers + previous.resultScores(for: a, replacing: prior)
+                    guard Set(evidence.map(\.value)).count <= 1 else { return nil }
+                    for score in evidence {
+                        if besideResult(score.slot, key: b, replacing: prior), !consistent(b, with: score.value) { return nil }
+                        if previous.besideResult(score.slot, key: a, replacing: prior), !consistent(a, with: score.value) { return nil }
+                    }
                 }
                 let start = previous.endings[previous.methods[a] == nil ? "checkmate" : a] ?? []
                 matched = matched && previous.candidateEnding(before, replacing: prior) == ending &&
@@ -814,15 +831,11 @@ enum ChessMatch {
         // result in the live status area and agree with any identified side.
         func finalScore(_ result: String, replacing prior: Board, pending first: Board? = nil) -> String? {
             let key = resultKey(result)
-            guard let positions = endings[key], candidate(result, replacing: prior) else { return nil }
-            func local(_ score: Slot) -> Bool {
-                prior.active.contains { $0.near(score) } && positions.contains { $0.near(score) }
-            }
-            let here = scores.filter { local($0.slot) }
-            guard let found = here.first, localScores(replacing: prior) == [found.value],
-                  here.allSatisfy({ $0.slot.near(found.slot) }),
-                  mates.allSatisfy({ !local($0.slot) || Self.mateScore($0.ply) == found.value }),
-                  !prior.scores.contains(where: { $0.value == found.value && $0.slot.near(found.slot) }) else { return nil }
+            guard candidate(result, replacing: prior) else { return nil }
+            let here = resultScores(for: key, replacing: prior)
+            guard let found = here.first,
+                  here.allSatisfy({ $0.value == found.value && $0.slot.near(found.slot) }),
+                  mates.allSatisfy({ !besideResult($0.slot, key: key, replacing: prior) || Self.mateScore($0.ply) == found.value }) else { return nil }
             if let first {
                 // Check each number against its own label. The same score
                 // can accompany "Checkmate" and then "Checkmate. White won".
@@ -830,7 +843,9 @@ enum ChessMatch {
                       sharedResult(before, ending: first.candidateEnding(before, replacing: prior),
                                    replacing: prior, pending: first) != nil,
                       first.finalScore(before, replacing: prior) == found.value,
-                      first.scores.contains(where: { $0.value == found.value && local($0.slot) && $0.slot.near(found.slot) }) else { return nil }
+                      first.resultScores(for: resultKey(before), replacing: prior).contains(where: {
+                          $0.value == found.value && besideResult($0.slot, key: key, replacing: prior) && $0.slot.near(found.slot)
+                      }) else { return nil }
             }
             return consistent(key, with: found.value) ? found.value : nil
         }
