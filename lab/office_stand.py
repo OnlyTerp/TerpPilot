@@ -71,7 +71,10 @@ class Sheet(Thing):
             return repr(vs) if m[4] else repr(vs[0] if vs[0] is not None else 0)
         text = re.sub(r'"[^"]*"|' + REF.pattern, lambda m: m[0] if m[0][0] == '"' else one(m), v[1:])
         nums = lambda *a: [x for y in a for x in (y if isinstance(y, list) else [y]) if isinstance(x, (int, float))]
-        try: return eval(text, {"__builtins__": {}}, dict(SUM=lambda *a: float(sum(nums(*a))), IF=lambda q, a, b: a if q else b))
+        def subtotal(kind, values):
+            if kind != 9: raise ValueError(kind)
+            return float(sum(nums(values)))
+        try: return eval(text, {"__builtins__": {}}, dict(SUM=lambda *a: float(sum(nums(*a))), SUBTOTAL=subtotal, COUNT=lambda *a: float(len(nums(*a))), IF=lambda q, a, b: a if q else b))
         except ZeroDivisionError: return -2146826281
         except Exception: return -2146826259
     def shift(self, first, n, rows):
