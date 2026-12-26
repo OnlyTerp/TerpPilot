@@ -63,6 +63,12 @@ Nothing outside your own home folder is changed, except for the system packages 
 
 [REFLEX.md](REFLEX.md) is for people who work on the code: the steps that the short commands turn into.
 
+### Chinese speech and screen text
+
+Choose **Settings → Voice → The language you speak → 中文**. For local recognition, use a multilingual Whisper model already on your PC. An English-only model cannot transcribe Mandarin. If you configure a speech server, it receives your audio and needs to support Chinese. You can still type when the speech model is unavailable.
+
+Screen text uses your desktop language and the Tesseract data on this PC. Run `tesseract --list-langs` to check for `chi_sim` (Simplified), `chi_tra` (Traditional) and `eng` for English labels. If both Chinese packs are available, the desktop locale selects the script. Changing the microphone language alone leaves that choice unchanged.
+
 ### From a terminal, or a key of your own
 
 | | |
