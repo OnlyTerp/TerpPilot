@@ -129,7 +129,31 @@ def files():
     check("two backups at the same moment to one drive: every file whole, and its own", codes == [0, 0] and got == want, (codes, sum(got[x] != want[x] for x in want)))
 
 
+def named_destination():
+    h, b, top = rig("named-destination", start=False)
+    src, archive = top / "Pictures", top / "Pictures Archive"
+    put(src / "photo.jpg"); put(archive / "own/Pictures/photo.jpg")
+    def pictures(id, dest):
+        return plan(src, dest, id=id, what="Pictures", below="own", **{"from": [[str(src), "Pictures"]]})
+    b.plans["1"] = pictures(1, archive)
+    ask = lambda: h.ask("Verify backup of Pictures to Pictures Archive")
+    check("Pictures in both the source and destination is one source", ask() == "I found 1 match. Nothing was changed.")
+    check("a source alias works without renaming the destination", h.ask("Verify backup of Photos to Pictures Archive") == "I found 1 match. Nothing was changed.")
+    for said in ("Verify backup of Pictures to Archive", "Verify backup of Pictures to Archive Pictures", "Verify backup of Pictures Archive to Pictures Archive",
+                 "Verify backup of Pictures and Pictures to Pictures Archive", "Verify backup of Pictures and Photos to Pictures Archive",
+                 "Verify backup of Documents to Pictures Archive", "Run the Pictures backup to Pictures Archive 2 now"):
+        check(said + " does not fit", refuses(lambda: h.ask(said), "which", pilot.Unsure) and not b.tasks.ran)
+    other = top / "copies/Pictures/Archive"; other.mkdir(parents=True)
+    b.plans["2"] = pictures(2, other)
+    check("a parent named Pictures does not turn Archive into Pictures Archive", ask() == "I found 1 match. Nothing was changed." and "1 missing" in h.ask("Verify my Pictures backup to Archive"))
+    check("a separate destination field narrows the same selection", b.pick(dict(what="pictures", to=str(archive))) == [b.plans["1"]])
+    check("conflicting destinations have no match", refuses(lambda: b.pick(dict(what="pictures to Pictures Archive", to=str(other))), "which"))
+    check("stopping by destination preserves that restriction", b.pick(h.quick("Stop all Pictures backups to Pictures Archive", None)) == [b.plans["1"]])
+    check("without a destination the two backups still need a choice", refuses(lambda: h.ask("Check my Pictures backup"), "which", pilot.Unsure))
+
+
 def verify():
+    named_destination()
     h, b, top = rig("verify", start=False); src, to = top / "Documents", top / "drive/own/Documents"
     ask = lambda: h.ask("Check my documents backup")
     check("there is no plan to check", "No backup" in ask())

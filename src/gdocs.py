@@ -28,7 +28,7 @@ import undo
 from across import BROWSERS, COLUMN, GRID, ITEM, ROW, Across, Table, alike, flat
 from cues import JOINS
 from listen import whole
-from pilot import Stop
+from pilot import Halt, Stop
 from office import MANY, boxed, called, cut, letters, number
 from pc import Declined, Trouble
 
@@ -556,11 +556,22 @@ For other questions about the text use page."""
         if not undo.until(same, .3):                # a busy browser says nothing for a moment
             raise Trouble("another tab or sheet was opened meanwhile, so it ends there")
 
+    def check_cell(self, window, on, at):
+        # A new chars() call would treat a stop between pieces as an old one.
+        # Only the cell edit stops here. Escape and restoring the name box must still work.
+        if at is on.get("cells"):
+            if self.host.terppilot.halted:
+                raise Halt()
+            if window.quit():
+                raise Stop("he said stop in the middle of the text")
+
     def hit(self, window, on, keys, at):
         """A key for where the cursor has to be. He can have gone to another tab since the last look, or clicked beside it."""
         def ready():
             self.stay(window, on)
             self.at_it(on, at)
+            if keys != "escape":
+                self.check_cell(window, on, at)
         window.chord(keys, stay=ready)   # after waiting for him to let go of any modifiers
 
     @staticmethod
@@ -586,31 +597,30 @@ For other questions about the text use page."""
             on["half"] = on.get("half") or at is on.get("cells")    # then he stays there, and is not taken back to where he was before
             raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
 
-    def type(self, window, on, text, at, *, precise=False):
+    def type(self, window, on, text, at):
         """Letters for where the cursor has to be, and that is looked at before each one: what he clicked meanwhile would get them. The first one can open a box, such as the one that says that a cell is protected,
         and that takes the cursor. So it is waited for until it shows."""
         shown = lambda: str(at.GetCurrentPropertyValue(page.VALUE) or "")
 
         def there():
-            if not precise:
-                on["typed"] = on["sent"]
             self.stay(window, on)
             self.at_it(on, at)
+            self.check_cell(window, on, at)
             on["sent"] = text[:len(on["typed"]) + 1]          # one more goes out now
+
+        def delivered():
+            on["typed"] = on["sent"]
+            self.check_cell(window, on, at)
+
         on["sent"] = on["typed"] = ""
         if not text:
             return
         was = shown()
-        window.chars(text[:1], True, there)
-        on["typed"] = on["sent"]
+        window.chars(text[:1], True, there, delivered=delivered)
         if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
             on["echo"] = False                  # this box does not say what is typed into it
         if text[1:]:
-            # A held modifier can cause two checks for one letter. Count completed
-            # sends, not checks, when a line must be joined to earlier ones.
-            for piece in text[1:] if precise else (text[1:],):
-                window.chars(piece, True, there)
-                on["typed"] = on["sent"]
+            window.chars(text[1:], True, there, delivered=delivered)
         if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()) or not self.that_cell(on, at), .3, .003) or not self.that_cell(on, at):
             there()                             # the browser says it late when he clicks on another cell: that one has the rest of it then
 
@@ -771,11 +781,11 @@ For other questions about the text use page."""
                     if n:
                         self.hit(window, on, "alt+enter", on["cells"])
                         completed.append(on["typed"])   # the line break itself went through
-                    self.type(window, on, line, on["cells"], precise="\n" in want[at])
+                    self.type(window, on, line, on["cells"])
                 if slow and want[at]:                   # a sheet likes to finish a word from the cells above it: take that away again
                     time.sleep(.15)
                     self.hit(window, on, "delete", on["cells"])
-            except (Trouble, Stop) as e:           # to go on to another cell would keep the half of it that is there
+            except (Trouble, Stop, Halt) as e:     # to go on to another cell would keep the half of it that is there
                 if self.drop(window, on):
                     raise
                 # Keep a precise prefix only when we know how many keys went

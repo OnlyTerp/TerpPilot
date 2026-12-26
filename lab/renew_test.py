@@ -497,6 +497,53 @@ def owners():
           stopped.returncode == 1 and b"plan is damaged" in stopped.stdout and not (root / "mixed").exists()
           and (home / "old/gone").read_bytes() == b"retired", stopped)
 
+    # Model the gap between writing the two terminal receipts. Losing
+    # the primary must never make a stale switching spare undo success.
+    for stop in ("before", "after", "spare", "complete"):
+        root, home, plan = ready("cleanup " + stop)
+        swap.forth(home, plan)
+        stale = (home / "spare.json").read_bytes()
+        swap.mark(home, plan, state="done", note="")
+        (home / "spare.json").write_bytes(stale)
+        (home / "old/gone").chmod(0o444)
+        original, remove = Path.rename, Path.unlink
+
+        def rename(path, destination):
+            if stop == "before": raise PermissionError()
+            original(path, destination)
+            if stop == "after": raise PermissionError()
+
+        def unlink(path, *args, **kwargs):
+            result = remove(path, *args, **kwargs)
+            if path.name == "spare.json" and stop == "spare": raise PermissionError()
+            return result
+
+        with swap.lock(home) as mine, mock.patch.object(Path, "rename", rename), mock.patch.object(Path, "unlink", unlink):
+            assert mine
+            try: renew.clear_update(home, plan)
+            except PermissionError: assert stop != "complete"
+            else: assert stop == "complete"
+        check("restart is safe even if cleanup stops at " + stop, swap.settle(home) and (root / "one").read_bytes() == b"replacement"
+              and not (root / "gone").exists() and ((home / "old").exists() == (stop == "before"))
+              and (swap.read(home) == plan if stop != "complete" else not swap.read(home)))
+        if stop == "complete":
+            assert not (home / "old").exists()
+            assert not (home / "plan.json").exists() and not (home / "spare.json").exists()
+
+    root, home, plan = ready("manual active")
+    swap.forth(home, plan)
+    swap.mark(home, plan, state="done", note="")
+    (home / "half").touch()
+    for other in (plan, dict(plan, note="different")):
+        try:
+            with swap.lock(home) as mine:
+                assert mine
+                renew.clear_update(home, other)
+        except renew.Trouble: pass
+        else: raise AssertionError("cleaned a manual or changed update")
+        (home / "half").unlink(missing_ok=True)
+        assert (home / "old/gone").exists() and swap.read(home) == plan
+
     root, home, plan = ready("late start")
     swap.forth(home, plan)
     swap.mark(home, plan, state="trying")

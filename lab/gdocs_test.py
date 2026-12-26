@@ -6,7 +6,7 @@
 """
 from here import LAB, ROOT, SCRATCH
 import http.server, json, os, sys, threading, time, urllib.request
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from html import escape
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -113,11 +113,11 @@ def document_copies():
 def interrupted():
     """A key can wait twice for a modifier. Only completed sends belong to the interrupted cell."""
     cell = (2, 0)
-    for value, prefix in (("First line\nSecond line", "First"), ("First line\nSecond line", "First line"),
+    for value, prefix in (("First line", "Fi"), ("First line\nSecond line", "First"), ("First line\nSecond line", "First line"),
                           ("First line\nSecond line", "First line\n"), ("First line\n\nSecond line", "First line\n\nSec"),
                           ('=IF(A1,\n"Monday", "Friday")', '=IF(A1,\n"Mon')):
-        g = gdocs.Gdocs(Fake())
-        w = Fake(at={"window_id": 1}, body=[], text="", away=False, keys=[])
+        g = gdocs.Gdocs(Fake(terppilot=Fake(halted=False)))
+        w = Fake(at={"window_id": 1}, body=[], text="", away=False, keys=[], quit=lambda: False)
         w.url = gdocs.HOST + "/spreadsheets/d/book/edit#gid=1"
         w.read = lambda: Fake(url="about:blank") if w.away else w
         at = Fake(GetCurrentPropertyValue=lambda _: w.text, CurrentHasKeyboardFocus=True)
@@ -127,13 +127,14 @@ def interrupted():
             if w.away:
                 raise pc.Trouble("another tab")
 
-        def send(text, sure, ready):
+        def send(text, sure, ready, *, delivered):
             for char in text:
                 ready()
                 ready()
                 w.keys.append(char)
                 w.text += char
                 w.away = w.text == prefix
+                delivered()
 
         def chord(keys, stay=None):
             if stay: stay()
@@ -166,8 +167,51 @@ def interrupted():
             check("put back the old cell", back() == [] and restore.call_args.args[1] == was)
 
 
+def stopped_in_cell():
+    """Use Page.chars with a fake message queue. A stop at a piece boundary is not an old stop."""
+    cell = (1, 0)
+    for cut, signal in (("Fi", page.Stop), ("First", page.Stop), ("First\n", page.Stop), ("Fi", Halt)):
+        g = gdocs.Gdocs(Fake(terppilot=Fake(halted=False)))
+        w = Fake(at={"window_id": 1}, body=[], fox=False, stir=lambda: None, hears=lambda: True, was_stop=None, text="", stopped=False)
+        w.quit = lambda: w.stopped
+        w.had_stop = lambda: page.Page.had_stop(w)
+        w.chars = lambda *args, **kw: page.Page.chars(w, *args, **kw)
+        at = Fake(GetCurrentPropertyValue=lambda _: w.text, CurrentHasKeyboardFocus=True)
+        on = dict(cells=at, bar=dict(el=Fake(CurrentClassName="")))
+        g.tour = lambda window, cells, do, *_: do(on, cell)
+        g.stay = lambda *_: None
+        g.shows = lambda *_: "Original"
+        sent, kept = [], {}
+
+        @contextmanager
+        def held(minds, stay):
+            stay(); stay()       # a modifier went down during the first check
+            yield
+
+        def push(key):
+            sent.append(key)
+            w.text += key
+            if w.text == cut:
+                if signal is Halt: g.host.terppilot.halted = True
+                else: w.stopped = True
+            return 1
+
+        def chord(key, stay):
+            stay()
+            push("\n" if key == "alt+enter" else key)
+
+        w.held, w.chord = held, chord
+        messages = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *_: push(chr(unit)))
+        stopped = False
+        with patch.object(page, "u", messages), patch.object(page, "native", Fake(HANDS=range(5), FED={})):
+            try: g.write(w, {cell: "First\nSecond"}, {cell: "Original"}, kept)
+            except signal: stopped = True
+        check(f"{signal.__name__} after {cut!r}: only escape follows", stopped and sent == [*cut, "escape"] and not kept, (sent, kept))
+
+
 def plain_words():
     interrupted()
+    stopped_in_cell()
     document_copies()
     at = "https://docs.google.com/"
     for url, want in ((at + "spreadsheets/d/AB-c_1/edit?gid=12#gid=34", ("spreadsheets", "34")), (at + "spreadsheets/u/1/d/AB/edit", ("spreadsheets", "")), (at + "document/d/AB/edit?tab=t.0", ("document", "t.0")), (at + "document/u/0/d/AB/view", ("document", "")),
@@ -347,9 +391,9 @@ def writing(R):
     out = R.undo(); check("and undo takes out those", R.raw() == was, (out, R.raw()))
     # and in the middle of a word, in a cell that has something in it
     R.L.halted = False; send, said = page.Page.chars, ""
-    def cut_off(h, text, sure=False, stay=None):
+    def cut_off(h, text, sure=False, stay=None, **kw):
         n = [0]; h.__dict__.update({"quit": lambda: n.__setitem__(0, n[0] + 1) or n[0] > 10} if "much longer" in text else {})
-        try: send(h, text, sure, stay)
+        try: send(h, text, sure, stay, **kw)
         finally: h.__dict__.pop("quit", None)
     page.Page.chars = cut_off
     try: R.step(do="gsheet", put="A much longer text than before", at="A2")
@@ -362,21 +406,23 @@ def writing(R):
     typed = R.js("S.keys"); R.tab(BASE + "/chat"); title = R.tabs(); mine = next(t for t in page.tabs(R.hwnd) if "Budget" in t["label"]); R.at().click(mine); time.sleep(.5); w = R.at()
     chat = next(t for t in page.tabs(R.hwnd) if t["label"].startswith("Chat")); send, count = page.Page.chars, [0]
     def home(): R.at().click(next(t for t in page.tabs(R.hwnd) if t["label"].startswith("Budget"))); time.sleep(.4)
-    def slowly(h, text, sure=False, stay=lambda: None):         # he goes to the chat while the fifth cell is being typed
+    def slowly(h, text, sure=False, stay=lambda: None, **kw):         # he goes to the chat while the fifth cell is being typed
         count[0] += len(text) > 3 and text.endswith("word")
-        if count[0] == 5 and len(text) > 3: count[0] += 1; send(h, text[:2], sure, stay); w.click(chat); undo.until(lambda: any(t["selected"] and t["label"].startswith("Chat") for t in page.tabs(R.hwnd)), 2); return send(h, text[2:], sure, stay)
-        send(h, text, sure, stay)
+        if count[0] == 5 and len(text) > 3: count[0] += 1; send(h, text[:2], sure, stay, **kw); w.click(chat); undo.until(lambda: any(t["selected"] and t["label"].startswith("Chat") for t in page.tabs(R.hwnd)), 2); return send(h, text[2:], sure, stay, **kw)
+        send(h, text, sure, stay, **kw)
     def off_he_goes(at):
         count[0], page.Page.chars = 0, slowly
         try: return refuses("another tab", lambda: R.step(do="gsheet", put=[[f"{i}word"] for i in range(9)], at=at))
         finally: page.Page.chars = send
     ok = off_he_goes("G2"); home(); R.js("document.getElementById('t-name-box').focus(); 1"); half = R.raw().get("G6"); R.js("document.getElementById('keys').focus(); 1"); out = R.undo()
     check("he goes to another tab in the middle of a word, and half of it stays in the cell: undo knows that as its own", ok and half and "4word".startswith(half) and R.raw() == was, (half, out, R.raw()))
-    def first(h, text, sure=False, stay=None):
-        send(h, text, sure, stay)
-        if text == "t":
+    def first(h, text, sure=False, stay=None, **kw):
+        if text == "irst line":
+            send(h, text[:4], sure, stay, **kw)
             w.click(chat)
             undo.until(lambda: any(t["selected"] and t["label"].startswith("Chat") for t in page.tabs(R.hwnd)), 2)
+            text = text[4:]
+        send(h, text, sure, stay, **kw)
     with patch.object(page.Page, "chars", first):
         ok = refuses("another tab", lambda: R.step(do="gsheet", put="First line\nSecond line", at="A2"))
     home(); R.js("document.getElementById('t-name-box').focus(); 1"); half = R.raw().get("A2"); R.js("document.getElementById('keys').focus(); 1"); out = R.undo()

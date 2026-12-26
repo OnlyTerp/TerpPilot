@@ -87,9 +87,9 @@ THINGS = r"(?:backups?|scheduled (?:jobs|tasks|backups))"
 LIST = re.compile(rf"(?:what|which) {THINGS} (?:do i have|are there|have i (?:got|set up)|are (?:set up|on))|(?:list|show|show me|tell me|what are) (?:all )?(?:my |the )?{THINGS}|"
                   r"when (?:was|is|did|does|will) (?:my |the )?(?:last |next )?backup(?: run)?|did (?:my |the )?(?:last )?backups? (?:work|run|go through|finish|happen)|(?:is|are) (?:my |all my )?(?:stuff|files|documents|pictures|everything) backed up|(?:how|what) (?:is|are|about) (?:my |the )backups?")
 PLANNED = re.compile(r"what(?:'s| is) (?:on my schedule|scheduled)|(?:list|show|show me) (?:all )?(?:my |the )?schedules?|(?:what|which) schedules (?:do i have|are there|have i got)")
-OFF = re.compile(r"(?:(?:stop|quit) backing up|(?:stop|cancel|delete|remove|end|drop|turn off) (?:(?P<all>all)(?: of)? )?(?:the |my |that |this )?(?:(?P<a>[\w ]+?) )?(?:backups?|scheduled (?:backup|job)s?|(?P<job>job))(?: (?:of|for|to))?)(?: (?P<b>.+))?")
-NOW = re.compile(r"(?:run|do|start|make) (?:the |my |that |a )?(?:(?P<a>[\w ]+?) )?backup(?: of (?P<b>.+?))?(?: (?:now|right now|right away|again))?")
-VERIFY = re.compile(r"(?:check|verify) (?:the |my )?(?:(?P<a>[\w ]+?) )?backup(?: of (?P<b>.+))?")
+OFF = re.compile(r"(?:(?:stop|quit) backing up|(?:stop|cancel|delete|remove|end|drop|turn off) (?:(?P<all>all)(?: of)? )?(?:the |my |that |this )?(?:(?P<a>[\w ]+?) )?(?:backups?|scheduled (?:backup|job)s?|(?P<job>job))(?: (?:of|for))?)(?: (?P<b>.+))?")
+NOW = re.compile(r"(?:run|do|start|make) (?:the |my |that |a )?(?:(?P<a>[\w ]+?) )?backup(?: (?:of |(?=to ))(?P<b>.+?))?(?: (?:now|right now|right away|again))?")
+VERIFY = re.compile(r"(?:check|verify) (?:the |my )?(?:(?P<a>[\w ]+?) )?backup(?: (?:of |(?=to ))(?P<b>.+))?")
 IT = re.compile(r"(?:run|start) it(?: now| right away)?")
 ABOUT = re.compile(r"(?i)back(?:ed|ing)?[ -]?up|\bcopy\b.*\b(?:every|daily|weekly)\b")
 SMALL = set("my the of all to and folder every backup backups on at drive that a external usb".split())
@@ -459,17 +459,35 @@ class Backup:
 
     def pick(self, step):
         """The one he means, by its folders, its drive or its days."""
-        want, every = bare(step.get("what")), list(self.plans.values())
-        if (step.get("all") and not want) or str(step.get("what")).casefold() == "all":
+        what, every = step.get("what"), list(self.plans.values())
+        targets = [str(step["to"])] if step.get("to") else []
+        if isinstance(what, str) and not getattr(step, "offered", None) and (m := re.fullmatch(r"(?i)(?:(.+?) +)?to +(.+)", what.strip())):
+            what = m[1] or ""
+            targets.append(m[2])
+        want = bare(what)
+        if not targets and ((step.get("all") and not want) or str(what).casefold() == "all"):
             return every
         folders = want & {*CAN_MOVE, "recordings", "screenshots"}
 
+        def destination(p, name):
+            # "Pictures Archive" names the destination itself, not words scattered along either path.
+            root = Path(p["root"])
+            name = re.sub(r"^(?:the|my) ", "", name.strip().casefold())
+            if re.search(r"[\\/]", name):
+                return root == Path(name)
+            if m := re.fullmatch(r"(?:drive )?([a-z])(?: drive|:)?", name):
+                return root.drive.casefold() == m[1] + ":"
+            where = p["where"].casefold()
+            return name in (root.name.casefold(), where, re.sub(r" \([a-z]:\)$", "", where))
+
         def title(text):
             return re.findall(r"[^\W_]+", str(text).casefold().removeprefix("my ").removeprefix("the "))
-        asked = title(step.get("what") or "")
-        repeated = len(set(asked) & folders) < sum(x in folders for x in asked)
+        asked = title(what or "")
+        repeated = sum(USUAL.get(x, x) in folders for x in asked) > len(folders)
 
         def matches(p):
+            if not all(destination(p, name) for name in targets):
+                return False
             # A folder in the destination or in a parent path is not a source. Never silently include another source.
             names = [bare(p.get("usual", {}).get(f) or os.path.basename(f)) for f, _ in p["from"]]
             sources = set().union(*names)
@@ -477,6 +495,8 @@ class Backup:
                 return True                    # the complete name, including "Documents and Documents 2"
             if repeated:
                 return False                   # two named sources cannot become one by dropping repeated words
+            if targets and asked and asked != ["all"] and want != sources:
+                return False                   # the destination cannot supply missing words in the source
             if folders or want & sources:
                 if not folders <= sources <= want:
                     return False
