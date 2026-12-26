@@ -152,6 +152,10 @@ def analyze(goal: str) -> Request:
             if (NO_COACHING.fullmatch(clause) or PLAY_STYLE.fullmatch(clause) or NO_REPLAY.fullmatch(clause)
                     or clause in ("be careful", "keep the king safe", "keep your king safe")):
                 continue
+            # A new opening preference stands alone. “Then start with e4”
+            # puts the requested explanation before play.
+            if OPEN_WITH.fullmatch(clause) and not (recap and m["join"].endswith("then ")):
+                continue
             # A recap belongs at the end. If an action follows ("then play it"),
             # keep the move in the command so it still limits the request.
             keep.extend(move[0] for move in recap)
@@ -159,7 +163,7 @@ def analyze(goal: str) -> Request:
             if not DRAW_ALLOWED.fullmatch(clause) and (WIN_GOAL.match(clause) or WIN_OR_DRAW.fullmatch(clause)):
                 # "Play chess. Win or draw." has the same objective as "play chess and win or draw".
                 keep.extend((" and ", clause))
-            elif not OPEN_WITH.fullmatch(clause):
+            else:
                 keep.append(m[0])
     for move in recap:
         (later if move["later"] else now).add("recap")
