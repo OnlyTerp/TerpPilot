@@ -5,6 +5,7 @@ No model, no window: what a sentence would do is written down instead of done.
     python lab/ownlanguage_test.py table      only the table, with every sentence that goes to the model
 """
 import ast, collections, itertools, os, re, sys, threading, time
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
@@ -274,8 +275,12 @@ def way(s):
 
 def main():
     s = everything()
-    if "table" in sys.argv: table(s, True); return
-    count, lost = table(s)
+    # In the small hours "tomorrow at 7:30" needs a question. Compare the same
+    # unambiguous morning request in all six languages, even on a nightly build.
+    morning = time.mktime((*time.localtime()[:3], 10, 0, 0, 0, 0, -1))
+    with patch.object(when, "time", Fake(time=lambda: morning)):
+        if "table" in sys.argv: table(s, True); return
+        count, lost = table(s)
     check("English understands all that it did", count["en"]["quick"] >= 158, lost["en"])
     for c in CODES:
         check(f"{c}: nothing is understood wrong", not count[c]["WRONG"] and not count[c]["never: WRONG"], [x for x in lost[c] if x[0] == "WRONG"])
