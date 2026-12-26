@@ -316,6 +316,7 @@ SAYS = [(act, re.compile(rule)) for act, rule in (        # the one group in eac
     ("read", rf"(?:how's|how is|what's|what is) (?:my )?{_ROW}(.+?) look(?:ing)?(?: like)?"), ("read", rf"{_ASK}what(?:'s| is) (?:left|still (?:left|to come|coming))(?: on my {_CAL})? (?:for )?(.+)"))]
 NAME = re.compile(rf"{_ASK}(when|what time|where)(?:'s| is|s)? (?:my |the |our )?(?!(?:is )?(?:it|he|she|they|this|that|there)\b)(.+?)(?: (?:is|starts?))?")        # "what time is it in New York" is not about the call with New York
 MORE = re.compile(r"(?:(?:and|or|what about|how about) )*((?!the \w+$).+)")          # "the second" may be one of a list
+GAP = re.compile(rf"find(?: me)? ({reflex.SPAN}) (?:free )?(.+?)(?: leaving ({reflex.SPAN}) around each meeting)?")
 
 
 class Agenda:
@@ -499,6 +500,22 @@ class Agenda:
             out.append(f"All day{'' if timed else ' ' + s.label}: {listed(names + ([f'{len(whole) - len(some)} more'] if len(some) < len(whole) else []))}.")
         return " ".join(out)
 
+    def gaps(self, s, length, room):
+        """Leave room even for meetings just outside the hours he asked about. Count real minutes when the clocks change."""
+        feeds = [f for f in self.feeds if f.cal]
+        at, end = max(self.here.stamp(s.since), self.now()), self.here.stamp(s.until)
+        busy = sorted((e.start - room, e.end + room) for f in feeds for e in f.cal.between(at - room, end + room) if not e.free)
+        gaps = []
+        for a, b in busy + [(end, end)]:
+            start, stop = -(-at // 60) * 60, min(a, end) // 60 * 60       # round inwards: he hears whole minutes
+            if stop - start >= length:
+                gaps.append(between(self.here.wall(start), self.here.wall(stop)))
+            at = max(at, b)
+        age = time.time() - min(f.at for f in feeds)
+        count = f"{len(feeds)} of {len(self.feeds)} calendars" if len(self.feeds) > 1 else "your calendar"
+        checked = f"I checked {count} just now." if age < NEW else f"I used {count}" + ("." if age > OLD else f", last checked {pc.lasting(age)} ago.")
+        return checked + (f" {s.label[0].upper()}{s.label[1:]}, you have time {listed(gaps)}." if gaps else f" No gap of {pc.lasting(length)} or more {s.label}.")
+
     def free(self, s, now):
         """When nothing is on. What he marked as free himself does not count."""
         got = [e for e in self.on(s.since, datetime.combine(s.since.date(), datetime.min.time()) + timedelta(1) if s.at else s.until) if not e.free]
@@ -617,6 +634,10 @@ class Agenda:
                     return dict(do="agenda", act="free" if act == "when" else act, when=when or ("today" if act == "when" else ""), aloud=True, **(dict(more=True) if not when and act in ("free", "when", "read") else {}))
         if not self.feeds:
             return None
+        if (m := GAP.fullmatch(text)) and (s := span(m[2], now)) and not s.at and s.days == 1:
+            length, room = reflex.seconds(m[1]), reflex.seconds(m[3]) if m[3] else 0
+            if length and length <= ics.DAY and room is not None and room <= ics.DAY and not (length % 60 or room % 60):
+                return dict(do="agenda", act="gaps", when=m[2], length=int(length), room=int(room), aloud=True, more=not m[3])
         if self.last and time.time() - self.last[1] < GOES_ON and (m := MORE.fullmatch(text)) and span(m[1], now):
             return dict(do="agenda", act=self.last[0], when=m[1], aloud=True)
         if (m := NAME.fullmatch(text)) and (e := self.find(m[2], now)) and (m[1] != "where" or e.where):      # only what is there: anything else that he asks "when" about is not for here
@@ -642,6 +663,9 @@ class Agenda:
             text = self.next(now)
         elif not s:
             raise Trouble('say when like this: "today", "friday afternoon", "next week", "january 5 at 3 pm", or "next"')
+        elif act == "gaps":
+            text = self.gaps(s, step["length"], step["room"])
+            self.last = None
         else:
             text = self.free(s, now) if act == "free" or s.at else self.read(s, now) + ("" if act or s.days > 1 else " " + self.free(s, now))
         if act in ("free", "read"):

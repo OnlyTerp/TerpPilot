@@ -227,6 +227,7 @@ More: [Routines and reminders](ROUTINES.md).
 ## Your day and your papers
 
 - "What does my day look like?" "When is my next meeting?" Paste your calendar's private address in the panel first. It only reads.
+- "Find 45 minutes tomorrow from nine to noon, leaving ten minutes around each meeting." It tells you which gaps are long enough. Leave off the last part if you need no extra time.
 - "What does my lease say about pets?" It looks in the documents on your PC and names the file and the page.
 - "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs by itself.
 - "Find the email from Katrin about the deposit." "Write her that Friday works." In Gmail or Outlook in your browser. The answer is written and not sent.

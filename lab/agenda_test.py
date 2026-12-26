@@ -206,6 +206,17 @@ def says():
     many = mine(events=[ev(f"Meeting {i} about something with quite a long name in it", f"20261223T{8 + i:02}0000", f"20261223T{8 + i:02}3000") for i in range(1, 14)] + [ev("x", "20261224T100000")])
     got = ask(many, "what do I have today"); check("a full day is not read out to the end", "13 things today" in got and "7 more" in got and len(got.split()) < 100, got)
     got = ask(many, "what does my week look like"); check("a full week is counted", "14 things this week: 13 today and 1 on Thursday" in got, got)
+    a = mine(events=[ev("Early", "20261224T083000", "20261224T090000"), ev("Optional", "20261224T092000", "20261224T095000", "TRANSP:TRANSPARENT"), ev("Call", "20261224T100500", "20261224T103500"),
+                     ev("Review", "20261224T101500", "20261224T110000"), ev("Lunch", "20261224T120000", "20261224T130000"), day("Away", "20261225", "20261226")])
+    got = ask(a, "Find 45 minutes tomorrow from nine to noon, leaving ten minutes around each meeting.") or ""
+    check("room on both sides, also for meetings just outside the hours asked for", "from 9:10 to 9:55 AM" in got and "11:10" not in got, got)
+    got = ask(a, "find me an hour tomorrow from nine to noon") or ""
+    check("without the extra room both gaps fit", "from 9 to 10:05 AM and from 11 AM to noon" in got, got)
+    got = ask(a, "find forty five minutes on Friday") or ""; check("an all day hold leaves no gap", "No gap" in got, got)
+    check("a request to book it as well is not a gap search", ask(a, "find 45 minutes tomorrow and book it") is None)
+    a.feeds[0].at -= 1000; Service.how = "gone"; a.feeds.append(agenda.Feed("", "example.invalid", ""))
+    got = ask(a, "Find 45 minutes tomorrow, leaving ten minutes around each meeting.") or ""
+    check("a gap from an old calendar says when it was read and how many were checked", "how it was" in got and "1 of 2 calendars" in got and "9:10 to 9:55 AM" in got and not leaks(got), got)
     a = mine(events=[ev("Mass", "20261223T230000", "20261224T010000"), ev("Call", "20261224T090000", "20261224T093000"), ev("Fair", "20261226T080000", "20261228T170000")])
     for text, want in (("what do I have tomorrow", '2 things tomorrow: "Mass" until 1 AM tomorrow and "Call" at 9 AM.'), ("am I free tomorrow", 'Tomorrow you have "Mass" until 1 AM tomorrow and "Call" from 9 to 9:30 AM. You are free from 1 to 9 AM and after 9:30 AM.'),
                        ("what do I have today", 'One thing today: "Mass" from 11 PM to 1 AM.'), ("what do I have on Sunday", 'One thing on Sunday: "Fair" from Saturday at 8 AM to Monday at 5 PM.')):
@@ -345,6 +356,7 @@ def session():
     check("the brain is told that there is one now", soak.until(lambda: s.terppilot.brain is not was, 10)); n = len(soak.got("claude"))
     r = s.errand("What do I have on Friday?"); check("a question is answered without the brain", r["status"] == "done" and '"Dentist" from 2 to 3 PM' in r["say"] and not [m for m in soak.got("claude")[n:] if "Friday" in m["what"]], r)
     r = s.errand("What does my day look like?"); check("so is the summary", r["status"] == "done" and r["say"].startswith("3 things today"), r)
+    r = s.errand("Find 45 minutes today from nine to noon, leaving ten minutes around each meeting."); check("a gap without the brain", r["status"] == "done" and "from 9:55 AM to noon" in r["say"] and not [m for m in soak.got("claude")[n:] if "45 minutes" in m["what"]], r)
     soak.how(steps=[dict(do="agenda", when="friday afternoon"), dict(do="answer", say="Am Freitag um zwei ist der Zahnarzt.")]); r = s.errand("Was habe ich am Freitagnachmittag vor?")
     check("asked in another language the brain gets the calendar", r["status"] == "answer" and "Zahnarzt" in r["say"] and any(x.get("do") == "agenda" for x in r["steps"]), r); soak.how(); s.close(); time.sleep(.5)
     files = [p for p in soak.OUT.rglob("*") if p.is_file()]; logs = [p for p in files if p.suffix == ".jsonl"]

@@ -267,6 +267,19 @@ def timers(name, rang, **more):
 
 def ringing_():
     rang = []; read = lambda name: json.loads((HOME / f"{name}.json").read_text("utf-8"))
+    with Clock(2027, 3, 12, 8, 0):              # Friday before the clocks change in the US
+        held = []; box = Fake(shown=lambda: set(), keep=held.append)
+        h = habits.Habits.__new__(habits.Habits); h.names = {}; h.timers = t = timers("ahead", [], bell=box)
+        ask = lambda name: (step := h.quick(f"When will {name} reminder go off the next three times?")) and h.serve(step)
+        t.set(dict(at="09:00", days="weekdays", **{"for": "to stretch"})); until(lambda: held and held[-1]); r = ask("that")
+        due = sorted(x[0] - t.AFTER for x in held[-1].values())[:3]
+        ok("the same three weekday mornings as on Windows' list", r == "It rings on Friday March 12, Monday March 15 and Tuesday March 16 at 9:00 AM." and [time.localtime(x).tm_mday for x in due] == [12, 15, 16], r)
+        t.set(dict(at="11:00", on="2027-03-17", **{"for": "to water plants"})); r = ask("my plants")
+        ok("only once, and it does not guess between two reminders", r and r.count("11:00 AM") == 1 and "9:00 AM" not in r and "Which reminder" in ask("that"), r)
+        t.set(dict(at="11:00", on="2027-03-15", **{"for": "to water plants"})); r = ask("my plants"); t.close()
+        ok("two dates saved under one name, in order, without inventing a third", r and r.count("11:00 AM") == 1 and 0 <= r.find("March 15") < r.find("March 17") and len(t.list) == 3, r)
+    with Clock(2027, 3, 18, 8, 0):
+        r = ask("that"); ok("before the list catches up after sleep, only future dates", r and r.count("9:00 AM") == 1 and "March 18, " in r and "11:00 AM" not in r, r)
     with Clock(2026, 12, 23, 14, 0) as c:
         t = timers("daily", rang); t.set(dict(at="09:00", days="daily", **{"for": "to take my pills"})); t.set(dict(at="09:00", days="daily", **{"for": "to take my pills"})); ok("the same one twice is one", len(t.list) == 1, t.list)
         for d in range(24, 31):

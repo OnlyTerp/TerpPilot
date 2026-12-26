@@ -94,6 +94,7 @@ CALLED = r"(?:(?:the|my|that) )?(?:(?P<a>(?!all\b|the\b)\w+(?: \w+)?(?: \d+){0,2
 LEFT = re.compile(rf"how (?:long|much(?: time| longer)?)(?: is| do i have| have i got)?(?: left| to go| remaining)?(?: on| for| until| till)? {CALLED}timers?(?: rings?| goes off| is done| left)?|"
                   rf"when (?:does|will|is) {CALLED.replace('<a>', '<b>')}timer (?:ring|go off|end|done|over)|"
                   r"(?:what|which) (?:timers|reminders) (?:are (?:running|on|set|there)|do i have|have i (?:got|set))|(?:list|show|show me) (?:all )?(?:my |the )?(?:timers|reminders)")
+AHEAD = re.compile(rf"when (?:will|does) {CALLED}reminder (?:go off|ring) (?:the )?next (?:three|3) times")
 ALARMS = re.compile(r"(?:what|which) alarms (?:are (?:on|set|there)|do i have|have i (?:got|set))|(?:list|show|show me) (?:all )?(?:my |the )?alarms|(?:when|what time) (?:is|does) (?:my|the) (?:(?P<a>\w+(?: \w+)?) )?alarm(?: set)?(?: for| go off| ring)?")
 OFF = re.compile(r"(?:cancel|stop|delete|remove|turn off|end|drop) (?:(?P<all>all)(?: of)? )?(?:(?:the|my) )?(?:(?P<a>(?!(?:all|the|an?|this|that|every)\b)[\w']+(?: [\w']+){0,3}) )?(?P<kind>alarm|reminder|timer)(?P<s>s)?(?: (?:for|at) (?P<b>.+))?")
 DROP = re.compile(rf"(?:cancel|stop|delete|remove|turn off|end) {CALLED}(?:timer|reminder)(?: (?:for|to|about) (?:the |my )?(?P<b>.+))?")
@@ -629,6 +630,8 @@ After these, end with done and no expect.'''
 
     def short(self, text):
         said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(text)))
+        if self.timers and (m := AHEAD.fullmatch(said)):
+            return dict(do="habit", act="timers", ahead=True, what=m["a"] or "")
         if WHAT.fullmatch(said):
             return dict(do="habit", act="list", aloud=True)
         if STOP_WATCHING.fullmatch(said):
@@ -910,6 +913,18 @@ After these, end with done and no expect.'''
 
     def clocks(self, step, _):
         """The timers, for the short questions and commands that need no model."""
+        if step.get("ahead"):
+            name, now = set(key(step.get("what") or "").split()), time.time()
+            mine = [t for t in self.timers.list if (t.get("kind") == "reminder" or not t.get("kind") and t["what"].startswith("to ")) and name <= set(key(t["what"]).split())]
+            mine = [t if t["at"] > now else dict(t, at=when.following(t, now)) for t in mine if t["at"] > now or when.often(t)]       # just after waking, the list may still be catching up
+            if len({t["what"] for t in mine}) > 1:
+                return "Which reminder do you mean?"
+            times = sorted(at for t in mine for at in when.ahead(t, 3))[:3]
+            if not times:
+                return "I have no such reminder coming up."
+            days, hours = [f"{time.strftime('%A %B', time.localtime(at))} {time.localtime(at).tm_mday}" for at in times], [clock(at, False) for at in times]
+            both = lambda x: " and ".join(filter(None, (", ".join(x[:-1]), x[-1])))
+            return "It rings on " + (f"{both(days)} at {hours[0]}" if len(set(hours)) == 1 else both([f"{d} at {h}" for d, h in zip(days, hours)])) + "."
         if step.get("change"):
             return self.alter(step)
         if step.get("ids"):
