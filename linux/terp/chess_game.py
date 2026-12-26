@@ -1,6 +1,7 @@
 """Local evidence for one explicitly requested chess game. No input, storage or model calls."""
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -89,11 +90,20 @@ OPEN_WITH = re.compile(r"(?:open|start|begin)(?: the game)? with (?:[kqrbn]?[a-h
 COACHING = re.compile(r"\b(?:as (?:a |my |our )?(?:chess )?(?:coach|teacher|tutor)|coach (?:me|us))\b")
 NO_COACHING = re.compile(r"(?:don't|do not|never) coach (?:me|us)")
 CHESS = re.compile(r"\b(?:li)?chess\b", re.I)
+SUGGEST = re.compile(rf"(?:^|{JOIN})(?:please )?(?:(?:show|tell|give) me|(?:suggest|recommend|propose)(?: to me)?|what(?:'s| is)) "
+                     r"(?:(?:the|your|our) )?best (?:chess )?move(?=$|[.!?,;]| (?:but|and|now|before|first)\b)")
 PERMISSION = r"(?:permission|approval|confirmation|consent|go[- ]ahead|okay|ok)"
 APPROVAL = re.compile(
-    r"\b(?:ask(?:ing)? (?:me|first|before)|(?:check|confirm|clear it) with me|wait for me"
+    r"\b(?:ask(?:ing)? (?:me|first|before|(?:on )?(?:each|every) (?:turn|move))|(?:check|confirm|clear it) with me|wait for me"
+    r"|(?:moves?|moving|play(?:ing)?) (?:only )?(?:when|once|after|if|unless|until) i say so"
     rf"|(?:ask(?:ing)? for|wait for|without|my) {PERMISSION}|without asking|(?:once|until|when|after|if|unless) i "
     r"(?:approve|confirm|agree|give (?:you )?(?:permission|the go[- ]ahead)|say [\"'“‘]?(?:yes|go|ok|okay)))\b")
+# After a suggestion, even a short “play it now” can trigger the media controls.
+# Match the whole reply so a named song or a specified chess move stays a new request.
+ADVICE_REPLY = re.compile(
+    r"(?:(?:yes|yeah|ok|okay|sure|please|now|go ahead(?: and)?|(?:can|could|would) you) )*"
+    r"(?:ok|okay|i approve|play|(?:play|make|do) (?:it|that|this|(?:the|that|this|your) (?:chess )?move))"
+    r"(?: (?:please|now|right now|for me|again|thanks))*")
 NO_PLAY = re.compile(r"\b(?:don't|do not|never|not to) (?:(?:want|need) you to )?(?:play|start|finish|continue|keep playing)"
                      r"(?=$|[.,;!?]| (?:(?:a|the|this|my|our|full|whole|entire|game|match|of|chess) )*(?:chess|lichess|game|match|playing|it|that|yet|now)\b)")
 PLAY_STYLE = re.compile(r"(?:don't|do not|never|try not to) play (?:(?:the|this|our|your) )?(?:(?:game|match|chess) )?(?:too |so |very |that )?" + STYLE)
@@ -207,6 +217,19 @@ def _objective_met(goal: str, result: str) -> bool:
             return not reason or result == "draw by " + reason or result == reason == "stalemate"
     elif not may_resign and not WIN_GOAL.match(choice) and not WANTS_WIN.search(goal):
         return True
+    side = _side(goal)
+    if not side:
+        return False
+    if may_resign and re.match(side + r" (?:has )?resign(?:ed|s)\b", result):
+        return True
+    other = "white" if side == "black" else "black"
+    return (result == ("1-0" if side == "white" else "0-1")
+            or bool(re.match(side + r" (?:has )?(?:won|wins?)\b", result))
+            or bool(re.match(other + r" (?:has )?(?:lost|loses|resigned|resigns|timed out)\b", result)))
+
+
+def _side(goal: str) -> str | None:
+    """Use the same explicit side assignment for turns and the final score."""
     goal = re.sub(r"\b(?:when (?:the |this )?(?:chess )?(?:game|match) (?:starts|begins) again|next time|(?:in |for |on |during |when )?(?:the |a |our )?(?:rematch|next (?:chess )?(?:game|match)))\b[^.!?;]*", " ", goal)
     opponent = OPPOSING.search(goal)
     # Discard a choice of sides without erasing a separate assignment.
@@ -215,15 +238,7 @@ def _objective_met(goal: str, result: str) -> bool:
     sides = set(SIDE.findall(goal))
     if not opponent:
         sides.update(SPEAKER.findall(goal))
-    if len(sides) != 1:
-        return False
-    side = sides.pop()
-    if may_resign and re.match(side + r" (?:has )?resign(?:ed|s)\b", result):
-        return True
-    other = "white" if side == "black" else "black"
-    return (result == ("1-0" if side == "white" else "0-1")
-            or bool(re.match(side + r" (?:has )?(?:won|wins?)\b", result))
-            or bool(re.match(other + r" (?:has )?(?:lost|loses|resigned|resigns|timed out)\b", result)))
+    return sides.pop() if len(sides) == 1 else None
 
 
 def best_move_requested(goal: str) -> bool:
@@ -233,13 +248,40 @@ def best_move_requested(goal: str) -> bool:
 def requires_approval(goal: str, screen: Screen | None = None) -> bool:
     """A request to ask first applies even outside whole-game mode."""
     line = flat(goal).casefold().replace("’", "'")
-    if not APPROVAL.search(line) or not re.search(r"\b(?:play(?:ing)?|moves?|moving|continue|finish|win|start(?:ing)?)\b", line):
+    if not APPROVAL.search(line) or not re.search(r"\b(?:play(?:ing)?|moves?|moving|(?:each|every) turn|continue|finish|win|start(?:ing)?)\b", line):
+        return False
+    # Only the direct affirmative request can waive a chess-specific pause.
+    # Never strip "without asking" from a prohibition or a later limit.
+    play = PLAY.match(line)
+    if play and re.fullmatch(r"(?: for me)?,? without asking(?: me)?(?: first)?[.!?]*", line[play.end():]):
         return False
     if CHESS.search(line):
         return True
     # The app can be frontmost during an unrelated request such as playing music.
     return bool(screen and re.search(r"\b(?:moves?|pieces?|turns?|board|game|match|play (?:it|that)|play(?:ing)?(?=$|[.!?,;]))\b", line)
                 and CHESS.search(f"{screen.title} {screen.host} {screen.app}"))
+
+
+def wants_suggestion(goal: str) -> bool:
+    """The owner explicitly wants a candidate now, not a post-game recap."""
+    return bool(SUGGEST.search(flat(goal).casefold().replace("’", "'")))
+
+
+def proposed_move(reply: str) -> str:
+    """Read the whole reply, rejecting extra steps, duplicate fields and prose."""
+    if not isinstance(reply, str) or len(reply) > 256:
+        return ""
+    try:
+        fields = json.loads(reply, object_pairs_hook=tuple)
+    except ValueError:
+        return ""
+    if not isinstance(fields, tuple) or len(fields) != 2:
+        return ""
+    answer = dict(fields)
+    move = answer.get("say")
+    if answer.get("do") != "answer" or not isinstance(move, str) or not re.fullmatch(r"[a-h][1-8][a-h][1-8]", move):
+        return ""
+    return move if move[:2] != move[2:] else ""
 
 
 def requested(goal: str) -> bool:
@@ -276,6 +318,7 @@ def requested(goal: str) -> bool:
 
 
 OURS = re.compile(r"(?:(?:it(?:'s| is) )?your (?:turn|move)|you (?:are )?to move)")
+COLOR_TURN = re.compile(r"(white|black) to move")
 THEIRS = re.compile(r"(?:opponent(?:'s)? (?:turn|move)|(?:your )?opponent is thinking|waiting for (?:your |the )?opponent(?:'s move)?)")
 RESULT = re.compile(r"(?:(?:white|black|you|your opponent|opponent) (?:has |have )?(?:won|wins?|lost|loses|resigned|resigns|timed out)"
                     r"(?: by (?:checkmate|resignation|timeout|time|abandonment|forfeit))?|checkmate|stalemate|game over|game drawn|"
@@ -354,6 +397,7 @@ class Board:
     """Only full status lines and numbered chess notation. Ignore buttons, clocks and free-form predictions."""
     def __init__(self, screen: Screen, picture: Any):
         self.ours, self.theirs, self.results, self.counters, self.history = [], [], [], [], []
+        self.colors: list[tuple[str, Spot]] = []
         self.partial = screen.partial
         self.mates: list[tuple[int, str, Spot]] = []
         def spot(row, rect):
@@ -376,6 +420,7 @@ class Board:
         if picture:
             for item in picture.lines:
                 self.line(item[0], spot(None, item[1]))
+        self.turns = self.ours + self.theirs + [at for _, at in self.colors]
 
     def line(self, text: str, spot: Spot) -> None:
         text = flat(text).replace("’", "'").replace("–", "-").replace("−", "-").rstrip(".!…")
@@ -394,6 +439,8 @@ class Board:
             self.ours.append(spot)
         elif THEIRS.fullmatch(t):
             self.theirs.append(spot)
+        elif m := COLOR_TURN.fullmatch(t):
+            self.colors.append((m[1], spot))
         else:
             result = re.sub(r"^game over[.!:, -]+", "", t)
             if (m := re.fullmatch(r"checkmate[.!:, -]+(.+)", result)) and RESULT.fullmatch(m[1]):
@@ -401,6 +448,32 @@ class Board:
                 result = m[1]
             if RESULT.fullmatch(result):
                 self.results.append((result, spot))
+
+
+SQUARE_LABEL = re.compile(r"(?:square )?(?:(?:white|black) (?:pawn|knight|bishop|rook|queen|king) (?:on )?)?[a-h][1-8]", re.I | re.ASCII)
+
+
+def position(s: Screen) -> str:
+    """Only chess notation can leave this window. No chat, names, URL or picture."""
+    if (s.partial or s.dialog is not None or s.is_browser and not s.url
+            or not CHESS.search(f"{s.title} {s.host} {s.app}")):
+        return ""
+    board = Board(s, None)
+    if not board.ours or board.theirs or board.results:
+        return ""
+    counters = {n for n, _ in board.counters}
+    if len(counters) > 1:
+        return ""
+    notation = []
+    for row in s.rows:
+        if row.secret or row.kind not in ("text", "button"):
+            continue
+        cell = flat(row.label or row.value)
+        if HISTORY.fullmatch(cell) or SQUARE_LABEL.fullmatch(cell):
+            notation.append(cell)
+    if not notation or len(notation) > 512:
+        return ""
+    return (f"Move {next(iter(counters))}. " if counters else "") + "Your turn. " + "; ".join(notation)
 
 
 class Match:
@@ -418,6 +491,7 @@ class Match:
         self.candidate = None
         self.doubt = 0
         self.request = analyze(goal)
+        self.side = _side(self.request.play)
         self.wants_recap = self.request.wants("recap")
         self.wants_score = self.request.wants("score")
         self.on_return = ""
@@ -475,9 +549,27 @@ class Match:
     def local(self, spot: Spot) -> bool:
         return not self.anchors or any(spot.near(at) for at in self.anchors)
 
+    def _turn(self, board: Board) -> str:
+        """A color locates the live panel. It does not assign us that side."""
+        if not board.turns:
+            return ""
+        first = board.turns[0]
+        if not self.local(first) or any(not first.near(at) or not self.local(at) for at in board.turns[1:]):
+            return "unknown"
+        colors = {color for color, _ in board.colors}
+        if len(colors) > 1:
+            return "unknown"
+        ours, theirs = bool(board.ours), bool(board.theirs)
+        if colors and self.side:
+            ours |= self.side in colors
+            theirs |= self.side not in colors
+        return "unknown" if ours == theirs else "ours" if ours else "theirs"
+
     def blocked(self, board: Board) -> bool:
         """The browser can update its turn or result while the planner is working."""
-        return any(self.local(at) for at in board.theirs) or any(
+        if not board.turns and any(at.row is not None for at in self.turns):
+            return True  # a previously readable turn disappeared before dispatch
+        return self._turn(board) in ("theirs", "unknown") or any(
             self.local(at) and line not in self.initial for line, at in board.results)
 
     def _finish_move(self, board: Board, result: str) -> tuple[int, str, Spot] | None:
@@ -550,10 +642,16 @@ class Match:
     def read(self, board: Board) -> tuple[str, str]:
         """Return play, wait, done or unproven. Only new board evidence can renew the allowance."""
         local = self.local
-        ours = [s for s in board.ours if local(s)]
-        theirs = [s for s in board.theirs if local(s)]
+        turn = self._turn(board)
+        if turn == "unknown":
+            return "unproven", "I couldn't verify whose turn it is on this board."
+        ours, theirs = turn == "ours", turn == "theirs"
         if not self.anchors:
-            self.anchors = ours + theirs or [s for _, s in board.counters] or [s for _, s in board.history]
+            # Without a turn, two detached scores cannot identify the live game.
+            anchors = board.turns or [s for _, s in board.counters or board.history]
+            if not turn and any(not a.near(b) for a, b in zip(anchors, anchors[1:])):
+                return "unproven", "I couldn't identify one live chessboard."
+            self.anchors = anchors
         results = [(line, at) for line, at in board.results if local(at)]
         if results and (not self.anchors or not self.moved and not (ours or theirs)):
             return "unproven", "I couldn't verify a live game in this window."
@@ -596,8 +694,10 @@ class Match:
             if self.doubt > 2:
                 return "unproven", "The board still shows an active turn."
             return "wait", ""
-        if ours or theirs:
-            self.turns = ours + theirs
+        if not turn and self.turns:
+            return "unproven", "I lost sight of the turn before I could verify a result."
+        if turn:
+            self.turns = board.turns
         if self.wants_recap:
             self._prior_ply = max(self._prior_ply, max((n for n, at in board.history + board.table if local(at)), default=0))
         if theirs:

@@ -576,6 +576,12 @@ class AtspiScreen:
     def read_all(self) -> None:
         self._read(5, 4000)
 
+    def row_identity(self, row: int) -> Acc | None:
+        """The accessible behind this row, for comparison with a read-only twin."""
+        with self._lock:
+            node = self._nodes.get(row)
+            return node.acc if node else None
+
     def tab_identity(self) -> Acc | None:
         """Unlike a row number, the accessible belongs to the tab across independent reads."""
         with self._lock:
@@ -1350,7 +1356,8 @@ class AtspiScreen:
             st = _states(state)
             if (role, name, about) != (n.role, n.name, n.about) or not st & EDITABLE or not st & (SENSITIVE | ENABLED):
                 return None
-            if st & (DEFUNCT | READ_ONLY) or not isinstance(size, int) or not 0 <= size <= 512:
+            # A page switch can leave the old fields VISIBLE and editable but no longer showing.
+            if not st & SHOWING or st & (DEFUNCT | READ_ONLY) or not isinstance(size, int) or not 0 <= size <= 512:
                 return None
             if self.gtk4:
                 attrs, *letters = shown

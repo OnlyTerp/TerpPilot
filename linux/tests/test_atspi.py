@@ -169,6 +169,35 @@ def test_form_progress_user_edit_wins_even_when_undo_saw_our_prefix(monkeypatch,
     assert not any(method == "SetTextContents" for _, _, method in bus.asked)
 
 
+@pytest.mark.parametrize("old, value", [("", "Ann"), ("Ann", "")], ids=["write", "undo"])
+@pytest.mark.parametrize("when", ["during_guard", "during_read"])
+def test_form_progress_hidden_field_is_left_alone(monkeypatch, old, value, when):
+    box = Thing(61, "Name", text=old, states=ON | S.EDITABLE | S.FOCUSABLE)
+    board = window(box)
+    bus = Bus(monkeypatch, board)
+    s = S.AtspiScreen(board.acc)
+    r = rows(s)["Name"]
+    ref = s.field_ref(r)
+    answer = bus.answer
+    bus.asked.clear()
+
+    def guard():
+        if when == "during_guard":
+            box.states &= ~S.SHOWING  # still VISIBLE, enabled and editable on the previous page
+
+    def hide(a, iface, method, *args):
+        if when == "during_read" and a == ref and method == "GetText":
+            box.states &= ~S.SHOWING
+        return answer(a, iface, method, *args)
+
+    monkeypatch.setattr(bus, "answer", hide)
+    with pytest.raises(S.Unsure):
+        s.set_field(r, ref, old, value, guard)
+    assert box.text == old and not any(m == "SetTextContents" for _, _, m in bus.asked)
+    if when == "during_guard":
+        assert not any(m == "GetText" for _, _, m in bus.asked)
+
+
 @pytest.mark.parametrize("change", ["password", "masked", "unknown", "hint", "reused", "refreshed", "readonly", "disabled", "role", "during_read"])
 def test_form_progress_refuses_a_repurposed_gtk4_field(monkeypatch, change):
     # Undo may find the exact words we wrote, but now behind a mask.

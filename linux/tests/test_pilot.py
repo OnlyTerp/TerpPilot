@@ -502,6 +502,18 @@ def test_form_progress_twelve_then_undo():
     assert p.undo().status == "done" and not any(r.value for r in s.rows)
 
 
+def test_form_progress_reports_only_the_visible_fields_it_verified():
+    s = many_fields()
+    hidden, s.rows = s.rows[8:], s.rows[:8]
+    s.rows.insert(4, row(13, "button", "Submit"))
+    p, b = make(s, *writes(8), DONE({"id": 8, "value": "v8"}, say="All pages were filled and submitted."))
+    p._settle = lambda: None
+    o = p.run("Fill all fields with the supplied values")
+    assert o.status == "done" and o.say == "I filled and verified 8 visible fields."
+    assert len(b.asked) == 9 and len(s.did) == 8 and not s.pressed
+    assert not any(r.value for r in hidden)
+
+
 def test_form_progress_one_true_check_does_not_finish_the_form():
     s = many_fields()
     p, b = make(s, [SET(1, "v1"), DONE({"id": 1, "value": "v1"})], *writes()[1:], DONE({"id": 12, "value": "v12"}))
@@ -967,10 +979,18 @@ def test_not_without_looking():
 POINT = lambda on: {"do": "point", "x": 500, "y": 500, "on": on}
 
 
+SUGGEST_MOVE = "Play a full game of chess. Show me the best move, but don’t play it without asking me first."
+
+
 @pytest.mark.parametrize("goal", [
-    "Play a full game of chess. Show me the best move, but don’t play it without asking me first.",
+    "Play a full game of chess. Don't show me the best move, ask me first.",
     "Play chess. Wait for my approval before playing.",
     "Ask before each move.",
+    "Ask each turn.",
+    "Ask me each turn.",
+    "Only move when I say so.",
+    "Play a full game of chess. Ask every turn.",
+    "Play chess, but only move when I say so.",
     "Don't play it without asking.",
 ])
 def test_chess_move_permission_precedes_any_dispatch(goal):
@@ -986,6 +1006,108 @@ def chessboard():
     return FakeScreen([row(1, "button", "Square e4", frame=Rect(180, 280, 42, 42)), row(2, "text", "Your turn"),
                        row(3, "text", "Move 1"), row(4, "text", "05:00")], app="Chess", title="Board",
                       url="https://chess.invalid/one", browser=True, frame=ROOM)
+
+
+def test_chess_without_asking_preserves_the_app_gate():
+    s = chessboard()
+    s.rows.append(row(5, "button", "Delete"))
+    p, b = make(s, CLICK(5), gate=FakeGate(), words=True, yes=False)
+    result = p.run("Play a full game of chess without asking me first.")
+    assert p._game is not None and len(b.asked) == 1
+    assert result.status == "declined" and p.asked == ["Delete"] and not s.did
+
+
+def test_chess_advice_is_one_read_only_answer():
+    s = chessboard()
+    s.rows.extend([row(5, "text", "private chat"), row(6, "text", "1. e4 e5", secret=True), row(7, "button", "White pawn e2")])
+    desk = FakeDesktop(s, other=FakeScreen(key=2, title="other window"))
+    p, b = make(desk, dict(do="answer", say="e2e4"), CLICK(1), words=True, sees=True, yes=True)
+    assert p.run(SUGGEST_MOVE, quick=True) is None and not b.asked
+    result = p.run(SUGGEST_MOVE, talk=["user: earlier private message"], picture=b"attached")
+    assert result.status == "ask" and "e2 to e4" in result.say and "haven't verified" in result.say
+    assert result.used_model and b.freshened == 1 and b.pictures == [None]
+    assert "White pawn e2" in b.asked[0]
+    assert not any(word in b.asked[0] for word in ("private", "other window", "chess.invalid", "1. e4 e5"))
+    for reply in ("yes", "Yes, play it", "go ahead", "go ahead and play it", "I approve"):
+        assert p.run(reply, talk=["user: " + SUGGEST_MOVE, "terp: " + result.say]).status == "ask"
+    assert len(b.asked) == 1 and not p.asked and not desk.did and not s.did and not s.pressed
+
+
+@pytest.mark.parametrize("reply", [
+    "Yes please", "Play", "Play it now", "Please play it", "Yes, please play it.", "Play it again",
+    "Play the move", "Make that move now", "Go ahead and play the move, please.",
+])
+def test_chess_advice_bare_replies_never_trigger_media_or_a_move(reply):
+    s, services = chessboard(), FakeServices()
+    p, b = make(s, dict(do="answer", say="e2e4"), CLICK(1), words=True, yes=True, services=services)
+    o = p.run(SUGGEST_MOVE)
+    assert o.status == "ask" and "e2 to e4" in o.say
+    assert p.run(reply, quick=True) is None
+    assert p.run(reply).status == "ask"
+    assert len(b.asked) == 1 and not services.did and not s.did and not p.asked
+
+
+def test_chess_advice_does_not_block_a_specific_command():
+    s, services = chessboard(), FakeServices()
+    p, b = make(s, dict(do="answer", say="e2e4"), dict(do="answer", say="e2e4"),
+                [CLICK(1), DONE(CHANGED)], words=True, services=services)
+    assert p.run(SUGGEST_MOVE).status == "ask"
+    assert p.run("Please play the song now").status == "done"
+    assert services.did == [dict(do="pc", act="play")] and not s.did and len(b.asked) == 1
+    assert p.run(SUGGEST_MOVE).status == "ask"
+    s.on_press = lambda s, r: s.swap(2, label="Opponent's turn")
+    assert p.run("Play e2e4").status == "done" and s.pressed == [1]
+
+
+@pytest.mark.parametrize("reply", [
+    [CLICK(1)], [CLICK(1), dict(do="answer", say="e2e4")],
+    [dict(do="answer", say="e2e4"), dict(do="run", command="private command")],
+    "e2e4", dict(do="answer", say="e2e4 private command"), RuntimeError("private error"),
+])
+def test_chess_advice_rejects_the_entire_untrusted_response(reply):
+    s = chessboard()
+    p, b = make(s, reply, CLICK(1), words=True, yes=True)
+    result = p.run(SUGGEST_MOVE)
+    assert result.status == "ask" and "couldn't" in result.say and "private" not in result.say
+    assert len(b.asked) == 1 and not p.asked and not s.did and not s.pressed and not p.desktop.did
+
+
+@pytest.mark.parametrize("why", ["guest", "private", "partial", "other", "no url", "not ours", "both", "ended", "no board", "prepare"])
+def test_chess_advice_requires_live_owner_board_before_sending(why):
+    s, services = chessboard(), FakeServices()
+    p, b = make(s, dict(do="answer", say="e2e4"), services=services)
+    if why == "private": services.closed_to.add("chess")
+    if why == "partial": s.partial = True
+    if why == "other": s.app, s.url = "Browser", "https://other.invalid/"
+    if why == "no url": s.url = ""
+    if why == "not ours": s.swap(2, label="Opponent's turn")
+    if why == "both": s.rows.append(row(5, "text", "Opponent's turn"))
+    if why == "ended": s.rows.append(row(5, "text", "Game over"))
+    if why == "no board": s.rows = [row(1, "text", "Your turn")]
+    if why == "prepare": b.fresh = lambda: services.closed_to.add("chess")
+    result = p.run(SUGGEST_MOVE, guest=why == "guest")
+    assert result.status == "ask" and not b.asked and not s.did
+    if why in ("private", "guest"):
+        assert not s.reads
+
+
+@pytest.mark.parametrize("change", ["private", "window", "page", "tab", "board", "turn", "stop"])
+def test_chess_advice_rechecks_before_responding(change):
+    s, services = chessboard(), FakeServices()
+    s.rows.append(row(5, "tab", "Chess", selected=True))
+    def change_board(_):
+        if change == "private": services.closed_to.add("chess")
+        if change == "window": p.desktop.front = FakeScreen(key=2)
+        if change == "page": s.url += "/other"
+        if change == "tab": s.swap(5, selected=False)
+        if change == "board": s.swap(3, label="Move 2")
+        if change == "turn": s.swap(2, label="Opponent's turn")
+        if change == "stop": p.halt()
+        return dict(do="answer", say="e2e4")
+    p, b = make(s, change_board, services=services)
+    result = p.run(SUGGEST_MOVE)
+    assert result.status == ("stopped" if change == "stop" else "ask")
+    assert len(b.asked) == 1 and "e2" not in result.say and not s.did and not s.pressed
 
 
 @pytest.mark.parametrize("change", ["board", "later", "tab", "origin", "denied", "stop", "result", "twice", "other", "unknown"])
@@ -1749,9 +1871,12 @@ def test_chess_browser_reads_fresh_document_before_the_press(change):
     assert o.status == ("unproven" if change in ("missing", "denied") else "stopped")
 
 
+@pytest.mark.parametrize("browser", [True, False])
 @pytest.mark.parametrize("changed", ["url", "turn", "end", "header", "stop"])
-def test_chess_change_during_an_in_place_document_refresh(changed):
+def test_chess_change_during_an_in_place_document_refresh(changed, browser):
     s = chessboard()
+    if not browser:
+        s.is_browser, s.url = False, ""
     p, _ = make(s, [CLICK(1), DONE(CHANGED)])
     def change(t):
         if changed == "stop":
@@ -2133,6 +2258,36 @@ def twice():
 
 @needs_reflex
 class TestShort:
+    @pytest.mark.parametrize("change", ["unknown side", "two histories", "lost turn", "their turn"])
+    def test_chess_unclear_board_cannot_authorize_a_click(self, change):
+        s = chessboard()
+        s.swap(2, label="Board" if change == "two histories" else "White to move")
+        s.swap(3, label="2. Nf3 Nc6")
+        s.swap(4, label="23. Rxd8+ Kxd8", frame=Rect(750, 180, 100, 20))
+
+        def plan(_):
+            if change in ("lost turn", "their turn"):
+                s.swap(2, label="Board" if change == "lost turn" else "Black to move")
+            return CLICK(1)
+
+        p, b = make(s, plan, words=True, yes=True)
+        p._settle = lambda: None
+        p._rest = lambda seconds: p.halt()
+        result = p.run("Play chess" if change == "unknown side" else "Play chess as White")
+        assert result.status in ("unproven", "stopped") and not s.pressed and not s.did
+        assert len(b.asked) == int(change in ("lost turn", "their turn"))
+
+    @pytest.mark.parametrize("request_text, calls", [
+        ("Show me the best chess move, but ask before playing it.", 1),
+        ("Don't show me the best chess move, but ask before playing it.", 0),
+    ])
+    def test_chess_move_suggestion_never_plays(self, request_text, calls):
+        s = chessboard()
+        p, b = make(s, dict(do="answer", say="e2e4"), CLICK(1), words=True, yes=True)
+        result = p.run(request_text)
+        assert result.status == "ask" and ("e2 to e4" in result.say) == bool(calls)
+        assert len(b.asked) == calls and not s.did and not p.desktop.did and not p.asked
+
     @pytest.fixture(autouse=True)
     def no_mistake_goes_unseen(self, monkeypatch):
         """The pilot goes on with a brain when reflex.py breaks, so all of these would fail for no reason that can be seen."""
