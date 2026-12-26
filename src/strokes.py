@@ -45,6 +45,7 @@ from pc import Declined, Trouble
 BUTTONS = dict(left=(0x201, 0x202, 1), right=(0x204, 0x205, 2), middle=(0x207, 0x208, 16))
 HOLD = dict(shift=(16, 4), ctrl=(17, 8), control=(17, 8), alt=(18, 0))
 CODES = dict(pages.KEYS, plus=0xBB, minus=0xBD, back=0xDB)              # back: the [ key, which sends things to the back
+SPOTS = {0xBB: 13, 0xBD: 12, 0xDB: 26}           # Excalidraw asks where a key is and not what it writes: + - [ as on an American keyboard. On a German one these numbers are somewhere else
 CANVAS = re.compile(r"excalidraw\.com|tldraw\.com|figma\.com/(?:board|design|file|slides)|miro\.com/app/board|diagrams\.net|draw\.io|photopea\.com", re.I)
 MINE = re.compile(r"\b(?:use|take|grab|borrow|control|with) (?:over )?my (?:real |actual )?(?:mouse|cursor|pointer)\b", re.I)
 # "Draw me a diagram of how DNS works": all that is needed is in the sentence itself. Anything that leans on the screen or on what was said before is for the planner.
@@ -190,7 +191,7 @@ class Pen:
     def key(self, name, hold=()):
         """Only the key itself, without a letter: for shortcuts."""
         code = CODES.get(name) or ord(name.upper())
-        scan, wide = u.MapVirtualKeyW(code, 0), 1 << 24 if code in range(33, 41) or code == 46 else 0
+        scan, wide = SPOTS.get(code) or u.MapVirtualKeyW(code, 0), 1 << 24 if code in range(33, 41) or code == 46 else 0
         down, up = (0x104, 0x105) if "alt" in hold and "ctrl" not in hold else (0x100, 0x101)
         self.send([(down, code, 1 | scan << 16 | wide), (up, code, 1 | scan << 16 | wide | 3 << 30)], hold)
 
@@ -1074,6 +1075,7 @@ class Strokes:
 More: drop files, hold a button or key down, middle click, pick several rows, lines, pan and zoom a canvas or map, change the sketch.'''
     WHEN = re.compile(r"(?i)\b(?:drop\b.*\b(?:files?|pdf|pictures?|here|in there|onto|into)|(?:hold|keep)\b.*\b(?:down|pressed|until|seconds?|mouse|button|key)|press and hold|middle ?click|(?:pick|select|mark)\b.*\b(?:rows?|and the|through|except))\b")          # his words that need all of PROMPT at once
     WHERE = CANVAS                      # and so does this window
+    careful = None                      # an add-on knows that this step needs a yes, whatever lies there
     PROMPT = '''{"do":"drag","from":12,"to":15}  drag one thing onto another in this window. from, to and at: a control id, words on the page, or [x,y] in thousandths of the window. "edge":"before" or "after" drops it beside the target, to put a list in order. "by":[dx,dy] instead of "to" moves it that far. Only when needed: "hold":["shift"], "button":"middle"
 {"do":"drag","file":1,"to":"Drop files here"}  drop a file on this window, or "to" an open folder. file: a found number, a list, "all", "selected", or a name in an open folder window
 {"do":"drag","points":[[x,y],...]}  press, follow this line, release
@@ -1180,6 +1182,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             raise Trouble("there is no window in front to do that in")
         if window is not None and (shut := gaming.closed(window.at["window_id"])):       # this hand and this eye do not go through the driver, which would have refused
             raise Trouble(shut)
+        self.careful = step.get("careful") or None
         self.halt, me = False, k.GetCurrentThread()
         k.SetThreadPriority(me, 2)              # a busy PC must not make the hand stutter
         try:
@@ -1218,6 +1221,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         except comtypes.COMError:
             raise Trouble("the window changed while I was doing that")
         finally:
+            self.careful = None                 # it was about this step alone
             self.step.left = None
             k.SetThreadPriority(me, 0)
 
@@ -1273,6 +1277,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 return r["label"]
         if b and effects.icon(b[0][2].get("label") or "") in ("delete", "send", "buy", "post"):
             return f"Drag {a[0][2].get('label') or 'this' if a else 'this'} to {b[0][2]['label']}"
+        return self.careful
 
     def nowhere(self, window, start, end, beside=False):
         """Where a drag that he said yes to is let go when he stops it after all: where it began, but not when that is a press he has to be asked for. Then close by, where nothing lies.
@@ -1801,7 +1806,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     if not row:
                         raise Trouble("that control is gone")
             return spot, row, (row or {}).get("win") or window.at["window_id"]
-        if row and not in_view(row, {i: r.get("frame") for i, r in window.rows.items()}):
+        if row and not in_view(row, window.rows, sure=True):
             el = knobs.element(window, row)
             p = knobs.pattern(el, 10017, knobs.uia()[1].IUIAutomationScrollItemPattern) if el else None
             if p:
@@ -1809,7 +1814,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 time.sleep(.05)
                 window.read()
                 spot, row = self.find(window, at)
-            if not in_view(row, {i: r.get("frame") for i, r in window.rows.items()}):
+            if not in_view(row, window.rows, sure=True):
                 raise Trouble(f"{row.get('label')!r} is out of view; scroll to it first")
         top = window.at["window_id"]
         for box in popups(top):                 # nothing under a message that waits for an answer can be pressed
@@ -1841,7 +1846,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         pen.queued = not hasattr(window, "tap")
         return spot, row, pen
 
-    def opens(self, window, rows):
+    @staticmethod
+    def opens(window, rows):
         """A double click in a list of files opens one, and a program then runs: that is asked about, as when it is opened by its name. A folder window can hide the ending, so the file itself counts there."""
         if hasattr(window, "tap"):
             return None                         # a page cannot start one
