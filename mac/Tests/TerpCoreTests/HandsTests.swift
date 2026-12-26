@@ -304,6 +304,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play a full game of chess, but try not to play the game too aggressively",
                      "Play chess and explain your best move. Don’t coach me",
                      "Play chess and tell me who won, and the final score when I get back. Don’t coach me.",
+                     "Play chess. Tell me who won and the final score. Be careful.",
+                     "Play chess. Tell me who won. Report the score when I get back.",
+                     "Play chess. Report the score when I get back. Be careful. Tell me who won.",
+                     "Play chess. Explain your best move when I return. Keep the king safe.",
                      "Play chess till we win or draw, whichever comes first.",
                      "Play chess and hand control back to me after the game ends",
                      "Play chess and pass control to me after stalemate",
@@ -363,6 +367,12 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess as my coach and show me the best move",
                      "Play chess as a chess coach and explain the best move",
                      "Play chess and coach me, then show me the best move",
+                     "Play chess, show me the best move, then play it",
+                     "Play chess and show me the best move, then play the move. Tell me who won.",
+                     "Play chess. Explain your best move. Make that move.",
+                     "Play chess. Tell me who won. Stop after five moves. Report the score when I return.",
+                     "Play chess until I get back. Report the score when I get back. Be careful.",
+                     "Play chess and tell me who won when I return, but stop if I ask.",
                      "Don't play a full game of chess. Don't coach me.",
                      "I don’t want you to play chess. Don’t coach me.",
                      "I do not want you to start a chess game.",
@@ -495,6 +505,19 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!ChessMatch.reportOnReturnRequested("Play chess when I get back and tell me who won."))
         #expect(!ChessMatch.reportOnReturnRequested("Play chess. Don’t tell me who won when I get back."))
         #expect(!ChessMatch.wantsScore("Play chess and tell me the final score of yesterday’s game."))
+    }
+
+    @Test func eachReportKeepsItsOwnDeliveryTime() {
+        let answer = ChessMatch.reports("Play chess. Report the result. Be careful. Explain your best move when I get back.")
+        #expect(answer.now.result && !answer.now.recap && answer.later.recap && !answer.later.result)
+        let mixed = ChessMatch.reports("Play chess and tell me who won now, then report the score when I get back. Be careful.")
+        #expect(mixed.now.winner && !mixed.now.score && !mixed.later.winner && mixed.later.score)
+        let together = ChessMatch.reports("Play chess. Report the score and the winner when I return. Be careful.")
+        #expect(together.now.isEmpty && together.later.winner && together.later.score)
+        let denied = ChessMatch.reports("Play chess. Don't tell me who won. Avoid blunders. Don't report the score when I return.")
+        #expect(denied.now.isEmpty && denied.later.isEmpty)
+        #expect(!ChessMatch.wantsRecap("Play chess, show me the best move, then play it"))
+        #expect(!ChessMatch.wantsScore("Play chess. Report the score of yesterday’s game. Be careful."))
     }
 
     @Test func gameResultMustReplaceALiveStatus() {
@@ -1222,6 +1245,53 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         if mode == "fresh" {
             #expect(reads == 2 && say.contains("2...Qh4#") && say.contains("no legal escape") && say.contains("can't rank"))
         } else { #expect(!say.contains("Qh4")) }
+    }
+
+    @Test func queuedReturnBelongsToTheSpeaker() {
+        let entry = Record(goal: "Play chess", say: "White won.", status: .done, steps: [], ms: 1, usedModel: true, app: "Game")
+        let examples: [(Tongue, String)] = [(.en, "I’m back."), (.es, "Ya volví"), (.de, "Ich bin wieder da"),
+                                            (.pt, "Já voltei"), (.fr, "Je suis de retour"), (.it, "Sono tornata")]
+        for (tongue, text) in examples {
+            var queue = [Turn(goal: text, due: true), Turn(goal: text, of: 1), Turn(goal: text), Turn(goal: "Open Notes")]
+            var report = ChessReport()
+            report.remember(entry.id)
+            let due = report.take(queue.removeFirst(), from: [entry], tongue: tongue)
+            let routine = report.take(queue.removeFirst(), from: [entry], tongue: tongue)
+            let own = report.take(queue.removeFirst(), from: [entry], tongue: tongue)
+            let repeated = report.take(Turn(goal: text), from: [entry], tongue: tongue)
+            #expect(due == nil && routine == nil)
+            #expect(own == entry.say && repeated == nil)
+            #expect(queue == [Turn(goal: "Open Notes")])
+        }
+    }
+
+    @Test(arguments: ["winner first", "score first", "advice"])
+    func reportTimingDoesNotMoveOtherRequests(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            return see([("Game over", 300, 100), ("0-1", 300, 140)], 180)
+        }
+        let goal = mode == "winner first" ? "Play chess. Tell me who won. Report the score when I get back." :
+            mode == "score first" ? "Play chess. Report the score. Tell me who won when I get back." :
+            "Play chess. Tell me who won and the final score. Be careful."
+        let result = await p.run(goal)
+        let now = result?.say ?? "", later = result?.onReturn ?? ""
+        #expect(result?.status == .done && reads == 2)
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        if mode == "winner first" {
+            #expect(now.contains("Black won") && !now.contains("0-1"))
+            #expect(later.contains("0-1") && !later.contains("Black won"))
+        } else if mode == "score first" {
+            #expect(now.contains("0-1") && !now.contains("Black won"))
+            #expect(later.contains("Black won") && !later.contains("0-1"))
+        } else {
+            #expect(now.contains("Black won") && now.contains("0-1") && result?.onReturn == nil)
+        }
     }
 
     @Test(arguments: ["missing", "fresh", "winner", "changed", "earlier", "sidebar", "later", "lost"])

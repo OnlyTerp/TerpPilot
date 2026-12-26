@@ -593,6 +593,11 @@ import TerpCore
 
     @ObservationIgnored private var chessReport = ChessReport()
 
+    private func returned(_ turn: Next) -> String? {
+        guard !locked, !pen, !busy, job == nil, guest == nil else { return nil }
+        return chessReport.take(turn, from: history, tongue: tongue)
+    }
+
     /// Something was said or typed.
     func said(_ raw: String, spoken: Bool = false) {
         var t = Words.mend(raw)
@@ -631,7 +636,7 @@ import TerpCore
             }
             t = whole
         } else { beginning.clear() }
-        if !locked, !pen, !busy, job == nil, guest == nil, let result = chessReport.take(t, from: history) {
+        if let result = returned(Next(goal: t)) {
             voice.hush()
             return tell(result)
         }
@@ -883,6 +888,13 @@ import TerpCore
     private func next() {
         guard !waiting.isEmpty, job == nil, !speaking, !pen else { return }          // a question of a job must not hear what is dictated with the key
         guard let i = turn else { return finishPush() }
+        // The owner may have returned while we were still playing.
+        if let result = returned(waiting[i]) {
+            waiting.remove(at: i)
+            tell(result)
+            if waiting.isEmpty && !speaking { finishPush() }
+            return
+        }
         let resume = !waiting[i].alone && waiting[i].after == nil && waiting[i].fix == nil && pilot.continuesPlan(waiting[i].goal)
         if !resume, waiting[i].of == nil, let r = services.routine(for: waiting[i].goal) { let due = waiting[i].alone; waiting.replaceSubrange(i...i, with: steps(of: r, due: due)); return next() }
         let n = waiting.remove(at: i)

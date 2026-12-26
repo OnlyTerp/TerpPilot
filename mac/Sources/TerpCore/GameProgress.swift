@@ -7,10 +7,15 @@ public struct ChessReport {
     public init() {}
     public mutating func remember(_ id: UUID) { pending = id }
     public mutating func cancel() { pending = nil }
-    public mutating func take(_ command: String, from history: [Record]) -> String? {
+    /// A scheduled task, correction or routine cannot speak a private result.
+    public mutating func take(_ turn: Turn, from history: [Record], tongue: Tongue) -> String? {
+        guard !turn.alone, turn.of == nil, turn.fix == nil else { return nil }
+        return take(turn.goal, from: history, tongue: tongue)
+    }
+    public mutating func take(_ command: String, from history: [Record], tongue: Tongue = .en) -> String? {
         guard let id = pending, ["i'm back", "im back", "i am back", "we're back", "we are back",
                "i've returned", "i have returned", "what was the chess result", "what was the chess score",
-               "tell me the chess result", "tell me the chess score"].contains(Words.joined(command)) else { return nil }
+               "tell me the chess result", "tell me the chess score"].contains(Words.joined(tongue.command(command))) else { return nil }
         pending = nil
         return history.first(where: { $0.id == id })?.say
     }
@@ -73,7 +78,7 @@ enum ChessMatch {
         #"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b"#, .caseInsensitive)
     private static let handBack = Rule(#"\b\#(giveBack)\b|\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b"#, .caseInsensitive)
     private static let tactic = Rule(#"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) \#(endpoint)"#, .caseInsensitive)
-    private static let carryOut = Rule(#"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b(?! safe\b)"#, .caseInsensitive)
+    private static let carryOut = Rule(#"(?:\b(?:and|then)|[.!?;,]) (?:please )?(?:play|make|do) (?:it|that|those|them|(?:the|this|your) move)\b(?! safe\b)"#, .caseInsensitive)
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
     private static let mateAdvice = Rule(#"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]\#(number)\b(?: moves?\b)?"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:check)?mate[ -]in[ -]\#(number)\b|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
@@ -93,7 +98,7 @@ enum ChessMatch {
         #"(?:(?:against|versus|vs\.?) (?:(?!(?:to|and|then|for|until|till|as|if|or|don['’]t|not|never|who|that|trained|programmed|trying|wants?)\b)[\w'’-]+ ){1,5})?"# +
         #"(?:(?:for me|with me|(?:playing )?as (?:white|black)) ){0,2}"# +
         #"(?:(?:and (?:then )?|then )(?:play to )?|(?:until|till) (?:we |you |i )?|to ))?(?:either )?"#
-    private static let recap = Rule(#"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|final) moves?[.!?]?$"#, .caseInsensitive)
+    private static let recap = #"(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|final) moves?"#
     private static let coaching = Rule(#"\b(?:as (?:a |my |our )?(?:chess )?(?:coach|teacher|tutor)|coach (?:me|us))\b"#, .caseInsensitive)
     // Only a separate preference can qualify how to play. Keep any
     // restrictions on permission, time, moves or acceptable outcomes.
@@ -112,44 +117,71 @@ enum ChessMatch {
     private static let who = #"(?:who (?:has )?won|(?:the )?(?:final )?winner)"#
     private static let points = #"(?:the )?(?:final )?score"#
     private static let onReturn = #"(?:(?:when|once|as soon as) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)|(?:on|upon) (?:my|our) return)"#
-    private static let report = Rule(#"\#(reportLead)(\#(reportVerb)(?:\#(who)(?:,? and \#(points))?|\#(points)(?:,? and \#(who))?|(?:the )?(?:final )?result)|who (?:has )?won)(,? \#(onReturn))?[.!?]?$"#, .caseInsensitive)
+    // Leave the next separator intact. It may introduce another report,
+    // advice, or a limit on play, each with its own timing.
+    private static let report = Rule(#"\#(reportLead)(?:(\#(reportVerb)(?:\#(who)(?:,? and \#(points))?|\#(points)(?:,? and \#(who))?|(?:the )?(?:final )?result)|who (?:has )?won)|(\#(recap)))"# +
+        #"(?: now|,? (\#(onReturn)))?(?:[.!?]?$|(?=[.!?;,] | (?:and|then|but) ))"#, .caseInsensitive)
     private static let repeatedUntil = Rule(#"\b((?:until|till) (i|we|you) (?:win|lose|draw)),? or (?:until|till) \2 (win|lose|draw)(?=$|[.!?;]|,? (?:whichever|and|then)\b)"#, .caseInsensitive)
     private static let resultOrder = Rule(#"\b((?:until|till|when|once|after) (?:i|we|you) (?:win|lose|draw) or (?:win|lose|draw)),? whichever (?:comes |happens |is )?(?:first|earlier|sooner)[.!?]?$"#, .caseInsensitive)
 
-    // Read complete, independent clauses from the end. Stop at the first
-    // unknown qualification: it might limit play or restrict a draw.
+    struct Reports {
+        struct Parts {
+            var winner = false, score = false, result = false, recap = false
+            var isEmpty: Bool { !winner && !score && !result && !recap }
+
+            fileprivate mutating func include(_ clause: Rule.Match) {
+                if let what = clause[1] {
+                    if what.contains("winner") || what.contains("who") { winner = true }
+                    if what.contains("score") { score = true }
+                    if what.contains("result") { result = true }
+                } else { recap = true }
+            }
+        }
+        var now = Parts(), later = Parts()
+    }
     private struct Request {
         var command: String
-        var winner = false, score = false, later = false, explain = false
+        var reports = Reports()
+        var singleMove = false
     }
     private static func analyze(_ goal: String) -> Request {
-        var request = Request(command: goal.flat.lowercased())
-        while !request.command.isEmpty {
-            let line = request.command
-            if let clause = report.find(line), let what = clause[1] {
-                if what.contains("winner") || what.contains("who") { request.winner = true }
-                if what.contains("score") { request.score = true }
-                if clause[2] != nil { request.later = true }
-                request.command.removeSubrange(clause.range)
-            } else if let clause = recap.find(line) {
-                request.explain = true
-                request.command.removeSubrange(clause.range)
-            } else if let clause = preference.find(line) ?? openWith.find(line) {
-                request.command.removeSubrange(clause.range)
-            } else { break }
+        let line = goal.flat.lowercased()
+        var request = Request(command: report.replace(line, ""))
+        let execute = carryOut.has(line)
+        for clause in report.all(line) {
+            // “Show me the best move, then play it” names the move to
+            // execute. It is not a request to review a completed game.
+            if clause[2] != nil && execute {
+                request.singleMove = true
+            } else if clause[3] != nil {
+                request.reports.later.include(clause)
+            } else {
+                request.reports.now.include(clause)
+            }
+        }
+        while let clause = preference.find(request.command) ?? openWith.find(request.command) {
+            request.command.removeSubrange(clause.range)
         }
         let paired = repeatedUntil.replace(request.command, "$1 or $3")
         request.command = resultOrder.replace(paired, "$1")
         return request
     }
-    static func wantsScore(_ goal: String) -> Bool { analyze(goal).score }
-    static func reportOnReturnRequested(_ goal: String) -> Bool { analyze(goal).later }
+    static func reports(_ goal: String) -> Reports { analyze(goal).reports }
+    static func wantsScore(_ goal: String) -> Bool {
+        let r = reports(goal)
+        return r.now.score || r.later.score
+    }
+    static func reportOnReturnRequested(_ goal: String) -> Bool { !reports(goal).later.isEmpty }
     static func missingWinner(_ goal: String, _ line: String) -> Bool {
-        ["game over", "checkmate"].contains(resultKey(line)) && analyze(goal).winner
+        let r = reports(goal)
+        return ["game over", "checkmate"].contains(resultKey(line)) && (r.now.winner || r.later.winner)
     }
     // Timing attached directly to a tactic never erases a separate stop.
     private static let tacticTiming = Rule(#"\b(castle|(?:develop|move|trade|exchange|sacrifice|advance|push|promote|capture) (?:(?:the|my|your|our|their|a) )?(?:white |black )?(?:pieces?|knights?|bishops?|pawns?|queens?|rooks?|king)) (?:earlier|sooner) (?:if|when|once)\b"#, .caseInsensitive)
-    static func wantsRecap(_ goal: String) -> Bool { analyze(goal).explain }
+    static func wantsRecap(_ goal: String) -> Bool {
+        let r = reports(goal)
+        return r.now.recap || r.later.recap
+    }
     static func stopAfterGame(_ goal: String) -> Bool {
         afterGame.has(analyze(goal).command)
     }
@@ -212,8 +244,8 @@ enum ChessMatch {
     }
 
     static func requested(_ goal: String, in s: Screen?) -> Bool {
-        let line = analyze(goal).command
-        guard !returnLimit.has(line), !noPlay.has(line), !coaching.has(line) else { return false }
+        let request = analyze(goal), line = request.command
+        guard !request.singleMove, !returnLimit.has(line), !noPlay.has(line), !coaching.has(line) else { return false }
         let instruction = notALimit.replace(line, " ")
         let command = tacticTiming.replace(instruction, "$1")
         // Keep the stop verb available for a second limit in the same sentence.

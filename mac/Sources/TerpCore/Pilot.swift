@@ -1302,42 +1302,49 @@ public final class Pilot: @unchecked Sendable {
         let recap = chess && ChessMatch.wantsRecap(goal)
         let wantsScore = chess && ChessMatch.wantsScore(goal)
         func reportMatch(_ line: String, mate: String?, score: String?) -> Outcome {
-            func report(_ status: Status, _ text: String) -> Outcome {
-                guard ChessMatch.reportOnReturnRequested(goal) else { return finish(status, text) }
-                var outcome = finish(status, "Chess report ready. Say “I'm back” or open History.", aloud: false)
-                outcome.onReturn = text
-                return outcome
-            }
-            var shown = "The board says “\(line)”."
+            let requests = ChessMatch.reports(goal)
             let needsWinner = ChessMatch.missingWinner(goal, line)
-            if let score {
-                shown += " The final score is \(score)."
-                if needsWinner {
+            let missingWinner = needsWinner && score == nil
+            let missingScore = wantsScore && score == nil
+            let unproven = !missingWinner && !ChessMatch.winShown(goal, line, score: score)
+            let status: Status = missingWinner || missingScore || unproven ? .unproven : .done
+
+            func describe(_ parts: ChessMatch.Reports.Parts, split: Bool) -> String {
+                // A number can identify the winner even if it is reserved
+                // for the return report. Only say what was requested now.
+                var sentences: [String] = []
+                if !split || parts.result || parts.winner {
+                    sentences.append("The board says “\(line)”.")
+                }
+                if parts.score {
+                    if let score { sentences.append("The final score is \(score).") }
+                    else { sentences.append("I couldn't verify the final score.") }
+                }
+                if parts.winner && needsWinner {
                     switch score {
-                    case "1-0": shown += " White won."
-                    case "0-1": shown += " Black won."
-                    case "1/2-1/2": shown += " The game was a draw."
-                    default: break
+                    case "1-0": sentences.append("White won.")
+                    case "0-1": sentences.append("Black won.")
+                    case "1/2-1/2": sentences.append("The game was a draw.")
+                    default: sentences.append("The game ended, but I couldn't verify who won.")
                     }
                 }
-            }
-            let missingScore = wantsScore && score == nil
-            if missingScore { shown += " I couldn't verify the final score." }
-            let missingWinner = needsWinner && score == nil
-            if missingWinner {
-                shown += " The game ended, but I couldn't verify who won."
-            } else if !ChessMatch.winShown(goal, line, score: score) {
-                return report(.unproven, shown + " I couldn't verify a win for you. I stopped after this game.")
-            }
-            // A verified move is still useful when the result lacks a winner.
-            if recap {
-                if let mate {
-                    shown += " The move list marks \(mate) as checkmate. The king was in check with no legal escape. I can't rank the moves from that alone."
-                } else {
-                    shown += " I couldn't verify the deciding move or rank the moves from this board."
+                if unproven {
+                    sentences.append("I couldn't verify a win for you. I stopped after this game.")
+                } else if parts.recap {
+                    if let mate {
+                        sentences.append("The move list marks \(mate) as checkmate. The king was in check with no legal escape. I can't rank the moves from that alone.")
+                    } else {
+                        sentences.append("I couldn't verify the deciding move or rank the moves from this board.")
+                    }
                 }
+                return sentences.joined(separator: " ")
             }
-            return report(missingWinner || missingScore ? .unproven : .done, shown)
+            if requests.later.isEmpty { return finish(status, describe(requests.now, split: false)) }
+            let split = !requests.now.isEmpty
+            let now = split ? describe(requests.now, split: true) : "Chess report ready. Say “I'm back” or open History."
+            var outcome = finish(status, now, aloud: split)
+            outcome.onReturn = describe(requests.later, split: split)
+            return outcome
         }
         func sameGame(_ window: Screen) -> Bool {
             guard !window.isClosed else { return false }
