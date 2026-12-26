@@ -120,12 +120,14 @@ def watching(goal):
     return "sessions" if SESSIONS.search(said) else "window"
 
 
-def status_only(goal):
+def status_only(goal, *, starting=False):
     """The literal, all-apps request. Do not strip a quoted filter or extra work."""
     text = " ".join(goal.translate(PUNCTUATION).split())
-    return bool(re.fullmatch(
-        r"(?:(?:can|could|would) you )?(?:please )?(?:watch|monitor|keep (?:watching|monitoring|an eye on)) "
-        r"(?:all )?my sessions,? (?:(?:until|till) i (?:say|tell you to|ask you to) stop|"
+    begin = r"(?:(?:can|could|would) you )?(?:please )?(?:watch|monitor|keep (?:watching|monitoring|an eye on)) (?:all )?my sessions"
+    if starting:     # wait for a possible correction before reading a window or starting the planner
+        return bool(re.match(begin + r"\b", text, re.I))
+    return bool(re.fullmatch(begin +
+        r",? (?:(?:until|till) i (?:say|tell you to|ask you to) stop|"
         r"while i(?:'m| am) (?:away|gone|asleep|out)|forever|indefinitely|continuously)[.!?]?", text, re.I))
 
 

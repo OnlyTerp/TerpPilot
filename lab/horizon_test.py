@@ -1455,6 +1455,51 @@ class Calls(unittest.TestCase):
         with self.assertRaises(LookupError):
             horizon.Watch(s.epoch, SESSIONS, "sessions", s)
 
+    def test_spoken_watch_stays_local_until_his_words_are_final(self):
+        goal = "Watch my sessions until I say stop"
+        for prefix in ("", "Watch my sessions", goal):
+            with self.subTest(prefix=prefix):
+                w = Stage()
+                def offline(_):
+                    raise ConnectionError("no planner")
+                s = self.begin(w, offline)
+                s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[
+                    dict(app="codex", id="one", state="working", updated=1)])], fresh=time.time())
+                s.desktop.current = lambda: self.fail("a session watch cannot read my current window")
+                head = app.Head(prefix)
+                self.assertTrue(head.over(goal))
+                s.jobs.put((s.epoch, prefix, [], head))
+                self.until(s, lambda: s.standing or any(m.get("status") in ("error", "fail") for m in s.pushed))
+                self.assertEqual(s.terppilot.brain.prompts, [])
+                self.assertEqual(s.standing.goal, goal)
+                self.assertFalse(w.did)
+                s.stop()
+
+    def test_spoken_watch_waits_for_a_correction_before_planning(self):
+        for final in (None, SESSIONS):
+            with self.subTest(final=final):
+                goal, waiting, w = "Watch my sessions until I say stop", threading.Event(), Stage()
+                s = self.begin(w, lambda _: "look wait\n")
+                s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[])], fresh=time.time())
+                head = app.Head(goal)
+                original = s.all_said
+                def watch(*args):
+                    waiting.set()
+                    return original(*args)
+                s.all_said = watch
+                s.jobs.put((s.epoch, goal, [], head))
+                self.assertTrue(waiting.wait(2))
+                self.assertTrue(head.over(final))
+                self.until(s, lambda: s.standing if final else s.active is None)
+                if final:
+                    self.assertEqual(s.standing.goal, final)
+                    self.assertEqual(len(s.terppilot.brain.prompts), 1)
+                    self.assertIn(final, s.terppilot.brain.prompts[0])
+                else:
+                    self.assertFalse(s.standing or s.terppilot.brain.prompts)
+                self.assertFalse(w.did)
+                s.stop()
+
     def test_passive_watch_reports_changes_without_a_planner(self):
         w = Stage()
         def disconnected(_):
