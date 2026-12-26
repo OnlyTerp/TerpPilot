@@ -9,6 +9,35 @@ from terp.watch import Watch, bad
 def bar(v): return FakeScreen([row(9, "progress", "Copying", v)])
 
 
+def test_ongoing_watch_requires_confirmed_clear_and_confirmed_reappearance():
+    s = FakeScreen([row(1, "text", "Ready")])
+    w = Watch(s, shows="Failed", repeat=True)
+    w.since -= 7 * 3600
+    def read(label, partial=False):
+        s.swap(1, label=label)
+        s.partial = partial
+        return w.look()[0]
+    assert read("Failed") == "nothing"
+    assert read("Failed") == "happened"
+    for label, partial in [("Failed", False), ("Ready", True), ("Ready", True), ("Failed", False),
+                           ("Ready", False), ("Failed", False), ("Failed", False)]:
+        assert read(label, partial) == "nothing"
+    assert read("Ready") == read("Ready") == read("Failed") == "nothing"
+    assert read("Failed") == "happened"
+    s.key += 1
+    assert read("Failed") == "lost"
+
+
+def test_ongoing_watch_ignores_old_text_and_secret_fields():
+    s = FakeScreen([row(1, "text", "Failed")])
+    w = Watch(s, shows="Failed", repeat=True)
+    assert w.look()[0] == w.look()[0] == "nothing"
+    s.rows = [row(2, "field", "Failed", secret=True)]
+    assert all(w.look()[0] == "nothing" for _ in range(4))
+    s.rows = [row(1, "text", "Failed")]
+    assert w.look()[0] == "nothing" and w.look()[0] == "happened"
+
+
 def test_a_bar():
     s = bar("40%")
     w = Watch(s)

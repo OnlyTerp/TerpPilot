@@ -95,6 +95,7 @@ class Assistant:
         self.loudness = 0.0
         self.waiting: deque[Next] = deque()
         self.watches: list[Any] = []
+        self._watch_epoch = 0
         # what goes on
         self.job: Next | None = None
         self.trial: Trial | None = None
@@ -398,7 +399,7 @@ class Assistant:
             self.locked = gone
             if gone:
                 if self.job or self.speaking or self.dictating:
-                    self._stop()
+                    self._stop(end_watches=False)
                 self._forget()
                 self._hang_up()
         self._do(go)
@@ -585,10 +586,11 @@ class Assistant:
         self.began = self.began or at
         rolling = bool(self.parts.pilot and self.parts.pilot.rolling)
         # "Stop" never waits for a pause.
-        if words.is_stop(text) and (self.busy or self.trial or rolling or self.speaking) or rolling and words.is_enough(text):
+        monitoring = any(getattr(w, "repeat", False) for w in self.watches)
+        if words.is_stop(text) and (self.busy or self.trial or rolling or self.speaking or monitoring) or rolling and words.is_enough(text):
             self.partial = ""
             self._voice("hush")
-            return self._stop() if self.busy or self.trial or rolling else None
+            return self._stop() if self.busy or self.trial or rolling or monitoring else None
         if not final:
             self.partial = text
             if self.phase == "holding" and words.verdict(text, self.question) == "no" and words.only_answer(text) and len(words.clean(text).split()) > 1:
@@ -993,11 +995,16 @@ class Assistant:
         p = self.parts.pilot
         if p:
             p.halt()
+        self._watch_epoch += 1
         if self.answer_:
             self._reply(False)
 
-    def _stop(self) -> None:
+    def _stop(self, *, end_watches: bool = True) -> None:
         self._forget()
+        if end_watches:
+            self.watches = [w for w in self.watches if not getattr(w, "repeat", False)]
+        if not self.job:
+            self._watch_epoch += 1
         a, self.amend = self.amend, None
         if a:
             a.over(Outcome("stopped", "Stopped"))                               # or whoever asked for the correction waits for ever
@@ -1023,7 +1030,8 @@ class Assistant:
 
     def _escape(self) -> None:
         now = time.monotonic()
-        if now - self.escaped < .7 and (self.job or self.speaking or self.dictating or self.parts.pilot and self.parts.pilot.rolling):
+        if now - self.escaped < .7 and (self.job or self.speaking or self.dictating or self.parts.pilot and self.parts.pilot.rolling
+                                       or any(getattr(w, "repeat", False) for w in self.watches)):
             self._stop()
         self.escaped = now
 
@@ -1031,9 +1039,12 @@ class Assistant:
 
     def tell(self, what: str, **more: Any) -> None:
         """The pilot's `emit`, from any thread. In this order, and all of it before the job counts as over."""
-        self._do(self._on, what, more)
+        self._do(self._on, what, more, self._watch_epoch)
 
-    def _on(self, what: str, more: dict[str, Any]) -> None:
+    def _on(self, what: str, more: dict[str, Any], watch_epoch: int) -> None:
+        # A Stop can already be queued when the pilot reports a new watch.
+        if what in ("watch", "unwatch") and (watch_epoch != self._watch_epoch or self.halting or self.closing or self.locked):
+            return
         if what == "thinking":
             if self.phase == "working":
                 self.sub = "Thinking"
@@ -1180,7 +1191,10 @@ class Assistant:
                     if s is not None and self.parts.shut(s):                    # it was not when the watch began
                         news.append((w, "lost", f"I stopped waiting for {w.what}, because that window is private now"))
                     else:
-                        news.append((w, *w.look()))
+                        result = w.look()
+                        if s is not None and self.parts.shut(s):
+                            result = "lost", "I stopped watching because the window became private"
+                        news.append((w, *result))
                 except Exception as e:
                     log.error("watch: %s", trace(e))
                     news.append((w, "lost", f"I can't watch {getattr(w, 'what', 'that')} any more"))
@@ -1191,7 +1205,15 @@ class Assistant:
         self.looking = False
         for w, kind, text in news:
             if kind != "nothing" and w in self.watches:
-                self.watches.remove(w)
+                repeating = getattr(w, "repeat", False)
+                if self.closing or self.locked:
+                    if repeating and kind == "happened":
+                        w.withheld()
+                    elif kind == "lost":
+                        self.watches.remove(w)
+                    continue
+                if kind != "happened" or not repeating:
+                    self.watches.remove(w)
                 if kind == "happened":
                     self.parts.sound("complete")
                 if self.unseen():

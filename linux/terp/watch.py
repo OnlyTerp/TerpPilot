@@ -111,18 +111,47 @@ class Press:
         return step.act == "menu" and step.get("path") == self.step.get("path")
 
 
+# Only a request from the user can set up a repeating notification. A model
+# reply or a guest may still ask for a normal one-time watch.
+_LEAD = r"(?:please |could you |can you |would you |i want you to |i need you to )*"
+_UNTIL = r"(?:until|till) i (?:tell you to |ask you to |say |press )?(?:stop|quit|pause|enough)"
+_EACH = re.compile(_LEAD + r"(?:(?:tell me|notify me|let me know) (?:every time|whenever) this window (?:says|shows|reads) (.+?)(?: " + _UNTIL + r")?"
+                   r"|keep (?:watching|checking|monitoring) this window for (.+?) " + _UNTIL + r")[.!?]*", re.I)
+_SUSTAINED = re.compile(_LEAD + r"(?:keep (?:on )?(?:watching|checking|monitoring|handling|managing|an eye on)"
+                        r"|check|watch|monitor|handle|manage|look after|supervise|take care of|run)\b", re.I)
+_DURATION = re.compile(r"\b(?:" + _UNTIL + r"|while i(?:'m| am) (?:away|gone|out|asleep)|continuously|indefinitely|forever)\b", re.I)
+
+
+def ongoing(text: str) -> str | None:
+    """A literal phrase to watch, an empty string to ask for one, or a different request."""
+    text = flat(text).replace("’", "'")
+    if m := _EACH.fullmatch(text):
+        words = (m[1] or m[2]).strip()
+        if (words[:1], words[-1:]) in (('"', '"'), ("“", "”"), ("'", "'")):
+            words = words[1:-1].strip()
+        elif re.search(r"\b(?:then|and (?:click|play|run|open|send|close|press)|until|till|while|for (?:the next )?(?:\d+|a|an|one|two|three|five|ten) (?:seconds?|minutes?|hours?))\b", words, re.I):
+            return ""
+        return words if 0 < len(words) <= 100 and clean(words) else ""
+    if _SUSTAINED.match(text) and _DURATION.search(text) and re.search(r"\b(?:sessions?|agents?|chats?|threads?|windows?|screen|errors?|alerts?)\b", text, re.I):
+        return ""
+    return None
+
+
 class Watch:
     """Looks at one window now and then until something in it has happened. It only looks: nothing is ever pressed.
 
     look() -> ("nothing", ""), ("happened", "Firefox now says “Ready”") or ("lost", why). Call it every few seconds, never on the thread of the window.
-    After "happened" and "lost" it is over."""
+    A repeat watch can report another occurrence after the text clears. All watches end on "lost"."""
     PAUSE = 10.0                        # seconds between two long looks at a window too large for a short one
     MOST = 6 * 3600
     _ids = count(1)
 
-    def __init__(self, s: Screen, shows: str | None = None, gone: str | None = None):
+    def __init__(self, s: Screen, shows: str | None = None, gone: str | None = None, *, repeat: bool = False):
         """`shows`, `gone`: words that will be there, or not be there any more. Neither: the one progress bar in this window that is still moving."""
         self.screen, self.app, self.key, self.shows, self.gone = s.twin(), s.app, s.key, shows, gone
+        self.repeat, self.pid, self.bundle = repeat, s.pid, s.bundle
+        if repeat and (not shows or gone is not None or not self._same_window()):
+            raise Trouble("For repeated alerts, choose words in one app window outside the browser")
         self.id, self.since, self.whole = next(self._ids), time.monotonic(), time.monotonic()
         self.missed = self.sure = 0
         self.bar: int | None = None
@@ -134,7 +163,13 @@ class Watch:
         if shows is not None:
             if not clean(shows):
                 raise Trouble("say which words will show up")
-            if self.there(shows, s):
+            self.present = self.there(shows, s)
+            if repeat:
+                if not self._same_window() or s.partial and not self.present:
+                    raise Trouble("I can't read the whole window to start watching")
+                self.what = f"Each time “{cut(shows, 40)}” appears in {self.app}"
+                return
+            if self.present:
                 raise Trouble(f"the window already says {quote(shows)}")
             self.what = f"“{cut(shows, 40)}” in {self.app}"
         elif gone is not None:
@@ -153,13 +188,42 @@ class Watch:
         """Exactly these words, one after the other: "build not complete" is not "build complete"."""
         w = f" {clean(want)} "
         for r in s.rows:                # of a long text, such as the log in a terminal, the end counts. What stands in a field was written by the user
+            if r.secret:
+                continue
             value = "" if r.kind == "field" else s.whole(r)[-6000:] if r.kind == "area" else r.value
             if w in f" {clean(r.label)} {clean(value)} ":
                 return True
         return False
 
     def same(self, o: "Watch") -> bool:
-        return (self.key, self.shows, self.gone, self.bar) == (o.key, o.shows, o.gone, o.bar)
+        return (self.key, self.shows, self.gone, self.bar, self.repeat) == (o.key, o.shows, o.gone, o.bar, o.repeat)
+
+    def withheld(self) -> None:
+        """The lock screen came up before this notification could be shown.
+        Require fresh confirmation on unlock instead of delivering stale text."""
+        self.present, self.sure = False, 0
+
+    def _same_window(self) -> bool:
+        s = self.screen
+        return (not s.is_browser and not s.url and s.pid > 0
+                and (s.key, s.pid, s.bundle) == (self.key, self.pid, self.bundle))
+
+    def _again(self) -> tuple[str, str]:
+        """Two clear readings to rearm, two positive readings to notify.
+        Missing text in a partial reading never proves the old alert cleared."""
+        s = self.screen
+        if not self._same_window():
+            return "lost", "I stopped watching because the original window changed"
+        present = self.there(self.shows, s)
+        if present == self.present or not present and s.partial:
+            self.sure = 0
+        else:
+            self.sure += 1
+            if self.sure >= 2:
+                self.present, self.sure = present, 0
+                if present:
+                    return "happened", f"{self.app} now says “{cut(self.shows, 60)}”"
+        return "nothing", ""
 
     def _open(self, s: Screen) -> bool:
         """Is it still undecided after a short look?"""
@@ -167,7 +231,9 @@ class Watch:
 
     def look(self) -> tuple[str, str]:
         s = self.screen
-        if time.monotonic() - self.since > self.MOST:
+        if self.repeat and not self._same_window():
+            return "lost", "I stopped watching because the original window changed"
+        if not self.repeat and time.monotonic() - self.since > self.MOST:
             return "lost", f"I stopped waiting for {self.what} after six hours"
         try:
             s.read()
@@ -181,6 +247,8 @@ class Watch:
         except Exception:                               # whatever a window does while it closes
             self.missed, self.sure = self.missed + 1, 0
             return ("lost", f"I can't see {self.app} any more, so I don't know whether it finished") if self.missed > 4 else ("nothing", "")
+        if self.repeat:
+            return self._again()
         done = None
         if self.shows is not None:
             if self.there(self.shows, s):

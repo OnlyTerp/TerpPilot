@@ -556,6 +556,58 @@ def test_without_a_voice(terp):
     assert until(lambda: terp.pilot.ran == ["still works"])
 
 
+def test_stop_during_queued_watch_registration(terp):
+    from terp.watch import Watch
+    w = Watch(FakeScreen(), shows="Order shipped")
+    def overlap():
+        # tell enqueues a registration. Stop runs on the app loop before delivery.
+        terp.tell("watch", watch=w)
+        terp._stop()
+    terp._do(overlap)
+    end = threading.Event()
+    terp._do(lambda: terp._do(end.set))
+    assert end.wait(2) and not terp.watches
+    terp.tell("watch", watch=w)
+    assert until(lambda: terp.watches == [w])
+
+
+def test_watch_that_was_hidden_at_lock_checks_again(terp):
+    from terp.watch import Watch
+    s = FakeScreen([row(1, "text", "Ready")])
+    w = Watch(s, shows="Failed", repeat=True)
+    reminder = Watch(s, shows="Finished")
+    s.swap(1, label="Failed")
+    assert w.look()[0] == "nothing"
+    result = w.look()
+    assert result[0] == "happened"
+    terp.away(True)
+    done = threading.Event()
+    def while_locked():
+        terp.watches = [w, reminder]
+        terp._seen([(w, *result), (reminder, "happened", "Finished")])
+        done.set()
+    terp._do(while_locked)
+    assert done.wait(2) and terp.watches == [w, reminder]
+    assert w.look()[0] == "nothing" and w.look()[0] == "happened"
+    assert "Failed" not in terp.state()["line"]
+
+
+def test_stop_clears_an_ongoing_watch_but_keeps_a_reminder(terp):
+    from terp.watch import Watch
+    reminder = Watch(FakeScreen(), shows="Order shipped")
+    ongoing = Watch(FakeScreen(), shows="Build failed", repeat=True)
+    terp.tell("watch", watch=reminder)
+    terp.tell("watch", watch=ongoing)
+    assert until(lambda: len(terp.watches) == 2)
+    handled = threading.Event()
+    terp._do(terp._seen, [(ongoing, "happened", "A build failed")])
+    terp._do(handled.set)
+    assert handled.wait(2) and ongoing in terp.watches
+    terp._do(terp._escape)
+    terp._do(terp._escape)
+    assert until(lambda: terp.watches == [reminder])
+
+
 def test_watch(terp):
     class W:
         what = "the build"
