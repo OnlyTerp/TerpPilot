@@ -63,6 +63,9 @@ YES = [
     ("quick note", ["open the chat with {who}", "type {text}"], "quick note to Sam saying call me when you're up please", dict(who="Sam", text="call me when you're up please")),
     ("plan trip", ["go to {place} on the map", "tell me how long it takes from {start}"], "plan trip to New York from Boston", dict(place="New York", start="Boston")),
     ("make invoice", ["open the invoice for {who}", "type {amount}"], "make invoice for Sam over 200 dollars", dict(who="Sam", amount="200 dollars")),
+    *(("log expense", ["record {amount}", "set the day to {date}"], f"log expense of {value}, on Friday.", dict(amount=value, date="Friday")) for value in (".50", ",50", "- 5", "− 5", "$ 20", "20 €", "5 %")),
+    ("make invoice", ["open the invoice for {who}", "type {total}"], "make invoice for Sam of .50.", dict(who="Sam", total=".50")),
+    ("make invoice", ["open the invoice for {who}", "type {total}"], 'make invoice for Sam of ".50."', dict(who="Sam", total=".50")),
     ("new playlist", PLAY, "new playlist called Road Trip", dict(title="Road Trip")),
     ("new meeting", MEET, "new meeting with Sam on Friday about the budget", dict(who="Sam", day="Friday", topic="the budget")),
     ("new meeting", MEET, "new meeting to Sam on Friday", dict(who="Sam", day="Friday")),
@@ -234,6 +237,8 @@ ok("a name was mended on the way", heard("send update to sam about obs", "send u
 ok("names, in order, once", names(["a {who} {Topic}", "{it} {who}", "{ } {} {1} {It}"]) == ["who", "topic", "it"], names(["a {who} {Topic}", "{it} {who}", "{ } {} {1} {It}"]))
 ok("hours of digits are quick to refuse", heard("send update to sam at " + "5 " * 50 + "about x", "send update", UPDATE + ["at {time}"]) is None)
 ok("filled", fill(UPDATE, dict(who="Sam", topic="the launch")) == ["message Sam", "say the launch is ready"])
+ok("a currency sign already in one step", fill(["record ${amount}", "copy {amount}"], "$ 20") == ["record $20", "copy $ 20"])
+ok("the unit goes after the number once", fill(["record {fee} €", "take {amount}%"], dict(fee="20 €", amount="5 %")) == ["record 20 €", "take 5%"])
 ok("in one go", fill(["{who} {topic}"], dict(who="{topic}", topic="{who} {topic} {")) == ["{topic} {who} {topic} {"])
 ok("signs of a regular expression", fill(["say {topic}"], dict(topic=r"\1 \g<0> $1")) == [r"say \1 \g<0> $1"])
 for what in ("salt", "the {it}", "the end", "a\\b", "C++"):

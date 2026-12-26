@@ -113,7 +113,7 @@ def some(text, steps, sure):
         return set(got) if len(got) == len(set(got)) > 1 and all(0 <= n < len(steps) for n in got) else set()
     if not re.search(r"\bsteps\b", text) and (n := one(text, steps, sure)) is not None:
         return {n}
-    parts = re.split(r" (?:and|or|nor)(?: also)?(?: without| not)? ", text)
+    parts = re.split(r" (?:and|or|nor)(?: also)?(?: without)? ", text)
     if not 1 < len(parts) < 7:
         return set()
     numbered, ends, got = bool(re.match(r"(?:the )?steps? ", parts[0])), re.search(r" steps?$", parts[-1]), []
@@ -134,6 +134,8 @@ def keeps(act, sure, x, steps):
     """The steps to do, or nothing."""
     n = len(steps)
     if act in ("leave", "only"):
+        if act == "only" and re.search(r"\b(?:or|nor|without)\b", x):       # "only step one or two" does not ask for both
+            return []
         got = some(x, steps, sure)
         return sorted(got if act == "only" else set(range(n)) - got) if got else []
     at = one(x, steps, sure)
