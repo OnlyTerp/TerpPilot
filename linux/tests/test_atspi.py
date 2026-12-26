@@ -138,6 +138,120 @@ def test_rows(monkeypatch):
     assert rows(s)["Gift"].selected is True
 
 
+@pytest.mark.parametrize("expected, replacement, changed", [("", "Ann", "Personal"), ("Ann", "", "Ann Smith")])
+@pytest.mark.parametrize("when", ["during_guard", "during_read", "after_guard"])
+def test_form_progress_user_edit_wins_even_when_undo_saw_our_prefix(monkeypatch, expected, replacement, changed, when):
+    box = Thing(61, "Name", text=expected, states=ON | S.EDITABLE | S.FOCUSABLE)
+    board = window(box)
+    bus = Bus(monkeypatch, board)
+    s = S.AtspiScreen(board.acc, hands=object(), activate=lambda: pytest.fail("unexpected activation"))
+    r = rows(s)["Name"]
+    ref = s.field_ref(r)
+    answer = bus.answer
+    checked = False
+
+    def edit(a, iface, method, *args):
+        if a == ref and ((when == "during_read" and method == "GetText") or
+                         (when == "after_guard" and checked and method == "GetState")):
+            box.text = changed
+        return answer(a, iface, method, *args)
+
+    def guard():
+        nonlocal checked
+        checked = True
+        if when == "during_guard":
+            box.text = changed
+
+    monkeypatch.setattr(bus, "answer", edit)
+    with pytest.raises(S.Unsure):
+        s.set_field(r, ref, expected, replacement, guard)
+    assert box.text == changed
+    assert not any(method == "SetTextContents" for _, _, method in bus.asked)
+
+
+@pytest.mark.parametrize("change", ["password", "masked", "unknown", "hint", "reused", "refreshed", "readonly", "disabled", "role", "during_read"])
+def test_form_progress_refuses_a_repurposed_gtk4_field(monkeypatch, change):
+    # Undo may find the exact words we wrote, but now behind a mask.
+    old = "Ann" if change in ("masked", "unknown") else ""
+    box = Thing(61, "Name", text=old, states=ON | S.EDITABLE | S.FOCUSABLE)
+    board = window(box)
+    bus = Bus(monkeypatch, board, version="4.14")
+    s = S.AtspiScreen(board.acc)
+    r = rows(s)["Name"]
+    ref = s.field_ref(r)
+    bus.asked.clear()
+    answer = bus.answer
+
+    def guard():
+        if change == "password":
+            box.name = "Password"
+        elif change in ("masked", "unknown"):
+            box.shown = "●●●"
+        elif change == "hint":
+            box.attrs = {"placeholder-text": "Password"}
+        elif change in ("reused", "refreshed"):
+            box.name = "Other name"
+            if change == "refreshed":
+                s.read()
+                bus.asked.clear()
+        elif change == "readonly":
+            box.states |= S.READ_ONLY
+        elif change == "disabled":
+            box.states &= ~(S.ENABLED | S.SENSITIVE)
+        elif change == "role":
+            box.role = S.SECRET
+
+    def reply(a, iface, method, *args):
+        if change == "unknown" and a == ref and method == "GetStringAtOffset":
+            return S.No("org.freedesktop.DBus.Error.NoReply")
+        if change == "during_read" and a == ref and method == "GetText":
+            box.role = S.SECRET
+        return answer(a, iface, method, *args)
+
+    monkeypatch.setattr(bus, "answer", reply)
+    with pytest.raises(S.Unsure):
+        s.set_field(r, ref, old, "" if old else "Ann", guard)
+    assert box.text == old and not any(m == "SetTextContents" for _, _, m in bus.asked)
+    if change != "during_read":
+        assert not any(m == "GetText" for _, _, m in bus.asked)
+
+
+@pytest.mark.parametrize("change", ["stop", "edited", "missing", "replaced", "locked", "ok"])
+@pytest.mark.parametrize("version", ["3.24", "4.14"])
+def test_form_progress_only_direct_guarded_edits(monkeypatch, change, version):
+    box = Thing(61, "Name", text="", states=ON | S.EDITABLE | S.FOCUSABLE)
+    board = window(box)
+    bus = Bus(monkeypatch, board, version=version)
+    s = S.AtspiScreen(board.acc, hands=object(), activate=lambda: pytest.fail("unexpected activation"))
+    r = rows(s)["Name"]
+    ref = s.field_ref(r)
+    assert ref == box.acc
+    if change == "locked":
+        box.locked = True
+    elif change == "missing":
+        box.text = None
+    elif change == "replaced":
+        ref = S.Acc(":1.120", ref.path)
+    elif change == "edited":
+        box.text = "Personal"
+    def guard():
+        if change == "stop":
+            s.stopped = lambda: True
+    if change == "ok":
+        s.set_field(r, ref, "", "Ann", guard)
+        assert box.text == "Ann"
+        box.text = "Personal"
+        with pytest.raises(S.Unsure):
+            s.set_field(r, ref, "Ann", "", guard)
+        assert box.text == "Personal"
+    else:
+        with pytest.raises(S.Halt if change == "stop" else S.Unsure):
+            s.set_field(r, ref, "", "Ann", guard)
+        assert box.text in ("", "Personal", None)
+    assert sum(method == "SetTextContents" for _, _, method in bus.asked) == int(change in ("ok", "locked"))
+    assert not any(method in ("GrabFocus", "InsertText", "DoAction") for _, _, method in bus.asked)
+
+
 def test_writing(monkeypatch):
     box = Thing(61, "Name", text="", states=ON | S.EDITABLE | S.FOCUSABLE)
     stuck = Thing(61, "Stuck", text="old", locked=True, states=ON | S.EDITABLE | S.FOCUSABLE)
