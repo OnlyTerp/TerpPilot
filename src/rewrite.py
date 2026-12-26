@@ -316,6 +316,8 @@ def change(d, mark, said):
         return None
     if stays == PRIVATE or getattr(mark, "box", None) and mark.box.password():
         return PRIVATE, ""
+    if not d.on:
+        return None
     if stays == "?":
         onward.over(s)
         return "Changed, but look at it", "Say \"undo that\" for the old text"
@@ -338,7 +340,11 @@ def written(d, mark, old, said, asked, tried, start):
         if not d.on:                     # stopped while looking up the mark or checking the last answer
             return None
         try:
-            new = bare(s.host.brain("fast").ask(request(said, old, placed.says(mark, old, asked), tried) + note)["final"], old)
+            brain = s.host.brain("fast")
+            prompt = request(said, old, placed.says(mark, old, asked), tried) + note
+            if not d.on:
+                return None
+            new = bare(brain.ask(prompt)["final"], old)
         except Exception as e:
             s.log("note", text=f"rewrite: {dictate.slip(e)}")
             return "Could not change it", "It is as it was"
@@ -551,8 +557,11 @@ class Marked:
                 return "It is not marked any more"
         if d and not d.on:               # some editors take a while to show the smaller mark
             return
+        box.rewriting = d                # keep this request through the last selection and keyboard checks
         try:
             if not (box.page and self.patch_words(self.region, self.held, new)):
+                if d and not d.on:
+                    return
                 self.put(new)
         except Exception as e:
             if isinstance(e, dictate.Private):
@@ -560,6 +569,8 @@ class Marked:
             if not isinstance(e, dictate.NoBox):
                 self.s.log("note", text=f"rewrite: {dictate.slip(e)}")
             return self.interrupted(new)
+        finally:
+            box.rewriting = None         # later undo is a separate request
         if box.password():
             return PRIVATE
         self.keep(new)
@@ -638,6 +649,7 @@ class Marked:
             raise dictate.Private("Not into a password box")
         if not self.same():
             raise dictate.NoBox(dictate.STAYS)
+        dictate.check_rewrite(box)
         if box.page:
             if not new:
                 return box.remove(self.region, self.held)

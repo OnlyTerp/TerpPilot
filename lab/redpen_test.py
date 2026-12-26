@@ -45,9 +45,34 @@ def plain():
     check("longer than the other checks get too", lambda: "only checked part of the text" in told[2] or told[2])
     check("nothing but a quoted letter", lambda: "Click into the text" in told[3] or told[3])
     text = "Please bring teh blue folder."
-    for reply in ("", "Sorry, I couldn't read it.", '{"quote":"teh","right":', '{"none":false}'):
+    for reply in ("", "Sorry, I couldn't read it.", '{"quote":"teh","right":', '{"none":false}',
+                  'Sorry, I cannot check it. Use {"none":true} if there are no errors.', '{"none":true}\n{"none":false}'):
         h.brain = lambda k: types.SimpleNamespace(ask=lambda q: dict(final=reply)); redpen.Redpen(h).serve({}, object())
         check(f"no usable answer: {reply!r}", lambda: "could not check the spelling" in told[-1] or told[-1])
+    reply = '```json\n{"none": true}\n```'
+    redpen.Redpen(h).serve({}, object())
+    check("a clean answer in a code fence", lambda: told[-1] == "I found no mistakes." or told[-1])
+    from unittest.mock import patch
+    with patch.object(redpen, "threading") as jobs:
+        text = "2 + 2 = 9\n" + "Fine.\n" * 11000
+        pen = redpen.Redpen(h)
+        pen.serve({}, object())
+        check("a local finding does not hide the limit", lambda: "2 + 2" in told[-1] and "only checked part" in told[-1] or told[-1])
+        h.s.asking, pen.quiet, reply = threading.Lock(), lambda *_: True, ""
+        pen.rest(*jobs.Thread.call_args.kwargs["args"])
+        check("spelling failed after a local finding", lambda: told[-1] == "I could not check the spelling." or told[-1])
+        text = "Fine.\n" * 11000
+        redpen.Redpen(h).serve({}, object())
+        check("a short read and no answer", lambda: "only checked part" in told[-1] and "could not check the spelling" in told[-1] or told[-1])
+        text, reply = "I did not recieve it.\n" + "Fine.\n" * 3000, '{"quote":"recieve","right":"receive"}'
+        redpen.Redpen(h).serve({}, object())
+        check("a spelling finding does not hide the limit", lambda: "recieve" in told[-1] and "only checked part" in told[-1] or told[-1])
+    asked = []
+    def stop_during_setup(kind):
+        pen.turn += 1
+        return types.SimpleNamespace(ask=lambda q: asked.append(q) or dict(final='{"none":true}'))
+    h.brain = stop_during_setup
+    check("stop before asking: no draft goes out", lambda: pen.words(slips.Letter("My draft."), [], pen.turn) is None and not asked)
     redpen.Sheet, redpen.whole = sheet, whole
     L = letter(mail("the the keys\n\nthe the desk")); check("each one where it stands", lambda: [s.at for s in slips.checks(L, TODAY)] == [0])
     for heading in ("Invoice #3214", "Order 1234", "Invoice no. 174", "Receipt 120", "Reference: 314", "Invoice $8"):

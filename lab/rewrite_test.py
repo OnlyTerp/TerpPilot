@@ -120,11 +120,30 @@ def rules():
         d.on = False
         return value
     check("stopped while waiting for the mark: no request", (rewrite.change(d, mark, "Shorter."), len(asked)), (None, 0))
+    d.on = True
+    with patch.object(rewrite.placed, "says", lambda *a: stop("")):
+        check("stopped during context lookup: no request", (rewrite.change(d, mark, "Shorter."), len(asked)), (None, 0))
     d.on = True; asked.clear()
     with patch.object(rewrite, "lost", lambda *a: stop((["Sam"], [], []))):
         check("stopped while checking the first answer: no second request", (rewrite.change(d, mark, "Shorter."), len(asked)), (None, 1))
     d.on = True; mark.narrow = lambda new, front, back: stop(new)
     check("stopped while marking just the words: no typing", (rewrite.change(d, mark, "Shorter."), wrote), (None, []))
+    d.on, mark.held, mark.edges, mark.s = True, MAIL, None, s
+    del mark.put
+    calls = iter((True, False))
+    mark.same, mark.box.put = lambda: next(calls) or stop(True), wrote.append
+    check("stopped on the last selection read", (rewrite.change(d, mark, "Shorter."), wrote, mark.box.rewriting), (None, [], None))
+    d.on, mark.same = True, lambda: True
+    check("a fresh request can write", (mark.write(good, d), wrote, mark.box.rewriting), ("", [good], None))
+    box = rewrite.dictate.Box.__new__(rewrite.dictate.Box)
+    box.rewriting, box.session = d, Fake(dictation=d)
+    box.window, box.here, box.password = Fake(quit=lambda: False), lambda s: True, lambda: False
+    d.on = False
+    try: box.guard()()
+    except rewrite.dictate.NoBox: check("late browser guard honours the original request", True)
+    else: check("late browser guard honours the original request", False)
+    d.on = True; box.rewriting = None
+    check("a new edit has no stale guard", box.guard()(), None)
     check("the new text is written", go(MAIL, "Shorter.", good), (("Changed", 'Say "undo that" for the old text'), 1, [good], []))
     check("one that loses the time is asked for again", go(MAIL, "Shorter.", "Sam, Thursday? 3 budget questions.", good)[1:3], (2, [good]))
     check("and never used if it loses it twice", go(MAIL, "Shorter.", "Sam, Thursday? 3 budget questions.", "Sam, Thursday? 3 budget questions."), (("Left as it was", "4:30 would be gone"), 2, [], []))

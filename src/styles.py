@@ -20,7 +20,6 @@ import pilot
 import pc
 import privacy
 import reflex
-import split
 import tongue
 import undo
 import words
@@ -384,7 +383,7 @@ class Kept:
         """The text with a sign in place of each saved text, and those texts: they go in as they are, whatever the style.
         had: what was filled in before, so that it stays the same while he speaks. whole: he is not in the middle of a phrase."""
         rule, held = self.look().rule, []
-        quotes = list(split.QUOTES.finditer(text.replace("\u2018", "'").replace("\u2019", "'"))) if rule and text else []
+        quotes = list(MENTIONED.finditer(text)) if rule and text else []
 
         def put(m):
             if any(q.start() <= m.start() < q.end() for q in quotes):       # he is quoting the phrase, not asking for the text
@@ -408,6 +407,9 @@ class Kept:
         return back(*self.marked(text, had))
 
 
+# Dictation can still be inside a quotation. A contraction doesn't close it.
+MENTIONED = re.compile(r'"[^"]*(?:"|\Z)|\u201c[^\u201d]*(?:\u201d|\Z)|\u201e[^\u201c\u201d]*(?:[\u201c\u201d]|\Z)|'
+                       r"\u00ab[^\u00bb]*(?:\u00bb|\Z)|(?<!\w)['\u2018].*?(?:['\u2019](?!\w)|\Z)", re.S)
 SIGN = 0xE000                   # a letter that no font and no sentence has
 
 
@@ -423,11 +425,20 @@ def outward(me, text, window, row=None):
     return pilot.formula(me, dict(do="type", text=text), window, row)
 
 
-def meant(name, said):
+def meant(name, said, names=()):
     """Did he say this name himself, as words of their own? "Start" is not "art". "Insert address" is meant for "my address", "the address bar" is not."""
-    want, said = squash(name), [squash(w) for w in words.clean(said)]
-    at = lambda name: [i for i in range(len(said)) if any("".join(said[i:j]) == name for j in range(i + 1, min(i + 12, len(said)) + 1))]
-    return bool(at(want)) or any(re.search(r"\b(?:insert|paste|put in|type|write|snippet|saved text|called|named)(?: the)?$", " ".join(said[:i])) for i in at(want.removeprefix("my")))
+    want, said = squash(name), [squash(w) for w in words.clean(MENTIONED.sub(" ", said))]
+    others = {squash(n) for n in names} - {want}
+    for i in range(len(said)):
+        for j in range(i + 1, min(i + 12, len(said)) + 1):
+            part = "".join(said[i:j])
+            if part != want and not (part == want.removeprefix("my") and re.search(r"\b(?:insert|paste|put in|type|write|snippet|saved text|called|named)(?: the)?$", " ".join(said[:i]))):
+                continue
+            # "my address" cannot authorise "address" if both exist. Likewise,
+            # don't use the short form of "my address" if it names another text.
+            if not any("".join(said[a:b]) in others for a in range(max(0, j - 12), i + 1) for b in range(j, min(a + 12, len(said)) + 1)):
+                return True
+    return False
 
 
 kept = Kept()                   # the session puts his file here
@@ -532,7 +543,7 @@ class Styles:
         """Types it where the cursor is."""
         import dictate                          # here, because it needs this file
         name = self.named(step)
-        if not meant(name, getattr(self.host, "order", None) or self.host.said or "") and not self.host.approve(f"Type your saved text \u201c{name}\u201d here"):
+        if not meant(name, getattr(self.host, "order", None) or self.host.said or "", kept.texts) and not self.host.approve(f"Type your saved text \u201c{name}\u201d here"):
             raise Trouble("it was not typed")       # words on a page may have asked for it, and what is typed there the page can read
         text = kept.fill(name)
         call = SimpleNamespace(desktop=SimpleNamespace(current=lambda: window, front=None), hands=self.host.hands, terppilot=self.host.terppilot)
