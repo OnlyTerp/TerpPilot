@@ -16,8 +16,9 @@ enum ChessMatch {
     private static let numberedEnd = Rule(#"\b(?:until|through|up to|(?:or|but) (?:at|on|before|after)|or(?= (?:move|turn) )|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +\#(endpoint)"#, .caseInsensitive)
     // Duration can follow an opponent or a time control. Remove only
     // an opening choice, keeping other constraints in the same clause.
-    private static let openingAdvice = Rule(#"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b"#, .caseInsensitive)
-    private static let part = Rule(#"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b"#, .caseInsensitive)
+    private static let openingAdvice = Rule(#"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer|go with|opt for)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b"#, .caseInsensitive)
+    private static let openingStyle = Rule(#"\b(?:and|but) play (?:the |your )?opening (?:aggressively|defensively|carefully|solidly|quickly|slowly|safely|conservatively|boldly)\b(?! (?:just|only)\b)"#, .caseInsensitive)
+    private static let part = Rule(#"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play(?! (?:the )?next (?:chess )?(?:game|match)\b)|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b"#, .caseInsensitive)
     // A handoff when the match is over still requires a verified result.
     private static let afterGame = Rule(#"\b(?:stop|pause|halt|quit|hand (?:it|control) back) (?:when|once|after|at|on) "# +
         #"(?:(?:the |this |our )?(?:chess )?(?:match|game)(?: ends| finishes|['’]s over| is over)?|it(?: ends| finishes|['’]s over| is over)|checkmate|stalemate|(?:you|we|i) (?:win|lose|draw)(?: or (?:win|lose|draw))?)"# +
@@ -38,8 +39,10 @@ enum ChessMatch {
         let handoff = afterGame.replace(wholeGame.replace(command, " "), " ")
         // Remove analysis before looking for a limit. A stopping clause
         // takes priority over advice about what to do on a certain move.
-        guard play.has(line), !handBack.has(handoff), !part.has(openingAdvice.replace(handoff, "$1")) else { return false }
         let execute = carryOut.has(command)
+        let limit = execute ? handoff : strategy.replace(handoff, " ")
+        guard play.has(line), !handBack.has(handoff),
+              !part.has(openingStyle.replace(openingAdvice.replace(limit, "$1"), " ")) else { return false }
         // Strip only an independent instruction with its own action. The
         // words "stop on your fifth move" are still an explicit limit.
         let scope = execute ? command : adviceAt.replace(tactic.replace(strategy.replace(command, " "), " "), " ")

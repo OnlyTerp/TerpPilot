@@ -247,6 +247,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
                      "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
                      "Play chess to the end", "Play chess until the game is over", "Play chess until I tell you to stop",
+                     "Play a full game of chess and play the opening aggressively",
+                     "Play a full game of chess and go with the Sicilian Defense for the opening",
+                     "Play chess until checkmate, then let me play the next game",
+                     "Play a full game of chess and think about your last move before choosing the next one",
                      "Play chess with a plan for the opening", "Play chess and use the Italian opening", "Play chess and stop at checkmate",
                      "Play the full chess game and stop when it ends", "Play the full chess game, then hand control back",
                      "Play a full game of chess, but move your queen only on move 10",
@@ -259,6 +263,9 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
             #expect(ChessMatch.requested(goal, in: d))
         }
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
+                     "Play chess and play the opening aggressively, then stop", "Play chess but only play the opening aggressively",
+                     "Play a game of chess then let me play the next move",
+                     "Play chess and think about your last move but only play two moves",
                      "Play chess for the opening", "Play chess and use the Sicilian Defense for the opening, then stop after six moves",
                      "Play chess, but on your fifth move develop a knight, then pause", "Continue playing chess for one move",
                      "Play chess for the opening and then let me play", "Play chess against the computer for the opening",
