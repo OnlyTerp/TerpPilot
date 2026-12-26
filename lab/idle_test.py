@@ -92,6 +92,29 @@ def which():
         desktop.page.modern, desktop.owner, desktop.sent.BOOK.meet = modern, own, went_is
 
 
+def pending_probe():
+    import door
+    old = Fake(quick=lambda *_: "old")
+    new = Fake(quick=lambda *_: "new")
+    key = (id(old), "quick")
+    host = Fake(addons={"old": old, "new": new}, out={key: time.perf_counter()})
+    waits, nap = [], time.sleep
+    mine = threading.get_ident()
+    def traced(seconds):
+        if threading.get_ident() == mine:
+            waits.append(seconds)
+        nap(seconds)
+    try:
+        time.sleep = traced
+        got = door.each(host, "quick", "try this", None, wait=.15, enough=bool)
+    finally:
+        time.sleep = nap
+    check("a late quick match cannot hold up the next command", not waits and got == [("new", "new")] and key in host.out, (got, waits))
+    host.out.pop(key)
+    got = door.each(host, "quick", "try again", None, wait=.15, enough=bool)
+    check("the add-on is tried again once it has finished", got == [("old", "old")], got)
+
+
 def call():
     soak.how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["leave_out"] = "none", "off", ["agents"]
     s = app.Session(soak.push, set(), soak.OUT / "data/calls"); s.desktop.current = lambda: None; host = s.host
@@ -147,5 +170,5 @@ def stops(s):
         native.u, system.power, s.state = was, power, "off"
 
 
-current(); which(); s = call(); stops(s)
+current(); which(); pending_probe(); s = call(); stops(s)
 print(f"{len(soak.failed)} failed" if soak.failed else "All good."); s.close(); sys.stdout.flush(); app.os._exit(bool(soak.failed))
