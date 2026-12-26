@@ -4,6 +4,8 @@ import Testing
 @testable import TerpCore
 
 @Suite struct AppleDictationWindow {
+    /// What the analyzer asks for on a Mac. On macOS 27 it ends the program when it is given Float32.
+    private func heard() throws -> AVAudioFormat { try #require(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)) }
     private func sound(_ level: Float, other: Float = 0) throws -> AVAudioPCMBuffer {
         let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 2, interleaved: true))
         let b = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
@@ -20,11 +22,37 @@ import Testing
         CMTimeRange(start: CMTime(value: start, timescale: 1000), end: CMTime(value: end, timescale: 1000))
     }
 
+    @Test func interruptionTimestampsUseTheCaptureClock() throws {
+        let ears = Ears()
+        let input = try sound(0.08)
+        ears.pretendCall()
+        let stream = ears.pretendAnalyzer(try heard(), session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        for _ in 0..<11 { ears.sift(input, session: 1, route: 0) }
+        ears.got("Can you stop", range(0, 600), false, session: 1)
+        let prior = try #require(ears.latest)
+        ears.sift(input, session: 1, route: 0)   // 768 ms recorded, only 600 ms transcribed
+        let began = ears.capturePoint
+        for _ in 0..<8 { ears.sift(input, session: 1, route: 0) }
+        ears.got("Stop", range(640, 912), false, session: 1)
+        let delayed = try #require(ears.latest)
+        #expect(delayed.revises(prior))
+        #expect(!delayed.spokenAfter(began, replacing: prior))
+        ears.got("No, stop!", range(832, 1216), true, session: 1)
+        let fresh = try #require(ears.latest)
+        #expect(fresh.revises(prior))
+        #expect(fresh.spokenAfter(began, replacing: prior))
+        ears.got(" the timer", range(1216, 1280), true, session: 1)
+        let continued = try #require(ears.latest)
+        #expect(!continued.spokenAfter(began, replacing: prior))
+        #expect(!ears.pretend("Stop").spokenAfter(began, replacing: prior))
+    }
+
     @Test(arguments: [false, true]) func quietWordsAfterClickAndSwitch(warming: Bool) async throws {
         let ears = Ears(), front = Locked(wrappedValue: 17)
         let quiet = try sound(0.006)
         ears.pretendCall(warming: warming)
-        var stream = warming ? nil : ears.pretendAnalyzer(quiet.format, session: 1)
+        var stream = warming ? nil : ears.pretendAnalyzer(try heard(), session: 1)
         defer { withExtendedLifetime(stream) {} }
         ears.trackDictation { front.wrappedValue }
         // Each frame is 64 ms. A loud click isn't part of the spoken range.
@@ -42,7 +70,7 @@ import Testing
         front.wrappedValue = 41
         ears.sift(try sound(0.22), session: 1, route: 0)
         ears.finishCapture()
-        if warming { stream = ears.pretendAnalyzer(quiet.format, session: 1) }
+        if warming { stream = ears.pretendAnalyzer(try heard(), session: 1) }
         ears.got(".", range(0, 64), true, session: 1)
         #expect(ears.speechWindow == nil)
         ears.got("First words.", range(128, 256), true, session: 1)
@@ -58,7 +86,7 @@ import Testing
         let ears = Ears(), front = Locked(wrappedValue: 17)
         let quiet = try sound(0.006)
         ears.pretendCall()
-        let stream = ears.pretendAnalyzer(quiet.format, session: 1)
+        let stream = ears.pretendAnalyzer(try heard(), session: 1)
         defer { withExtendedLifetime(stream) {} }
         ears.trackDictation { front.wrappedValue }
         ears.sift(quiet, session: 1, route: 0)
@@ -93,7 +121,7 @@ import Testing
         ears.pretendCall()
         ears.trackDictation { front.wrappedValue }
         let voice = try sound(0.2)
-        let stream = ears.pretendAnalyzer(voice.format, session: 1)
+        let stream = ears.pretendAnalyzer(try heard(), session: 1)
         defer { withExtendedLifetime(stream) {} }
         voice.frameLength = 128
         ears.sift(voice, session: 1, route: 0)
@@ -135,7 +163,7 @@ import Testing
     @Test func missingOnsetCannotBeFilledByLaterAudioOrAFinal() async throws {
         let ears = Ears(), quiet = try sound(0.003)
         ears.pretendCall()
-        let stream = ears.pretendAnalyzer(quiet.format, session: 1)
+        let stream = ears.pretendAnalyzer(try heard(), session: 1)
         defer { withExtendedLifetime(stream) {} }
         ears.sift(quiet, session: 1, route: 0)
         ears.trackDictation { 17 }
@@ -160,7 +188,7 @@ import Testing
         ears.sift(voice, session: 1, route: 0)
         let previous = await old.value
         _ = await ears.lastObservation?.value
-        let stream = ears.pretendAnalyzer(voice.format, session: 1)
+        let stream = ears.pretendAnalyzer(try heard(), session: 1)
         defer { withExtendedLifetime(stream) {} }
         ears.got("Earlier.", range(0, 64), true, session: 1)
         #expect(ears.speechWindow == nil)
