@@ -280,7 +280,7 @@ class Around:
 
     def __init__(self, desktop, own=lambda: [], closed=lambda: False, taught=lambda: []):
         """own: more words, from his list and his notes. closed: not now, for example while a yes or no is waited for.
-        taught: "Your words" from the settings, the only ones of his that ElevenLabs is told too. His notes and data/words.txt stay here."""
+        taught: "Your words" from the settings, the only ones of his a speech server is told too. His notes and data/words.txt stay here."""
         self.desktop, self.own, self.closed, self.taught, self.told = desktop, own, closed, taught, []
         self.far, self.open, self.shown = False, False, []      # do the ears send names out of this PC, may those of this window go, and which are they?
         self.at, self.when, self.took, self.likely, self.busy = None, 0.0, 0.0, None, threading.Lock()
@@ -298,7 +298,7 @@ class Around:
             self.told = self.few(self.taught()) if self.far else []
             self.open, self.shown = self.far and bool(front) and not self.desktop.private(front), []
             if self.open:
-                self.shown = self.desktop.inside(front)
+                self.shown = self.labels(front)
                 self.open = not self.desktop.private(front)     # he may have gone from one page to another while it was read
             self.likely, self.at = Likely(phrases(self.own())[:MOST // 2] + self.desktop.names(front)), front      # many notes may not push the screen out
         except Exception:                               # then he is heard as well as without it
@@ -315,15 +315,34 @@ class Around:
             out.pop()
         return out
 
+    def labels(self, front):
+        """What stands there and was not typed there. In a list the two look the same."""
+        return [x for x in self.desktop.inside(front) if not getattr(x, "typed", False)]
+
     def hints(self):
-        """For scribe.py: his own words, and the names in the window in front, once they have been read. Nothing for an app he keeps private, and nothing of another window."""
+        """His own words, and the names in the window in front, once they have been read. Nothing for an app he keeps private, and nothing of another window."""
         time.sleep(.01)                                 # look() was called just now
         with self.busy:
             front = self.desktop.front
-            may = self.likely and self.open and self.at == front and not self.closed() and not self.desktop.private(front)      # he may have made it private since
-            if self.closed() or self.desktop.private(front):
+            if not self.far or self.closed() or self.desktop.private(front):       # he may have made it private since
                 return list(scribe.OWN)
-            return scribe.hints(x for x in self.told + (self.shown if may else []) if not privacy.names.hides(title=x))
+            still = set(self.labels(front)) if self.open and self.at == front else ()         # by the end of a phrase another tab may be showing in the same window
+            names = scribe.hints(x for x in self.few(self.taught()) + [x for x in self.shown if x in still] if not privacy.names.hides(title=x))
+            return list(scribe.OWN) if self.desktop.front != front or self.closed() or self.desktop.private(front) else names
+
+    def prompt(self):
+        """A speech server hears at the end of a phrase. If the names or the last privacy check take too long, it goes without them."""
+        if self.busy.locked() or not self.open or self.closed() or self.at != self.desktop.front:
+            return ""
+        names = []
+        def look():
+            try:
+                names.extend([n for n in self.hints() if not fixed(" ".join(words.clean(n)))])
+            except Exception:                           # a window may have gone away
+                pass
+        thread = threading.Thread(target=look, daemon=True)
+        thread.start(); thread.join(scribe.HOLD)
+        return ", ".join(names) if not thread.is_alive() and len(names) > len(scribe.OWN) and not self.closed() and self.at == self.desktop.front else ""
 
     def mend(self, text, judge, spare):
         likely = self.likely

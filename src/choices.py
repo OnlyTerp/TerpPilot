@@ -545,6 +545,11 @@ def signed(who):
     return accounts.state(who) if not parts.stays() else "unknown" if accounts.program(who) else "missing"
 
 
+def speech_key(m, address):
+    """Only his setup can say which variable, and only for the address beside it. Never take either half of that pair from the page."""
+    return m.get("key", "") if m.get("address") == address else ""
+
+
 class Choices:
     """What the page asks for, one thing after the other, and what it shows."""
 
@@ -599,7 +604,10 @@ class Choices:
                 theirs |= {*new}
                 new = {a: have for a, have in new.items() if have}          # one that only hears or talks is no brain
                 places.update(dict.fromkeys(new, ""))
-            heard = threading.Thread(target=lambda: self.offers.update(together(**{a: lambda a=a: nearby.offers(a) for a in theirs})), daemon=True)
+            # The same address may have different models behind different keys.
+            asks = {(a, speech_key(m, a)) for a in theirs for m in (s["ears"], s["voice"]) if m.get("address") == a and parts.web(a)}
+            asks.update((a, "") for a in theirs if a not in (s["ears"].get("address"), s["voice"].get("address")))
+            heard = threading.Thread(target=lambda: self.offers.update(together(**{f"{key} {a}": lambda a=a, key=key: nearby.offers(a, key) for a, key in asks})), daemon=True)
             heard.start()
             got = together(claude=lambda: signed("claude"), chatgpt=lambda: signed("chatgpt"), **{a: lambda a=a: models(a) for a in places if a not in new})
             heard.join(25)
@@ -642,12 +650,13 @@ class Choices:
         for what, lists in (("ears", "hears"), ("voice", "says")):
             named = [a for a in (s[what].get("address"), *self.at[what]) if a and parts.web(a)]        # one that is not in use may be half written
             out[what], here = [], [a.replace("//localhost:", "//127.0.0.1:") for a in named]
-            for at in dict.fromkeys(named + [a for a in (*SPEECH, *self.near) if a not in here and (self.offers.get(a) or {}).get(what)]):
-                mine, has = s[what] if s[what].get("address") == at else {}, self.offers.get(at, {})
+            for at in dict.fromkeys(named + [a for a in (*SPEECH, *self.near) if a not in here and (self.offers.get(" " + a) or {}).get(what)]):
+                mine, key = s[what] if s[what].get("address") == at else {}, speech_key(s[what], at)
+                has = self.offers.get(f"{key} {at}", {})
                 fix = "Not running" if has is None else "" if (has or {}).get(what) is not False else "It runs without a model that hears" if what == "ears" else "It runs without a voice"
                 out[what].append(dict(id="at " + at, name=f"Speech server {nearby.name(at)}", about="Stays on this PC" if parts.at_home(dict(address=at)) else "Your voice goes to that PC, and what it writes down counts as your words, also a yes" if what == "ears" else "What it says goes to that PC",
                                       away=not parts.at_home(dict(address=at)), on=bool(mine) and (s["ears"]["use"] == "server" if what == "ears" else s["voice"]["use"] == "local" and s["voice"].get("engine") == "server"),
-                                      fix=fix, models=(has or {}).get(lists, []), one=(has or {}).get(what) is True and not has[lists], model=mine.get("model", ""), **(dict(voices=(has or {}).get("voices", []), speaker=mine.get("speaker", "")) if what == "voice" else {})))
+                                      key=key, fix=nearby.problem(at, key) or fix, models=(has or {}).get(lists, []), one=(has or {}).get(what) is True and not has[lists], model=mine.get("model", ""), **(dict(voices=(has or {}).get("voices", []), speaker=mine.get("speaker", "")) if what == "voice" else {})))
         return out
 
     def model(self, s, id):
@@ -783,10 +792,13 @@ class Choices:
     def serve(self, what, typed):
         """A speech server, by its address. What it can do shows when it is tried."""
         address = base(typed)
-        has = nearby.offers(address)
+        key = speech_key(parts.shown()[what], address)
+        if why := nearby.problem(address, key):
+            raise No(why)
+        has = nearby.offers(address, key)
         if has is None:
             raise No(f"Nothing answers at {address}")
-        self.offers[address], self.at[what] = has, [address, *(a for a in self.at[what] if a != address)]
+        self.offers[f"{key} {address}"], self.at[what] = has, [address, *(a for a in self.at[what] if a != address)]
 
     def tried_out(self, what, d, only_try):
         """[ears] or [voice] for his speech server, after it has done one real sentence. Gives (the table, what came of it)."""
@@ -795,12 +807,13 @@ class Choices:
         if not parts.web(address):
             raise No("There is no such choice.")
         put = {k: "".join(c for c in str(d.get(k) or "") if c.isprintable()).strip()[:200] for k in ("model", "speaker")[:1 + (what == "voice")]}
-        table = {k: v for k, v in {**said, "address": address, **put}.items() if v != ""}
+        key = speech_key(said, address)
+        table = {k: v for k, v in {**said, "address": address, "key": key, **put}.items() if v != ""}
         got = (hearing if what == "ears" else talking)(table, self.halt)
         if wav := got.pop("wav", None):
             if only_try:
                 self.server.push(t="sample", wav=base64.b64encode(wav).decode())
-        self.offers[address] = self.offers.get(address) or {}      # it runs, whatever was there when the page last looked
+        self.offers[f"{key} {address}"] = self.offers.get(f"{key} {address}") or {}      # it runs, whatever was there when the page last looked
         if not only_try:
             self.tried[f"{what} at {address}"] = got
             self.say("Getting it ready")

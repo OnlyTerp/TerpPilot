@@ -40,6 +40,7 @@ def plain():
     check("an empty screen changes nothing", Likely([]).mend("Add Priya", Willing()) == "Add Priya"); check("nothing heard", Likely(desk).mend("", Willing()) == "")
 
     said_aloud()
+    still_shown()
 
     shut = []; desk = Fake(front=7, names=lambda front: ["Priya Nair", "Khruangbin"]); a = Around(desk, lambda: ["Biscuit"], lambda: shut)
     a.look(); time.sleep(.1)
@@ -62,6 +63,24 @@ def plain():
     desk = Fake(front=7, names=lambda front: ["Priya Nair"]); s.names = Around(desk); s.names.look(); time.sleep(.1); text = s.names.mend("Add a lamp for pre and air", Willing(), 1)
     s.head = head = app.Head(text); s.better("Add a lamp for Prya Nare."); check("the voice service's spelling does not go over it", head.text == "Add a lamp for Priya Nair", head.text)
     s.better("Add a lamp for Priya Nair, and two chairs."); check("but what it has more than the ears does", "two chairs" in head.text, head.text)
+
+
+def still_shown():
+    import page, scribe
+    labels, taught, own = ["Kubek"], ["Marlo"], list(scribe.OWN)
+    desk = Fake(front=7, private=lambda h: False, inside=lambda h: labels[:], names=lambda h: [])
+    a = Around(desk, taught=lambda: taught); a.far = True; a.look()
+    check("the window and his list", a.hints() == own + ["Marlo", "Kubek"])
+    labels[:] = ["Another tab"]
+    check("a new tab in the same window before ElevenLabs gets the names", a.hints() == own + ["Marlo"], a.hints())
+    labels[:] = ["Kubek", "Three new mails"]
+    check("something else on the page has changed, and the name still stands there", a.hints() == own + ["Marlo", "Kubek"], a.hints())
+    labels[:] = [page.Typed("Kubek")]
+    check("the same word now stands only in a box", a.hints() == own + ["Marlo"] and "Kubek" not in str(a.prompt()), (a.hints(), a.prompt()))
+    labels[:] = ["Kubek"]; taught.clear()
+    check("a word taken out of his list stays here", a.hints() == own + ["Kubek"], a.hints())
+    taught.append("Marlo"); desk.private = lambda h: setattr(desk, "front", 8)
+    check("another window came up during the check", a.hints() == own)
 
 
 def one_list_of_words(s):

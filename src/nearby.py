@@ -8,6 +8,7 @@ import gc
 import http.client
 import json
 import math
+import os
 import re
 import select
 import socket
@@ -19,6 +20,8 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import numpy as np
+
+import parts
 
 RATE = 16000                    # what the ears hear in
 REACH, HERE = 3, .5             # seconds until there is a connection, to another PC and to this one: Windows takes two to say that nobody is at a port of its own
@@ -41,10 +44,24 @@ def name(address):
 
 
 # ---- the way there ------------------------------------------------------------
+ENCRYPT = "Use https:// for a speech server on another PC. With http:// anyone on the way could read your key"
+
+
+def problem(address, key):
+    """A key is never sent in the clear beyond this PC, even on his home network."""
+    if key:
+        if urlsplit(address).scheme != "https" and not parts.at_home(dict(address=address)):
+            return ENCRYPT
+        if not re.fullmatch(r"[!-~]+", os.environ.get(key, "")):
+            return f"Put the key in the Windows variable {key}, then start TerpPilot again"
+    return ""
+
+
 class Line:
     """A connection that stays open: a new one for every sentence can cost more than the words themselves. The ears and the dictation may use it at the same moment."""
 
-    def __init__(self, address):
+    def __init__(self, address, key=""):
+        self.address, self.key = address, key
         u = urlsplit(address.rstrip("/"))
         self.host, self.port, self.path, self.safe = u.hostname, u.port or (443 if u.scheme == "https" else 80), u.path, u.scheme == "https"
         self.one, self.on, self.sock, self.at, self.shut = threading.Lock(), None, None, None, False
@@ -55,6 +72,8 @@ class Line:
         ways.sort(key=lambda at: at != self.at)
         for at in ways:
             here = at == "::1" or at.startswith("127.")
+            if self.key and not self.safe and not here:       # also check where localhost actually leads
+                raise Failed(ENCRYPT)
             try:
                 s = socket.create_connection((at, self.port), HERE if here else REACH)
                 self.at = at
@@ -76,6 +95,11 @@ class Line:
 
     def ask(self, path, body=None, kind="application/json", wait=WAIT):
         """Gives (status, what came back). OSError if nobody is there. wait: for all of it, also when it comes in drops."""
+        headers = {"Content-Type": kind} if body is not None else {}
+        if self.key:
+            if why := problem(self.address, self.key):
+                raise Failed(why)
+            headers["Authorization"] = "Bearer " + os.environ[self.key]
         if not self.one.acquire(timeout=wait):  # somebody else has waited for it that long already
             raise TimeoutError
         over = threading.Event()
@@ -92,7 +116,7 @@ class Line:
                     if self.shut or over.is_set():
                         raise OSError("closed")
                     on.sock.settimeout(wait)
-                    on.request("GET" if body is None else "POST", self.path + path, body, {"Content-Type": kind} if body is not None else {})
+                    on.request("GET" if body is None else "POST", self.path + path, body, headers)
                     r = on.getresponse()
                     out = r.read(MOST + 1)
                     if r.will_close or len(out) > MOST:
@@ -101,6 +125,12 @@ class Line:
                         raise Failed("it does not stop sending")
                     if r.length:                # read() with a number says nothing about what is missing
                         raise http.client.IncompleteRead(out, r.length)
+                    if body is not None and r.status in (401, 403):
+                        raise Failed("it did not accept the key in " + self.key if self.key else "it asks for a key. Put the variable's name in data/setup.toml")
+                    if self.key and r.status != 200:   # some servers quote the key in their answer
+                        return r.status, b""
+                    if self.key and path != "/audio/speech" and os.environ[self.key].encode() in out:
+                        raise Failed("it sent the key back in its answer")
                     return r.status, out
                 except (OSError, http.client.HTTPException, ValueError) as e:       # the last one: a name that cannot be, or its socket was closed meanwhile
                     self.drop()
@@ -161,11 +191,11 @@ def failed(status, out):
 
 
 # ---- what a server has ----------------------------------------------------------
-def offers(address):
+def offers(address, key=""):
     """What a server says it has: dict(hears, says: its models for each; voices; ears, voice: whether it can do that, None if it does not say). Nobody has to list anything, so all of it may be empty.
     None if nothing answers there."""
     try:
-        way = Line(address)
+        way = Line(address, key)
     except ValueError:                          # a port that cannot be
         return None
     try:
@@ -288,7 +318,8 @@ class Hears:
     many = True                                 # languages. If it knows only one, it says so itself
 
     def __init__(self, want, spare=None, tell=None):
-        self.way, self.name, self.host = Line(want["address"]), want.get("model") or "whisper-1", name(want["address"])
+        self.way, self.name, self.host = Line(want["address"], want.get("key")), want.get("model") or "whisper-1", name(want["address"])
+        self.names = parts.at_home(want) or want.get("names_at") == want["address"]        # choosing a server for his voice alone did not offer it his screen
         self.sure = self.tongues = True         # it says how sure it is, and can be told the language. Until it turned that down twice
         self.less, self.took = 0, None          # how often in a row it did; how long the last answer took
         self.spare, self.mine, self.one = spare, None, threading.Lock()
@@ -325,19 +356,34 @@ class Hears:
     def slow(self):
         return not self.watch.why and (self.took or 0) > SLOW
 
-    def ask(self, sound, language="", wait=0, *, timed=False):
+    def ask(self, sound, language="", wait=0, *, timed=False, likely=None):
         """The server's own answer: (the parts a WhisperModel would give, which language that was or ""). Raises what went wrong. timed: when each part was said matters more than its words."""
         wait, start = wait or (COLD if self.took is None else 6 + len(sound) / RATE), time.perf_counter()
-        for sure, tongue in [(s, t) for s in (True, False) for t in (True, False) if s <= self.sure and t <= (self.tongues and bool(language))]:        # not every server knows both
-            status, out = self.send(sound, dict(response_format="verbose_json" if sure else "json", **(dict(language=language) if tongue else {})), wait)
+        try:
+            names = likely.prompt() if self.names and likely else ""
+        except Exception:                       # trouble reading a window must not cost him a sentence
+            names = ""
+        ways = [(s, t, "") for s in (True, False) for t in (True, False) if s <= self.sure and t <= (self.tongues and bool(language))]
+        if names:                               # try without the names first if it says no, before giving up the language or how sure it is
+            ways.insert(0, (self.sure, self.tongues and bool(language), names))
+        for sure, tongue, prompt in ways:
+            more = dict(response_format="verbose_json" if sure else "json")
+            if tongue:
+                more["language"] = language
+            if prompt:
+                more["prompt"] = prompt
+            status, out = self.send(sound, more, wait)
             if status in (429, 502, 503, 504):  # it is busy, and not hard to please
-                raise failed(status, out)
+                raise failed(status, b"" if prompt else out)       # its complaint can have the names in it
             try:
                 got = json.loads(out) if status == 200 else None
             except (ValueError, RecursionError):
                 got = None
             if isinstance(got, dict) and isinstance(got.get("text"), str):      # some say 200 to a mistake
                 break
+            if prompt:
+                self.names = False              # this server does not take a prompt
+                out = b""
             if time.perf_counter() - start > wait:      # it takes its time to say no, and he waits for this very sentence
                 raise failed(status, out)
         else:
@@ -352,6 +398,10 @@ class Hears:
             if not isinstance(r.get("avg_logprob"), (int, float)) or math.isnan(r["avg_logprob"]):       # JSON from Python can say NaN, and nothing is less than that: it made an unsure sentence sure
                 r["avg_logprob"] = None
         sure, parted, bare = [r["avg_logprob"] for r in rows if r["avg_logprob"] is not None], " ".join(r["text"] for r in rows), lambda text: set(re.findall(r"\w+", text.casefold()))
+        if prompt:                              # Whisper can write down the prompt itself in the quiet, sometimes only in the parts
+            joined = lambda s: re.sub(r"\W", "", s.casefold())
+            if joined(prompt) in joined(got["text"]) or joined(prompt) in joined(parted):
+                return [], ""
         if not got["text"].strip() and len(sure) < len(rows):       # all of it is nothing, and the parts are something: half of them would be worse than none
             rows = []
         elif not sure and got["text"].strip():  # no word on how sure it is
@@ -408,10 +458,10 @@ def shut(model):
 
 
 # ---- talking ----------------------------------------------------------------
-def samples(data):
+def samples(data, keyed=False):
     """The sound of a WAV file: (16 bit samples, how many a second). A server that sends while it still talks cannot know how long it gets, and writes anything there."""
     if data[:4] not in (b"RIFF", b"RF64") or data[8:12] != b"WAVE":
-        raise Failed(told(data) or ("it sent no sound" if not data else "it sent something else than a WAV file"))
+        raise Failed((not keyed and told(data)) or ("it sent no sound" if not data else "it sent something else than a WAV file"))
     at, form = 12, None
     while at + 8 <= len(data):
         kind, size = data[at:at + 4], struct.unpack("<I", data[at + 4:at + 8])[0]
@@ -441,7 +491,7 @@ class Says:
     """Asks a server for the sound of one sentence."""
 
     def __init__(self, want):
-        self.way, self.want, self.host, self.wait = Line(want["address"]), want, name(want["address"]), COLD
+        self.way, self.want, self.host, self.wait = Line(want["address"], want.get("key")), want, name(want["address"]), COLD
 
     def close(self):
         self.way.close()
@@ -452,6 +502,6 @@ class Says:
         status, out = self.way.ask("/audio/speech", json.dumps(body).encode(), wait=wait or self.wait)
         if status != 200:
             raise failed(status, out)
-        got, self.wait = samples(out), WAIT
+        got, self.wait = samples(out, keyed=bool(self.way.key)), WAIT
         return got
 

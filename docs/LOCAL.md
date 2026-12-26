@@ -87,7 +87,13 @@ It sends your model a request as long as a real one and checks that it saw the b
 
 ## 4. Give it a better voice, or other ears
 
-Windows' own voice needs nothing and is quick, but plain. A voice model on your graphics card sounds better, and the small ones fit beside the model that plans. It runs in a program of its own, a speech server. TerpPilot looks for one on this PC and shows it in **Settings** under **Voice** and **Ears**. Press **Hear it** or **Try**, then click the row.
+**Just the ears?** On Windows you can keep the voice you have. Start a server that answers like OpenAI's `/v1/audio/transcriptions`. The [Mac app](../mac/README.md) uses Apple's speech recognition and has no choice of a speech server yet.
+
+1. Open **Settings**, then **Ears**. If your server is missing, press **Look again**. If it still does not show up, type its address there and press **Find**. For Speaches on this PC that is usually `http://127.0.0.1:8000/v1`. TerpPilot adds `/audio/transcriptions` itself.
+2. Pick the model if there is a list, or type its name if there is a box. Press **Try**. TerpPilot sends a sample sentence in a Windows voice and shows what the server wrote down. Without a Windows voice it sends silence and checks only that the server answers. You need not speak.
+3. Click the row to use it from the next call. With ChatGPT's live voice, OpenAI still hears you too. To keep your voice here, run the speech server on this PC and choose **On this PC** under **Voice**.
+
+Windows' own voice needs nothing and is quick, but plain. A voice model on your graphics card sounds better, and the small ones fit beside the model that plans. It runs in a program of its own, a speech server. Look under **Voice**, press **Hear it**, then click the row.
 
 **KoboldCpp** is one file for Windows and needs no installation. Download `koboldcpp.exe` from [its releases](https://github.com/LostRuins/koboldcpp/releases) (`koboldcpp-nocuda.exe` for cards that are not NVIDIA's) and a voice from [its collection](https://huggingface.co/koboldcpp/tts/tree/main). Then:
 
@@ -107,7 +113,17 @@ Without `--quiet` it writes all it is given into its window. The first sentence 
 
 **Others that were tried:** [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) (voices, port 8880) and [Speaches](https://github.com/speaches-ai/speaches) (voices and ears, port 8000), both in Docker. Anything else that answers like OpenAI's `/v1/audio/speech` or `/v1/audio/transcriptions` should work, if it can send the voice as WAV.
 
-**On another PC:** start it there so that your network can reach it, type its address on the settings page and press **Find**. What you say or hear then travels over your network without encryption, unless the address begins with https. A server that wants a password does not work yet. What it writes down counts as your words, also as your yes: [who can say yes](SAFETY.md#what-needs-your-yes).
+**On another PC:** start it there so that your network can reach it, type its address on the settings page and press **Find**. What you say or hear then travels over your network without encryption, unless the address begins with https. What it writes down counts as your words, also as your yes: [who can say yes](SAFETY.md#what-needs-your-yes).
+
+**If the server needs a key** (a Bearer token), open *Edit environment variables for your account* in Windows. Add a variable called `SPEECH_KEY` and put the key there. In `data/setup.toml`, give the server's full address and the variable's name under `[ears]` to have it listen, or under `[voice]` to have it talk. For both, put the two lines in both places.
+
+```toml
+[ears]                       # or [voice]
+address = "https://speech.example.com/v1"
+key = "SPEECH_KEY"
+```
+
+Never put the key itself in the file or the address. On another PC the server needs HTTPS for a key. On this PC `http://127.0.0.1:8000/v1` works too. Start TerpPilot again and open **Settings**. It uses that key to list the models and voices at that address. Press **Try** or **Hear it**, then choose the row. Choosing another address drops the key for that part.
 
 **Without a server:** Kokoro and Piper are more natural English voices that run inside TerpPilot. This command says what it downloads and asks first. Then start TerpPilot again:
 
@@ -117,7 +133,11 @@ Without `--quiet` it writes all it is given into its window. The first sentence 
 
 Or `--speaker piper`. With both on your PC, Kokoro talks, unless you write `engine = "piper"` under `[voice]`. `engine = "windows"` goes back to Windows' own voice.
 
-**When your speech server is off,** this PC's own voice and ears take over with that very sentence, and TerpPilot tells you once. It looks every 20 seconds whether the server is back.
+**Names for the ears.** In a call a speech server on this PC gets short names from the window in front and from **Your words** to help it spell them. Nothing goes with the sound when a private window is in front or a yes is wanted. Servers that turn the names down get the same sound again without them.
+
+On another PC or on the internet, the server gets no names unless you choose to share them. To do that, in `data/setup.toml` under `[ears]`, copy the whole line with `address`, change the copy to `names_at` and restart TerpPilot. For example, `names_at = "https://speech.example/v1"` works only for that exact address. With `http://` the names travel without encryption too. Remove the line and restart to stop sharing them.
+
+**When your speech server is off,** this PC takes over with that very sentence if it has the speech model it needs. TerpPilot tells you if it cannot hear you. It looks every 20 seconds whether the server is back.
 
 ## Fine-tuning the settings
 
@@ -161,9 +181,9 @@ You can mix. A local brain with ChatGPT's live voice sounds better and keeps you
 | Ten seconds before anything happens | The model thinks first, or part of it is on the processor. Check `ollama ps`, try `effort = "low"`, or use a smaller model |
 | It says done, but it is not | Too small a model, or thinking is off and yours needs it. Delete the `effort` line, or go one size up |
 | It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card. Without one, write `use = "large"` under `[ears]` and run `install.cmd -Keep`, which downloads that model. It is more accurate, and slower |
-| "Your speech server ... does not work" | The rest of that sentence says why. This PC does it meanwhile, and nothing is lost. Start the server again, and it goes back by itself |
+| "Your speech server ... does not work" | The rest of that sentence says why. If this PC has no speech model, type your request instead. Start the server again, and it goes back by itself |
 | The graphics card holds this PC's speech model as well | The start phrase, and "tell me when they say my name", listen all the time. That is always done here and never sent to a server. Once loaded for that, it stays until TerpPilot is started again |
-| Your model server or speech server is not on the settings page | By itself it looks only at the usual ports. Press **Look again**: that finds one at any port of this PC, if it answers `/v1/models` without a password. If not, type its address there and press **Find** |
+| Your model server or speech server is not on the settings page | By itself it looks only at the usual ports. Press **Look again** to try other ports on this PC. A speech server can list its models under `/v1/models` and still be missed if TerpPilot does not recognise their names. Type its address there and press **Find** |
 | It starts in the middle of your sentence | When the brain is ready, a good third of a second of quiet after a whole sentence is enough, otherwise it is half a second. When something is missing ("send the invoice") or more is likely to come it waits longer, up to three seconds, and after two long pauses it waits longer for you in general. Just go on: what you add counts as a change |
 | Diagrams come out empty or odd | They are the hardest thing it does. Give `[thinker]` a bigger model |
 

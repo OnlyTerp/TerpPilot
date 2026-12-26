@@ -50,6 +50,7 @@
 # Or any voice on a speech server of your own, on this PC or another one: KoboldCpp, Kokoro-FastAPI, Speaches. The settings page finds and tries them. docs/LOCAL.md
 # engine = "server"             # while it does not work, Windows' voice talks
 # address = "http://127.0.0.1:5001/v1"          # whatever answers like OpenAI's /audio/speech
+# key = "SPEECH_KEY"            # if it needs one, the name of a Windows variable only. Use https:// on another PC
 # model = "..."                 # only if it has several
 # speaker = "..."               # which of its voices
 
@@ -62,7 +63,9 @@
 # device = "auto"               # or "gpu", "cpu"
 # use = "server"                # a speech server of your own hears. While it does not work, this PC does
 # address = "http://127.0.0.1:5001/v1"          # whatever answers like OpenAI's /audio/transcriptions
+# key = "SPEECH_KEY"            # if it needs one, the name of a Windows variable only. Use https:// on another PC
 # model = "..."                 # only if it has several
+# names_at = "https://speech.example/v1"       # to send names from the window in front and Your words to another PC, repeat the exact address here
 
 
 [addons]                        # all of them, unless you say otherwise

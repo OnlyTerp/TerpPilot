@@ -204,6 +204,16 @@ def rules():
     C.plan.update(status=401, why=f"Incorrect API key provided: {SECRET}"); page.asked(dict(do="try", what="brain", id="key OPENROUTER_API_KEY", model="maker/model-x")); check("a key that is refused: said plainly", "did not accept the key" in w.last["tried"]["brain key OPENROUTER_API_KEY"]["wrong"], w.last["tried"]); C.plan.pop("status")
     everything = json.dumps(w.out) + "".join(p.read_text("utf-8") for p in HOME.rglob("*") if p.is_file()); check("the key itself is on no page and in no file", SECRET not in everything and SECRET[8:20] not in everything)
     os.environ["PRIVATE_THING"] = "x"; page.asked(dict(do="try", what="brain", id="key PRIVATE_THING", model="m")); check("no other variable can be sent anywhere", "There is no such choice" in w.last["tried"]["brain key PRIVATE_THING"]["wrong"], w.last["tried"])
+    # A speech key belongs to one address. The page cannot ask for the contents of a Windows variable.
+    E, e = serve("Ears", "whisper"); V, v = serve("Voice", "tts"); os.environ["TEST_SPEECH_KEY"] = SECRET
+    write(f'[ears]\nuse="server"\naddress="{e}"\nkey="TEST_SPEECH_KEY"\n'); page = choices.Choices(w); page.asked(dict(do="look"))
+    check("speech models behind a key, with only its name on the page", len(E.got) == 2 and all(h.get("Authorization") == "Bearer " + SECRET for _, h, _ in E.got) and "TEST_SPEECH_KEY" in str(w.last["speech"]) and SECRET not in str(w.last))
+    tried, real = [], choices.hearing; choices.hearing = lambda table, halt: tried.append(table) or dict(said="Hello")
+    try:
+        for at in (e, v): page.asked(dict(do="use", what="ears", id="at " + at, key="PRIVATE_THING"))
+        check("another speech server gets neither the old key nor one named by the page", [t.get("key") for t in tried] == ["TEST_SPEECH_KEY", None] and "key" not in parts.read()["ears"] and SECRET not in FILE.read_text("utf-8"))
+    finally:
+        choices.hearing = real; os.environ.pop("TEST_SPEECH_KEY")
     # back, with everything as it was
     write(f'[brain]\nuse = "local"\naddress = "{a}"\nmodel = "small-one"\neffort = "none"\nextra = {{ temperature = 0.7 }}\n'); page.asked(dict(do="use", what="brain", id="at " + b, model="only-one")); page.asked(dict(do="use", what="brain", id="at " + a, model="small-one"))
     check("going back brings his own settings back", (parts.read()["brain"]["effort"], parts.read()["brain"]["extra"]) == ("none", dict(temperature=.7)), FILE.read_text("utf-8"))

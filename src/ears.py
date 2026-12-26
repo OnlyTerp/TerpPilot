@@ -190,14 +190,14 @@ def take(model, sound, enough=lambda said: False):
     return list(write(tongue.code)[0]), tongue.code
 
 
-def there(model, sound):
+def there(model, sound, likely=None):
     """The same, written down by a server. It may not say how sure it is of the language, so there has to be more of it before that changes."""
     free = tongue.pick == "any" and not tongue.asked and len(sound) > 2.4 * RATE
-    found, about = model.write(sound, "" if free else tongue.code, lambda mine: take(mine, sound))
+    found, about = model.write(sound, "" if free else tongue.code, lambda mine: take(mine, sound), likely=likely)
     if free and about:
         code = next((c for c, name in (("en", "english"), *((c, t["english"].casefold()) for c, t in tongue.ALL.items())) if about in (c, name)), "")
         if not code or tongue.heard([(code, 1.0)]) != code:         # one that is not known here: once more, in the one that is in force
-            found, _ = model.write(sound, tongue.code, lambda mine: take(mine, sound))
+            found, _ = model.write(sound, tongue.code, lambda mine: take(mine, sound), likely=likely)
     return found, tongue.code
 
 
@@ -206,10 +206,10 @@ def own(model):
     return model.own(stays=True) if isinstance(model, nearby.Hears) else model
 
 
-def read(model, sound, likely=None):
+def read(model, sound, likely=None, *, prompt=False):
     """What was said. likely: the names on the screen, for words the model is not sure of. How they sound is only known for English."""
     start = time.perf_counter()
-    parts, language = take(model, sound, only_stop)
+    parts, language = there(model, sound, likely) if prompt else take(model, sound, only_stop)
     all_ = parts
     if len(parts) > 1:                          # a server tells it part by part: what it made up out of the quiet before or behind his words goes, and the words stay
         parts = [p for p in parts if not (NOTHING.fullmatch(p.text.strip()) and (p.no_speech_prob > .6 or NOTE_FIRST.fullmatch(p.text)))]
@@ -395,6 +395,8 @@ class Ears:
             nonlocal again, model
             while model:
                 try:
+                    if names and isinstance(model, nearby.Hears) and model.names and not self.here():
+                        return read(model, what, names, prompt=True)       # only in a call, never from the wait for the start phrase or the dictation
                     return read(model, what, names)
                 except Exception as e:
                     self.failed, again = repr(e)[:300], again - 1
@@ -456,7 +458,7 @@ class Ears:
                         phrase, quiet, text, began, top, self.level, levels, closer = list(before), 0, "", at - 2 * FRAME / RATE, held, 1.0, [], 0
                         burst, near_at = 0, -99
                         if self.names:
-                            self.names.far = bool(self.far)
+                            self.names.far = bool(self.far) or isinstance(model, nearby.Hears) and model.names
                             self.names.look()
                         if self.far:
                             ask_far()
