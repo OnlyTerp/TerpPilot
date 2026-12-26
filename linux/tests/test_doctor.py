@@ -180,7 +180,45 @@ def test_choose_api():
 def test_no_brain_is_no_mistake():
     rows = d.brain()
     assert len(rows) == 1 and not rows[0]["ok"] and not rows[0]["needed"]
-    assert d.choose(["brain=none", "voice=local"]) == 0 and not d.brain()[0]["needed"]
+    assert d.choose(["brain=", "voice=local"]) == 0 and d.settings().brain == "claude" and "brain" not in d.kept()
+    assert d.choose(["brain=none", "voice=local"]) == 0 and d.settings().brain == "none" and not d.brain()[0]["needed"]
+
+
+def test_short_commands_only_even_with_a_saved_provider(monkeypatch):
+    from fake import FakeBrain, FakeDesktop, FakeScreen
+    from terp import brains, wiring
+    from terp.core import Down
+    from terp.pilot import Pilot
+
+    picked, fake = [], FakeBrain({"do": "done", "say": "A form."})
+    monkeypatch.setattr(brains, "pick", lambda s, role="planner", web=False: picked.append(s[role if role == "thinker" else "brain"]["use"]) or fake)
+    monkeypatch.setattr(wiring, "own_log", lambda: None)
+    settings = d.settings()
+    settings.set(brain="chatgpt", thinker="server", server_key="MY_KEY", chatgpt_model="saved", ears="off")
+    parts = wiring.Parts(settings, tests=True)
+    try:
+        pilot = Pilot(FakeDesktop(FakeScreen()), None, parts.brains.planner, parts.brains.thinker)
+        parts.brains.warm()
+        assert picked == ["chatgpt"] and fake.warmed == 1
+        assert d.choose(["brain=none"]) == 0
+        parts.brains.warm()                     # the running app has not polled its settings yet
+        assert (settings.brain, settings.thinker, settings.server_key, settings.chatgpt_model, settings.ears) == ("none", "server", "MY_KEY", "saved", "off")
+        assert d.brain(ask=True)[0]["ok"]
+        goal = "tell me what this window is about"
+        for cached in (True, False):
+            if not cached:
+                parts.brains.reset()
+            parts.brains.warm()
+            out = pilot.run(goal)
+            assert out.status == "error" and "Short commands only" in out.say
+            with pytest.raises(Down, match="Short commands only"):
+                parts.brains.thinker(web=True)
+        assert pilot.run("open calculator").status == "done" and pilot.desktop.did == ["open calculator"]
+        assert picked == ["chatgpt"] and fake.warmed == 1 and not fake.asked
+        assert d.choose(["brain=chatgpt"]) == 0
+        assert pilot.run(goal).say == "A form." and len(fake.asked) == 1
+    finally:
+        parts.close()
 
 
 def test_the_list_of_packages():

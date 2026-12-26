@@ -67,6 +67,31 @@ def test_the_list_fits_the_desktop(pc):
     assert "espeak-ng" not in gnome                                                            # who types needs no voice
 
 
+@pytest.mark.parametrize("voice, wheel", [("none", False), ("local", False), ("local", True)])
+def test_speech_download_requires_a_compatible_package(pc, tmp_path, voice, wheel):
+    venv = tmp_path / "venv"
+    py = venv / "bin/python"
+    py.parent.mkdir(parents=True)
+    py.write_text('''#!/bin/bash
+echo "$*" >>"$CALLS"
+case "$*" in
+    -V) echo "Python 3.12" ;;
+    *"-m pip install"*) if [[ $WHEEL == no ]]; then echo "ERROR: No matching distribution found for sherpa-onnx"; exit 1; fi ;;
+    *"--speech list"*) echo "Speech model" ;;
+esac
+''')
+    py.chmod(0o755)
+    calls = tmp_path / "calls"
+    def python(root, _):
+        (root / "usr/bin/python3").symlink_to(py)
+    r = pc("pacman", "--yes", "--no-system", "--brain", "none", "--voice", voice, desktop="Hyprland", before=python,
+           extra=dict(TERPPILOT_VENV=str(venv), CALLS=str(calls), WHEEL="yes" if wheel else "no"))
+    assert r.returncode == 0 and "type your first request" in r.stdout, r.all
+    assert ("-m pip install" in calls.read_text()) == (voice == "local")
+    assert ("--speech get" in calls.read_text()) == wheel
+    assert ("no compatible speech package for Python 3.12" in r.stdout) == (voice == "local" and not wheel)
+
+
 def test_nobody_there_is_a_no(pc):
     r = pc("dnf", "--brain", "none", "--voice", "none")
     assert "nobody is here to answer, so no" in r.stdout and " install -y " not in r.log.replace("repoquery", "")
@@ -122,6 +147,14 @@ def test_not_with_sudo(pc):
         pytest.skip("needs root")
     r = pc("apt", "--dry-run", extra={"SUDO_USER": "ada"})
     assert r.returncode == 1 and "without sudo" in r.stderr
+
+
+def test_explicit_none_differs_from_no_brain_option(pc):
+    auto = pc("dnf", "--dry-run", "--yes", "--voice", "none")
+    off = pc("dnf", "--dry-run", "--yes", "--voice", "none", "--brain", "none")
+    assert auto.returncode == off.returncode == 0
+    assert "It would save: brain unchanged" in auto.stdout
+    assert "It would save: brain none" in off.stdout
 
 
 def test_help_and_list(pc):
@@ -265,6 +298,7 @@ def test_foreign_install_paths(tmp_path):
             command.write_text("my launcher")
         r = real("install.sh", tmp_path, "--brain", "none", "--voice", "none", "--yes", "--no-system", "--autostart")
         assert "Health check" in r.stdout, r.stdout + r.stderr
+        assert '"brain": "none"' in (tmp_path / ".config/terppilot/settings.json").read_text()
         assert command.readlink() == tmp_path / "other-bin" and command.exists() == installed
         assert "not ours" in r.stdout and not env.exists() and not login.exists()
     assert real("remove.sh", tmp_path, "--yes").returncode == 0

@@ -266,6 +266,8 @@ def brain(ask: bool = False) -> list[dict]:
     use = s.get("brain") or "claude"
     if "brain" not in kept():
         return [row("A brain for longer requests", False, "none is chosen yet. Short commands work without", "Choose one in TerpPilot's settings, or run ./install.sh", needed=False)]
+    if use == "none":
+        return [row("A brain for longer requests", True, "Off. Short commands only.", needed=False)]
     out = []
     if use in NAMES:
         app, exe, page = NAMES[use]
@@ -547,6 +549,8 @@ def choose(pairs: list[str]) -> int:
         new = dict(brain="anthropic", anthropic_model=w.get("model", ""), anthropic_key=w.get("key") or "ANTHROPIC_API_KEY")
     elif use in NAMES:
         new = {"brain": use, **({f"{use}_model": w["model"]} if w.get("model") else {})}
+    elif use == "none":
+        new = {"brain": "none"}
     if w.get("voice"):
         new["ears"] = "off" if w["voice"] == "none" else ""
     try:

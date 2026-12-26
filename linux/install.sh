@@ -73,7 +73,7 @@ why() {                                         # what usually stands behind a f
         *CERTIFICATE_VERIFY*|*SSLError*) echo 'Something on the way opens the encrypted connection, often a company network. Try another network, or ask whoever manages this PC.' ;;
         *'HASHES'*|*'hashes'*) echo 'What arrived is not what was published. Run this again, and if it stays like this, please tell us: https://github.com/OnlyTerp/TerpPilot/issues' ;;
         *NewConnectionError*|*'Name or service not known'*|*'timed out'*|*'Temporary failure'*|*ConnectionReset*) echo 'The download did not get through. Check the internet connection and run this again: what is here already stays.' ;;
-        *'No matching distribution'*|*'from versions: none'*) echo 'There is no ready-made package for this Python or this processor yet.' ;;
+        *'No matching distribution'*|*'from versions: none'*) echo "pip found no compatible speech package for $("$py" -V) on $(uname -m). Check the Python version and Linux libraries in linux/README.md." ;;
         *) echo 'The lines above say why. Run this again once that is solved: what is here already stays.' ;;
     esac
 }
@@ -185,9 +185,13 @@ if ((!keep)); then
         say 'What should do the thinking?'
         note 'Short commands need nothing. For whole jobs, the text of the window in front goes to what you choose.'
         default=none; have codex && default=chatgpt; have claude && default=claude
-        choose "$default" 'claude|your Claude plan, through Claude Code' 'chatgpt|your ChatGPT plan, through Codex' 'local|a model on this PC or in your network: Ollama, LM Studio, llama.cpp, vLLM' \
-            'api|a service with a key, paid per use' 'none|nothing: only short commands, such as "open Firefox" and "click Save"'
-        brain=$answer
+        if [[ $default == none ]] && ((yes || dry)); then
+            note 'Leaving the brain setting unchanged. Use --brain none for short commands only.'
+        else
+            choose "$default" 'claude|your Claude plan, through Claude Code' 'chatgpt|your ChatGPT plan, through Codex' 'local|a model on this PC or in your network: Ollama, LM Studio, llama.cpp, vLLM' \
+                'api|a service with a key, paid per use' 'none|nothing: only short commands, such as "open Firefox" and "click Save"'
+            brain=$answer
+        fi
     fi
     if [[ -z $voice ]]; then
         say 'How do you want to talk to it?'
@@ -329,14 +333,17 @@ pathlib.Path(sysconfig.get_path("purelib"), "terppilot.pth").write_text(sys.argv
 PY
 fi
 need_file=$here/requirements.txt
+speech_ready=0
 if [[ $voice != none ]] && grep -q '^[a-zA-Z]' "$need_file"; then
     say 'Python packages for speech, from pypi.org, checked against the list in this folder'
-    if ((dry)); then note "It would run: $venv/bin/python -I -m pip install --require-hashes -r $need_file"
+    if ((dry)); then note "It would run: $venv/bin/python -I -m pip install --only-binary :all: --require-hashes -r $need_file"
     else
-        if log=$(PIP_DISABLE_PIP_VERSION_CHECK=1 "$venv/bin/python" -I -m pip install --progress-bar off --only-binary :all: --require-hashes -r "$need_file" 2>&1); then note 'done'
+        if log=$(PIP_DISABLE_PIP_VERSION_CHECK=1 "$venv/bin/python" -I -m pip install --progress-bar off --only-binary :all: --require-hashes -r "$need_file" 2>&1); then
+            speech_ready=1
+            note 'done'
         else
             grep -i error <<<"$log" | tail -n 6 | while IFS= read -r x; do note "$x"; done
-            warn "$(why "$log")"; note 'It goes on without them: typing works, and speech does once ./install.sh --keep gets them.'
+            warn "$(why "$log")"; note 'Skipping the speech model downloads. You can type instead. Run ./install.sh --keep to retry later.'
         fi
     fi
 fi
@@ -368,10 +375,10 @@ esac
 if ((!keep)); then
     say 'Settings'
     more=(--set "brain=$brain" "voice=$voice" "model=$model" "address=$address" "key=$key" "maker=$maker")
-    if ((dry)); then note "It would save: brain $brain, voice $voice${model:+, model $model}${address:+, at $address}${key:+, key from the variable $key}"
+    if ((dry)); then note "It would save: brain ${brain:-unchanged}, voice $voice${model:+, model $model}${address:+, at $address}${key:+, key from the variable $key}"
     else settings "${more[@]}" || stop 'Your settings were not changed. Do what stands above, then run this again: it goes on from here.'; fi
 fi
-if ((!dry)) && [[ $voice != none ]]; then
+if ((speech_ready)); then
     get=$(settings --speech list) || get=''
     if [[ -n $get ]]; then
         say 'Speech models, from the releases of sherpa-onnx on GitHub'
@@ -488,7 +495,7 @@ say 'Health check'
 settings; ok=$?                                 # 0 all there, 2 only a sign-in is missing
 echo
 case $ok in
-    0) printf '  %sReady. Start it from the menu, or with: terppilot. Then press Ctrl+Alt+L and talk.%s\n' "$green" "$plain" ;;
+    0) printf '  %sReady. Start it from the menu or run terppilot. You can type your first request in the window.%s\n' "$green" "$plain" ;;
     2) printf '  %sReady, except for signing in. Start it from the menu and click Sign in.%s\n' "$green" "$plain" ;;
     *) printf '  %sAlmost. Do what stands behind FIX above. This can be repeated as often as you like.%s\n  Stuck? This makes a short report without private things: terppilot doctor --report\n' "$amber" "$plain" ;;
 esac
