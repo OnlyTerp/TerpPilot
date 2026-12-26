@@ -18,7 +18,7 @@ ADVICE = re.compile(r"\b(?:castle|develop|promote|capture|move|trade|sacrifice|e
 AFTER = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|hand control back)[.!]?$"
                    r"|\bstop (?:when|once|after|at) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=[.!]|$|,? (?:and|but)\b)")
 OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer|go with|opt for)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
-WHOLE = re.compile(r"\b(?:to the (?:very )?end|(?:until|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate|the end))(?: of (?:the |this )?(?:chess )?(?:match|game))?\b(?! of\b)")
+WHOLE = re.compile(r"\b(?:to the (?:very )?end|(?:until|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate|the end))(?: of (?:the |this |our |my )?(?:chess )?(?:match|game))?\b(?! of\b)")
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
                    r"explain|teach|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b")
 OPENING_STYLE = re.compile(r"\b(?:and|but) play (?:the |your )?opening (?:aggressively|defensively|carefully|solidly|quickly|slowly|safely|conservatively|boldly)\b(?! (?:just|only)\b)")
@@ -29,6 +29,10 @@ def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
     if not PLAY.search(line):
         return False
+    # "The next one" may be a move. Only call it another game when the
+    # owner explicitly asked for this whole game, with no intervening move.
+    if re.search(r"\b(?:full|whole|entire) (?:chess )?(?:game|match)\b", line) and not re.search(r"\b(?:moves?|turns?)\b", line):
+        line = re.sub(r"\bi(?:'ll| will) play the next one\b", "i will play the next game", line)
     line = WHOLE.sub(" ", AFTER.sub(" ", KEEP.sub(" ", line)))
     # An instruction to execute the moves or stop there overrides tactical advice.
     if not re.search(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", line):

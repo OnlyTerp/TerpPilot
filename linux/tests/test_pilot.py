@@ -669,7 +669,7 @@ def test_chess_enter_from_lobby(change, monkeypatch):
         assert len(s.pressed) == len(b.asked) == (2 if change == "twice" else 1)
 
 
-@pytest.mark.parametrize("change", ["board", "same-url", "sidebar", "overlap", "origin", "stop", "tab", "same", "other-form"])
+@pytest.mark.parametrize("change", ["board", "same-url", "sidebar", "overlap", "origin", "stop", "tab", "same", "other-form", "level", "wrong-tab"])
 def test_chess_setup_between_lobby_and_new_game(change, monkeypatch):
     s = chessboard()
     s.url = "https://chess.invalid/lobby"
@@ -682,6 +682,12 @@ def test_chess_setup_between_lobby_and_new_game(change, monkeypatch):
             if change != "same-url":
                 s.url = "https://chess.invalid/setup"
             s.rows = [tab, row(6, "popup", "Difficulty", "Medium"), row(7, "button", "Save" if change == "other-form" else "Start game")]
+            if change in ("level", "wrong-tab"):
+                s.rows.append(row(9, "radio", "Hard"))
+        elif r.id == 9:
+            s.swap(9, selected=True)
+            if change == "wrong-tab":
+                s.rows[0] = row(20, "tab", "Replacement", selected=True)
         elif r.id == 7:
             s.url = "https://other.invalid/play" if change == "origin" else "https://chess.invalid/game"
             s.rows = [row(8, "tab", "Game", selected=True) if change == "tab" else tab,
@@ -693,7 +699,8 @@ def test_chess_setup_between_lobby_and_new_game(change, monkeypatch):
         elif r.id == 3:
             s.swap(2, label="White won")
     s.on_press = move
-    p, b = make(s, CLICK(1), CLICK(7), CLICK(3))
+    choose = [CLICK(9)] if change in ("level", "wrong-tab") else []
+    p, b = make(s, CLICK(1), *choose, CLICK(7), CLICK(3))
     elapsed = [0.]
     p._settle = lambda: None
     monkeypatch.setattr(P, "time", type("Clock", (), {"monotonic": lambda: elapsed[0]}))
@@ -703,12 +710,12 @@ def test_chess_setup_between_lobby_and_new_game(change, monkeypatch):
         p._check()
     p._rest = wait
     o = p.run("Play a new game of chess")
-    if change in ("board", "same-url", "sidebar"):
-        assert s.pressed == [1, 7, 3] and len(b.asked) == 3
+    if change in ("board", "same-url", "sidebar", "level"):
+        assert s.pressed == ([1, 9, 7, 3] if choose else [1, 7, 3]) and len(b.asked) == len(s.pressed)
         assert o.status == "done" and "White won" in o.say
     else:
         assert o.status in ("unproven", "stopped")
-        assert s.pressed == ([1] if change in ("same", "other-form") else [1, 7])
+        assert s.pressed == ([1] if change in ("same", "other-form") else [1, 9] if choose else [1, 7])
 
 
 def test_chess_follows_the_board_past_a_premature_ending():
@@ -920,7 +927,8 @@ def test_chess_moving_the_window_preserves_the_board():
 @pytest.mark.parametrize("goal", ["Play chess and finish just the first half", "Play the chess opening only",
                                   "Play chess until the end of the opening", "Play chess to the end of the first phase",
                                   "Play a game of chess through the end of the middlegame", "Play chess then I'll play the middlegame",
-                                  "Play chess but stop and evaluate your last move",
+                                  "Play chess but stop and evaluate your last move", "Play chess until the end of my opening",
+                                  "Play a game of chess, then I’ll play the next move",
                                   "Play a game of chess for the opening", "Play chess until turn six",
                                   "Play chess and stop at checkmate or after move ten",
                                   "Play chess for the opening and then let me play", "Play chess against a computer for the opening",
@@ -936,6 +944,7 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play chess until checkmate, then let me play the next game",
                                   "Play a full game of chess and think about your last move before choosing the next one",
                                   "Play chess to the end", "Play chess until the game is over", "Play chess until checkmate",
+                                  "Play chess to the end of our game", "Play a full game of chess, then I’ll play the next one",
                                   "Play chess and on the third move, castle", "Play chess and on move 8 capture the rook"])
 def test_chess_advice_does_not_end_a_match(goal):
     assert P.chess_game.requested(goal)

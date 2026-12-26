@@ -1914,6 +1914,7 @@ class Pilot:
                 return self._finish("unproven", "I can't see a board in this window.")
             board = chess_game.Board(s, self.glance[1] if self.glance else None)
             if board.ours or board.theirs or board.counters or board.history:
+                game.setup = False
                 game.pin(s)
             action, message = game.read(board)
             self._same_game()
@@ -1985,7 +1986,9 @@ class Pilot:
                             moved = True
                             if launch:
                                 self._enter_board(game)
-                            else:
+                            elif not game.setup:
+                                # Choosing a level or a color on the setup
+                                # form is not a move or a fresh turn.
                                 game.pending = game.moved = True
                             self._same_game()
                     elif a in GOING or a in ENDINGS:
