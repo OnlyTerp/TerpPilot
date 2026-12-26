@@ -6,6 +6,7 @@ from here import LAB, ROOT, SCRATCH
 import contextlib, errno, os, shutil, stat, sys, tempfile, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import page, pc, system, tidy, undo
 page.client = lambda: None              # COM is not needed for what is a stand-in here
@@ -148,6 +149,62 @@ def grows(far):
     with instead((system.os, "rename", rename), (system, "poured", more)): return said(lambda: mine().carry(str(a), str(b), True, did)), a.exists(), b.exists(), len(did)
 check("a log that grew while it moved has moved, and can be put back", lambda: grows(False) == ("it did not refuse", False, True, 1))
 check("  to another drive: a copy that is not the same goes away again", lambda: (lambda t, *x: "did not arrive" in t and x == (True, False, 0))(*grows(True)))
+def contested_folder():
+    a, b = A / "Album", B / "Album"
+    a.mkdir()
+    (a / "photo.jpg").write_bytes(b"original")
+    s, scan, attempts = mine(), os.scandir, []
+    def sync(path):
+        if path == str(a):
+            b.mkdir()
+            (b / "cover.jpg").write_bytes(b"new")
+            s.halt = True
+        return scan(path)
+    with instead((system.os, "scandir", sync), (system, "cleared", lambda p: attempts.append(p) or False)):
+        reason = said(lambda: s.carry(str(a), str(b), False, new={}))
+    return "stopped" in reason and not attempts and (b / "cover.jpg").read_bytes() == b"new" and not (b / "photo.jpg").exists()
+check("Stop during the first scan cannot claim a folder the sync client just created", contested_folder)
+
+def partial_folder(how):
+    a, b = A / how, B / how
+    a.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (a / name).write_bytes(b"mine")
+        if how == "readonly":
+            os.chmod(a / name, stat.S_IREAD)
+    pour, first, s = system.poured, [], mine()
+    def interrupt(x, y, stopped):
+        if not first:
+            first.append(Path(y))
+            return pour(x, y, stopped)
+        if how == "incoming":
+            (b / "cover.jpg").write_bytes(b"new")
+        if how == "replaced":
+            old = first[0].stat()
+            arrival = B / "arrival"
+            arrival.write_bytes(b"kept")
+            os.utime(arrival, ns=(old.st_atime_ns, old.st_mtime_ns))
+            os.replace(arrival, first[0])
+        if how == "edited":
+            old = first[0].stat()
+            first[0].write_bytes(b"kept")
+            os.utime(first[0], ns=(old.st_atime_ns, old.st_mtime_ns))
+        s.halt = True
+        return pour(x, y, stopped)
+    with instead((system, "poured", interrupt)):
+        reason = said(lambda: s.carry(str(a), str(b), False, new={}))
+    if "stopped" not in reason or not first or len(list(a.iterdir())) != 2:
+        return False
+    if how == "incoming":
+        return (b / "cover.jpg").read_bytes() == b"new" and not first[0].exists()
+    if how in ("replaced", "edited"):
+        return first[0].read_bytes() == b"kept"
+    return not b.exists()
+check("a half copy loses only its own files, not a new arrival", lambda: partial_folder("incoming"))
+check("an identically dated replacement in a half copy stays", lambda: partial_folder("replaced"))
+check("an edit in place with a restored date in a half copy stays", lambda: partial_folder("edited"))
+check("a half copy with a read-only file can still be removed", lambda: partial_folder("readonly"))
+
 def folder_far():
     a, b = HOME / "Tax", HOME / "far Tax"; a.mkdir(); (a / "x.pdf").write_text("x"); s = mine()
     with instead((system.os, "rename", other_drive), (system, "round_and_round", lambda *a: None), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): t = said(lambda: s.carry(str(a), str(b), True, []))
@@ -186,13 +243,24 @@ def twice():
     """The same file two times in Downloads, and a program holds the first."""
     d = HOME / "dl"; d.mkdir(); old = time.time() - 9000
     for n in ("a.pdf", "a (1).pdf", "b.png"): (d / n).write_bytes(b"x" * 90); os.utime(d / n, (old, old))
-    def cmp(*a): raise PermissionError(13, "in use")
+    held = []
+    def reading(path, *args, **kwargs):
+        if Path(path) == d / "a.pdf":
+            held.append(path)
+            raise PermissionError(13, "in use")
+        return open(path, *args, **kwargs)
     class Entry:                    # what Windows says of a file, on any PC
         def __init__(s, e): s.e, s.name, s.path = e, e.name, e.path
         def stat(s, follow_symlinks=True): return Fake(st_file_attributes=0, st_size=90, st_mtime=old, st_ctime=old)
         def __getattr__(s, n): return getattr(s.e, n)
     scan = os.scandir
-    with instead((tidy.filecmp, "cmp", cmp), (tidy, "away", lambda p: False), (tidy.os, "scandir", lambda p: [Entry(e) for e in scan(p)])): return tidy.plan(str(d), system.KINDS)
+    with instead((tidy, "away", lambda p: False), (tidy.os, "scandir", lambda p: [Entry(e) for e in scan(p)])):
+        with patch.object(tidy, "open", reading, create=True):
+            result = tidy.plan(str(d), system.KINDS)
+        assert held, "the comparison did not try to read the locked file"
+        moves, out = tidy.plan(str(d), system.KINDS)
+        assert len(moves) == 2 and out == [(str(d / "a (1).pdf"), "the same file twice")], (moves, out)
+        return result
 check("one file in Downloads is held by a program: the folder is tidied, and nothing it could not compare is thrown away", lambda: (lambda moves, out: len(moves) == 3 and not out)(*twice()))
 
 # ---- sound -------------------------------------------------------------------------

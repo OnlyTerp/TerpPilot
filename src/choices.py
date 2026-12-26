@@ -480,7 +480,7 @@ def spoken():
 
 def hearing(want, halt):
     """One real sentence to a speech server: dict(said: what it wrote down, ms). The first time does not count, many load the model then."""
-    far = nearby.Hears(want)
+    far = nearby.Hears(want, halt=halt)
 
     def ask():
         sound, words = spoken()
@@ -497,7 +497,7 @@ def hearing(want, halt):
 
 def talking(want, halt):
     """One sentence from a voice on a speech server: dict(said, ms, wav)."""
-    far = speech.Server(want)
+    far = speech.Server(want, halt=halt)
 
     def ask():
         far.says.ask("Ready.", WAITS["speech"])

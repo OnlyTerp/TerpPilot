@@ -59,32 +59,56 @@ def write(path, text):
 
 
 def usable(plan):
-    """A truncated object with just a state cannot tell us how to recover."""
+    """A damaged primary must not hide a usable spare. In particular, fresh files have no original to restore."""
     if not isinstance(plan, dict):
         return False
     state = plan.get("state")
-    if state in ("done", "back"):
-        return isinstance(plan.get("to"), str) or "pid" in plan
-    if state not in ("ready", "switching", "trying"):
+    if state not in ("ready", "switching", "trying", "done", "back"):
         return False
-    for group in ("files", "gone", "fresh"):
+    if state == "ready" and type(plan.get("pid")) is not int:
+        return False
+    if state == "back" and not isinstance(plan.get("why"), str):
+        return False
+    if state == "done" and not isinstance(plan.get("note"), str):
+        return False
+    groups = ("files", "gone", "fresh")
+    for group in groups:
         if not isinstance(plan.get(group), list):
             return False
         for name in plan[group]:
             if not isinstance(name, str) or not name or "\\" in name or ":" in name or any(x in ("", ".", "..") for x in name.split("/")):
                 return False
     files, gone, fresh = plan["files"], plan["gone"], plan["fresh"]
-    if not set(fresh) <= set(files) or len({f.casefold() for f in files + gone}) != len(files) + len(gone):
+    if len(set(fresh)) != len(fresh) or not set(fresh) <= set(files) or len({f.casefold() for f in files + gone}) != len(files) + len(gone):
         return False
+    if (files or gone or state not in ("ready", "back")) and not (isinstance(plan.get("to"), str) and plan["to"]):
+        return False
+
+    def digest(value):
+        return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+    # Older versions wrote no hashes, then just "before". New switches also record the original bytes and each installed file.
+    current = any(k in plan for k in ("bytes", "installed", "checkout"))
     for key in ("before", "bytes"):
-        if key in plan and (not isinstance(plan[key], dict) or set(plan[key]) != set(files + gone)):
+        if key not in plan and not current:
+            continue
+        hashes = plan.get(key)
+        if not isinstance(hashes, dict) or set(hashes) != set(files + gone):
             return False
-    if plan.get("checkout") and (not isinstance(plan["checkout"], list) or len(plan["checkout"]) != 2):
+        if {f for f, h in hashes.items() if h is None} != set(fresh) or any(h is not None and not digest(h) for h in hashes.values()):
+            return False
+    if plan.get("checkout") and (not isinstance(plan["checkout"], list) or len(plan["checkout"]) != 2 or not all(isinstance(x, str) for x in plan["checkout"])):
         return False
-    if "installed" in plan and (not isinstance(plan["installed"], dict) or set(plan["installed"]) != set(files)
-                                or any(not isinstance(s, list) or len(s) != 4 for s in plan["installed"].values())):
+    if state == "ready" and "installed" in plan:
         return False
-    return state == "ready" and type(plan.get("pid")) is int or state != "ready" and isinstance(plan.get("to"), str)
+    if "installed" in plan or current and state in ("switching", "trying", "done"):
+        installed = plan.get("installed")
+        if not isinstance(installed, dict) or set(installed) != set(files):
+            return False
+        for s in installed.values():
+            if not isinstance(s, list) or len(s) != 4 or not all(type(n) is int for n in s[:3]) or not digest(s[3]):
+                return False
+    return True
 
 
 def read(home):
@@ -249,6 +273,9 @@ def forth(home, plan):
 def back(home, plan, why):
     """Files still in new/ never moved. Only reverse a move that we can account for."""
     root = home.parent
+    if plan["state"] == "trying":
+        # A late "up" after timeout must not commit a half-restored installation on the next start.
+        mark(home, plan, state="switching")
     if plan["state"] != "ready":
         for f in plan["files"]:
             was, at, staged = home / "old" / f, root / f, home / "new" / f
@@ -272,6 +299,8 @@ def back(home, plan, why):
 
 def finish(home, plan):
     """The new one is up. Nothing in here may bring the old one back, and what did not get done is done at the next start."""
+    if not any(k in plan for k in ("files", "gone", "fresh")):         # Git receipt only, no file moves
+        plan.update(files=[], gone=[], fresh=[], before={}, bytes={}, installed={})
     note, told, moved = plan.get("note") or "", not plan.get("commit"), False
     with contextlib.suppress(OSError, subprocess.SubprocessError):          # git is gone or hangs: that is not tried twice
         for again in range(20 * (not told)):        # a git clone: git is told that this is the release now. Its files are that already. Another git program can be at work there for a moment
@@ -317,8 +346,8 @@ def settle(home):
         if not mine:
             return bool(plan) and plan["state"] not in ("ready", "switching")         # trying: it is being started to see whether it comes up
         if not plan:
-            if (home / "old").exists() and not (home / "up").exists():
-                raise OSError("The update was interrupted and its plan is damaged.")
+            if (home / "old").exists():
+                raise Changed("the update plan is damaged")
             return True
         if plan["state"] == "trying" and came(home, plan):
             finish(home, plan)

@@ -2447,6 +2447,9 @@ class TerpPilot:
             now = time.perf_counter()
             busy = bool(missing) and now - begun < 10 and bool(getattr(window, "busy", bool)() or lost and native.u.IsHungAppWindow(window.at["window_id"]))         # a command in a terminal takes its time, and so does an app that answers nobody while it saves
             if press:
+                if page and not self.guest and press.wrong_thread(window):
+                    press.arrived(window, False)
+                    return expect
                 there = page and not self.guest and press.sent(window)      # then what an AI writes about an error is its answer
                 self.no, busy = press.complaint(window, "alert" if there else ""), busy or press.busy(window)
                 press.idle = not press.moved(window)
@@ -2455,6 +2458,8 @@ class TerpPilot:
                 sent = page and not lost and not self.guest and press.arrived(window, there)       # another program gets one answer, and nothing after it: there it waits as long as it can
                 right = [] if busy and not sent or lost else [x for x in expect if press.meant(x, window, self.goal)]
                 missing, press.right = [x for x in missing if x not in right], bool(right)
+                if not missing and press.chat and not self.guest and press.unconfirmed(window):
+                    missing, press.right = expect, False
                 busy = (busy or bool(press.since)) and (not sent or busy and bool(missing))         # what is to come with the answer needs its time
                 if right and not missing:
                     return missing
@@ -2828,7 +2833,7 @@ class TerpPilot:
             self.open = status == "ask"
             if (status == "done" or status == "answer" and saves.KEPT.search(say)) and (kept := self.unsaved(extra.get("proof"))):
                 status, say = "unproven", kept.say()        # whatever the brain says: "saved" needs something that shows it
-            if status == "done" and not self.guest and (press := self.pressed) and press.pending and not press.answered:
+            if status == "done" and not self.guest and (press := self.pressed) and press.unconfirmed(self.window):
                 status, say = "unproven", f"I {press.did} {press.name}, and nothing shows whether it worked."       # ten seconds up is no receipt
             total = time.perf_counter() - start - self.waited
             self.lap("proof")

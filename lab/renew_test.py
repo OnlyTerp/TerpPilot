@@ -375,15 +375,61 @@ def owners():
     check("a line-ending change after staging belongs to the user", swap.settle(home)
           and (root / "one").read_bytes() == b"old\r\n" and not (root / "two").exists())
 
-    for what in ("missing", "incomplete", "bad paths"):
+    damaged = {
+        "incomplete": lambda p: {"state": "switching"},
+        "bad paths": lambda p: p | {"gone": ["../other"]},
+        "existing marked fresh": lambda p: p | {"fresh": ["one", "two"]},
+        "new marked existing": lambda p: p | {"fresh": []},
+        "missing original hash": lambda p: p | {"before": p["before"] | {"one": None}},
+        "missing retired hash": lambda p: p | {"bytes": p["bytes"] | {"gone": None}},
+        "bad original hash": lambda p: p | {"bytes": p["bytes"] | {"one": "invalid"}},
+        "missing stamps": lambda p: {k: v for k, v in p.items() if k != "installed"},
+        "bad file number": lambda p: p | {"installed": p["installed"] | {"one": [0, True, 0, "a" * 64]}},
+        "bad stamp digest": lambda p: p | {"installed": p["installed"] | {"one": [0, 1, 0, "x" * 64]}},
+        "false success": lambda p: dict(state="done", to=p["to"]),
+        "false rollback": lambda p: dict(state="back", pid=p["pid"]),
+    }
+    for what in ("missing", *damaged):
         root, home, plan = ready(what)
         swap.forth(home, plan)
         primary = home / "plan.json"
         if what == "missing": primary.unlink()
-        else: primary.write_text(json.dumps({"state": "switching"} if what == "incomplete" else plan | {"gone": ["../other"]}))
+        else: primary.write_text(json.dumps(damaged[what](plan)))
         check(f"recover from the spare when the primary plan is damaged or missing ({what})", swap.settle(home) and swap.settle(home)
               and swap.read(home)["state"] == "back" and (root / "one").read_bytes() == b"old\n"
               and not (root / "two").exists() and (root / "gone").read_bytes() == b"retired")
+
+    root, home, plan = ready("no spare")
+    swap.forth(home, plan)
+    (home / "spare.json").unlink()
+    (home / "up").write_text(plan["to"])             # even a late start cannot stand in for the plan
+    for what, change in damaged.items():
+        (home / "plan.json").write_text(json.dumps(change(plan)))
+        try: swap.settle(home)
+        except swap.Changed: pass
+        else: raise AssertionError(f"trusted a damaged plan without a spare: {what}")
+    check("without a usable plan, neither copy moves", (root / "one").read_bytes() == b"replacement"
+          and (root / "two").read_bytes() == b"added" and (home / "old/one").read_bytes() == b"old\n"
+          and (home / "old/gone").read_bytes() == b"retired" and not (root / "gone").exists())
+
+    root, home, plan = ready("late start")
+    swap.forth(home, plan)
+    swap.mark(home, plan, state="trying")
+    swap.up(home, plan["to"])                        # just after the switcher decided it had timed out
+    def first_only(*args, **kwargs):
+        put(*args, **kwargs)
+        raise InterruptedError()
+    with mock.patch.object(swap, "put", first_only):
+        try: swap.back(home, plan, "timed out")
+        except InterruptedError: pass
+        else: raise AssertionError("never began the rollback")
+    check("an interruption during rollback cannot make a late start count as success", swap.settle(home) and swap.settle(home)
+          and swap.read(home)["state"] == "back" and (root / "one").read_bytes() == b"old\n"
+          and not (root / "two").exists() and (root / "gone").read_bytes() == b"retired")
+
+    legacy = dict(state="trying", to="0.3.1", files=["one", "two"], fresh=["two"], gone=["gone"])
+    check("the new version can still report a successful start to either earlier switcher",
+          swap.usable(legacy) and swap.usable(dict(legacy, before=plan["before"])))
 
 
 def cut():
