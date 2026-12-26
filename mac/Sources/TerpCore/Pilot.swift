@@ -204,7 +204,7 @@ public final class Pilot: @unchecked Sendable {
         }
         let receipt: String? = status != .declined || steps.isEmpty ? nil
             : filled.isEmpty ? "I skipped that action. I didn't undo the earlier steps."
-            : "I skipped that action. I already filled in the form."
+            : "I skipped that action. I didn't undo the earlier edits."
         return Outcome(status: status, say: say, steps: steps, ms: Int(1000 * (Date().timeIntervalSince(started) - waited)), usedModel: usedModel, aloud: aloud && !say.isEmpty, undo: lock.withLock { past.last?.job == job }, granted: granted, kept: hushed.isEmpty ? nil : hushed.joined(separator: ". ") + ".", redirectedReceipt: receipt)
     }
 
@@ -400,7 +400,8 @@ public final class Pilot: @unchecked Sendable {
     /// What was done before the user said no. That part stays as it is, so they have to know.
     private func soFar() -> String {
         let other = ran.filter { !["set", "scroll", "mark", "find"].contains($0.act) }.count
-        var did = filled.isEmpty ? [] : ["filled in " + Self.list(filled.map { $0.box.isEmpty ? "“\($0.text)”" : "\($0.box): “\($0.text)”" })]
+        let verb = filled.contains { $0.text.isEmpty } ? "edited " : "filled in "
+        var did = filled.isEmpty ? [] : [verb + Self.list(filled.map { $0.box.isEmpty ? "“\($0.text)”" : "\($0.box): “\($0.text)”" })]
         if other > 0 { did.append("done \(other) \(filled.isEmpty ? "" : "other ")step\(other == 1 ? "" : "s")") }
         return did.isEmpty ? "" : " Before that I had already " + did.joined(separator: " and ") + "."
     }

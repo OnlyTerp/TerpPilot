@@ -543,7 +543,7 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
         var filled = try #require(result)
         #expect(filled.status == .declined && !formScreen.did.contains("press Send"))
         let receipt = try #require(filled.resultSpeech(redirected: true))
-        #expect(receipt.contains("filled in") && !receipt.contains("Ada"))
+        #expect(receipt.contains("earlier edits") && !receipt.contains("Ada"))
         #expect(filled.resultSpeech(redirected: false) == filled.say)
         filled.voice = "Private selection"
         #expect(filled.resultSpeech(redirected: true) == receipt)
@@ -554,6 +554,19 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
         #expect(empty.resultSpeech(redirected: true) == nil)
         let reading = Pilot.Outcome(status: .done, say: "Read", steps: ["Read"], ms: 1, usedModel: false, aloud: false, voice: "Selected words")
         #expect(reading.resultSpeech(redirected: true) == nil && reading.resultSpeech(redirected: false) == "Selected words")
+    }
+
+    @Test func aCorrectionAfterClearingDoesNotClaimTheFieldIsFilled() async throws {
+        let s = Fake(form)
+        s.rows[0].value = "Private draft"
+        let (p, _) = pilot(Desk(s), [#"{"do":"set","id":1,"value":""}"# + "\n" + #"{"do":"click","id":2}"# + "\n" + #"{"do":"done","say":"Sent"}"#])
+        p.approve = { _ in false }
+        let result = await p.run("clear the message and post it")
+        let cleared = try #require(result)
+        #expect(cleared.status == .declined && s.rows[0].value.isEmpty && !s.did.contains("press Send"))
+        #expect(cleared.say.contains("edited Message") && !cleared.say.contains("filled in"))
+        let receipt = try #require(cleared.resultSpeech(redirected: true))
+        #expect(receipt.contains("earlier edits") && !receipt.contains("filled") && !receipt.contains("Private draft"))
     }
 
     @Test func correctingAWakeReadingDropsOnlyTheReplacedAnswer() throws {
