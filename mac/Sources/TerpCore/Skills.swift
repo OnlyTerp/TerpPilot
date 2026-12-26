@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 /// Compact metadata for one local `SKILL.md` guide.
@@ -35,88 +36,78 @@ public struct SkillDocument: Equatable, Sendable {
     }
 }
 
-public enum SkillApprovalState: Equatable, Sendable {
-    case firstTime
-    case changed
-}
-
-/// Read-only index of local skill guides exposed to Pilot and tests.
+/// A local lookup exposes data only. Disclosure and action consent belong to the caller.
 public protocol SkillHost: AnyObject, Sendable {
     var count: Int { get }
     func relevant(for goal: String, limit: Int) -> [SkillEntry]
     func search(_ query: String, limit: Int) -> [SkillEntry]
     func read(name: String) throws -> SkillDocument
-    func approvalState(name: String, hash: String) -> SkillApprovalState?
-    func recordApproval(name: String, hash: String)
 }
 
-/// Loads `*/SKILL.md` metadata from standard local skill directories and enforces path, size, and hash checks on read.
-public final class SkillIndex: SkillHost, @unchecked Sendable {
+/// Construct off the main thread, using only the roots explicitly supplied by the app.
+/// No guide text or approval survives in this immutable snapshot.
+public final class SkillIndex: SkillHost {
     public static let maxFileBytes = 200_000
-    public static var defaultDirectories: [URL] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        return [
-            home.appendingPathComponent(".agents/skills", isDirectory: true),
-            home.appendingPathComponent(".claude/skills", isDirectory: true),
-            home.appendingPathComponent(".codex/skills", isDirectory: true),
-        ]
+    public static let maxBodyBytes = 5_000
+    private static let maxChildren = 256
+    private let entries: [SkillEntry]
+
+    public convenience init(directory: URL) {
+        self.init(directories: [directory])
     }
 
-    private let lock = NSLock()
-    private let directories: [URL]
-    private let store: Store?
-    private var entries: [SkillEntry] = []
-    private var approved: [String: String]
-
-    public convenience init(directory: URL, store: Store? = nil) {
-        self.init(directories: [directory], store: store)
+    public init(directories: [URL]) {
+        entries = Self.discover(directories)
     }
 
-    public init(directories: [URL] = SkillIndex.defaultDirectories, store: Store? = nil) {
-        self.directories = directories
-        self.store = store
-        self.approved = store?.load("skills-approved", [String: String]()) ?? [:]
-        reload()
-    }
+    public var count: Int { entries.count }
 
-    public var count: Int { lock.withLock { entries.count } }
-
-    public func reload() {
-        let fm = FileManager.default
-        var seen = Set<String>()
+    private static func discover(_ roots: [URL]) -> [SkillEntry] {
+        guard roots.count <= maxChildren else { return [] }
+        var remaining = maxChildren
+        var seen = Set<String>(), duplicates = Set<String>()
         var loaded: [SkillEntry] = []
-        for directory in directories {
-            guard let dirs = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
-                continue
-            }
-            for dir in dirs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                let folderName = dir.lastPathComponent
-                if folderName.hasPrefix(".") { continue }
-                let skillDir = dir.resolvingSymlinksInPath()
-                let file = dir.appendingPathComponent("SKILL.md").resolvingSymlinksInPath()
-                guard Self.isSafeRegularSkillFile(file, inside: skillDir),
-                      let data = try? Data(contentsOf: file),
-                      data.count <= Self.maxFileBytes,
+        for root in roots {
+            // A partial listing could silently choose one of two guides with the same name.
+            guard !Task.isCancelled, let folders = children(of: root, remaining: &remaining) else { return [] }
+            for folder in folders {
+                guard !Task.isCancelled else { return [] }
+                guard let data = bytes(in: root, folder: folder),
                       let text = String(data: data, encoding: .utf8) else { continue }
-                let parsed = Self.parseFrontmatter(text)
-                let name = (parsed.name?.flat).flatMap { $0.isEmpty ? nil : $0 } ?? folderName
-                let key = name.lowercased()
-                guard seen.insert(key).inserted else { continue }
-                let rawDesc = parsed.description?.flat ?? ""
-                let desc = rawDesc.isEmpty ? "Local skill guide." : rawDesc.cut(140)
-                let digest = Self.sha256Hex(data)
-                loaded.append(SkillEntry(name: name, description: desc, url: file, hash: digest))
+                let parsed = parseFrontmatter(text)
+                let name = parsed.name ?? folder
+                guard validName(name) else { continue }
+                let key = lookupKey(name)
+                guard seen.insert(key).inserted else { duplicates.insert(key); continue }
+                let raw = parsed.description?.flat ?? ""
+                let desc = raw.isEmpty || raw.utf8.count > 560 ? "Local skill guide." : raw.cut(140)
+                let file = root.appendingPathComponent(folder, isDirectory: true).appendingPathComponent("SKILL.md", isDirectory: false)
+                loaded.append(SkillEntry(name: name, description: desc, url: file, hash: sha256Hex(data)))
             }
         }
-        lock.withLock { entries = loaded }
+        return Task.isCancelled ? [] : loaded.filter { !duplicates.contains(lookupKey($0.name)) }
+    }
+
+    private static func lookupKey(_ name: String) -> String {
+        name.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    private static func validName(_ name: String) -> Bool {
+        guard name.utf8.count <= 80, let first = name.first, first.isLetter || first.isNumber,
+              !name.hasSuffix(" ") else { return false }
+        return name.unicodeScalars.allSatisfy {
+            !$0.properties.isDefaultIgnorableCodePoint &&
+                (CharacterSet.alphanumerics.contains($0) || " -_.".unicodeScalars.contains($0))
+        }
     }
 
     public func relevant(for goal: String, limit: Int = 6) -> [SkillEntry] {
+        guard limit > 0, !Task.isCancelled else { return [] }
         let hits = match(goal, limit: limit)
         if !hits.isEmpty { return hits }
         let tokens = Set(Words.clean(goal))
-        if !tokens.intersection(["skill", "skills", "fähigkeit", "fähigkeiten", "fahigkeit", "fahigkeiten"]).isEmpty {
-            return lock.withLock { Array(entries.prefix(limit)) }
+        if !Task.isCancelled && !tokens.isDisjoint(with: ["skill", "skills", "fähigkeit", "fähigkeiten", "fahigkeit", "fahigkeiten"]) {
+            return Array(entries.prefix(limit))
         }
         return []
     }
@@ -126,57 +117,93 @@ public final class SkillIndex: SkillHost, @unchecked Sendable {
     }
 
     public func read(name: String) throws -> SkillDocument {
-        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let entry: SkillEntry? = lock.withLock {
-            entries.first { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }
+        try Task.checkCancellation()
+        let key = Self.lookupKey(name.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard let entry = entries.first(where: { Self.lookupKey($0.name) == key }) else {
+            throw Trouble("I couldn't find a unique local guide with that name.")
         }
-        guard let entry else { throw Trouble("There is no local skill called \(wanted.json)") }
-        let skillDir = entry.url.deletingLastPathComponent().resolvingSymlinksInPath()
-        let resolvedFile = entry.url.resolvingSymlinksInPath()
-        guard Self.isSafeRegularSkillFile(resolvedFile, inside: skillDir) else {
-            throw Trouble("Local skill \(entry.name.json) points outside its directory or is too large")
+        let folder = entry.url.deletingLastPathComponent()
+        let data = Self.bytes(in: folder.deletingLastPathComponent(), folder: folder.lastPathComponent)
+        try Task.checkCancellation()
+        guard let data, Self.sha256Hex(data) == entry.hash, let text = String(data: data, encoding: .utf8) else {
+            throw Trouble("The local guide changed or is unavailable. Refresh the guides and ask again.")
         }
-        guard let data = try? Data(contentsOf: resolvedFile),
-              data.count <= Self.maxFileBytes,
-              let text = String(data: data, encoding: .utf8) else {
-            throw Trouble("Could not read skill \(entry.name.json)")
+        let body = Self.parseFrontmatter(text).body
+        guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw Trouble("The local guide has no usable instructions.")
         }
-        let body = Self.parseFrontmatter(text).body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else {
-            throw Trouble("Local skill \(entry.name.json) has no usable instructions")
+        guard body.utf8.count <= Self.maxBodyBytes else {
+            throw Trouble("The local guide exceeds 5,000 UTF-8 bytes of instructions. Shorten it before sharing.")
         }
-        return SkillDocument(name: entry.name, hash: Self.sha256Hex(data), body: String(body.prefix(5000)))
+        try Task.checkCancellation()
+        return SkillDocument(name: entry.name, hash: entry.hash, body: body)
     }
 
-    public func approvalState(name: String, hash: String) -> SkillApprovalState? {
-        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return lock.withLock {
-            guard let prior = approved[key] else { return .firstTime }
-            return prior == hash ? nil : .changed
+    // Open each component relative to an already opened directory. Checking a path
+    // and then reopening it by name would lose the no-link guarantee during a rename.
+    private static let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+
+    private static func openRoot(_ root: URL) -> Int32? {
+        let parts = root.pathComponents
+        guard root.isFileURL, root.host?.isEmpty != false, parts.first == "/", parts.count > 1,
+              !root.lastPathComponent.hasPrefix("."), !parts.contains(".."), !root.path.contains("\0") else { return nil }
+        var fd = Darwin.open("/", directoryFlags)
+        guard fd >= 0 else { return nil }
+        for part in parts.dropFirst() {
+            let next = Darwin.openat(fd, part, directoryFlags)
+            Darwin.close(fd)
+            guard next >= 0 else { return nil }
+            fd = next
         }
+        guard visible(fd, kind: mode_t(S_IFDIR)) != nil else { Darwin.close(fd); return nil }
+        return fd
     }
 
-    public func recordApproval(name: String, hash: String) {
-        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let snapshot = lock.withLock { () -> [String: String] in
-            approved[key] = hash
-            return approved
+    private static func children(of root: URL, remaining: inout Int) -> [String]? {
+        guard let fd = openRoot(root) else { return [] }
+        guard let stream = fdopendir(fd) else { Darwin.close(fd); return nil }
+        defer { closedir(stream) }
+        var names: [String] = []
+        while !Task.isCancelled {
+            errno = 0
+            guard let child = readdir(stream) else { return errno == 0 ? names.sorted() : nil }
+            let name = withUnsafePointer(to: &child.pointee.d_name) {
+                String(validatingUTF8: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
+            }
+            guard let name, name != ".", name != ".." else { continue }
+            guard remaining > 0 else { return nil }
+            remaining -= 1
+            if !name.hasPrefix(".") { names.append(name) }
         }
-        _ = store?.save("skills-approved", snapshot)
+        return nil
     }
 
-    // MARK: - Safety & Parsing
+    private static func visible(_ fd: Int32, kind: mode_t) -> stat? {
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == kind, info.st_flags & UInt32(UF_HIDDEN) == 0 else { return nil }
+        return info
+    }
 
-    private static func isSafeRegularSkillFile(_ file: URL, inside skillDir: URL) -> Bool {
-        let dirPrefix = skillDir.path.hasSuffix("/") ? skillDir.path : skillDir.path + "/"
-        guard file.path.hasPrefix(dirPrefix) else { return false }
-        guard FileManager.default.isReadableFile(atPath: file.path),
-              let vals = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              vals.isRegularFile == true,
-              let size = vals.fileSize, size <= maxFileBytes else {
-            return false
+    private static func bytes(in root: URL, folder: String) -> Data? {
+        guard !folder.isEmpty, !folder.hasPrefix("."), !folder.contains("/"), !folder.contains("\0"),
+              let parent = openRoot(root) else { return nil }
+        defer { Darwin.close(parent) }
+        let dir = Darwin.openat(parent, folder, directoryFlags)
+        guard dir >= 0 else { return nil }
+        defer { Darwin.close(dir) }
+        guard visible(dir, kind: mode_t(S_IFDIR)) != nil else { return nil }
+        let fd = Darwin.openat(dir, "SKILL.md", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        defer { Darwin.close(fd) }
+        guard let info = visible(fd, kind: mode_t(S_IFREG)), info.st_nlink == 1,
+              info.st_size > 0, info.st_size <= maxFileBytes, !Task.isCancelled else { return nil }
+        var data = Data(count: Int(info.st_size) + 1)
+        let count = data.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
+            Darwin.read(fd, buffer.baseAddress!, buffer.count)
         }
-        return true
+        guard count == info.st_size, !Task.isCancelled else { return nil }
+        data.removeLast()
+        return data
     }
 
     static func sha256Hex(_ data: Data) -> String {
@@ -280,6 +307,7 @@ public final class SkillIndex: SkillHost, @unchecked Sendable {
     ]
 
     private func match(_ query: String, limit: Int) -> [SkillEntry] {
+        guard limit > 0, !Task.isCancelled else { return [] }
         let baseTokens = Words.clean(query).filter { $0.count >= 3 && !Self.stopwords.contains($0) }
         guard !baseTokens.isEmpty else { return [] }
         var expanded = Set(baseTokens)
@@ -288,10 +316,10 @@ public final class SkillIndex: SkillHost, @unchecked Sendable {
         }
         let rawTrimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let joinedQuery = Words.clean(query).joined(separator: " ")
-        let snapshot = lock.withLock { entries }
 
         var scored: [(entry: SkillEntry, score: Int)] = []
-        for entry in snapshot {
+        for entry in entries {
+            if Task.isCancelled { return [] }
             var score = 0
             let cleanName = Words.clean(entry.name).joined(separator: " ")
             if entry.name.caseInsensitiveCompare(rawTrimmed) == .orderedSame

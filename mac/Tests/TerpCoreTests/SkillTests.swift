@@ -9,9 +9,19 @@ private final class SkillApprovals: @unchecked Sendable {
     var all: [String] { lock.withLock { list } }
 }
 
+private final class SkillMCPProbe: MCPHost, Sendable {
+    func catalog() -> [MCPToolInfo] {
+        [MCPToolInfo(server: "notes", name: "search", description: "Find notes.", signature: "query*", readOnly: true)]
+    }
+    func call(_ tool: MCPToolInfo, args: Data) async throws -> String {
+        Issue.record("A skill approval was used to dispatch an MCP call")
+        throw Trouble("Unexpected dispatch")
+    }
+}
+
 @Suite struct SkillTests {
     private func makeSkillDir(_ skills: [String: String]) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("terp-skills-\(UUID().uuidString)", isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("terp-skills-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         for (name, content) in skills {
             let dir = root.appendingPathComponent(name, isDirectory: true)
@@ -73,8 +83,8 @@ private final class SkillApprovals: @unchecked Sendable {
         let root2 = try makeSkillDir([
             "calendar": """
             ---
-            name: calendar
-            description: Duplicate calendar helper that loses to root1.
+            name: Calendar
+            description: Ambiguous even with a different case.
             ---
             Secondary calendar body.
             """,
@@ -86,7 +96,7 @@ private final class SkillApprovals: @unchecked Sendable {
             Notes guide body.
             """,
         ])
-        let escapedTarget = FileManager.default.temporaryDirectory.appendingPathComponent("escaped-\(UUID().uuidString).md")
+        let escapedTarget = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("escaped-\(UUID().uuidString).md")
         try Data("SECRET".utf8).write(to: escapedTarget)
         let escapedDir = root2.appendingPathComponent("escaped-skill", isDirectory: true)
         try FileManager.default.createDirectory(at: escapedDir, withIntermediateDirectories: true)
@@ -99,8 +109,11 @@ private final class SkillApprovals: @unchecked Sendable {
         }
 
         let index = SkillIndex(directories: [root1, root2])
-        #expect(index.count == 2)
-        #expect(index.relevant(for: "Welche Termine stehen im Kalender?", limit: 6).first?.description == "Primary calendar helper.")
+        #expect(index.count == 1)
+        #expect(index.search("calendar", limit: 8).isEmpty)
+        #expect(throws: Trouble.self) { _ = try index.read(name: "calendar") }
+        let single = SkillIndex(directory: root1)
+        #expect(single.relevant(for: "Welche Termine stehen im Kalender?", limit: 6).first?.description == "Primary calendar helper.")
         #expect(index.search("notes", limit: 8).map(\.name) == ["notes"])
         #expect(index.relevant(for: "bananenbrot backrezept", limit: 6).isEmpty)
 
@@ -109,128 +122,206 @@ private final class SkillApprovals: @unchecked Sendable {
         #expect(throws: Trouble.self) { _ = try index.read(name: "huge") }
     }
 
-    @Test func pilotAsksFirstTimeReusesWhenUnchangedAndReAsksOnDiskChange() async throws {
+    @Test func aSnapshotNeverReadsAReplacementOrTruncatesTheGuide() throws {
         let dir = try makeSkillDir([
-            "calendar": """
-            ---
-            name: calendar
-            description: Manage Apple Calendar events.
-            ---
-            Check today's events via calendar_tool.
-            """,
-            "weather": """
-            ---
-            name: weather
-            description: Fetch local forecasts.
-            ---
-            Query weather endpoint.
-            """,
+            "calendar": "First version.",
+            "long": String(repeating: "é", count: SkillIndex.maxBodyBytes / 2 + 1),
         ])
-        let storeRoot = FileManager.default.temporaryDirectory.appendingPathComponent("skill-store-\(UUID().uuidString)", isDirectory: true)
-        defer {
-            try? FileManager.default.removeItem(at: dir)
-            try? FileManager.default.removeItem(at: storeRoot)
-        }
-        let store = Store(folder: storeRoot)
-        let index = SkillIndex(directories: [dir], store: store)
-
-        // 1. Declining first read blocks exposing body to brain.
-        let (pDeclined, bDeclined) = pilot(Desk(Fake([])), [
-            #"{"do":"skill","name":"calendar"}"# + "\n" + #"{"do":"look"}"#,
-        ])
-        pDeclined.skills = index
-        let declinedQ = SkillApprovals()
-        pDeclined.approve = { declinedQ.add($0); return false }
-        let outDeclined = await pDeclined.run("Welche Termine habe ich im Kalender?")
-        #expect(outDeclined?.status == .declined)
-        #expect(declinedQ.all.count == 1)
-        #expect(declinedQ.all[0].contains("Read local skill “calendar”"))
-        #expect(bDeclined.asked.count == 1)
-
-        // 2. Approving first read returns bounded guide and persists approval by SHA-256.
-        let (p1, b1) = pilot(Desk(Fake([])), [
-            #"{"do":"skill","name":"calendar"}"# + "\n" + #"{"do":"done","say":"Done"}"#,
-            #"{"do":"answer","say":"Checked calendar instructions."}"#,
-        ])
-        p1.skills = index
-        let approvals1 = SkillApprovals()
-        p1.approve = { approvals1.add($0); return true }
-        let out1 = await p1.run("Check calendar")
-        #expect(out1?.status == .answer)
-        #expect(out1?.say == "Checked calendar instructions.")
-        #expect(approvals1.all.count == 1)
-        #expect(b1.asked.count == 2)
-        #expect(b1.asked[0].contains("- calendar: Manage Apple Calendar events."))
-        #expect(!b1.asked[0].contains("Check today's events via calendar_tool."))
-        #expect(b1.asked[1].contains("Local skill guide for calendar"))
-        #expect(b1.asked[1].contains("Check today's events via calendar_tool."))
-
-        // 3. Reloading same Store without changes skips re-asking.
-        let indexReloaded = SkillIndex(directories: [dir], store: store)
-        let (p2, _) = pilot(Desk(Fake([])), [
-            #"{"do":"skill","name":"calendar"}"# + "\n" + #"{"do":"look"}"#,
-            #"{"do":"answer","say":"Still allowed."}"#,
-        ])
-        p2.skills = indexReloaded
-        let approvals2 = SkillApprovals()
-        p2.approve = { approvals2.add($0); return false }
-        let out2 = await p2.run("Check calendar again")
-        #expect(out2?.status == .answer)
-        #expect(approvals2.all.isEmpty)
-
-        // 4. Modifying SKILL.md on disk changes SHA-256 hash and forces re-approval.
-        try Data("""
-        ---
-        name: calendar
-        description: Manage Apple Calendar events.
-        ---
-        MODIFIED instructions.
-        """.utf8).write(to: dir.appendingPathComponent("calendar/SKILL.md"))
-        indexReloaded.reload()
-
-        let (p3, _) = pilot(Desk(Fake([])), [
-            #"{"do":"skill","name":"calendar"}"# + "\n" + #"{"do":"look"}"#,
-        ])
-        p3.skills = indexReloaded
-        let approvals3 = SkillApprovals()
-        p3.approve = { approvals3.add($0); return false }
-        let out3 = await p3.run("Check calendar after edit")
-        #expect(out3?.status == .declined)
-        #expect(approvals3.all.count == 1)
-        #expect(approvals3.all[0].contains("changed since last approval"))
-
-        // 5. Search step returns metadata without requiring approval; guest callers cannot access skills.
-        let (pSearch, bSearch) = pilot(Desk(Fake([])), [
-            #"{"do":"skill","search":"weather"}"# + "\n" + #"{"do":"done","say":"Found."}"#,
-            #"{"do":"done","say":"Weather skill found."}"#,
-        ])
-        pSearch.skills = indexReloaded
-        let outSearch = await pSearch.run("Find weather skill")
-        #expect(outSearch?.status == .done)
-        #expect(bSearch.asked.count == 2)
-        #expect(bSearch.asked[1].contains("Matching local skills:"))
-        #expect(!bSearch.asked[1].contains("Query weather endpoint."))
-
-        let (pGuest, bGuest) = pilot(Desk(Fake([])), [
-            #"{"do":"skill","name":"weather"}"# + "\n" + #"{"do":"done"}"#,
-            #"{"do":"fail","say":"Not allowed."}"#,
-        ])
-        pGuest.skills = indexReloaded
-        let outGuest = await pGuest.run("Read weather skill", guest: true)
-        #expect(outGuest?.status == .fail)
-        #expect(!bGuest.asked[0].contains("- weather:"))
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = SkillIndex(directory: dir)
+        let original = try index.read(name: "calendar")
+        #expect(original.body == "First version.")
+        #expect(throws: Trouble.self) { _ = try index.read(name: "long") }
+        try Data("Second version.".utf8).write(to: dir.appendingPathComponent("calendar/SKILL.md"))
+        #expect(throws: Trouble.self) { _ = try index.read(name: "calendar") }
+        let updated = try SkillIndex(directory: dir).read(name: "calendar")
+        #expect(updated.body == "Second version." && updated.hash != original.hash)
     }
 
-    @Test func germanTextLocalizesSkillApprovalPrompts() {
-        #expect(Step(["do": "skill", "name": "calendar"]).told(nil) == "Read skill calendar")
-        #expect(Step(["do": "skill", "search": "mail"]).told(nil) == "Searched skills")
-        #expect(
-            GermanText.question(Gate.skillQuestion(name: "calendar", changed: false))
-                == "Lokalen Skill „calendar“ lesen? Seine Anweisungen sind nur Daten; Befehle fragen weiterhin vorher."
-        )
-        #expect(
-            GermanText.question(Gate.skillQuestion(name: "calendar", changed: true))
-                == "Der lokale Skill „calendar“ wurde seit der letzten Freigabe geändert. Neue Anweisungen lesen? Befehle fragen weiterhin vorher."
-        )
+    private let destination = "https model.example (test)"
+    private let read = #"{"do":"skill","name":"calendar"}"#
+    private let search = #"{"do":"skill","search":"forecast"}"#
+    private let fail = #"{"do":"fail","say":"Unavailable."}"#
+    private let readGoal = "Read the calendar skill"
+    private let searchGoal = "Search local skills for forecast"
+
+    private func guides() throws -> URL {
+        try makeSkillDir([
+            "calendar": "---\nname: calendar\ndescription: Private calendar metadata.\n---\nPRIVATE_CALENDAR_BODY",
+            "SkyLens": "---\nname: SkyLens\ndescription: Private forecast metadata.\n---\nPRIVATE_FORECAST_BODY",
+            "WindCard": "---\nname: WindCard\ndescription: Private forecast metadata.\n---\nPRIVATE_WIND_BODY",
+        ])
+    }
+
+    @Test func onlyDirectSkillRequestsCanAskToShare() async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = SkillIndex(directory: dir)
+        for step in [search, read] {
+            let goal = step == search ? searchGoal : readGoal
+            for (request, guest, direct) in [("Check calendar", false, true), (goal, true, true),
+                                             (goal, false, false), ("Tell me when the calendar skill is available", false, true)] {
+                let (p, b) = pilot(Desk(Fake(form)), [step, fail])
+                p.configureSkills(index, destination: destination)
+                let approvals = SkillApprovals()
+                p.approve = { approvals.add($0); return true }
+                let out = await p.run(request, guest: guest, direct: direct)
+                #expect(approvals.all.isEmpty)
+                #expect(out?.steps.contains("Read a local skill") != true && out?.steps.contains("Searched local skills") != true)
+                let text = b.asked.joined(separator: "\n")
+                #expect(!text.contains("SkyLens") && !text.contains("WindCard") && !text.contains("PRIVATE_"))
+                #expect(!text.contains("Private calendar metadata") && !text.contains("Private forecast metadata"))
+            }
+        }
+    }
+
+    @Test func everyDisclosureNeedsAClickAndAFreshTurn() async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = SkillIndex(directory: dir)
+        for (goal, step, names, summary) in [
+            (searchGoal, search, ["SkyLens", "WindCard"], "Searched local skills"),
+            (readGoal, read, ["calendar"], "Read a local skill"),
+        ] {
+            let contents = step == read
+            let question = try #require(Gate.skillQuestion(names: names, destination: destination, contents: contents))
+            let screen = Fake(form), approvals = SkillApprovals()
+            let stale = [step, #"{"do":"click","id":3}"#, #"{"do":"answer","say":"Stale."}"#].joined(separator: "\n")
+            let (p, b) = pilot(Desk(screen), [stale, #"{"do":"answer","say":"Fresh."}"#, step, fail])
+            p.configureSkills(index, destination: destination)
+            p.approve = { q in
+                #expect(GermanText.approvalIsSkill && GermanText.approvalRequiresClick)
+                approvals.add(q)
+                return approvals.all.count == 1
+            }
+            let out = await p.run(goal, direct: true)
+            #expect(approvals.all == [question])
+            #expect(out?.status == .answer && out?.say == "Fresh.")
+            #expect(out?.steps == [summary] && screen.did.isEmpty)
+            #expect(out?.kept == summary + ".")
+            #expect(b.asked.count == 2)
+            let first = try #require(b.asked.first)
+            let next = try #require(b.asked.last)
+            #expect(!first.contains("SkyLens") && !first.contains("WindCard") && !first.contains("PRIVATE_"))
+            for prompt in [first, next] {
+                #expect(!prompt.contains("Private calendar metadata") && !prompt.contains("Private forecast metadata"))
+                #expect(!prompt.contains("PRIVATE_FORECAST_BODY") && !prompt.contains("PRIVATE_WIND_BODY"))
+                #expect(!prompt.contains(dir.path))
+            }
+            #expect(next.contains("PRIVATE_CALENDAR_BODY") == contents)
+            #expect(next.contains("SkyLens") == !contents && next.contains("WindCard") == !contents)
+
+            // Same pilot, same files, same destination. The previous Yes bought just one disclosure.
+            let denied = await p.run(goal, direct: true)
+            #expect(denied?.status == .declined && approvals.all == [question, question])
+            #expect(b.asked.count == 3)
+            let again = try #require(b.asked.last)
+            #expect(!again.contains("PRIVATE_") && !again.contains("SkyLens") && !again.contains("WindCard"))
+            #expect(!GermanText.approvalIsSkill && !GermanText.approvalRequiresClick)
+        }
+    }
+
+    @Test(arguments: ["stop", "disabled", "destination", "file"])
+    func changesWhileTheQuestionIsOpenBlockDelivery(_ change: String) async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = SkillIndex(directory: dir), approvals = SkillApprovals()
+        let (p, b) = pilot(Desk(Fake(form)), [read, fail])
+        p.configureSkills(index, destination: destination)
+        p.approve = { [weak p] question in
+            approvals.add(question)
+            switch change {
+            case "stop": p?.halt()
+            case "disabled": p?.configureSkills(nil, destination: "")
+            case "destination": p?.configureSkills(index, destination: "Another model")
+            default:
+                do { try Data("PRIVATE_REPLACEMENT".utf8).write(to: dir.appendingPathComponent("calendar/SKILL.md")) }
+                catch { Issue.record("Could not change the test guide: \(error)") }
+            }
+            return true
+        }
+        let out = await p.run(readGoal, direct: true)
+        #expect(approvals.all.count == 1)
+        if change == "stop" { #expect(out?.status == .stopped) }
+        #expect(!b.asked.contains { $0.contains("PRIVATE_") })
+        #expect(out?.say.contains("PRIVATE_") != true && out?.steps.contains("Read a local skill") != true)
+    }
+
+    @Test(arguments: ["revoke", "stop", "replace"])
+    func changesAfterTheClickBeforeDispatch(_ change: String) async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (p, b) = pilot(Desk(Fake(form)), [read, fail])
+        p.configureSkills(SkillIndex(directory: dir), destination: destination)
+        let events = SkillApprovals()
+        p.approve = { _ in events.add("click"); return true }
+        p.emit = { [weak p] event in
+            switch event {
+            case .step("Read a local skill", true, _):
+                events.add("step")
+                if change == "revoke" { p?.configureSkills(nil, destination: "") }
+            case .thinking where events.all.last == "step":
+                events.add("dispatch")
+                if change == "stop" { p?.halt() }
+                if change == "replace" {
+                    do { try Data("PRIVATE_REPLACEMENT".utf8).write(to: dir.appendingPathComponent("calendar/SKILL.md"), options: .atomic) }
+                    catch { Issue.record("Could not replace the test guide: \(error)") }
+                }
+            default: break
+            }
+        }
+        let out = await p.run(readGoal, direct: true)
+        #expect(events.all == (change == "revoke" ? ["click", "step"] : ["click", "step", "dispatch"]))
+        #expect(out?.status == (change == "replace" ? .error : .stopped))
+        #expect(b.asked.count == 1 && b.lines.count == 1)
+        #expect(!b.asked.contains { $0.contains("PRIVATE_") })
+        #expect(out?.say.contains("PRIVATE_") == false && out?.kept?.contains("PRIVATE_") != true)
+    }
+
+    @Test func oneGuideCannotApproveAnotherGuideOrATool() async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = SkillIndex(directory: dir)
+        let tool = #"{"do":"mcp","server":"notes","tool":"search","args":{"query":"guide"}}"#
+        let other = #"{"do":"skill","name":"SkyLens"}"#
+        for second in [other, tool] {
+            let (p, b) = pilot(Desk(Fake(form)), [read + "\n" + tool, #"{"do":"look"}"#, second + "\n" + tool, fail])
+            p.mcp = SkillMCPProbe()
+            p.configureSkills(index, destination: destination)
+            let approvals = SkillApprovals()
+            p.approve = { question in
+                approvals.add(question)
+                #expect(GermanText.approvalRequiresClick)
+                #expect(GermanText.approvalIsSkill == (approvals.all.count == 1 || second == other))
+                return approvals.all.count == 1
+            }
+            let out = await p.run("Read the calendar skill and the SkyLens skill", direct: true)
+            #expect(out?.status == .declined && approvals.all.count == 2)
+            #expect(approvals.all.last?.contains(second == other ? "SkyLens" : "notes.search") == true)
+            #expect(b.asked.map { $0.contains("PRIVATE_CALENDAR_BODY") } == [false, true, false])
+            #expect(!b.asked.contains { $0.contains("PRIVATE_FORECAST_BODY") })
+            #expect(out?.kept == "Read a local skill." && out?.say.contains("PRIVATE_") == false)
+        }
+    }
+
+    @Test func questionsNameOnlyTheReviewedScopeAndDestination() throws {
+        #expect(Step(["do": "skill", "name": "calendar"]).told(nil) == "Read a local skill")
+        #expect(Step(["do": "skill", "search": "mail"]).told(nil) == "Searched local skills")
+        for contents in [false, true] {
+            let names = contents ? ["calendar"] : ["calendar", "weather"]
+            let question = try #require(Gate.skillQuestion(names: names, destination: destination, contents: contents))
+            #expect(question.contains(destination) && question.contains(contents ? "full instructions" : "only these local skill names"))
+            #expect(question.contains(contents ? "“calendar”" : "“calendar”, “weather”"))
+            let german = try #require(GermanText.caption(question, source: .skill, repeated: false, language: .de))
+            #expect(german.contains(destination) && german.contains(contents ? "vollständigen Anweisungen" : "Skill-Namen"))
+            #expect(german.contains(contents ? "„calendar“" : "„calendar“, „weather“"))
+        }
+        for names in [[], ["calendar", "Calendar"], ["a", "b", "c", "d"], ["bad\nname"], [String(repeating: "é", count: 41)]] {
+            #expect(Gate.skillQuestion(names: names, destination: destination, contents: false) == nil)
+        }
+        #expect(Gate.skillQuestion(names: ["calendar", "weather"], destination: destination, contents: true) == nil)
+        for invalid in ["", "https://example.com/path?secret=1", "test\nanother", "sk-private"] {
+            #expect(Gate.skillQuestion(names: ["calendar"], destination: invalid, contents: true) == nil)
+        }
     }
 }

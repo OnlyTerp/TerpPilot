@@ -295,16 +295,75 @@ public enum Gate {
         return ["restart": "Restart this Mac", "shut down": "Shut down this Mac", "log out": "Log out of this Mac", "empty trash": "Empty the Trash. What is in it is gone for good", "wifi off": "Turn off Wi-Fi", "sleep": "Put this Mac to sleep"][a]
     }
 
-    static let skillReadSuffix = "? Its instructions are data only, and any commands still ask first."
-    static let skillChangedSuffix = " changed since last approval. Read updated instructions? Any commands still ask first."
+    static let skillNamesPrefix = "Share only these local skill names with the model "
+    static let skillReadPrefix = "Share the full instructions for this local skill with the model "
+    static let skillNotice = "Click Yes for this use only. Commands and MCP tools still need separate approval."
+    private static let skillName = Rule(#"\A[\p{L}\p{N}]+(?:[ ._-][\p{L}\p{N}]+)*\z"#)
+    private static let modelLabel = #"[A-Za-z0-9_][A-Za-z0-9_+.:-]*(?: [A-Za-z0-9_][A-Za-z0-9_+.:-]*)*"#
+    // A provider label or a scheme and host, optionally followed by the model.
+    // Never echo a URL, user info, path or query into the approval.
+    private static let skillDestination = Rule(#"\A(?:https? (?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[A-Fa-f0-9:]+\])(?::[0-9]{1,5})?|"#
+        + modelLabel + #")(?: \("# + modelLabel + #"\))?\z"#)
+    private static let keyPrefix = Rule(#"\bsk-"#, .caseInsensitive)
 
-    /// Approval prompt before loading a local skill guide into model context.
-    static func skillQuestion(name: String, changed: Bool) -> String {
-        let label = whole(name, 80)
-        if changed {
-            return "Local skill “\(label)”\(skillChangedSuffix)"
+    public static func validSkillDestination(_ label: String) -> Bool {
+        label.utf8.count <= 128 && skillDestination.has(label) && !keyPrefix.has(label)
+    }
+
+    static func skillQuestion(names: [String], destination: String, contents: Bool) -> String? {
+        let locale = Locale(identifier: "en_US_POSIX")
+        guard (1...3).contains(names.count), !contents || names.count == 1,
+              validSkillDestination(destination),
+              names.allSatisfy({ name in
+                  name.utf8.count <= 80 && skillName.has(name)
+                      && !name.unicodeScalars.contains { $0.properties.isDefaultIgnorableCodePoint }
+              }),
+              Set(names.map { $0.folding(options: .caseInsensitive, locale: locale) }).count == names.count else { return nil }
+        let prefix = contents ? skillReadPrefix : skillNamesPrefix
+        let exact = names.map { "“\($0)”" }.joined(separator: ", ")
+        return "\(prefix)“\(destination)”?\n\(exact)\n\(skillNotice)"
+    }
+
+    static let mcpNotice = "The arguments go to the server. The results go to your model."
+
+    /// Every tool must be reviewable in full. Check keys and values before JSON
+    /// encoding can conceal a control character, including inside nested data.
+    static func mcpQuestion(server: String, tool: String, args: [String: Any]) -> String? {
+        let limit = 360
+        var left = limit
+        func visible(_ value: Any, depth: Int) -> Bool {
+            guard depth <= 8, left > 0 else { return false }
+            left -= 1
+            switch value {
+            case let s as String:
+                left -= s.utf8.count
+                return left >= 0 && s.unicodeScalars.allSatisfy { c in
+                    if c.properties.isDefaultIgnorableCodePoint { return false }
+                    switch c.properties.generalCategory {
+                    case .control, .format, .privateUse, .unassigned, .surrogate, .lineSeparator, .paragraphSeparator: return false
+                    case .spaceSeparator: return c == " "
+                    default: return true
+                    }
+                }
+            case let dict as [String: Any]:
+                return dict.allSatisfy { key, item in
+                    !key.isEmpty && !key.hasPrefix(" ") && !key.hasSuffix(" ")
+                        && visible(key, depth: depth + 1) && visible(item, depth: depth + 1)
+                }
+            case let items as [Any]: return items.allSatisfy { visible($0, depth: depth + 1) }
+            case let number as NSNumber: return number.doubleValue.isFinite
+            case is NSNull: return true
+            default: return false
+            }
         }
-        return "Read local skill “\(label)”\(skillReadSuffix)"
+        guard MCPServerConfig.validName(server), MCPServerConfig.validName(tool), visible(args, depth: 0),
+              let data = try? JSONSerialization.data(withJSONObject: args, options: [.sortedKeys, .withoutEscapingSlashes]),
+              data.count <= limit else { return nil }
+        // The menu folds runs of whitespace. Preserve them as JSON escapes.
+        let json = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "  ", with: #"\u0020\u0020"#)
+        guard json.utf8.count <= limit else { return nil }
+        func label(_ name: String) -> String { name.contains(".") ? "\"\(name)\"" : name }
+        return "Use MCP tool \(label(server)).\(label(tool)): \(json)\n\(mcpNotice)"
     }
 
     static func press(_ r: Row, _ typed: (box: String, text: String)?) -> String? {
