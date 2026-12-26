@@ -292,6 +292,26 @@ private final class Mock: @unchecked Sendable {
         let next = try JSONSerialization.jsonObject(with: b.request("next", nil).httpBody ?? Data()) as? [String: Any]
         #expect(next?["reasoning_effort"] != nil && next?["chat_template_kwargs"] != nil)
     }
+    @Test(arguments: [
+        (#"{"error":{"message":"This model does not support the parameter 'reasoning_effort'.","param":null}}"#, "reasoning_effort"),
+        (#"{"error":{"code":"unsupported_parameter","param":"chat_template_kwargs.enable_thinking","message":"Unsupported parameter: chat_template_kwargs.enable_thinking"}}"#, "chat_template_kwargs"),
+        (#"{"error":{"param":"enable_thinking","message":"This model does not support the parameter 'chat_template_kwargs.enable_thinking'."}}"#, "chat_template_kwargs"),
+        (#"{"error":{"param":"chat_template_kwargs","message":"Unknown field enable_thinking"}}"#, "chat_template_kwargs"),
+        (#"{"error":{"code":"unsupported_parameter","param":"enable_thinking"}}"#, "chat_template_kwargs"),
+        (#"{"error":{"type":"invalid_request_error","message":"The model 'local-1' does not support reasoning_effort."}}"#, "reasoning_effort"),
+        (#"{"detail":[{"loc":["body","chat_template_kwargs","enable_thinking"],"type":"extra_forbidden"}]}"#, "chat_template_kwargs"),
+        (#"{"detail":[{"loc":["body","chat_template_kwargs.enable_thinking"],"type":"extra_forbidden"}]}"#, "chat_template_kwargs"),
+        (#"{"detail":[{"loc":["body","enable_thinking"],"type":"extra_forbidden"}]}"#, "chat_template_kwargs"),
+    ]) func plannerNormalizesOnlyTheRejectedOption(_ detail: String, _ field: String) async throws {
+        let s = Mock { $0[field] != nil ? (400, [detail], 0) : (200, ["ok"], 0) }
+        let b = brain(await s.start(), "a", key: "test-token")
+        #expect(try await b.ask("q", picture: nil) { _ in } == "ok")
+        #expect(s.asked.map { $0[field] != nil } == [true, false])
+        let other = field == "reasoning_effort" ? "chat_template_kwargs" : "reasoning_effort"
+        #expect(s.asked.allSatisfy { $0[other] != nil })
+        let next = try JSONSerialization.jsonObject(with: b.request("again", nil).httpBody ?? Data()) as? [String: Any]
+        #expect(next?[field] == nil && next?[other] != nil)
+    }
     @Test func literalValidationTargetsTheFieldEvenWhenTheMessageDoesNotNameIt() async throws {
         let detail = #"{"detail":[{"loc":["body","reasoning_effort"],"type":"literal_error","msg":"Input should be 'low', 'medium' or 'high'","input":"none"}]}"#
         let s = Mock { $0["reasoning_effort"] != nil ? (422, [detail], 0) : (200, ["ok"], 0) }
@@ -304,6 +324,19 @@ private final class Mock: @unchecked Sendable {
         #"{"detail":[{"loc":["body","messages",0],"type":"literal_error","msg":"Invalid message","input":"Unknown field reasoning_effort"}]}"#,
         #"{"error":{"type":"authentication_error","message":"Invalid token"},"request":{"reasoning_effort":"none"}}"#,
         #"{"error":{"param":"model","message":"Unsupported parameter: reasoning_effort"}}"#,
+        #"{"error":{"param":"reasoning_effort","code":"unsupported_parameter","message":"Unsupported parameter: chat_template_kwargs.enable_thinking"}}"#,
+        #"{"error":{"param":"chat_template_kwargs.other","message":"Unknown field enable_thinking"}}"#,
+        #"{"error":{"code":"invalid_api_key","message":"This model does not support the parameter 'reasoning_effort'."}}"#,
+        #"{"error":{"code":"model_not_found","message":"This model does not support the parameter 'reasoning_effort'."}}"#,
+        #"{"error":{"code":"unsupported_parameter","param":"enable_thinking","message":"Invalid API key"}}"#,
+        #"{"error":{"param":"chat_template_kwargs","message":"Unknown field chat_template_kwargs.enable_thinking.other"}}"#,
+        #"{"error":{"message":"Invalid key. This model does not support the parameter 'reasoning_effort'."}}"#,
+        #"{"error":{"message":"Invalid input","request":"This model does not support the parameter 'reasoning_effort'."}}"#,
+        #"{"detail":[{"loc":["body","chat_template_kwargs","other"],"type":"extra_forbidden"}]}"#,
+        #"{"detail":[{"loc":["body","enable_thinking"],"type":"extra_forbidden"},{"loc":["body","image"],"type":"literal_error"}]}"#,
+        "Unsupported parameter: chat_template_kwargs[other]",
+        "Unsupported parameters: reasoning_effort and image",
+        "This model does not support the parameter 'chat_template_kwargs.other'.",
         "Invalid image format. Request included reasoning_effort and chat_template_kwargs.",
     ]) func anEchoOrAnUnrelatedFailureNeverRetries(_ detail: String) async throws {
         let s = Mock { _ in (422, [detail], 0) }, b = brain(await s.start(), "a", key: "test-token")

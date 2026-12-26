@@ -197,39 +197,57 @@ public final class WebBrain: Brain, @unchecked Sendable {
     private static let optionalFields: Set<String> = ["reasoning_effort", "chat_template_kwargs", "temperature", "stream_options"]
     // Keep the rejection and the field together. An invalid key or image followed by
     // an echo of the request is not evidence that any of its options was rejected.
-    private static let rejected = Rule(#"^(?:unsupported|unknown|unrecognized|unexpected|invalid|extra)\s+(?:(?:request |keyword )?(?:field|argument|parameter|option|value|input)s?(?: supplied)?(?: for)?[: ]+)?['"“\x60]?([a-z_][a-z_0-9.]*[a-z_0-9])\b"#)
+    private static let rejected = Rule(#"^(?:unsupported|unknown|unrecognized|unexpected|invalid|extra)\s+(?:(?:request |keyword )?(?:field|argument|parameter|option|value|input)s?(?: supplied)?(?: for)?[: ]+)?['"“\x60]?([a-z_][a-z_0-9.]*[a-z_0-9])['"”\x60]?(?=\.?$|:(?:\s|$)| (?:is|was|does not support|not supported|for this model|with this model)\b)"#)
     private static let unsupportedField = Rule(#"^(?:(?:parameter|field|option) )?['"“\x60]?([a-z_][a-z_0-9.]*)['"”\x60]?:? (?:is |was |are )?(?:unsupported|unknown|invalid|not supported|does not support|not allowed|not permitted|unexpected)\b"#)
+    private static let modelRejection = Rule(#"(?:(?:this|the) )?model(?: ['"\x60][a-z0-9_./:-]+['"\x60])? does not support (?:the )?(?:(?:parameter|field|argument|option)[: ]+)?['"“\x60]?([a-z_][a-z_0-9.]*[a-z_0-9])['"”\x60]?\.?"#)
+
+    // Only this documented child maps to its parent. Never truncate arbitrary paths.
+    private static func option(_ name: String) -> String? {
+        if name == "enable_thinking" || name == "chat_template_kwargs.enable_thinking" { return "chat_template_kwargs" }
+        return optionalFields.contains(name) ? name : nil
+    }
 
     private static func rejectedOptions(_ why: String) -> Set<String> {
         var message = why, parameter: String?
         if let root = try? JSONSerialization.jsonObject(with: Data(why.utf8)) as? [String: Any] {
-            if let errors = root["detail"] as? [[String: Any]], root["error"] == nil {
+            let error = root["error"] as? [String: Any] ?? root
+            let code = error["code"] as? String ?? (error["code"] as? NSNumber)?.stringValue ?? ""
+            let type = error["type"] as? String ?? ""
+            let parameterCodes = ["unsupported_parameter", "unsupported_value", "unknown_parameter", "invalid_value"]
+            let validation = ["", "400", "422", "invalid_request_error", "invalid_request", "badrequesterror",
+                              "bad_request", "bad_request_error", "validation_error", "invalid_parameter"]
+            guard [code, type].allSatisfy({ validation.contains($0) || parameterCodes.contains($0) }) else { return [] }
+            if let raw = error["param"], !(raw is NSNull) {
+                guard let name = raw as? String, let field = option(name) else { return [] }
+                parameter = field
+            }
+            if let details = root["detail"] as? [Any] {
+                guard root["error"] == nil, parameter == nil, let errors = details as? [[String: Any]] else { return [] }
                 // Pydantic puts the offending parameter in loc, not necessarily in
                 // msg. Never inspect input, which may contain the whole conversation.
                 var fields = Set<String>()
                 for error in errors {
                     guard let loc = error["loc"] as? [String], loc.first == "body",
                           loc.count == 2 || loc == ["body", "chat_template_kwargs", "enable_thinking"],
+                          let field = option(loc.dropFirst().joined(separator: ".")),
                           let type = error["type"] as? String,
                           ["literal_error", "enum", "extra_forbidden", "value_error.const", "value_error.extra", "type_error.enum"].contains(type)
                     else { return [] }
-                    fields.insert(loc[1])
+                    fields.insert(field)
                 }
                 return fields
             }
-            let error = root["error"] as? [String: Any] ?? root
-            parameter = error["param"] as? String
-            let code = error["code"] as? String ?? ""
-            let type = error["type"] as? String ?? ""
-            guard ![code, type].contains(where: { $0.contains("auth") || $0.contains("key") || $0.contains("permission") }) else { return [] }
-            if let parameter, ["unsupported_parameter", "unsupported_value", "unknown_parameter", "invalid_value"].contains(code) {
+            let reason = error["message"] ?? root["detail"] ?? (root["error"] as? String)
+            guard reason == nil || reason is String else { return [] }
+            message = reason as? String ?? ""
+            if let parameter, parameterCodes.contains(code),
+               message.isEmpty || message == code.replacingOccurrences(of: "_", with: " ") {
                 return [parameter]
             }
-            message = (error["message"] ?? root["detail"] ?? root["error"]) as? String ?? ""
         }
-        guard let field = rejected.find(message)?[1] ?? unsupportedField.find(message)?[1],
-              parameter == nil || parameter == field else { return [] }
-        return ["enable_thinking", "chat_template_kwargs.enable_thinking"].contains(field) ? ["chat_template_kwargs"] : [field]
+        guard let name = modelRejection.full(message)?[1] ?? rejected.find(message)?[1] ?? unsupportedField.find(message)?[1],
+              let field = option(name), parameter == nil || parameter == field else { return [] }
+        return [field]
     }
 
     /// Every retry strictly reduces the remaining options, even when a server
