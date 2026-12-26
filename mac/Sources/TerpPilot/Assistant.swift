@@ -315,11 +315,13 @@ import TerpCore
     func applySpeechServer() {
         let config = prefs.speechServer
         let key = config.enabled ? Keychain.get(Keychain.speechServer(config.address)) : ""
+        let ttsKey = (config.enabled && config.ttsEnabled) ? Keychain.get(Keychain.speechServer(config.effectiveTTSAddress)) : ""
         if ears.configureSpeechServer(config, key: key) {
             beginning.clear(); pilot.forgetOpenedApp()
             receipt = nil; tried = ""
             put("Using Apple for the rest of this call. Please repeat any unfinished request.")
         }
+        voice.configureSpeechServer(config, key: ttsKey)
     }
     private func refresh() {
         alarms = services.alarms; notes = services.notes; routines = services.routines
@@ -402,7 +404,7 @@ import TerpCore
             // The microphone may still be opening, and the last word may still be on its way.
             while self.opening && mine == self.round { try? await Task.sleep(for: .milliseconds(50)) }
             guard mine == self.round, self.open, prompt == self.questionID else { return }
-            await self.ears.flush()
+            await self.ears.flush(force: true)
             try? await Task.sleep(for: .milliseconds(380)); guard mine == self.round, self.open else { return }
             for _ in 0..<20 where Date().timeIntervalSince(self.changedAt) < 0.25 { try? await Task.sleep(for: .milliseconds(40)) }
             while self.trying && self.phase != .holding && mine == self.round && prompt == self.questionID { try? await Task.sleep(for: .milliseconds(40)) }
@@ -844,7 +846,7 @@ import TerpCore
         Task {
             while self.opening && mine == self.round { try? await Task.sleep(for: .milliseconds(50)) }
             guard mine == self.round, self.open else { return }
-            await self.ears.flush()
+            await self.ears.flush(force: true)
             try? await Task.sleep(for: .milliseconds(380)); guard mine == self.round, self.open else { return }
             for _ in 0..<20 where Date().timeIntervalSince(self.changedAt) < 0.25 { try? await Task.sleep(for: .milliseconds(40)) }
             guard mine == self.round, self.open else { return }

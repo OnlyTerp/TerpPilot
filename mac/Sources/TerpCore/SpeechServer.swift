@@ -1,19 +1,55 @@
 import Accelerate
 import Foundation
 
-/// Settings for an optional local or LAN speech-to-text server speaking OpenAI's `/v1/audio/transcriptions`.
-/// Apple's on-device speech recognition stays the default (`enabled == false`) and takes over automatically if the server is off.
+/// Settings for an optional local or LAN OpenAI-compatible speech server (`/v1/audio/transcriptions` and `/v1/audio/speech`).
+/// Apple's on-device speech recognition and synthesis stay the defaults (`enabled == false`, `ttsEnabled == false`) and take over automatically if the server is off.
 public struct SpeechServerConfig: Codable, Equatable, Sendable {
     public var enabled = false
     public var address = "http://127.0.0.1:8000/v1" {
-        didSet { if address != oldValue { model = "" } }    // a model belongs to the previous endpoint
+        didSet {
+            if address != oldValue {
+                model = ""
+                if ttsAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ttsModel = ""
+                    ttsVoice = ""
+                }
+            }
+        }    // a model belongs to the previous endpoint
     }
     public var model = ""
+    public var ttsEnabled = false
+    public var ttsAddress = "" {
+        didSet {
+            if ttsAddress != oldValue {
+                ttsModel = ""
+                ttsVoice = ""
+            }
+        }
+    }
+    public var ttsModel = ""
+    public var ttsVoice = ""
 
-    public init(enabled: Bool = false, address: String = "http://127.0.0.1:8000/v1", model: String = "") {
+    public var effectiveTTSAddress: String {
+        let trimmed = ttsAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? address : trimmed
+    }
+
+    public init(
+        enabled: Bool = false,
+        address: String = "http://127.0.0.1:8000/v1",
+        model: String = "",
+        ttsEnabled: Bool = false,
+        ttsAddress: String = "",
+        ttsModel: String = "",
+        ttsVoice: String = ""
+    ) {
         self.enabled = enabled
         self.address = address
         self.model = model
+        self.ttsEnabled = ttsEnabled
+        self.ttsAddress = ttsAddress
+        self.ttsModel = ttsModel
+        self.ttsVoice = ttsVoice
     }
 
     public init(from d: Decoder) throws {
@@ -22,6 +58,10 @@ public struct SpeechServerConfig: Codable, Equatable, Sendable {
         if let v = try? c.decode(Bool.self, forKey: .enabled) { enabled = v }
         if let v = try? c.decode(String.self, forKey: .address) { address = v }
         if let v = try? c.decode(String.self, forKey: .model) { model = v }
+        if let v = try? c.decode(Bool.self, forKey: .ttsEnabled) { ttsEnabled = v }
+        if let v = try? c.decode(String.self, forKey: .ttsAddress) { ttsAddress = v }
+        if let v = try? c.decode(String.self, forKey: .ttsModel) { ttsModel = v }
+        if let v = try? c.decode(String.self, forKey: .ttsVoice) { ttsVoice = v }
     }
 }
 
@@ -40,6 +80,13 @@ public enum SpeechServer {
     )
 
     public typealias Sender = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    public static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if (error as? URLError)?.code == .cancelled { return true }
+        let ns = error as NSError
+        return ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
+    }
 
     /// Only canonical loopback literals and the exact localhost name. A LAN address,
     /// host prefix, or name that happens to resolve to loopback is not a credential boundary.
@@ -200,6 +247,80 @@ public enum SpeechServer {
         return ids.filter { !ttsModelPattern.has($0) }
     }
 
+    /// Queries `<address>/audio/voices` and returns available TTS voice identifiers.
+    public static func discoverVoices(
+        address: String,
+        apiKey: String = "",
+        send: Sender? = nil
+    ) async throws -> [String] {
+        var req = try request(address, path: "audio/voices", key: apiKey, timeout: 5)
+        req.httpMethod = "GET"
+
+        let (data, resp) = try await perform(req, timeout: 5, send: send)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            throw Down(errorMessage(status: status, data: data, endpoint: "/audio/voices"))
+        }
+        guard let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        let rows: [Any]
+        if let dict = root as? [String: Any] {
+            rows = (dict["voices"] as? [Any]) ?? (dict["data"] as? [Any]) ?? []
+        } else if let list = root as? [Any] {
+            rows = list
+        } else {
+            return []
+        }
+        var ids: [String] = []
+        var seen = Set<String>()
+        for row in rows {
+            let id: String?
+            if let s = row as? String { id = s }
+            else if let d = row as? [String: Any] { id = (d["id"] as? String) ?? (d["name"] as? String) }
+            else { id = nil }
+            if let id = id?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !id.isEmpty, id.count <= 200, seen.insert(id).inserted {
+                ids.append(id)
+            }
+        }
+        return ids
+    }
+
+    /// Synthesizes spoken audio via `<effectiveTTSAddress>/audio/speech` and returns the audio bytes (WAV).
+    public static func synthesize(
+        text: String,
+        config: SpeechServerConfig,
+        apiKey: String = "",
+        language: Tongue? = nil,
+        speed: Double = 1.0,
+        send: Sender? = nil
+    ) async throws -> Data {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty else { return Data() }
+        var req = try request(config.effectiveTTSAddress, path: "audio/speech", key: apiKey, timeout: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let voice = config.ttsVoice.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ttsModel = config.ttsModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        var payload: [String: Any] = [
+            "input": input,
+            "voice": voice.isEmpty ? "alloy" : voice,
+            "response_format": "wav",
+            "speed": min(2.0, max(0.5, speed)),
+        ]
+        if !ttsModel.isEmpty { payload["model"] = ttsModel }
+        if let language { payload["language"] = language.rawValue }
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys, .withoutEscapingSlashes])
+
+        let (data, resp) = try await perform(req, timeout: 15, send: send)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status), data.count > 44 else {
+            if (200...299).contains(status) { throw Down("The speech server returned empty audio.") }
+            throw Down(errorMessage(status: status, data: data, endpoint: "/audio/speech"))
+        }
+        return data
+    }
+
     /// Sends 16 kHz mono PCM samples to `<address>/audio/transcriptions` and returns the recognized text.
     public static func transcribe(
         samples: [Float],
@@ -263,6 +384,10 @@ public enum SpeechServer {
             return try await URLSession(configuration: cfg).data(for: req, delegate: WebBrain.Stay())
         } catch let e as Down {
             throw e
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let e as URLError where e.code == .cancelled {
+            throw e
         } catch let e as URLError {
             switch e.code {
             case .timedOut: throw Down("The speech server took too long to answer.")
@@ -275,7 +400,7 @@ public enum SpeechServer {
         }
     }
 
-    private static func errorMessage(status: Int, data: Data) -> String {
+    private static func errorMessage(status: Int, data: Data, endpoint: String = "/audio/transcriptions") -> String {
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let err = obj["error"] as? [String: Any], let msg = err["message"] as? String, !msg.isEmpty {
                 return String(msg.prefix(160))
@@ -284,7 +409,7 @@ public enum SpeechServer {
                 if let s = obj[k] as? String, !s.isEmpty { return String(s.prefix(160)) }
             }
         }
-        if status == 404 { return "That server has no /audio/transcriptions endpoint. Check the address (including /v1)." }
+        if status == 404 { return "That server has no \(endpoint) endpoint. Check the address (including /v1)." }
         return "The speech server answered with error \(status)."
     }
 }
@@ -301,9 +426,11 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
 
     private var preRoll: [Float] = []
     private var active: [Float] = []
+    private var sessionTail: [Float] = []
     private var inSpeech = false
     private var trailingQuiet = 0
     private var cooldownUntil = Date.distantPast
+    private let tailPadSamples = 3200 // 0.20s at 16 kHz
 
     public init(
         speechThreshold: Float = 0.012,
@@ -342,7 +469,7 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
     /// Drops any buffered audio (e.g. on `Ears.cut()` or mute).
     public func reset() {
         lock.withLock {
-            preRoll = []; active = []; inSpeech = false; trailingQuiet = 0
+            preRoll = []; active = []; sessionTail = []; inSpeech = false; trailingQuiet = 0
         }
     }
 
@@ -351,6 +478,10 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
         guard !samples.isEmpty else { return nil }
         let rms = vDSP.rootMeanSquare(samples)
         return lock.withLock {
+            sessionTail.append(contentsOf: samples)
+            if sessionTail.count > maxUtteranceSamples {
+                sessionTail.removeFirst(sessionTail.count - maxUtteranceSamples)
+            }
             if !inSpeech {
                 if rms >= speechThreshold {
                     inSpeech = true
@@ -374,8 +505,8 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
             }
 
             if active.count >= maxUtteranceSamples || trailingQuiet >= silenceSamples {
-                let captured = active
-                active = []; inSpeech = false; trailingQuiet = 0
+                let captured = trimTrailingSilence()
+                active = []; preRoll = []; sessionTail = []; inSpeech = false; trailingQuiet = 0
                 return captured.count >= minSpeechSamples ? captured : nil
             }
             return nil
@@ -383,15 +514,25 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
     }
 
     /// Forces any in-progress spoken audio to flush immediately.
-    public func flush() -> [Float]? {
+    /// When `force == true` (e.g. push-to-talk release), falls back to recent buffered audio even if VAD did not trigger `inSpeech`.
+    public func flush(force: Bool = false) -> [Float]? {
         lock.withLock {
-            guard inSpeech, active.count >= minSpeechSamples else {
-                active = []; inSpeech = false; trailingQuiet = 0
-                return nil
+            if inSpeech && active.count >= minSpeechSamples {
+                let captured = trimTrailingSilence()
+                active = []; preRoll = []; sessionTail = []; inSpeech = false; trailingQuiet = 0
+                return captured
             }
-            let captured = active
-            active = []; inSpeech = false; trailingQuiet = 0
-            return captured
+            let fallback = sessionTail
+            active = []; preRoll = []; sessionTail = []; inSpeech = false; trailingQuiet = 0
+            guard force, fallback.count >= minSpeechSamples else { return nil }
+            return fallback
         }
+    }
+
+    /// Caller holds lock. Trims excess trailing silence beyond a short tail pad so final consonants are preserved.
+    private func trimTrailingSilence() -> [Float] {
+        let excess = max(0, trailingQuiet - tailPadSamples)
+        guard excess > 0, active.count > excess else { return active }
+        return Array(active.dropLast(excess))
     }
 }

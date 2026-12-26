@@ -478,4 +478,90 @@ import Testing
         await ears.flush()
         #expect(events.log == ["remote"])
     }
+
+    @Test func backwardCompatibleConfigAndTTSSynthesisAndVoices() async throws {
+        let legacy = try JSONDecoder().decode(SpeechServerConfig.self, from: Data(#"{"enabled":true,"address":"http://127.0.0.1:8000/v1","model":"whisper-1"}"#.utf8))
+        #expect(legacy.enabled == true)
+        #expect(legacy.ttsEnabled == false)
+        #expect(legacy.ttsAddress == "")
+        #expect(legacy.ttsVoice == "")
+        #expect(legacy.effectiveTTSAddress == "http://127.0.0.1:8000/v1")
+
+        let voiceJSON = #"{"voices":[{"id":"voice-a","name":"Voice A"},"voice-b"]}"#
+        let voices = try await SpeechServer.discoverVoices(address: "http://127.0.0.1:8000/v1") { req in
+            #expect(req.url?.path.hasSuffix("/v1/audio/voices") == true)
+            let ok = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (Data(voiceJSON.utf8), ok)
+        }
+        #expect(voices == ["voice-a", "voice-b"])
+
+        let cfg = SpeechServerConfig(
+            enabled: true,
+            address: "http://127.0.0.1:8000/v1",
+            ttsEnabled: true,
+            ttsAddress: "https://tts.example.com/v1",
+            ttsModel: "tts-1",
+            ttsVoice: "speaker-1"
+        )
+        let fakeWav = SpeechServer.encodeWAV(samples: [0.1, -0.1, 0.2, -0.2])
+        let audio = try await SpeechServer.synthesize(text: "Hallo Welt", config: cfg, apiKey: "secret", language: .de, speed: 1.25) { req in
+            #expect(req.url?.absoluteString == "https://tts.example.com/v1/audio/speech")
+            #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
+            let body = try #require(JSONSerialization.jsonObject(with: req.httpBody ?? Data()) as? [String: Any])
+            #expect(body["input"] as? String == "Hallo Welt")
+            #expect(body["voice"] as? String == "speaker-1")
+            #expect(body["model"] as? String == "tts-1")
+            #expect(body["language"] as? String == "de")
+            #expect(body["response_format"] as? String == "wav")
+            #expect(body["speed"] as? Double == 1.25)
+            let ok = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (fakeWav, ok)
+        }
+        #expect(audio == fakeWav)
+
+        let insecureCfg = SpeechServerConfig(enabled: true, ttsEnabled: true, ttsAddress: "http://192.168.1.25:8000/v1", ttsVoice: "speaker-1")
+        let reject: SpeechServer.Sender = { _ in
+            Issue.record("HTTP+key should be rejected before request")
+            throw Down("unexpected")
+        }
+        do {
+            _ = try await SpeechServer.synthesize(text: "Hi", config: insecureCfg, apiKey: "secret", send: reject)
+            Issue.record("Expected cleartext key rejection")
+        } catch {
+            #expect(error is Down)
+        }
+    }
+
+    @Test func bufferForceFlushAndTrailingTrimAndCancellationNoCooldown() async {
+        let buf = ServerSpeechBuffer(speechThreshold: 0.05, silenceSeconds: 0.5, preRollSeconds: 0.05, minSpeechSeconds: 0.1, maxUtteranceSeconds: 5.0)
+        let quiet = [Float](repeating: 0.001, count: 1600) // 100ms
+        #expect(buf.append(quiet) == nil)
+        #expect(buf.append(quiet) == nil) // 200ms total >= minSpeechSeconds
+        #expect(buf.flush(force: false) == nil)
+        #expect(buf.append(quiet) == nil)
+        #expect(buf.append(quiet) == nil)
+        let forced = buf.flush(force: true)
+        #expect((forced?.count ?? 0) == 3200)
+
+        let loud = [Float](repeating: 0.2, count: 1600)
+        #expect(buf.append(loud) == nil)
+        for _ in 0..<4 { _ = buf.append(quiet) } // 400ms trailing silence -> 500ms flushes and trims excess over 3200
+        let trimmed = buf.append(quiet)
+        #expect(trimmed != nil)
+        #expect((trimmed?.count ?? 0) == 1600 + 3200)
+
+        let events = Events()
+        let ears = Ears(recognize: { _, _, _ in
+            throw CancellationError()
+        }, local: { _ in
+            events.add("local-fallback")
+            return "fallback"
+        })
+        ears.onServerNotice = { note, _ in events.add("notice:\(note)") }
+        ears.configureSpeechServer(SpeechServerConfig(enabled: true), key: "")
+        #expect(ears.beginBatch())
+        ears.capture([Float](repeating: 0.2, count: 4000), age: ears.age)
+        await ears.flush()
+        #expect(events.log.isEmpty)
+    }
 }
