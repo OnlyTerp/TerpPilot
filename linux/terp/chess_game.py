@@ -11,7 +11,7 @@ from .core import Rect, Screen, flat
 PLAY = re.compile(r"^(?:(?:please|can you|would you|could you|i want you to) )*(?:play(?: out)?|finish|win|continue(?: playing)?|keep playing) "
                   r"(?:(?:a|the|this|my|our|current|full|whole|entire|new|game|match|of|on) )*(?:chess|lichess)\b")
 MOVE = r"(?:move|turn) (?:number )?#?[\w-]+|(?:the |your |my )?(?:[\w-]+ ){1,3}moves?"
-KEEP = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:" + MOVE + r")\b|\buntil i (?:say |tell you to )?stop\b")
+KEEP = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:" + MOVE + r")\b")
 PLAN = re.compile(r"\b(?:think|look|plan|compare|consider|evaluate)(?: (?!(?:play|make|do|stop|only|until|then|after|and|but)\b)[\w-]+){0,6}? moves?\b(?: (?:each|every) turn)?")
 ADVICE = re.compile(r"\b(?:castle|develop|promote|capture|move|trade|sacrifice|exchange) (?:[\w-]+ ){0,3}only on (?:" + MOVE + r")\b"
                     r"|\b(?:and |but |then |, )on (?:" + MOVE + r"),? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check)\b)")
@@ -22,12 +22,29 @@ OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|emplo
 # removing a request to continue until checkmate.
 MATE_COUNT = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b"
 MATE_IN = re.compile(r"\b(?:check)?mate[ -]in[ -]" + MATE_COUNT)
-MATE_ADVICE = re.compile(r"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]" + MATE_COUNT + r"(?: moves?\b)?")
-# Only remove a complete duration clause. Stopping at the end of the
-# game's opening, for example, must leave the limiting words intact.
-WHOLE = re.compile(r"\b(?:(?:to|until|till|through) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:match|game))?"
-                   r"|(?:until|till|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate))"
-                   r"(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)")
+MATE_ADVICE = re.compile(r"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]" + MATE_COUNT + r"(?: moves?\b)?(?: (?:each|every) turn)?")
+# An unknown "until" is the owner's stopping point. Check before removing
+# tactical advice so "until you spot mate in two" cannot become a full game.
+GAME_END = (
+    r"(?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?"
+    r"(?:the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:game|match))?"
+    r"|(?:the |this |our |my )?(?:chess )?(?:game|match)(?:['’]s over| is over| ends| finishes| is finished| is done)"
+    r"|it(?:['’]s over| is over| ends| finishes| is done)"
+    r"|(?:i|we|you) (?:win|lose|draw)(?: or (?:win|lose|draw))?|checkmate|stalemate)"
+    r"(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)"
+)
+OWNER_STOP = (
+    r"i (?:say |tell you to |ask you to |tell you |hit |press )?[\"“‘']?(?:stop|quit|pause|enough)\b"
+)
+CONDITION = re.compile(
+    r"\b(?:as long as(?! it takes\b)|unless"
+    r"|(?:stop|pause|quit|halt|hand (?:it|control) back) (?:if|unless|before|as soon as)|only (?:while|if)"
+    r"|(?:but|and|then) only (?:(?:keep )?playing |play |continue )?(?:while|if)|provided (?:that|you)"
+    r"|(?:don['’]t|do not|never|not to|without) (?:finish(?:ing)?|complet(?:e|ing)|keep (?:on )?playing"
+    r"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b", re.I)
+WHOLE = re.compile(r"\b(?:(?:to|until|till|through) " + GAME_END + r"|(?:until|till) " + OWNER_STOP + ")")
+EXECUTE = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b")
+OPENING_GOAL = re.compile(r"\b(?:try|aim) to (?:get to|reach) the end of (?:the |this )?opening\b")
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|till|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
                    r"explain|teach|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b"
                    r"|\bto (?:the )?(?:start|middle|beginning) of\b")
@@ -37,9 +54,11 @@ PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:
 
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
-    if not PLAY.search(line):
+    if not PLAY.search(line) or CONDITION.search(line):
         return False
-    line = MATE_ADVICE.sub(" ", line)
+    execute = EXECUTE.search(line)
+    if not execute:
+        line = MATE_ADVICE.sub(" ", line)
     if MATE_IN.search(line):
         return False
     # "The next one" may be a move. Only call it another game when the
@@ -47,8 +66,9 @@ def requested(goal: str) -> bool:
     if re.search(r"\b(?:full|whole|entire) (?:chess )?(?:game|match)\b", line) and not re.search(r"\b(?:moves?|turns?)\b", line):
         line = re.sub(r"\bi(?:'ll| will) play the next one\b", "i will play the next game", line)
     line = WHOLE.sub(" ", AFTER.sub(" ", KEEP.sub(" ", line)))
+    line = OPENING_GOAL.sub(" ", line)
     # An instruction to execute the moves or stop there overrides tactical advice.
-    if not re.search(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", line):
+    if not execute:
         line = ADVICE.sub(" ", PLAN.sub(" ", line))
     if PART.search(OPENING_STYLE.sub(" ", OPENING_ADVICE.sub(r"\1", line))):
         return False
