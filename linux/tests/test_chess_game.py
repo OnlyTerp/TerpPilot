@@ -179,6 +179,42 @@ def test_chess_ending_tactics_and_reports_are_not_deadlines(tail):
     assert game.requested("Play chess until checkmate or stalemate, " + tail)
 
 
+@pytest.mark.parametrize("goal", ["Play chess within the browser", "Play chess within this tab", "Play chess at my skill level",
+                                  "Play chess, then report the result within half an hour",
+                                  "Play chess, then analyze the position at noon"])
+def test_chess_ending_report_time_and_location_do_not_limit_play(goal):
+    assert game.requested(goal)
+
+
+def test_chess_ending_report_time_keeps_the_score_and_game_objective():
+    goal = "Play chess until checkmate or stalemate, then report the score at my next break"
+    assert game.requested(goal)
+    assert game.analyze(goal).wants("score")
+    assert not game.win_shown(goal, "white won by checkmate")
+    assert not game.win_shown(goal, "1-0")
+
+
+@pytest.mark.parametrize("question", ["report whether you win by checkmate or on time",
+                                      "report whether you win by checkmate or on time at my next break",
+                                      "tell me if we win by checkmate or by resignation"])
+def test_chess_ending_question_is_not_a_goal(question):
+    goal = "Play chess, then " + question
+    assert game.requested(goal)
+    assert not game.analyze(goal).required_end()
+    assert game.win_shown(goal, "you lost by checkmate")
+    assert not game.win_shown("Win this chess game, then " + question, "you lost by checkmate")
+
+
+@pytest.mark.parametrize("tail", ["within the next two days", "within my lunch break", "at my next break",
+                                  "and end with checkmate if possible or the bell rings",
+                                  "until checkmate or stalemate if possible, or I get home",
+                                  "then report the result but stop at noon",
+                                  "then report the score at my next break, but stop before lunch",
+                                  "then report whether you win by checkmate or on time and stop after 3 turns"])
+def test_chess_ending_reports_never_relax_a_separate_limit(tail):
+    assert not game.requested("Play chess, " + tail)
+
+
 @pytest.mark.parametrize("marker", ["will do", "only"])
 def test_chess_ending_marker_does_not_truncate_alternatives(marker):
     base = "Play chess and end with checkmate if possible, otherwise stalemate " + marker

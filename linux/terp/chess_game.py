@@ -141,16 +141,43 @@ TACTIC_TIMING = re.compile(r"\b(castle|(?:develop|move|trade|exchange|sacrifice|
 EARLIER = re.compile(r"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever|until|till)"
                      r"|(?:when|once|before|by the time|as soon as|if|or) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:'m| am)|we(?:'re| are)) back)"
                      r"|(?:by|on|upon|before) (?:my|our) return)\b")
-# A deadline is separate from the choice of ending. Scope bare "by" and
-# "before" to the game or a new clause so tactical advice stays intact.
+# Only the play directive sets the game horizon. A report can ask about
+# outcomes, and reports and analysis can have their own timing. Recognize
+# complete objects only. A separate command or unknown 'or' stays intact.
+TIME_REFERENCE = (
+    r"(?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|"
+    r"(?:(?!(?:and|then|but|or|stop|pause|quit|play|finish|until)\b)[\w'’-]+ ){0,4}"
+    r"(?:seconds?|minutes?|hours?|days?|weeks?|months?|time|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
+    r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
+REPORT_VERB = r"(?:report|tell me|show me|let me know)"
+DETAIL_END = r"(?![.,;!?]? or\b)(?=$|[.,;!?]| (?:and|but|then)\b)"
+DETAIL_TIME = rf" (?:at|by|within|before|after|no later than) {TIME_REFERENCE}"
+RESULT_REASON = r"(?:(?:by|on|in|with) )?(?:checkmate|stalemate|time|timeout|resignation|repetition|agreement|insufficient material)"
+RESULT_QUESTION = re.compile(
+    rf"\b{REPORT_VERB} (?:whether|if|how) (?:(?:you|i|we|they|it|the game) )?"
+    rf"(?:win|won|lose|lost|draw|drew|end|ended)(?: {RESULT_REASON})?"
+    rf"(?: or (?:win|lose|draw|{RESULT_REASON}))*(?:{DETAIL_TIME})?{DETAIL_END}", re.I)
+TIMED_DETAIL = re.compile(
+    rf"\b(?P<detail>{REPORT_VERB} (?:who won|(?:the )?(?:final )?(?:score|result|winner))"
+    r"|(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match))"
+    rf"{DETAIL_TIME}{DETAIL_END}", re.I)
+
+
+def _play_terms(text: str) -> str:
+    """For matching only. Keep the report object and any limits on play."""
+    return TIMED_DETAIL.sub(r"\g<detail>", RESULT_QUESTION.sub("report the result", text))
+
+
+# Scope bare "by" and "before" to play or a new clause. "Within" must
+# introduce a time reference, since it can also describe a location.
 DEADLINE = re.compile(
     r"\b(?:(?:no|not|never) (?:any )?(?:later than|longer than|past|beyond|after)|at (?:the )?(?:very )?latest"
     r"|(?:is|as) (?:my |our |the )?(?:deadline|cut[- ]?off)|(?:deadline|cut[- ]?off) (?:is|of|at)"
-    r"|(?:at|past) (?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|noon|midnight|sunset|sunrise|dusk|dawn|(?:my|our) (?:next )?\w+))\b"
+    rf"|(?:at|past|within) {TIME_REFERENCE})\b"
     r"|(?:^|[.,;:!?] |\b(?:but|or|and|then|chess|game|match|checkmate|stalemate|repetition|agreement|insufficient material"
     r"|be done|be finished|wrap (?:it )?up|finish|stop|pause|halt|quit|end) )"
     r"(?:please )?(?:by(?! (?:checkmate|stalemate|repetition|agreement|insufficient material"
-    r"|using|playing|opening|controlling|developing|attacking|defending|castling)\b)|within"
+    r"|using|playing|opening|controlling|developing|attacking|defending|castling)\b)"
     r"|before(?! (?:moving|making|choosing|playing|castling|attacking|you move)\b)"
     r"|(?:earlier|sooner) (?:if|when|once|than))\b", re.I)
 RESULT_TAIL = r"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}$"
@@ -267,7 +294,7 @@ class Request:
 def analyze(goal: str) -> Request:
     """Keep the command and every possible limit intact. Only complete, independent
     modifiers may be set aside, in any order. Never split an 'or' alternative."""
-    line = flat(goal).casefold().replace("’", "'").rstrip(".!?;")
+    line = _play_terms(flat(goal).casefold().replace("’", "'").rstrip(".!?;"))
     keep = []
     recap = []
     now, later = set(), set()
