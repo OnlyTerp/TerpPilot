@@ -388,25 +388,21 @@ def batch_name(text):
     return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).casefold().split())
 
 
-def batch_target(masked, original, heading, jobs):
-    """A line break starts a new instruction unless a title or a previously
-    named job confirms that the target wraps. Quoted line breaks stay masked."""
+def batch_target(masked, original, action):
+    """Use the same name on every window, even when a user wraps a long
+    name. A new command starts its own line. Quoted names stay masked."""
     where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", masked, re.I | re.S)
     if not where:
         return ""
     start, end = where.span(1)
-    def read(stop):
-        return QUOTED.sub(lambda m: m[0][1:-1], original[start:stop]).strip()
-    breaks = [start + m.start() for m in re.finditer(r"[\r\n]+", where[1])]
-    if not breaks:
-        return read(end)
-    prior = {batch_name(name) for _, name in jobs if name}
-    for stop in reversed(breaks[1:] + [end]):
-        candidate = read(stop)
-        key = batch_name(candidate)
-        if key and (key in prior or key in heading):
-            return candidate
-    return read(breaks[0])
+    for br in re.finditer(r"\r\n?|\n", where[1]):
+        line = masked[start + br.end():].lstrip(" \t")
+        if (not line or line.startswith(("\r", "\n")) or re.match(action, line, re.I)
+                or any(command.match(line) for command in (LITERAL, ACTION, MANAGE, REVIEW, INTENT))
+                or re.match(r"(?:please|cancel|stop|actually|no|not|i mean|correction|instead|rather)\b", line, re.I)):
+            end = start + br.start()
+            break
+    return QUOTED.sub(lambda m: m[0][1:-1], original[start:end]).strip()
 
 
 def requested_batch(goal, original, action, unit, title, reported):
@@ -418,7 +414,7 @@ def requested_batch(goal, original, action, unit, title, reported):
     for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
         count = int(amount[1].replace(",", ""))
         before, after = goal[:amount.start()], goal[amount.end():]
-        name = batch_target(after, original[amount.end():], heading, jobs)
+        name = batch_target(after, original[amount.end():], action)
         if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
             # A restriction on hidden layers does not cancel a numbered job.
             revoked = [j for j in jobs if j[0] == count and (not name or batch_name(name) == batch_name(j[1]))]
@@ -438,20 +434,26 @@ def requested_batch(goal, original, action, unit, title, reported):
     # A cancellation must not fall through to an unrelated batch's limit.
     # A later explicit request for the same target can start it again.
     active = {batch_name(name) for _, name in jobs}
-    for job in jobs + [(0, name) for name in sorted(cancelled) if batch_name(name) not in active]:
-        name = job[1]
+    jobs += [(0, name) for name in sorted(cancelled) if batch_name(name) not in active]
+    for i, (_, name) in enumerate(jobs):
         if not name:
             continue
         pattern = r"(?<!\w)" + re.escape(batch_name(name)) + r"(?!\w)"
-        if hit := re.search(pattern, heading):
-            # Raw offsets can change during case folding (for example Straße).
-            # Break ties on original spelling without slicing by folded offsets.
-            exact = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
-            precision = 2 if re.search(exact, title) else 1 if re.search(exact, title, re.I) else 0
-            matches.append((hit.start(), hit.end(), precision, job))
+        exact = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
+        # Folded offsets can differ from the original (for example Straße).
+        precision = 2 if re.search(exact, title) else 1 if re.search(exact, title, re.I) else 0
+        for hit in re.finditer(pattern, heading):
+            matches.append((hit.start(), -hit.end(), -precision, i))
     if matches:
-        start, end, best, _ = max(matches, key=lambda m: (m[1] - m[0], m[2]))
-        jobs = [job for a, b, p, job in matches if (a, b, p) == (start, end, best) or a < start or b > end]
+        # Longest first at each position. A containing name hides only the
+        # occurrences inside it. Preserve request order for matching totals.
+        visible, right, best = set(), -1, None
+        for a, b, p, i in sorted(matches):
+            if -b > right:
+                right, best = -b, (a, b, p)
+            if (a, b, p) == best:
+                visible.add(i)
+        jobs = [job for i, job in enumerate(jobs) if i in visible]
     return next((job for job in jobs if job[0] == reported), jobs[0])
 
 

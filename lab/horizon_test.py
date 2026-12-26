@@ -152,6 +152,15 @@ class Turns(unittest.TestCase):
             self.assertFalse(earns(elsewhere, "Rendered layer 150", "Rendered layer 151", "Scene A"))
             self.assertTrue(earns(elsewhere, "Rendered layer 150", "Rendered layer 151", "Scene B"))
             self.assertTrue(earns(elsewhere + " Render 300 layers in Scene A.", "Rendered layer 150", "Rendered layer 151", "Scene A"))
+        wrapped = "Render 500 layers in Scene\nA"
+        self.assertFalse(earns(wrapped + ", then don't render 500 layers in Scene A", "Rendered layer 150", "Rendered layer 151", "Editor"))
+        same = wrapped + "\nRender 500 layers in Scene\nDon't render 500 layers in Scene"
+        self.assertTrue(earns(same, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        overlap = "Render 500 layers in Draft Copy, then render 200 layers in Draft. Don't render 500 layers in Draft Copy."
+        for title in ("Draft Copy — Editor — Draft", "Draft — Editor — Draft Copy"):
+            self.assertTrue(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", title))
+        self.assertFalse(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", "Draft Copy — Editor"))
+        self.assertFalse(earns(overlap, "Rendered layer 150", "Rendered layer 151", "Draft Copy — Editor"))
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))
