@@ -489,7 +489,13 @@ public enum Gate {
         return new.contains(where: isOdd) || new.count > 6 || veiled(own.joined(separator: " "), spoken, s, nil, known) || !new.isEmpty && leaks(new.joined(separator: " "), spoken, s, nil, known) ? new : []
     }
     /// Some addresses do something just by being opened.
-    static func does(_ url: String) -> Bool { URLComponents(string: url).map { riskyLink.has(wordish.all($0.path + " " + ($0.query ?? "")).compactMap { $0[0] }.joined(separator: " ")) || ($0.queryItems ?? []).contains { verb.full($0.name) != nil && orders.full($0.value ?? "") != nil } } ?? false || arrives(url) }
+    static func does(_ url: String) -> Bool { looksUp(url) ? false : URLComponents(string: url).map { riskyLink.has(wordish.all($0.path + " " + ($0.query ?? "")).compactMap { $0[0] }.joined(separator: " ")) || ($0.queryItems ?? []).contains { verb.full($0.name) != nil && orders.full($0.value ?? "") != nil } } ?? false || arrives(url) }
+    /// The words of a search are no command, "?q=how+to+delete+a+page". Only at these places and with nothing beside them: "&udm=50" or "&ia=chat" hands them to an assistant, and so does "chatgpt.com/?q=". DuckDuckGo passes on what has "!" or "\\" in it.
+    private static func looksUp(_ url: String) -> Bool {
+        guard let c = URLComponents(string: url), c.port == nil, c.fragment == nil, let all = c.queryItems, all.count == 1, let words = all[0].value, !words.contains(where: { "!\\".contains($0) }) else { return false }
+        return engine.full("\((c.host ?? "").lowercased())\(c.path)?\(all[0].name)") != nil
+    }
+    private static let engine = Rule(#"(?:www\.)?(?:google|bing)\.com/search\?q|(?:www\.)?duckduckgo\.com/?\?q|(?:www\.|m\.)?youtube\.com/results\?search_query|[a-z-]+\.(?:m\.)?wikipedia\.org/w(?:/index\.php|iki/Special:Search)\?search"#)
     private static let verb = Rule("(?:action|act|do|cmd|command|op|operation|_?method|event)", .caseInsensitive), orders = Rule(#"(?:delete|remove|destroy|erase|purge|trash|confirm|approve|accept|authori[sz]e|allow|grant|block|leave|revoke|cancel|reset|disable|buy|purchase|pay|transfer|publish|withdraw|donate|repost|send|post|order|subscribe|install|invite|share|vote|follow)(?:[-_ ]?\w+)?"#, .caseInsensitive)
 
     /// A page could talk a model into keeping a note or a routine. What the user did not say needs a yes. Gives the question, or nothing.
