@@ -55,6 +55,9 @@ for f, args, back in ((k.GlobalAlloc, [w.UINT, c.c_size_t], P), (k.GlobalLock, [
                       (k.CreateFileW, [w.LPCWSTR, w.DWORD, w.DWORD, P, w.DWORD, w.DWORD, P], P),
                       (k.GetFileInformationByHandleEx, [P, I, P, w.DWORD], w.BOOL),
                       (k.SetFileInformationByHandle, [P, I, P, w.DWORD], w.BOOL),
+                      (k.GetFileSizeEx, [P, c.POINTER(c.c_longlong)], w.BOOL),
+                      (k.SetFilePointerEx, [P, c.c_longlong, P, w.DWORD], w.BOOL),
+                      (k.ReadFile, [P, P, w.DWORD, c.POINTER(w.DWORD), P], w.BOOL),
                       (k.TerminateProcess, [P, w.UINT], w.BOOL), (k.CancelIoEx, [P, P], w.BOOL), (k.QueryFullProcessImageNameW, [P, w.DWORD, w.LPWSTR, c.POINTER(w.DWORD)], w.BOOL),
                       (u.OpenClipboard, [H], w.BOOL), (u.SetClipboardData, [w.UINT, P], P), (u.GetClipboardData, [w.UINT], P), (u.AddClipboardFormatListener, [H], w.BOOL), (u.PostThreadMessageW, [w.DWORD, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
                       (u.SendMessageTimeoutW, [H, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, P], w.LPARAM), (u.EnumChildWindows, [H, native.PROC, w.LPARAM], w.BOOL),
@@ -1053,7 +1056,9 @@ def copy_stamp(h, source=False):
 @contextlib.contextmanager
 def copy_handle(path, removing=False, stable=False):
     # Open a reparse point itself. Deny writes and renames during the final check.
-    h = k.CreateFileW(os.fsdecode(path), 0x10080 if removing else 0x81, 1 if removing or stable else 3, None, 3, 0x02200000, None)
+    # A cross-volume move also needs FILE_READ_DATA on the handle used for deletion.
+    access = (0x10000 if removing else 0) | (0x81 if stable or not removing else 0x80)
+    h = k.CreateFileW(os.fsdecode(path), access, 1 if removing or stable else 3, None, 3, 0x02200000, None)
     try:
         yield h if h != P(-1).value else None
     finally:
@@ -1142,6 +1147,30 @@ def move_identity(path):
     return stamp
 
 
+def same_contents(source, target, stopped):
+    """Compare the two locked files without resolving either name again.
+    A rapid edit can have the same length, write time *and* change time."""
+    first, second = c.c_longlong(), c.c_longlong()
+    if (not k.GetFileSizeEx(source, c.byref(first)) or not k.GetFileSizeEx(target, c.byref(second))
+            or first.value < 0 or first.value != second.value):
+        return False
+    # A sharing violation can retry the whole check with the same target.
+    if not k.SetFilePointerEx(source, 0, None, 0) or not k.SetFilePointerEx(target, 0, None, 0):
+        return False
+    left = first.value
+    size = min(left, 512 * 1024)
+    a, b, read = c.create_string_buffer(size), c.create_string_buffer(size), w.DWORD()
+    while left:
+        n = min(left, size)
+        for h, buf in ((source, a), (target, b)):
+            if stopped() or not k.ReadFile(h, buf, n, c.byref(read), None) or read.value != n:
+                return False
+        if a[:n] != b[:n]:
+            return False
+        left -= n
+    return not stopped()
+
+
 def discard_duplicate(a, b, original, receipt):
     """Keep a stable handle on the unchanged original while undoing just our copy."""
     if not original or not receipt:
@@ -1149,7 +1178,15 @@ def discard_duplicate(a, b, original, receipt):
     with copy_handle(a, stable=True) as source:
         if not source or copy_stamp(source, source=True) != original:
             return False
-        undo_partial({b: receipt})
+        # Stop must stay responsive even if the copy is very large. If the
+        # cleanup cannot finish its own check promptly, keep both files.
+        until = time.monotonic() + .3
+        with copy_handle(b, removing=True, stable=True) as target:
+            if not target or copy_stamp(target) != receipt or not same_contents(source, target, lambda: time.monotonic() >= until):
+                return False
+            flags = w.DWORD(0x11)
+            if not k.SetFileInformationByHandle(target, 21, c.byref(flags), c.sizeof(flags)):
+                return False
         return not os.path.lexists(b)
 
 
@@ -1209,7 +1246,7 @@ def finish_move(a, b, original, receipt, stopped):
     with copy_handle(b, stable=True) as target:
         if not receipt or not target or copy_stamp(target) != receipt:
             raise Trouble("I could not verify the copy, so I left the original where it is")
-        if patient(lambda: not stopped() and left_behind(a, original, stopped), .3):
+        if patient(lambda: not stopped() and left_behind(a, original, stopped, target), .3):
             return
     # Close the deny-delete handle before cleaning up our cancelled copy.
     if discard_duplicate(a, b, original, receipt):
@@ -1217,9 +1254,9 @@ def finish_move(a, b, original, receipt, stopped):
     raise Trouble("stopped; I could not safely remove the copy, so I left it in place")
 
 
-def left_behind(path, original, stopped):
+def left_behind(path, original, stopped, target):
     """Revalidate after every sharing violation. Do not reopen the name for deletion."""
-    with copy_handle(path, removing=True) as h:
+    with copy_handle(path, removing=True, stable=True) as h:
         if not h:
             reason = c.get_last_error()
             if reason == 2:     # Windows reports the file itself is gone
@@ -1227,6 +1264,10 @@ def left_behind(path, original, stopped):
             raise c.WinError(reason)
         if copy_stamp(h, source=True) != original:
             raise Trouble("the original changed during the move, so I left both files")
+        if not same_contents(h, target, stopped):
+            if stopped():
+                return False
+            raise Trouble("I could not verify identical contents, so I left both files")
         if stopped():
             return False
         flags = w.DWORD(0x11)         # FileDispositionInfoEx, including a read-only original
