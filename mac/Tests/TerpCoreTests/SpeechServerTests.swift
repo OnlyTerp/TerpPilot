@@ -384,7 +384,7 @@ import Testing
         #expect(events.log == ["sent 4000", "last words"])
     }
 
-    @Test func quickCutPreservesBufferedAndAlreadyRecognizedSpeech() async {
+    @Test func quickCutPreservesBufferedAndAlreadyRecognizedSpeech() async throws {
         let events = Events()
         let ears = Ears(recognize: { samples, _, _ in
             samples.first == Float(0.2) ? "open Music" : "scroll down"
@@ -396,13 +396,21 @@ import Testing
         ears.capture([Float](repeating: 0.2, count: 4000), age: age)
         await ears.flush()
         let position = ears.place
+        let opening = try #require(ears.latest)
         ears.capture([Float](repeating: 0.3, count: 4000), age: age)
         let tail = ears.cut(position, tell: false)
         #expect(tail.isEmpty && ears.transcribing && ears.age == age)
         await ears.flush()
         #expect(events.log == ["open Music", "scroll down"])
+        let followUp = try #require(ears.latest)
+        #expect(!ears.accept(opening))
+        #expect(ears.latest === followUp)
         let rest = ears.cut(position, tell: false)
         #expect(rest == "scroll down")
+        let remaining = try #require(ears.latest)
+        #expect(!ears.accept(followUp))
+        #expect(ears.accept(remaining))
+        #expect(ears.latest == nil && ears.age == age)
         ears.cut()
         #expect(ears.age != age)
         #expect(ears.cut(ears.place, tell: false).isEmpty)

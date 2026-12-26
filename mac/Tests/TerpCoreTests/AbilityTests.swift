@@ -462,6 +462,54 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
     }
     private func at(_ a: Double, _ b: Double) -> CMTimeRange { CMTimeRange(start: CMTime(seconds: a, preferredTimescale: 1000), end: CMTime(seconds: b, preferredTimescale: 1000)) }
     private func to(_ t: Double) -> CMTime { CMTime(seconds: t, preferredTimescale: 1000) }
+    @Test func aCorrectionWaitingForTheMainActorOwnsTheSameAudio() async throws {
+        let e = Ears(), s = Fake([]); s.app = "Music"; s.bundle = "com.apple.Music"
+        let d = Desk(s), (p, b) = pilot(d, [])
+        var beginning = Words.Beginning()
+        e.got("I want you", at(0.3, 1), false)
+        let lead = try #require(e.latest)
+        e.got("I want you to go to Apple Music", at(0.3, 1), true)
+        let whole = try #require(e.latest)
+        #expect(lead.age == whole.age && lead.place == whole.place)
+        #expect(!e.accept(lead))
+        #expect(e.latest === whole)
+        try #require(e.accept(whole))
+        let joined = beginning.take(whole.text, listening: true)
+        let goal = try #require(joined)
+        let opened = await p.run(goal)
+        #expect(opened?.status == .done && d.did == ["open music"])
+
+        e.got("and shut it down", at(1.3, 2), false)
+        let quit = try #require(e.latest)
+        #expect(Pilot.quitsOpenedApp(quit.text))
+        e.got("and shut it down tomorrow", at(1.3, 2), true)
+        let correction = try #require(e.latest)
+        #expect(quit.age == correction.age && quit.place == correction.place)
+        if e.accept(quit) { _ = await p.run(quit.text) }
+        #expect(d.did == ["open music"] && b.asked.isEmpty)
+        #expect(e.latest === correction)
+        #expect(correction.text == "and shut it down tomorrow" && !Pilot.quitsOpenedApp(correction.text))
+        #expect(e.accept(correction))
+        #expect(!e.accept(correction))
+    }
+    @Test func aWithdrawnAnswerCannotBeReusedEvenIfTheWordsReturn() throws {
+        let e = Ears()
+        e.got("Yes", at(0.3, 1), false)
+        let first = try #require(e.latest)
+        e.got(".", at(0.3, 1), false)
+        let silence = try #require(e.latest)
+        #expect(silence.text.isEmpty && !e.accept(silence))
+        e.got("Yes", at(0.3, 1), true)
+        let again = try #require(e.latest)
+        #expect(first.text == again.text && first.age == again.age && first.place == again.place)
+        #expect(!e.accept(first))
+        #expect(e.latest === again)
+        e.cut(question: true)
+        e.got("Yes", at(1.3, 2), true)
+        let answer = try #require(e.latest)
+        #expect(!e.accept(again))
+        #expect(e.accept(answer))
+    }
     @Test func threeInOneBreath() {
         let e = Ears(); e.got("Next song", at(0.3, 1), false); #expect(e.cut(to(1)) == "")
         e.got("Next song, mute", at(0.3, 1.8), true); #expect(e.cut(to(1)) == "mute"); #expect(e.cut(to(1.8)) == "")

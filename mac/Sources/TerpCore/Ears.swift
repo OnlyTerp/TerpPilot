@@ -75,6 +75,26 @@ public final class Ears: @unchecked Sendable {
     /// Everything heard since the last `cut`, again and again while it grows.
     /// The number tells which `cut` it came after: what was on its way before the last one does not count any more.
     public var heard: @Sendable (String, Int) -> Void = { _, _ in }
+    /// Apple can revise a result without changing either end of its audio range.
+    /// Each delivered revision has its own identity, even if the words change back.
+    public final class Receipt: Sendable {
+        public let text: String, age: Int, place: CMTime
+        fileprivate init(_ text: String, _ age: Int, _ place: CMTime) {
+            self.text = text; self.age = age; self.place = place
+        }
+    }
+    private var pending: Receipt?
+    public var latest: Receipt? { lock.withLock { pending } }
+    #if DEBUG
+    /// For the microphone-free demo, through the same handoff as real speech.
+    public func pretend(_ text: String) -> Receipt {
+        lock.withLock {
+            let receipt = Receipt(text, cuts, told)
+            pending = receipt
+            return receipt
+        }
+    }
+    #endif
     /// Deliver server utterances in capture order, on the same actor that consumes
     /// them. The final word, for example “stop”, can be a command on its own.
     public struct ServerPhrase: Sendable {
@@ -207,8 +227,9 @@ public final class Ears: @unchecked Sendable {
             seen.append(piece); if seen.count > 400 { seen.removeFirst(200) }
             let now = (kept.map(\.text).joined() + text).flat
             if final, !kept.isEmpty || !Words.clean(text).isEmpty { kept.append(piece) }
-            let tell = telling.hear(now), age = cuts
-            return tell.map { ($0, age) }
+            guard let words = telling.hear(now) else { return nil }
+            pending = Receipt(words, cuts, told)          // an empty revision withdraws the previous one
+            return (words, cuts)
         }
         if let (all, age) = new { heard(all, age) }
     }
@@ -234,24 +255,37 @@ public final class Ears: @unchecked Sendable {
 
     /// Up to where the words told so far go.
     public var place: CMTime { lock.withLock { told } }
+    /// Consume exactly the words that settled. A correction already waiting for
+    /// the main actor must survive the old callback, including its audio.
+    public func accept(_ receipt: Receipt) -> Bool {
+        cut(receipt.place, question: false, tell: true, expecting: receipt) != nil
+    }
     /// What was heard so far has been dealt with. From here on, only what comes next counts. With a `place`, only up to there: what was said after it stays, and is told again.
     /// `question`: nothing that began before now may count.
     /// Gives what is left. `tell`: also through `heard`.
     @discardableResult public func cut(_ place: CMTime? = nil, question: Bool = false, tell: Bool = true) -> String {
-        let (a, at, more, age) = lock.withLock { () -> (SpeechAnalyzer?, CMTime, String, Int) in
+        cut(place, question: question, tell: tell, expecting: nil) ?? ""
+    }
+    private func cut(_ place: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?) -> String? {
+        guard let (a, at, more, age) = lock.withLock({ () -> (SpeechAnalyzer?, CMTime, String, Int)? in
+            if let receipt, receipt.age != cuts || pending !== receipt || _muted || receipt.text.isEmpty { return nil }
             if batching, let place, !question {
                 // A quick job owns only what it heard when it began. Keep the next
                 // utterance whether it is buffered, queued, in flight or already back.
                 delivered.removeAll { $0.end <= place }
-                return (nil, .zero, delivered.map(\.text).joined(separator: " "), cuts)
+                let rest = delivered.map(\.text).joined(separator: " ")
+                pending = rest.isEmpty ? nil : Receipt(rest, cuts, told)
+                return (nil, .zero, rest, cuts)
             }
             // What was told may end a little after the sound that was counted.
             let now = max(clock, told); from = max(from, min(place ?? now, now)); invalidateBatch()
             kept = place == nil ? [] : kept.compactMap { p in left(p.raw, p.start, p.end, true).map { Piece(raw: p.raw, text: $0, start: p.start, end: p.end) } }
             if let i = seen.lastIndex(where: { $0.end <= from }), i > 0 { seen.removeFirst(i) }
             if question { hard = from; answering = true; answerKey = false }
-            return (analyzer, min(from, clock), telling.cut(kept.map(\.text).joined().flat), cuts)
-        }
+            let rest = telling.cut(kept.map(\.text).joined().flat)
+            pending = rest.isEmpty ? nil : Receipt(rest, cuts, told)
+            return (analyzer, min(from, clock), rest, cuts)
+        }) else { return nil }
         if tell, !more.isEmpty { heard(more, age) }
         Task { try? await a?.finalize(through: at) }
         return more
@@ -386,6 +420,7 @@ public final class Ears: @unchecked Sendable {
     /// Caller holds lock. A stale completion cannot touch a newer queue, cooldown or transcript.
     private func invalidateBatch() {
         cuts += 1
+        pending = nil
         serverTask?.cancel(); serverTask = nil
         delivered.removeAll(); atStart = nil; serverQueue.removeAll(); serverBuffer.reset()
     }
@@ -473,7 +508,9 @@ public final class Ears: @unchecked Sendable {
             // Only the ordering matters for positional cuts in server mode.
             told = told + CMTime(value: 1, timescale: 1)
             delivered.append((told, text))
-            return ServerPhrase(text: delivered.map(\.text).joined(separator: " "), latest: text, window: window)
+            let all = delivered.map(\.text).joined(separator: " ")
+            pending = Receipt(all, cuts, told)
+            return ServerPhrase(text: all, latest: text, window: window)
         }
         guard let phrase else { return }
         if let serverHeard { serverHeard(phrase, age) }
