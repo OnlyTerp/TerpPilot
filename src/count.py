@@ -214,6 +214,11 @@ def heard_as(text, rows, waiting=False):
     """What he said, one after the other: Bag(name, value, add, fix). name: the words of a row, or none for "the next one". value: a number, a mark, None when only a row was named,
     or a list when it is not clear which number. add: so many more. fix: it takes the place of what he said before. waiting: a row was named already, so a number belongs to that one."""
     t, seq, i, end, instead = tokens(text, True), [], 0, 0, False              # end: where the last number ended. instead: "fifteen, not fourteen", and no name with it
+    if t[:2] == ["i", "counted"] and len(t) > 2 and number(t, 2):
+        parts = heard_as(" ".join(t[2:]), rows)            # "I counted six large bowls, four small bowls": the numbers come first, even with a row called Counted
+        for part in parts:
+            part.talk = True                               # he may be talking to somebody else
+        return parts
     for k in range(len(t)):
         if none := none_of(t, k, rows):
             before = heard_as(" ".join(t[:k]), rows, waiting)
@@ -346,9 +351,6 @@ def heard_as(text, rows, waiting=False):
         out.append(Bag(name=name, value=None, add=False, fix=fix))
     if instead and len(out) == 1 and not out[0].name and not waiting:
         out[0].fix = True
-    if not waiting and t[:2] == ["i", "counted"] and len(out) == 2 and out[0].name == ["counted"] and isinstance(out[0].value, (int, float)) and out[1].value is None:
-        out[1].value, out[1].talk = out[0].value, True      # "I counted six large bowls": even with a row called Counted, ask about the bowls
-        return out[1:]
     return [part for x in out for part in rows.apart(x)]
 
 

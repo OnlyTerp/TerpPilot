@@ -569,12 +569,18 @@ class Lists:
         gone, missing, fewer = [], [], []
         for want in items:
             hit = self.hits(name, want)
+            m, kind, _, _ = amount(want)
+            if kind and len(hit) > 1:
+                hit = [x for x in hit if amount(x)[1] == kind] or hit
             if len({x.casefold() for x in hit}) > 1:      # "milk" and "Milk" are one thing, and no answer tells them apart
                 return f"There is {listed(hit[:5])} on {self.his(name)}. Say which one."
             if hit:
                 n, unit, _, _ = amount(hit[0])
-                m, kind, _, _ = amount(want)
-                if sure and not self.meets(name, want, hit[0]) or n is not None and m is not None and unit != kind:
+                if m == 0:
+                    return f"Zero to take off. I left {self.his(name)} alone."
+                if m is not None and n is None:
+                    return f"There's no amount for {hit[0]} on {self.his(name)}. Say {hit[0]} if you mean all of it."
+                if sure and not self.meets(name, want, hit[0]) or m is not None and unit != kind:
                     return f"There is no {clean(want, True)} on {self.his(name)}, only {hit[0]}. Say that if you mean it."
                 if rest := less(hit[0], want):
                     fewer.append((hit[0], rest))
