@@ -12,6 +12,7 @@ import platform
 import re
 import threading
 import time
+from collections import Counter
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -88,6 +89,7 @@ LIST = re.compile(rf"(?:what|which) {THINGS} (?:do i have|are there|have i (?:go
 PLANNED = re.compile(r"what(?:'s| is) (?:on my schedule|scheduled)|(?:list|show|show me) (?:all )?(?:my |the )?schedules?|(?:what|which) schedules (?:do i have|are there|have i got)")
 OFF = re.compile(r"(?:(?:stop|quit) backing up|(?:stop|cancel|delete|remove|end|drop|turn off) (?:(?P<all>all)(?: of)? )?(?:the |my |that |this )?(?:(?P<a>[\w ]+?) )?(?:backups?|scheduled (?:backup|job)s?|(?P<job>job))(?: (?:of|for|to))?)(?: (?P<b>.+))?")
 NOW = re.compile(r"(?:run|do|start|make) (?:the |my |that |a )?(?:(?P<a>[\w ]+?) )?backup(?: of (?P<b>.+?))?(?: (?:now|right now|right away|again))?")
+VERIFY = re.compile(r"(?:check|verify) (?:the |my )?(?:(?P<a>[\w ]+?) )?backup(?: of (?P<b>.+))?")
 IT = re.compile(r"(?:run|start) it(?: now| right away)?")
 ABOUT = re.compile(r"(?i)back(?:ed|ing)?[ -]?up|\bcopy\b.*\b(?:every|daily|weekly)\b")
 SMALL = set("my the of all to and folder every backup backups on at drive that a external usb".split())
@@ -154,7 +156,7 @@ def some(n, what, many=""):
 class Backup:
     DO = {"backup"}
     PROMPT = '''{"do":"backup","what":"documents","to":"E:","days":["sun"],"at":"19:00"}  copies on a schedule'''
-    MORE = 'The backup step runs also while you are closed, and asks him itself. what: folders by name or path, a list if several. to: a drive, "external drive" or a folder. days as in a schedule, or "on" with a date; without a time: once, now. Or "act": list, now (run one that is set up) or drop, with what. After it done without expect or say.'
+    MORE = 'The backup step runs also while you are closed, and asks him itself. what: folders by name or path, a list if several. to: a drive, "external drive" or a folder. days as in a schedule, or "on" with a date; without a time: once, now. Or "act": list, verify (compare a saved backup with the originals, read only), now (run one that is set up) or drop, with what. After it done without expect or say.'
 
     def __init__(self, host, windows=None, wait=4):
         self.host, self.dir, self.tasks, self.bell = host, Path(host.data) / "backups", windows or scheduler.Tasks(host.data, "Backup"), getattr(host, "bell", lambda kind: None)("backup")
@@ -173,7 +175,12 @@ class Backup:
             for id in [x for x, damaged in self.unread.items() if not damaged]:
                 try:
                     if (text := pc.bytes_of(self.dir / f"{id}.json")) is not None:
-                        self.plans[id] = json.loads(text.decode("utf-8"))
+                        plan = json.loads(text.decode("utf-8"))
+                        if not isinstance(plan, dict) or str(plan.get("id")) != id or not {"what", "where", "from", "root", "below"} <= plan.keys():
+                            raise ValueError
+                        if not isinstance(plan["from"], list) or not plan["from"] or not all(isinstance(pair, list) and len(pair) == 2 and all(isinstance(x, str) and x for x in pair) for pair in plan["from"]):
+                            raise ValueError
+                        self.plans[id] = plan
                     del self.unread[id]
                 except Trouble:
                     pass
@@ -199,7 +206,8 @@ class Backup:
     def came(self, p):
         """What the last run wrote down."""
         try:
-            return json.loads((self.dir / f"{p['id']}.result.json").read_text("utf-8"))
+            result = json.loads((self.dir / f"{p['id']}.result.json").read_text("utf-8"))
+            return result if isinstance(result, dict) and "began" in result else {}
         except (OSError, ValueError):
             return {}
 
@@ -218,9 +226,9 @@ class Backup:
 
     # ---- the steps ---------------------------------------------------------------
     def serve(self, step, window):
-        do = dict(make=self.make, list=self.list, now=self.now, drop=self.drop).get(str(step.get("act") or "make").casefold())
+        do = dict(make=self.make, list=self.list, verify=self.verify, now=self.now, drop=self.drop).get(str(step.get("act") or "make").casefold())
         if not do:
-            raise Trouble(f"there is no {step.get('act')!r} for a backup; there is list, now and drop")
+            raise Trouble(f"there is no {step.get('act')!r} for a backup; there is list, verify, now and drop")
         try:
             text = do(step)
         except No:                              # to Python that is an OSError as well
@@ -325,11 +333,14 @@ class Backup:
     def make(self, step):
         folders, at = self.folders(step.get("what")), self.times(step)
         if not step.get("to") and not at and (same := [p for p in self.plans.values() if set(folders) <= {f for f, _ in p["from"]}]):
-            return self.go(same[0])             # "back up my documents": as it is set up
+            exact = [p for p in same if len(p["from"]) == len(folders)]          # "my documents" does not ask for the pictures as well
+            if len(exact) != 1:
+                raise Trouble(f"which backup do you mean? There is {'; '.join(self.line(p) for p in exact or same)}")
+            return self.go(exact[0])
         root, drive, where = self.target(step.get("to"))
         net = lambda path: path.startswith("\\\\")
         who, whole = os.environ.get("USERNAME"), Path(root).parent == Path(root) or net(root)
-        place = lambda number, path: f"{number}|{os.path.normcase(path if net(path) else path[2:])}|"          # one place for copies: the drive by its number, because another one can come with the same letter
+        place = lambda number, path: f"{number}|{os.path.normcase(path if net(path) or not number else path[2:])}|"          # one place for copies: the drive by its number, because another one can come with the same letter
         here = [p for p in self.plans.values() if place((p.get("drive") or [0])[0], p["root"]) == place(drive[0], root)]
         # two PCs can share a drive or a folder, and so can two people on one PC. A plan that was made without a folder of its own there keeps its place
         below = min(here, key=lambda p: not {f for f, _ in p["from"]} & set(folders))["below"] if here else f"Backup of {platform.node() or 'this PC'}" + (f" ({who})" if who else "")
@@ -350,7 +361,7 @@ class Backup:
             pairs.append([f, name])
         what = ", ".join(n for _, n in pairs[:-1]) + " and " * (len(pairs) > 1) + pairs[-1][1]
         again = lambda p: p["from"] == pairs or p.get("moved") and all(f in folders or p["moved"].get(p["usual"].get(f)) in folders for f, _ in p["from"])          # also with the new place of what has moved
-        old = next((p for p in self.plans.values() if (p.get("days") if at.get("days") else not self.ahead(p)) and again(p) and p["root"] == root), None)        # the same with another time takes its place, and so does one that did not work
+        old = next((p for p in here if (p.get("days") if at.get("days") else not self.ahead(p)) and again(p)), None)        # the same with another time takes its place, and so does one that did not work
         usual = {os.path.realpath(x): n for n in CAN_MOVE for x in self.host.addons["system"].files.places.get(n, [])[:1]}
         p = dict(id=int(old["id"]) if old else max([int(x) for x in {*self.plans, *self.unread}] or [0]) + 1, what=what, where=where, root=root, below=below, drive=drive, made=time.time(), bell=bool(self.bell), usual={f: usual[f] for f in folders if f in usual}, **{"from": pairs}, **at)
         p.update({x: old[x] for x in ("told", "good", "cloud", "newer") if old and x in old})        # what he has heard about it already
@@ -442,19 +453,57 @@ class Backup:
     def pick(self, step):
         """The one he means, by its folders, its drive or its days."""
         want, every = bare(step.get("what")), list(self.plans.values())
-        if step.get("all") or str(step.get("what")).casefold() == "all":
+        if (step.get("all") and not want) or str(step.get("what")).casefold() == "all":
             return every
-        if want and want <= set(CAN_MOVE):       # a backup of Documents can itself lie under Pictures
-            hit = [p for p in every if want <= bare(p["what"]) | set(p.get("usual", {}).values())]
-        else:
-            hit = [p for p in every if want <= bare(f"{self.line(p)} {' '.join(f for f, _ in p['from'])}")]
-        if every and len(hit) != 1:
+        folders = want & {*CAN_MOVE, "recordings", "screenshots"}
+
+        def matches(p):
+            # A folder in the destination or in a parent path is not a source. Never silently include another source.
+            names = [bare(p.get("usual", {}).get(f) or os.path.basename(f)) for f, _ in p["from"]]
+            sources = set().union(*names)
+            if folders or want & sources:
+                if not folders <= sources <= want or len(names) > len(sources):
+                    return False
+            return want - folders <= bare(f"{self.line(p)} {' '.join(f for f, _ in p['from'])}")
+
+        hit = [p for p in every if matches(p)]
+        if every and (not hit or len(hit) > 1 and not step.get("all")):
             raise Trouble(f"which one? There is {'; '.join(self.line(p) for p in every)}")
         return hit
 
     def now(self, step):
         hit = self.pick(step)
         return " ".join(self.go(p) for p in hit) or "No backup is set up yet. Say what to back up, where to and when."
+
+    def verify(self, step):
+        hit = self.pick(step)
+        if len(hit) != 1:
+            return "Name one backup to check." if hit else "No backup is set up to check."
+        p, check = hit[0], self.host.terppilot.check
+        if self.moved(p):
+            return "A folder has moved since the backup was set up. I could not check it."
+        counts, left, links = Counter(), [], []
+        try:
+            check()
+            root, base = copies.find(p)
+            for top, name in p["from"]:
+                try:
+                    counts.update(copies.verify(top, base, name, left, links, check))
+                except OSError:
+                    counts["unreadable"] += 1
+            check()
+            if copies.find(p)[0] != root:
+                raise copies.Away()
+        except copies.Away:
+            return "I could not check the backup. The drive is not connected or its folder is gone."
+        if not counts and not left and not links:
+            return "I found no original files to check."
+        counts["unreadable"] += len(left)
+        matches = some(counts.pop("match", 0), "match", "matches")
+        rest = [f"{n:,} {why}" for why, n in counts.items() if n]
+        if links:
+            rest.append(some(len(links), "link skipped", "links skipped"))
+        return f"I found {listed([matches, *rest])}. Nothing was changed."
 
     def drop(self, step):
         hit = self.pick(step)
@@ -499,14 +548,23 @@ class Backup:
         except (OSError, ValueError, KeyError, TypeError):
             return ""
 
+    @staticmethod
+    def missed(p, r, t):
+        """Windows tried to start it, but it wrote nothing. The very first start can be in the same second as the plan."""
+        if t and t["last"] and not t["running"]:
+            at = t["last"].timestamp()
+            if at >= int(p["made"]) and at > r.get("ended", 0) + 30 and time.time() - at > 60:
+                return f"Windows started the backup of {p['what']} {moment(at)}, and nothing came of it{': ' * bool(t['trouble'])}{t['trouble']}."
+        return ""
+
     def last(self, p, now):
         r, there = self.came(p), (now or {}).get(str(p["id"]))
         if now is not None and not (there and there["on"]):
             return f"But it is {'switched off in' if there else 'gone from'} Windows' scheduler, so it does not run."
         if r and "ended" not in r and self.alive(r):
             return "It is running now" + (f", {r['done']:,} of {some(r['of'], 'file')} are done." if "of" in r else ".")
-        came = self.words(p, r) + " " if "ended" in r else "The last run broke off. " if r else ""
-        return came + (f"The {'next' if r else 'first'} one is {moment(there['next'])}." if there and there["next"] else "")
+        came = self.missed(p, r, there) or (self.words(p, r) if "ended" in r else "The last run broke off." if r else "")
+        return " ".join(filter(None, [came, f"The {'next' if came else 'first'} one is {moment(there['next'])}." if there and there["next"] else ""]))
 
     # ---- what came of it ---------------------------------------------------------
     @staticmethod
@@ -557,10 +615,10 @@ class Backup:
         if here and (said := self.spoiled()):
             self.tell(said, True, 0, True)
         for p in list(self.plans.values()):
-            r, t, said, loud, now = self.came(p), (there or {}).get(str(p["id"])), "", True, time.time()
+            r, t, said, loud = self.came(p), (there or {}).get(str(p["id"])), "", True
             if r and "ended" not in r and not self.alive(r):        # the PC went off, or somebody ended it
                 r = self.came(p)                # it can have ended between the two looks
-                if "ended" not in r:
+                if r and "ended" not in r:
                     r = dict(r, ended=r["began"], trouble="it broke off before it was done")
                     copies.write(self.dir / f"{p['id']}.result.json", r)
             new, ring = r.get("ended") and r["ended"] != p.get("told"), True          # ring: Windows has no notification of it yet
@@ -571,8 +629,8 @@ class Backup:
                 said, loud, ring = self.heard_of(p, r), must or asked, "pid" in r         # with that it broke off, and had no time to tell Windows
             elif there is not None and not (t and t["on"]) and not p.get("gone"):
                 said, p["gone"] = f"The backup of {p['what']} is {'switched off in' if t else 'gone from'} Windows' scheduler, so it does not run. Set it up again if you still want it.", True
-            elif t and t["last"] and not t["running"] and (at := t["last"].timestamp()) > max(p["made"], r.get("ended", 0), p.get("lost", 0)) + 30 and now - at > 60:
-                said, p["lost"] = f"Windows started the backup of {p['what']} {moment(at)}, and nothing came of it{': ' * bool(t['trouble'])}{t['trouble']}.", at
+            elif (missed := self.missed(p, r, t)) and t["last"].timestamp() != p.get("lost"):
+                said, p["lost"] = missed, t["last"].timestamp()
                 p.pop("asked", None)
             if news and here:
                 p["moved"], loud, ring = moved, True, True
@@ -633,6 +691,8 @@ class Backup:
             return None
         if LIST.fullmatch(t) or self.plans and PLANNED.fullmatch(t):
             return Sure(do="backup", act="list", **({"jobs": True} if re.search("job|task|schedul", t) else {}))
+        if m := VERIFY.fullmatch(t):
+            return Sure(do="backup", act="verify", what=" ".join(filter(None, (m["a"], m["b"]))))
         said, at = parted(t)
         if ONE.search(said):
             return None                         # "back up the video" is about the one he watches, and one document is not all of them
@@ -656,7 +716,7 @@ class Backup:
         return "\n".join([self.MORE] + ["Backups set up: " + "; ".join(self.line(p) for p in self.plans.values())] * bool(self.plans))
 
     def told(self, s):
-        return dict(list="Looked at the backups", now="Started the backup", drop="Changed the backups").get(str(s.get("act")), "Set up the backup")
+        return dict(list="Looked at the backups", verify="Checked the backup", now="Started the backup", drop="Changed the backups").get(str(s.get("act")), "Set up the backup")
 
     def stop(self):
         """What copies goes on: it does nothing in front of him. "Stop my backup" ends it."""

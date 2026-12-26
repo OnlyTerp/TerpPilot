@@ -42,7 +42,7 @@ if __name__ == "__main__":
     sys.modules["start"] = sys.modules[__name__]        # app.py takes sorry() from there, and it has to be this one, which knows about the repair
     os.chdir(HERE.parent)                       # as the icon does. start.cmd may be called from a folder full of downloads, and Python looks there first for claude, codex or winget
     plan = HERE.parent / ".update/plan.json"    # a new version was being put in place. If that was cut off, all files go back first, see swap.py
-    torn, half = plan.exists(), plan.with_name("half")
+    torn, half = plan.exists() or plan.with_name("spare.json").exists(), plan.with_name("half")
     if half.exists() and not os.environ.get("TERPPILOT_TRYING"):       # mixed files may well start, and then go wrong somewhere else. If he says no, he can still work with it
         try:
             import _winapi
@@ -60,6 +60,9 @@ if __name__ == "__main__":
             runpy.run_path(str(HERE / "app.py"), run_name="__main__")
     except Exception as e:                      # a part is missing or broken. Later trouble the app shows by itself
         if os.environ.get("TERPPILOT_TRYING"):  # and a new version that does not start is taken back
+            sys.exit(1)
+        if type(e).__name__ == "Changed":
+            box(f"TerpPilot could not undo an interrupted update because {e}. I left the file and the recovery copies in {plan.parent} alone. Back up your edits before repairing the installation.", 0x30)
             sys.exit(1)
         if type(e).__name__ == "Held":
             box(f"An update of TerpPilot was cut off, and {e}. Close that program, or restart the PC, and start TerpPilot again. Then all is as it was before the update.", 0x30)
