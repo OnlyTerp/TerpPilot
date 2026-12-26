@@ -366,6 +366,13 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Open the draft and", "do not send it until I get back from lunch", "Open the draft and do not send it until I get back from lunch", "Send"),
             ("Open the draft and", "don't send it", "Open the draft and don't send it", "Send"),
             ("Open the draft and", "And… don’t send it,", "Open the draft And… don’t send it,", "Send"),
+            ("Open the draft and", "And—don’t send it.", "Open the draft And—don’t send it.", "Send"),
+            ("Open the draft and", "And – and—don’t send it until I ask you to", "Open the draft and—don’t send it until I ask you to", "Send"),
+            ("Open the draft and", "And, and don’t send it until I get back", "Open the draft and don’t send it until I get back", "Send"),
+            ("Open the draft and", "And… and, and don't send it", "Open the draft and don't send it", "Send"),
+            ("Show me my most recent saved draft and", "do not send it until I tell you to", "Show me my most recent saved draft and do not send it until I tell you to", "Send"),
+            ("Please, open the draft and", "don’t send it until I ask you to", "Please, open the draft and don’t send it until I ask you to", "Send"),
+            ("Open the draft and", "Please, don’t send it until I ask you to", "Open the draft and Please, don’t send it until I ask you to", "Send"),
             ("Open the draft and", "don’t send it until I tell you to", "Open the draft and don’t send it until I tell you to", "Send"),
             ("Open the draft and", "don’t send it until I tell you to.", "Open the draft and don’t send it until I tell you to.", "Send"),
             ("Open the draft and", "don’t send it until I tell you to…", "Open the draft and don’t send it until I tell you to…", "Send"),
@@ -379,6 +386,7 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             let goal = pending.take(rest, listening: true)
             #expect(goal == full)
             #expect(!pending.waiting())
+            #expect(Gate.forbids(blocked, full))
             #expect(Gate.ruledOut(Step(["do": "click", "id": 1]), Fake([button(blocked)]), goal: goal ?? "") != nil)
         }
     }
@@ -428,6 +436,13 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
     }
     @Test func theObjectOfToWasAlreadyNamed() {
         for text in ["Show me all the newsletters I subscribed to", "Find the people I spoke to",
+                     "Do not send it until I tell you to", "Don’t call Sam until I ask you to",
+                     "Open the draft but please don’t send it until I ask you to",
+                     "Open the latest draft, but don’t send it until I ask you to",
+                     "Please, don’t send it until I ask you to",
+                     "Open the draft, don’t send it until I tell you to",
+                     "Open the draft — please do not send it until I tell you to.",
+                     "View the report; never share it until I ask you to",
                      "List the channels I’m subscribed to", "Open the folder you saved it to", "Show me all the emails I replied to"] {
             var pending = Words.Beginning()
             #expect(Words.stump(text) == nil, "\(text)")
@@ -443,6 +458,11 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Send X to", "Alex", "Send X to Alex"),
             ("Send this to", "Alex", "Send this to Alex"),
             ("I want you to", "open Notes", "I want you to open Notes"),
+            ("Type this reminder: Don’t reply until I ask you to", "review the draft", "Type this reminder: Don’t reply until I ask you to review the draft"),
+            ("Write this note, do not send it until I tell you to", "call Alex", "Write this note, do not send it until I tell you to call Alex"),
+            ("Keep Do Not Disturb on until I ask you to", "start the call", "Keep Do Not Disturb on until I ask you to start the call"),
+            ("Keep “Do Not Disturb” on until I ask you to", "call Sam", "Keep “Do Not Disturb” on until I ask you to call Sam"),
+            ("Show “do not send it” until I tell you to", "hide the note", "Show “do not send it” until I tell you to hide the note"),
             ("Send this email to…", "Dana", "Send this email to Dana"),
             ("I subscribed to", "the newsletter", "I subscribed to the newsletter"),
             ("I already sent it to", "Sam", "I already sent it to Sam"),
@@ -462,6 +482,7 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         let at = Date()
         for (first, rest, full) in [
             ("I want you to look at the files on my screen and", "and tell me which one is the oldest", "I want you to look at the files on my screen and tell me which one is the oldest"),
+            ("Open Notes and", "and, and type “and and”", "Open Notes and type “and and”"),
             ("I want you to look at the files on my screen to", "to see which one is the oldest", "I want you to look at the files on my screen to see which one is the oldest"),
             ("I want you to look at the files on my screen and,", "and tell me which one is the oldest", "I want you to look at the files on my screen and tell me which one is the oldest"),
             ("I want you to look at the files on my screen to;", "to see which one is the oldest", "I want you to look at the files on my screen to see which one is the oldest")
@@ -478,6 +499,9 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Open Notes and", "and what time is it?"),
             ("Open Notes and", "and don't open that"),
             ("Open Notes and", "and stop"),
+            ("Open the draft and", "And, and stop"),
+            ("Open the draft and", "and, and, and could you open Notes?"),
+            ("Open the draft and", "and, and don’t open it"),
             ("I want you to", "to cancel"),
             ("Compare the files to", "to what time is it?")
         ] {
@@ -488,6 +512,7 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             #expect(Words.whole(first, next) == next)
         }
         #expect(Tongue.en.isStop("And stop!"))
+        #expect(Tongue.en.isStop("And, and stop!"))
         for text in ["to stop", "and stop by the store", "and don't stop", "type and stop"] {
             #expect(!Tongue.en.isStop(text), "\(text)")
         }
