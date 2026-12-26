@@ -327,8 +327,10 @@ def named_drives():
             h.ask(stop)
             check("only Elements was shown and stopped", "Elements (E:)" in h.cards[-1][0] and "Passport" not in h.cards[-1][0] and list(b.tasks.rows) == ["2"], h.cards)
             add(3, "E", 101, "Elements"); add(4, "E", 101, "Elements")
-            b.plans["3"].update(root=r"E:\Docs", where=r"E:\Docs")
-            b.plans["4"].update(root=r"E:\Photos", where=r"E:\Photos", what="Pictures", **{"from": [[str(top / "Pictures"), "Pictures"]]})
+            for key, name in (("3", "Docs"), ("4", "Photos")):
+                folder = str(Path(b.plans[key]["root"]) / name)
+                b.plans[key].update(root=folder, where=folder)
+            b.plans["4"].update(what="Pictures", **{"from": [[str(top / "Pictures"), "Pictures"]]})
             mounted.clear(); mounted.update(E=(101, "Elements"), F=(202, "Passport"))
             bulk = "Stop all backups to drive E"
             check("one drive with several folders still needs 'all'", refuses(lambda: b.pick(dict(to="drive E")), "which"))
@@ -338,7 +340,7 @@ def named_drives():
             mounted["E"] = (101, "Elements")
             h.ask(bulk)
             check("both folders on that drive alone appear on the card and leave the schedule",
-                  list(b.tasks.rows) == ["2"] and all(f in h.cards[-1][0] for f in (r"E:\Docs", r"E:\Photos")) and "Passport" not in h.cards[-1][0], h.cards[-1])
+                  list(b.tasks.rows) == ["2"] and all(f in h.cards[-1][0] for f in ("Docs", "Photos")) and "Passport" not in h.cards[-1][0], h.cards[-1])
     finally:
         b.close()
 
