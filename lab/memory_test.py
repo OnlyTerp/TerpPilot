@@ -146,6 +146,24 @@ def one_goes():
     r.says("Forget the note about a ruler"); check("two long notes he wrote himself: only the one he named goes", n.all() == [long + "a book"], n.all())
 
 
+def birthdays():
+    r = Room("birthdays"); n = r.m.notes
+    r.says("Remember that my birthday is May 3, 1990")
+    step, _ = r.says("Remember that my birthday is June 5, 1990")
+    check("a corrected birthday before 2000 replaces the old one", n.all() == ["My birthday is June 5, 1990"] and step.get("instead") == "My birthday is May 3, 1990", (step, n.all()))
+    r.back(); check("undo restores the original birthday", n.all() == ["My birthday is May 3, 1990"], n.all())
+    old = "My sister's birthday is May 3rd, 1990"
+    for date in ("on the 29th of February, 1996", "Feb. 29th, 2000", "21st Sept. 1987", "May the twenty-first, 1974"):
+        note = "My sister's birthday is " + date
+        n.save([old]); r.says("Remember that " + note, dict(do="remember", note=note))
+        check(f"a real birthday: {date}", n.all() == [note], n.all())
+    for fact in ("My birthday is June 5th, 1990", "My sister's birthday is a holiday", "My sister's birthday is May 3, 1990 and she likes tulips",
+                 "My sister's birthday is February 29, 1900", "My sister's birthday is 29 February 1995", "My sister's birthday is April 31st, 1990",
+                 "My sister's birthday is May 3, 0000", "My sister's birthday is May 3 2000 1990"):
+        n.save([old]); r.says("Remember that " + fact, dict(do="remember", note=fact))
+        check(f"no correction to the date: {fact}", n.all() == [old, fact], n.all())
+
+
 def as_he_talks():
     """Thanks, hums, British spelling and turns of phrase: the right note is kept, replaced and forgotten, and where it is not sure nothing is."""
     r = Room("as he talks"); n, quick = r.m.notes, lambda t: r.host.quick(t, None) or {}
@@ -413,5 +431,5 @@ def on_a_page(real):
 
 
 if "page" in sys.argv or "claude" in sys.argv: on_a_page("claude" in sys.argv)
-else: [f() for f in (notes, selection, one_goes, as_he_talks, every_way, only_his, small, ways, corrections, whole, broken_off)]
+else: [f() for f in (notes, selection, one_goes, birthdays, as_he_talks, every_way, only_his, small, ways, corrections, whole, broken_off)]
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)

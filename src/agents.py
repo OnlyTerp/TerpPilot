@@ -344,6 +344,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         self.kept, self.partly = [], None       # messages for chats that are closed; what a send that worked only in part has delivered
         self.file = file or (None if hub else Path(host.data) / "agents_open.json")      # what is not finished outlives this program
         self.was = self.left()                  # what the last run left open. Read now: later the file also holds what he asked since the start, and that would be waited for twice
+        self.can_resume = self.was is not None  # a later Forget can read the file, but must never activate its messages
         self.lock, self.number, self.keeper = threading.RLock(), 0, None
         self.known, self.fresh = [], 0.0        # the last list
         self.meant = None                       # (the conversation that was spoken of last, when): that is where "go there" leads
@@ -736,8 +737,12 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         jobs = [(k, c, self.pool.submit(self.deliver, c, text, act != "send", team=team, said=said, asked=asks[k])) for k, c in found.items() if k not in had]
         good, bad, failed, there = [f"{self.name(found[k])} has it already" for k in had if k in found], [], [], set(had)
         for n, e in shut.items():
-            self.keep(e.app, n, None, text, act != "send", ask=asked[n])     # his yes was for the app; which chat it will be shows only when it opens
-            bad.append(f"{e}. {LATER}")
+            try:
+                self.keep(e.app, n, None, text, act != "send", ask=asked[n])     # his yes was for the app; which chat it will be shows only when it opens
+            except pc.Trouble as why:
+                bad.append(f"{e}. {why}")       # still collect the other receipts so a retry can't send twice
+            else:
+                bad.append(f"{e}. {LATER}")
         for k, c, j in jobs:
             try:
                 good.append(f"{self.name(c)} {j.result()}")
@@ -1308,23 +1313,26 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         self.arrived(conv, text, spoken(text.split("\n")[0]) if "\n" in text else brief(text, 600, 600))
 
     # ---- what is not finished ---------------------------------------------
-    def save(self, *, prune=True):
+    def save(self, *, prune=True, adding=None):
         """Open messages and answers, so that a restart loses none. Gone from the disk as soon as nothing is open."""
-        if not self.file or self.off.is_set():
-            return
         with self.lock:
+            if not self.file or self.off.is_set():
+                return False
             if self.was is None:
                 return False                    # a held or damaged queue is not an empty one
             old = {k: [x for x in self.was[k] if not prune or time.time() - x[at] < KEEP] for k, at in (("kept", "at"), ("open", "since"))}      # not taken up yet
             now = dict(kept=old["kept"] + self.kept, open=old["open"] + [dict({k: x.get(k) for k in ("conv", "receipt", "since", "owed")}, shut=x["turn"].shut) for x in self.open.values() if x["what"] == "answer"])
+            if adding is not None:
+                now["kept"].append(adding)
             try:
                 if now["kept"] or now["open"]:
                     pc.keep(self.file, json.dumps(now, ensure_ascii=False, default=str))
                 else:
                     self.file.unlink(missing_ok=True)
                 return True
-            except (OSError, pc.Trouble, RuntimeError) as e:    # RuntimeError: an app wrote into its receipt just now
+            except (OSError, pc.Trouble, RuntimeError, TypeError, ValueError) as e:    # RuntimeError: an app wrote into its receipt just now
                 self.host.log("note", text=f"agents.save: {e!r}"[:200])
+                return False
 
     def left(self):
         return self.saved(self.file)
@@ -1356,10 +1364,15 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
     def resume(self):
         rows = {(r["app"], r["id"]): r for a in self.known for r in a["rows"]}
         with self.lock:                         # nothing is saved in between, or a program that ends right here would lose them
-            if self.was is None:
+            if not self.can_resume or self.was is None or self.off.is_set():
                 return
-            was, self.was = self.was, dict(kept=[], open=[])
+            self.can_resume = False
+            # follow() can call save() under this same lock. Leave the complete
+            # file alone until every saved row has been accounted for.
+            was, self.was = self.was, None
             self.take_up(was, rows)
+            self.was = dict(kept=[k for k in was["kept"] if k["app"] not in self.hub.apps],
+                            open=[x for x in was["open"] if x["conv"]["app"] not in self.hub.apps])
 
     def take_up(self, was, rows):
         young = lambda t: time.time() - t < KEEP
@@ -1372,18 +1385,29 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                             turn=self.book(c, x["receipt"]["text"], True, at=x["since"], windows=agentlog.BEFORE[bool(x.get("shut"))]))
         for k in was["kept"]:
             if k["app"] in self.hub.apps:
-                self.keep(k["app"], k["name"], k, k["text"], k["answer"], at=k["at"], ask=True, shut=bool(k.get("shut")))
+                self._hold(dict({key: k[key] for key in ("app", "name", "id", "text", "answer", "at")},
+                                ask=True, shut=bool(k.get("shut"))), restored=True)
 
     def keep(self, app, name, conv, text, answer, **more):
         """A message for a chat that is not open now. ask: he is asked before it goes out, because it comes from the disk or he has not seen for which chat it is."""
         k = dict(dict(app=app, name=name, id=conv and conv["id"], text=text, answer=answer, at=time.time(), shut=agentlog.Turn(text).shut), **more)
+        self._hold(k, restored=False)
+
+    def _hold(self, k, *, restored):
+        def key(x):
+            return x["app"], x["id"] or x["name"], x["text"]
         with self.lock:
-            if not any((x["app"], x["id"] or x["name"], x["text"]) == (app, k["id"] or name, text) for x in self.kept):
+            if self.off.is_set() or (self.was is None and not restored):
+                raise pc.Trouble("I could not check the saved messages. I did not queue this one. Reopen TerpPilot and check what is waiting before trying again.")
+            if not any(key(x) == key(k) for x in self.kept):
+                # An existing worker reads kept without taking this lock. Publish
+                # only after the complete replacement is safely on disk.
+                if self.file and not restored and not self.save(adding=k):
+                    raise pc.Trouble("I could not save this message. I did not queue it. Check disk space and file access before trying again.")
                 self.kept.append(k)
             if not (self.keeper and self.keeper.is_alive()):
                 self.keeper = threading.Thread(target=self.hand_over, daemon=True)
                 self.keeper.start()
-        self.save()
 
     def still_open(self, conv):
         """A yes for a waiting message belongs to the chat and project he saw. Use its current connection."""
