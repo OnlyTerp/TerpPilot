@@ -50,6 +50,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **What you had copied is still there** after it draws or pastes for you: text, pictures, files and Excel cells, also when you stop it halfway.
 - **"Sent" comes as soon as your message stands in the chat.** A chat with an AI says "Working..." while it answers, and TerpPilot waited ten seconds for that to end. "Sending..." and "Queued" are still waited for.
 - **One press counts once in a browser.** Enter sent some forms twice, pressed a button twice and made two line breaks, and space wrote two spaces.
+- **Menus, sliders, Java programs and scrolling: only what you asked.** A command is not taken for a menu, text goes into the Java window you clicked in, and scrolling that you stop at once does not begin after all.
 - **You can type in another program meanwhile.** A shift, ctrl or alt that you held there changed its keys for the browser behind it: enter became ctrl+enter, which sends in many mails, and ctrl+a opened the search for tabs.
 - **Short commands start sooner,** "set the copies to twelve" and "check the gift wrap box" need no model any more, and the bar says at once what it is opening.
 - **Its name can stand in front of anything, and an uh in the middle does no harm.** "Hey TerpPilot, uh, next song."
