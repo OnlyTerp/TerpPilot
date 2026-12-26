@@ -18,10 +18,14 @@ import time
 
 import page                                 # first: it decides how COM runs in this program
 import comtypes
+import brain as brains
+import helper
 import gaming
 import native
 import sent
+import spare
 import words
+import parts
 from pilot import SHELL_WINDOW, Stop
 from listen import sentences, whole
 from outside import PRIVATE as SAFES          # password managers
@@ -486,8 +490,12 @@ class Reader:
             text = f"He marked this:\n{marked[:20_000]}\n\nWhat stands around it:\n{got.text[max(0, at - 1200):at + len(marked[:20_000]) + 1200] if at >= 0 else got.near[:2000]}"
         self.respond(got, ask, about, text, window, turn)
 
-    def room(self):
+    def room(self, start=True):
+        """start: False when another model answers. Then this one is not started, which takes seconds and a question to it, only to hear how much it takes."""
         mind = self.host.brain("read")
+        if mind.real is None and not start:
+            long, slow = brains.holds((spare.setup("brain") or parts.now())["brain"])
+            return SMALL if slow else min(MOST, int(.8 * long))
         if mind.real is None:                   # only a model that is there can tell how much it takes
             mind.warm()
         real = mind.real
@@ -498,7 +506,7 @@ class Reader:
         rows = window.describe()
         try:
             got = self.read(window, 2)
-            text, part = pick(got.text, ask, got.near, self.room())
+            text, part = pick(got.text, ask, got.near, self.room(False))
         except Exception:                       # only ever a help: what shows is there already
             return rows[:20_000]
         if len(text) < 1.2 * len(rows):
@@ -521,8 +529,10 @@ class Reader:
         mind = self.host.brain("read")
         again = lambda: mind.real is not None and not mind.lock.locked() and not mind.real.gone() and self.known == (mind.real, text)      # else it may get a new conversation, which has read nothing
         ask_with = lambda look: self.question(got, ask, about, text, look, gaps, long, again())
-        out, none, spoken = self.write(ask_with(look), turn, self.picture(window) if look else None, more)
-        self.known = mind.real, text
+        out, none, spoken = about == "sum" and not look and self.lent(self.question(got, ask, about, text, look, gaps, long, False), turn) or (None, None, None)
+        if out is None:
+            out, none, spoken = self.write(ask_with(look), turn, self.picture(window) if look else None, more)
+            self.known = mind.real, text
         if none and more:          # the text does not have it, but a picture on the page might
             gaps.append("the pictures on it only as far as they show")
             out, none, spoken = self.write(ask_with(True), turn, self.picture(window), False)
@@ -546,7 +556,25 @@ class Reader:
                 ("" if about == "error" else "Use only what stands above and guess nothing. ") +
                 f"If the answer is not in it, begin with {NOTHING} and say in one sentence what " + ("you did not find in the parts you read" if long else "it does not say") + (" or what you cannot make out." if look else "."))
 
-    def write(self, text, turn, picture, hold):
+    lender = "read"             # whose conversation the open question is in
+
+    def lent(self, text, turn):
+        """The helper sums it up, if there is one, see helper.py. Nothing when the usual model has to: it did not answer, or found nothing in it."""
+        x = helper.mind(self.host, len(text))
+        if not x:
+            return None
+        try:
+            done = self.write(text, turn, None, True, "help")
+        except (Trouble, helper.Halt, brains.Refused):
+            raise
+        except Exception as e:
+            if getattr(e, "said", ""):          # half of it is said already, and another model would begin anew
+                raise
+            helper.failed(self.host, x, e)
+            return None
+        return done if done[0] and not done[1] else None
+
+    def write(self, text, turn, picture, hold, kind="read"):
         """Asks the model, and says the first sentence as soon as it stands. Gives (the answer, was it not there, how much of it is said already).
         With hold, "it is not there" is not said yet."""
         self.still(turn)
@@ -563,15 +591,16 @@ class Reader:
                 if len(parts) > 1:
                     first = parts[0]
                     self.say(first)
-        self.asking = True
+        self.asking, self.lender = True, kind
         try:
-            out = self.host.brain("read").ask(text, feed, picture)["final"].strip()
-        except Exception:
+            out = self.host.brain(kind).ask(text, feed, picture)["final"].strip()
+        except Exception as e:
             if self.turn != turn:
                 raise Trouble("stopped")
+            e.said = first
             raise
         finally:
-            self.asking = False
+            self.asking, self.lender = False, "read"
         return " ".join(clean(out).split()), out.startswith(NOTHING), first
 
     # ---- saying it ------------------------------------------------------------------
@@ -632,7 +661,7 @@ class Reader:
         self.turn += 1
         self.fixing = 0
         if self.asking:
-            self.host.brain("read").drop()
+            self.host.brain(self.lender).drop()
             self.warm = None                    # the next one is started while nobody waits for it
 
     def close(self):

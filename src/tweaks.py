@@ -88,14 +88,14 @@ CALLED = [(re.compile(rf"(?:(?:the|my|all|all the|all of the|those|these|any) )?
     (r"seconds (?:in|on) (?:the |my )?(?:taskbar |windows )?(?:clock|taskbar)|(?:clock|taskbar) seconds", "seconds", False, WANT), (r"end task (?:in|on|for|button on) (?:the )?taskbar(?: menu)?", "end", False, WANT),
     (r"recent(?:ly used)? files (?:in|from) (?:the )?(?:start(?: menu)?|(?:file )?explorer|windows)(?: and (?:the )?(?:start(?: menu)?|(?:file )?explorer))?", "recent", False),
     (r"(?:file )?explorer (?:always )?(?:open|opens|opening|start|starts)(?: up)? (?:on|at|in|to|with) this pc", "this", False, LET), (r"(?:file )?explorer (?:always )?(?:open|opens|opening|start|starts)(?: up)? (?:on|at|in|to|with) home", "this", True, LET),
-    (r"sticky ?keys?(?: (?:question|pop ?up|message|window|shortcut|warning|thing)s?)?", "sticky", False))]
+    (r"sticky ?keys? (?:question|pop ?up|message|window|shortcut|warning|thing)s?", "sticky", False))]
 OFF = r"(?:stop(?: showing(?: me)?| giving me| getting)?|turn off|switch off|shut off|disable|remove|get rid of|hide|kill|block|don't show(?: me)?|i don't want(?: to see)?(?: any)?(?: more)?)"
 ON = "show|turn on|switch on|enable|bring back|give me back|put back|restore"
 END = r"(?: (?:again|back|any ?more|for good|now|always|all the time|too|in windows(?: 1[01])?|on (?:my|this) (?:pc|computer)))*"
 ASKED = [(re.compile(f"{OFF} {rule.pattern}{END}"), re.compile(f"(?:{ON}{verbs}) {rule.pattern}{END}"), re.compile(f"(?:turn|switch) {rule.pattern} (on|off)"), rule) for rule, _, _, verbs in CALLED]
 # What the planner is told when it named something else. No longer than an error may be, and each of them is understood
 SHORT = {"ads": ADS, "tips": TIPS, "file endings": "endings", "hidden files": "hidden", "old right-click menu": "menu", "Start on the left": "left", "Task View": "views", "taskbar search": "search", "clock seconds": "seconds",
-         "taskbar End task": "end", "recent files": "recent", "This PC": "this", "Sticky Keys": "sticky"}
+         "taskbar End task": "end", "recent files": "recent", "This PC": "this", "Sticky Keys question": "sticky"}          # Sticky Keys itself is in ease.py
 TIPS_RULE = next(rule for rule, ids, *_ in CALLED if ids == TIPS.split())
 ABOUT = re.compile(r"\b(?:ads?|adverts?|advert\w+|promotions?|offers|suggest\w+|recommend\w+|tips|facts|remind\w+|nag\w*|annoyances|endings?|extensions?|hidden|click|context|start|task ?view|taskbar|seconds|recent\w*|explorer|sticky ?keys?|welcome|highlights|search|setting up)\b")
 NAG = re.compile(rf"(?:make|tell|get) windows(?: 1[01])? (?:to )?stop (?:nagging|annoying|bugging|bothering)(?: me)?|stop windows(?: 1[01])? (?:from )?(?:nagging|annoying|bugging|bothering)(?: me)?{END}")
