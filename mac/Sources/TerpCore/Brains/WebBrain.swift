@@ -11,7 +11,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
     /// It writes steps, which have to come quickly. `thinks`: the user wants it to think before them all the same.
     private let steps: Bool, thinks: Bool
     public let near: Bool
-    @Locked private var plain = false                       // the server does not know the words for that
+    @Locked private var plain = false                       // the server does not know the extra options
 
     public init(maker: Maker, address: String, key: String, model: String, rules: String, room: Int = 48_000, sees: Bool = true, web: Bool = false, steps: Bool = false, thinks: Bool = true) {
         near = maker == .openai && key.isEmpty && Self.isHome(address); self.steps = steps; self.thinks = thinks
@@ -121,7 +121,10 @@ public final class WebBrain: Brain, @unchecked Sendable {
             if extras {
                 body["temperature"] = 0.3
                 if most == nil { body["stream_options"] = ["include_usage": true] }          // tells whether it read all of it
-                if !thinks { body["reasoning_effort"] = "none"; body["chat_template_kwargs"] = ["enable_thinking": false] }          // the one is for Ollama and the like, the other for vLLM and SGLang
+            }
+            if noThinking {
+                body["reasoning_effort"] = "none"
+                if Self.isHome(address) { body["chat_template_kwargs"] = ["enable_thinking": false] }          // for vLLM and SGLang on this Mac or the home network
             }
         }
         r.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)          // the same bytes for the same question
@@ -129,6 +132,8 @@ public final class WebBrain: Brain, @unchecked Sendable {
     }
 
     private var extras: Bool { near && steps && !plain }
+    private var noThinking: Bool { maker == .openai && steps && !thinks && !plain }
+    private var options: Bool { extras || noThinking }
 
     // MARK: before the question
 
@@ -142,7 +147,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
     /// Something nobody waits for. Gives what it wrote, or nothing.
     private func aside(_ text: String, _ most: Int) async -> String? {
         for _ in 0..<2 {
-            let had = extras
+            let had = options
             guard let r = try? request(text, nil, most: most), let (d, a) = try? await URLSession.shared.data(for: r, delegate: Stay()), let code = (a as? HTTPURLResponse)?.statusCode else { return nil }
             if code == 400 || code == 422, had { plain = true; continue }
             guard code == 200, let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let c = (o["choices"] as? [[String: Any]])?.first else { return nil }
@@ -252,7 +257,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
     }
 
     public func ask(_ text: String, picture: Data?, onText: @escaping @Sendable (String) -> Void) async throws -> String {
-        let r = try request(text, picture), maker = maker, who = host, model = name, elsewhere = Self.inNetwork(address), extras = extras, habit = habit
+        let r = try request(text, picture), maker = maker, who = host, model = name, elsewhere = Self.inNetwork(address), extras = extras, options = options, habit = habit
         let (mine, first, sent) = lock.withLock { (age, talk.first?["content"] as? String, rules.count + text.count + talk.reduce(0) { $0 + (($1["content"] as? String)?.count ?? 0) }) }
         let job = Task { () throws -> String in
             var all = "", hidden = Hidden(), wrote = "", looked = 0, tokens: Int?, end: String?, closed = false
@@ -276,7 +281,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
                 guard code == 200 else {
                     var why = ""
                     for try await l in bytes.lines { why += l; if why.count > 2000 { break } }
-                    if extras, code == 400 || code == 422 { throw Unknown() }
+                    if options, code == 400 || code == 422 { throw Unknown() }
                     throw Self.failure(maker, why, status: code)
                 }
                 for try await l in Whole(bytes: bytes) {

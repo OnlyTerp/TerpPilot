@@ -195,16 +195,73 @@ private final class Mock: @unchecked Sendable {
 }
 @Suite struct TheUsersServer {
     private final class Got: @unchecked Sendable { @Locked var all: [String] = [] }
-    private func brain(_ at: String, _ m: String, thinks: Bool = false) -> WebBrain { WebBrain(maker: .openai, address: at, key: "", model: m, rules: "R", steps: true, thinks: thinks) }
+    private func brain(_ at: String, _ m: String, thinks: Bool = false, key: String = "") -> WebBrain { WebBrain(maker: .openai, address: at, key: key, model: m, rules: "R", steps: true, thinks: thinks) }
 
     @Test func withoutThinking() async throws {
         let s = Mock { _ in (200, ["ok"], 0) }, at = await s.start(); _ = try await brain(at, "a").ask("q", picture: nil) { _ in }; _ = try await brain(at, "b", thinks: true).ask("q", picture: nil) { _ in }
         #expect(s.asked[0]["reasoning_effort"] as? String == "none"); #expect(s.asked[1]["reasoning_effort"] == nil); #expect(s.asked[1]["temperature"] != nil)
+        #expect((s.asked[0]["chat_template_kwargs"] as? [String: Bool]) == ["enable_thinking": false]); #expect(s.asked[0]["temperature"] != nil)
+    }
+    @Test func withoutThinkingForAKeyedSelfHostedServer() async throws {
+        let s = Mock { _ in (200, ["ok"], 0) }, at = await s.start()
+        _ = try await brain(at, "a", key: "test-token").ask("q", picture: nil) { _ in }
+        _ = try await brain(at, "a", thinks: true, key: "test-token").ask("q", picture: nil) { _ in }
+        #expect(s.asked.count == 2)
+        #expect(s.asked[0]["reasoning_effort"] as? String == "none")
+        #expect((s.asked[0]["chat_template_kwargs"] as? [String: Bool]) == ["enable_thinking": false])
+        #expect(s.asked[0]["temperature"] == nil); #expect(s.asked[0]["stream_options"] == nil)
+        #expect(s.asked[1]["reasoning_effort"] == nil)
+        #expect(s.asked[1]["chat_template_kwargs"] == nil)
+        #expect(s.asked[1]["temperature"] == nil); #expect(s.asked[1]["stream_options"] == nil)
+    }
+    @Test func withoutThinkingCoversEveryOpenAIFormatAddress() throws {
+        for (address, key, home) in [("https://api.example.com/v1", "", false), ("https://api.example.com/v1", "test-token", false), ("http://127.0.0.1:1/v1", "test-token", true)] {
+            let request = try brain(address, "a", key: key).request("q", nil), body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any] ?? [:]
+            #expect(body["reasoning_effort"] as? String == "none", "\(address)")
+            #expect((body["chat_template_kwargs"] as? [String: Bool]) == (home ? ["enable_thinking": false] : nil), "\(address)")
+            #expect(body["temperature"] == nil, "\(address)")
+            #expect(body["stream_options"] == nil, "\(address)")
+        }
+    }
+    @Test func anthropicDoesNotGainOpenAIReasoningOptions() throws {
+        let b = WebBrain(maker: .anthropic, address: "https://api.example.com", key: "test-token", model: "m", rules: "R", steps: true, thinks: false)
+        let body = try JSONSerialization.jsonObject(with: b.request("q", nil).httpBody ?? Data()) as? [String: Any] ?? [:]
+        #expect(body["reasoning_effort"] == nil); #expect(body["chat_template_kwargs"] == nil); #expect(body["temperature"] == nil)
     }
     @Test func aServerThatDoesNotKnowTheWord() async throws {
         let s = Mock { $0["reasoning_effort"] == nil ? (200, ["ok"], 0) : (400, [], 0) }, b = brain(await s.start(), "a")
         #expect(try await b.ask("q", picture: nil) { _ in } == "ok"); _ = try await b.ask("again", picture: nil) { _ in }
         #expect(s.asked.count == 3); #expect((s.asked[2]["messages"] as? [Any])?.count == 4)
+    }
+    @Test(arguments: [400, 422]) func anOnlineServerThatRejectsReasoningEffortIsAskedAgainWithoutIt(_ status: Int) async throws {
+        let s = Mock { $0["reasoning_effort"] == nil ? (200, ["ok"], 0) : (status, [], 0) }, b = brain(await s.start(), "a", key: "test-token")
+        #expect(try await b.ask("q", picture: nil) { _ in } == "ok")
+        #expect(s.asked.count == 2)
+        #expect(s.asked[0]["reasoning_effort"] as? String == "none")
+        #expect((s.asked[0]["chat_template_kwargs"] as? [String: Bool]) == ["enable_thinking": false])
+        #expect(s.asked[1]["reasoning_effort"] == nil); #expect(s.asked[1]["chat_template_kwargs"] == nil); #expect(s.asked[1]["temperature"] == nil)
+        _ = try await b.ask("again", picture: nil) { _ in }
+        #expect(s.asked.count == 3); #expect(s.asked[2]["reasoning_effort"] == nil)
+    }
+    @Test(arguments: [400, 422]) func anOnlineServerThatAlwaysRejectsTheOptionsGetsOnlyOneRetry(_ status: Int) async throws {
+        let s = Mock { _ in (status, [], 0) }, b = brain(await s.start(), "a", key: "test-token")
+        do {
+            _ = try await b.ask("q", picture: nil) { _ in }
+            Issue.record("Expected HTTP \(status) to fail")
+        } catch is Down {}
+        #expect(s.asked.count == 2)
+        #expect(s.asked[0]["reasoning_effort"] as? String == "none")
+        #expect((s.asked[0]["chat_template_kwargs"] as? [String: Bool]) == ["enable_thinking": false])
+        #expect(s.asked[1]["reasoning_effort"] == nil); #expect(s.asked[1]["chat_template_kwargs"] == nil)
+    }
+    @Test(arguments: [401, 500]) func onlineErrorsOtherThanRejectedOptionsKeepTheRequest(_ status: Int) async throws {
+        let s = Mock { _ in (status, [], 0) }, b = brain(await s.start(), "a", key: "test-token")
+        do {
+            _ = try await b.ask("q", picture: nil) { _ in }
+            Issue.record("Expected HTTP \(status) to fail")
+        } catch is Down {}
+        #expect(s.asked.count == (status == 500 ? 2 : 1))
+        #expect(s.asked.allSatisfy { $0["reasoning_effort"] as? String == "none" })
     }
     /// The model writes its thoughts first, and only marks where they end. No step in them may run.
     @Test func thoughts() async throws {
