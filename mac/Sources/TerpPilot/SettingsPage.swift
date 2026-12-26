@@ -65,7 +65,7 @@ struct SettingsPage: View {
                 }
                 Line(title: "Answer out loud", about: "The speaker button on the bar does the same.") { Toggle("Answer out loud", isOn: $terp.prefs.speaks).labelsHidden().toggleStyle(Switch()) }
                 if terp.prefs.speaks {
-                    Line(title: "Voice", about: voices.isEmpty ? "This Mac has no \(terp.prefs.language.english) voice yet. They are free in System Settings, Accessibility, Spoken Content." : "Better ones are free in System Settings, Accessibility, Spoken Content.") {
+                    Line(title: "Mac voice", about: voices.isEmpty ? "This Mac has no \(terp.prefs.language.english) voice yet. They are free in System Settings, Accessibility, Spoken Content." : "Previews use this Mac. This voice also handles approvals and takes over if the reply server is unavailable.") {
                         Picker("Voice", selection: Binding(get: { Voice.best(terp.prefs.voice, terp.prefs.language)?.identifier ?? "" }, set: { terp.prefs.voice = $0; terp.sample($0) })) {
                             ForEach(voices, id: \.identifier) { Text($0.name).tag($0.identifier) }
                         }.labelsHidden().fixedSize()
@@ -82,6 +82,19 @@ struct SettingsPage: View {
             }
             Heading(text: "Hearing")
             SpeechServerSettings(terp: terp)
+            Heading(text: "Spoken replies")
+            Block {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Your Mac speaks by default. If you turn this on, the server below receives the text of replies, reminders and anything you ask Terp to read aloud. Approval prompts stay on this Mac.")
+                        .font(.system(size: 13)).foregroundStyle(Look.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Text("Reply server address").font(.system(size: 13.5)).foregroundStyle(Look.dim).frame(width: 170, alignment: .leading).accessibilityHidden(true)
+                        Box(text: $terp.prefs.speechServer.ttsAddress, hint: "https://example.com/v1").accessibilityLabel("Reply server address")
+                    }
+                    // Only the address field survives an edit. A draft key or an old voice list belongs to one destination.
+                    ReplyServerSettings(terp: terp, address: terp.prefs.speechServer.ttsAddress).id(terp.prefs.speechServer.ttsAddress)
+                }
+            }
             Heading(text: "On screen")
             Block {
                 Line(title: "Show what Terp presses", about: "A pointer of its own glides to each control. Your mouse stays where it is.") { Toggle("Show what Terp presses", isOn: $terp.prefs.pointer).labelsHidden().toggleStyle(Switch()) }
@@ -142,12 +155,9 @@ struct SpeechServerSettings: View {
     @Bindable var terp: Assistant
     @State private var key = ""
     @State private var finding = false
-    @State private var findingVoices = false
     @State private var testing = false
     @State private var pending: Task<Void, Never>?
-    @State private var voicePending: Task<Void, Never>?
     @State private var models: [String] = []
-    @State private var voices: [String] = []
     @State private var note: (ok: Bool, text: String)?
 
     private var keyName: String { Keychain.speechServer(terp.prefs.speechServer.address) }
@@ -168,8 +178,7 @@ struct SpeechServerSettings: View {
 
     private func invalidate() {
         pending?.cancel(); pending = nil
-        voicePending?.cancel(); voicePending = nil
-        finding = false; findingVoices = false; testing = false; models = []; voices = []; note = nil
+        finding = false; testing = false; models = []; note = nil
     }
 
     var body: some View {
@@ -204,27 +213,7 @@ struct SpeechServerSettings: View {
                     if let note {
                         Text(note.text).font(.system(size: 13)).foregroundStyle(note.ok ? Look.lime : Look.red).fixedSize(horizontal: false, vertical: true)
                     }
-                    Toggle("Use speech server for spoken replies", isOn: $terp.prefs.speechServer.ttsEnabled)
-                        .font(.system(size: 13.5))
-                    if terp.prefs.speechServer.ttsEnabled {
-                        field("TTS address", $terp.prefs.speechServer.ttsAddress, "Leave blank to use address above")
-                        HStack(spacing: 8) {
-                            field("Voice", $terp.prefs.speechServer.ttsVoice, "e.g. alloy or server voice")
-                            Button(findingVoices ? "Looking" : "Find voices", action: discoverVoices).buttonStyle(Pill()).disabled(findingVoices || testing)
-                            Button("Test voice") { terp.sample(terp.prefs.voice) }.buttonStyle(Pill())
-                        }
-                        if !voices.isEmpty {
-                            HStack(spacing: 6) {
-                                Text("Voices").font(.system(size: 13)).foregroundStyle(Look.dim).frame(width: 170, alignment: .leading)
-                                Menu(terp.prefs.speechServer.ttsVoice.isEmpty ? voices[0] : terp.prefs.speechServer.ttsVoice) {
-                                    ForEach(voices, id: \.self) { v in Button(v) { terp.prefs.speechServer.ttsVoice = v } }
-                                }.menuStyle(.button).buttonStyle(Pill()).fixedSize()
-                                Spacer(minLength: 0)
-                            }
-                        }
-                        field("TTS model", $terp.prefs.speechServer.ttsModel, "Optional (e.g. tts-1)")
-                    }
-                    Text("Use HTTPS to protect your audio. A key requires HTTPS unless the server runs on this Mac. Changing settings switches the rest of this call to Apple. The new server starts on your next call.")
+                    Text("Use HTTPS to protect your audio. A key requires HTTPS unless the server runs on this Mac. Changing transcription settings switches the rest of this call to Apple. The new server starts on your next call.")
                         .font(.system(size: 12.5)).foregroundStyle(Look.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 2)
@@ -232,7 +221,6 @@ struct SpeechServerSettings: View {
         }
         .onAppear { key = Keychain.get(keyName) }
         .onChange(of: terp.prefs.speechServer.address) { _, _ in invalidate(); key = Keychain.get(keyName) }
-        .onChange(of: terp.prefs.speechServer.ttsAddress) { _, _ in voicePending?.cancel(); voicePending = nil; findingVoices = false; voices = [] }
         .onChange(of: terp.prefs.speechServer.enabled) { _, _ in invalidate() }
         .onDisappear { invalidate() }
     }
@@ -271,7 +259,7 @@ struct SpeechServerSettings: View {
 
     private func testServer() {
         testing = true; note = nil
-        let cfg = terp.prefs.speechServer
+        let cfg = terp.prefs.speechServer.transcription
         let apiKey = Keychain.get(Keychain.speechServer(cfg.address))
         pending = Task {
             let result: (ok: Bool, text: String)
@@ -284,31 +272,121 @@ struct SpeechServerSettings: View {
             }
             guard !Task.isCancelled else { return }
             testing = false; pending = nil
-            if cfg == terp.prefs.speechServer { note = result }
+            if cfg == terp.prefs.speechServer.transcription { note = result }
         }
     }
 
-    private func discoverVoices() {
-        findingVoices = true; note = nil; voices = []
-        let address = terp.prefs.speechServer.effectiveTTSAddress
-        let apiKey = Keychain.get(Keychain.speechServer(address))
-        voicePending = Task {
-            let result: Result<[String], Error>
-            do {
-                try Task.checkCancellation()
-                result = .success(try await SpeechServer.discoverVoices(address: address, apiKey: apiKey))
-            } catch { result = .failure(error) }
-            guard !Task.isCancelled, terp.prefs.speechServer.effectiveTTSAddress == address else { return }
-            findingVoices = false; voicePending = nil
-            switch result {
-            case .success(let found):
-                voices = found
-                if terp.prefs.speechServer.ttsVoice.isEmpty, let first = found.first {
-                    terp.prefs.speechServer.ttsVoice = first
+}
+
+private struct ReplyServerSettings: View {
+    @Bindable var terp: Assistant
+    let address: String
+    @State private var key = ""
+    @State private var saved: Bool?
+    @State private var voices: [String] = []
+    @State private var pending: Task<Void, Never>?
+    @State private var note: String?
+
+    private var current: Bool { address == terp.prefs.speechServer.ttsAddress }
+    private var enabled: Bool { current && terp.prefs.speechServer.ttsEnabled }
+    private var destination: URL? { try? SpeechServer.validatedVoiceURL(address) }
+    private var slot: String { Keychain.speechVoice(address.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if destination != nil {
+                HStack {
+                    label("Reply server key")
+                    Box(text: $key, hint: saved == true ? "Saved in your Keychain" : "Optional, separate from hearing", secret: true)
+                        .accessibilityLabel("Reply server key")
+                    Button(saved == true && key.isEmpty ? "Remove" : "Save", action: saveKey)
+                        .buttonStyle(Pill()).disabled(saved == nil || (key.isEmpty && saved != true))
                 }
-                note = (true, found.isEmpty ? "Connected. Enter a voice name if your server needs one." : "Found \(found.count) voice\(found.count == 1 ? "" : "s").")
-            case .failure(let error):
-                note = (false, (error as? Down)?.description ?? "The speech server could not be reached.")
+                HStack {
+                    label("Voice model")
+                    Box(text: $terp.prefs.speechServer.ttsModel, hint: "Optional, e.g. tts-1").accessibilityLabel("Voice model")
+                }
+                HStack {
+                    label("Server voice")
+                    Box(text: $terp.prefs.speechServer.ttsVoice, hint: "Default is alloy").accessibilityLabel("Server voice")
+                    if enabled {
+                        Button(pending == nil ? "Find voices" : "Looking", action: discover)
+                            .buttonStyle(Pill()).disabled(pending != nil || !key.isEmpty || saved == nil)
+                        if !voices.isEmpty {
+                            Menu("Choose") {
+                                ForEach(voices, id: \.self) { name in
+                                    Button(name) {
+                                        guard enabled, voices.contains(name) else { return }
+                                        terp.prefs.speechServer.ttsVoice = name
+                                    }
+                                }
+                            }.menuStyle(.button).buttonStyle(Pill()).fixedSize()
+                        }
+                    }
+                }
+            }
+            if let note { Text(note).font(.system(size: 13)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true) }
+            Line(title: "Use this server for spoken replies", about: destination?.absoluteString ?? "Enter an HTTPS address or a server on this Mac. Changing the address turns this off.") {
+                Toggle("Use this server for spoken replies", isOn: Binding(get: { enabled }, set: { on in
+                    guard current, !on || (destination != nil && key.isEmpty && saved != nil) else { return }
+                    invalidate()
+                    terp.prefs.speechServer.ttsEnabled = on
+                })).labelsHidden().toggleStyle(Switch()).disabled(!enabled && (destination == nil || !key.isEmpty || saved == nil))
+            }
+        }
+        .task {
+            guard destination != nil else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard current, !Task.isCancelled else { return }
+            let name = slot
+            let haveKey = await Task.detached { !Keychain.get(name).isEmpty }.value
+            guard current, !Task.isCancelled else { return }
+            saved = haveKey
+        }
+        .onChange(of: key) { invalidate() }
+        .onDisappear { invalidate() }
+    }
+
+    private func label(_ title: String) -> some View {
+        Text(title).font(.system(size: 13.5)).foregroundStyle(Look.dim).frame(width: 170, alignment: .leading).accessibilityHidden(true)
+    }
+
+    private func invalidate() {
+        pending?.cancel(); pending = nil; voices = []; note = nil
+    }
+
+    private func saveKey() {
+        guard current, destination != nil, saved != nil else { return }
+        invalidate()
+        let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard key.isEmpty || !value.isEmpty, value.rangeOfCharacter(from: .controlCharacters) == nil else {
+            note = "Check the reply server key."
+            return
+        }
+        guard Keychain.set(slot, value) else {
+            note = "The Keychain could not be changed. The previous key is still in use."
+            return
+        }
+        key = ""; saved = !value.isEmpty
+        terp.applySpeechServer()
+    }
+
+    private func discover() {
+        guard enabled, destination != nil, key.isEmpty, pending == nil else { return }
+        invalidate()
+        let name = slot
+        pending = Task {
+            defer { if !Task.isCancelled { pending = nil } }
+            let apiKey = await Task.detached { Keychain.get(name) }.value
+            guard enabled, !Task.isCancelled else { return }
+            do {
+                let found = try await SpeechServer.discoverVoices(address: address, apiKey: apiKey)
+                guard enabled, !Task.isCancelled else { return }
+                voices = found
+                if found.isEmpty { note = "No voices listed. Enter the voice name manually." }
+            } catch {
+                guard enabled, !Task.isCancelled else { return }
+                note = "Could not list voices. Check the reply server address and key, or enter a voice name manually."
             }
         }
     }

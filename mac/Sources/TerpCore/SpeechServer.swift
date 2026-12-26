@@ -6,21 +6,14 @@ import Foundation
 public struct SpeechServerConfig: Codable, Equatable, Sendable {
     public var enabled = false
     public var address = "http://127.0.0.1:8000/v1" {
-        didSet {
-            if address != oldValue {
-                model = ""
-                if ttsAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ttsModel = ""
-                    ttsVoice = ""
-                }
-            }
-        }    // a model belongs to the previous endpoint
+        didSet { if address != oldValue { model = "" } }    // a model belongs to the previous endpoint
     }
     public var model = ""
     public var ttsEnabled = false
     public var ttsAddress = "" {
         didSet {
             if ttsAddress != oldValue {
+                ttsEnabled = false
                 ttsModel = ""
                 ttsVoice = ""
             }
@@ -29,9 +22,11 @@ public struct SpeechServerConfig: Codable, Equatable, Sendable {
     public var ttsModel = ""
     public var ttsVoice = ""
 
-    public var effectiveTTSAddress: String {
-        let trimmed = ttsAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? address : trimmed
+    // Audio input and spoken replies are separate permissions, even on the same host.
+    public var effectiveTTSAddress: String { ttsAddress.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    public var transcription: SpeechServerConfig {
+        SpeechServerConfig(enabled: enabled, address: address, model: model)
     }
 
     public init(
@@ -46,8 +41,8 @@ public struct SpeechServerConfig: Codable, Equatable, Sendable {
         self.enabled = enabled
         self.address = address
         self.model = model
-        self.ttsEnabled = ttsEnabled
         self.ttsAddress = ttsAddress
+        self.ttsEnabled = ttsEnabled
         self.ttsModel = ttsModel
         self.ttsVoice = ttsVoice
     }
@@ -58,8 +53,8 @@ public struct SpeechServerConfig: Codable, Equatable, Sendable {
         if let v = try? c.decode(Bool.self, forKey: .enabled) { enabled = v }
         if let v = try? c.decode(String.self, forKey: .address) { address = v }
         if let v = try? c.decode(String.self, forKey: .model) { model = v }
-        if let v = try? c.decode(Bool.self, forKey: .ttsEnabled) { ttsEnabled = v }
         if let v = try? c.decode(String.self, forKey: .ttsAddress) { ttsAddress = v }
+        if !effectiveTTSAddress.isEmpty, let v = try? c.decode(Bool.self, forKey: .ttsEnabled) { ttsEnabled = v }
         if let v = try? c.decode(String.self, forKey: .ttsModel) { ttsModel = v }
         if let v = try? c.decode(String.self, forKey: .ttsVoice) { ttsVoice = v }
     }
@@ -130,9 +125,21 @@ public enum SpeechServer {
         return url
     }
 
-    private static func request(_ address: String, path: String, key: String, timeout: TimeInterval) throws -> URLRequest {
+    /// Replies may contain text from a document. Only this Mac can receive it over HTTP.
+    public static func validatedVoiceURL(_ raw: String, apiKey: String = "") throws -> URL {
+        let address = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { throw Down("Enter a server address for spoken replies.") }
+        let base = try validatedBaseURL(address, resolveHost: false, apiKey: apiKey)
+        guard base.scheme?.lowercased() == "https" || loopback(base, raw: address) else {
+            throw Down("Use HTTPS for spoken replies unless the server runs on this Mac.")
+        }
+        return base
+    }
+
+    private static func request(_ address: String, path: String, key: String, timeout: TimeInterval, voice: Bool = false) throws -> URLRequest {
         let token = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = try validatedBaseURL(address, apiKey: token)
+        guard token.rangeOfCharacter(from: .controlCharacters) == nil else { throw Down("Check the speech server key.") }
+        let base = try (voice ? validatedVoiceURL(address, apiKey: token) : validatedBaseURL(address, apiKey: token))
         var req = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: timeout)
         if !token.isEmpty { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return req
@@ -253,13 +260,13 @@ public enum SpeechServer {
         apiKey: String = "",
         send: Sender? = nil
     ) async throws -> [String] {
-        var req = try request(address, path: "audio/voices", key: apiKey, timeout: 5)
+        var req = try request(address, path: "audio/voices", key: apiKey, timeout: 5, voice: true)
         req.httpMethod = "GET"
 
-        let (data, resp) = try await perform(req, timeout: 5, send: send)
+        let (data, resp) = try await perform(req, timeout: 5, send: send, limit: 512 * 1024)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
-            throw Down(errorMessage(status: status, data: data, endpoint: "/audio/voices"))
+            throw Down(voiceError(status, endpoint: "/audio/voices"))
         }
         guard let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
         let rows: [Any]
@@ -278,8 +285,9 @@ public enum SpeechServer {
             else if let d = row as? [String: Any] { id = (d["id"] as? String) ?? (d["name"] as? String) }
             else { id = nil }
             if let id = id?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !id.isEmpty, id.count <= 200, seen.insert(id).inserted {
+               !id.isEmpty, id.count <= 200, id.rangeOfCharacter(from: .controlCharacters) == nil, seen.insert(id).inserted {
                 ids.append(id)
+                if ids.count == 512 { break }
             }
         }
         return ids
@@ -296,12 +304,15 @@ public enum SpeechServer {
     ) async throws -> Data {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { return Data() }
-        var req = try request(config.effectiveTTSAddress, path: "audio/speech", key: apiKey, timeout: 15)
+        guard config.ttsEnabled else { throw Down("Spoken replies are turned off for this server.") }
+        guard input.utf8.count <= 32_768 else { throw Down("This reply is too long for the speech server.") }
+        var req = try request(config.effectiveTTSAddress, path: "audio/speech", key: apiKey, timeout: 15, voice: true)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let voice = config.ttsVoice.trimmingCharacters(in: .whitespacesAndNewlines)
         let ttsModel = config.ttsModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard voice.utf8.count <= 1024, ttsModel.utf8.count <= 1024 else { throw Down("Check the voice and model names.") }
         var payload: [String: Any] = [
             "input": input,
             "voice": voice.isEmpty ? "alloy" : voice,
@@ -312,13 +323,20 @@ public enum SpeechServer {
         if let language { payload["language"] = language.rawValue }
         req.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys, .withoutEscapingSlashes])
 
-        let (data, resp) = try await perform(req, timeout: 15, send: send)
+        let (data, resp) = try await perform(req, timeout: 15, send: send, limit: 12 * 1024 * 1024)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200...299).contains(status), data.count > 44 else {
-            if (200...299).contains(status) { throw Down("The speech server returned empty audio.") }
-            throw Down(errorMessage(status: status, data: data, endpoint: "/audio/speech"))
+        guard (200...299).contains(status) else { throw Down(voiceError(status, endpoint: "/audio/speech")) }
+        guard data.count > 44, data.starts(with: "RIFF".utf8), data.dropFirst(8).starts(with: "WAVE".utf8) else {
+            throw Down("The speech server did not return WAV audio.")
         }
         return data
+    }
+
+    // A server can echo the input or its Authorization header in an error body.
+    private static func voiceError(_ status: Int, endpoint: String) -> String {
+        if status == 401 || status == 403 { return "Check the key for the spoken replies server." }
+        if status == 404 { return "That server has no \(endpoint) endpoint. Check the address (including /v1)." }
+        return "The spoken replies server answered with error \(status)."
     }
 
     /// Sends 16 kHz mono PCM samples to `<address>/audio/transcriptions` and returns the recognized text.
@@ -371,17 +389,44 @@ public enum SpeechServer {
         return raw
     }
 
-    private static func perform(_ req: URLRequest, timeout: TimeInterval, send: Sender?) async throws -> (Data, URLResponse) {
+    private static func perform(_ req: URLRequest, timeout: TimeInterval, send: Sender?, limit: Int? = nil) async throws -> (Data, URLResponse) {
         do {
-            if let send { return try await send(req) }
+            try Task.checkCancellation()
+            let tooLarge = Down("The speech server returned too much data.")
+            if let send {
+                let (data, response) = try await send(req)
+                try Task.checkCancellation()
+                if let limit, data.count > limit || response.expectedContentLength > Int64(limit) { throw tooLarge }
+                return (data, response)
+            }
             let cfg = URLSessionConfiguration.ephemeral
             cfg.timeoutIntervalForRequest = timeout
-            cfg.timeoutIntervalForResource = timeout + 2
+            cfg.timeoutIntervalForResource = limit == nil ? timeout + 2 : timeout
+            cfg.urlCredentialStorage = nil
+            cfg.httpShouldSetCookies = false
             if let url = req.url, WebBrain.isHome(url.absoluteString) || loopback(url, raw: url.absoluteString) {
                 cfg.connectionProxyDictionary = [:]          // local or LAN speech servers never go through a proxy
             }
-            try Task.checkCancellation()
-            return try await URLSession(configuration: cfg).data(for: req, delegate: WebBrain.Stay())
+            let session = URLSession(configuration: cfg)
+            defer { session.invalidateAndCancel() }
+            guard let limit else {
+                let result = try await session.data(for: req, delegate: WebBrain.Stay())
+                try Task.checkCancellation()
+                return result
+            }
+            // Enforce the cap while receiving chunked or compressed audio too.
+            return try await withTaskCancellationHandler {
+                let (bytes, response) = try await session.bytes(for: req, delegate: WebBrain.Stay())
+                guard response.expectedContentLength <= Int64(limit) else { throw tooLarge }
+                var data = Data(capacity: max(0, Int(response.expectedContentLength)))
+                for try await byte in bytes {
+                    guard data.count < limit else { throw tooLarge }
+                    if data.count.isMultiple(of: 16_384) { try Task.checkCancellation() }
+                    data.append(byte)
+                }
+                try Task.checkCancellation()
+                return (data, response)
+            } onCancel: { session.invalidateAndCancel() }
         } catch let e as Down {
             throw e
         } catch is CancellationError {
@@ -400,7 +445,7 @@ public enum SpeechServer {
         }
     }
 
-    private static func errorMessage(status: Int, data: Data, endpoint: String = "/audio/transcriptions") -> String {
+    private static func errorMessage(status: Int, data: Data) -> String {
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let err = obj["error"] as? [String: Any], let msg = err["message"] as? String, !msg.isEmpty {
                 return String(msg.prefix(160))
@@ -409,7 +454,7 @@ public enum SpeechServer {
                 if let s = obj[k] as? String, !s.isEmpty { return String(s.prefix(160)) }
             }
         }
-        if status == 404 { return "That server has no \(endpoint) endpoint. Check the address (including /v1)." }
+        if status == 404 { return "That server has no /audio/transcriptions endpoint. Check the address (including /v1)." }
         return "The speech server answered with error \(status)."
     }
 }
@@ -426,11 +471,9 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
 
     private var preRoll: [Float] = []
     private var active: [Float] = []
-    private var sessionTail: [Float] = []
     private var inSpeech = false
     private var trailingQuiet = 0
     private var cooldownUntil = Date.distantPast
-    private let tailPadSamples = 3200 // 0.20s at 16 kHz
 
     public init(
         speechThreshold: Float = 0.012,
@@ -469,7 +512,7 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
     /// Drops any buffered audio (e.g. on `Ears.cut()` or mute).
     public func reset() {
         lock.withLock {
-            preRoll = []; active = []; sessionTail = []; inSpeech = false; trailingQuiet = 0
+            preRoll = []; active = []; inSpeech = false; trailingQuiet = 0
         }
     }
 
@@ -478,10 +521,6 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
         guard !samples.isEmpty else { return nil }
         let rms = vDSP.rootMeanSquare(samples)
         return lock.withLock {
-            sessionTail.append(contentsOf: samples)
-            if sessionTail.count > maxUtteranceSamples {
-                sessionTail.removeFirst(sessionTail.count - maxUtteranceSamples)
-            }
             if !inSpeech {
                 if rms >= speechThreshold {
                     inSpeech = true
@@ -505,8 +544,8 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
             }
 
             if active.count >= maxUtteranceSamples || trailingQuiet >= silenceSamples {
-                let captured = trimTrailingSilence()
-                active = []; preRoll = []; sessionTail = []; inSpeech = false; trailingQuiet = 0
+                let captured = active
+                active = []; inSpeech = false; trailingQuiet = 0
                 return captured.count >= minSpeechSamples ? captured : nil
             }
             return nil
@@ -514,25 +553,15 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
     }
 
     /// Forces any in-progress spoken audio to flush immediately.
-    /// When `force == true` (e.g. push-to-talk release), falls back to recent buffered audio even if VAD did not trigger `inSpeech`.
-    public func flush(force: Bool = false) -> [Float]? {
+    public func flush() -> [Float]? {
         lock.withLock {
-            if inSpeech && active.count >= minSpeechSamples {
-                let captured = trimTrailingSilence()
-                active = []; preRoll = []; sessionTail = []; inSpeech = false; trailingQuiet = 0
-                return captured
+            guard inSpeech, active.count >= minSpeechSamples else {
+                active = []; inSpeech = false; trailingQuiet = 0
+                return nil
             }
-            let fallback = sessionTail
-            active = []; preRoll = []; sessionTail = []; inSpeech = false; trailingQuiet = 0
-            guard force, fallback.count >= minSpeechSamples else { return nil }
-            return fallback
+            let captured = active
+            active = []; inSpeech = false; trailingQuiet = 0
+            return captured
         }
-    }
-
-    /// Caller holds lock. Trims excess trailing silence beyond a short tail pad so final consonants are preserved.
-    private func trimTrailingSilence() -> [Float] {
-        let excess = max(0, trailingQuiet - tailPadSamples)
-        guard excess > 0, active.count > excess else { return active }
-        return Array(active.dropLast(excess))
     }
 }
