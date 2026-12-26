@@ -622,6 +622,13 @@ def ending(cursor, owned, count):
     return best
 
 
+def check_rewrite(box):
+    """A rewrite may have stopped while the editor was answering, before guard() even started."""
+    listener = getattr(box, "rewriting", None)
+    if listener is not None and not listener.on:
+        raise NoBox(STAYS)
+
+
 class Box:
     el, own, open_end = None, (), ()          # words he wants written just so; the window and the end of the last text that was left without its full stop
     bars = {}                       # the address bar of each browser window
@@ -1266,6 +1273,7 @@ class Box:
             raise NoBox(STAYS)
         new = extra + new
         text = c.create_unicode_buffer(new.replace("\n", "\r\n" if self.many else " "))
+        check_rewrite(self)
         if self.ask(0xC2, 1, c.addressof(text)) is None:
             raise NoBox(SLOW)
         now, longer, size = self.cursor(), self.ask(0xE), self.size(new)
@@ -1301,6 +1309,7 @@ class Box:
         for i in range(n):
             if still and not still():
                 raise NoBox("Click into the box first")
+            check_rewrite(self)
             if self.page:
                 self.window.key("backspace")
             elif self.hwnd:
@@ -1322,6 +1331,7 @@ class Box:
                 raise NoBox(AWAY)
             if self.password():
                 raise Private("Not into a password box")
+            check_rewrite(self)
         return check
 
     def remove(self, part, old):
@@ -1331,6 +1341,7 @@ class Box:
             check()
             if not self.marked(part, old):
                 raise NoBox(STAYS)
+            check_rewrite(self)
         self.window.key("backspace", stay=ready)
 
     def writer(self, target, left):
@@ -1460,6 +1471,7 @@ class Box:
     def put(self, text, target=None, left=None):
         if self.password():
             raise Private("Not into a password box")
+        check_rewrite(self)
         if self.page:
             if self.el and (self.reads or target is not None):
                 return self.window.write(text, self.many, send=self.writer(target, left), **self.holds())

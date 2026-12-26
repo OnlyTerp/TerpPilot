@@ -149,6 +149,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "What came in" leaves out what is settled by now. The Usage page counts no night with the lid closed as a call.
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
 - Dictation: a name in your word list may end in 's, "it is minus five, no, two" stays as you said it, and tidying up never makes 5 out of -5 or £25 out of $25. A price with a comma, such as 12,50 €, is read out with its cents.
+- A check of your text says what it could not check, an invoice number is no amount, and stop ends a rewrite that has not begun. Of two saved texts with names that begin alike you get the one you named.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
 - The file you named is the one that is saved, attached or joined: "Join demo.mov and demo.mp4" joins the two, a yes to replacing one file counts for that one only, and a scan of several pages is not made smaller by losing some.
 - Without Cua Driver, the part that clicks and types, TerpPilot did not start at all. Now it talks, and says what is missing when a window is needed.

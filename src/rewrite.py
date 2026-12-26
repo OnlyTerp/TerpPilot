@@ -307,13 +307,17 @@ def change(d, mark, said):
     if not d.on:
         return None
     gone, held = f"Gone from it: {some(may)}" if may else "", d.held()
+    if not d.on:
+        return None
     if getattr(mark, "box", None) and mark.box.password():
         return PRIVATE, ""
-    stays = {dictate.CARD: "A question of mine is open", dictate.AWAY: "Another window came up"}.get(held) or mark.write(new)
+    stays = {dictate.CARD: "A question of mine is open", dictate.AWAY: "Another window came up"}.get(held) or mark.write(new, d)
     if not d.on:
         return None
     if stays == PRIVATE or getattr(mark, "box", None) and mark.box.password():
         return PRIVATE, ""
+    if not d.on:
+        return None
     if stays == "?":
         onward.over(s)
         return "Changed, but look at it", "Say \"undo that\" for the old text"
@@ -333,8 +337,14 @@ def written(d, mark, old, said, asked, tried, start):
     s, note, own = d.s, "", [w for _, w in d.own]
     d.tell("Changing it", "")
     for go in (1, 2):
+        if not d.on:                     # stopped while looking up the mark or checking the last answer
+            return None
         try:
-            new = bare(s.host.brain("fast").ask(request(said, old, placed.says(mark, old, asked), tried) + note)["final"], old)
+            brain = s.host.brain("fast")
+            prompt = request(said, old, placed.says(mark, old, asked), tried) + note
+            if not d.on:
+                return None
+            new = bare(brain.ask(prompt)["final"], old)
         except Exception as e:
             s.log("note", text=f"rewrite: {dictate.slip(e)}")
             return "Could not change it", "It is as it was"
@@ -524,7 +534,7 @@ class Marked:
         """Is it still marked, in the window in front, with the cursor there?"""
         return bool(self.box and self.region and self.box.still_marked(self.region, self.held))
 
-    def write(self, new):
+    def write(self, new, d=None):
         """The new text over the marked one. What was marked around it, like the line break behind a whole line, stays. Says what is in the way, or nothing."""
         box = self.box
         self.splice = None
@@ -545,8 +555,13 @@ class Marked:
             self.edges = self.sides(self.region)
             if not box.marked(self.region, self.held) or not box.here(self.s):
                 return "It is not marked any more"
+        if d and not d.on:               # some editors take a while to show the smaller mark
+            return
+        box.rewriting = d                # keep this request through the last selection and keyboard checks
         try:
             if not (box.page and self.patch_words(self.region, self.held, new)):
+                if d and not d.on:
+                    return
                 self.put(new)
         except Exception as e:
             if isinstance(e, dictate.Private):
@@ -554,6 +569,8 @@ class Marked:
             if not isinstance(e, dictate.NoBox):
                 self.s.log("note", text=f"rewrite: {dictate.slip(e)}")
             return self.interrupted(new)
+        finally:
+            box.rewriting = None         # later undo is a separate request
         if box.password():
             return PRIVATE
         self.keep(new)
@@ -632,6 +649,7 @@ class Marked:
             raise dictate.Private("Not into a password box")
         if not self.same():
             raise dictate.NoBox(dictate.STAYS)
+        dictate.check_rewrite(box)
         if box.page:
             if not new:
                 return box.remove(self.region, self.held)
