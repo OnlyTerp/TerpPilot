@@ -8,6 +8,7 @@ import threading
 import time
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -201,6 +202,65 @@ def test_a_very_long_one_is_whole(hearing):
     feed(e, sound(1, .0005) + (sound(.2, .1) + sound(.1, .001)) * 95 + sound(2.5, .0005))        # with the small gaps that speech has
     final = until(lambda: [x for x in got if x[1]], 8)
     assert len(final) == 1 and len(final[0][0].split()) == 2
+
+
+def test_chinese_long_phrase_keeps_the_characters_together(hearing, monkeypatch):
+    monkeypatch.setattr(ears, "LONGEST", 6 * ears.RATE)
+    e, got = hearing(lambda s: "你好", language="zh")
+    feed(e, sound(.5, .0005) + (sound(.2, .1) + sound(.1, .001)) * 20 + sound(2, .0005))
+    assert until(lambda: [x for x in got if x[1]]) == [("你好你好", True)]
+
+
+def test_chinese_whisper_segments(monkeypatch):
+    from terp.wiring import voice_settings
+    parts = ["你好，", " 世界", "。", "Open", " Source", "2026"]
+    options = []
+
+    def transcribe(sound, **kw):
+        options.append(kw)
+        return [SimpleNamespace(text=x, no_speech_prob=0, avg_logprob=0) for x in parts], None
+
+    def offline(self, name):
+        self.model = SimpleNamespace(transcribe=transcribe)
+    monkeypatch.setattr(ears.Whisper, "__init__", offline)
+    settings = voice_settings(dict(language="ZH-Hant", ears_model="whisper:small"))
+    listener = ears.Ears(lambda *_: None, settings)
+    listener.model = ears.load(settings)
+    assert listener._words(None) == "你好，世界。 Open Source 2026"
+    assert options[0]["language"] == "zh"
+
+
+def test_chinese_never_uses_an_english_recognizer(monkeypatch):
+    from terp.wiring import Parts
+    monkeypatch.setattr(models, "have", lambda k: k in ("parakeet", "parakeet-many"))
+    monkeypatch.setattr(ears, "Local", lambda name: pytest.fail("loaded " + name))
+    assert ears.best("en") == "parakeet" and ears.best("") == "parakeet-many"
+    voice = object.__new__(talk.Talk)
+    voice.ears = SimpleNamespace(failed="")
+    app = SimpleNamespace(voice=voice, settings=dict(language="zh"))
+    assert "Chinese" in Parts.deaf(app)
+    for name in ("", "parakeet-many", "whisper", "whisper:tiny.en"):
+        with pytest.raises(core.Down, match="Chinese"):
+            ears.load(dict(language="zh", ears_model=name))
+    monkeypatch.setattr(models, "have", lambda k: False)
+    app.settings["ears_model"] = "whisper:small"
+    assert not Parts.deaf(app)                      # no Sherpa models needed
+
+
+def test_chinese_speech_server_failure_does_not_guess_english(monkeypatch):
+    monkeypatch.setattr(models, "have", lambda k: k == "parakeet")
+    notes = []
+    listener = ears.Ears(lambda *_: None, dict(language="zh", ears="server"), note=notes.append)
+    listener.model = object.__new__(ears.Server)
+    listener.model.name = "test"
+
+    def unavailable(sound, language):
+        assert language == "zh"
+        raise core.Down("unavailable")
+    listener.model.read = unavailable
+    with pytest.raises(core.Down, match="Chinese"):
+        listener._words(None)
+    assert not notes and listener.spare is None
 
 
 def test_fewer_threads_on_a_busy_pc(monkeypatch):
