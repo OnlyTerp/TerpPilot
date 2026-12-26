@@ -129,6 +129,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Totals that say what they would leave out.** Before it adds up a column, it tells you when a price in it is only text, when an earlier total stands in the middle, and when a count or a maximum is there already. Values that would go past the cells you named are not written. An amount like 12.50 that is too long for a box in a PDF is left out and no longer shortened to 1250. A meeting on two calendars keeps you busy if only one of them says "free".
 - "Tomorrow from six to ten am" is the morning, "1:20 h" of a recording is an hour and twenty minutes, and a "stop" at the very end of a job no longer slows down the next one.
 - "Am I free tonight from one to seven" is about the coming night, and a total that lacks a zero is not "corrected" to nonsense.
+- A time that it understands only halfway, such as "in two business days at nine", goes to the model whole. And your day, a calendar entry or the weather says so when a part could not be read.
 - Calendars: "this one and all that follow", moved in Outlook, stands on its new days, and rules for the last week of December, every hour or a time zone of their own are read right.
 - "You do the rest" writes a birthday of 85 as 1985, and a price of .75 stays .75.
 - "Start recording" tells you when the recording is paused, and "unmute my mic" opens every microphone it had muted in OBS.

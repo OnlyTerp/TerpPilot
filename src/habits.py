@@ -440,7 +440,7 @@ After these, end with done and no expect.'''
         self.wake, self.call = k.CreateEventW(None, False, False, None), EVENT(self.changed)
         self.since, self.seen, self.dark, self.zone = time.time(), time.time(), (0, 0), None        # when this began; when the waiting thread last came by; the last time that it did not, because the PC slept
         self.late = late.Late(host, lambda: not any(x["id"] in self.returned for x in self.state["watchers"]), self.dealt)
-        self.late.add([self.row(e["request"], e["at"], e["why"], next((x for x in self.state["schedules"] + self.state["watchers"] if x["id"] == e.get("id")), None), entry=e) for e in self.state["late"]])
+        self.late.add([self.row(e["request"], e["at"], e["why"], next((x for x in self.state["schedules"] + self.state["watchers"] if x["id"] == e.get("id")), None), about=e.get("about", ""), entry=e) for e in self.state["late"]])
         self.thread = threading.Thread(target=self.loop, daemon=True, name="habits")
         self.thread.start()
 
@@ -1184,7 +1184,7 @@ After these, end with done and no expect.'''
     def row(self, ask, at, why, x=None, window=None, so=None, about="", entry=None):
         """What late.py has to know about one that is not done yet. It is in the file as well until he has answered: he may close this program or the PC before."""
         again, text = bool(x and (x.get("days") or x.get("every") or x.get("each"))), short(ask) + (f", {about}" if about else "")
-        entry = entry or dict(request=ask, at=at, why=why, **(dict(id=x["id"]) if x else {}))
+        entry = entry or dict(request=ask, at=at, why=why, about=about, **(dict(id=x["id"]) if x else {}))
         with self.lock:
             if window is None and entry not in self.state["late"]:       # a window is only good for one run
                 self.state["late"] = (self.state["late"] + [entry])[-20:]

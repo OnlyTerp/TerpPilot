@@ -160,7 +160,8 @@ class Sky:
         h, cur, day = got["hourly"], got["current"], got["daily"]
         self.hours = [Hour(datetime.datetime.fromisoformat(at), warm, warm if feels is None else feels, chance if chance is not None else 70 if (code or 0) > 50 else 0, code or 0, wind or 0)
                       for at, warm, feels, chance, code, wind in zip(h["time"], h["temperature_2m"], h["apparent_temperature"], h["precipitation_probability"], h["weather_code"], h["wind_speed_10m"]) if warm is not None]
-        self.cur = Hour(None, cur["temperature_2m"], cur["apparent_temperature"], 0, cur["weather_code"], cur["wind_speed_10m"])
+        warm, feels = cur["temperature_2m"], cur["apparent_temperature"]
+        self.cur = Hour(None, warm, warm if feels is None else feels, 0, cur["weather_code"], cur["wind_speed_10m"])
         self.sun = {rise[:10]: dict(sunrise=rise, sunset=down) for rise, down in zip(day["sunrise"], day["sunset"])}
 
     def now(self):

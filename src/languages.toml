@@ -722,10 +722,10 @@ more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 4
 
 [es.when]          # "mañana a las siete y media" is "tomorrow at 7:30". The clock: the minutes to add, m for those that he says
 at = ["a para", "a", "para", "las", "la"]
-left = ["del", "o", "día", "el día", "el próximo", "viene", "noche", "madrugada", "en la", "por la"]        # may be left out: what stands behind a time and still belongs to it, so that the planner has to take it. A date does too
+left = ["del", "o", "día", "el día", "el próximo", "viene", "noche", "madrugada", "en la", "por la", "con"]        # may be left out: what stands behind a time and still belongs to it, so that the planner has to take it. A date does too
 months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
-am = ["de la mañana", "de la madrugada"]
-pm = ["de la tarde"]
+am = ["de la mañana", "de la madrugada", "am"]
+pm = ["de la tarde", "pm"]
 evening = ["de la noche"]
 clock = { "0" = ["{h} y {m}", "{h} {m}", "{h} en punto", "{h}", "{h} horas"], "15" = ["{h} y cuarto"], "30" = ["{h} y media"], "-15" = ["{h} menos cuarto"], "-m" = ["{h} menos {m}"] }
 week = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado|sábados", "domingo|domingos"]
@@ -4114,7 +4114,7 @@ closers = ["perfavore", "per me", "grazie mille", "per cortesia"]
 forms = { "apra" = "Apri", "mi apri" = "Apri", "aprirmi" = "Apri", "chiuda" = "Chiudi", "chiudimi" = "Chiudi", "metta" = "Metti", "mettimi" = "Metti", "alzi" = "Alza", "alzami" = "Alza", "abbassi" = "Abbassa", "abbassami" = "Abbassa", "cerchi" = "Cerca", "vada" = "Vai", "torni" = "Torna", "scorra" = "Scorri", "mostri" = "Mostra", "ricordi" = "Ricordami", "ricordarmi" = "Ricordami", "svegli" = "Svegliami", "mutami" = "Muta", "prema" = "Premi", "clicchi" = "Clicca", "spenga" = "Spegni", "faccia" = "Fai", "mi chiudi" = "Chiudi", "mi metti" = "Metti", "mi alzi" = "Alza", "mi abbassi" = "Abbassa", "mi cerchi" = "Cerca", "mi trovi" = "Trova", "mi fai" = "Fai", "mi svegli" = "Svegliami", "mi ricordi" = "Ricordami", "mi avvii" = "Avvia", "mi mostri" = "Mostrami", "mi togli" = "Togli", "mi spegni" = "Spegni", "mi blocchi" = "Blocca", "mi aggiungi" = "Aggiungi" }
 unsought = ["di", "niente", "nulla", "dappertutto", "=altro", "qualcos'altro", "=qualcosa", "nella pagina", "in questa pagina", "...in questa pagina", "...nella pagina", "se", "in", "nel", "nello", "nella", "nell'", "nei", "negli", "nelle", "su", "sul", "sullo", "sulla", "sull'", "sui", "sulle", "tra", "fra", "questo", "questa", "questi", "queste", "quest'", "quel", "quello", "quella", "quell'", "quei", "quegli", "quelle", "qualcosa", "qualcuno", "altro", "ancora", "tutti i", "tutti gli", "tutte le", "...nel mio...", "...nella mia...", "...nei miei...", "...nelle mie...", "...nella cartella...", "...nel documento...", "...in Outlook...", "...in Gmail...", "...sul computer...", "...sul pc...", "...sul mio...", "...sul desktop..."]
 doubts = ["intendevo", "volevo dire", "voglio dire", "scusa", "scusami", "scusi", "anzi", "in realtà", "invece", "se", "quando", "appena", "prima", "finché", "tranne", "domani", "stasera", "più tardi", "ogni", "tutti i", "tutte le", "minuti", "ore", "secondi", "ricordami"]
-apart = ["un altro", "un'altra", "se", "no", "anzi", "quando", "appena", "meglio"]
+apart = ["un altro", "un'altra", "se", "no", "anzi", "quando", "appena", "meglio", "fino", "finché", "tranne", "eccetto", "salvo", "esclusi", "per una settimana", "per 1 settimana", "per un mese", "per 1 mese", "per un anno", "per 1 anno", "giorni", "settimane", "mesi", "anni"]
 amid = ["per favore", "per piacere"]
 some = ["del", "dello", "della", "dell'", "dei", "degli", "delle", "un po' di", "dei"]
 through = ["continua", "puoi continuare", "continuare", "vai avanti", "vai pure", "puoi andare avanti", "procedi", "prosegui", "fatto", "ecco fatto", "finito", "ho finito", "sono dentro", "sono entrato", "sono entrata", "ho fatto", "ci sono", "ho fatto l'accesso"]

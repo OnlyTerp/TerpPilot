@@ -133,6 +133,15 @@ def passed():
     check("another chat of that app has asked him something since: he hears what was sent to Claude", all("I told Fence page in Claude: Mend the fence page." in told(x) for x in ("claude", "the agent")), (told("claude"), told("the agent"))); check("that other one by its name got nothing", "web-shop in Claude nothing" in told("the web shop one in claude"), told("the web shop one in claude"))
     BOOK.forget(); asks(); check("only questions, and nothing sent: it says so", "web-shop in Claude nothing" in told("claude"), told("claude"))
     r = row("Codex/a", "Codex", "Tests", "All passed. Two were slow."); check("a real answer is told", "Tests in Codex: All passed." in r and "message" not in r, r); r = row("Codex/a", "Codex", "Tests", "", "It is done, but wrote nothing back"); check("done without a word is still done", "It is done, but wrote nothing back" in r, r); r = row("work/1", "", "lamps", ""); check("and so is an agent of his own", "lamps is done." in r, r); BOOK.forget()
+    before = time.time() - 2 * 86400
+    BOOK.add("Codex/b", "Codex", "Build", agentlog.Turn("build", at=before)); asks(); q = BOOK.all["Claude/s"]["turns"][-1]; q.at = q.over = before; q.asked[0] = (before, *q.asked[0][1:])
+    r = agentlog.day(); check("a job still going at midnight counts, a question from yesterday does not", "Build is still at it" in r and "web-shop" not in r, r)
+    asks(); r = agentlog.day(); check("the same chat asked him again today: only today's question counts", "web-shop in Claude asked you 1 thing." in r, r)
+    was, agentlog.privacy.names = agentlog.privacy.names, agentlog.privacy.Names(HOME / "day-private.txt")
+    try:
+        agentlog.privacy.names.add("web-shop"); r = agentlog.day()
+        check("a chat made private overnight: only the count is told", "web-shop" not in r and sent.HIDDEN + " asked you 1 thing." in r and "Build is still at it" in r, r)
+    finally: agentlog.privacy.names = was; BOOK.forget()
 
 
 def hook():

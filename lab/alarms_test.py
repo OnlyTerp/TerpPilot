@@ -72,7 +72,10 @@ SAID_SLIPS = {
 BRAIN_SLIPS = ["wake me at quarter to 12 pm", "remind me to leave at 5 or 5:30 pm", "Set an alarm for 6 AM, no, 7 AM.", "Remind me to call mom at 4 pm, no, 5 pm", "Remind me to call mom at 4 pm, I mean 5 pm", "remind me to call mom at 4 actually 5 pm", "remind me at 5 to call mom, actually at 6", "remind me to leave at 3 or 3:30 pm",
                "wake me up at six, seven", "wake me up at six to seven", "wake me up at quarter to 12 am", "remind me tomorrow at quarter to 12 pm to eat", "no alarm at seven", "cancel alarm at 7", "delete alarm at 7 am", "snooze alarm for ten minutes", "change alarm for 7 am",
                "the alarm at seven", "my 7 am alarm", "the fire alarm at 3 am", "set the other alarm for 5 pm", "remind me that the store closes at 9 pm", "remind me that the meeting is at 3 pm", "remind me to take the bus that leaves at 6 pm", "remind me about my 3 pm",
-               "remind me about the 3 pm meeting on Friday"]
+               "remind me to phone home at half seven tonight", "remind me to check the post tomorrow arvo at four", "remind me to pay rent Friday week at noon", "remind me to book a cab a week on Monday at ten",
+               "remind me to ring Mum in a fortnight at five", "remind me to call in a week's time at nine", "remind me to call on Diwali at ten", "remind me to check in on Anzac Day at five", "remind me to call on Hogmanay at six",
+               "remind me about the 3 pm meeting on Friday",
+               "remind me to see médico el viernes at 10 am", "remind me to pay rent mañana at 5 pm", "remind me at 5 pm to call home demain", "remind me to call home am Mittwoch at 6 pm"]
 SAID |= SAID_SLIPS; BRAIN += BRAIN_SLIPS
 
 

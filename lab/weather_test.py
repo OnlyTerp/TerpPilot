@@ -137,6 +137,8 @@ def told():
                         ("What's the weather next Wednesday?", "On Wednesday the 30th in London: 3 to 7 degrees")]:
         got = tell(w, text); check(text, got and wants in got, got)
     got = forecast(); h = got["hourly"]; h["precipitation_probability"] = [80 if t[8:10] in ("24", "31") else 5 for t in h["time"]]; ten = [weather.Sky(got, LONDON["town"], dict(f=False, miles=False, noon=True)).say("next 10 days", x) for x in ("", "rain")]
+    got["current"]["apparent_temperature"] = None; sky = weather.Sky(got, LONDON["town"], dict(f=False, miles=False, noon=True))
+    check("no felt temperature: he still hears today's weather and whether to take a coat", "12 degrees and partly cloudy in London." in sky.say("today") and "Yes," in sky.say("today", "coat"))
     check("in ten days there are two Thursdays, and he hears which is which", all("Thursday and Thursday the 31st" in x for x in ten), ten)
     check("one forecast served them all", len(asked) == 1 and not w.host.models, asked)
     check("all that went out: a position to about a kilometer, and no word of his", set(asked[0]["q"]) == {"latitude", "longitude", "timezone", "forecast_days", "current", "hourly", "daily"} and asked[0]["q"]["latitude"] == "51.51" and asked[0]["agent"] == "TerpPilot", asked)

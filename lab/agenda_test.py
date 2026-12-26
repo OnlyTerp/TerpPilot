@@ -203,6 +203,8 @@ def says():
                             (datetime(2026, 12, 23, 20), "what do I have in the morning", "Nothing on your calendar tomorrow morning."), (datetime(2026, 12, 25, 9), "am I free on friday", "You are free on Friday, January 1."),
                             (datetime(2027, 1, 13, 9), "when is my next meeting", "Nothing is on your calendar for the next two months."), (datetime(2027, 1, 6, 9), "what do I have today", 'All day today: "Offsite", the last day of it.')):
         a.now = lambda: HOME.stamp(now); got = ask(a, text); check(f"at {now:%A %H:%M}: {text}", got == want, got)
+    got = ask(mine(events=[day("Holiday", "20261225", "20261226")]), "what does my week look like")
+    check("a day off this week: which day", '"Holiday" on Friday' in got, got)
     many = mine(events=[ev(f"Meeting {i} about something with quite a long name in it", f"20261223T{8 + i:02}0000", f"20261223T{8 + i:02}3000") for i in range(1, 14)] + [ev("x", "20261224T100000")])
     got = ask(many, "what do I have today"); check("a full day is not read out to the end", "13 things today" in got and "7 more" in got and len(got.split()) < 100, got)
     got = ask(many, "what does my week look like"); check("a full week is counted", "14 things this week: 13 today and 1 on Thursday" in got, got)
@@ -227,6 +229,8 @@ def says():
     a = mine()
     try: a.serve(dict(do="agenda", when="am Freitag"), None); check("a time it cannot read is said", False)
     except pc.Trouble as e: check("a time it cannot read is said", "say when like this" in str(e), e)
+    got = ask(mine(events=[ev("Call", "20261224T256000")]), "am I free tomorrow")
+    check("a time that cannot be read: he hears that a meeting may be missing", "One entry in your calendar cannot be read" in got, got)
 
 
 def hours():

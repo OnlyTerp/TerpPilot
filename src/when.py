@@ -61,7 +61,13 @@ DATED = re.compile(rf"\b(?:(?:by|to|from|on|after|before|until|till|since)(?: th
 FEAST = re.compile(r"\b(?:black|good|cyber|ash|palm|easter|fat|shrove|super bowl) (?:friday|monday|tuesday|wednesday|sunday)\b")       # days with a name of their own: "about Black Friday at 9" is not "Black", on Friday
 HALF = re.compile(r"\b(?:(morning|breakfast)|evening|night|nightly|bedtime|dinner|supper)\b")
 CLOCKED = re.compile(rf"\b(?:{HOUR}|[0-5]\d) (?:am|pm|o'clock)\b|\bat (?:{HOUR})\b")
-SLIP = re.compile(rf"(?:{CLOCKED.pattern}|\b(?:at|for) .*).*\b(?:no|nope|or|sorry|wait|actually|rather|i mean)$|(?<!\w)(?:the|my|our|your|a)$")         # "6 am, no, 7 am", "at 3 or 3:30". And "about my 3 pm" is what it is about
+# What is left in the name when only part of a time was read: "at half" before "seven tonight", or "Friday week" before "at noon".
+SLIP = re.compile(rf"(?:{CLOCKED.pattern}|\b(?:at|for) .*).*\b(?:no|nope|or|sorry|wait|actually|rather|i mean)$|(?<!\w)(?:the|my|our|your|a)$|"
+                  r"\b(?:half|arvo|(?:weeks?|fortnights?)(?:'?s? time)?|diwali|anzac day|hogmanay)$")         # "6 am, no, 7 am", "at 3 or 3:30". And "about my 3 pm" is what it is about
+# "Remind me to pay rent mañana at five": the day he named is still in the label.
+OTHER_DAYS = {day for d in tongue.ALL.values() for names in d.get("when", {}).get("week", ()) for day in names.split("|")}
+OTHER_DAYS.update(day for d in tongue.ALL.values() for names in d.get("when", {}).get("days", {}).values() for day in names)
+OTHER_DAY = re.compile(rf"\b(?:{tongue.either(OTHER_DAYS)})$")
 SPEAKS = re.compile(r"\b(?:wake|get me up|alarm|remind|reminder)\b")
 
 
@@ -208,6 +214,8 @@ def tail(text, alarm, dated=False):
     for x in re.finditer(r"(?<! for)(?<! by)(?<! on)(?<! of)(?<! at)(?<! to)(?<! the)(?<! my)(?<! before)(?<! after)(?<! until)(?<! from)(?<! since)(?<! next)(?<! last)(?<! about)(?<! with)(?<! and) ", text):
         if got := read(text[x.end():], "alarm" if alarm else "reminder"):
             what = text[:x.start()]
+            if "day" not in got and re.search(rf"\bin (?:an?|another|few|several|\d+|{SIXTY})(?: [\w-]+){{0,2}} (?:hours?|days?|weekdays?|weekends?|weeks?|fortnights?|months?|years?)\b", text):
+                return text, None               # "in two business days at nine" is not just "at nine"
             if FEAST.search(text):
                 return text, None
             if not alarm and (reflex.WANTS.search(re.sub(rf"^{CALLED}(?<!that) ", "", what)) or not (dated or "day" in got or "every" in got) and DATED.search(what)):
@@ -245,6 +253,8 @@ def asked(said, now=None):
             return None                         # "at nine to call Ana in the evening": is that nine in the evening, or what the call is?
         if name and (read(re.sub("^to ", "", name)) or re.match(r"(?:to|through|thru) (?:" + "|".join(DAYS) + r")\b", name) or alarm and DATED.search(name)):
             return None                         # "for seven, for seven thirty", "at seven Tuesday to Friday"
+        if got and name and tongue.code == "en" and set(got) == {"time"} and OTHER_DAY.search(tongue.plain(name)):
+            return None
         if got and (SLIP.search(name) or "time" not in got and CLOCKED.search(name)):
             return None                         # "about the 3 pm meeting on Friday": nine in the morning is a guess
         open_ = lambda text: re.sub(r" for the (?:day|night)$", "", text) if got and "every" in got else text        # "every night at 11 to lock up for the night" has no end, "every hour ... for the night" has one

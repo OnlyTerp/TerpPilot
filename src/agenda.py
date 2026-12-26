@@ -438,7 +438,7 @@ class Agenda:
 
     def lost(self):
         """Asked after the answer is made: an entry that could not be worked out for it. Without a word about it "you are free" could be wrong."""
-        n = sum(len(f.cal.lost) for f in self.feeds if f.cal)
+        n = sum(f.cal.odd + len(f.cal.lost) for f in self.feeds if f.cal)
         return f"{'One entry' if n == 1 else f'{n} entries'} in your calendar cannot be read, so something may be missing here." if n else ""
 
     def on(self, since, until):
@@ -495,7 +495,7 @@ class Agenda:
             out = [f"{count}: {listed([self.called(e, now, length=len(timed) == 1, since=s.since) for e in some] + more)}."]
         if whole:
             some = whole[:max(1, most // 2)]
-            names = [f'"{title(e.name) or "something without a name"}"' + ("" if e.end - e.start < 100000 else ", " + self.when(e, now)) for e in some]
+            names = [f'"{title(e.name) or "something without a name"}"' + (", " + self.when(e, now) if e.end - e.start >= 100000 else " " + named(self.here.wall(e.start), now) if s.days > 1 else "") for e in some]
             out.append(f"All day{'' if timed else ' ' + s.label}: {listed(names + ([f'{len(whole) - len(some)} more'] if len(some) < len(whole) else []))}.")
         return " ".join(out)
 
