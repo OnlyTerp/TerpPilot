@@ -59,6 +59,15 @@ EXECUTE = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b(
 OPENING_GOAL = re.compile(r"\b(?:try|aim) to (?:get to|reach) the end of (?:the |this )?opening\b")
 REPLAY = r"(?:play|start) (?:again|a rematch|another (?:chess )?(?:game|match))"
 NO_REPLAY = re.compile(r"(?:don't|do not|never) " + REPLAY)
+# "A turn" is per reply only in a direct game order with a recurring
+# trigger. Keep the whole request intact if another condition is attached.
+TURN_TRIGGER = r"(?:whenever|(?:each|every) time) (?:(?:the|my|your|our) opponent moves|it(?:'s| is) (?:my|your|our) turn)"
+TURN_ACTION = r"(?:take a turn|make a move)"
+RECURRING_TURN = re.compile(
+    rf"(?P<game>{PLAY.pattern}(?: game| match)?(?: for me| as white| as black)?)"
+    r"(?:[.!?,;:] (?:and )?| and )(?:please )?"
+    rf"(?:{TURN_ACTION} {TURN_TRIGGER}|{TURN_TRIGGER},? {TURN_ACTION})"
+    rf"(?P<end> (?:until|till) (?:{OWNER_STOP}|{GAME_END}))?")
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|till|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
                    r"explain|teach|" + REPLAY + r"|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b"
                    r"|\b(?:only|just) (?:once|twice|the first " + MATE_COUNT + r")\b"
@@ -202,7 +211,7 @@ def win_shown(goal: str, result: str) -> bool:
     return not request.missing(result) and _objective_met(request.play, result)
 
 
-def _objective_met(goal: str, result: str) -> bool:
+def _objective_met(goal: str, result: str, *, side: str | None = None) -> bool:
     """A fresh result can prove the match ended without proving we won."""
     choice = flat(goal.replace(",", " "))
     draw = WIN_OR_DRAW.match(choice)
@@ -217,7 +226,7 @@ def _objective_met(goal: str, result: str) -> bool:
             return not reason or result == "draw by " + reason or result == reason == "stalemate"
     elif not may_resign and not WIN_GOAL.match(choice) and not WANTS_WIN.search(goal):
         return True
-    side = _side(goal)
+    side = _side(goal) or side
     if not side:
         return False
     if may_resign and re.match(side + r" (?:has )?resign(?:ed|s)\b", result):
@@ -288,6 +297,8 @@ def requested(goal: str) -> bool:
     if requires_approval(goal):
         return False
     line = analyze(goal).play
+    if recurring := RECURRING_TURN.fullmatch(line):
+        line = recurring["game"] + (recurring["end"] or "")
     if COACHING.search(line) or NO_PLAY.search(line):
         return False
     line = TACTIC_TIMING.sub(r"\1", line)
@@ -337,8 +348,25 @@ def agrees_with_score(line: str, score: str) -> bool:
 
 
 NUMBER = re.compile(r"move ([1-9]\d{0,3})(?:[.:] (.+))?")
-SAN = r"(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|O-O(?:-O)?)[+#]?"
-HISTORY = re.compile(r"([1-9]\d{0,3})\.(\.\.)? *" + SAN + r"(?: +(" + SAN + r"))?")
+SAN = r"(?:[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|(?:[a-h]x)?[a-h](?:[2-7]|[18]=[QRBN])|O-O(?:-O)?)[+#]?"
+PAIR = re.compile(r"([1-9][0-9]{0,3})\.(\.\.)? ?(" + SAN + r")(?: (" + SAN + r"))?(?= |$)")
+
+
+def history_ply(text: str) -> int:
+    """Last half-move in a complete, consecutive line of numbered SAN, or zero."""
+    if not text or not text[0].isdigit() or len(text) > 8192 or "#" in text[:-1]:
+        return 0
+    start = ply = 0
+    while start < len(text):
+        pair = PAIR.match(text, start)
+        if not pair or (pair[2] and pair[4]):
+            return 0
+        first = 2 * int(pair[1]) - int(not pair[2])
+        if ply and first != ply + 1:
+            return 0
+        ply = first + int(bool(pair[4]))
+        start = pair.end() + 1
+    return ply
 
 
 MOVE_INDEX = re.compile(r"([1-9]\d{0,3})(\.|\.\.\.)?")
@@ -362,7 +390,7 @@ def table_history(rows: list[Row]) -> list[tuple[int, Row]]:
             continue
         if previous < 0:
             # Two histories separated by another control are not one score.
-            compact = [j for j in range(i) if rows[j].kind == "text" and HISTORY.fullmatch(cells[j])]
+            compact = [j for j in range(i) if rows[j].kind == "text" and history_ply(cells[j])]
             if compact and compact[-1] != i - 1:
                 return []
         same = black and n == last and found and found[-1][0] == 2 * n - 1
@@ -413,7 +441,7 @@ class Board:
         if table:
             last = screen.rows.index(table[-1][1])
             self.trailing = [spot(r.id, r.frame) for r in screen.rows[last + 1:] if r.kind == "text"
-                             and not r.secret and HISTORY.fullmatch(flat(r.label or r.value))]
+                             and not r.secret and history_ply(flat(r.label or r.value))]
         for r in screen.rows:
             if r.kind == "text" and not r.secret:
                 self.line(r.label or r.value, spot(r.id, r.frame))
@@ -423,15 +451,14 @@ class Board:
         self.turns = self.ours + self.theirs + [at for _, at in self.colors]
 
     def line(self, text: str, spot: Spot) -> None:
-        text = flat(text).replace("’", "'").replace("–", "-").replace("−", "-").rstrip(".!…")
-        if m := HISTORY.fullmatch(text):
-            ply = int(m[1]) * 2 - int(not m[2] and not m[3])
+        text = flat(text)
+        if ply := history_ply(text):
             self.history.append((ply, spot))
-            # Compare the whole score line, including White's move on a two-move row.
-            if text.endswith("#") and text.count("#") == 1 and not (m[2] and m[3]):
+            # Keep the whole line for agreement between readings, not just the last move.
+            if text.endswith("#"):
                 self.mates.append((ply, text.replace(". ", "."), spot))
             return
-        t = text.casefold()
+        t = text.replace("’", "'").replace("–", "-").replace("−", "-").rstrip(".!…").casefold()
         if m := NUMBER.fullmatch(t):
             self.counters.append((int(m[1]), spot))
             t = m[2] or ""
@@ -464,21 +491,22 @@ def position(s: Screen) -> str:
     counters = {n for n, _ in board.counters}
     if len(counters) > 1:
         return ""
+    local_history = {spot.row for _, spot in board.history if any(spot.near(turn) for turn in board.ours)}
     notation = []
     for row in s.rows:
         if row.secret or row.kind not in ("text", "button"):
             continue
         cell = flat(row.label or row.value)
-        if HISTORY.fullmatch(cell) or SQUARE_LABEL.fullmatch(cell):
+        if (row.id in local_history and history_ply(cell)) or SQUARE_LABEL.fullmatch(cell):
             notation.append(cell)
-    if not notation or len(notation) > 512:
+    if not notation or len(notation) > 512 or sum(map(len, notation)) > 16384:
         return ""
     return (f"Move {next(iter(counters))}. " if counters else "") + "Your turn. " + "; ".join(notation)
 
 
 class Match:
     """The planner can ask for another reading. It cannot grant itself a result or another game."""
-    def __init__(self, goal: str = ""):
+    def __init__(self, goal: str = "", *, side: str | None = None):
         self.goal = flat(goal)
         self.target = None
         self.tab = None
@@ -491,7 +519,7 @@ class Match:
         self.candidate = None
         self.doubt = 0
         self.request = analyze(goal)
-        self.side = _side(self.request.play)
+        self.side = _side(self.request.play) or side
         self.wants_recap = self.request.wants("recap")
         self.wants_score = self.request.wants("score")
         self.on_return = ""
@@ -605,7 +633,7 @@ class Match:
         split = bool(now and later)
         scored = line in SCORES
         generic = line in ("game over", "checkmate")
-        achieved = _objective_met(self.request.play, line)
+        achieved = _objective_met(self.request.play, line, side=self.side)
 
         def describe(parts: frozenset[str]) -> str:
             out = []

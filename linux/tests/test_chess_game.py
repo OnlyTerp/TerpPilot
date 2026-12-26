@@ -96,6 +96,43 @@ def test_only_complete_independent_hints_can_be_set_aside(instruction):
     assert not game.requested("Play chess. " + instruction)
 
 
+@pytest.mark.parametrize("goal", [
+    "Play chess and take a turn whenever the opponent moves",
+    "Play chess. Take a turn each time my opponent moves.",
+    "Play chess and make a move whenever it is my turn.",
+    "Play a full game of chess. Whenever the opponent moves, take a turn.",
+    "Keep playing chess, and every time it's your turn, make a move.",
+    "Play chess and take a turn whenever the opponent moves until checkmate.",
+    "Play chess and take a turn whenever the opponent moves until I say stop.",
+])
+def test_a_turn_per_reply_is_not_a_one_turn_limit(goal):
+    assert game.requested(goal)
+
+
+def test_recurring_turn_keeps_the_side_objective_and_report():
+    goal = "Win this chess game as White and take a turn whenever the opponent moves. Tell me who won."
+    assert game.requested(goal) and game.analyze(goal).wants("winner")
+    assert game.win_shown(goal, "white won")
+    assert not game.win_shown(goal, "black won")
+
+
+@pytest.mark.parametrize("goal", [
+    "Play chess and take a turn when the opponent moves.",
+    "Play chess and make a move the next time it is my turn.",
+    "Play chess. When the opponent moves, take a turn.",
+    "Play chess and don't take a turn whenever the opponent moves.",
+    "Play chess. Ask me first. Whenever the opponent moves, take a turn.",
+    "Play chess and take a turn whenever the opponent moves, but ask before playing.",
+    "Play chess and take a turn whenever the opponent moves until I return.",
+    "Play chess and make a move whenever it is my turn, but stop after 3 turns.",
+    "Play chess for two turns. Whenever the opponent moves, take a turn.",
+    "Play chess and take a turn whenever I approve.",
+    "Whenever the opponent moves, take a turn.",
+])
+def test_recurring_turn_does_not_erase_limits_or_grant_permission(goal):
+    assert not game.requested(goal)
+
+
 def two_games(turn, moves, old_result=""):
     labels = [(190, 100, turn), (190, 130, moves), (1020, 70, "Previous game"),
               (1020, 100, "23. Rxd8+ Kxd8"), (1020, 130, old_result)]
@@ -126,3 +163,53 @@ def test_chess_previous_game_does_not_freeze_live_ply_between_polls():
     # A fast opponent replied before the next reading.
     assert match.read(two_games("White to move", "3. Bb5 a6"))[0] == "play"
     assert (match.ply, match.tries, match.pending) == (6, 0, False)
+
+
+def test_grouped_history_progress_and_advice_stay_on_the_live_board():
+    live = "1. e4 e5 2. Nf3 Nc6"
+    s = FakeScreen([row(1, "text", "Your turn"), row(2, "text", live),
+                    row(3, "text", "22. Be4 Qd8 23. Rxd8+ Kxd8", frame=Rect(990, 60, 220, 20)),
+                    row(4, "text", "1. d4 d5 2. c4", secret=True)], app="Chess")
+    assert game.position(s) == "Your turn. " + live
+    match = game.Match("Play chess")
+    assert match.read(game.Board(s, None))[0] == "play" and match.ply == 4
+    match.pending = match.moved = True
+    match.tries = 1
+    s.swap(3, label="23. Rxd8+ Kxd8 24. Be4")
+    assert match.read(game.Board(s, None))[0] == "play"
+    assert (match.ply, match.tries, match.pending) == (4, 1, True)
+    s.swap(2, label=live + " 3.Bb5 a6")
+    assert match.read(game.Board(s, None))[0] == "play"
+    assert (match.ply, match.tries, match.pending) == (6, 0, False)
+
+
+@pytest.mark.parametrize("mode", ["live", "different opening", "sidebar"])
+def test_grouped_mate_requires_two_matching_local_readings(mode):
+    s = FakeScreen([row(1, "text", "Your turn"), row(2, "text", "1. f3 e5 2. g4")], app="Chess")
+    match = game.Match("Play chess. Explain your best move.")
+    assert match.read(game.Board(s, None))[0] == "play"
+    match.moved = True
+    s.swap(2, label="1. f3 e5 2. g4 Qh4#")
+    if mode == "sidebar":
+        s.swap(2, frame=Rect(980, 60, 220, 20))
+    else:
+        assert "1. f3 e5 2. g4 Qh4#" in game.position(s)
+    s.swap(1, label="Black won by checkmate")
+    assert match.read(game.Board(s, None))[0] == "wait"
+    if mode == "different opening":
+        s.swap(2, label="1. f4 e5 2. g4 Qh4#")
+    status, report = match.read(game.Board(s, None))
+    assert status == "done"
+    assert ("2...Qh4#" in report) == (mode == "live")
+
+
+@pytest.mark.parametrize("text", [
+    "1. f3 e5 3. g4 Qh4#", "1. f3 2. g4 Qh4#", "1. f3 e5 2... Qh4#",
+    "1. f3 e5 1. g4 Qh4#", "1... f3 e5 2. g4 Qh4#", "1. f3# e5 2. g4",
+    "1. f3 e5 2. g4 Qh4#…", "1. f3 e5 2.", "1. f3 e5 2. g4 Qh4# private message",
+    "1. e4 e5 2. e2e4", "analysis 1. e4 e5 2. Nf3", "1. e4 e5 2. Nf3\nprivate",
+])
+def test_grouped_history_never_uses_a_partial_or_untrusted_line(text):
+    s = FakeScreen([row(1, "text", "Your turn"), row(2, "text", text)], app="Chess")
+    board = game.Board(s, None)
+    assert not board.history and not board.mates and not game.position(s)

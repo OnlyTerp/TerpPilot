@@ -28,7 +28,7 @@ class Pilot:
 
     halted = property(lambda s: s._halted.is_set())
 
-    def run(self, goal, *, quick=False, armed=False, more=False, picture=None, talk=(), guest=False):
+    def run(self, goal, *, quick=False, armed=False, more=False, picture=None, talk=(), guest=False, direct=True):
         self.ran.append(goal)
         self.guests.append(guest)
         self.quick.append(quick)
@@ -43,6 +43,8 @@ class Pilot:
     def chooses(self, t): return False
     def may_choose(self, t): return False
     def drop_choice(self): pass
+    def answering_chess_side(self, goal, at=0): return False
+    def drop_side(self): pass
     def look_again(self): pass
     def keep(self, back): pass
 
@@ -135,6 +137,54 @@ def play_chess(terp):
     terp.pilot.does[CHESS] = chess_report()
     terp.said(CHESS)
     assert until(lambda: terp.state()["line"] == READY) and idle(terp)
+
+
+@pytest.mark.parametrize("before", ["normal", "stop", "clear", "locked", "request", "early", "escape", "voice stop"])
+def test_only_the_owners_next_answer_can_continue_a_chess_report(terp, before):
+    from fake import FakeBrain
+    from terp.pilot import Pilot as RealPilot
+
+    s = FakeScreen([row(1, "button", "Square e4"), row(2, "text", "White to move"),
+                    row(3, "text", "1. Nf3 Nc6"), row(4, "text", "00:59")], app="Chess")
+    s.on_press = lambda screen, _: screen.swap(2, label="1-0")
+    brain = FakeBrain(dict(do="click", id=1))
+    p = RealPilot(FakeDesktop(s), None, lambda: brain, lambda web: brain)
+    p._settle = lambda: None
+    p._rest = lambda _: None
+    terp.parts.desktop = p.desktop
+    terp.parts.pilot = p
+    earlier = time.time()
+    terp.said(CHESS)
+    assert until(lambda: p.answering_chess_side("White")) and idle(terp)
+    assert not brain.freshened and not s.pressed
+    if before == "stop":
+        terp.said("stop")
+    elif before == "clear":
+        terp.clear_history()
+    elif before == "locked":
+        terp.away(True)
+        terp.away(False)
+    elif before == "escape":
+        terp.escape()
+        terp.escape()
+    elif before == "voice stop":
+        call(terp)
+        terp.voice_is("speaking")
+        terp.heard("Stop", False)
+    if before == "request":
+        terp.request("White", source="you")
+    elif before == "early":
+        terp._do(terp._said, "White", earlier)
+    else:
+        terp.said("White")
+    assert until(lambda: terp.talk_ and terp.talk_[-2] == "user: White") and idle(terp)
+    if before == "normal":
+        assert s.pressed == [1] and "White won" in terp.chess_report
+        assert "White won" not in repr(terp.talk_)
+        terp.said("I'm back")
+        assert until(lambda: "White won" in terp.state()["line"]) and not terp.chess_report
+    else:
+        assert not s.pressed and not brain.freshened and not terp.chess_report
 
 
 def test_chess_report_is_private_until_the_owner_returns_once(terp, caplog):

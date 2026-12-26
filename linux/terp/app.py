@@ -40,6 +40,7 @@ class Next:
     work: Callable[[Any], Outcome] | None = None            # done with the pilot instead of a goal: a look or steps of another program
     first: str = ""                                         # short words to try before the goal: a correction may be a request of its own
     direct: bool = False                                # a final phrase or the owner typing into this window
+    began: float = 0.0                                  # a reply must have begun after the side question
 
     def tell(self, what: str, **more: Any) -> None:
         if self.told:
@@ -342,6 +343,8 @@ class Assistant:
             self.talk_ = []
             self.chess_report = ""
             self._report_job = None
+            if self.parts.pilot:
+                self.parts.pilot.drop_side()
             self.parts.clear_history()
             self.parts.brains.reset()
         self._do(go)
@@ -542,6 +545,7 @@ class Assistant:
     def _drop(self) -> None:
         self.numbered = False
         self.parts.pilot.drop_choice()
+        self.parts.pilot.drop_side()
 
     def _mute(self, on: bool | None = None) -> None:
         if not self.open or on == self.muted:
@@ -619,6 +623,8 @@ class Assistant:
         if words.is_stop(text) and (self.busy or self.trial or rolling or self.speaking or monitoring) or rolling and words.is_enough(text):
             self.partial = ""
             self._voice("hush")
+            if self.parts.pilot:
+                self.parts.pilot.drop_side()
             return self._stop() if self.busy or self.trial or rolling or monitoring else None
         if not final:
             self.partial = text
@@ -694,6 +700,9 @@ class Assistant:
             return self._reply(v == "yes")
         if words.is_stop(t):
             return self._stop()
+        if (not typed and self.parts.pilot and self.parts.pilot.answering_chess_side(t)
+                and (self._talks() or 0 < at <= self.quiet_since)):
+            return  # part of our own question, not a choice
         if self.dictating:
             if words.ends_dictation(t):
                 self.dictating = False
@@ -703,6 +712,8 @@ class Assistant:
             self._voice("hush")
             return self._hang_up()
         mode = words.mode(t)
+        if mode and self.parts.pilot:
+            self.parts.pilot.drop_side()
         if mode == "hush":
             self._quiet(True)
             return self._tell("Quiet mode is on", aloud=False)
@@ -717,7 +728,7 @@ class Assistant:
             self.dictating, self.written = True, []
             self.book += 1
             return self._put("Dictating", "Say “done” to end")
-        self._request(Next(t, direct=True))
+        self._request(Next(t, direct=True, began=at or time.time()))
 
     def _echo(self, t: str, at: float = 0.0) -> bool:
         """Terp may hear itself read the question out. A yes that stands in the question counts only once it is quiet."""
@@ -860,6 +871,13 @@ class Assistant:
         self._voice("hush")
         self.halting, self.cut_off, self.streamed, self.did, self.job = False, False, "", [], n
         self.trial = Trial(n.goal) if quick else None
+        p = self.parts.pilot
+        answering = (not quick and n.direct and n.source == "you" and p
+                     and p.answering_chess_side(n.goal, n.began))
+        # A new direct request consumes any question inside Pilot.run, including
+        # an ambiguous answer. Reject callers and early replies before that.
+        if p and not quick and (not n.direct or not answering and p.answering_chess_side(n.goal) or self._returning(n)):
+            p.drop_side()
         if not quick and self._returning(n):
             # The owner sees and hears this once. Normal job completion would
             # copy it into history, the next model prompt and event callbacks.
@@ -869,7 +887,7 @@ class Assistant:
             self._tell(report)
             return self._finish_push()
         if (not quick and n.source == "you" and n.of is None and not n.work and not n.enter
-                and chess_game.requested(n.goal)):
+                and (answering or chess_game.requested(n.goal))):
             self.chess_report = ""
             self._report_job = n
         if self.parts.pilot:
@@ -908,7 +926,7 @@ class Assistant:
             if o is None and n.work:
                 theirs["work"] = lambda: n.work(p)
             if o is None:
-                o = p.run(n.goal, quick=quick, armed=True, more=more, talk=talk, **theirs)
+                o = p.run(n.goal, quick=quick, armed=True, more=more, talk=talk, direct=n.direct, **theirs)
         except Halt:
             o = Outcome("stopped", "Stopped")
         except (Trouble, core.Down, core.Failed, core.Unsure) as e:
@@ -1089,6 +1107,8 @@ class Assistant:
 
     def _escape(self) -> None:
         now = time.monotonic()
+        if now - self.escaped < .7 and self.parts.pilot:
+            self.parts.pilot.drop_side()
         if now - self.escaped < .7 and (self.job or self.speaking or self.dictating or self.parts.pilot and self.parts.pilot.rolling
                                        or any(getattr(w, "repeat", False) for w in self.watches)):
             self._stop()
