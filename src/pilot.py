@@ -2891,6 +2891,8 @@ class TerpPilot:
             if self.past.report and status != "stopped":
                 ok, back = self.past.report
                 status, say = ("ask" if back.endswith("?") else "answer") if status == "done" and not ok else status, back if all(s["do"] == "undo" for s in self.steps) else f"{back} {say}"
+            if game and status == "done" and (pending := horizon.unscheduled(goal)):
+                status, say = "unproven", f"{say} I couldn't schedule the requested {pending}."
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
 
