@@ -64,6 +64,9 @@ def words_alone():
     tabs = [dict(label=x, id=n, selected=not n) for n, x in enumerate(("Inbox (4) - Gmail", "Invoice 2291 - Northbank Billing", "Flights Lisbon to Oslo", "Oslo weather", "The Voice - finals"))]
     pick = lambda x: (reflex.tab_with(x, tabs) or {}).get("id")
     check("the tab by words in its name", pick("invoice") == 1 and pick("invoices") == 1 and pick("the flights to lisbon") == 2 and pick("oslo") is None and pick("voice") == 4 and pick("recipe") is None and pick("the") is None)
+    invoices = [dict(label=x, selected=False) for x in ("Invoice 42", "Invoice 42 2025", "Invoice 42 2026-03-05")]
+    check("a tab name is not a dated file", all(reflex.tab_with("invoice 42", [invoices[0], other]) is invoices[0] and
+          reflex.tab_with("invoice 42", [other]) is None for other in invoices[1:]))
     versions = [dict(label=x, selected=False) for x in ("Version 2.3", "Version 2.2 notes")]
     check("the tab for version 2.2", not reflex.tab_with("version 2 2", versions[:1]) and reflex.tab_with("version 2 2", versions) == versions[1])
     mail = [dict(label=x, id=n, selected=not n) for n, x in enumerate(("Weekly news", "Inbox (2) - me@example.com - Gmail", "Best email clients - PCMag", "Order 12 - ada@example.com - Gmail"))]; other = mail + [dict(label="Mail - Ada - Outlook", id=4, selected=False)]
