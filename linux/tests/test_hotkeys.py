@@ -116,10 +116,10 @@ def test_gnome_and_cinnamon(tmp_path, monkeypatch):
 
 def test_omarchy_descriptions(tmp_path, monkeypatch):
     fake(tmp_path, monkeypatch, "hyprctl", json.dumps([
-        dict(modmask=64, key="SPACE", dispatcher="__lua", arg="17", description="Omarchy   menu"),
-        dict(modmask=8, key="SPACE", dispatcher="exec", arg="omarchy-dictation toggle", description="Toggle dictation"),
-        dict(modmask=12, key="L", dispatcher="exec", arg="hyprlock", description="Good night"),
-        dict(modmask=64, key="Q", dispatcher="exec", arg="app --private-data"),
+        {"modmask": 64, "key": "SPACE", "dispatcher": "__lua", "arg": "17", "description": "Omarchy   menu"},
+        {"modmask": 8, "key": "SPACE", "dispatcher": "exec", "arg": "omarchy-dictation toggle", "description": "Toggle dictation"},
+        {"modmask": 12, "key": "L", "dispatcher": "exec", "arg": "hyprlock", "description": "Good night"},
+        {"modmask": 64, "key": "Q", "dispatcher": "exec", "arg": "app --private-data"},
     ]))
     got = h.used("hyprland")
     assert got["super+space"].endswith("(Omarchy menu)")
@@ -134,7 +134,7 @@ def test_hyprland_manual_shortcut(tmp_path, monkeypatch):
     hypr.mkdir()
     for file in ("hyprland.lua", "bindings.lua"):
         (hypr / file).touch()
-    fake(tmp_path, monkeypatch, "hyprctl", json.dumps([dict(modmask=12, key="L", dispatcher="exec", arg="hyprlock")]))
+    fake(tmp_path, monkeypatch, "hyprctl", json.dumps([{"modmask": 12, "key": "L", "dispatcher": "exec", "arg": "hyprlock"}]))
     monkeypatch.setattr(h, "program", lambda: "terppilot")
     hint = h.advice("hyprland")
     assert "bindings.lua" in hint and "CTRL + ALT + space" in hint and "TerpPilot Talk" in hint
