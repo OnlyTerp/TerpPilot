@@ -304,8 +304,8 @@ import TerpCore
                 await wait(1) { t.phase == .holding }
                 let prompt = t.questionID
                 t.demoHear("Can you stop")
-                t.demoSettleStop(after: 1)
-                check("an extended stop cannot take over an approval", t.phase == .holding && t.questionID == prompt)
+                t.demoCommit(finishing: true)
+                check("a partial stop cannot take over an approval at release", t.phase == .holding && t.questionID == prompt)
                 t.demoHear("yes")
                 if route == "switch" {
                     t.prefs.buttonApprovals = true
@@ -330,6 +330,33 @@ import TerpCore
                 if t.phase == .holding { t.reply(false) }
                 let accepted = await pending
                 check("approval result for \(route)", accepted == (route == "default" || route == "click"))
+            }
+            // Exercise the approval timer itself. A refusal that starts a new
+            // job with the same words is not a successful interruption.
+            for route in ["voice", "buttons", "typed", "revised"] {
+                t.prefs.buttonApprovals = route == "buttons"
+                t.pretend(.listening, "")
+                async let pending = t.pretendAsk("Send: “Hi”")
+                await wait(1) { t.phase == .holding }
+                let replacement = "No, open Calculator instead"
+                if route == "typed" {
+                    var cleared = false
+                    t.sendDraft("Can you stop?", fromLink: true) { cleared = true }
+                    check("a link cannot dismiss an approval", !cleared && t.phase == .holding)
+                    t.sendDraft("Can you stop?") { cleared = true }
+                    check("the owner's typed interruption was submitted", cleared)
+                } else {
+                    t.demoHear(route == "buttons" ? "Scrap that" : "Can you stop")
+                    if route == "revised" { t.demoHear(replacement) }
+                    t.demoPause()
+                }
+                let dismissed = t.phase != .holding
+                if !dismissed { t.reply(false) }
+                let accepted = await pending
+                let expected = route == "revised" ? [replacement] : []
+                check("the approval declines and only an explicit replacement queues (\(route))",
+                      dismissed && !accepted && t.waiting.map(\.goal) == expected)
+                t.stop()
             }
             t.prefs.buttonApprovals = false
             // Feed volatile revisions through the same receipt check as the

@@ -606,13 +606,17 @@ import TerpCore
         return pendingStop.job != job || !interruptible || tongue.isStopRequest(heard)
     }
 
+    private func stopSettled(at now: Date, quiet: TimeInterval) -> Bool {
+        let unchanged = now.timeIntervalSince(changedAt)
+        return !ears.transcribing && unchanged >= 0.75 && (quiet >= 0.65 || unchanged >= 4)
+    }
+
     private func settleStop(at now: Date, quiet: TimeInterval) {
         // A newer revision may still be waiting to reach hear(). Neither a
         // missing callback nor an empty hypothesis releases the original job.
         guard let pendingStop, awaitingStop, open, !muted, !locked, !pen, !dictating, phase != .holding,
               let receipt, !receipt.text.isEmpty, receipt === ears.latest else { return }
-        let unchanged = now.timeIntervalSince(changedAt)
-        guard !ears.transcribing, unchanged >= 0.75, quiet >= 0.65 || unchanged >= 4 else { return }
+        guard stopSettled(at: now, quiet: quiet) else { return }
         let cancel = interruptible && job == pendingStop.job && tongue.isStopRequest(receipt.text, hearing: possibleEcho)
         guard takeHeard(finishing: false) === receipt else { return }
         if cancel { stop() }
@@ -756,6 +760,10 @@ import TerpCore
     }
     private func commit(finishing: Bool = false) {
         guard !awaitingStop else { return }
+        // The approval's shorter “no” delay and a key release must not cut
+        // “Can you stop the timer?” in half. The normal tick can try again.
+        if phase == .holding, !tongue.isStop(heard), tongue.isStopRequest(heard),
+           !stopSettled(at: Date(), quiet: ears.levels.quietFor) { return }
         let stopped = stoppedPrefix, expected = receipt
         // Turns.left discards the queue when a stopped job returns. Leave
         // this receipt for the next tick, except when closing the microphone.
@@ -813,6 +821,7 @@ import TerpCore
         guard !Words.clean(clean).isEmpty, !locked else { return }
         guard prefs.ready else { return show("home") }
         if !fromLink, tongue.isStop(clean) { clear(); stop(); return }
+        if !fromLink, phase == .holding, !pen, !dictating, tongue.isStopRequest(clean) { clear(); said(clean); return }
         guard phase != .holding, !pen else { return }
         if dictating {
             guard !fromLink, endingDictation == nil, Words.endsDictation(tongue.command(clean)) else { return }
@@ -835,6 +844,9 @@ import TerpCore
         if tongue.isStop(t) { return stop() }
         if phase == .holding {
             beginning.clear()
+            // “Can you stop” declines this action. It is never a correction
+            // or a new goal to launch as soon as the declined job finishes.
+            if tongue.isStopRequest(t) { return reply(false) }
             let yes = tongue.verdict(t, to: wants), own = job != nil && guest == nil          // a question for another program is not about what the user asked for
             if yes != true, own, let m = Slips.merged(t, into: doing) { asked = m.goal; fixing = m; instead = true; waiting = [Next(goal: m.goal, accepted: accepted)] + waiting.filter(\.alone); return reply(false) }          // "make that four": a no, and what is meant
             guard let yes else { return put(line, answerHint) }
