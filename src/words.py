@@ -114,6 +114,26 @@ DIGITS = {w: str(n) for n, w in enumerate("zero one two three four five six seve
 DIGITS |= {w: str(10 * n) for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 
 
+def numbered(text):
+    """Each number in it with the word before: [("invoice", ["42"]), ("version", ["2", "2"])]."""
+    out, before = [], ""
+    for m in re.finditer(r"([^\W\d_]+)|\d+(?:[\s.,:/-]+\d+)*", str(text).casefold()):
+        if not m[1]:
+            out.append((before, re.findall(r"\d+", m[0])))
+        before = m[1] or ""
+    return out
+
+
+def same_numbers(want, text):
+    """Do the numbers he said stand in it, whole and behind the same word? "Invoice 42" is "Invoice 42 of 2026", but neither "Invoice 142, issue 42" nor is version 2.2 version 2.3."""
+    have = numbered(text)
+    for word, run in numbered(want):
+        near = [r for w, r in have if w == word] if word else []
+        if not (any(r[:len(run)] == run for r in near) if near else any(run == r[i:i + len(run)] for _, r in have for i in range(len(r)))):
+            return False
+    return True
+
+
 def numbers(text):
     """The words, with "forty seven" as 47 and "1,000" as 1000."""
     out, open_, text = [], False, re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)

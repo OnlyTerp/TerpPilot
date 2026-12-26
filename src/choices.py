@@ -297,10 +297,13 @@ def strangers(known):
 
 def base(address):
     """What people type, as the address of an OpenAI-style service."""
-    address = parts.full(address)
-    u = urlsplit(address)
-    if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.query:
-        raise No("That is not an address. It looks like http://other-pc:8080")
+    try:
+        address = parts.full(address)
+        u = urlsplit(address)
+        if not parts.web(address) or u.username is not None or re.search(r"[?#\\\s\x00-\x1f\x7f]", address):
+            raise ValueError
+    except ValueError:
+        raise No("That is not an address. It looks like http://other-pc:8080") from None
     return address.rstrip("/") if u.path.strip("/") else address.rstrip("/") + "/v1"
 
 
@@ -385,25 +388,27 @@ def copy_of(model):
     return OWN + re.sub(r"[^a-z0-9._-]+", "-", model.lower().removesuffix(":latest")).strip("-")
 
 
-def fitted(m):
-    """What this local model needs to plan well. Ollama gives a model 4,000 tokens on most cards and silently cuts off the rest, so there it gets a
-    second name with enough room: the same files, no more space. And a few models plan better without thinking first."""
+def fitted(m, plans=True, halt=None):
+    """What this local model needs to plan well, or to think about hard questions. Ollama gives a model 4,000 tokens on most cards and silently cuts off the rest, so there it gets a
+    second name with enough room: the same files, no more space. And a few models plan better with less thinking first."""
+    def ask(url, body=None, wait=2):
+        if halt is None:
+            return get(url, body, wait=wait)
+        # Only the one request in flight may outlive Stop. The worker cannot issue the next one.
+        stopped(halt)
+        return given(lambda: get(url, body, wait=wait), None, halt, wait + 1)
+
     root, m = m["address"].removesuffix("/v1"), dict(m)
     try:
-        if "version" in get(root + "/api/version"):
-            m["sees"] = "vision" in (get(root + "/api/show", dict(model=m["model"])).get("capabilities") or [])
+        if "version" in ask(root + "/api/version"):
+            m["sees"] = "vision" in (ask(root + "/api/show", dict(model=m["model"])).get("capabilities") or [])
             if not m["model"].startswith(OWN):
-                get(root + "/api/create", dict(model=copy_of(m["model"]), **{"from": m["model"]}, parameters=dict(num_ctx=ROOM), stream=False), wait=120)
+                ask(root + "/api/create", dict(model=copy_of(m["model"]), **{"from": m["model"]}, parameters=dict(num_ctx=ROOM), stream=False), wait=120)
                 m["model"] = copy_of(m["model"])
-    except (OSError, ValueError):
+    except configure.ODD:
         pass                                    # another server: its owner sets the room there, and the planner notices if it is too small
-    if re.search(r"(?i)qwen[-_ .]?3[\W_]?\d?.*?(?<!\d)(?:2[7-9]|3[0-2])b(?!-a\d)", m["model"]):        # measured, see docs/MODELS.md
-        try:
-            said = get(m["address"] + "/chat/completions", dict(model=m["model"], messages=[dict(role="user", content="Reply with the one word: ready")], max_tokens=30, reasoning_effort="none"), wait=180)["choices"][0]["message"]
-            if "ready" in (said.get("content") or "").lower() and "<think" not in said["content"] and not (said.get("reasoning_content") or said.get("reasoning")):
-                m["effort"] = "none"
-        except (OSError, ValueError, KeyError, IndexError, TypeError):
-            pass
+    if plans and "effort" not in m and (effort := parts.less(m["model"], lambda body: ask(m["address"] + "/chat/completions", body, wait=180))):
+        m["effort"] = effort
     return m
 
 
@@ -415,13 +420,20 @@ def why(e):
     return re.sub(r"\bsk[-_]\S+", "(a key)", text).replace(parts.FILE.name + ": ", "")
 
 
+def stopped(halt):
+    if halt.is_set():
+        raise No("Stopped. Nothing was changed.")
+
+
 def wait(threads, seconds, halt):
     """Until all of them are through. Says so if they are not: it took too long, or he stopped it."""
     end = time.time() + seconds
     while any(t.is_alive() for t in threads):
         if halt.is_set() or time.time() > end:
             return No("Stopped. Nothing was changed." if halt.is_set() else "It took too long to answer.")
-        time.sleep(.05)
+        halt.wait(.05)
+    if halt.is_set():                          # Stop and a quick answer can arrive together
+        return No("Stopped. Nothing was changed.")
 
 
 def trial(role, m, halt):
@@ -430,11 +442,13 @@ def trial(role, m, halt):
 
     def ask():
         try:
+            stopped(halt)
             held.append(brains.make(role, RULES, setup={role: m}))
-            if out:                             # nobody waits for it any more
+            if out or halt.is_set():            # nobody waits for it any more
                 return held[0].kill()
             if m["use"] != "api":               # with a key every question costs, and nothing has to start
                 held[0].ask("Say only: ready.")
+            stopped(halt)
             r = held[0].ask(QUESTION)
             out.update(said=r["final"].strip()[:200], ms=r["total"])
         except Exception as e:
@@ -470,7 +484,9 @@ def hearing(want, halt):
 
     def ask():
         sound, words = spoken()
+        stopped(halt)
         far.ask(sound, "en", WAITS["speech"])
+        stopped(halt)
         start = time.perf_counter()
         said = " ".join(p.text.strip() for p in far.ask(sound, "en")[0]).strip()
         if words and not re.search(r"\w", said):
@@ -485,28 +501,31 @@ def talking(want, halt):
 
     def ask():
         far.says.ask("Ready.", WAITS["speech"])
+        stopped(halt)
         start = time.perf_counter()
         wav = speech.Reader.wav(far, SOUNDS)            # without anybody who stands in for it
         return dict(said=SOUNDS, ms=round(1000 * (time.perf_counter() - start)), wav=wav)
     return given(ask, far.close, halt)
 
 
-def given(ask, close, halt):
+def given(ask, close, halt, seconds=None):
     """What it gives, unless that takes too long or he stops it."""
     out = {}
 
     def go():
         try:
+            stopped(halt)
             got = ask()
             out.setdefault("got", got)
         except Exception as e:
             out.setdefault("got", e)
     t = threading.Thread(target=go, daemon=True)
     t.start()
-    late = wait([t], WAITS["speech"], halt)
-    close()
+    late = wait([t], WAITS["speech"] if seconds is None else seconds, halt)
+    if close:
+        close()
     got = late or out["got"]
-    if isinstance(got, (OSError, nearby.Failed)):
+    if close and isinstance(got, (OSError, nearby.Failed)):
         text = nearby.plainly(got)
         raise No(text[:1].upper() + text[1:])
     if isinstance(got, Exception):
@@ -1051,7 +1070,12 @@ class Choices:
     def table(self, role, id, model=""):
         """The [brain] or [thinker] table for a row on the page. What he had set for it before is still right, except for another model."""
         kind, _, rest = id.partition(" ")
-        out = dict(self.known.get(id) or next((dict(t) for n, t in self.said().items() if n in ("brain", "thinker") and t.get("use") in parts.BRAINS and source(parts.mind(dict(t), 0, parts.FILE)) == id), {}))
+        said = self.said()
+        current = said.get(role, {})
+        if kind == "at" and current.get("use") == "local" and source(parts.mind(dict(current), 0, parts.FILE)) == id:
+            out = dict(current)                 # edits in setup.toml take precedence over the last visit to the page
+        else:
+            out = dict(self.known.get(id) or next((dict(t) for n, t in said.items() if n in ("brain", "thinker") and t.get("use") in parts.BRAINS and source(parts.mind(dict(t), 0, parts.FILE)) == id), {}))
         if kind == "key" and not out and rest not in KEYS:       # never the value of just any variable
             raise No("There is no such choice.")
         if role == "thinker":                   # its own usual model for hard questions, and it may think
@@ -1102,7 +1126,7 @@ class Choices:
         mark, of = f"{what} {id}", [str(d.get(x) or "") for x in ("model", "speaker")]
         try:
             self.tried.pop(mark, None)
-            self.halt.clear()
+            self.halt = threading.Event()       # a stopped request keeps its own signal
             self.doing = dict(what=what, id=id, say="Trying it" if what in ("brain", "thinker") or id.startswith("at ") else "Getting it ready")
             self.show()
             if do == "address":
@@ -1157,7 +1181,10 @@ class Choices:
             raise No("There is no such choice.")
         put = {k: "".join(c for c in str(d.get(k) or "") if c.isprintable()).strip()[:200] for k in ("model", "speaker")[:1 + (what == "voice")]}
         table = {k: v for k, v in {**said, "address": address, **put}.items() if v != ""}
-        got = (hearing if what == "ears" else talking)(table, self.halt)
+        halt = self.halt
+        stopped(halt)
+        got = (hearing if what == "ears" else talking)(table, halt)
+        stopped(halt)
         if wav := got.pop("wav", None):
             if only_try:
                 self.server.push(t="sample", wav=base64.b64encode(wav).decode())
@@ -1175,8 +1202,10 @@ class Choices:
             return self.put(said)
         m = self.table(role, id, str(d.get("model") or "").strip()[:200])
         if m["use"] == "local" and not only_try:
-            m = fitted(m)
+            m = fitted(m, role == "brain", self.halt)
+        stopped(self.halt)
         r = trial(role, parts.mind(dict(m), int(role == "thinker"), parts.FILE), self.halt)
+        stopped(self.halt)
         if only_try:
             return r
         self.tried[f"{role} {id}"] = r           # what it said can be read while the rest starts
@@ -1280,6 +1309,7 @@ class Choices:
         if self.starts.locked():
             self.say("Takes over once TerpPilot has started")
         with self.starts:
+            stopped(self.halt)
             self.replace(parts.read(said=said), said, redo)
         again, self.server.stuck = self.server.stuck, None
         if again:
@@ -1290,6 +1320,9 @@ class Choices:
         s = server.session
         new = s.standin.keep(new, was, said) if s and s.standin else new
         swap, undo = refit(s, new, self.halt, redo) if s else (lambda: None, lambda: None)
+        if self.halt.is_set():
+            undo()
+            raise No("Stopped. Nothing was changed.")
         if parts.NOW is not held:               # another brain took over or went back while this was built, see fallback.py
             undo()
             raise No("Your brain changed just now, so nothing was changed here. Choose it once more.")
