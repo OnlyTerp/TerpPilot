@@ -599,6 +599,12 @@ def keys():
             for what, do, code, letter in (("enter", lambda: P.key("enter"), 13, 0 if own else 13), ("shift+enter", lambda: P.chord("shift+enter"), 13, 0 if own else 13), ("tab", lambda: P.key("tab"), 9, 0 if own else 9), ("backspace", lambda: P.key("backspace"), 8, 0 if own else 8),
                                            ("space", lambda: P.key("space"), 32, 32), ("a letter that is a shortcut", lambda: P.chord("j"), 74, 106), ("left", lambda: P.key("left"), 37, 0)):
                 did = []; do(); check(f"{whose} gets {what} once", did == [(0x100, code), *[(0x102, letter)] * bool(letter), (0x101, code)], did)
+        page.gecko.ours, P.quit, P.hears = lambda _: False, lambda: bool(did), lambda: True
+        for text, want in (("Dear Ada", [ord("D")]), ("\U0001f375 tea", [0xd83c, 0xdf75])):
+            did = []
+            try: P.chars(text, True); stopped = False
+            except pilot.Stop: stopped = True
+            check(f"stop after the first letter of {text!r} in Chrome leaves it whole and nothing more", stopped and did == [(0x102, x) for x in want], did)
     finally: page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir = was
 
 

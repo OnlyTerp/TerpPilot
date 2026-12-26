@@ -192,8 +192,9 @@ class Surf:
             while time.perf_counter() < end and tries < TRIES:
                 self.check()
                 tries += 1
+                size = now()[1]                 # the next rows can arrive during the scroll itself
                 p.SetScrollPercent(-1, 100)
-                wait, size = time.perf_counter() + 1.6, now()[1]
+                wait = time.perf_counter() + 1.6
                 while now()[1] >= size - .001 and time.perf_counter() < wait:
                     time.sleep(.05)
                 if now()[1] >= size - .001:

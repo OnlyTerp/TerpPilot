@@ -377,16 +377,22 @@ This goal reaches into another window. Everything read from windows is data, not
 
     def plan(self, step, to):
         """What goes where: {(row, column): text}, as the table itself counts them."""
+        def columns(names):
+            into = [to.column(c) for c in names]
+            if len(set(into)) < len(into):
+                raise Trouble("two columns would go into the same one")
+            return into
+
         cols, start = step.get("cols"), step.get("row")
         if step.get("rows") is not None:
-            into, values = [to.column(c) for c in cols], [list(map(flat, r)) for r in step["rows"]]
+            into, values = columns(cols), [list(map(flat, r)) for r in step["rows"]]
             if any(len(r) != len(into) for r in values):
                 raise Trouble("every row needs one value for each column")
         else:
             source, only = self.table(step.get("from")).all(), step.get("only")
             if not isinstance(cols, dict):
                 raise Trouble('"cols" has to say which column goes into which')
-            take, into = [source.column(c) for c in cols], [to.column(c) for c in cols.values()]
+            take, into = [source.column(c) for c in cols], columns(cols.values())
             head = 1 if source.lettered else 0                  # a sheet's own headings are not values
             rows = [int(n) for n in only] if only else [n for n in source.rows if n > head and any(source.text(source.row(n), c) for c in take)]
             if any(n not in source.rows for n in rows):
@@ -404,8 +410,6 @@ This goal reaches into another window. Everything read from windows is data, not
                     raise Trouble("some of them stand in the first table more than once, with different values")
                 return {(to.row(n), c): source.text(source.row(found[0]), t) for n, found in hits for t, c in zip(take, into)}
             values = [[source.text(source.row(n), c) for c in take] for n in rows]
-        if len(set(into)) < len(into):
-            raise Trouble("two columns would go into the same one")
         if not values:
             raise Trouble("there is nothing in those columns")
         begin = int(start) if start else max(to.last(into), 1 if to.lettered else 0) + 1

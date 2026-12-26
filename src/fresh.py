@@ -118,7 +118,13 @@ class Fresh:
     keeps = Kept
     TELL = {"CabinetWClass", "#32770"}          # Explorer and the usual dialogs, which announce everything as a page does. Others are read every time
 
+    def sleeping(self, hwnd):
+        return hasattr(self, "tap") and native.kind(hwnd) == "Chrome_WidgetWin_1" and not native.u.IsIconic(w.HWND(hwnd)) and native.covered(hwnd)
+
     def now(self):
+        if self.sleeping(self.at["window_id"]):
+            with native.lit():                  # covered Chrome can report the old button even on a new reading, until it draws again
+                time.sleep(.2)
         return time.perf_counter(), changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None, frame_of(self.at["window_id"])
 
     def keep(self, begun):
@@ -144,7 +150,7 @@ class Fresh:
             return False
         begun, mark, place, done, was = last
         now, calm = time.perf_counter(), begun - known.stirred > 1.2
-        if known.stirred > begun or (now - begun > old if calm else now - done > .3) or not mark or place != frame_of(hwnd) or changes.mark(hwnd) != mark:
+        if known.stirred > begun or (now - begun > old if calm else now - done > .3) or not mark or place != frame_of(hwnd) or changes.mark(hwnd) != mark or self.sleeping(hwnd):
             return False
         if not self.holds_still(was):
             return False

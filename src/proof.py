@@ -266,7 +266,9 @@ class Press:
         self.answered, self.since, self.begun = False, None, False             # a chat with an AI has taken the message and is working on its answer; since when it stands there; and has an answer begun
         self.filled = {i: flat(r.get("value")) for i, r in self.rows.items()
                        if r["role"] == "Edit" and flat(r.get("value")) and any(t in flat(r.get("value")) for t in self.typed)}
-        self.stuck = self.waiting(window) if self.sends() else 0
+        self.delivery = page and (within("upload", self.name) or self.sends() and not (step["do"] == "key" and all(effects.searchy(self.rows[i].get("label") or "") for i in self.filled)))
+        self.stuck = self.waiting(window) if self.delivery else 0
+        self.pending = False
         self.body = getattr(window, "body", None)
         self.ocr, self.sure = getattr(window, "ocr", ""), False       # what its picture said; and did its picture change
         self.text = "\n".join([getattr(window, "text", "")] + [t for _, t in sets if not page])       # a normal window was not read again after it was filled in
@@ -425,21 +427,25 @@ class Press:
     def busy(self, window):
         """Does it say itself that it is not done yet? After ten seconds of that nobody waits for it any more."""
         self.slow = self.slow or time.perf_counter()
-        return time.perf_counter() - self.slow < 10 and any(BUSY.fullmatch(t) for t in self.new(window).values())
+        busy = any(BUSY.fullmatch(t) for t in self.new(window).values())
+        self.pending = self.delivery and self.alone and not self.no and (busy or self.waiting(window) > self.stuck)
+        return time.perf_counter() - self.slow < 10 and (busy or self.pending)
 
     def emptied(self, window):
         """Has all typed text left its box? What stands there now can be what an empty box says, such as "Ask anything"."""
         return bool(self.filled) and all((b := self.now(i, window)) is not None and not ((x := flat(b.get("value"))) and (v in x or x in v)) for i, v in self.filled.items())
 
     def clears(self, check):
-        """Is it to be shown by a box being empty that had his text in it?"""
-        return isinstance(check, dict) and check.get("id") in self.filled and check.get("value") == ""
+        """Is it to be shown by a box being empty or changed that had his text in it?"""
+        return isinstance(check, dict) and (check.get("id") in self.filled and check.get("value") == "" or check.get("changed") in self.filled and self.sends())
+
+    GRACE = 1.2       # a chat may put the words back after clearing the box
 
     def arrived(self, window, sent=None):
         """Has the message been sent for good? A page that takes it back does so in the first moments, so it has to stand there for as long. sent: what sent() has just said."""
         now = time.perf_counter()
         self.since = (self.since or now) if (self.sent(window) if sent is None else sent) else None
-        self.answered = bool(self.since) and now - self.since >= 1.2
+        self.answered = bool(self.since) and now - self.since >= self.GRACE
         return self.answered
 
     def waiting(self, window):
@@ -539,6 +545,8 @@ class Press:
         """Is this the same press once more, before anybody knows what came of the first?"""
         if not self.open or window.at["window_id"] != self.window or any(bad(t) for t in self.new(window).values()):       # it says by now that it did not work
             return False
+        if step["do"] == "set" and hasattr(window, "tap") and self.sends() and self.alone and not step.get("add"):
+            return self.filled.get(step["id"]) == flat(step["value"])       # do not put the same message back to send it again
         if step["do"] == "key":
             at = window.cursor() if hasattr(window, "cursor") else None
             return bool(re.fullmatch(r"(?i)enter|return|space", step["keys"])) and (self.step["do"] == "key" or bool(at) and at["id"] == self.step.get("id"))

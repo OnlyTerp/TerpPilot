@@ -1975,7 +1975,7 @@ class TerpPilot:
                 busy = (busy or bool(press.since)) and (not sent or busy and bool(missing))         # what is to come with the answer needs its time
                 if right and not missing:
                     return missing
-            if not missing and not (press and (press.old and (press.idle or busy) or not self.guest and (busy or press.since) and not press.answered and any(press.clears(x) for x in expect))):
+            if not missing and not (press and (press.old and (press.idle or busy) or not self.guest and (busy or press.since or page and press.sends() and now - begun < press.GRACE) and not press.answered and any(press.clears(x) for x in expect))):
                 return missing
             self.check()
             if busy:
@@ -2269,6 +2269,8 @@ class TerpPilot:
             self.open = status == "ask"
             if (status == "done" or status == "answer" and saves.KEPT.search(say)) and (kept := self.unsaved(extra.get("proof"))):
                 status, say = "unproven", kept.say()        # whatever the brain says: "saved" needs something that shows it
+            if status == "done" and not self.guest and (press := self.pressed) and press.pending and not press.answered:
+                status, say = "unproven", f"I {press.did} {press.name}, and nothing shows whether it worked."       # ten seconds up is no receipt
             total = time.perf_counter() - start - self.waited
             self.lap("proof")
             undo.finished(self)

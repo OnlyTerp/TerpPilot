@@ -30,6 +30,11 @@ for want, now, yes in (("- jam", "• milk • jam", True), ("- jam", "• • j
     check(f"  {want!r} is a part of {now!r}: {'yes' if yes else 'no'}", bool(page.same(want, now, True)) == yes)
 check("  'Thanks' is not where another number stands in front of it", not page.same("Thanks", "3Thanks", "start") and bool(page.same("Thanks", "Thanks 5", "start")))
 at = time.perf_counter(); page.same("\n".join(["- - -"] * 60), "\n".join(["• - -"] * 59 + ["x"])); took = time.perf_counter() - at; check("sixty entries made of dashes: known at once", took < .5, took)
+check("the first name is filled in, the next is the same", page.same("@ada @ada please", "Ada Ada Ada please") == "Ada Ada Ada please")
+check("a name and list numbers in part of a longer message", page.same("1. @ada hi", "1. start 2. Ada Lovelace hi", True) == "1. Ada Lovelace hi")
+names = "@ada " * 18
+at = time.perf_counter(); got = page.same(names + "please check", "Ada " * 27 + "please wait"); took = time.perf_counter() - at
+check("a list of names and a different last word: known at once", not got and took < .5, took)
 want = "\n".join(f"- thing number {i}" for i in range(80))
 for what, sign, end, yes in (("nothing for the dash, and another end", "", "X", False), ("dots, and another end", "• ", "X", False), ("nothing for the dash", "", "79", True), ("dots", "• ", "79", True)):
     at = time.perf_counter(); got = bool(page.same(want, "\n".join(f"{sign}thing number {i}" for i in range(79)) + f"\n{sign}thing number {end}")); took = time.perf_counter() - at; check(f"a list of 80, the box shows {what}: known at once", got == yes and took < .5, (got, took))

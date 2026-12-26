@@ -67,6 +67,15 @@ def words_alone():
     check("no tab is his mail: it says so, and does not stop at a page that asks for an address", said == ["none of your tabs is your mail"] * 3 and not pressed, (said, pressed))
     x = types.SimpleNamespace(tap=1, tabs=[dict(t, role="TabItem") for t in tabs], body=[], at=dict(window_id=1)); r = reflex.find("go to the billing tab", x); check("go to the billing tab", bool(r) and r.kind == "tab" and r.value["id"] == 1)
     loading_tab()
+    # The next rows may be there already when the page first answers after a scroll.
+    scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=0, CurrentVerticalViewSize=50)
+    scroll.SetScrollPercent = lambda x, y: setattr(scroll, "CurrentVerticalViewSize", 25)
+    real = surf.pages.scrolling, surf.places
+    surf.pages.scrolling, surf.places = lambda doc: scroll, lambda p, text: [text] if scroll.CurrentVerticalViewSize == 25 else []
+    try:
+        s.check = lambda: None
+        check("words in rows loaded at once", s.further(types.SimpleNamespace(doc=1), "lighthouse", 3) == ["lighthouse"])
+    finally: surf.pages.scrolling, surf.places = real
 
 
 def loading_tab():
