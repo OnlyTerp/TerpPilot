@@ -163,7 +163,10 @@ import TerpCore
     @ObservationIgnored private var tried = ""
     @ObservationIgnored private var deaf = Date.distantPast
     @ObservationIgnored private var answer: CheckedContinuation<Bool, Never>?
-    @ObservationIgnored private var job: Task<Void, Never>?
+    @ObservationIgnored private var jobBegan: Ears.CapturePoint?
+    @ObservationIgnored private var job: Task<Void, Never>? {
+        didSet { jobBegan = job == nil ? nil : ears.capturePoint }
+    }
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var pendingRetry = false
     @ObservationIgnored private var pushing = false
@@ -635,8 +638,14 @@ import TerpCore
         }
         let text = current.text
         if let pendingStop, current.revises(pendingStop.origin), pendingStop.job != job || !interruptible {
-            remember(current)
-            return
+            guard interruptible, let jobBegan, !tongue.isOpen(text), tongue.isStop(text),
+                  current.spokenAfter(jobBegan, replacing: pendingStop.origin) else {
+                remember(current)
+                return
+            }
+            // Fall through to the ordinary immediate Stop path, including
+            // stoppedPrefix. A repeated final must not stop the next job.
+            receipt = nil
         }
         if interruptible, !tongue.isStop(text), tongue.isStopRequest(text, hearing: possibleEcho) {
             remember(current)

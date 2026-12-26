@@ -20,6 +20,32 @@ import Testing
         CMTimeRange(start: CMTime(value: start, timescale: 1000), end: CMTime(value: end, timescale: 1000))
     }
 
+    @Test func interruptionTimestampsUseTheCaptureClock() throws {
+        let ears = Ears()
+        let input = try sound(0.08)
+        ears.pretendCall()
+        let stream = ears.pretendAnalyzer(input.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        for _ in 0..<11 { ears.sift(input, session: 1, route: 0) }
+        ears.got("Can you stop", range(0, 600), false, session: 1)
+        let prior = try #require(ears.latest)
+        ears.sift(input, session: 1, route: 0)   // 768 ms recorded, only 600 ms transcribed
+        let began = ears.capturePoint
+        for _ in 0..<8 { ears.sift(input, session: 1, route: 0) }
+        ears.got("Stop", range(640, 912), false, session: 1)
+        let delayed = try #require(ears.latest)
+        #expect(delayed.revises(prior))
+        #expect(!delayed.spokenAfter(began, replacing: prior))
+        ears.got("No, stop!", range(832, 1216), true, session: 1)
+        let fresh = try #require(ears.latest)
+        #expect(fresh.revises(prior))
+        #expect(fresh.spokenAfter(began, replacing: prior))
+        ears.got(" the timer", range(1216, 1280), true, session: 1)
+        let continued = try #require(ears.latest)
+        #expect(!continued.spokenAfter(began, replacing: prior))
+        #expect(!ears.pretend("Stop").spokenAfter(began, replacing: prior))
+    }
+
     @Test(arguments: [false, true]) func quietWordsAfterClickAndSwitch(warming: Bool) async throws {
         let ears = Ears(), front = Locked(wrappedValue: 17)
         let quiet = try sound(0.006)

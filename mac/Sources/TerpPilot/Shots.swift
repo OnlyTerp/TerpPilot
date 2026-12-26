@@ -505,6 +505,42 @@ import TerpCore
             t.demoPause()
             check("new speech after a withdrawal can still be queued", t.waiting.map(\.goal) == ["Open Calculator"])
             t.stop()
+            // No withdrawal or cut between jobs. A's provisional phrase is
+            // still pending when the next job hears a standalone “No, stop!”.
+            let stops: [(base: Int64, onset: Int64?, fresh: Bool)] = [
+                (2000, nil, false), (4000, 480, false), (6000, 832, true)
+            ]
+            for sample in stops {
+                t.pretend(.working, "First")
+                t.demoJob(Task {})
+                let age = t.demoSpeechAge
+                t.demoHear("Can you stop", from: sample.base, to: sample.base + 600)
+                t.demoSettleStop(after: 0.2)
+                t.demoJob(Task {})
+                let second = Watch(picture: "Finished", "Build", goal: "open Calculator")
+                t.pretend(.working, "Second", watches: [second])
+                check("the two jobs share the pending phrase (\(sample.base))",
+                      t.demoSpeechAge == age && t.demoBuffered == "Can you stop")
+                if let onset = sample.onset {
+                    t.demoHear("No, stop!", from: sample.base + onset, to: sample.base + 1216)
+                } else {
+                    t.demoHear("No, stop!")
+                }
+                check("only independent audio stops the second job immediately (\(sample.base))",
+                      second.cancelled == sample.fresh && t.line == (sample.fresh ? "Stopping" : "Second") && t.waiting.isEmpty)
+                if sample.fresh, let onset = sample.onset {
+                    t.demoJob(Task {})
+                    let third = Watch(picture: "Uploaded", "Files", goal: "open Calculator")
+                    t.pretend(.working, "Third", watches: [third])
+                    t.demoHear("No, stop!", from: sample.base + onset, to: sample.base + 1280)
+                    t.demoCommit(finishing: true)
+                    check("a repeated final Stop cannot interrupt a third job", !third.cancelled && t.line == "Third" && t.waiting.isEmpty)
+                } else {
+                    t.demoSettleStop(after: 1)
+                    check("a stale Stop cannot fire later (\(sample.base))", !second.cancelled && t.line == "Second" && t.waiting.isEmpty)
+                }
+                t.demoJob(nil); t.stop()
+            }
             t.pretend(.working, open: true, "Working")
             t.demoHear("Stop"); t.demoHear("yes")
             async let shadow = t.pretendAsk("Send: “Hi”")
