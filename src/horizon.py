@@ -435,19 +435,30 @@ def batch_target(masked, original, action, known=(), cancelling=False):
     return read(boundary)
 
 
-def possible_break(target, key):
-    """A cancellation can clarify where an instruction starts, but a
-    shared prefix alone must never shorten the cancellation itself."""
-    if not batch_name(target).startswith(key + " "):
-        return False
-    # Quoted line breaks have already been replaced with spaces. Count
-    # words instead of keeping every prefix of a long name in memory.
-    left = len(key.split())
-    for line in target.splitlines():
-        left -= len(line.split())
-        if left <= 0:
-            return left == 0
-    return False
+def shared_target(request, cancellation):
+    """An unfamiliar instruction can follow either spelling of a job.
+    Require a line boundary on each side of the same words. A single
+    shared first word in two longer titles is not enough evidence."""
+    def words_and_ends(text):
+        words, ends = [], set()
+        # Only unquoted CR/LF can begin a new command. A label may
+        # contain other Unicode whitespace, including a line separator.
+        for line in re.split(r"\r\n?|\n", text):
+            words.extend(batch_name(line).split())
+            ends.add(len(words))
+        return words, ends
+
+    a, left = words_and_ends(request)
+    b, right = words_and_ends(cancellation)
+    common = 0
+    for first, second in zip(a, b):
+        if first != second:
+            break
+        common += 1
+    stop = max((n for n in left & right if n <= common), default=0)
+    if stop == 1 and len(a) > 1 and len(b) > 1:
+        return ""
+    return " ".join(a[:stop])
 
 
 def requested_batch(goal, original, action, unit, title, reported):
@@ -484,11 +495,11 @@ def requested_batch(goal, original, action, unit, title, reported):
             if key and not any(batch_name(target) == key for _, target in jobs):
                 for job in jobs:
                     size, target = job
-                    if size != count or not possible_break(target, key):
+                    if size != count or not (shared := shared_target(target, name)):
                         continue
                     if not re.search(r"(?<!\w)" + re.escape(batch_name(target)) + r"(?!\w)", heading):
                         revoked.append(job)
-                        cancelled.add(name)
+                        cancelled.add(shared)
             cancelled.update(j[1] for j in revoked if j[1])
             jobs = [j for j in jobs if j not in revoked]
             continue
