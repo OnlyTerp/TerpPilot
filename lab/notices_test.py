@@ -220,7 +220,38 @@ def files():
     h.addons["habits"].close(); n.close(); b.close()
 
 
-for part in (counts, months, offers, files):
+def held_private_list():
+    from unittest.mock import patch
+
+    h, n = rig("held-names")
+    old, privacy.names = privacy.names, privacy.Names(OUT / "held-private.txt")
+    try:
+        fill(n, (["open Discord", "open OBS", "mute"], 19), (["open my calendar"], 9))
+        n.save()
+        saved = file(n)
+        check("the sample would offer both a routine and a schedule", len(n.offers()) == 2)
+        privacy.names.path.write_text("OBS\n", "utf-8")
+        with patch.object(privacy.names, "written", side_effect=PermissionError("held")):
+            n.show()
+            check("an unreadable list hides every suggestion", not n.offers() and not n.seen)
+            check("an unreadable list is not a request to forget", file(n) == saved and n.rows == saved["rows"])
+            tell(n, "mute")
+            check("the outage does not collect new requests", n.rows == saved["rows"])
+            n.close()
+            n = notices.Notices(h)
+            check("starting up while the private list is held also preserves the history",
+                  not n.offers() and file(n) == saved and n.rows == saved["rows"])
+        offers = n.offers()
+        check("recovery prunes the actual private app, and keeps the rest on disk",
+              offers and "open OBS" not in texts(n) and "open Discord" in texts(n)
+              and file(n)["rows"] == n.rows and all("OBS" not in str(o) for o in offers))
+    finally:
+        privacy.names = old
+        n.close()
+        h.addons["habits"].close()
+
+
+for part in (counts, months, offers, files, held_private_list):
     try: part()
     except Exception as e: import traceback; traceback.print_exc(); check(f"{part.__name__} ran to its end", False, e)
 print(f"{good}/{good + bad}", flush=True); os._exit(bool(bad))

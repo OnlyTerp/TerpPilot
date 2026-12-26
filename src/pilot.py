@@ -2356,7 +2356,18 @@ class TerpPilot:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
         try:
             self.serving, went = extra, False
-            back = call(step, window)
+            if (getattr(self, "tracking_sessions", False) and step["do"] == "agent" and step.get("act") in ("status", "waiting")
+                    and extra is not None and extra is self.host.addons.get("agents")):
+                read = horizon.SessionRead(step)
+                back = call(read, window)
+                if read.seen is not None:
+                    if self.session_reads is None:
+                        self.session_reads = set()
+                    self.session_reads.update(read.seen)
+                    if read.seen:
+                        self.first_sessions = extra, read.seen
+            else:
+                back = call(step, window)
             went = True
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
                 extra and self.host.stop(extra)
@@ -2596,6 +2607,8 @@ class TerpPilot:
         self.said_more = said_more
         local = turns is LOCAL_TURNS and not self.guest
         mode = horizon.watching(goal) if local else ""
+        self.first_sessions = self.session_reads = None
+        self.tracking_sessions = mode == "sessions"
         watched_page = returning.where if returning else None
         if mode == "sessions":
             self.window = None
