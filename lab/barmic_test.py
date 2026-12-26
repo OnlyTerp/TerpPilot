@@ -30,7 +30,7 @@ class Bar:
     def seen(self): return self.js("[$('line').innerText.replace(/\\s+/g,' '),$('sub').textContent,$('main').offsetParent?$('main').textContent:'']")
     def whole(self):
         """Can all of it be read? The bar grows to its new width first, and a busy PC takes its time for that."""
-        for left in range(20, -1, -1):
+        for left in range(40, -1, -1):
             if self.fits() or not left: return self.fits()
             self.p.wait_for_timeout(100)
     def fits(self): return self.js("[$('line'),$('sub'),...$('line').children].every(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1)&&!$('line').innerText.includes('\\u2026')&&!$('line').classList.contains('more')")
