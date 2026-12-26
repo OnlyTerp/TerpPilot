@@ -29,7 +29,7 @@ ENGLISH = dict(
     personal=r"(?:continue|sign (?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|x|twitter|discord|sso|passkey)|share (?:with|it|this|my|your|location|screen)")
 # These only as the whole of a label. "Order" and "Get" on their own do it, "Order by name" and "Get help" do not.
 WHOLE = dict(buy=r"order|donate|stake|mint|redeem|bieten|bieden", install=r"get|get app|update|update & restart", overwrite=r"replace|revert", send=r"forward now|call now", post=r"unarchive and publish|release", personal=r"autofill|use (?:this|my) (?:card|address)", security=r"trust|keep anyway", unsubscribe=r"annuler (?:l['\u2019] ?|mon |votre )?abonnement",
-             sure=r"(?:e-?)?sign(?: (?:now|here|digitally|electronically|(?:(?:the|this|my|your) )?(?:documents?|contract|agreement|form|pdf)))?|(?:digitally|electronically) sign|"
+             sign=r"(?:e-?)?sign(?: (?:now|here|digitally|electronically|(?:(?:the|this|my|your) )?(?:documents?|contract|agreement|form|pdf)))?|(?:digitally|electronically) sign|"
                   r"(?:(?:jetzt|digital|elektronisch|dokument|vertrag) )?(?:unterschreiben|signieren|unterzeichnen)|firmar(?: (?:ahora|digitalmente|electrónicamente|(?:el )?(?:documento|contrato)))?|"
                   r"signer(?: (?:maintenant|électroniquement|numériquement|(?:le )?(?:document|contrat)))?|firma (?:ora|digitalmente|elettronicamente|(?:il )?(?:documento|contratto))")
 # The same in other languages. The last part of each has no spaces between its words, so it counts wherever it stands.

@@ -190,6 +190,39 @@ class Turns(unittest.TestCase):
             for goal in (small + ". " + large, large + ". " + small):
                 self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", long))
                 self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", short))
+        # The first request may itself be followed by an unfamiliar
+        # instruction. A cancellation still applies at a line boundary.
+        for newline in ("\n", "\r\n"):
+            for command in ("Export the project", "Zoom out", "Frobnicate"):
+                lines = ["Render 500 layers in North", "Wing", command + "."]
+                for name in ("North Wing", "North" + newline + "Wing", '"North Wing"'):
+                    goal = newline.join(lines + [f"Don't render 500 layers in {name}."])
+                    for title in ("North Wing", "Practice"):
+                        self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", title), goal)
+                    other = goal + " Render 300 layers in South Wing."
+                    self.assertFalse(earns(other, "Rendered layer 150", "Rendered layer 151", "North Wing"))
+                    self.assertTrue(earns(other, "Rendered layer 150", "Rendered layer 151", "South Wing"))
+        for name in ('"North\nWing\nAnnex"', "North\nWing\nAnnex"):
+            longer = f"Render 500 layers in {name}. Don't render 500 layers in North Wing."
+            self.assertTrue(earns(longer, "Rendered layer 150", "Rendered layer 151", "North Wing Annex"))
+        for project in ("North\nWing", "North\nWing\nAnnex"):
+            for other in ("North\nEast", "North\nWarehouse", "North\nAnnex"):
+                goal = f"Render 500 layers in {project}. Don't render 500 layers in {other}."
+                self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", "Editor"), goal)
+        atomic = 'Render 500 layers in "North\nWing\nAnnex". Don’t render 500 layers in North Wing.'
+        self.assertTrue(earns(atomic, "Rendered layer 150", "Rendered layer 151", "Editor"))
+        # Neither command has to be in a fixed verb list. The complete
+        # shared name ends at a line boundary in both clauses.
+        for left, right in (("Export the project", "Zoom out"), ("Foo", "Bar")):
+            for wrapped_name in ("North Wing", "North\nWing", "North\r\nWing"):
+                goal = f"Render 500 layers in North\nWing\n{left}.\nDon't render 500 layers in {wrapped_name}\n{right}."
+                for title in ("Editor", "North Wing"):
+                    self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", title), goal)
+                self.assertTrue(earns(goal + "\nRender 300 layers in South.", "Rendered layer 150", "Rendered layer 151", "South"))
+                self.assertFalse(earns(goal + "\nRender 300 layers in South.", "Rendered layer 150", "Rendered layer 151", "North Wing"))
+        for sep in ("\n", "\r\n", "\u2028", "\u2029", "\x85"):
+            goal = f'Render 500 layers in "North Wing{sep}Annex". Don’t render 500 layers in "North Wing".'
+            self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", "Editor"), goal)
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))

@@ -398,10 +398,10 @@ def batch_target(masked, original, action, known=(), cancelling=False):
     if literal := QUOTED.match(original, start, end):
         # A closing quote ends the name, even when the following line
         # could make a longer name that appears elsewhere in the request.
-        return literal[0][1:-1].strip()
+        return re.sub(r"\r\n?|\n", " ", literal[0][1:-1]).strip()
 
     def read(stop):
-        return QUOTED.sub(lambda m: m[0][1:-1], original[start:stop]).strip()
+        return QUOTED.sub(lambda m: re.sub(r"\r\n?|\n", " ", m[0][1:-1]), original[start:stop]).strip()
 
     breaks = list(re.finditer(r"\r\n?|\n", where[1]))
     boundary = end
@@ -435,6 +435,32 @@ def batch_target(masked, original, action, known=(), cancelling=False):
     return read(boundary)
 
 
+def shared_target(request, cancellation):
+    """An unfamiliar instruction can follow either spelling of a job.
+    Require a line boundary on each side of the same words. A single
+    shared first word in two longer titles is not enough evidence."""
+    def words_and_ends(text):
+        words, ends = [], set()
+        # Only unquoted CR/LF can begin a new command. A label may
+        # contain other Unicode whitespace, including a line separator.
+        for line in re.split(r"\r\n?|\n", text):
+            words.extend(batch_name(line).split())
+            ends.add(len(words))
+        return words, ends
+
+    a, left = words_and_ends(request)
+    b, right = words_and_ends(cancellation)
+    common = 0
+    for first, second in zip(a, b):
+        if first != second:
+            break
+        common += 1
+    stop = max((n for n in left & right if n <= common), default=0)
+    if stop == 1 and len(a) > 1 and len(b) > 1:
+        return ""
+    return " ".join(a[:stop])
+
+
 def requested_batch(goal, original, action, unit, title, reported):
     """The first matching job stays active until a correction or a different
     visible target. A source quantity is not itself a job."""
@@ -461,7 +487,19 @@ def requested_batch(goal, original, action, unit, title, reported):
             names.add(batch_name(name))
         if negative:
             # A restriction on hidden layers does not cancel a numbered job.
-            revoked = [j for j in jobs if j[0] == count and (not name or batch_name(name) == batch_name(j[1]))]
+            key = batch_name(name)
+            revoked = [j for j in jobs if j[0] == count and (not name or key == batch_name(j[1]))]
+            # When an unfamiliar instruction follows a wrapped name, the
+            # only evidence of the boundary may be the cancellation itself.
+            # Prefer a complete active name, even with a different count.
+            if key and not any(batch_name(target) == key for _, target in jobs):
+                for job in jobs:
+                    size, target = job
+                    if size != count or not (shared := shared_target(target, name)):
+                        continue
+                    if not re.search(r"(?<!\w)" + re.escape(batch_name(target)) + r"(?!\w)", heading):
+                        revoked.append(job)
+                        cancelled.add(shared)
             cancelled.update(j[1] for j in revoked if j[1])
             jobs = [j for j in jobs if j not in revoked]
             continue
