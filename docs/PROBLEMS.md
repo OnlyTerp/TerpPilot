@@ -1,12 +1,14 @@
 # Problems and answers
 
-Always first, in TerpPilot's folder:
+For [Mac](../mac/README.md#install) or the [Linux preview](https://github.com/OnlyTerp/TerpPilot/blob/next/linux/README.md#install), start with the instructions for that platform.
+
+Run the Windows health check from TerpPilot's folder in PowerShell.
 
 ```powershell
 .venv\Scripts\python src\doctor.py
 ```
 
-It opens nothing and changes nothing. Every line says PASS, or FIX with what to do. Running `.\install.cmd -Keep` puts back what is missing and leaves your settings alone.
+Read any line marked **FIX**. The check can send a sample request to the configured model, which may count toward your usage. Running `.\install.cmd -Keep` repairs missing components and leaves your settings alone.
 
 ## Setting it up
 
@@ -25,10 +27,25 @@ You started it inside the ZIP. Right-click the ZIP, choose Extract All, and run 
 Not for TerpPilot itself: it lives in one folder of yours. Windows may ask when a missing program such as Python or Microsoft's Visual C++ runtime is installed, and before some repairs, such as starting the print service again.
 
 **Does it run on Windows 10? On a Mac or Linux?**
-It was built and measured on Windows 11. The health check accepts Windows 10 from version 2004 on, but nobody has measured it there. Mac and Linux: no.
+Windows 11 is the tested version. Both the [installer](../src/install.ps1) and [health check](../src/doctor.py) accept Windows 10 version 2004 (build 19041) or newer. We haven't measured reliability on Windows 10. Run `winver` to check your build.
 
-**Which plan do I need?**
-Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card that holds a good model. A Claude plan with the local voice was the quickest one measured. Background agents need Claude.
+There is a separate [Mac disk image](https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.1.1) for Apple silicon on macOS 26 or later. The [Linux preview](https://github.com/OnlyTerp/TerpPilot/blob/next/linux/README.md#install) lives on the `next` branch. You can preview the installation from that branch’s `linux/` directory with `./install.sh --dry-run`.
+
+### Which model should I use?
+
+If you already have a Claude or ChatGPT plan, start there. Sign in to Claude Code or Codex with that account. The plan option does not require a separate API key. An API key uses the provider's separate billing. For Windows background research agents, see [the example using Claude](FIRST.md).
+
+If keeping requests on this PC matters, choose local speech **and** a model server on this PC. A small command like “scroll down” can run without asking a planner. Speech recognition, planning and reading a reply aloud are separate choices.
+
+- [Compare local models](LOCAL.md#1-pick-a-model) using the available memory on your graphics card. Leave room for speech and the apps you use.
+- [Check the task results](MODELS.md) for mistakes as well as speed. Thinking settings that helped one model led to more wrong changes on another.
+- There is no fixed hourly model cost. For a representative task with a test document, compare the provider’s usage before and after. Count retries and any voice service separately. A second of local scrolling tells you little about a long form or an hour of live voice.
+
+### Calculator opens but longer tasks fail
+
+1. Press **Ctrl+Alt+K** and type “Open Calculator”. This checks the command path without using the microphone. It can still work when the planner is unavailable.
+2. Open a short, non-private test document with a made-up detail. Ask “Summarize this document in one sentence.” If the longer request fails, run the check at the top of this page. For a plan, check sign-in. For a [local server](LOCAL.md#3-check-it), check the selected model is loaded and the context is large enough.
+3. If typing works but speaking fails, check [the microphone and shortcut](#talking-to-it). If it works but seems slow, open **History → Last request** to compare model time with the rest of the job. For a full comparison, time the same task from your last word to the visible result, including any waits for the app.
 
 **It says "Sign in".**
 Click it. That opens Claude Code's or Codex's own sign-in in your browser. TerpPilot never sees your password, and goes on by itself afterwards.
@@ -78,7 +95,9 @@ Put it into Settings, "Your words", one to a line.
 ## Doing things
 
 **It pressed the wrong thing.**
-Say "undo that", which puts back your whole last request. Then say "that was wrong, you should have ...". For a second look, open **History** from the icon next to the clock: it lists each step. **Last request**, below it, shows what the model was sent, what it answered and how long each part took. If it happens again, please [report it](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) with the app's name, and paste what **Copy for a report** gives you: times, sizes and kinds of steps, without names, addresses or typed text.
+Say “Stop” or press **Escape twice** before it takes another step. Check the app to see what went through, especially after a timeout. “Undo that” can reverse supported changes. It cannot recall a sent message or guarantee that an outside service reverses an action.
+
+Open **History** from the icon next to the clock to inspect each step. **Last request** shows the model input, output and timing. To [report the problem](https://github.com/OnlyTerp/TerpPilot/issues/new/choose), include the app name, what you expected and what happened. Review **Copy for a report** before sharing. Keep private documents and raw account details out of public issues.
 
 **It does not see what is in my app.**
 Apps that paint themselves are read from their picture, so small or unusual text can be missed. In programs made with Tk it cannot choose from menus and drop-down lists. Programs that run as administrator cannot be worked by one that does not. In Firefox it does not read pages the way it does in Chrome or Edge.
