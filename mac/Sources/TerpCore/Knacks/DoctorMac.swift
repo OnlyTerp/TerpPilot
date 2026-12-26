@@ -2,6 +2,8 @@ import AppKit
 import Foundation
 
 public enum DoctorMac {
+    public static func selectedInput() -> Doctor.Input? { SpeakersMac.selectedInput() }
+
     /// Codex says how it is signed in, in words. It gives no key away. Nothing is asked of a model.
     public static func codex() async -> Doctor.Sign {
         guard let exe = Program.find("codex"), let p = try? Program(exe, ["login", "status"], drop: CodexBrain.keys) else { return .unknown }
