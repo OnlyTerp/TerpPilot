@@ -66,6 +66,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Stop" counts from the first moment. Said while it was still pressing on the box, the whole text was typed all the same, and an address could still be opened.
 - Click on another cell while it fills a sheet, and that cell keeps what it has. Before, the rest of the word could go into it.
 - Undo brings back deleted files also when you have deleted a lot since, and while another program is using the Recycle Bin.
+- **Undo leaves alone what you changed yourself since.** What you typed in the box and a file you added to stay as they are. The newest request in the History says what Undo can try to put back, and the small Undo beside the bar stays its full eight seconds.
 - **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.
 - "Undo that" says what cannot be taken back, such as forms that went out, and no longer undoes something older instead.
 - After a crash in the middle of a long list, the question before the next try says how many of its rows went into that form already.
