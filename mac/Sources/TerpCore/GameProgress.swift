@@ -61,9 +61,12 @@ enum ChessMatch {
     private static let mateAdvice = Rule(#"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]\#(number)\b(?: moves?\b)?"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:check)?mate[ -]in[ -]\#(number)\b|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
     private static let wantsWin = Rule(#"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or (?:lose|resign)\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))"#, .caseInsensitive)
-    private static let side = Rule(#"(?:\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as)|(?:^|[,;] )playing as) (white|black)\b"#, .caseInsensitive)
-    private static let speaker = Rule(#"\bi(?:['’]m| am| play)(?: playing)?(?: as)? (white|black)\b"#, .caseInsensitive)
-    private static let winOrDraw = Rule(#"\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b"#, .caseInsensitive)
+    private static let side = Rule(#"\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as) (white|black)\b"#, .caseInsensitive)
+    private static let speaker = Rule(#"(?:\bi(?:['’]m| am| play)(?: playing)?(?: as)?|(?:^|[,;] )playing as) (white|black)\b"#, .caseInsensitive)
+    // Only an affirmative choice about this game can relax a requested win.
+    private static let winOrDraw = Rule(#"^(?:(?:please|now|can you|could you|would you|will you|i want you to) )*"# +
+        #"(?:(?:play|finish|continue|keep playing) (?:(?!(?:no|not|never|don['’]t|win|draw|let)\b)[\w'’-]+ ){0,18}"# +
+        #"(?:and |to |until (?:we |you |i )?))?(?:win or (?:draw|tie)|(?:draw|tie) or win)\b"#, .caseInsensitive)
     private static let drawn = Rule(#"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$"#)
     private static let opposing = Rule(#"\b(?:against|versus|vs\.?) (?:me|us)\b"#, .caseInsensitive)
     private static let won = Rule(#"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out|ran out of time))\b"#)
@@ -201,7 +204,7 @@ enum ChessMatch {
                 guard (1...2).contains(moves.count), !black || moves.count == 1 else { continue }
                 // A second game's list can be nearby. Only join full rows
                 // and split rows that belong to the same run of controls.
-                if end == nil, let last = cells.indices.last(where: {
+                if end == nil, let last = cells.indices.prefix(i).last(where: {
                     rows[$0].kind == .text && ChessMatch.pair.full(cells[$0]) != nil
                 }), last != i - 1 { return }
                 let sameRow = black && n == number && table.last?.ply == 2 * n - 1
