@@ -388,24 +388,42 @@ def batch_name(text):
     return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).casefold().split())
 
 
+def batch_target(masked, original, heading, jobs):
+    """A line break starts a new instruction unless a title or a previously
+    named job confirms that the target wraps. Quoted line breaks stay masked."""
+    where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", masked, re.I | re.S)
+    if not where:
+        return ""
+    start, end = where.span(1)
+    def read(stop):
+        return QUOTED.sub(lambda m: m[0][1:-1], original[start:stop]).strip()
+    breaks = [start + m.start() for m in re.finditer(r"[\r\n]+", where[1])]
+    if not breaks:
+        return read(end)
+    prior = {batch_name(name) for _, name in jobs if name}
+    for stop in reversed(breaks[1:] + [end]):
+        candidate = read(stop)
+        key = batch_name(candidate)
+        if key and (key in prior or key in heading):
+            return candidate
+    return read(breaks[0])
+
+
 def requested_batch(goal, original, action, unit, title, reported):
     """The first matching job stays active until a correction or a different
     visible target. A source quantity is not itself a job."""
     modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
-    jobs = []
+    jobs, cancelled = [], set()
+    heading = batch_name(title)
     for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
         count = int(amount[1].replace(",", ""))
         before, after = goal[:amount.start()], goal[amount.end():]
-        where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", after, re.I | re.S)
-        name = ""
-        if where:
-            # Only restore the target. Quoted instructions stay inert.
-            start, end = where.span(1)
-            name = original[amount.end() + start:amount.end() + end]
-            name = QUOTED.sub(lambda m: m[0][1:-1], name).strip()
+        name = batch_target(after, original[amount.end():], heading, jobs)
         if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
             # A restriction on hidden layers does not cancel a numbered job.
-            jobs = [j for j in jobs if j[0] != count or name and batch_name(name) != batch_name(j[1])]
+            revoked = [j for j in jobs if j[0] == count and (not name or batch_name(name) == batch_name(j[1]))]
+            cancelled.update(j[1] for j in revoked if j[1])
+            jobs = [j for j in jobs if j not in revoked]
             continue
         correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
         if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
@@ -417,8 +435,10 @@ def requested_batch(goal, original, action, unit, title, reported):
     # "Draft" within "Draft Copy" identifies only the longer name. When
     # two distinct names appear, use the reported total to break the tie.
     matches = []
-    heading = batch_name(title)
-    for job in jobs:
+    # A cancellation must not fall through to an unrelated batch's limit.
+    # A later explicit request for the same target can start it again.
+    active = {batch_name(name) for _, name in jobs}
+    for job in jobs + [(0, name) for name in sorted(cancelled) if batch_name(name) not in active]:
         name = job[1]
         if not name:
             continue

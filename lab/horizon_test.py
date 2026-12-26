@@ -144,6 +144,14 @@ class Turns(unittest.TestCase):
             self.assertFalse(earns(named + f", then don't render 500 layers in {title}", "Rendered layer 150", "Rendered layer 151", title))
         cancelled = """Render 500 layers in “Client’s Draft”, then don't render 500 layers in "Client's Draft"."""
         self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151", "Client’s Draft"))
+        for name in ("Scene A", '"Scene A"', '"Scene\nA"', "Scene\nA"):
+            cancelled = f"Render 500 layers in Scene A, then don't render 500 layers in {name}\nSave the project"
+            self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151", "Scene A"))
+            self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151"))
+            elsewhere = cancelled + "\nRender 200 layers in Scene B."
+            self.assertFalse(earns(elsewhere, "Rendered layer 150", "Rendered layer 151", "Scene A"))
+            self.assertTrue(earns(elsewhere, "Rendered layer 150", "Rendered layer 151", "Scene B"))
+            self.assertTrue(earns(elsewhere + " Render 300 layers in Scene A.", "Rendered layer 150", "Rendered layer 151", "Scene A"))
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))
