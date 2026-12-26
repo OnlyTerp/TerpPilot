@@ -761,8 +761,12 @@ def menu(window, path, row=None, check=lambda: None):
             if not got[i][1]:
                 raise ValueError(f"{got[i][0]!r} is greyed out right now")
             check()
-            if native.kind(h) == POPUP:             # it listens to the keys its program gets, whichever window is in front
-                deep, m = got[i][2], send(h, 0x1E1)
+            popup = native.kind(h) == POPUP
+            deep = got[i][2] if popup else opener(got[i][2])
+            if left and not deep:
+                raise ValueError(f"{said[-1]!r} has no menu behind it")
+            if popup:                               # it listens to the keys its program gets, whichever window is in front
+                m = send(h, 0x1E1)
                 had = ticked(m, i)
                 send(h, 0x1E5, i)
                 lit = lambda: next((k for k in range(len(got)) if (state := u.GetMenuState(m, k, 0x400)) not in (-1, 0xFFFFFFFF) and state & 0x80), None)
@@ -777,12 +781,9 @@ def menu(window, path, row=None, check=lambda: None):
                     raise ValueError(f"{got[i][0]!r} could not be picked in this menu")
                 u.PostMessageW(h, 0x100, RIGHT if deep else ENTER, 1)
             else:
-                p = opener(got[i][2])
-                deep, had = bool(p), None if p else ticked(got[i][2], i)
-                p.Expand() if p else pointed(h, got[i][2]) or invoke(got[i][2])
+                had = None if deep else ticked(got[i][2], i)
+                deep.Expand() if deep else pointed(h, got[i][2]) or invoke(got[i][2])
             if not deep:
-                if left:
-                    raise ValueError(f"{said[-1]!r} has no menu behind it")
                 window.had = had
                 return []
     except BaseException:
@@ -960,13 +961,13 @@ def turn(page, r, value):
             page.key("right" if left > 0 else "left")       # one press shows how far a press goes, then the rest at once
             until(lambda: q.CurrentValue != was, .25)
             step = abs(q.CurrentValue - was)
-            if not step or abs(goal - was) < step / 2:
+            if not step:
                 break
+            tick = tick or step                     # if the tap was nearer, one step back takes it there again
             for _ in range(min(400, round(abs(goal - q.CurrentValue) / step))):
                 page.key("right" if goal > q.CurrentValue else "left")
                 time.sleep(.004)
             until(there, .3)
-            tick = tick or step
     if not there():
         raise ValueError(f"the slider stands at {q.CurrentValue:g}, not {goal:g}")
     return True

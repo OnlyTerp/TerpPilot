@@ -245,7 +245,7 @@ def key(p, hwnd, args):
         raise ValueError(f"{keys} cannot be pressed in a Java program. Press the button itself")
     if knobs.flat(keys) not in KEYS:
         raise ValueError(FRONT)
-    p.ask("key", knobs.flat(keys), press=keys)
+    p.ask("key", knobs.flat(keys), hwnd, press=keys)
 
 
 def point(p, hwnd, args):
@@ -258,7 +258,7 @@ def never(p, hwnd, args):
     raise ValueError("a Java program takes no right click, double click or dragging from the background")
 
 
-DOES = dict(right_click=never, double_click=never, drag=never, click=point, press_key=key, hotkey=key, scroll=scroll, type_text=lambda p, hwnd, a: p.ask("type", a["text"], wait=2, press="the text"),
+DOES = dict(right_click=never, double_click=never, drag=never, click=point, press_key=key, hotkey=key, scroll=scroll, type_text=lambda p, hwnd, a: p.ask("type", a["text"], hwnd, wait=2, press="the text"),
             set_value=lambda p, hwnd, a: p.ask("set", a["element_token"], str(a["value"]), wait=4, press="the value"))
 
 

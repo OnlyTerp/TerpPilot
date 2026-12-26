@@ -68,8 +68,28 @@ class Bench:
         good.append(ok); print("PASS" if ok else "FAIL", name, flush=True)
 
 
+def popup():
+    """A command in place of a submenu must not run, even if its name fits."""
+    from unittest.mock import patch
+    sent = []
+    w = Fake(at=dict(window_id=1, pid=1), snapshot=1, hands=Fake(call=lambda *a, **k: dict(ok=True)))
+    item = Fake(CurrentName="Archive", CurrentIsEnabled=True)
+    for kind in (knobs.POPUP, "Menu"):
+        u = Fake(IsWindowEnabled=lambda h: True, IsWindowVisible=lambda h: False, GetMenuState=lambda *a: 0x80, PostMessageW=lambda h, m, key, b: sent.append(key))
+        with patch.multiple(knobs, u=u, native=Fake(kind=lambda h: kind), java=lambda h: None, tops=lambda pid: next(shown),
+                            entries=lambda m: [("Archive", True, None, 7)], send=lambda *a: 3, uia=lambda: [Fake(ElementFromHandle=lambda h: item)],
+                            elements=lambda *a: [item], opener=lambda el: None, ticked=lambda *a: False, invoke=lambda el: sent.append(knobs.ENTER)):
+            for path in (["Archive", "This month"], ["Archive"]):
+                sent.clear(); shown = iter([[], [2]])
+                try: done = knobs.menu(w, path, dict(role="ListItem", element_index=1)) == []
+                except ValueError: done = False
+                ok = (done, sent) == ((True, [knobs.ENTER]) if len(path) == 1 else (False, []))
+                good.append(ok); print("PASS" if ok else "FAIL", kind, path, sent)
+
+
 def asks():
     """What has to be asked about first, without a window."""
+    popup()
     L = TerpPilot(None, type("Brain", (), dict(short=True))(), None)
     def risk(step, role="ListItem", label="notes.txt", page=False, app="x.exe"):
         w = Fake(rows={5: dict(role=role, label=label)}, app=app, at=dict(window_id=0, pid=0), url="", blind=False)
@@ -89,6 +109,22 @@ def asks():
     from outside import Outside
     for step in ("menu 5: Always allow", 'set 5 "Always allow"', 'set 5 "Al&low"'):
         ok = bool(Outside.risk(Fake(shown=Outside.shown), short(step), Fake(rows={5: dict(role="ComboBox", label="Access")}, app="", url=""))); good.append(ok); print("PASS" if ok else "FAIL", "another program is held back:", step)
+    slider()
+
+
+def slider():
+    """A page rounds a tap to the nearest ten, but does not say how big its steps are."""
+    from unittest.mock import patch
+    q = Fake(CurrentMinimum=0, CurrentMaximum=100, CurrentSmallChange=0, SetValue=lambda value: None)
+    r = dict(role="Slider", el=Fake(CurrentBoundingRectangle=Fake(left=0, right=101, top=0, bottom=10)))
+    p = Fake(point=lambda r: None, tap=lambda x, y: setattr(q, "CurrentValue", 10 * round(x / 10)),
+             key=lambda k: setattr(q, "CurrentValue", q.CurrentValue + (10 if k == "right" else -10)))
+    with patch.multiple(knobs, pattern=lambda *a: q, uia=lambda: (None, Fake(IUIAutomationRangeValuePattern=None)), until=lambda test, wait: test(), time=Fake(sleep=lambda s: None)):
+        for value in ("48%", "50%", "52%"):
+            q.CurrentValue = 0
+            try: ok = knobs.page_put(p, r, value) and q.CurrentValue == 50
+            except ValueError: ok = False
+            good.append(ok); print("PASS" if ok else "FAIL", "nearest step to", value, q.CurrentValue)
 
 
 def windows(hands, old=False):

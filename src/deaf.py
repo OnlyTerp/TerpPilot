@@ -182,7 +182,7 @@ def watched(hwnd, what, how, do):
     saw = watch.saw(.15 if TOOLS.fullmatch(native.kind(hwnd)) else .4)
     if saw in (True, False):                    # else there was no telling
         learn(hwnd, what, how, saw)
-    return saw != "hidden" and saw
+    return saw is True                         # a video that was moving already says nothing about the press
 
 
 # ---- told --------------------------------------------------------------------------

@@ -353,6 +353,19 @@ def pressing():
     leaf = Node("label", "Leaf"); tree = Node("tree", "Files", Node("label", "Top"), Node("label", "Open", Node("label", "Other"), leaf, states="enabled,showing,expanded"))
     b, java = bridge(tree); rows, _ = look(b); b.click(rows["Leaf"]["element_token"])
     check("an item deep in a tree: the whole tree is cleared, and the item chosen in its branch", tree.did == ["clear"] and tree.kids[1].did == [1] and "selected" in leaf.states, (tree.did, tree.kids[1].did))
+    for kind in ("list", "tree", "table"):
+        group = Node(kind, "Places", Node("label", "Paris"), Node("label", "London"))
+        group.shape = 2, 1
+        b, java = bridge(group); rows, _ = look(b)
+        for state, change in (("enabled", "disabled"), ("showing", "hidden")):
+            group.states.remove(state)
+            n = len(group.did)
+            check(f"a row is left alone when the {kind} is {change}", why(b.click, to("London")) and len(group.did) == n, group.did[n:])
+            group.states.add(state)
+        if kind == "list":
+            group.kids.reverse()
+            n = len(group.did)
+            check("a list that changed order is not pressed at the old place", why(b.click, to("London")) and len(group.did) == n, group.did[n:])
 
 
 def setting():
@@ -420,6 +433,17 @@ def writing():
     b.type("ä👍"); check("typed at the cursor, behind an emoji", says(page) == "😀ä👍bc" and page.caret == 5, (says(page), page.caret))
     for marked in ((2, 5), (5, 2)):
         page.text, page.marked = units("ab123cd"), marked; b.type("X"); check(f"what is marked is replaced, marked from {marked[0]} to {marked[1]}", says(page) == "abXcd" and page.caret == 3, says(page))
+    for call in ("getAccessibleTextInfo", "getAccessibleTextRange", "getAccessibleTextSelectionInfo"):
+        page.text, page.marked, page.caret, n = units("abcd"), (1, 3) if call.endswith("SelectionInfo") else None, 2, len(page.did)
+        real = getattr(java, call)
+        def missed(*args):
+            setattr(java, call, real)
+            return 0
+        setattr(java, call, missed)
+        s = why(b.type, "X")
+        check(f"when {call} fails once, typing leaves the whole field alone", s and says(page) == "abcd" and len(page.did) == n, (s, says(page)))
+    page.text, page.marked = units("a" + "c" * 2400 + "b"), (1, 2401)
+    b.type("X"); check("even a long selection can be replaced", says(page) == "aXb")
     page.text, page.marked, page.caret = units("c" * 2500), None, 10
     check("typing into a long text is refused, and the text stays whole", "Nothing was changed" in (why(b.type, "x") or "") and says(page) == "c" * 2500)
     page.text, page.caret = units("c" * 2500), 0
@@ -443,6 +467,16 @@ def writing():
     check("enter is not pressed where Java would do nothing without a word", "enter cannot be pressed" in (why(b.key, "return") or "") and len(line.did) == n)
     b.key("ctrl+end"); check("another key is", line.did[-1] == "caret-end")
     line.text = b""; ask(b, "read", [HWND]); ask(b, "read", [HWND]); b.type("ok"); check("the cursor's field outlives new readings", says(line).endswith("ok"))
+    for change in ("disabled", "renamed"):
+        if change == "disabled": line.states.remove("enabled")
+        else: line.name = "Other"
+        n = len(line.did)
+        check(f"a field that is now {change} takes neither letters nor keys", all(why(*x) for x in ((b.type, "x"), (b.key, "ctrl+end"))) and len(line.did) == n)
+        line.states.add("enabled"); line.name = "Line"
+    java.windows[88] = Node("frame", "Other", Node("text", "Line", states="enabled,showing,editable"))
+    ask(b, "read", [88]); n = len(line.did)
+    check("letters and keys for another window stay out of this field", all(why(*x, 88) for x in ((b.type, "x"), (b.key, "ctrl+end"))) and len(line.did) == n)
+    b.type("x", HWND); check("the same field in its own window still takes them", says(line).endswith("x"))
     line.states.discard("showing"); check("but not the field itself", "no box" in (why(b.type, "x") or ""))
 
 

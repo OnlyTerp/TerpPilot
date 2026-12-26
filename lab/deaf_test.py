@@ -90,6 +90,14 @@ def plain():
         try: go(); check("stop, when it has just come up: no key", False)
         except PermissionError: check("stop, when it has just come up: no key", sent == ["bring_to_front"], sent)
     finally: vars(deaf).update(was)
+    # A video can go on moving even when the key did nothing.
+    from unittest.mock import patch
+    with patch.multiple(deaf, suspect=lambda h: True, native=types.SimpleNamespace(kind=lambda h: "Own"), learn=lambda *a: None,
+                        Watch=lambda h: types.SimpleNamespace(saw=lambda wait: seen)):
+        for seen in ("moving", "hidden", False, True):
+            sent.clear()
+            r = deaf.outcome(knob(deaf.watched, 7, "keys", "told", lambda: sent.append("up")))
+            check(f"picture {seen}: sent once, only a change counts", sent == ["up"] and r["ok"] and bool(r["back"]) == (seen is not True), (sent, r))
     # what is written, letter by letter
     was, keys, letters = {n: getattr(deaf, n) for n in ("u", "native", "chords", "strike")}, [], []
     deaf.u = types.SimpleNamespace(GetKeyboardLayout=lambda t: 0, GetWindowThreadProcessId=lambda h, p: 1, VkKeyScanExW=lambda ch, k: u.VkKeyScanW(ch), GetWindowLongW=lambda h, i: 0); kind = ["Own"]; deaf.native = types.SimpleNamespace(kind=lambda h: kind[0])
