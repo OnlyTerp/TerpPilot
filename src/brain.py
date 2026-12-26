@@ -1079,6 +1079,7 @@ def made(m, system, web):
     if use == "chatgpt":
         return CodexBrain(m["model"], system, m["effort"], "priority", web)
     if use == "api" and m["maker"] == "anthropic":
+        parts.check_address(m["maker"], m.get("address"))
         return AnthropicBrain(m["model"], system, m["key"], m["effort"], web)
     if use == "local":
         m = dict(m, address=parts.nearest(m["address"]))

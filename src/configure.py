@@ -219,7 +219,7 @@ def look(brain=True, wait=6):
         found.update(card=card())
         if not found["card"] and (more := others()):
             found["other"] = more[0]
-    keys = [k for n in ("ANTHROPIC", "OPENAI", *SERVICES) for k in (f"{n}_API_KEY", *ALSO.get(n, [])) if parts.key(k)]         # before the sign-ins: Claude Code bills one that this window does not know yet, too
+    keys = [k for n in ("ANTHROPIC", "OPENAI", *SERVICES) for k in (f"{n}_API_KEY", *ALSO.get(n, [])) if parts.key(k)] if brain else []         # before the sign-ins: Claude Code bills one that this window does not know yet, too
     jobs = [(plan, "chatgpt")] + ([(plan, "claude"), (graphics,), *((server, name, port) for name, port in SERVERS)] if brain else [])
     threads, until = [threading.Thread(target=quietly, args=job, daemon=True) for job in jobs], time.monotonic() + wait
     [t.start() for t in threads]
@@ -499,10 +499,13 @@ def keyish(text, new=False):
     """Is this a key itself, put where a name belongs? A name that is set in Windows is a name, whatever it looks like, but not a new one: he may have mixed up the two boxes there. Many copy the whole line: NAME=key, or Bearer and the key."""
     if "://" not in text and len(words := re.split(r"[\s=]+", text.strip("\"'; "))) > 1:
         return keyish(words[-1].strip("\"'"), new)
-    new = new or bool(re.fullmatch(NAME, text) and re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+", parts.key(text)))          # what it holds is a name: the two boxes were mixed up before
     sure = lambda x: x.startswith(("sk-", "sk_")) or parts.SHAPE.match(x) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", x)
-    mixed = new and re.fullmatch(r"(?=.*[a-z])(?=.*[A-Z])\w{20,}", text) and not sure(parts.key(text))          # small and capital letters all over the place, also with few digits. A name of his own can look like that, but then what it holds is a key for certain
-    return bool(mixed or sure(text) and (new or not (re.fullmatch(NAME, text) and parts.key(text))))
+    looks, mixed = sure(text), re.fullmatch(r"(?=.*[a-z])(?=.*[A-Z])\w{20,}", text)
+    if not mixed and not looks:                # an ordinary variable name needs no lookup before the destination is known
+        return False
+    new = new or bool(re.fullmatch(NAME, text) and re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+", parts.key(text)))          # what it holds is a name: the two boxes were mixed up before
+    mixed = new and mixed and not sure(parts.key(text))
+    return bool(mixed or looks and (new or not (re.fullmatch(NAME, text) and parts.key(text))))
 
 
 def wipe(question, said):
@@ -699,6 +702,7 @@ def fetched(url, key, maker):
 
 def asked_at(m):
     """Where the service of this brain is asked."""
+    parts.check_address(m["maker"], m.get("address"))
     if m["maker"] == "anthropic":
         return (os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/") or "https://api.anthropic.com") + "/v1"
     return (m.get("address") or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
@@ -719,7 +723,8 @@ def host_of(address):
 def tried(m):
     """Do this key and this address work together? Asks only for the list of models, which costs nothing. Returns (the models or None, what is wrong):
     "" nothing, "open" the list is there for everybody, so it says nothing about the key, "key", "address", "silent" nobody answers, "unsure"."""
-    key, maker, at = parts.key(m["key"]), m["maker"], asked_at(m)
+    at = asked_at(m)
+    key, maker = parts.key(m["key"]), m["maker"]
     if not re.fullmatch("[!-~]+", key):         # a space or a letter that no key has
         return None, "key"
     try:
@@ -798,6 +803,7 @@ def itself(a, brain):
 def api(a, was=None):
     """Which service, with which key. Returns the [brain] table. was: the one he has now."""
     key, address = a.key, a.address
+    parts.check_address(a.maker, address)
     if a.maker not in ("", "openai", "anthropic"):
         stop("Choose openai or anthropic for -Maker. Use -Address for a gateway.")
     if address and short(address):
@@ -812,7 +818,9 @@ def api(a, was=None):
     mine = was and address == was.get("address", "") and a.maker in ("", was["maker"]) and (
         key.upper() == was["key"].upper() or a.key and not address and replacement(key, was["maker"].upper()))
     provider = belongs(key)
-    if not mine and not address and provider and a.maker and (provider == "ANTHROPIC") != (a.maker == "anthropic"):
+    if not mine and not address and a.maker == "anthropic" and provider != "ANTHROPIC":
+        stop("Use ANTHROPIC_API_KEY for -Maker anthropic. For an OpenAI-compatible gateway, use -Maker openai with -Address and its own -Key.")
+    if not mine and not address and provider == "ANTHROPIC" and a.maker == "openai":
         stop(f"{key} and -Maker name different services. Give the intended -Address or leave out -Maker.")
     if a.yes and not mine and not address and not provider:
         stop(f"Say which service {key} is for, with -Address, such as https://api.openai.com/v1. Otherwise it could go to the wrong one.")
@@ -824,6 +832,7 @@ def api(a, was=None):
             print("    An address, please. Use the service for this key. Ctrl+C stops, and nothing is changed")
         address = placed(address)
     if address:
+        parts.check_address(maker, address)
         out["address"] = locked(address, a.yes)
         if to := parts.bare(out):
             print(f"    Careful with {to}: {parts.BARE[0].lower() + parts.BARE[1:]}")
@@ -863,12 +872,14 @@ def settled(a, out):
               f"    {out.get('address', name)} answers, but there is no list of models. The address may be wrong")
         if a.yes:
             return None
-        said = typed("    Type the address again, press Enter to try once more, or type n to go on: ")
+        said = typed("    Press Enter to try once more, or type n to go on: " if out["maker"] == "anthropic" else
+                     "    Type the address again, press Enter to try once more, or type n to go on: ")
         if re.fullmatch(NO, said):
             return None
         if said and not re.fullmatch(YES, said) and short(said):
             print("    That is not a whole address. It looks like https://api.example.com/v1")
         elif said and not re.fullmatch(YES, said):
+            parts.check_address(out["maker"], said)
             new = locked(placed(said), a.yes)
             host, kin = host_of(new), belongs(out["key"])
             if host == host_of(asked_at(out)) or kin and lives(new) == kin or agreed(f"Your key in {out['key']} goes to {host} then. Is that the right service?", "n"):       # one wrong letter, and somebody else has the key
@@ -884,6 +895,8 @@ def before():
     try:
         parts.read()
         return tomllib.loads(parts.FILE.read_text("utf-8-sig"))
+    except parts.AddressConflict as e:
+        stop(str(e))
     except (parts.Wrong, OSError, ValueError):
         return {}
 
@@ -1024,6 +1037,15 @@ def main():
         return speaker(a.speaker, a.yes)
     if a.servers:
         return print("\n".join(f"{n}  {at}  {', '.join(have) or 'no models yet'}" for n, at, have in servers()) or "No model server answers on this PC.")
+    try:
+        return setup(a)
+    except parts.AddressConflict as e:
+        stop(str(e))
+
+
+def setup(a):
+    if a.brain in ("", "api"):
+        parts.check_address(a.maker, a.address)     # before even looking for keys on this PC
     had = before()
     if a.yes and not had and not (a.brain and a.voice):
         parts.read()                           # a broken file cannot tell us what he wanted to keep

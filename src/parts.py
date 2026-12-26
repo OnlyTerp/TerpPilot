@@ -76,6 +76,17 @@ class Wrong(RuntimeError):
     """The file says something that cannot be. The text is for him."""
 
 
+class AddressConflict(Wrong):
+    """Setup must not discard this file and silently choose another destination."""
+
+
+def check_address(maker, address):
+    if maker == "anthropic" and address:
+        raise AddressConflict('Maker "anthropic" does not support a custom address (-Address). '
+                              'Use maker "openai" only for a gateway that speaks the OpenAI protocol. '
+                              'For Anthropic, remove the address and check ANTHROPIC_BASE_URL.')
+
+
 def read(path=None, said=None):
     """said: what would be in the file, to find out whether it is right before it is."""
     path = Path(path or FILE)
@@ -261,6 +272,7 @@ def mind(m, at, path):
     use = m.setdefault("use", "claude")
     if use == "api":
         m.setdefault("maker", "openai" if m.get("address") else "anthropic")
+        check_address(m["maker"], m.get("address"))
         m.setdefault("key", dict(anthropic="ANTHROPIC_API_KEY", openai="OPENAI_API_KEY")[m["maker"]])
     if use == "local":
         m.setdefault("address", "http://127.0.0.1:11434/v1")            # Ollama; LM Studio has 1234
