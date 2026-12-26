@@ -798,6 +798,9 @@ class Fixit:
         self.pc.halted, said, tried = False, [], set()
         found = self.look(what, name)
         while fix := next((x for x in found if x.do and x.key not in tried), None):
+            if self.pc.halted:
+                said.append("I left it as it is.")
+                break
             tried.add(fix.key)
             also = "Windows then asks for your permission as well." if fix.admin and not self.pc.trusted() else ""
             yes = self.host.approve(fix.do, " ".join(x for x in (fix.text, fix.more, also) if x).rstrip("."))
@@ -811,6 +814,9 @@ class Fixit:
                 if not same:                    # the yes was for what is not there any more
                     said.append("That went away by itself while I asked, so I changed nothing.")
                     continue
+                if fix.kind in ("paused", "offline", "mute") and (same.text, same.more) != (fix.text, fix.more):
+                    said.append("What I asked about changed while I waited, so I left it as it is. Ask me again to check.")
+                    break
                 fix = same
                 self.repair(fix)
             except Exception as e:              # Windows' own errors are numbers and names of its functions: those go into the log
@@ -851,6 +857,8 @@ class Fixit:
                 self.host.push(t="note", text="Windows asks for your permission now. It may wait in the taskbar.")
         warn()
         if fix.run:
+            if self.pc.halted:
+                raise Trouble("I left it as it is")
             self.pc.aside = fix.run()
             return undo.note(self.host, "setting", "", undo.gone("That only started a part of Windows again, so there is nothing to put back."))
         said, read, write, to, *same = fix.change
@@ -871,15 +879,23 @@ class Fixit:
             write(to)
             came(to)
         was = read()
+        if self.pc.halted:                      # a second look at the printer can take seconds
+            raise Trouble("I left it as it is")
         try:
             write(to)
-            if not came(to):
-                raise Trouble("Windows took it, but it did not change")
+            changed = came(to)
         finally:
             left = now()
-            left = to if left is None else left             # not readable yet: "undo that" looks again before it touches anything
-            if not same(left, was):             # also when only a part of it was done
-                undo.setting(self.host, "setting", said, was, read, back, same, left)
+            last = to if left is None else left             # not readable yet: "undo that" looks again before it touches anything
+            if not same(last, was):             # also when only a part of it was done
+                undo.setting(self.host, "setting", said, was, read, back, same, last)
+        if not changed:
+            if left is None:
+                raise Trouble("I could not check whether Windows changed it")
+            if same(left, was):
+                raise Trouble("Windows took it, but it did not change")
+            if not same(left, to):
+                raise Trouble("Windows made only part of the change")
 
     def told(self, step):
         what = str(step.get("what") or "").casefold()

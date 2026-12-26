@@ -265,7 +265,18 @@ class Tweaks:
                 return ids.split(), False
         if hit := next(((ids, other) for rule, ids, other, _ in CALLED if rule.fullmatch(t)), None):
             return hit
-        parts = [x for x in re.split(r",|\band\b", what) if x.strip()]
+        parts = []
+        for group in what.split(","):
+            names = []
+            for x in re.split(r"(?i)\band\b", group):
+                if not x.strip():
+                    continue
+                joined = reflex.plain(names[-1] + " and " + x) if names else ""
+                if joined and any(rule.fullmatch(joined) for rule, *_ in CALLED):
+                    names[-1] = joined                 # "fun facts and tips on the lock screen" is one setting
+                else:
+                    names.append(x)
+            parts.extend(names)
         parts = [Tweaks.find(x) for x in parts] if len(parts) > 1 else []
         if parts and all(ids for ids, _ in parts) and len({other for _, other in parts}) == 1:
             return list(dict.fromkeys(i for ids, _ in parts for i in ids)), parts[0][1]         # "file endings and hidden files"
@@ -285,7 +296,7 @@ class Tweaks:
             return self.listed()
         ids, other = self.find(what)
         if to == "back":
-            ids = [i for i in ids or self.kept if i in self.kept]
+            ids = [i for i in ids if i in self.kept] if what else list(self.kept)
             if not ids and what:
                 raise Trouble("I have not changed that, so it is on or off here")
             if not ids:
