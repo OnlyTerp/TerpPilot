@@ -1053,7 +1053,7 @@ def copy_stamp(h, source=False):
 @contextlib.contextmanager
 def copy_handle(path, removing=False, stable=False):
     # Open a reparse point itself. Deny writes and renames during the final check.
-    h = k.CreateFileW(path, 0x10080 if removing else 0x81, 1 if removing or stable else 3, None, 3, 0x02200000, None)
+    h = k.CreateFileW(os.fsdecode(path), 0x10080 if removing else 0x81, 1 if removing or stable else 3, None, 3, 0x02200000, None)
     try:
         yield h if h != P(-1).value else None
     finally:
@@ -1137,8 +1137,55 @@ def move_identity(path):
     with copy_handle(path) as h:
         stamp = copy_stamp(h, source=True) if h else None
     if not stamp:
-        raise Trouble("I could not verify the original for a move, so I left it in place")
+        raise Trouble("I could not verify the original, so I left it in place")
     return stamp
+
+
+def discard_duplicate(a, b, original, receipt):
+    """Keep a stable handle on the unchanged original while undoing just our copy."""
+    if not original or not receipt:
+        return False
+    with copy_handle(a, stable=True) as source:
+        if not source or copy_stamp(source, source=True) != original:
+            return False
+        undo_partial({b: receipt})
+        return not os.path.lexists(b)
+
+
+@contextlib.contextmanager
+def replacing(host, a, b, did, stopped):
+    """The approval covers these two entries. Keep this replacement's exact bin receipt until it succeeds."""
+    def entries():
+        return move_identity(a), copy_identity(b), os.lstat(a).st_mtime_ns, os.lstat(b).st_mtime_ns
+
+    before = entries()                 # even a same-letter move may cross a mount point
+    if not before[1]:
+        raise Trouble("I could not verify the file to replace, so I left it in place")
+    bin_takes([b])
+    if not host.approve(f"Replace {os.path.basename(b)} in {os.path.basename(os.path.dirname(b))}", "The old one goes to the Recycle Bin"):
+        raise Declined(f"{os.path.basename(b)} already exists there, so I left both as they are")
+    if entries() != before:
+        raise Trouble("one of the files changed during approval, so I left both as they are")
+    if stopped():
+        raise Trouble("stopped; the original is untouched")
+    notes = {}
+    try:
+        recycle(b, notes=notes)
+        if stopped():
+            raise Trouble("stopped; the original is untouched")
+        yield before[0]
+    except (OSError, Trouble):
+        if notes.get(b) and not os.path.lexists(b):
+            with contextlib.suppress(OSError, Trouble):
+                if unbin(b, binned(b, notes[b])):
+                    notes.clear()
+        raise
+    finally:
+        if notes.get(b):
+            if did is not None:
+                did.append(["bin", b, notes[b]])
+            else:
+                undo.recycled(host, [b], receipts=notes)
 
 
 def finish_move(a, b, original, receipt, stopped):
@@ -1146,11 +1193,12 @@ def finish_move(a, b, original, receipt, stopped):
     with copy_handle(b, stable=True) as target:
         if not receipt or not target or copy_stamp(target) != receipt:
             raise Trouble("I could not verify the copy, so I left the original where it is")
-        if patient(lambda: left_behind(a, original, stopped), .3):
+        if patient(lambda: not stopped() and left_behind(a, original, stopped), .3):
             return
     # Close the deny-delete handle before cleaning up our cancelled copy.
-    undo_partial({b: receipt})
-    raise Trouble("stopped; the original is untouched")
+    if discard_duplicate(a, b, original, receipt):
+        raise Trouble("stopped; the original is untouched")
+    raise Trouble("stopped; I could not safely remove the copy, so I left it in place")
 
 
 def left_behind(path, original, stopped):
@@ -2447,64 +2495,57 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"{os.path.basename(b)} would end up inside {os.path.basename(a)} itself")
         if os.path.exists(b) and not same and within(a, b):       # Harbor in Harbor: the old one takes along what was to come in its place
             raise Trouble(f"{os.path.basename(a)} is inside the {os.path.basename(b)} that it would replace, so I left both as they are")
-        if os.path.exists(b) and not same:
-            bin_takes([b])
-            if not self.host.approve(f"Replace {os.path.basename(b)} in {os.path.basename(os.path.dirname(b))}", "The old one goes to the Recycle Bin"):
-                raise Declined(f"{os.path.basename(b)} already exists there, so I left both as they are")
-            notes = {}
-            recycle(b, notes=notes)
-            if move and did is not None:
-                did.append(["bin", b, notes.get(b)])
-            else:
-                undo.recycled(self.host, [b])
+        replace = os.path.exists(b) and not same
         size_, far = os.path.getsize(a), not same and os.path.splitdrive(a)[0].casefold() != os.path.splitdrive(b)[0].casefold()
         folder = os.path.isdir(a)               # asked now: a stick that is pulled out halfway takes the answer along
-        try:
-            if move and not far:
-                try:
-                    patient(lambda: os.rename(a, b), .6)
-                except OSError as e:            # the same letter, and still another drive: his Documents can be a link to one
-                    if e.errno != errno.EXDEV and getattr(e, "winerror", 0) != 17:
-                        raise
-                    far = True
-            if far or not move:
-                ours = not os.path.lexists(b)
-                if folder:
-                    copy_folder(a, b, bring, stopped, created, evidence)
-                else:
-                    original = move_identity(a) if move else None
-                    bring(a, b)
-        except (OSError, Trouble) as e:
-            # An empty log means we never created the destination. A new item from another app stays.
-            if created:
-                undo_partial(created)
-            stays = bool(created) and os.path.lexists(b)
-            if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
-                bad = [os.path.basename(x[0]) for x in e.args[0]]
-                raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + (f". Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away" if stays else ", so I took the half copy away again"))
-            if isinstance(e, FileExistsError):
-                raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
-            why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else os.path.lexists(a) and pc.barred(e, b) or f"Windows said no: {e.strerror or e}"
-            raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
-        if ours and not folder and os.path.isfile(b) and os.path.getsize(b) != size_:        # only a copy can be too short. One that moved may have grown since, as a log does
-            if os.path.exists(a):
-                undo_partial(created)
-            raise Trouble("it did not arrive as it should, so I left the old one where it is" if move else "it did not arrive as it should")
-        if not os.path.exists(b) or move and not far and not same and os.path.exists(a):
-            raise Trouble("it did not arrive as it should")
-        if move and far:
-            if folder:
-                undo.made(self.host, b, "the copy", was={b: evidence})
-                raise Trouble("I copied the folder to the other drive and left the old one where it is")
+        destination = replacing(self.host, a, b, did if move else None, stopped) if replace else contextlib.nullcontext()
+        with destination as original:
             try:
-                finish_move(a, b, original, created[b], stopped)
-            except OSError:
-                if (home or getattr(undo.past(self.host), "busy", False)) and os.path.exists(a):
+                if move and not far:
+                    try:
+                        patient(lambda: os.rename(a, b), .6)
+                    except OSError as e:            # the same letter, and still another drive: his Documents can be a link to one
+                        if e.errno != errno.EXDEV and getattr(e, "winerror", 0) != 17:
+                            raise
+                        far = True
+                if far or not move:
+                    ours = not os.path.lexists(b)
+                    if folder:
+                        copy_folder(a, b, bring, stopped, created, evidence)
+                    else:
+                        if move and not original:
+                            original = move_identity(a)
+                        bring(a, b)
+            except (OSError, Trouble) as e:
+                # An empty log means we never created the destination. A new item from another app stays.
+                if created:
                     undo_partial(created)
-                    if not os.path.lexists(b):
-                        raise Trouble("another program has that file open")
-                undo.made(self.host, b, "the copy", was={b: evidence})
-                raise Trouble(f"I copied {os.path.basename(a)}, but the old one is still there: another program has it open")
+                stays = bool(created) and os.path.lexists(b)
+                if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
+                    bad = [os.path.basename(x[0]) for x in e.args[0]]
+                    raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + (f". Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away" if stays else ", so I took the half copy away again"))
+                if isinstance(e, FileExistsError):
+                    raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
+                why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else os.path.lexists(a) and pc.barred(e, b) or f"Windows said no: {e.strerror or e}"
+                raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
+            if ours and not folder and os.path.isfile(b) and os.path.getsize(b) != size_:        # only a copy can be too short. One that moved may have grown since, as a log does
+                if os.path.exists(a):
+                    undo_partial(created)
+                raise Trouble("it did not arrive as it should, so I left the old one where it is" if move else "it did not arrive as it should")
+            if not os.path.exists(b) or move and not far and not same and os.path.exists(a):
+                raise Trouble("it did not arrive as it should")
+            if move and far:
+                if folder:
+                    undo.made(self.host, b, "the copy", was={b: evidence})
+                    raise Trouble("I copied the folder to the other drive and left the old one where it is")
+                try:
+                    finish_move(a, b, original, created[b], stopped)
+                except OSError:
+                    if stopped() or home or getattr(undo.past(self.host), "busy", False):
+                        if discard_duplicate(a, b, original, created[b]):
+                            raise Trouble("stopped; the original is untouched" if stopped() else "another program has that file open")
+                    undo.made(self.host, b, "the copy", was={b: evidence})
+                    raise Trouble(f"I copied {os.path.basename(a)}, but the old one is still there: another program has it open")
         if move:
             self.found, self.every = ([b if x == a else x for x in y] for y in (self.found, self.whole()))
             if did is not None:
