@@ -28,7 +28,11 @@ public struct Step: @unchecked Sendable, CustomStringConvertible {
     public func double(_ k: String) -> Double? { (raw[k] as? NSNumber)?.doubleValue ?? (raw[k] as? String).flatMap(Double.init) }
     public func bool(_ k: String) -> Bool { (raw[k] as? NSNumber)?.boolValue ?? false }
     public func strings(_ k: String) -> [String] { (raw[k] as? [Any])?.compactMap { $0 as? String } ?? string(k).map { [$0] } ?? [] }
-    public func object(_ k: String) -> [String: Any] { (raw[k] as? [String: Any]) ?? [:] }
+    /// Only an explicit JSON object can request a tool's defaults with {}.
+    public var mcpArguments: [String: Any]? {
+        guard let args = raw["args"] as? [String: Any], JSONSerialization.isValidJSONObject(args) else { return nil }
+        return args
+    }
 
     public var description: String {
         (try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys, .withoutEscapingSlashes])).flatMap { String(data: $0, encoding: .utf8) } ?? act

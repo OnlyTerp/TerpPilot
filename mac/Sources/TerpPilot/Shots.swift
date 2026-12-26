@@ -109,6 +109,32 @@ import TerpCore
         }
     }
 
+    /// Session state and the exact review text, without reading a file,
+    /// opening a confirmation panel or creating a process.
+    private static func localTools(_ check: (String, Bool) -> Void) {
+        let config = MCPServerConfig(name: "fixture", enabled: true, command: "/Example/Test Server",
+                                     args: ["two words", "a\"b", ""], tools: ["read", "write"], readOnly: ["read"], allowWrite: false)
+        var session = MCPSession([config])
+        guard let server = session.servers.first, let details = MCPSettings.details(server),
+              let json = try? JSONSerialization.jsonObject(with: Data(details.utf8)) as? [String: Any] else {
+            check("there is a complete server review", false); return
+        }
+        check("a file cannot enable a server", !server.enabled)
+        check("the review shows the exact argument boundaries and only permitted tools",
+              json["name"] as? String == config.name && json["command"] as? String == config.command &&
+              json["args"] as? [String] == config.args && json["tools"] as? [String] == ["read"])
+        let stale = session.revision
+        session = MCPSession([config])
+        check("reloading the same server invalidates an old confirmation", !session.change(server, from: stale, enabled: true))
+        var changed = server; changed.args = ["different"]
+        let current = session.revision
+        check("a matching name cannot substitute different arguments", !session.change(changed, from: current, enabled: true))
+        check("only the reviewed server can be selected", session.change(server, from: current, enabled: true))
+        let active = session.servers[0], revision = session.revision
+        check("stopping retires the selection", session.change(active, from: revision, enabled: false) && !session.servers[0].enabled)
+        check("a previous confirmation cannot restart it", !session.change(server, from: current, enabled: true))
+    }
+
     /// `TerpPilot --try FOLDER`: the real assistant, bar and window, with a store of their own, given harmless commands.
     static func live(to folder: String) {
         let dir = URL(fileURLWithPath: folder); try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -119,6 +145,8 @@ import TerpCore
         setvbuf(stdout, nil, _IOLBF, 0)
         DispatchQueue.main.asyncAfter(deadline: .now() + 55) { print("BAD  too slow: \(t.phase) “\(t.line)” “\(t.sub)” question “\(t.question)”"); exit(3) }
         func check(_ what: String, _ ok: Bool) { print(ok ? "ok  " : "BAD ", what); if !ok { bad += 1 } }
+        localTools(check)
+        check("launch loads no tool configuration", t.mcpFile == .unread && t.mcpSession.servers.isEmpty)
         func shot(_ n: String, _ w: NSWindow) { if let i = grab?(.null, 1 << 3, UInt32(w.windowNumber), 1)?.takeRetainedValue() { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(n + ".png")) } }
         func wait(_ s: Double, _ until: () -> Bool = { false }) async { let end = Date() + s; while Date() < end && !until() { try? await Task.sleep(for: .milliseconds(20)) } }
         Task { @MainActor in
@@ -273,6 +301,23 @@ import TerpCore
             if t.phase == .holding { t.reply(false) }
             let confirmed = await second
             check("a fresh yes can answer the new question", confirmed)
+            t.prefs.buttonApprovals = false
+            async let tool = t.pretendAsk("Use MCP tool fixture.read", mcp: true)
+            await wait(1) { t.phase == .holding }
+            t.said("yes", spoken: true); t.reply(true)
+            check("MCP ignores spoken and automatic yes even when other requests accept them", t.phase == .holding)
+            t.awayFromKeyboard()
+            let cancelled = t.phase != .holding
+            if !cancelled { t.reply(false) }
+            let authorized = await tool
+            check("lock cancels the pending tool question", cancelled && !authorized)
+            async let reviewed = t.pretendAsk("Use MCP tool fixture.read", mcp: true)
+            await wait(1) { t.phase == .holding }
+            t.agePromptForTest(by: 1)
+            t.click(true, asked: t.questionID)
+            if t.phase == .holding { t.reply(false) }
+            let clicked = await reviewed
+            check("a fresh click can approve this tool call", clicked)
             for (name, end, want) in [("yes", { t.reply(true) }, true), ("no", { t.reply(false) }, false), ("saying yes", { t.said("yes") }, true), ("saying no", { t.said("no") }, false), ("stop", { t.stop() }, false)] as [(String, () -> Void, Bool)] {
                 async let a = t.pretendAsk("Send: “Hi”"); await wait(1) { t.phase == .holding }; await wait(0.2)
                 if name == "yes" { shot("try-hold", bar) }

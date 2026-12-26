@@ -295,14 +295,46 @@ public enum Gate {
         return ["restart": "Restart this Mac", "shut down": "Shut down this Mac", "log out": "Log out of this Mac", "empty trash": "Empty the Trash. What is in it is gone for good", "wifi off": "Turn off Wi-Fi", "sleep": "Put this Mac to sleep"][a]
     }
 
-    /// Approval prompt for any non-read-only MCP tool call.
-    static func mcpQuestion(server: String, tool: String, args: [String: Any]) -> String {
-        let summary: String
-        if args.isEmpty { summary = "" }
-        else if let d = try? JSONSerialization.data(withJSONObject: args, options: [.sortedKeys, .withoutEscapingSlashes]),
-                let s = String(data: d, encoding: .utf8) { summary = ": \(whole(s, 360))" }
-        else { summary = "" }
-        return "Use MCP tool \(server).\(tool)\(summary)"
+    static let mcpNotice = "The arguments go to the server. The results go to your model."
+
+    /// Every tool must be reviewable in full. Check keys and values before JSON
+    /// encoding can conceal a control character, including inside nested data.
+    static func mcpQuestion(server: String, tool: String, args: [String: Any]) -> String? {
+        let limit = 360
+        var left = limit
+        func visible(_ value: Any, depth: Int) -> Bool {
+            guard depth <= 8, left > 0 else { return false }
+            left -= 1
+            switch value {
+            case let s as String:
+                left -= s.utf8.count
+                return left >= 0 && s.unicodeScalars.allSatisfy { c in
+                    if c.properties.isDefaultIgnorableCodePoint { return false }
+                    switch c.properties.generalCategory {
+                    case .control, .format, .privateUse, .unassigned, .surrogate, .lineSeparator, .paragraphSeparator: return false
+                    case .spaceSeparator: return c == " "
+                    default: return true
+                    }
+                }
+            case let dict as [String: Any]:
+                return dict.allSatisfy { key, item in
+                    !key.isEmpty && !key.hasPrefix(" ") && !key.hasSuffix(" ")
+                        && visible(key, depth: depth + 1) && visible(item, depth: depth + 1)
+                }
+            case let items as [Any]: return items.allSatisfy { visible($0, depth: depth + 1) }
+            case let number as NSNumber: return number.doubleValue.isFinite
+            case is NSNull: return true
+            default: return false
+            }
+        }
+        guard MCPServerConfig.validName(server), MCPServerConfig.validName(tool), visible(args, depth: 0),
+              let data = try? JSONSerialization.data(withJSONObject: args, options: [.sortedKeys, .withoutEscapingSlashes]),
+              data.count <= limit else { return nil }
+        // The menu folds runs of whitespace. Preserve them as JSON escapes.
+        let json = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "  ", with: #"\u0020\u0020"#)
+        guard json.utf8.count <= limit else { return nil }
+        func label(_ name: String) -> String { name.contains(".") ? "\"\(name)\"" : name }
+        return "Use MCP tool \(label(server)).\(label(tool)): \(json)\n\(mcpNotice)"
     }
 
     static func press(_ r: Row, _ typed: (box: String, text: String)?) -> String? {

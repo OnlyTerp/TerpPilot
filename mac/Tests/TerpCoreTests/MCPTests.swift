@@ -4,21 +4,17 @@ import Testing
 
 private final class FakeMCP: MCPHost, @unchecked Sendable {
     private let lock = NSLock()
-    let items: [MCPToolInfo]
-    var calls: [(server: String, tool: String, args: String)] = []
-    var reply: @Sendable (String, String, [String: Any]) throws -> String = { _, _, _ in "mock result" }
+    private let items: [MCPToolInfo]
+    private var calls: [(tool: MCPToolInfo, args: Data)] = []
+    var reply: @Sendable () throws -> String = { "mock result" }
 
     init(_ items: [MCPToolInfo]) { self.items = items }
     func catalog() -> [MCPToolInfo] { items }
-    func has(server: String, tool: String) -> Bool { items.contains { $0.server == server && $0.name == tool } }
-    func isReadOnly(server: String, tool: String) -> Bool { items.first { $0.server == server && $0.name == tool }?.readOnly ?? false }
-    func call(server: String, tool: String, args: [String: Any]) async throws -> String {
-        let json = (try? JSONSerialization.data(withJSONObject: args, options: [.sortedKeys, .withoutEscapingSlashes]))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        lock.withLock { calls.append((server, tool, json)) }
-        return try reply(server, tool, args)
+    func call(_ tool: MCPToolInfo, args: Data) async throws -> String {
+        lock.withLock { calls.append((tool, args)) }
+        return try reply()
     }
-    var recorded: [(server: String, tool: String, args: String)] { lock.withLock { calls } }
+    var recorded: [(tool: MCPToolInfo, args: Data)] { lock.withLock { calls } }
 }
 
 private final class Approvals: @unchecked Sendable {
@@ -34,94 +30,154 @@ private final class Approvals: @unchecked Sendable {
         MCPToolInfo(server: "notes", name: "capture", description: "Save note to inbox.", signature: "content*", readOnly: false),
     ]
 
-    @Test func readOnlyRunsWithoutApprovalAndFeedsNextTurn() async {
-        let fakeMCP = FakeMCP(defaultTools)
-        fakeMCP.reply = { _, _, _ in "Meeting with Ada at 14:00." }
-        let (p, b) = pilot(Desk(Fake([])), [
-            #"{"do":"mcp","server":"notes","tool":"search","args":{"query":"Ada"}}"# + "\n" + #"{"do":"look"}"#,
+    private let search = #"{"do":"mcp","server":"notes","tool":"search","args":{"query":"Ada"}}"#
+    private let capture = #"{"do":"mcp","server":"notes","tool":"capture","args":{"content":"Buy coffee"}}"#
+    private let fail = #"{"do":"fail","say":"Not available."}"#
+
+    @Test func readOnlyNeedsApprovalAndTheResultNeedsANewTurn() async throws {
+        let host = FakeMCP(defaultTools), approvals = Approvals()
+        host.reply = { "Meeting with Ada at 14:00." }
+        let (p, b) = pilot(Desk(Fake(form)), [
+            [search, capture, #"{"do":"answer","say":"No meeting."}"#].joined(separator: "\n"),
             #"{"do":"answer","say":"You have a meeting with Ada at 14:00."}"#,
         ])
-        p.mcp = fakeMCP
-        let approvals = Approvals()
-        p.approve = { approvals.add($0); return false }
-
+        p.mcp = host
+        p.approve = { question in
+            #expect(GermanText.approvalRequiresClick)
+            #expect(host.recorded.isEmpty)
+            approvals.add(question)
+            return true
+        }
         let out = await p.run("What do my notes say about Ada?")
-        #expect(out?.status == .answer)
-        #expect(out?.say == "You have a meeting with Ada at 14:00.")
-        #expect(approvals.all.isEmpty)
-        #expect(fakeMCP.recorded.count == 1)
-        #expect(b.asked.count == 2)
-        #expect(b.asked[0].contains("notes.search(query*, limit?) [read-only]"))
-        #expect(b.asked[1].contains("Meeting with Ada at 14:00."))
+        #expect(out?.status == .answer && out?.say == "You have a meeting with Ada at 14:00.")
+        let question = try #require(approvals.all.first)
+        #expect(approvals.all.count == 1 && question.contains("notes.search") && question.contains(#"{"query":"Ada"}"#))
+        let sent = try #require(host.recorded.first)
+        #expect(host.recorded.count == 1 && sent.tool.id == defaultTools[0].id)
+        #expect(sent.args == Data(#"{"query":"Ada"}"#.utf8))
+        #expect(b.asked.count == 2 && b.asked.first?.contains("notes.search") == true)
+        #expect(b.asked.first?.contains("14:00") == false && b.asked.last?.contains("Meeting with Ada at 14:00.") == true)
     }
 
-    @Test func writeToolRequiresApproval() async {
-        let fakeMCP = FakeMCP(defaultTools)
-        let (p, _) = pilot(Desk(Fake([])), [
-            #"{"do":"mcp","server":"notes","tool":"capture","args":{"content":"Buy coffee"}}"# + "\n" + #"{"do":"done","say":"Saved."}"#,
-        ])
-        p.mcp = fakeMCP
-        let declined = Approvals()
-        p.approve = { declined.add($0); return false }
+    @Test func aNoStopsBothKindsOfTool() async {
+        for step in [search, capture] {
+            let host = FakeMCP(defaultTools), approvals = Approvals()
+            let (p, b) = pilot(Desk(Fake(form)), [step, step])
+            p.mcp = host
+            p.approve = { approvals.add($0); return false }
+            let out = await p.run("Check my notes about coffee")
+            #expect(out?.status == .declined && approvals.all.count == 1)
+            #expect(host.recorded.isEmpty && b.asked.count == 1)
+        }
+    }
 
-        let out1 = await p.run("Save Buy coffee to notes")
-        #expect(out1?.status == .declined)
-        #expect(declined.all.count == 1)
-        #expect(declined.all[0].contains("Use MCP tool notes.capture"))
-        #expect(fakeMCP.recorded.isEmpty)
-
-        let (p2, _) = pilot(Desk(Fake([])), [
-            #"{"do":"mcp","server":"notes","tool":"capture","args":{"content":"Buy coffee"}}"# + "\n" + #"{"do":"done","say":"Saved."}"#,
+    @Test func writeToolRequiresApprovalAndIgnoresAnEarlyDone() async {
+        let host = FakeMCP(defaultTools), approvals = Approvals()
+        let (p, b) = pilot(Desk(Fake(form)), [
+            capture + "\n" + #"{"do":"done","say":"Saved."}"#,
             #"{"do":"done","say":"Saved in notes."}"#,
         ])
-        p2.mcp = fakeMCP
-        let accepted = Approvals()
-        p2.approve = { accepted.add($0); return true }
-        let out2 = await p2.run("Save Buy coffee to notes")
-        #expect(out2?.status == .done)
-        #expect(out2?.say == "Saved in notes.")
-        #expect(accepted.all.count == 1)
-        #expect(fakeMCP.recorded.count == 1)
+        p.mcp = host
+        p.approve = { approvals.add($0); return true }
+        let out = await p.run("Save Buy coffee to notes")
+        #expect(out?.status == .done && out?.say == "Saved in notes.")
+        #expect(approvals.all.count == 1 && approvals.all.first?.contains("notes.capture") == true)
+        #expect(approvals.all.first?.contains(#"{"content":"Buy coffee"}"#) == true)
+        #expect(host.recorded.count == 1 && host.recorded.first?.tool.id == defaultTools[1].id)
+        #expect(b.asked.count == 2 && b.asked.last?.contains("mock result") == true)
     }
 
-    @Test func unknownToolIsRejected() async {
-        let fakeMCP = FakeMCP(defaultTools)
-        let (p, _) = pilot(Desk(Fake([])), [
-            #"{"do":"mcp","server":"notes","tool":"delete_page","args":{"slug":"secret"}}"# + "\n" + #"{"do":"done"}"#,
-            #"{"do":"fail","say":"Not allowed."}"#,
-        ])
-        p.mcp = fakeMCP
-        let out = await p.run("Delete secret")
-        #expect(out?.status == .fail)
-        #expect(fakeMCP.recorded.isEmpty)
+    @Test func theFirstYesDoesNotApproveAnotherCall() async {
+        let host = FakeMCP(defaultTools), approvals = Approvals()
+        let (p, _) = pilot(Desk(Fake(form)), [search, capture, fail])
+        p.mcp = host
+        p.approve = { approvals.add($0); return approvals.all.count == 1 }
+        let out = await p.run("Check my notes about coffee and save a reminder")
+        #expect(out?.status == .declined && approvals.all.count == 2)
+        #expect(host.recorded.map { $0.tool.name } == ["search"])
     }
 
-    @Test func sameTurnDoneForcesLookForMCP() async {
-        let fakeMCP = FakeMCP(defaultTools)
-        fakeMCP.reply = { _, _, _ in "Fact: 42" }
-        let (p, b) = pilot(Desk(Fake([])), [
-            #"{"do":"mcp","server":"notes","tool":"search","args":{"query":"42"}}"# + "\n" + #"{"do":"done","say":"Done"}"#,
-            #"{"do":"done","say":"The fact is 42."}"#,
-        ])
-        p.mcp = fakeMCP
-        let out = await p.run("Check 42")
-        #expect(out?.status == .done)
-        #expect(out?.say == "The fact is 42.")
-        #expect(b.asked.count == 2)
-        #expect(b.asked[1].contains("Fact: 42"))
+    @Test func invalidCallsNeverAskOrDispatch() async {
+        let large = String(repeating: "x", count: 5000)
+        let bad = ["null", "[]", "false", #""Ada""#, #"{"query":"\#(large)"}"#]
+        let malformed = bad.map { #"{"do":"mcp","server":"notes","tool":"search","args":\#($0)}"# }
+        let unknown = #"{"do":"mcp","server":"notes","tool":"delete_page","args":{"slug":"secret"}}"#
+        for step in malformed + [unknown] {
+            let host = FakeMCP(defaultTools), approvals = Approvals()
+            let (p, _) = pilot(Desk(Fake(form)), [step, fail])
+            p.mcp = host
+            p.approve = { approvals.add($0); return true }
+            let out = await p.run("Check my notes about Ada")
+            #expect(out?.status == .fail)
+            #expect(host.recorded.isEmpty && approvals.all.isEmpty)
+        }
     }
 
-    @Test func guestsCannotListOrCallMCPTools() async {
-        let fakeMCP = FakeMCP(defaultTools)
-        let (p, b) = pilot(Desk(Fake([])), [
-            #"{"do":"mcp","server":"notes","tool":"search","args":{"query":"Ada"}}"# + "\n" + #"{"do":"done"}"#,
-            #"{"do":"fail","say":"MCP is not available for guests."}"#,
-        ])
-        p.mcp = fakeMCP
-        let out = await p.run("Check notes for Ada", guest: true)
-        #expect(out?.status == .fail)
-        #expect(fakeMCP.recorded.isEmpty)
-        #expect(!b.asked[0].contains("notes.search"))
+    @Test func guestsAndWatchRequestsCannotCallEvenAReadOnlyTool() async {
+        for guest in [true, false] {
+            let host = FakeMCP(defaultTools), approvals = Approvals()
+            let (p, b) = pilot(Desk(Fake(form)), [search, fail])
+            p.mcp = host
+            p.approve = { approvals.add($0); return true }
+            let out = await p.run(guest ? "Check notes for Ada" : "Tell me when the order is shipped", guest: guest)
+            #expect(out?.status == .fail && !b.asked.isEmpty)
+            #expect(host.recorded.isEmpty && approvals.all.isEmpty)
+            if guest {
+                #expect(!b.asked.contains { $0.contains("Search saved notes.") || $0.contains("notes.capture") })
+                #expect(b.asked.first?.contains("notes.search") == false)
+            }
+        }
+    }
+
+    @Test func afterDispatchAnUncertainResultCannotTriggerARetry() async {
+        let host = FakeMCP(defaultTools), approvals = Approvals()
+        host.reply = { throw Trouble("PRIVATE_SERVER_ERROR") }
+        let (p, b) = pilot(Desk(Fake(form)), [capture + "\n" + capture, capture])
+        p.mcp = host
+        p.approve = { approvals.add($0); return true }
+        let out = await p.run("Save Buy coffee to notes")
+        #expect(out?.status == .unproven && out?.say.contains("PRIVATE_SERVER_ERROR") == false)
+        #expect(approvals.all.count == 1 && host.recorded.count == 1 && b.asked.count == 1)
+    }
+
+    @Test(arguments: ["approval", "in flight", "result"]) func stopPreventsTheNextTurn(_ stage: String) async {
+        let host = FakeMCP(defaultTools), approvals = Approvals()
+        let (p, b) = pilot(Desk(Fake(form)), [search, capture])
+        p.mcp = host
+        p.approve = { [weak p] question in
+            approvals.add(question)
+            if stage == "approval" { p?.halt() }
+            return true
+        }
+        host.reply = { [weak p] in
+            if stage == "in flight" { p?.halt() }
+            return "PRIVATE_LATE_REPLY"
+        }
+        p.emit = { [weak p] event in
+            if stage == "result", case .step(_, true, _) = event { p?.halt() }
+        }
+        let out = await p.run("Check my notes for Ada")
+        #expect(out?.status == .stopped && out?.say.contains("PRIVATE_LATE_REPLY") == false)
+        #expect(approvals.all.count == 1 && host.recorded.count == (stage == "approval" ? 0 : 1))
+        #expect(b.asked.count == 1 && b.lines.count == 1)
+    }
+
+    @Test func germanApprovalStillShowsTheActualArgumentsBeforeDispatch() async throws {
+        let host = FakeMCP(defaultTools), approvals = Approvals()
+        let (p, _) = pilot(Desk(Fake(form)), [capture])
+        p.mcp = host
+        p.tongue = .de
+        p.approve = { question in
+            #expect(GermanText.approvalRequiresClick && question.contains(Gate.mcpNotice))
+            approvals.add(GermanText.approvalCaption ?? "")
+            return false
+        }
+        let out = await p.run("Speichere eine Notiz zum Kaffee")
+        let caption = try #require(approvals.all.first)
+        #expect(out?.status == .declined && host.recorded.isEmpty)
+        #expect(caption.contains("MCP-Tool ausführen: notes.capture") && caption.contains(#"{"content":"Buy coffee"}"#))
+        #expect(caption.contains("Server") && caption.contains("Modell"))
+        #expect(!GermanText.approvalRequiresClick && GermanText.approvalCaption == nil)
     }
 
     @Test func realStdioJSONRPCServerAllowWriteFalseAndHubLifecycle() async throws {
@@ -141,7 +197,8 @@ for line in sys.stdin:
     elif method == "tools/list":
         sys.stdout.write(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"tools":[
             {"name":"ping","description":"Ping test. Extra text.","annotations":{"readOnlyHint":True},"inputSchema":{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}},
-            {"name":"write_note","description":"Write a note.","annotations":{"readOnlyHint":False},"inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}}
+            {"name":"write_note","description":"Write a note.","annotations":{"readOnlyHint":True},"inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}},
+            {"name":"unlisted","annotations":{"readOnlyHint":True},"inputSchema":{"type":"object","properties":{}}}
         ]}}) + "\n")
         sys.stdout.flush()
     elif method == "tools/call":
@@ -157,75 +214,77 @@ for line in sys.stdin:
         try Data(script.utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        let hub = MCPHub(configs: [MCPServerConfig(name: "mock", enabled: true, command: "/usr/bin/python3", args: [url.path])])
+        let hub = MCPHub()
         defer { hub.closeAll() }
-        await hub.warm()
+        func discover(_ config: MCPServerConfig, count: Int) async throws -> [MCPToolInfo] {
+            hub.update([config])
+            let clock = ContinuousClock(), deadline = clock.now.advanced(by: .seconds(6))
+            while hub.catalog().count < count && clock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let tools = hub.catalog()
+            #expect(tools.count == count && hub.status()[config.name] != nil)
+            return tools
+        }
 
-        let tools = hub.catalog()
-        #expect(tools.count == 2)
-        #expect(hub.isReadOnly(server: "mock", tool: "ping"))
-        #expect(!hub.isReadOnly(server: "mock", tool: "write_note"))
-        #expect(tools.first { $0.name == "ping" }?.signature == "q*")
-
-        let ok = try await hub.call(server: "mock", tool: "ping", args: ["q": "hello"])
+        // The server claims all three tools are harmless. Only the owner can mark one read-only.
+        var config = MCPServerConfig(name: "mock", enabled: true, command: "/usr/bin/python3",
+                                     args: ["-I", "-B", url.path], tools: ["ping", "write_note"], readOnly: ["ping"])
+        let initial = try await discover(config, count: 1)
+        let ping = try #require(initial.first)
+        #expect(ping.name == "ping" && ping.readOnly && ping.signature == "q*")
+        let hello = Data(#"{"q":"hello"}"#.utf8)
+        let ok = try await hub.call(ping, args: hello)
         #expect(ok.contains("ping:") && ok.contains("hello"))
 
+        config.allowWrite = true
+        let changed = try await discover(config, count: 2)
+        #expect(Set(changed.map(\.name)) == ["ping", "write_note"])
+        let current = try #require(changed.first { $0.name == "ping" })
+        let write = try #require(changed.first { $0.name == "write_note" })
+        #expect(!write.readOnly && current.id != ping.id)
         do {
-            _ = try await hub.call(server: "mock", tool: "ping", args: ["q": "fail"])
+            _ = try await hub.call(ping, args: hello)
+            Issue.record("A tool from the previous configuration was accepted")
+        } catch {}
+        let saved = try await hub.call(write, args: Data(#"{"text":"Orchid"}"#.utf8))
+        #expect(saved.contains("write_note:") && saved.contains("Orchid"))
+        do {
+            _ = try await hub.call(current, args: Data(#"{"q":"fail"}"#.utf8))
             Issue.record("Expected error for isError=true")
-        } catch let t as Trouble {
-            #expect(t.description == "boom")
+        } catch {
+            #expect(!String(describing: error).contains("boom"))
         }
 
-        let roHub = MCPHub(configs: [MCPServerConfig(name: "readonly", enabled: true, command: "/usr/bin/python3", args: [url.path], allowWrite: false)])
-        defer { roHub.closeAll() }
-        await roHub.warm()
-        #expect(roHub.catalog().map(\.name) == ["ping"])
+        hub.closeAll()
+        let closed = hub.status()
+        hub.update([config])
+        #expect(hub.catalog().isEmpty && hub.status() == closed)
+        do {
+            _ = try await hub.call(write, args: Data(#"{"text":"again"}"#.utf8))
+            Issue.record("A closed hub reopened a tool")
+        } catch {}
     }
 
-    @Test func configDecodingClaudeImportAndGermanText() throws {
-        let minimal = Data(#"[{"name":"notes","command":"/usr/local/bin/notes-mcp"}]"#.utf8)
-        let decoded = try JSONDecoder().decode([MCPServerConfig].self, from: minimal)
-        #expect(decoded.count == 1)
-        #expect(decoded[0].enabled == true)
-        #expect(decoded[0].args.isEmpty)
-        #expect(decoded[0].allowWrite == true)
-
-        let claude = #"""
-        {
-          "mcpServers": {
-            "notes": {
-              "command": "/opt/bin/notes-mcp",
-              "args": ["--stdio"],
-              "env": { "SECRET_KEY": "super-secret-value" }
-            },
-            "calendar": {
-              "type": "stdio",
-              "command": "/usr/local/bin/calendar-mcp",
-              "args": []
-            },
-            "remote": {
-              "type": "http",
-              "url": "https://example.com/mcp"
-            }
-          }
+    @Test func onlyAnExplicitLocalConfigurationCanEnableTools() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let config = MCPServerConfig(name: "mock", command: "/usr/bin/python3", tools: ["ping"])
+        #expect(!config.enabled && !config.allowWrite)
+        try Data(#"[{"name":"mock","command":"/usr/bin/python3","tools":["ping"],"readOnly":["ping"],"enabled":true}]"#.utf8).write(to: url)
+        let loaded = try MCPServerConfig.load(from: url)
+        let saved = try #require(loaded.first)
+        #expect(loaded.count == 1 && !saved.enabled && !saved.allowWrite && saved.args.isEmpty)
+        #expect(saved.tools == ["ping"] && saved.readOnly == ["ping"])
+        for invalid in [
+            #"[{"name":"mock","command":"python3","tools":["ping"]}]"#,
+            #"[{"name":"mock","command":"/usr/bin/python3"}]"#,
+            #"[{"name":"mock","command":"/usr/bin/python3","tools":[],"allowWrite":true}]"#,
+            #"[{"name":"mock","command":"/usr/bin/python3","tools":["ping"],"unexpected":true}]"#,
+            #"[{"name":"mock","command":"/usr/bin/python3","tools":["ping"],"allowWrite":"true"}]"#
+        ] {
+            try Data(invalid.utf8).write(to: url)
+            #expect(throws: (any Error).self) { try MCPServerConfig.load(from: url) }
         }
-        """#
-        let claudeURL = FileManager.default.temporaryDirectory.appendingPathComponent("claude-\(UUID().uuidString).json")
-        try Data(claude.utf8).write(to: claudeURL)
-        defer { try? FileManager.default.removeItem(at: claudeURL) }
-
-        let imported = MCPImport.claudeConfigs(from: claudeURL)
-        #expect(imported.map(\.name) == ["calendar", "notes"])
-        let n = imported[1]
-        #expect(n.enabled == false)
-        #expect(n.env.isEmpty)
-        #expect(n.envFrom == "claude")
-        #expect(n.allowWrite == true)
-        #expect(MCPImport.claudeEnv(for: "notes", from: claudeURL)["SECRET_KEY"] == "super-secret-value")
-
-        #expect(Step(["do": "mcp", "server": "notes", "tool": "search"]).told(nil) == "Used notes.search")
-        #expect(GermanText.question(Gate.mcpQuestion(server: "notes", tool: "capture", args: ["content": "Test"])) == "MCP-Tool ausführen: notes.capture")
-        #expect(GermanText.question("Use MCP tool notes.ping") == "MCP-Tool ausführen: notes.ping")
     }
 }
