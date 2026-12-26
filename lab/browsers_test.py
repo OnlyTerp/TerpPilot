@@ -102,6 +102,13 @@ def trees():
     tile, gx = El(50026, cls="Tile_tile__x App_showAllTile__+R"), El(50000, "Show all files", cls="GxButton")
     check("Opera: its own list of files leads to all files", all_files(El(50032, cls="EasyFilesViewWebPopup", kids=[El(50026, cls="Tile_tile__x"), tile])) is tile and all_files(El(50033, cls="EasyFilesViewGx", kids=[gx, El(50000, "Close this popup", cls="GxButton")])) is gx)
     check("  and nothing is pressed in another window of Opera's", all_files(El(50033, cls="SomethingGx", kids=[gx])) is None)
+    # Two browser windows are waiting for files. One of them has just come to the front.
+    p = pickers.Pickers(Fake(desktop=Fake(front=9, allowed=lambda pid: True)))
+    was = pickers.u, pickers.tops, pickers.file_window
+    pickers.u = Fake(GetWindow=lambda h, _: {9: 6, 8: 5}.get(h), IsWindowEnabled=lambda h: True, GetWindowThreadProcessId=lambda *_: 1)
+    pickers.tops, pickers.file_window = lambda: [9, 8], lambda h: h
+    try: check("an upload goes only to its own window", p.find(Fake(at=dict(window_id=5))) == 8 and p.find(Fake(at=dict(window_id=7))) is None and p.find(None) == 9)
+    finally: pickers.u, pickers.tops, pickers.file_window = was
     # private windows: each browser says it in its own way
     def shut(app, *kids, name="x"):
         was = privacy.program, page.modern, page.wake, time.sleep; privacy.program, page.modern, page.wake, time.sleep = lambda _: app, lambda _: True, lambda _: None, lambda _: None

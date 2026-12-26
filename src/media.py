@@ -648,10 +648,15 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             raise trouble(f"{Path(text).name} is not there")
         want = [w for w in re.findall(r"[^\W_]+", re.sub(r"\.[a-z0-9]{2,4}$", "", text.casefold())) if w not in ("the", "my", "that", "a", "last", "latest", "newest", "new", "original", "video", "clip", "file")]       # letters of any alphabet: a name of which nothing was left would be his newest recording
         mine = self.recordings()
+        candidates = [*self.found, *reversed(self.kept["made"]), *mine]
+        if Path(text).suffix:                # "clip.mp4" names that file, even beside a newer clip.mov
+            for p in candidates:
+                if os.path.basename(p).lower() == text.lower() and Path(p).is_file():
+                    return Path(p)
         if want in ([], ["recording"]) and mine:
             return mine[0]
         flat = lambda p: re.sub(r"[\W_]+", "", Path(p).name.casefold())
-        here = [Path(p) for p in [*self.found, *reversed(self.kept["made"]), *mine] if all(w in flat(p) for w in want) and Path(p).exists()]
+        here = [Path(p) for p in candidates if all(w in flat(p) for w in want) and Path(p).exists()]
         if here:                            # "demo" is demo.mp4 before it is demo - vertical.mp4
             return min(here, key=lambda p: re.sub(r"[\W_]+", "", p.stem.casefold()) != "".join(want))
         for kind in ("video", "audio", "") if self.system else ():
