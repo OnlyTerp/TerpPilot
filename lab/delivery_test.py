@@ -30,7 +30,7 @@ class Delivery(unittest.TestCase):
                      after="Message Room 12", box=1, echo="OK", working=True, old=""):
         previous = page("OK", old, label=before)
         current = page("", "Working..." if working else "", label=after, box=box)
-        previous.url += source.lstrip("/")
+        previous.url = source if "://" in source else previous.url + source.lstrip("/")
         current.url = destination if "://" in destination else current.url + destination.lstrip("/")
         if working:
             current.rows[4] = dict(id=4, role="Button", label="Stop generating")
@@ -67,6 +67,48 @@ class Delivery(unittest.TestCase):
         self.check_thread(True, **first)
         self.check_thread(False, **first, echo="", working=False)
         self.check_thread(False, **dict(first, destination="/account/1?a"))
+
+    def test_first_gemini_prompt_needs_a_new_reply_in_the_same_app(self):
+        app = "https://gemini.google.com/app"
+        first = dict(source=app, destination=app + "/abc123", before="Message", after="Reply", box=9)
+        self.check_thread(True, **first)
+        self.check_thread(False, **first, echo="")
+        self.check_thread(False, **first, working=False)
+        self.check_thread(False, **dict(first, source=app + "/someone_else"))
+        for other in (app + "/new", app + "/abc/more", app + "/id?q=old", app + "/id#old",
+                      "https://other.invalid/app/abc", "https://gemini.google.com.fake/app/abc"):
+            with self.subTest(other=other):
+                self.check_thread(False, **dict(first, destination=other))
+        fake = "https://other.invalid/app"
+        self.check_thread(False, **dict(first, source=fake, destination=fake + "/abc"))
+
+    def test_receipt_explains_only_one_copy_of_a_status_like_message(self):
+        for draft in ("Please wait", "One moment", "Working..."):
+            with self.subTest(draft=draft):
+                p, w = send(draft), page("", draft)
+                self.assertTrue(p.busy(w))             # by itself this could be the page
+                w.body.append(dict(id=5, role="Text", label="Delivered"))
+                self.assertFalse(p.busy(w))
+                self.assertFalse(p.pending)
+                w.body.append(dict(id=6, role="Text", label=draft))
+                self.assertTrue(p.busy(w))
+                self.assertTrue(p.pending)
+        for status in ("Queued", "Sending...", "Uploading..."):
+            p, w = send(status), page("", status)
+            w.body.append(dict(id=5, role="Text", label="Delivered"))
+            self.assertTrue(p.busy(w))
+            self.assertTrue(p.pending)
+
+    def test_literal_wait_and_a_real_wait_during_an_answer(self):
+        p, w = send("Please wait", "enter"), page("", "Working...")
+        w.rows[4] = dict(id=4, role="Button", label="Stop generating")
+        w.body.extend([w.rows[4], dict(id=5, role="Text", label="Please wait")])
+        self.assertTrue(p.sent(w))
+        w.body.append(dict(id=6, role="Text", label="Please wait"))
+        self.assertFalse(p.sent(w))
+        w.body.pop()
+        w.body[-1]["role"] = "StatusBar"
+        self.assertFalse(p.sent(w))
 
     def test_short_echo_must_be_new_and_standalone(self):
         self.check_thread(False, echo="Your connection is OK")
@@ -139,6 +181,26 @@ class Delivery(unittest.TestCase):
             self.assertTrue(p.again(dict(do="type", text="OK"), None, unknown))
             self.assertFalse(p.again(dict(do="type", text="different"), None, page("")))
             self.assertFalse(p.again(dict(do="type", text="OK"), None, page("", box=9, label="Other")))
+
+    def test_unresolved_keyboard_send_cannot_retry_by_click(self):
+        click = dict(do="click", id=2)
+        for keys in ("enter", "ctrl+enter"):
+            p = send("OK", keys, draft=True)
+            p.open = True
+            for text, box in (("OK", 1), ("OK", 9), ("", 1)):
+                with self.subTest(keys=keys, text=text, box=box):
+                    w = page(text, "Queued", box=box)
+                    p.busy(w)
+                    self.assertTrue(p.pending)
+                    self.assertTrue(p.again(click, w.rows[2], w))
+            for w in (page("OK", "Failed to send message."), page("Another draft"), page("OK", label="Other")):
+                self.assertFalse(p.again(click, w.rows[2], w))
+            other = page("OK")
+            other.rows[2]["label"] = "Cancel"
+            self.assertFalse(p.again(click, other.rows[2], other))
+            first = send("OK")
+            first.open = True
+            self.assertTrue(first.again(dict(do="key", keys=keys), None, page("OK", "Queued")))
 
     def test_search_and_editing_are_not_delivery(self):
         for p in (send("OK", "enter", label="Search messages"), send("hello", "ctrl+s"), send("hello", "shift+enter")):
