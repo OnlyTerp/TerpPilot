@@ -266,8 +266,10 @@ def right_one():
 def drawings():
     """"Delete this", "make this one bigger" and "put this there" on something of our own."""
     import scene, undo
+    from draw import Draw
     shown, backs = [], []; was, undo.note = undo.note, lambda host, kind, name, back: backs.append(back)
     class Drawn:
+        over = Draw.over
         map = [dict(id=1, x=0, y=0, w=1920, h=1080, scale=1.0), dict(id=2, x=1920, y=0, w=2560, h=1440, scale=1.5)]
         made = [dict(id=n, k="box", screen=screen, dx=0, dy=0, show=True, glue=None, words=words, parts=[dict(k="pane", x=x, y=y, w=200, h=100)]) for n, screen, words, x, y in ((1, 1, "Router", 100, 100), (2, 2, "Server", 100, 100), (3, 2, "Laptop", 900, 600))]
         def shows(self, m): shown.append(m["id"])
@@ -280,6 +282,14 @@ def drawings():
             for i, (x, y) in enumerate(places): a = w[k if i == 0 else -1][1]; P.trail.path.extend((a - .2 + q * .03, x + q % 2 * 5, y) for q in range(14)); P.trail.spots.append((a - .2, x, y, P.under(x, y)))
             P.trail.heard(w); P.home(text, window); step = P.quick(text, window); end = P.serve(step, window) if step else ""; check(f"our own drawing on screen {1 if n == 1 else 2}: {text}", box(n) == want, (end, box(n)))
             backs.pop()(); check("     and back", box(n) == before, (box(n), before))
+        draw.map.append(dict(id=3, x=-2560, y=-280, w=2560, h=1440, scale=1.5))
+        gone, up, m = [], [], draw.made[0]
+        host.push, host.shell = lambda **d: gone.append((d["screen"], d["ids"])), lambda do, screen: up.append((do, screen))
+        one = Fake(ours=m, point=(160, 140))
+        P.redraw(Fake(act="put", what=[one], to=Fake(point=(-800, 200))), one)
+        check("put this there on the screen to the left, keeping the mouse on the same part", m["screen"] == 3 and box(1) == [1700, 440, 1900, 540] and gone == [(1, [1])] and up == [("show-overlay", 3)], (m["screen"], box(1), gone, up))
+        backs.pop()()
+        check("undo clears the other screen and puts it back", m["screen"] == 1 and box(1) == [100, 100, 300, 200] and gone[-1:] == [(3, [1])] and up[-1:] == [("show-overlay", 1)], (m["screen"], box(1), gone, up))
         P = pointat.Pointat(host, lambda: None); end = P.redraw(pointat.Bag(act="delete", what=[pointat.Bag(ours=m) for m in list(draw.made)[:2]]), pointat.Bag(ours=draw.made[0])); left = len(draw.made); backs.pop()(); check("two of them at once: both go, and both come back", left == 1 and len(draw.made) == 3, (end, left, len(draw.made)))
         P.redraw(pointat.Bag(act="bigger", what=[pointat.Bag(ours=draw.made[0])]), pointat.Bag(ours=draw.made[0])); draw.made = []; shown.clear()      # he had them all wiped away after that
         try: backs.pop()()

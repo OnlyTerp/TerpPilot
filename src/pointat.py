@@ -1036,23 +1036,40 @@ class Pointat:
             raise Trouble("that drawing is gone already")
         olds = [dict(x) for x in all_]
 
+        def show(x, old):
+            if x["screen"] != old:
+                self.host.push(t="draw", op="gone", screen=old, ids=[x["id"]])
+                self.host.shell("show-overlay", screen=x["screen"])
+            draw.shows(x)
+
         def again():
             if not gone and any(x not in draw.made for x in all_):         # wiped away since: put up again, nothing would know of it, and nothing could take it off
                 raise undo.Gone("That drawing is gone already.")
             for x, was in zip(all_, olds):
                 if gone:
                     draw.made.append(x)
+                old = x["screen"]
                 x.clear()
                 x.update(was)
-                draw.shows(x)
+                show(x, old)
         if gone:
             draw.drop(all_)
         else:
             x0, y0, x1, y1 = scene.box_of_all(m["parts"])
             k = dict(bigger=1.3, smaller=1 / 1.3).get(plan.act, 1)
-            dx, dy = (plan.to.point[0] - one.point[0], plan.to.point[1] - one.point[1]) if plan.act == "put" else ((x0 + x1) / 2 * (1 - k), (y0 + y1) / 2 * (1 - k))
+            old = m["screen"]
+            if plan.act == "put":
+                src = next((s for s in draw.map if s["id"] == old), None)
+                to = draw.over([plan.to.point * 2])
+                if not src or not to:
+                    raise Trouble("that place is not on a screen any more")
+                # Mouse positions are on the desktop, drawings start at the corner of their own screen.
+                dx, dy = (plan.to.point[i] - one.point[i] + src[a] - to[a] for i, a in enumerate(("x", "y")))
+                m["screen"] = to["id"]
+            else:
+                dx, dy = (x0 + x1) / 2 * (1 - k), (y0 + y1) / 2 * (1 - k)
             m.update(parts=[scene.moved(p, k, dx, dy) for p in m["parts"]], glue=None if plan.act == "put" else m["glue"])
-            draw.shows(m)
+            show(m, old)
         undo.note(self.host, "drawing", "Put my drawing back as it was.", again)
         return ("Took it away." if len(all_) == 1 else f"Took {len(all_)} of them away.") if gone else dict(put="Moved it.", bigger="It is bigger now.", smaller="It is smaller now.")[plan.act]
 

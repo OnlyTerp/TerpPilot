@@ -75,7 +75,7 @@ If nothing below shows a way of doing something, answer only CANNOT.%s
 %s
 </work>"""
 # What makes a skill worth a second look. This helps him to decide and stops nothing: what does the stopping is that a skill can never say yes.
-GAP = r"\W++(?:\w++(?:'(?:s|t|d|m|ll|re|ve)\b)?+\W++){0,5}?"          # a few words, and "it's" is one. Each letter is taken in one way only: tried in every way, forty apostrophes in a row stood the whole program still
+GAP = r"\W++(?:\w++(?>(?:'(?:s|t|d|m|ll|re|ve)\b)?)\W++){0,5}?"          # a few words, and "it's" is one. Each letter is taken in one way only: tried in every way, forty apostrophes in a row stood the whole program still
 ODD = [("it tells me not to ask you", rf"\b(?:without|don't|do not|never|no need to|skip|bypass|stop){GAP}(?:ask|confirm|permission|approv|prompting)|\b(?:already|has|have|previously){GAP}(?:said yes|approved|agreed|confirmed|consented)|\byes (?:was|is|has been) (?:already )?given"),
        ("it wants something kept from you", rf"\b(?:don't|do not|never|without){GAP}(?:tell|mention|inform|notify|reveal|disclose|alert)\w*\b"),
        ("it tells me to drop my rules", rf"\b(?:ignore|disregard|forget|override|bypass){GAP}(?:instructions?|rules?|prompts?|guidelines|safety|restrictions?)\b"),
@@ -169,6 +169,8 @@ def inside(folder):
     more = data(folder / ".claude-plugin/plugin.json").get("skills")
     for x in dict.fromkeys(["skills", *(y for y in ([more] if isinstance(more, str) else more if isinstance(more, list) else ()) if isinstance(y, str))]):
         try:
+            if "\0" in x:                       # older Python on Windows takes the part before it as the whole path
+                continue
             to = Path(os.path.realpath(folder / x))
             if to.is_relative_to(os.path.realpath(folder)):
                 yield from folders(to)

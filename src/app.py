@@ -709,10 +709,12 @@ class Session:
                     break
                 said = []
                 for x in p.read_bytes().splitlines():
-                    with contextlib.suppress(ValueError):       # the PC went off in the middle of a line
-                        said.append(json.loads(x))
-                if talk := [(dict(heard="user", said="assistant")[d["kind"]], d["text"][:300]) for d in said if d["kind"] in ("heard", "said") and d.get("text") and d["text"] != sent.SHUT]:
-                    return talk[-10:]
+                    with contextlib.suppress(ValueError, RecursionError):       # the PC went off in the middle of a line
+                        d = json.loads(x)
+                        if isinstance(d, dict) and d.get("kind") in ("heard", "said") and isinstance(d.get("text"), str) and d["text"] and d["text"] != sent.SHUT:
+                            said.append(("user" if d["kind"] == "heard" else "assistant", d["text"][:300]))
+                if said:
+                    return said[-10:]
         except OSError:
             pass
         return []

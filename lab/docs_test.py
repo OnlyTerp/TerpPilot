@@ -195,6 +195,10 @@ for name, text in {"setup.example.toml": find("setup.example.toml").read_text("u
 
 # the keys: what a call, typing and dictating try first, and what they take when that is gone
 app, dictate = (find(f"src/{x}.py").read_text("utf-8") for x in ("app", "dictate"))
+spoken = re.search(r"some = (\d+) if full else \d+", app)
+if not spoken or f"at most the first {spoken[1]} items" not in PAGES["docs/SAFETY.md"]:
+    bad.append(("docs/SAFETY.md", "should say how much of a list is read out before a yes, even with Say every step out loud on"))
+
 KEYS = [re.search(rf'\b{x}=hotkey\(.*?"([A-Z])", "([A-Z])"', app) for x in ("name", "write")] + [re.search(r'\bhold="Ctrl\+Alt\+([A-Z])"', app), re.search(r'"Ctrl\+Alt\+[A-Z]", "Ctrl\+Alt\+([A-Z])"\)', dictate)]
 if not all(KEYS):
     bad.append(("this check no longer finds the keys in src/app.py and src/dictate.py",))

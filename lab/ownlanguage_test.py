@@ -245,6 +245,9 @@ def words_():
             said = plain.why(ValueError(e)); check(f"{c}: the reason {e!r} is no half sentence", said != e and (said.split(": ")[0] != "the message is in English"), said)
         for what in ('Press "Zebra" on each of these 12', 'Press "Zebra"', 'Send "Zebra" in Discord', "Restart the PC", "Move 5 things to the Recycle Bin"):
             said = tongue.say(plain.declined(what)); check(f"{c}: {what!r} was not done, all in his language", not re.search(r"\b(?:Press|each|Send|in the|Restart|things|not do)\b", said), said)
+            for other in (False, True):
+                said = tongue.say(plain.declined(what, 1, [("Name", "Ada"), ("", None)], other))
+                check(f"{c}: he hears what stays after a no to {what!r}", 'Name: "Ada"' in said and not re.search(r"\b(?:Press|each|Send|Restart|things|not do|filled|a password|sent)\b", said), said)
         t = time.perf_counter(); huge = "mach das auf und dann das " * 400; same = tongue.en(huge) == huge; took = time.perf_counter() - t
         check(f"{c}: a whole letter pasted in is looked at in no time and stays as it is", same and took < 1, took)
         check(f"{c}: a reason that is in his language already stays", plain.why(ValueError("Datei fehlt")) == "Datei fehlt")

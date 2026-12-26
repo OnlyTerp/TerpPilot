@@ -233,7 +233,7 @@ P = skills.CLAUDE / "plugins"; box = P / "cache" / "tools"; skill(box / "skills"
 (box / ".claude-plugin").mkdir(); plug = box / ".claude-plugin" / "plugin.json"
 def book_of(name, x): p = skills.CLAUDE / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(x if isinstance(x, str) else json.dumps(x), "utf-8")
 GOOD = {"tools@shop": [{"installPath": str(box)}]}
-for more, wanted in ((None, {"good"}), ("extra", {"good", "more"}), (["./extra/", 5, None, "skills"], {"good", "more"}), ("..", {"good"}), (["../secret", str(box.parent / "secret"), "skills/../../secret", "\0"], {"good"}), ({"a": 1}, {"good"})):
+for more, wanted in ((None, {"good"}), ("extra", {"good", "more"}), (["./extra/", 5, None, "skills"], {"good", "more"}), ("..", {"good"}), ("extra\0text", {"good"}), (["../secret", str(box.parent / "secret"), "skills/../../secret", "\0"], {"good"}), ({"a": 1}, {"good"})):
     plug.write_text(json.dumps(dict(skills=more)), "utf-8"); got = [f.name for f in skills.inside(box)]; check(f"a plugin that keeps its skills in {str(more).replace(str(HOME), '...')[:60]!r}", set(got) == wanted, got)
 plug.write_text("{", "utf-8"); check("its own description is damaged: the usual folder counts", [f.name for f in skills.inside(box)] == ["good"])
 book_of("plugins/installed_plugins.json", dict(plugins={"a@x": 5, "b@x": None, "c@x": [], "d@x": [{}, 7, {"installPath": 3}], "e@x": {"installPath": str(HOME / "not there")}, **GOOD, "z@x": [{"installPath": str(box), "projectPath": str(HOME / "other")}]}))
