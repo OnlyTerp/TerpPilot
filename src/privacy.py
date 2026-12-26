@@ -354,13 +354,19 @@ class Privacy:
                     return
 
     def days(self):
+        data = Path(self.host.data)
         try:
-            days = json.loads((Path(self.host.data) / "settings.json").read_text("utf-8-sig")).get("keep", KEEP)
-            return days if type(days) in (int, float) and days >= 0 else 0
+            kept = json.loads((data / "settings.json").read_text("utf-8-sig"))
         except FileNotFoundError:
-            return KEEP
-        except (OSError, ValueError, AttributeError):       # it may say that he wants to keep them
+            kept = {}
+        except (OSError, ValueError, RecursionError):       # it may say that he wants to keep them
             return 0
+        if not isinstance(kept, dict):
+            return 0
+        if "keep" not in kept:                  # as at the first start, in case it could not write that down
+            return 0 if any((data / "calls").glob("*.jsonl")) else KEEP
+        days = kept["keep"]
+        return days if type(days) in (int, float) and days >= 0 else 0
 
     def quick(self, text, window):
         if ALL.fullmatch(text):

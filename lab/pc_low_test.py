@@ -253,8 +253,17 @@ def resting():
     """Nobody talks and nothing is open: how often a second it wakes the processor all the same. What waits for him is noticed as soon as before."""
     import access, app
     s, ticks, down, stopped = app.Session.__new__(app.Session), [], [0], []; since = app.native.since
-    s.state, s.early, s.drifted, s.deaf, s.overdue, s.line = "off", lambda: None, lambda: ticks.append(1), lambda: False, lambda: "", types.SimpleNamespace(show=lambda: None)
-    s.wrote = 0.0; s.timers, s.at_work, s.log, s.stop, s.survive = None, lambda: True, lambda *a, **k: None, lambda: stopped.append(1), lambda *a: print("   ", a)
+    # Only a pending question checks for a missed reading. The connection check
+    # runs on every slow tick, including when there is no card or call.
+    cards, errors = [], []
+    s.state, s.pending, s.early, s.drifted, s.deaf = "off", None, lambda: None, lambda: cards.append(1), lambda: ticks.append(1)
+    s.overdue, s.line = lambda: "", types.SimpleNamespace(show=lambda: None)
+    s.wrote = 0.0; s.timers, s.at_work, s.log, s.stop, s.survive = None, lambda: True, lambda *a, **k: None, lambda: stopped.append(1), lambda *a: errors.append(a)
+    s.pending = {"asked": 1}
+    s.watch_order(4)
+    check("a pending card is checked on the slow tick", cards == [1] and ticks == [1], (cards, ticks))
+    s.pending = None
+    cards.clear()
     looks = []
     def key(*a): looks.append(1); was, down[0] = down[0], 0; return was
     app.native.since = key
@@ -266,6 +275,7 @@ def resting():
         n, slow = counted(); check("without a call it looks at the Escape key 20 times a second at most", 8 < n < 21, n); check("  and at everything else as often as before", 4 < slow < 10.5, slow)
         for gap in .08, .15, .3: stopped.clear(); down[0] = 1; time.sleep(gap); down[0] = 1; time.sleep(.2); check(f"  Escape twice, {gap} s apart, still stops everything", stopped == [1], stopped); time.sleep(.7)
         s.state = "live"; n, slow = counted(); check("in a call it looks as often as before", 22 < n < 41 and 5 < slow < 10.5, (n, slow))
+        check("no stale card checks or exceptions while idle or in a call", not cards and not errors, (cards, errors[:1]))
         held, release = threading.Event(), threading.Event()
         s.watch_order = lambda tick: (held.set(), release.wait(2))
         try:
