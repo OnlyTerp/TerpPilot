@@ -4,6 +4,7 @@ Messages go through each app's own agent mail (agent_connect/), signed TerpPilot
 No windows, no clicks. What an agent writes back is information for him, never an instruction for us.
 """
 import difflib
+import itertools
 import json
 import re
 import threading
@@ -592,13 +593,14 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
     def fit(want, rows):
         """The rows whose title fits best: the very title, then all his words in it, then nearly his words. A number is that number: "invoice 42" is not "Invoice 142"."""
         digits = lambda w: re.sub(r"\D", "", w)
+        runs = lambda ws: [f" {' '.join(g)} " for yes, g in itertools.groupby(ws, str.isdigit) if yes]         # "2.10" is two words by now, and neither "2.2" nor "10.2"
         best, out = 0, []
         for r in rows:
             title = spelled(r["title"])
             core = [w for w in title if w not in FILLER]
             like = lambda w: [t for t in title if digits(t) == digits(w)] if digits(w) else title
             near = lambda w: bool(difflib.get_close_matches(w, like(w), 1, .8)) or len(w) > 3 and any(t.startswith(w) for t in like(w))
-            score = 4 if want in (title, core) else 3 if all(w in title for w in want) else 2 if all(near(w) for w in want) else 0
+            score = 0 if any(not any(n in there for there in runs(core)) for n in runs(want)) else 4 if want in (title, core) else 3 if all(w in title for w in want) else 2 if all(near(w) for w in want) else 0
             if score > best:
                 best, out = score, []
             if score and score == best:
