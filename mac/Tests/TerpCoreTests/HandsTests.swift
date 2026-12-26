@@ -246,6 +246,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         let d = blank()
         for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
                      "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
+                     "Play chess with a plan for the opening", "Play chess and use the Italian opening", "Play chess and stop at checkmate",
                      "Play the full chess game and stop when it ends", "Play the full chess game, then hand control back",
                      "Play a full game of chess, but move your queen only on move 10",
                      "Play chess and castle only on move 5", "Play chess and develop the knight only on move 5", "Play a full game of chess and on your fifth move develop a knight",
@@ -254,7 +255,9 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
             #expect(ChessMatch.requested(goal, in: d))
         }
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
-                     "Play chess and stop before checkmate", "Play chess and stop when the opening is over",
+                     "Play chess and stop at checkmate, or after move 10", "Play the opening of this chess game, then stop",
+                      "Play chess, open with e4 and stop after it", "Play chess for just the opening",
+                      "Play chess and stop before checkmate", "Play chess and stop when the opening is over",
                       "Play chess and move your queen only on move 10, then stop",
                       "Play chess and on your fifth move castle, then stop", "Play chess and on move 5 castle, then please pause",
                       "Play chess, but only on move 5. I’ll play the rest.", "Play chess only on move 5", "Play chess until move 3", "Play chess but stop right on the fifth move", "Play chess until we are on the fifth move",
