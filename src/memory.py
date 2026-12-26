@@ -8,6 +8,7 @@ Only his own words become a note or a correction. What a page, a window or anoth
 A way holds the names of the controls it used. They are compared with what is on the screen; a model only reads them, as data, when a way stopped halfway and it has to go on from there.
 What he said and it typed is a blank: "add an order for Ada, two lamps" is also the way for Theo and three mats, once it went the same with other words in it. Text he did not say is never kept.
 """
+import datetime as dt
 import json
 import re
 import threading
@@ -20,6 +21,7 @@ import reflex
 import sent
 import tongue
 import undo
+import when
 import words
 from pilot import place, renumbered, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
@@ -156,6 +158,17 @@ def american(text):
     return re.sub(r"\be mail", "email", re.sub(r"\b(fav|col|neighb|flav|harb)our", r"\1or", " ".join(words.clean(text))))
 
 
+def replaces(note):
+    """For birthdays the owner and a real calendar date both matter. Other facts use their usual topic."""
+    if "birthday" in note.casefold() and (m := re.fullmatch(r"((?:(?:the )?user's|my|our|his|their) (?:[\w']+ )*birthday) is (.+)", american(note))):
+        day = when.DAY.fullmatch(m[2])
+        # A leap year before any explicit year the date parser accepts. Birthdays can be in the past.
+        if day and (day["mon"] or day["mon2"]) and when.on_day(day, dt.datetime(2000, 1, 1)):
+            return "birthday", m[1]
+        return None                             # "a holiday" and "February 31" replace nothing
+    return topic(note)
+
+
 def topic(note):
     if own := tastes.topic(note):
         return own
@@ -263,11 +276,13 @@ class Memory:
             return recalls.serve(self, step)
         return dict(remember=self.keep, forget=self.drop, recall=self.tell)[step["do"]](step)
 
-    def change(self, step, add, drop, since=None, bare=False, whole=None):
+    def change(self, step, add, drop, since=None, bare=False, whole=None, expected=None):
         """One change of the notes, kept so that "undo" can put it back. since: how old those are that come back.
         bare: all of it goes, his headings and what I learned as well. whole: what such a one took, to bring it back as it was."""
         with self.lock:
             had = self.notes.all(True)
+            if expected is not None and had != expected:
+                raise Trouble("the notes changed in the meantime, so I left them alone")
             took = (bytes_of(self.notes.path) or b"", self.ways, self.meant) if bare else bool(whole)
             add = [n for n in add if n.casefold() not in [x.casefold() for x in had if x not in drop]]
             old = {n: self.notes.new.get(n) for n in drop}
@@ -279,7 +294,8 @@ class Memory:
                 self.ways, self.meant = ({**whole[1], **self.ways}, whole[2] + self.meant) if whole else ({}, [])
                 self.save()
             self.notes.new = {n: at for n, at in {**self.notes.new, **{n: since[n] for n in add if n in (since or ())}}.items() if at}
-            self.changed.append((add, drop, time.time(), old, took))
+            added = {n: self.notes.new.get(n) for n in add}
+            self.changed.append((add, drop, time.time(), old, took, added))
             mark = step["mark"] = len(self.changed) - 1
         said = "Everything I knew about you is back." if bare else "Forgot all of it again." if whole else f"Forgot that again: {'; '.join(add)}." if add else f"Remembered that again: {'; '.join(drop)}."
         undo.note(self.host, "note", said[:200], (lambda: self.back(dict(mark=mark)) and None) if add or drop or bare or whole else undo.gone("I knew that before you said it, so there is nothing to forget."))
@@ -287,10 +303,16 @@ class Memory:
 
     def back(self, step):
         mark = step.get("mark")
-        if not isinstance(mark, int) or not 0 <= mark < len(self.changed) or not self.changed[mark]:
+        if not isinstance(mark, int) or not 0 <= mark < len(self.changed):
             return False
-        came, went, _, old, took = self.changed[mark]
-        self.change(step, went, came, old, took is True, took or None if took is not True else None)
+        with self.lock:
+            if not self.changed[mark]:
+                raise undo.Gone("Those notes have changed since, so I left them alone.")
+            came, went, _, old, took, added = self.changed[mark]
+            here = self.notes.all(True)
+            if any(here.count(n) != 1 or self.notes.new.get(n) != at for n, at in added.items()):
+                raise undo.Gone("Those notes have changed since, so I left them alone.")
+            self.change(step, went, came, old, took is True, took or None if took is not True else None, expected=here)
         return True
 
     def keep(self, step):
@@ -299,8 +321,12 @@ class Memory:
         if not one(step.get("note")):
             raise Trouble("there was nothing to remember")
         note = self.his(one(step["note"]))
-        old = [n for n in self.notes.all(True) if topic(note) and topic(n) == topic(note) and n.casefold() != note.casefold()]
-        self.change(step, [note], old)
+        kind, had = replaces(note), self.notes.all(True)
+        matches = [n for n in had if replaces(n) == kind] if kind else []
+        if len(matches) > 1:
+            raise Trouble("more than one note could change, so I left them alone")
+        old = [n for n in matches if n.casefold() != note.casefold()]
+        self.change(step, [note], old, expected=had)
         step.update(note=note, **(dict(instead=old[0]) if old else {}))
 
     def his(self, note):
@@ -349,12 +375,15 @@ class Memory:
             held = counted and not self.uncount()
             gone = had
         else:
-            gone = [n for n in had if one(n).casefold() == one(step.get("note")).casefold()]
+            note = str(step.get("note") or "").strip().casefold()
+            gone = [n for n in had if n.casefold() == note]         # lines he wrote himself may differ only after 400 letters
             if not gone:
                 raise Trouble(f"there is no note {str(step.get('note'))[:80]!r}")
+            if len(gone) > 1:
+                raise Trouble("more than one note matches, so I left them alone")
             if not (words.about(gone[0]) & words.about(said) or re.search(r"(?i)\b(?:forget|memory|remember|notes?)\b", said) or tongue.rid(said)):
                 raise Trouble("he did not ask for that, so it stays")
-        self.change(step, [], gone, bare=bool(step.get("all")))
+        self.change(step, [], gone, bare=bool(step.get("all")), expected=had)
         self.host.know("They want this forgotten, so do not use it any more: " + "; ".join(gone)[:1500])
         if step.get("all") and held:
             return "Forgot everything you told me and what I learned. But noticed.json is held by another program, so what I noticed still stands in there. Say it again in a moment."
@@ -684,13 +713,24 @@ class Memory:
 
     def clicked(self, d):
         """His own click in the panel, so nothing is asked."""
-        do, note, to = d.get("do"), one(d.get("note")), one(d.get("to"))
+        do, note, to = d.get("do"), d.get("note"), one(d.get("to"))
         with self.lock:
+            removed = set()
             if do == "forget all":
                 recalls.clicked(self, d)
+                if d.get("what") == "notes":
+                    removed = {x for x in d.get("ids") or () if isinstance(x, str)}
             elif do == "change" and note:         # an empty line is a note he deleted
-                self.notes.save([x for x in (to if one(n) == note else n for n in self.notes.all(True)) if x])
-                self.host.know("They changed what you know about them. " + (f"It is now: {to}" if to else f"Forget this: {note}"))
+                had = self.notes.all(True)
+                if had.count(note) == 1:         # exactly one line as shown, all the way to the end
+                    left = [n for n in had if n != note]
+                    full = one(d.get("to"), None)
+                    if full and not any(n.casefold() == full.casefold() for n in left):
+                        left.insert(had.index(note), full)
+                    self.notes.save(left)
+                    if note not in left:
+                        removed.add(note)
+                    self.host.know("They changed what you know about them. " + (f"It is now: {to}" if to else f"Forget this: {one(note)}"))
             elif do == "add" and to:
                 self.notes.add(to)
                 self.host.know(f"They told you this about themselves: {to}")
@@ -700,6 +740,8 @@ class Memory:
             elif do == "forget meant":
                 self.meant = [m for m in self.meant if m["said"] != d.get("said")]
                 self.save()
+            if removed:                         # even if he puts the same words back in the same clock tick
+                self.changed = [None if c and removed.intersection(c[0]) else c for c in self.changed]
         self.show()
 
     def around(self):
