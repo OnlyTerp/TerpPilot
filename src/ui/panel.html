@@ -260,7 +260,7 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
  const set_=(title,hint,more,right,...under)=>{const id='more '+title,o=open.has(id),b=more&&btn(o?'Less':'More',flap(id),'more');if(b){b.dataset.k=id;b.setAttribute('aria-expanded',o);b.setAttribute('aria-label',(o?'Less about ':'More about ')+title)}
   return el('div','set',el('div','',el('div','t',title),el('p','',ty(hint),o?' '+ty(more):'',b&&' ',b)),right||el('div'),...under)},sw=(name,key,on)=>flip(name,on,on=>{set[key]=on;send({t:'set',[key]:on})});
  const own=el('textarea','own');own.id='own';own.value=set.words||'';own.placeholder='Siobhan\ncloud code = Claude Code';own.spellcheck=false;own.setAttribute('aria-label','Your words');let before=own.value;
- const sentence=el('input'),spelling=el('output');sentence.id='sentence';sentence.readOnly=!!air;sentence.maxLength=300;sentence.spellcheck=false;sentence.autocomplete='off';sentence.placeholder='I use cloud code';spelling.id='spelling';
+ const sentence=el('input'),spelling=el('output');sentence.id='sentence';sentence.readOnly=!!air;sentence.maxLength=300;sentence.spellcheck=false;sentence.autocomplete='off';sentence.placeholder='I use cloud code';sentence.setAttribute('aria-label','Try a sentence');spelling.id='spelling';
  let timer;sentence.oninput=own.oninput=()=>{clearTimeout(timer);spelling.textContent='';const n=++trial;
   if(sentence.value.trim()&&!air)timer=setTimeout(()=>{if(sentence.isConnected&&trial===n&&!air)send({t:'try words',n,words:own.value,text:sentence.value})},250)};
  own.onblur=sentence.onblur=e=>{if(e.relatedTarget!==own&&e.relatedTarget!==sentence&&own.value!==before){before=own.value;send({t:'set',words:before})}};
