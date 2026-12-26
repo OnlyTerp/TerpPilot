@@ -323,18 +323,22 @@ class Words:
 
     def pieces(self, text):
         """One request after the other, each in English if it is a command here, and whether it is."""
+        import reflex
         out = []
-        for part in ENDS.split(tidy(text).strip()):
+        for part in reflex.sentences(unicodedata.normalize("NFC", text)):
+            quoted = [m.span() for m in reflex.LITERAL.finditer(part)]          # before tidy turns a closing quote into an apostrophe
+            part = tidy(part)
             said, where = flat(part)
             if not said or self.hail.fullmatch(said) or not self.front.sub("", said + " ").strip() or self.closes.fullmatch(" " + said):
                 continue
             at = 0
-            for m in self.then.finditer(said):
+            outside = lambda m: not any(a < where[m.start()] < b for a, b in quoted)
+            for m in filter(outside, self.then.finditer(said)):
                 out.append(part[where[at]:where[m.start()]])
                 at = m.end()
             left = part[where[at]:]
             # "YouTube öffnen und nach unten scrollen": where the verb comes last, both halves have to be commands.
-            halves = next(((x, y) for m in self.join.finditer(said, at) if at < m.start() and m.end() < len(said)
+            halves = next(((x, y) for m in self.join.finditer(said, at) if at < m.start() and m.end() < len(said) and outside(m)
                            for x, y in [(part[where[at]:where[m.start()]], part[where[m.end()]:])] if self.command(x) and self.command(y)), None) if len(left) <= 1000 and not self.command(left) else None
             out += halves or [left]
         done = [self.command(p) for p in out]

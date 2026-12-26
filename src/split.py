@@ -118,14 +118,16 @@ SHORT_TEXT = rule(r"(?:type|write|enter|insert)(?: in)? (?:the |my |today's |the
 NAMES_FILE = rule(r"\b((?:paste|crop|resize|rotate|edit|type|write|draw|format|insert|fill|convert|export) [^,.;]{0,40}(?:[,.;]\s*|\s+)(?:(?:and|then|after that|finally) ){0,2})save (?=it as (?!.*\b(?:mode|routine|setup|macro)\b))")
 BY = {"opening": "open", "closing": "close", "launching": "launch", "starting": "start", "muting": "mute", "turning": "turn", "going": "go", "playing": "play", "pausing": "pause", "setting": "set", "taking": "take", "searching": "search", "checking": "check", "making": "make", "creating": "create", "minimizing": "minimize", "reading": "read"}
 BEGUN = rule(rf"^((?:\W|ok(?:ay)?\b|so\b|first\b|please\b|hey\b)*)(?:start|begin) (?:by|with) ({any_of(BY)})\b")
-QUOTES = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|\u201e[^\u201c\u201d]*[\u201c\u201d]|\u00ab[^\u00bb]*\u00bb|(?<!\w)\'[^\']+\'(?!\w)')
-UMS = re.compile(r'("[^"]*"|\u201c[^\u201d]*\u201d)|(,?)\s*\b(?:um+|uh+|uhm|erm?|hmm+)\b[,.]*\s*', re.I)
+QUOTES = re.compile(reflex.LITERAL.pattern + r'|\u201e[^\u201c\u201d]*[\u201c\u201d]|\u00ab[^\u00bb]*\u00bb|(?<!\w)\'[^\']+\'(?!\w)')
+UMS = re.compile(r'(' + QUOTES.pattern + r')|(,?)\s*\b(?:um+|uh+|uhm|erm?|hmm+)\b[,.]*\s*', re.I)
 
 
 def hidden(text):
     """The same letters with what stands in quotes blotted out, so a word in there is no order. Nothing if a quote never ends."""
-    out = QUOTES.sub(lambda m: "\u0001" + "q" * (len(m[0]) - 2) + "\u0001", text.replace("\u2019", "'"))
-    return None if re.search(r'["\u201c-\u201e\u00ab\u00bb]', out) else out
+    out = QUOTES.sub(lambda m: "\u0001" + "q" * (len(m[0]) - 2) + "\u0001", text)
+    if out != text and re.search(r"['\u2019](?!\w)", out):     # in 'the clients' meeting' the first apostrophe may not end the quote
+        return None
+    return None if re.search(r'["\u2018\u201c-\u201e\u00ab\u00bb]|(?<!\w)\'', out) else out.replace("\u2019", "'")
 
 
 def dictates(said):
@@ -243,9 +245,9 @@ def steps(raw):
     text = " ".join(re.sub(r"\s*\n\s*", lambda m: ". ", str(raw or "").strip()).split())
     if tongue.code != "en" or not 5 < len(text.split()) <= MOST_WORDS or len(text) > 3000:
         return []
-    text = UMS.sub(lambda m: m[1] or (", " if m[2] else " "), text).strip()
+    text = UMS.sub(lambda m: m[0] if m[1] or m[0].isupper() else ", " if m[2] else " ", text).strip()     # "ER Support" is a name
     text = BEGUN.sub(lambda m: m[1] + BY[m[2].lower()], text)
-    if not re.search("[\"\u201c-\u201e\u00ab\u00bb]", text):
+    if not QUOTES.search(text):
         text = FILLER.sub(r"\1", FIRST_OF_ALL.sub(r"\1", text.replace("\u2019", "'") if THAT_DONE.search(text.replace("\u2019", "'")) else text, count=1))
         if not LASTING.search(text):
             text = THAT_DONE.sub(r"\1, then ", text)
@@ -288,6 +290,10 @@ def steps(raw):
             continue
         spans.append((at, m.start()))
         at = m.end()
+    if dictates(said[at:end]):                         # "text Sam thanks" is the message, not a thank you to us
+        if reflex.THEN.search(said, end):              # "thanks then open Steam" may still be his message
+            return []
+        end = len(said.rstrip(" ,.;!?"))
     spans.append((at, end))
     if not whole(said[at:end]):
         return []
@@ -299,7 +305,9 @@ def steps(raw):
         apart += zip([a, *(a + c for c in cuts)], [*(a + c for c in cuts), b])
     spans, out, last = apart, [], len(apart) - 1
     for n, (a, b) in enumerate(spans):
-        one = re.sub(r"(?<!the)(?<!my) first$", "", said[a:b].strip(" ,.;"))         # "open Discord first, then ..."
+        one = said[a:b].strip(" ,.;")
+        if not dictates(one):
+            one = re.sub(r"(?<!the)(?<!my) first$", "", one)         # "open Discord first, then ..."
         b = a + len(one)
         if not (n == last and dictates(one)) and PROSE.search(one) or n < last and re.search(r"\btimer\b", one):         # "a ten minute timer and open Twitch": now, or then?
             return []
