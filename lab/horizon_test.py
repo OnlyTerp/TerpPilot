@@ -1455,8 +1455,56 @@ class Calls(unittest.TestCase):
         with self.assertRaises(LookupError):
             horizon.Watch(s.epoch, SESSIONS, "sessions", s)
 
+    def test_passive_watch_reports_changes_without_a_planner(self):
+        w = Stage()
+        def disconnected(_):
+            raise ConnectionError("no planner")
+        s = self.begin(w, disconnected)
+        rows = [dict(app=n, id="same", state="working", title="PRIVATE TITLE", updated=1) for n in ("codex", "claude")]
+        part = Fake(known=[dict(app=row["app"], ok=True, rows=[row]) for row in rows], fresh=time.time())
+        s.host.addons["agents"] = part
+        s.desktop.current = lambda: self.fail("a watch does not need the current window")
+        s.written("Watch my sessions until I tell you to stop.")
+        self.until(s, lambda: s.standing)
+        self.assertEqual(s.terppilot.brain.prompts, [])
+        def reports():
+            return [m["text"] for m in s.pushed if m.get("status") == "watching"]
+        self.assertEqual(len(reports()), 1)
+        rows[0].update(state="needs_you", updated=2)
+        self.until(s, lambda: len(reports()) == 2)
+        self.assertIn("needs you", reports()[-1])
+        rows[0]["updated"] = 3   # a second question in the same conversation
+        self.until(s, lambda: len(reports()) == 3)
+        rows[1]["state"] = "done"
+        self.until(s, lambda: len(reports()) == 4)
+        self.assertIn("finished", reports()[-1])
+        part.known.reverse()
+        rows[1]["updated"] = 4
+        time.sleep(.08)
+        self.assertEqual(len(reports()), 4)
+        self.assertNotIn("PRIVATE TITLE", str(s.pushed))
+        self.assertFalse(s.terppilot.brain.prompts or w.did)
+        s.written("stop")
+        self.assertFalse(s.standing)
+        rows[0]["updated"] = 5
+        time.sleep(.06)
+        self.assertEqual(len(reports()), 4)
+        self.assertFalse(s.terppilot.brain.prompts or w.did)
+
+    def test_passive_watch_is_only_the_unqualified_owner_request(self):
+        for goal in ("Watch my sessions until I say stop", "Please monitor all my sessions while I’m gone.",
+                     "Keep watching my sessions until I tell you to stop"):
+            self.assertTrue(horizon.status_only(goal), goal)
+        for goal in (SESSIONS, "Handle all my sessions and run everything while I’m gone",
+                     "Watch my sessions until I say stop and check the builds", "Watch my sessions for a reply while I’m gone",
+                     "Watch my sessions ‘tests passed’ until I say stop", "Watch my Codex sessions until I say stop",
+                     "Watch this window until I say stop", "Don't watch my sessions until I say stop",
+                     "Watch my sessions", "Type watch my sessions until I say stop"):
+            self.assertFalse(horizon.status_only(goal), goal)
+
     def test_already_waiting_on_the_first_pass(self):
-        for goal, calls in [(SESSIONS, 2), ("Watch my sessions until I say stop", 1)]:
+        for goal, calls in [(SESSIONS, 2), ("Watch my sessions until I say stop", 0),
+                            ("Watch my sessions for a reply while I’m gone", 1)]:
             with self.subTest(goal=goal):
                 w = Stage()
                 s = self.begin(w, lambda t: "look wait\n")

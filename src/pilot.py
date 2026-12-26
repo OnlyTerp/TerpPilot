@@ -2901,6 +2901,13 @@ class TerpPilot:
         while calls < turns:
             if self.halted or progress and self.gone() or left_target():
                 return finish("stopped", "")
+            if (mode == "sessions" and not (head or went or begun or calls or self.steps)
+                    and horizon.status_only(goal) and not said_more()):
+                # Still use the normal session handoff for cancellation,
+                # feedback and spoken alerts. No prompt or screenshot.
+                if self.halted or self.gone():
+                    return finish("stopped", "")
+                return finish("waiting", returning.announcement if returning else "")
             calls, known_report, self.unfolded, before, manual = calls + 1, self.report, "", len(self.steps), ""
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again

@@ -120,6 +120,15 @@ def watching(goal):
     return "sessions" if SESSIONS.search(said) else "window"
 
 
+def status_only(goal):
+    """The literal, all-apps request. Do not strip a quoted filter or extra work."""
+    text = " ".join(goal.translate(PUNCTUATION).split())
+    return bool(re.fullmatch(
+        r"(?:(?:can|could|would) you )?(?:please )?(?:watch|monitor|keep (?:watching|monitoring|an eye on)) "
+        r"(?:all )?my sessions,? (?:(?:until|till) i (?:say|tell you to|ask you to) stop|"
+        r"while i(?:'m| am) (?:away|gone|asleep|out)|forever|indefinitely|continuously)[.!?]?", text, re.I))
+
+
 def observing(mode, goal):
     """Watching any named window or task is read-only unless he also asks for action."""
     if mode != "window":
@@ -261,6 +270,8 @@ class Watch:
             raise LookupError("nothing to watch")
         self.error = ""
         self.recap = Progress.history(s.terppilot.steps, s.terppilot.written)
+        self.local_alerts = bool(self.agents and status_only(goal))
+        self.announcement = ""
         self.delay = 10 if self.agents else 1
         # A change during a pass must still be noticed on the next poll.
         # Resuming also must not silently move the watch to another app.
@@ -334,6 +345,25 @@ class Watch:
             self.page = window
         return scene(self.page)
 
+    def notice(self, now):
+        """Use only the two filtered observations. Never read a conversation
+        to count an alert, or call an old result a newly finished job."""
+        need = finished = 0
+        for app in self.live:
+            before = self.last.get(app, frozenset())
+            busy = {key for key, state, _ in before if state in ("working", "needs_you")}
+            for key, state, _ in now[app] - before:
+                if state == "needs_you":
+                    need += 1
+                elif state == "done" and key in busy:
+                    finished += 1
+        words = []
+        if need:
+            words.append("One session needs you." if need == 1 else f"{need} sessions need you.")
+        if finished:
+            words.append("One session finished." if finished == 1 else f"{finished} sessions finished.")
+        return " ".join(words)
+
     def no_alerts(self):
         """A quiet change may finish one job without ending the standing order."""
         return (self.kind == "sessions" and not self.due and not self.retry
@@ -381,7 +411,14 @@ class Watch:
                 if not self.agents and now != self.candidate:
                     self.candidate = now     # don't wake on an animation
                     continue
-                if self.agents:
+                if self.local_alerts:
+                    self.announcement = self.notice(now)
+                    self.last = now
+                    if not self.announcement:
+                        if self.line != before:
+                            s.push(t="working", text=self.line + ". Say Stop to finish.")
+                        continue
+                elif self.agents:
                     self.due = ready | {name for name in self.live if (self.review_pending or now[name] != self.last.get(name))
                                         and any(state == "needs_you" for _, state, _ in now[name])}
                     self.retry.difference_update(ready)
