@@ -43,6 +43,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
 - **A yes only counts for the question that was asked.** If the voice had asked "Should I press Cancel?" while "Buy now" waited for you, your yes to that bought it. Now it asks about "Buy now" by name first, in all six languages.
 - **"Delete it" is no yes to a question about paying, buying or posting,** and what you take back at the end of a sentence is not done: "Close the calculator and open Spotify, just kidding."
+- **Signing a document and cancelling a subscription wait for your yes** in more words: "Digitally sign", "Unterschreiben", "Firmar", "Cancel your subscription", "Annuler mon abonnement". And a click belongs to one question: if you held the button down on Yes while another question took its place, letting go does not answer that one.
 - "Every five minutes for an hour" no longer rings for ever, and "delete all reminders" leaves the timer for the pasta alone.
 - **"Be quiet and open YouTube" does both.** And "shut up Kyle" is not taken as meant for it.
 - **Corrections and lists of orders.** "Open Word, open Excel, open Spotify" opens all three, "close Notepad, don't close the calculator" leaves the calculator open, and "volume up ten" is ten more, not ten.

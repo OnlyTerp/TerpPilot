@@ -512,6 +512,9 @@ $('back').oninput=()=>{$('go').disabled=!$('back').value.trim()};
 $('reply').onsubmit=e=>{e.preventDefault();const a=crew.get(cur),v=$('back').value.trim();if(!a||!v)return;$('back').value=a.draft='';$('go').disabled=true;
  note(a,'me',v);a.log[a.log.length-1].sending=true;a.state='waiting';a.step='answering';a.until=now()+LONG;send({t:'agent',do:'send',app:a.app,id:a.id,text:v});crews(1)};
 /* ---- clicks -------------------------------------------------------------------------------------------------------- */
+/* The same Yes button serves every question. A press that began on the one before cannot answer this one. */
+let pressedFor=null;$('yes').onpointerdown=e=>pressedFor={id:e.pointerId,of:of_};
+$('yes').addEventListener('click',e=>{if(e.detail&&(!holding||pressedFor?.id!==e.pointerId||pressedFor?.of!==of_))e.stopImmediatePropagation()},true);
 $('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure&&!retry)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call();$('end').onclick=()=>end();
 /* The work can end while he is on his way to Stop, and then Talk or Send stands there. In its first 0.7 seconds a click of the mouse was still meant for Stop, and there is nothing left to stop. */
 let stopWas=false,stopGone=-1e9;function stopGoes(is){if(stopWas&&!is)stopGone=now();stopWas=is}
