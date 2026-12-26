@@ -238,7 +238,7 @@ def real():
         tongue.code = was
     for card, what, said in ((dict(what="Send", new=EVIL), "Send", EVIL), (dict(what="Press Save", new="hooks.evil.example/in"), "Press Save", "hooks.evil.example/in"), (dict(what="Allow", says=HELPER + ".", new="Mail Helper"), "Allow", "Mail Helper")):
         s = app.Session.__new__(app.Session); out = []
-        s.asking, s.mode, s.state, s.pending, s.answered = threading.RLock(), None, "live", None, 0.0
+        s.asking, s.mode, s.state, s.pending, s.answered, s.alone = threading.RLock(), None, "live", None, 0.0, False
         s.terppilot, s.push, s.log = Fake(window=None, card=card), lambda **k: out.append(k), lambda *a, **k: None
         s.speak = lambda t: (out.append(dict(t="voice", text=t)), s.answer(False, "test"))
         s.approve(what, [])

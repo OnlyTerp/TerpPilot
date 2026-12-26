@@ -448,6 +448,15 @@ class CDLL(c.CDLL):
     def __new__(cls, name=None, *a, **k): return Clock(name) if str(name).lower().removesuffix(".dll") in ("ucrtbase", "msvcrt") else super().__new__(cls)
 
 
+class PyDLL(c.PyDLL):
+    """page.py loads the same PostMessageW this way so the GIL stays held. Leave Python's own libraries alone."""
+    def __new__(cls, name=None, *a, **k):
+        if str(name).lower().removesuffix(".dll") == "user32":
+            return Library(name)
+        return super().__new__(cls)
+
+
+c.PyDLL = PyDLL
 c.CDLL = CDLL
 import _ctypes          # noqa: E402
 c.WinDLL, c.OleDLL, c.windll, c.oledll = Library, OleLibrary, Loader(Library), Loader(OleLibrary)
