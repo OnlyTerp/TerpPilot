@@ -1,4 +1,5 @@
 import AVFoundation
+import Speech
 import Testing
 @testable import TerpCore
 
@@ -15,21 +16,36 @@ import Testing
         return b
     }
 
-    @Test(arguments: [false, true]) func switchBeforeFirstWords(warming: Bool) async throws {
+    private func range(_ start: Int64, _ end: Int64) -> CMTimeRange {
+        CMTimeRange(start: CMTime(value: start, timescale: 1000), end: CMTime(value: end, timescale: 1000))
+    }
+
+    @Test(arguments: [false, true]) func quietWordsAfterClickAndSwitch(warming: Bool) async throws {
         let ears = Ears(), front = Locked(wrappedValue: 17)
+        let quiet = try sound(0.006)
         ears.pretendCall(warming: warming)
+        var stream = warming ? nil : ears.pretendAnalyzer(quiet.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
         ears.trackDictation { front.wrappedValue }
-        ears.sift(try sound(0), session: 1, route: 0)
-        ears.sift(try sound(0.002, other: 0.3), session: 1, route: 0)
-        #expect(ears.speechWindow == nil)
+        // Each frame is 64 ms. A loud click isn't part of the spoken range.
         ears.sift(try sound(0.2), session: 1, route: 0)
-        let onset = try #require(ears.speechWindow)
-        let first = await onset.value
-        #expect(first == 17 && ears.latest == nil)
+        let click = await ears.lastObservation?.value
+        #expect(click == 17 && ears.speechWindow == nil)
+        ears.sift(try sound(0, other: 0.3), session: 1, route: 0)
+        #expect(ears.lastObservation == nil)
         front.wrappedValue = 29
-        ears.sift(try sound(0.2), session: 1, route: 0)
+        ears.sift(quiet, session: 1, route: 0)
+        let onset = try #require(ears.lastObservation)
+        let first = await onset.value
+        #expect(first == 29 && ears.latest == nil && ears.speechWindow == nil)
+        #expect(ears.levels.loudness > 0 && ears.levels.loudness < 0.015)
+        front.wrappedValue = 41
+        ears.sift(try sound(0.22), session: 1, route: 0)
         ears.finishCapture()
-        ears.got("First words.", CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), true, session: 1)
+        if warming { stream = ears.pretendAnalyzer(quiet.format, session: 1) }
+        ears.got(".", range(0, 64), true, session: 1)
+        #expect(ears.speechWindow == nil)
+        ears.got("First words.", range(128, 256), true, session: 1)
         let drained = await ears.flush(endStream: true)
         #expect(drained && ears.speechWindow == onset)
         let receipt = try #require(ears.latest)
@@ -43,18 +59,25 @@ import Testing
         ears.pretendCall()
         ears.trackDictation { front.wrappedValue }
         let voice = try sound(0.2)
+        let stream = ears.pretendAnalyzer(voice.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
         voice.frameLength = 128
         ears.sift(voice, session: 1, route: 0)
-        let unknown = try #require(ears.speechWindow)
+        let unknown = try #require(ears.lastObservation)
         let first = await unknown.value
         #expect(first == nil)
         front.wrappedValue = 29
+        ears.sift(try sound(0.006), session: 1, route: 0)
+        ears.got("Hello", range(0, 72), false, session: 1)
         ears.sift(voice, session: 1, route: 0)
+        ears.got("Hello again.", range(0, 80), true, session: 1)
         #expect(ears.speechWindow == unknown)
         ears.cut()
         ears.sift(try sound(0), session: 1, route: 0)
+        ears.got("Old final.", range(0, 80), true, session: 1)
         #expect(ears.speechWindow == nil)
         ears.sift(voice, session: 1, route: 0)
+        ears.got("Fresh.", range(80, 152), true, session: 1)
         let next = await ears.speechWindow?.value
         #expect(next == 29)
         await ears.stop()
@@ -71,40 +94,68 @@ import Testing
         await ears.stop()
     }
 
+    @Test func missingOnsetCannotBeFilledByLaterAudioOrAFinal() async throws {
+        let ears = Ears(), quiet = try sound(0.003)
+        ears.pretendCall()
+        let stream = ears.pretendAnalyzer(quiet.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        ears.sift(quiet, session: 1, route: 0)
+        ears.trackDictation { 17 }
+        ears.sift(quiet, session: 1, route: 0)
+        #expect(ears.lastObservation != nil)
+        ears.got("Missing", range(0, 128), false, session: 1)
+        #expect(ears.latest != nil && ears.speechWindow == nil)
+        ears.sift(quiet, session: 1, route: 0)
+        ears.got("Missing onset.", range(64, 192), true, session: 1)
+        #expect(ears.speechWindow == nil && ears.lastObservation == nil)
+        await ears.stop()
+    }
+
     @Test func trackingBelongsOnlyToTheCurrentPhraseAndCall() async throws {
         let ears = Ears(), voice = try sound(0.2)
         ears.pretendCall(warming: true)
         ears.trackDictation { 17 }
         ears.sift(voice, session: 1, route: 0)
-        let old = try #require(ears.speechWindow)
+        let old = try #require(ears.lastObservation)
         ears.trackDictation { 29 }
-        #expect(ears.speechWindow == nil)
+        #expect(ears.lastObservation == nil)
         ears.sift(voice, session: 1, route: 0)
-        let current = await ears.speechWindow?.value
         let previous = await old.value
+        _ = await ears.lastObservation?.value
+        let stream = ears.pretendAnalyzer(voice.format, session: 1)
+        defer { withExtendedLifetime(stream) {} }
+        ears.got("Earlier.", range(0, 64), true, session: 1)
+        #expect(ears.speechWindow == nil)
+        ears.cut()
+        ears.sift(voice, session: 1, route: 0)
+        let current = await ears.lastObservation?.value
         #expect(current == 29 && previous == 17)
         ears.muted = true
         ears.sift(voice, session: 1, route: 0)
-        #expect(ears.speechWindow == nil)
+        #expect(ears.lastObservation == nil)
         ears.muted = false
         ears.sift(voice, session: 1, route: 0)
-        #expect(ears.speechWindow != nil)
+        #expect(ears.lastObservation != nil)
+        _ = await ears.lastObservation?.value
         #expect(ears.beginHold())
-        #expect(ears.speechWindow == nil)
+        #expect(ears.lastObservation == nil)
         ears.sift(voice, session: 1, route: 0)
-        #expect(ears.speechWindow != nil)
+        #expect(ears.lastObservation != nil)
+        _ = await ears.lastObservation?.value
         ears.trackDictation(nil)
         ears.sift(voice, session: 1, route: 0)
-        #expect(ears.speechWindow == nil)
+        #expect(ears.lastObservation == nil)
         ears.trackDictation { 41 }
         ears.sift(voice, session: 1, route: 0)
+        ears.got("New words.", range(384, 448), true, session: 1)
         #expect(ears.speechWindow != nil)
         let closing = ears.close()
         #expect(ears.speechWindow == nil)
         await closing.value
         ears.pretendCall()
         ears.sift(voice, session: 1, route: 0)
-        #expect(ears.speechWindow == nil)
+        ears.got("Late words.", range(384, 448), true, session: 1)
+        #expect(ears.speechWindow == nil && ears.latest == nil && ears.lastObservation == nil)
         await ears.stop()
     }
 }

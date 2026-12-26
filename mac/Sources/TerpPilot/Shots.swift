@@ -388,8 +388,14 @@ import TerpCore
             // correction before the main actor receives either callback.
             var finalWords: [String] = []
             await t.demoListening()
+            var clearedDrafts = 0
             t.request("dictation")
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            t.sendDraft("Stop", fromLink: true) { clearedDrafts += 1 }
+            check("typed and linked drafts stay put during call dictation",
+                  t.dictating && t.open && t.draftHint != nil && clearedDrafts == 0)
             t.demoEndCall { finalWords.append($0) }
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
             t.demoBuffer("Open male")
             t.demoBuffer("Open Mail")
             t.end()
@@ -422,11 +428,16 @@ import TerpCore
             t.demoPenUp(at: 7.6)
             check("release during the target check cancels only this press", t.open && !t.dictating && !t.canStopForTest)
             let currentPen = t.demoPenDown(at: 8, pending: true)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            check("checking a dictation target keeps the draft", clearedDrafts == 0 && t.draftHint != nil)
             t.demoResolvePen(stalePen)
             check("an old target check cannot open the microphone for a new press",
                   stalePen != nil && currentPen != nil && !t.dictating)
             t.demoResolvePen(currentPen)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
             t.demoPenUp(at: 8.8)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            check("neither holding nor releasing a key spends a draft", t.dictating && clearedDrafts == 0)
             await wait(0.12)
             check("an empty first poll is not the last transcript", t.open && t.dictating)
             t.demoHear("Stop by the store")
@@ -445,9 +456,12 @@ import TerpCore
             await wait(0.45)
             check("a delayed cut after narration keeps the first words of a newer hold", t.demoBuffered == "First words")
             check("a stale key-up cannot end the next press", t.dictating && t.open)
-            t.stop()
+            t.sendDraft("Stop") { clearedDrafts += 1 }
             t.demoPenUp(at: 12)
             check("a cancelled live press cannot write on release", !t.open && !t.dictating && !t.canStopForTest)
+            check("manual Stop is still available in a draft", clearedDrafts == 1 && t.draftHint == nil)
+            t.sendDraft("Stop", fromLink: true) { clearedDrafts += 1 }
+            check("a manual retry clears a link once after dictation", clearedDrafts == 2)
             t.hangUp()
             let old = Set(NSApp.windows.map(\.windowNumber))
             t.overlay.touch(CGRect(x: 300, y: 300, width: 120, height: 34), amber: false); t.overlay.mark(CGRect(x: 520, y: 290, width: 180, height: 50), "Search"); await wait(0.9)

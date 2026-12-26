@@ -398,7 +398,7 @@ import TerpCore
         // lock and cancelling an approval must still discard pending audio.
         ears.finishCapture()
         guard open, dictating, !busy, !settling, !muted, !locked, !speaking, Date() >= deaf else { return hangUp() }
-        // The first voiced frame owns the destination, including during
+        // Use the destination at the recognized speech onset, even during
         // warmup. A window selected just before End is never a fallback.
         let mine = round, page = sheet, session = book, age = ears.age
         endingDictation = mine
@@ -707,8 +707,29 @@ import TerpCore
         }
     }
 
+    // A typed request has no speech target. Keep the draft in its own
+    // text field until it can be submitted, including while the key is
+    // being checked and after release while the recognizer finishes.
+    var draftHint: String? {
+        guard pen || dictating else { return nil }
+        return prefs.language == .de ? "Erst das Diktat beenden, dann senden." : "Finish dictating before sending."
+    }
+
+    func sendDraft(_ text: String, fromLink: Bool = false, clear: () -> Void) {
+        let clean = Words.mend(text)
+        guard !Words.clean(clean).isEmpty, !locked else { return }
+        guard prefs.ready else { return show("home") }
+        if !fromLink, tongue.isStop(clean) { clear(); stop(); return }
+        guard phase != .holding, !pen else { return }
+        if dictating {
+            guard !fromLink, endingDictation == nil, Words.endsDictation(tongue.command(clean)) else { return }
+        }
+        clear()
+        if fromLink { request(text) } else { said(text) }
+    }
+
     /// From a button: always a new request. It never answers an open question, and is never written down as dictation.
-    func request(_ t: String) { guard phase != .holding else { return }; beginning.clear(); dictating = false; said(t) }
+    func request(_ t: String) { guard phase != .holding, !dictating, !pen else { return }; beginning.clear(); said(t) }
 
     /// Something was said or typed.
     func said(_ raw: String, spoken: Bool = false) {
@@ -1003,7 +1024,7 @@ import TerpCore
     }
     /// A text was changed with the key not long ago, and nothing was done since.
     private var canUndo: Bool { Date().timeIntervalSince(rewrote) < 300 }
-    @ObservationIgnored private var pen = false
+    private var pen = false
     @ObservationIgnored private var penDone = false
     @ObservationIgnored private var penOpenedMic = false
     @ObservationIgnored private var rewrote = Date.distantPast
