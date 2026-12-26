@@ -195,25 +195,56 @@ public final class WebBrain: Brain, @unchecked Sendable {
     }
 
     private static let optionalFields: Set<String> = ["reasoning_effort", "chat_template_kwargs", "temperature", "stream_options"]
-    private static let rejected = Rule(#"unsupported|not supported|does not support|unknown|unrecognized|unexpected|not allowed|not permitted|invalid|extra_forbidden|extra inputs|extra fields|extra parameters"#)
+    // Keep the rejection and the field together. An invalid key or image followed by
+    // an echo of the request is not evidence that any of its options was rejected.
+    private static let rejected = Rule(#"^(?:unsupported|unknown|unrecognized|unexpected|invalid|extra)\s+(?:(?:request |keyword )?(?:field|argument|parameter|option|value|input)s?(?: supplied)?(?: for)?[: ]+)?['"“\x60]?([a-z_][a-z_0-9.]*[a-z_0-9])\b"#)
+    private static let unsupportedField = Rule(#"^(?:(?:parameter|field|option) )?['"“\x60]?([a-z_][a-z_0-9.]*)['"”\x60]?:? (?:is |was |are )?(?:unsupported|unknown|invalid|not supported|does not support|not allowed|not permitted|unexpected)\b"#)
 
-    /// Retry the exact same question once, without the options the server rejected.
-    /// Some compatible servers send no explanation at all. An error about the question itself is not an option failure.
-    private static func fallback(_ original: Query, _ status: Int, _ detail: String) throws -> Query? {
-        guard status == 400 || status == 422, !original.options.isEmpty,
-              let data = original.request.httpBody else { return nil }
-        let why = detail.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        var remove = original.options
-        if !why.isEmpty {
-            guard rejected.has(why) else { return nil }
-            remove = remove.filter { why.contains($0) || ($0 == "chat_template_kwargs" && why.contains("enable_thinking")) }
-            guard !remove.isEmpty else { return nil }
+    private static func rejectedOptions(_ why: String) -> Set<String> {
+        var message = why, parameter: String?
+        if let root = try? JSONSerialization.jsonObject(with: Data(why.utf8)) as? [String: Any] {
+            if let errors = root["detail"] as? [[String: Any]], root["error"] == nil {
+                // Pydantic puts the offending parameter in loc, not necessarily in
+                // msg. Never inspect input, which may contain the whole conversation.
+                var fields = Set<String>()
+                for error in errors {
+                    guard let loc = error["loc"] as? [String], loc.first == "body",
+                          loc.count == 2 || loc == ["body", "chat_template_kwargs", "enable_thinking"],
+                          let type = error["type"] as? String,
+                          ["literal_error", "enum", "extra_forbidden", "value_error.const", "value_error.extra", "type_error.enum"].contains(type)
+                    else { return [] }
+                    fields.insert(loc[1])
+                }
+                return fields
+            }
+            let error = root["error"] as? [String: Any] ?? root
+            parameter = error["param"] as? String
+            let code = error["code"] as? String ?? ""
+            let type = error["type"] as? String ?? ""
+            guard ![code, type].contains(where: { $0.contains("auth") || $0.contains("key") || $0.contains("permission") }) else { return [] }
+            if let parameter, ["unsupported_parameter", "unsupported_value", "unknown_parameter", "invalid_value"].contains(code) {
+                return [parameter]
+            }
+            message = (error["message"] ?? root["detail"] ?? root["error"]) as? String ?? ""
         }
+        guard let field = rejected.find(message)?[1] ?? unsupportedField.find(message)?[1],
+              parameter == nil || parameter == field else { return [] }
+        return ["enable_thinking", "chat_template_kwargs.enable_thinking"].contains(field) ? ["chat_template_kwargs"] : [field]
+    }
+
+    /// Every retry strictly reduces the remaining options, even when a server
+    /// reports only one at a time. Allow a blank rejection only on the first try.
+    private static func fallback(_ query: Query, _ status: Int, _ detail: String, first: Bool) throws -> Query? {
+        guard status == 400 || status == 422, !query.options.isEmpty,
+              let data = query.request.httpBody else { return nil }
+        let why = detail.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let remove = first && why.isEmpty ? query.options : rejectedOptions(why)
+        guard !remove.isEmpty, remove.isSubset(of: query.options) else { return nil }
         guard var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         for field in remove { body.removeValue(forKey: field) }
-        var copy = original.request
+        var copy = query.request
         copy.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
-        return Query(request: copy, options: original.options.subtracting(remove))
+        return Query(request: copy, options: query.options.subtracting(remove))
     }
 
     private func learned(_ original: Query, _ accepted: Query) {
@@ -235,10 +266,10 @@ public final class WebBrain: Brain, @unchecked Sendable {
     private func aside(_ text: String, _ most: Int) async -> (String, String)? {
         guard let original = try? prepared(text, nil, most: most) else { return nil }
         var query = original
-        for attempt in 0..<2 {
+        for attempt in 0...original.options.count {
             guard !Task.isCancelled, let (d, a) = try? await URLSession.shared.data(for: query.request, delegate: Stay()), let code = (a as? HTTPURLResponse)?.statusCode else { return nil }
             if code != 200 {
-                guard attempt == 0, let retry = try? Self.fallback(original, code, String(decoding: d.prefix(2000), as: UTF8.self)) else { return nil }
+                guard let retry = try? Self.fallback(query, code, String(decoding: d.prefix(2000), as: UTF8.self), first: attempt == 0) else { return nil }
                 query = retry
                 continue
             }
@@ -327,6 +358,21 @@ public final class WebBrain: Brain, @unchecked Sendable {
         guard let e = ending.find(all)?[0], let r = all.range(of: e) else { return nil }
         return String(all[..<r.upperBound])
     }
+    // A local model sometimes sends the same final line over and over.
+    // Only recover a complete, finite reply, never a prefix of thoughts or
+    // a stream cut off mid-action. The normal plan reader still verifies it.
+    static func repeatedEnding(_ text: String) -> String? {
+        let lines = text.split(whereSeparator: { $0.isNewline }).map(String.init)
+        guard lines.count >= 3, let last = lines.last, Step.parse(last)?.act == "done",
+              let firstEnd = lines.firstIndex(where: { $0.utf8.elementsEqual(last.utf8) }),
+              firstEnd > 0, firstEnd < lines.count - 1,
+              lines[firstEnd...].allSatisfy({ $0.utf8.elementsEqual(last.utf8) }) else { return nil }
+        for line in lines[..<firstEnd] {
+            guard let step = Step.parse(line), step.act == "set", let id = step.id, id > 0,
+                  step.raw["value"] is String else { return nil }
+        }
+        return lines[...firstEnd].joined(separator: "\n")
+    }
     /// Some servers silently drop the beginning of what is too long for them, and with it every rule. No language has nine characters to a token.
     static func dropped(_ tokens: Int?, of characters: Int) -> Bool { tokens.map { $0 > 0 && $0 < characters / 9 } ?? false }
     /// HTTP failures and errors embedded in an otherwise successful stream use the same safe copy.
@@ -363,7 +409,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
             if code == 200 { return (bytes, query) }
             var why = ""
             for try await l in bytes.lines { why += l; if why.count > 2000 { break } }
-            guard query.options == original.options, let retry = try Self.fallback(original, code, why) else {
+            guard let retry = try Self.fallback(query, code, why, first: query.options == original.options) else {
                 throw Self.failure(maker, why, status: code)
             }
             query = retry
@@ -384,7 +430,12 @@ public final class WebBrain: Brain, @unchecked Sendable {
                 // A keyed planner never inherits trust from a warm-up or an earlier plain answer.
                 // Some servers put only a closing tag after a tentative step.
                 let planner = maker == .openai && steps
-                var held = planner && !near || near && Self.habits[habit] != .plain
+                let unmarked = near && Self.habits[habit] == .plain
+                let plain = planner && unmarked
+                var held = (planner || near) && !unmarked
+                let stuck = Down("\(model) got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
+                var repeating: Int?, tail: Task<Void, Never>?, signaled = false, clean = true
+                defer { tail?.cancel() }
                 var delivered = 0
                 func give(_ t: String) {
                     all += t
@@ -392,17 +443,31 @@ public final class WebBrain: Brain, @unchecked Sendable {
                     if !held { onText(t); delivered = all.utf8.count }
                 }
                 for try await l in Whole(bytes: bytes) {
-                    if l.hasPrefix("data:"), l.dropFirst(5).trimmingCharacters(in: .whitespaces) == "[DONE]" { break }          // not every server hangs up then
-                    guard let o = Self.object(l) else { continue }
+                    if l.hasPrefix("data:"), l.dropFirst(5).trimmingCharacters(in: .whitespaces) == "[DONE]" { signaled = true; break }          // not every server hangs up then
+                    guard let o = Self.object(l) else {
+                        if l.hasPrefix("data:") || l.hasPrefix("error:") || l.hasPrefix("{") { clean = false }
+                        continue
+                    }
                     if maker == .anthropic { if o["type"] as? String == "message_stop" { closed = true } }
                     else { let b = Self.beside(o); wrote += b.thought; tokens = b.read ?? tokens; end = b.end ?? end }
                     let bit = Self.read(o, maker)
                     if case .text(let t) = bit { wrote += t }
                     if near {
-                        if wrote.utf8.count - looked > 300 {
-                            looked = wrote.utf8.count
+                        let count = wrote.utf8.count
+                        if let limit = repeating {
+                            if count > limit { throw stuck }
+                        } else if count - looked > 300 {
+                            looked = count
                             if Self.circles(wrote) {
-                                throw Down("\(model) got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
+                                guard plain, delivered == 0, count <= 32_768, wrote.contains("\"done\"") else { throw stuck }
+                                // Allow a short tail to carry the end signal or
+                                // expose a late refusal or reasoning marker.
+                                repeating = count + 2048
+                                let request = bytes.task
+                                tail = Task {
+                                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                                    request.cancel()
+                                }
                             }
                         }
                         if Date().timeIntervalSince(from) > 300 { throw Down("\(model) took too long to answer.") }
@@ -417,7 +482,13 @@ public final class WebBrain: Brain, @unchecked Sendable {
                 if maker == .anthropic, !closed { throw URLError(.networkConnectionLost) }          // half an answer is none
                 if query.options.contains("stream_options"), Self.dropped(tokens, of: sent) { throw Down("\(model) only read a part of what I sent. Give it a longer context, 32,000 tokens or more.") }
                 let rest = hidden.rest(); if !rest.isEmpty { give(rest) }
-                let answer = near || planner ? Self.bare(all) : all
+                var answer = near || planner ? Self.bare(all) : all
+                if repeating != nil {
+                    guard clean, end == "stop" || (end == nil && signaled),
+                          wrote.utf8.elementsEqual(all.utf8), answer.utf8.elementsEqual(all.utf8),
+                          let plan = Self.repeatedEnding(answer) else { throw stuck }
+                    answer = plan
+                }
                 if answer.allSatisfy(\.isWhitespace) { throw Down("\(model) gave no answer" + (end == "length" ? " before it ran out of room." : ".")) }
                 try Task.checkCancellation()
                 learned(original, query)

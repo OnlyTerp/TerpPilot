@@ -170,7 +170,8 @@ private final class Mock: @unchecked Sendable {
     var asked: [[String: Any]] { lock.withLock { got } }
     var requests: [String] { lock.withLock { headers } }
     let answer: ([String: Any]) -> (Int, [String], Double)          // the code, the pieces, and the pause between them
-    init(_ a: @escaping ([String: Any]) -> (Int, [String], Double)) { answer = a }
+    private let rawStream: Bool
+    init(rawStream: Bool = false, _ a: @escaping ([String: Any]) -> (Int, [String], Double)) { self.rawStream = rawStream; answer = a }
     func start() async -> String {
         l.newConnectionHandler = { [self] c in c.start(queue: .global()); read(c, Data()) }
         await withCheckedContinuation { k in l.stateUpdateHandler = { if case .ready = $0 { k.resume() } }; l.start(queue: .global()) }
@@ -190,7 +191,7 @@ private final class Mock: @unchecked Sendable {
         let (code, pieces, pause) = answer(o)
         func send(_ s: String) { c.send(content: Data(s.utf8), completion: .contentProcessed { _ in }) }
         send("HTTP/1.1 \(code) X\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
-        if code != 200 { if !pieces.isEmpty { send(pieces.joined()) } }
+        if code != 200 || rawStream { if !pieces.isEmpty { send(pieces.joined()) } }
         else if o["stream"] as? Bool == true { for p in pieces { send("data: {\"choices\":[{\"delta\":{\"content\":\(p.json)}}]}\n\n"); Thread.sleep(forTimeInterval: pause) } }
         else { send("{\"choices\":[{\"message\":{\"content\":\(pieces.joined().json)}}]}") }
         c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
@@ -266,6 +267,62 @@ private final class Mock: @unchecked Sendable {
         #expect(s.asked[2][field] == nil)
         #expect(s.asked[2][field == "reasoning_effort" ? "chat_template_kwargs" : "reasoning_effort"] != nil)
         #expect((s.asked[2]["messages"] as? [Any])?.count == 6)
+    }
+    @Test(arguments: [false, true]) func successiveOptionRejectionsOnlyTeachAfterAcceptance(_ warmup: Bool) async throws {
+        let s = Mock { body in
+            if body["reasoning_effort"] != nil { return (400, ["Unknown field reasoning_effort"], 0) }
+            if body["chat_template_kwargs"] != nil { return (422, ["Unsupported parameter: chat_template_kwargs"], 0) }
+            return (200, ["ok"], 0)
+        }
+        let b = brain(await s.start(), "a", key: warmup ? "" : "test-token")
+        if warmup { try await b.warm() }
+        else { #expect(try await b.ask("q", picture: nil) { _ in } == "ok") }
+        #expect(try await b.ask("next", picture: nil) { _ in } == "ok")
+        #expect(s.asked.map { $0["reasoning_effort"] != nil } == [true, false, false, false])
+        #expect(s.asked.map { $0["chat_template_kwargs"] != nil } == [true, true, false, false])
+        #expect(s.asked.map { ($0["messages"] as? [Any])?.count ?? 0 } == [2, 2, 2, warmup ? 2 : 4])
+    }
+    @Test func repeatedRejectionStopsWithoutLearningOrStrippingAnotherOption() async throws {
+        let s = Mock { _ in (400, ["Unknown field reasoning_effort"], 0) }
+        let b = brain(await s.start(), "a", key: "test-token")
+        do { _ = try await b.ask("q", picture: nil) { _ in }; Issue.record("Expected rejection") }
+        catch is Down {}
+        #expect(s.asked.map { $0["reasoning_effort"] != nil } == [true, false])
+        #expect(s.asked.allSatisfy { $0["chat_template_kwargs"] != nil })
+        let next = try JSONSerialization.jsonObject(with: b.request("next", nil).httpBody ?? Data()) as? [String: Any]
+        #expect(next?["reasoning_effort"] != nil && next?["chat_template_kwargs"] != nil)
+    }
+    @Test func literalValidationTargetsTheFieldEvenWhenTheMessageDoesNotNameIt() async throws {
+        let detail = #"{"detail":[{"loc":["body","reasoning_effort"],"type":"literal_error","msg":"Input should be 'low', 'medium' or 'high'","input":"none"}]}"#
+        let s = Mock { $0["reasoning_effort"] != nil ? (422, [detail], 0) : (200, ["ok"], 0) }
+        let b = brain(await s.start(), "a", key: "test-token")
+        #expect(try await b.ask("q", picture: nil) { _ in } == "ok")
+        #expect(s.asked.map { $0["reasoning_effort"] != nil } == [true, false])
+        #expect(s.asked.allSatisfy { $0["chat_template_kwargs"] != nil })
+    }
+    @Test(arguments: [
+        #"{"detail":[{"loc":["body","messages",0],"type":"literal_error","msg":"Invalid message","input":"Unknown field reasoning_effort"}]}"#,
+        #"{"error":{"type":"authentication_error","message":"Invalid token"},"request":{"reasoning_effort":"none"}}"#,
+        #"{"error":{"param":"model","message":"Unsupported parameter: reasoning_effort"}}"#,
+        "Invalid image format. Request included reasoning_effort and chat_template_kwargs.",
+    ]) func anEchoOrAnUnrelatedFailureNeverRetries(_ detail: String) async throws {
+        let s = Mock { _ in (422, [detail], 0) }, b = brain(await s.start(), "a", key: "test-token")
+        do { _ = try await b.ask("q", picture: nil) { _ in }; Issue.record("Expected a validation failure") }
+        catch is Down {}
+        #expect(s.asked.count == 1)
+    }
+    @Test func partialStreamFailureNeverNegotiatesOrLearns() async throws {
+        let s = Mock(rawStream: true) { body in
+            if body["reasoning_effort"] != nil { return (400, ["Unknown field reasoning_effort"], 0) }
+            return (200, [#"data: {"choices":[{"delta":{"content":"partial"}}]}"#, "\n\n",
+                          #"data: {"error":{"message":"Unknown field chat_template_kwargs"}}"#, "\n\n"], 0)
+        }
+        let b = brain(await s.start(), "a", key: "test-token")
+        do { _ = try await b.ask("q", picture: nil) { _ in }; Issue.record("Expected a stream failure") }
+        catch is Down {}
+        #expect(s.asked.count == 2)
+        let next = try JSONSerialization.jsonObject(with: b.request("next", nil).httpBody ?? Data()) as? [String: Any]
+        #expect(next?["reasoning_effort"] != nil && next?["chat_template_kwargs"] != nil)
     }
     @Test(arguments: [400, 422]) func unrelatedErrorsDoNotChangeTheNextRequest(_ status: Int) async throws {
         let s = Mock { _ in (status, ["Invalid image format"], 0) }, b = brain(await s.start(), "a", key: "test-token")
@@ -343,6 +400,42 @@ private final class Mock: @unchecked Sendable {
         try await b.warm()
         #expect(try await b.ask("q", picture: nil) { g.all.append($0) } == final)
         #expect(g.all.joined() == final)
+    }
+    @Test func aRepeatedEndingNeedsAnUnambiguousEndOfStream() async throws {
+        let edit = #"{"do":"set","id":1,"value":"A"}"#
+        let done = #"{"do":"done","expect":[{"id":1,"value":"A"}]}"#
+        let loop = edit + "\n" + String(repeating: done + "\n", count: 12)
+        #expect(WebBrain.circles(loop))
+        let ended = "data: [DONE]\n\n"
+        let stop = "data: {\"choices\":[{\"finish_reason\":\"stop\"}]}\n\n"
+        let length = "data: {\"choices\":[{\"finish_reason\":\"length\"}]}\n\n"
+        func event(_ piece: String) -> String { "data: {\"choices\":[{\"delta\":{\"content\":\(piece.json)}}]}\n\n" }
+        for suffix in [ended, stop, "", length + ended, "data: broken\n\n" + ended,
+                       event("</think>") + event(#"{"do":"ask","say":"Which one?"}"#) + ended,
+                       event(#"{"do":"click","id":1}"#) + ended, event(String(repeating: done + "\n", count: 100)) + ended] {
+            let stream = event(loop) + suffix
+            let s = Mock(rawStream: true) { body in
+                let warm = #"{"choices":[{"message":{"content":"Ready."}}]}"#
+                return (200, [body["stream"] as? Bool == true ? stream : warm], 0)
+            }
+            let b = brain(await s.start(), "loop"), g = Got()
+            try await b.warm()
+            if suffix == ended || suffix == stop {
+                let answer = try await b.ask("q", picture: nil) { g.all.append($0) }
+                #expect(answer == edit + "\n" + done)
+                #expect(g.all == [answer])
+                let next = try JSONSerialization.jsonObject(with: b.request("again", nil).httpBody ?? Data()) as? [String: Any]
+                let prior = (next?["messages"] as? [[String: Any]])?.dropLast().last
+                #expect(prior?["content"] as? String == answer)
+            } else {
+                do { _ = try await b.ask("q", picture: nil) { g.all.append($0) }; Issue.record("Unexpected recovery") }
+                catch is Down {}
+                #expect(g.all.isEmpty)
+            }
+        }
+        for bad in ["", "thinking", #"{"do":"click","id":1}"#, #"{"do":"set","value":"A"}"#] {
+            #expect(WebBrain.repeatedEnding(bad + "\n" + done + "\n" + done) == nil)
+        }
     }
     @Test func thoughts() async throws {
         let s = Mock { _ in (200, ["maybe {\"do\":\"click\"}\n", "no</th", "ink>\n", "yes"], 0.01) }, b = brain(await s.start(), "a"), g = Got()
