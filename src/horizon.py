@@ -379,32 +379,49 @@ def operation(verb):
     return r"\b(?:" + "|".join(forms) + r")\b"
 
 
+def requested_batch(goal, action, unit, title, reported):
+    """The first matching job stays active until a correction or a different
+    visible target. A source quantity is not itself a job."""
+    modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
+    jobs = []
+    for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
+        count = int(amount[1].replace(",", ""))
+        before, after = goal[:amount.start()], goal[amount.end():]
+        where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", after, re.I)
+        name = where[1].strip().casefold() if where else ""
+        if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
+            # A restriction on hidden layers does not cancel a numbered job.
+            jobs = [j for j in jobs if j[0] != count or name and name != j[1]]
+            continue
+        correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
+        if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
+            jobs.pop()
+        jobs.append((count, name))
+    if not jobs:
+        return None, ""
+    # A window name is more specific than a total, which two jobs may share.
+    named = [job for job in jobs if job[1] and re.search(r"(?<!\w)" + re.escape(job[1]) + r"(?!\w)", title, re.I)]
+    if len(named) == 1:
+        return named[0]
+    return next((job for job in jobs if job[0] == reported), jobs[0])
+
+
 def counted(window, goal, standing):
     """An app reporting 'Processed row 34' for 'process 200 rows'. Only
     a standing job may have no total, and its words must still match."""
-    goal = order(goal)
+    # Mask a quoted span rather than joining a negation to the next verb.
+    goal = QUOTED.sub(" … ", goal.replace("’", "'").replace("‘", "'"))
     for row in window.rows.values():
         if row.get("role") not in ("Text", "StatusBar"):
             continue
         if match := COUNTED.fullmatch(str(row.get("label") or "").lower()):
             verb, unit, number, of = match.groups()
             n = int(number.replace(",", ""))
-            if of and n > int(of.replace(",", "")):
+            reported = int(of.replace(",", "")) if of else None
+            if reported is not None and n > reported:
                 continue
-            # Start at the operation: "from 300 layers, render 200 layers"
-            # has a source count as well as a limit on the work.
             action = operation(verb)
-            modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
-            # Resolve corrections in the order spoken. "Don't render hidden layers"
-            # does not cancel a count, but "don't render 200 layers" cancels 200.
-            total = None
-            for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
-                count = int(amount[1].replace(",", ""))
-                if re.search(r"\b(?:not|never|don't)\s+$", goal[:amount.start()], re.I):
-                    if total == count:
-                        total = None
-                else:
-                    total = count
+            total, batch = requested_batch(goal, action, unit, getattr(window, "title", "") or "", reported)
             if total is not None:
                 if n > total:
                     continue
@@ -416,7 +433,7 @@ def counted(window, goal, standing):
                     continue
             if total is None and re.search(rf"\b(?:not|never|don't)\s+{action}", goal, re.I):
                 continue
-            yield (verb, unit), n
+            yield (verb, unit, total, batch), n
 
 
 class Progress:

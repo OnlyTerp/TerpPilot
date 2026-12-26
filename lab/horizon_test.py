@@ -84,8 +84,9 @@ class Turns(unittest.TestCase):
                 self.assertEqual(w.rows[1]["value"] if edit else w.words, "Label 18" if edit else "Rendered layer 18")
 
     def test_numbered_work_must_advance_the_requested_operation(self):
-        def earns(goal, first, second):
+        def earns(goal, first, second, title="Practice"):
             w, step = Stage(), dict(do="click", id=1)
+            w.title = title
             w.mark(first)
             progress, mode = horizon.Progress(w), horizon.watching(goal)
             prior = progress.before(w, step, goal, mode)
@@ -111,6 +112,17 @@ class Turns(unittest.TestCase):
         for goal in ("Render 200 layers, then don’t render 200 layers", 'Type "render 200 layers"', "Render 0 layers"):
             self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151"))
         self.assertTrue(earns("Render 500 layers, don't render 200 layers", "Rendered layer 200", "Rendered layer 201"))
+        for mark in ('"batch"', "'batch'", "‘batch’"):
+            self.assertTrue(earns(f"Render 200 layers. Do not {mark} render 200 layers", "Rendered layer 150", "Rendered layer 151"))
+        batches = "Render 500 layers in Scene A, then render 100 layers in Scene B."
+        self.assertTrue(earns(batches, "Rendered layer 150", "Rendered layer 151"))
+        self.assertTrue(earns(batches, "Rendered layer 150", "Rendered layer 151", "Scene A – Editor"))
+        self.assertFalse(earns(batches, "Rendered layer 100", "Rendered layer 101", "Editor – Scene B"))
+        self.assertTrue(earns(batches, "Rendered layer 99", "Rendered layer 100", "Scene B"))
+        later = "Render 100 layers, then render 500 layers"
+        self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
+        self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))
+        self.assertFalse(earns("Render 500 layers. No, render 100 layers instead", "Rendered layer 100", "Rendered layer 101"))
         each = "Watch and click Adjust for each of the new layers until I say stop"
         self.assertTrue(earns(each, "Rendered layer 150", "Rendered layer 151"))
         self.assertFalse(earns(each, "Viewed layer 150", "Viewed layer 151"))
