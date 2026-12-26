@@ -90,6 +90,21 @@ public final class WebBrain: Brain, @unchecked Sendable {
 
     /// The models an OpenAI-style server offers, and the address that worked.
     public static func models(address: String, key: String) async throws -> (address: String, names: [String]) {
+        let probe = try await probeModels(address: address, key: key)
+        switch probe {
+        case .listed(let address, let names): return (address, names)
+        case .needsKey(let host, _): throw Down("\(host) wants a key.")
+        }
+    }
+
+    /// A challenge on the second route is not evidence for the configured
+    /// address. Keep that distinction for Doctor without exposing the key.
+    public enum ModelProbe: Sendable {
+        case listed(address: String, names: [String])
+        case needsKey(host: String, viaFallback: Bool)
+    }
+
+    public static func probeModels(address: String, key: String) async throws -> ModelProbe {
         var base = try server(address)
         let mayTryV1 = base.percentEncodedPath.isEmpty && base.query == nil && base.fragment == nil
         while true {
@@ -106,9 +121,11 @@ public final class WebBrain: Brain, @unchecked Sendable {
                     base.percentEncodedPath = "/v1"
                     continue
                 }
-                if code == 401 || code == 403 { throw Down("\(h) wants a key.") }
+                if code == 401 || code == 403 {
+                    return .needsKey(host: h, viaFallback: mayTryV1 && base.percentEncodedPath == "/v1")
+                }
                 guard let names else { throw Down("\(h) answered, but gave no list of models (\(code)).") }
-                return (at, names)
+                return .listed(address: at, names: names)
             } catch let e as URLError {
                 throw Down(e.code == .timedOut ? "\(h) did not answer. Is it running, and is the name right?" : why(e, h, "It"))
             }

@@ -272,6 +272,26 @@ private final class ModelServer: @unchecked Sendable {
         }
     }
 
+    @Test(arguments: [401, 403])
+    func aKeyChallengeUnderV1IdentifiesWhichBaseWasConfigured(_ status: Int) async throws {
+        let server = ModelServer { request in
+            request.path == "/models" ? .init(404, "missing") : .init(status, "denied")
+        }
+        let root = await server.start()
+        defer { server.stop() }
+        for (base, fallback) in [(root + "/", true), (root + "/v1/", false)] {
+            let probe = try await WebBrain.probeModels(address: base, key: "")
+            guard case .needsKey(let host, let viaFallback) = probe else {
+                Issue.record("An authorization error is not a model list")
+                continue
+            }
+            #expect(host == "127.0.0.1")
+            #expect(viaFallback == fallback)
+        }
+        #expect(server.requests.map(\.path) == ["/models", "/v1/models", "/v1/models"])
+        #expect(server.requests.allSatisfy { $0.authorization == nil })
+    }
+
     @Test func fallbackFailuresAreReportedAndNotRetried() async throws {
         for status in [401, 403, 429, 500] {
             let server = ModelServer { request in
