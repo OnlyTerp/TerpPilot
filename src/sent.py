@@ -25,7 +25,11 @@ HIDDEN = "(private)"
 SHUT = "(private window)"
 # How a browser says behind its own name that a window is private. In a language nobody listed here something in brackets still stands there.
 WORDS = re.compile(r"(?i)\bin[ck][oó]gnito\b|inprivate|\bprivate browsing\b|navigation privée|navegación privada|navigazione anonima|privater? (?:modus|tab|fenster)|^tor browser")
+INSIDE = re.compile(r"(?i)[(\uff08](?:in ?|modo )?(?:in[ck][oó]gnito|anonym|private?|privat|privado|privata|privé|an[oôó]nimo|navegação anónima|navigation privée|режим инкогнито|シークレット ?モード)(?: with tor)?[)\uff09]$")       # as Chromium writes it at the very end
 BRAND = re.compile(r"\W*(?:Google Chrome|Chromium|Microsoft\W+Edge|Brave|Opera|Vivaldi|Arc)\b[^(\uff08]*[(\uff08]|(?:Mozilla Firefox|Firefox (?:Nightly|Developer Edition)|Nightly|Zen Browser|LibreWolf|Waterfox|Floorp)\W+\w")
+# Firefox writes it in the title, behind its own name, before it or in a part of its own, as each language does (browser-main-private-window-title in Mozilla's translations, read on 25 December 2026). So whatever stands there beside its name says it.
+FOX = re.compile(r"(?i)(?:Mozilla Firefox|Firefox(?: (?:Nightly|Developer Edition|Enterprise))?|Nightly|Zen Browser|LibreWolf|Waterfox|(?:Ablaze )?Floorp)")
+NEAR_FOX = re.compile(r"(?i)\b(?:Firefox|Zen Browser|LibreWolf|Waterfox|Floorp)\b")
 HEADS = [(re.compile(r), title) for r, title in (
     (r"Goal: |Now he said it\. Goal: |The goal was misheard|He has just begun|He went on talking", "What you asked"), (r"Recent talk:", "What was said before"), (r"Problem: ", "What had not worked"),
     (r"What came back|What they brought back|What was looked up", "What its steps brought back"), (r"Steps that already ran", "What was done already"), (r"The picture shows", "The picture"),
@@ -122,7 +126,8 @@ class Book:
         with self.lock:
             new, last = Request(goal, who), self.list[-1] if self.list else None
             if last and not last.over and not last.goal and new.at - last.at < 60:      # it read ahead while he began to speak, and this is what he said
-                new.calls = self.list.pop().calls
+                last = self.list.pop()
+                new.calls, new.marks = last.calls, last.marks       # marks: the first part of it was done already, see begun.py
             elif last and not (last.over or last.calls or last.marks):      # a short command that was tried here and turned out to be none
                 self.list.pop()
             elif last:
@@ -238,7 +243,7 @@ class Book:
         known = self.veiled.get(hwnd)
         if known is None:
             return self.check(hwnd)
-        if not known and native.kind(hwnd) == "MozillaWindowClass" and marked(native.title(hwnd)):         # Firefox may name a new window before it says that it is a private one
+        if not known and native.kind(hwnd) == "MozillaWindowClass" and foxed(native.title(hwnd)):         # Firefox may name a new window before it says that it is a private one
             self.veiled[hwnd] = known = True
         if known and time.monotonic() - self.looked.get(hwnd, 0) > AGAIN:       # not here: a browser that hangs would hold up whoever asks, and that can be the voice
             self.looked[hwnd] = time.monotonic()
@@ -349,11 +354,22 @@ def veiled(hwnd):
             return True
         a, fox = page.client(), page.native.kind(hwnd) == "MozillaWindowClass"
         if not fox and not (page.modern(hwnd) and privacy.program(pid.value).casefold() in reflex.BROWSERS):
-            return False
+            return page.modern(hwnd) and not page.u.IsHungAppWindow(h) and cousin(a, hwnd)          # an app that hangs would hold up whoever asks
         root = a.ElementFromHandle(hwnd)
-        return marked(root.CurrentName or "") if fox else secret(a, root, hwnd, privacy.program(pid.value).casefold())
+        return foxed(root.CurrentName or "") if fox else secret(a, root, hwnd, privacy.program(pid.value).casefold())
     except Exception:
         return True
+
+
+def cousin(a, hwnd):
+    """Is it a private window of a browser made from Chrome that nobody listed (Thorium, Comet, Yandex)? The part that holds its whole content is called as in Chrome, and no other app has one like it.
+    Only where it says so in words: most windows that come here are no browsers, and those stay as open as they were."""
+    try:
+        kids = a.ElementFromHandle(hwnd).FindAll(2, a.CreateTrueCondition())
+        name = next((k.CurrentName or "" for k in map(kids.GetElement, range(kids.Length)) if (k.CurrentClassName or "").endswith("BrowserRootView")), "")
+        return bool(INSIDE.search(name))
+    except Exception:
+        return False
 
 
 def secret(a, root, hwnd, app):
@@ -380,6 +396,14 @@ def marked(name, words=WORDS):
     """Does a browser's window say that it is private? A profile can be called "Work (Berlin)", so brackets count only behind the browser's own name."""
     end = re.split(r" [-\u2013\u2014] ", name)[-1]
     return not name.strip() or "[InPrivate" in name or bool(words.search(end) or BRAND.match(end))
+
+
+def foxed(name):
+    """The same for the title of a Firefox window: "News \u2014 Mozilla Firefox" is a usual one."""
+    *front, end = re.split(r" [-\u2013\u2014] ", name.strip())
+    if marked(name) or front and front[-1] == "Anonymn\u00ed prohl\u00ed\u017een\u00ed":
+        return True
+    return not FOX.fullmatch(end) and bool(NEAR_FOX.search(end) or front and FOX.fullmatch(front[-1]) and "Thunderbird" not in end)
 
 
 class Cover:
@@ -515,7 +539,7 @@ def wrong(e):
     if e is None:
         return ""
     kind = type(e).__name__
-    return dict(Away="It could not be reached", Refused="It turned the question down").get(kind) or ("It ran out" if re.search(r"(?i)(?:hit|reached) your|out of (?:extra )?usage|usage limit|limit reached|credit balance|too much", str(e)) else "It is signed out" if re.search(r"(?i)/login|oauth|authenticat|sign(?:ed)? (?:in|out)", str(e)) else
+    return dict(Away="It could not be reached", Refused="It turned the question down").get(kind) or ("It ran out" if re.search(r"(?i)(?:hit|reached) your|out of (?:extra )?usage|usage limit|limit reached|credit balance|no credit left|too much right now", str(e)) else "It is signed out" if re.search(r"(?i)/login|oauth|authenticat|sign(?:ed)? (?:in|out)\b(?! first| to network)", str(e)) else
            "It took too long" if "too long" in str(e) else "It broke off")
 
 
@@ -553,6 +577,7 @@ def release():
 def report(r, calls, marks):
     """The same request for somebody who has to find the fault. Every word in it is written here or comes from the lists at the top: nothing of his can be left in by mistake."""
     s, at = parts.shown(), lambda t: f"{t - r.at:+7.2f} s  "
+    small = f" Small jobs: {model(s['helper'])}." if s.get("helper") else ""
     known = {*FORMS.split("|"), "undo", "pc", "timer", "remember", "forget", "feedback", "sys", "draw", "agent", "page", "list", "habit"}
     apps = [re.sub(r"\.exe$", "", str(app or "").casefold()) for about in (*(c.windows[0] for c in calls), r.windows[0]) for app, _, _ in about.values()]
     app = next(filter(None, apps), "")
@@ -574,7 +599,7 @@ def report(r, calls, marks):
     if r.over:
         rows.append((r.over, "ended: " + (r.status if r.status in ENDS else "another way")))
     return "\n".join(["What I asked for (please write it here): ", "What went wrong (please write it here): ", "", f"TerpPilot {release()}, one request. No names, addresses or typed text in here.",
-                      f"Planning: {model(s['brain'])}. Hard questions: {model(s['thinker'])}. Voice: {s['voice']['use']}. Ears: {s['ears']['use']}.",
+                      f"Planning: {model(s['brain'])}. Hard questions: {model(s['thinker'])}.{small} Voice: {s['voice']['use']}. Ears: {s['ears']['use']}." + (f" Spare: {model(s['spare'])}." if s.get("spare") else ""),
                       f"{len(r.goal.split())} words{', from another program' if r.who else ''}. App: {app if app in APPS else 'another one' if app else 'none'}."
                       + ("" if calls else " No model was asked."), *(at(t) + text for t, text in sorted(rows, key=lambda x: x[0]))])
 

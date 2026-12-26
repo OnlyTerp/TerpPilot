@@ -30,7 +30,7 @@ from pc import Trouble
 
 HOMES = dict(google=["https://mail.google.com", "https://calendar.google.com"],
              outlook=["https://outlook.live.com", "https://outlook.office.com", "https://outlook.office365.com", "https://outlook.cloud.microsoft"])
-TITLES = dict(google=re.compile(r"(?i) - Gmail$|\bGoogle (?:Calendar|Kalender|Agenda)\b"), outlook=re.compile(r"\bOutlook$"))
+TITLES = dict(google=re.compile(r"(?i) - Gmail$|\bGoogle (?:Calendar|Kalender|Agenda)\b|. - \S+@\S+ - (?!Outlook$)."), outlook=re.compile(r"\bOutlook$"))        # a company's Gmail has the company's name where "Gmail" would be
 one_of = lambda text: re.compile(rf"(?i)(?:{text})(?=\W*(?:$|\())")      # "Reply (R)" is still Reply, "Reply all" is not
 REPLY = one_of(r"reply|antworten|responder|répondre|rispondi|beantwoorden|odpowiedz|svara|yanıtla|ответить|返信|回复|답장")
 REPLY_ALL = one_of(r"reply (?:to )?all|allen antworten|responder a todos|répondre à tous|rispondi a tutti|allen beantwoorden|odpowiedz wszystkim|svara alla|tümünü yanıtla|ответить всем|全員に返信|全部回复|전체 답장")
@@ -48,6 +48,7 @@ MORNING = re.compile(r"(?i)\b(?:breakfast|morning|sunrise|frühstück|desayuno)\
 flat = lambda text: " ".join(words.shown(text).casefold().split())
 clean = lambda label: UNREAD.sub("", words.shown(label))
 short = lambda label, most=110: pilot.whole(clean(label), most)
+sender = lambda label: re.split(r" , " if " , " in label else ", ", label)[0][:90]        # Gmail has " , " behind the sender, who can be "Berger, Katrin"
 brief = lambda label: agenda.title(", ".join(re.split(r" ?, ", label)[:2]) if " , " in label else label, 60)       # to be heard: who, and about what
 
 
@@ -298,6 +299,7 @@ class Mailweb:
 
     def __init__(self, host):
         self.host, self.outcome, self.saved, self.start = host, "", {}, os.startfile
+        self.known = None                   # the last search, and what it found
 
     terppilot = property(lambda self: self.host.terppilot)
 
@@ -394,22 +396,29 @@ class Mailweb:
             box = next((r for r in now.body if r["web"] and r["role"] in ("Edit", "ComboBox")), None) if home[0] and site(now.url) == home else None
             if box is None or not window.seek(box, query):
                 raise Trouble("I cannot find the search box of this mail page" if box is None else "the search box did not take the words")
-        began, last, since = time.perf_counter(), None, 0
+        began, last, since, asked = time.perf_counter(), None, 0, set(words.clean(query)) - {"from"}
+        old = lambda now: bool(now) and now == had and (query, now) != self.known and not all(asked & set(words.clean(x)) for x in now)     # nothing says that this is what it found
 
         def ready(w):
             nonlocal last, since
             now, t = [m["label"] for m in mails(w)], time.perf_counter()
             if now != last:
                 last, since = now, t
-            return there() and not w.loading() and t - since > .25 and t - began > (2.5 if now == had else 1.5 if not now else 0)      # the same list as before, or none: that can still change
-        self.wait(window, ready)
+            return there() and not old(now) and not w.loading() and t - since > .25 and t - began > (2.5 if now == had else 1.5 if not now else 0)      # the same list as before, or none: that can still change
+        done = self.wait(window, ready)
         still()                             # or what it finds there are not his mails, and the next search would go into that page
-        return mails(window)
+        got = mails(window)
+        now = [m["label"] for m in got]
+        if not done and old(now):           # the first one in it would be somebody else's mail
+            raise Trouble("the mail page still shows the list from before, so its search has not answered yet")
+        self.known = query, now
+        return got
 
     @staticmethod
     def of(step):
-        """The sender and the words, without the signs that mean something in a search."""
-        return tuple(re.sub(r'[":(){}<>\\]+', " ", words.shown(step.get(k) or "")).strip()[:80] for k in ("from", "words"))
+        """The sender and the words, without the signs that mean something in a search. Some models write a list with one in it."""
+        text = lambda x: " ".join(map(str, x)) if isinstance(x, list) else x
+        return tuple(re.sub(r'[":(){}<>\\]+', " ", words.shown(text(step.get(k)) or "")).strip()[:80] for k in ("from", "words"))
 
     def look(self, step, window):
         """The mails he can mean: the sender and the words, and then all of it anywhere in the mail."""
@@ -465,7 +474,7 @@ class Mailweb:
             if site(w.url)[0] == "google":
                 name = SUBJECT.match(w.title)
                 return w.url != was and (flat(name[1]) in flat(mail["label"]) if name else not mails(w)) and buttons(REPLY, w)
-            return any(m["row"]["selected"] and m["label"] == mail["label"] for m in mails(w)) and buttons(REPLY, w)
+            return any(m["row"]["selected"] and m["label"] and mail["label"].endswith(m["label"]) for m in mails(w)) and buttons(REPLY, w)       # "Unread" in front of it, in whatever language, is gone once it is open
         return self.wait(window, there)
 
     # ---- answering
@@ -502,6 +511,8 @@ class Mailweb:
             rule = REPLY_ALL if step.get("all") else REPLY
             last = lambda: next(reversed(buttons(rule, window.steady())), None)        # the one under the newest mail
             row = last() or not step.get("all") and window.find("Reply", self.terppilot.check, 4, True)
+            if not row and step.get("all") and buttons(REPLY, window):
+                raise Trouble("this mail has no button to reply to all, so probably only one person is in it. Without all it answers that one")
             if not row:
                 raise Trouble(f"there is no button to reply{' to all' * bool(step.get('all'))} here. Open the mail first")
             if not asked and self.terppilot.risk(dict(do="click", id=row["id"]), window):
@@ -554,7 +565,7 @@ class Mailweb:
     def by(self, window, name):
         """The mails that show from this sender, and none that only has the name in its text."""
         want = set(words.clean(name))
-        return [m for m in self.search(window, f"from:({name})") if want <= set(words.clean((m["label"].split(" , ") if " , " in m["label"] else re.split(r" ?, ", m["label"]))[0][:90]))]          # Gmail ends the sender with " , ", and "Ortiz, Maya" goes on after its own comma
+        return [m for m in self.search(window, f"from:({name})") if want <= set(words.clean(sender(m["label"])))]
 
     def marked(self, window):
         """What a press on Delete is about: every mail that is ticked, also those further down, or the one that is open."""
@@ -586,21 +597,25 @@ class Mailweb:
             raise Trouble("say whose mails, or words that stand in the mail")
         plan, none = [], []
         for name, get in asks:
-            got = [m["label"] for m in get()]
-            (plan.append((get, got)) if got else none.append(name))
+            got, had = [m["label"] for m in get()], {x for _, some in plan for x in some}
+            if new := [x for x in got if x not in had]:         # "Uber" finds those of "Uber Eats" as well, and each goes only once
+                plan.append((get, new))
+            elif not got:
+                none.append(name)
         labels = [x for _, got in plan for x in got]
         if not labels:
             raise Trouble(f"no mail was found for {undo.listed(none)}, so nothing was deleted")
         self.ask(f"Delete {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
-        gone = 0
+        gone = self.unsure = 0
         try:
             for get, want in plan:
                 gone += self.bin(window, get(), want)
         finally:
             if gone:
                 undo.note(self.host, "mail", f"I moved {many(gone)} to the trash of your mail, and there they can be taken out again.")
-            self.says((f"{many(gone)} {'is' if gone == 1 else 'are'} in the trash" if gone == len(labels) else f"{gone} of {many(len(labels))} went to the trash. The others were not where they had been") +
-                      (f". Nothing was found from {undo.listed(none)}" if none else "") + ".")
+            self.says((f"{many(gone)} {'is' if gone == 1 else 'are'} in the trash." if gone == len(labels) else f"{gone} of {many(len(labels))} went to the trash." + f" I pressed Delete for {self.unsure}, and the list still shows {'it' if self.unsure == 1 else 'them'}. Look there before you try again." * bool(self.unsure) +
+                       (" The others were not where they had been." if gone + self.unsure < len(labels) else "")) +
+                      (f" Nothing was found from {undo.listed(none)}." if none else ""))
         return self.outcome
 
     def bin(self, window, got, want):
@@ -620,17 +635,20 @@ class Mailweb:
             sure = want and sorted(self.marked(window.steady())) == labels
         except (Stop, Trouble):             # the list changed meanwhile
             sure = False
-        if not sure:                        # nothing stays ticked that the next press on Delete would take along
+        top = min((m["row"]["at"][1] for m in mails(window)), default=0)
+        button = sure and (next((r for r in buttons(DELETE, window) if r["at"][3] <= top + 2), None) or next(iter(buttons(DELETE, window)), None))       # the one above the list. A row may have its own
+        if not button:                      # nothing stays ticked that the next press on Delete would take along
             for m in mails(window.steady()):
                 if m["label"] in mine and m["box"]["selected"]:
                     window.click(m["box"])
-            return 0
-        top = min(m["row"]["at"][1] for m in mails(window))
-        button = next((r for r in buttons(DELETE, window) if r["at"][3] <= top + 2), None) or next(iter(buttons(DELETE, window)), None)       # the one above the list. A row may have its own
-        if not button:
+            if not sure:
+                return 0
             raise Trouble("there is no Delete button here")
         window.click(button)
-        return len(want) * bool(self.wait(window, lambda w: not {m["label"] for m in mails(w)} & set(labels)))
+        if self.wait(window, lambda w: not {m["label"] for m in mails(w)} & set(labels)):
+            return len(want)
+        self.unsure += len(want)
+        return 0
 
     def unsubscribe(self, step, window):
         names, plan, left, done = self.senders(step), [], [], []
@@ -638,7 +656,11 @@ class Mailweb:
             raise Trouble("say from which senders")
         for name in names:
             got = self.by(window, name)
-            (plan.append((name, got[0]["label"])) if got else left.append((name, "no mail was found")))
+            one = next((m["label"] for m in sorted(got, key=lambda m: words.clean(sender(m["label"])) != words.clean(name))), "")        # "Uber" before "Uber Eats", though that is newer
+            if one and one not in [x for _, x in plan]:
+                plan.append((name, one))
+            else:
+                left.append((name, f"it is the same mail as for {next(n for n, x in plan if x == one)}" if one else "no mail was found"))
         if not plan:
             raise Trouble(f"no mail from {undo.listed(names)} was found")
         self.ask("Unsubscribe from " + (f"these {many(len(plan), 'sender')}" if len(plan) > 1 else plan[0][0]), lines=[f"{n}. {name}: {short(label)}" for n, (name, label) in enumerate(plan, 1)])
