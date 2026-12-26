@@ -21,7 +21,7 @@ private final class SkillMCPProbe: MCPHost, Sendable {
 
 @Suite struct SkillTests {
     private func makeSkillDir(_ skills: [String: String]) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("terp-skills-\(UUID().uuidString)", isDirectory: true)
+        let root = try guideTestParent().appendingPathComponent("terp-skills-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         for (name, content) in skills {
             let dir = root.appendingPathComponent(name, isDirectory: true)
@@ -96,7 +96,7 @@ private final class SkillMCPProbe: MCPHost, Sendable {
             Notes guide body.
             """,
         ])
-        let escapedTarget = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("escaped-\(UUID().uuidString).md")
+        let escapedTarget = try guideTestParent().appendingPathComponent("escaped-\(UUID().uuidString).md")
         try Data("SECRET".utf8).write(to: escapedTarget)
         let escapedDir = root2.appendingPathComponent("escaped-skill", isDirectory: true)
         try FileManager.default.createDirectory(at: escapedDir, withIntermediateDirectories: true)

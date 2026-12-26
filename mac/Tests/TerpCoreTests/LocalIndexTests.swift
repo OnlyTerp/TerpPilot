@@ -1,11 +1,25 @@
+import Darwin
 import Foundation
 import Testing
 @testable import TerpCore
 
+// Foundation can spell the resolved system directory as /var/... again.
+// Use its physical path only for creating the test sandbox. The guide index
+// must still refuse any link in the supplied path, including the root.
+func guideTestParent() throws -> URL {
+    let temp = FileManager.default.temporaryDirectory
+    guard let path = Darwin.realpath(temp.path, nil) else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    defer { free(path) }
+    let parent = URL(fileURLWithFileSystemRepresentation: path, isDirectory: true, relativeTo: nil)
+    #expect(parent.path == String(cString: path))
+    return parent
+}
+
 @Suite struct LocalIndexTests {
     private func workspace() throws -> URL {
-        // On macOS the system's temporary directory may itself start with /var.
-        let parent = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+        let parent = try guideTestParent()
         let root = parent.appendingPathComponent("local-guides-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root
