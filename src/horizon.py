@@ -14,14 +14,18 @@ RECENT = 96
 MOST = 150                     # beyond this, a changing screen alone no longer earns more calls
 CLOCK = re.compile(r"(?<!\d)(?:\d{1,2}:){1,2}\d{2}(?:[.,]\d+)?(?:\s*[ap]m)?\b|\b\d+ (?:seconds?|minutes?|hours?) (?:ago|left|remaining)\b", re.I)
 MATCH = re.compile(r"\b(?:finish|win|play(?: out)?)\s+(?:(?:me|this|the|my|a|our|current|full|whole|entire|online|new)\s+)*(?:chess\b|game\b)", re.I)
-MOVE_COUNT = (r"(?:(?:(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|\d+)[- ](?:and )?){1,5}"
+NUMBER = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|hundredth|\d+(?:st|nd|rd|th)?)"
+MOVE_COUNT = (r"(?:(?:(?:" + NUMBER + r"[- ](?:and )?){1,5}"
               r"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!moves?\b)[\w-]+ ){0,2}moves?\b"
               r"|(?:a |just )(?:(?:more|additional|chess|opening|best|good|full|half|legal|quick) )?moves?\b)")
 # Thinking three moves ahead is strategy. Playing one move in advance is a limit.
 STRATEGY = re.compile(r"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?" + MOVE_COUNT, re.I)
-NUMBERED_END = re.compile(r"\b(?:until|through|up to|stop (?:at|before|after)|end (?:at|on|after)) (?:the )?(?:move|turn) (?:number )?#?\w+\b", re.I)
+ENDPOINT = r"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?" + NUMBER + r"\b|" + MOVE_COUNT + r")"
+NUMBERED_END = re.compile(r"\b(?:until|through|up to|only on|(?:stop|pause|halt|end|quit|finish) (?:at|before|after|on)) " + ENDPOINT, re.I)
+# "On your fifth move develop a knight" gives advice within the game.
+ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
 CARRY_OUT = re.compile(r"\b(?:and|then) stop(?: there)?[.!]?$|\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", re.I)
-NOT_A_LIMIT = re.compile(r"\b(?:don't|do not|never) stop after (?:just |only )?" + MOVE_COUNT, re.I)
+NOT_A_LIMIT = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:just |only )?" + ENDPOINT, re.I)
 ONE = re.compile(r"\b" + MOVE_COUNT + r"|"
                  r"\b(?:seconds?|minutes?|hours?|puzzles?|lessons?|"
                  r"how|why|help|teach|explain|type|write|say|tell me|what|could i|can i|should i|search|find)\b", re.I)
@@ -243,7 +247,7 @@ def chess(goal, window, talk):
     # “Don't stop after three moves” is not a three-move limit. Keep any
     # other bounds in that request, including a later explicit stopping point.
     command = NOT_A_LIMIT.sub(" ", command)
-    scope = command if CARRY_OUT.search(command) else STRATEGY.sub(" ", command)
+    scope = command if CARRY_OUT.search(command) else STRATEGY.sub(" ", ON_MOVE.sub(" ", command))
     if NUMBERED_END.search(command) or ONE.search(scope):
         return False
     where = " ".join((goal, getattr(window, "title", "") or "", getattr(window, "url", "") or "",

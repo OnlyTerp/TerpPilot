@@ -1684,15 +1684,20 @@ class TerpPilot:
             raise Stop('menu needs "path": the names to choose, from the menu bar on')
         return dict(step, path=path)
 
-    def act(self, step, window, meant=None, anew=False, part=None):
+    def act(self, step, window, meant=None, anew=False, part=None, *, bound=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
+        def check():
+            self.check()
+            if bound is not None and horizon.target(window) != bound:
+                raise Halt()
+
         do, self.led, self.kept, given = step["do"], False, None, step
         if do == "key":
             bare = "".join(str(step["keys"]).split())
             step = dict(step, keys=bare if len(bare) == 1 and runs(window) else key_name(step["keys"], hasattr(window, "tap")))            # in vim and less G is not g
             if not hasattr(window, "tap") and not disguise.KEYS.fullmatch(step["keys"]) and not (chords.ours(step["keys"]) and chords.read(step["keys"])):
                 raise Stop(f"there is no key {step['keys'][:40]!r}")
-        self.check()
+        check()
         if do == "set" and step.get("value") is None:           # else "None" is written into it
             raise Stop('set needs a value. "" empties the field')
         if do in ("set", "type") and (what := dict(set="value", type="text")[do]) in step and (step[what] is None or isinstance(step[what], (list, dict))):       # as above, or with its brackets
@@ -1720,6 +1725,7 @@ class TerpPilot:
         if pastes(step, window) and runs(window, window.read().cursor() if do == "key" and hasattr(window, "tap") else window.rows.get(step.get("id"))):
             if self.guest or not hasattr(self.host, "system"):
                 raise Stop("in a terminal, write the text itself with type, so that he sees what would run")
+            check()
             return self.serve(dict(do="sys", act="paste"), window)      # there he is shown what is on the clipboard, and that is what gets typed
         if do in ("click", "set") and not hasattr(window, "tap") and not (window.rows.get(step.get("id")) or {}).get("seen"):
             step = self.ready(step, window, meant, self.names.rows if meant and not anew and "called" not in step and self.names and self.names.at == window.at["window_id"] else None, fresh=bool(anew))
@@ -1760,6 +1766,7 @@ class TerpPilot:
         if page and do in ("click", "key", "menu"):     # pages change by themselves: judge the button as it is now, not as the brain last saw it
             before = getattr(window, "url", ""), getattr(window, "body", ()), window.rows
             now = getattr(window, "recent", window.read)().rows
+            check()
             if do == "click" or do == "menu" and step.get("id") is not None:
                 if step["id"] not in now:
                     if (new := redrawn(window, row, before)) is None:
@@ -1831,12 +1838,13 @@ class TerpPilot:
             told = self.beside(step, window, what)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
+                check()
                 yes = self.approve(what, of or chosen)
             finally:
                 self.card = {}              # it belongs to this question only
                 door.ask(self.host, "draw", "untouch", wait=.5)
             self.waited += time.perf_counter() - t
-            self.check()
+            check()
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
             then = window.rows
@@ -1856,7 +1864,7 @@ class TerpPilot:
                     now, step = seen, dict(step, id=same[0]) if row else step
             if which and which[0] and step["id"] in window.rows and which_one(window, step["id"], chosen) != which:        # all the words are the same, but this one stands in another part now
                 there = False
-            self.check()                        # "yes", and "stop" right after it
+            check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:
                 raise Stop("that control is gone")
             if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
@@ -1887,7 +1895,7 @@ class TerpPilot:
                 row, before = watch.ready(window, row if painted else None)
             except (ValueError, OSError) as e:
                 raise Stop(str(e))
-            self.check()
+            check()
         if do == "type" or do == "key" and AT_CURSOR.fullmatch(step["keys"]):
             (seen, had), now = self.box_then, cursor(window)
             if seen == (window.at["window_id"], len(self.steps)) and had and now and had[0] != now[0] and (had[1:] != now[1:] or not now[2]):
@@ -1898,10 +1906,10 @@ class TerpPilot:
             t = time.perf_counter()
             if goal := self.goes_on():
                 raise More(goal)
-            self.check()
+            check()
             if time.perf_counter() - t > .2:    # he said something that was no part of it, and the window had time to change
                 self.goes_on = None             # once is enough: a television that talks on and on must not keep the step waiting
-                return self.act(given, window, meant)
+                return self.act(given, window, meant, bound=bound)
         if do in ("click", "set") and what:     # it can have come up while he was asked
             self.behind(window, step.get("id"))
         done = undo.about(self, step, window, row, bool(what))
@@ -1915,6 +1923,8 @@ class TerpPilot:
             self.emit("saving")                 # the bar says so from here on, however long it takes
         begun, stir, slid = time.perf_counter(), getattr(window, "stir", int), None
         stir()
+        # The highlight, save notification or last refresh can outlive Stop.
+        check()
         if painted:
             r = watch.press(window, row, step.get("value") if do == "set" else None, self.send)
         elif page and (not window.blind or has() and do != "scroll"):
@@ -2583,6 +2593,7 @@ class TerpPilot:
         self.said_more = said_more
         local = turns is LOCAL_TURNS and not self.guest
         mode = horizon.watching(goal) if local else ""
+        watched_page = returning.where if returning else None
         if mode == "sessions":
             self.window = None
 
@@ -2657,6 +2668,8 @@ class TerpPilot:
                 return "No window is open in front."
             w = self.window
             getattr(w, "recent", w.read)()
+            if watched_page is not None and horizon.target(w) != watched_page:
+                raise Stop("the watched page changed")
             eyes = getattr(w, "eyes", None) and w.see()
             met(w)
             if self.pressed and self.pressed.window == w.at["window_id"]:
@@ -2825,8 +2838,11 @@ class TerpPilot:
                 gap = "", self.honest(), False
             return None if self.halted else gap
 
+        def left_target():
+            return (game and game.away(self.window)) or (watched_page is not None and horizon.target(self.window) != watched_page)
+
         def finish(status, say, **extra):
-            if game and (self.halted or self.gone() or game.away(self.window)):
+            if left_target() or game and (self.halted or self.gone()):
                 status, say = "stopped", ""
                 extra.pop("proof", None)
             elif game and status == "done":
@@ -2860,7 +2876,7 @@ class TerpPilot:
             return finish("fail", turn.say, turn=turn)
 
         while calls < turns:
-            if self.halted or progress and self.gone() or game and game.away(self.window):
+            if self.halted or progress and self.gone() or left_target():
                 return finish("stopped", "")
             calls, known_report, self.unfolded, before, manual = calls + 1, self.report, "", len(self.steps), ""
             if self.steps and self.steps[-1]["do"] == "tweak":
@@ -2998,7 +3014,7 @@ class TerpPilot:
                             trouble, fault, turns = why, False, turns + 1
                             continue
                         row = dict(self.window.rows.get(step.get("id")) or {})
-                        if game and game.away(self.window):
+                        if left_target():
                             return finish("stopped", "")
                         if game and (why := progress.reconsider(self.deeds, step, row)):
                             trouble, rethink, fault = why, True, False
@@ -3008,13 +3024,16 @@ class TerpPilot:
                         already_acted, acted, self.goes_on = acted, True, late
                         prior = progress.before(self.window, step, goal, mode) if progress and not game else None
                         recorded = len(self.steps)
+                        # Navigation can open a game, but a pending click may
+                        # never transfer to another tab or to a new game.
+                        pin = {"bound": horizon.target(self.window)} if game or mode == "window" else {}
                         try:
-                            self.act(step, self.window, meant)
+                            self.act(step, self.window, meant, **pin)
                         except Changed as e:
                             prior = None
                             self.goes_on = None         # he has just answered about it
                             self.emit("repair", why=str(e))
-                            self.act(e.step, self.window, meant, True)
+                            self.act(e.step, self.window, meant, True, **pin)
                         except More as e:       # as above, only a moment later
                             misheard, more, acted = (None, e.goal, True) if already_acted else (e.goal, None, False)
                             fresh, kept = True, self.drop()

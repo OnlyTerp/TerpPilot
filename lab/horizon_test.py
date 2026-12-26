@@ -315,7 +315,8 @@ class Turns(unittest.TestCase):
 
     def test_until_i_say_stop_is_not_dictation(self):
         for goal in ("Play a full game of chess and look for good moves", "Play a full game of chess and think a few moves ahead",
-                     "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
+                     "Play chess and think through move options", "Play a full game of chess and on your fifth move develop a knight",
+                     "Play chess and don’t stop after the fifth move", "Play chess and don’t stop on move 3", "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
                      "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time",
                      "Play a full game of chess for me", "Play a game of chess for me and don’t stop after three moves",
                      "Play chess until I say stop", "Play a game of chess for me until I tell you to stop",
@@ -336,7 +337,8 @@ class Turns(unittest.TestCase):
         for other in ("Play chess for one move until I say stop", "How should I play chess until I say stop?",
                       "Play chess for three moves or until I say stop", "Play chess for two minutes or until I say stop",
                       "Play chess for 3 moves", "Play chess for three moves", "Play chess for twenty five moves", "Play chess for two full moves",
-                      "Play chess until move 3", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
+                      "Play chess until move 3", "Play chess and stop on your fifth move", "Play chess and pause on the 3rd move",
+                      "Play chess and on your fifth move develop a knight but stop after eight moves", "Play chess through move #13", "Play chess through move 13th", "Play chess until the 22nd move", "Play chess through the fifth move", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
                       "Play chess for just one move in advance", "Play chess and think two moves ahead but stop after five moves", "Play chess for a couple of moves", "Play a chess puzzle",
                       "Play chess, don't stop after three moves but stop after five moves",
                       "Play a full game of chess for two minutes", "Don't play a full game of chess",
@@ -726,6 +728,41 @@ class Turns(unittest.TestCase):
             p.gone = lambda: stale and bool(asked)
             r = p.run(WORK, w, pilot.LOCAL_TURNS, d)
             self.assertEqual((r["status"], len(asked), w.did), ("stopped" if stale else "declined", 1, []))
+
+    def test_stop_while_showing_an_approved_target_prevents_dispatch(self):
+        w, approved, shown = Stage(), [], []
+        p, d = planner(w, lambda t: "click 1\nlook\n")
+        p.risk = lambda *a: "Send this message"
+        p.approve = lambda *a, **kw: approved.append(True) or True
+        def outline(row, **kw):
+            if kw.get("hold"): return  # amber while asking, before the actual target highlight
+            shown.append(row["label"])
+            p.halted = True
+        p.touch = outline
+        result = p.run(WORK, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((approved, shown, result["status"], w.did), ([True], ["Adjust"], "stopped", []))
+
+    def test_refresh_cannot_redirect_a_move_or_a_returning_watch(self):
+        for goal, when in ((GAME, "read"), (GAME, "outline"), (MONITOR, "wake")):
+            with self.subTest(when=when):
+                w = Stage(game=True)
+                w.mark("Your turn")
+                returning = Fake(where=horizon.target(w), recap="") if goal == MONITOR else None
+                switched = []
+                def switch():
+                    switched.append(True)
+                    w.url = "https://practice.invalid/different-match"
+                    return w
+                def plan(text):
+                    if when == "read": w.recent = switch
+                    return "click 1\nlook\n"
+                p, d = planner(w, plan)
+                if when == "wake": w.recent = switch
+                if when == "outline": p.touch = lambda row: switch()
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d, returning=returning)
+                self.assertTrue(switched)
+                self.assertEqual((result["status"], w.did), ("stopped", []))
+                if returning: self.assertFalse(p.brain.prompts)
 
     def test_repeating_stream_after_a_click(self):
         w = Stage()
