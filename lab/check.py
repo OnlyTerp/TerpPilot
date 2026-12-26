@@ -567,6 +567,7 @@ TESTS.append("formboxes_test.py")
 TESTS.append("joins_test.py")
 TESTS.append("horizon_test.py")
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
+ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS.append("restart_test.py")

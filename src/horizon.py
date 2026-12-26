@@ -279,6 +279,11 @@ class Watch:
             self.page = window
         return scene(self.page)
 
+    def no_alerts(self):
+        """A quiet change may finish one job without ending the standing order."""
+        return (self.kind == "sessions" and not self.due and not self.retry
+                and not any(state == "needs_you" for rows in self.last.values() for _, state, _ in rows))
+
     def next_job(self, s):
         """Wait on the real queue. A new order has priority, even if the
         watched state changed while we read it. No planner calls while idle."""
@@ -838,6 +843,7 @@ class Progress:
         self.results = deque(maxlen=RECENT)
         self.awaiting, self.repairs, self.idle = False, 0, 0
         self.questioned = -2
+        self.clock_fields = set()
         self.limit, self.receipts = MOST, deque(maxlen=RECENT)
 
     @staticmethod
@@ -880,6 +886,29 @@ class Progress:
             if receipt and receipt not in self.receipts:
                 self.receipts.append(receipt)
                 self.limit = max(self.limit, calls + PATIENCE)
+
+    def checked_clock(self, window, actions):
+        """Clock text is masked in scene(). A confirmed change to the
+        requested native field can count once, even when that mask hides it."""
+        if len(actions) != 1 or not window or getattr(window, "url", ""):
+            return False
+        step, (where, action, prior) = actions[0]
+        if action != "set" or step.get("do") != "set" or step.get("add") or where != target(window):
+            return False
+        i, role, label, old = prior
+        row = window.rows.get(i)
+        if (step.get("id") != i or role != "Edit" or not label or not row or row.get("is_password")
+                or row.get("label") != label or row.get("role") != role or not row.get("enabled")):
+            return False
+        actual = row.get("value")
+        if not isinstance(actual, str) or actual != step.get("value") or hash(actual) == old or not CLOCK.search(actual):
+            return False
+        key = where, i, hash(label)
+        if key in self.clock_fields:
+            return False
+        self.clock_fields.add(key)
+        self.awaiting = False
+        return True
 
     def reconsider(self, deeds, step, row):
         """One second look before playing the same line yet again. Keep the
