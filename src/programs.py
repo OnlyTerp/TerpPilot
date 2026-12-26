@@ -301,17 +301,33 @@ class Job:
             (bad if why else good).append((called(row), why))
         self.told(good, bad, again)
 
+    def verify(self, row):
+        """A queued job can start long after its card. Resolve the exact target again before giving winget a command."""
+        if not re.fullmatch(r"v?\d[\w.+-]*", row["version"]):
+            raise Trouble("winget cannot identify the installed version, so I left it alone")
+        current = here(row["id"], row.get("source", ""))
+        if self.verb == "remove":               # --version selects the installed version only for an uninstall
+            current = [r for r in current if r["version"] == row["version"]]
+        fields = ("id", "name", "version", "source") + (("available",) if self.verb == "update" else ())
+        if len(current) != 1 or any(current[0].get(k) != row.get(k) for k in fields):
+            raise Trouble("the program or version changed since I asked, so I left it alone")
+        if row.get("maker") and signed(current)[0]["maker"] != row["maker"]:
+            raise Trouble("the publisher changed since I asked, so I left it alone")
+
     def go(self, row, lead):
         """Runs winget for one program and waits for it. Its words go into a file, so that it can finish even if TerpPilot is closed."""
-        plain = row.get("twin") or re.fullmatch(r"v?\d[\w.+-]*", row["version"])         # the one on the card, unless winget only knows "Unknown" or "> 1.2" about it
-        verb, version = dict(install=("install", row["version"]), update=("upgrade", row.get("available")), remove=("uninstall", row["version"] if plain else ""))[self.verb]
+        verb, version = dict(install=("install", row["version"]), update=("upgrade", row.get("available")), remove=("uninstall", row["version"]))[self.verb]
         line = [verb, "--id", row["id"], "--exact", *(["--source", row["source"]] if row.get("source") else []), *(["--version", version] if version else []), "--silent", "--disable-interactivity",
                 *(["--accept-package-agreements"] if self.verb != "remove" else [])]
-        self.home.host.log("program", line=" ".join(line))
         path, since, told, doing = self.home.home / "winget.txt", time.monotonic(), False, lead + dict(install="installing", update="updating", remove="removing")[self.verb]
         path.parent.mkdir(parents=True, exist_ok=True)
         self.loading = False
         self.card(doing)
+        if self.verb in ("remove", "update"):
+            self.verify(row)
+        if self.halted or self.home.closed:
+            return None
+        self.home.host.log("program", line=" ".join(line))
         with open(path, "wb") as f:
             p = subprocess.Popen([*winget(), *line], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, creationflags=0x08000000)
         while p.poll() is None:
@@ -482,7 +498,7 @@ class Programs:
         """Several fit, or none has just that name: he says which."""
         rows = rows[:4]
         self.open = dict(at=time.monotonic(), act=act, rows=rows, said=self.host.said)
-        return text + "; ".join(f"{n}. {called(r)}, {r['id']}" for n, r in enumerate(rows, 1)) + (". Which one?" if len(rows) > 1 else ". Say its name if you want that one.")
+        return text + "; ".join(f"{n}. {called(r)}, {r['id']}, version {r['version']}" for n, r in enumerate(rows, 1)) + (". Which one?" if len(rows) > 1 else ". Say its name if you want that one.")
 
     def named(self, step, window):
         """The name in this step, as long as he said it himself. A page or a message can name a program as well, and then nothing is even looked up."""
@@ -526,7 +542,7 @@ class Programs:
     def installed(self, act, step, window, rows):
         """Those of these installed programs he means, or a question. None if there is none."""
         if row := self.picked(step):
-            hits = [r for r in rows if r["id"] == row["id"] and r["version"] == row["version"]]
+            hits = [r for r in rows if all(r.get(k) == row.get(k) for k in ("id", "version", "name", "source"))]
             if not hits and not (self.open and self.open["act"] in ("remove", "update")):       # Windows may write a new install differently, but a choice among installed versions must still be there
                 hits = same(row, rows)
             return self.question(act, hits, "There are several of that: ") if len(hits) > 1 else hits or None

@@ -2097,7 +2097,24 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         made = getattr(getattr(self.host, "media", None), "last", None)
         return made if made and made[0] > self.fresh else None
 
+    def check_download(self, picked):
+        """A browser may have resumed writing to the same name since we said it was done."""
+        from habits import written_to
+        if self.found is not picked:
+            raise Trouble("the file selection changed, so I left it alone")
+        writing = written_to(picked[0])
+        if not writing:
+            try:
+                x = os.stat(picked[0])
+                if (x.st_size, max(x.st_mtime, x.st_ctime)) == (picked.size, picked.at):
+                    return
+            except OSError:
+                pass
+        self.found, self.every, self.fresh = [], [], 0
+        raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
+
     def open(self, path, app=None):
+        picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
         if app:
             offered, want = tidy.openers(path), simple(app)
@@ -2111,6 +2128,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Declined("the user said no, so it was not opened")
         was = self.windows()
         before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
+        if isinstance(picked, pulse.Download) and path in picked:
+            self.check_download(picked)
         start()
         new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
@@ -2181,6 +2200,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             paths = []
         if not paths:
             raise Trouble("there is no such file in what I found; use find first")
+        if not made and isinstance(self.found, pulse.Download):
+            self.check_download(self.found)
         gone = [p for p in paths if not os.path.exists(p)]
         if gone:
             raise Trouble(f"{os.path.basename(gone[0])} is not there any more")

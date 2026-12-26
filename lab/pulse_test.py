@@ -44,6 +44,49 @@ def made(before, after, windows=(), card=None, disk=((0, 0), (0, 0)), crashes=()
     return p
 
 
+def download_pick():
+    """A new answer replaces the whole file list. No windows or files are touched."""
+    from unittest.mock import patch
+    pc, p = system.System.__new__(system.System), pulse.Pulse.__new__(pulse.Pulse)
+    pc.kept, pc.windows, p.s = dict(done=[], layouts={}), lambda: [], pc
+    at, opened, asked = time.time(), [], []
+    file = Fake(st_size=100, st_mtime=at, st_ctime=at)
+    files = Fake(path=Fake(basename=os.path.basename, splitext=os.path.splitext, exists=lambda path: True), stat=lambda path: file, startfile=opened.append)
+    p.downloads = lambda: ([], [(name, 100, at)])
+    pick = lambda: pc.quick("open it", None)
+    def blocked(step):
+        try: pc.do_file(step, None)
+        except system.Trouble: return not opened and not pc.found and not pc.every and not pc.fresh
+        return False
+    with patch("habits.written_to", return_value=False) as writing, patch.object(system, "os", files), patch.object(system, "starts", return_value=True), patch.object(system, "until", return_value=False):
+        def approve(*args):
+            asked.append(args)
+            writing.return_value = len(asked) == 1      # the browser resumes during the first question
+            return True
+        pc.host = Fake(approve=approve)
+        name = "first.exe"
+        pc.every = [name, "old.exe"]
+        p.download(); step = pick()
+        check("a finished download replaces even a longer list starting with it", step and pc.whole() == [name], pc.whole())
+        name = "second.exe"; writing.return_value = True
+        s = p.download()
+        check("the next download is busy: neither open it nor the prior pick opens the previous file", "still being written" in s and not pick() and blocked(step) and not asked, s)
+        writing.return_value = False; p.download(); step = pick()
+        writing.return_value = True
+        check("the same download resumed before open it", blocked(step) and not asked)
+        writing.return_value = False; p.download()
+        check("writing resumed during the Run question: even yes does not open it", blocked(pick()) and len(asked) == 1, asked)
+        writing.return_value = False; p.download()
+        file.st_size += 1
+        check("changed since the last answer: ask about the download again", blocked(pick()) and len(asked) == 1)
+        file.st_size = 100; p.download(); pc.do_file(pick(), None)
+        check("a fresh unchanged download opens once with its own yes", opened == [name] and len(asked) == 2, (opened, asked))
+        opened.clear(); name = "page.pdf"; p.download()
+        with patch.object(system, "starts", return_value=False):
+            pc.windows = lambda: setattr(writing, "return_value", True) or []
+            check("a document can resume writing just before it opens too", blocked(pick()) and len(asked) == 2, asked)
+
+
 def plain():
     # ---- what is understood
     for about, says in dict(
@@ -124,6 +167,7 @@ def plain():
     check("or the one he names", p.error("other", True) == "Other crashed 15 minutes ago.", p.error("other", True))
 
     # Some downloads go straight to their final name.
+    download_pick()
     from unittest.mock import patch
     f = DOWN / "movie.mp4"; f.write_bytes(b"x" * 100)
     with patch("habits.written_to", return_value=True):

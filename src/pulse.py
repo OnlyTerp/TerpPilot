@@ -212,6 +212,13 @@ def loud():
     return out
 
 
+class Download(list):
+    """A one-file search result. A new search or 'forget' drops its download check too."""
+    def __init__(self, path, size, at):
+        super().__init__([path])
+        self.size, self.at = size, at
+
+
 # ---- the picture ------------------------------------------------------------------
 class Pulse:
     """s: the System this belongs to; it knows the windows, his folders and the graphics card."""
@@ -425,6 +432,7 @@ class Pulse:
 
     def download(self):
         from habits import written_to
+        self.s.found, self.s.every, self.s.fresh = [], [], 0     # "open it" can no longer mean an earlier answer
         run, done = self.downloads()
         new = ""
         if done:
@@ -433,7 +441,7 @@ class Pulse:
             new = os.path.basename(path)[:60] + (" is still being written" if writing else f" is done, {system.size(size)}, {spell(time.time() - at)} ago")
         if not run:
             if done and not writing:            # "open it"
-                self.s.found, self.s.fresh = [done[0][0]], time.time()
+                self.s.found, self.s.every, self.s.fresh = Download(path, size, at), [path], time.time()
             return new + "." if new else "Nothing is downloading into your folders, and nothing new came into your downloads in the last hour."
         return ("It stands still: " if all(x[3] >= 20 for x in run) else "Still downloading: ") + "; ".join(self.amount(x) for x in run[:3]) + (f"; and {len(run) - 3} more" if len(run) > 3 else "") + \
                (f". {new}." if new and time.time() - done[0][2] < 600 else ".")

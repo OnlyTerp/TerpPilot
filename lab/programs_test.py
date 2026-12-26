@@ -118,6 +118,7 @@ def names():
     check("another maker's program is not the one he chose", not programs.same(b, [a]))
     p = Programs(Host(False)); p.question("remove", [a, b], ""); s = p.quick("the second one", None)
     check("his choice disappeared: the other one stays", p.installed("remove", s, None, [a]) is None and p.installed("remove", s, None, [dict(b, version="1.1")]) is None)
+    check("another source or edition with the same id and version is not the choice", all(p.installed("remove", s, None, [row]) is None for row in (dict(b, name="Replacement"), dict(b, source="msstore"))))
     user, machine = dict(a, name="Twin (User)"), dict(a, name="Twin (Machine)", version="1.1", available="2.1")
     here, updates, makers = programs.here, programs.updates, programs.makers
     try:
@@ -154,15 +155,36 @@ def ask():
     check("update everything: each with its id and both versions", len(many) == 3 and any("Spotify.Spotify, 1.1 to 1.2" in x for x in many) and "Python" not in " ".join(many) and "run on it" in r, (many, r)); check("each by its id, winget itself last", sorted(ids()) == ["Discord.Discord", "Microsoft.AppInstaller", "Spotify.Spotify"] and ids()[-1] == "Microsoft.AppInstaller" and h.spoken == ["Spotify, Discord and App Installer are up to date."], (ids(), h.spoken))
     p, h = rig(); says(p, "update Discord"); quiet(p); check("one that is listed under two ids is updated by winget's", ids() == ["Discord.Discord"] and h.spoken == ["Discord is up to date."], (ids(), h.spoken))
     p, h = rig(); says(p, "uninstall Spotify"); quiet(p); check("remove only the version on the card, even when there was just one", "version 1.1" in h.asked[0][1] and ["--version", "1.1"] == ran()[0][6:8], ran())
-    lines, popen, winget = [], programs.subprocess.Popen, programs.winget
+    lines, popen, winget, here, makers = [], programs.subprocess.Popen, programs.winget, programs.here, programs.makers
     try:
         programs.winget, programs.subprocess.Popen = lambda: ["winget"], lambda line, **kw: lines.append(line) or Fake(poll=lambda: 0, wait=lambda: 0, returncode=0)
-        for version in ("1.10.2", "v2.0-beta", "Unknown", "> 1.2", ""):
-            job = programs.Job.__new__(programs.Job); job.verb, job.home, job.halted, job.card = "remove", p, False, lambda *a: None
-            try: job.go(dict(id="Acme.One", name="One", version=version, source=""), "")
-            except Exception: pass
-        check("a version that winget does not really know is not passed on", [x[x.index("--version") + 1] if "--version" in x else "" for x in lines] == ["1.10.2", "v2.0-beta", "", "", ""], lines)
-    finally: programs.subprocess.Popen, programs.winget = popen, winget
+        row = dict(id="Acme.One", name="One", version="1.10.2", available="2.0", source="winget", maker="Acme")
+        programs.here, programs.makers = lambda *a: current, lambda: {"One": maker}
+        maker = "Acme"
+        for verb in ("remove", "update"):
+            job = programs.Job(p, verb, [row])
+            for current in ([], [row, row], [dict(row, version="1.11")], [dict(row, name="Two")], [dict(row, source="msstore")]):
+                _, refused = no(programs.Trouble, job.go, row, "")
+                check(f"{verb}: the queued choice vanished or changed", refused and not lines, current)
+            current, maker = [row], "Different"
+            _, refused = no(programs.Trouble, job.go, row, "")
+            check(f"{verb}: another publisher", refused and not lines)
+            maker = "Acme"
+        current = [dict(row, available="2.1")]
+        _, refused = no(programs.Trouble, job.go, row, "")
+        check("update: the offered version changed", refused and not lines)
+        job = programs.Job(p, "remove", [row])
+        for version in ("Unknown", "> 1.2", ""):
+            current = [dict(row, version=version)]
+            _, refused = no(programs.Trouble, job.go, current[0], "")
+            check("no unversioned uninstall for " + version, refused and not lines)
+        for version in ("1.10.2", "v2.0-beta"):
+            current = [dict(row, version=version)]
+            job.go(current[0], "")
+        check("only verified versions reach winget", [x[x.index("--version") + 1] for x in lines] == ["1.10.2", "v2.0-beta"], lines)
+        programs.here = lambda *a: setattr(job, "halted", True) or [row]
+        check("a stop during the last read still prevents launch", job.go(row, "") is None and len(lines) == 2)
+    finally: programs.subprocess.Popen, programs.winget, programs.here, programs.makers = popen, winget, here, makers
     p, h = rig(); r = says(p, "uninstall Python"); check("the Python it runs on stays", not h.asked and "run on" in r, r); r = says(p, "uninstall Fotoalbum"); quiet(p); check("one that winget did not install", ran() == [["uninstall", "--id", r"ARP\Machine\X64\Foto", "--exact", "--version", "3.2.1", "--silent", "--disable-interactivity"]] and h.spoken == ["Fotoalbum 3.2.1 is gone."], (ran(), h.spoken))
 
 
