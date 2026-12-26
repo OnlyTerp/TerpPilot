@@ -275,7 +275,10 @@ def says_itself(title, url, rows, lines, said, press, count):
     sizes = sorted(x["size"] for x in short) or [0]
     usual, most = sizes[(len(sizes) - 1) // 2], sizes[-1]
     told = set()                                # what a whole sentence of the page explains
-    named, score, code = [x for p in re.split(r"\s+[|\u2013\u2014\u00b7:-]\s+|: | \| ", title) + [title] for x in [names(p)] if x[2]], {}, {}
+    # Only try the start of a run of spaces. A blank title otherwise
+    # tries every suffix of the run before deciding it has no separator.
+    parts = re.split(r"(?<!\s)\s++[|\u2013\u2014\u00b7:-]\s++|: | \| ", title)
+    named, score, code = [x for p in parts + [title] for x in [names(p)] if x[2]], {}, {}
 
     def add(kind, part, much, number=None):
         have = score.setdefault(kind, {})
