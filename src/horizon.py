@@ -382,6 +382,7 @@ def operation(verb):
 def counted(window, goal, standing):
     """An app reporting 'Processed row 34' for 'process 200 rows'. Only
     a standing job may have no total, and its words must still match."""
+    goal = order(goal)
     for row in window.rows.values():
         if row.get("role") not in ("Text", "StatusBar"):
             continue
@@ -394,12 +395,18 @@ def counted(window, goal, standing):
             # has a source count as well as a limit on the work.
             action = operation(verb)
             modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
-            # Keep a restriction on hidden layers separate from the requested count.
-            # A negated quantity is never itself evidence of work to do.
-            quantities = re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I)
-            total = next((m for m in quantities if not re.search(r"\b(?:not|never|don['’]t)\s+$", goal[:m.start()], re.I)), None)
-            if total:
-                if n > int(total[1].replace(",", "")):
+            # Resolve corrections in the order spoken. "Don't render hidden layers"
+            # does not cancel a count, but "don't render 200 layers" cancels 200.
+            total = None
+            for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
+                count = int(amount[1].replace(",", ""))
+                if re.search(r"\b(?:not|never|don't)\s+$", goal[:amount.start()], re.I):
+                    if total == count:
+                        total = None
+                else:
+                    total = count
+            if total is not None:
+                if n > total:
                     continue
             elif not standing or re.search(rf"\d\s+{unit}s?\b", goal, re.I):
                 continue    # a malformed or unrelated total is not an unlimited job
@@ -407,7 +414,7 @@ def counted(window, goal, standing):
                 each = rf"\b(?:each|every)\s+(?:of\s+(?:the\s+)?)?(?:new\s+)?{unit}s?\b"
                 if not re.search(each, goal, re.I) or verb in ("selected", "opened", "viewed", "focused", "highlighted", "visited", "clicked", "scrolled", "navigated"):
                     continue
-            if not total and re.search(rf"\b(?:not|never|don['’]t)\s+{action}", goal, re.I):
+            if total is None and re.search(rf"\b(?:not|never|don't)\s+{action}", goal, re.I):
                 continue
             yield (verb, unit), n
 

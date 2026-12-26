@@ -104,6 +104,13 @@ class Turns(unittest.TestCase):
                 self.assertTrue(earns(goal, "Rendered layer 199", "Rendered layer 200"))
                 self.assertFalse(earns(goal, "Rendered layer 200", "Rendered layer 201"))
                 self.assertFalse(earns(goal, "Selected layer 150", "Selected layer 151"))
+        for old, new in ((200, 500), (500, 200)):
+            goal = f"Render {old} layers. No, don't render {old} layers; render {new} layers instead"
+            self.assertTrue(earns(goal, f"Rendered layer {new - 1}", f"Rendered layer {new}"))
+            self.assertFalse(earns(goal, f"Rendered layer {new}", f"Rendered layer {new + 1}"))
+        for goal in ("Render 200 layers, then don’t render 200 layers", 'Type "render 200 layers"', "Render 0 layers"):
+            self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151"))
+        self.assertTrue(earns("Render 500 layers, don't render 200 layers", "Rendered layer 200", "Rendered layer 201"))
         each = "Watch and click Adjust for each of the new layers until I say stop"
         self.assertTrue(earns(each, "Rendered layer 150", "Rendered layer 151"))
         self.assertFalse(earns(each, "Viewed layer 150", "Viewed layer 151"))
