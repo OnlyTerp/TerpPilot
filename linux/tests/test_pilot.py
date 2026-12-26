@@ -351,6 +351,179 @@ def sheet():
     return FakeScreen([row(1, "field", "Phone"), row(2, "button", "Save"), row(3, "text", "New contact"), row(4, "button", "Close")])
 
 
+# A request for every field owns just those blank native controls. Every
+# extra turn must come from a different field that took the intended text.
+FIELDS = "Fill all 12 empty fields with the supplied values"
+
+
+def many_fields(n=12):
+    return FakeScreen([row(i, "field", f"Address {i}") for i in range(1, n + 1)])
+
+
+def writes(n=12):
+    return [[SET(i, f"v{i}"), {"do": "look"}] for i in range(1, n + 1)]
+
+
+def test_form_progress_twelve_then_undo():
+    s = many_fields()
+    p, b = make(s, *writes(), DONE({"id": 12, "value": "v12"}), words=True)
+    p._settle = lambda: None
+    o = p.run(FIELDS)
+    assert (o.status, len(b.asked), len(s.did)) == ("done", 13, 12)
+    assert [r.value for r in s.rows] == [f"v{i}" for i in range(1, 13)]
+    assert p.undo().status == "done" and not any(r.value for r in s.rows)
+
+
+def test_form_progress_one_true_check_does_not_finish_the_form():
+    s = many_fields()
+    p, b = make(s, [SET(1, "v1"), DONE({"id": 1, "value": "v1"})], *writes()[1:], DONE({"id": 12, "value": "v12"}))
+    p._settle = lambda: None
+    assert p.run(FIELDS).status == "done"
+    assert len(b.asked) == 13 and all(r.value for r in s.rows)
+
+
+@pytest.mark.parametrize("change", ["relabel", "user edit", "new window", "secret", "partial", "browser", "disable"])
+def test_form_progress_rechecks_before_dispatch(change):
+    s = many_fields()
+    def replace(_):
+        if change == "relabel":
+            s.swap(1, label="Address 10")
+        if change == "user edit":
+            s.swap(1, value="Personal")
+        if change == "new window":
+            p.desktop.front = FakeScreen(key=3)
+        if change == "secret":
+            s.swap(2, secret=True)
+        if change == "partial":
+            s.partial = True
+        if change == "browser":
+            s.is_browser = True
+        if change == "disable":
+            s.swap(1, enabled=False)
+        return [SET(1, "v1"), DONE({"id": 1, "value": "v1"})]
+    p, _ = make(s, replace)
+    p._settle = lambda: None
+    assert p.run(FIELDS).status in ("stopped", "unproven") and not s.did
+
+
+def test_form_progress_rechecks_first_when_verifying_last():
+    s = many_fields()
+    def change(_):
+        s.swap(1, value="someone else's text")
+        return DONE({"id": 12, "value": "v12"})
+    p, b = make(s, *writes(), change)
+    p._settle = lambda: None
+    assert p.run(FIELDS).status == "unproven" and len(b.asked) == 13
+    assert len(s.did) == 12 and s.row(1).value == "someone else's text"
+
+
+def test_form_progress_stop_leaves_four_fields_untouched():
+    s = many_fields()
+    def stop(_):
+        p.halt()
+        return SET(9, "v9")
+    p, _ = make(s, *writes(8), stop)
+    p._settle = lambda: None
+    assert p.run(FIELDS).status == "stopped" and len(s.did) == 8
+    assert not any(r.value for r in s.rows[8:])
+
+
+def test_form_progress_undo_survives_an_edit_to_a_different_box():
+    s = many_fields()
+    send = s.set
+    def edit(row, value, add=False):
+        send(row, value, add)
+        if row.id == 8 and value:
+            s.swap(12, value="Personal")
+    s.set = edit
+    p, _ = make(s, *writes())
+    p._settle = lambda: None
+    assert p.run(FIELDS).status == "unproven" and len(s.did) == 8
+    assert p.undo().status == "done"
+    assert not any(r.value for r in s.rows[:-1]) and s.row(12).value == "Personal"
+
+
+def test_form_progress_rechecks_after_the_last_read():
+    s = many_fields()
+    def finish(_):
+        read = s.field_text
+        def edit(row):
+            if row.id == 12:
+                s.swap(1, value="Personal")
+            return read(row)
+        s.field_text = edit
+        return DONE({"id": 12, "value": "v12"})
+    p, _ = make(s, *writes(), finish)
+    p._settle = lambda: None
+    assert p.run(FIELDS).status == "unproven" and s.row(1).value == "Personal"
+
+
+@pytest.mark.parametrize("goal", [
+    "Fill this form", "Fill all 11 fields", "Fill all the fields except Address 7",
+    "Fill all empty fields then submit", "Fill all fields with names but skip Address 2",
+    "Fill all fields with this text and save", "If available fill all fields", "Explain how to fill all fields",
+])
+def test_form_progress_preserves_ordinary_task_scope(goal):
+    assert P.fields.Form.start(goal, many_fields(), FakeGate().is_shell) is None
+
+
+@pytest.mark.parametrize("reason", ["secret", "partial", "tab", "browser", "web", "pre-filled", "shell", "huge", "no name", "same control"])
+def test_form_progress_requires_known_empty_controls(reason):
+    s = many_fields(61 if reason == "huge" else 12)
+    if reason == "secret":
+        s.swap(1, secret=True)
+    elif reason == "partial":
+        s.partial = True
+    elif reason == "tab":
+        s.rows.append(row(14, "tab", "Second"))
+    elif reason == "browser":
+        s.is_browser = True
+    elif reason == "web":
+        s.swap(4, web=True)
+    elif reason == "pre-filled":
+        s.swap(7, value="Private")
+    elif reason == "shell":
+        s.bundle = "gnome-terminal"
+    elif reason == "no name":
+        s.swap(6, label="")
+    elif reason == "same control":
+        s.field_ref = lambda r: 0
+    assert P.fields.Form.start("Fill all fields", s, FakeGate().is_shell) is None
+
+
+@pytest.mark.parametrize("action", [
+    SET(1, "twice"), SET(9, "add", add=True), CLICK(13), {"do": "key", "keys": "enter"},
+    {"do": "type", "text": "into another app"}, {"do": "answer", "say": "finished"},
+    {"do": "go", "app": "calculator"}, {"do": "see", "of": "screen"},
+])
+def test_form_progress_extra_turns_cannot_do_other_things(action):
+    s = many_fields()
+    s.rows.append(row(13, "button", "Submit"))
+    p, b = make(s, *writes(8), *([action] * 6), yes=True)
+    p._settle = lambda: None
+    assert p.run(FIELDS).status == "unproven"
+    assert len(s.did) == 8 and len(b.asked) <= 11 and not p.desktop.did and not p.asked
+
+
+@pytest.mark.parametrize("guest", [False, True])
+def test_form_progress_no_reward_for_looking_or_for_guest_requests(guest):
+    s = many_fields()
+    p, b = make(s, *(writes() if guest else [{"do": "look"}] * 12))
+    p._settle = lambda: None
+    assert p.run(FIELDS, guest=guest).status == "unproven" and len(b.asked) == 7
+    assert len(s.did) == (7 if guest else 0)
+
+
+def test_form_progress_requires_approval_and_full_value_before_dispatch():
+    class Confirm(FakeGate):
+        def question(self, step, screen, spoken, ctx=None):
+            return "Create " + step["value"]
+    s = many_fields()
+    p, _ = make(s, [SET(1, "Full " * 30 + "message"), {"do": "look"}], yes=False, gate=Confirm(), by=1)
+    assert p.run(FIELDS).status == "declined" and not s.did
+    assert p.asked == ["Create " + "Full " * 30 + "message"]
+
+
 def test_a_form_that_says_no():
     s = sheet()
     s.on_press = lambda s, r: r.label == "Save" and s.rows.append(row(9, "text", "Please enter the country code"))
