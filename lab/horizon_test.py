@@ -518,6 +518,54 @@ class Turns(unittest.TestCase):
         self.assertEqual(horizon.ply("12. e8=Q#"), 23)
         self.assertEqual(horizon.ply("18. players"), 0)
 
+    def test_separate_move_controls_advance_but_cannot_decide_a_game(self):
+        def window(*values):
+            return rig.Page(dict(role="Text", label="Your turn"),
+                            *(v if isinstance(v, dict) else dict(role="Text" if v[:1].isdigit() else "Button", label=v)
+                              for v in values))
+        w = window("1.", "e4")
+        game = horizon.Match(w)
+        self.assertEqual(game.ply, 1)
+        self.assertFalse(game.advance(w, True, True))
+        for cells, count in [(("1.", "e4", "e5"), 2), (("1.", "e4", "e5", "2.", "Nf3"), 3),
+                             (("2...", "Nc6"), 4), (("2", "Nf3", "Nc6", "3", "Bb5", "a6"), 6)]:
+            w = window(*cells)
+            self.assertTrue(game.advance(w, True, True))
+            self.assertEqual(game.ply, count)
+            self.assertFalse(game.advance(w, True, True))
+        self.assertFalse(game.advance(window("1.", "e4", "e5"), True, True))
+        self.assertFalse(game.advance(window("3.", "Bb5", "a6", "09:54"), True, True))
+        w = window("4.", "Qxf7#", "White won")
+        self.assertTrue(game.advance(w, True, True))
+        w.rows[1]["label"] = ""
+        self.assertFalse(game.result(dict(expect=[dict(shows="White won")]), w))
+        for cells in [("1", "e4"), ("1", "e4", "e5", "3", "Bb5"), ("1..", "e4"),
+                      ("4...", "c5", "a6"), ("5.", "a1", "b1", "c1"), ("8.", "Square a2"),
+                      ("4.", "09:41", "Nf3"), ("4.", "White won", "Nf3"), ("1.", "2.", "players"),
+                      ("13.", dict(role="Edit", value="e4")), ("2.", dict(role="Text", label="e4", is_password=True)),
+                      ("3.", dict(role="TabItem", label="d4")), ("5.", dict(role="Link", label="Nc3"))]:
+            self.assertEqual(horizon.table_ply(window(*cells)), 0, cells)
+
+    def test_a_second_table_cannot_feed_a_frozen_game(self):
+        def board(turn, *other):
+            return rig.Page(dict(role="Text", label=turn),
+                            *(dict(role="Text", label=label) for label in ("1.", "e4", "e5", *other)))
+        w = board("Your turn")
+        game, progress = horizon.Match(w), horizon.Progress(w)
+        for n in range(2, 16):
+            w = board("Your turn", "Other game", str(n) + ".", "Nf3", "Nc6")
+            self.assertFalse(progress.update(w, True, [], 0, game))
+            self.assertFalse(game.verified)
+        # The pinned move panel may stop updating. A real handoff
+        # still renews ordinary patience, never the counter allowance.
+        for _ in range(6):
+            self.assertTrue(progress.update(board("Opponent is thinking"), True, [], 0, game))
+            self.assertFalse(game.verified)
+            self.assertFalse(progress.update(board("Your turn"), False, [], 0, game))
+        w = board("Your turn", "2.", "Nf3", "2...", "Nc6")
+        self.assertTrue(progress.update(w, True, [], 0, game))
+        self.assertTrue(game.verified)
+
     def test_only_actual_consistent_status_lines_can_finish(self):
         w = Stage(True)
         def verifies(label, claim):
@@ -716,6 +764,84 @@ class Turns(unittest.TestCase):
         w.rows[1]["label"] = "Ready"
         w.rows[len(w.rows)]["role"] = "Edit"
         self.assertFalse(horizon.waiting(w, False))
+
+    def test_complete_moves_and_split_cells_need_to_share_a_list(self):
+        def board(n, gap):
+            return rig.Page(dict(role="Text", label="Your turn"), dict(role="Text", label="1. d4 d5"),
+                            *(dict(role="Text", label=v) for v in gap), dict(role="Text", label=f"{n}."),
+                            dict(role="Button", label="Nf3"), dict(role="Button", label="Nc6"))
+        w = board(2, ["Other game"])
+        game, progress = horizon.Match(w), horizon.Progress(w)
+        for n in range(3, 13):
+            self.assertFalse(progress.update(board(n, ["Other game"]), True, [], 0, game))
+            self.assertFalse(game.verified)
+        self.assertEqual(horizon.table_ply(board(4, ())), 8)
+
+    def test_a_colour_supplied_now_takes_precedence_over_old_talk(self):
+        history = ["user: I am playing black"]
+        for goal in ("Win this game of chess as White", "Win this chess game playing as White",
+                     "Play chess against the computer, playing as White, and win",
+                     "Play chess as White against me and win", "Play chess as White and win"):
+            self.assertEqual(horizon.ending("White won", goal, history)[0], "done", goal)
+            self.assertEqual(horizon.ending("Black won", goal, history)[0], "fail", goal)
+        for goal in ("Play chess against me, I’m White, and win",
+                     "Win as White or as Black", "Play chess as White and win, you are Black"):
+            self.assertEqual(horizon.ending("White won", goal, [])[0], "unverified", goal)
+        self.assertEqual(horizon.ending("White won", "Play chess and win", ["assistant: You play White"])[0], "unverified")
+
+    def test_win_or_draw_can_accept_a_draw_but_never_a_loss(self):
+        w = Stage(True)
+        w.title = "Chess practice"
+        for goal in ("Win or draw", "Win or draw this chess game", "Play chess and win or draw"):
+            self.assertTrue(horizon.chess(goal, w, []), goal)
+            for outcome in ("Game drawn", "Draw by repetition", "Stalemate", "1/2-1/2", "You won"):
+                self.assertEqual(horizon.ending(outcome, goal, [])[0], "done", (goal, outcome))
+            self.assertEqual(horizon.ending("You lost", goal, [])[0], "fail")
+            self.assertEqual(horizon.ending("Game over", goal, [])[0], "unverified")
+        self.assertEqual(horizon.ending("Stalemate", "Win this chess game; don’t let Black win or draw", [])[0], "fail")
+        self.assertEqual(horizon.ending("Draw by repetition", "Play chess until you win, not just until you win or draw", [])[0], "fail")
+        self.assertEqual(horizon.ending("White won", "Play chess against me and win; playing as White, I’ll open with e4", [])[0], "unverified")
+        self.assertEqual(horizon.ending("Draw by repetition", "Play chess and win or draw", [])[0], "done")
+        self.assertEqual(horizon.ending("You lost", "Play chess until you win or draw", [])[0], "fail")
+        self.assertFalse(horizon.chess("Win or draw", None, []))
+        self.assertFalse(horizon.chess("Write win or draw", w, []))
+        self.assertFalse(horizon.chess("Win or draw a map", w, []))
+        self.assertFalse(horizon.chess("Win or draw in another app", w, []))
+        self.assertFalse(horizon.chess("Win or draw in two moves", w, []))
+        self.assertEqual(horizon.ending("You lost", "Play chess", [])[0], "done")
+
+    def test_verified_result_outweighs_the_planner(self):
+        for result, want in (("You lost", "fail"), ("Stalemate", "done")):
+            w = Stage(True)
+            w.title = "Chess"
+            def click(row):
+                w.did.append(row["label"])
+                w.mark(result)
+            w.click = click
+            p, d = planner(w, lambda t: [dict(do="done", say="I won!", expect=[dict(shows=result)])] if w.did else play(w))
+            r = p.run("Win or draw", w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((r["status"], len(w.did)), (want, 1))
+            self.assertNotIn("I won", r["say"])
+
+    def test_tactical_advice_is_not_a_time_limit(self):
+        for whole in ("Play chess until the match is complete", "Play chess until the game has finished",
+                      "Play chess and move your knight only if it is safe",
+                      "Play a full game of chess and castle only if it is safe",
+                      "Play a full game of chess and keep your king safe until you can castle",
+                      "Play a full game of chess and use the Sicilian unless White opens with d4",
+                      "Play a full game of chess, watch out for mate in two, and play it safe"):
+            self.assertTrue(horizon.chess(whole, None, []), whole)
+        for limit in ("Play chess until you can castle", "Play chess only if White opens with d4",
+                      "Play chess but move only if White is losing",
+                      "Play chess, use the mouse only if it is safe",
+                      "Play chess, take your turn only if it is safe",
+                      "Play chess, but take control only if White is losing",
+                      "Play chess, but don't move unless your opponent blunders",
+                      "Play chess and keep your king safe until you can castle, then stop",
+                      "Play chess and castle only if it is safe, but play only while winning",
+                      "Play chess and use the Sicilian unless White opens with d4, but stop after move ten",
+                      "Play chess and look for a mate in two, then play it immediately"):
+            self.assertFalse(horizon.chess(limit, None, []), limit)
 
     def test_loss_is_not_a_win(self):
         w = Stage(True)
