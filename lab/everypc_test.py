@@ -159,7 +159,7 @@ def contested_move(change):
         stamp = pour(x, y, stopped)
         if change == "missing": return None
         if change == "stop": s.halt = True
-        if change == "source": a.write_bytes(b"edit")
+        if change == "source": time.sleep(.05); a.write_bytes(b"edit")       # as long as the first one, so only its time tells them apart, and the clock of Windows moves in steps of up to 16 ms
         return stamp
     with instead((system.os, "rename", other_drive), (system, "poured", interrupt)):
         report = said(lambda: s.carry(str(a), str(b), True, did))

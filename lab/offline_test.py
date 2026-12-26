@@ -149,7 +149,7 @@ def race():
 
 def thinks():
     """Only the one for hard questions is away."""
-    setup(); s = session(); until(lambda: not s.warming.is_alive(), 10); s.thinker.close(); s.thinker = None; gone = offline.line.Away(("LM Studio", "127.0.0.1", soak.free()))
+    setup(); s = session(); until(lambda: s.thinker and not s.warming.is_alive(), 10); s.thinker.close(); s.thinker = None; gone = offline.line.Away(("LM Studio", "127.0.0.1", soak.free()))
     def nobody(*_): raise gone
     s.new_thinker = nobody; how(steps=[dict(do="think")]); r = later(s, "why is the sky blue on earth and red on mars", 60); check("a hard question waits for its model", until(lambda: s.away, 10) is True); s.jobs.put((s.epoch, "plan", [], Fake(waits=True, begin=lambda: False, put=lambda *_: None))); time.sleep(1); check("something planned does not end it", s.away); t = time.time(); q = quick(s)
     check("what he asks next does not wait ten minutes behind it", q[0] in ("done", "answer") and time.time() - t < 5 * SLOW, q); r = r(10); check("and he hears that the question was let go", r and r[0] == "error" and "let the question" in r[1], r)
