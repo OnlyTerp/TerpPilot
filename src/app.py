@@ -4713,7 +4713,8 @@ class Server:
             over, out = lambda: getattr(p, "poll", lambda: None)(), began          # out: nobody was signed in when he clicked
             while p and self.signing.get(who) is mine and time.time() < mine + 600 and not self.closed.is_set():
                 code = over()                   # before it is asked: what it wrote down last counts
-                now = "" if starting() else accounts.state(who)
+                preparing = starting()
+                now = "" if preparing else accounts.state(who)
                 if began and self.session and now == "in":           # prepare() saw it and went on
                     return self.sign_said(who, "")
                 if now == "in" and (out or code == 0) or now == "unknown" and code == 0:         # one that ChatGPT or Claude refuses still looks like a sign-in, so "in" alone says nothing
@@ -4726,7 +4727,8 @@ class Server:
                     self.sign_said(who, "It was not finished. Click to try again" if code and (now or accounts.state(who)) != "in" or code and not began or now in ("out", "key", "missing") else "")
                     return self.choices.found and self.choices.look()          # the program itself may be there now
                 for _ in range(15):
-                    if self.closed.wait(.2) or over() is not None:
+                    # If startup just failed, this window now has to notice the sign-in.
+                    if self.closed.wait(.2) or over() is not None or preparing and not starting():
                         break
         threading.Thread(target=wait, daemon=True).start()
 
