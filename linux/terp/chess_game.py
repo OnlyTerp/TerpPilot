@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from .core import Rect, Row, Screen, flat
 
-PLAY = re.compile(r"^(?:(?:please|can you|would you|could you|i want you to) )*(?:play(?: out)?|finish|win(?: or (?:draw|tie))?|continue(?: playing)?|keep playing) "
+PLAY = re.compile(r"^(?:(?:please|can you|would you|could you|i want you to) )*(?:play(?: out)?|finish|win(?: or (?:draw|tie|resign))?|continue(?: playing)?|keep playing) "
                   r"(?:(?:a|the|this|my|our|current|full|whole|entire|new|game|match|of|on) )*(?:chess|lichess)\b")
 MOVE = r"(?:move|turn) (?:number )?#?[\w-]+|(?:the |your |my )?(?:[\w-]+ ){1,3}moves?"
 KEEP = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:" + MOVE + r")\b")
@@ -39,7 +39,7 @@ OWNER_STOP = (
 # Only erase a condition attached to a specific tactical action.
 # The same words attached to "play" or "stop" must limit the task.
 TACTIC_CONDITION = re.compile(
-    r"\b((?:castle|trade|capture|exchange|sacrifice|defend|protect|(?:keep|move|take|use|choose) (?:(?:the|a|my|your|our|their) )?(?:(?:white|black) )?(?:king|queen|rook|bishop|knight|pawns?|[a-h][1-8])\b|(?:use|choose|try|prefer|go with|opt for) (?:the )?(?:sicilian|london|french|spanish|italian|caro-kann|ruy lopez|(?:king|queen)['’]s (?:gambit|indian|pawn)|gambit)\b)"
+    r"\b((?:castle|trade|capture|exchange|sacrifice|defend|protect|(?:keep|move|take|use|choose) (?:(?:the|a|my|your|our|their) )?(?:(?:white|black) )?(?:king|queen|rook|bishop|knight|pawns?|[a-h][1-8])\b|(?:use|choose|try|prefer|go with|opt for) (?:the )?(?:sicilian|london|french|spanish|italian|caro-kann|ruy lopez|(?:king|queen)['’]s (?:gambit|indian|pawn)|gambit)\b|move (?:your |my |our |the )?(?:pieces|a piece) (?:towards?|to|into|away from|out of) (?:the )?(?:cent(?:er|re)|kingside|queenside|[a-h][1-8])\b)"
     r"(?: (?!(?:and|or|but|then|play|finish|continue|stop|halt|quit|end|control|over|only|until|till|unless)\b)[\w'’-]+){0,5}?)"
     r" (?:only (?:if|while)|unless|until|till|as long as|provided that) "
     r"(?=(?:white|black|(?:your|the|my|their|our) (?:king|queen|rook|bishop|knight|pawns?|opponent)"
@@ -70,7 +70,8 @@ WIN_OR_DRAW = re.compile(r"^(?:(?:please|now|can you|could you|would you|will yo
                          r"(?:(?:play|finish|continue|keep playing) (?:(?!(?:no|not|never|don['’]t|win|draw|let)\b)[\w'’-]+ ){0,18}"
                          r"(?:and |to |until (?:we |you |i )?))?(?:either )?(?:win or (?:draw|tie)|(?:draw|tie) or win)\b", re.I)
 DRAW_ALLOWED = re.compile(r"(?:^|[.!?;] )(?:either )?(?:a )?(?:win or (?:a )?(?:draw|tie)|(?:draw|tie) or (?:a )?win) (?:is|are) (?:fine|okay|ok|acceptable)(?: (?:with|for) (?:me|us))?[.!]?$", re.I)
-RESIGN_ALLOWED = re.compile(r"(?:^|\b(?:and|then|to) )(?:either )?win or resign[.!]?$", re.I)
+# A clause about the other player cannot turn our own loss into a requested result.
+RESIGN_ALLOWED = re.compile(r"^(?:(?:please|now|can you|could you|would you|will you|i want you to) )*(?:(?:play(?: out)?|finish|continue(?: playing)?|keep playing) (?:(?:a|this|the|my|our|new|current|whole|full|of|game|match|chess|lichess|as (?:white|black)|for me|against (?:me|the computer|the bot|a bot)) ){0,18}(?:and |then |to |until (?:we |you |i )?))?(?:either )?win or resign(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?[.!]?$", re.I)
 DRAW = re.compile(r"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$")
 OPPOSING = re.compile(r"\b(?:against|versus|vs\.?) (?:me|us)\b", re.I)
 WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out))\b")
@@ -80,7 +81,7 @@ def win_shown(goal: str, result: str) -> bool:
     """A fresh result can prove the match ended without proving we won."""
     goal = flat(goal).casefold()
     either = DRAW_ALLOWED.search(goal) or WIN_OR_DRAW.search(flat(goal.replace(",", " ")))
-    may_resign = RESIGN_ALLOWED.search(goal)
+    may_resign = RESIGN_ALLOWED.search(flat(goal.replace(",", " ")))
     if may_resign and result in ("you resigned", "you have resigned", "you resign"):
         return True
     if WON.match(result):
@@ -91,6 +92,7 @@ def win_shown(goal: str, result: str) -> bool:
     elif not may_resign and not WANTS_WIN.search(goal):
         return True
     # Discard a choice of sides without erasing a separate assignment.
+    goal = re.sub(r"\b(?:if|whether|unless|when|whenever|suppose|assuming|in case) [^,.;!?]*", " ", goal)
     goal = re.sub(r"\b(?:white|black) or (?:as )?(?:white|black)\b", " ", goal)
     sides = set(SIDE.findall(goal))
     if not OPPOSING.search(goal):
