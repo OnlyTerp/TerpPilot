@@ -665,6 +665,7 @@ public final class Pilot: @unchecked Sendable {
         }
     }
 
+    var chromeNow: () -> ContinuousClock.Instant = { ContinuousClock.now }
     /// Use Chrome's menu once. An uncertain result must never send another command through the planner.
     private func newChromeTab() async throws {
         let bundle = "com.google.Chrome"
@@ -689,7 +690,7 @@ public final class Pilot: @unchecked Sendable {
         try check()
         guard front(), !s.isClosed else { throw Trouble("the Chrome window changed") }
         try s.pressChromeNewTab(path)
-        let end = Date().addingTimeInterval(1.6)
+        let end = chromeNow().advanced(by: .milliseconds(1600))
         repeat {
             try check()
             guard front() else { break }
@@ -701,7 +702,7 @@ public final class Pilot: @unchecked Sendable {
                    selected.count == 1, !before.contains(selected[0].id), front() { return }
             } catch is Halt { throw Halt() } catch { if s.isClosed { break } }
             try await Task.sleep(for: .milliseconds(80))
-        } while Date() < end
+        } while chromeNow() < end
         throw Unsure("I chose New Tab in Chrome but could not confirm a new tab")
     }
 
