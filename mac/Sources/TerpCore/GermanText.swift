@@ -41,7 +41,7 @@ public enum GermanText {
     // Only the app may choose a template. Never infer where a message ends by
     // looking for a quotation mark in a window title or in user-supplied text.
     enum Source {
-        case literal, generated
+        case literal, generated, mcp
         case send(String, to: String)
         case fileReturn(app: String, field: String, value: String, selection: String?, warning: String?)
         case type(String, inApp: String, noBox: Bool)
@@ -50,10 +50,15 @@ public enum GermanText {
         case partial(String)
         case open(String, carrying: String?)
 
+        var requiresClick: Bool {
+            if case .mcp = self { return true }
+            return false
+        }
+
         func render(_ text: String) -> String {
             switch self {
             case .literal: return text
-            case .generated: return GermanText.question(text)
+            case .generated, .mcp: return GermanText.question(text)
             case .send(let message, let target): return "Senden in \(target): “\(message)”"
             case .fileReturn(let app, let field, let value, let selection, let warning):
                 return "In \(app) im Feld „\(field)“ mit „\(value)“ die Eingabetaste drücken"
@@ -72,7 +77,7 @@ public enum GermanText {
         }
     }
 
-    /// Only Gate.grave and Gate.start use this. Their variable parts each
+    /// Only Gate's fixed questions use this. Their variable parts each
     /// occupy the entire space between a fixed prefix and a fixed suffix.
     static func question(_ text: String, language: Tongue = .de) -> String {
         guard language == .de else { return text }
@@ -93,6 +98,11 @@ public enum GermanText {
         if text.hasPrefix(play), text.hasSuffix(moves) {
             return "In \(text.dropFirst(play.count).dropLast(moves.count)) spielen. Ich mache die Züge dann, ohne jedes Mal zu fragen"
         }
+        let mcp = "Use MCP tool ", notice = "\n\(Gate.mcpNotice)"
+        if text.hasPrefix(mcp), text.hasSuffix(notice) {
+            let call = text.dropFirst(mcp.count).dropLast(notice.count)
+            return "MCP-Tool ausführen: \(call)\nDie Argumente gehen an den Server. Die Ergebnisse gehen an dein Modell."
+        }
         return text
     }
 
@@ -100,11 +110,15 @@ public enum GermanText {
     /// callback, authorization and repeat checks all see the canonical wording.
     @TaskLocal private static var current: String?
     public static var approvalCaption: String? { current }
+    @TaskLocal private static var click = false
+    public static var approvalRequiresClick: Bool { click }
 
     static func ask(_ text: String, source: Source, original: String, language: Tongue,
                     approve: (String) async -> Bool) async -> Bool {
         let shown = caption(text, source: source, repeated: original != text, language: language)
-        return await $current.withValue(shown) { await approve(original) }
+        return await $current.withValue(shown) {
+            await $click.withValue(source.requiresClick) { await approve(original) }
+        }
     }
 
     /// Preserve text, names, the warning when the window was incomplete, and the
