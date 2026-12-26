@@ -424,6 +424,11 @@ TESTS += [p.name for p in LAB.glob("publicgate_*.py")]          # only in the wo
 ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes lab/guardrun.py needs it"
 
 
+for practice in "across asks_real attacker_real bulk call controls day drops follow guide guide_words long longday ordinary proof reader real right sight teach undo yourown".split():
+    which = {"reader": " for pages and claude", "real": " for level", "yourown": " for popups"}.get(practice, "")
+    ELSEWHERE[practice] += ", PowerShell 7 (pwsh on PATH)" + which
+
+
 # How long the long ones take on GitHub's machines, in seconds. It only decides what starts first and which machine gets it: a test that is not here runs just the same.
 SECONDS = {"soak_test.py forgets net brain limit disk files sleep call lock ears over": 138, "agents_test.py": 130, "voice/rules.py talk": 130, "hearsay_test.py": 111, "mate_test.py": 83, "broken_test.py hangs": 73, "far_test.py": 73,
            "pauses_test.py": 69, "renew_test.py": 66, "been_test.py": 65, "sheet_test.py startup": 65, "everyday_test.py": 60, "speakers_test.py plain": 54, "choices_test.py": 51, "narrate_test.py": 51, "voice/rules.py paint": 50,
