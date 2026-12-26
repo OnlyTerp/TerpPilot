@@ -72,6 +72,9 @@ def says():
                       "put them at the top": "top", "show me the original as well": "both", "show both languages": "both", "only the translation": "single", "hide the original": "single", "save these captions": "save", "move them to my left screen": "place"}.items():
         check(f"while they are on: {text!r}", (q(text) or {}).get("act") == act, q(text))
     captions.native.titles = lambda: [(11, 1, "Budget - Excel"), (22, 2, "Tears of Steel - YouTube - Google Chrome")]; check("at work in one window, the video in another: they follow the video", c.film(Fake(title="Budget - Excel", at=dict(window_id=11))) == 22 and c.film(Fake(title="Sintel - Twitch", at=dict(window_id=33))) == 33); captions.native.titles = lambda: []
+    captions.native.titles = lambda: [(22, 2, "Movie - VLC")]
+    meeting = Fake(title="Language class", url="https://meet.google.com/", at=dict(window_id=33))
+    check("the meeting in front, known by its address, before a player on another screen", c.film(meeting) == 33, c.film(meeting)); captions.native.titles = lambda: []
     c.asked -= 100; check("a minute later a bare word is about something else", not q("bigger") and not q("higher") and not q("show both") and q("make the captions bigger") and q("show me the original as well"))
     c.on = False
 
@@ -194,6 +197,11 @@ def forgotten():
 def runs():
     """From his words to the screen, with a pretend model and sound that is put into the ring."""
     ears.voices = lambda: lambda frame: float(abs(frame).max() > .1)
+    slow = Host(); entered, resume = threading.Event(), threading.Event()
+    slow.c.go = lambda mine: entered.set() or resume.wait(5)
+    slow.c.serve(dict(act="on"), None); listening = entered.wait(3) and slow.listen.also; slow.c.off()
+    check("stop while the model is busy: let go of the sound at once", listening and not slow.listen.also)
+    resume.set(); slow.c.close()
     h = Host(Speaks()); c, L = h.c, h.listen; c.language = lambda sound: "en"
     go = lambda **k: c.serve(dict(do="captions", **k), None)
     def play(seconds, loud=.3):
@@ -219,6 +227,13 @@ def runs():
     (h.data / "settings.json").write_text('{"listen": true}'); h.answers = False; go(act="on"); play(2); check("no window to show them: they end and say so", until(lambda: not c.on, 9) and "did not answer" in str(h.sent[-1][1].get("text")), h.sent[-1]); h.answers = True
     h.s.ears.model.transcribe = lambda *a, **k: 1 / 0; go(act="on"); play(1); check("the model breaks: they end, and say so", until(lambda: not c.on and "went wrong" in str(h.sent[-1][1].get("text")), 3), h.sent[-1])
     h.s.ears.model = Speaks(); c.language = lambda sound: "ja"; was, ears.many = ears.many, lambda *a: None; go(act="on"); play(2); check("a language this PC has no model for: said, with its name", until(lambda: not c.on, 3) and "Japanese" in h.sent[-1][1]["text"], h.sent[-1]); ears.many = was; c.close()
+    # A short greeting and a pause, then the next sentence straight away.
+    h = Host(); h.c.reader = lambda english: lambda x, before: "First sentence" if len(x) < 2 * RATE else "Joined the next sentence"
+    frame = lambda n, level: np.full(n * captions.FRAME, level, np.float32)
+    pieces = iter([np.r_[frame(22, .3), frame(14, 0)], frame(128, .3)])
+    h.listen.ring.since = lambda at: (next(pieces, frame(0, 0)), at + 1)
+    h.c.serve(dict(act="on", to="en", **{"from": "es"}), None)
+    check("the first sentence is translated at its own pause when he names the language", until(lambda: h.lines, 3) == ["First sentence"], h.lines); h.c.close()
 
 
 def app_():

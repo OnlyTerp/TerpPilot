@@ -62,6 +62,9 @@ def words_():
     for said, act in ACTS: check(f"{said!r}: {act}", (known.quick(said) or {}).get("act") == act, known.quick(said))
     check("a chat he never talked about can be any chat", not any(o.quick(x) for x in ("read me chat", "tell chat I'll be right back", "tell me when chat asks a question")))
     check("in Discord, chat is Discord's", known.quick("say gg in chat", Fake(app="Discord.exe")) is None and known.quick("say gg in my twitch chat", Fake(app="Discord.exe")))
+    for said in ("tell chat I might stream later", "say thanks for the Twitch raid in chat"):
+        check(f"{said!r}: the message does not name the chat", known.quick(said, Fake(app="Discord.exe")) is None and o.quick(said) is None)
+    check("the site in the address still counts", known.quick("tell Twitch chat I might stream later", Fake(app="Discord.exe"))["text"] == "I might stream later")
     front = lambda title: Fake(app="chrome.exe", at=dict(title=title)); check("and in a browser, by its title", known.quick("say gg in chat", front("#general | Discord - Google Chrome")) is None and known.quick("read me chat", front("ChatGPT")) is None and known.quick("say gg in chat", front("terptest - Chat - Twitch")))
     for url, mine, chat in PLACES: check(f"address {url[8:70]}", (onair.key(url), onair.talks(url)) == (mine, chat), (onair.key(url), onair.talks(url)))
     check("the category for version 2.2", onair.fit("version 2.2", ["Version 2.3", "Version 22"]) is None and onair.fit("version 2.2", ["Version 2.3", "Version 2.2 Online"]) == "Version 2.2 Online")

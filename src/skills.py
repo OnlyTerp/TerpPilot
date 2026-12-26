@@ -185,7 +185,7 @@ def open_in(name, title):
     for x in [said.get("lastActiveWindow"), *(said.get("openedWindows") if isinstance(said.get("openedWindows"), list) else ())]:
         at = urlsplit(str(isinstance(x, dict) and x.get("folder") or ""))
         path = unquote(at.path).lstrip("/")
-        if at.scheme == "file" and not at.netloc and path and Path(path).name.casefold() in [y.strip().casefold() for y in re.split(r" [-\u2013\u2014] ", title)]:
+        if at.scheme == "file" and not at.netloc and path and re.search(r"(?:^| [-\u2013\u2014] )\s*" + re.escape(Path(path).name.casefold()) + r"\s*(?: [-\u2013\u2014] |$)", title.casefold()):
             yield path
 
 

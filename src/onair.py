@@ -705,14 +705,16 @@ class Onair:
         if (m := next((m for p in PUT if (m := p.fullmatch(said))), None)) and (m.re is not PUT[1] or self.state.get("site") or SAYS.search(said)):       # "set the title to Budget, category Finance" can be any form
             new = {k: clean(v) for k, v in (("title", m.groupdict().get("t")), ("category", m["c"])) if v}
             return None if any(LOOSE.match(x) or MORE.search(x) for x in new.values()) else go("info", more=True, **new)        # more: a title has no clear end
-        if not SAYS.search(said) and (not self.state.get("site") or str(getattr(window, "app", "") or "").casefold() in TALKS or TALKS_ON.search((getattr(window, "at", None) or {}).get("title", ""))):
+        tell = TELL.fullmatch(said)
+        where = said[:tell.start("a")] if tell and tell["a"] else said[tell.end("b"):] if tell else said         # "I might stream later" is the message, not the chat
+        if not SAYS.search(where) and (not self.state.get("site") or str(getattr(window, "app", "") or "").casefold() in TALKS or TALKS_ON.search((getattr(window, "at", None) or {}).get("title", ""))):
             return None                         # "the chat" can be any other
         if m := LISTEN.fullmatch(text):
             return go("listen", to="all" if m["all"] else "questions")
         if m := READ.fullmatch(text):
             return go("chat", **(dict(sum=True) if m["sum"] or m["gist"] else {}))
-        if (m := TELL.fullmatch(said)) and not MORE.search(said) and not LOOSE.match(m["a"] or m["b"]):
-            return go("say", text=(m["a"] or m["b"]).strip("\"\u201c\u201d "), more=True)
+        if tell and not MORE.search(said) and not LOOSE.match(tell["a"] or tell["b"]):
+            return go("say", text=(tell["a"] or tell["b"]).strip("\"\u201c\u201d "), more=True)
         return None
 
     def around(self):

@@ -87,7 +87,7 @@ class Run:
                 self.p.stdin.write(json.dumps(m).encode() + b"\n")
                 self.p.stdin.flush()
         except (OSError, ValueError):
-            pass
+            self.close()                    # nobody can ask it anything now. read() tells those who wait
 
     def grumble(self):
         for line in iter(lambda: self.p.stderr.readline(4000), b""):
