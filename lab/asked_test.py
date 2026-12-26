@@ -55,6 +55,13 @@ check("a name with a no in it is wanted on when he says that name", truth.wants(
 video = win(("Button", "Like this video", False), ("Button", "Like", False), ("Button", "Hall heating", False), ("Button", "Subtitles", True))
 check("a button that stays down needs all of its name", left("I'd like to turn on the subtitles for this video", video, video, {"Subtitles"}) == [] and left("Turn on the heating in the hall and the subtitles", video, video, {"Subtitles"}) == ["Hall heating"], left("I'd like to turn on the subtitles for this video", video, video, {"Subtitles"}))
 check("what he took back is not missed", left("Tick take out the bins. No, the windows.", touched={"Clean the windows"}) == [])
+pair = win(("CheckBox", "Spelling", True), ("CheckBox", "Grammar", False), ("CheckBox", "Check grammar", False))
+check("both boxes are named, but only one is on", left("Turn on both spelling and grammar.", pair, pair, {"Spelling"}) == ["Grammar"])
+check("both by itself still says nothing about which ones", not left("Turn on both boxes.", pair, pair, {"Spelling"}) and not left("Turn on both spelling and the others.", pair, pair, {"Spelling"}))
+pair = win(("CheckBox", "Spelling", False), ("CheckBox", "Check grammar", False))
+other = win(("CheckBox", "Spelling", False), ("CheckBox", "Check grammar", True))
+off = "Turn off both spelling and check grammar."
+check("off goes for both, even when the second name starts with check", not left(off, pair, pair, {"Spelling"}) and left(off, other, other, {"Spelling"}) == ["Check grammar"])
 check("numbers in words", truth.counted("Set it to twenty five, that one, and 7.5") == ["7.5", "25"], truth.counted("Set it to twenty five, that one, and 7.5"))
 days = win(("RadioButton", "Monday", False), ("RadioButton", "Friday", True))
 check("'from Monday to Friday' does not want Monday", left("Move it from Monday to Friday", days, win(("RadioButton", "Monday", False), ("RadioButton", "Friday", False)), {"Friday"}) == [])
@@ -118,6 +125,24 @@ f, r, m = job("Four seats on Friday.", click(1) + done("Four on Friday.", id=1, 
 check("a number he said and nobody used is asked about", f.v["seats"] == "4" and r["status"] == "done" and "The user said 4 too" in m.asked[1], (f.v, r))
 f, r, m = job("Four seats on Friday.", *[click(1) + done("Four on Friday.", id=1, selected=True), done("Four on Friday.", id=1, selected=True)]); check("once only, and then the model's word counts", r["status"] == "done" and len(m.asked) == 2, r)
 f, r, m = job(both, click(4) + click(3) + done("Both are right now.", id=3, selected=True)); check("nobody is asked twice when it is all there", len(m.asked) == 1 and r["status"] == "done", (len(m.asked), r))
+
+goal = "Set seats to 4, set note to lunch and save it."
+end = done("Saved.", id=5, value="lunch")
+f, r, m = job(goal, put(2, "4") + put(5, "lunch") + end, end)
+check("filling in two boxes is not saving", r["status"] == "unproven" and "did not press Save" in r["say"], r)
+f, r, m = job(goal, put(2, "4") + put(5, "lunch") + end, click(6) + done("Saved.", shows="Saved: lunch"))
+check("it can still save after filling in both", f.v["said"] == "Saved: lunch" and r["status"] == "done" and len(m.asked) == 2, r)
+
+class More(Form):
+    def rows(s): return super().rows() + [dict(role="Edit", label="Room", value="")]
+Plain, Form = Form, More
+end = done("All three are set.", id=5, value="lunch")
+f, r, m = job("Set seats to 4, set note to lunch and set room to Oak.", put(2, "4") + put(5, "lunch") + end, end)
+check("one of three boxes still empty", r["status"] == "unproven" and "Room" in r["say"] and "empty" in r["say"], r)
+for empty in ("empty", "an empty string"):
+    f, r, m = job(f"Set seats to 4, set note to lunch and set room to {empty}.", put(2, "4") + put(5, "lunch") + end)
+    check(f"an empty box can be what he wanted: {empty}", r["status"] == "done" and len(m.asked) == 1, r)
+Form = Plain
 
 pilot.TerpPilot.shortcut = lambda *a: dict(ok=True, ms=1, text="")
 keys = '{"do":"key","keys":"ctrl+s"}\n'

@@ -152,9 +152,18 @@ def extra(goal, step, row, window):
 def missing(goal, window, before, touched):
     """The boxes and choices he speaks of that nothing was done with, and that are not as he wants them. before: the window at the start. touched: the names that were pressed.
     What was right at the start and is not now was put back by the program, as a form does once it is saved."""
-    if MANY.search(goal) or TAKEN_BACK.search(goal):
+    if TAKEN_BACK.search(goal):
         return []
     there, was = ticks(window), {(n, role): on for n, role, on in ticks(before)}
+    if MANY.search(goal):        # "both" alone says little, but he may have named the two boxes exactly
+        pair = re.fullmatch(r"(?:please )?(turn (?:on|off)|enable|disable|(?:un)?tick|(?:un)?check) both (.+?) and (.+)", goal.casefold().strip(" .!"))
+        if not pair:
+            return []
+        there = [(n, role, on) for n, role, on in there if role == "CheckBox" and n.casefold() in pair.groups()[1:]]
+        if len(there) != 2 or there[0][0].casefold() == there[1][0].casefold():
+            return []
+        want = not OFF.search(pair[1])       # "turn off both spelling and check grammar": check is part of the name
+        return [(n, on) for n, role, on in there if n not in touched and not SELECTS.match(n) and was.get((n, role), on) == on != want]
     names = [n for n, *_ in there]
     meant = lambda n, role: spoken(goal, n, names) if role != "Button" else len(own := set(core(n))) > 1 and own <= set(roots(goal))       # pages are full of buttons that stay down, such as "Like this video"
     chosen = any(role == "RadioButton" and n in touched and spoken(goal, n) for n, role, on in there)       # "from Monday to Friday" speaks of both
@@ -227,6 +236,15 @@ def gap(goal, job):
     if before and (SWITCH.search(goal) or BOXES & set(job.touched.values())) and (left := missing(goal, window, before, job.touched)):
         return ("" if out else f"the user speaks of {quoted(n for n, _ in left)} too, and nothing was done with that: it is {'on' if left[0][1] else 'off'}. If it should be different, change it now. If not, end the same way again",
                 so_far(deeds) + "I did nothing with " + " and ".join(f"{n}, which is {'on' if on else 'off'}" for n, on in left) + ".", True)
+    if not job.before and not out and len(job.steps) > 1 and all(s["do"] == "set" and not SAVE.search(str(s.get("value"))) for s in job.steps) and not TAKEN_BACK.search(goal):
+        parts = NEXT.split(goal)
+        if len(parts) > 1 and re.fullmatch(r"(?i)save(?: it| the changes)?[.!]?", parts[-1].strip()) and any(r["role"] == "Button" and (r.get("label") or "").casefold() == "save" and r.get("enabled") is not False and r.get("selected") is None for r in window.rows.values()):
+            return "the user asked to save, but only fields were filled in. If it still needs saving, do that now. If not, end the same way again", "I filled in the fields, but I did not press Save.", False
+        last = parts[-1].casefold().strip(" .!")
+        if len(parts) > 1 and (fill := re.fullmatch(r"set (?:the )?(.+?) to (.+)", last)) and fill[2] not in ("empty", "blank", "nothing", "empty string", "an empty string") and not any(last in str(s.get("value")).casefold() for s in job.steps):
+            fields = [r for r in window.rows.values() if r["role"] == "Edit" and (r.get("label") or "").casefold() == fill[1]]
+            if len(fields) == 1 and (r := fields[0]).get("value") == "" and r["label"] not in job.touched and r.get("enabled") is not False and not r.get("is_password"):
+                return f"the user asked to set {quoted([r['label']])} too, but it is empty. If something is missing, do it now. If not, end the same way again", f"{r['label']} is still empty.", False
     chosen = [d for d in deeds if not d.startswith("opened ")]         # what cannot be taken back is not questioned: nobody wants a mail to go out twice
     if not job.before and not out and not (press and proof.COMMITS.search(press.name)) and not TAKEN_BACK.search(goal) and len(chosen) == 1 == len(job.steps) - (len(deeds) - len(chosen)) and native.u.IsWindow(press.window if press else window.at["window_id"]):
         parts, has = NEXT.split(goal), set(roots(chosen[0])) | set(roots("save") if re.search(r"(?i)ctrl\s*\+\s*s\b", chosen[0]) else ())
