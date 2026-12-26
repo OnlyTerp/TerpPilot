@@ -274,6 +274,40 @@ check("a failed move restores only the receipt for this replacement", lambda: re
 check("Stop during recycling restores the destination without creating a copy", lambda: replaced_file("binned"))
 check("nothing is restored over a new arrival", lambda: replaced_file("arrival"))
 
+def cloud_destination(change, move):
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b, saved = root / "incoming", root / "old", root / "saved"
+    a.write_bytes(b"new"); b.write_bytes(b"old")
+    real, existing = system.k.GetFileInformationByHandleEx, system.copy_identity(str(b))[0]
+    dest, s, did, copies = False, mine(), [], {}
+    def tagged(h, kind, out, length):
+        nonlocal dest
+        ok = real(h, kind, out, length)
+        if kind == 18: dest = bytes(out._obj) == existing
+        if dest and kind == 0:
+            out._obj[4] |= 0x400
+            if change == "remote" or change == "evicted" and s.host.asked:
+                out._obj[4] |= 0x400000
+        if dest and kind == 9:
+            out._obj[1] = 0xA000000C if change == "link" else 0x9000401A
+            return True
+        return ok
+    def recycle(path, notes):
+        assert path == str(b)
+        os.replace(b, saved)
+        notes[path] = "old file"
+    with instead((system.k, "GetFileInformationByHandleEx", tagged), (system, "bin_takes", lambda paths: None),
+                 (system, "recycle", recycle), (undo, "recycled", lambda *args, **kwargs: None)):
+        assert system.copy_identity(str(b)) is None   # cleanup must never follow a reparse point
+        why = said(lambda: s.carry(str(a), str(b), move, did, copies))
+    if change == "local":
+        return len(s.host.asked) == 1 and b.read_bytes() == b"new" and saved.read_bytes() == b"old" and a.exists() != move and (len(did) == 2 if move else str(b) in copies)
+    return (why != "it did not refuse" and len(s.host.asked) == int(change == "evicted") and not did and not copies
+            and b.read_bytes() == b"old" and a.read_bytes() == b"new" and not saved.exists())
+check("a downloaded cloud file can be replaced after approval", lambda: all(cloud_destination("local", move) for move in (False, True)))
+check("an online-only file or a symlink is never replaced", lambda: all(cloud_destination(mode, True) for mode in ("remote", "link")))
+check("the file went online-only during approval: leave it alone", lambda: cloud_destination("evicted", False))
+
 def contested_folder():
     a, b = A / "Album", B / "Album"
     a.mkdir()

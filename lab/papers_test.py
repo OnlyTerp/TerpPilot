@@ -116,6 +116,13 @@ def plain():
         expected = privacy.KEYS.sub(privacy.GONE, raw) if raw not in (card, "123-45-6789") else privacy.GONE
         check("short credentials and spaced numbers are still hidden", lambda: expected != raw and papers.safe(raw) == expected)
     check("also when a card number crosses the cut", lambda: all("4111" not in t and "1111" not in t for _, t in papers.bits([("", "word " * (papers.BIT // 5 - 2) + card + " paid", "")])))
+    key, cut = "sk-" + "a1B2c3D4" * 5, "word " * (papers.BIT // 5 - 2)
+    check("nor a key: in a long text, at a cut, in a short row, or put together from two rows", lambda: not any(key in t for rows in ([("", cut * 3 + key + " paid", "")], [("", cut + "bearer " + key[3:], "")], [("", key, ""), ("", cut + "a", "")],
+                                                                                                                           [("", cut * 2 + "a", ""), ("", "the key " + key, "")], [("", "paid", "Key " + key)]) for _, t in papers.bits(rows)) and key[3:] not in str(papers.bits([("", cut + "bearer " + key[3:], "")])))
+    for label in ("Authorization:\nBasic ", "Authorization: Basic\n ", "Bearer\n"):
+        joined = label + key[3:] + " " + cut * 2
+        check("a folded header stays private even across a cut", lambda: key[3:] not in str(papers.bits([("", joined, "")])))
+    check("unrelated rows stay separate", lambda: papers.safe("First page\nAnother example") == "First page\nAnother example")
     check("nor does the heading give it away", lambda: "4111" not in papers.bits([(papers.under(card), "paid", "")])[0][0])
     import xml.etree.ElementTree as ET
     title = "Review " + "x" * 65 + " " + card
