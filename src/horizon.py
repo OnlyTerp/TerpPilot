@@ -838,15 +838,22 @@ END_ACTION = r"(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by)"
 END_OPTION = r"(?:if (?:at all )?possible|if (?:you|we) can|if (?:you|we) get the chance)"
 END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
 END_PREFIX = rf"(?:{END_OPTION}|preferably|ideally|try to|aim to),? (?:please )?"
-END_TAIL = rf"(?=[,.!?;:]|$| (?:and|then|but|please|for me|{END_LINK})\b)"
-AFTER_END = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?{END_TAIL}", re.I)
+END_TAIL = rf"(?:[,.!?;:]|$| (?:and|then|but|please|for me|{END_LINK})\b)"
+AFTER_END = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?(?={END_TAIL})", re.I)
 END_CHOICE = r"(?:a )?(?:checkmate|(?:draw by )?(?:stalemate|repetition|agreement|insufficient material))"
-# An uninterrupted list shares its qualifier. A fallback can have its own.
-END_LIST = rf"{END_CHOICE}(?:, {END_CHOICE})*(?:,? or {END_CHOICE})?(?: will do)?"
+END_ITEM = rf"(?:{END_ACTION} )?{END_CHOICE}"
+# Only an explicit alternative connects a list. A comma alone can start
+# another instruction, even a rejection of the next outcome.
+END_LIST = rf"{END_CHOICE}(?:(?:, {END_ITEM})*,? or {END_ITEM}(?={END_TAIL}| (?:will do|{END_OPTION})\b))?(?: will do)?"
 END_CONDITION = re.compile(rf"\b({END_PREFIX})?{END_ACTION} (?=(?:a )?(?:checkmate|stalemate|draw by )){END_LIST}\b", re.I)
 END_FALLBACK = re.compile(
     rf"[,.;:]? {END_LINK},? (?:please )?({END_PREFIX})?(?:{END_ACTION} )?{END_LIST}"
     rf"(?={END_TAIL}| {END_OPTION}\b)", re.I)
+# A condition in an explanation or a request to report the result cannot
+# introduce an additional requirement for how the game must end.
+END_MENTION = re.compile(
+    r"\b(?:if|when|whether|unless|in case|how|why) (?:(?:you|we|i|they|it|the (?:game|match)) )?"
+    r"(?:(?:can|could|did|do|should|might|happen to|manage to|eventually|actually|ever|also) )*$", re.I)
 END_REASON = re.compile(
     r"\b(checkmate|stalemate|time(?:out)?|resignation|resign(?:ed|s)|forfeit|abandonment|"
     r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
@@ -857,6 +864,9 @@ def required_endings(text):
     A later independent instruction starts with an empty set of choices."""
     cursor = 0
     while part := END_CONDITION.search(text, cursor):
+        if END_MENTION.search(text, cursor, part.start()):
+            cursor = part.end()
+            continue
         choices, required = [], 0
         while part:
             choices.extend(END_REASON.findall(part[0].casefold()))

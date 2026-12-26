@@ -757,6 +757,21 @@ class Turns(unittest.TestCase):
             w.mark(line + "\nOpponent is thinking")
             self.assertFalse(horizon.result(dict(proof=[dict(shows=claim)]), w))
 
+    def test_report_conditions_and_exclusions_are_not_choices(self):
+        for tail in ["stalemate doesn’t count", "stalemate is not allowed", "stalemate would be a failure"]:
+            result = horizon.ending_mismatch("Play chess and end with checkmate, " + tail, ["Draw by stalemate"])
+            self.assertEqual(result[0], "fail", tail)
+        permitted = "Play chess until checkmate or stalemate."
+        for extra in ["If you end with checkmate, tell me how you did it.",
+                      "Tell me whether you end with checkmate.", "When you win by checkmate, report it."]:
+            self.assertIsNone(horizon.ending_mismatch(permitted + " " + extra, ["Draw by stalemate"]), extra)
+        first = "Play chess and end with checkmate if possible, otherwise "
+        for alternatives in ["stalemate or end in a draw by repetition",
+                             "end in stalemate, repetition, or end in a draw by agreement"]:
+            self.assertIsNone(horizon.ending_mismatch(first + alternatives + ", if possible.", ["White won on time"]))
+            self.assertIsNone(horizon.ending_mismatch(first + alternatives, ["Draw by repetition"]))
+            self.assertEqual(horizon.ending_mismatch(first + alternatives, ["White won on time"])[0], "fail")
+
     def test_advice_qualifies_its_own_list_of_endings(self):
         first = "Play chess and end with checkmate if possible"
         two = first + ", otherwise stalemate, if possible"
