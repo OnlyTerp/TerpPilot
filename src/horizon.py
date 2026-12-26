@@ -74,16 +74,43 @@ CONDITION = re.compile(
     r"|(?:don['’]t|do not|never|not to|without) (?:finish(?:ing)?|complet(?:e|ing)|keep (?:on )?playing"
     r"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b", re.I)
 EARLY_END = re.compile(r"\b(?:until|till) (?!(?:" + OWNER_STOP + "|" + GAME_END + "))", re.I)
-# A deadline is separate from the choice of ending. Scope bare "by" and
-# "before" to the game or a new clause so tactical advice stays intact.
+# Only the play directive sets the game horizon. A report can ask about
+# outcomes, and reports and analysis can have their own timing. Recognize
+# complete objects only. A separate command or unknown 'or' stays intact.
+TIME_REFERENCE = (
+    r"(?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|"
+    r"(?:(?!(?:and|then|but|or|stop|pause|quit|play|finish|until)\b)[\w'’-]+ ){0,4}"
+    r"(?:seconds?|minutes?|hours?|days?|weeks?|months?|time|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
+    r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
+REPORT_VERB = r"(?:report|tell me|show me|let me know)"
+DETAIL_END = r"(?![.,;!?]? or\b)(?=$|[.,;!?]| (?:and|but|then)\b)"
+DETAIL_TIME = rf" (?:at|by|within|before|after|no later than) {TIME_REFERENCE}"
+RESULT_REASON = r"(?:(?:by|on|in|with) )?(?:checkmate|stalemate|time|timeout|resignation|repetition|agreement|insufficient material)"
+RESULT_QUESTION = re.compile(
+    rf"\b{REPORT_VERB} (?:whether|if|how) (?:(?:you|i|we|they|it|the game) )?"
+    rf"(?:win|won|lose|lost|draw|drew|end|ended)(?: {RESULT_REASON})?"
+    rf"(?: or (?:win|lose|draw|{RESULT_REASON}))*(?:{DETAIL_TIME})?{DETAIL_END}", re.I)
+TIMED_DETAIL = re.compile(
+    rf"\b(?P<detail>{REPORT_VERB} (?:who won|(?:the )?(?:final )?(?:score|result|winner))"
+    r"|(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match))"
+    rf"{DETAIL_TIME}{DETAIL_END}", re.I)
+
+
+def _play_terms(text):
+    """For matching only. Keep the report object and any limits on play."""
+    return TIMED_DETAIL.sub(r"\g<detail>", RESULT_QUESTION.sub("report the result", text))
+
+
+# Scope bare "by" and "before" to play or a new clause. "Within" must
+# introduce a time reference, since it can also describe a location.
 DEADLINE = re.compile(
     r"\b(?:(?:no|not|never) (?:any )?(?:later than|longer than|past|beyond|after)|at (?:the )?(?:very )?latest"
     r"|(?:is|as) (?:my |our |the )?(?:deadline|cut[- ]?off)|(?:deadline|cut[- ]?off) (?:is|of|at)"
-    r"|(?:at|past) (?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|noon|midnight|sunset|sunrise|dusk|dawn|(?:my|our) (?:next )?\w+))\b"
+    rf"|(?:at|past|within) {TIME_REFERENCE})\b"
     r"|(?:^|[.,;:!?] |\b(?:but|or|and|then|chess|game|match|checkmate|stalemate|repetition|agreement|insufficient material"
     r"|be done|be finished|wrap (?:it )?up|finish|stop|pause|halt|quit|end) )"
     r"(?:please )?(?:by(?! (?:checkmate|stalemate|repetition|agreement|insufficient material"
-    r"|using|playing|opening|controlling|developing|attacking|defending|castling)\b)|within"
+    r"|using|playing|opening|controlling|developing|attacking|defending|castling)\b)"
     r"|before(?! (?:moving|making|choosing|playing|castling|attacking|you move)\b)"
     r"|(?:earlier|sooner) (?:if|when|once|than))\b", re.I)
 AWAY = re.compile(r"\bwhile (?:(?:i(?:'m| am)|we(?:'re| are)|you(?:'re| are)) )?(?:away|gone|out|busy|offline|asleep)\b", re.I)
@@ -472,7 +499,7 @@ class Watch:
 
 def chess(goal, window, talk):
     """A whole game, including 'win the game' after the owner named chess."""
-    command = order(goal)
+    command = _play_terms(order(goal))
     if recurring := RECURRING_TURN.fullmatch(command):
         command = recurring["game"] + (recurring["end"] or "")
     if DEADLINE.search(command) or AWAY.search(command):
@@ -926,7 +953,7 @@ def _ending_clauses(text):
 
 
 def required_endings(text):
-    for _, _, choices in _ending_clauses(text):
+    for _, _, choices in _ending_clauses(_play_terms(text)):
         if choices:
             yield choices
 
@@ -956,7 +983,7 @@ def ending(outcome, goal, talk, *, evidence=()):
         saw = "The game ended in a draw by " + outcome.split(" ", 2)[-1] + "."
     if problem := ending_mismatch(goal, evidence or [outcome]):
         return problem[0], saw + " " + problem[1]
-    request = order(goal)
+    request = _play_terms(order(goal))
     either = WIN_OR_DRAW.match(request)
     if not either and not re.search(r"\bwin\b(?! or lose\b)", request, re.I):
         return "done", saw
