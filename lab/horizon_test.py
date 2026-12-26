@@ -757,6 +757,32 @@ class Turns(unittest.TestCase):
             w.mark(line + "\nOpponent is thinking")
             self.assertFalse(horizon.result(dict(proof=[dict(shows=claim)]), w))
 
+    def test_end_preferences_do_not_require_an_optional_result(self):
+        for words, score, expected in (
+            (" and end with checkmate", "White won on time", "fail"),
+            (" and end with checkmate if possible", "White won on time", "done"),
+            (", if possible, end with checkmate", "White won on time", "done"),
+            (" until checkmate, then recap if possible", "White won on time", "fail"),
+            (" and end in stalemate, if you can.", "Draw by repetition", "done"),
+        ):
+            with self.subTest(words=words):
+                w = Stage(True)
+                w.mark("Your turn")
+                def click(row):
+                    w.did.append(row["label"])
+                    w.mark(score)
+                w.click = click
+                def plan(text):
+                    if not w.did:
+                        return [dict(do="click", id=w.buttons.index("e2") + 1), dict(do="look")]
+                    return [dict(do="done", expect=[dict(shows=score)])]
+                p, d = planner(w, plan)
+                result = p.run("Play chess" + words, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, ["Square e2"])
+                self.assertEqual(result["status"], expected)
+                if expected == "done":
+                    self.assertEqual(result["proof"], [dict(shows=score)])
+
     def test_move_is_not_the_game(self):
         w = Stage(True)
         calls = []

@@ -837,6 +837,9 @@ class Match:
 END_CONDITION = re.compile(
     r"\b(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by) (?:a )?(checkmate|stalemate)"
     r"(?: or (checkmate|stalemate))?\b", re.I)
+END_OPTION = r"(?:if (?:at all )?possible|if (?:you|we) can|if (?:you|we) get the chance)"
+BEFORE_END = re.compile(r"\b(?:" + END_OPTION + r"|preferably|ideally|try to|aim to),? $", re.I)
+AFTER_END = re.compile(r",? (?:" + END_OPTION + r")(?=[,.!?;:]|$| (?:and|then|but)\b)", re.I)
 END_REASON = re.compile(
     r"\b(checkmate|stalemate|time(?:out)?|resignation|resign(?:ed|s)|forfeit|abandonment|"
     r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
@@ -844,7 +847,10 @@ END_REASON = re.compile(
 
 def ending_mismatch(goal, lines):
     """A result can prove the game ended without proving the requested ending."""
-    request = END_CONDITION.search(order(goal))
+    text = order(goal)
+    # A preferred finish does not override a separate, unconditional request.
+    request = next((match for match in END_CONDITION.finditer(text)
+                    if not BEFORE_END.search(text, 0, match.start()) and not AFTER_END.match(text, match.end())), None)
     if not request:
         return None
     wanted = [word.casefold() for word in request.groups() if word]
