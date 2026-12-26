@@ -62,20 +62,25 @@ PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:
 
 
 RESTRICT_MOVES = re.compile(r"\b(?:(?:don['’]t|do not|never|not to) (?:make (?:a |any )?moves?|move|play|continue)|(?:avoid|stop) (?:making moves|playing|moving)) (?:unless|until|till|if|when|while|before)\b")
-WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))", re.I)
-SIDE = re.compile(r"\b(?:(?:i|you)(?:['’](?:m|re)| am| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)? as) (white|black)\b", re.I)
+WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or (?:lose|resign)\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))", re.I)
+SIDE = re.compile(r"(?:\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as)|(?:^|[,;] )playing as) (white|black)\b", re.I)
+SPEAKER = re.compile(r"\bi(?:['’]m| am| play)(?: playing)?(?: as)? (white|black)\b", re.I)
+WIN_OR_DRAW = re.compile(r"\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b", re.I)
+DRAW = re.compile(r"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$")
 OPPOSING = re.compile(r"\b(?:against|versus|vs\.?) (?:me|us)\b", re.I)
 WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out))\b")
 
 
 def win_shown(goal: str, result: str) -> bool:
     """A fresh result can prove the match ended without proving we won."""
-    if not WANTS_WIN.search(goal) or WON.match(result):
+    goal = flat(goal).casefold()
+    either = WIN_OR_DRAW.search(goal)
+    if WON.match(result) or (DRAW.fullmatch(result) if either else not WANTS_WIN.search(goal)):
         return True
-    # Playing against the speaker makes first-person colour claims ambiguous.
-    if OPPOSING.search(goal):
-        return False
-    sides = {side.casefold() for side in SIDE.findall(goal)}
+    # Keep the assigned side separate from a person playing against us.
+    sides = set(SIDE.findall(goal))
+    if not OPPOSING.search(goal):
+        sides.update(SPEAKER.findall(goal))
     if len(sides) != 1:
         return False
     side = sides.pop()
@@ -140,6 +145,11 @@ def table_history(rows: list[Row]) -> list[tuple[int, Row]]:
         n, black = int(index[1]), index[2] == "..."
         if moves not in (1, 2) or black and moves != 1:
             continue
+        if previous < 0:
+            # Two histories separated by another control are not one score.
+            compact = [j for j, v in enumerate(cells) if rows[j].kind == "text" and HISTORY.fullmatch(v)]
+            if compact and compact[-1] != i - 1:
+                return []
         same = black and n == last and found and found[-1][0] == 2 * n - 1
         if previous >= 0 and (previous != i or n != last + 1 and not same):
             return []
