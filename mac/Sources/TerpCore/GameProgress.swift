@@ -29,11 +29,12 @@ enum ChessMatch {
     private static let onMove = Rule(#"\bon (?:the |my |your )?(?:\#(number)[- ]){1,5}move\b"#, .caseInsensitive)
     // A duration ending at a phase is a limit. Tactics at that phase
     // ("trade queens at the start of the middlegame") are not a handoff.
-    private static let phaseLimit = Rule(#"\b(?:until|till|through|to|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|against|with|on|in)\b)))"#, .caseInsensitive)
+    private static let phaseLimit = Rule(#"\b(?:until|till|through|to|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))"#, .caseInsensitive)
     private static let handBack = Rule(#"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b"#, .caseInsensitive)
     private static let tactic = Rule(#"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) \#(endpoint)"#, .caseInsensitive)
     private static let carryOut = Rule(#"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b"#, .caseInsensitive)
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
+    private static let mateAdvice = Rule(#"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]\#(number)\b(?: moves?\b)?"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:check)?mate[ -]in[ -]\#(number)\b|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
@@ -48,7 +49,12 @@ enum ChessMatch {
               !part.has(openingStyle.replace(openingAdvice.replace(limit, "$1"), " ")) else { return false }
         // Strip only an independent instruction with its own action. The
         // words "stop on your fifth move" are still an explicit limit.
-        let scope = execute ? command : adviceAt.replace(tactic.replace(strategy.replace(command, " "), " "), " ")
+        var scope = command
+        if !execute {
+            for advice in [strategy, tactic, adviceAt, mateAdvice] {
+                scope = advice.replace(scope, " ")
+            }
+        }
         guard !numberedEnd.has(scope), !short.has(execute ? scope : onMove.replace(scope, " ")) else { return false }
         return name.has(line) || s?.bundle == "com.apple.Chess" || name.has(s?.host ?? "") || name.has(s?.title ?? "")
     }
