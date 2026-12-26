@@ -137,6 +137,77 @@ import Testing
         #expect(ears.finish(first) == nil)
     }
 
+    private func segment(_ start: Int64, _ end: Int64) -> CMTimeRange {
+        CMTimeRange(start: CMTime(value: start, timescale: 1000), end: CMTime(value: end, timescale: 1000))
+    }
+
+    @Test func aBorrowedHoldRejectsSpeechThatBeganBeforeKeyDown() throws {
+        let ears = Ears()
+        ears.pretendCall(at: CMTime(value: 1, timescale: 1))
+        let previous = ears.age
+        #expect(ears.beginHold())
+        #expect(ears.age == previous + 1)
+        ears.got("Stop", segment(800, 1500), false)
+        ears.got("Stop!", segment(800, 1500), true)
+        ears.got("Too early.", segment(974, 1500), true)
+        #expect(ears.latest == nil && !ears.pendingSpeech)
+        ears.got("Fresh words.", segment(1000, 1600), true)
+        let fresh = try #require(ears.latest)
+        ears.finishCapture(continuingCall: true)
+        #expect(ears.finish(fresh) == "Fresh words.")
+        ears.resumeCall()
+        ears.got("Late hold revision.", segment(1100, 2000), true)
+        #expect(ears.latest == nil && !ears.needsAnswerHold)
+        ears.got("Next request.", segment(1650, 2300), true)
+        #expect(ears.latest?.text == "Next request.")
+    }
+
+    @Test func aHoldKeepsClockSlackWithoutChangingOrdinaryCuts() {
+        let held = Ears(), call = Ears(), at = CMTime(value: 1, timescale: 1)
+        held.pretendCall(at: at)
+        #expect(held.beginHold())
+        held.got("At the tolerance.", segment(975, 1500), true)
+        #expect(held.latest?.text == "At the tolerance.")
+        call.pretendCall(at: at)
+        call.cut()
+        call.got("Still part of this request.", segment(800, 1500), true)
+        #expect(call.latest?.text == "Still part of this request.")
+    }
+
+    @Test func aHoldCannotTakeOverPendingSpeechOrAnAnswer() async {
+        let ears = Ears()
+        #expect(!ears.beginHold())
+        ears.pretendCall()
+        let pending = ears.pretend("Open Mail.")
+        #expect(!ears.beginHold())
+        #expect(ears.latest === pending && ears.age == pending.age)
+        ears.cut(question: true)
+        let question = ears.age
+        #expect(!ears.beginHold() && ears.age == question)
+        ears.answered()
+        ears.muted = true
+        #expect(!ears.beginHold())
+        ears.muted = false
+        #expect(ears.beginHold())
+        ears.finishCapture(continuingCall: true)
+        #expect(!ears.beginHold())
+        await ears.stop()
+        #expect(!ears.beginHold())
+    }
+
+    @Test func aHoldCannotEraseBufferedServerAudio() async {
+        let ears = Ears(recognize: { _, _, _ in "Buffered speech." })
+        ears.pretendCall()
+        ears.configureSpeechServer(SpeechServerConfig(enabled: true), key: "")
+        #expect(ears.beginBatch())
+        let age = ears.age
+        ears.capture([Float](repeating: 0.2, count: 4000), age: age)
+        #expect(!ears.beginHold() && ears.age == age)
+        await ears.flush()
+        #expect(ears.latest?.text == "Buffered speech.")
+        await ears.stop()
+    }
+
     @Test func heldCallCannotResumeAfterStop() async {
         let ears = Ears()
         let (wait, gate) = AsyncStream<Void>.makeStream()

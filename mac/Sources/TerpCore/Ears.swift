@@ -107,6 +107,17 @@ public final class Ears: @unchecked Sendable {
             return receipt
         }
     }
+
+    /// A listening call in the microphone-free rehearsal. No tap or recognizer.
+    public func pretendCall(at position: CMTime = .zero) {
+        lock.withLock {
+            guard !live else { return }
+            closeLocked()
+            live = true; failed = false; accepting = true; answering = false
+            clock = position; told = .zero; from = .zero; hard = .zero
+            kept.removeAll(); seen.removeAll(); telling = Telling()
+        }
+    }
     #endif
     /// Deliver server utterances in capture order, on the same actor that consumes
     /// them. The final word, for example “stop”, can be a command on its own.
@@ -332,7 +343,7 @@ public final class Ears: @unchecked Sendable {
         let new: (String, Int)? = lock.withLock {
             if let session, session != sessionID || failed || _muted { return nil }
             let slack = CMTime(value: 1, timescale: 40)
-            if range.start < hard - slack { return nil }                // words from before a question are no answer to it, not even in part
+            if range.start < hard - slack { return nil }                // never split an earlier phrase into an answer or held dictation
             guard let text = left(raw, range.start, range.end, final) else { return nil }
             told = max(told, range.end)
             let piece = Piece(raw: raw, text: text, start: range.start, end: range.end)
@@ -425,6 +436,28 @@ public final class Ears: @unchecked Sendable {
         _ = cut(nil, question: false, tell: false, expecting: nil, answered: true)
     }
 
+    /// Finish any buffer already converting before borrowing an idle call.
+    /// An ordinary cut can keep a revised tail. A hold owns only new speech.
+    public func beginHold() -> Bool {
+        let boundary = converting.withLock {
+            lock.withLock { () -> (SpeechAnalyzer?, CMTime)? in
+                guard live, accepting, !failed, !_muted, !answering, !answerKey, !pendingSpeechLocked else { return nil }
+                separateHoldLocked()
+                return (analyzer, clock)
+            }
+        }
+        guard let (a, at) = boundary else { return false }
+        if let a, at > .zero { Task { try? await a.finalize(through: at) } }
+        return true
+    }
+
+    /// Both edges of a borrowed hold separate audio without changing the answer mode.
+    private func separateHoldLocked() {
+        hard = max(clock, told); from = hard
+        invalidateBatch()
+        kept.removeAll(); seen.removeAll(); preRoll.removeAll(); telling = Telling()
+    }
+
     /// Closing admission does not cancel a tap that has already entered.
     /// Only a held press that borrowed a live, idle call may resume it.
     private var borrowed: UInt64?
@@ -439,9 +472,7 @@ public final class Ears: @unchecked Sendable {
         lock.withLock {
             guard borrowed == sessionID, live, !failed, !_muted, !answering else { return }
             borrowed = nil
-            hard = max(clock, told); from = hard
-            invalidateBatch()
-            kept.removeAll(); seen.removeAll(); preRoll.removeAll(); telling = Telling()
+            separateHoldLocked()
             accepting = true
         }
     }
