@@ -1,6 +1,20 @@
 import AppKit
 import ApplicationServices
 
+extension Row {
+    /// The prefix and the check for later edits must come from the very same AX value.
+    mutating func clipField() {
+        let start = value.prefix(AXScreen.most)
+        clippedTextHash = start.endIndex == value.endIndex ? nil : value.hashValue
+        if clippedTextHash != nil { value = String(start) }
+    }
+
+    func matchesField(_ text: String) -> Bool {
+        guard let clippedTextHash else { return value == text }
+        return text.hasPrefix(value) && text.hashValue == clippedTextHash
+    }
+}
+
 /// Small helpers around the C interface.
 public enum AX {
     /// Only for the practice window. A window of this very process has to be worked on the main thread; other apps see to that themselves.
@@ -280,7 +294,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
                 if label.isEmpty { for k in n.kids where more() { if let c = node(k) { walk(k, c, web: web, depth: depth + 1, clip: clip) } }; return }
                 chosen = nil
             case .field, .area:
-                value = String((n.value as? String ?? "").prefix(Self.most)); chosen = nil
+                value = n.value as? String ?? ""; chosen = nil
                 if label.isEmpty, let t = AX.element(e, kAXTitleUIElementAttribute) { label = ((AX.get(t, kAXValueAttribute) as? String) ?? AX.string(t, kAXTitleAttribute) ?? "").flat }
             case .checkbox, .radio, .tab:
                 chosen = (n.value as? NSNumber).map { $0.intValue != 0 } ?? chosen
@@ -307,6 +321,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
                 let id = number(e)
                 found[id] = e
                 out.append(Row(id: id, kind: kind, label: label, value: value, hint: n.hint, selected: chosen, enabled: n.enabled, frame: n.frame!.intersection(clip), url: n.url, web: web))
+                if kind.holdsText { out[out.count - 1].clipField() }
                 if let rowName { out[out.count - 1].nameParts = rowName }
                 if chosenFolder { out[out.count - 1].completion = completion?.joined(separator: ", ") ?? n.original }
             }
