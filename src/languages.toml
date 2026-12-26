@@ -737,6 +737,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 [es.says]
 "Nothing answers at {}. I go on when it is back." = "No hay respuesta en {}. Continuaré cuando vuelva a responder."
 "{} cannot be reached. I go on when it is back." = "No puedo conectar con {}. Continuaré cuando vuelva la conexión."
+"Nothing answers at your model server. I go on when it is back." = "Tu servidor de modelos no responde. Continuaré cuando vuelva a responder."
+"Your model server cannot be reached. I go on when it is back." = "Tu servidor de modelos no responde. Continuaré cuando vuelva a responder."
 "It is back. Going on" = "Ya hay conexión. Continúo."
 "Nobody answered, so {}" = "Nadie respondió. {}"
 "Page {}." = "Página {}."
@@ -1623,6 +1625,8 @@ every = ["jeden {d}", "{d}s"]
 [de.says]
 "Nothing answers at {}. I go on when it is back." = "Unter {} antwortet nichts. Sobald es wieder geht, mache ich weiter."
 "{} cannot be reached. I go on when it is back." = "{} ist nicht erreichbar. Sobald es wieder geht, mache ich weiter."
+"Nothing answers at your model server. I go on when it is back." = "Dein Modellserver antwortet nicht. Sobald es wieder geht, mache ich weiter."
+"Your model server cannot be reached. I go on when it is back." = "Dein Modellserver antwortet nicht. Sobald es wieder geht, mache ich weiter."
 "It is back. Going on" = "Es geht wieder. Ich mache weiter."
 "Nobody answered, so {}" = "Niemand hat geantwortet. {}"
 "Page {}." = "Seite {}."
@@ -2509,6 +2513,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 [fr.says]
 "Nothing answers at {}. I go on when it is back." = "Pas de réponse de {}. Je reprendrai dès que la connexion sera rétablie."
 "{} cannot be reached. I go on when it is back." = "{} est inaccessible. Je reprendrai dès que la connexion sera rétablie."
+"Nothing answers at your model server. I go on when it is back." = "Ton serveur de modèles ne répond pas. Je reprendrai dès que la connexion sera rétablie."
+"Your model server cannot be reached. I go on when it is back." = "Ton serveur de modèles ne répond pas. Je reprendrai dès que la connexion sera rétablie."
 "It is back. Going on" = "La connexion est rétablie. Je reprends."
 "Nobody answered, so {}" = "Personne n'a répondu. {}"
 "Page {}." = "Page {}."
@@ -3397,6 +3403,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 [pt.says]
 "Nothing answers at {}. I go on when it is back." = "Sem resposta em {}. Continuo quando voltar a responder."
 "{} cannot be reached. I go on when it is back." = "Não consigo alcançar {}. Continuo quando a conexão voltar."
+"Nothing answers at your model server. I go on when it is back." = "Seu servidor de modelos não responde. Continuo quando voltar a responder."
+"Your model server cannot be reached. I go on when it is back." = "Seu servidor de modelos não responde. Continuo quando voltar a responder."
 "It is back. Going on" = "A conexão voltou. Vou continuar."
 "Nobody answered, so {}" = "Ninguém respondeu. {}"
 "Page {}." = "Página {}."
@@ -4282,6 +4290,8 @@ every = ["ogni {d}", "tutti i {d}"]
 [it.says]
 "Nothing answers at {}. I go on when it is back." = "Nessuna risposta da {}. Riprenderò quando risponderà di nuovo."
 "{} cannot be reached. I go on when it is back." = "{} non è raggiungibile. Riprenderò appena tornerà disponibile."
+"Nothing answers at your model server. I go on when it is back." = "Il tuo server dei modelli non risponde. Riprenderò quando risponderà di nuovo."
+"Your model server cannot be reached. I go on when it is back." = "Il tuo server dei modelli non risponde. Riprenderò quando risponderà di nuovo."
 "It is back. Going on" = "La connessione è tornata. Riprendo."
 "Nobody answered, so {}" = "Nessuno ha risposto. {}"
 "Page {}." = "Pagina {}."

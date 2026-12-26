@@ -30,7 +30,7 @@ def away():
             e, tries, shown = app.line.Away(("Zebra", host, 1)), iter((False, True)), []
             e.back = lambda *a: next(tries)
             s = Fake(terppilot=Fake(halted=False), log=lambda *a, **k: None, push=lambda **k: shown.append(k["text"]), speak=lambda text: None)
-            check(f"{c}: waiting for {host} and going on in his language", app.Session.wait_for(s, e) and len(shown) == 2 and "Zebra" in shown[0] and str(e) not in shown[0] and "I go on" not in shown[0] and "It is back" not in shown[1], shown)
+            check(f"{c}: waiting for {host} and going on in his language", app.Session.wait_for(s, e) and len(shown) == 2 and ("xample.test" in shown[0]) == (host != "localhost") and "model server" not in shown[0] and str(e) not in shown[0] and "I go on" not in shown[0] and "It is back" not in shown[1], shown)
     pilot.tongue.use("en")
 
 
