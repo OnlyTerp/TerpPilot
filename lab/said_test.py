@@ -224,7 +224,7 @@ SCENES = [      # the page, what else is there, and the sentences
                      "Copy the order numbers and totals from this page into the spreadsheet.|Make a pie chart of these numbers."),
     ("orders", talk("add an order for Ada, two brass gears", "Added Ada's order for two brass gears."), "No wait, make that four."),
     ("social", after("set a timer for ten minutes for the pasta", "Okay, ten minutes, for the pasta."), "No wait, make that twelve."),
-    ("social", calendar, "What does my day look like?|When is my next meeting?"), ("social", notices, "What did I miss?|Tell me when Sam writes.|When Sam writes, read it to me.|Anything from Sam?"),
+    ("social", calendar, "What does my day look like?|When is my next meeting?|Find 45 minutes tomorrow, leaving ten minutes around each meeting.|Find 45 minutes tomorrow from nine to noon, leaving ten minutes around each meeting."), ("social", notices, "What did I miss?|Tell me when Sam writes.|When Sam writes, read it to me.|Anything from Sam?"),
     ("social", obs, "Am I live?"), ("social", skill, "Use my release notes skill on this page."), ("social", quicklist, "Skip the tips"),
     ("social", talk("I am making a video course for streamers", "Nice. What will be in it?", "forty short lessons about editing"), "Ask Claude and Codex what we should charge, and tell me where they disagree."),
     ("social", talk("find the newest file in my downloads", "The newest is lease.pdf."), "Ask Codex what we did last"),
