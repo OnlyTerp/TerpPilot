@@ -251,6 +251,19 @@ def variables():
         check("  with a warning when a key goes there in the clear", [parts.bare(f()) for f in (openai_, claude, plan)] == ["one.example.com", "", ""], 0)
         os.environ["ANTHROPIC_BASE_URL"] = "https://two.example.com/v1?team=1"; check("  whatever hangs on that address", parts.goes(plan()).startswith("two.example.com,"), parts.goes(plan()))
         check("  an address in the setup, a model at home and ChatGPT's plan have nothing to do with it", [parts.redirected(m) for m in (other(), mine(use="local", model="m"), mine(use="chatgpt"))] == [("", "")] * 3, 0)
+        os.environ.update(OPENAI_BASE_URL="https://API.MARTLLM.COM/v1?team=hidden", ANTHROPIC_BASE_URL="https://api.martllm.com")
+        for f, name in ((openai_, "OPENAI_BASE_URL"), (claude, "ANTHROPIC_BASE_URL"), (plan, "ANTHROPIC_BASE_URL")):
+            told = parts.goes(f())
+            check(f"  {name} names the independent seller too", "independent seller" in told and name in told and "hidden" not in told, told)
+        home = mine(use="local", model="m")
+        for role in ("brain", "thinker", "helper", "spare"):
+            s_ = dict(setup(""), brain=home, thinker=home, voice=dict(use="none"), addons=dict(use=[]))
+            s_[role] = openai_()
+            text = parts.leaves(s_)
+            check(f"  a seller reached through Windows as {role} gets the same warning", "independent seller" in text and "has not verified" in text and "Verified providers only" in text, text)
+        os.environ["OPENAI_BASE_URL"] = "https://api.martllm.com.example.test/v1"
+        check("  a longer host is somebody else", parts.goes(openai_()) == "api.martllm.com.example.test, as OPENAI_BASE_URL in Windows says", parts.goes(openai_()))
+        check("  an explicit gateway is still the only destination", parts.goes(other()) == "127.0.0.1", parts.goes(other()))
         os.environ.update(OPENAI_ORG_ID="org-1", OPENAI_PROJECT_ID="proj-1", OPENAI_API_KEY="k", TERP_OTHER_KEY="k", OPENAI_BASE_URL=at + "/v1")
         for name, m, want in ("another service", other(), None), ("a model at home", mine(use="local", model="m", address=at + "/v1"), None), ("OpenAI, wherever that is", openai_(), "org-1"):
             brain.made(m, "Rules.", False).ask("Hi"); h = lower(Pretend.got[-1][1]); check(f"  the numbers of his OpenAI account: {name}", (h.get("openai-organization"), h.get("openai-project")) == (want, want and "proj-1"), h)

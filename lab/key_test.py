@@ -177,6 +177,60 @@ def trying():
     HIS["K_KEY"] = RIGHT; check("  a key that he has just replaced in Windows counts, not the old one of this window", rows(WRONG)[:2] == [(True, True)] * 2 and RIGHT not in json.dumps(doctor.rows), doctor.rows); HIS.clear()
 
 
+def destinations():
+    """The native Anthropic client takes no address from the setup. Never silently use another one."""
+    from unittest.mock import patch
+    proxy = "https://models.company.example/v1"
+    conflict = dict(use="api", maker="anthropic", address=proxy, key="WORK_KEY", model="m1", effort="low")
+
+    def refused(do):
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                do()
+        except (parts.Wrong, SystemExit) as e:
+            text = out.getvalue() + str(e)
+            return "anthropic" in text and "-Address" in text and proxy not in text
+        return False
+
+    def setup(*flags, old="", name="WORK_KEY", answers=()):
+        args = ["configure.py", "--brain", "api", "--maker", "anthropic", "--key", name, *flags]
+        with patch.object(sys, "argv", args), patch.object(Path, "read_text", return_value=old), patch.object(builtins, "input", side_effect=answers):
+            return refused(configure.main)
+
+    for base in ("", "https://different.example"):
+        with patch.dict(os.environ, ANTHROPIC_BASE_URL=base, OPENAI_BASE_URL="https://other.example/v1"), \
+                patch.object(parts, "key", return_value="pretend") as key, patch.object(configure, "fetched", return_value=dict(data=[dict(id="m1")])) as fetch, \
+                patch.object(configure, "write") as save, patch.object(configure, "look") as look, \
+                patch.object(brain, "AnthropicBrain") as native, patch.object(brain, "OpenBrain") as compatible:
+            check("Anthropic and an explicit gateway stop before discovery", setup("--address", proxy) and setup("--address", proxy, "--yes"))
+            check("  an unknown key cannot prompt for an unsupported address", setup("--voice", "none"))
+            check("  a conflicting file is not replaced", setup("--yes", "--voice", "none", old=configure.written(dict(brain=conflict)), name="ANTHROPIC_API_KEY"))
+            check("  the file, a probe and a supplied runtime setup all refuse it",
+                  all(refused(f) for f in (lambda: parts.read(said=dict(brain=conflict)), lambda: configure.tried(conflict), lambda: brain.made(conflict, "", False))))
+            check("  no discovery, key lookup, request, client or save", not any(x.called for x in (look, key, fetch, native, compatible, save)))
+            with patch.object(parts, "key", return_value="") as discovered:
+                other = str(len(configure.SERVICES) + 3)       # Anthropic, OpenAI, the known gateways, another service
+                check("  typing another service stops after discovery, before reading its key",
+                      setup("--voice", "none", name="", answers=[other, proxy, "WORK_KEY"])
+                      and not any(c.args[0] == "WORK_KEY" for c in discovered.call_args_list) and not fetch.called and not save.called)
+
+            args = types.SimpleNamespace(key="ANTHROPIC_API_KEY", maker="anthropic", address="", model="m1", yes=True)
+            m = parts.read(said=dict(brain=configure.api(args)))["brain"]
+            brain.made(m, "", False)
+            url = (base or "https://api.anthropic.com") + "/v1/models?limit=1000"
+            check("native setup still probes Anthropic or its configured base", fetch.call_args.args == (url, "pretend", "anthropic") and native.called)
+            fetch.reset_mock()
+            with patch.object(configure, "typed", side_effect=[proxy]), patch.object(configure, "fetched", side_effect=OSError) as failed:
+                args.yes = False
+                check("a replacement address after a failed probe cannot retry the old destination", refused(lambda: configure.api(args)) and failed.call_count == 1)
+            args.key, args.maker, args.address, args.yes = "WORK_KEY", "openai", proxy, True
+            m = parts.read(said=dict(brain=configure.api(args)))["brain"]
+            brain.made(m, "", False)
+            check("the explicit compatible gateway wins in setup and at runtime", fetch.call_args_list[0].args == (proxy + "/models", "pretend", "openai")
+                  and all(c.args[0] == proxy + "/models" for c in fetch.call_args_list) and compatible.call_args.args[2] == proxy)
+
+
 def together():
     """What he has already, what he names, and where a key goes. Every address here is this PC under other names; what would be sent is written down instead."""
     sent = []; real, look = configure.fetched, configure.look; configure.look = lambda *a, **k: dict(claude="in", chatgpt="in", card=0, keys=[], servers=[])
@@ -208,6 +262,38 @@ def together():
     r, said, to = run("--key", "GROQ_API_KEY", "--model", "m1", "--yes", had='[brain]\nuse = "api"\nmaker = "anthropic"\nkey = "ANTHROPIC_API_KEY"\n'); check("  nor another one's key to Anthropic", to == {("api.groq.com", "GROQ_API_KEY")}, (r, to))
     proxy = "https://models.company.example/v1"
     custom = his.replace(groq, proxy)
+    for key in ("NOTOPENAI_API_KEY", "GROQISH_API_KEY", "MY_ANTHROPIC_OPENAI_KEY", "OPENROUTER_API_KEY_2", "GOOGLE_KEY_FROM_WORK", "OTHER_API_TOKEN", "UNRELATED_VARIABLE", "OTHER_KEY", "MARTLLM_KEY", "MARTLLM_API_KEY"):
+        os.environ[key] = "v-" + key
+        for old in ("", his):
+            r, said, to = run("--brain", "api", "--key", key, "--model", "m1", "--yes", had=old)
+            check(f"  {key} cannot pick a destination or inherit Groq", isinstance(r, SystemExit) and "-Address" in said and not sent
+                  and (parts.FILE.read_text("utf-8") == old if old else not parts.FILE.exists()), (r, said, to))
+        r, said, to = run("--brain", "api", "--key", key, "--model", "m1", "--address", proxy, "--yes", had=his)
+        check(f"  an explicit gateway for {key} wins", to == {("models.company.example", key)} and r["address"] == proxy, (r, said, to))
+        del os.environ[key]
+    for key in ("MARTLLM_API_KEY", "OTHER_API_TOKEN"):
+        os.environ[key] = "v-" + key
+        r, said, to = run("--key", key, "--model", "m1", "--yes", had=custom)
+        check(f"  {key} does not go to a previous gateway", isinstance(r, SystemExit) and "-Address" in said and not sent, (r, said, to))
+        del os.environ[key]
+    for key, maker in (("ANTHROPIC_API_KEY", "openai"), ("GROQ_API_KEY", "anthropic"), ("WORK_KEY", "anthropic"), ("OPENAI_API_KEY", "other")):
+        r, said, to = run("--brain", "api", "--key", key, "--maker", maker, "--model", "m1", "--yes")
+        check(f"  {maker} alone cannot redirect {key}", isinstance(r, SystemExit) and not sent and not parts.FILE.exists(), (r, said, to))
+    r, said, to = run("--brain", "api", "--maker", "openai", "--model", "m1", "--yes")
+    check("  OpenAI setup defaults to its own key", to == {("api.openai.com", "OPENAI_API_KEY")}, (r, said, to))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--model", "m1", answer=["", proxy])
+    check("  Enter alone cannot send a key with an unknown name to OpenAI", to == {("models.company.example", "WORK_KEY")}, (r, said, to))
+    os.environ["KEY_FROM_WORK"] = "v-KEY_FROM_WORK"
+    for old, host in ((his, "api.groq.com"), (custom, "models.company.example"), ('[brain]\nuse="api"\nmodel="m2"\neffort="high"\n', "api.anthropic.com"),
+                      ('[brain]\nuse="api"\nmaker="openai"\nmodel="m2"\neffort="high"\n', "api.openai.com")):
+        r, said, to = run("--key", "KEY_FROM_WORK", "--yes", had=old)
+        check(f"  a custom replacement keeps {host} and its settings", to == {(host, "KEY_FROM_WORK")} and r["model"] == "m2" and r["effort"] == "high", (r, said, to))
+    del os.environ["KEY_FROM_WORK"]
+    for key in ("GROQ_API_KEY_2", "GROQ_API_TOKEN"):
+        os.environ[key] = "v-" + key
+        r, said, to = run("--key", key, "--yes", had=his)
+        check(f"  {key} can keep its own service and model", to == {("api.groq.com", key)} and r["model"] == "m2", (r, said, to))
+        del os.environ[key]
     for key, host in (("GROQ_API_KEY", "api.groq.com"), ("GOOGLE_API_KEY", "generativelanguage.googleapis.com"),
                       ("OPENAI_API_KEY", "api.openai.com"), ("ANTHROPIC_API_KEY", "api.anthropic.com")):
         r, said, to = run("--key", key, "--model", "m1", "--yes", had=custom)
@@ -303,6 +389,6 @@ def starting():
     HIS["LATE_API_KEY"] = RIGHT; check("he sets it: it starts by itself", until(lambda: bool(last("ready"))), seen[-2:]); check("  and shows it to nobody", RIGHT not in repr(seen)); parts.variables = had
 
 
-for part in found, shapes, setting_up, trying, together, starting: part()
+for part in found, shapes, setting_up, trying, destinations, together, starting: part()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))
