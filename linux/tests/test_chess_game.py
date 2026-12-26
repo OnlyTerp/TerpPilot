@@ -133,6 +133,81 @@ def test_recurring_turn_does_not_erase_limits_or_grant_permission(goal):
     assert not game.requested(goal)
 
 
+@pytest.mark.parametrize("goal, result, ok", [
+    ("Play chess until checkmate", "white won by timeout", False),
+    ("Play chess until checkmate", "checkmate", True),
+    ("Play chess till checkmate", "you lost by checkmate", True),
+    ("Play chess and stop after checkmate", "you won", False),
+    ("Win this chess game as White until checkmate", "1-0", False),
+    ("Win this chess game as White until checkmate", "black won by checkmate", False),
+    ("Win this chess game as White until checkmate", "white won by checkmate", True),
+    ("Play chess until stalemate", "draw by agreement", False),
+    ("Play chess until stalemate", "½-½", False),
+    ("Play chess until stalemate", "you won by checkmate", False),
+    ("Play chess until stalemate", "draw by stalemate", True),
+    ("Play chess and pass control to me after stalemate", "stalemate", True),
+    ("Play chess and win or draw by stalemate", "you won by timeout", True),
+])
+def test_requested_ending_requires_its_own_proof(goal, result, ok):
+    assert game.requested(goal)
+    assert game.win_shown(goal, result) == ok
+    match = game.Match(goal)
+    s = FakeScreen([row(1, "text", "Your turn")], app="Chess")
+    assert match.read(game.Board(s, None))[0] == "play"
+    match.moved = True
+    s.swap(1, label=result)
+    assert match.read(game.Board(s, None))[0] == "wait"
+    status, report = match.read(game.Board(s, None))
+    assert status == ("done" if ok else "unproven")
+    assert result in report.casefold()
+    if not ok and "win" not in goal.casefold():
+        assert ("stalemate" if "stalemate" in goal else "checkmate") in report.casefold()
+        assert "verify a win" not in report
+
+
+@pytest.mark.parametrize("reason, score, first, second, ok", [
+    ("checkmate", "0-1", "Checkmate", "Checkmate", True),
+    ("checkmate", "0-1", "Black won by checkmate", "Black won by checkmate", True),
+    ("stalemate", "½-½", "Stalemate", "Stalemate", True),
+    ("stalemate", "½-½", "Draw by agreement", "Draw by agreement", False),
+    ("checkmate", "0-1", "Checkmate", "", False),
+    ("checkmate", "0-1", "", "Checkmate", False),
+    ("checkmate", "0-1", "2. g4 Qh4#", "2. g4 Qh4#", True),
+    ("checkmate", "1-0", "2. g4 Qh4#", "2. g4 Qh4#", False),
+])
+def test_requested_ending_must_survive_both_score_reads(reason, score, first, second, ok):
+    match = game.Match(f"Play chess until {reason}. Tell me the final score.")
+    s = FakeScreen([row(1, "text", "Your turn"), row(2, "text", "2. g4")], app="Chess")
+    assert match.read(game.Board(s, None))[0] == "play"
+    match.moved = True
+    s.swap(1, label=score)
+    s.swap(2, label=first)
+    assert match.read(game.Board(s, None))[0] == "wait"
+    s.swap(2, label=second)
+    status, report = match.read(game.Board(s, None))
+    assert status == ("done" if ok else "unproven")
+    assert score in report
+
+
+@pytest.mark.parametrize("mode", ["old", "sidebar", "conflict", "partial"])
+def test_requested_ending_cannot_borrow_a_mate(mode):
+    match = game.Match("Play chess until checkmate. Tell me the final score.")
+    s = FakeScreen([row(1, "text", "Your turn"), row(2, "text", "Checkmate" if mode == "old" else "2. g4")], app="Chess")
+    assert match.read(game.Board(s, None))[0] == "play"
+    match.moved = True
+    s.swap(1, label="0-1")
+    s.swap(2, label="Checkmate")
+    if mode == "sidebar":
+        s.swap(2, frame=Rect(980, 60, 220, 20))
+    elif mode == "conflict":
+        s.swap(2, label="2. g4 Qh4#")
+        s.rows.append(row(3, "text", "Black won by timeout"))
+    elif mode == "partial":
+        s.partial = True
+    assert match.read(game.Board(s, None))[0] == "wait"
+    assert match.read(game.Board(s, None))[0] == "unproven"
+
+
 def two_games(turn, moves, old_result=""):
     labels = [(190, 100, turn), (190, 130, moves), (1020, 70, "Previous game"),
               (1020, 100, "23. Rxd8+ Kxd8"), (1020, 130, old_result)]

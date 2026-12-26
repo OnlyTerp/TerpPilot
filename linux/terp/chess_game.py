@@ -160,6 +160,16 @@ class Request:
     def wants(self, detail: str) -> bool:
         return detail in self.now or detail in self.later
 
+    def required_end(self) -> str:
+        # Only a stopping point names a required ending. "Win or draw by
+        # stalemate" still permits a win by any means.
+        for rule in (WHOLE, AFTER):
+            for clause in rule.finditer(self.play):
+                last = clause[0].rsplit(" ", 1)[-1]
+                if last in ("checkmate", "stalemate"):
+                    return last
+        return ""
+
     def missing(self, result: str) -> bool:
         return (self.wants("score") and result not in SCORES
                 or self.wants("winner") and result in ("game over", "checkmate"))
@@ -208,6 +218,8 @@ def analyze(goal: str) -> Request:
 
 def win_shown(goal: str, result: str) -> bool:
     request = analyze(goal)
+    if (ending := request.required_end()) and not _shows_end(result, ending):
+        return False
     return not request.missing(result) and _objective_met(request.play, result)
 
 
@@ -336,6 +348,12 @@ RESULT = re.compile(r"(?:(?:white|black|you|your opponent|opponent) (?:has |have
                     r"draw by (?:agreement|repetition|stalemate|insufficient material)|1-0|0-1|½-½|1/2-1/2)")
 SCORES = {"1-0", "0-1", "½-½", "1/2-1/2"}
 MATE_RESULT = re.compile(r"(?:(?:white|black|you|your opponent|opponent) (?:has |have )?(?:won|wins?|lost|loses)(?: by checkmate)?|1-0|0-1)")
+
+
+def _shows_end(line: str, ending: str) -> bool:
+    if ending == "stalemate":
+        return line in ("stalemate", "draw by stalemate")
+    return line == "checkmate" or bool(line.endswith(" by checkmate") and MATE_RESULT.fullmatch(line))
 
 
 def agrees_with_score(line: str, score: str) -> bool:
@@ -520,7 +538,8 @@ class Match:
         self.doubt = 0
         self.request = analyze(goal)
         self.side = _side(self.request.play) or side
-        self.wants_recap = self.request.wants("recap")
+        self.ending = self.request.required_end()
+        self._track_mate = self.request.wants("recap") or self.ending == "checkmate"
         self.wants_score = self.request.wants("score")
         self.on_return = ""
         self.aloud = True
@@ -626,7 +645,7 @@ class Match:
         return (f"The score marks {notation} as checkmate. The king was in check with no legal escape."
                 " I can't rank my moves from that alone.")
 
-    def _report(self, line: str) -> tuple[str, str]:
+    def _report(self, line: str, confirmed: bool) -> tuple[str, str]:
         """Only reached after two matching readings. A score can prove a winner
         without permission to say the number now. Never infer a missing score."""
         now, later = self.request.now, self.request.later
@@ -652,13 +671,15 @@ class Match:
                 out.append("I couldn't verify a win for you. I stopped after this game.")
             elif "recap" in parts:
                 out.append(self._recap())
+            if not confirmed:
+                out.append(f"I couldn't verify {self.ending} on this board.")
             return " ".join(out)
 
         if later:
             self.on_return = describe(later)
             self.aloud = split
         message = describe(now) if self.aloud else "Chess report ready. Say “I'm back”."
-        return ("done" if achieved and not self.request.missing(line) else "unproven"), message
+        return ("done" if confirmed and achieved and not self.request.missing(line) else "unproven"), message
 
     def _more_specific(self, before: str, after: str) -> bool:
         if before == "game over":
@@ -698,12 +719,11 @@ class Match:
                 labels = {second}
             elif first in SCORES and agrees_with_score(second, first):
                 labels = {first}
-        results = [(line, at) for line, at in results if line in labels]
-        fresh = [(line, at) for line, at in results if line not in self.initial]
-        if not fresh and not (ours or theirs) and any(line == "game over" for line, _ in results):
+        fresh = [(line, at) for line, at in results if line in labels and line not in self.initial]
+        if not fresh and not (ours or theirs) and "game over" in labels:
             return "unproven", "I couldn't verify a new result on this board."
         if self.moved and (fresh or self.candidate):
-            if not fresh or len({line for line, _ in results}) != 1:
+            if not fresh or len(labels) != 1:
                 return "unproven", "I couldn't confirm a single result on this board."
             line, spot = fresh[0]
             if line == "game over" and (board.partial or not any(at.near(spot) for at in self.turns)):
@@ -712,12 +732,21 @@ class Match:
                 self.candidate = None                # the more specific result needs two readings of its own
             if self.candidate and (self.candidate[0] != line or not self.candidate[1].near(spot)):
                 return "unproven", "The result changed before I could confirm it."
-            if self.wants_recap:
-                mate = self._finish_move(board, line)
+            # A score can replace its caption above. Verify the requested
+            # ending against both original readings, separately from who won.
+            proof = None
+            if self.ending and not board.partial:
+                proof = next(((t, at) for t, at in results if t not in self.initial and _shows_end(t, self.ending)), None)
+            if self._track_mate:
+                allows_mate = all(t in ("checkmate", "game over") or MATE_RESULT.fullmatch(t) for t, _ in results)
+                mate = self._finish_move(board, line) if allows_mate else None
                 self._mate = mate if not self.candidate or self._mate == mate else None
             if self.candidate and not (ours or theirs):
-                return self._report(line)
-            self.candidate = line, spot
+                previous = self.candidate[2]
+                confirmed = (not self.ending or self.ending == "checkmate" and self._mate is not None
+                             or bool(proof and previous and proof[0] == previous[0] and proof[1].near(previous[1])))
+                return self._report(line, confirmed)
+            self.candidate = line, spot, proof
             self.doubt += 1
             if self.doubt > 2:
                 return "unproven", "The board still shows an active turn."
@@ -726,7 +755,7 @@ class Match:
             return "unproven", "I lost sight of the turn before I could verify a result."
         if turn:
             self.turns = board.turns
-        if self.wants_recap:
+        if self._track_mate:
             self._prior_ply = max(self._prior_ply, max((n for n, at in board.history + board.table if local(at)), default=0))
         if theirs:
             self.opponent = True
