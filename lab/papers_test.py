@@ -128,6 +128,26 @@ def plain():
                        list(papers.table("Test", [(1, ["Header", "Authorization:", scheme, secret]), (2, ["paid"])])),
                        list(papers.table("Test", [(1, ["Authorization:"]), (2, [scheme]), (3, [secret, "paid"])]))):
             check("folded credentials stay out of the index and direct reading", lambda: hidden_in_both(pieces, secret))
+    # A label is not the value of the next header, even if the two sit on one line.
+    check("a token can start with the word bearer", lambda: hidden_in_both([("", "Bearer\nbearer-AbCdEf123 paid", "")], "bearer-AbCdEf123"))
+    for separator in (" ", "\n", "\r\n", " | "):
+        nested = "Bearer" + separator + "Authorization: Basic AbcdEFgh paid"
+        check("the second header still hides its value", lambda: hidden_in_both([("", nested, "")], "AbcdEFgh"))
+    for at in range(1, 16):
+        digits = card.replace(" ", "")
+        left, right = digits[:at], digits[at:]
+        def spans(rows):
+            with patch.object(papers, "read", return_value=rows):
+                whole = papers.Papers.load("test.pdf")
+            return all(privacy.GONE in t and "4111" not in t and "1111" not in t and "paid" in t for t in (whole, str(papers.bits(rows))))
+        check("a card wrapped at any digit stays out of both readings", lambda: all(spans(rows) for rows in (
+            [("page 1", cut + left + "\r\n " + right + " paid " + cut, "")],
+            [("page 1", left, ""), ("page 2", right + " paid", "")],
+            list(papers.table("Bank", [(1, [left, right, "paid"])])))))
+    check("a number can cross several rows", lambda: spans([("", "4111", ""), ("", "1111", ""), ("", "1111", ""), ("", "1111 paid", "")]))
+    check("an identifier wrapped after a hyphen stays out", lambda: hidden_in_both([("", "123-\n45-6789 paid", "")], "6789"))
+    unchanged = [("page 1", "4111 1111", ""), ("page 2", "1111 1112", "")]
+    check("failed checksum leaves the numbers and their places alone", lambda: list(papers.protected_rows(unchanged)) == unchanged)
     sentence = "The bearer\nacknowledges receipt of the notice."
     check("long contracts keep the words after a wrap", lambda: any("acknowledges" in t for _, t in papers.bits([("", sentence + " " + cut * 2, "")])))
     check("nor does the heading give it away", lambda: "4111" not in papers.bits([(papers.under(card), "paid", "")])[0][0])
@@ -161,6 +181,15 @@ def plain():
     s.close()
     check("discard a cached folded credential without losing unrelated files", lambda: not s.of(str(folded)) and s.of(str(few)))
     check("only the redacted version returns on reindex", lambda: s.take(str(folded), *was(folded)) and key[3:] not in str(s.of(str(folded))) and privacy.GONE in str(s.of(str(folded))))
+    s.close()
+
+    number = ROOT / "folded-number.txt"
+    number.write_text("paid 4111 1111\n1111 1111", "utf-8")
+    s.take(str(number), *was(number))
+    s.db.execute("update bits set text=? where path=?", (number.read_text("utf-8"), str(number)))
+    s.db.execute("pragma user_version=5")
+    s.close()
+    check("a cached wrapped card is read afresh, the other files stay", lambda: not s.of(str(number)) and s.of(str(few)))
     s.close()
 
     # ---- an answer, with its proof

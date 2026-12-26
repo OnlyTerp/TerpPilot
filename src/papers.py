@@ -33,7 +33,7 @@ WHOLE, ROOM, FEW = 30_000, 16_000, 6000                 # letters that go to the
 SHELF = 300_000_000                                     # letters that are kept in all, the newest files first
 WAIT = 7                                                # seconds the first question waits for the reading
 TEXT = 5600                                             # letters of a document that the planner gets at once
-VERSION = 5
+VERSION = 6
 VAGUE = STOPS | set("my our mine his her me us we i am be been being if or not no yes of on in at to by do so as up it's i'm look looking search find check tell according much many long often big ever still have's let know need want files documents paper papers paperwork "
                     "folder folders pc computer anything something mention mentions mentioned state states written stand stands somewhere please just really exactly under will again then than also more most other some them they he she s ll ve re m t".split())
 JOINED = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\u00a0": " ", "\u00ad": None, "\u200b": None, "\ufeff": None, "\ufff9": None, "\ufffa": None, "\ufffb": None, "\x07": " | "})
@@ -314,7 +314,7 @@ def read(path):
 # token, can be carried to the next cell, row, page or search snippet.
 BEARER = r"(?:(?:the|a|this|that|each|any|every)[ \t]+)?bearer"
 AUTH = r"authorization[ \t]*:[\s|]*"
-HEADER = re.compile(rf"\b({AUTH}(?:basic|bearer)|{BEARER})([\s|]+)([^\s|]+)", re.I)
+HEADER = re.compile(rf"\b({AUTH}(?:basic|bearer)|{BEARER})([\s|]+)(?!authorization[ \t]*:|bearer(?:[\s|]|\Z))([^\s|]+)", re.I)
 UNFINISHED = re.compile(rf"\b(?:authorization[ \t]*:(?:[\s|]*(?:basic|bearer))?|{BEARER})[\s|]*\Z", re.I)
 
 
@@ -323,7 +323,7 @@ def headers(text, pending=""):
         lower = text.lower()
         if "bearer" not in lower and "authorization" not in lower:
             return text, ""
-    row = pending and re.match(r"row \d+: ", text)
+    row = pending and ROW_PREFIX.match(text)
     at = row.end() if row else 0
     if not text[at:].strip(" \t\r\n|"):
         return text, pending
@@ -346,11 +346,39 @@ def headers(text, pending=""):
     return text[:at] + clean[len(prefix):], tail[0].rstrip(" \t\r\n|") if tail else ""
 
 
+# Inspect a document's numbers before any page label or snippet boundary is
+# inserted. A physical wrap or a cell separator can fall between any digits.
+# The projection never replaces the layout in the source document.
+ROW_PREFIX = re.compile(r"row \d+: ")
+WRAPPED = re.compile(r"(?P<social>\b\d{3}\s*-\s*\d{2}\s*-\s*\d{4}\b)|"
+                     r"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){12,15}(?!\d|\.\d)")
+
+
+def protect_number(m):
+    if not m["social"] and not privacy.luhn(m[0]):
+        return m[0]
+    # Keep exactly the original line count when a number occupies several
+    # lines, so the remaining words go back to the right page or table row.
+    return privacy.GONE + "\n" * m[0].count("\n")
+
+
 def protected_rows(rows):
-    pending = ""
+    pending, checked, fields = "", [], []
     for place, text, head in rows:
         text, pending = headers(text, pending)
-        yield place, text, head
+        checked.append((place, text, head))
+        fields.append(ROW_PREFIX.sub("", text, count=1) if text.startswith("row ") else text)
+    # read() already bounds a document at MOST characters. Match once on
+    # that bounded view, then restore row labels only if a match changed it.
+    view = "\n".join(fields)
+    clean = WRAPPED.sub(protect_number, view)
+    if clean == view:
+        yield from checked
+        return
+    lines = iter(clean.split("\n"))
+    for (place, text, head), field in zip(checked, fields):
+        prefix = text[:len(text) - len(field)]
+        yield place, prefix + "\n".join(next(lines) for _ in range(field.count("\n") + 1)), head
 
 
 def safe(text):
@@ -358,8 +386,7 @@ def safe(text):
     # KEYS needs at least eight non-space characters together (Basic), except
     # for credentials after ://. Ordinary short words need only the number checks.
     if "://" in text or re.search(r"\S{8}", text):
-        if "\n" in text or "\t" in text or "|" in text or "  " in text or "\r" in text:
-            text, _ = headers(text)
+        text, _ = headers(text)
         text = privacy.KEYS.sub(privacy.GONE, text)
     return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], text))
 
@@ -432,14 +459,22 @@ class Shelf:
         for x in ("synchronous=off", "journal_mode=memory", "secure_delete=on"):         # all of it in one file, and what goes out of it is overwritten
             db.execute("pragma " + x)
         was = db.execute("pragma user_version").fetchone()[0]
-        if was not in (0, 1, 2, 3, 4, VERSION):
+        if was not in (0, 1, 2, 3, 4, 5, VERSION):
             raise sqlite3.DatabaseError("another version")
         if was in (1, 2):                       # of a table it had read the first 20,000 rows only, or lost its empty cells in front, so these are read once more
             db.execute("update files set size=-1 where " + " or ".join(f"path like '%.{x}'" for x in ("csv", "tsv", "xlsx", "ods")))
         if was in (1, 2, 3):                     # a number split in two or in a heading could still be in the copy
             self.out([p for p, in db.execute("select path from files where first < last or exists(select 1 from bits where rowid=files.first and (place like 'under %' or place like 'sheet %'))")])
-        if 0 < was < VERSION:            # wrapped headers may still be in a cached excerpt
-            self.out([p for p, in db.execute("select distinct path from bits where bits match 'authorization OR bearer'")])
+        if 0 < was < VERSION:
+            # A previous index may have cut through a number or a credential.
+            # Keep unrelated single-piece documents, including ordinary tables.
+            stale = {p for p, in db.execute("select distinct path from bits where bits match 'authorization OR bearer'")}
+            if was in (4, 5):
+                stale.update(p for p, in db.execute("select path from files where first < last"))
+            for path, text in db.execute("select path, text from bits where instr(text, char(10)) or instr(text, '|')"):
+                if path not in stale and WRAPPED.search(re.sub(r"(?m)^row \d+: ", "", text)):
+                    stale.add(path)
+            self.out(stale)
         db.executescript(f"""create table if not exists files(path text primary key, size, time, tries, first, last, letters default 0, note default '') without rowid;
             create virtual table if not exists bits using fts5(name, text, path unindexed, place unindexed, tokenize='porter unicode61 remove_diacritics 2'); pragma user_version={VERSION};""")
         db.execute("select count(*) from files").fetchone()
