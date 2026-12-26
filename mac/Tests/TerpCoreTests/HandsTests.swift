@@ -303,6 +303,8 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess. Don’t coach me. Tell me who won.",
                      "Play a full game of chess, but try not to play the game too aggressively",
                      "Play chess and explain your best move. Don’t coach me",
+                     "Play a full game of chess. Start with e4, then play it. Explain your best move.",
+                     "Play a full game of chess. Explain your best move. Start with e4, then play it.",
                      "Play chess and tell me who won, and the final score when I get back. Don’t coach me.",
                      "Play chess. Tell me who won and the final score. Be careful.",
                      "Play chess. Tell me who won. Report the score when I get back.",
@@ -370,6 +372,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess, show me the best move, then play it",
                      "Play chess and show me the best move, then play the move. Tell me who won.",
                      "Play chess. Explain your best move. Make that move.",
+                     "Play chess. Start with e4. Show me the best move and then please play it.",
                      "Play chess. Tell me who won. Stop after five moves. Report the score when I return.",
                      "Play chess until I get back. Report the score when I get back. Be careful.",
                      "Play chess and tell me who won when I return, but stop if I ask.",
@@ -517,6 +520,8 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         let denied = ChessMatch.reports("Play chess. Don't tell me who won. Avoid blunders. Don't report the score when I return.")
         #expect(denied.now.isEmpty && denied.later.isEmpty)
         #expect(!ChessMatch.wantsRecap("Play chess, show me the best move, then play it"))
+        #expect(ChessMatch.wantsRecap("Play a full game of chess. Start with e4, then play it. Explain your best move."))
+        #expect(!ChessMatch.wantsRecap("Play chess. Start with e4. Show me the best move and then please play it."))
         #expect(!ChessMatch.wantsScore("Play chess. Report the score of yesterday’s game. Be careful."))
     }
 
@@ -1283,6 +1288,15 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         let now = result?.say ?? "", later = result?.onReturn ?? ""
         #expect(result?.status == .done && reads == 2)
         #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        if let deferred = result?.onReturn {
+            let saved = ChessReport.history(now, later: deferred)
+            #expect(saved.contains("Black won") && saved.contains("0-1"))
+            let record = Record(goal: goal, say: saved, status: .done, steps: [], ms: 1, usedModel: true, app: "Game")
+            var waiting = ChessReport()
+            waiting.remember(record.id, deferred: deferred)
+            let reply = waiting.take("I'm back", from: [record])
+            #expect(reply == deferred)
+        }
         if mode == "winner first" {
             #expect(now.contains("Black won") && !now.contains("0-1"))
             #expect(later.contains("0-1") && !later.contains("Black won"))
@@ -1319,6 +1333,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
             #expect(!say.contains("0-1") && say.contains("History"))
             let report = result?.onReturn ?? ""
             #expect(report.contains("0-1"))
+            #expect(ChessReport.history(say, later: report) == report)
             let entry = Record(goal: goal, say: report, status: .done, steps: [], ms: 1, usedModel: true, app: "Game")
             var waiting = ChessReport()
             waiting.remember(entry.id)

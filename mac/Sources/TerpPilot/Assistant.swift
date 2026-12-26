@@ -907,9 +907,10 @@ import TerpCore
         line = words; sub = ""; yours = false; shownAt = Date(); undoable = o.undo && o.status != .stopped; undoAt = Date(); streamed = ""
         let kept = o.kept ?? words                        // what was read from the clipboard or a document is shown, and not written down
         talk += ["user: \(goal)", "assistant: \(kept)"]; talk = talk.suffix(12)
-        let record = Record(goal: goal, say: o.kept ?? o.onReturn ?? words, status: o.status, steps: o.steps, ms: o.ms, usedModel: o.usedModel, app: app)
+        let saved = o.kept ?? ChessReport.history(words, later: o.onReturn)
+        let record = Record(goal: goal, say: saved, status: o.status, steps: o.steps, ms: o.ms, usedModel: o.usedModel, app: app)
         history.insert(record, at: 0)
-        if o.onReturn != nil, o.kept == nil { chessReport.remember(record.id) }
+        if let later = o.onReturn, o.kept == nil { chessReport.remember(record.id, deferred: later) }
         if history.count > 500 { history.removeLast(history.count - 500) }
         store.save("history", history)
         overlay.rest()

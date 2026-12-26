@@ -1354,7 +1354,7 @@ public final class Pilot: @unchecked Sendable {
             }
             if requests.later.isEmpty { return finish(status, describe(requests.now, split: false)) }
             let split = !requests.now.isEmpty
-            let now = split ? describe(requests.now, split: true) : "Chess report ready. Say “I'm back” or open History."
+            let now = split ? describe(requests.now, split: true) : ChessReport.ready
             var outcome = finish(status, now, aloud: split)
             outcome.onReturn = describe(requests.later, split: split)
             return outcome

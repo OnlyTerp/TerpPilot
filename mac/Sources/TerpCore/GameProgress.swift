@@ -3,9 +3,16 @@ import Foundation
 /// A match can finish while its owner is away. Keep only the reference to
 /// the latest report. Removing it from History also withdraws the reply.
 public struct ChessReport {
-    private var pending: UUID?
+    static let ready = "Chess report ready. Say “I'm back” or open History."
+    private var pending: (id: UUID, count: Int?)?
     public init() {}
-    public mutating func remember(_ id: UUID) { pending = id }
+    public static func history(_ now: String, later: String?) -> String {
+        guard let later else { return now }
+        return now == ready || now == later ? later : now + " " + later
+    }
+    public mutating func remember(_ id: UUID, deferred: String? = nil) {
+        pending = (id, deferred?.count)
+    }
     public mutating func cancel() { pending = nil }
     /// A scheduled task, correction or routine cannot speak a private result.
     public mutating func take(_ turn: Turn, from history: [Record], tongue: Tongue) -> String? {
@@ -13,11 +20,14 @@ public struct ChessReport {
         return take(turn.goal, from: history, tongue: tongue)
     }
     public mutating func take(_ command: String, from history: [Record], tongue: Tongue = .en) -> String? {
-        guard let id = pending, ["i'm back", "im back", "i am back", "we're back", "we are back",
+        guard let report = pending, ["i'm back", "im back", "i am back", "we're back", "we are back",
                "i've returned", "i have returned", "what was the chess result", "what was the chess score",
                "tell me the chess result", "tell me the chess score"].contains(Words.joined(tongue.command(command))) else { return nil }
         pending = nil
-        return history.first(where: { $0.id == id })?.say
+        guard let saved = history.first(where: { $0.id == report.id })?.say else { return nil }
+        // History keeps both parts. Speak just the deferred suffix once.
+        guard let count = report.count else { return saved }
+        return saved.count < count ? nil : String(saved.suffix(count))
     }
 }
 
@@ -78,7 +88,6 @@ enum ChessMatch {
         #"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b"#, .caseInsensitive)
     private static let handBack = Rule(#"\b\#(giveBack)\b|\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b"#, .caseInsensitive)
     private static let tactic = Rule(#"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) \#(endpoint)"#, .caseInsensitive)
-    private static let carryOut = Rule(#"(?:\b(?:and|then)|[.!?;,]) (?:please )?(?:play|make|do) (?:it|that|those|them|(?:the|this|your) move)\b(?! safe\b)"#, .caseInsensitive)
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
     private static let mateAdvice = Rule(#"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]\#(number)\b(?: moves?\b)?"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:check)?mate[ -]in[ -]\#(number)\b|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
@@ -113,6 +122,7 @@ enum ChessMatch {
         #"|(?:when|once|before|by the time|as soon as|if|or) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)"# +
         #"|(?:by|on|upon|before) (?:my|our) return)\b"#, .caseInsensitive)
     private static let reportLead = #"(?:^|[.!?;,] (?:and )?| (?:and|then) )(?:then )?(?:please )?"#
+    private static let carryOut = Rule(#"\#(reportLead)(?:play|make|do) (?:it|that|those|them|(?:the|this|your) move)\b(?! safe\b)"#, .caseInsensitive)
     private static let reportVerb = #"(?:tell me|show me|let me know|report) "#
     private static let who = #"(?:who (?:has )?won|(?:the )?(?:final )?winner)"#
     private static let points = #"(?:the )?(?:final )?score"#
@@ -147,11 +157,10 @@ enum ChessMatch {
     private static func analyze(_ goal: String) -> Request {
         let line = goal.flat.lowercased()
         var request = Request(command: report.replace(line, ""))
-        let execute = carryOut.has(line)
         for clause in report.all(line) {
-            // “Show me the best move, then play it” names the move to
-            // execute. It is not a request to review a completed game.
-            if clause[2] != nil && execute {
+            // “Then play it” must follow the requested move. It can also
+            // refer to an opening chosen independently of a final recap.
+            if clause[2] != nil && carryOut.start(String(line[clause.range.upperBound...])) != nil {
                 request.singleMove = true
             } else if clause[3] != nil {
                 request.reports.later.include(clause)
