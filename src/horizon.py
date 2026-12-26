@@ -35,7 +35,27 @@ WHOLE_GAME = re.compile(r"\b(?:play(?: out)?|finish|win|continue(?: playing)?|ke
 ADVICE_AT = re.compile(r"(?:\b(?:and|but|then)|[,;]) +on " + ENDPOINT + r",? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check|play|push|use|try)\b)", re.I)
 ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
 # A limit ending at a phase is different from a tactic at that phase.
-PHASE_LIMIT = re.compile(r"\b(?:until|till|through|to|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))", re.I)
+# An unknown "until" is the owner's stopping point. Check before removing
+# tactical advice so "until you spot mate in two" cannot become a full game.
+GAME_END = (
+    r"(?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?"
+    r"(?:the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:game|match))?"
+    r"|(?:the |this |our |my )?(?:chess )?(?:game|match)(?:['’]s over| is over| ends| finishes| is finished| is done)"
+    r"|it(?:['’]s over| is over| ends| finishes| is done)"
+    r"|(?:i|we|you) (?:win|lose|draw)(?: or (?:win|lose|draw))?|checkmate|stalemate)"
+    r"(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)"
+)
+OWNER_STOP = (
+    r"i (?:say |tell you to |ask you to |tell you |hit |press )?[\"“‘']?(?:stop|quit|pause|enough)\b"
+)
+CONDITION = re.compile(
+    r"\b(?:as long as(?! it takes\b)|unless"
+    r"|(?:stop|pause|quit|halt|hand (?:it|control) back) (?:if|unless|before|as soon as)|only (?:while|if)"
+    r"|(?:but|and|then) only (?:(?:keep )?playing |play |continue )?(?:while|if)|provided (?:that|you)"
+    r"|(?:don['’]t|do not|never|not to|without) (?:finish(?:ing)?|complet(?:e|ing)|keep (?:on )?playing"
+    r"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b", re.I)
+EARLY_END = re.compile(r"\b(?:until|till) (?!(?:" + OWNER_STOP + "|" + GAME_END + "))", re.I)
+PHASE_LIMIT = re.compile(r"\b(?:(?:through|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?|to )(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))", re.I)
 HAND_BACK = re.compile(r"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b", re.I)
 TACTIC = re.compile(r"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) " + ENDPOINT, re.I)
 CARRY_OUT = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", re.I)
@@ -281,6 +301,11 @@ class Watch:
             self.page = window
         return scene(self.page)
 
+    def no_alerts(self):
+        """A quiet change may finish one job without ending the standing order."""
+        return (self.kind == "sessions" and not self.due and not self.retry
+                and not any(state == "needs_you" for rows in self.last.values() for _, state, _ in rows))
+
     def next_job(self, s):
         """Wait on the real queue. A new order has priority, even if the
         watched state changed while we read it. No planner calls while idle."""
@@ -349,6 +374,8 @@ def chess(goal, window, talk):
     execute = CARRY_OUT.search(command)
     # Keep an explicit handoff even if the same sentence contains advice.
     limit = handoff if execute else STRATEGY.sub(" ", handoff)
+    if CONDITION.search(command) or EARLY_END.search(command):
+        return False
     if PHASE_LIMIT.search(handoff) or HAND_BACK.search(handoff) or PART.search(OPENING_STYLE.sub(" ", OPENING_ADVICE.sub(r"\1", limit))):
         return False
     scope = command
@@ -843,6 +870,7 @@ class Progress:
         self.results = deque(maxlen=RECENT)
         self.awaiting, self.repairs, self.idle = False, 0, 0
         self.questioned = -2
+        self.clock_fields = set()
         self.limit, self.receipts = MOST, deque(maxlen=RECENT)
 
     @staticmethod
@@ -885,6 +913,29 @@ class Progress:
             if receipt and receipt not in self.receipts:
                 self.receipts.append(receipt)
                 self.limit = max(self.limit, calls + PATIENCE)
+
+    def checked_clock(self, window, actions):
+        """Clock text is masked in scene(). A confirmed change to the
+        requested native field can count once, even when that mask hides it."""
+        if len(actions) != 1 or not window or getattr(window, "url", ""):
+            return False
+        step, (where, action, prior) = actions[0]
+        if action != "set" or step.get("do") != "set" or step.get("add") or where != target(window):
+            return False
+        i, role, label, old = prior
+        row = window.rows.get(i)
+        if (step.get("id") != i or role != "Edit" or not label or not row or row.get("is_password")
+                or row.get("label") != label or row.get("role") != role or not row.get("enabled")):
+            return False
+        actual = row.get("value")
+        if not isinstance(actual, str) or actual != step.get("value") or hash(actual) == old or not CLOCK.search(actual):
+            return False
+        key = where, i, hash(label)
+        if key in self.clock_fields:
+            return False
+        self.clock_fields.add(key)
+        self.awaiting = False
+        return True
 
     def reconsider(self, deeds, step, row):
         """One second look before playing the same line yet again. Keep the

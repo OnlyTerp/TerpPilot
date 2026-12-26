@@ -52,6 +52,47 @@ def play(w):
 
 
 class Turns(unittest.TestCase):
+    def test_only_a_new_matching_field_can_count_past_the_clock_mask(self):
+        w = rig.Native(dict(role="Edit", label="Start", value="09:00"), title="Schedule", app="practice.exe", url="")
+        progress = horizon.Progress(w)
+        step = dict(do="set", id=1, value="10:01")
+        before = horizon.target(w), "set", (1, "Edit", "Start", hash("09:00"))
+        actions = [(step, before)]
+        self.assertFalse(progress.checked_clock(w, actions))    # ignored
+        w.rows[1]["value"] = "10:02"
+        self.assertFalse(progress.update(w, False, [], 0))
+        self.assertFalse(progress.checked_clock(w, actions))    # a clock that moved on its own
+        w.rows[1]["value"] = "10:01"
+        for key, changed in (("is_password", True), ("enabled", False), ("role", "Text"), ("label", "End")):
+            with patch.dict(w.rows[1], {key: changed}):
+                self.assertFalse(progress.checked_clock(w, actions))
+        with patch.dict(w.at, window_id=55):
+            self.assertFalse(progress.checked_clock(w, actions))
+        self.assertFalse(progress.checked_clock(w, actions * 2))
+        self.assertFalse(progress.checked_clock(w, [(dict(step, add=True), before)]))
+        self.assertTrue(progress.checked_clock(w, actions))
+        w.rows[1]["value"] = "10:03"
+        again = horizon.target(w), "set", (1, "Edit", "Start", hash("10:01"))
+        self.assertFalse(progress.checked_clock(w, [(dict(step, value="10:03"), again)]))
+
+    def test_schedule_values_are_edits_not_clock_ticks(self):
+        labels = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+        w = rig.Native(*(dict(role="Edit", label=month, value="09:00") for month in labels),
+                       title="Schedule", app="practice.exe", url="")
+        expected = [dict(id=i, value=f"10:{i:02}") for i in range(1, 13)]
+        def plan(text):
+            n = len(p.brain.prompts)
+            if n <= len(expected):
+                # A native read replaces the rows. Preserve the initial view
+                # so a write cannot also change the proof of the old values.
+                w.rows = {i: dict(row) for i, row in w.rows.items()}
+                return [dict(do="set", **expected[n-1]), dict(do="look")]
+            return [dict(do="done", expect=expected)]
+        p, d = planner(w, plan)
+        result = p.run("Set the twelve schedule fields to 10:01 through 10:12 in order.", w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((result["status"], result["calls"], len(result["steps"])), ("done", 13, 12), result["say"])
+        self.assertEqual([r["value"] for r in w.body], [x["value"] for x in expected])
+
     def test_a_page_that_never_stands_still_ends_in_a_question(self):
         w = Stage()
         p, d = planner(w, lambda text: "click 1\nlook\n")
@@ -321,6 +362,12 @@ class Turns(unittest.TestCase):
                      "Play a full game of chess and trade queens at the start of the middlegame",
                      "Play chess until checkmate in this game", "Play chess until the end of the game as Black",
                      "Play a full game of chess and look for mate in two",
+                     "Play a full game of chess and try to reach the end of the opening without losing a pawn",
+                     "Play a full game of chess and look for mate in two every turn",
+                     "Play chess until I say ‘stop’",
+                     "Play chess until the game's over",
+                     "Play chess for as long as it takes",
+                     "Play chess until you reach the end of this game",
                      "Play a full game of chess and watch out for mate in one",
                      "Play chess until the end of our game", "Play chess until the end of this game please",
                      "Play a full game of chess and go with the Sicilian Defense for the opening",
@@ -356,6 +403,15 @@ class Turns(unittest.TestCase):
                       "Play chess for 3 moves", "Play chess for three moves", "Play chess for twenty five moves", "Play chess for two full moves",
                       "Play chess until you reach the end of the opening and think one move ahead",
                       "Play chess and look for mate in two but get mate in three",
+                      "Play chess until you spot mate in two",
+                      "Play chess and look for a mate in two, then play it",
+                      "Play chess but don't keep playing until you reach the end of the game. Leave me a winning position.",
+                      "Play chess until the game ends as long as you're winning",
+                      "Play chess only while winning",
+                      "Play chess until my next meeting",
+                      "Play chess unless someone calls",
+                      "Play chess and do not play to the end",
+                      "Play chess but quit if the position is lost",
                       "Play chess until checkmate in two", "Play chess for mate-in-3", "Play chess and get mate in one",
                       "Play chess until the end of the opening", "Play chess until the end of our game’s opening",
                       "Play chess to the middle of the game", "Play chess until the start of the game",
@@ -967,6 +1023,47 @@ class Calls(unittest.TestCase):
         self.until(s, lambda: any(m.get("status") for m in s.pushed))
         self.assertEqual(s.pushed[-1]["status"], "done")
         self.assertEqual(len(w.did), 14)
+
+    def test_an_unverified_session_result_does_not_get_swallowed(self):
+        for state, ending in (("needs_you", dict(do="done")), ("done", dict(do="done", say="I sent a reply.")),
+                              ("done", dict(do="done", expect=[dict(shows="sent")])), ("done", dict(do="fail", say="Offline."))):
+            with self.subTest(state=state, ending=ending):
+                w = Stage()
+                row = dict(app="codex", id="three", state="working", updated=0)
+                s = self.begin(w, lambda t: [ending.copy()] if row["state"] != "working" else "look wait\n")
+                s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+                s.jobs.put((s.epoch, SESSIONS, [], None))
+                self.until(s, lambda: s.standing)
+                before = s.standing
+                row["state"] = state
+                self.until(s, lambda: s.standing is not before)
+                self.assertIsNone(s.standing)
+                self.assertFalse(w.did)
+
+    def test_completing_one_session_does_not_end_the_watch(self):
+        w = Stage()
+        row = dict(app="codex", id="three", state="working", updated=0)
+        def plan(text):
+            return [dict(do="done")] if row["state"] == "done" else "look wait\n"
+        s = self.begin(w, plan)
+        s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+        p = s.terppilot.brain.prompts
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: s.standing)
+        before = s.standing
+        row["state"] = "done"
+        self.until(s, lambda: s.standing is not before)
+        self.assertTrue(s.standing, (len(p), s.pushed[-1]))
+        self.assertEqual(len(p), 2)
+        again = s.standing
+        row["state"] = "needs_you"
+        self.until(s, lambda: s.standing is not again)
+        self.assertTrue(s.standing)
+        self.assertEqual(len(p), 3)
+        self.assertIn("1 waiting", s.standing.line)
+        self.assertFalse(w.did)
+        s.written("stop")
+        self.assertFalse(s.standing)
 
     def test_sessions(self):
         w = Stage()

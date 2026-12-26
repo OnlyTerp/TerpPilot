@@ -3196,6 +3196,12 @@ class TerpPilot:
                 trouble = guard.ending(ending, self.window, self.steps)
             if kind in ("done", "answer") and self.unseen and not trouble:       # written before the answer was there, so it cannot be about it
                 kind = "look"
+            # A planner may end a quiet pass with a bare done. There is
+            # nothing to claim or verify, and other sessions are still live.
+            if (returning and mode == "sessions" and not game and kind == "done" and calls == 1
+                    and not (self.steps or self.told or trouble or more or opened or failed)
+                    and not ending.get("say") and not ending.get("expect") and returning.no_alerts()):
+                return finish("waiting", "")
             if mode and not game and not (trouble or more or opened or self.told) and kind == "look" and len(self.steps) == had:
                 if ending.get("wait") is True or progress.idle:
                     return finish("waiting", "")
@@ -3412,7 +3418,10 @@ class TerpPilot:
             told, self.told, self.unseen = self.told, [], False
             came += told
             if progress:
-                if progress.update(self.window, len(self.steps) > had, told, repairs, game):
+                advanced = progress.update(self.window, len(self.steps) > had, told, repairs, game)
+                if not (advanced or game or mode or trouble or told) and len(self.steps) == had + 1:
+                    advanced = progress.checked_clock(self.window, actions)
+                if advanced:
                     if actions and not trouble and not game:
                         progress.extend(calls, self.window, actions, goal, mode)
                     if game and game.verified:

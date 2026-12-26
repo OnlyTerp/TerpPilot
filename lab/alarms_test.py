@@ -343,6 +343,21 @@ def answers_():
     now = time.perf_counter
     for way in ("here", "settled", "takes_turn", "written"):
         say = lambda s, text, began=None: s.written(text) if way == "written" else s.settled(text, began or now()) if way == "settled" else getattr(s, way)(text, began or now(), now())
+        for reply in ("stop", "stop everything", "stop the alarm"):
+            s = session("watch", alone=way == "takes_turn", live=way != "written")
+            try:
+                ring(s)
+                watch = s.standing = Fake(epoch=s.epoch)
+                say(s, reply)
+                quiet = not s.timers.ringing
+                if reply == "stop the alarm":
+                    ok(f"{way}: naming the alarm leaves a standing job alone",
+                       quiet and s.standing is watch and s.epoch == watch.epoch)
+                else:
+                    ok(f"{way}: {reply} also cancels an idle standing job",
+                       quiet and s.standing is None and s.epoch != watch.epoch)
+            finally:
+                s.timers.close()
         s = session(alone=way == "takes_turn", live=way != "written"); ring(s); said = [m for m in s.pushed if m["t"] == "ring"]
         ok(f"{way}: it rings on the bar with its two answers", said and said[-1]["on"] and said[-1]["alarm"] and said[-1]["text"].startswith("It's ") and said[-1]["loud"] > 590, said); ok(f"{way}: and is said in a call", bool(s.told) == (way != "written"), s.told)
         if way != "written": say(s, "okay", s.rang - 1); ok(f"{way}: an okay from before it rang does not count", s.timers.ringing)
