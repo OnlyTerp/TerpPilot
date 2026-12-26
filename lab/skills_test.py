@@ -143,7 +143,7 @@ def editor_titles():
     spring = "file:///C:/work/lamp%20-%20spring"
     check("one dashed workspace, not also its prefix or suffix", opened("file:///C:/work/lamp", spring, "file:///C:/work/spring") == ["C:/work/lamp - spring"])
     check("a stale malformed window cannot hide a good one", opened("file://[", spring, spring) == ["C:/work/lamp - spring"])
-    check("same title in two folders: do not mix their skills", not opened(spring, "file:///D:/other/lamp%20-%20spring"))
+    check("same title in two folders: do not mix their skills", not opened(spring, "file:///C:/other/lamp%20-%20spring"))
 
 
 def others():
