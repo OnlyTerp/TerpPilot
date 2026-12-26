@@ -1316,7 +1316,7 @@ import TerpCore
         pen = true
         guard let to else { opening = true; phase = .opening; return }
         open = true; phase = .listening; dictating = true
-        for words in hearing { hear(words) }
+        for words in hearing { demoHear(words) }
         penUp(at: to)
     }
     var canStopForTest: Bool { canStop }
