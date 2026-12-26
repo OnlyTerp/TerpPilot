@@ -94,7 +94,7 @@ def rules():
             for x in no: check(f"{c}: words to type: {x}", rewrite.order(x, MAIL), False)
         tongue.use("de"); es = "Hola Sam, ¿podemos quedar el jueves a las 16:30? Tengo 3 preguntas sobre el presupuesto y Anna viene."
         old, asked, wrote = MAIL + " And Anna will come.", [], []; s = Fake(host=Fake(brain=lambda kind: Fake(ask=lambda text: asked.append(1) or dict(final=es))), log=lambda *a, **k: None)
-        rewrite.change(Fake(s=s, own=[], on=True, tell=lambda *a: None, held=lambda: ""), Fake(text=old, write=lambda new: wrote.append(new) or ""), "Auf Spanisch."); check("de: into a third language: jueves is Thursday, and no second try", (len(asked), wrote), (1, [es]))
+        rewrite.change(Fake(s=s, own=[], on=True, tell=lambda *a: None, held=lambda: ""), Fake(text=old, write=lambda new, d: wrote.append(new) or ""), "Auf Spanisch."); check("de: into a third language: jueves is Thursday, and no second try", (len(asked), wrote), (1, [es]))
     finally: tongue.use("en")
     for old, said, new, must, may, extra in KEPT:
         got = rewrite.lost(old, new, said, "Spanish" in said); check(f"{said}: {new[:60]}", tuple(map(sorted, got)), tuple(map(sorted, (must, may, extra))))
@@ -108,8 +108,23 @@ def rules():
             if isinstance(a, Exception): raise a
             return dict(final=a)
         s = Fake(host=Fake(brain=lambda kind: Fake(ask=ask), system=Fake(clip=Fake(text=clip or clips.append))), log=lambda *a, **k: None); d = Fake(s=s, own=[], on=True, tell=lambda *a: None, held=lambda: held)
-        return rewrite.change(d, Fake(text=old, write=lambda new: (wrote.append(new), takes)[1]), said), len(asked), wrote, clips
+        return rewrite.change(d, Fake(text=old, write=lambda new, d: (wrote.append(new), takes)[1]), said), len(asked), wrote, clips
     good = "Sam, Thursday 4:30 pm? 3 budget questions."
+    from unittest.mock import patch
+    asked, wrote = [], []
+    s = Fake(host=Fake(brain=lambda kind: Fake(ask=lambda text: asked.append(text) or dict(final=good))), log=lambda *a, **k: None)
+    d = Fake(s=s, own=[], on=False, tell=lambda *a: None, held=lambda: "")
+    mark = rewrite.Marked.__new__(rewrite.Marked); mark.text, mark.held, mark.why, mark.same = MAIL, MAIL + " ", "", lambda: True
+    mark.box, mark.put, mark.keep, mark.shows = Fake(password=lambda: False, page=None, hwnd=1, many=True), wrote.append, lambda new: None, lambda new: True
+    def stop(value):
+        d.on = False
+        return value
+    check("stopped while waiting for the mark: no request", (rewrite.change(d, mark, "Shorter."), len(asked)), (None, 0))
+    d.on = True; asked.clear()
+    with patch.object(rewrite, "lost", lambda *a: stop((["Sam"], [], []))):
+        check("stopped while checking the first answer: no second request", (rewrite.change(d, mark, "Shorter."), len(asked)), (None, 1))
+    d.on = True; mark.narrow = lambda new, front, back: stop(new)
+    check("stopped while marking just the words: no typing", (rewrite.change(d, mark, "Shorter."), wrote), (None, []))
     check("the new text is written", go(MAIL, "Shorter.", good), (("Changed", 'Say "undo that" for the old text'), 1, [good], []))
     check("one that loses the time is asked for again", go(MAIL, "Shorter.", "Sam, Thursday? 3 budget questions.", good)[1:3], (2, [good]))
     check("and never used if it loses it twice", go(MAIL, "Shorter.", "Sam, Thursday? 3 budget questions.", "Sam, Thursday? 3 budget questions."), (("Left as it was", "4:30 would be gone"), 2, [], []))
@@ -279,7 +294,7 @@ def model():
         good = 0; print("\n==", said)
         for old in TEXTS:
             wrote, notes = [], []; s = Fake(host=Fake(brain=lambda kind: mind, system=Fake(clip=Fake(text=lambda t: None))), log=lambda *a, text="", **k: notes.append(text)); d = Fake(s=s, own=[], on=True, tell=lambda *a: None, held=lambda: "")
-            start = time.perf_counter(); line = rewrite.change(d, Fake(text=old, write=lambda new: wrote.append(new) or ""), said); took.append(time.perf_counter() - start); good += bool(wrote)
+            start = time.perf_counter(); line = rewrite.change(d, Fake(text=old, write=lambda new, d: wrote.append(new) or ""), said); took.append(time.perf_counter() - start); good += bool(wrote)
             print(f"{took[-1]:.1f} s {line} {notes}\n     {(wrote or ['-'])[0]!r}", flush=True)
         done += good; check(f"{said} at least 10 of 12", good >= 10)
     took.sort(); print(f"{done} of {len(took)} changed; {statistics.median(took):.2f} s in the middle, nine of ten under {took[int(.9 * len(took))]:.2f} s, longest {took[-1]:.2f} s"); mind.close()

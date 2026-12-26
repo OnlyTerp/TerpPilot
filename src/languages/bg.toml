@@ -636,6 +636,7 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "Dates, sums and names look right, but I could not check the spelling." = "Датите, сметките и имената изглеждат верни, но не успях да проверя правописа."
 "I found no mistakes." = "Не намерих грешки."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Не намерих грешки, но проверих правописа само в първата част. Останалото беше твърде дълго."
+"I only checked part of the text. The rest was too long." = "Проверих само част от текста. Останалото беше твърде дълго."
 "Saving..." = "Запазвам..."
 "It is saved now." = "Вече е запазено."
 "It was not saved." = "Не беше запазено."

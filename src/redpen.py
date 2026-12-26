@@ -155,7 +155,8 @@ class Sheet:
         """The letter as it is now."""
         now = lambda r: page.clean(r["el"].GetCurrentPropertyValue(page.VALUE)) if r else None
         live = lambda r: now(r) or (page.written(r["el"]) if r["plain"] else "")
-        text = (whole(self.body["el"]) or live(self.body))[:ALL]
+        text = whole(self.body["el"]) or live(self.body)
+        self.cut, text = len(text) > ALL, text[:ALL]
         for r in (self.to, self.cc):
             if r:
                 r["value"] = live(r)
@@ -246,6 +247,8 @@ class Redpen:
                 return self.tell(say("Click into the text you are writing first, then ask me again."))
             letter = sheet.read()
             found = checks(letter)
+            if not found and not letter.text.strip():
+                return self.tell(say("Click into the text you are writing first, then ask me again."))
             self.found, self.at = found, (sheet.hwnd, time.monotonic())
             self.mark(sheet, letter, found, window, True)
         except comtypes.COMError:
@@ -260,7 +263,8 @@ class Redpen:
         if more:
             self.add(sheet, letter, more, window)
             threading.Thread(target=self.watch, args=(sheet, turn), daemon=True).start()
-        self.tell(self.sentences(more) if more else say("Dates, sums and names look right, but I could not check the spelling.") if more is None else
+        self.tell(self.sentences(more) if more else say("I only checked part of the text. The rest was too long.") if sheet.cut and len(letter.text) == len(letter.thread) else
+                  say("Dates, sums and names look right, but I could not check the spelling.") if more is None else
                   say("I found no mistakes, but I only checked the spelling of the first part. The rest was too long.") if letter.text[MOST:].strip() else say("I found no mistakes."))
 
     def words(self, letter, found, turn):
@@ -269,7 +273,9 @@ class Redpen:
             return []
         self.asking = turn                      # the check before this one may still be on its way
         try:
-            return answers(letter, self.host.brain("fast").ask(question(letter, found, datetime.date.today()))["final"], found)
+            text = self.host.brain("fast").ask(question(letter, found, datetime.date.today()))["final"]
+            more = answers(letter, text, found)
+            return more if more or re.search(r'\{\s*"none"\s*:\s*true\s*\}', text) and '"quote"' not in text else None       # small models put a sentence or a code fence around it
         except Exception as e:
             if self.turn == turn:
                 self.host.log("note", text=f"the check got no answer: {e!r}"[:200])

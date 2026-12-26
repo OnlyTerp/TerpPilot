@@ -20,6 +20,7 @@ import pilot
 import pc
 import privacy
 import reflex
+import split
 import tongue
 import undo
 import words
@@ -357,14 +358,14 @@ class Kept:
         def rule(name):
             digit = {n: w for w, n in words.DIGITS.items()}
             return r"[\s-]*".join(f"(?:{x}|{digit[x]})" if x in digit else re.escape(x).replace("'", "['\u2019]?") for x in (words.DIGITS.get(w, w) for w in words.clean(name)))
-        names = sorted(list(self.texts)[:MOST], key=len, reverse=True)
+        names = sorted(list(self.texts)[:MOST], key=lambda n: len(squash(n)), reverse=True)       # "room 7 A" comes before "room seven"
         if not names:
             return None
         every, long_ = "|".join(map(rule, names)), "|".join(rule(n) for n in names if len(words.clean(n)) > 1) or "(?!)"
         saved, begins = r"(?:snippet|saved text)(?: (?:called|named))?[,:]? ", r"(?:^|(?<=[.!?:] )|(?<=\n))"
         no, says = "".join(rf"(?<!\b{w} )" for w in "the a my this that your his her our each every".split()), "|".join(rf"(?<=\b{w} )" for w in ("is", "is,", "are", "at", "it's"))
         return re.compile(rf"(?:\b(?:insert|paste|put in|type) (?:the |my )?{saved}|{no}\b{saved}|(?:{says})insert )(?P<a>{every})(?!\w)(?P<mark>[.!?](?= |$))?"
-                          rf"|{begins}(?:(?:please )?insert (?:the |my )?(?P<b>{every})|(?P<c>{long_}))(?P<end>[.!?](?= |$)|(?=\n|$))", re.I)
+                          rf"|{begins}(?:(?:please )?insert (?:the |my )??(?P<b>{every})|(?P<c>{long_}))(?P<end>[.!?](?= |$)|(?=\n|$))", re.I)
 
     def find(self, name):
         want = squash(name)
@@ -383,8 +384,11 @@ class Kept:
         """The text with a sign in place of each saved text, and those texts: they go in as they are, whatever the style.
         had: what was filled in before, so that it stays the same while he speaks. whole: he is not in the middle of a phrase."""
         rule, held = self.look().rule, []
+        quotes = list(split.QUOTES.finditer(text.replace("\u2018", "'").replace("\u2019", "'"))) if rule and text else []
 
         def put(m):
+            if any(q.start() <= m.start() < q.end() for q in quotes):       # he is quoting the phrase, not asking for the text
+                return m[0]
             name, last = self.find(m["a"] or m["b"] or m["c"]), m.end() == len(text)
             if not name or last and not whole:          # "my address" may still become "my address is wrong"
                 return m[0]
@@ -436,9 +440,10 @@ SET = [re.compile(p) for p in (rf"(?:use|set|switch to|take) (?:the |a |an )?{_W
                                rf"(?:make|set|keep) (?:my |the )?dictation (?:to |to be )?{_W} {_HERE}", rf"(?:make|set|keep) (?:my |the )?dictation (?:here|(?:in|for|on) (?P<app>.+?)) (?:to |to be )?{_W}")]
 HOW = re.compile(r"(?:what|which) (?:dictation |writing )?style (?:do you use|is used|is this|is on|do i have)(?: (?:here|in this app))?|how do you write (?:here|in this app)(?: when i dictate)?")
 _S, _N = r"(?:snippet|saved text)", r"(?: (?:called|named))? (?!(?:of|from|for|that|which|with|about|in|on|to|at|by) )(?P<name>.+)"           # "a snippet that sorts" is code he wants
-PUT = re.compile(rf"(?:insert|paste|put in|type|write) (?:the |my )?(?P<sure>{_S}(?: (?:called|named))? )?(?P<name>.+?)(?P<sure2> {_S})?(?: (?:in )?here)?")
+# Leave "my" on the name for find(): "my address" and "address" can both be saved.
+PUT = re.compile(rf"(?:insert|paste|put in|type|write) (?:the |my (?={_S} ))?(?P<sure>{_S}(?: (?:called|named))? )?(?P<name>.+?)(?P<sure2> {_S})?(?: (?:in )?here)?")
 KEEP = re.compile(rf"(?:save|keep|store|add|make) (?P<what>this|that|it|(?:the |my )?(?:marked|selected|highlighted) text|(?:what's on )?(?:the|my) clipboard|what i copied) (?:as )?(?:a |an |the |my )?(?:new )?{_S}(?:{_N})?|(?:add|make|create) (?:a |a new )?{_S}{_N.replace('name', 'name2')}")
-DROP = re.compile(rf"(?:delete|remove|forget) (?:the |my )?{_S}{_N}|(?:delete|remove|forget) (?:the |my )?(?P<name2>.+) {_S}")
+DROP = re.compile(rf"(?:delete|remove|forget) (?:the |my )?{_S}{_N}|(?:delete|remove|forget) (?:the )?(?P<name2>.+) {_S}")
 LIST = re.compile(rf"(?:what|which) {_S}s (?:do i have|are there|have i saved)|(?:list|show|read|tell) (?:me )?(?:all )?(?:of )?(?:my |the )?{_S}s|what are my {_S}s")
 # "Write numbers as words when I dictate". Always with "when I dictate", or it could be about the text in front of them.
 _WHEN, _LISTS = r"(?:when(?:ever)?|while) (?:i(?:'m| am)? dictat(?:e|ing)|dictating)|(?:in|for|during) (?:my |the )?dictation", r"(?:(?:numbered|automatic) )?lists"

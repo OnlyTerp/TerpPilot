@@ -579,6 +579,7 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "Dates, sums and names look right, but I could not check the spelling." = "התאריכים, הסכומים והשמות נראים נכונים, אבל לא הצלחתי לבדוק את הכתיב."
 "I found no mistakes." = "לא מצאתי טעויות."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "לא מצאתי טעויות, אבל בדקתי את הכתיב רק בחלק הראשון. ההמשך היה ארוך מדי."
+"I only checked part of the text. The rest was too long." = "בדקתי רק חלק מהטקסט. השאר היה ארוך מדי."
 "Saving..." = "בשמירה..."
 "It is saved now." = "עכשיו זה שמור."
 "It was not saved." = "זה לא נשמר."

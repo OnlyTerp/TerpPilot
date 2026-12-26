@@ -453,6 +453,7 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "Dates, sums and names look right, but I could not check the spelling." = "Datele, sumele și numele par corecte, dar nu am putut verifica ortografia."
 "I found no mistakes." = "Nu am găsit greșeli."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Nu am găsit greșeli, dar am verificat ortografia doar în prima parte. Restul era prea lung."
+"I only checked part of the text. The rest was too long." = "Am verificat doar o parte din text. Restul era prea lung."
 
 # as they stand on buttons, with ș and ț, with ş and ţ, and without any of them
 "Saving..." = "Salvez..."

@@ -209,12 +209,12 @@ class Onward:
                 return None
         return spot
 
-    def write(self, new):
+    def write(self, new, d=None):
         why = self.grab()
         if why:
             return why
-        why = self.mark.write(new)
-        if why and why != "?":
+        why = self.mark.write(new, d)
+        if why is None or why and why != "?":           # None: they pressed stop before anything was written
             self.release()
         return why
 
