@@ -21,7 +21,7 @@ MOVE_COUNT = (r"(?:(?:(?:" + NUMBER + r"[- ](?:and )?){1,5}"
 # Thinking three moves ahead is strategy. Playing one move in advance is a limit.
 STRATEGY = re.compile(r"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?" + MOVE_COUNT, re.I)
 ENDPOINT = r"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?" + NUMBER + r"\b|" + MOVE_COUNT + r")"
-NUMBERED_END = re.compile(r"\b(?:until|through|up to|only on|(?:stop|pause|halt|end|quit|finish) (?:at|before|after|on)) " + ENDPOINT, re.I)
+NUMBERED_END = re.compile(r"\b(?:until|through|up to|only (?:at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +" + ENDPOINT, re.I)
 # "On your fifth move develop a knight" gives advice within the game.
 ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
 CARRY_OUT = re.compile(r"\b(?:and|then) stop(?: there)?[.!]?$|\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", re.I)
@@ -247,8 +247,11 @@ def chess(goal, window, talk):
     # “Don't stop after three moves” is not a three-move limit. Keep any
     # other bounds in that request, including a later explicit stopping point.
     command = NOT_A_LIMIT.sub(" ", command)
-    scope = command if CARRY_OUT.search(command) else STRATEGY.sub(" ", ON_MOVE.sub(" ", command))
-    if NUMBERED_END.search(command) or ONE.search(scope):
+    # Remove analysis first ("look through three candidate moves"), then
+    # honor stopping clauses even with words between the verb and move.
+    # Only after that can "on your fifth move" be tactical advice.
+    scope = command if CARRY_OUT.search(command) else STRATEGY.sub(" ", command)
+    if NUMBERED_END.search(scope) or ONE.search(ON_MOVE.sub(" ", scope)):
         return False
     where = " ".join((goal, getattr(window, "title", "") or "", getattr(window, "url", "") or "",
                       *(x for x in talk if x.startswith("user:"))))
