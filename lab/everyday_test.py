@@ -81,6 +81,7 @@ def clock(step):
 def itself():
     """Does the judge know right from wrong?"""
     ok = [verdict(dict(want=want, why=why, has=has), did, asked, text) == how for want, why, has, did, asked, text, how in (
+        ("think", "", "", ["habit long"], False, "habit long", "WRONG"), ("think", "", "", ["sys theme"], True, "", "planner"),
         ("sound", "", "30", ["pc volume 30"], False, "volume 30", "at once"), ("sound", "", "30", ["pc volume 13"], False, "volume 13", "WRONG"), ("sound", "", "2", ["pc volume 20"], False, "volume 20", "WRONG"), ("think", "", "", ["pc mute"], False, "", "WRONG"), ("think", "", "", [], True, "", "planner"), ("timer", "", "", [], False, "", "lost"),
         ("tab", "close it", "", ["pc close tab"], False, "", "at once"), ("tab", "close it", "", ["open notepad"], False, "", "WRONG"), ("tab", "", "", ["pc next"], False, "", "WRONG"), ("window", "", "", ["pc louder"], False, "", "WRONG"), ("stop", "", "", ["stop"], False, "", "at once"), ("stop", "", "", [], False, "", "lost"), ("mode", "quiet mode", "", ["mode hush"], False, "", "at once"),
         ("mode", "ends the waiting", "", ["mode hold"], False, "", "WRONG"), ("sound", "Lower the volume", "", ["pc quieter"], False, "", "at once"), ("sound", "Lower the volume", "", ["pc louder"], False, "", "WRONG"), ("sound", "Mute the sound", "", ["pc unmute"], False, "", "WRONG"), ("sound", "sound back on", "", ["pc mute"], False, "", "WRONG"),
@@ -100,7 +101,7 @@ def main():
         if (r := look(*a, **k)) and r.kind == "timer": at[:] = [json.dumps(r.value, default=str), clock(r.value)]           # said_test.py writes down only that one was set
         return r
     said.reflex.find = find; said.MOMENT["\1"] = "social", said.running          # a stop is one only while something runs
-    s = said.world(); table, wrong, slow, begun, right = collections.defaultdict(collections.Counter), [], [], [], []
+    s = said.world(follow=True); table, wrong, slow, begun, right = collections.defaultdict(collections.Counter), [], [], [], []
     for area, r in rows():
         page = r.get("page", "social"); at.clear(); did, asked, _ = said.say(s, r["say"], "\1" if r["want"] == "stop" else "\0", page if page in said.PAGES else "social")
         deeds = named(did, said.STEP, said.SPLIT); steps = " ".join([json.dumps(said.STEP, default=str, ensure_ascii=False), *deeds, *at])

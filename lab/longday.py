@@ -42,7 +42,7 @@ def claude():
             for i in range(3): out(type="assistant", message=dict(content=[dict(type="tool_use", id=f"t{i}", name="Read", input=dict(file_path="notes.txt"))])); time.sleep(.3)
             out(type="control_request", request_id="f", request=dict(subtype="mcp_message", server_name="pc", message=dict(jsonrpc="2.0", id=1, method="tools/call", params=dict(name="finish", arguments=dict(say="The second shop is cheaper by four euros.", files=[], details="Nine shops were compared. " * 20))))); continue
         said = "ok" if "Warm up" in text else "The honest answer is that it depends on how much of it you use. " * 12 if "What they want now" in text else "\n".join(map(json.dumps, plan(text)))
-        out(type="stream_event", event=dict(delta=dict(type="text_delta", text=said))); out(type="result", is_error=False, result=said)
+        out(type="stream_event", event=dict(delta=dict(type="text_delta", text=said))); out(type="stream_event", event=dict(type="message_stop")); out(type="result", is_error=False, result=said)
 
 
 if sys.argv[1:2] == ["claude"]: claude(); os._exit(0)

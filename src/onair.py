@@ -22,6 +22,7 @@ import gaming
 import gecko
 import habits
 import handover
+import helper
 import obs
 import pc
 import privacy
@@ -88,7 +89,7 @@ TELL = re.compile(rf"(?i)(?:tell|say to|write to) {CHAT}(?! ?gpt)(?: that\b|:|,)
 SAYS = re.compile(r"(?i)\b(?:twitch|youtube|kick|stream)\b")
 ABOUT = re.compile(r"(?i)\b(?:twitch|kick|viewers)\b|\b(?:stream|streaming|live|broadcast)\b.*\b(?:title|category|chat|game|called)\b|\b(?:title|category)\b.*\b(?:stream|live|category|title)\b")
 ANY_CHAT = re.compile(r"(?i)\b(?:tell|in|my|read|the) chat\b")         # about his stream only once he has one
-TALKS = {"discord.exe", "whatsapp.exe", "telegram.exe", "slack.exe", "ms-teams.exe", "teams.exe", "signal.exe", "claude.exe", "chatgpt.exe"}      # there "the chat" is another one
+TALKS = {"discord.exe", "whatsapp.exe", "whatsapp.root.exe", "telegram.exe", "slack.exe", "ms-teams.exe", "teams.exe", "signal.exe", "claude.exe", "chatgpt.exe"}      # there "the chat" is another one
 TALKS_ON = re.compile(r"(?i)\b(?:discord|whatsapp|messenger|telegram|slack|teams|instagram|google chat|claude|chatgpt|gemini)\b")       # the same in a browser, by its title
 
 flat = lambda x: " ".join(words.clean(str(x)))
@@ -559,8 +560,8 @@ class Onair:
             return f"Nobody has written in {self.where(*whose)} yet."
         if step.get("sum") and len(got) > 6:
             asks = "\n".join(json.dumps(x, ensure_ascii=False) for x in got[-40:])
-            return self.host.brain("fast").ask("These are the last messages in the live chat of a streamer, each with who wrote it. In at most two short spoken sentences, tell the streamer what the chat is about. "
-                                               f"If somebody asks the streamer something, say who and what. No list.\n{asks}")["final"].strip()
+            return helper.ask(self.host, "These are the last messages in the live chat of a streamer, each with who wrote it. In at most two short spoken sentences, tell the streamer what the chat is about. "
+                                               f"If somebody asks the streamer something, say who and what. No list.\n{asks}", lambda new: 0 < len(new) < 600)["final"].strip()
         self.host.quote(" ".join(f"{who}: {short(text)}{'' if text[-1:] in '.?!' else '.'}" for who, text in got[-5:]))         # other people's words, word for word
 
     def do_listen(self, step):

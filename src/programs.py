@@ -77,7 +77,7 @@ def winget():
     for place in [os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WindowsApps"), *os.environ.get("PATH", "").split(os.pathsep)]:
         if os.path.isabs(place) and os.path.exists(path := os.path.join(place, "winget.exe")):
             return [path]
-    raise Trouble("Windows' package manager, winget, is not on this PC. It comes with App Installer from the Microsoft Store")
+    raise Trouble("Windows' package manager, winget, is not on this PC. It comes with App Installer from the Microsoft Store. A Windows without the Store, such as LTSC or Server, gets it from github.com/microsoft/winget-cli/releases")
 
 
 def ask(*args, wait=60):

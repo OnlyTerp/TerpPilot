@@ -92,10 +92,14 @@ def rules():
     try: p.serve(dict(do="privacy", act="forget", **{"for": "10 minutes"}), None); no = False
     except pc.Trouble: no = True
     check("a model cannot forget for him, whatever words he used", no and len(s.asked) == 1 and "just now" in text(), s.asked); s.asked.clear(); s.answer_ = True
+    s.truth = ("earlier request", time.perf_counter())
+    s.traced.append((time.perf_counter(), ["earlier", "request"], False))
     ask = lambda said: (setattr(s.host, "said", said), p.serve(p.quick(reflex.plain(said), object()), None))[1]
     seen = s.data / "memory/noticed.json"; seen.parent.mkdir(exist_ok=True); rows = [[int(time.time()) - 86400, "open OBS"], [int(time.time()) - 60, "mute"]]; seen.write_text(json.dumps(dict(rows=rows, no=["a" * 16])), "utf-8")        # nobody here has the add-on notices, as when he left it out
+    s.host.addons["trail"] = trail = Fake(lists={(1, 1): Fake(when=now - 900), (1, 2): Fake(when=now - 60)})
     told = ask("Forget the last ten minutes.")
-    left = text()
+    check("neither an echo nor a correction is left for his next request", not s.traced and not s.sure_of())
+    left = text(); check("the lists of results he looked at since then are gone as well", list(trail.lists) == [(1, 1)], trail.lists); del s.host.addons["trail"]
     check("forget the last ten minutes: gone everywhere", not re.search("just now|new b|only new|agent new|Rome", left) and not (s.logs / "c.jsonl").exists() and not s.recent and len(s.terppilot.past.done) == 1, left)
     check("also what was noticed, with the add-on for that switched off", "notices" not in s.host.addons and json.loads(seen.read_text("utf-8")) == dict(rows=rows[:1], no=["a" * 16]), seen.read_text("utf-8"))
     check("and what is older stays", all(x in left for x in ("long ago", "old b", "agent old", "He has a dog")), left)

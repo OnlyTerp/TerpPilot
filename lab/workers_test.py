@@ -251,7 +251,18 @@ def gate():
             check(f"not a folder to hand over: {folder}", False)
         except pc.Trouble:
             check(f"not a folder to hand over: {folder}", True)
-    check("Downloads is a folder he can name", W.place("Downloads").is_dir())
+    from unittest.mock import patch
+    from pywintypes import com_error
+    from win32com.shell import shell, shellcon
+    redirected = SCRATCH / "Moved downloads"
+    redirected.mkdir(exist_ok=True)
+    with patch.object(shell, "SHGetKnownFolderPath", return_value=str(redirected)) as known:
+        check("Downloads follows its Windows location", W.place("Downloads") == redirected.resolve())
+        known.assert_called_once_with(shellcon.FOLDERID_Downloads, 0, None)
+    with patch.object(shell, "SHGetKnownFolderPath", side_effect=com_error(-2147024894, "offline", None, None)):
+        try: W.place("Downloads")
+        except pc.Trouble as error: check("a missing redirected folder is not guessed", "Downloads" in str(error))
+        else: check("a missing redirected folder is not guessed", False)
     w.close_with("stopped", "")
     team.all.append(w)
     for text, want in (("what are the agents working on", "status"), ("how are my agents doing", "status"), ("are the agents done yet", "status"), ("stop the agents", "stop"), ("stop all the agents", "stop"),
@@ -405,7 +416,7 @@ def results():
         check(f"says why: {text[:30]}", want in W.sorry(text) and "Error" not in W.sorry(text), W.sorry(text))
     import brain, sent
     for text in ("You've hit your limit \u00b7 resets 5pm", "You've reached your Opus limit \u00b7 resets 5pm", "You're out of extra usage \u00b7 resets 5pm", "You're out of usage credits", "Your org is out of usage", "Credit balance is too low"):
-        e = RuntimeError(text); check(f"a plan that is used up is called that: {text}", brain.plainly(e) == text + "." and "used up" in W.sorry(text) and sent.wrong(e) == "It ran out", (brain.plainly(e), W.sorry(text), sent.wrong(e)))
+        e = RuntimeError(text); check(f"a plan that is used up is called that: {text}", re.search(r"^Your Claude (?:plan is used up|account has no credit left)", brain.plainly(e)) and ("It resets 5pm" in brain.plainly(e)) == ("5pm" in text) and "used up" in W.sorry(text) and sent.wrong(e) == "It ran out", (brain.plainly(e), W.sorry(text), sent.wrong(e)))
     check("and an ordinary crash is not", "once more" in brain.plainly(RuntimeError("KeyError 'x'")))
     t, spoke = Pretend(host), host.spoke
     x = begun(t, name="report", ask="look into https://given.example.net/a and write a report")
