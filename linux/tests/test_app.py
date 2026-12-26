@@ -196,6 +196,132 @@ def test_yes_by_voice(terp):
     assert idle(terp) and terp.state()["line"] == "Sent"
 
 
+def test_manual_approval_only_the_current_button(terp, face, monkeypatch):
+    monkeypatch.setattr("terp.app.CLICK", 0)                                # exercise the gate after the click delay
+    terp.settings.set(manual_approval=True)
+    call(terp)
+    held(terp)
+    assert until(lambda: face.ui.named("ask"))
+    (_, answer), _ = face.ui.named("ask")[0]
+    asked = terp.state()["asked"]
+    assert until(lambda: time.time() > asked)
+    assert "Click Yes" in terp.state()["sub"] and "Click Yes" in terp.v.said[-1]
+    say(terp, "yes")
+    terp.said("yes, do it")
+    terp.request("yes")
+    terp.show("type")
+    terp.answer(True)                                                       # no question attached
+    terp.answer(True, asked - .0005)                                        # almost the same is not this one
+    seen = []
+    terp._do(lambda: seen.append((terp.phase, terp.asked_at)))
+    assert until(lambda: seen) and seen == [("holding", asked)] and not face.ui.named("answered")
+    assert not any(a == ("typing",) for a, _ in face.ui.named("show"))
+    answer(True)
+    assert idle(terp) and terp.state()["line"] == "Sent"
+    held(terp)                                                              # even the same question is a new one
+    answer(True)
+    say(terp, "no")
+    assert idle(terp) and terp.state()["line"] == "I left it"
+
+
+def test_manual_approval_toggle_blocks_already_heard_yes(terp):
+    call(terp)
+    held(terp)
+    entered, resume = threading.Event(), threading.Event()
+    terp._do(lambda: (entered.set(), resume.wait(2)))
+    try:
+        assert entered.wait(1)
+        say(terp, "yes")
+        for on in (True, False):
+            terp.settings.set(manual_approval=on)
+            terp.changed({"manual_approval"})
+    finally:
+        resume.set()
+    assert until(lambda: "Click Yes" in terp.state()["sub"])
+    say(terp, "yes")                                                         # off applies only to the next question
+    say(terp, "no")
+    assert idle(terp) and terp.state()["line"] == "I left it"
+    held(terp)
+    say(terp, "yes")
+    assert idle(terp) and terp.state()["line"] == "Sent"
+
+
+def test_manual_approval_switch_precedes_settings_worker(terp, face, monkeypatch):
+    from terp.ui import Ui as Window
+    call(terp)
+    held(terp)
+    assert until(lambda: time.time() > terp.state()["asked"])
+    face.ui._mine = {}
+
+    def switch_on(*args):
+        Window.setting(face.ui, "manual_approval", True)                     # the fake UI records the worker call without running it
+        return False
+    monkeypatch.setattr(terp, "_echo", switch_on)
+    say(terp, "yes")
+    assert until(lambda: "Click Yes" in terp.state()["sub"]) and not terp.settings.get("manual_approval")
+    say(terp, "no")
+    assert idle(terp) and terp.state()["line"] == "I left it"
+
+
+@pytest.mark.parametrize("switches", [(True,), (True, False, True)])
+def test_manual_approval_new_question_while_saving(terp, face, switches):
+    from terp.ui import Ui as Window
+    call(terp)
+    face.ui._mine = {}
+    for on in switches:
+        Window.setting(face.ui, "manual_approval", on)
+    jobs = face.ui.named("call")
+    for (save, *args), kwargs in jobs[:-1]:
+        save(*args, **kwargs)
+    assert not terp.settings.get("manual_approval")                        # the final enable is still queued
+    held(terp)
+    assert "Click Yes" in terp.state()["sub"]
+    say(terp, "yes")
+    say(terp, "no")
+    assert idle(terp) and terp.state()["line"] == "I left it"
+    (save, *args), kwargs = jobs[-1]
+    save(*args, **kwargs)
+    assert terp.settings.get("manual_approval")
+
+
+def test_manual_approval_failed_save_keeps_only_the_open_question_manual(terp, face, monkeypatch):
+    from terp.ui import Ui as Window
+    call(terp)
+    face.ui._mine = {}
+    Window.setting(face.ui, "manual_approval", True)
+    held(terp)
+
+    def fail(*args):
+        raise Trouble("could not save the switch")
+    monkeypatch.setattr(face.names, "set", fail)
+    (save, *args), kwargs = face.ui.named("call")[-1]
+    save(*args, **kwargs)
+    assert any("save the switch" in a[0] for a, _ in face.ui.named("note"))
+    assert not any(a == ("trouble",) for a, _ in face.ui.named("show"))
+    say(terp, "yes")
+    say(terp, "no")
+    assert idle(terp) and terp.state()["line"] == "I left it"
+    held(terp)
+    say(terp, "yes")
+    assert idle(terp) and terp.state()["line"] == "Sent"
+
+
+def test_manual_approval_stop_never_needs_a_click(terp):
+    terp.settings.set(manual_approval=True)
+    call(terp)
+    held(terp)
+    terp.heard("stop", False)
+    assert idle(terp) and terp.pilot.halted and terp.state()["line"] != "Sent"
+
+
+def test_a_yes_with_the_same_timestamp_as_the_question(terp):
+    call(terp)
+    held(terp)
+    terp._do(terp._said, "yes", terp.state()["asked"])
+    say(terp, "no")
+    assert idle(terp) and terp.state()["line"] == "I left it"
+
+
 def test_a_yes_that_began_before_the_question(terp):
     call(terp)
     terp.pilot.app = terp
