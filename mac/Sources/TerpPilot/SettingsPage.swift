@@ -284,6 +284,23 @@ struct Privates: View {
     }
 }
 
+struct HandsRecovery: View {
+    let recovery: HandsPane.Recovery
+    var body: some View {
+        if let app = recovery.app {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let hint = recovery.hint { Text(hint).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+                    Text(verbatim: "Running: \(app.path)").lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(app.path)
+                }
+                .font(.system(size: 12.5)).foregroundStyle(Look.dim)
+                Spacer(minLength: 8)
+                Button("Show app") { NSWorkspace.shared.activateFileViewerSelecting([app]) }.buttonStyle(Pill(tall: 28)).help("Show this copy in Finder")
+            }
+        }
+    }
+}
+
 struct Permissions: View {
     @Bindable var terp: Assistant
     var all = false
@@ -291,15 +308,8 @@ struct Permissions: View {
     var body: some View {
         Block {
             VStack(alignment: .leading, spacing: 10) {
-                row(HandsPane.name, handsHelp, terp.permits.reach == .all, label: terp.permits.reach == .some || terp.permits.askedHands ? "Open Settings" : "Allow") { terp.permits.askHands() }
-                if !terp.permits.hands && terp.permits.askedHands && terp.permits.isAppBundle {
-                    HStack(spacing: 12) {
-                        Text(HandsPane.hint(terp.permits.appName))
-                            .font(.system(size: 12.5)).foregroundStyle(Look.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        Button("Show app") { terp.permits.revealApp() }.buttonStyle(Pill(tall: 28))
-                    }
-                }
+                row(HandsPane.name, handsHelp, terp.permits.reach == .all, label: terp.permits.handsLabel) { terp.permits.askHands() }
+                HandsRecovery(recovery: terp.permits.recovery)
             }
             let capture = terp.prefs.wake ? "Open while you talk to Terp, and to wait for “\(Wake.phrase)”. The wake phrase stays on this Mac." : "Open only while you talk to Terp."
             row("Microphone", capture + " Apple transcribes locally unless you choose a speech server.", terp.permits.mic) { terp.permits.askMic() }
