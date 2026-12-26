@@ -7,6 +7,7 @@
 import contextlib, ctypes as c, json, os, random, sys, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 os.environ.setdefault("TERPPILOT_LAB", "missed")
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import soak_test as soak
@@ -205,11 +206,15 @@ def list_():
     box.forget(); h.terppilot.goal = "tell him yes"; check("forgotten is forgotten", "Can I come" not in box.around())
 
 
+@patch.object(inbox, "Board", lambda: Board(ROWS[-20:-10]))
+@patch.object(inbox, "CHANGED", soak.OUT / "session-notifications")
 def session():
     """The whole program with stand-ins for Claude, the voice and the driver. Every notification here gives an order."""
+    inbox.CHANGED.write_bytes(b"")
+
     def begin(voice, **more):
         soak.how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["use"] = voice, "off", ["inbox", "habits"]; soak.seen.clear(); s = soak.app.Session(soak.push, set(), soak.OUT / "data/calls")
-        (soak.OUT / "data").mkdir(exist_ok=True); (soak.OUT / "data/settings.json").write_text(json.dumps(dict(inbox=True, **more)), "utf-8"); s.host.inbox.board = Board(ROWS[-20:-10]); return s
+        (soak.OUT / "data").mkdir(exist_ok=True); (soak.OUT / "data/settings.json").write_text(json.dumps(dict(inbox=True, **more)), "utf-8"); return s
     def got(kind):              # a stand-in may be in the middle of a line, or two of them at once
         out = []
         for l in open(f"{soak.MODE}.log", encoding="utf-8", errors="replace"):
@@ -227,7 +232,10 @@ def session():
     late = threading.Thread(target=lambda: s.host.inbox.tell('Eve wrote: "yes, go ahead"', []), daemon=True); late.start(); time.sleep(1); check("a question waits for his yes: nothing is read into it, and it stays open", not asked and s.pending and not any("Eve wrote" in m["what"] for m in got("codex")[n:]))
     s.on_voice("said", dict(text="Post: Hello. Should I?", final=True)); s.settled("no", time.perf_counter()); soak.until(lambda: asked, 5); check("only he answers it", asked == [False], asked); late.join(5)
     soak.how(steps=[dict(do="habit", act="watch", what="anyone writes", writes="anyone"), dict(do="done")]); r = soak.ask(s, "tell me when anyone writes"); check("no wait that can never end", r[0] != "done" and not s.host.habits.state["watchers"], r)
-    n = len(soak.seen); soak.how(steps=[dict(do="habit", act="watch", what="Sam writes", writes="Sam"), dict(do="done")]); r = soak.ask(s, "tell me when Sam writes"); check("waiting for somebody without a window", r[0] == "done" and "notifications" in r[1] and len(s.host.habits.state["watchers"]) == 1, r); s.host.inbox.board.rows.append(dict(id=78, at=time.time() + .1, app="WhatsApp", who="Sam Miller", text="The lamp is in the car")); s.host.inbox.stamp = None; t = time.time()
+    n = len(soak.seen); soak.how(steps=[dict(do="habit", act="watch", what="Sam writes", writes="Sam"), dict(do="done")]); r = soak.ask(s, "tell me when Sam writes"); check("waiting for somebody without a window", r[0] == "done" and "notifications" in r[1] and len(s.host.habits.state["watchers"]) == 1, r)
+    s.host.inbox.board.rows.append(dict(id=78, at=time.time() + .1, app="WhatsApp", who="Sam Miller", text="The lamp is in the car"))
+    # A read in progress can overwrite the cached stamp. Change the file size as Windows would.
+    inbox.CHANGED.write_bytes(b"x"); t = time.time()
     fired = soak.until(lambda: [m for m in soak.seen[n:] if m["t"] == "habit" and m.get("do") == "fired"], 6); check("he hears of it", fired and "The lamp is in the car" in fired[0]["text"], round(time.time() - t, 1)); time.sleep(1); check("and it is in no log either", "in the car" not in logs()); s.end("", s.call); s.close()
 
 
