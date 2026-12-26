@@ -44,6 +44,7 @@ struct Preferences: Codable, Equatable {
     var language = Tongue.en            // what the user speaks, and what the brains answer in
     var speechServer = SpeechServerConfig()
     var shortcut = 0
+    var penShortcut: Int? = nil         // nil: first free key in Shortcut.pens (⌃⌥D first)
     var bar = false                     // stays on screen while Terp is asleep
     var spot: Spot?                     // where the user dragged it
     var wake = false                    // waits for "Hey Terp", with the microphone open
@@ -60,6 +61,9 @@ struct Preferences: Codable, Equatable {
         get(.ready, &ready); get(.brain, &brain); get(.chatgptModel, &chatgptModel); get(.claudeModel, &claudeModel); get(.thinkerModel, &thinkerModel); get(.geminiModel, &geminiModel); get(.geminiThinker, &geminiThinker); get(.serverAddress, &serverAddress); get(.serverModel, &serverModel); get(.serverSees, &serverSees); get(.serverThinks, &serverThinks)
         get(.speaks, &speaks); get(.voice, &voice); get(.speechServer, &speechServer); get(.voiceSpeed, &voiceSpeed); get(.language, &language); get(.shortcut, &shortcut); get(.bar, &bar); get(.wake, &wake); get(.spot, &spot); get(.pointer, &pointer); get(.recorded, &recorded); get(.pictures, &pictures); get(.outside, &outside)
         get(.buttonApprovals, &buttonApprovals)
+        // A missing preference keeps Automatic. A malformed choice must not claim a different microphone key.
+        do { penShortcut = try c.decodeIfPresent(Int.self, forKey: .penShortcut) }
+        catch { penShortcut = -1 }
     }
 }
 
@@ -98,16 +102,17 @@ enum Keychain {
 final class Shortcut {
     static let choices = TalkShortcut.choices
     var down: @MainActor (Double) -> Void = { _ in }, up: @MainActor (Double) -> Void = { _ in }
-    /// Hold it, speak, let go: it is written where the cursor is. The first of these that no other app has.
-    static let pens: [(name: String, code: Int, mods: Int)] = [("⌃⌥D", kVK_ANSI_D, controlKey | optionKey), ("⌃⌥E", kVK_ANSI_E, controlKey | optionKey), ("⌃⌥W", kVK_ANSI_W, controlKey | optionKey), ("⌃⌥T", kVK_ANSI_T, controlKey | optionKey), ("F7", kVK_F7, 0)]
+    /// Hold it, speak, let go: it is written where the cursor is.
+    static let pens = TalkShortcut.pens
     private let binding = HotKeyBinding<EventHotKeyRef> { UnregisterEventHotKey($0) == noErr }
     private var handler: EventHandlerRef?
     private var nextID: UInt32
     private var listening: UInt32?
     private var generation: UInt64 = 0
+    private var edges = ShortcutEdges()
 
     // Discard events already enqueued for an interrupted call.
-    func discardEvents() { generation &+= 1 }
+    func discardEvents() { generation &+= 1; edges = ShortcutEdges() }
 
     /// Every one of them hears of every key, so each has a number of its own.
     init(_ id: UInt32 = 1) {
@@ -119,6 +124,7 @@ final class Shortcut {
             let told = GetEventParameter(e, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &which)
             guard told == noErr, which.signature == 0x54455250, which.id == s.listening else { return OSStatus(eventNotHandledErr) }
             let time = GetEventTime(e), press = GetEventKind(e) == UInt32(kEventHotKeyPressed)
+            guard s.edges.accept(press: press, at: time) else { return noErr }
             let generation = s.generation, id = which.id
             // Enqueue both edges in Carbon delivery order. Do not keep EventRef.
             DispatchQueue.main.async { [weak s] in
@@ -140,6 +146,7 @@ final class Shortcut {
         // from it must not reach a new call. Talk uses odd IDs, pen even.
         let candidate = nextID
         nextID &+= 2
+        let previous = binding.active
         let success = binding.select(index, refresh: refresh) {
             var key: EventHotKeyRef?
             let hotKey = EventHotKeyID(signature: 0x54455250, id: candidate)
@@ -148,14 +155,12 @@ final class Shortcut {
         }
         if success { listening = candidate }
         if binding.active == nil { listening = nil }
+        // A pending Retry can reclaim the same key while it is still held.
+        if binding.active != previous { edges = ShortcutEdges() }
         return success
     }
-    /// Gives the name of the one it got, or nothing.
-    func usePen(refresh: Bool = false) -> String? {
-        for i in Self.pens.indices {
-            if take(i, Self.pens[i], refresh: refresh) || binding.active == i { return Self.pens[i].name }
-        }
-        return nil
+    func usePen(_ preferred: Int? = nil, refresh: Bool = false) -> (index: Int, name: String)? {
+        binding.selectPen(preferred) { take($0, Self.pens[$0], refresh: refresh) }
     }
 }
 

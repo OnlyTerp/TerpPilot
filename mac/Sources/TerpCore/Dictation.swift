@@ -50,18 +50,44 @@ public enum Dictation {
     public struct Target: Sendable {
         public let window: Int
         let field: Int
-        private let page: String
+        private let page: String, bundle: String
+        private let editor: Bool
+        public let allowsRewrite: Bool
 
         public init?(_ screen: Screen) {
-            guard !screen.isClosed, let box = screen.focused(), box.enabled,
-                  box.label != AXScreen.hidden, !Pilot.needsYes(Step(["do": "type", "text": ""]), screen) else { return nil }
+            guard let box = Gate.dictationField(screen) else { return nil }
+            bundle = screen.bundle; editor = Gate.isEditor(screen)
+            allowsRewrite = !editor || (!Gate.isShell(screen, box) && !Pilot.needsYes(Step(["do": "type", "text": ""]), screen))
+            // A held-only exception must not overwrite a selection or send it to a model.
+            guard allowsRewrite || screen.textRange?.length == 0 else { return nil }
             window = screen.key; field = box.id; page = screen.currentPage
         }
 
         public func matches(_ screen: Screen) -> Bool {
-            guard screen.key == window, !screen.isClosed, screen.currentPage == page,
-                  let box = screen.focused(), box.id == field, box.enabled, box.label != AXScreen.hidden else { return false }
-            return !Pilot.needsYes(Step(["do": "type", "text": ""]), screen)
+            guard screen.key == window, screen.bundle == bundle, !screen.isClosed, screen.currentPage == page,
+                  let box = Gate.dictationField(screen), box.id == field else { return false }
+            if !editor { return true }
+            if !allowsRewrite { return screen.textRange?.length == 0 }
+            return !Gate.isShell(screen, box) && !Pilot.needsYes(Step(["do": "type", "text": ""]), screen)
+        }
+
+        /// Check the formatted insertion before retracting any previous words.
+        public func validateInsertion(_ text: String) throws {
+            if editor { try Self.checkEditorText(text) }
+        }
+
+        /// A placeholder alone permits insertion at a caret. Never select and
+        /// delete text here, even to correct an earlier dictation.
+        func validateMutation(selection: NSRange?, retracting: Bool = false) throws {
+            guard !allowsRewrite else { return }
+            if retracting { throw Trouble("I can only insert text here. Edit the earlier words by hand") }
+            guard selection?.length == 0 else { throw Trouble("click where the words should go without selecting text") }
+        }
+
+        static func checkEditorText(_ text: String) throws {
+            if text.contains(where: \.isNewline) || Lay.typed(text, tabs: false) != text {
+                throw Trouble("dictate one line at a time in an editor, without tabs")
+            }
         }
     }
 

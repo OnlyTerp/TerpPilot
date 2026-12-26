@@ -79,6 +79,55 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
         return NSWorkspace.shared.runningApplications.compactMap(Self.others).filter { hidden || !$0.isHidden }
     }
 
+    /// Snapshot the window number at key-down without waiting for Accessibility.
+    /// A PID alone cannot distinguish two documents in the same app.
+    public func frontNumber(_ pid: pid_t) -> Int? {
+        guard only == nil || only == pid, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
+        return Front.list().first { $0.pid == pid && $0.layer == 0 && !$0.at.isEmpty }?.number
+    }
+
+    /// Count clicks or keystrokes that occurred while macOS was resolving
+    /// focus. Only event ages are needed, never the keys or coordinates.
+    static func samePress(_ pressed: Double, now: Double, keyAge: Double, clickAge: Double) -> Bool {
+        let elapsed = now - pressed
+        // The hotkey itself can share the timestamp of the key-down event.
+        return elapsed.isFinite && elapsed >= 0 && keyAge + 0.002 >= elapsed && clickAge >= elapsed
+    }
+
+    public func dictationSource(_ pid: pid_t, _ number: Int, bundle: String, at press: Double)
+        -> (safe: Bool, source: (target: Dictation.Target, text: String?)?) {
+        func unchanged() -> Bool {
+            guard !Task.isCancelled, Trust.covers(bundle), frontNumber(pid) == number else { return false }
+            let now = ProcessInfo.processInfo.systemUptime
+            let click = [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].map {
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+            }.min() ?? 0
+            return Self.samePress(press, now: now,
+                keyAge: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown), clickAge: click)
+        }
+        guard !Task.isCancelled, only == nil || only == pid, Trust.covers(bundle) else { return (false, nil) }
+        let app = AXUIElementCreateApplication(pid)
+        guard AXUIElementSetMessagingTimeout(app, 0.35) == .success else { return (false, nil) }
+        let field = AX.element(app, kAXFocusedUIElementAttribute)
+        guard unchanged(), let s = dictationWindow(pid, number), s.bundle == bundle, !s.isClosed, unchanged() else { return (false, nil) }
+        // A prior rewrite can still be undone with no insertion target.
+        guard let field else { return (true, nil) }
+        return s.heldSource(field) {
+            unchanged() && self.dictationWindow(pid, number)?.key == s.key && !Task.isCancelled
+        }
+    }
+
+    /// A selection must come from the focused window, never from the main
+    /// window behind a dialog or from a fallback chosen while the app was busy.
+    private func dictationWindow(_ pid: pid_t, _ number: Int) -> AXScreen? {
+        guard !Task.isCancelled, frontNumber(pid) == number else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.8)
+        guard let w = AX.element(app, kAXFocusedWindowAttribute), !Task.isCancelled, Self.isWindow(w),
+              frontNumber(pid) == number, !Task.isCancelled else { return nil }
+        return screen(pid, w)
+    }
+
     public func current() -> Screen? {
         let pid = brief.withLock { front }
         // While macOS asks for a password, there is no window for Terp, not even the one behind it.

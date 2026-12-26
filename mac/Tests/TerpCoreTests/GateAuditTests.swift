@@ -53,6 +53,79 @@ private func auditDialog(_ button: String, _ words: String, _ kind: Kind = .butt
         #expect(Gate.opening(["Profile.mobileconfig"]) != nil); #expect(Gate.opening(["Notes on shell commands", "command", "report.txt", "a.commander"]) == nil)
     }
     @Test(arguments: ["dev.commandline.waveterm", "com.termius-dmg.mac", "org.gnu.Emacs"]) func more(_ b: String) { let s = Fake([]); s.bundle = b; #expect(Gate.isShell(s, nil)) }
+    @Test func holdToDictateAllowsEditorChatButBlocksTerminals() {
+        let agy = Fake([Row(id: 1, kind: .other, label: "")]); agy.bundle = "com.google.antigravity"; agy.at = 1
+        #expect(Gate.isShell(agy, agy.focused()))
+        #expect(Gate.dictationRisk(agy) != nil)
+        let vscode = Fake([Row(id: 1, kind: .area, label: "")]); vscode.bundle = "com.microsoft.VSCode"; vscode.at = 1
+        #expect(Gate.dictationRisk(vscode) != nil)
+        agy.rows[0] = Row(id: 1, kind: .field, label: "", hint: "Chat input")
+        vscode.rows[0].hint = "Code editor"
+        #expect(Gate.dictationRisk(agy) == nil)
+        #expect(Gate.dictationRisk(vscode) == nil)
+        for s in [agy, vscode] {
+            #expect(Pilot.needsYes(Step(["do": "type", "text": "hello"]), s))
+            #expect(Pilot.needsYes(Step(["do": "replace", "text": "hello"]), s))
+            #expect(!Pilot.dictationBlocked(s))
+        }
+        let ideTerm = Fake([Row(id: 1, kind: .area, label: "Terminal 1")]); ideTerm.bundle = "com.google.antigravity"; ideTerm.at = 1
+        #expect(Gate.dictationRisk(ideTerm) != nil)
+        let palette = Fake([Row(id: 1, kind: .field, label: "Show All Commands")]); palette.bundle = "com.microsoft.VSCode"; palette.at = 1
+        #expect(Gate.dictationRisk(palette) != nil)
+        let term = Fake([]); term.bundle = "com.apple.Terminal"
+        #expect(Gate.dictationRisk(term) != nil)
+        let own = Fake([]); own.bundle = "com.onlyterp.terppilot"
+        #expect(Gate.dictationRisk(own) != nil)
+        let gmail = Fake([Row(id: 1, kind: .other, label: "Inbox", web: true)]); gmail.bundle = "com.apple.Safari"; gmail.isBrowser = true; gmail.at = 1
+        #expect(Gate.dictationRisk(gmail) != nil)
+        gmail.at = nil
+        #expect(Gate.dictationRisk(gmail) != nil)
+    }
+
+    @Test func editorDictationNeedsAnIdentifiedTextBox() {
+        let s = Fake([]); s.bundle = "com.microsoft.VSCode"
+        #expect(Pilot.dictationBlocked(s))
+        s.at = 1
+        for box in [Row(id: 1, kind: .other, label: "Chat input"),
+                    Row(id: 1, kind: .area, label: "Input", value: "Code editor"),
+                    Row(id: 1, kind: .field, label: AXScreen.hidden, hint: "Chat input"),
+                    Row(id: 1, kind: .area, label: "Code editor", enabled: false),
+                    Row(id: 1, kind: .field, label: "Chat input", hint: "Shell"),
+                    Row(id: 1, kind: .field, label: "Command Palette", hint: "Code editor"),
+                    Row(id: 1, kind: .area, label: "Terminal", hint: "Chat input")] {
+            s.rows = [box]
+            #expect(Pilot.dictationBlocked(s))
+            #expect(Dictation.Target(s) == nil)
+        }
+        s.rows = [Row(id: 1, kind: .area, label: "Code editor")]
+        #expect(!Pilot.dictationBlocked(s))
+        #expect(!Gate.editorInput(s.rows[0], bundle: s.bundle, description: "Terminal"))
+        s.bundle = "org.gnu.Emacs"; s.rows[0].label = ""; s.rows[0].hint = "Code editor"
+        #expect(Pilot.dictationBlocked(s))
+        s.bundle = "com.apple.Terminal"
+        #expect(Pilot.dictationBlocked(s))
+    }
+
+    @Test func editorSearchMustBeAnOrdinaryFindField() {
+        let s = Fake([]); s.bundle = "com.apple.dt.Xcode"; s.at = 1
+        for box in [Row(id: 1, kind: .field, label: "Find"),
+                    Row(id: 1, kind: .field, label: "", hint: "Search"),
+                    Row(id: 1, kind: .field, label: "Find in Files")] {
+            s.rows = [box]
+            #expect(!Pilot.dictationBlocked(s))
+            #expect(Dictation.Target(s) != nil)
+        }
+        for box in [Row(id: 1, kind: .field, label: "Search", enabled: false),
+                    Row(id: 1, kind: .other, label: "Search"),
+                    Row(id: 1, kind: .field, label: "Search", hint: "Enter a command"),
+                    Row(id: 1, kind: .field, label: "Search", hint: "API key"),
+                    Row(id: 1, kind: .field, label: "Terminal", hint: "Find"),
+                    Row(id: 1, kind: .field, label: "", hint: "Search Everywhere")] {
+            s.rows = [box]
+            #expect(Pilot.dictationBlocked(s))
+            #expect(Dictation.Target(s) == nil)
+        }
+    }
 }
 
 @Suite struct AuditDialogs {

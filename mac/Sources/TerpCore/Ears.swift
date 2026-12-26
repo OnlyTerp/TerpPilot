@@ -52,9 +52,11 @@ public final class Levels: @unchecked Sendable {
     private let setup = vDSP.FFT(log2n: 10, radix: .radix2, ofType: DSPSplitComplex.self)!
     private let window = vDSP.window(ofType: Float.self, usingSequence: .hanningDenormalized, count: 1024, isHalfWindow: false)
 
-    func take(_ samples: UnsafeBufferPointer<Float>, rate: Double) {
-        guard samples.count >= 256 else { return }
+    func take(_ samples: UnsafeBufferPointer<Float>, rate: Double, tracking: Bool = false) -> Float {
+        // A short first buffer can start dictation without enough samples for the meter.
+        guard samples.count >= 256 || (tracking && !samples.isEmpty) else { return 0 }
         let level = vDSP.rootMeanSquare(samples)
+        guard samples.count >= 256 else { lock.withLock { pause.take(level, at: Date()) }; return level }
         var x = [Float](repeating: 0, count: 1024)
         let n = min(1024, samples.count)
         for i in 0..<n { x[i] = samples[samples.count - n + i] }
@@ -76,9 +78,10 @@ public final class Levels: @unchecked Sendable {
         }
         lock.withLock {
             loud = level
-            pause.take(level, at: Date())
             for b in 0..<Self.count { bands[b] += (out[b] - bands[b]) * (out[b] > bands[b] ? 0.65 : 0.22) }
+            pause.take(level, at: Date())
         }
+        return level
     }
 }
 
@@ -97,6 +100,7 @@ public final class Ears: @unchecked Sendable {
         }
     }
     private var pending: Receipt?
+    private var partial = false
     public var latest: Receipt? { lock.withLock { pending } }
     #if DEBUG
     /// For the microphone-free demo, through the same handoff as real speech.
@@ -107,6 +111,27 @@ public final class Ears: @unchecked Sendable {
             return receipt
         }
     }
+
+    /// A listening call in the microphone-free rehearsal. No tap or recognizer.
+    public func pretendCall(at position: CMTime = .zero, reading: Task<Void, Never>? = nil, warming: Bool = false) {
+        lock.withLock {
+            guard !live else { return }
+            closeLocked()
+            live = true; failed = false; accepting = true; answering = false
+            self.warming = warming
+            clock = position; told = .zero; from = .zero; hard = .zero
+            reader = reading; partial = false
+            kept.removeAll(); seen.removeAll(); telling = Telling()
+        }
+    }
+
+    /// Exercise the normal conversion and pre-roll path without starting Apple speech.
+    func pretendAnalyzer(_ format: AVAudioFormat, session: UInt64) -> AsyncStream<AnalyzerInput> {
+        let (stream, put) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        _ = install(format, put, session: session, analyzer: nil, reader: nil)
+        return stream
+    }
+    var lastObservation: Task<Int?, Never>? { lock.withLock { observing } }
     #endif
     /// Deliver server utterances in capture order, on the same actor that consumes
     /// them. The final word, for example “stop”, can be a command on its own.
@@ -123,16 +148,17 @@ public final class Ears: @unchecked Sendable {
     }
     public var serverHeard: (@MainActor @Sendable (ServerPhrase, Int) -> Void)?
     public var age: Int { lock.withLock { cuts } }
-    public var broke: @Sendable (String) -> Void = { _ in }
+    public var broke: @MainActor @Sendable (String) -> Void = { _ in }
     /// Notices carry the same generation as the transcript so stale failures stay silent.
     public var onServerNotice: @Sendable (String, Int) -> Void = { _, _ in }
 
     /// The address and its key must change together. Editing either during a server call
     /// revokes that destination immediately. A new destination waits for the next call.
     @discardableResult public func configureSpeechServer(_ config: SpeechServerConfig, key: String) -> Bool {
-        lock.withLock {
-            guard config != speechServer || key != speechServerKey else { return false }
-            speechServer = config; speechServerKey = key
+        let input = config.transcription
+        return lock.withLock {
+            guard input != speechServer || key != speechServerKey else { return false }
+            speechServer = input; speechServerKey = key
             serverBuffer.markHealthy()
             guard batching else { return false }
             remoteAllowed = false
@@ -142,7 +168,33 @@ public final class Ears: @unchecked Sendable {
     }
 
     private let lock = NSLock(), converting = NSLock()
+    private static let readyLock = NSLock()
+    private static var readyLocales: [Tongue: Locale] = [:]
     private var engine: AVAudioEngine?, analyzer: SpeechAnalyzer?, feed: AsyncStream<AnalyzerInput>.Continuation?, reader: Task<Void, Never>?
+    // Conversion always precedes lock when both are needed. Key-up closes
+    // admission immediately. A drain then waits for any admitted tap buffer.
+    private var warming = false, preRoll: [(audio: AVAudioPCMBuffer, age: Int, sight: Sight?)] = []
+    private var warmTask: Task<Void, Never>?, sessionID: UInt64 = 0
+    private var live = false, failed = false
+    private var pendingRestarts = 0
+    private var inputRoute: UInt64 = 0
+    private var restartInput: (@Sendable (UInt64) async -> Void)?
+    private func current(_ id: UInt64) -> Bool { lock.withLock { id == sessionID && !failed } }
+    private func listening(_ id: UInt64) -> Bool { lock.withLock { id == sessionID && !failed && accepting } }
+
+    private func failed(_ reason: String, during id: UInt64) {
+        lock.withLock { failLocked(reason, during: id) }
+    }
+
+    private func failLocked(_ reason: String, during id: UInt64) {
+        guard sessionID == id, !failed else { return }
+        failed = true; borrowed = nil; accepting = false; answerKey = false; warming = false; restartInput = nil
+        preRoll.removeAll(); invalidateBatch()
+        Task { @MainActor [weak self] in
+            guard let self, self.lock.withLock({ self.sessionID == id && self.failed }) else { return }
+            self.broke(reason)
+        }
+    }
     private var converter: AVAudioConverter?, single: AVAudioConverter?, format: AVAudioFormat?
     private struct Piece { let raw: String, text: String, start: CMTime, end: CMTime }          // as it was heard, and what of it was not dealt with yet
     private var kept: [Piece] = [], seen: [Piece] = [], from = CMTime.zero, hard = CMTime.zero, clock = CMTime.zero, told = CMTime.zero, _muted = false, cuts = 0, telling = Telling()
@@ -151,6 +203,23 @@ public final class Ears: @unchecked Sendable {
     private var batching = false, remoteAllowed = false, accepting = true
     private var delivered: [(end: CMTime, text: String)] = []
     private var dictationWindow: (@Sendable () -> Int?)?
+    private var trackingID: UInt64 = 0
+    private struct Sight {
+        let id: UInt64
+        let window: Task<Int?, Never>?
+    }
+    private struct Span {
+        let start: CMTime
+        var end: CMTime
+        let window: Task<Int?, Never>?
+    }
+    private var spans: [Span] = []
+    private var observing: Task<Int?, Never>?
+    private var previousLevel: Float = 0
+    private var lookups: [ContinuousClock.Instant] = []
+    private var inFlight = 0
+    private var chosen = false
+    private var appleWindow: Task<Int?, Never>?
     private var atStart: Task<Int?, Never>?
     private struct Utterance: Sendable { let samples: [Float], window: Task<Int?, Never>? }
     private var answering = false, answerKey = false
@@ -160,7 +229,14 @@ public final class Ears: @unchecked Sendable {
     public var muted: Bool {
         get { lock.withLock { _muted } }
         set {
-            lock.withLock { _muted = newValue; if newValue { answerKey = false; if batching { invalidateBatch() } } }
+            lock.withLock {
+                _muted = newValue
+                if newValue {
+                    answerKey = false; preRoll.removeAll()
+                    if batching { invalidateBatch() }
+                    else { forgetWindowLocked() }
+                }
+            }
             if newValue { levels.rest() }
         }
     }
@@ -202,6 +278,7 @@ public final class Ears: @unchecked Sendable {
 
     /// Nothing if macOS cannot hear that language here. Never another language instead.
     public static func locale(_ t: Tongue = .en) async -> Locale? {
+        if let cached = readyLock.withLock({ readyLocales[t] }) { return cached }
         let usual = Locale(identifier: t.region)
         let mine = Locale.current.language.languageCode?.identifier == t.rawValue ? Locale.current : usual
         for want in [mine, usual] {
@@ -210,44 +287,122 @@ public final class Ears: @unchecked Sendable {
         return nil
     }
 
+    /// App startup must not prompt for the mic or start downloading a language.
+    public static func warmInstalled(_ tongue: Tongue) async {
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+              SpeechTranscriber.isAvailable, let l = await locale(tongue) else { return }
+        let t = SpeechTranscriber(locale: l, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+        guard await AssetInventory.status(forModules: [t]) == .installed else { return }
+        readyLock.withLock { readyLocales[tongue] = l }
+    }
+
     /// Makes sure the speech model is on this Mac. macOS downloads it once.
     public static func prepare(_ tongue: Tongue = .en) async throws {
+        if readyLock.withLock({ readyLocales[tongue] != nil }) { return }
         guard SpeechTranscriber.isAvailable else { throw Down("This Mac cannot turn speech into text by itself. You can still type.") }
         guard let l = await locale(tongue) else { throw Down("macOS cannot turn spoken \(tongue.english) into text on this Mac. You can still type, or choose another language in Settings.") }
         let t = SpeechTranscriber(locale: l, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
         if let r = try await AssetInventory.assetInstallationRequest(supporting: [t]) { try await r.downloadAndInstall() }
+        readyLock.withLock { readyLocales[tongue] = l }
     }
 
-    private func listen() async throws -> AVAudioFormat {
+    private func listen(for sid: UInt64) async throws -> AVAudioFormat {
         let tongue = tongue
         try await Self.prepare(tongue)
+        guard current(sid), !Task.isCancelled else { throw CancellationError() }
         guard let l = await Self.locale(tongue) else { throw Down("\(tongue.english) speech is not available on this Mac.") }
         let t = SpeechTranscriber(locale: l, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
         let a = SpeechAnalyzer(modules: [t], options: .init(priority: sieve == nil ? .userInitiated : .utility, modelRetention: .processLifetime))
         guard let f = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else { throw Down("The speech model did not load.") }
         try? await a.setContext(Self.context(lock.withLock { hints }))
-        try await a.prepareToAnalyze(in: f)
-        let (stream, put) = AsyncStream<AnalyzerInput>.makeStream()
-        lock.withLock { analyzer = a; feed = put; format = f; kept = []; seen = []; from = .zero; hard = .zero; clock = .zero; told = .zero; telling = Telling() }
-        reader = Task { [weak self] in
-            do { for try await r in t.results { self?.got(String(r.text.characters), r.range, r.isFinal) } }
-            catch is CancellationError {} catch { self?.broke("I stopped hearing you. Try again.") }
+        do {
+            try await a.prepareToAnalyze(in: f)
+        } catch {
+            await a.cancelAndFinishNow()
+            throw error
         }
-        try await a.start(inputSequence: stream)
+        let (stream, put) = AsyncStream<AnalyzerInput>.makeStream()
+        let aborted = lock.withLock { () -> Bool in
+            guard sessionID == sid, !failed else { return true }
+            kept = []; seen = []; from = .zero; hard = .zero; clock = .zero; told = .zero; telling = Telling(); partial = false
+            return false
+        }
+        if aborted {
+            put.finish()
+            await a.cancelAndFinishNow()
+            throw CancellationError()
+        }
+        let readTask = Task { [weak self] in
+            do {
+                for try await r in t.results {
+                    guard !Task.isCancelled else { return }
+                    self?.got(String(r.text.characters), r.range, r.isFinal, session: sid)
+                }
+            } catch is CancellationError {} catch {
+                if !Task.isCancelled { self?.failed("I stopped hearing you. Try again.", during: sid) }
+            }
+        }
+        do {
+            try await a.start(inputSequence: stream)
+        } catch {
+            put.finish()
+            readTask.cancel()
+            await a.cancelAndFinishNow()
+            throw error
+        }
+        guard install(f, put, session: sid, analyzer: a, reader: readTask) else {
+            put.finish(); readTask.cancel()
+            await a.cancelAndFinishNow()
+            throw CancellationError()
+        }
         return f
     }
 
-    func got(_ raw: String, _ range: CMTimeRange, _ final: Bool) {
+    // A tap either queued its own copy or uses the live stream. Never
+    // let it overtake an earlier buffer during the hand-off.
+    private func install(_ f: AVAudioFormat, _ put: AsyncStream<AnalyzerInput>.Continuation, session sid: UInt64,
+                         analyzer a: SpeechAnalyzer?, reader readTask: Task<Void, Never>?) -> Bool {
+        converting.withLock {
+            guard let batch = lock.withLock({ () -> [(audio: AVAudioPCMBuffer, age: Int, sight: Sight?)]? in
+                guard sessionID == sid, !failed else { return nil }
+                let queued = preRoll
+                preRoll.removeAll()
+                analyzer = a; feed = put; reader = readTask; format = f; warming = false
+                return queued
+            }) else { return false }
+            for sample in batch {
+                guard current(sid) else { break }
+                deliver(sample.audio, format: f, to: put, session: sid, age: sample.age, owned: true, sight: sample.sight)
+            }
+            return true
+        }
+    }
+
+    func got(_ raw: String, _ range: CMTimeRange, _ final: Bool, session: UInt64? = nil) {
         let new: (String, Int)? = lock.withLock {
+            if let session, session != sessionID || failed || _muted { return nil }
             let slack = CMTime(value: 1, timescale: 40)
-            if range.start < hard - slack { return nil }                // words from before a question are no answer to it, not even in part
+            if range.start < hard - slack { return nil }                // never split an earlier phrase into an answer or held dictation
             guard let text = left(raw, range.start, range.end, final) else { return nil }
+            partial = !final
             told = max(told, range.end)
             let piece = Piece(raw: raw, text: text, start: range.start, end: range.end)
             seen.append(piece); if seen.count > 400 { seen.removeFirst(200) }
             let now = (kept.map(\.text).joined() + text).flat
             if final, !kept.isEmpty || !Words.clean(text).isEmpty { kept.append(piece) }
             guard let words = telling.hear(now) else { return nil }
+            if words.isEmpty {
+                // A withdrawn hypothesis owns no future words. Audio for its
+                // replacement may already have reached the analyzer.
+                chosen = false
+                appleWindow = nil
+                observing = nil
+                previousLevel = 0
+            } else if !batching, !answering, dictationWindow != nil, !chosen {
+                chosen = true
+                appleWindow = windowLocked(for: range)
+            }
+            if final && chosen { spans.removeAll(); observing = nil }
             pending = Receipt(words, cuts, told)          // an empty revision withdraws the previous one
             return (words, cuts)
         }
@@ -283,7 +438,13 @@ public final class Ears: @unchecked Sendable {
     /// A released dictation can have one last revision waiting for the main
     /// actor. Choose the text and its audio boundary in the same critical section.
     public func finish(_ receipt: Receipt) -> String? {
-        cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: true)?.taken
+        consume(receipt, finishing: true)?.text
+    }
+
+    /// Consume the words and the matching destination together. Only a
+    /// stopped non-approval stream can hand back a later revision at End.
+    public func consume(_ receipt: Receipt, finishing: Bool = false) -> (text: String, target: Task<Int?, Never>?)? {
+        cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: finishing)?.taken
     }
     /// What was heard so far has been dealt with. From here on, only what comes next counts. With a `place`, only up to there: what was said after it stays, and is told again.
     /// `question`: nothing that began before now may count.
@@ -291,8 +452,8 @@ public final class Ears: @unchecked Sendable {
     @discardableResult public func cut(_ place: CMTime? = nil, question: Bool = false, tell: Bool = true) -> String {
         cut(place, question: question, tell: tell, expecting: nil)?.rest ?? ""
     }
-    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false, answered: Bool = false) -> (rest: String, taken: String?)? {
-        var taken: String?
+    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false, answered: Bool = false) -> (rest: String, taken: (text: String, target: Task<Int?, Never>?)?)? {
+        var taken: (text: String, target: Task<Int?, Never>?)?
         guard let (a, at, more, age) = lock.withLock({ () -> (SpeechAnalyzer?, CMTime, String, Int)? in
             var place = boundary
             if let receipt {
@@ -301,7 +462,7 @@ public final class Ears: @unchecked Sendable {
                 // call the replacement must also wait for its own quiet interval.
                 guard current === receipt || (finishing && !accepting && !answering) else { return nil }
                 place = current.place
-                taken = current.text
+                taken = (current.text, appleWindow)
             }
             if batching, let place, !question {
                 // A quick job owns only what it heard when it began. Keep the next
@@ -312,7 +473,7 @@ public final class Ears: @unchecked Sendable {
                 return (nil, .zero, rest, cuts)
             }
             // What was told may end a little after the sound that was counted.
-            let now = max(clock, told); from = max(from, min(place ?? now, now)); invalidateBatch()
+            let now = max(clock, told); from = max(from, min(place ?? now, now)); preRoll.removeAll(); invalidateBatch()
             kept = place == nil ? [] : kept.compactMap { p in left(p.raw, p.start, p.end, true).map { Piece(raw: p.raw, text: $0, start: p.start, end: p.end) } }
             if let i = seen.lastIndex(where: { $0.end <= from }), i > 0 { seen.removeFirst(i) }
             if question || answered { hard = from; answering = question; answerKey = false }
@@ -321,7 +482,7 @@ public final class Ears: @unchecked Sendable {
             return (analyzer, min(from, clock), rest, cuts)
         }) else { return nil }
         if tell, !more.isEmpty { heard(more, age) }
-        Task { try? await a?.finalize(through: at) }
+        if let a, at > .zero { Task { try? await a.finalize(through: at) } }
         return (more, taken)
     }
 
@@ -333,9 +494,50 @@ public final class Ears: @unchecked Sendable {
         _ = cut(nil, question: false, tell: false, expecting: nil, answered: true)
     }
 
-    /// Stop accepting samples synchronously, including when the input is still
-    /// opening. The next explicit open is the only operation that resumes capture.
-    public func finishCapture() { lock.withLock { accepting = false; answerKey = false } }
+    /// Finish any buffer already converting before borrowing an idle call.
+    /// An ordinary cut can keep a revised tail. A hold owns only new speech.
+    public func beginHold(checking: Bool = false) -> Bool {
+        let boundary = converting.withLock {
+            lock.withLock { () -> (SpeechAnalyzer?, CMTime)? in
+                guard live, accepting, !failed, pendingRestarts == 0, !_muted, !answering, !answerKey, !pendingSpeechLocked else { return nil }
+                separateHoldLocked()
+                // No samples can reach either recognizer during the target check.
+                if checking { borrowed = sessionID; accepting = false }
+                return (analyzer, clock)
+            }
+        }
+        guard let (a, at) = boundary else { return false }
+        if let a, at > .zero { Task { try? await a.finalize(through: at) } }
+        return true
+    }
+
+    /// Both edges of a borrowed hold separate audio without changing the answer mode.
+    private func separateHoldLocked() {
+        hard = max(clock, told); from = hard; partial = false
+        invalidateBatch()
+        kept.removeAll(); seen.removeAll(); preRoll.removeAll(); telling = Telling()
+    }
+
+    /// Closing admission does not cancel a tap that has already entered.
+    /// Only a held press that borrowed a live, idle call may resume it.
+    private var borrowed: UInt64?
+    public func finishCapture(continuingCall: Bool = false) {
+        lock.withLock {
+            borrowed = continuingCall && live && accepting && !answering ? sessionID : nil
+            accepting = false; answerKey = false
+            if borrowed != nil, pendingRestarts > 0 { failLocked(Self.lostMic, during: sessionID) }
+        }
+    }
+
+    @discardableResult public func resumeCall() -> Bool {
+        lock.withLock {
+            guard borrowed == sessionID, live, !failed, !_muted, !answering else { return false }
+            borrowed = nil
+            separateHoldLocked()
+            accepting = true
+            return true
+        }
+    }
 
     /// Until release, an answer press might still be a tap to end the call.
     /// Track blocked presses too, so tapping while the prompt speaks still works.
@@ -361,27 +563,154 @@ public final class Ears: @unchecked Sendable {
     /// This never reopens the ordinary command or server upload path.
     public func holdForAnswer() -> Bool {
         lock.withLock {
-            guard answering, !accepting, !answerKey, !_muted else { return false }
+            guard answering, !accepting, !answerKey, !_muted, !failed else { return false }
             answerKey = true
+            _ = restartInputLocked(sessionID)
             return true
         }
     }
 
-    /// Window lookup begins at the start of speech, never when the server replies.
-    public func trackDictation(_ window: (@Sendable () -> Int?)?) {
-        lock.withLock { dictationWindow = window }
+    /// For observations only. Production consumers use consume to pair
+    /// the target with the exact revision accepted under the lock.
+    public var speechWindow: Task<Int?, Never>? { lock.withLock { appleWindow } }
+
+    private func forgetWindowLocked() {
+        trackingID &+= 1
+        appleWindow = nil; chosen = false
+        spans.removeAll(); observing = nil; previousLevel = 0
     }
 
-    /// Include pending deliveries to the main actor before ending a call.
-    public func flush(force: Bool = false) async {
-        let task = lock.withLock {
-            if batching, !_muted {
-                if let tail = serverBuffer.flush(force: force) { enqueue(tail) }
-                atStart = nil
+    // Only Apple can decide which sound was speech. Keep short observations
+    // at capture time, including soft sound below the pause meter's threshold.
+    // Ignore digital silence and refresh after a gap or a sharp level change.
+    private func observeLocked(_ level: Float, id: UInt64) -> Sight? {
+        guard id == trackingID, !chosen || partial, let window = dictationWindow else { return nil }
+        defer { previousLevel = level }
+        guard level > 0 else { observing = nil; return Sight(id: id, window: nil) }
+        let now = ContinuousClock.now
+        let edge = previousLevel > level * 4 || level > previousLevel * 4
+        if !edge, let observing, let last = lookups.last, last.duration(to: now) < .milliseconds(250) {
+            return Sight(id: id, window: observing)
+        }
+        // Bound both the rate and outstanding AX reads, even if an app hangs.
+        // A missed observation leaves a gap. Never extend an old target over it.
+        lookups.removeAll { $0.duration(to: now) >= .seconds(1) }
+        guard lookups.count < 6, inFlight < 2 else { observing = nil; return nil }
+        lookups.append(now); inFlight += 1
+        observing = Task.detached(priority: .userInitiated) { [weak self] () -> Int? in
+            defer { if let self { self.lock.withLock { self.inFlight -= 1 } } }
+            guard now.duration(to: .now) < .milliseconds(100) else { return nil }
+            return window()
+        }
+        return Sight(id: id, window: observing)
+    }
+
+    // Match the analyzer's actual converted frames, not tap sample counts or
+    // callback time. Skip only contiguous digital silence inside this result.
+    private func windowLocked(for range: CMTimeRange) -> Task<Int?, Never>? {
+        var onset = range.start
+        for span in spans where span.end > onset {
+            guard span.start <= onset, onset < range.end else { return nil }
+            if let window = span.window { return window }
+            onset = span.end
+        }
+        return nil
+    }
+
+    /// A server utterance carries its own lookup, independent of Apple's stream.
+    public func trackDictation(_ window: (@Sendable () -> Int?)?) {
+        lock.withLock {
+            forgetWindowLocked()
+            dictationWindow = window
+        }
+    }
+
+    /// A recognizer can stop responding. Do not turn an unfinished fragment
+    /// into a command or keep the key held forever waiting for its last word.
+    static func bounded(_ limit: Duration, operation: @escaping @Sendable () async -> Bool) async -> Bool {
+        let (answers, result) = AsyncStream<Bool>.makeStream()
+        let work = Task { result.yield(await operation()); result.finish() }
+        let deadline = Task {
+            do { try await Task.sleep(for: limit) } catch { return }
+            result.yield(false); result.finish()
+        }
+        defer { work.cancel(); deadline.cancel(); result.finish() }
+        for await value in answers { return value }
+        return false
+    }
+
+    @discardableResult public func flush(endStream: Bool = false) async -> Bool {
+        let (sid, server) = lock.withLock { (sessionID, batching) }
+        let done = await Self.bounded(.seconds(server ? 30 : 10)) { [weak self] in
+            guard let self else { return false }
+            return await self.drain(sid, endStream: endStream)
+        }
+        if !done { failed("I couldn't finish hearing that. Please try again.", during: sid) }
+        return done && current(sid)
+    }
+
+    private func drain(_ sid: UInt64, endStream: Bool) async -> Bool {
+        let warm = lock.withLock { sessionID == sid ? warmTask : nil }
+        await warm?.value
+        guard !Task.isCancelled, current(sid) else { return false }
+        // Finish admission before taking this barrier. A conversion that
+        // began just before key-up gets to publish its last buffer first.
+        let (task, a, p, r, f, at, closing, replacing) = converting.withLock {
+            lock.withLock { () -> (Task<Void, Never>?, SpeechAnalyzer?, AsyncStream<AnalyzerInput>.Continuation?, Task<Void, Never>?, AVAudioFormat?, CMTime, Bool, Bool) in
+                guard sessionID == sid, !failed else { return (nil, nil, nil, nil, nil, .zero, false, false) }
+                if batching {
+                    if !_muted, let tail = serverBuffer.flush() { enqueue(tail) }
+                    if !_muted { atStart = nil }
+                    return (serverTask, nil, nil, nil, nil, .zero, false, false)
+                }
+                // A borrowed dictation ends its own Apple stream too. Silence
+                // and finalize(through:) do not mean the reader has delivered
+                // all revisions. Keep the tap closed until we have a new feed.
+                let replace = !endStream && borrowed == sid && live && !answering && clock > .zero && reader != nil
+                let close = (endStream || replace) && !accepting && !answerKey
+                let cont = feed
+                if close { feed = nil }
+                return (nil, analyzer, cont, close ? reader : nil, format, clock, close, replace)
             }
-            return serverTask
         }
         await task?.value
+        guard !Task.isCancelled, current(sid) else { return false }
+        do {
+            if closing {
+                p?.finish()
+                if at > .zero, let r {
+                    try await a?.finalizeAndFinishThroughEndOfInput()
+                    await r.value
+                    guard !Task.isCancelled, !r.isCancelled, lock.withLock({
+                        sessionID == sid && !failed && !_muted && !accepting && !answerKey
+                            && (!replacing || borrowed == sid) && (!partial || pending == nil)
+                    }) else { return false }
+                    // listen resets the stream clock but leaves the last receipt
+                    // available for finish(_:) to claim exactly once.
+                    if replacing, a != nil { _ = try await listen(for: sid) }
+                }
+            } else if let a, let p, let f, at > .zero {
+                // On a continuing call push the last sound through the
+                // recognizer without closing the stream or recording more.
+                let chunk: AVAudioFrameCount = 1024
+                for _ in 0..<max(1, Int(f.sampleRate * 0.6 / Double(chunk))) {
+                    guard let silence = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: chunk) else { return false }
+                    silence.frameLength = chunk
+                    for channel in UnsafeMutableAudioBufferListPointer(silence.mutableAudioBufferList) {
+                        if let data = channel.mData { memset(data, 0, Int(channel.mDataByteSize)) }
+                    }
+                    let sent = lock.withLock {
+                        guard sid == sessionID, !failed, !accepting, !answerKey else { return false }
+                        clock = clock + CMTime(value: CMTimeValue(chunk), timescale: CMTimeScale(f.sampleRate))
+                        p.yield(AnalyzerInput(buffer: silence))
+                        return true
+                    }
+                    if !sent { return false }
+                }
+                try await a.finalize(through: at)
+            }
+        } catch { return false }
+        return current(sid) && !Task.isCancelled
     }
 
     /// Names on the screen and of the apps here, so that they are written the way they are spelled. They stay on this Mac.
@@ -396,38 +725,84 @@ public final class Ears: @unchecked Sendable {
         return c
     }
 
-    private func take(_ b: AVAudioPCMBuffer) {
-        let (quiet, batch, age, appleReady) = lock.withLock { (_muted || !(accepting || answerKey), batching, cuts, format.flatMap { f in feed.map { (f, $0) } }) }
-        guard !quiet else { return }
-        if let c = b.floatChannelData { levels.take(UnsafeBufferPointer(start: c[0], count: Int(b.frameLength)), rate: b.format.sampleRate) }
-        if batch {
-            if let mono = Self.extractMonoFloats(b) {
-                capture(SpeechServer.resampleTo16k(mono, from: b.format.sampleRate), age: age)
-            }
+    /// Caller owns converting. Always check the generation again after a
+    /// conversion, since a mute, question or replacement call can race it.
+    private func deliver(_ b: AVAudioPCMBuffer, format f: AVAudioFormat, to put: AsyncStream<AnalyzerInput>.Continuation,
+                         session sid: UInt64, age: Int, owned: Bool, sight: Sight?) {
+        let out: AVAudioPCMBuffer?
+        if b.format != f { out = fit(b, f) }
+        else { out = owned ? b : WakeSieve.own(b) }
+        guard let out else {
+            failed("I couldn't read the microphone. Try again.", during: sid)
             return
         }
-
-        guard let (f, put) = appleReady else { return }
-        converting.lock(); defer { converting.unlock() }
-        var out = b
-        if b.format != f {
-            guard let made = fit(b, f) else { return }
-            out = made
-        } else if sieve == nil { guard let mine = WakeSieve.own(b) else { return }; out = mine }          // it is read after this returns. The sieve has its own already
         guard out.frameLength > 0 else { return }
-        lock.withLock { clock = clock + CMTime(value: CMTimeValue(out.frameLength), timescale: CMTimeScale(f.sampleRate)) }
-        put.yield(AnalyzerInput(buffer: out))
+        lock.withLock {
+            guard sid == sessionID, !failed, !_muted, age == cuts else { return }
+            let start = clock
+            clock = clock + CMTime(value: CMTimeValue(out.frameLength), timescale: CMTimeScale(f.sampleRate))
+            if let sight, sight.id == trackingID, !chosen || partial {
+                if let last = spans.last, last.end == start, last.window == sight.window {
+                    spans[spans.count - 1].end = clock
+                } else {
+                    if spans.count == 96 { spans.removeFirst() }
+                    spans.append(Span(start: start, end: clock, window: sight.window))
+                }
+            }
+            put.yield(AnalyzerInput(buffer: out))
+        }
     }
 
-    private func sift(_ b: AVAudioPCMBuffer) {
-        guard let sieve else { return take(b) }
-        guard !muted else { return sieve.rest() }
-        guard let mine = WakeSieve.own(b) else { return }
-        let (through, over) = sieve.take(mine)
-        through.forEach(take)
-        guard over else { return }
-        let (a, at) = lock.withLock { (analyzer, clock) }
-        Task { try? await a?.finalize(through: at) }            // no more sound comes to tell the model that this was all
+    private func meter(_ b: AVAudioPCMBuffer, tracking: Bool) -> Float {
+        // Match the channel Apple gets, even if another channel is loud.
+        if tracking, b.format.isInterleaved, b.format.channelCount > 1, let mono = Self.extractMonoFloats(b) {
+            return mono.withUnsafeBufferPointer { levels.take($0, rate: b.format.sampleRate, tracking: true) }
+        }
+        guard let c = b.floatChannelData else { return 0 }
+        return levels.take(UnsafeBufferPointer(start: c[0], count: Int(b.frameLength)), rate: b.format.sampleRate, tracking: tracking)
+    }
+
+    private func take(_ b: AVAudioPCMBuffer, session sid: UInt64, route: UInt64? = nil) {
+        let (quiet, batch, age, isWarming, appleReady, tracking) = lock.withLock {
+            let stale = route.map { $0 != inputRoute } ?? false
+            let track = !batching && !answering && dictationWindow != nil && (!chosen || partial)
+            return (stale || sid != sessionID || failed || _muted || !(accepting || answerKey), batching, cuts, warming,
+                    format.flatMap { f in feed.map { (f, $0) } }, track ? trackingID : nil)
+        }
+        guard !quiet else { return }
+        // Measure once at admission, before pre-roll or the first transcript.
+        let level = meter(b, tracking: tracking != nil)
+        let sight = tracking.flatMap { id in lock.withLock { observeLocked(level, id: id) } }
+        if batch {
+            if let mono = Self.extractMonoFloats(b) {
+                capture(SpeechServer.resampleTo16k(mono, from: b.format.sampleRate), age: age, admitted: sid)
+            }
+        } else if let (f, put) = appleReady {
+            deliver(b, format: f, to: put, session: sid, age: age, owned: sieve != nil, sight: sight)
+        } else if isWarming {
+            let copy = WakeSieve.own(b)
+            let overflow = lock.withLock {
+                guard sessionID == sid, age == cuts, !_muted, warming, !failed else { return false }
+                guard let copy, preRoll.count < 300 else { return true }
+                preRoll.append((copy, age, sight))
+                return false
+            }
+            if overflow { failed("Speech took too long to start. I couldn't keep the whole phrase. Please try again.", during: sid) }
+        }
+    }
+
+    func sift(_ b: AVAudioPCMBuffer, session sid: UInt64, route: UInt64) {
+        converting.withLock {
+            guard let sieve else { return take(b, session: sid, route: route) }
+            guard acceptsInput(session: sid, route: route) else { return }
+            guard !muted else { return sieve.rest() }
+            guard let mine = WakeSieve.own(b) else { return }
+            let (through, over) = sieve.take(mine)
+            for part in through { take(part, session: sid, route: route) }
+            guard over else { return }
+            let (a, at) = lock.withLock { (analyzer, clock) }
+            Task { try? await a?.finalize(through: at) }
+        }
     }
 
     private static func extractMonoFloats(_ b: AVAudioPCMBuffer) -> [Float]? {
@@ -441,8 +816,9 @@ public final class Ears: @unchecked Sendable {
 
     /// One FIFO for a whole call, including the 20-second local retry period.
     /// No live Apple stream competes with a replay of the same utterance.
-    func beginBatch() -> Bool {
+    func beginBatch(session: UInt64? = nil) -> Bool {
         lock.withLock {
+            if let session, session != sessionID || !accepting || failed { return false }
             invalidateBatch()
             batching = sieve == nil && speechServer.enabled && !speechServer.address.trimmingCharacters(in: .whitespaces).isEmpty
             remoteAllowed = batching
@@ -453,14 +829,15 @@ public final class Ears: @unchecked Sendable {
     /// Caller holds lock. A stale completion cannot touch a newer queue, cooldown or transcript.
     private func invalidateBatch() {
         cuts += 1
+        forgetWindowLocked()
         pending = nil
         serverTask?.cancel(); serverTask = nil
         delivered.removeAll(); atStart = nil; serverQueue.removeAll(); serverBuffer.reset()
     }
 
-    func capture(_ samples: [Float], age: Int) {
+    func capture(_ samples: [Float], age: Int, admitted: UInt64? = nil) {
         lock.withLock {
-            guard accepting || answerKey, batching, !_muted, age == cuts else { return }
+            guard (admitted.map { $0 == sessionID } ?? (accepting || answerKey)), batching, !_muted, !failed, age == cuts else { return }
             let began = !serverBuffer.hasSpeech
             let utterance = serverBuffer.append(samples)
             if began, serverBuffer.hasSpeech || utterance != nil {
@@ -506,7 +883,9 @@ public final class Ears: @unchecked Sendable {
                         try Task.checkCancellation()
                         text = try await recognize(samples, config, key)
                     } catch {
-                        if SpeechServer.isCancellation(error) { return }
+                        // A cancelled server request must free its worker,
+                        // without starting local transcription or a cooldown.
+                        if SpeechServer.isCancellation(error) { throw error }
                         guard lock.withLock({
                             guard age == cuts, !Task.isCancelled else { return false }
                             serverBuffer.markFailed()
@@ -530,7 +909,7 @@ public final class Ears: @unchecked Sendable {
                     invalidateBatch()
                     return cuts
                 }
-                if let failed { onServerNotice("Apple could not transcribe that speech. Please repeat the request.", failed) }
+                if let failed, !SpeechServer.isCancellation(error) { onServerNotice("Apple could not transcribe that speech. Please repeat the request.", failed) }
                 return
             }
         }
@@ -618,85 +997,185 @@ public final class Ears: @unchecked Sendable {
         return out
     }
 
-    // Opening and closing take their turns, in the order they were asked for: a quick double tap must not open twice, or leave the microphone on.
-    private func inTurn<T: Sendable>(_ f: @escaping @Sendable () async -> T) -> Task<T, Never> {
-        lock.withLock {
-            let before = line, t = Task { await before?.value; return await f() }
-            line = Task { _ = await t.value }
-            return t
-        }
+    // Assign the identity and enqueue the operation under the same lock.
+    // A cancelled open must never become the owner of a later microphone.
+    private func queueLocked<T: Sendable>(_ f: @escaping @Sendable () async -> T) -> Task<T, Never> {
+        let before = line, t = Task { await before?.value; return await f() }
+        line = Task { _ = await t.value }
+        return t
     }
+
     /// `before`: other ears that have to close first.
     public func open(after before: Task<Void, Never>? = nil) -> Task<Result<Void, Error>, Never> {
-        lock.withLock { accepting = true; answerKey = false }
-        return inTurn { await before?.value; do { try await self.start(); return .success(()) } catch { await self.end(); return .failure(error) } }
+        lock.withLock {
+            closeLocked()
+            let sid = sessionID
+            live = true; failed = false; accepting = true
+            return queueLocked {
+                await before?.value
+                await self.end()
+                do {
+                    try await self.start(sid)
+                    return .success(())
+                } catch {
+                    self.lock.withLock { if self.sessionID == sid { self.closeLocked() } }
+                    await self.end()
+                    return .failure(error)
+                }
+            }
+        }
     }
+
     private func closeLocked() {
-        accepting = false; answerKey = false; batching = false; invalidateBatch()
+        sessionID &+= 1
+        pendingRestarts = 0; restartInput = nil
+        live = false; borrowed = nil; accepting = false; answerKey = false; answering = false
+        warming = false; preRoll.removeAll(); batching = false; invalidateBatch()
     }
+
     /// Only the automatic end of a wake call waits for speech. Check and
     /// invalidate under one lock so a new receipt cannot slip between them.
     public func closeWakeIfIdle() -> Task<Void, Never>? {
-        let closing = lock.withLock {
-            guard !pendingSpeechLocked else { return false }
+        lock.withLock {
+            guard !pendingSpeechLocked else { return nil }
             closeLocked()
-            return true
+            return queueLocked { await self.end() }
         }
-        guard closing else { return nil }
-        return inTurn { await self.end() }
     }
     @discardableResult public func close() -> Task<Void, Never> {
-        lock.withLock { closeLocked() }
-        return inTurn { await self.end() }
+        lock.withLock {
+            closeLocked()
+            return queueLocked { await self.end() }
+        }
     }
     public func stop() async { await close().value }
 
-    private func start() async throws {
-        await end()
-        guard await AVCaptureDevice.requestAccess(for: .audio) else { throw Down("Allow the microphone in System Settings, Privacy & Security, then try again.") }
-        if !beginBatch() {
-            _ = try await listen()
+    private func start(_ sid: UInt64) async throws {
+        guard listening(sid) else { throw CancellationError() }
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
+            guard await AVCaptureDevice.requestAccess(for: .audio) else { throw Down("Allow the microphone in System Settings, Privacy & Security, then try again.") }
         }
+        guard listening(sid) else { throw CancellationError() }
+        let batch = beginBatch(session: sid)
+        if !batch {
+            // Install language assets before opening the microphone. A wake
+            // listener must also have a working analyzer before receiving audio.
+            try await Self.prepare(tongue)
+            guard listening(sid) else { throw CancellationError() }
+            if sieve != nil { _ = try await listen(for: sid) }
+        }
+        guard lock.withLock({
+            guard sessionID == sid, accepting, !failed else { return false }
+            warming = !batch && sieve == nil
+            return true
+        }) else { throw CancellationError() }
         let e = AVAudioEngine()
         engine = e
-        try tap(e)
-        // Headphones in or out, another microphone, a call that takes over: the engine stops by itself then, and nobody would notice.
-        watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { [weak self] _ in self?.again(e) }
-    }
-    private func again(_ e: AVAudioEngine) {
-        _ = inTurn {
-            guard self.engine === e else { return }
-            for wait in [0.1, 0.4, 1.0] {
-                try? await Task.sleep(for: .seconds(wait))
-                e.inputNode.removeTap(onBus: 0); e.stop()
-                if (try? self.tap(e)) != nil { return }
+        try tap(e, session: sid, route: lock.withLock { inputRoute })
+        watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { [weak self] _ in
+            self?.again(e, session: sid)
+        }
+        if !batch && sieve == nil {
+            lock.withLock {
+                guard sessionID == sid, !failed else { return }
+                warmTask = Task { [weak self] in
+                    guard let self else { return }
+                    do { _ = try await self.listen(for: sid) }
+                    catch {
+                        guard self.current(sid) else { return }
+                        let language = self.tongue
+                        Self.readyLock.withLock { Self.readyLocales[language] = nil }
+                        self.failed((error as? Down)?.description ?? "I stopped hearing you. Try again.", during: sid)
+                    }
+                }
             }
-            await self.end()
-            self.broke("The microphone went away. Press the key to try again.")
         }
     }
-    private func tap(_ e: AVAudioEngine) throws {
+    private static let lostMic = "The microphone went away. Press the key to try again."
+
+    /// A borrowed call cannot reopen a stale tap. Decide under the same lock
+    /// as resumeCall, including the interval before a queued restart runs.
+    @discardableResult
+    func inputChanged(session sid: UInt64, restart: @escaping @Sendable (UInt64) async -> Void) -> Task<Void, Never>? {
+        lock.withLock {
+            guard sessionID == sid, live, !failed else { return nil }
+            if borrowed == sid {
+                failLocked(Self.lostMic, during: sid)
+                return nil
+            }
+            restartInput = restart
+            return restartInputLocked(sid)
+        }
+    }
+
+    // A change between key-up and a question invalidates the old tap now,
+    // but only a deliberate answer hold can start its replacement.
+    private func restartInputLocked(_ sid: UInt64) -> Task<Void, Never>? {
+        guard let restart = restartInput else { return nil }
+        inputRoute &+= 1
+        let route = inputRoute
+        guard accepting || answerKey else { return nil }
+        pendingRestarts += 1
+        return queueLocked {
+            if self.acceptsInput(session: sid, route: route) { await restart(route) }
+            self.lock.withLock {
+                guard self.sessionID == sid else { return }
+                self.pendingRestarts -= 1
+                if self.inputRoute == route, self.accepting || self.answerKey { self.restartInput = nil }
+            }
+        }
+    }
+
+    func acceptsInput(session sid: UInt64, route: UInt64) -> Bool {
+        lock.withLock { sessionID == sid && inputRoute == route && live && !failed && (accepting || answerKey) }
+    }
+
+    private func again(_ e: AVAudioEngine, session sid: UInt64) {
+        inputChanged(session: sid) { [weak self, weak e] route in
+            guard let self, let e, self.engine === e else { return }
+            // Do not miss the start of a short answer after a deferred change.
+            let first = self.lock.withLock { self.answerKey ? 0.0 : 0.1 }
+            for wait in [first, 0.4, 1.0] {
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                guard self.acceptsInput(session: sid, route: route) else { return }
+                e.inputNode.removeTap(onBus: 0); e.stop()
+                do { try self.tap(e, session: sid, route: route); return }
+                catch is CancellationError { return }
+                catch { continue }
+            }
+            self.lock.withLock {
+                guard self.inputRoute == route, self.accepting || self.answerKey else { return }
+                self.failLocked(Self.lostMic, during: sid)
+            }
+        }
+    }
+    private func tap(_ e: AVAudioEngine, session sid: UInt64, route: UInt64) throws {
         let i = e.inputNode, f = i.outputFormat(forBus: 0)
         guard f.sampleRate > 0, f.channelCount > 0 else { throw Down("No microphone found. Plug one in, then try again.") }
-        i.installTap(onBus: 0, bufferSize: sieve == nil ? 1024 : 4096, format: nil) { [weak self] b, _ in self?.sift(b) }        // nil: whatever the microphone gives at that moment
+        i.installTap(onBus: 0, bufferSize: sieve == nil ? 1024 : 4096, format: nil) { [weak self] b, _ in
+            self?.sift(b, session: sid, route: route)
+        }
         e.prepare()
+        guard acceptsInput(session: sid, route: route) else { i.removeTap(onBus: 0); throw CancellationError() }
         do { try e.start() } catch { i.removeTap(onBus: 0); throw Down("The microphone could not be opened.") }
+        guard acceptsInput(session: sid, route: route) else { i.removeTap(onBus: 0); e.stop(); throw CancellationError() }
     }
 
     /// The same path with a recording instead of the microphone, at real speed. For tests.
     public func play(_ file: URL, silence: Double = 1.5) async throws {
-        _ = try await listen()
+        let sid = lock.withLock { sessionID }
+        _ = try await listen(for: sid)
         let f = try AVAudioFile(forReading: file), size: AVAudioFrameCount = 1024
         while f.framePosition < f.length {
             guard let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: size) else { return }
             try f.read(into: b, frameCount: size)
-            take(b)
+            converting.withLock { take(b, session: sid) }
             try await Task.sleep(for: .seconds(Double(b.frameLength) / f.processingFormat.sampleRate))
         }
         for _ in 0..<Int(silence * f.processingFormat.sampleRate / Double(size)) {
             guard let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: size) else { return }
             b.frameLength = size
-            take(b)
+            converting.withLock { take(b, session: sid) }
             try await Task.sleep(for: .seconds(Double(size) / f.processingFormat.sampleRate))
         }
     }
@@ -705,14 +1184,17 @@ public final class Ears: @unchecked Sendable {
         if let watch { NotificationCenter.default.removeObserver(watch) }
         watch = nil
         engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil
-        let (a, p) = lock.withLock { () -> (SpeechAnalyzer?, AsyncStream<AnalyzerInput>.Continuation?) in
+        let (a, p, r, w) = lock.withLock { () -> (SpeechAnalyzer?, AsyncStream<AnalyzerInput>.Continuation?, Task<Void, Never>?, Task<Void, Never>?) in
+            format = nil; answering = false
+            warming = false; preRoll = []
             batching = false; invalidateBatch()
-            let x = (analyzer, feed)
-            analyzer = nil; feed = nil; kept = []; seen = []
+            let x = (analyzer, feed, reader, warmTask)
+            analyzer = nil; feed = nil; reader = nil; warmTask = nil; kept = []; seen = []
             return x
         }
+        w?.cancel()
         p?.finish()
-        reader?.cancel(); reader = nil
+        r?.cancel()
         await a?.cancelAndFinishNow()
         converting.withLock { converter = nil; single = nil }
         levels.rest()
