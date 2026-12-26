@@ -290,14 +290,27 @@ struct PlanProgress {
     mutating func observe(_ edits: [Edit], on screen: Screen?, turn: Int, resumable: Bool = false, scroll: Scroll? = nil) {
         guard let screen else { return }
         let before = checked
+        var visible: [Int] = []
         for edit in edits {
-            if edit.matches(screen) { credit(edit, turn: turn) }
-            else if let scroll, scroll.confirms(edit, on: screen) {
+            if edit.matches(screen) {
                 credit(edit, turn: turn)
-                if resumable { earlier.merge(scroll.form.fields, uniquingKeysWith: { _, latest in latest }) }
+                if resumable { visible.append(edit.mark.control) }
+            } else if let scroll, scroll.confirms(edit, on: screen) {
+                credit(edit, turn: turn)
+                if resumable {
+                    earlier.merge(scroll.form.fields, uniquingKeysWith: { known, _ in known })
+                    earlier[edit.mark.control] = scroll.form.fields[edit.mark.control]
+                }
             }
         }
-        if resumable && checked > before { lastForm = Form(screen) }
+        if resumable && checked > before {
+            lastForm = Form(screen)
+            // A neighbor saved before scrolling can be edited on a later turn.
+            // Only the verified controls may replace their remembered values.
+            if let lastForm {
+                for id in visible { earlier[id] = lastForm.fields[id] }
+            }
+        }
     }
 
     mutating func accepted(_ edit: Edit, by live: LiveForm, turn: Int) {

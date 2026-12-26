@@ -1068,9 +1068,100 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(o?.status == .stopped && s.pressed.isEmpty && s.touched.isEmpty)
     }
 
+    @Test func unattendedGameDoesNotWaiveASeparateApprovalRequest() {
+        let s = blank()
+        for request in ["Play chess without asking me first", "Play a full game of chess without asking me first.",
+                        "Please play a game of chess for me, without asking."] {
+            #expect(!ChessMatch.requiresApproval(request, in: s))
+            #expect(ChessMatch.requested(request, in: s))
+        }
+        for request in ["Don't play chess without asking me first.", "Play chess. Do not move without asking.",
+                        "Play chess without asking me first, but wait for my approval before each move."] {
+            #expect(ChessMatch.requiresApproval(request, in: s))
+            #expect(!ChessMatch.requested(request, in: s))
+        }
+    }
+
+    @Test func aRequestedSuggestionCannotDispatchAnAction() async {
+        let goal = "Show me the best chess move, but ask before playing it."
+        let valid = #"{"do":"answer","say":"g1f3"}"#
+        for answer in [valid, go, #"{"do":"answer","say":"g1g1"}"#,
+                       #"{"do":"answer","say":"g1f3","do":"play"}"#,
+                       valid + "\n" + #"{"do":"key","keys":"left"}"#] {
+            let s = blank()
+            s.bundle = "com.apple.Chess"
+            let (p, brain) = pilot(Desk(s), [answer, go])
+            p.sight = { _ in see([("Your turn", 300, 90), ("1. e4 e5", 310, 140), ("private chat", 900, 70)]) }
+            let result = await p.run(goal)
+            #expect(result?.status == .ask && result?.say.contains("g1 to f3") == (answer == valid))
+            #expect(brain.asked.count == 1 && brain.asked.first?.contains("private chat") == false)
+            p.forgetOpenedApp(keepPlan: true) // Ordinary push-to-talk dismissal.
+            for confirmation in ["yes", "yes please", "play it", "play it now", "play the move"] {
+                let no = await p.run(confirmation)
+                #expect(no?.status == .ask && brain.asked.count == 1)
+            }
+            #expect(s.pressed.isEmpty && s.touched.isEmpty)
+        }
+    }
+
+    @Test func noSuggestionForAGuestOrAnOutdatedPosition() async {
+        for guest in [true, false] {
+            let s = blank()
+            s.bundle = "com.apple.Chess"
+            let (p, brain) = pilot(Desk(s), [#"{"do":"answer","say":"g1f3"}"#])
+            var reads = 0
+            p.sight = { _ in
+                reads += 1
+                return see([("Your turn", 300, 90), (reads > 2 ? "2. Nf3 Nc6" : "1. e4 e5", 310, 140)])
+            }
+            let result = await p.run("Play a full game of chess. Show me the best move, but don’t play it without asking me first.", guest: guest)
+            #expect(result?.status == .ask && result?.say.contains("g1 to f3") == false)
+            #expect(reads == (guest ? 0 : 3) && brain.asked.count == (guest ? 0 : 1))
+            #expect(s.pressed.isEmpty && s.touched.isEmpty)
+        }
+    }
+
+    @Test func previousGameCannotSetTheLiveMoveNumber() {
+        let view = see([("White to move", 190, 100), ("2. Nf3 Nc6", 180, 220), ("23. Rxd8+ Kxd8", 920, 240)])
+        let first = ChessMatch.Board(view, [], goal: "Play chess as White")
+        #expect(first.recordedPly == 4 && !first.waiting)
+        #expect(ChessMatch.Board(view, []).needsSide)
+        let changed = ChessMatch.Board(see([("White to move", 190, 100), ("2. Nf3 Nc6", 180, 220),
+                                           ("24. Qg4", 920, 240)]), [], tracking: first)
+        #expect(!changed.advanced(from: first))
+        for score in ["1-0", "White won"] {
+            let next = ChessMatch.Board(see([("Black to move", 190, 100), ("3. Bb5", 180, 220),
+                                            ("23. Rxd8+ Kxd8", 920, 240), (score, 910, 110)]), [], tracking: first)
+            #expect(next.recordedPly == 5 && next.waiting && next.advanced(from: first))
+            #expect(next.localResults(replacing: first).isEmpty)
+            let transient = ChessMatch.Board(see([("Black to move", 190, 100), ("24. Qg4", 920, 240)]), [], tracking: next)
+            #expect(transient.recordedPly == 0)
+        }
+        let last = ChessMatch.Board(see([("White won", 190, 100), ("4. Qxf7#", 180, 135)]), [], tracking: first)
+        #expect(last.confirms("White won", replacing: first))
+        #expect(last.matingMove("White won", replacing: first, after: 5) != nil)
+    }
+
+    @Test func aChangeOfColourStopsTheRestOfAPlannedSequence() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go, key + "\n" + key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("White to move", 190, 100), ("2. Nf3 Nc6", 180, 220), ("23. Rxd8+ Kxd8", 920, 240)]) }
+            reads += 1
+            if reads == 1 { return see([("Black to move", 190, 100), ("3. Bb5", 180, 220), ("White won", 920, 240)]) }
+            return see([("Black resigned", 190, 100)])
+        }
+        let result = await p.run("Play a game of chess as White")
+        #expect(result?.status == .done && result?.say.contains("Black resigned") == true)
+        #expect(s.touched.count == 1 && brain.asked.count == 2)
+    }
+
     @Test func moveApprovalPrecedesBothKindsOfPlay() async {
         for goal in ["Play a full game of chess. Show me the best move, but don’t play it without asking me first.",
                      "Play chess. Wait for my approval before playing.",
+                     "Play a full game of chess. Ask each turn.",
+                     "Play a full game of chess. Only move when I say so.",
                      "Play a full game of chess. Show me the best move, but don't play it without asking.",
                      "Play a full game of chess. Wait for me to approve each move.",
                      "Play a full game of chess. Make your moves once I confirm.",

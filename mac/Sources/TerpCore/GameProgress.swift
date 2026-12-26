@@ -132,17 +132,35 @@ enum ChessMatch {
     private static let moveOrder = Rule(#"\b(?:(?:^|(?<=[.!?;,] )|(?<=and )|(?<=then ))(\#(eachTurn)),? )?(\#(negative) )?"# +
         #"(?:(\#(suggestMove))|(\#(openingMove))|\#(executeMove))\b(?:,? (\#(eachTurn))\b)?"#, .caseInsensitive)
     // Decide consent on the owner's original words, before joining move and report clauses.
-    private static let permission = Rule(#"\b(?:ask(?:ing)? (?:me|us|first|before|for)|without (?:first )?asking|check(?:ing)? with (?:me|us)|"# +
-        #"approv(?:e|al|ing)|permission|consent|confirmation|confirm(?:ing)? (?:with|before|each|every|the move)|(?:i|we) (?:confirm|agree|say (?:yes|ok(?:ay)?|go))|"# +
+    private static let permission = Rule(#"\b(?:ask(?:ing)? (?:me|us|first|before|for|(?:on )?(?:each|every) (?:move|turn))|without (?:first )?asking|check(?:ing)? with (?:me|us)|"# +
+        #"approv(?:e|al|ing)|permission|consent|confirmation|confirm(?:ing)? (?:with|before|each|every|the move)|(?:i|we) (?:confirm|agree|say (?:yes|ok(?:ay)?|go|so))|"# +
         #"(?:(?:my|our) (?:ok(?:ay)?|say[ -]so)|(?:my|our|the) go[ -]ahead|(?:me|us) to confirm))\b"#, .caseInsensitive)
     private static let moveRequest = Rule(#"\b(?:play(?:ing)?|moves?|moving|turns?|execut(?:e|ing)|continue|start|finish|win|castle)\b"#, .caseInsensitive)
     private static let moveContext = Rule(#"\b(?:moves?|pieces?|turns?|board|match|game|castle|play (?:it|that)|play(?:ing)?(?=$|[.!?,;]))\b"#, .caseInsensitive)
     private static func chessContext(_ line: String, _ s: Screen?) -> Bool {
         return name.has(line) || s?.bundle == "com.apple.Chess" || name.has(s?.host ?? "") || name.has(s?.title ?? "")
     }
+    // Only this complete, affirmative command waives a per-move pause.
+    // The ordinary approval for starting a game still applies.
+    private static let uninterrupted = Rule(#"(?:(?:please|can you|would you|could you|i want you to) )*(?:play(?: out)?|finish|win|continue(?: playing)?|keep playing) "# +
+        #"(?:(?:a|the|this|my|our|current|full|whole|entire|new|game|match|of|on) )*(?:chess|lichess)(?: game| match)?(?: for me)?,? without asking(?: me)?(?: first)?[.!?]*"#, .caseInsensitive)
+    private static let advice = Rule(#"(?:^|[.!?;,] (?:(?:and then|then|and|but) )?| (?:and then|then|and|but) )(?:please )?"# +
+        #"(?:(?:show|give|tell) me|(?:recommend|suggest|propose)(?: to me)?|what(?:['’]s| is)) (?:(?:the|your|our) )?best (?:chess )?move(?=$|[.!?,;]| (?:but|and|now|before|first)\b)"#, .caseInsensitive)
+    private static let consentOnly = Rule(#"(?:(?:yes|ok|okay|sure|go ahead)[ ,]+)?(?:yes|ok|okay|sure|go ahead|i approve|(?:go ahead and )?(?:play|make|do) (?:it|that|that move|the move))(?:,? (?:please|now))?[.!?]*"#, .caseInsensitive)
+    static func suggestion(_ goal: String) -> Bool { advice.has(goal.flat) }
+    static func acceptsSuggestion(_ goal: String) -> Bool { consentOnly.full(goal.flat) != nil }
+    static func isBoard(_ s: Screen) -> Bool { chessContext("", s) }
+    // No Steps parser here. A streamed instruction, a second object, duplicate
+    // keys, or any prose in the reply invalidates the entire suggestion.
+    private static let proposal = Rule(#"\s*\{\s*"do"\s*:\s*"answer"\s*,\s*"say"\s*:\s*"([a-h][1-8])([a-h][1-8])"\s*\}\s*"#)
+    static func proposedMove(_ reply: String) -> String? {
+        guard reply.utf8.count <= 256, let match = proposal.full(reply),
+              let from = match[1], let to = match[2], from != to else { return nil }
+        return "\(from) to \(to)"
+    }
     static func requiresApproval(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
-        return permission.has(line) && moveRequest.has(line) && chessContext(line, s) && (name.has(line) || moveContext.has(line))
+        return permission.has(line) && uninterrupted.full(line) == nil && moveRequest.has(line) && chessContext(line, s) && (name.has(line) || moveContext.has(line))
     }
     // A negated "only" rejects a coaching-only role. A time clause after
     // "once" says when to move, not how many times.
@@ -357,6 +375,7 @@ enum ChessMatch {
     private static let pair = Rule(#"(\d{1,4})\.(\.\.)? *\#(san)(?: +(\#(san)))?"#)
     private static let score = Rule(#"(?:(?:final )?score: ?)?(1[–-]0|0[–-]1|½[–-]½|1/2[–-]1/2)[.!]?"#, .caseInsensitive)
 
+    private static let colourTurn = Rule(#"(white|black) to move[.!]?"#, .caseInsensitive)
     struct Board {
         /// The position of a status on the window, independent of a window drag.
         /// AX sometimes exposes no frame. Then use the same AX text row only.
@@ -383,12 +402,19 @@ enum ChessMatch {
             }
         }
 
-        private var turns: [(slot: Slot, ours: Bool)] = []
+        private var turns: [(slot: Slot, ours: Bool?, colour: String?)] = []
+        private var player: String?
+        private var historyColumn: Slot?
+        // Bind a local history once seen. A separate move list remains
+        // useful on boards with no history in their own status column.
+        mutating func rememberHistory(_ observed: Board) {
+            if historyColumn == nil { historyColumn = observed.historyColumn }
+        }
         private var numbers: [(number: Int, slot: Slot)] = []
         private var records: [(ply: Int, text: String, slot: Slot)] = []
         private var mates: [(ply: Int, notation: String, slot: Slot)] = []
 
-        // A move seen before the result (even in another list) is not a fresh finish.
+        // A move already on this board is not a fresh finish.
         var recordedPly: Int {
             max(records.map(\.ply).max() ?? 0, 2 * (move?.number ?? 1) - 2)
         }
@@ -430,9 +456,15 @@ enum ChessMatch {
         private var endings: [String: [Slot]] = [:]
         private var scores: [(value: String, slot: Slot)] = []
         private(set) var results: [String] = []
-        private var us: Bool { turns.contains { $0.ours } }
-        private var other: Bool { turns.contains { !$0.ours } }
-        var waiting: Bool { other && !us }
+        private var us: Bool { turns.contains { $0.ours == true } }
+        private var other: Bool { turns.contains { $0.ours == false } }
+        private var colours: Set<String> { Set(turns.compactMap { $0.colour }) }
+        var needsSide: Bool { !colours.isEmpty && !us && !other }
+        var waiting: Bool { other && !us || needsSide || colours.count > 1 }
+        var canSuggest: Bool { us && !other && !waiting && results.isEmpty && !lostTurn }
+        var notation: [String] {
+            records.prefix(256).sorted { $0.ply < $1.ply }.map(\.text)
+        }
         var hasStatus: Bool { !active.isEmpty }
         var hasTurn: Bool { !turns.isEmpty }
         private(set) var lostTurn = false
@@ -487,7 +519,8 @@ enum ChessMatch {
             records += table
         }
 
-        init(_ sight: Sight, _ rows: [Row], tracking prior: Board? = nil) {
+        init(_ sight: Sight, _ rows: [Row], tracking prior: Board? = nil, goal: String? = nil) {
+            player = prior?.player ?? goal.flatMap { assignedSide(analyze($0).command) }
             readTable(rows, sight)
             for line in sight.lines {
                 read(line.text, at: Slot(line.at, sight))
@@ -495,6 +528,20 @@ enum ChessMatch {
             for row in rows where row.kind == .text {
                 let slot = Slot(row.frame, sight, row.id)
                 read(row.label, at: slot); read(row.value, at: slot)
+            }
+            let anchors = prior.flatMap { $0.hasTurn ? $0.active : nil } ?? active
+            func sameColumn(_ a: Slot, _ b: Slot) -> Bool {
+                if let x = a.x, let other = b.x { return abs(x - other) <= 145 }
+                return a.near(b)
+            }
+            historyColumn = prior?.historyColumn
+            if historyColumn == nil, let anchor = anchors.first,
+               anchors.allSatisfy({ $0.near(anchor) }),
+               records.contains(where: { sameColumn($0.slot, anchor) }) {
+                historyColumn = anchor
+            }
+            if let historyColumn {
+                records.removeAll { !sameColumn($0.slot, historyColumn) }
             }
             // Use the original turn position for both ownership and stale
             // labels over a result. A second board may show the opposite turn.
@@ -513,8 +560,11 @@ enum ChessMatch {
         private mutating func read(_ raw: String, at slot: Slot) {
             guard !raw.isEmpty, raw.utf8.count <= 160 else { return }
             let line = raw.flat
-            if opponent.full(line) != nil { turns.append((slot, false)) }
-            if ours.full(line) != nil { turns.append((slot, true)) }
+            if opponent.full(line) != nil { turns.append((slot, false, nil)) }
+            if ours.full(line) != nil { turns.append((slot, true, nil)) }
+            if let colour = colourTurn.full(line)?[1]?.lowercased() {
+                turns.append((slot, player.map { $0 == colour }, colour))
+            }
             if moveNumber.full(line) != nil, let n = Int(line.dropFirst(5)) {
                 numbers.append((n, slot))
             }
@@ -566,7 +616,7 @@ enum ChessMatch {
         }
 
         func confirms(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
-            !us && !other && candidate(line, replacing: prior, pending: first)
+            !hasTurn && candidate(line, replacing: prior, pending: first)
         }
 
         // A number is never a game-ending signal. It must appear with the
@@ -590,6 +640,7 @@ enum ChessMatch {
         }
 
         func advanced(from prior: Board) -> Bool {
+            if colours.count == 1, prior.colours.count == 1, colours != prior.colours, follows(prior) { return true }
             // Compare counters to one another, even if the turn is displayed
             // elsewhere. A lone counter must not take over a missing turn.
             if let move, let old = prior.move, move.slot.near(old.slot),

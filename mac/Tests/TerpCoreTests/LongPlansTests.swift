@@ -21,11 +21,11 @@ import Testing
         #expect(b.asked.last?.contains(goal) == true && b.asked.last?.contains("Row 16") == true)
     }
 
-    @Test(arguments: ["complete", "guest", "stop", "changed window"])
+    @Test(arguments: ["complete", "picture", "guest", "stop", "changed window"])
     func freshSetAndScroll(_ mode: String) async {
         let s = form(4)
         let look = #"{"do":"look"}"#
-        let scroll = #"{"do":"scroll","way":"down"}"# + "\n" + look
+        let scroll = #"{"do":"scroll","way":"down"}"# + "\n" + (mode == "picture" ? #"{"do":"see"}"# : look)
         let requests = edits.enumerated().map { index, edit in
             index < 12 ? edit.replacingOccurrences(of: look, with: scroll) : edit
         }
@@ -40,7 +40,7 @@ import Testing
         let result = await p.run(goal, guest: mode == "guest")
         let writes = s.did.filter { $0.hasPrefix("set ") }
         switch mode {
-        case "complete":
+        case "complete", "picture":
             #expect(result?.status == .done && b.asked.count == 17)
             #expect(writes == (1...16).map { "set Row \($0)=Ada" })
             #expect(s.did.count == 28 && b.asked.dropFirst(7).first?.contains("7 edits were checked") == true)
@@ -90,6 +90,37 @@ import Testing
         s.rows.append(Row(id: 1, kind: .field, label: "Row 1", value: "Different"))
         let accepted = live.scrolled(s)
         #expect(!accepted)
+    }
+
+    @Test(arguments: ["Ada", "", "Someone else"])
+    func returningToANeighborEditedAfterScrolling(_ returning: String) throws {
+        let s = form(4), scroll = Step(["do": "scroll", "way": "down"])
+        var progress = PlanProgress()
+        var ran: [Step] = []
+        func set(_ id: Int, thenScroll: Bool = false) throws {
+            let step = Step(["do": "set", "id": id, "value": "Ada"])
+            let edit = try #require(PlanProgress.Edit(step, on: s))
+            try s.set(s.rows[0], "Ada", add: false)
+            ran.append(step)
+            var proof: PlanProgress.Scroll?
+            if thenScroll {
+                proof = try #require(PlanProgress.Scroll(edit, on: s))
+                s.rows.removeFirst()
+                ran.append(scroll)
+            }
+            progress.observe([edit], on: s, turn: id, resumable: true, scroll: proof)
+        }
+        try set(1, thenScroll: true)   // Row 2 is still blank in this snapshot.
+        try set(2)
+        var neighbor = s.rows.removeFirst()
+        ran.append(scroll)
+        try set(3)
+        let pause = try #require(progress.pause(goal, ran, on: s, prior: nil))
+        var live = PlanProgress.LiveForm(pause)
+        neighbor.value = returning
+        s.rows.insert(neighbor, at: 0)
+        let accepted = live.scrolled(s)
+        #expect(accepted == (returning == "Ada"))
     }
 
     private let wrongID = #"{"do":"set","id":999,"value":"Ada"}"#
