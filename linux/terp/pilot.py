@@ -1956,7 +1956,7 @@ class Pilot:
         brain.fresh()
         note = f"\nThis part was done just now, do only the rest: {', '.join(map(quote, already))}" if already else ""
         recent = "\nRecent talk (oldest first): " + ", ".join(quote(cut(t, 400)) for t in talk[-8:]) if talk else ""
-        game = self._game = chess_game.Match() if not self.guest and chess_game.requested(goal) else None
+        game = self._game = chess_game.Match(goal) if not self.guest and chess_game.requested(goal) else None
         view = self._turn(goal, brain)
         if isinstance(view, Told):
             return view

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from .core import Rect, Screen, flat
+from .core import Rect, Row, Screen, flat
 
 PLAY = re.compile(r"^(?:(?:please|can you|would you|could you|i want you to) )*(?:play(?: out)?|finish|win|continue(?: playing)?|keep playing) "
                   r"(?:(?:a|the|this|my|our|current|full|whole|entire|new|game|match|of|on) )*(?:chess|lichess)\b")
@@ -28,14 +28,23 @@ MATE_ADVICE = re.compile(r"\b(?:look(?: out)? for|watch(?: out)? for|avoid|preve
 GAME_END = (
     r"(?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?"
     r"(?:the (?:very )?end(?: of (?:the |this |our |my )?(?:chess )?(?:game|match))?"
-    r"|(?:the |this |our |my )?(?:chess )?(?:game|match)(?:['’]s over| is over| ends| finishes| is finished| is done)"
-    r"|it(?:['’]s over| is over| ends| finishes| is done)"
+    r"|(?:the |this |our |my )?(?:chess )?(?:game|match)(?:['’]s over| is over| ends| finishes| has ended| has finished| is (?:finished|complete|completed|done))"
+    r"|it(?:['’]s over| is over| ends| finishes| has ended| has finished| is (?:finished|complete|completed|done))"
     r"|(?:i|we|you) (?:win|lose|draw)(?: or (?:win|lose|draw))?|checkmate|stalemate)"
     r"(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)"
 )
 OWNER_STOP = (
     r"i (?:say |tell you to |ask you to |tell you |hit |press )?[\"“‘']?(?:stop|quit|pause|enough)\b"
 )
+# Only erase a condition attached to a specific tactical action.
+# The same words attached to "play" or "stop" must limit the task.
+TACTIC_CONDITION = re.compile(
+    r"\b((?:castle|trade|move|take|capture|exchange|use|choose|sacrifice|defend|protect|keep (?:the|my|your|our) (?:king|queen|rook|bishop|knight|pawns?))"
+    r"(?: (?!(?:and|or|but|then|play|finish|continue|stop|halt|quit|end|only|until|till|unless)\b)[\w'’-]+){0,5}?)"
+    r" (?:only (?:if|while)|unless|until|till|as long as|provided that) "
+    r"(?=(?:white|black|(?:your|the|my|their|our) (?:king|queen|rook|bishop|knight|pawns?|opponent)"
+    r"|(?:it |that )(?:is |looks |seems )?(?:safe|legal|sound)"
+    r"|(?:you|we|i) (?:can |could |may )?(?:castle|trade|develop|defend|attack|promote|capture|exchange|sacrifice))\b)", re.I)
 CONDITION = re.compile(
     r"\b(?:as long as(?! it takes\b)|unless"
     r"|(?:stop|pause|quit|halt|hand (?:it|control) back) (?:if|unless|before|as soon as)|only (?:while|if)"
@@ -43,7 +52,7 @@ CONDITION = re.compile(
     r"|(?:don['’]t|do not|never|not to|without) (?:finish(?:ing)?|complet(?:e|ing)|keep (?:on )?playing"
     r"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b", re.I)
 WHOLE = re.compile(r"\b(?:(?:to|until|till|through) " + GAME_END + r"|(?:until|till) " + OWNER_STOP + ")")
-EXECUTE = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b")
+EXECUTE = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b(?! safe\b)")
 OPENING_GOAL = re.compile(r"\b(?:try|aim) to (?:get to|reach) the end of (?:the |this )?opening\b")
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|till|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
                    r"explain|teach|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b"
@@ -52,9 +61,31 @@ OPENING_STYLE = re.compile(r"\b(?:and|but) play (?:the |your )?opening (?:aggres
 PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play(?! (?:the )?next (?:chess )?(?:game|match)\b)|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b")
 
 
+WANTS_WIN = re.compile(r"\b(?:(?:^|please |you |to |and |then )win (?:at |a |the |this |my |our |one )?(?:game|match|chess|lichess)\b|(?:until|till) (?:you |i |we )?(?:win\b(?! or )|(?:have )?won\b)|(?:and |to )win\b(?! or ))", re.I)
+SIDE = re.compile(r"\b(?:play(?:ing)? as|i(?:['’]m| am)(?: playing)?(?: as)?|you(?:['’]re| are)(?: playing)?(?: as)?|as) (white|black)\b", re.I)
+WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out))\b")
+
+
+def win_shown(goal: str, result: str) -> bool:
+    """A fresh result can prove the match ended without proving we won."""
+    if not WANTS_WIN.search(goal) or WON.match(result):
+        return True
+    sides = {side.casefold() for side in SIDE.findall(goal)}
+    if len(sides) != 1:
+        return False
+    side = sides.pop()
+    other = "white" if side == "black" else "black"
+    return (result == ("1-0" if side == "white" else "0-1")
+            or bool(re.match(side + r" (?:has )?(?:won|wins?)\b", result))
+            or bool(re.match(other + r" (?:has )?(?:lost|loses|resigned|resigns|timed out)\b", result)))
+
+
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
-    if not PLAY.search(line) or CONDITION.search(line):
+    if not PLAY.search(line):
+        return False
+    line = TACTIC_CONDITION.sub(r"\1 ", line)
+    if CONDITION.search(line):
         return False
     execute = EXECUTE.search(line)
     if not execute:
@@ -85,6 +116,34 @@ SAN = r"(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|O-O(?:-O)?)[+#]?"
 HISTORY = re.compile(r"([1-9]\d{0,3})\.(\.\.)? *" + SAN + r"(?: +(" + SAN + r"))?")
 
 
+MOVE_INDEX = re.compile(r"([1-9]\d{0,3})(\.|\.\.\.)?")
+MOVE_CELL = re.compile(SAN)
+
+
+def table_history(rows: list[Row]) -> list[tuple[int, Row]]:
+    """A move can occupy three adjacent controls. A second table is ambiguous."""
+    cells = [flat(r.label or r.value) if r.kind in ("text", "button") and not r.secret else "" for r in rows]
+    found, previous, last = [], -1, 0
+    for i, cell in enumerate(cells):
+        if not (index := MOVE_INDEX.fullmatch(cell)):
+            continue
+        moves = 0
+        for value in cells[i + 1:i + 4]:
+            if not MOVE_CELL.fullmatch(value):
+                break
+            moves += 1
+        n, black = int(index[1]), index[2] == "..."
+        if moves not in (1, 2) or black and moves != 1:
+            continue
+        same = black and n == last and found and found[-1][0] == 2 * n - 1
+        if previous >= 0 and (previous != i or n != last + 1 and not same):
+            return []
+        if index[2] or previous >= 0:
+            found.append((2 * n - int(not black and moves == 1), rows[i]))
+        previous, last = i + 1 + moves, n
+    return found
+
+
 @dataclass(frozen=True)
 class Spot:
     row: int | None
@@ -106,6 +165,9 @@ class Board:
             if rect and screen.frame:
                 rect = Rect(rect.x - screen.frame.x, rect.y - screen.frame.y, rect.w, rect.h)
             return Spot(row, rect)
+        # Button labels may contribute progress, never a result or the
+        # position used to authenticate a win.
+        self.table = [(n, spot(r.id, r.frame)) for n, r in table_history(screen.rows)]
         for r in screen.rows:
             if r.kind == "text" and not r.secret:
                 self.line(r.label or r.value, spot(r.id, r.frame))
@@ -132,7 +194,8 @@ class Board:
 
 class Match:
     """The planner can ask for another reading. It cannot grant itself a result or another game."""
-    def __init__(self):
+    def __init__(self, goal: str = ""):
+        self.goal = flat(goal)
         self.target = None
         self.tab = None
         self.setup = False
@@ -218,7 +281,10 @@ class Match:
             if self.candidate and (self.candidate[0] != line or not self.candidate[1].near(spot)):
                 return "unproven", "The result changed before I could confirm it."
             if self.candidate and not (ours or theirs):
-                return "done", "The board shows " + line.capitalize() + "."
+                shown = "The board shows " + line.capitalize() + "."
+                if not win_shown(self.goal, line):
+                    return "unproven", shown + " I couldn't verify a win for you. I stopped after this game."
+                return "done", shown
             self.candidate = line, spot
             self.doubt += 1
             if self.doubt > 2:
@@ -231,6 +297,8 @@ class Match:
             return "wait", ""
         number = max((n for n, at in board.counters if local(at)), default=0)
         ply = max((n for n, at in board.history if local(at)), default=0)
+        if self.anchors and not ply:
+            ply = max((n for n, at in board.table if local(at)), default=0)
         advanced = self.opponent or self.number < number or self.ply < ply
         self.opponent = False
         self.number, self.ply = max(number, self.number), max(ply, self.ply)  # no credit for replaying an earlier position
