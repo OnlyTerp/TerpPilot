@@ -56,7 +56,7 @@ def held():
     one, two, real, n = put("trip/a.txt", "a"), put("trip/b.txt", "b"), os.rename, []
     def rename(x, y):
         real(x, y); n.append(y)
-        if len(n) == 2: scanned(y)
+        if len(n) == 2: scanned(y, .3)        # a new name is tried for .6 s, so held for as long as that it is luck which one ends first
     with mock.patch.object(os, "rename", rename): said = failed(lambda: tidy.rename([(str(one), str(ROOT / "trip/1.txt")), (str(two), str(ROOT / "trip/2.txt"))]))
     time.sleep(.7); check("two files get new names, and a scanner looks at one in between: both are renamed, none is left with a name of ours", said is None and sorted(os.listdir(ROOT / "trip")) == ["1.txt", "2.txt"], (said, os.listdir(ROOT / "trip")))
     to = ROOT / "small.jpg"; said = failed(lambda: chores.write(str(to), lambda f: (f.write(b"x"), scanned(f"{to}.part")))); check("a small picture that a scanner reads gets its name", said is None and to.exists(), said)
