@@ -207,8 +207,10 @@ class Gdocs:
 They are checked here, so end with done and no checks. For a question about the sheet use page."""
     DOC = """Its text is not among the controls:
 {"do":"gdoc","read":1}   the first part of it, 2 the next; then look.
+{"do":"gdoc","count":"words"}   the word count of the saved text; then look.
+{"do":"gdoc","find":"bank transfer"}   how often and where those whole words occur in the saved text, ignoring capitals. Only reads; then look.
 {"do":"gdoc","add":"First paragraph.\\nSecond one.","at":"end"}   new paragraphs at the "end" or the "start". It is checked here, so end with done and no checks. type writes where his cursor is.
-For a question about the text use page."""
+For other questions about the text use page."""
 
     def __init__(self, host):
         self.lock = threading.RLock()
@@ -689,7 +691,7 @@ For a question about the text use page."""
     # ---- the steps ---------------------------------------------------------------
     def serve(self, step, window):
         sheet = step["do"] == "gsheet"
-        may = ("read", "put") if sheet else ("read", "add")
+        may = ("read", "put") if sheet else ("read", "add", "count", "find")
         act = [k for k in may if step.get(k) is not None]
         if window is None or not hasattr(window, "tap") or not self.fits(window.read(), "spreadsheets" if sheet else "document"):
             raise Trouble(f"there is no Google {'sheet' if sheet else 'document'} in front")
@@ -699,7 +701,7 @@ For a question about the text use page."""
             got = getattr(self, f"{step['do']}_{act[0]}")(window, step)
         except comtypes.COMError:
             raise Trouble("the browser does not answer any more")
-        self.last = "Read it" if act[0] == "read" else got.rstrip(".")
+        self.last = "Read it" if act[0] in ("read", "find") else got.rstrip(".")
         return got
 
     def gsheet_read(self, window, step):
@@ -729,6 +731,8 @@ For a question about the text use page."""
         want = {(at[0] + 1 + y, at[1] + x): plain(v) for y, r in enumerate(rows) for x, v in enumerate(r) if v is not None}
         if not want or len(want) > MOST:
             raise Trouble(f"that is more than the {MOST} cells I type into in one go" if want else "there is nothing to put there")
+        if ":" in str(step["at"]) and any(r > at[2] + 1 or c > at[3] for r, c in want):
+            raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
         place = called((min(r for r, _ in want) - 1, min(c for _, c in want), max(r for r, _ in want) - 1, max(c for _, c in want)))
         key, was = self.fits(window), self.walk(window, want)
         new = {c: v for c, v in want.items() if not held(v, was[c])}
@@ -787,12 +791,38 @@ For a question about the text use page."""
             return f"The formula is in {named(cells[0])}, but it shows no result yet."
         return ", ".join(f"{named(c)} is now {t.text(*c)}" for c in cells[:3]) + (f", and {len(cells) - 3} more formulas work" if len(cells) > 3 else "") + "."
 
+    def gdoc_count(self, window, step):
+        if step["count"] != "words":
+            raise Trouble('count is "words" for the whole document')
+        self.host.private()
+        paper = self.whole(window, lambda t: True)       # what he just wrote need not change the way the page looks
+        n = sum(any(c.isalnum() for c in word) for word in paper.text.split())
+        return f"I counted {n} word{'s' if n != 1 else ''} in the saved text."
+
+    def gdoc_find(self, window, step):
+        want = flat(step["find"]) if isinstance(step["find"], str) else ""
+        if not want or len(want) > 200:
+            raise Trouble("give the words to look for, at most 200 letters")
+        self.host.private()
+        rule = re.compile(r"(?<!\w)" + re.escape(want.translate(QUOTES)) + r"(?!\w)", re.I)
+        found, out = 0, []
+        for n, line in enumerate(self.whole(window, lambda t: True).lines, 1):
+            for m in rule.finditer(line.translate(QUOTES)):
+                found += 1
+                if found <= 8:
+                    a, b = max(0, m.start() - 100), m.end() + 100
+                    out.append(f"Nonempty line {n}: " + "..." * bool(a) + line[a:b] + "..." * (b < len(line)))
+        head = f"{found} match{'es' if found != 1 else ''} in the saved text." + (" Only the first 8 shown." if found > 8 else "")
+        return "\n".join([head, *out])
+
     def gdoc_read(self, window, step):
         lines, parts = self.whole(window).lines, [""]
-        for x in lines:
-            if parts[-1] and len(parts[-1]) + len(x) > PIECE:
-                parts.append("")
-            parts[-1] += x[:PIECE] + "\n"
+        for line in lines:
+            for i in range(0, len(line), PIECE):
+                x = line[i:i + PIECE]
+                if parts[-1] and len(parts[-1]) + len(x) > PIECE:
+                    parts.append("")
+                parts[-1] += x + "\n"
         n = int(step["read"]) if str(step["read"]).isdigit() else 1
         if not 0 < n <= len(parts):
             raise Trouble(f"the text has only {len(parts)} parts")
@@ -866,6 +896,9 @@ For a question about the text use page."""
     # ---- what every add-on has -----------------------------------------------------
     def quick(self, text, window):
         """"Put 45 in C7" needs no model."""
+        if re.fullmatch(r"(?i)(?:please )?(?:(?:how many words (?:are )?in|count the words in) this (?:document|doc)|what(?:'s| is) the word count)[.?!]?", text.strip()):
+            if hasattr(window, "tap") and (self.key(page.address(window.at["window_id"])) or ("", ""))[1] == "document":
+                return dict(do="gdoc", count="words", more=True)
         m = PUT.fullmatch(text.strip())
         if not m or not hasattr(window, "tap") or (self.key(page.address(window.at["window_id"])) or ("", ""))[1] != "spreadsheets":
             return None

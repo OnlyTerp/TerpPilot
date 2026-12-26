@@ -214,6 +214,10 @@ def says():
     for text, want in (("am I free at 12 tonight", 'You are not free tonight at midnight: "Mass" from 11 PM to 1 AM.'), ("am I free tonight at 12 30 am", 'You are not free tonight at 12:30 AM: "Mass" from 11 PM to 1 AM.'), ("am I free Friday night at 1", "You are free on Friday night at 1 AM, and nothing comes after that."),
                        ("am I free tonight at 8", 'You are free tonight at 8 PM, until "Mass" at 11 PM.')):
         got = ask(a, text); check(f"at night: {text}", got == want, got)
+    a = mine(events=[ev("Call", "20261223T140000", "20261223T150000")])
+    a.feeds.append(Fake(at=time.time(), cal=ics.Calendar(cal(ev("Call", "20261223T140000", "20261223T150000", "TRANSP:TRANSPARENT")), HOME)))
+    got = ask(a, "am I free at 2 pm"); a.feeds.reverse()
+    check("a second calendar showing the same call as free leaves it busy, once, either way round", got == ask(a, "am I free at 2 pm") == 'You are not free today at 2 PM: "Call" from 2 to 3 PM.', got)
     a = mine(); check("other languages go through the brain", 'not instructions: One thing on Friday afternoon: "Dentist"' in a.serve(dict(do="agenda", when="friday afternoon"), None) and "Standup" in a.serve(dict(do="agenda", when="next"), None))
     whole = a.lost(); a = mine(events=[ev("Dentist", "20261223T140000", "20261223T150000"), ev("Party", "99991231T235900", more="DURATION:P3000D\nRDATE:20261224T100000Z")])
     for text, want in (("what do I have today", "Dentist"), ("am I free tomorrow", "You are free tomorrow."), ("when is my next meeting", "Dentist"), ("what does my day look like", "Dentist")):

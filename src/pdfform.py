@@ -364,7 +364,9 @@ class Pdfform:
                 no.append(f"{b.label!r} is for you to tick, or tell me to.")
                 continue
             if b.most and isinstance(value, str) and len(value) > b.most:
-                value = value if WORDY.search(value) else re.sub(r"[\s\-/.()]", "", value)
+                amount = re.match(r"\W*-|\(.*\)$", value) or value.count(".") == 1 and re.search(r"\.\d", value)
+                if not amount and not WORDY.search(value):        # 12.50 and -1250 must not become 1250 to fit
+                    value = re.sub(r"[\s\-/.()]", "", value)
                 if len(value) > b.most:
                     no.append(f"{b.label} has room for {b.most} letters only, so I left it empty.")
                     continue

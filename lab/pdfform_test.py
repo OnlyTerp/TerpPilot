@@ -73,6 +73,10 @@ def facts():
     for value, source in [("Ada Byron", "My name is Ada Lovelace"), ("03/05/1990", "born March 4th, 1990"), ("San Francisco", "94110"), ("NY", "I live in California"), ("415-555-0198", "415-555-0199"), ("Bob", "My name is Bob"), ("3", "two cats"), ("12", ""),
                           ("1991", "born March 4th, 1990"), ("ada@example.com", "My name is Ada Lovelace"), ("US citizen", "I live in California")]:
         check(f"not known: {value!r} from {source!r}", not pdfform.proved(value, source, known))
+    form = Fake(blanks=[pdfpage.Blank("text", [], name="Cost", most=4)])
+    for v in ("12.50", "-1250", "$-125", "(125)", "12,50"):
+        got = pdfform.Pdfform(None).sorted(form, pdfform.Copy(b"", "", "x"), [{"n": 1, "value": v, "from": v}], [("HE SAYS NOW", v)])
+        check(f"{v} keeps its point or sign, or stays out", got == ({}, ["Cost has room for 4 letters only, so I left it empty."]), got)
 
 
 # ---- blanks, and what is written into them -------------------------------------------------------------------

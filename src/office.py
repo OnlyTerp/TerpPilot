@@ -1074,7 +1074,9 @@ They are checked here, so end with done and no checks. Answer questions about th
         first, last, total = start if head is None else head + 1, box[2], None
         if last > first:
             low = (last, box[1], last, box[3])
-            adds = any(re.match(rf"=(?:SUM|SUBTOTAL|AVERAGE)\((?:\d+,)?[A-Z]+{first + 1}(?::[A-Z]+{last})?\)", str(f).replace("$", "")) for f in app.formulas(low)[0])
+            formulas = app.formulas(low)[0]
+            adds = any(re.match(rf"=(?:SUM|SUBTOTAL|AVERAGE)\((?:\d+,)?[A-Z]+{first + 1}(?::[A-Z]+{last})?\)", str(f).replace("$", "")) for f in formulas)
+            adds = adds or any((m := re.fullmatch(r"(?i)=(?:COUNT|MAX|MIN)\(([^)]+)\)", str(f))) and boxed(m[1]) == (first, x, last - 1, x) for x, f in enumerate(formulas, box[1]))
             if adds or ADDED.match(str(next((v for v in app.values(low)[0] if v != ""), ""))):
                 total, last = last, last - 1
         name = str(top[head - box[0]][col - box[1]]) if head is not None and head - box[0] < len(top) else ""
@@ -1086,11 +1088,17 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble(f"I can put a sum, average, count, max or min there, not {step['as']}")
         _, first, last, total, col, name = self.about(app, text)
         data, at = (first, col, last, col), (last + 1, col, last + 1, col)
-        values = [v for v, in app.values(data) if v != ""]
+        for r, (f,) in enumerate(app.formulas(data), first):         # someone put more rows below an earlier total
+            if first < r < last and isinstance(f, str) and f.startswith("=") and (m := re.fullmatch(r"(?i)=(?:SUM|AVERAGE|COUNT|MAX|MIN)\(([^)]+)\)", f)) and boxed(m[1]) == (first, col, r - 1, col):
+                raise Trouble(f"there is a total in {letters(col)}{r + 1} with more rows below it")
+        values = [v for v, in app.values(data)]
+        text_row = next((r for r, v in enumerate(values, first + 1) if isinstance(v, str) and re.fullmatch(r"\W*\d[\d.,]*\W*", v)), None)
         if not any(isinstance(v, (int, float)) for v in values) and kind != "COUNT":
-            raise Trouble(f"there are no numbers in {name}" + (", only text that looks like numbers" if any(re.fullmatch(r"\W*\d[\d.,]*\W*", str(v)) for v in values) else ""))
+            raise Trouble(f"there are no numbers in {name}" + (", only text that looks like numbers" if text_row else ""))
         if total is not None and app.formulas(at)[0][0] != "":
             return f"There is a total in {called(at)} already."
+        if text_row and kind != "COUNT":
+            raise Trouble(f"{letters(col)}{text_row} looks like a number but is text, so the formula would leave it out. Make it a number first")
 
         def go():
             app.write(at, [[f"={kind}({called(data)})"]])
@@ -1155,6 +1163,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             wide = at[3] - at[1] + 1
             rows = [rows[0] * wide] * (at[2] - at[0] + 1)
         box = at[0], at[1], at[0] + len(rows) - 1, at[1] + wide - 1
+        if ":" in str(step["at"]) and (box[2] > at[2] or box[3] > at[3]):
+            raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
         new, was = [[cooked(v) for v in r + [None] * (wide - len(r))] for r in rows], app.formulas(box)
         pairs = [(str(old), v) for a, b in zip(was, new) for old, (v, _) in zip(a, b) if v is not None and str(old) != v]
         lost, empty, reaches = [old for old, v in pairs if old], [old for old, v in pairs if not BLANK.fullmatch(old) and BLANK.fullmatch(v)], [v for _, v in pairs if effects.reaches(v)]
