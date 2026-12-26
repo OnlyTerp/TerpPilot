@@ -208,15 +208,38 @@ public final class WebBrain: Brain, @unchecked Sendable {
         return optionalFields.contains(name) ? name : nil
     }
 
+    // Fold only the envelope keys. Leave quoted values intact and never descend
+    // into echoed input. Two spellings of a key make the verdict ambiguous.
+    private static func errorFields(_ object: [String: Any]) -> [String: Any]? {
+        var fields = [String: Any]()
+        for (key, value) in object {
+            let name = key.lowercased()
+            guard ["error", "detail", "code", "type", "param", "message", "loc"].contains(name) else { continue }
+            guard fields[name] == nil else { return nil }
+            fields[name] = value
+        }
+        return fields
+    }
+
     private static func rejectedOptions(_ why: String, sent: [String: Any]) -> Set<String> {
         var message = why, parameter: String?
-        if let root = try? JSONSerialization.jsonObject(with: Data(why.utf8)) as? [String: Any] {
-            let error = root["error"] as? [String: Any] ?? root
-            let code = (error["code"] as? String)?.lowercased() ?? (error["code"] as? NSNumber)?.stringValue ?? ""
-            let type = (error["type"] as? String)?.lowercased() ?? ""
+        if let object = try? JSONSerialization.jsonObject(with: Data(why.utf8)) as? [String: Any] {
+            guard let root = errorFields(object) else { return [] }
             let parameterCodes = ["unsupported_parameter", "unsupported_value", "unknown_parameter", "invalid_value"]
             let validation = ["", "400", "422", "invalid_request_error", "invalid_request", "badrequesterror",
                               "bad_request", "bad_request_error", "validation_error", "invalid_parameter"]
+            func tag(_ value: Any?) -> String {
+                (value as? String)?.lowercased() ?? (value as? NSNumber)?.stringValue ?? ""
+            }
+            var error = root
+            if let nested = root["error"] as? [String: Any] {
+                // A nested error cannot override an outer auth failure or a second diagnosis.
+                guard let fields = errorFields(nested), root["param"] == nil, root["message"] == nil,
+                      root["detail"] == nil, validation.contains(tag(root["code"])),
+                      validation.contains(tag(root["type"])) || tag(root["type"]) == "error" else { return [] }
+                error = fields
+            }
+            let code = tag(error["code"]), type = tag(error["type"])
             guard [code, type].allSatisfy({ validation.contains($0) || parameterCodes.contains($0) }) else { return [] }
             if let raw = error["param"], !(raw is NSNull) {
                 guard let name = raw as? String, let field = option(name.lowercased()) else { return [] }
@@ -227,8 +250,9 @@ public final class WebBrain: Brain, @unchecked Sendable {
                 // Pydantic puts the offending parameter in loc, not necessarily in
                 // msg. Never inspect input, which may contain the whole conversation.
                 var fields = Set<String>()
-                for error in errors {
-                    guard let loc = (error["loc"] as? [String])?.map({ $0.lowercased() }), loc.first == "body",
+                for detail in errors {
+                    guard let error = errorFields(detail),
+                          let loc = (error["loc"] as? [String])?.map({ $0.lowercased() }), loc.first == "body",
                           loc.count == 2 || loc == ["body", "chat_template_kwargs", "enable_thinking"],
                           let field = option(loc.dropFirst().joined(separator: ".")),
                           let type = (error["type"] as? String)?.lowercased(),

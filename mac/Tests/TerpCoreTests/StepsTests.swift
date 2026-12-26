@@ -293,6 +293,10 @@ private final class Mock: @unchecked Sendable {
         #expect(next?["reasoning_effort"] != nil && next?["chat_template_kwargs"] != nil)
     }
     @Test(arguments: [
+        (#"{"error":{"Message":"Unknown field reasoning_effort"}}"#, "reasoning_effort"),
+        (#"{"Type":"error","Code":400,"Error":{"Message":"Unknown field reasoning_effort"}}"#, "reasoning_effort"),
+        (#"{"Error":{"Code":"invalid_value","Param":"reasoning_effort","Message":"Invalid value: 'none'."}}"#, "reasoning_effort"),
+        (#"{"DETAIL":[{"Loc":["body","enable_thinking"],"Type":"extra_forbidden","input":{"Message":"Invalid API key","message":"Unknown field reasoning_effort"}}]}"#, "chat_template_kwargs"),
         (#"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'none'. Supported values are: 'low', 'medium', and 'high'."}}"#, "reasoning_effort"),
         (#"{"error":{"message":"This model does not support the parameter 'reasoning_effort'.","param":null}}"#, "reasoning_effort"),
         (#"{"error":{"code":"unsupported_parameter","param":"chat_template_kwargs.enable_thinking","message":"Unsupported parameter: chat_template_kwargs.enable_thinking"}}"#, "chat_template_kwargs"),
@@ -333,6 +337,15 @@ private final class Mock: @unchecked Sendable {
         #expect(s.asked.allSatisfy { $0["chat_template_kwargs"] != nil })
     }
     @Test(arguments: [
+        #"{"error":{"message":"Unknown field reasoning_effort"},"Error":{"Code":"invalid_api_key"}}"#,
+        #"{"code":"invalid_api_key","Error":{"Message":"Unknown field reasoning_effort"}}"#,
+        #"{"param":"model","Error":{"Message":"Unknown field reasoning_effort"}}"#,
+        #"{"error":{"message":"Unknown field reasoning_effort","Message":"Unknown field model"}}"#,
+        #"{"error":{"Type":"authentication_error","message":"Unknown field reasoning_effort"}}"#,
+        #"{"error":{"Param":"model","message":"Unknown field reasoning_effort"}}"#,
+        #"{"Error":{"Code":"invalid_value","Param":"reasoning_effort","Message":"Invalid value: 'NONE'."}}"#,
+        #"{"detail":[{"loc":["body","enable_thinking"],"Loc":["body","model"],"type":"extra_forbidden"}]}"#,
+        #"{"Error":{"Request":{"Message":"Unknown field reasoning_effort"}}}"#,
         #"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'low'. Supported values are: 'none' and 'high'."}}"#,
         #"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'NONE'."}}"#,
         #"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'none'. Supported values are: 'none' and 'high'."}}"#,
