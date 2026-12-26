@@ -275,6 +275,7 @@ def tables():
         if s.last([0]) != n + shift or s.describe().count("\n") != n + shift: wrong.append(("last", look, s.last([0]), n))
     none("400 made-up pairs of tables: each value goes beside its own number, below what is there, whatever kind of heading they have", wrong)
     s = table("t1", ["Order", "Price"], [["A", "1"], ["A", "2"], ["B", "3"], ["B", "3"]]); d = table("t2", ["Number", "Sum", "Sum left"], [["B", "", ""], ["b", "", ""], ["C", "", ""]]); a.tables = dict(t1=s, t2=d); go = lambda **k: a.plan({"from": "t1", "cols": {"Price": "Sum"}, **k}, d)
+    check("by order number: two columns cannot go into one even under different names", refuses("the same one", lambda: go(cols={"Price": "Sum", "Order": "sum"}, by={"Order": "Number"})))
     check("the same number twice with one value is fine", go(by={"Order": "Number"}) == {(1, 1): "3", (2, 1): "3"}, go(by={"Order": "Number"})); d.cells[3, 0]["text"] = "A"
     check("with two values nobody guesses", refuses("more than once", lambda: go(by={"Order": "Number"})))
     check("no row in common, a row that is not there, two columns into one, a row too short, a table nobody read", refuses("no row has", lambda: go(by={"Price": "Number"})) and refuses("only 4 rows", lambda: go(only=[5])) and refuses("only 4 rows", lambda: go(only=[0])) and refuses("the same one", lambda: go(cols={"Price": "Sum", "Order": "Sum"}))
