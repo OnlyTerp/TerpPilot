@@ -117,8 +117,12 @@ public enum Words {
     private static let infinitiveAtEnd = Rule(#"\b(?:want|need|have|has|had|going|supposed|ought|used|able|about|plan|plans|planned|planning|hope|hopes|hoping|try|tries|trying|like|love|hate|prefer|ready|expected|expect|expects|expecting|mean|meant|choose|chose|decide|decided|ask|asked|tell|told|know|learn|remember|forget|wish|wished|would|should|could|can|will|may|might|must|use|do)\s+to\W*$"#, .caseInsensitive)
     private static let objectInfinitiveAtEnd = Rule(#"\b(?:want|need|expect|ask|tell)(?: (?:you|me|him|her|us|them))?\s+to\W*$"#, .caseInsensitive)
     // A prohibition starts a clause. “Keep Do Not Disturb on” names a setting.
+    // Match recognition punctuation only at clause boundaries. Keep the
+    // original words for the action gate and preserve quoted text verbatim.
+    private static let clauseBreak = #"[,\p{Pd};:….]"#
+    private static let joinGap = #"(?:\s|"# + clauseBreak + #")"#
     private static let untilTold = Rule(
-        #"(?:^|\b(?:and|then|but)[ ,;:….]+)(?:please )?(?:don['’]?t|do not|never) "# +
+        #"(?:^|\b(?:and|then|but)"# + joinGap + #"+|"# + clauseBreak + #"\s*)(?:please )?(?:don['’]?t|do not|never) "# +
         #"(?:(?!(?:and|then|but|or)\b)[\w'’]+ )+until i (?:tell|ask) you to[ ,;:….]*$"#, .caseInsensitive)
     private static let whInfinitive = Rule(#"(?:(?:which|what|whose)(?:\s+\w+)?|(?:who|whom|where|when|why|how)(?:\s+not)?)\s+to\W*"#, .caseInsensitive)
     private static let refusesToEnd = Rule(#"\b(?:not|never|cannot|don['’]t|doesn['’]t|didn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|won['’]t|wouldn['’]t|can['’]t|couldn['’]t|shouldn['’]t|mustn['’]t|needn['’]t)\b[^.!?;:]*\b(?:want|wanted|need|needed|mean|meant|intend|intended|plan|planned|expect|expected|hope|hoped|like|liked|love|loved|have|has|had|going|supposed|able|ready|used|use|ought)\s+to\W*$"#, .caseInsensitive)
@@ -208,7 +212,7 @@ public enum Words {
     // “Open the draft and … don't send it” is one request. Only carry a
     // complete viewing request into a prohibition the action gate enforces.
     private static let viewing = Rule(#"(?:please )?(?:open|view|preview|show(?: me)?) (?:(?:the|my|our|this|that) )?(?:draft|message|email|letter|note|document|report) and"#)
-    private static let limit = Rule(#"(?:and[ ,;:….]+)*(?:please )?(?:don['’]?t|do not) (\w+) (?:it|this|that)(?: (?:yet|now|(?:until|before) ([\w'’ ]+)))?(?:[.,!…]|\.{3})?"#, .caseInsensitive)
+    private static let limit = Rule(#"(?:and"# + joinGap + #"+)*(?:please )?(?:don['’]?t|do not) (\w+) (?:it|this|that)(?: (?:yet|now|(?:until|before) ([\w'’ ]+)))?(?:[.,!…]|\.{3})?"#, .caseInsensitive)
     private static func limitsViewing(_ text: String, after first: String) -> Bool {
         guard viewing.full(first) != nil, let m = limit.full(text.flat), let verb = m[1],
               Gate.forbids(verb, text), !Gate.forbids(first, text) else { return false }
@@ -230,7 +234,7 @@ public enum Words {
         return verdict(text) != nil && !asksForDetails.has(words)
     }
     /// Keep the last “and” with its punctuation. Never eat a quoted word.
-    private static let repeatedAnd = Rule(#"^\s*(?:and[\s,;:….]+)+(?=and\b)"#, .caseInsensitive)
+    private static let repeatedAnd = Rule(#"^\s*(?:and"# + joinGap + #"+)+(?=and\b)"#, .caseInsensitive)
     private static let connector = Rule(#"^\W*(?:and|to)\W+"#, .caseInsensitive)
     private static func once(_ begun: String, _ rest: String) -> String? {
         let trim = begun.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:…!?"))

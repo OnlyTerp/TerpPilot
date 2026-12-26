@@ -366,6 +366,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Open the draft and", "do not send it until I get back from lunch", "Open the draft and do not send it until I get back from lunch", "Send"),
             ("Open the draft and", "don't send it", "Open the draft and don't send it", "Send"),
             ("Open the draft and", "And… don’t send it,", "Open the draft And… don’t send it,", "Send"),
+            ("Open the draft and", "And—don’t send it.", "Open the draft And—don’t send it.", "Send"),
+            ("Open the draft and", "And – and—don’t send it until I ask you to", "Open the draft and—don’t send it until I ask you to", "Send"),
             ("Open the draft and", "And, and don’t send it until I get back", "Open the draft and don’t send it until I get back", "Send"),
             ("Open the draft and", "And… and, and don't send it", "Open the draft and don't send it", "Send"),
             ("Open the draft and", "don’t send it until I tell you to", "Open the draft and don’t send it until I tell you to", "Send"),
@@ -433,6 +435,9 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         for text in ["Show me all the newsletters I subscribed to", "Find the people I spoke to",
                      "Do not send it until I tell you to", "Don’t call Sam until I ask you to",
                      "Open the draft but please don’t send it until I ask you to",
+                     "Open the draft, don’t send it until I tell you to",
+                     "Open the draft — please do not send it until I tell you to.",
+                     "View the report; never share it until I ask you to",
                      "List the channels I’m subscribed to", "Open the folder you saved it to", "Show me all the emails I replied to"] {
             var pending = Words.Beginning()
             #expect(Words.stump(text) == nil, "\(text)")
