@@ -26,8 +26,7 @@ class Roll:
             return
         self.stop()
         mine = self.starts                       # stop counts even while the first reading is still under way
-        shown = lambda: next((t["id"] for t in pages.tabs(page.at["window_id"]) if t["selected"]), None)
-        gone, tab = page.leaving(), shown()          # for the tab he said it in, before anything is read again
+        gone, other = page.leaving(), self.another(page.at["window_id"])          # for the tab he said it in, before anything is read again
         if not page.doc:
             page.steady()
         box = page.doc.CurrentBoundingRectangle if page.doc else None
@@ -43,7 +42,7 @@ class Roll:
             raise RuntimeError("scrolling was stopped")
         self.on, self.way, self.window = True, way, page.at["window_id"]
         try:
-            threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, mine, lambda: shown() != tab, gone), daemon=True).start()
+            threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, mine, other, gone), daemon=True).start()
             begun = time.perf_counter()
             while self.on and self.starts == mine and (took := time.perf_counter() - begun) < 4:
                 time.sleep(.05)
@@ -71,6 +70,19 @@ class Roll:
         self.starts += 1
         was, self.on = self.on, False
         return was
+
+    @staticmethod
+    def another(hwnd):
+        """Tells whether another tab is in front than at first. While the browser draws its tabs anew it names none, and that is no other tab."""
+        import page as pages
+        shown = lambda: next((t["id"] for t in pages.tabs(hwnd) if t["selected"]), None)
+        first = [shown()]
+
+        def other():
+            now = shown()
+            first[0] = first[0] or now
+            return now is not None and now != first[0]
+        return other
 
     def run(self, page, sign, mine, other, gone):
         import page as pages

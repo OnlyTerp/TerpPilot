@@ -295,8 +295,11 @@ def menu(hwnd, path):
 
 
 def says(hwnd, keys, sure=False):
-    """The menu entry with this shortcut behind it. Of two, Java takes the first that is not greyed out."""
+    """The menu entry with this shortcut behind it, and of two the one that is not greyed out. Two that work are not to be told apart: Java 8 and 21 name a key by its first letter,
+    so Ctrl+P, Ctrl+Period and Ctrl+Plus all come as ctrl+p."""
     hits = [(not on, n, p) for n, (p, on, its) in enumerate(entries(hwnd, sure)) if its and chords.read(its) == chords.read(keys)]
+    if len({knobs.flat(p[-1]) for off, _, p in hits if not off}) > 1:
+        raise ValueError(f"{keys} may be any of these here: {', '.join(' > '.join(p) for off, _, p in hits if not off)}. Use menu with the one that is meant")
     return min(hits)[2] if hits else None
 
 
