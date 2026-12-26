@@ -246,6 +246,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         let d = blank()
         for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
                      "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
+                     "Play chess to the end", "Play chess until the game is over", "Play chess until I tell you to stop",
                      "Play chess with a plan for the opening", "Play chess and use the Italian opening", "Play chess and stop at checkmate",
                      "Play the full chess game and stop when it ends", "Play the full chess game, then hand control back",
                      "Play a full game of chess, but move your queen only on move 10",
@@ -260,6 +261,8 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
                      "Play chess for the opening", "Play chess and use the Sicilian Defense for the opening, then stop after six moves",
                      "Play chess, but on your fifth move develop a knight, then pause", "Continue playing chess for one move",
+                     "Play chess for the opening and then let me play", "Play chess against the computer for the opening",
+                     "Play chess, but on move five castle as your final move", "Play chess then let me finish",
                      "Play chess and stop at checkmate, or after move 10", "Play the opening of this chess game, then stop",
                       "Play chess, open with e4 and stop after it", "Play chess for just the opening",
                       "Play chess and stop before checkmate", "Play chess and stop when the opening is over",
@@ -273,6 +276,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         }
         d.isBrowser = true; d.url = "https://lichess.org/example"
         #expect(ChessMatch.requested("Keep playing", in: d))
+        #expect(!ChessMatch.requested("Keep playing for the opening", in: d))
         let misleading = ["No checkmate", "Checkmate in 3", "White wins if you play e4", "Draw", "Previous game 1-0", "Can you win?"]
         let view = see(misleading.map { ($0, 1, 1) })
         #expect(ChessMatch.Board(view, [Row(id: 1, kind: .button, label: "Checkmate")]).results.isEmpty)
