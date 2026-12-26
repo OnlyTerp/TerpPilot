@@ -283,6 +283,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play a full game of chess against the computer, but develop your knights earlier if possible",
                      "Play chess and castle sooner when it is safe",
                      "Play chess until we win or lose, whichever comes first",
+                     "Play chess until we win or lose, whichever comes first. Tell me who won.",
+                     "Play chess until we win or lose, whichever happens first. Then report the final score.",
+                     "Play chess until we win or lose, whichever comes first, then show me the result.",
+                     "Play chess until you win or draw, whichever comes first. Please tell me the winner.",
                      "Play chess until you win or draw whichever comes first.",
                      "Play chess against my coach and finish the game",
                      "Play chess and hand control back to me after the game ends",
@@ -346,6 +350,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess and stop when it ends, or stop before then",
                      "Play chess until we win or lose, or I come back, whichever comes first",
                      "Play chess until we win or lose, whichever comes first, or before then if I ask",
+                     "Play chess until we win or lose or I come back, whichever comes first. Tell me who won.",
+                     "Play chess until we win or lose, whichever comes first. Tell me who won, but stop if I come back.",
+                     "Play chess until we win or lose, whichever comes first. Tell me who won or stop after move five.",
+                     "Play chess until we win or lose, whichever comes first. Tell me who won and play again.",
                      "Play chess and stop when it ends, but earlier if possible",
                      "Play chess, develop your knights earlier if possible, but stop before then if I return",
                      "Play chess and castle sooner when it is safe, then stop after move ten",
@@ -506,6 +514,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(ChessMatch.winShown("Play chess against the computer, playing as White, and win", "White won"))
         #expect(ChessMatch.winShown("Win this chess game playing as White", "White won"))
         #expect(!ChessMatch.winShown("Play chess with me and play to win.", "you lost"))
+        #expect(!ChessMatch.winShown("Play chess with me, then play to win.", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess with me and play to win.", "Game drawn"))
+        #expect(ChessMatch.winShown("Play chess until you win or draw, whichever comes first. Tell me who won.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess until you win or draw, whichever comes first. Tell me who won.", "You lost"))
         let versus = "Play chess with me to win. I am White and you are Black."
         #expect(ChessMatch.winShown(versus, "Black won"))
         #expect(!ChessMatch.winShown(versus, "White won"))
@@ -996,6 +1008,22 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
             #expect(o?.status == .done && say.contains(result))
             #expect(!say.contains("Qh4") && say.contains("couldn't verify"))
         }
+    }
+
+    @Test func theSamePrintedMateCanBeReadTwice() {
+        let live = ChessMatch.Board(see([("Your turn", 300, 100), ("3. Bc4 Nf6", 300, 135)]), [])
+        let sight = see([("White won", 300, 100), ("4. Qxf7#", 300, 130)])
+        func mate(_ label: String, x: CGFloat = 0, y: CGFloat = 0) -> String? {
+            let row = Row(id: 4, kind: .text, label: label, frame: sight.lines[1].at.offsetBy(dx: x, dy: y))
+            let board = ChessMatch.Board(sight, [row])
+            return board.matingMove("White won", replacing: live, after: live.recordedPly)
+        }
+        #expect(mate("4. Qxf7#") == "4.Qxf7#")
+        #expect(mate("4.Qxf7#", x: 2, y: 1) == "4.Qxf7#")
+        #expect(mate("4. Qh5#") == nil)
+        #expect(mate("4. Qxf7+") == nil)
+        #expect(mate("4. Qxf7#", y: 20) == nil)
+        #expect(mate("4. Qxf7#", x: 480) == nil)
     }
 
     @Test func onlyTheLatestLocalMoveCanExplainTheFinish() {

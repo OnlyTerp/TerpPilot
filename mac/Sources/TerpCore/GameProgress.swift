@@ -83,11 +83,13 @@ enum ChessMatch {
     private static let earlier = Rule(#"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever)|whichever (?:comes |happens |is )?(?:first|earlier|sooner))\b"#, .caseInsensitive)
     // Only a pair of game outcomes can share this ending. A clock, an
     // owner's return or any other alternative still limits play.
-    private static let resultOrder = Rule(#"\b((?:until|till|when|once|after) (?:i|we|you) (?:win|lose|draw) or (?:win|lose|draw)),? whichever (?:comes |happens |is )?(?:first|earlier|sooner)(?=[.!?]?$)"#, .caseInsensitive)
+    private static let report = #"(?:(?:tell|show) me (?:who (?:has )?won|(?:the )?(?:final )?(?:result|winner|score))|report (?:the )?(?:final )?(?:result|winner|score))"#
+    private static let resultOrder = Rule(#"\b((?:until|till|when|once|after) (?:i|we|you) (?:win|lose|draw) or (?:win|lose|draw)),? whichever (?:comes |happens |is )?(?:first|earlier|sooner)"# +
+        #"(?:(?:[.!?;,] (?:then )?|,? (?:and then |then |and ))(?:please )?\#(report))?[.!?]?$"#, .caseInsensitive)
     // Timing attached directly to a tactic never erases a separate stop.
     private static let tacticTiming = Rule(#"\b(castle|(?:develop|move|trade|exchange|sacrifice|advance|push|promote|capture) (?:(?:the|my|your|our|their|a) )?(?:white |black )?(?:pieces?|knights?|bishops?|pawns?|queens?|rooks?|king)) (?:earlier|sooner) (?:if|when|once)\b"#, .caseInsensitive)
     static func wantsRecap(_ goal: String) -> Bool { recap.has(goal.flat) }
-    private static let resultTail = #"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}(?:[.!?]|[.!?] (?:then )?(?:(?:tell|show) me (?:who (?:has )?won|(?:the )?(?:result|winner|score))|report (?:the )?(?:final )?(?:result|winner|score))[.!?]?)?$"#
+    private static let resultTail = #"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}(?:[.!?]|[.!?] (?:then )?\#(report)[.!?]?)?$"#
     private static let winGoal = Rule(outcomeLead + #"win\b(?! or lose\b)"#, .caseInsensitive)
     private static let winOrDraw = Rule(outcomeLead + #"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+?))?|(?:draw|tie) or win)"# + resultTail, .caseInsensitive)
     private static let resignAllowed = Rule(outcomeLead + #"win or resign"# + resultTail, .caseInsensitive)
@@ -187,6 +189,12 @@ enum ChessMatch {
                 }
                 return row != nil && row == b.row
             }
+            // The same printed line read by OCR and Accessibility. The much
+            // larger status area used by near() can contain several lines.
+            func sameLine(_ b: Slot) -> Bool {
+                guard (row == nil) != (b.row == nil), let x, let y, let bx = b.x, let by = b.y else { return false }
+                return abs(x - bx) <= 8 && abs(y - by) <= 6
+            }
         }
 
         private var turns: [(slot: Slot, ours: Bool)] = []
@@ -202,12 +210,15 @@ enum ChessMatch {
         private static let winner = Rule(#"(white|black) (?:has )?(?:won|wins?)(?: by checkmate)?"#)
         func matingMove(_ result: String, replacing prior: Board, after ply: Int, pending first: Board? = nil) -> String? {
             let key = resultKey(result)
-            guard mates.count == 1, let mate = mates.first, mate.ply > ply,
+            guard let mate = mates.first, mate.ply > ply,
+                  mates.count == 1 || (mates.count == 2 && mate.notation == mates[1].notation && mate.slot.sameLine(mates[1].slot)),
                   (mate.ply + 1) / 2 >= (move?.number ?? 0),
                   prior.active.contains(where: { $0.near(mate.slot) }),
                   endings[key]?.allSatisfy({ $0.near(mate.slot) }) == true,
-                  records.filter({ $0.ply >= mate.ply && $0.slot.near(mate.slot) }).count == 1,
                   key == "checkmate" || Self.winner.full(key)?[1] == (mate.ply.isMultiple(of: 2) ? "black" : "white") else { return nil }
+            let latestHere = records.filter { $0.ply >= mate.ply && $0.slot.near(mate.slot) }
+            guard latestHere.count == mates.count, let record = latestHere.first,
+                  latestHere.allSatisfy({ $0.ply == mate.ply && $0.text == record.text }) else { return nil }
             if let first, first.mates.first?.slot.near(mate.slot) != true { return nil }
             return mate.notation
         }
