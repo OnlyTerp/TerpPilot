@@ -1845,7 +1845,7 @@ class Pilot:
 
     def _enter_board(self, game: chess_game.Match) -> None:
         """A Play button can open a match at its own URL. Wait locally for
-        the first active turn before handing this address to the planner."""
+        a verified turn or one intermediate setup form on the same tab."""
         end = time.monotonic() + 12
         while time.monotonic() < end:
             self._check()
@@ -1860,9 +1860,11 @@ class Pilot:
             if not game.same_site(probe) or not self._in_front(probe):
                 raise Halt()
             board = chess_game.Board(probe, None)
-            if board.results:
+            turns = board.ours + board.theirs
+            if any(not turns or not at.at or any(not t.at or t.near(at) for t in turns) for _, at in board.results):
                 raise Unsure("I couldn't confirm the start of a new game")
-            if board.ours or board.theirs:
+            if turns or game.options(probe):
+                game.setup = not turns
                 self.screen = probe
                 game.target = probe.key, probe.url
                 return
