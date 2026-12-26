@@ -492,6 +492,33 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
         #expect(e.accept(correction))
         #expect(!e.accept(correction))
     }
+    @Test func anAffirmativePrefixCannotPassWhileThereIsMoreSpeech() {
+        #expect(!Levels.settledAnswer(true, unchanged: 1.4, quiet: 0.1))
+        #expect(!Levels.settledAnswer(true, unchanged: 0.6, quiet: 1.1))
+        #expect(Levels.settledAnswer(true, unchanged: 0.9, quiet: 0.7))
+        #expect(Levels.settledAnswer(false, unchanged: 0.4, quiet: 0))
+        #expect(!Levels.settledAnswer(nil, unchanged: 0.9, quiet: 0.7))
+    }
+    @Test func releaseTakesTheLastCorrectionOnceButCannotReviseAnApproval() throws {
+        let e = Ears()
+        e.got("meet at three", at(0.3, 1), false)
+        let earlier = try #require(e.latest)
+        e.got("meet at four", at(0.3, 1), false)
+        let beforeRelease = try #require(e.latest)
+        #expect(e.finish(earlier) == nil)       // still listening
+        e.finishCapture()
+        e.got("meet at five", at(0.3, 1.2), true)
+        #expect(e.finish(beforeRelease) == "meet at five")
+        #expect(e.finish(beforeRelease) == nil)
+        #expect(e.latest == nil)
+
+        e.cut(question: true)
+        e.got("no", at(1.5, 2), false)
+        let refusal = try #require(e.latest)
+        e.got("yes", at(1.5, 2), true)
+        #expect(e.finish(refusal) == nil)
+        #expect(e.finish(earlier) == nil)
+    }
     @Test func aWithdrawnAnswerCannotBeReusedEvenIfTheWordsReturn() throws {
         let e = Ears()
         e.got("Yes", at(0.3, 1), false)

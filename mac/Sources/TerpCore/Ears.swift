@@ -19,6 +19,11 @@ public final class Levels: @unchecked Sendable {
     }
     private var pause = Pause()
     public var quietFor: TimeInterval { lock.withLock { pause.quiet(at: Date()) } }
+    /// The recognizer can still be behind the speaker after it reports “yes”.
+    public static func settledAnswer(_ verdict: Bool?, unchanged: TimeInterval, quiet: TimeInterval) -> Bool {
+        if verdict == true { return unchanged > 0.85 && quiet >= 0.65 }
+        return unchanged > (verdict == false ? 0.35 : 1.2)
+    }
     public init() {}
     public var now: [Float] { lock.withLock { bands } }
     public var loudness: Float { lock.withLock { loud } }
@@ -260,15 +265,29 @@ public final class Ears: @unchecked Sendable {
     public func accept(_ receipt: Receipt) -> Bool {
         cut(receipt.place, question: false, tell: true, expecting: receipt) != nil
     }
+    /// A released dictation can have one last revision waiting for the main
+    /// actor. Choose the text and its audio boundary in the same critical section.
+    public func finish(_ receipt: Receipt) -> String? {
+        cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: true)?.taken
+    }
     /// What was heard so far has been dealt with. From here on, only what comes next counts. With a `place`, only up to there: what was said after it stays, and is told again.
     /// `question`: nothing that began before now may count.
     /// Gives what is left. `tell`: also through `heard`.
     @discardableResult public func cut(_ place: CMTime? = nil, question: Bool = false, tell: Bool = true) -> String {
-        cut(place, question: question, tell: tell, expecting: nil) ?? ""
+        cut(place, question: question, tell: tell, expecting: nil)?.rest ?? ""
     }
-    private func cut(_ place: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?) -> String? {
+    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false) -> (rest: String, taken: String?)? {
+        var taken: String?
         guard let (a, at, more, age) = lock.withLock({ () -> (SpeechAnalyzer?, CMTime, String, Int)? in
-            if let receipt, receipt.age != cuts || pending !== receipt || _muted || receipt.text.isEmpty { return nil }
+            var place = boundary
+            if let receipt {
+                guard let current = pending, current.age == cuts, receipt.age == cuts, !_muted, !current.text.isEmpty else { return nil }
+                // A correction never stands in for an approval. During a live
+                // call the replacement must also wait for its own quiet interval.
+                guard current === receipt || (finishing && !accepting && !answering) else { return nil }
+                place = current.place
+                taken = current.text
+            }
             if batching, let place, !question {
                 // A quick job owns only what it heard when it began. Keep the next
                 // utterance whether it is buffered, queued, in flight or already back.
@@ -288,7 +307,7 @@ public final class Ears: @unchecked Sendable {
         }) else { return nil }
         if tell, !more.isEmpty { heard(more, age) }
         Task { try? await a?.finalize(through: at) }
-        return more
+        return (more, taken)
     }
 
     /// Only the owner of the question can resume remote recognition. Ordinary

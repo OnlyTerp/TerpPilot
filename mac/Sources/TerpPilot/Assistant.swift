@@ -545,7 +545,10 @@ import TerpCore
             let still = Date().timeIntervalSince(changedAt)
             // A no counts at once. After a yes there may still come a "wait".
             if phase == .holding, isDown {}                 // a tap or the tail of the original press cannot answer
-            else if phase == .holding { let v = Slips.hangs(heard) ? nil : tongue.verdict(heard, to: wants); if still > (v == true ? 0.85 : v == false ? 0.35 : 1.2) { commit() } }
+            else if phase == .holding {
+                let v = Slips.hangs(heard) ? nil : tongue.verdict(heard, to: wants)
+                if Levels.settledAnswer(v, unchanged: still, quiet: ears.levels.quietFor) { commit() }
+            }
             else if pen {}                                  // it is written when the key is let go
             else if trying {}                               // the short command decides first, or it would be done twice
             else if !dictating, !pilot.onGrid(heard), tongue.speechContinues(quietFor: ears.levels.quietFor, unchangedFor: still, text: heard, beginning: beginning) {}
@@ -562,13 +565,11 @@ import TerpCore
     }
 
     private func takeHeard(finishing: Bool) -> String? {
-        guard let settled = receipt, !settled.text.isEmpty else { return nil }
-        // Only an explicit release drains a correction still on its way here.
-        // During a call the new words must first get their own quiet interval.
-        guard let current = finishing ? ears.latest : settled, current.age == settled.age,
-              ears.accept(current) else { return nil }
+        guard let settled = receipt else { return nil }
+        let text = finishing ? ears.finish(settled) : (ears.accept(settled) ? settled.text : nil)
+        guard let text else { return nil }
         receipt = nil; tried = ""
-        return current.text
+        return text
     }
     private func commit(finishing: Bool = false) {
         guard let t = takeHeard(finishing: finishing) else { return }
