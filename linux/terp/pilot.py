@@ -359,8 +359,9 @@ class Pilot:
         self._reset("", ())
         desktop.until(lambda: self.halted)
 
-    def _reset(self, goal: str, talk: Iterable[str]) -> None:
+    def _reset(self, goal: str, talk: Iterable[str], more: bool = False) -> None:
         self.screen: Any = None
+        self._continuation = more
         self._game: chess_game.Match | None = None
         self._form: fields.Form | None = None
         self.spoken = goal                                          # this goal, and with it what the user said before
@@ -472,7 +473,7 @@ class Pilot:
                 self._guests.add(self._job)
                 self._draft = None                                  # what the user dictated is not for another program to erase
         talk, draft = [] if guest else list(talk), None if guest else self._draft
-        self._reset(goal, talk)
+        self._reset(goal, talk, more)
         if self.halted:
             return self._finish("stopped")
         if self.gate is None:
@@ -1259,6 +1260,9 @@ class Pilot:
             if not text.strip():
                 raise Trouble("there is nothing in that text that anybody could see")
             step[need] = text
+        if self._form and self._form.values and act == "set":
+            if isinstance(step["value"], bool) or self._form.values.get(row.id) != str(step["value"]):
+                raise Unsure("the proposed value did not match the one you gave for that field")
         approved = None if pour else self._cleared(step, s, row)
         if approved and row is not None:
             row = row_of(s, row.id)
@@ -2061,8 +2065,11 @@ class Pilot:
         if isinstance(view, Told):
             return view
         window, shot = view
-        if not (game or self.guest or already or self.ran or isinstance(self.screen, (Whole, Veil))):
+        if not (game or self.guest or self._continuation or already or self.ran or isinstance(self.screen, (Whole, Veil))):
             self._form = fields.Form.start(goal, self.screen, self.gate.is_shell)
+            if not self._form and fields.explicit(goal, self.screen):
+                return self._finish("ask", "I couldn't match the whole request to one empty form. "
+                                   "Please give the exact field count or one Label = value for every empty field.")
         form = self._form
         prompt = f"Goal: {quote(goal)}{note}{recent}\n\n{window}{self._places()}"
         if picture and brain.sees and not shot:
@@ -2099,6 +2106,10 @@ class Pilot:
                     a = step.act
                     if form:
                         self._same_form()
+                        if a == "see" and not step.get("of"):
+                            # Re-read the pinned controls. No picture or extra turn for looking.
+                            ending = Step(do="look")
+                            continue
                         if a not in ("set", "done", "look", "ask", "fail"):
                             trouble = "use set for a remaining field, then check the form"
                             continue

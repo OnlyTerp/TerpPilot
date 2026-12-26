@@ -364,6 +364,134 @@ def writes(n=12):
     return [[SET(i, f"v{i}"), {"do": "look"}] for i in range(1, n + 1)]
 
 
+def named_fields(n=12):
+    return "Fill the following fields: " + ", ".join(f"Address {i} = v{i}" for i in range(n, 0, -1))
+
+
+@pytest.mark.parametrize("goal, ending", [
+    ("Fill 40 empty fields with the supplied values", "look"),
+    ("Please fill forty text fields.", "look"),
+    (named_fields(40), "look"),
+    (named_fields(40), "see"),
+], ids=["exact-count", "word-count", "named", "named-see"])
+def test_form_progress_forty_then_undo(goal, ending):
+    s = many_fields(40)
+    answers = [[step, {"do": ending}] for step, _ in writes(40)]
+    p, b = make(s, *answers, DONE({"id": 40, "value": "v40"}), words=True, sees=True)
+    p._settle = lambda: None
+    p.sight = lambda _: pytest.fail("a native field read does not need a picture")
+    assert p.run(goal).status == "done" and len(b.asked) == 41
+    assert len(s.did) == 40 and [r.value for r in s.rows] == [f"v{i}" for i in range(1, 41)]
+    assert p.undo().status == "done" and not any(r.value for r in s.rows)
+
+
+@pytest.mark.parametrize("goal", [
+    "Fill 7 fields", "Fill 11 fields", "Fill 13 fields", "Fill 12 fields except Address 4",
+    "Fill all 12 empty fields with the supplied values for at most 15 seconds",
+    "Fill all fields with the supplied values for at most 15 seconds",
+    "Fill 12 fields with the supplied values and stop after 8 steps",
+    named_fields(11), named_fields().replace("Address 1 =", "Address 2 ="),
+    named_fields().replace("Address 11 =", "Unknown ="), named_fields() + " then submit",
+    named_fields().replace("v10,", "v10, extra,"),
+])
+def test_form_progress_ambiguous_request_never_falls_back_to_ordinary_input(goal):
+    s = many_fields()
+    p, b = make(s, SET(1, "guess"), yes=True)
+    assert p.run(goal).status == "ask" and not b.asked and not s.did
+
+
+def test_form_progress_rejects_ambiguous_native_labels():
+    s = many_fields()
+    s.swap(12, label="ADDRESS 1")
+    p, b = make(s, SET(1, "guess"))
+    assert p.run(named_fields()).status == "ask" and not b.asked and not s.did
+
+
+def test_form_progress_named_readback_after_scroll():
+    s = many_fields()
+    ref, read = s.field_ref, s.field_text
+
+    def scrolled(_):
+        # Same native controls moved in the viewport. Keep the label, value and reference pin.
+        for r in list(s.rows):
+            s.swap(r.id, frame=Rect(10, 30 * (r.id - 8), 80, 24))
+        return [SET(9, "Case  Sensitive"), {"do": "look"}]
+
+    def reused(_):
+        # A newly created box now has the same row number, name and location.
+        s.field_ref = lambda r: 99 if r.id == 10 else ref(r)
+        return SET(10, "v10")
+
+    p, _ = make(s, *writes(8), scrolled, reused)
+    p._settle = lambda: None
+    goal = named_fields().replace(", ", "\n").replace("v9", "Case  Sensitive")
+    assert p.run(goal).status == "unproven" and len(s.did) == 9
+    assert read(s.row(9)) == "Case  Sensitive" and not read(s.row(10))
+
+
+def test_form_progress_named_unconfirmed_write_does_not_earn_another_turn():
+    s = many_fields()
+    read = s.field_text
+    s.field_text = lambda r: None if r.id == 9 and read(r) else read(r)
+    p, b = make(s, *writes())
+    p._settle = lambda: None
+    assert p.run(named_fields()).status == "unproven" and len(b.asked) == 9
+    assert len(s.did) == 9 and not any(r.value for r in s.rows[9:])
+
+
+def test_form_progress_wrong_named_value_before_approval():
+    class Confirm(FakeGate):
+        def question(self, step, screen, spoken, ctx=None):
+            return "Create " + step["value"]
+
+    s = many_fields()
+    goal = named_fields().replace("the following fields:", "all 12 fields with").replace("= v1", "= V1")
+    p, _ = make(s, SET(1, "v1"), gate=Confirm(), yes=True, by=1)
+    assert p.run(goal).status == "unproven" and not p.asked and not s.did
+    p, _ = make(s, SET(1, "V1"), gate=Confirm(), yes=False)
+    assert p.run(goal).status == "declined" and p.asked == ["Create V1"] and not s.did
+
+
+@pytest.mark.parametrize("options", [dict(guest=True), dict(more=True)])
+def test_form_progress_named_only_for_owner_job(options):
+    s = many_fields()
+    p, b = make(s, *writes())
+    p._settle = lambda: None
+    assert p.run(named_fields(), **options).status == "unproven" and len(b.asked) == 7
+    assert len(s.did) == 7
+
+
+@pytest.mark.parametrize("change", ["stop", "scroll", "readback", "recycled"])
+def test_form_progress_named_stops_and_undo_preserves_others(change):
+    s = many_fields()
+
+    def next_step(_):
+        if change == "stop":
+            p.halt()
+        elif change == "scroll":
+            return {"do": "scroll", "way": "down"}
+        elif change == "readback":
+            s.swap(1, value="Personal")
+        else:
+            s.swap(9, label="Address 99")
+        return SET(9, "v9")
+
+    p, b = make(s, *writes(8), *([next_step] * 8))
+    p._settle = lambda: None
+    assert p.run(named_fields()).status == ("stopped" if change == "stop" else "unproven")
+    assert len(b.asked) <= 11 and len(s.did) == 8 and not any(r.value for r in s.rows[8:])
+    assert p.undo().status == ("unproven" if change == "readback" else "done")
+    assert [r.value for r in s.rows] == ["Personal" if change == "readback" else ""] + [""] * 11
+
+
+def test_form_progress_looking_does_not_extend_the_grant():
+    s = many_fields()
+    p, b = make(s, *writes(8), *([{"do": "see"}] * 20))
+    p._settle = lambda: None
+    assert p.run(named_fields()).status == "unproven"
+    assert len(b.asked) == 15 and len(s.did) == 8 and not any(b.pictures)
+
+
 def test_form_progress_twelve_then_undo():
     s = many_fields()
     p, b = make(s, *writes(), DONE({"id": 12, "value": "v12"}), words=True)
