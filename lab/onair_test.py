@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import brain, host, onair, page, pc, undo
-from pilot import No
+from pilot import Halt, No
 good, WHAT = [], sys.argv[1] if len(sys.argv) > 1 else ""
 
 
@@ -49,7 +49,65 @@ def chat_of(site, rows):
     return out
 
 
+def chat_checks():
+    from unittest.mock import patch
+    o = bare(site="kick")
+    for said in ("tell Twitch chat Twitch", "say Twitch in my Twitch chat"):
+        o.host = Fake(said=said)
+        step = o.quick(said)
+        check("repeating the site's name in the message keeps the address", step and o.named(step) == "twitch" and step["text"] == "Twitch", step)
+    check("two sites are not a destination", o.quick("tell Twitch Kick chat hello") is None)
+    for case in ("send", "enter", "stop before typing", "stop after typing", "stop at Enter", "other chat", "other box", "edited"):
+        sent, typed = [], []
+        box = dict(id=1, role="Edit", enabled=True, hint="editor-input", at=(0, 0, 50, 20))
+        x = Fake(url="https://www.twitch.tv/popout/ada/chat", at=dict(window_id=1), body=[box], halted=False, value="")
+        if case not in ("enter", "stop at Enter"):
+            x.body.append(dict(role="Button", enabled=True, label="Send", at=(60, 0, 90, 20)))
+        x.called, x.steady, x.value_of = lambda r: "", lambda: x, lambda r: x.value
+        def write(r, text):
+            typed.append(text)
+            x.value = "edited" if case == "edited" else text
+            if case == "stop after typing": x.halted = True
+            if case == "other chat": x.url = "https://www.twitch.tv/popout/bob/chat"
+            if case == "other box": x.body[0] = dict(box, id=2)
+        def send(key, stay=None):
+            if case == "stop at Enter": x.halted = True
+            if stay: stay()
+            sent.append(x.value)
+            x.value = ""
+        def seen(*_):
+            if case == "stop before typing": x.halted = True
+            return [("ada", text) for text in sent]
+        def running():
+            if x.halted: raise Halt
+        x.set, x.click, x.key = write, send, send
+        o.check, o.seen, o.host = running, seen, Fake(approve=lambda _: True)
+        o.open_chat = lambda _: ((True, "twitch", "ada", x), [])
+        try: o.do_say(dict(text="hello"))
+        except (Halt, pc.Trouble): pass
+        check(f"chat send: {case}", typed == ([] if case == "stop before typing" else ["hello"]) and sent == (["hello"] if case in ("send", "enter") else []), (typed, sent))
+
+    old, replacement, warnings = Fake(hwnd=1, site="twitch"), object(), []
+    def stopped(): raise Halt
+    o.on, o.check = old, stopped
+    o.open_chat = lambda _: ((True, "twitch", "ada", Fake(at=dict(window_id=1))), [])
+    with patch.object(threading, "Thread") as worker:
+        try: o.do_listen(dict(to="all"))
+        except Halt: pass
+        check("Stop while opening a chat leaves the current listener alone", o.on is old and not worker.called)
+    attempts = []
+    o.off, o.host.say = Fake(wait=lambda _: len(attempts) >= 5), warnings.append
+    def unavailable(*_):
+        attempts.append(1)
+        if len(attempts) == 5: o.on = replacement
+        raise pc.Trouble("closed")
+    o.seen = unavailable
+    o.listen(old)
+    check("an old chat losing its window does not stop the new one", o.on is replacement and not warnings)
+
+
 def words_():
+    chat_checks()
     o, known = bare(), bare(site="twitch")
     for said, title, category in INFO:
         got = (known if said.startswith("Set the title to") else o).quick(said) or {}; check(f"{said!r}", got.get("act") == "info" and got.get("title") == title and (got.get("category") or "").casefold() == (category or "").casefold() and got.get("more"), got)

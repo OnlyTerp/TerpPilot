@@ -133,7 +133,21 @@ t = threading.Thread(target=lambda: s.like("endless")[0].read().odd(), daemon=Tr
 s.page = "left over from one that was stopped"; s.serve(dict(do="skill", act="list")); check("nothing of a skill that was stopped is left for the next request", s.page == "")
 
 # ---- those of plugins, and of the project he has open ---------------------------------
+def editor_titles():
+    from unittest.mock import patch
+    title = "main.py - lamp - spring - Visual Studio Code"
+    def opened(*folders):
+        state = dict(windowsState=dict(openedWindows=[dict(folder=x) for x in folders]))
+        with patch.object(skills, "data", return_value=state):
+            return list(skills.open_in("Code", title))
+    spring = "file:///C:/work/lamp%20-%20spring"
+    check("one dashed workspace, not also its prefix or suffix", opened("file:///C:/work/lamp", spring, "file:///C:/work/spring") == ["C:/work/lamp - spring"])
+    check("a stale malformed window cannot hide a good one", opened("file://[", spring, spring) == ["C:/work/lamp - spring"])
+    check("same title in two folders: do not mix their skills", not opened(spring, "file:///D:/other/lamp%20-%20spring"))
+
+
 def others():
+    editor_titles()
     import subprocess, carry
     dot, plug = skills.CLAUDE, HOME / "plug"; (dot / "plugins/synced/acct-1/new~g2/.claude-plugin").mkdir(parents=True); (dot / "plugins/synced/acct-0").mkdir(parents=True); say = lambda at, x: (at.parent.mkdir(parents=True, exist_ok=True), at.write_text(json.dumps(x), "utf-8"))
     put("skills/mend-sums", "---\nname: mend-sums\ndescription: Checks the sums\n---\nAdd it up twice.", plug / "acme", {"scripts/run.py": "print(1)"}); put("skills/release-notes", "---\nname: release-notes\n---\nIn the way of Acme.", plug / "acme"); put("more/extra", "---\nname: extra\n---\nMore.", plug / "acme"); put("skills/cloudflare", (A / "cloudflare/SKILL.md").read_text("utf-8"), plug / "acme")

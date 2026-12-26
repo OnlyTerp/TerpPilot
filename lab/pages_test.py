@@ -36,19 +36,27 @@ def tray(b):
 
 def boxes(b):
     """The settings ask five parts of the program how things are, and some answer only seconds later: he is typing by then."""
-    g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
+    g = opened(b); g.clock.install(); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
     g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};on({t:'settings',words:'',skip:'',inbox:true,phrase:'',language:'en',tongues:[['en','English',true]]})")
     g.evaluate("C={brains:[],told:{ears:'ElevenLabs',voice:'Windows',brain:'On this PC',thinker:'On this PC'},addons:[],speech:{ears:[],voice:[]},hears:[{id:'elevenlabs',name:'ElevenLabs'},{id:'auto',name:'On this PC'}],voice:'local',ears:'elevenlabs',voices:[],tried:{},leaves:''};open.add('set voice');draw()")
     voice = lambda: g.inner_text('[data-k="voice local"]')
     check("with Windows speaking and ElevenLabs listening, the voice row says where his sound goes", "ElevenLabs" in voice() and "No sound leaves" not in voice(), voice())
     g.evaluate("C.ears='auto';draw()"); check("only with his own ears as well does the sound stay here", "No sound leaves" in voice(), voice())
+    for late, seen in ((dict(t="access", name="Reader <b>One</b>", mode="text"), "Reader <b>One</b> reads"),
+                       (dict(t="key", name="Ctrl+Alt+F8"), "Ctrl+Alt+F8")):
+        g.evaluate("out.length=0"); g.fill("#own", "Siob"); g.evaluate("m=>on(m)", late); g.clock.run_for(150)
+        got = g.evaluate("[document.activeElement.id,document.activeElement.value,out.filter(m=>m.t==='set')]")
+        check(f"{late['t']} leaves the word alone until he finishes it", got == ["own", "Siob", []], got)
+        g.keyboard.type("han"); g.evaluate("document.activeElement.blur()"); g.clock.run_for(1200)
+        got = g.evaluate("out.filter(m=>m.t==='set')")
+        check(f"{late['t']} catches up on its own, and the whole word is sent once", seen in g.inner_text("#main") and got == [dict(t="set", words="Siobhan")], got)
     g.evaluate("C=null;draw()")
     for box in ("own", "skip", "own-phrase"):
         for late in ("{t:'obs',say:'OBS is open',has:true,port:4455}", "{t:'skills',rows:[],more:0}", "{t:'agenda',rows:[]}", "{t:'agent',do:'hook',on:false}"):
-            g.evaluate("()=>{set.words=set.skip=set.phrase='';draw();out.length=0}"); g.focus("#" + box); g.keyboard.type("Siob"); g.evaluate(f"on({late})"); g.wait_for_timeout(150); g.keyboard.type("han")
+            g.evaluate("()=>{set.words=set.skip=set.phrase='';draw();out.length=0}"); g.focus("#" + box); g.keyboard.type("Siob"); g.evaluate(f"on({late})"); g.clock.run_for(150); g.keyboard.type("han")
             got = g.evaluate("[document.activeElement.id,document.activeElement.value,out.filter(m=>m.t==='set')]"); check(f"{late[4:late.index(',') - 1]} comes while he types in {box}: he types on, and no half word is kept", got == [box, "Siobhan", []], got)
-    g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.wait_for_timeout(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main"))
-    g.focus("#own"); g.evaluate("on({t:'settings',record:false});document.activeElement.blur()"); g.wait_for_timeout(250)
+    g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.clock.run_for(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main"))
+    g.focus("#own"); g.evaluate("on({t:'settings',record:false});document.activeElement.blur()"); g.clock.run_for(250)
     check("he only looked in the box: a switch changed elsewhere still catches up when he leaves it", g.get_attribute('[aria-label="Show in recordings"]', 'aria-checked') == "false"); check("  and no error", not g.wrong, g.wrong); g.close()
 
 
@@ -72,10 +80,31 @@ def link(b):
 def models(b):
     """He chose one to try, but Look again finds only the other one."""
     g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
-    g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};C={brains:[{id:'at home',name:'Home',models:['one','two'],model:{brain:'one'}}],absent:[],told:{brain:'Home',thinker:'Home',voice:'Typing',ears:'auto'},addons:[],bad:[],voices:[],hears:[],speech:{ears:[],voice:[]},tried:{},leaves:''};open.add('set brain');draw()")
-    g.select_option('[data-k="model brain at home"]', 'two'); g.evaluate("C.brains[0].models=['one'];draw()")
-    g.click('[data-k="try brain at home"]'); got = g.evaluate("out.at(-1).model")
-    check("the only one shown is the one tried", got == "one", got); g.close()
+    g.evaluate("""window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};open.add('set brain');
+        window.offerModels=models=>on({t:'choices',brains:[{id:'at home',name:'Home',models,model:{brain:'one'}},
+          {id:'editor',name:'Editor',types:true,models:['suggestion'],model:{brain:'suggestion'}}],
+          absent:[],told:{brain:'Home',thinker:'Home',voice:'Typing',ears:'auto'},addons:[],bad:[],voices:[],hears:[],
+          speech:{ears:[],voice:[]},tried:{},leaves:''});offerModels(['one','two'])""")
+    g.fill('[data-k="model brain editor"]', 'my-model')
+    g.select_option('[data-k="model brain at home"]', 'two'); g.evaluate("offerModels(['one'])")
+    g.click('[data-k="try brain at home"]'); g.click('[data-k="try brain editor"]')
+    got = g.evaluate("out.filter(m=>m.t==='choose')")
+    check("the only one shown is the one tried, but a suggestion never replaces the model he typed",
+          got == [dict(t="choose", do="try", what="brain", id=i, model=m) for i, m in (("at home", "one"), ("editor", "my-model"))], got)
+    for button, action in (("try brain at home", "try"), ("brain at home", "use")):
+        g.evaluate("offerModels(['one','two'])"); g.select_option('[data-k="model brain at home"]', 'two')
+        # The click that leaves the box can come before the deferred redraw.
+        got = g.evaluate("""k=>{out.length=0; $('own').focus(); const b=document.querySelector('[data-k="'+k+'"]');
+            offerModels(['one']); const focused=document.activeElement.id; $('own').blur(); if(b.isConnected)b.click();
+            return [focused,out.filter(m=>m.t==='choose')]}""", button)
+        check(f"the new list leaves the box alone and the old {action} cannot start a request", got == ["own", []], got)
+        g.wait_for_function("!document.querySelector('[data-k=\"model brain at home\"]')", timeout=3000)
+        g.evaluate("out.length=0"); g.click(f'[data-k="{button}"]')
+        got = g.evaluate("out.filter(m=>m.t==='choose')")
+        check(f"a new click can {action} the remaining model", got == [dict(t="choose", do=action, what="brain", id="at home", model="one")], got)
+    check("  and no error", not g.wrong, g.wrong); g.close()
+
+
 def old_press(b):
     """A question is answered elsewhere while the mouse is still down on Yes. The same button is now on a different card."""
     g = opened(b); g.emulate_media(reduced_motion="reduce"); g.goto((UI / "capsule.html").as_uri() + "?preview&test")

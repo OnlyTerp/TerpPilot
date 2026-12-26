@@ -462,7 +462,12 @@ class Captions:
             if not ears.many(want["use"], want["device"], kind == "translate"):
                 raise Trouble(f"the speech model that can translate is not on this PC. For captions in {NAMES.get(self.hears, 'that language')}, ask without the translation" if kind == "translate" else
                               f"this is in {NAMES.get(self.hears, 'another language')}, and the speech model for other languages is not on this PC")
-            soon = threading.Timer(1, lambda: self.paint([["Captions in a moment", 1]]))
+            boards = self.boards
+            def loading():
+                with self.lock:
+                    if self.on and boards is self.boards:
+                        self.paint([["Captions in a moment", 1]])
+            soon = threading.Timer(1, loading)
             soon.start()
             try:
                 self.own = ears.load(want["use"], want["device"], kind)
@@ -577,20 +582,24 @@ class Captions:
             elif now - came > 1 and any(s.sound for s in streams.values()):
                 x = np.zeros(round(PAUSE * RATE) + 2 * FRAME, np.float32)           # a video that stands still sends nothing at all, not even silence
             streams = self.names(streams)
-            for name, stream in streams.items():
+            for stream in streams.values():
                 if not current():
                     break
                 stream.feed(x)
-                if stream.due() and (self.hears or stream.quiet >= PAUSE or stream.long() > 1.5):
-                    if self.of or not self.hears or now - asked > 8 and stream.long() > 3:
-                        asked, lang = now, self.of or self.language(np.concatenate(stream.sound))
-                        with self.lock:
-                            if not current():
-                                break
-                            was, self.hears = self.hears, lang
-                        if was != lang:
-                            streams = self.names({}, stream.sound)
+                if stream.due() and (self.hears or stream.quiet >= PAUSE or stream.long() > 1.5) and (self.of or not self.hears or now - asked > 8 and stream.long() > 3):
+                    asked, lang = now, self.of or self.language(np.concatenate(stream.sound))
+                    with self.lock:
+                        if not current():
                             break
+                        was, self.hears = self.hears, lang
+                    if was != lang:
+                        streams = self.names({}, stream)
+                        break
+            # Finish a sentence at this pause, before the next chunk of speech arrives.
+            for name, stream in streams.items():
+                if not current():
+                    break
+                if self.hears and stream.due():
                     said = now - self.began - stream.long()
                     words = stream.look()
                     with self.lock:
@@ -604,7 +613,7 @@ class Captions:
             self.shut.wait(.05)
         return ""
 
-    def names(self, streams, sound=()):
+    def names(self, streams, heard=None):
         """What is written down now: the words as they are spoken, in English, or both. Before the language is known, only the sound is kept."""
         other = self.to and self.hears not in (None, "en")
         want = ["spoken"] * (not other or self.both) + ["english"] * bool(other)
@@ -614,7 +623,9 @@ class Captions:
                 kept[name] = streams[name]
             else:
                 kept[name] = new = Stream(self.reader(name == "english"), ears.voices() or (lambda frame: float(np.abs(frame).max()) > .02), name == "english")
-                new.sound = list(sound)
+                if heard:
+                    new.sound, new.rest, new.peak = list(heard.sound), heard.rest, heard.peak
+                    new.quiet, new.new = heard.quiet, heard.new
         return kept
 
     def show(self):
