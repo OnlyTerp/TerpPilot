@@ -48,6 +48,16 @@ def boxes(b):
     g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.wait_for_timeout(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main")); check("  and no error", not g.wrong, g.wrong); g.close()
 
 
+def undo_time(b):
+    """The bar goes back to rest by itself. A short answer needs the same eight seconds for Undo as a long one."""
+    g = opened(b); g.clock.install(); g.goto((UI / "capsule.html").as_uri() + "?preview&test")
+    for call in (False, True):
+        g.evaluate("call=>{preview({t:'ready',voice:'local',learned:3});if(call){pc={close(){}};mood='listening'}preview({t:'job',text:'Move it'});preview({t:'result',status:'done',text:'Done: Moved it.',ms:600,undo:7})}", call)
+        g.clock.fast_forward(6800); there = g.is_visible("#undo"); g.clock.fast_forward(2000)
+        check(f"Undo stays eight seconds, then goes (in a call: {call})", there and not g.is_visible("#undo"), (there, g.is_visible("#undo")))
+    check("  and no error", not g.wrong, g.wrong); g.close()
+
+
 def link(b):
     """A pasted link, a key or a picture as text: one word of thousands of letters."""
     g = opened(b); g.goto((UI / "capsule.html").as_uri() + "?preview"); g.evaluate("preview({t:'ready',voice:'none',learned:3})")
@@ -91,7 +101,7 @@ def again(b):
     check("no error in the page", not g.wrong, g.wrong); g.close()
 
 
-PARTS = [tray, boxes, link, old_press, again]
+PARTS = [tray, boxes, undo_time, link, old_press, again]
 
 if __name__ == "__main__":
     with sync_playwright() as play:

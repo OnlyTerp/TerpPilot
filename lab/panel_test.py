@@ -49,6 +49,20 @@ def rows():
     check("an old yes cannot: it was the answer to something else", got[5]["again"] is None, got[5])
     check("what is private is taken out of the long form too", got[6]["again"] is False and "hunter2" not in json.dumps(got[6]), got[6])
 
+    s, p, ran = Quiet(), app.undo.Past(), []
+    s.terppilot.past = p; server = types.SimpleNamespace(session=s, logs=OUT, history=lambda: got, push=s.push)
+    back = lambda: ran.append(True)
+    p.begin(); p.add("sound", "older", back); p.begin(); p.add("text", "private", back).at -= app.undo.AGE
+    p.add("files", "private rename", back); p.add("mail", "private message sent"); p.add("private", "", back, waits=back, settle=back)
+    app.Server.asks(server, dict(t="history")); until(lambda: s.sent)
+    preview = s.sent[0].get("preview") or {}
+    check("History previews only the last request, without names or trying any step", preview.get("text") == "Undo can try to restore files. Undo leaves mail alone. Time has run out for text. I am unsure about other steps." and preview["until"] > time.time() and not ran and len(p.done) == 5, preview)
+    p.begin(); p.add("note", "", back).at -= app.undo.AGE; s.sent.clear()
+    app.Server.asks(server, dict(t="history")); until(lambda: s.sent)
+    check("an expired request never shows the older one instead", not s.sent[0].get("preview") and not ran)
+    p.begin(); p.add("went", "private tab", back); p.add("went", "private page", back)
+    check("going from page to page was the whole request, so Undo can try to go back", (p.preview() or {}).get("text") == "Undo can try to restore where you were." and not ran)
+
 
 def cut_lines():
     """Copied from a page or a document, a text can have line ends in it that are none in the file."""

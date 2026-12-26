@@ -138,7 +138,8 @@ module.exports = {
     if (g.no) return this.lays(s, g, [...g.marked].map(k => k.split(',').map(Number)).filter(p => !(w.flag(...p) & FREE) && !g.left.has(id(...p)) && HELP.test(w.name({ x: p[0], y: p[1], z: p[2] }))).map(([x, y, z]) => ({ do: 'dig', at: { x, y, z }, k: id(x, y, z) }))) || this.lays(s, g, spare) || this.comes(s) || this.end('failed', { why: 'he said no' })
     if (!g.yes) {
       const strange = g.p.kind === 'raze' || [...g.plan.told].some(k => !w.placed.has(w.key(g.plan.cells.get(k))))          // tearing down is always asked, also its own: he may have looked at another one
-      if (!strange && main.length <= MANY) g.yes = true; else {
+      const shown = [...g.marked].filter(k => { const c = g.plan.cells.get(k); return c && c.of !== 'air' && this.is(c) }).length          // corners from the last plan can fit this one too
+      if (!strange && main.length + shown <= MANY && g.corners?.rev !== g.rev) g.yes = true; else {
         if (this.marks(s, g)) return
         this.moved = w.age
         if (g.asked !== g.rev) { g.asked = g.rev; this.event('stage', { what: 'ask', rev: g.rev, ...this.about(g) }) }
