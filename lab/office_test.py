@@ -145,6 +145,7 @@ def table(d, look=True):
         original = formats()
         d.app(lambda a: setattr(a.cells("Q2").Interior, "TintAndShade", .5))
         check("an unknown base RGB stops the sort before any move", lambda: refuses(lambda: d.cells(sort="Product"), says="formatting") is True and d.formulas("Q2:S4") == before)
+        check("a tinted RGB stops the whole change before painting", lambda: refuses(lambda: d.cells(look=dict(bold=False, fill="blue"), at="Q2:Q3"), says="colours for undo") is True and d.app(lambda a: (a.cells("Q2").Font.Bold, a.cells("Q2").Interior.Color, a.cells("Q2").Interior.TintAndShade)) == (True, 0x22bbcc, .5) and linked())
         d.app(lambda a: setattr(a.cells("Q2").Interior, "TintAndShade", 0.))
         d.app(lambda a: setattr(a.sheet.Sort, "Translate", False))
         try:
@@ -356,10 +357,38 @@ def lists():
     check("an older Excel gets it as before", lambda: old["f"] == "=SUM(A1:A9)" or old)
 
 
+def rgb_ranges():
+    """Exercise ThemeColor errors directly on the stand-in, without thousands of COM calls."""
+    import office_stand
+    book = office_stand.Book()
+    sheet = book.ActiveSheet
+    x = office.Excel(types.SimpleNamespace(Parent=types.SimpleNamespace(Worksheets=book.sheet), ActiveSheet=sheet))
+    sheet.Range("A1:B501").Formula = tuple((501 - n, n) for n in range(501))
+    at, area, rgb = "B1:B501", (0, 0, 500, 1), 0x224405
+    sheet.ThemeError = (-2146827284, "ThemeColor", None, None)
+    with x.turn("fill"):
+        x.look(at, {"fill": "#054422"})
+    check("501 ordinary RGB fills, and undo back to no fill", lambda: x.looked(at, "fill") == [(at, rgb)] and x.back("fill", x.kept()) and x.get(at, "fill") == "none")
+    sheet.ThemeError = (-2147352567, "Exception", (0, "Excel", "ThemeColor", None, 0, -2146827284), None)
+    x.set(at, "color", rgb)
+    with x.turn("sort"):
+        x.sort(area, 0, False)
+    check("a wrapped 1004 on uniform RGB allows sorting and undo", lambda: x.cells("A1").Value == 1 and x.back("sort", x.kept()) and x.cells("A1").Value == 501 and x.get(at, "color") == rgb)
+    x.cells("B369").Font.ThemeColor = 5         # identical RGB, different link, well inside the range
+    check("one hidden theme link prevents flattening the whole range", lambda: x.cells(at).Font.Color == rgb and refuses(lambda: x.apply(at, "color", 123), says="colours for undo") is True and x.cells("B369").Font.ThemeColor == 5 and x.cells("B1").Font.Color == rgb)
+    check("the hidden link also prevents sorting without a complete snapshot", lambda: refuses(lambda: x.sort(area, 0, False), says="formatting") is True and x.cells("A1").Value == 501)
+    def other_error():
+        sheet.ThemeError = (-2147467259, "read failed", None, None)
+        try: x.apply("B1", "color", 123)
+        except office.pythoncom.com_error as e: return e.hresult == -2147467259 and x.cells("B1").Font.Color == rgb
+        return False
+    check("another COM error is never evidence for a plain RGB", other_error)
+
+
 def microsoft():
     global TIMED
     TIMED = False
-    if "excel" in WHAT: lists()
+    if "excel" in WHAT: lists(); rgb_ranges()
     for kind, cls, run in (("excel", "XLMAIN", table), ("word", "OpusApp", text)):
         if kind not in WHAT: continue
         p = subprocess.Popen([sys.executable, str(HERE / "office_stand.py"), kind])
