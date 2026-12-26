@@ -205,6 +205,10 @@ class Turns(unittest.TestCase):
         for name in ('"North\nWing\nAnnex"', "North\nWing\nAnnex"):
             longer = f"Render 500 layers in {name}. Don't render 500 layers in North Wing."
             self.assertTrue(earns(longer, "Rendered layer 150", "Rendered layer 151", "North Wing Annex"))
+        for project in ("North\nWing", "North\nWing\nAnnex"):
+            for other in ("North\nEast", "North\nWarehouse", "North\nAnnex"):
+                goal = f"Render 500 layers in {project}. Don't render 500 layers in {other}."
+                self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", "Editor"), goal)
         atomic = 'Render 500 layers in "North\nWing\nAnnex". Don’t render 500 layers in North Wing.'
         self.assertTrue(earns(atomic, "Rendered layer 150", "Rendered layer 151", "Editor"))
         later = "Render 100 layers, then render 500 layers"

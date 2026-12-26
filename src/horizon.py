@@ -435,12 +435,26 @@ def batch_target(masked, original, action, known=(), cancelling=False):
     return read(boundary)
 
 
+def possible_break(target, key):
+    """A cancellation can clarify where an instruction starts, but a
+    shared prefix alone must never shorten the cancellation itself."""
+    if not batch_name(target).startswith(key + " "):
+        return False
+    # Quoted line breaks have already been replaced with spaces. Count
+    # words instead of keeping every prefix of a long name in memory.
+    left = len(key.split())
+    for line in target.splitlines():
+        left -= len(line.split())
+        if left <= 0:
+            return left == 0
+    return False
+
+
 def requested_batch(goal, original, action, unit, title, reported):
     """The first matching job stays active until a correction or a different
     visible target. A source quantity is not itself a job."""
     modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
     jobs, cancelled = [], set()
-    wrapped = {}
     heading = batch_name(title)
     amounts = list(re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I))
     # A later, unbroken reference can disambiguate a name such as
@@ -457,8 +471,7 @@ def requested_batch(goal, original, action, unit, title, reported):
         negative = re.search(r"\b(?:not|never|don't)\s+$", before, re.I)
         # Resolve the name before comparing quantities. A wrong count on
         # "Scene B" must never redirect cancellation to a job named "Scene".
-        known = names.union(*wrapped.values()) if negative else names
-        name = batch_target(after, original[amount.end():], action, known, bool(negative))
+        name = batch_target(after, original[amount.end():], action, names, bool(negative))
         if name:
             names.add(batch_name(name))
         if negative:
@@ -471,7 +484,7 @@ def requested_batch(goal, original, action, unit, title, reported):
             if key and not any(batch_name(target) == key for _, target in jobs):
                 for job in jobs:
                     size, target = job
-                    if size != count or key not in wrapped.get(target, ()):
+                    if size != count or not possible_break(target, key):
                         continue
                     if not re.search(r"(?<!\w)" + re.escape(batch_name(target)) + r"(?!\w)", heading):
                         revoked.append(job)
@@ -482,10 +495,6 @@ def requested_batch(goal, original, action, unit, title, reported):
         correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
         if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
             jobs.pop()
-        # An unquoted line ending is a possible boundary, not evidence
-        # that a new positive request belongs to a shorter, earlier job.
-        if "\n" in name or "\r" in name:
-            wrapped[name] = {batch_name(name[:b.start()]) for b in re.finditer(r"\r\n?|\n", name)}
         jobs.append((count, name))
     if not jobs:
         return None, ""
