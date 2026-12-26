@@ -488,7 +488,9 @@ class Backup:
             root, base = copies.find(p)
             for top, name in p["from"]:
                 try:
-                    counts.update(copies.verify(top, base, name, left, links, check))
+                    # Do not count tentative matches if a folder moved or became a link during the read.
+                    pair = Counter(copies.verify(top, base, name, left, links, check, root=root))
+                    counts.update(pair)
                 except OSError:
                     counts["unreadable"] += 1
             check()

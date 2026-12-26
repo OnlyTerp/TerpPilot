@@ -230,12 +230,14 @@ def his_tab():
     tabs = [1, 2]; w = types.SimpleNamespace(tabs=[dict(id=1), dict(id=2)], at=dict(window_id=1)); w.glance = lambda: types.SimpleNamespace(tabs=[dict(id=x) for x in tabs]); w.chord = lambda keys: tabs.append(3); tabs.remove(2); p.begin(); undo.on_pc(me, "close tab", w, {1, 2})
     return not none and written is None and kept == 1 and undo.take(me, dict(do="undo")) == (True, "Put back the tab I closed.") and tabs == [1, 3] and [d.said for d in p.done] == ["photo.png"] or print("    ", none, written, kept, tabs, p.done)
 check("he closed a tab himself: nothing else goes back for it, and one that I closed still does", his_tab)
-def twins(first="", second="his other note", more=0, put=None, now=None):
+def twins(first="", second="his other note", more=0, put=None, now=None, typed="hello world", add=False):
     acts, w = [], types.SimpleNamespace(rows={n: dict(role="Edit", label="", value=v) for n, v in ((1, first), (2, second))}, at=dict(window_id=1), app="own.exe"); w.read = lambda: w
     me, was = types.SimpleNamespace(past=undo.Past(), check=lambda: None, act=lambda step, window: acts.append((step["id"], step["value"]))), (undo.there, undo.native); me.past.begin(); undo.there, undo.native = lambda h: True, types.SimpleNamespace(kind=lambda h: "Own")
     try:
-        step = dict(do="set", id=1, value=put) if put else dict(do="type", text="hello world")
-        done = undo.about(me, step, w, w.rows[1] if put else None); w.rows[1]["value"] = put or first + "hello world"; done(step)
+        step = dict(do="set", id=1, value=put, add=add) if put else dict(do="type", text=typed)
+        done = undo.about(me, step, w, w.rows[1] if put else None)
+        w.rows[1]["value"] = first + " " + put if add else put or first + typed
+        done(step)
         if now is not None: w.rows[1]["value"] = now
         if more: w.rows[3] = dict(role="Edit", label="", value="")
         return acts, undo.take(me, dict(do="undo"))
@@ -246,6 +248,20 @@ def left_alone(put, now):
     acts, result = twins("old", put=put, now=now)
     return not acts and not result[0] and "left it" in result[1] or print("    ", put, now, acts, result)
 check("a changed amount, also with units or a currency, stays", lambda: all(left_alone("12", x) for x in ("123 kg", "12.50 kg", "$12", "12%")))
+def amounts():
+    for tail in (".50", ",50", ",500.00", "\u202f500", " 500", "٫٥٠", "%"):
+        for what in (dict(first="USD 5", put="USD 12", now="USD 12" + tail),
+                     dict(first="Cost: ", typed="12", now="Cost: 12" + tail),
+                     dict(first="Cost:", put="12", add=True, now="Cost: 12" + tail)):
+            acts, result = twins(**what)
+            if acts or result[0] or "left it" not in result[1]:
+                print("   ", what, acts, result)
+                return False
+    return (not twins("Cost: ", typed="12", now="Cost: 5.12")[0]
+            and twins("Cost: ", typed="12")[0] == [(1, "Cost: ")]
+            and twins("USD 5", put="USD 12", now="USD 12, please")[0] == [(1, "USD 5, please")]
+            and twins("USD 5", put="USD 12", now="USD 12. Thanks.")[0] == [(1, "USD 5. Thanks.")])
+check("undo leaves amounts edited inside a sentence intact, including decimals and grouping", amounts)
 check("the word is part of his own word now: leave it alone", lambda: all(left_alone("blue", x) for x in ("blueberry", "skyblue", "sky-blue", "blue's", "blue_1")))
 check("a whole word between his own words goes back", lambda: twins("red", put="blue", now="a blue lamp!")[0] == [(1, "a red lamp!")] and twins("red", put="blue", now="blue, please")[0] == [(1, "red, please")])
 check("typing can finish a word, but a word he extended again stays", lambda: twins("pre")[0] == [(1, "pre")] and not twins("pre", now="prehello worlds")[0])

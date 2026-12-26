@@ -135,11 +135,13 @@ def verify():
     check("there is no plan to check", "No backup" in ask())
     b.plans["1"] = plan(src, top / "drive", below="own")
     check("an empty folder is not proof of a match", "no original files" in ask())
-    put(src / "same"); put(to / "same"); check("all match", ask() == "I found 1 match. Nothing was changed.")
+    put(src / "same")
+    check("no copy folder yet: a missing file, not a failed check", "1 missing" in ask())
+    put(to / "same"); check("all match", ask() == "I found 1 match. Nothing was changed.")
     put(to / "only here"); put(to.parent / copies.EARLIER / "Documents/old"); put(to.parent / "Pictures/unrelated")
     said = ask()
     check("only this plan's current copies are checked, including a file whose original is gone", "1 match" in said and "1 only on the backup" in said, said)
-    real = copies.look
+    real, compare, direct = copies.look, copies.compare, copies.direct
     try:
         copies.look = lambda path: real(str(src / "same")) if path == str(to / "same") else real(path)
         said = ask()
@@ -147,8 +149,29 @@ def verify():
         copies.look = lambda path: Fake(st_reparse_tag=copies.LINKS[0]) if path == str(to) else real(path)
         said = ask()
         check("the backup folder was replaced by a junction: do not follow it", "1 link skipped" in said and "0 matches" in said, said)
-    finally:
+        read = []
+        def compared(*args):
+            result = compare(*args)
+            read.append(result)
+            return result
+        copies.compare = compared
+        for parent in (top / "drive", top):
+            copies.look = lambda path: Fake(st_reparse_tag=copies.LINKS[0]) if path == str(parent) else real(path)
+            said = ask()
+            check("a junction higher up: neither side is read through it", "1 link skipped" in said and "0 matches" in said and not read, said)
         copies.look = real
+        def denied(folder):
+            if folder == str(to): raise PermissionError()
+            return direct(folder)
+        copies.direct = denied
+        said = ask()
+        check("the destination cannot be resolved: no comparison", "1 unreadable" in said and "0 matches" in said and not read, said)
+        copies.direct = direct
+        copies.look = lambda path: Fake(st_reparse_tag=copies.LINKS[0]) if read and path == str(top / "drive") else real(path)
+        said = ask()
+        check("the root changes after reading: discard provisional matches", read == ["match"] and "0 matches" in said and "1 link skipped" in said, said)
+    finally:
+        copies.look, copies.compare, copies.direct = real, compare, direct
     a, z = put(src / "sub/one", bytes(1 << 20) + b"a"), put(to / "sub/one", bytes(1 << 20) + b"b"); os.utime(z, ns=(a.stat().st_atime_ns, a.stat().st_mtime_ns))
     put(src / "missing"); put(src / "new"); put(to / "new", b"y", 0)
     for name in ("busy", "cloud"): put(src / name); put(to / name)

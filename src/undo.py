@@ -803,8 +803,17 @@ def about(me, step, window, row, held=False):
 
 
 def joined(left, right):
-    """Would removing text at this boundary split a word, including a contraction or compound?"""
-    return bool(re.search(r"\w[-'’]?\Z", left) and re.match(r"[-'’]?\w", right))
+    """Would removing text at this boundary split a word or an edited amount?"""
+    if not left or not right:
+        return False
+    if re.search(r"\w[-'’]?\Z", left) and re.match(r"[-'’]?\w", right):
+        return True
+    # A separator is part of a number only between digits. Keep "USD 12.50"
+    # intact, but still allow "USD 12, please" to go back to "USD 5, please".
+    separators = ".,٫٬ \u00a0\u202f\u2009"
+    if left[-1].isdecimal() and (right[0] in "%‰٪" or right[0] in separators and right[1:2].isdecimal()):
+        return True
+    return right[0].isdecimal() and (left[-1] in "+-−$£€" or left[-1] in separators and left[-2:-1].isdecimal())
 
 
 def wrote(me, window, row, id, was, ours, way="set"):

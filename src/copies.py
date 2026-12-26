@@ -127,6 +127,12 @@ def install(src, dst):
         os.unlink(src)
 
 
+def direct(folder):
+    """The walk skipped links. Check again in case a parent changed since then."""
+    path = long(folder)
+    return os.path.normcase(os.path.realpath(path, strict=True)) == os.path.normcase(os.path.normpath(path))
+
+
 def compare(src, dst, check):
     """Read both files, even when their dates and sizes agree. Neither may change under us."""
     a, b = look(src), look(dst)
@@ -140,6 +146,9 @@ def compare(src, dst, check):
         return "linked instead of copied"
     same = a.st_size == b.st_size
     if same:
+        parents = os.path.dirname(src), os.path.dirname(dst)
+        if not all(map(direct, parents)):
+            return "linked instead of copied"
         with open(long(src), "rb") as original, open(long(dst), "rb") as copy:
             while same:
                 check()
@@ -147,23 +156,50 @@ def compare(src, dst, check):
                 same = block == copy.read(1 << 20)
                 if not block:
                     break
+        if not all(map(direct, parents)):
+            return "changed during the check"
     stamp = lambda s: s and (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_reparse_tag)
     if stamp(a) != stamp(look(src)) or stamp(b) != stamp(look(dst)):
         return "changed during the check"
     return "match" if same else "newer on the backup and different" if newer(a, b) else "different"
 
 
-def verify(top, base, name, left, links, check):
+def route(folder, links, check):
+    """Identity of each folder, starting at the drive or share. Never step through a junction."""
+    path = Path(folder)
+    if not path.is_absolute() or ".." in path.parts:
+        raise OSError("not a full backup path")
+    chain = []
+    for part in (*reversed(path.parents), path):
+        check()
+        info = look(str(part))
+        if info is None:
+            return None                         # a missing copy still counts as missing
+        if info.st_reparse_tag in LINKS:
+            links.append(str(part))
+            return False
+        chain.append((info.st_dev, info.st_ino))
+    if not direct(str(path)):
+        links.append(str(path))
+        return False
+    return chain
+
+
+def verify(top, base, name, left, links, check, *, root):
     """Compare one pair of folders, never earlier versions or a link standing in for a folder."""
     target = os.path.join(base, name)
-    for path in (top, base, target):
-        check()
-        info = look(path)
-        if info and info.st_reparse_tag in LINKS:
-            links.append(path)
-            return
+    if not Path(base).is_relative_to(root) or Path(target).parent != Path(base):
+        raise OSError("outside the backup folder")
+    source = route(top, links, check)
+    if source is False:
+        return
+    if source is None:
+        raise FileNotFoundError(top)
+    copy = route(target, links, check)
+    if copy is False:
+        return
     # Only read files reached by walking the copy itself. A junction in place of a subfolder must not take us elsewhere.
-    remaining = {os.path.normcase(rel) for rel, _ in walk(target, None, left, links, check)} if info else set()
+    remaining = {os.path.normcase(rel) for rel, _ in walk(target, None, left, links, check)} if copy else set()
     errors = len(left)
     for rel, entry in walk(top, os.path.normcase(base), left, links, check):
         key = os.path.normcase(rel)
@@ -179,6 +215,8 @@ def verify(top, base, name, left, links, check):
         for _ in remaining:
             check()
             yield "only on the backup"
+    if source != route(top, links, check) or copy != route(target, links, check):
+        raise OSError("a folder changed during the check")
 
 
 def swap(old, new):
