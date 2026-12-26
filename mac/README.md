@@ -209,6 +209,8 @@ The rules are in the app's code. No model can change them, and no text on a page
 
 ### Optional local MCP tools
 
+The built-in **On this Mac** planner uses Apple Intelligence and cannot call MCP tools. Switching to it stops any servers TerpPilot started and cancels pending approvals. Your configuration stays in place. If you choose another planner later, review and start each server again. **Other agents** is a separate setting for incoming requests.
+
 If you already use an MCP server that talks over standard input and output, you can let TerpPilot call specific tools. In **Settings → MCP tools**, find the path for `mcp.json`. Create a JSON array there. This example shows the format. Replace the command and tool names with those of a program you trust.
 
 ```json

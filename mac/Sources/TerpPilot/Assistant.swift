@@ -3,6 +3,12 @@ import CoreMedia
 import SwiftUI
 import TerpCore
 
+extension BrainKind {
+    /// AppleBrain's fixed action schema cannot request a tool or consume its result.
+    /// This is independent of other agents asking TerpPilot to do something.
+    var supportsLocalTools: Bool { self != .apple }
+}
+
 /// A file describes candidates only. Even a reload of identical entries
 /// invalidates every button and confirmation from the previous list.
 struct MCPSession {
@@ -12,6 +18,8 @@ struct MCPSession {
     init(_ configs: [MCPServerConfig] = []) {
         servers = configs.map { var server = $0; server.enabled = false; return server }
     }
+
+    mutating func retire() { self = MCPSession(servers) }
 
     mutating func change(_ server: MCPServerConfig, from revision: UUID, enabled: Bool) -> Bool {
         guard self.revision == revision, server.enabled != enabled,
@@ -331,6 +339,7 @@ struct MCPSession {
     @ObservationIgnored private var trusted = false
 
     private func applied(_ old: Preferences) {
+        if old.brain.supportsLocalTools && !prefs.brain.supportsLocalTools { retireMCP() }
         // A pending prompt can become stricter, never looser. A yes may
         // already be waiting for a pause when the switch changes.
         if phase == .holding, prefs.buttonApprovals, !old.buttonApprovals {
@@ -1134,7 +1143,7 @@ struct MCPSession {
     @ObservationIgnored private var admission: UUID?
     private func ask(_ step: String, caption: String? = nil, admissionPrompt: Bool = false, mcp: Bool = false) async -> Bool {
         if halting { return false }
-        if mcp && (locked || guest != nil) { return false }
+        if mcp && (!prefs.brain.supportsLocalTools || locked || guest != nil) { return false }
         cancelMCPStart()
         // An approval takes ownership of the next press even when a quick
         // selection asks before it would have been promoted on the timer.
@@ -1375,7 +1384,7 @@ struct MCPSession {
     // MARK: local tools
 
     var mcpConfigURL: URL { store.folder.appendingPathComponent("mcp.json") }
-    var canStartMCP: Bool { prefs.ready && idle && !open && !pilot.rolling && writer?.sheet != sheet }
+    var canStartMCP: Bool { prefs.brain.supportsLocalTools && prefs.ready && idle && !open && !pilot.rolling && writer?.sheet != sheet }
 
     private func cancelMCPStart() {
         guard let dialog = mcpDialog else { return }
@@ -1386,7 +1395,7 @@ struct MCPSession {
     private func retireMCP() {
         cancelMCPStart()
         mcpHub.update([])
-        mcpSession = MCPSession(mcpSession.servers)
+        mcpSession.retire()
         mcpStatus = [:]
         if mcpQuestion == questionID { reply(false) }
     }

@@ -79,17 +79,16 @@ actor MCPConnection {
                     return discovered
                 }
                 try lifetime.start(config, launch: launch)
+                var handshake = Exchange(min(timeout, .seconds(12)))
                 let ready = try await request("initialize", [
                     "protocolVersion": "2024-11-05",
                     "capabilities": [String: Any](),
                     "clientInfo": ["name": "TerpPilot", "version": "1.0"],
-                ])
+                ], within: &handshake)
                 guard ready["protocolVersion"] as? String == "2024-11-05",
                       let capabilities = ready["capabilities"] as? [String: Any],
                       capabilities["tools"] is [String: Any] else { throw Trouble("MCP tools unavailable.") }
-                let list = try await request("tools/list", [:])
-                guard let items = list["tools"] as? [[String: Any]] else { throw Trouble("MCP tools unavailable.") }
-                return try Self.filterTools(items, config: config)
+                return try await listTools()
             } onCancel: { [lifetime] in lifetime.stop() }
             try lifetime.use { _ in return }
             discovered = tools
@@ -110,7 +109,8 @@ actor MCPConnection {
         defer { busy = false }
         do {
             return try await withTaskCancellationHandler {
-                let result = try await request("tools/call", ["name": tool, "arguments": args])
+                var exchange = Exchange(timeout)
+                let result = try await request("tools/call", ["name": tool, "arguments": args], within: &exchange)
                 let text = try Self.extractText(result)
                 return try lifetime.use { _ in text }
             } onCancel: { [lifetime] in lifetime.stop() }
@@ -127,21 +127,52 @@ actor MCPConnection {
         guard ContinuousClock().now < deadline else { throw Trouble("MCP timed out.") }
     }
 
-    private func request(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
-        let deadline = ContinuousClock().now.advanced(by: method == "tools/call" ? timeout : min(timeout, .seconds(12)))
+    /// Notifications, pings and additional pages never renew these limits.
+    private struct Exchange {
+        let deadline: ContinuousClock.Instant
+        var bytes = 262_144, lines = 64
+        init(_ timeout: Duration) { deadline = ContinuousClock().now.advanced(by: timeout) }
+    }
+
+    private func listTools() async throws -> [MCPToolInfo] {
+        var exchange = Exchange(min(timeout, .seconds(12)))
+        var params: [String: Any] = [:], seen = Set<Data>()
+        var listed: [String: MCPToolInfo] = [:]
+        for _ in 0..<32 {
+            let page = try await request("tools/list", params, within: &exchange)
+            guard let items = page["tools"] as? [[String: Any]] else { throw Trouble("MCP tools unavailable.") }
+            try collect(items, into: &listed)
+            try check(exchange.deadline)
+            guard let next = page["nextCursor"] else { return config.tools.compactMap { listed[$0] } }
+            // A cursor is opaque. Preserve its exact spelling, including Unicode.
+            guard let cursor = next as? String, !cursor.isEmpty, seen.insert(Data(cursor.utf8)).inserted else {
+                throw Trouble("Invalid MCP cursor.")
+            }
+            params = ["cursor": cursor]
+        }
+        throw Trouble("Too many MCP pages.")
+    }
+
+    private func request(_ method: String, _ params: [String: Any], within exchange: inout Exchange) async throws -> [String: Any] {
         let id = nextID
         nextID += 1
         let message: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
         var wire = Data()
-        if method == "tools/list" {
+        if method == "tools/list", params["cursor"] == nil {
             wire = Data(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.utf8)
             wire.append(10)
         }
         wire.append(try JSONSerialization.data(withJSONObject: message, options: .withoutEscapingSlashes))
         wire.append(10)
-        guard wire.count <= 32_768 else { throw Trouble("MCP request too large.") }
         // Reject stale replies and catalog changes already queued before dispatch.
-        if method == "tools/call" { _ = try await receive(id: nil, until: deadline) }
+        if method != "initialize" { _ = try await receive(id: nil, within: &exchange) }
+        try await write(wire, until: exchange.deadline)
+        guard let reply = try await receive(id: id, within: &exchange) else { throw Trouble("Missing MCP reply.") }
+        return reply
+    }
+
+    private func write(_ wire: Data, until deadline: ContinuousClock.Instant) async throws {
+        guard wire.count <= 32_768 else { throw Trouble("MCP request too large.") }
         var offset = 0
         while offset < wire.count {
             try check(deadline)
@@ -149,41 +180,61 @@ actor MCPConnection {
             if n == 0 { try await Task.sleep(for: .milliseconds(10)) }
             offset += n
         }
-        guard let reply = try await receive(id: id, until: deadline) else { throw Trouble("Missing MCP reply.") }
-        return reply
     }
 
-    private func receive(id: Int?, until deadline: ContinuousClock.Instant) async throws -> [String: Any]? {
+    private func receive(id: Int?, within exchange: inout Exchange) async throws -> [String: Any]? {
         // Cap the entire exchange, including unterminated lines and notifications.
-        var buffer = Data(), received = 0, lines = 0
+        var buffer = Data()
         var reply: [String: Any]?
         while true {
-            try check(deadline)
+            try check(exchange.deadline)
             let chunk = try lifetime.use { try $0.readAvailable() }
             if chunk.isEmpty {
                 if id == nil, buffer.isEmpty { return nil }
                 try await Task.sleep(for: .milliseconds(10))
                 continue
             }
-            received += chunk.count
-            guard received <= 262_144 else { throw Trouble("MCP reply too large.") }
+            exchange.bytes -= chunk.count
+            guard exchange.bytes >= 0 else { throw Trouble("MCP reply too large.") }
             buffer.append(chunk)
             while let end = buffer.firstIndex(of: 10) {
-                lines += 1
-                guard lines <= 64, let msg = try JSONSerialization.jsonObject(with: buffer[..<end]) as? [String: Any] else {
+                exchange.lines -= 1
+                guard exchange.lines >= 0, let msg = try JSONSerialization.jsonObject(with: buffer[..<end]) as? [String: Any] else {
                     throw Trouble("Invalid MCP reply.")
                 }
                 buffer.removeSubrange(...end)
+                // Server requests have their own ID space, even if a ping
+                // carries the exact number of our outstanding request.
+                if msg["method"] as? String == "ping" {
+                    try await write(Self.pong(msg), until: exchange.deadline)
+                    continue
+                }
                 if let result = try Self.response(msg, id: id) {
                     guard reply == nil else { throw Trouble("Duplicate MCP reply.") }
                     reply = result
                 }
             }
             if let reply, buffer.isEmpty {
-                try check(deadline)
+                try check(exchange.deadline)
                 return reply
             }
         }
+    }
+
+    private static func integer(_ number: NSNumber) -> Bool {
+        CFGetTypeID(number) != CFBooleanGetTypeID() && !["d", "f"].contains(String(cString: number.objCType))
+    }
+
+    private static func pong(_ msg: [String: Any]) throws -> Data {
+        guard msg["jsonrpc"] as? String == "2.0", msg["result"] == nil, msg["error"] == nil,
+              msg["params"] == nil || msg["params"] is [String: Any],
+              let id = msg["id"], id is String || (id as? NSNumber).map(integer) == true else {
+            throw Trouble("Invalid MCP ping.")
+        }
+        let reply: [String: Any] = ["jsonrpc": "2.0", "id": id, "result": [String: Any]()]
+        var wire = try JSONSerialization.data(withJSONObject: reply, options: .withoutEscapingSlashes)
+        wire.append(10)
+        return wire
     }
 
     /// An unrelated request, mismatched id or ambiguous envelope cannot complete this call.
@@ -192,16 +243,13 @@ actor MCPConnection {
         if let method = msg["method"] as? String, method.hasPrefix("notifications/"),
            method != "notifications/tools/list_changed", method != "notifications/cancelled",
            msg["id"] == nil, msg["result"] == nil { return nil }
-        guard let id, msg["method"] == nil, let number = msg["id"] as? NSNumber,
-              CFGetTypeID(number) != CFBooleanGetTypeID(), !["d", "f"].contains(String(cString: number.objCType)),
+        guard let id, msg["method"] == nil, let number = msg["id"] as? NSNumber, integer(number),
               number.compare(NSNumber(value: id)) == .orderedSame,
               let result = msg["result"] as? [String: Any] else { throw Trouble("Invalid MCP reply.") }
         return result
     }
 
-    private static func filterTools(_ items: [[String: Any]], config: MCPServerConfig) throws -> [MCPToolInfo] {
-        guard config.valid, config.enabled else { return [] }
-        var listed: [String: MCPToolInfo] = [:]
+    private func collect(_ items: [[String: Any]], into listed: inout [String: MCPToolInfo]) throws {
         for item in items {
             guard let name = item["name"] as? String, MCPServerConfig.validName(name), config.tools.contains(name) else { continue }
             let readOnly = config.readOnly.contains(name)
@@ -214,7 +262,6 @@ actor MCPConnection {
             let signature = sorted.prefix(8).map { $0 + (required.contains($0) ? "*" : "?") }.joined(separator: ", ")
             listed[name] = MCPToolInfo(server: config.name, name: name, description: "", signature: signature, readOnly: readOnly)
         }
-        return config.tools.compactMap { listed[$0] }
     }
 
     private static func extractText(_ result: [String: Any]) throws -> String {

@@ -118,7 +118,7 @@ struct SettingsPage: View {
 struct MCPSettings: View {
     @Bindable var terp: Assistant
     private var german: Bool { terp.prefs.language == .de }
-    private var guidance: String {
+    private var guidance: String? {
         switch terp.mcpFile {
         case .unread, .missing:
             return german
@@ -129,9 +129,10 @@ struct MCPSettings: View {
                 : "Couldn’t load the file. Check the absolute program path and tool list. All servers are off."
         case .loaded:
             if terp.mcpSession.servers.isEmpty { return german ? "Keine Server eingetragen." : "No servers listed." }
+            guard terp.prefs.brain.supportsLocalTools else { return nil }
             if !terp.canStartMCP { return german ? "Beende den Anruf und warte, bis Terp fertig ist, bevor du einen Server startest." : "End the call and wait for Terp to finish before starting a server." }
-            return german ? "Jeder Start gilt bis zum Sperren, Ruhezustand, Neuladen oder Beenden. Terp fragt vor jedem Tool-Aufruf."
-                : "Servers stop when you lock, sleep, reload or quit. Terp asks before each tool call."
+            return german ? "Server stoppen beim Wechsel zu Apple Intelligence, beim Sperren, im Ruhezustand, beim Neuladen oder Beenden. Terp fragt vor jedem Tool-Aufruf."
+                : "Servers stop when you switch to Apple Intelligence, lock, sleep, reload or quit. Terp asks before each tool call."
         }
     }
 
@@ -154,6 +155,12 @@ struct MCPSettings: View {
     var body: some View {
         let session = terp.mcpSession
         Block {
+            if !terp.prefs.brain.supportsLocalTools {
+                Text(german
+                     ? "Apple Intelligence kann keine MCP-Tools aufrufen. Wähle ein anderes Modell, um einen Server zu starten. Die Konfiguration bleibt erhalten."
+                     : "Apple Intelligence can’t call MCP tools. Choose another brain to start a server. Your configuration stays saved.")
+                    .font(.system(size: 13)).foregroundStyle(Look.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(session.servers) { s in
                 Line(title: s.name, about: status(s)) {
                     if s.enabled {
@@ -165,7 +172,9 @@ struct MCPSettings: View {
                 }
             }.id(session.revision)
             VStack(alignment: .leading, spacing: 9) {
-                Text(guidance).font(.system(size: 13)).foregroundStyle(Look.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                if let guidance {
+                    Text(guidance).font(.system(size: 13)).foregroundStyle(Look.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                }
                 Text(terp.mcpConfigURL.path).font(.system(size: 12.5, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button(german ? "Neu laden" : "Reload") { terp.reloadMCP() }.buttonStyle(Pill())
