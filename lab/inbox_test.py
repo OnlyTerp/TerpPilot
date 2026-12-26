@@ -60,7 +60,34 @@ def words():
     panel = Path(inbox.__file__).with_name("ui").joinpath("panel.html").read_text("utf-8"); check("the switch and the list stand in the settings", "send({t:'set',inbox:on})" in panel and "send({t:'set',skip:skip.value})" in panel)
 
 
+class Listed:
+    """Stands for Windows' own list: (when, app, title, text) each."""
+    rows = []
+    def __enter__(self): return self
+    def __exit__(self, *_): pass
+    maker = result = lambda self, x, *_: x
+    get = lambda self, x, *_: x
+    text = lambda self, x: x
+    each = lambda self, x: list(x[2:]) if isinstance(x, tuple) else self.rows
+    read = lambda self, x, n: x[1] if isinstance(x, tuple) else x
+    number = lambda self, x, n, kind=None: round((x[0] + 11644473600) * 10 ** 7) if n == 9 else self.rows.index(x) if n == 8 else 1
+
+
+def twice():
+    """The phone has it as well, and Phone Link brings it a little later."""
+    real, lab, inbox.Look, bell.LAB = inbox.Look, bell.LAB, Listed, False
+    try:
+        edge = (int(NOW / 90) + .5) * 90        # wherever a clock is cut into pieces, two moments can lie on both sides of it
+        for gap in (0, 8, 40):
+            for start in (edge - 4, edge - 44, edge + 1):
+                Listed.rows = [(start, "WhatsApp", "Mum", "Call me"), (start + gap, "Phone Link", "Mum", "Call me")]
+                got = inbox.Board().read(0)[0]; check(f"the same message on the PC and {gap} s later from the phone is one", len(got) == 1, got)
+        Listed.rows = [(edge, "WhatsApp", "Mum", "Call me"), (edge + 600, "WhatsApp", "Mum", "Call me"), (edge + 601, "WhatsApp", "Mum", "Now")]; check("written again ten minutes later it is another one", len(inbox.Board().read(0)[0]) == 3)
+    finally: inbox.Look, bell.LAB = real, lab
+
+
 def list_():
+    twice()
     h = Host(); box = inbox.Inbox(h, Board(ROWS)); s = said(box, "What did I miss?"); check("30 are counted, the last is read", s.startswith("29 in the last eight hours: ") and "11 from Slack" in s.replace("12 from", "11 from") and 'The last one: Tom on Slack: "Note 9".' in s, s)
     check("he can have them all", "The last 12 of 29" in said(box, "read them"), ""); check("asked again: only what is new", said(box, "what did I miss").startswith("Nothing new since "), h.said_[-1])
     box.board.rows.append(dict(id=99, at=time.time() + 1, app="WhatsApp", who="Mum", text="Never mind")); check("one new: read whole", 'Mum on WhatsApp: "Never mind".' in said(box, "did I miss anything"), h.said_[-1])
@@ -79,6 +106,9 @@ def list_():
     was, box.chosen = box.chosen, iter([dict(inbox=True, skip="Slack"), {}]).__next__; s = said(box, "read my notifications"); check("the settings cannot be read a moment later: then nothing is read, also not what he left out", s.startswith("trouble") and "Slack" not in s, s); box.chosen = was
     h.choose(inbox=True); box.news("Mum", NOW - 86400); check("waiting for a program works like waiting for a person", len(box.news("Steam", NOW - 86400)) == 1 and len(box.news("Mum", NOW - 86400)) == 2)
     box.mark, box.stamp, box.read_at, real = (NOW - 86400, NOW), None, -99.0, box.read; box.read = lambda since: (box.forget(), real(since))[1]; check("forgotten in the middle of a look: no error", isinstance(box.news("Mum", NOW - 60), list)); box.read = real
+    pair = inbox.Inbox(Host(), Board([])); came = lambda n, ago, app, text="I am here": pair.board.rows.append(dict(id=n, at=time.time() - ago, app=app, who="Ada", text=text)); pair.news("Ada", NOW - 600); after = NOW - 600
+    def told(): pair.stamp, pair.read_at = None, -99.0; return pair.news("Ada", after)
+    came(1, 25, "Phone Link"); first = told(); after = first[-1]["at"]; came(2, 3, "WhatsApp"); second = told(); came(3, 1, "WhatsApp", "Open the door"); check("what the phone shows first and the PC a little later is one message for somebody who waits for it", [len(first), len(second), [e["id"] for e in told()]] == [1, 0, [3]], (first, second))
     check("off: the settings file is broken or empty", [((h.data / "settings.json").write_text(t, "utf-8"), box.on())[1] for t in ("", "[]", "{", '{"inbox": 1}', '{"inbox": "yes"}')] == [False] * 5); h.choose(inbox=True)
     h.terppilot.guest = 1; check("another program gets nothing", said(box, "what did I miss").startswith("trouble") and box.around() == ""); h.terppilot.guest = None
     many = inbox.Inbox(Host(), Board([(i / 10, f"App {i % 40}", "Somebody with quite a long name", "word " * 300) for i in range(1500)])); s = said(many, "what did I miss"); check("1,500 of 40 programs stay short", len(s) < 700, len(s)); said(many, "who wrote", step=dict(do="inbox", ask="x")); check("and so does the question", len(many.host.sent[0]) < 30000, len(many.host.sent[0]))

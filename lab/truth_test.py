@@ -11,14 +11,14 @@ bad = 0
 
 def session(best=True):
     s = MagicMock(spec=app.Session); ran = []
-    for name in "sort_out here early sure_of better second".split():
+    for name in "sort_out here noted_here early sure_of better second".split():
         setattr(s, name, getattr(app.Session, name).__get__(s))
     now = time.perf_counter()
     s.__dict__.update(truth=("", -99.0), handed=[], since=[], taken=0, turn=[], kept="", owed=0.0, put_off=[], off=(0.0, ""), piece=("", 0.0), state="live", mode="", playing=False, saying="", caught=0.0, covered=0.0,
                       pending=None, active=None, trying="", head=None, jobs=queue.Queue(), lane=threading.RLock(), ear=now, wrote=now - 1, closed=now, turned=0.0, silenced=(0.0, ""), outcome=None, alone=False, claim=None,
                       phrase=0, began=None, near=0.0, recent=[], tried="", epoch=1, got_for=("", []), last=None, ears=N(best=best, far=N(failed=None) if best else None, talking=False, level=1.0, model=1), log=lambda kind, **k: ran.append((kind, k)))
     s.without.side_effect = s.meant.side_effect = lambda t: t
-    for quiet in "played rung moded quoting ends in_line beside adds far running".split():
+    for quiet in "played rung moded quoting ends in_line beside adds far running may_go_on".split():
         if hasattr(s, quiet): getattr(s, quiet).return_value = False
     s.traced = []; s.push = MagicMock(); s.voice = N(kind='chatgpt', hush=lambda: None); s.lined, s.going, s.quiet, s.raw, s.answered = -99.0, None, None, '', -99.0; s.line = MagicMock(); s.line.about.return_value = False; s.called_off.return_value = None; s.host.doing.return_value = s.host.awaits.return_value = False; s.onto.return_value = []
     return s, ran
@@ -36,6 +36,10 @@ def said(ears, service, best=True):
     return [c.args[0] for c in s.goes.call_args_list], log
 
 
+s, log = session()
+s.noted_here("Open Kubek.", time.perf_counter())
+s.noted_here("Type what I say: Dear Ada.", time.perf_counter())
+check("opening dictation clears an earlier correction and leaves no text in the log", not s.sure_of() and log[-1][1]["text"] == "(not kept)", log)
 got, log = said("Open Kubek.", "Open G"); check("ElevenLabs' words are done", got == ["Open Kubek."], got)
 got, log = said("Click Kubek.", "Click back"); check("and not a page back", got == ["Click Kubek."], got)
 got, log = said("Click Rebeck.", "Quick back"); check("not one word the same, and it is still done", got == ["Click Rebeck."], got)
