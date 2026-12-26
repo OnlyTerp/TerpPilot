@@ -322,9 +322,9 @@ class Press:
         self.delivery = page and (within("upload", self.name) or self.sends() or step["do"] == "click" and within("send", self.name))
         self.chat = page and self.sends() and (within("send", self.name) or within("reply", self.name) or
                                               any(effects.TALKS.search(self.rows[i].get("label") or "") for i in self.filled))
+        self.body = getattr(window, "body", None)
         self.stuck = self.waiting(window) if self.delivery else 0
         self.pending = False
-        self.body = getattr(window, "body", None)
         self.ocr, self.sure = getattr(window, "ocr", ""), False       # what its picture said; and did its picture change
         self.text = "\n".join([getattr(window, "text", "")] + [t for _, t in sets if not page])       # a normal window was not read again after it was filled in
         self.boxes, self.bad = [] if page else native.popups(self.window), {i for i, r in window.rows.items() if r.get("wrong")}
@@ -495,11 +495,30 @@ class Press:
                 seen.setdefault(flat(t), " ".join(t.split()))
         return seen
 
+    def status_lines(self, window):
+        """One exact transcript copy may be our message. A second copy or a delivery warning still counts."""
+        lines = said(window)
+        if not self.chat or len(self.filled) != 1:
+            return lines
+        draft, = self.filled.values()
+        if not BUSY.fullmatch(draft) or WAITS.search(draft) or not self.emptied(window):
+            return lines
+        # A status alone is not a receipt, even if he happened to type its exact words.
+        new = self.new(window).keys() - {draft}
+        if not (new & {"sent", "delivered", "message sent", "message delivered"} or
+                self.stops(window) and any(ANSWERS.fullmatch(t) for t in new)):
+            return lines
+        transcript = lambda body: self.shown(window, [r for r in body or () if r["role"] == "Text"])
+        if transcript(window.body).count(draft) > transcript(self.body).count(draft):
+            lines.remove(next(t for t in lines if flat(t) == draft))
+        return lines
+
     def busy(self, window):
         """Does it say itself that it is not done yet? After ten seconds of that nobody waits for it any more."""
         self.slow = self.slow or time.perf_counter()
-        busy = any(BUSY.fullmatch(t) for t in self.new(window).values())
-        self.pending = self.delivery and self.alone and not self.no and (busy or self.waiting(window) > self.stuck)
+        lines = self.status_lines(window)
+        busy = any(BUSY.fullmatch(t) and flat(t) not in self.words for t in lines)
+        self.pending = self.delivery and self.alone and not self.no and (busy or self.waiting(window, lines) > self.stuck)
         return time.perf_counter() - self.slow < 10 and (busy or self.pending)
 
     def emptied(self, window):
@@ -519,9 +538,10 @@ class Press:
         self.answered = bool(self.since) and now - self.since >= self.GRACE
         return self.answered
 
-    def waiting(self, window):
+    def waiting(self, window, lines=None):
         """How much there says that something is still on its way or held back. The same word may stand there from before, so it is counted."""
-        return sum(1 for t in said(window) if BUSY.fullmatch(t) and not ANSWERS.fullmatch(t) or WAITS.search(around(flat(t), self.typed)))
+        return sum(1 for t in (self.status_lines(window) if lines is None else lines)
+                   if BUSY.fullmatch(t) and not ANSWERS.fullmatch(t) or WAITS.fullmatch(flat(t).strip(".! ")) or WAITS.search(around(flat(t), self.typed)))
 
     def shown(self, window, body):
         """What is written in the column of the message box, and is no box and nothing to press: there a chat shows a message. In the list of chats beside it, the same words can stand as a title."""
@@ -566,7 +586,10 @@ class Press:
             group, _, thread = new.rpartition("/")
             assigned = parent == group and leaf == "new" and thread and thread != "new"
             from_home = path in ("", "/new") and re.fullmatch(r"/(?:c|chats?|threads?|conversations?)/[^/]+", new)
-            if not before.netloc or before[:2] != after[:2] or not (assigned or from_home):
+            gemini = (before[:2] == ("https", "gemini.google.com") and path == "/app" and
+                      not (before.query or before.fragment or after.query or after.fragment) and
+                      re.fullmatch(r"/app/(?!new$)[A-Za-z0-9_-]+", new))
+            if not before.netloc or before[:2] != after[:2] or not (assigned or from_home or gemini):
                 return True
         for i in self.filled:
             old, box = flat(self.rows[i].get("label")), self.now(i, window)
@@ -595,7 +618,7 @@ class Press:
     def sent(self, window):
         """Is a message on its way no longer, although the page says that it is busy? In a chat with an AI that is about the answer. All of it has to be there: the text has left its box and stands on the page,
         and there is a new button that stops an answer. With "Sending...", "Queued" or "Retry" beside it, it may still not arrive."""
-        if not self.sends() or not any(ANSWERS.fullmatch(t) for t in self.new(window).values()):
+        if not self.sends() or not any(ANSWERS.fullmatch(t) and k not in self.filled.values() for k, t in self.new(window).items()):
             return False
         if not self.stops(window) or self.wrong_thread(window):
             return False
@@ -666,6 +689,11 @@ class Press:
         """Is this the same press once more, before anybody knows what came of the first?"""
         if not self.open or window.at["window_id"] != self.window or any(bad(t) for t in self.new(window).values()):       # it says by now that it did not work
             return False
+        if step["do"] == "click" and self.step["do"] == "key" and self.delivery and self.sends() and SENDS.match(row.get("label") or ""):
+            # Switching from Enter to Send can submit the same draft twice, even while the box briefly looks empty.
+            return not self.wrong_thread(window) and any(
+                (box := self.now(i, window)) and box["role"] == "Edit" and flat(box.get("value")) in ("", text)
+                for i, text in self.filled.items())
         if step["do"] in ("set", "type") and self.delivery and self.sends() and self.alone:
             text = flat(step.get("value", step.get("text")))
             if text not in self.filled.values():

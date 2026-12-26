@@ -75,6 +75,10 @@ def plain():
         names = {other + ".pdf": F(time=2)}
         check(f"{want} is not {other}", lambda: not H.papers.named(names, papers.tokens(want)) and H.papers.named({**names, want + ".pdf": F(time=1)}, papers.tokens(want)) == [want + ".pdf"])
 
+    for suffix in (" 2025", "_2025", ", 2025"):
+        year = "Invoice 42" + suffix + ".pdf"
+        names = {p: F(time=1) for p in (year, "Invoice 142 2025.pdf", "Invoice 42.2025.pdf", "Invoice 42-2025.pdf")}
+        check(f"invoices filed by year: {year}", lambda: H.papers.named(names, papers.tokens("invoice 42")) == [year])
     book = papers.Papers.__new__(papers.Papers)
     book.look_round, book.shelf, book.single = lambda *a: {"Invoice 142.pdf": F(time=1)}, F(search=lambda *a: [F(path="Invoice 142.pdf")]), lambda paths: paths[0]
     check("a search inside cannot bring the wrong invoice back by name", lambda: refuses(lambda: book.one("invoice 42", None, 0), "no document"))
