@@ -150,6 +150,27 @@ check("choosing a day and filling in a box is not saving either", r["status"] ==
 f, r, m = job(goal, click(1) + put(5, "lunch") + end, click(6) + done("Saved.", shows="Saved: lunch"))
 check("the missing Save can still be pressed once", f.v["said"] == "Saved: lunch" and r["status"] == "done" and len(m.asked) == 2, r)
 
+class Labelled(Form):
+    def rows(s):
+        rows = super().rows()
+        rows[3].update(role=role, label=label)
+        return rows
+Plain, Form = Form, Labelled
+role = "CheckBox"
+for label in ("Show book titles", "Order updates", "Send a copy"):
+    goal = f"Tick {label}, set note to lunch and save it."
+    f, r, m = job(goal, click(3) + put(5, "lunch") + end, end, yes=True)
+    check(f"the words on a tick are not a press: {label}", f.v["bins"] and f.v["said"] == "Ready" and r["status"] == "unproven" and "did not press Save" in r["say"], r)
+check("after approval for Send a copy it does not ask for another press", len(m.asked) == 1, r)
+label = "Show book titles"
+f, r, m = job("Tick Show book titles, set note to lunch and save it.", click(3) + put(5, "lunch") + end, click(6) + done("Saved.", shows="Saved: lunch"))
+check("it can still save after the tick", f.v["said"] == "Saved: lunch" and r["status"] == "done" and len(m.asked) == 2, r)
+label = "Note"
+for role in ("Button", "Custom"):
+    f, r, m = job("Turn on Note, set Note to lunch and save it.", click(3) + put(5, "lunch") + done("Note set.", id=5, value="lunch"))
+    check(f"a box with the same name cannot hide an earlier {role} and prompt another press", f.v["bins"] and f.v["note"] == "lunch" and len(m.asked) == 1, (r, m.asked[1:]))
+Form = Plain
+
 class More(Form):
     def rows(s): return super().rows() + [dict(role="Edit", label="Room", value=s.v.get("room", ""))]
 Plain, Form = Form, More
@@ -181,6 +202,22 @@ class Clears(More):
 Form = Clears
 f, r, m = job(room, two + save)
 check("Save may clear a field that was already right", r["status"] == "done" and f.rows()[-1]["value"] == "" and len(m.asked) == 1, r)
+class Rooms(More):
+    options = ["Oak", "Elm"]
+    def rows(s):
+        rows = super().rows()
+        rows[-1].update(role="ComboBox", options=s.options)
+        return rows
+Form = Rooms
+goal = "Set note to lunch, tick take out the bins and set room to Oak and save it."
+tick = put(5, "lunch") + click(3)
+f, r, m = job(goal, tick + save)
+check("Save cannot hide an empty drop-down with the requested option", r["status"] == "unproven" and "Room was still empty" in r["say"] and len(m.asked) == 1, r)
+f, r, m = job(goal, tick + end, put(12, "Oak") + save)
+check("the drop-down can still be set before Save", r["status"] == "done" and f.v.get("room") == "Oak" and f.v["said"] == "Saved: lunch" and len(m.asked) == 2, r)
+Rooms.options = []
+f, r, m = job(goal, tick + end, end)
+check("unknown drop-down options do not hide a missed Save", r["status"] == "unproven" and "did not press Save" in r["say"], r)
 Form = Plain
 
 pilot.TerpPilot.shortcut = lambda *a: dict(ok=True, ms=1, text="")
