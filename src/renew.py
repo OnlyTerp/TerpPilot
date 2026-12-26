@@ -261,8 +261,10 @@ class Renew:
         """May it look by itself? His switch says so, and nothing goes out by itself where every part is on this PC."""
         try:
             on = json.loads((self.host.data / "settings.json").read_text("utf-8-sig")).get("news", True)
-        except (OSError, ValueError, AttributeError):
+        except FileNotFoundError:
             on = True
+        except (OSError, ValueError, AttributeError):
+            return False           # he may have switched it off. Look again when the settings can be read
         return on is not False and not parts.stays()
 
     def ask(self):

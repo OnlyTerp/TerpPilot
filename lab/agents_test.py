@@ -276,6 +276,38 @@ def desk(said="", yes=False, file=None, apps=None):
     return Agents(h, Hub(apps), file), h, apps
 
 
+def queue_recovery():
+    """An unreadable queue is not empty. Retrying Forget never sends a recovered message."""
+    import msvcrt
+    from unittest.mock import patch
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    file, now = SCRATCH / "held-queue.json", time.time()
+    old, new = [dict(app="claude", id="c1", name="Pricing", text=text, answer=True, at=at) for text, at in (("earlier", now - 3600), ("recent", now))]
+    before = json.dumps(dict(kept=[old, new], open=[])).encode()
+    file.write_bytes(before)
+    with file.open("rb+") as lock, patch.object(agents.parts, "stays", return_value=True):
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        a, _, apps = desk(file=file)
+        a.resume()
+        assert not a.save() and not a.forget(now - 600)[1]
+    try:
+        assert file.read_bytes() == before and not a.save()
+        assert a.forget(now - 600)[1] and json.loads(file.read_text("utf-8")) == dict(kept=[old], open=[])
+        assert not a.kept and not a.open and not any(x.sent for x in apps.values())
+    finally:
+        a.close()
+    for damaged in (b'{"kept":[{"text":"partial', b'{"kept":[{"name":"earlier","at":"unknown"}]}',
+                    b'{"open":[{"since":3}]}', b'{"other":["keep this"]}'):
+        file.write_bytes(damaged)
+        with patch.object(agents.parts, "stays", return_value=True):
+            a, _, _ = desk(file=file)
+        try:
+            a.resume()
+            assert not a.save() and not a.forget(now - 600)[1] and file.read_bytes() == damaged
+        finally:
+            a.close()
+
+
 def chief():
     """What makes it more than a mailman: comparing, passing on, who waits and why, the rest on request, and nothing lost."""
     ask = lambda act, to, text, **more: dict(do="agent", act=act, to=to, text=text, **more)
@@ -705,4 +737,4 @@ def two_helpers():
 
 
 if __name__ == "__main__":
-    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), two_helpers(), offline(), chief(), on_it())
+    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), two_helpers(), offline(), queue_recovery(), chief(), on_it())

@@ -169,6 +169,7 @@ def town():
     check("another town for one question changes nothing", "Paris" in tell(again, "What's the weather in Paris?") and again.town() == "London, England")
     tell(again, "Change my town to Oslo"); check("change my town to Oslo", again.town() == "Oslo, Norway", again.town())
     tell(again, "Forget my town"); check("forget my town", again.town() == "" and "Oslo" not in again.path.read_text("utf-8"))
+    w = fresh(); tell(w, "When is sunset?"); tell(w, "Forget my town"); check("forgetting ends the question about his town", w.quick("london", None) is None and not asked)
     for text in ("", "{", "[]", '{"town": "London"}', '{"town": {"name": 1}, "at": "x"}'):
         again.path.write_text(text, "utf-8"); check(f"a damaged file ({text[:12]!r}) means that it asks again", "Which town" in tell(again, "What's the weather?"))
     w = fresh(LONDON); w.lately(5.0); check("what is older than what he wants forgotten stays", w.path.exists()); check("forgotten with the rest", w.lately(0.5) and not w.path.exists())
