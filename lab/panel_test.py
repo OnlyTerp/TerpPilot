@@ -158,15 +158,19 @@ def change_keys():
     import ctypes
     u, k = ctypes.windll.user32, ctypes.windll.kernel32
     take, give, used, came, back = u.RegisterHotKey, u.UnregisterHotKey, {}, [], []
+    writes, blocked = app.writes, "KH"
     def register(w, i, how, code):
-        if chr(code) in "KH" or chr(code) in used: return False
+        if chr(code) in blocked or chr(code) in used: return False
         used[chr(code)] = k.GetCurrentThreadId(), i
         return True
     def release(w, i):
         back.append(set(used))
         del used[next(x for x in used if used[x] == (k.GetCurrentThreadId(), i))]
         return True
-    u.RegisterHotKey, u.UnregisterHotKey = register, release
+    def stop():
+        for tid, i in used.values(): u.PostThreadMessageW(tid, 0x12, 0, 0)
+        used.clear()
+    u.RegisterHotKey, u.UnregisterHotKey, app.writes = register, release, lambda key: False
     try:
         server = app.Server(logs=OUT / "keys/calls"); server.settings["press"] = "Alt + Ctrl + P"
         server.shortcuts(came.append)
@@ -183,12 +187,31 @@ def change_keys():
         for letter in "BU":
             tid, i = used[letter]; u.PostThreadMessageW(tid, 0x312, i, ord(letter) << 16)
         check("one action each", until(lambda: "write" in came and "toggle" in came) and sorted(came) == ["toggle", "write"], came)
-        for tid, i in used.values(): u.PostThreadMessageW(tid, 0x12, 0, 0)
-        used.clear(); again = app.Server(logs=server.logs); again.shortcuts(came.append)
+        stop(); again = app.Server(logs=server.logs); again.shortcuts(came.append)
         check("the choices survive a restart", again.keys == server.keys, again.keys)
+        for letter, setting, owner, fallback in (("U", "callkey", "typing", "K"), ("B", "typekey", "calls", "L")):
+            stop()
+            logs = OUT / setting / "calls"
+            pc.keep(logs.parent / "settings.json", json.dumps(dict(callkey="B", typekey="U")))
+            blocked = letter
+            running = app.Server(logs=logs); running.shortcuts(came.append)
+            before, keys = used.copy(), running.keys.copy()
+            blocked = ""       # the other program gives it back while we are using the fallback
+            running.set(**{setting: letter})
+            check(f"the key saved for {owner} cannot be taken while its fallback works", fallback in used and letter not in used and used == before and running.keys == keys, used)
+            check(f"the note explains who owns {letter}", any(m["t"] == "note" and f"Ctrl + Alt + {letter}" in m["text"] and owner in m["text"] for _, m in running.seen.queue))
+            stop(); restored = app.Server(logs=logs); restored.shortcuts(came.append)
+            check(f"the key saved for {owner} returns on restart", restored.keys == server.keys and (restored.settings["callkey"], restored.settings["typekey"]) == ("B", "U"), restored.keys)
+            other = "typekey" if setting == "callkey" else "callkey"
+            blocked, before = "F", used.copy()
+            restored.set(**{other: "F"})
+            check(f"failed registration leaves {owner} untouched", used == before and restored.settings[other] == letter, used)
+            blocked = ""
+            restored.set(**{other: "F"}); restored.set(**{setting: letter})
+            check(f"changing the key for {owner} first frees {letter}", set(used) == {"F", letter} and restored.settings[setting] == letter, used)
     finally:
-        for tid, i in used.values(): u.PostThreadMessageW(tid, 0x12, 0, 0)
-        u.RegisterHotKey, u.UnregisterHotKey = take, give
+        stop()
+        u.RegisterHotKey, u.UnregisterHotKey, app.writes = take, give, writes
 
 
 def pages():

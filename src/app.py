@@ -4097,14 +4097,16 @@ class Server:
 
     def set(self, **new):
         """A choice on the settings page. Kept, and in force at once."""
-        for setting, field in (("callkey", "name"), ("typekey", "write")):
+        for setting, field, other, owner in (("callkey", "name", "typekey", "typing"), ("typekey", "write", "callkey", "calls")):
             if setting not in new:
                 continue
             letter = new.pop(setting)
             if not re.fullmatch("[A-Z]", str(letter)) or setting not in self.rekey:
                 continue
             self.nextkeys.pop(setting, None)
-            if self.keys_busy():
+            if letter == self.settings[other]:       # the other key may be using a fallback for now
+                self.push(t="note", text=f"Ctrl + Alt + {letter} is saved for {owner}. Change that shortcut first or pick another letter")
+            elif self.keys_busy():
                 self.nextkeys[setting] = letter
                 self.push(t="note", text="The key will change when you are done")
             elif self.rekey[setting](letter):
