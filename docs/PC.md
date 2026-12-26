@@ -4,6 +4,8 @@
 
 - "Put Chrome left and Discord right." "Move this to my other monitor." "Hide everything."
 - "Keep this window on top."
+- "Set the brightness to 40." It is made for the built-in screen of a laptop too, but nobody has tried that yet. A screen on a cable may need DDC/CI switched on in its own menu.
+- "Pause." If a video plays in front of you, it stops just that one. Otherwise it stops every player that Windows knows of, and for the next hour, telling it to play goes on with those, unless you started one again yourself.
 - "Save this layout as my streaming setup." Later: "Put up my streaming setup."
 - "Switch the sound to my headphones." "Turn Discord down to 30." "Mute my mic."
 - "Dark mode." "Open the Bluetooth settings." "Why is my PC so slow?"

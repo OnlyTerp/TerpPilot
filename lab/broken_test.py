@@ -2,7 +2,7 @@
 
     python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | left_out | held_layouts | held_calendar | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
-import contextlib, importlib.util, json, os, sys, threading, time
+import importlib.util, json, os, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
@@ -77,6 +77,7 @@ def case(s, name, way):
     """Everything he does in a day, with this part broken that way. Gives what went wrong."""
     seen.clear(); over.clear(); wrong, ok = [], lambda what, got, right: right or wrong.append((what, got)); good = "java" if name != "java" else "meter"; mod, was = importlib.import_module(name), importlib.import_module(good)
     keep = getattr(mod, REAL[name]), getattr(was, REAL[good]); setattr(mod, REAL[name], broken(name, way)); setattr(was, REAL[good], Practice); parts.NOW["addons"]["use"] = []
+    parts.NOW["servers"] = dict(practice={}) if name == "servers" else {}          # without one that is connected this part is not started at all
     try:
         h = host.Host(s); t = time.time(); r = within(6, h.load, [name, good]); ok("the others are loaded", r, r is h and isinstance(h.addons.get(good), Practice)); s.host = s.terppilot.host = h; p = h.addons.get(good); s.epoch += 1
         if not p: return wrong
@@ -323,5 +324,6 @@ if __name__ == "__main__":
         except Exception as e: import traceback; traceback.print_exc(); check(f"{name} ran", False, repr(e))
     print("FAILED: " + str(len(soak.failed)) if soak.failed else "broken: all good", flush=True)
     for p in soak.psutil.Process().children(recursive=True):
-        with contextlib.suppress(soak.psutil.NoSuchProcess): p.kill()          # it ended by itself just now
+        try: p.kill()
+        except soak.psutil.NoSuchProcess: pass          # it ended by itself just now
     os._exit(bool(soak.failed))

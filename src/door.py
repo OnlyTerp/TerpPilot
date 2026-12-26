@@ -154,12 +154,16 @@ def away(out, key, wait):
     return key in out
 
 
-def each(host, what, *given, own=None, wait=None, enough=None, right=None, also=lambda name, part: True):
+def each(host, what, *given, own=None, wait=None, enough=None, right=None, also=lambda name, part: True, first=()):
     """Asks every part that has a function of this name, in their order. Gives [(name, answer)] of those that had one, up to the first that is enough.
-    own: gives what this part is asked with, where that is not the same for all."""
+    own: gives what this part is asked with, where that is not the same for all. first: the names of those that are asked before the others, in this order."""
     out, rest, answers, wait = put_by(host, "out", dict), [], [], WAIT if wait is None else wait
-    for name, part in list(host.addons.items()):
-        if also(name, part) and callable(f := getattr(part, what, None)) and not away(out, (id(part), what), wait):
+    # A quick match is optional. If its last probe already timed out, don't
+    # wait for it again on the user's next sentence. A finished probe removes
+    # its own entry and the next call can use that add-on as usual.
+    retry_wait = 0 if what == "quick" else wait
+    for name, part in sorted(host.addons.items(), key=lambda x: first.index(x[0]) if x[0] in first else len(first)) if first else list(host.addons.items()):
+        if also(name, part) and callable(f := getattr(part, what, None)) and not away(out, (id(part), what), retry_wait):
             rest.append((name, what, sound(f, own(part) if own else given, right), (id(part), what)))
     busy = {getattr(t, "at", "") for t in above()}
     while rest:

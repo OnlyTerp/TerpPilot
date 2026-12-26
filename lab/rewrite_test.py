@@ -58,9 +58,35 @@ KEPT = [
 
 
 def rules():
+    intro, end = "The beginning. " * 20, " Here is the end." * 12
+    for a, b in (("the dog", "the big dog"), ("a word.", "a word!"), ("one", "two"), ("", "First.")):
+        for old, new in ((intro + a + end, intro + b + end), (a + end + intro, b + end + intro)):
+            for before, after in ((old, new), (new, old)):
+                edits = rewrite.changes(before, after)
+                out, at = "", 0
+                for i, was, want in edits:
+                    check("the old piece is really there", before[i:i + len(was)], was)
+                    out, at = out + before[at:i] + want, i + len(was)
+                check(f"leave both ends alone: {a} / {b}", (out + before[at:] == after, sum(len(y) for _, _, y in edits) < 18), (True, True))
+    for gap in (" " + "An unchanged sentence. " * 300, "\n" + intro + "\n\n" + end + "\n"):
+        a, b = "Start here." + gap + "See me by six.", "Start here!" + gap + "See me later?"
+        for before, after in ((a, b), (b, a)):
+            edits = rewrite.changes(before, after)
+            out = before
+            for i, old, new in reversed(edits):
+                check("no gap or line break in a change", old == out[i:i + len(old)] and "\n" not in old + new, True)
+                out = out[:i] + new + out[i + len(old):]
+            check("keep even a repeated paragraph", (out == after, len(edits), sum(len(y) for _, _, y in edits) < 40), (True, 2, True))
+    check("a line break of its own goes through the editor", rewrite.changes(intro + "\n" + end, intro + end), [])
+    check("a quote could surround the selection", rewrite.changes("name" + intro, "'name'" + intro), [])
+    check("a limited reading might be missing the rest", rewrite.entire(Fake(GetText=lambda n: "\U0001F642" * 2), 4), None)
     for x in ORDERS: check(f"an order: {x}", rewrite.order(x, MAIL))
     for x in WORDS: check(f"words to type: {x}", rewrite.order(x, MAIL), False)
     check("one word over another is only a word", (rewrite.order("Shorter.", "short"), rewrite.order("In Spanish.", "in French"), rewrite.order("Make it shorter.", "a long title")), (False, False, True))
+    import orders_said as o                     # the long lists: how many are taken for what they are. Before asks.py it was 133 of 270 and 269 of 286, and of the second set 68 of 115 and 157 of 167
+    for name, want, least in (("ORDERS", True, 266), ("WORDS", False, 283), ("FRESH_ORDERS", True, 110), ("FRESH_WORDS", False, 166)):
+        there = getattr(o, name); wrong = [x for x in there if rewrite.order(x + ".", o.TEXT) != want]; print(f"      {name}: {len(there) - len(wrong)} of {len(there)}. Not: {', '.join(wrong)}"); check(f"{name}: at least {least}", len(there) - len(wrong) >= least)
+    for old, said, new in [(MAIL, SAY[k], v) for k, v in dict(shorter=SHORT, list=LIST, polite=ANSWERS["polite"], even=SHORTER).items()] + [(MAIL, SAY["shorter"], SHORT)]: check(f"the written answers lose nothing: {said}", rewrite.lost(old, new, said)[::2], ([], []))
     try:
         for c, (yes, no) in OTHER.items():
             tongue.use(c)
@@ -106,8 +132,9 @@ def rules():
 
 SHORT = "Sam, can we meet Thursday at 4:30 pm? 3 budget questions."
 LIST = "- Meet on Thursday at 4:30 pm\n- 3 questions about the budget, Sam"
-SAY = dict(shorter="Make this shorter.", list="Make it a list.", undo="Undo that.", words="Thursday at four is fine.", polite="A bit more polite, please.")
-ANSWERS = {"shorter": SHORT, "list": LIST, "polite": "Hi Sam, could we please meet on Thursday at 4:30 pm? I have 3 questions about the budget."}
+SAY = dict(shorter="Make this shorter.", list="Make it a list.", undo="Undo that.", words="Thursday at four is fine.", polite="A bit more polite, please.", even="Make it even shorter, please.", first="Go back to the first version.", caps="Make this all capital letters.")
+SHORTER = "Sam, Thursday 4:30 pm? 3 budget questions."
+ANSWERS = {"even shorter": SHORTER, "shorter": SHORT, "list": LIST, "polite": "Hi Sam, could we please meet on Thursday at 4:30 pm? I have 3 questions about the budget."}
 
 
 class Bench:
@@ -181,6 +208,10 @@ def boxes():
         for name in ("plain", "rich"):
             whole = "One.\n" + MAIL + "\nTwo.\n"; put(name, whole, 5, 6 + len(MAIL)); b.say("list"); check(f"window, {name}: a whole line becomes a list, and the line behind it stays one", soon(lambda: box(name), "One.\n" + LIST + "\nTwo.\n"), "One.\n" + LIST + "\nTwo.\n")
             check(f"window, {name}: undo that in a call", (undo.take(b.s.terppilot, dict(do="undo")), soon(lambda: box(name), whole)), ((True, "Put back your old text."), whole))
+        for name in ("plain", "rich", "one"):
+            whole = FRONT + MAIL + BACK; put(name, whole, len(FRONT), len(FRONT + MAIL)); b.say("shorter"); soon(lambda: box(name), FRONT + SHORT + BACK); line, _ = b.say("even"); check(f"window, {name}: even shorter, with nothing marked", (soon(lambda: box(name), FRONT + SHORTER + BACK), line), (FRONT + SHORTER + BACK, CHANGED))
+            b.say("undo"); b.say("undo"); check(f"window, {name}: and undone twice", soon(lambda: box(name), whole), whole)
+        asked = len(b.asked); put("plain", FRONT + MAIL, len(FRONT)); line, took = b.say("caps"); check("window: capitals need no model", (soon(lambda: box("plain"), FRONT + MAIL.upper()), len(b.asked)), (FRONT + MAIL.upper(), asked)); print(f"      capitals: {1000 * took:.0f} ms after the key is up")
         put("one", MAIL); line, _ = b.say("list"); check("a list for one line is copied", (box("one"), b.clips[-1], line), (MAIL, LIST, ("The new text is copied", "That box has only one line")))
         put("plain", FRONT + MAIL, len(FRONT)); b.say("words"); check("words that are no order take its place, as ever", soon(lambda: box("plain"), FRONT + "Thursday at 4 is fine.").replace("four", "4"), FRONT + "Thursday at 4 is fine."); b.say("undo"); check("and undo that brings the old ones back", soon(lambda: box("plain"), FRONT + MAIL), FRONT + MAIL)
         put("plain", MAIL); line, _ = b.say("shorter", tap=True); check("tapped instead of held", (soon(lambda: box("plain"), SHORT), line), (SHORT, CHANGED))
@@ -205,6 +236,8 @@ def boxes():
             whole = FRONT + MAIL + BACK; put(name, whole, len(FRONT), len(FRONT + MAIL)); line, took = b.say("shorter")
             check(f"page, {name}: only the marked part is changed", (soon(lambda: value(name), FRONT + SHORT + BACK), line), (FRONT + SHORT + BACK, CHANGED)); print(f"      {name}: {1000 * took:.0f} ms after the key is up, with an answer that takes no time")
             line, _ = b.say("undo"); check(f"page, {name}: undo that", (soon(lambda: value(name), whole), line[0]), (whole, "Your old text is back"))
+        for name in ("body", "rich"):
+            whole = FRONT + MAIL + BACK; put(name, whole, len(FRONT), len(FRONT + MAIL)); b.say("shorter"); soon(lambda: value(name), FRONT + SHORT + BACK); line, _ = b.say("even"); check(f"page, {name}: even shorter, with nothing marked", (soon(lambda: value(name), FRONT + SHORTER + BACK), line), (FRONT + SHORTER + BACK, CHANGED))
         whole = "One.\n" + MAIL + "\nTwo."; put("body", whole, 5, 6 + len(MAIL)); b.say("list"); check("page: a whole line becomes a list, and the line behind it stays one", soon(lambda: value("body"), "One.\n" + LIST + "\nTwo."), "One.\n" + LIST + "\nTwo.")
         check("page: undo that in a call", (undo.take(b.s.terppilot, dict(do="undo")), soon(lambda: value("body"), whole)), ((True, "Put back your old text."), whole))
         long = (("The lamp is broken. " * 20).strip() + "\n") * 26 + MAIL; short, ANSWERS["shorter"] = SHORT, long.replace("broken", "gone"); put("body", long); line, _ = b.say("shorter"); ANSWERS["shorter"] = short; now = value("body"); b.say("undo")

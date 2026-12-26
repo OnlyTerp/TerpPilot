@@ -238,7 +238,7 @@ def offline():
     hit = sum(x["part"].split(",")[0] in H.ahead(x["text"], View(x["view"])) for x in SAID)
     def abroad(x): tongue.use(LANG(x)); got = H.ahead(SPOKEN(x), View(x["view"])); tongue.use("en"); return got
     far = [x for x in SAID if LANG(x) != "en"]; lacks = [x["text"] for x in far if bool(abroad(x)) == (x["part"] == "none")]
-    check(f"in {len(tongue.ALL)} other languages as well", len(lacks) < 2 and {LANG(x) for x in far} == {*tongue.ALL} and all(set(d.get("brings", ())) <= {n for n, a in PARTS.items() if getattr(a, "SHORT", "")} for d in tongue.ALL.values()), lacks)
+    check(f"in {len({LANG(x) for x in far})} other languages as well", len(lacks) < 2 and {LANG(x) for x in far} == {c for c, d in tongue.ALL.items() if c not in tongue.FILES or "brings" in d} and all(set(d.get("brings", ())) <= {n for n, a in PARTS.items() if getattr(a, "SHORT", "")} for d in tongue.ALL.values()), lacks)
     idle = [x["text"] for x in SAID if x["part"] == "none" and H.ahead(x["text"], View(x["view"]))]
     check(f"his words bring the full instructions along for {hit} sentences, and hardly ever for nothing", hit > 60 and len(idle) <= 2, idle)
     start = time.perf_counter(); H.ahead("when i put tell compare move " * 1000 + "and turn it into a gif, the last ten seconds", view); took = 1000 * (time.perf_counter() - start)

@@ -135,6 +135,9 @@ class Addon:
             return dict(do="focus", act="left")
         return None
 
+    def way_back(self, step):
+        return {} if step.get("act") == "left" else None        # what only looks leaves "undo that" to what was done before it
+
     def told(self, step):
         return dict(more="Focus made longer", left="Looked at the focus time", end="Focus ended").get(step.get("act"), f"Focus for {many(float(step.get('minutes') or 25))}")
 

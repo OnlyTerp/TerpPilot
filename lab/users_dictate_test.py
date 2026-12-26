@@ -33,7 +33,7 @@ WRITTEN = {
     "My name is L-L-O-Y-D.": "My name is L-L-O-Y-D.", "It is A-A-R-O-N Smith.": "It is A-A-R-O-N Smith.",
     "Take the t-test and wear a t-shirt.": "Take the t-test and wear a t-shirt.", "She got an x-ray on D-Day.": "She got an x-ray on D-Day.", "Do the cha-cha-cha": "Do the cha-cha-cha",
     # spelled out is no stutter, and neither is what belongs to two halves
-    "B-B-C news.": "B-B-C news.", "The BBC, A-A-A batteries.": "The BBC, A-A-A batteries.", "Go to w-w-w dot example dot com.": "Go to w-w-w dot example dot com.", "A-a-ron.": "A-a-ron.", "I-I-I can't.": "I can't.", "Wh-wh-what?": "What?", "Th-th-the dog.": "The dog.",
+    "B-B-C news.": "B-B-C news.", "The BBC, A-A-A batteries.": "The BBC, A-A-A batteries.", "Go to w-w-w dot example dot com.": "Go to www.example.com.", "Go to w dash w dash w dot example dot com.": "Go to w-w-w.example.com.", "A-a-ron.": "A-a-ron.", "I-I-I can't.": "I can't.", "Wh-wh-what?": "What?", "Th-th-the dog.": "The dog.",
     "The one I was thinking of, of course, is blue.": "The one I was thinking of, of course, is blue.", "You and I, I think, should talk.": "You and I, I think, should talk.", "Between you and I, I don't trust him.": "Between you and I, I don't trust him.", "I saw The The live.": "I saw The The live.",
     "There is no 4, no 5, and no 6.": "There is no 4, no 5, and no 6.", "Uh oh.": "Uh oh.", "I was like uh huh.": "I was like uh huh.", "Of, of course I can.": "Of course I can.", "UH-60 helicopters.": "UH-60 helicopters.",
     "We went to to Paris.": "We went to Paris.", "Are you coming? Question mark.": "Are you coming?", "What a day! Exclamation point.": "What a day!", "I said never mind, and he left.": "I said never mind, and he left.", "Never mind the noise, the flat is lovely.": "Never mind the noise, the flat is lovely.",
@@ -42,7 +42,7 @@ WRITTEN = {
     "We booked $900, no $300 of it cleared.": "We booked $900, no $300 of it cleared.", "The total is $4,500, no, $5,400.": "The total is $5,400.", "The price is $400, sorry, $450 with tax.": "The price is $450 with tax.", "I want five, no, six of them.": "I want six of them.",
     # corrected twice
     "We'll meet at ten, no, eleven, no, twelve.": "We'll meet at twelve.", "Meet me Monday, no, Tuesday, no, Wednesday.": "Meet me Wednesday.", "Ship it Tuesday, no, Thursday, sorry, Friday.": "Ship it Friday.",
-    "We ordered ten, wait, twelve, no, fifteen chairs.": "We ordered fifteen chairs.", "The meeting is at three, no, four.": "The meeting is at four."}
+    "We ordered ten, wait, twelve, no, fifteen chairs.": "We ordered 15 chairs.", "The meeting is at three, no, four.": "The meeting is at four."}
 # said on its own while he dictates
 ENDS = ["Stop.", "stop stop", "Stop, stop, stop.", "done done", "s-stop", "I'm done.", "okay I'm done now", "end dictation please", "quit dictation", "I'm finished", "stop dictating"]
 TYPED = ["I'm done with it.", "I'm finished with that.", "The bus will stop", "stop by the shop", "I'm done with him", "I'm finished with the report", "Stop the car", "well done", "No no no"]
@@ -53,10 +53,11 @@ NUMBERS = {"type the answer is in 4": None, "type the keys are in ten": None, "t
 SEEN = {"turn the numbers off": "hide", "take the numbers away": "hide", "switch off the numbers": "hide", "turn off the numbers": "hide", "numbers off": "hide", "turn the grid off": "hide", "turn the grid on": "grid", "grid": "grid", "turn the numbers on": "show", "show numbers": "show",
         "show me the numbers": None, "turn the lights off": None}
 # all of it, so nobody has to wait for more
-WHOLE = ["what was that movie called", "what is that song called", "what's that app called", "Run git status in this window and tell me what it says.", "tell me what it says", "read me what it says", "do what it says", "what's chat saying", "tell me what he's saying", "what are people saying", "what is this song called", "What's this song called?",
+WHOLE = ["I want that", "I need it", "Can you hear me", "Are you there?", "Let's go", "How about no", "What about this one", "I like it", "No, I don't", "I think so", "I did", "what was that movie called", "what is that song called", "what's that app called", "Run git status in this window and tell me what it says.", "tell me what it says", "read me what it says", "do what it says", "what's chat saying", "tell me what he's saying", "what are people saying", "what is this song called", "What's this song called?",
          "what does my day look like", "What does my day look like?", "what does tomorrow look like", "What does he look like", "What's it like", "Tell me what the photo looks like", "Tell me what this error says.", "Tell me what this font is called.",
          "Tell me what this button is for.", "How do you spell because?", "how do you spell their", "How do you spell like?", "how do you spell dinosaur"]
-HALF = ["what was that file that he called", "the song is called", "write a note saying", "tell Bob that", "make a file called", "make a note that says", "create a folder called", "search for", "I would like", "Can you search for some", "Something like", "Write to Sam that says", "how do you spell the", "what if he says", "what do I do when it says",
+HALF = ["Can you", "Can you?", "Could you please", "I want you", "I want you to", "No, I", "No I", "How about", "What about", "Hey, can you just", "I need you", "Let's", "Okay, so can you", "Maybe we could", "I", "If you could",
+        "what was that file that he called", "the song is called", "write a note saying", "tell Bob that", "make a file called", "make a note that says", "create a folder called", "search for", "I would like", "Can you search for some", "Something like", "Write to Sam that says", "how do you spell the", "what if he says", "what do I do when it says",
         "tell me what it says...", "what is in the file called", "what is the best app for", "What to do with a file called", "remind me what to do if it looks like", "what is the word for"]
 # what came out twice, and the same said once
 ONCE = {"open y-youtube": "open youtube", "s-s-scroll down": "scroll down", "n-n-next tab": "next tab", "p-p-pause": "pause", "volume to to thirty": "volume to thirty", "open the the calculator": "open the calculator", "set a set a timer for five minutes": "set a timer for five minutes",
@@ -65,22 +66,13 @@ ONCE = {"open y-youtube": "open youtube", "s-s-scroll down": "scroll down", "n-n
         "set a pasta timer for five minutes": "set a pasta timer for five minutes", "open d-day": "open d day"}
 
 
-class Dictating:
-    """A Dictation that writes down what became of a phrase."""
-
-    def __init__(self):
-        self.did = ""
-
-    def __getattr__(self, name):
-        return lambda *a, **k: setattr(self, "did", self.did or name)
-
-
 def ended(text):
-    d = Dictating()
-    d.looked = d.key = None
-    d.s, d.old, d.raw = Fake(pending=None), "", ""
-    dictate.Dictation.command(d, text)
-    return d.did == "finish"
+    # Use the real command parser. Merely checking whether a phrase is literal
+    # must not count as having acted on it.
+    d, finished = dictate.Dictation(Fake(pending=None)), []
+    d.finish = lambda: finished.append(True)
+    d.command(text)
+    return bool(finished)
 
 
 def number(text):

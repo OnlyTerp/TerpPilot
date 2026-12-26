@@ -206,7 +206,7 @@ class CodexAdapter(Adapter):
             rows.append({"app": "codex", "id": t.get("id"), "title": title, "status": (t.get("status") or {}).get("type") or "?",
                          "state": IDLE, "updated": t.get("updatedAt") or "",
                          "steps": t["turns"] if isinstance(t.get("turns"), int) else 0,
-                         "extra": t.get("cwd") or "", "_path": t.get("path")})
+                         "extra": t.get("cwd") or "", "kind": t.get("originator") or "", "_path": t.get("path")})
         # Another process runs the desktop's turns, so "is it working" is read from the thread's last turn.
         for r in [r for r in rows if time.time() - when(r["updated"]) < 86400][:12]:
             r["state"] = self._state(r)

@@ -20,6 +20,7 @@ import threading
 import time
 from collections import Counter, deque
 
+import gaming
 import pilot
 import parts
 import privacy
@@ -466,6 +467,8 @@ class Servers:
                 raise Trouble(f"{s.name} changed in the meantime, so nothing was done. Try it again")
             if what is looks:
                 self.yes[mark] = time.monotonic() + HOUR
+        if gaming.playing_now() and toolrisk.presses(tool, args, s.own):         # looked up now: he may have gone back to his game while the question stood there
+            raise Trouble(f"a game is in front, and {name} in {s.name} could press keys or buttons in it, so I left it. Ask me again when you are out of the game")
         start, end = time.monotonic(), "broke off"
         if why:                             # until it is known how it ended, a second time could be one too many
             self.done[key] = "This was tried already, and it may have worked. Look first.", start
