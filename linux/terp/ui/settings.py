@@ -418,7 +418,8 @@ class Window:
             rows = [dict(r) for r in rows or [] if r.get("id")] or [dict(id=i) for i in BRAINS]
             state["rows"] = rows
             now, first, out = self.host.get("brain", "claude"), None, []
-            for r in rows:
+            off = dict(id="none", title="Short commands only", about="Turn off planning and keep your model settings.")
+            for r in [*rows, off]:
                 if short and r["id"] == "anthropic":
                     continue
                 title, about = BRAINS.get(r["id"], (r["id"], ""))
@@ -491,6 +492,8 @@ class Window:
         for w in box.get_children():
             w.destroy()
         k = brain["id"]
+        if k == "none":
+            return
         said = label("", "about", wrap=True)
         boxes = []
 

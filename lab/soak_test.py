@@ -163,10 +163,10 @@ def disk():
     try:
         r = ask(s, wait=10); check("a full disk: requests work", r[1] == "Fine.", r); how(steps=[dict(do="timer", seconds=1, **{"for": "tea"}), dict(do="answer", say="ok")]); r = ask(s, "timer", 10); check("a timer rings although it cannot be written down", until(lambda: texts("ring"), 5), (r, texts("ring")))
         how(steps=TWO[:1] + TWO[2:]); r = ask(s, "remember one", 10); check("the brain is told that a note could not be kept", "disk is full" in got("claude")[-1]["what"] and s.notes.all() == [], got("claude")[-1]["what"][:200])
-        x = dict(id=1); h = Fake(lock=threading.Lock(), state=dict(schedules=[x], routines={}), path=OUT / "data/habits.json", host=s.host, unread=False); h.save = lambda: habits.Habits.save(h); h.jot = lambda: habits.Habits.jot(h)
+        x = dict(id=1); h = Fake(lock=threading.Lock(), state=dict(schedules=[x], routines={}, watchers=[], course={}), path=OUT / "data/habits.json", host=s.host, unread=False); h.save = lambda: habits.Habits.save(h); h.jot = lambda: habits.Habits.jot(h)
         try: habits.Habits.take(h, "schedules", [x], True); why = None
-        except OSError as e: why = e.errno
-        check("he takes something off the list and the file cannot follow: that is said", why == 28, why); h.state["schedules"] = [x]; check("what ends by itself ends all the same", habits.Habits.take(h, "schedules", [x]) == [x]); check("he is told once", until(lambda: texts("note"), 6) and texts("note") == ["The disk is full. I keep working, but I cannot write anything down."], texts("note"))
+        except (OSError, pc.Trouble) as e: why = str(e)
+        check("he takes something off the list and the file cannot follow: that is said", "disk is full" in str(why), why); h.state["schedules"] = [x]; check("what ends by itself ends all the same", habits.Habits.take(h, "schedules", [x]) == [x]); check("he is told once", until(lambda: texts("note"), 6) and texts("note") == ["The disk is full. I keep working, but I cannot write anything down."], texts("note"))
     finally: builtins.open, Path.write_text = op, wt
     how(); check("room again: works", ask(s)[1] == "Fine."); return s
 
@@ -175,6 +175,14 @@ def files():
     d = OUT / "data"; d.mkdir(exist_ok=True); (d / "timers.json").write_text('{"at": 3}'); (d / "memory.md").write_bytes("- likes Käse\n".encode("cp1252")); (d / "habits.json").write_text("[1]"); s = session(); r = ask(s)
     check("broken timers and habits, and notes saved the old way: works", r[1] == "Fine." and s.notes.all() == ["likes Käse"], (r, s.notes.all())); check("the broken file is kept", (d / "timers.unreadable.json").exists())
     x = OUT / "x"; x.mkdir(exist_ok=True); (x / "settings.json").write_text("{oops"); sv = app.Server(port=free(), logs=x / "calls"); check("broken settings: the first day's, and it says so", sv.settings["record"] is True and "could not be read" in sv.lost and (x / "settings.unreadable.json").exists())
+    end = time.monotonic() + min(10, 5 * SLOW)        # both still use the setup that the next test clears
+    for name in ("waking", "warming"):
+        worker = getattr(s, name, None)
+        if worker is not None:
+            worker.join(max(0, end - time.monotonic()))
+        if worker is None or worker.is_alive():
+            check("the setup is free to change", False, f"{name} did not start" if worker is None else f"{name} did not finish")
+            return s
     keep, was = parts.NOW, parts.FILE; parts.NOW, parts.FILE = None, x / "setup.toml"; parts.FILE.write_text("[brain\nuse="); told = []; sv.push = lambda **m: told.append(m); t = threading.Thread(target=lambda: sv.prepare(), daemon=True); made, app.Session = app.Session, lambda *a, **k: no_more(); t.start()
     until(lambda: any(m["t"] == "broken" for m in told)); m = [m for m in told if m["t"] == "broken"][:1]; check("a slip in the setup file: it says where", m and "line 1" in m[0]["why"] and "setup.toml" in m[0]["why"], m); began = []
     def no_more(): began.append(1); raise SystemExit

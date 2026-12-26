@@ -42,11 +42,26 @@ def boxes(b):
     g.evaluate("on({t:'veil',why:'sharing'});on({t:'veil',why:''});on({...out.find(m=>m.t==='try words'),text:'Late'})")
     check("screen sharing clears the sample and a late reply stays gone", g.evaluate("!$('sentence').value&&!$('spelling').textContent&&!out.some(m=>m.t==='set')"))
     g.focus("#own"); g.focus("#skip"); check("leaving both boxes saves just the words", g.evaluate("out.filter(m=>m.t==='set')") == [dict(t="set", words="acme = Acme Inc.")])
+    g.evaluate("C={brains:[],told:{ears:'ElevenLabs',voice:'Windows',brain:'On this PC',thinker:'On this PC'},addons:[],speech:{ears:[],voice:[]},hears:[{id:'elevenlabs',name:'ElevenLabs'},{id:'auto',name:'On this PC'}],voice:'local',ears:'elevenlabs',voices:[],tried:{},leaves:''};open.add('set voice');draw()")
+    voice = lambda: g.inner_text('[data-k="voice local"]')
+    check("with Windows speaking and ElevenLabs listening, the voice row says where his sound goes", "ElevenLabs" in voice() and "No sound leaves" not in voice(), voice())
+    g.evaluate("C.ears='auto';draw()"); check("only with his own ears as well does the sound stay here", "No sound leaves" in voice(), voice())
+    g.evaluate("C=null;draw()")
     for box in ("own", "skip", "own-phrase"):
         for late in ("{t:'obs',say:'OBS is open',has:true,port:4455}", "{t:'skills',rows:[],more:0}", "{t:'agenda',rows:[]}", "{t:'agent',do:'hook',on:false}"):
             g.evaluate("()=>{set.words=set.skip=set.phrase='';draw();out.length=0}"); g.focus("#" + box); g.keyboard.type("Siob"); g.evaluate(f"on({late})"); g.wait_for_timeout(150); g.keyboard.type("han")
             got = g.evaluate("[document.activeElement.id,document.activeElement.value,out.filter(m=>m.t==='set')]"); check(f"{late[4:late.index(',') - 1]} comes while he types in {box}: he types on, and no half word is kept", got == [box, "Siobhan", []], got)
     g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.wait_for_timeout(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main")); check("  and no error", not g.wrong, g.wrong); g.close()
+
+
+def undo_time(b):
+    """The bar goes back to rest by itself. A short answer needs the same eight seconds for Undo as a long one."""
+    g = opened(b); g.clock.install(); g.goto((UI / "capsule.html").as_uri() + "?preview&test")
+    for call in (False, True):
+        g.evaluate("call=>{preview({t:'ready',voice:'local',learned:3});if(call){pc={close(){}};mood='listening'}preview({t:'job',text:'Move it'});preview({t:'result',status:'done',text:'Done: Moved it.',ms:600,undo:7})}", call)
+        g.clock.fast_forward(6800); there = g.is_visible("#undo"); g.clock.fast_forward(2000)
+        check(f"Undo stays eight seconds, then goes (in a call: {call})", there and not g.is_visible("#undo"), (there, g.is_visible("#undo")))
+    check("  and no error", not g.wrong, g.wrong); g.close()
 
 
 def link(b):
@@ -92,7 +107,7 @@ def again(b):
     check("no error in the page", not g.wrong, g.wrong); g.close()
 
 
-PARTS = [tray, boxes, link, old_press, again]
+PARTS = [tray, boxes, undo_time, link, old_press, again]
 
 if __name__ == "__main__":
     with sync_playwright() as play:

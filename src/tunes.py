@@ -134,6 +134,8 @@ class Tunes:
         if step.get("other") and last:
             what, on, some, had = last.what, last.on, last.some, last.had
         elif not what:
+            if last and on and on != last.on:          # "play Spotify" leaves his YouTube song where he stopped it
+                last = None
             now = pc.playing() if last else {}
             if now.get("title") and not now["playing"] and now["title"] == last.song:
                 pc.media("play")                # what he stopped a while ago goes on

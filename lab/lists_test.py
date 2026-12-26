@@ -105,6 +105,8 @@ def real_talk():
 
 
 def files():
+    r = Room(notes="Version 2.3\nVersion 2.2 notes\n")
+    check("version 2.2 means both twos", r.k.hits("notes", "version 2.2") == ["Version 2.2 notes"])
     r = Room(); f = r.file("shopping"); check("the first thing starts the list, and he hears what was understood", r.says("Add milk, 2 eggs and bread to my shopping list") == "Added milk, 2 eggs and bread to your shopping list." and f.read_bytes() == b"milk\r\n2 eggs\r\nbread\r\n" and r.r["steps"][0]["aloud"] and r.r["calls"] == 0, (r.r, f.exists() and f.read_bytes()))
     check("read back out loud", r.says("What's on my shopping list?") == "3 things on your shopping list: milk, 2 eggs and bread." and r.s.hush, r.r)
     check("'read it to me' right after it", r.says("Read it to me.") == "3 things on your shopping list: milk, 2 eggs and bread.", r.r)
@@ -168,6 +170,10 @@ def places():
 
 def checked():
     """What the checker found: the wrong list, too much taken off, something gone that was not shown, a click that did nothing."""
+    import veil
+    for text in ("remove the last note from my notes", "change the call on my notes to tomorrow"):
+        r = Room(yes=False, notes="Call the clinic\r\n"); r.s.real = False; r.host.addons["veil"] = air = veil.Veil(r.host); air.why = "your screen is shared in Teams"
+        said = r.says(text); check(f"{text} asks before it says the old note", r.asked and "clinic" not in str((r.asked, said)) and r.k.items("notes") == ["Call the clinic"], (r.asked, said))
     r = Room(shopping="milk\r\n12 eggs\r\n", todo="call Bo\r\n")
     for text in ("Put on some jazz and go to my shopping list", "Put the phone on silent and switch to my to-do list", "add Dune to my Netflix list", "add nothing to my shopping list", "add 2 more to my shopping list", "take the first two off my shopping list", "write a poem on my shopping list", "add my shopping list to my notes", "take a note to Sam", "write a note to Ada saying hello"):
         got = [r.step(x) for x in reflex.parts(reflex.gist(text))]; check(f"left alone: {text}", all((x or {}).get("do") != "list" for x in got), got)

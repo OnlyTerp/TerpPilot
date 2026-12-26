@@ -45,6 +45,7 @@ asked = False           # a question of ours is open. The language stays what it
 SURE = .8               # how certain the ears have to be before the language changes
 PACKED = "\u0e01-\u0e30\u0e32\u0e33\u0e40-\u0e46\u3005-\u3007\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"         # Thai, Japanese, Chinese: no space stands between the words there
 ENDS = re.compile(rf"(?<=[.!?\u2026])(?:\s+|(?=[{PACKED}]))")
+QUESTION = re.compile(r"[?¿\uff1f]")
 NAME = r"terp?[ -]?pilot|terp"          # its own name, however the ears write it
 
 
@@ -199,6 +200,7 @@ class Words:
         self.because = re.compile(rf"(?:{either(d.get('because', []))}) \S")
         self.vague = {plain(x) for x in d.get("vague", [])}
         self.agrees = re.compile(rf"(?:^| )(?:{either(d.get('agrees', []))})$")
+        self.why_not = {plain(x) for x in d.get("agrees", []) if x.endswith("?")}
         self.yea = re.compile(rf"\b(?:{yes})\b")
         self.halfway = re.compile(rf"(?:^| )(?:{either(d.get('opens', []))})(?: (?:{polite}))*$")
         self.unsure = re.compile(rf"(?:^| )(?:{either(d.get('unsure', []))})(?: |$)")
@@ -500,6 +502,8 @@ class Clock:
                                                 # and "fünf vor null" is late on the day before. "-1:55" was read as 1:55
         at += 720 * (at < 60 and h == 1)        # "halb eins" is half past twelve
         clock = f"{at // 60}:{at % 60:02}" if at % 60 or at >= 780 or at < 60 else str(at // 60)
+        if not part and plus == "0" and m.groupdict().get("m") and m["h"].startswith("0"):
+            clock = f"{h:02}:{more:02}"        # 07:00 is the morning even when seven in the evening is near
         return f"{day + ' ' if day else ''}at {clock}{' am' if part == 'am' else ' pm' if part else ''}"
 
 
@@ -640,7 +644,7 @@ def verdict(text):
         return None                             # "Da ...": he is still talking
     if w.halfway.search(said) or w.unsure.search(whole):          # "ja, kannst du kurz" goes on, and "mach's gut" is a goodbye
         return None
-    return True if w.yes.fullmatch(said) and not w.join.fullmatch(said.split()[-1]) and "?" not in tidy(text) else None      # "¿Sí?" is a question, and "sí, y" is not over
+    return True if w.yes.fullmatch(said) and not w.join.fullmatch(said.split()[-1]) and not QUESTION.search(tidy(text)) else None      # "¿Sí?" is a question, and "sí, y" is not over
 
 
 def harmless():
@@ -714,7 +718,11 @@ def spared(text):
     said, where = flat(whole)
     m = known(code).agrees.search(said)
     at = where[m.start() + said[m.start()].isspace()] if m else 0
-    return text if not m or re.search(r"[.?!]", whole[at:].rstrip(" .?!")) else whole[:at]
+    if not m or re.search(r"[.?!]", whole[at:].rstrip(" .?!")):
+        return text
+    if m[0].strip() in known(code).why_not:
+        return whole[:at].rstrip().removesuffix("¿")          # "Sí, ¿por qué no?" agrees, "¿Sí, por qué no?" asks
+    return whole[:at] + ("?" if QUESTION.search(whole[at:]) else "")          # "Sim, não tem problema?" is asking, "Sim, por que não?" agrees
 
 
 def instead(part, begins=False):
@@ -886,7 +894,8 @@ def named(table, text):
 def say(text):
     """One of the program's own lines, in his language. Anything else is the brain's, and that answers in his language by itself."""
     if code != "en" and text.startswith("Okay, "):       # "Okay, 1 hour 30 minutes." has no line of its own, "Okay, 90 minutes." has one
-        text = re.sub(r"^(Okay, (?:in )?)(\d+) (hour|minute)s? (\d+) (?:minute|second)s?\b(?! \d)", lambda m: f"{m[1]}{60 * int(m[2]) + int(m[4])} {'minutes' if m[3] == 'hour' else 'seconds'}", text)
+        text = re.sub(r"^(Okay, (?:in )?)(\d+) hours? (\d+) minutes?\b", lambda m: f"{m[1]}{60 * int(m[2]) + int(m[3])} minutes", text)
+        text = re.sub(r"^(Okay, (?:in )?)(\d+) (hour|minute)s? (\d+) seconds?\b", lambda m: f"{m[1]}{(3600 if m[3] == 'hour' else 60) * int(m[2]) + int(m[4])} seconds", text)
     for rule, line in known(code).says if code != "en" else ():
         m = rule.fullmatch(text)
         if m:

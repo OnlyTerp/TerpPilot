@@ -97,7 +97,36 @@ def rules():
     ask = lambda said: (setattr(s.host, "said", said), p.serve(p.quick(reflex.plain(said), object()), None))[1]
     seen = s.data / "memory/noticed.json"; seen.parent.mkdir(exist_ok=True); rows = [[int(time.time()) - 86400, "open OBS"], [int(time.time()) - 60, "mute"]]; seen.write_text(json.dumps(dict(rows=rows, no=["a" * 16])), "utf-8")        # nobody here has the add-on notices, as when he left it out
     s.host.addons["trail"] = trail = Fake(lists={(1, 1): Fake(when=now - 900), (1, 2): Fake(when=now - 60)})
+    import agents, habits
+    from unittest.mock import patch
+    a = agents.Agents.__new__(agents.Agents)
+    a.host, a.lock, a.off, a.file = s.host, threading.RLock(), threading.Event(), s.data / "agents_open.json"
+    a.kept, a.was, a.open, a.answers, a.latest = [dict(name="shop", text="just now", at=now)], dict(kept=[], open=[]), {}, {}, None
+    h = Fake(path=s.data / "habits.json", unread=False, state=dict(course={}, schedules=[], watchers=[], routines={"shop": "just now"}))
+    with patch.object(os, "replace", side_effect=OSError("held")):
+        a.save()
+        try: habits.Habits.save(h)
+        except (OSError, pc.Trouble): pass
+    check("a failed save leaves no second copy of a message or a routine", not list(s.data.glob("*.new")))
+    a.file.with_suffix(".new").write_text("just now")
+    check("an unfinished save is named even if there is no other copy", "unfinished saves" in p.found())
+    check("forget clears an unfinished save from before, too", a.forget(now - 600)[1] and not a.file.with_suffix(".new").exists())
+    half = [s.data / name for name in ("agents_open.new", "habits.new", "agents_open.json.new", "weather.json.new", "feedback.cut", "memory/pins.json.new", "calls/old.cut", "lists/Notes.txt.new", "backups/3.result.new", "addons-data/skills.json.new")]
+    for path in half: path.parent.mkdir(exist_ok=True); path.write_text("just now")
+    other = s.data / "other.new"; other.write_text("his")
+    old = s.data / "tests.json.new"; old.write_text("old"); os.utime(old, (now - 3600,) * 2)
+    if "agents" not in s.host.addons:
+        older = dict(app="editor", id="old", name="file", answer=None, text="old", at=now-3600)
+        newer = dict(older, id="new", text="just now", at=now-60)
+        a.file.write_text(json.dumps(dict(kept=[older, newer], open=[])))
+        check("forget with the agents switched off preserves older queued messages", p.agents(now-600)[1] and json.loads(a.file.read_text())["kept"] == [older])
+        a.file.write_text('{"kept":')
+        check("the unreadable queue is reported even with the agents off", not p.agents(now-600)[1] and a.file.read_text() == '{"kept":')
+        a.file.unlink()
     told = ask("Forget the last ten minutes.")
+    check("unfinished saves go even with the parts switched off, his own file and older ones stay", not any(x.exists() for x in half) and other.exists() and old.exists())
+    other.unlink()
+    left = text()
     check("neither an echo nor a correction is left for his next request", not s.traced and not s.sure_of())
     left = text(); check("the lists of results he looked at since then are gone as well", list(trail.lists) == [(1, 1)], trail.lists); del s.host.addons["trail"]
     check("forget the last ten minutes: gone everywhere", not re.search("just now|new b|only new|agent new|Rome", left) and not (s.logs / "c.jsonl").exists() and not s.recent and len(s.terppilot.past.done) == 1, left)
@@ -118,19 +147,30 @@ def rules():
     import msvcrt
     (s.logs / "held.jsonl").write_text(line(now, "held"), "utf-8"); s.file.write(line(time.time(), "newest")); s.file.flush(); s.answer_ = True
     lock = open(s.logs / "held.jsonl", "r+"); msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 9)
-    try: told = ask("Forget the last minute")
-    except pc.Trouble as e: told = str(e)
+    with half[0].open("w") as held:
+        held.write("unfinished"); held.flush()
+        try: told = ask("Forget the last minute")
+        except pc.Trouble as e: told = str(e)
+        check("a held copy of a message is named, too", half[0].name in told, told)
     lock.seek(0); msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 9); lock.close(); s.answer_ = False
     s.log("heard", text="still here"); check("a log that another program holds: it says so, the rest goes, and the log goes on", "held.jsonl" in told and "newest" not in text() and "still here" in text(), told)
 
     # everything
+    with s.notes.path.open("r+") as lock:
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        check("a held memory file still counts among what would be deleted", "things to remember" in p.found())
+    s.host.addons.update(agenda=Fake(feeds=[], unread=True), habits=Fake(state={}, unread=True)); s.timers.unread = True
+    for name in ("habits.json", "calendar.json", "timers.json"): (s.data / name).write_text("{}")
+    found = p.found(); check("held at startup: list what would go without guessing how many", all(x in found for x in ("timers", "calendars I can read", "routines, how far the last one got, watches and schedules")), found)
+    s.host.addons.clear(); s.timers.unread = False; (s.data / "calendar.json").unlink()
     s.timers.add(600, "pasta"); (s.data / "menus").mkdir(); (s.data / "menus/x.json").write_text("[]"); (s.data / "settings.json").write_text('{"record": true}'); (s.data / "habits.json").write_text("{}"); (s.data / "callers.json").write_text("{}")
+    for path in half: path.write_text("just now")
     s.asked.clear(); before = text()
     try: ask("Delete everything you have on me"); no = False
     except pc.Trouble: no = True
     check("delete everything asks first, and a no deletes nothing", no and len(s.asked) == 1 and text() == before, s.asked)
     check("the question says what there is", all(x in s.asked[0][1] for x in ("call logs", "1 thing to remember", "1 timer")), s.asked)
-    outside_ = HOME / "his"; outside_.mkdir(); (outside_ / "keep.txt").write_text("his"); (s.data / "addons-data").mkdir()
+    outside_ = HOME / "his"; outside_.mkdir(); (outside_ / "keep.txt").write_text("his")
     subprocess.run(["cmd", "/c", "mklink", "/J", str(s.data / "addons-data/link").replace("/", "\\"), str(outside_).replace("/", "\\")], capture_output=True)
     s.answer_ = True; told = ask("Delete everything you have on me")
     rest = sorted(str(f.relative_to(s.data)) for f in s.data.rglob("*") if f.is_file() and f.stat().st_size)
@@ -138,10 +178,15 @@ def rules():
     check("and nothing outside its own folder", (outside_ / "keep.txt").exists())
     s.file.close(); s.file = None
 
+    log = s.logs / "damaged.jsonl"
+    log.write_text('{"kind":"heard","text":"tea"}\n[]\n{}\n{"kind":"heard","text":4}\n{"kind":"said","text":"(private window)"}\n{"kind":"said","text":"Okay"}\n{"kind":', "utf-8")
+    check("a damaged log leaves only the words of the call for the next one", s.earlier() == [("user", "tea"), ("assistant", "Okay")])
+    log.unlink()
+
     # old logs
     old = s.logs / "old.jsonl"; old.write_text(line(now - 40 * 86400, "x"), "utf-8"); os.utime(old, (now - 40 * 86400,) * 2)
     young = s.logs / "young.jsonl"; young.write_text(line(now, "x"), "utf-8"); (s.data / "settings.json").write_text('{"keep": 0}'); privacy.tidy(s.data, p.days())
-    kept = old.exists(); (s.data / "settings.json").write_text("{}"); privacy.tidy(s.data, p.days())
+    kept = old.exists(); (s.data / "settings.json").write_text(json.dumps(dict(keep=privacy.KEEP))); privacy.tidy(s.data, p.days())
     check("logs go after 30 days, or never if he says 0", kept and not old.exists() and young.exists() and p.days() == 30)
 
     (s.data / "settings.json").write_text('{"keep": 0'); check("damaged settings delete nothing", p.days() == 0)
@@ -152,7 +197,47 @@ def rules():
         return app.Server(port=47692, logs=d / "calls").settings["keep"], json.loads((d / "settings.json").read_text())
     check("his logs from before stay, new ones have an end, and his choice stands", server("had", '{"record": false}', True) == (0, dict(record=False, keep=0)) and server("new")[0] == 30 and server("chose", '{"keep": 7}', True)[0] == 7)
 
+    # An old settings file says nothing about how long logs stay. What if the first start cannot write that down?
+    for name, settings in (("before", '{"record": false}'), ("gone", None), ("cut", '{"keep":')):
+        data = HOME / name; log = data / "calls/old.jsonl"; log.parent.mkdir(parents=True); log.write_text("{}"); os.utime(log, (now - 40 * 86400,) * 2)
+        if settings: (data / "settings.json").write_text(settings)
+        def full(fd): raise OSError(28, "full")
+        sync, os.fsync = os.fsync, full
+        try: server_ = app.Server(port=47692, logs=log.parent)
+        finally: os.fsync = sync
+        before = privacy.Privacy.__new__(privacy.Privacy); before.host = Fake(data=data); privacy.tidy(data, before.days())
+        check(f"disk full at the first start: the old log stays ({name})", server_.settings["keep"] == before.days() == 0 and log.exists(), (server_.settings["keep"], before.days(), log.exists()))
+
     # names
+    from unittest.mock import patch
+    import inbox, likely, scribe
+    path = HOME / "held.txt"
+    for call in ("stat", "read_bytes"):
+        path.write_text("PracticeForms\n")
+        known, fresh = privacy.Names(path), privacy.Names(path); known.all()
+        with patch.object(Path, "read_bytes", side_effect=PermissionError) as read:
+            check("an unchanged file uses the known list", known.hides("PracticeForms") and not known.hides("Other") and not read.called)
+        with patch.object(privacy, "names", known):
+            box = inbox.Inbox.__new__(inbox.Inbox)
+            box.watches, box.chosen, box.guest = object(), lambda: dict(inbox=True), lambda: False
+            box.news = lambda *a: [dict(app="Mail", who="Kim")]
+            _, still = box.watching("Kim", 0)
+            names = likely.Around(Fake(front=7, shy=lambda h: False, inside=lambda h: ["Marlo", "Kubek"]))
+            names.far, names.open, names.at, names.shown = True, True, 7, ["Marlo", "Kubek"]
+            check("before the change the watcher and speech names are allowed", still() and "Marlo" in names.hints())
+            stamp = path.stat().st_mtime_ns
+            path.write_text("PracticeForms\nMail\nMarlo\n")
+            os.utime(path, ns=(stamp, stamp))       # even if the editor preserved the date
+            with patch.object(Path, call, side_effect=PermissionError):
+                check(f"private list held at {call}: the old and the new names are private", known.hides("PracticeForms") and known.hides("Other") and known.hides("Mail"))
+                check(f"private list held at {call} on startup: leave everything alone", fresh.all() and fresh.hides("Other") and fresh.hides(url="https://example.org"))
+                check("nothing queued is authorized by the stale list", not still() and names.hints() == list(scribe.OWN) and not names.prompt())
+            check("when the new list can be read, only the public label goes", not still() and names.hints() == list(scribe.OWN) + ["Kubek"])
+        check("read it again as soon as possible", fresh.hides("PracticeForms") and not fresh.hides("Other"))
+    path.unlink(); check("removing the file really removes the names", not known.hides("PracticeForms") and known.hides("Bitwarden"))
+    with patch.object(Path, "stat", side_effect=PermissionError):
+        check("no previous file is no list to fall back on", known.hides("Other"))
+    check("once the file is known to be absent again only the usual names are private", not known.hides("Other") and known.hides("Bitwarden"))
     n = privacy.names; n.add("Chase"); n.add("x.com"); n.add("gmail")
     check("a name covers the app and the site", n.hides("Chase.exe") and n.hides("chrome.exe", "Accounts", "https://secure.chase.com/a") and n.hides(title="Chase Online - Google Chrome") and n.hides(url="https://x.com/home")
           and n.hides(title="Home / X") and n.hides(url="https://mail.google.com/mail/u/0"))

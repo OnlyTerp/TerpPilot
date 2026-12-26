@@ -262,6 +262,9 @@ def opens(name):
     try: return E.open(name)
     except desktop.Stop as e: return e
 got = [opens(n) for n in ("Калькулятор", "блокнот", "微信")]; check("other alphabets: and is opened by it", got == ["1 - Калькулятор", "1 - Блокнот", "1 - 微信"] and began == ["Калькулятор", "Блокнот", "微信"], got)
+E.apps["editor 2026"] = dict(name="Editor 2026", launch_path="Editor 2026")
+E.hands.call = lambda *a, apps=list(E.apps.values()): dict(ok=True, data=dict(apps=apps))     # a miss refreshes the list of installed apps
+check("an app of another year stays closed", isinstance(opens("Editor 2025"), desktop.Stop) and "Editor 2026" not in began and opens("Editr 2026") == "1 - Editor 2026", began)
 import privacy
 kept = privacy.Names(); kept.list, kept.tests = ["Notepad++"], [("Notepad++", *kept.test("Notepad++"))]; kept.all = lambda: kept.list
 check("private: Notepad++, by its program and by its title, and not Notepad", kept.hides("notepad++.exe") and kept.hides(title="new 1 - Notepad++") and not kept.hides("notepad.exe", "new 1 - Notepad"), kept.tests)

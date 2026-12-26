@@ -168,9 +168,20 @@ OTHERS = ["go to the fight scene", "mute my mic", "mute the TV on stream", "show
 
 def talk():
     o, s = Stand(), session(); key(s, o.port, PASSWORD); a = s.host.obs; quick = lambda t: a.quick(reflex.plain(t))
+    o.items["Gaming"].append(dict(sourceName="Mic", sceneItemId=8, sceneItemEnabled=True, inputKind="wasapi_input_capture"))
+    for way, act in (("off", "mute"), ("on", "unmute")):
+        got = quick(f"turn {way} my mic in OBS"); check(f"turn {way} my mic means all microphones, even with a source called Mic", got == dict(do="obs", act=act), got)
+    o.items["Gaming"].append(dict(sourceName="Mike", sceneItemId=10, sceneItemEnabled=False, inputKind="browser_source"))
+    got = quick("turn on Mike in OBS"); check("show a guest called Mike without opening my microphone", got == dict(do="obs", act="source", name="Mike", to="show"), got)
     for said, want in WORDS.items():
         got = quick(said); check(f"{said!r}", got == (want and dict(want, do="obs")), got if got != (want and dict(want, do="obs")) else "")
     for said in OTHERS: check(f"{said!r} is not for OBS", quick(said) is None, quick(said) or "")
+    for item in o.items["Gaming"]:
+        if item.get("inputKind") == "dshow_input": item["sourceName"] = "Camera"
+    o.items["Gaming"].append(dict(sourceName="Webcam Frame", sceneItemId=9, sceneItemEnabled=True, inputKind="image_source"))
+    got = quick("hide my webcam on stream"); check("hide the camera, not its frame", got == dict(do="obs", act="source", name="Camera", to="hide"), got)
+    o.items["Gaming"][-1]["sourceName"] = "Webcam"
+    check("another source with that exact name still counts", quick("hide my webcam on stream")["name"] == "Webcam")
     asks, l, h = [], s.terppilot, s.host; h.approve = lambda what: asks.append(what) or True
     def must(how, text, name=""): asks.clear(); l.goal = text; a.allowed(how, "x", name); return bool(asks)
     named = [("scene", "switch to the game", "Gaming"), ("scene", "go to starting soon", "StartingSoon"), ("scene", "switch to scene 2", "Scene 2"), ("scene", "wechsle zur Szene Pause", "Pause"), ("scene", "switch to 游戏", "游戏"), ("source", "hide my cam", "Main Camera"), ("mic on", "turn my mic back on"), ("mic on", "unmute me")]

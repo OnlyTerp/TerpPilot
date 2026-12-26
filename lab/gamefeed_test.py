@@ -185,6 +185,21 @@ def files():
     check("taken out again, and only that", "disconnected" in ask(r, "disconnect Counter-Strike") and os.listdir(there) == ["autoexec.cfg"] and "not connected" in ask(r, "disconnect Counter-Strike"), os.listdir(there))
     at.write_text("somebody else's"); check("a file of that name that is not ours stays", (ask(r, "connect Counter-Strike"), ask(r, "disconnect Counter-Strike"), at.read_text()) == ("Trouble", "Counter-Strike is not connected.", "somebody else's"))
     cfg = common / "dota 2 beta/game/dota/cfg"; cfg.mkdir(parents=True); said = ask(r, "connect Dota"); check("Dota has a folder of its own for it, and wants a launch option", "-gamestateintegration" in said and (cfg / "gamestate_integration" / gamefeed.FILE).is_file(), said)
+    r.host.terppilot = me = Fake(past=undo.Past(), check=lambda: None); me.past.begin(); at.unlink(); r.connect("cs")
+    check("undo takes its own file out", undo.take(me, dict(do="undo"))[0] and not at.exists()); me.past.begin(); r.connect("cs")
+    for kind in ("replaced", "line endings"):
+        original = at.read_bytes()
+        if kind == "replaced":
+            other = at.with_name(at.name + ".other")
+            other.write_bytes(original); other.replace(at)
+        else:
+            at.write_bytes(original.replace(b"\r\n", b"\n") if b"\r\n" in original else original.replace(b"\n", b"\r\n"))
+        mine = at.read_bytes()
+        got = undo.take(me, dict(do="undo"))
+        check(f"undo leaves the file alone after a change to {kind}", at.exists() and at.read_bytes() == mine and "changed" in got[1], got)
+        at.unlink(); me.past.begin(); r.connect("cs")
+    changed = at.read_text("utf-8") + "// my own line\n"; at.write_text(changed, "utf-8"); got = undo.take(me, dict(do="undo"))
+    check("he edited the game's file: undo leaves it alone", at.exists() and at.read_text("utf-8") == changed and "changed" in got[1], got)
     check("League switched off: nothing answers for it", OFF is None, OFF); check("League needs nothing", "needs nothing" in ask(r, "connect League of Legends")); shutil.rmtree(HOME / "steam")
 
 

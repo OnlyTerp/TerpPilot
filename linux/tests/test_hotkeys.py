@@ -140,13 +140,14 @@ def test_hyprkeys_bind_and_unbind(monkeypatch, lua):
     k = h.HyprKeys(lambda name, down: None)
     assert k.bind("talk", "ctrl+alt+l") == "ctrl+alt+l"
     assert k.lua is lua
+    tag = k.bound["talk"][3]
     if lua:
-        assert any(a[0] == "eval" and 'hl.bind("CTRL + ALT + l", hl.dsp.event("terppilot-talk-down")' in a[1] and 'description = "terppilot-talk-down"' in a[1] for a in said)
-        assert any(a[0] == "eval" and "release = true, transparent = true" in a[1] and 'description = "terppilot-talk-up"' in a[1] for a in said)
+        assert any(a[0] == "eval" and f'hl.bind("CTRL + ALT + l", hl.dsp.event("{tag}-down")' in a[1] and f'description = "{tag}-down"' in a[1] for a in said)
+        assert any(a[0] == "eval" and "release = true, transparent = true" in a[1] and f'description = "{tag}-up"' in a[1] for a in said)
     else:
-        assert ("keyword", "bind", "CTRL ALT, l, event, terppilot-talk-down") in said
-    bindings.append(dict(key="l", modmask=12, dispatcher="HL.Dispatcher(event)", description="terppilot-talk-down") if lua else
-                    dict(key="l", modmask=12, dispatcher="event", arg="terppilot-talk-down"))
+        assert ("keyword", "bind", f"CTRL ALT, l, event, {tag}-down") in said
+    bindings.append(dict(key="l", modmask=12, dispatcher="HL.Dispatcher(event)", description=tag + "-down") if lua else
+                    dict(key="l", modmask=12, dispatcher="event", arg=tag + "-down"))
     k.unbind("talk")
     if lua:
         assert said[-1] == ("eval", 'hl.unbind("CTRL + ALT + l")')
@@ -174,8 +175,25 @@ def test_hyprkeys_clears_stale_binds(monkeypatch, lua):
         assert unbind_idx < bind_idx
     else:
         unbind_idx = said.index(("keyword", "unbind", "CTRL ALT, l"))
-        bind_idx = said.index(("keyword", "bind", "CTRL ALT, l, event, terppilot-talk-down"))
+        bind_idx = said.index(("keyword", "bind", f'CTRL ALT, l, event, {k.bound["talk"][3]}-down'))
         assert unbind_idx < bind_idx
+
+
+def test_hyprkeys_recheck_ownership_before_lua_fallback(monkeypatch):
+    bindings = [dict(key="l", modmask=12, dispatcher="event", arg="terppilot-talk-down")]
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps(bindings))
+    k = h.HyprKeys(lambda *args: pytest.fail("a rejected shortcut started Talk"))
+    monkeypatch.setattr(k, "_listen", lambda: None)
+
+    def failed(*args):
+        assert args == ("keyword", "unbind", "CTRL ALT, l")
+        bindings.append(dict(key="l", modmask=12, dispatcher="exec", arg="hyprlock"))
+        return False
+
+    monkeypatch.setattr(k, "_say", failed)
+    with pytest.raises(Trouble, match="another program"):
+        k.bind("talk", "ctrl+alt+l")
+    assert not k.bound
 
 
 def test_hyprkeys_does_not_clear_another_shortcut(monkeypatch):
@@ -198,22 +216,25 @@ def test_hyprkeys_does_not_clear_another_shortcut(monkeypatch):
 
 @pytest.mark.parametrize("lua", (False, True))
 def test_hyprkeys_release_failure_rolls_back(monkeypatch, lua):
-    partial = dict(key="l", modmask=12, dispatcher="HL.Dispatcher(event)", description="terppilot-talk-down") if lua else dict(key="l", modmask=12, dispatcher="event", arg="terppilot-talk-down")
+    monkeypatch.setattr(h.secrets, "token_hex", lambda _: "0123456789abcdef")
+    down = "terppilot-talk-0123456789abcdef-down"
+    partial = dict(key="l", modmask=12, dispatcher="HL.Dispatcher(event)", description=down) if lua else dict(key="l", modmask=12, dispatcher="event", arg=down)
     monkeypatch.setattr(h, "_out", lambda args: json.dumps([partial] if calls else []))
-    k = h.HyprKeys(lambda *args: None)
+    k = h.HyprKeys(lambda *args: pytest.fail("the rejected key started Talk"))
     k.sock, k.lua = object(), lua
     calls = []
     monkeypatch.setattr(k, "_say", lambda *args: calls.append(args) or len(calls) != 2)
     with pytest.raises(Trouble, match="release"):
         k.bind("talk", "ctrl+alt+l")
     assert not k.bound and len(calls) == 3
+    k._event("custom>>" + down)
     assert calls[-1] == (("eval", 'hl.unbind("CTRL + ALT + l")') if lua else ("keyword", "unbind", "CTRL ALT, l"))
 
 
-def lua_binds(dispatcher, key="l", mask=12):
+def lua_binds(dispatcher, key="l", mask=12, tag="terppilot-talk"):
     """The fields used from hyprctl binds -j. The arg is a Lua registry index."""
     return [dict(key=key, modmask=mask, submap="", dispatcher=dispatcher, arg=str(42 + i), release=bool(i),
-                 has_description=True, description="terppilot-talk-" + suffix) for i, suffix in enumerate(("down", "up"))]
+                 has_description=True, description=tag + "-" + suffix) for i, suffix in enumerate(("down", "up"))]
 
 
 @pytest.mark.parametrize("version, dispatcher", [("0.55.0", "__lua"), ("0.56.2", "__lua"), ("0.57.2", "HL.Dispatcher(event)")])
@@ -231,19 +252,23 @@ def test_hyprkeys_lua_rebind_and_close(monkeypatch, version, dispatcher):
     k.early_lua = k._early_lua()
     assert h.used("hyprland") == {}
     k.bind("talk", "ctrl+alt+l")
+    tag = k.bound["talk"][3]
+    bindings[:] = lua_binds(dispatcher, tag=tag)
+    assert k.current() and h.used("hyprland") == {}
     assert [a for a in calls if a[0] == "eval"][0] == ("eval", 'hl.unbind("CTRL + ALT + l")')
     assert k.early_lua == (dispatcher == "__lua")
     if k.early_lua:
         pair = calls[-1][1]
         assert pair.count('hl.bind("CTRL + ALT + l"') == 2
         assert "on_release, { release = true, transparent = true, non_consuming = true, ignore_mods = true" in pair
-        assert 'on_press, { description = "terppilot-talk-down" }' in pair
+        assert f'on_press, {{ description = "{tag}-down" }}' in pair
         assert "up:set_enabled(false)" in pair and "up:set_enabled(true)" in pair
     else:
         assert "ignore_mods" not in calls[-1][1] and "hl.dsp.event" in calls[-1][1]
+    before = len(calls)
     k.bind("talk", "f9")
-    assert calls[-1] == ("eval", 'hl.unbind("CTRL + ALT + l")')
-    bindings[:] = lua_binds(dispatcher, "F9", 0)
+    assert calls[before] == ("eval", 'hl.unbind("CTRL + ALT + l")')
+    bindings[:] = lua_binds(dispatcher, "F9", 0, k.bound["talk"][3])
     k.close()
     assert calls[-1] == ("eval", 'hl.unbind("F9")')
     assert not k.bound
@@ -273,6 +298,180 @@ def test_hyprkeys_early_lua_keeps_reassigned_key_on_failure(monkeypatch):
     with pytest.raises(Trouble):
         k.bind("talk", "ctrl+alt+l")
     assert len(calls) == 1 and not k.bound
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_hyprkeys_retired_pair_cannot_open_talk(monkeypatch, shared):
+    bindings, events, calls = [], [], []
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps(bindings))
+    k = h.HyprKeys(lambda name, down: events.append(down))
+    k.lua = True
+    monkeypatch.setattr(k, "_listen", lambda: None)
+    monkeypatch.setattr(k, "_say", lambda command, chunk: calls.append(chunk) or "hl.unbind" not in chunk)
+    k.bind("talk", "ctrl+alt+l")
+    old = k.bound["talk"][3]
+    bindings[:] = lua_binds("HL.Dispatcher(event)", tag=old)
+    if shared:
+        bindings.append(dict(key="l", modmask=12, dispatcher="exec", arg="hyprlock", release=True))
+    k._event("custom>>terppilot-talk-down")        # a leftover from the old version
+    k._event(f"custom>>{old}-down")
+    k._event(f"custom>>{old}-down")
+    assert events == [True]
+    k.bind("talk", "f9")
+    assert events == [True, False]
+    assert sum("hl.unbind" in cmd for cmd in calls) == (0 if shared else 1)
+    new = k.bound["talk"][3]
+    assert new != old
+    for tag, edge in ((old, "down"), (new, "up"), (new, "down"), (old, "up"), (new, "up")):
+        k._event(f"custom>>{tag}-{edge}")
+    assert events == [True, False, True, False]
+    k.close()
+    k._event(f"custom>>{new}-down")
+    assert events == [True, False, True, False]
+
+
+@pytest.mark.parametrize("lua", [False, True])
+def test_hyprkeys_reload(monkeypatch, lua):
+    bindings, events, calls = [], [], []
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps(bindings))
+    k = h.HyprKeys(lambda name, down: events.append(down))
+    monkeypatch.setattr(k, "_listen", lambda: None)
+    keys_ = keys(k)
+    keys_.changed = lambda: events.append(keys_.shown)
+    keys_.cancel = lambda: events.append("cancel")
+
+    def say(*cmd):
+        calls.append(cmd)
+        k._event("configreloaded>>")           # a notification during registration must not recurse
+        return cmd[0] == ("eval" if lua else "keyword")
+
+    def installed(tag):
+        pair = lua_binds("HL.Dispatcher(event)", "F9", 0, tag)
+        return pair if lua else [dict(b, dispatcher="event", arg=b["description"]) for b in pair]
+
+    monkeypatch.setattr(k, "_say", say)
+    assert keys_.use("f9") == "f9"
+    old = k.bound["talk"][3]
+    k._event(f"custom>>{old}-down")
+    k._event("configreloaded>>")               # the config wiped both runtime bindings
+    new = k.bound["talk"][3]
+    assert new != old and events == [True, "cancel", "F9"]
+    bindings[:] = installed(new)
+    count = len(calls)
+    k._event("configreloaded>>")
+    k._event(f"custom>>{old}-down")
+    assert len(calls) == count and events == [True, "cancel", "F9"]
+    k._event(f"custom>>{new}-down")
+    k._event(f"custom>>{new}-up")
+    assert events[-2:] == [True, False]
+    bindings.append(dict(key="F9", modmask=0, dispatcher="exec", arg="hyprlock"))
+    k._event("configreloaded>>")
+    assert keys_.combo == "ctrl+alt+l" and events[-1] == "Ctrl+Alt+L"
+    assert not any("unbind" in str(cmd) for cmd in calls)
+    k._event(f"custom>>{new}-down")
+    assert events[-1] == "Ctrl+Alt+L"
+    fallback = k.bound["talk"][3]
+    bindings.append(dict(key="l", modmask=12, dispatcher="exec", arg="other"))
+    keys_.taken = lambda: dict.fromkeys(h.CHOICES, "taken")
+    monkeypatch.setattr(h, "advice", lambda *args: "choose a free key")
+    k._event("configreloaded>>")
+    assert events[-1] == "" and not k.bound and not keys_.shown
+    k._event(f"custom>>{fallback}-down")
+    assert events[-1] == "" and not any("unbind" in str(cmd) for cmd in calls)
+    bindings.clear()
+    k._event("configreloaded>>")
+    assert events[-1] == "F9" and k.bound["talk"][3] != old
+    reload_keys = k.reload
+    keys_.close()
+    count = len(calls)
+    reload_keys()
+    assert keys_.use("f9") == ""
+    assert len(calls) == count and not k.bound
+
+
+@pytest.mark.parametrize("ending", ["retire", "reload", "lost", "reopen", "cli"])
+def test_hyprkeys_discard_only_the_owned_hold(monkeypatch, ending):
+    from types import SimpleNamespace
+
+    from terp.app import Assistant
+    from terp.wiring import Parts
+
+    bindings, calls, removals = [], [], []
+
+    def say(self, *cmd):
+        if cmd[:2] == ("keyword", "unbind"):
+            removals.append(cmd)
+            bindings.clear()
+            self._event("configreloaded>>")   # our own change must not bind again
+        return cmd[0] == "keyword"
+
+    monkeypatch.setattr(h, "kind", lambda: "hyprland")
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps(bindings))
+    monkeypatch.setattr(h.Hotkeys, "_tries", lambda self: [h.HyprKeys(self._on)])
+    monkeypatch.setattr(h.HyprKeys, "_listen", lambda self: None)
+    monkeypatch.setattr(h.HyprKeys, "_say", say)
+    voice = SimpleNamespace(start=lambda: calls.append("start"), stop=lambda: calls.append("stop"),
+                            press=lambda: calls.append("press"), release=lambda: calls.append("release"))
+    parts = SimpleNamespace(settings=dict(ready=True, ears="local", hotkey="ctrl+alt+l"),
+                            services=None, pilot=None, voice=voice, deaf=lambda: "",
+                            later=lambda fn: None, brains=SimpleNamespace(warm=lambda: None))
+    app = parts.app = Assistant(parts)
+    parts.keys = Parts._keys(parts)
+    way = parts.keys.way
+    tag = way.bound["talk"][3]
+
+    def drain():
+        while not app._line.empty():
+            fn, args, kw = app._line.get_nowait()
+            fn(*args, **kw)
+
+    if ending == "cli":
+        app.key(True)                        # the keyboard press below will be ignored
+    way._event(f"custom>>{tag}-down")
+    way._event(f"custom>>{tag}-down")         # immediate duplicate
+    drain()
+    assert calls == ["start", "press"] and app.is_down
+    app.dictating, app.partial, app.held_final = True, "unfinished", ("one more", 0)
+    if ending == "reopen":
+        app.hang_up()
+        app.talk()
+    if ending == "lost":
+        way.pressed -= 1                     # Hyprland 0.54: Ctrl came up first, no L-up
+        way._event(f"custom>>{tag}-down")
+        way._event(f"custom>>{tag}-up")
+    elif ending == "reload":
+        bindings[:] = [dict(key="l", modmask=12, dispatcher="event", arg=f"{tag}-{edge}", release=edge == "up")
+                       for edge in ("down", "up")]
+        assert way.current()
+        way._event("configreloaded>>")       # a pair can survive even if the release did not
+        assert len(removals) == 1 and way.bound["talk"][3] != tag
+        way._event(f"custom>>{tag}-down")
+        way._event(f"custom>>{tag}-up")
+    else:
+        way.unbind("talk")
+    drain()
+    assert not way.held
+    if ending == "cli":
+        assert app.open and app.is_down and app.pushing and app.partial == "unfinished"
+        assert calls == ["start", "press"]
+        app.key(False)
+        drain()
+        assert calls[-1] == "release"
+        return
+    assert not app.is_down and not app.pushing and not app.partial
+    assert not app.dictating and app.held_final is None
+    if ending == "reopen":
+        assert app.open and calls == ["start", "press", "stop", "start"]
+        return
+    assert not app.open and calls == ["start", "press", "stop"]
+    if ending in ("lost", "reload"):
+        fresh = way.bound["talk"][3]
+        for expected in (True, False):        # the next two taps open and hang up
+            way._event(f"custom>>{fresh}-down")
+            way._event(f"custom>>{fresh}-up")
+            drain()
+            assert app.open is expected
+        assert calls[3:] == ["start", "press", "release", "stop"]
 
 
 def test_lines_for_a_config_file(tmp_path, monkeypatch):

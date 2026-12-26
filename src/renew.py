@@ -33,6 +33,7 @@ import tongue
 import undo
 import words
 from pc import Trouble
+from swap import same
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent if HERE.name == "src" and (HERE.parent / "VERSION").is_file() else None         # the folder of an installed copy. The workshop, where all files lie in one folder, is none
@@ -134,20 +135,17 @@ def fetch(version, sha, going=lambda: None):
 
 
 # ---- which files change ----------------------------------------------------
-def same(data):
-    """What two copies of a file have to agree in. Git may have changed how lines end."""
-    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
-
-
 def compare(root, new, old):
     """What has to happen to the files: (for swap.py, those that he changed and the new version too, those that only he changed).
     new: the files of the new version. old: how each was released, for the version that is here now."""
-    p, his, kept = dict(files=[], gone=[], fresh=[]), [], []
+    p, his, kept = dict(files=[], gone=[], fresh=[], before={}, bytes={}), [], []
     for f in sorted(new):
         at = root / f
-        if not at.exists():
+        data = at.read_bytes() if at.exists() else None
+        now = same(data) if data is not None else None
+        if now is None:
             p["fresh"].append(f)
-        elif (now := same(at.read_bytes())) == (to := same(new[f])):
+        elif now == (to := same(new[f])):
             continue
         elif now != old.get(f):                 # he changed it, or has something of his own under that name
             if old.get(f) == to:                # and the new version did not: his stays
@@ -155,8 +153,14 @@ def compare(root, new, old):
                 continue
             his.append(f)
         p["files"].append(f)
+        p["before"][f] = now
+        p["bytes"][f] = hashlib.sha256(data).hexdigest() if data is not None else None
     low = {f.casefold() for f in new}
-    p["gone"] = [f for f in sorted(old) if f.casefold() not in low and (root / f).is_file() and same((root / f).read_bytes()) == old[f]]
+    for f in sorted(old):
+        if f.casefold() not in low and (root / f).is_file() and same(data := (root / f).read_bytes()) == old[f]:
+            p["gone"].append(f)
+            p["before"][f] = old[f]
+            p["bytes"][f] = hashlib.sha256(data).hexdigest()
     return p, his, kept
 
 
@@ -205,6 +209,44 @@ def aloud(x):
 
 
 # ---- the add-on ------------------------------------------------------------
+def clear_update(home, plan):
+    """Caller holds swap.lock. Recovery stays possible until both journals agree and old/ has left its name."""
+    if (home / "half").exists() or swap.read(home) != plan:
+        raise Trouble("another update is in progress")
+    if plan:
+        if plan["state"] not in ("back", "done"):
+            raise Trouble("the earlier update needs to finish first")
+        # A damaged primary or a stale switching spare must not become the
+        # only journal after an interruption in cleanup.
+        swap.mark(home, plan.copy())
+    old, spent = home / "old", home / ("finished-" + os.urandom(8).hex())
+    if old.exists():
+        if not plan:
+            raise Trouble("an earlier update needs recovery")
+        old.rename(spent)               # atomic or nothing. Keep both receipts if it is busy
+    clear_stage(home)
+    # Even if Windows will not delete a read-only original, it can no
+    # longer look like the only way back from an interrupted update.
+    if spent.exists():
+        shutil.rmtree(spent, ignore_errors=True)
+
+
+def clear_stage(home):
+    """Only while holding the lock, before switching or after retirement."""
+    for name in ("spare.json", "plan.json", "up", "room", "swap.py"):
+        (home / name).unlink(missing_ok=True)
+    if (home / "new").exists():
+        shutil.rmtree(home / "new")
+
+
+def clear_empty(home):
+    # The lock has to be closed first. A concurrent user holds it open
+    # on Windows. Never recursively remove a folder we no longer own.
+    with contextlib.suppress(OSError):
+        (home / "lock").unlink(missing_ok=True)
+        home.rmdir()
+
+
 class Renew:
     DO, PROMPT = {"renew"}, ""          # the planner is not told of it: what a model wants never replaces the program
 
@@ -261,8 +303,10 @@ class Renew:
         """May it look by itself? His switch says so, and nothing goes out by itself where every part is on this PC."""
         try:
             on = json.loads((self.host.data / "settings.json").read_text("utf-8-sig")).get("news", True)
-        except (OSError, ValueError, AttributeError):
+        except FileNotFoundError:
             on = True
+        except (OSError, ValueError, AttributeError):
+            return False           # he may have switched it off. Look again when the settings can be read
         return on is not False and not parts.stays()
 
     def ask(self):
@@ -351,6 +395,9 @@ class Renew:
         if swap.read(self.home) and swap.busy(self.home) or not self.at_work.acquire(blocking=False):
             return "I am at it already."
         try:
+            previous = swap.read(self.home)
+            if previous and previous["state"] not in ("done", "back") or not previous and (self.home / "old").exists():
+                raise Trouble("an earlier update has not finished. Start TerpPilot again to recover it first")
             clone = self.clone()
             to, sha = self.ask()
             if number(to) <= number(here):
@@ -361,12 +408,22 @@ class Renew:
             left = any(j.state in ("working", "queued") and not j.halted and j.at < len(j.rows) for j in getattr(self.host.addons.get("programs"), "jobs", None) or [])       # winget itself goes on without this program, and nobody begins with the next one
             if self.host.approve(f"Update TerpPilot from {here} to {to}", f"{HOW_LONG}. {ends}, and I start again by myself. {'The video or file I am still making stops, and you have to ask for it again. ' * making}{'The program I am on now finishes, but the others I have not begun stay as they are, and you have to ask for them again. ' * left}Your settings, history and add-ons stay. If {to} does not come up, {here} comes back") is not True:
                 return f"Okay, I stay on {here}."
+            self.home.mkdir(exist_ok=True)
             try:
-                note = self.stage(here, to, sha, clone)
-                self.go()
-            except BaseException:               # also "stop": nothing in use was touched yet
-                shutil.rmtree(self.home, ignore_errors=True)
+                with swap.lock(self.home) as mine:
+                    if not mine:
+                        raise Trouble("another update is in progress")
+                    clear_update(self.home, previous)
+                    try:
+                        note = self.stage(here, to, sha, clone)
+                    except BaseException:        # including Stop. Nothing was switched under this lock
+                        with contextlib.suppress(OSError):
+                            clear_stage(self.home)
+                        raise
+            except BaseException:
+                clear_empty(self.home)
                 raise
+            self.go()                            # if launch fails, startup can still settle the ready plan
             threading.Thread(target=self.leave, daemon=True).start()
             return f"{to} is here and passed its check. I close now and come back as {to}.{note}"
         except OSError as e:
@@ -392,7 +449,10 @@ class Renew:
             raise Trouble("this copy was made with git, and git cannot read it. Close me and run update.cmd in my folder, it says what is in the way")
         if r.stdout.strip():
             raise Trouble("this copy is a git clone with changes of your own, so I leave it alone. Commit them, or put them aside with: git stash. Then close me and run update.cmd in my folder")
-        return True
+        checkout = self.git("rev-parse", "HEAD", "--symbolic-full-name", "HEAD")
+        if checkout.returncode or len(checkout.stdout.splitlines()) != 2:
+            raise Trouble("I could not check which Git revision this is, so I left it alone")
+        return checkout.stdout.splitlines()
 
     def commit(self, to):
         """What git calls that release, once it is sure that it only goes forward from here."""
@@ -408,7 +468,6 @@ class Renew:
     def stage(self, here, to, sha, clone):
         """All of the new version beside this one, checked and tried, and the plan for swap.py. What is said about his own changes comes back."""
         going, home, new = self.host.terppilot.check, self.home, self.home / "new"
-        shutil.rmtree(home, ignore_errors=True)
         self.tell(f"Getting {to}")
         files = fetch(to, sha, going)
         if missing := [f for f in NEEDED if f not in files]:
@@ -421,6 +480,10 @@ class Renew:
         if shutil.disk_usage(ROOT).free < need:
             raise Trouble(f"there is too little room on the disk. It takes {need // 1_000_000} MB for a moment")
         plan, his, kept = compare(ROOT, files, old)
+        # The user could have saved a tracked file during approval or the
+        # download. Never adopt that edit as the clean release baseline.
+        if self.clone() != clone:
+            raise Trouble("the Git checkout changed during the update, so I left it alone")
         files |= {f: (ROOT / f).read_bytes() for f in kept}             # so that what is tried is what will be there
         if other(lambda f: (ROOT / f).read_bytes()) != other(files.get):
             raise Trouble(f"{to} also needs new parts from other makers, and those I do not install by myself. Close me and run update.cmd in my folder, it brings them")
@@ -441,7 +504,7 @@ class Renew:
         (home / "room").write_bytes(os.urandom(200_000))                # the last lines of the switch fit in here if the disk is full by then
         local = "local" in (parts.now()["brain"]["use"], parts.now()["thinker"]["use"])
         swap.mark(home, plan, **{"state": "ready", "from": here, "to": to, "pid": os.getpid(), "born": swap.born(os.getpid()), "start": [str(python("pythonw")), "-E", str(ROOT / "src/start.py")],
-                                 "wait": 495 if local else 255, "commit": commit, "git": shutil.which("git") or "", "note": note})       # wait: all that app.py gives itself for a start. Its window 60 s, a server 4, sign-ins 25, the brains 60 (on this PC 300), its ears 90
+                                 "wait": 495 if local else 255, "commit": commit, "checkout": clone, "git": shutil.which("git") or "", "note": note})       # wait: all that app.py gives itself for a start. Its window 60 s, a server 4, sign-ins 25, the brains 60 (on this PC 300), its ears 90
         return note
 
     def released(self, here, going):
@@ -529,11 +592,18 @@ class Renew:
                 return
         if self.over.wait(2):                   # "Ready" wipes the bar
             return
-        (self.home / "plan.json").unlink(missing_ok=True)
+        with self.at_work:
+            try:
+                with swap.lock(self.home) as mine:
+                    if not mine:
+                        return
+                    clear_update(self.home, plan)
+            except (OSError, Trouble):
+                return                         # a busy file can wait until the next start
+            clear_empty(self.home)
         here, done = parts.version(), plan["state"] == "done"
         self.host.say(tongue.say(f"I'm on {here} now." if done else f"The update to {plan['to']} did not work: {plan['why']}. I'm on {here} again, and nothing of yours has changed.") + plan["note"] * done)
         self.line(self.kept().get("to") or here)
-        shutil.rmtree(self.home, ignore_errors=True)
 
 
 def up():

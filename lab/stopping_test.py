@@ -75,6 +75,60 @@ s = session(); t, out = asks(s, "Send the report"); first = s.pending; first["pu
 def turns(*a): first["done"].set(); s.pending = second; return ""       # its time is up in the very moment in which he is listened to
 s.whose.doubt = turns; s.settled("yes", now() - .5); check("nor is a spoken yes one to the question that comes up while it is weighed", not second["yes"] and not second["done"].is_set(), second["yes"])
 
+def interrupted_answer(how):
+    s = session()
+    s.voice.hang_up = lambda: None
+    at = now() - 2
+    p = s.pending = dict(what="Post", item="Hello", question="Post: Hello. Should I?", own="", card={}, final=True, at=at, begun=at, put=at, shown=at, yes=False, done=threading.Event())
+    checking, resume, returned = threading.Event(), threading.Event(), threading.Event()
+    def verify(*a):
+        checking.set()
+        return "" if resume.wait(3) else "other"
+    def reply():
+        s.settled("yes", at + 1)
+        returned.set()
+    s.whose.doubt = verify
+    worker = threading.Thread(target=reply, daemon=True)
+    worker.start()
+    try:
+        paused = checking.wait(2)
+        if how == "stop":
+            s.stop()
+        elif how == "repeat":
+            s.repeating(p, again=True)                # same words and same card, asked a second time
+            s.turn = []
+            s.pause("yes", at + 1, 0, s.speech_cut)
+            check("the first pause timer cannot answer the repeat", not p["done"].is_set() and p["put"] is None, p)
+        else:
+            s.finish("connection dropped", kept=True)
+        if how in ("repeat", "reconnect"):
+            s.state = "live"
+            s.on_voice("said", dict(text=p["question"], final=True))
+            check(how + ": the new reading has its own time", p["put"] and p["put"] > at + 1, p["put"])
+    finally:
+        resume.set()
+        worker.join(2)
+    check(how + ": the old yes is discarded", paused and returned.is_set() and not p["yes"] and p["done"].is_set() == (how == "stop"), p)
+    if how in ("repeat", "reconnect"):
+        s.settled("yes", at + 1)
+        check(how + ": the old words are too early even after the repeat", not p["done"].is_set(), p)
+        s.settled("yes" if how == "reconnect" else "no", now() + .1)
+        check(how + ": a fresh answer counts", p["done"].is_set() and p["yes"] == (how == "reconnect"), p)
+
+for how in ("drop", "stop", "repeat", "reconnect"):
+    interrupted_answer(how)
+
+s = session(); s.host.addons["gaming"] = stream = Fake(on_air=False)
+t, out = asks(s); p = s.pending; p.update(put=now() - 2, final=True)
+def starts_streaming(*a):
+    stream.on_air = True
+    return False
+s.played = starts_streaming
+s.settled("yes", now())
+check("streaming starts while checking playback: this still takes a click", not p["done"].is_set() and p["card"].get("press") == "live", p)
+s.settled("no", now()); t.join(2)
+check("a spoken no still counts while live", out == [False], out)
+
 # ---- a request, and a question of the job before it comes up before he is done ------------------------------------------------------------------------
 def between(answer, text="Open the invoice folder"):
     s = session(); s.active = "send the report"; says(s, text, .1); t, out = asks(s); time.sleep(2.5); early = lined(s)

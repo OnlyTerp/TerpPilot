@@ -14,10 +14,10 @@ from agents import Agents
 from soak_test import until
 
 HOME = soak.OUT; adapter._desktop_dir = lambda: str(HOME / "desktop"); os.environ["CLAUDE_CONFIG_DIR"] = str(HOME / "home/.claude")        # never his own
-W.WORK, W.TOOLS = HOME / "work", HOME / "work/.tools"; W.WORK.mkdir(parents=True); W.Workers.ready = lambda team: team.tools.set()
 import agents_test, deeds_test, waits_test      # their made-up apps, and a real project of an hour ago
 from agents_test import made
 deeds_test.HOME = HOME / "deeds"
+W.WORK, W.TOOLS = HOME / "work", HOME / "work/.tools"; W.WORK.mkdir(parents=True); W.Workers.ready = lambda team: team.tools.set()
 KEY = "sk-" + "a1B2c3D4" * 4
 check = lambda name, ok, more="": soak.check(name, ok, "" if ok else str(more)[:900])
 BOOK, flat = agentlog.BOOK, lambda x: json.dumps(x, ensure_ascii=False)
@@ -55,6 +55,7 @@ def apps():
 
 
 def team():
+    check("the jobs it forgets belong to this run alone", W.WORK == HOME / "work")
     BOOK.forget(); s = soak.session(); s.host.addons["workers"] = t = Team(s.host); until(lambda: s.terppilot); s.terppilot.spoken = "find out how the bakery opens"; x = begun(t, name="bakery", ask="look up the opening hours of the bakery"); key, wire = f"work/{x.id}", x.claude
     tool(x, "1", "WebFetch", url="https://bakery.example/hours"); tool(x, "2", "WebFetch", True, url="https://gone.example/"); tool(x, "3", "Read", file_path=f"C:/shop/{KEY}/notes.txt"); tool(x, "4", "mcp__pc__run", command="python count.py")
     x.answered = []; threading.Thread(target=lambda: x.answered.append(x.ask_him("Install the package", "pillow")), daemon=True).start(); until(lambda: s.pending); s.answer(True, "click"); until(lambda: x.answered)
@@ -80,9 +81,23 @@ def hidden():
     try:
         sent.BOOK.windows = lambda: ({7: ("chrome.exe", "Nadia Brandt - Bank", "")}, {}); sent.BOOK.veiled = {7: True}; t = BOOK.add("Codex/p", "Codex", "Notes", agentlog.Turn("write to Nadia Brandt - Bank"), "Codex", "codex"); t.tell("Tell Nadia Brandt that 400 are missing"); t.end("Nadia Brandt knows"); v = turn("Codex/p")
         check("a private window was in view: neither text nor answer nor her name", v["shut"] and v["chars"] and not v["sent"] and not v["answer"] and "Brandt" not in flat(v), v); r = agentlog.told(dict(act="told", of="Codex/p")); check("and it is not read out either", "private window" in r and "400" not in r and "Nadia" not in r, r)
+        a, h, apps = made(); t = a.book(a.find("Codex"), "Check the invoice", True, said="Check the invoice"); t.end(why="Could not read the invoice")
+        check("what he typed in the panel was also what was sent: neither that nor its failure is repeated for a private window", "invoice" not in flat(turn("Codex/x1")) + agentlog.day())
         a, h, app_ = made("ask codex to run the tests"); a.file = HOME / "open.json"; app_["codex"].answer = lambda conv, receipt: dict(done=False, text=""); a.serve(dict(do="agent", act="ask", to="Codex", text="Run the tests of Nadia"), None); a.save(); a.close(); BOOK.forget(); sent.BOOK.windows = lambda: ({}, {})
         b = Agents(h, Hub(app_), file=a.file); b.list(); v = until(lambda: BOOK.view("Codex/x1")["turns"]); check("nor after a restart, while its answer is still waited for", v and v[0]["shut"] and "tests of Nadia" not in flat(v), v); b.close()
         sent.BOOK.windows = lambda: ({}, {}); t = BOOK.add("work/m", "", "m", agentlog.Turn("count")); t.tell("count"); fine = turn("work/m")["shut"]; sent.BOOK.windows = lambda: ({7: ("chrome.exe", "Nadia Brandt - Bank", "")}, {}); t.more(); check("one that comes into view while he adds something counts too", not fine and turn("work/m")["shut"])
+        sent.BOOK.veiled = {7: False}; t = BOOK.add("work/tabs", "", "count", agentlog.Turn("count", windows=({7: ("chrome.exe", "Passwords", "chrome://password-manager/")}, {}))); t.tell("count the rows")
+        sent.BOOK.windows = lambda: ({7: ("chrome.exe", "News", "")}, {}); t.more(); t.tell("only the first page")
+        check("changing tabs as he adds something does not uncover the earlier private page", t.shut and not turn("work/tabs")["sent"] and "private window" in agentlog.told(dict(of="work/tabs")))
+        from unittest.mock import patch
+        with patch.object(sent.native, "kind", return_value="MozillaWindowClass"), patch.object(sent.native, "title", return_value="News — Mozilla Firefox") as title, patch.object(sent.BOOK, "looked", {7: time.monotonic()}):
+            t = BOOK.add("work/late", "", "late", agentlog.Turn("invoice")); t.tell("invoice"); t.end(why="invoice missing")
+            check("an ordinary Firefox window", "invoice" in flat(turn("work/late")) and "invoice" in agentlog.told(dict(of="work/late")))
+            title.return_value = "News — Mozilla Firefox Private Browsing"
+            check("Firefox declared the window private after registration", "invoice" not in flat(turn("work/late")) + agentlog.told(dict(of="work/late")) + agentlog.day())
+        t = BOOK.add("work/later", "", "later", agentlog.Turn("ordinary", windows=({}, {})))
+        BOOK.questions("work/later", "", "later", [(time.time(), "invoice", True, "click", False)])
+        check("a later question in a private window also stays hidden", t.shut and "invoice" not in flat(turn("work/later")))
     finally: sent.BOOK.windows, sent.BOOK.veiled = keep, veiled
     t = BOOK.add("Codex/k", "Codex", "Keys", agentlog.Turn("use the key " + KEY), "Codex", "codex"); t.tell("-----BEGIN " + "PRIVATE KEY-----\nMIIabc123\nMIIdef456\n-----END PRIVATE KEY-----\nand " + KEY); v = turn("Codex/k"); check("keys are hidden, one of many lines too", KEY not in flat(v) and "MIIdef456" not in flat(v), v)
     check("nor said", KEY not in (r := agentlog.told(dict(act="told", of="Codex/k"))) and "MIIabc" not in r, r)

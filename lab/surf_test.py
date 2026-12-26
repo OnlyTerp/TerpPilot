@@ -64,6 +64,11 @@ def words_alone():
     tabs = [dict(label=x, id=n, selected=not n) for n, x in enumerate(("Inbox (4) - Gmail", "Invoice 2291 - Northbank Billing", "Flights Lisbon to Oslo", "Oslo weather", "The Voice - finals"))]
     pick = lambda x: (reflex.tab_with(x, tabs) or {}).get("id")
     check("the tab by words in its name", pick("invoice") == 1 and pick("invoices") == 1 and pick("the flights to lisbon") == 2 and pick("oslo") is None and pick("voice") == 4 and pick("recipe") is None and pick("the") is None)
+    invoices = [dict(label=x, selected=False) for x in ("Invoice 42", "Invoice 42 2025", "Invoice 42 2026-03-05")]
+    check("a tab name is not a dated file", all(reflex.tab_with("invoice 42", [invoices[0], other]) is invoices[0] and
+          reflex.tab_with("invoice 42", [other]) is None for other in invoices[1:]))
+    versions = [dict(label=x, selected=False) for x in ("Version 2.3", "Version 2.2 notes")]
+    check("the tab for version 2.2", not reflex.tab_with("version 2 2", versions[:1]) and reflex.tab_with("version 2 2", versions) == versions[1])
     mail = [dict(label=x, id=n, selected=not n) for n, x in enumerate(("Weekly news", "Inbox (2) - me@example.com - Gmail", "Best email clients - PCMag", "Order 12 - ada@example.com - Gmail"))]; other = mail + [dict(label="Mail - Ada - Outlook", id=4, selected=False)]
     r = [(reflex.tab_with(*x) or {}).get("id") for x in (("mail", mail[:3]), ("my e mail", mail[:3]), ("my inbox", mail[:3]), ("mail about order 12", mail), ("mail", mail, {mail[3]["label"]: 9}), ("mail", other), ("mail", mail[::2]))]
     check("the tab with his mail, also when that is Gmail", r == [1, 1, 1, 3, 3, 4, None], r)
@@ -74,6 +79,15 @@ def words_alone():
     check("no tab is his mail: it says so, and does not stop at a page that asks for an address", said == ["none of your tabs is your mail"] * 3 and not pressed, (said, pressed))
     x = types.SimpleNamespace(tap=1, tabs=[dict(t, role="TabItem") for t in tabs], body=[], at=dict(window_id=1)); r = reflex.find("go to the billing tab", x); check("go to the billing tab", bool(r) and r.kind == "tab" and r.value["id"] == 1)
     loading_tab()
+    # The next rows may be there already when the page first answers after a scroll.
+    scroll = types.SimpleNamespace(CurrentVerticalScrollPercent=0, CurrentVerticalViewSize=50)
+    scroll.SetScrollPercent = lambda x, y: setattr(scroll, "CurrentVerticalViewSize", 25)
+    real = surf.pages.scrolling, surf.places
+    surf.pages.scrolling, surf.places = lambda doc: scroll, lambda p, text: [text] if scroll.CurrentVerticalViewSize == 25 else []
+    try:
+        s.check = lambda: None
+        check("words in rows loaded at once", s.further(types.SimpleNamespace(doc=1), "lighthouse", 3) == ["lighthouse"])
+    finally: surf.pages.scrolling, surf.places = real
 
 
 def loading_tab():
