@@ -77,31 +77,59 @@ def picture_of(folder: Path, name: str) -> str:
     return f"{folder}/{name}.png"
 
 
-def by_hand(word: str) -> None:
+def by_hand(word: str, expected: str = "") -> bool:
     """The user in a terminal of their own: a program that is called xterm, with a shell in it. Whoever started it is gone, as with a real one, so no agent stands behind it."""
     xterm = Path(tempfile.mkdtemp(prefix="terp-hand-")) / "xterm"
     xterm.symlink_to(os.path.realpath(sys.executable))
-    subprocess.run(["setsid", "-f", str(xterm), str(HERE.parent / "agents_live.py"), "--terminal", word], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, timeout=10)
+    # The detached terminal inherits this pipe. Only its verdict comes back, never the prompt.
+    result = subprocess.run(["setsid", "-f", str(xterm), str(HERE.parent / "agents_live.py"), "--terminal", word, expected],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=12, check=True)
+    return result.stdout.strip() == b"ok"
 
 
-def terminal(word: str) -> int:
+def terminal(word: str, expected: str = "") -> int:
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(LINUX)
         os.execv("/bin/bash", ["bash", "--norc", "-i"])
-    os.write(fd, (shlex.join([*RUN, word]) + "; exit\n").encode())
+    command = [*RUN, word]
+    if word == "status":
+        command.append("--json")
+    os.write(fd, (shlex.join(command) + "; exit\n").encode())
     end, out = time.monotonic() + 10, b""
     while time.monotonic() < end:
         try:
             out += os.read(fd, 1000)
         except OSError:                                                 # it has ended
             break
-        if b"[y/N]" in out:
+        if word == "yes" and b"[y/N]" in out:
             os.write(fd, b"y\n")
             out = b""
-    if b"Yes." not in out and b"No." not in out:
-        print("--- the terminal said:", out.decode(errors="replace"), file=sys.stderr)
+    if word == "status":
+        # The PTY also echoes the command and prints the shell prompt and exit line.
+        try:
+            reply, _ = json.JSONDecoder().raw_decode(out[out.index(b"{"):].decode())
+            state = reply["state"]
+            if state["phase"] != "holding" or not state["question"] or expected not in state["question"]:
+                return 1
+        except (ValueError, KeyError, TypeError):
+            return 1
+    elif (b"Yes." if word == "yes" else b"No.") not in out:
+        return 1
+    print("ok")
     return 0
+
+
+def holding(expected: str = "", seconds: float = 8) -> bool:
+    """The script sees only that something is pending. The operator sees the actual question."""
+    from terp import ipc
+    if not until(lambda: ipc.call(dict(cmd="status"))["state"]["phase"] == "holding", seconds):
+        return False
+    state = ipc.call(dict(cmd="status"))["state"]
+    question = ipc.call(dict(cmd="question"))
+    if state["phase"] != "holding" or state["question"] != "" or question["ok"] or "question" in question:
+        raise AssertionError("The script must not see the operator's question")
+    return by_hand("status", expected)
 
 
 def inside(pictures: Path) -> int:
@@ -118,7 +146,6 @@ def inside(pictures: Path) -> int:
     state = home / "practice.json"
     practice = lambda: json.loads(state.read_text())
     status = lambda: ipc.call(dict(cmd="status"))["state"]
-    holding = lambda: until(lambda: (s := status())["phase"] == "holding" and s["question"], 8)
 
     def cli(*a: str) -> subprocess.CompletedProcess:
         return subprocess.run([*RUN, *a], cwd=LINUX, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
@@ -138,14 +165,14 @@ def inside(pictures: Path) -> int:
         switch(pictures=False, agents=True)
         time.sleep(4)
         first = a.later("look", window="Practice")
-        tried("the first request asks", holding)
+        tried("the first request asks only the operator", lambda: holding("(claude-code)"))
         time.sleep(.7)
         tried("a picture of that", lambda: picture_of(pictures, "let-in"))
         by_hand("no")
         first.join(10)
         tried("a no keeps it out", lambda: first.got[1] and "did not let" in first.got[0])
         first = a.later("look", window="Practice")
-        holding()
+        tried("the next request asks again after a no", lambda: holding("(claude-code)"))
         time.sleep(.7)
         by_hand("yes")
         first.join(10)
@@ -169,7 +196,7 @@ def inside(pictures: Path) -> int:
         tried("a whole goal", lambda: (r := a.tool("task", goal="fill in the form")) and not r[1] and until(lambda: practice()["name"] == "Ada", 2) and r[0].replace("\n", " | "))
         b = Agent("codex")
         second = b.later("look")
-        tried("another program is asked about by itself", lambda: "codex" in (holding() or ""))
+        tried("another program is asked about by itself", lambda: holding("(codex)"))
         time.sleep(.7)
         by_hand("yes")
         second.join(10)
@@ -228,7 +255,7 @@ def inside(pictures: Path) -> int:
 if __name__ == "__main__":
     a_ = sys.argv[1:]
     if a_[:1] == ["--terminal"]:
-        sys.exit(terminal(a_[1]))
+        sys.exit(terminal(*a_[1:]))
     if a_[:1] == ["--inside"]:
         sys.exit(inside(Path(a_[1])))
     to = Path(a_[0] if a_ else tempfile.gettempdir() + "/terp-agents").resolve()
