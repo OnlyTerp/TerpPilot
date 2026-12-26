@@ -173,6 +173,10 @@ def rules():
     n = len(C.got); page.asked(dict(do="use", what="brain", id="key OPENROUTER_API_KEY")); check("a key without a model asks for one, and sends nothing", "which model" in w.last["tried"]["brain key OPENROUTER_API_KEY"]["wrong"] and len(C.got) == n, w.last["tried"])
     R, r = serve("Bounce"); O, o = serve("Elsewhere", "x"); R.do_GET = lambda self: (R.got.append((self.path, dict(self.headers), None)), self.send_response(302), self.send_header("Location", o + "/models"), self.send_header("Content-Length", "0"), self.end_headers())
     choices.get(r + "/models", key="OPENROUTER_API_KEY")
+    real, sent = choices.get, []
+    choices.get = lambda url, body=None, *a, **k: sent.append((url, body)) or (dict(choices=[dict(message=dict(content="Ready"))]) if body else {})
+    glimmer = dict(use="local", address="http://127.0.0.1:1/v1", model="muse-glimmer-1.5-30b"); got = [choices.fitted(m, *a).get("effort") for m, *a in ((glimmer,), (dict(glimmer, effort="high"),), (glimmer, False), (dict(glimmer, model="gemma-12b"),))]
+    choices.get = real; check("the settings page: little thinking for a model that was measured so, never over what he chose himself, and not for hard questions", got == ["low", "high", None, None] and len([1 for _, b in sent if b]) == 1, (got, sent))
     check("a key goes to the address it is for, and does not follow a redirect elsewhere", [h.get("Authorization") for _, h, _ in R.got] == ["Bearer " + SECRET] and len(O.got) == 1 and "Authorization" not in O.got[0][1], (R.got, O.got))
     R.do_GET = lambda self: (self.send_response(302), self.send_header("Location", "http://192.0.2.1/v1/models"), self.send_header("Content-Length", "0"), self.end_headers()); start = time.time()
     try: choices.get(r + "/models"); said = "followed"

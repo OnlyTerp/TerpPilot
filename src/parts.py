@@ -180,6 +180,29 @@ def cloud(m):
     return m["use"] == "local" and bool(re.search(r"(?i)[:-]cloud$", m.get("model", "")))
 
 
+LESS = ((r"qwen[-_ .]?3[\W_]?\d?.*?(?<!\d)(?:2[7-9]|3[0-2])b(?!-a\d)", "none"),              # Qwen 3.x of about 27B did all 22 test tasks that way, in half the time. Gemma 12B changed the wrong thing in 7 of 22
+        (r"glimmer[-_ .]?1[-_ .]5(?!\d)(?!.*?(?<![\da-z.])(?!30b)[\d.]+b(?![a-z]))", "low"),
+        (r"qwen[-_ .]?4(?!\d).*?(?<!\d)35b", "low"),
+        (r"inkling[-_ .]?2(?!\d).*?mini", "low"))
+
+
+def light(model):
+    """How much this model at home should think before it plans: "none", "low", or "" for its usual amount. Only where less was measured to be quicker and as good, see docs/MODELS.md."""
+    return next((effort for how, effort in LESS if re.search(rf"(?i){how}", str(model))), "")
+
+
+def less(model, ask):
+    """The same, once its server has shown that it takes it. ask: sends one question there and gives the answer."""
+    if not (effort := light(model)):
+        return ""
+    try:
+        said = ask(dict(model=model, messages=[dict(role="user", content="Reply with the one word: ready")], max_tokens=30 if effort == "none" else 400, reasoning_effort=effort))["choices"][0]["message"]
+        text = said.get("content") or ""
+        return effort if "ready" in text.lower() and "<think" not in text and (effort != "none" or not (said.get("reasoning_content") or said.get("reasoning"))) else ""
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
+        return ""
+
+
 def at_home(m):
     """Does this model run on this PC itself, not just on one nearby?"""
     return (urlsplit(m.get("address", "")).hostname or "") in ("127.0.0.1", "localhost", "::1")

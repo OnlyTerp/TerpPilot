@@ -134,6 +134,7 @@ bad = [got for cuts in ways('set 5 "' + L + '" click 9\nclick 3', 20) if B | dic
 # ---- as early as possible, and never too early ----
 s = Steps(); got = [bool(s.add(c)) for c in 'set 5 "a"\n']; check("a short step is there with the end of its line, not before", got == [False] * 9 + [True], got)
 s = Steps(); text = '{"do":"set","id":5,"value":"a}"}'; got = [bool(s.add(c)) for c in text]; check("an object is there with its last bracket, not before", got == [False] * (len(text) - 1) + [True], got)
+s = Steps(); got = s.add('[{"do":"click",\n"id":3'); check("a step on two lines runs at its last bracket, before the rest of the list", not got and s.add("}") == [A] and s.add(',{"do":"click","id":7}]') + s.end() == [B], s.all)
 s = Steps(); got = s.add("click 3\nclick 7"); check("the line that is not over waits", got == [A] and s.end() == [B], got)
 s = Steps(); got = s.add('{"do":"set","id":5,"value":"' + LONG * 2); f = s.flow
 check("a long text begins before it is over", len(got) == 1 and got[0] is f and isinstance(f["value"], Flow) and f["value"].text == LONG * 2, got)

@@ -51,6 +51,14 @@ def rules():
                        ('[brain]\nuse="local"', "say which model"), ('[brain]\ncontext="8k"', "a number"), ('[brain]\nuse="api"\nkey="sk-abc"', "that is a key itself"), ("[brain", "cannot be read"), ('[brain]\nuse="local"\nmodel="x"\naddress="localhost:11434/v1"', "localhost:11434/v1 is no address of a model"), ('[brain]\nuse="local"\nmodel="x"\naddress="http://localhost:114x4/v1"', "is no address of a model"), ('[voice]\nuse="local"\n[ears]\nuse="off"', "needs this PC's ears")]:
         got = raises(parts.Wrong, lambda: setup(text))
         check(f"a mistake is told plainly: {says}", says in got and "sk-abc" not in got, got)
+    names = {"low": "glimmer_1_5|muse-glimmer-1.5-30b|Muse-Glimmer-1.5-30B-Heretic-NVFP4|terppilot-muse-glimmer-1.5-30b|glimmer1.5:30b|qwen4-35b-a3b|Qwen/Qwen4-35B-A3B-Instruct|qwen4:35b|inkling-2-mini-26b|Inkling2-Mini-NVFP4",
+             "none": "qwen3.8-27b|qwen3:32b|Qwen_3.6-27B-Q4", "": "gemma-12b|glimmer-1.5-7b|glimmer-15b|glimmer-2|qwen4-9b|qwen4-235b|qwen40-35b|qwen3.5-35b-a3b|qwen3-4b|inkling-2-27b|inkling-20-mini|mistral-5-nano|"}
+    odd = [(m, parts.light(m)) for want, ms in names.items() for m in ms.split("|") if parts.light(m) != want]; check("how much a model thinks first: less only for those that were measured with it", not odd, odd)
+    ask = lambda got: (lambda body: sent.append(body) or (got if not isinstance(got, Exception) else (_ for _ in ()).throw(got))); says = lambda text, **more: dict(choices=[dict(message=dict(content=text, **more))]); sent = []
+    for model, got, want in (("glimmer-1.5", says("Ready", reasoning_content="one word"), "low"), ("glimmer-1.5", says("Ready."), "low"), ("glimmer-1.5", says("<think>ready</think>Ready"), ""), ("glimmer-1.5", says(None, reasoning_content="ready"), ""), ("glimmer-1.5", OSError("400"), ""), ("glimmer-1.5", dict(choices=5), ""),
+                             ("qwen3.8-27b", says("Ready"), "none"), ("qwen3.8-27b", says("Ready", reasoning_content="one word"), ""), ("gemma-12b", says("Ready"), "")):
+        check(f"  and only if its server takes it: {model}, {str(got)[:70]}", parts.less(model, ask(got)) == want, parts.less(model, ask(got)))
+    check("  one that was never measured is not even asked", {b["model"] for b in sent} == {"glimmer-1.5", "qwen3.8-27b"} and {b["reasoning_effort"] for b in sent} == {"none", "low"}, sent)
     body = "aB3dE5fG7hJ9" * 3
     for one in ("gs" + "k_" + body, "xa" + "i-" + body, "AI" + "za" + body, "h" + "f_" + body, "gh" + "p_" + body, body[:32], "0123456789abcdef" * 2, "secret_" + body, "github" + "_pat_" + body[:22] + "_" + body):
         got = raises(parts.Wrong, lambda: setup(f'[brain]\nuse="api"\nmaker="openai"\nmodel="m"\nkey="{one}"')), raises(parts.Wrong, lambda: setup(f'[servers.shop]\ncommand="x"\nkeys=["{one}"]'))
@@ -320,6 +328,7 @@ def short_ones(Steps):
     for name, wrote, want in [
         ("mixed with JSON", 'click 3\n{"do":"set","id":8,"value":"Ada"}\ndone shows "Ada" "ok"', [a, b, c]), ("in a code block, with words", 'Sure.\n```\nclick 3\nset 8 "Ada"\ndone shows "Ada" say "ok"\n```\nThat is all.', [a, b, c]),
         ("written a little differently", 'click [3]\nset 8 = Ada\ndone [{"shows":"Ada"}] "ok"', [a, b, c]), ("a line break inside the quotes", 'set 8 "one\ntwo"\nclick 3', [dict(do="set", id=8, value="one\ntwo"), a]),
+        ("a click in a text", 'type "one\nclick 3\ntwo"\nclick 3', [dict(do="type", text="one\nclick 3\ntwo"), a]),
         ("a comma too many behind the last check", 'click 3\nset 8 "Ada"\ndone shows "Ada",\n', [a, b, dict(do="done", expect=[dict(shows="Ada")])]),
         ("words that only look like a step", "Click the button, then look around.\nDone with that.\nclick 3", [a])]:
         for size in (1, 7, 1000):

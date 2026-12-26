@@ -757,7 +757,7 @@ class OpenBrain(Web):
             self.talk[-1]["content"] = steps
 
     def slipped(self):
-        """Its answer could not be read. The server keeps the next one to the form of a step, if it can, and with a small model all that follow."""
+        """It ignored the effort setting or its answer could not be read. The server keeps the next one to the form of a step, if it can, and with a small model all that follow."""
         if self.plans and small.FORM.setdefault((self.where, self.name), True):
             self.form = small.form(self)
 
@@ -834,7 +834,7 @@ class OpenBrain(Web):
                     hidden.add(c.delta.content or "")
                     thought = getattr(c.delta, "reasoning_content", None) or getattr(c.delta, "reasoning", None)
                     wrote += c.delta.content or thought or ""
-                    mused = mused or bool(thought) or hidden.inside
+                    mused = mused or bool(thought and thought.strip()) or hidden.mused
                     why = c.finish_reason or why
                 if len(wrote) - looked > 300:
                     looked = len(wrote)
@@ -882,7 +882,10 @@ class OpenBrain(Web):
         if used:
             self.spent(used.prompt_tokens, getattr(getattr(used, "prompt_tokens_details", None), "cached_tokens", 0), getattr(used, "completion_tokens", 0))
         hidden.end()
-        if self.form and (not small.KEPT.match("".join(t.out)) or self.muses and not mused):
+        quiet = self.more.get("reasoning_effort") == "none"
+        if not self.form and quiet and mused:       # noticed at warm-up, in time for the first request
+            self.slipped()
+        elif self.form and (not small.KEPT.match("".join(t.out)) or self.muses and not mused and not quiet):
             self.unformed()
         elif self.form and not self.rules.startswith(small.RULES):      # a large model slips once in a long while, and would write slower for the rest of the day
             small.FORM.pop((self.where, self.name), None)
@@ -900,7 +903,7 @@ class Hidden:
     """Some local models write their thinking into the answer, between <think> marks. That part is not for anybody."""
 
     def __init__(self, put):
-        self.put, self.held, self.inside, self.begun = put, "", False, False
+        self.put, self.held, self.inside, self.begun, self.mused = put, "", False, False, False
 
     def add(self, text):
         self.held += text
@@ -908,17 +911,18 @@ class Hidden:
             mark = "</think>" if self.inside else "<think>"
             at = self.held.find(mark)
             if at >= 0:
-                if not self.inside:
-                    self.out(self.held[:at])
+                self.out(self.held[:at])
                 self.held, self.inside = self.held[at + len(mark):], not self.inside
                 continue
             keep = next((n for n in range(min(len(mark) - 1, len(self.held)), 0, -1) if mark.startswith(self.held[-n:])), 0)
-            if not self.inside:
-                self.out(self.held[:len(self.held) - keep])
+            self.out(self.held[:len(self.held) - keep])
             self.held = self.held[len(self.held) - keep:]
             return
 
     def out(self, text):
+        if self.inside:
+            self.mused = self.mused or bool(text.strip())       # empty marks do not count
+            return
         text = text if self.begun else text.lstrip()        # models like to start with an empty line
         self.begun = self.begun or bool(text)
         self.put(text)

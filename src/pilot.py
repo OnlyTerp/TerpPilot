@@ -3432,7 +3432,8 @@ class TerpPilot:
         A quick brain reads a small window sooner than anybody could notice, so it gets that whole, and a large one as well when something went wrong after it was told changes."""
         last, cut, slow = self.shown, getattr(self.brain, "cut", 0), getattr(self.brain, "slow", False)
         may = (not (doubt and len(now) < 5000) if slow else len(now) >= LARGE) if may is None else may        # what went wrong is found sooner in the whole of it than in what changed
-        may = may and last and last[:2] == (self.brain, cut) and self.sent - last[2] < AGAIN
+        may = may and last and last[0] is self.brain and self.sent - last[2] < AGAIN
+        may = may and (last[1] == cut or slow and last[5] is not None and last[1] < cut <= last[5])      # only older questions went, not the one with the whole window
         less = may and (slow or last[4] < PARTS and not (doubt and last[4]) and self.sent < 1.5 * self.brain.long) and changes(last[3], now) or None         # long: Claude Code sums up a very long talk by itself, and then the window is gone from it
         self.telling = self.brain, cut, last[2] if less else self.sent + len(now), now, last[4] + (last[3] != now) if less else 0, last[5] if less else None
         return less

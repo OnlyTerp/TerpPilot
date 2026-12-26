@@ -267,9 +267,9 @@ def copy_of(model):
     return OWN + re.sub(r"[^a-z0-9._-]+", "-", model.lower().removesuffix(":latest")).strip("-")
 
 
-def fitted(m):
-    """What this local model needs to plan well. Ollama gives a model 4,000 tokens on most cards and silently cuts off the rest, so there it gets a
-    second name with enough room: the same files, no more space. And a few models plan better without thinking first."""
+def fitted(m, plans=True):
+    """What this local model needs to plan well, or to think about hard questions. Ollama gives a model 4,000 tokens on most cards and silently cuts off the rest, so there it gets a
+    second name with enough room: the same files, no more space. And a few models plan better with less thinking first."""
     root, m = m["address"].removesuffix("/v1"), dict(m)
     try:
         if "version" in get(root + "/api/version"):
@@ -279,13 +279,8 @@ def fitted(m):
                 m["model"] = copy_of(m["model"])
     except (OSError, ValueError):
         pass                                    # another server: its owner sets the room there, and the planner notices if it is too small
-    if re.search(r"(?i)qwen[-_ .]?3[\W_]?\d?.*?(?<!\d)(?:2[7-9]|3[0-2])b(?!-a\d)", m["model"]):        # measured, see docs/MODELS.md
-        try:
-            said = get(m["address"] + "/chat/completions", dict(model=m["model"], messages=[dict(role="user", content="Reply with the one word: ready")], max_tokens=30, reasoning_effort="none"), wait=180)["choices"][0]["message"]
-            if "ready" in (said.get("content") or "").lower() and "<think" not in said["content"] and not (said.get("reasoning_content") or said.get("reasoning")):
-                m["effort"] = "none"
-        except (OSError, ValueError, KeyError, IndexError, TypeError):
-            pass
+    if plans and not m.get("effort") and (effort := parts.less(m["model"], lambda body: get(m["address"] + "/chat/completions", body, wait=180))):
+        m["effort"] = effort
     return m
 
 
@@ -814,7 +809,7 @@ class Choices:
             return self.put(said)
         m = self.table(role, id, str(d.get("model") or "").strip()[:200])
         if m["use"] == "local" and not only_try:
-            m = fitted(m)
+            m = fitted(m, role == "brain")
         r = trial(role, parts.mind(dict(m), int(role == "thinker"), parts.FILE), self.halt)
         if only_try:
             return r

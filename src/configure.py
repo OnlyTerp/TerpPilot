@@ -115,16 +115,8 @@ def card():
 
 
 def quick(address, model):
-    """Should this model plan without thinking first? Only where that was measured to be better: Qwen 3.x of about 27B did all 22 test tasks that way,
-    in half the time. Gemma 12B changed the wrong thing in 7 of 22. And only if this server really does it."""
-    if not re.search(r"(?i)qwen[-_ .]?3[\W_]?\d?.*?(?<!\d)(?:2[7-9]|3[0-2])b(?!-a\d)", model):
-        return False
-    try:
-        got = get(address + "/chat/completions", dict(model=model, messages=[dict(role="user", content="Reply with the one word: ready")], max_tokens=30, reasoning_effort="none"), wait=180)
-        said = got["choices"][0]["message"]
-        return "ready" in (said.get("content") or "").lower() and "<think" not in said["content"] and not (said.get("reasoning_content") or said.get("reasoning"))
-    except ODD:
-        return False
+    """How much this model should think before it plans, if less than usual is better: "none", "low" or "". See parts.less."""
+    return parts.less(model, lambda body: get(address + "/chat/completions", body, wait=180))
 
 
 def choose(question, choices, yes, at=0):
@@ -156,8 +148,8 @@ def waited(look, yes, text):
     return found
 
 
-def local(a):
-    """Which model, where. Returns the [brain] table."""
+def local(a, was={}):
+    """Which model, where. Returns the [brain] table. was: the one that is there now."""
     if a.address:
         address = base(a.address)
         have = waited(lambda: models(address), a.yes, f"No model answers at {address}. Start your model server with a model in it. docs/LOCAL.md shows how for each one.")
@@ -186,9 +178,13 @@ def local(a):
         except (OSError, ValueError) as e:
             print(f"    Ollama could not make room by itself ({str(e)[:80]}). Set its context length to {ROOM} in its settings.")
     out = dict(use="local", address=address, model=model, context=ROOM, sees="vision" in look)
-    if quick(address, model):
-        out["effort"] = "none"
-        print("    It plans without thinking first: with this model that is quicker and was more accurate too. Hard questions still get thought about")
+    if (was.get("use"), was.get("model")) == ("local", model) and was.get("effort", light := parts.light(model)) != light:
+        out["effort"] = was["effort"]           # he chose that himself, for this very model
+        print(f"    How much it thinks first stays as you set it: {was['effort'] or 'its usual amount'}")
+    elif effort := quick(address, model):
+        out["effort"] = effort
+        print("    It plans without thinking first: with this model that is quicker and was more accurate too. Hard questions still get thought about" if effort == "none" else
+              "    It thinks only a little first: with this model that is quicker, and it gets about as much right")
     return out
 
 
@@ -380,12 +376,12 @@ def main():
             a.model, a.maker = a.model or was.get("model", ""), force["maker"]
         if not other and (a.key and a.key == force.get("key") or same and not (a.key and a.address)):        # a key goes to nobody but its own service, unless he says both
             a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
-        rest = {k: v for k, v in was.items() if k in ("effort", "rules", *(() if moved else ("sees", "context", "extra"))) and (brain, k, v) != ("local", "effort", "none")}         # that one was measured, for the model he had. And what one service wants to be sent, another may refuse, every time
+        rest = {k: v for k, v in was.items() if k in (*(() if brain == "local" else ("effort",)), "rules", *(() if moved else ("sees", "context", "extra")))}         # how much a model at home should think is a matter of that model: see local(). And what one service wants to be sent, another may refuse, every time
     voices = [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"), ("none", "Typing only")]
     voice = a.voice or (spoke if had and not a.brain and not asked else
                         choose("How do you want to talk to it?", voices, a.yes, 1 if brain == "local" else [v for v, _ in voices].index(spoke)))
     same = had and not a.brain and not more and not asked                  # only the voice is new
-    table = dict(was) if same else rest | (local(a) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {})))
+    table = dict(was) if same else rest | (local(a, was) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {})))
     hears = had.get("ears") or (dict(use="small") if voice == "local" else {})
     if voice == "local" and hears.get("use") == "off":
         hears = dict(hears, use="small")

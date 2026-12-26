@@ -47,7 +47,9 @@ class Server(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True
         put = lambda **d: self.wfile.write(b"data: " + json.dumps(dict(id="1", object="chat.completion.chunk", created=1, model="m", choices=[dict(index=0, delta=d, finish_reason=None)])).encode() + b"\n\n")
         if self.how.get("thinks") and not (form and self.how.get("robbed")):
-            put(reasoning_content="Hm. ") if self.how["thinks"] == "apart" else put(content="<think>Hm.</think>")
+            if self.how["thinks"] == "apart": put(reasoning_content="Hm. ")
+            elif self.how["thinks"] == "empty": put(content="<think>\n"); put(content="</think>")
+            else: put(content="<think>Hm.</think>")
         for piece in ('[{"do":"as', 'k","say":"Hi."}', "]") if form and self.how.get("obeys") else ('{"do":"ask","say":"Hi."}',) if self.how.get("tidy") else ("Hel", "lo."):
             put(content=piece)
         self.wfile.write(b"data: [DONE]\n\n")
@@ -68,6 +70,12 @@ def servers():
         return [l.run("say hi", w, 2) for _ in range(2)]
     forms = lambda: ["response_format" in b for b in Server.got]
     b = made(effort="none", tidy=True); talks(b); check("a model that writes steps is never held to a form", forms() == [False] * 2 and b.form is None, forms())
+    for thinks, effort, want in (("apart", "none", True), ("inside", "none", True), ("empty", "none", False), ("inside", "low", False), (None, "none", False)):
+        b = made(system=pilot.SYSTEM + pilot.DESK, effort=effort, thinks=thinks, tidy=True, obeys=True, robbed=True, llama=12e9)
+        b.warm('Warm up. Reply with {"do":"look"} only.'); talks(b)
+        check(f"thinking at warm-up ({thinks}, effort {effort}): a form from the first request only if told not to think", forms() == [False, want, want] and (not want or Server.got[1]["response_format"]["json_schema"]["strict"]), forms())
+    b = made(system=pilot.SYSTEM + pilot.DESK, effort="none", thinks="inside", tidy=True, status=400, llama=12e9); b.warm("Warm up."); talks(b)
+    check("a server that refuses that form is not asked for it again", forms() == [False, True, False, False], forms())
     for name, want, how in [("the server can", [False, True, True], dict(effort="none", obeys=True)), ("it takes no notice of it", [False, True, False, False], dict(effort="none")),
                             ("it does not know it, and is asked again without", [False, True, False, False, False], dict(effort="none", status=400)), ("it thinks first, and still does", [False, True, True], dict(obeys=True, thinks="apart")),
                             ("the same with its thoughts in the answer", [False, True, True], dict(obeys=True, thinks="inside")), ("the form takes its thinking away", [False, True, False, False], dict(obeys=True, thinks="apart", robbed=True))]:
@@ -279,9 +287,16 @@ def second():
     got = looked("Maya wants nine", click(1), put(14, "nine"), now=maya); check("and a text field the word", got[1] == put(14, "nine"), got)
     got = looked("Gift wrap it", put(13, True), put(13, "false"), now={13: dict(selected=False)}); check("a box is ticked by clicking it, and only if needed", got == [click(13), "so already"], got)
     got = looked("Save it", click(14, name="Save order")); check("the wrong number for the right name", got == [click(15, name="Save order")], got)
+    for want, has in (("Save as...", "Save"), ("Save", "Don't save"), ("Save as", "Don't save"), ("Don't save", "Save as"), ("Speichern unter", "Speichern")):
+        got = looked(want, click(0, name=want), window=SimpleWin((B, has, None)))
+        check(f"asking for {want} never presses {has} instead", str(got[0]).startswith("stop: "), got)
     got = looked("New name", put(12, "Ada", name="Customer")); check("a field, not the label beside it", got == [put(8, "Ada", name="Customer")], got)
     got = looked("Set it", click(99, name="Send invoice"), click(99, name="Delete order"), click(3, name="Priya's mat order"), click(7, name="Save contact")); check("a control that is not there is not pressed, one that is found is, and so is a name in other words",
         got[0].startswith("stop: ") and got[1] == click(7, name="Delete order") and got[2] == click(3, name="Priya's mat order") and got[3].startswith("stop: "), got)
+    for want, has in (("Invoice 42", "Invoice 142, issue 42"), ("Version 2.2", "Version 2.3"), ("Order B13", "Order B133")):
+        got = looked(want, click(0, name=want), window=SimpleWin((B, has, None)))
+        check(f"the number matters in {want}, even with words in common", str(got[0]).startswith("stop: "), got)
+    got = looked("Invoice 42", click(0, name="Invoice 42"), window=SimpleWin((B, "Invoice 142", None), (B, "Invoice 42", None))); check("the exact name still wins", got == [click(1, name="Invoice 42")], got)
     page = Win(); page.tap = None; got = looked("Change Theo's order to nine.", click(2), put(10, "nine"), window=page); check("web pages are left to the model where only a form could tell", got == [click(2), put(10, "nine")], got)
     g = small.Guard(lambda: "Export everything.", (), pilot.Stop); fail = dict(do="fail", say="There is no export option in the File menu.")
     check("a command is not missing before somebody looked", "File" in (g.ending(fail, Win(), []) or "") and g.ending(fail, Win(), []) is None and g.nudges == 1)
