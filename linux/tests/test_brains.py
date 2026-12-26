@@ -343,12 +343,13 @@ def test_codex_trouble(cx, home, mode, said):
 
 
 @pytest.mark.parametrize("cli, name", [(claude, "Claude Code"), (codex, "Codex")])
-def test_provider_recovery_does_not_repeat_command_output(cli, name):
-    private = f"https://invalid.test/private?key={SECRET} /home/user/work"
+def test_provider_recovery_does_not_repeat_command_output(cli, name, tmp_path):
+    workspace = tmp_path / "private-workspace"
+    private = f"https://invalid.test/private?key={SECRET} {workspace}"
     for why in ("token " + private, "Usage limit " + private, "401 Unauthorized " + private,
                 "/usr/bin/env: 'node': No such file or directory " + private):
         said = str(cli.down(why))
-        assert all(x not in said for x in ("https", SECRET, "/home/", "invalid.test"))
+        assert all(x not in said for x in ("https", SECRET, str(workspace), workspace.name, "invalid.test"))
         if "401" in why:
             assert name in said and "Settings, Brain" in said and "Sign in" in said and "is signed out" not in said
         elif "node" in why:
