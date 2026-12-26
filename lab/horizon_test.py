@@ -1127,6 +1127,33 @@ class Turns(unittest.TestCase):
         self.assertFalse(horizon.chess("Win or draw in two moves", w, []))
         self.assertEqual(horizon.ending("You lost", "Play chess", [])[0], "done")
 
+    def test_timed_followup_needs_more_than_game_proof(self):
+        for task, missing in (("analyze the position at noon", "analysis"),
+                              ("review the game after dinner", "analysis"),
+                              ("report whether you win by checkmate or on time at my next break", "report"),
+                              ("tell me the score within half an hour", "report"),
+                              ("tell me the result", ""),
+                              ("report the result", "")):
+            w = Stage(True)
+            w.title = "Chess"
+            def click(row):
+                w.did.append(row["label"])
+                w.mark("Stalemate")
+            w.click = click
+            p, d = planner(w, lambda t: [dict(do="done", say="I won and scheduled it!", expect=[dict(shows="Stalemate")])] if w.did else play(w))
+            got = p.run("Play chess, then " + task, w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((got["status"], len(w.did)), ("unproven" if missing else "done", 1), (task, got))
+            self.assertIn("stalemate", got["say"].lower())
+            self.assertNotIn("I won", got["say"])
+            self.assertEqual("couldn't schedule" in got["say"], bool(missing))
+            if missing:
+                self.assertIn(missing, got["say"])
+
+    def test_play_speed_is_not_a_deadline(self):
+        for speed in ("a rapid time control", "blitz time controls", "my usual pace", "a classical time control", "5+3", "a ten minute time control"):
+            self.assertTrue(horizon.chess("Play chess at " + speed, None, []), speed)
+            self.assertFalse(horizon.chess("Play chess at " + speed + ", but stop by noon", None, []), speed)
+
     def test_verified_result_outweighs_the_planner(self):
         for result, want in (("You lost", "fail"), ("Stalemate", "done")):
             w = Stage(True)
