@@ -9,12 +9,14 @@
 No sign-in, no key, no setting of his is touched, and the clipboard is not used.
 """
 import collections
+import ctypes as c
 import functools
 import json
 import re
 import threading
 import time
 import unicodedata
+from urllib.parse import parse_qsl, urlsplit
 
 import page                                 # first: it decides how COM runs in this program
 import comtypes
@@ -24,6 +26,7 @@ import gecko
 import habits
 import undo
 from across import BROWSERS, COLUMN, GRID, ITEM, ROW, Across, Table, alike, flat
+from cues import JOINS
 from listen import whole
 from pilot import Stop
 from office import MANY, boxed, called, cut, letters, number
@@ -41,6 +44,8 @@ SLOW = 8000                                 # cells that may be asked for one by
 MOST = 2000                                 # cells that are typed into in one step
 PIECE = 5500                                # letters the planner gets at once
 QUOTES = str.maketrans("\u2018\u2019\u201c\u201d\u00a0", "''\"\" ")
+JOINED = JOINS + "\u31f0-\u31ff\uff66-\uff9f\U00020000-\U000323af"     # also small and half-width kana, and supplementary Han
+RUN = re.compile(f"[{JOINED}]+")
 DAYS = re.compile(r"(?i)\d{4}-\d\d?-\d\d?|\d\d?([/.-])\d\d?\1\d{2,4}|\d\d?:\d\d(:\d\d)?( ?[ap]m)?|[^\W\d]{3,9}\.? \d\d?(,? \d{4})?|\d\d?\.? [^\W\d]{3,9}( \d{4})?")
 KEPT = re.compile(r"(?i)\d+[/.: -]+\d+[\d/.: -]*( ?[ap]m)?")      # a date or a time the way the bar shows it
 
@@ -199,6 +204,57 @@ class Paper:
         self.text = "\n".join(self.lines)
 
 
+def document_tab(url):
+    """An empty name means the default tab. Missing or conflicting values for a named tab are ambiguous."""
+    address = urlsplit(url)
+    tabs = [v for part in (address.query, address.fragment) for k, v in parse_qsl(part, keep_blank_values=True) if k == "tab"]
+    if not tabs:
+        return ""
+    if len(tabs) == 1 and re.fullmatch(r"[\w.-]+", tabs[0]):
+        return tabs[0]
+    return None
+
+
+def joined_count(text):
+    """Windows ICU uses the dictionaries for the scripts it encounters, even in a mixed document."""
+    problem = Trouble("I could not separate the words in this writing, so I cannot give a word count")
+    try:
+        icu = c.CDLL("icu.dll", winmode=0x800)       # only the copy in System32
+        icu.ubrk_open.restype = c.c_void_p
+        icu.ubrk_open.argtypes = [c.c_int, c.c_char_p, c.c_wchar_p, c.c_int32, c.POINTER(c.c_int)]
+        for f in (icu.ubrk_next, icu.ubrk_getRuleStatus, icu.ubrk_close):
+            f.argtypes = [c.c_void_p]
+        icu.ubrk_close.restype = None
+    except (OSError, AttributeError):
+        raise problem from None
+    data, error = c.create_unicode_buffer(text), c.c_int()
+    it = icu.ubrk_open(1, b"", data, len(data) - 1, c.byref(error))       # UBRK_WORD, in UTF-16 units
+    if not it:
+        raise problem
+    try:
+        if error.value > 0:
+            raise problem
+        n = 0
+        while icu.ubrk_next(it) != -1:
+            if icu.ubrk_getRuleStatus(it) >= 100:        # number, letter, kana or ideograph, skipping punctuation
+                n += 1
+        if not n and any(x.isalnum() for x in text):
+            raise problem
+        return n
+    finally:
+        icu.ubrk_close(it)
+
+
+def word_count(text):
+    """Separate only the runs written without spaces. One-word, Ada's and 1,200.50 still count as one each."""
+    runs = RUN.findall(text)
+    n = 0
+    if runs:
+        n = joined_count("\n".join(runs))
+        text = RUN.sub(" ", text)
+    return n + sum(any(c.isalnum() for c in word) for word in text.split())
+
+
 class Gdocs:
     WHOLE = True                                # quick gets his words as they are: without its marks, -5 would be 5
     DO, PROMPT = {"gsheet", "gdoc"}, ""         # the planner is told in seen, and only while such a page is in front
@@ -231,6 +287,9 @@ For other questions about the text use page."""
     def key(url):
         """(address of the file, "spreadsheets" or "document", which sheet or tab of it), or nothing when it is no such page."""
         m = re.match(re.escape(HOST) + FILE, url or "")
+        if m and m[1] == "document":
+            tab = document_tab(url)
+            return (m[0], m[1], tab) if tab is not None else None
         part = m and (re.search(r"#(?:.*&)?gid=(\d+)", url) or re.search(r"[?&](?:gid|tab)=([\w.-]+)", url))
         return m and (m[0], m[1], part[1] if part else "")
 
@@ -334,6 +393,8 @@ For other questions about the text use page."""
         if still:
             return None
         base, kind, part = key
+        if kind == "document":
+            self.kept.pop(hwnd, None)             # a failed refresh must not leave the earlier copy in use
         if not ready and self.wrote[0] == key and time.time() - self.wrote[1] < 6:       # Google may not have saved those yet, and what is missing would be put in twice
             ready = lambda t, cells=self.wrote[2]: all(bool(t.text(*at)) == bool(v) for at, v in cells.items())
         url = f"{base}/htmlview" + (f"#gid={part}" if part else "") if kind == "spreadsheets" else f"{base}/mobilebasic" + (f"?tab={part}" if part else "")
@@ -342,7 +403,12 @@ For other questions about the text use page."""
         def got(side):
             nonlocal last, again, end
             if not side.doc or side.loading() or "/htmlview" not in side.url and "/mobilebasic" not in side.url:
+                last = None
                 return None
+            if kind == "document":
+                saved = urlsplit(side.url)._replace(query="", fragment="").geturl()
+                if saved != base + "/mobilebasic" or document_tab(side.url) != part:
+                    raise Trouble("Google did not show the saved copy of this document tab")
             text, had = whole(side.doc), last
             last = text
             if text != had or not text.strip(EMPTY + " \n"):        # it is still coming in
@@ -366,7 +432,10 @@ For other questions about the text use page."""
         with gecko.raised(self.host, window):
             found = self.aside(window, url, got, 20 if ready else 12)
         window.steady()
-        self.kept[hwnd] = key, time.time(), window.glimpse(), found
+        if kind == "document" and self.fits(window) != key:
+            raise Trouble("the document tab changed while I was reading it")
+        if found is not None:
+            self.kept[hwnd] = key, time.time(), window.glimpse(), found
         return found
 
     def opened(self):
@@ -812,7 +881,7 @@ For other questions about the text use page."""
             raise Trouble('count is "words" for the saved text of this tab')
         self.host.private()
         paper = self.whole(window, lambda t: True)       # what he just wrote need not change the way the page looks
-        n = sum(any(c.isalnum() for c in word) for word in paper.text.split())
+        n = word_count(paper.text)
         return f"I counted {n} word{'s' if n != 1 else ''} in the saved text of this tab."
 
     def gdoc_find(self, window, step):
@@ -820,7 +889,14 @@ For other questions about the text use page."""
         if not want or len(want) > 200:
             raise Trouble("give the words to look for, at most 200 letters")
         self.host.private()
-        rule = re.compile(r"(?<!\w)" + re.escape(want.translate(QUOTES)) + r"(?!\w)", re.I)
+        # A comma or point between digits is part of the number. A sentence can still end with it.
+        left = "" if RUN.match(want[0]) else rf"(?<![^\W{JOINED}])"
+        right = "" if RUN.match(want[-1]) else rf"(?![^\W{JOINED}])"
+        if want[0].isdecimal():
+            left += r"(?<!\d)(?<!\d[.,])"
+        if want[-1].isdecimal():
+            right += r"(?!\d|[.,]\d)"
+        rule = re.compile(left + re.escape(want.translate(QUOTES)) + right, re.I)
         found, out = 0, []
         for n, line in enumerate(self.whole(window, lambda t: True).lines, 1):
             for m in rule.finditer(line.translate(QUOTES)):
