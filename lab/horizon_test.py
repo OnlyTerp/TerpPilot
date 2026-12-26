@@ -1136,6 +1136,8 @@ class Turns(unittest.TestCase):
                               ("don't tell me the result at noon", ""),
                               ("never analyze the position at closing time", ""),
                               ("tell me the score within half an hour", "report"),
+                              ("tell me the result at the time limit", "report"),
+                              ("report who won within the time remaining", "report"),
                               ("tell me the result", ""),
                               ("report the result", "")):
             w = Stage(True)
@@ -1159,12 +1161,19 @@ class Turns(unittest.TestCase):
             self.assertFalse(horizon.chess("Play chess at " + speed + ", but stop by noon", None, []), speed)
 
     def test_real_deadlines_survive_clock_settings_and_reports(self):
-        for suffix in ("finish at closing time", "stop at my usual bedtime", "pause at the agreed time",
+        for suffix in ("finish at closing time", "stop at my usual bedtime", "stop at the time limit",
+                       "finish within the time remaining", "pause at the agreed time",
                        "at 5+3, but stop at dinner", "at a rapid time control, but finish at closing time",
                        "report the result at noon, but finish at closing time"):
             self.assertFalse(horizon.chess("Play chess, " + suffix, None, []), suffix)
         for suffix in ("at 5+3, then play again", "at 5+3 or start a rematch", "at 5+30pm"):
             self.assertFalse(horizon.Match(Stage(True), "Play a new game of chess " + suffix).start, suffix)
+
+    def test_repaired_game_keeps_its_report_without_a_second_launch(self):
+        w = Stage(True)
+        self.assertFalse(horizon.Match(w, "Play a new game of chess", allow_start=False).start)
+        game = horizon.Match(w, "Play chess, then report the result at noon", allow_start=False)
+        self.assertEqual(game.followup.reminder("Stalemate")[0]["at"], "12:00")
 
     def test_clocks_only_schedule_a_clear_request_for_a_result(self):
         for rest in ("don't report the result at noon", "report the score within an hour",
@@ -1569,6 +1578,58 @@ class ChessReminders(unittest.TestCase):
                 else:
                     self.assertIn(got["status"], ("unproven", "stopped"), got)
                     self.assertNotRegex(said, r"i (?:saved|scheduled|set)\b")
+
+    def test_opening_the_board_keeps_the_original_noon_request(self):
+        for expired in (False, True):
+            with self.subTest(expired=expired), patch.object(self, "now", self.now):
+                w, board = Stage(), Stage(True)
+                w.title, w.url = "Home", "https://practice.invalid/home"
+                w.rows[1]["label"] = "Games"
+                events, questions = [], []
+
+                def click(row):
+                    w.did.append(row["label"])
+                    if len(w.did) == 1:
+                        self.now = self.expected["at"] + (1 if expired else -60)
+                        w.title, w.url, w.rows = "Chess", board.url, board.rows
+                        w.mark("Your turn")
+                    else:
+                        w.mark("Stalemate")
+
+                def plan(text):
+                    if not w.did:
+                        return [dict(do="click", id=1), dict(do="look")]
+                    if len(w.did) == 1:
+                        # A timer suggested *after* navigation is still premature.
+                        return [{"do": "timer", "at": "12:00", "for": "White won"}, *play(board)]
+                    events.append(("proof", w.words))
+                    return [dict(do="done", expect=[dict(shows="Stalemate")])]
+
+                def approve(what, chosen):
+                    events.append(("approve", w.words))
+                    questions.append(what.lower())
+                    return True
+
+                def save(step, expected):
+                    events.append(("save", dict(step), dict(expected)))
+                    return True
+
+                w.click = click
+                p, d = planner(w, plan)
+                p.services["timer"] = lambda step, page: events.append(("dispatch", step))
+                p.approve, p.save_game_reminder = approve, save
+                got = p.run("Play chess, then tell me the result at noon", w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, ["Games", "Square " + PLAY[0]], got)
+                self.assertEqual(events, [("proof", "Stalemate")] + ([] if expired else [
+                    ("approve", "Stalemate"), ("save", self.step, self.expected)]), got)
+                if expired:
+                    self.assertEqual(got["status"], "unproven", got)  # no rollover to tomorrow
+                else:
+                    for part in self.step.values():
+                        self.assertIn(part.lower(), questions[0])
+                    self.assertEqual(got["status"], "done", got)
+                    self.assertIn("reminder", got["say"].lower())
+                    self.assertNotRegex(got["say"].lower(), r"stalemate|draw|white won")
 
     def session(self):
         from pathlib import Path
