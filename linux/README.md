@@ -51,7 +51,8 @@ The dry run previews the package commands. Setup asks before installing packages
 Keep the checkout in place. The menu entry and `~/.local/bin/terppilot` use it.
 
 **Try typing first.** Choose `none` for voice to skip the microphone and speech downloads. Finish the welcome screens and type **open Files**.
-Short commands work without a model. For longer jobs, [choose a brain](#choose-the-brain). To add speech later, rerun `./install.sh` and choose `local` for voice.
+Short commands work without a model. For longer jobs, [choose a brain](#choose-the-brain). To add speech later, run `./install.sh --voice local`.
+On a rerun, pressing Enter at the brain prompt or using `--yes` keeps your saved choice. Use `--brain none` to turn planning off.
 Check the microphone and speech lines in `./terppilot doctor` before trying Talk. If a window's controls are missing after enabling accessibility, sign out and back in and reopen the app.
 
 ### Omarchy and Hyprland

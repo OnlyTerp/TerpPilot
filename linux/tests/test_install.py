@@ -1,4 +1,5 @@
 """install.sh, remove.sh, update.sh and the launcher, with a home of their own. No package manager and no download is ever really started: stand-ins write down what they were told."""
+import json
 import os
 import re
 import shutil
@@ -155,6 +156,57 @@ def test_explicit_none_differs_from_no_brain_option(pc):
     assert auto.returncode == off.returncode == 0
     assert "It would save: brain unchanged" in auto.stdout
     assert "It would save: brain none" in off.stdout
+
+
+@pytest.mark.parametrize("saved, cli, args, answers, path, expected, ears", [
+    ("server", "", [], "\nlocal\n", "home", "server", ""),
+    ("server", "claude", ["--voice", "local"], "", "xdg", "server", ""),
+    ("none", "codex", ["--yes"], "", "external", "none", ""),
+    ("none", "claude", ["--yes", "--voice", "none"], "", "home", "none", "off"),
+    ("server", "", [], "5\nnone\n", "home", "none", "off"),
+    ("none", "codex", ["--yes", "--brain", "chatgpt", "--voice", "none"], "", "xdg", "chatgpt", "off"),
+    (None, "codex", ["--yes", "--voice", "none"], "", "home", "chatgpt", "off"),
+    (None, "", ["--yes", "--voice", "none"], "", "home", None, "off"),
+    (None, "claude", ["--yes", "--brain", "none", "--voice", "none"], "", "external", "none", "off"),
+])
+def test_installer_brain_choice(pc, tmp_path, saved, cli, args, answers, path, expected, ears):
+    """Run the real settings writer. Leave package installation, health probes and speech downloads to stand-ins."""
+    venv = tmp_path / "external venv"
+    py = venv / "bin/python"
+    py.parent.mkdir(parents=True)
+    py.write_text('''#!/bin/bash
+if [[ $1 == -I && $2 == -m && $3 == terp.doctor && $4 == --set ]]; then
+    exec "$PYTHON" -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from terp import doctor; sys.exit(doctor.main(sys.argv[2:]))' "$SOURCE" "${@:4}"
+fi
+exit 0
+''')
+    py.chmod(0o755)
+
+    def python(root, stand_in):
+        (root / "usr/bin/python3").symlink_to(py)
+        if cli:
+            stand_in(cli)
+
+    env = dict(TERPPILOT_VENV=str(venv), PYTHON=sys.executable, SOURCE=str(TOP))
+    config = tmp_path / "home with a space/.config/terppilot"
+    if path == "xdg":
+        config = tmp_path / "custom config/terppilot"
+        env["XDG_CONFIG_HOME"] = str(config.parent)
+    elif path == "external":
+        config = tmp_path / "other home/config"
+        env["TERPPILOT_HOME"] = str(config.parent)
+    file = config / "settings.json"
+    old = {}
+    if saved:
+        old = dict(brain=saved, ears="off", server_model="saved", server_address="http://127.0.0.1:11434/v1", server_key="MY_KEY", thinker="server")
+        config.mkdir(parents=True)
+        file.write_text(json.dumps(old))
+    r = pc("pacman", "--no-system", *args, say=answers, desktop="XFCE", wayland=False, before=python, extra=env)
+    assert r.returncode == 0, r.all
+    want = dict(old, ears=ears)
+    if expected is not None:
+        want["brain"] = expected
+    assert json.loads(file.read_text()) == want, r.all
 
 
 def test_help_and_list(pc):

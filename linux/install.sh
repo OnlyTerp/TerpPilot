@@ -7,7 +7,7 @@
 #   ./install.sh --brain local --address http://127.0.0.1:8080/v1 --model MODEL --yes
 #   ./install.sh --brain api --address https://openrouter.ai/api/v1 --key OPENROUTER_API_KEY --model vendor/model --yes
 #
-#   --brain WHAT    claude, chatgpt, api, local or none (short commands only)
+#   --brain WHAT    claude, chatgpt, api, local or none (short commands only). On a rerun the default is to keep your choice.
 #   --voice WHAT    local (speech becomes text on this PC) or none (typing)
 #   --key NAME      the NAME of the environment variable that holds your key, never the key itself
 #   --maker WHAT    openai or anthropic: whose way of talking the address understands
@@ -184,13 +184,19 @@ if ((!keep)); then
     if [[ -z $brain ]]; then
         say 'What should do the thinking?'
         note 'Short commands need nothing. For whole jobs, the text of the window in front goes to what you choose.'
-        default=none; have codex && default=chatgpt; have claude && default=claude
-        if [[ $default == none ]] && ((yes || dry)); then
+        saved=$config/terppilot/settings.json
+        [[ -z ${TERPPILOT_HOME:-} ]] || saved=$TERPPILOT_HOME/config/settings.json
+        if [[ -e $saved || -L $saved ]]; then
+            default=unchanged                    # a saved server, for example, is not one of the menu words
+        else
+            default=none; have codex && default=chatgpt; have claude && default=claude
+        fi
+        if [[ $default == unchanged && -n $voice ]] || { [[ $default == none ]] && ((yes || dry)); }; then
             note 'Leaving the brain setting unchanged. Use --brain none for short commands only.'
         else
             choose "$default" 'claude|your Claude plan, through Claude Code' 'chatgpt|your ChatGPT plan, through Codex' 'local|a model on this PC or in your network: Ollama, LM Studio, llama.cpp, vLLM' \
                 'api|a service with a key, paid per use' 'none|nothing: only short commands, such as "open Firefox" and "click Save"'
-            brain=$answer
+            [[ $answer == unchanged ]] || brain=$answer
         fi
     fi
     if [[ -z $voice ]]; then
