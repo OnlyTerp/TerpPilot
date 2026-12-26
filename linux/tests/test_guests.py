@@ -150,6 +150,144 @@ def test_switching_it_off_locks_everybody_out(pc):
     assert pc.ask("look")["ok"] and len(pc.questions) == 1                               # now it is asked
 
 
+@pytest.mark.parametrize("point", ["before entry", "during entry", "before work", "before result"])
+def test_revoking_a_posted_job_always_stops_it(pc, monkeypatch, point):
+    """The UI says working before the worker reaches the admission check."""
+    pc.in_()
+    ready, release = threading.Event(), threading.Event()
+    got = []
+
+    def block():
+        ready.set()
+        assert release.wait(5)
+
+    if point == "before entry":
+        current = pc.d.current
+
+        def pause():
+            if threading.current_thread().name == "job":
+                block()
+            return current()
+
+        monkeypatch.setattr(pc.d, "current", pause)
+    elif point == "during entry":
+        enter = pc.desk.guests.enter
+
+        def midway(who, program):
+            ask = enter(who, program)
+
+            def delayed(p):
+                result = ask(p)
+                block()
+                return result
+
+            return delayed
+
+        monkeypatch.setattr(pc.desk.guests, "enter", midway)
+    elif point == "before work":
+        def just_before_work(goal, **kwargs):
+            block()
+            return kwargs["work"]()
+
+        monkeypatch.setattr(pc.app.parts.pilot, "run", just_before_work)
+    else:
+        look = guests.Work.look
+
+        def delayed_result(self, *args):
+            result = look(self, *args)
+            assert result.view
+            block()
+            return result
+
+        monkeypatch.setattr(guests.Work, "look", delayed_result)
+
+    thread = threading.Thread(target=lambda: got.append(pc.ask("look")))
+    thread.start()
+    try:
+        assert ready.wait(3)
+        assert pc.app.state()["phase"] == "working"
+        pc.settings.set(agents=False)
+        pc.settings.set(agents=True)   # a fresh grant is needed even after a quick toggle
+    finally:
+        release.set()
+        thread.join(5)
+    assert got and got[0]["status"] == "stopped" and "view" not in got[0]
+    assert not pc.desk.theirs and not pc.order.did
+    assert not pc.desk.guests.let
+    assert pc.ask("look")["ok"] and len(pc.questions) == 1
+
+
+def test_old_guest_cannot_deliver_a_late_event_or_response(pc, monkeypatch):
+    pc.in_()
+    calls, events, received = [], [], []
+    monkeypatch.setattr(pc.app, "request", lambda *args, **kwargs: calls.append(kwargs) or object())
+    monkeypatch.setattr(pc.app, "cancel", lambda job: None)    # the worker is still in flight
+    pc.desk._request("look", "visitor", done=received.append, group=pc.desk.guests,
+                     told=lambda kind, more: events.append((kind, more)))
+    call, = calls
+    call["told"]("waiting", {})
+    pc.settings.set(agents=False)
+    pc.settings.set(agents=True)
+    call["told"]("step", {"text": "secret value"})
+    call["told"]("hold", {"question": "secret question"})
+    answer = Outcome("unproven", "private outcome")
+    answer.picture = "private picture"
+    call["done"](answer)
+    call["done"](answer)
+    assert events == [("waiting", {})]
+    assert len(received) == 1 and received[0].status == "stopped"
+    assert "private" not in str(guests.answer(received[0])) and not pc.desk.theirs
+
+
+def test_revoked_guest_gets_the_count_but_no_window_or_step_details(pc, monkeypatch):
+    pc.in_()
+    ready, got = threading.Event(), []
+    wait = guests.Work.wait
+
+    def checking(self, *args, **kw):
+        ready.set()
+        return wait(self, *args, **kw)
+
+    monkeypatch.setattr(guests.Work, "wait", checking)
+    t = threading.Thread(target=lambda: got.append(pc.act({"do": "click", "name": "Save order"},
+                         {"do": "wait", "shows": "never", "seconds": 15}, {"do": "click", "name": "Gift wrap"})))
+    t.start()
+    try:
+        assert ready.wait(4)
+    finally:
+        pc.settings.set(agents=False)
+        t.join(5)
+    reply, = got
+    assert pc.order.did == ["press Save order"]
+    assert reply["status"] == "stopped" and "1 step ran" in reply["say"]
+    assert set(reply) == {"ok", "status", "say", "ms"} and "Save" not in reply["say"]
+
+
+def test_revoked_launch_can_be_in_flight_without_a_confirmed_step(pc, monkeypatch):
+    pc.in_()
+    dispatched, release = threading.Event(), threading.Event()
+    got = []
+
+    def opening(self, step):
+        assert step.act == "open"
+        dispatched.set()
+        assert release.wait(4)
+        raise guests.Halt()     # the wait for the first window was interrupted
+
+    monkeypatch.setattr(guests.Work, "one", opening)
+    t = threading.Thread(target=lambda: got.append(pc.act({"do": "open", "app": "Editor"})))
+    t.start()
+    try:
+        assert dispatched.wait(3)
+        pc.settings.set(agents=False)
+    finally:
+        release.set()
+        t.join(5)
+    reply, = got
+    assert reply["status"] == "stopped" and "0 steps ran" not in reply["say"]
+    assert "may have" in reply["say"] and "Editor" not in reply["say"]
+
+
 def test_nonwait_active_goal_is_stopped_and_noted(pc, tmp_path):
     pc.in_()
     pc.yes = None
@@ -351,8 +489,24 @@ def test_check(pc):
 
 # ---- stop, turns, limits, the bar, what is written down ----
 
-def test_the_bar_shows_it_and_stop_ends_it(pc):
+def test_the_bar_shows_it_and_stop_ends_it(pc, monkeypatch):
     pc.in_()
+    # Let the worker win the race with the loop's next idle snapshot.
+    # At the first press the bar must already say who is in control.
+    pressed, seen = threading.Event(), []
+    begin, press = pc.app._begin, pc.order.press
+
+    def start(*args, **kw):
+        begin(*args, **kw)
+        pressed.wait(2)
+
+    def first(row):
+        seen.append(pc.app.state())
+        press(row)
+        pressed.set()
+
+    monkeypatch.setattr(pc.app, "_begin", start)
+    monkeypatch.setattr(pc.order, "press", first)
     got = []
     t = threading.Thread(target=lambda: got.append(pc.act({"do": "click", "name": "Save order"}, {"do": "wait", "shows": "never", "seconds": 15}, {"do": "click", "name": "Gift wrap"})))
     t.start()
@@ -362,6 +516,7 @@ def test_the_bar_shows_it_and_stop_ends_it(pc):
     pc.app.stop()
     t.join(5)
     assert got[0]["status"] == "stopped" and "1 step ran" in got[0]["say"] and "press Gift wrap" not in pc.order.did
+    assert seen[0]["phase"] == "working" and seen[0]["source"] == "claude-code"
 
 
 def test_the_user_comes_first(pc):

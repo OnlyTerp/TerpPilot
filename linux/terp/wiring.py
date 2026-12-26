@@ -254,7 +254,10 @@ class Parts:
 
     def _keys(self) -> Any:
         from .hotkeys import Hotkeys
-        k = Hotkeys(lambda: self.app.key(True), lambda: self.app.key(False), self.app.escape)
+        source = object()                           # distinct from a hold sent by the command line
+        k = Hotkeys(lambda: self.app.key(True, source), lambda: self.app.key(False, source), self.app.escape)
+        k.cancel = lambda: self.app.cancel_key(source)
+        k.changed = lambda: self.app.came("keys")
         k.use(self.settings.get("hotkey") or "")
         for why in k.why:
             log.info("keys: %s", core.cut(why, 120))

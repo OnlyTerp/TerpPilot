@@ -157,6 +157,7 @@ class Talk:
         self.tell = dict(heard=heard, level=level, state=state, note=note, cut=cut, half=half)
         self.lock, self.turns = threading.RLock(), threading.Lock()
         self.live = self.muted = self.held = self.paused = False
+        self._release: threading.Timer | None = None
         self.trouble, self.shown, self.doing, self.levelled = "", "off", "", 0.0
         self.echo, self.cancel, self.before = Echo(), Cancel(), collections.deque(maxlen=20)
         self.mic: mic_.Mic | None = None
@@ -254,8 +255,10 @@ class Talk:
         self.line.put(self._open)
 
     def stop(self) -> None:
-        self.live = self.held = False
-        self.answers = 0
+        with self.lock:
+            self._release = None
+            self.live = self.held = False
+            self.answers = 0
         self.trouble = self.doing = ""
         self.tongue.hush()
         self.paused = False
@@ -295,11 +298,14 @@ class Talk:
 
     def press(self) -> None:
         """The key is held: everything counts until release(), however long the pauses are."""
-        if self.held or self.closed:
-            return
+        with self.lock:
+            if self.closed or self.held and self._release is None:
+                return
+            self._release = None
+            if not self.live and not self.held:
+                self.answers += 1
+            self.held, self.doing = True, "hearing"
         self._cut_in()
-        self.held, self.doing = True, "hearing"
-        self.answers += 0 if self.live else 1
         self.ears.warm()
         self.ears.reset()
         for frame in list(self.before):                 # people begin to talk while they press
@@ -310,13 +316,17 @@ class Talk:
         self._show()
 
     def release(self) -> None:
-        if not self.held:
-            return
-
         def later():                                    # and let go on the last word
-            self.held = False
-            self.ears.hold(False)
-        threading.Timer(.18, later).start()
+            with self.lock:
+                if self._release is timer:
+                    self._release = None
+                    self.held = False
+                    self.ears.hold(False)
+        with self.lock:
+            if not self.held or self._release is not None:
+                return
+            self._release = timer = threading.Timer(.18, later)
+        timer.start()
 
     def change(self, **settings) -> None:
         old, self.settings = self.settings, {**self.settings, **settings}

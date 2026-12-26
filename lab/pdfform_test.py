@@ -73,6 +73,17 @@ def facts():
     for value, source in [("Ada Byron", "My name is Ada Lovelace"), ("03/05/1990", "born March 4th, 1990"), ("San Francisco", "94110"), ("NY", "I live in California"), ("415-555-0198", "415-555-0199"), ("Bob", "My name is Bob"), ("3", "two cats"), ("12", ""),
                           ("1991", "born March 4th, 1990"), ("ada@example.com", "My name is Ada Lovelace"), ("US citizen", "I live in California")]:
         check(f"not known: {value!r} from {source!r}", not pdfform.proved(value, source, known))
+    form = Fake(blanks=[pdfpage.Blank("text", [], name="Cost", most=4)])
+    for v in ("12.50", "-1250", "$-125", "(125)", "12,50", "1250-"):
+        got = pdfform.Pdfform(None).sorted(form, pdfform.Copy(b"", "", "x"), [{"n": 1, "value": v, "from": v}], [("HE SAYS NOW", v)])
+        check(f"{v} keeps its point or sign, or stays out", got == ({}, ["Cost has room for 4 letters only, so I left it empty."]), got)
+    for source in ("12.50", "price: 12,50", "-1250", "$-1250", "(1250)", "1250-", "12/50"):
+        got = pdfform.Pdfform(None).sorted(form, pdfform.Copy(b"", "", "x"), [{"n": 1, "value": "1250", "from": source}], [("HE SAYS NOW", source)])
+        check(f"the model already shortened {source} to 1250: leave it out", not got[0], got)
+    for value, source in (("1250", "1250"), ("-125", "-125"), ("1.25", "$1.25"), ("4155550199", "(415) 555-0199"), ("021341234", "02134-1234")):
+        check(f"kept: {value} from {source}", pdfform.proved(value, source, source))
+    check("the minus is missing from the model's quote too", not pdfform.proved("1250", "1250", "Cost: -1250"))
+    check("a grouped amount keeps its decimal mark", all(not pdfform.proved("125050", s, s) for s in ("1 250.50", "1,250.50", "1.250,50")))
 
 
 # ---- blanks, and what is written into them -------------------------------------------------------------------
@@ -113,6 +124,7 @@ def paper():
     R = pdfpage.Form(made.rental()); p.ask(R, pdfform.Copy(b"", "", "x"), said); check("where they cannot be mixed up both are told", '"CA" (California); "NY" (New York)' in asked[-1] and '"0" (single); "1" (married)' in asked[-1], asked[-1])
     # too long for its blank
     small = lambda most, value: (raw := made.pdf([(made.text((50, 700, "Entry")), [made.box(120, 696, 300, 712, "T1", f"/MaxLen {most}")])]), p.sorted(pdfpage.Form(raw), pdfform.Copy(raw, "", "x"), [{"n": 1, "value": value, "from": value}], [("HE SAYS NOW", value)]))[1]
+    check("a phone and a ZIP still fit without their marks", small(10, "(415) 555-0199")[0] == {1: "4155550199"} and small(9, "02134-1234")[0] == {1: "021341234"})
     long = [(15, "Anna Maria Huber"), (14, "Jean-Luc Picard"), (9, "Main St. 12"), (7, "J. R. Kim"), (4, "J. Li")]; got = [small(*x) for x in long]; check("a name is not written in one word to make it fit, he hears that it is too long", got == [({}, [f"Entry has room for {n} letters only, so I left it empty."]) for n, _ in long], got)
     got = [small(n, v)[0].get(1) for n, v in ((8, "03/04/1990"), (9, "123-45-6789"), (18, "NL91 ABNA 0417 1643 00"), (6, "K1A 0B1"), (9, "04 Mar 1990"), (3, "U.S.A."))]; check("a date, a number and an IBAN still go in without their marks", got == ["03041990", "123456789", "NL91ABNA0417164300", "K1A0B1", "04Mar1990", "USA"], got)
     # filled in before by a program that leaves the drawing to whoever shows it
