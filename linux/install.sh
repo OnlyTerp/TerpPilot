@@ -2,7 +2,9 @@
 # Sets TerpPilot up for the person who runs it. Running it again repairs or changes a setup, and goes on where a cut-off one stopped.
 #
 #   ./install.sh                                              asks what you want
+#   ./install.sh --brain none --voice none                    short commands only, by typing
 #   ./install.sh --brain claude --yes                         your Claude plan, no questions
+#   ./install.sh --brain chatgpt --voice none                 use Codex, keep typing
 #   ./install.sh --brain local --yes                          nothing leaves this PC. Finds Ollama, LM Studio, llama.cpp or vLLM by itself
 #   ./install.sh --brain local --address http://127.0.0.1:8080/v1 --model MODEL --yes
 #   ./install.sh --brain api --address https://openrouter.ai/api/v1 --key OPENROUTER_API_KEY --model vendor/model --yes
@@ -13,6 +15,7 @@
 #   --key NAME      the NAME of the environment variable that holds your key, never the key itself
 #   --maker WHAT    openai or anthropic: whose way of talking the address understands
 #   --yes           no questions: also installs the missing system packages, for which sudo may want your password
+#                   First setup defaults to Claude Code, then Codex, then none. A saved choice of none keeps planning off.
 #   --keep          leaves your settings as they are
 #   --autostart     starts TerpPilot when you sign in
 #   --uinput        lets your user make a keyboard and a mouse of its own. Only for desktops where nothing else works. It says what that means and asks
@@ -183,6 +186,17 @@ there() {                                       # is what a row brings here alre
 }
 
 # ---- what to run on. First, so that all questions come before the long wait ----
+have_cli() {
+    # Same places as terp/brains/program.py:find, before Python is necessarily available.
+    local found dir
+    found=$(type -P "$1")
+    [[ -f $found && -x $found ]] && return 0
+    for dir in "$HOME"/{.local/bin,.claude/local,.npm-global/bin,.bun/bin,.volta/bin,.local/share/pnpm,bin} \
+               "$sys"/{usr/local/bin,usr/bin,bin,snap/bin,home/linuxbrew/.linuxbrew/bin} "$HOME"/.nvm/versions/node/v*/bin; do
+        [[ -f $dir/$1 && -x $dir/$1 ]] && return 0
+    done
+    return 1
+}
 settings() { "$venv/bin/python" -I -m terp.doctor "$@"; }
 if ((!keep)); then
     if [[ -z $brain ]]; then
@@ -193,7 +207,7 @@ if ((!keep)); then
         if [[ -e $saved || -L $saved ]]; then
             default=unchanged                    # a saved server, for example, is not one of the menu words
         else
-            default=none; have codex && default=chatgpt; have claude && default=claude
+            default=none; have_cli codex && default=chatgpt; have_cli claude && default=claude
         fi
         if [[ $default == unchanged && -n $voice ]]; then
             note 'Leaving the brain setting unchanged. Use --brain none for short commands only.'
@@ -204,7 +218,8 @@ if ((!keep)); then
         fi
     fi
     if [[ $brain == none ]]; then
-        note 'Short commands only. To use Codex later, choose ChatGPT under Settings, Brain, or run ./install.sh --brain chatgpt.'
+        note 'Short commands only. Installing a CLI later leaves planning off. To enable it, choose a model in Settings under Brain.'
+        note 'To keep typing, run ./install.sh --brain claude --voice none or ./install.sh --brain chatgpt --voice none.'
     fi
     if [[ -z $voice ]]; then
         say 'How do you want to talk to it?'
@@ -372,7 +387,7 @@ official() {                                    # somebody else's own installer:
     hash -r; PATH=$PATH:$HOME/.local/bin
 }
 plan() {                                        # program, name, its installer, the maker's page
-    have "$1" || [[ -x $HOME/.local/bin/$1 ]] && return
+    have_cli "$1" && return
     say "$2: your plan is reached through it"
     if ((dry)); then note "It would offer the maker's own installer, $3"; return; fi
     if ! have curl; then note "It is not here. The maker's page says how to get it: $4"; return; fi

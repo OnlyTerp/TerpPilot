@@ -154,6 +154,41 @@ def test_fresh_setup_without_a_cli_saves_short_commands_only(pc):
     auto = pc("dnf", "--dry-run", "--yes", "--voice", "none")
     assert auto.returncode == 0 and "It would save: brain none, voice none" in auto.stdout
     assert "--brain chatgpt" in auto.stdout and "pip install" not in auto.stdout
+    assert "--brain claude" in auto.stdout
+
+
+@pytest.mark.parametrize("cli,brain", [("claude", "claude"), ("codex", "chatgpt")])
+@pytest.mark.parametrize("folder", ["PATH", ".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin",
+                                     ".local/share/pnpm", "bin", ".nvm/versions/node/v22.1.0/bin", "/snap/bin", "/usr/local/bin"])
+def test_setup_finds_installed_cli_without_starting_it(pc, tmp_path, monkeypatch, cli, brain, folder):
+    from terp.brains import program
+    home = tmp_path / "home with a space"
+    monkeypatch.setenv("HOME", str(home))
+
+    def installed(root, stand_in):
+        if folder == "PATH":
+            stand_in(cli)
+        else:
+            at = root / folder.lstrip("/") if folder.startswith("/") else home / folder
+            at.mkdir(parents=True, exist_ok=True)
+            stand_in("fake-cli")
+            (at / cli).symlink_to(tmp_path / "bin/fake-cli")
+            assert (folder if folder.startswith("/") else str(at)) in program.folders()
+
+    r = pc("dnf", "--dry-run", "--no-system", "--yes", "--voice", "none", before=installed)
+    assert r.returncode == 0 and f"It would save: brain {brain}, voice none" in r.stdout, r.all
+    assert "offer the maker's own installer" not in r.stdout and not re.search(r"^(?:claude|codex|fake-cli) ", r.log, re.M)
+
+
+def test_setup_ignores_unusable_cli_files(pc, tmp_path):
+    home = tmp_path / "home with a space"
+    for folder in (".local/bin", ".npm-global/bin"):
+        (home / folder).mkdir(parents=True)
+    (home / ".local/bin/claude").mkdir()
+    (home / ".local/bin/codex").write_text("not executable")
+    (home / ".npm-global/bin/claude").symlink_to(home / "missing")
+    r = pc("dnf", "--dry-run", "--yes", "--voice", "none")
+    assert r.returncode == 0 and "It would save: brain none, voice none" in r.stdout, r.all
 
 
 def test_explicit_none_differs_from_no_brain_option(pc, tmp_path):
@@ -194,10 +229,15 @@ def test_setup_preview_keeps_the_address_and_key_private(pc):
     ("server", "claude", ["--voice", "local"], "", "xdg", "server", ""),
     ("none", "codex", ["--yes"], "", "external", "none", ""),
     ("none", "claude", ["--yes", "--voice", "none"], "", "home", "none", "off"),
+    ("none", ".local/bin/claude", ["--yes", "--voice", "none"], "", "home", "none", "off"),
+    ("server", ".local/bin/codex", [], "\nnone\n", "home", "server", "off"),
     ("none", "claude", ["--yes", "--keep", "--voice", "local"], "", "home", "none", "off"),
     ("server", "", [], "5\nnone\n", "home", "none", "off"),
     ("none", "codex", ["--yes", "--brain", "chatgpt", "--voice", "none"], "", "xdg", "chatgpt", "off"),
     (None, "codex", ["--yes", "--voice", "none"], "", "home", "chatgpt", "off"),
+    (None, ".local/bin/claude", ["--yes", "--voice", "none"], "", "home", "claude", "off"),
+    (None, ".nvm/versions/node/v22.1.0/bin/codex", [], "\nnone\n", "home", "chatgpt", "off"),
+    (None, ".local/bin/codex", ["--yes", "--brain", "none", "--voice", "none"], "", "home", "none", "off"),
     (None, "", ["--yes", "--voice", "none"], "", "home", "none", "off"),
     (None, "", [], "\nnone\n", "home", "none", "off"),
     (None, "claude", ["--yes", "--brain", "none", "--voice", "none"], "", "external", "none", "off"),
@@ -217,7 +257,12 @@ exit 0
 
     def python(root, stand_in):
         (root / "usr/bin/python3").symlink_to(py)
-        if cli:
+        if "/" in cli:
+            path = tmp_path / "home with a space" / cli
+            path.parent.mkdir(parents=True)
+            stand_in("fake-cli")
+            path.symlink_to(tmp_path / "bin/fake-cli")
+        elif cli:
             stand_in(cli)
 
     env = dict(TERPPILOT_VENV=str(venv), PYTHON=sys.executable, SOURCE=str(TOP))
@@ -236,12 +281,14 @@ exit 0
         file.write_text(json.dumps(old))
     r = pc("pacman", "--no-system", *args, say=answers, desktop="XFCE", wayland=False, before=python, extra=env)
     assert r.returncode == 0, r.all
+    assert not re.search(r"^(?:claude|codex|fake-cli) ", r.log, re.M) and "maker's page" not in r.stdout
     want = dict(old, ears=ears, brain=expected)
     assert json.loads(file.read_text()) == want, r.all
 
 
 def test_help_and_list(pc):
-    assert "--dry-run" in pc("apt", "--help").stdout
+    help_text = pc("apt", "--help").stdout
+    assert all(x in help_text for x in ("--dry-run", "--brain none", "--brain chatgpt", "--brain claude", "keep your choice"))
     for m in ("apt", "dnf", "pacman", "zypper", "apk"):
         names = pc(m, "--list").stdout.split()
         assert len(names) > 15 and len(names) == len(set(names)) and "-" not in names

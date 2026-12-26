@@ -54,9 +54,11 @@ Keep the checkout in place. The menu entry and `~/.local/bin/terppilot` use it.
 This turns off planning and skips microphone setup and speech downloads. Finish the welcome screens and type **open Files**.
 To add speech later, run `./install.sh --voice local`. For longer jobs, [choose a brain](#choose-the-brain).
 
-On a fresh install, `--yes` chooses Claude Code if available, then Codex, and otherwise saves short commands only.
-On a rerun, pressing Enter at the brain prompt or using `--yes` keeps your saved choice. To use Codex later, select **ChatGPT** in **Settings → Brain**
-or run `./install.sh --brain chatgpt --voice none` to keep typing. Include `--brain` whenever you supply a model, address, key name or maker.
+On a fresh install, pressing Enter at the brain prompt or using `--yes` chooses Claude Code if installed, then Codex, then short commands only.
+Setup checks `PATH` and the same locations as the app, including `~/.local/bin`. On a rerun, the default keeps your saved choice.
+If you chose `none`, installing a CLI later leaves planning off. To turn it on, choose **Claude Code** or **ChatGPT** (Codex) in **Settings → Brain**.
+To do that from the terminal and keep typing, use `./install.sh --brain claude --voice none` or `./install.sh --brain chatgpt --voice none`.
+Include `--brain` whenever you supply a model, address, key name or maker.
 
 Check the microphone and speech lines in `./terppilot doctor` before trying Talk. If a window's controls are missing after enabling accessibility, sign out and back in and reopen the app.
 
