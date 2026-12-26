@@ -82,6 +82,9 @@ def counts():
         n.lately(0); on = n.on; n.on = lambda: (setattr(n, "on", on), do(), True)[-1]; tell(n, "open Discord"); check(f"{what}, while a request is being counted: it is not written behind that", n.written() and not n.rows and not n.path.exists(), n.rows)
     n.switch(True)
     tell(n, "open Discord"); tell(n, "undo that", []); check("what he takes back at once does not count", not n.rows, texts(n))
+    at = ago(1, 9)
+    for goal in ("open OBS", "mute", "open OBS", "undo that"): tell(n, goal, at=at)
+    check("twice in one minute: undo takes back the last one", texts(n) == ["open OBS", "mute"], texts(n)); n.lately(0)
     tell(n, "open Discord"); check("what is kept: the minute and those words, nothing else", file(n) == dict(rows=[[int(time.time()) // 60 * 60, "open Discord"]], no=[]) or abs(file(n)["rows"][0][0] - time.time()) < 120, file(n))
     t = time.perf_counter(); [n.quick("play the next song on spotify") for _ in range(1000)]; check("it costs nothing while he speaks", time.perf_counter() - t < 1)
     h.addons["habits"].close(); n.close()
@@ -148,6 +151,7 @@ def offers():
     step = n.quick("set up the second one"); h.terppilot.guest = object(); check("nor another program", refused(lambda: n.serve(step)) and made() == ([], [])); h.terppilot.guest = None
     h.s.job = (1, "", [], Fake(waits=True)); check("nor a schedule", refused(lambda: n.serve(step)) and made() == ([], [])); h.s.job = (1, "", [], None)
     check("only a clear one", not any(n.quick(x) for x in ("set it up", "set up the third one", "set up the printer", "the second one", "yes", "no, set up the first one", "don't set up the first one")) and n.quick("set the first one up") and n.quick("no to the second one")["act"] == "no")
+    check("a no after his greeting still counts", not n.quick("Hey Terp, no, set up the second one") and (n.quick("Hey Terp, no to the second one") or {}).get("act") == "no")
     said = n.serve(step); x = hb.state["schedules"]; check("his words set it up", len(x) == 1 and x[0]["request"] == "open my calendar" and x[0]["at"] == "09:00" and x[0]["next"] > time.time() and "Scheduled" in said, (said, x))
     check("through the file of habits.py", json.loads(hb.path.read_text("utf-8"))["schedules"] == x and [o["kind"] for o in n.offers()] == ["routine"], n.offers())
     n.offered = ["x"]; tell(n, "scroll down", [dict(do="scroll")]); check("after something else, the first one is no offer any more", not n.quick("set up the first one"))

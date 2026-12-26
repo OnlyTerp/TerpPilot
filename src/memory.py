@@ -20,6 +20,7 @@ import reflex
 import sent
 import tongue
 import undo
+import when
 import words
 from pilot import place, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
@@ -154,6 +155,14 @@ def key(goal):
 def american(text):
     """His ears write "favourite colour" one day and "favorite color" the next, and "e-mail" as two words."""
     return re.sub(r"\be mail", "email", re.sub(r"\b(fav|col|neighb|flav|harb)our", r"\1or", " ".join(words.clean(text))))
+
+
+def birthday(note):
+    """Whose birthday, only for two dates: "on May 3" replaces "May 2", not "a holiday"."""
+    if "birthday" in note.casefold() and (m := re.fullmatch(r"(?:(?:the )?user's|my|our|his|their) ((?:[\w']+ )*birthday) is (.+)", american(note))):
+        day = when.DAY.fullmatch(m[2])
+        if day and (day["mon"] or day["mon2"]):
+            return m[1]
 
 
 def topic(note):
@@ -299,7 +308,8 @@ class Memory:
         if not one(step.get("note")):
             raise Trouble("there was nothing to remember")
         note = self.his(one(step["note"]))
-        old = [n for n in self.notes.all(True) if topic(note) and topic(n) == topic(note) and n.casefold() != note.casefold()]
+        kind, who = topic(note), birthday(note)
+        old = [n for n in self.notes.all(True) if n.casefold() != note.casefold() and (kind and topic(n) == kind or who and birthday(n) == who)]
         self.change(step, [note], old)
         step.update(note=note, **(dict(instead=old[0]) if old else {}))
 
@@ -349,7 +359,8 @@ class Memory:
             held = counted and not self.uncount()
             gone = had
         else:
-            gone = [n for n in had if one(n).casefold() == one(step.get("note")).casefold()]
+            note = str(step.get("note") or "").strip().casefold()
+            gone = [n for n in had if n.casefold() == note]         # lines he wrote himself may differ only after 400 letters
             if not gone:
                 raise Trouble(f"there is no note {str(step.get('note'))[:80]!r}")
             if not (words.about(gone[0]) & words.about(said) or re.search(r"(?i)\b(?:forget|memory|remember|notes?)\b", said) or tongue.rid(said)):
@@ -679,13 +690,19 @@ class Memory:
 
     def clicked(self, d):
         """His own click in the panel, so nothing is asked."""
-        do, note, to = d.get("do"), one(d.get("note")), one(d.get("to"))
+        do, note, to = d.get("do"), d.get("note"), one(d.get("to"))
         with self.lock:
             if do == "forget all":
                 recalls.clicked(self, d)
             elif do == "change" and note:         # an empty line is a note he deleted
-                self.notes.save([x for x in (to if one(n) == note else n for n in self.notes.all(True)) if x])
-                self.host.know("They changed what you know about them. " + (f"It is now: {to}" if to else f"Forget this: {note}"))
+                had = self.notes.all(True)
+                if note in had:                 # exactly as shown: two long lines may differ only at the end
+                    left = [n for n in had if n != note]
+                    full = one(d.get("to"), None)
+                    if full and not any(n.casefold() == full.casefold() for n in left):
+                        left.insert(had.index(note), full)
+                    self.notes.save(left)
+                    self.host.know("They changed what you know about them. " + (f"It is now: {to}" if to else f"Forget this: {one(note)}"))
             elif do == "add" and to:
                 self.notes.add(to)
                 self.host.know(f"They told you this about themselves: {to}")
