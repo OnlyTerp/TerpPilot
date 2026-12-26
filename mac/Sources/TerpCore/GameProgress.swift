@@ -14,16 +14,21 @@ enum ChessMatch {
     private static let strategy = Rule(#"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?\#(count)"#, .caseInsensitive)
     private static let endpoint = #"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?\#(number)\b|\#(count))"#
     private static let numberedEnd = Rule(#"\b(?:until|through|up to|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +\#(endpoint)"#, .caseInsensitive)
+    // A handoff when the match is over still requires a verified result.
+    private static let afterGame = Rule(#"\b(?:stop|pause|halt|quit|hand (?:it|control) back) (?:when|once|after|at|on) "# +
+        #"(?:(?:(?:the |this |our )?(?:chess )?(?:match|game)|it)(?: ends| finishes|['’]s over| is over)?|checkmate|stalemate|(?:you|we|i) (?:win|lose|draw)(?: or (?:win|lose|draw))?)"# +
+        #"(?=$|[,.!?]| (?:and|but)\b)"#, .caseInsensitive)
+    private static let wholeGame = Rule(#"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$"#, .caseInsensitive)
     // "On your fifth move develop a knight" gives advice within the game.
     private static let onMove = Rule(#"\bon (?:the |my |your )?(?:\#(number)[- ]){1,5}move\b"#, .caseInsensitive)
     private static let handBack = Rule(#"\b(?:and|then) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:take over|play (?:the )?rest)|hand (?:it|control) back)\b"#, .caseInsensitive)
-    private static let tactic = Rule(#"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade)(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only on \#(endpoint)"#, .caseInsensitive)
+    private static let tactic = Rule(#"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) \#(endpoint)"#, .caseInsensitive)
     private static let carryOut = Rule(#"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b"#, .caseInsensitive)
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
-        let command = notALimit.replace(line, " ")
+        let command = afterGame.replace(wholeGame.replace(notALimit.replace(line, " "), " "), " ")
         // Remove analysis before looking for a limit. A stopping clause
         // takes priority over advice about what to do on a certain move.
         guard play.has(line), !handBack.has(command) else { return false }
