@@ -1604,12 +1604,16 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if not place:
             return self.filed(paths, str(to), here)
         names, url = ", ".join(os.path.basename(p) for p in paths), getattr(window, "url", "")
-        on = next((r["label"] for r in [row or {}] + self.under(window, place) if r.get("label")), "")
-        if not self.host.approve(f"Drop {names if len(paths) < 4 else f'{len(paths)} files'} on {on[:60] or 'the page'} in {getattr(window, 'title', '') or window.app}", names[:500]):
+        where = lambda: (next((r["label"] for r in [row or {}] + self.under(window, place) if r.get("label")), ""), getattr(window, "title", "") or window.app)
+        on, title = where()
+        if not self.host.approve(f"Drop {names if len(paths) < 4 else f'{len(paths)} files'} on {on[:60] or 'the page'} in {title}", names[:500]):
             raise Declined("the user said no, so no file was dropped")
-        place, same = self.find(window, to)[0], self.unchanged(window)      # it can have moved while he was asked
+        same = self.unchanged(window)           # reads the window again: the same number can belong to another chat by now
         if getattr(window, "url", "") != url:
             raise Trouble("another page is showing now, so no file was dropped")
+        place, row = self.find(window, to)
+        if where() != (on, title) or getattr(window, "url", "") != url:
+            raise Trouble("the place changed while he was asked, so no file was dropped")
         trip = carry.Trip(window.at["window_id"], self.going, self.show, paths)
         trip.set()
         if not trip.carry([(place[0], place[1] + n) for n in (12, 8, 4, 0)], patience=1.5):        # a page that is behind says it late

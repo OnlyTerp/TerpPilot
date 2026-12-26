@@ -922,7 +922,7 @@ def tail(text, n):
 
 
 # "Sure, why not", "yeah, no problem": there is a no in it, and it is none
-AGREES = re.compile(r"(?i)(?:^|[\s,.!]++)(?:why not|no (?:problem|worries)(?: at all)?)(?:[\s,]+(?:man|bro|dude|terp ?pilot|terp|thanks|thank you))?[\s.!?]*$")
+AGREES = re.compile(r"(?i)(?:^|[\s,.!]++)(?:(why not)|no (?:problem|worries)(?: at all)?)(?:[\s,]+(?:man|bro|dude|terp ?pilot|terp|thanks|thank you))?[\s.!?]*$")
 DOUBTS = re.compile(r"^(?:(?:um|uh|er|oh|hey|wait|what|well|okay|ok|so|and) )*(?:are )?you(?:'re)? (?:sure|send|delete|confirm)\b")       # "you sure?", and the word service leaves out the mark
 
 # Every word of these may stand in a yes, and together they are none, or a yes to something else. The question stays open, and he only has to say it again
@@ -970,7 +970,7 @@ def drawn(word):
 
 def asks_back(text):
     """Is this a short question of his about ours: "you sure?", "send it?", "which one?"?"""
-    return len(clean(text)) < 7 and ("?" in text or bool(DOUBTS.match(" ".join(clean(text)))))
+    return len(clean(text)) < 7 and (bool(tongue.QUESTION.search(tongue.tidy(text))) or bool(DOUBTS.match(" ".join(clean(text)))))
 
 
 def verdict(text):
@@ -984,7 +984,7 @@ def verdict(text):
     if DOUBTS.match(" ".join(clean(text))):
         rest = re.split(r"[.,;:!?\u2026\u2014]++\s+", text, maxsplit=1)[1:]
         return False if rest and verdict(rest[0]) is False else None          # "You sure? No!"
-    text = AGREES.sub("", tongue.spared(text))
+    text = AGREES.sub(lambda m: "?" if "?" in m[0] and not m[1] else "", tongue.spared(tongue.tidy(text)))          # "yes, no problem?" asks, "yes, why not?" agrees
     said = [w for w in clean(text) if w not in FILLER]
     if not said:
         return None
@@ -995,7 +995,7 @@ def verdict(text):
         return False
     meant = re.sub(r"\band do it$", "do it", re.sub(r"\b(definitely|absolutely) so$", r"\1", re.sub(r"\bdo so$", "do it", " ".join(clean(text)))))          # "yes, and do it" asks for no more than was asked
     whole = " ".join(w for w in meant.split() if w not in ("uh", "um", "er", "oh", "well", "hey", "please", "man", "bro", "terp", "terppilot"))
-    if "?" in text or not WHOLE.match(meant) or NOT_QUITE.search(whole) or GOES_ON.search(whole) or SURE_IT.match(text):
+    if tongue.QUESTION.search(tongue.tidy(text)) or not WHOLE.match(meant) or NOT_QUITE.search(whole) or GOES_ON.search(whole) or SURE_IT.match(text):
         return None
     for n in (3, 2, 1):
         if " ".join(said[:n]) in YES and set(said[n:]) <= AFTER_YES:

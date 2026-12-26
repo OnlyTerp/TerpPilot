@@ -406,7 +406,10 @@ class React:
                Counter((kind, bare(name), spot(kind, name, at)) for kind, name, at, _ in scene if not (pages.inside(at, row["at"]) and words.plain(name) in own)))
         holds = now == self.known and not any(r["role"] in ("Edit", "ComboBox") for r in page.body)
         if not holds:
+            address = page.url
             page.steady()
+            if site(page.url) != site(address) or "spot" in row and page.url != address:
+                raise Trouble("another page is showing now, so I stopped waiting")
             self.known = now
             self.stakes(page)
             if overlay.puzzle(page.body):
@@ -740,11 +743,16 @@ class React:
         pilot, scene, web = self.host.terppilot, None, not isinstance(page, Pane)
         if "spot" in row:                       # only a place in the picture: whatever lies there has to be harmless as well
             (x, y), scene = row["spot"], self.scene(page)
-            hits = [q for q in scene if pages.ROLES.get(q[0]) in reflex.PRESSABLE | {"CheckBox"} and q[2][0] <= x < q[2][2] and q[2][1] <= y < q[2][3]]
+            hits = [q for q in scene if pages.ROLES.get(q[0]) in reflex.PRESSABLE | {"CheckBox"} and pages.holds_spot(q[2], x, y)]
             if not hits:
-                self.unchanged(page, row, scene)
+                if not self.unchanged(page, row, scene):
+                    # A new button can cover the spot during the full reading, even without navigation.
+                    def target(items):
+                        return [(kind, name, at) for kind, name, at, _ in items if pages.inside(at, row["at"]) or pages.holds_spot(at, x, y)]
+                    if target(scene) != target(self.scene(page)):
+                        raise Trouble("what was there changed during the last look, so I did not press it")
                 self.before = self.rest(page, row)
-                if says := next((name for _, name, at, _ in scene if pages.inside(at, row["at"]) and len(name.split()) < 7 and (risky(name) or STAKES.search(name))), ""):
+                if says := next((name for _, name, at, _ in scene if (pages.inside(at, row["at"]) or pages.holds_spot(at, x, y)) and (risky(name) or STAKES.search(name))), ""):
                     raise Trouble(f"what turned that colour says {words.shown(says)[:80]!r}, so I did not press it")
                 pilot.check()
                 page.tap(x, y, pause=PAUSE)
