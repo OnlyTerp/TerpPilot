@@ -105,7 +105,12 @@ def numbers():
                                                  ("invoice 42", "Invoice No. 142, issue 42", 0), ("invoice 42", "Invoice No 42, issue 142", 1), ("invoice 42", "Invoice number 142, issue 42", 0),
                                                  ("order B13", "Order C13", 0), ("order B13", "Order B13", 1), ("order B13", "Order B14, issue 13", 0), ("version 2.2", "Version 2_2", 1),
                                                  ("version 2 2", "Version 2.2.1", 0), ("2.2", "Version 2.2.1", 0), ("version 2.2.1", "Version 2.2.1 notes of 12 May", 1),
-                                                 ("invoice 42", "Invoice 42 2026-03-05", 1), ("order B13", "Order B13 2025", 1), ("version 2 2", "Version 2.2.2025", 0),
+                                                 ("invoice 42", "Invoice 42 2026-03-05", 1), ("order B13", "Order B13 2025", 1), ("version 2", "Version 2 2025", 0),
+                                                 ("invoice 42", "Invoice 42 2025", 1), ("order 42", "Order 42 2025", 1), ("room 2", "Room 2 2025", 0), ("version 2 2", "Version 2.2.2025", 0),
+                                                 ("invoice 42", "Invoice_42_2026-03-05.pdf", 1), ("invoice 42", "Invoice 42, 2026-03-05.pdf", 1), ("invoice 42", "Invoice_142_2026-03-05.pdf", 0),
+                                                 ("invoice 42", "Invoice 42 29/02/2028", 1), ("invoice 42", "Invoice 42 12/31/2026", 1), ("invoice 42", "Invoice 42 2026-02-29", 0),
+                                                 ("version 2.2", "Version 2.2 2025", 0), ("version 2.2", "Version 2.2 2026-13-05", 0), ("version 2.2", "Version 2.2 2026-03/05", 0),
+                                                 ("version 2.2", "Version 2.2.1_2026-03-05", 0), ("version 2.2", "Version 2.2.2026-03-05", 0), ("version 2.2", "Version 2.2 2028-02-29", 1),
                                                  ("version 2 2", "version 2 2 2025", 0), ("version 2 2", "Version 2.2 2026-03-05", 1),
                                                  ("version 2 2", "Version 2.2 notes of 12 May", 1), ("version 2.2", "Version 22", 0), ("budget 2025", "Budget Q3 2025", 1), ("budget 2025", "Budget 2026", 0), ("order B13", "Order B133", 0), ("rider42", "rider142", 0),
                                                  ("room 12", "open room 120 at 12", 0), ("the lease", "Lease 7", 1), ("page 2 of report 7", "Report 7, page 2", 1), ("invoice 42", "Invoice", 0)], lambda c: words.same_numbers(c[0], c[1]) == bool(c[2]))
