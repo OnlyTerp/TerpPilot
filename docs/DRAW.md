@@ -35,6 +35,14 @@ In Paint it draws things and plain shapes, not whole diagrams: say "Open Paint a
 | "Again." "Why?" "Back." "Skip this." | As with a patient friend |
 | "Do this one for me." "Do the rest." | It takes over |
 
+### With the keyboard alone
+
+"Show me how to change the theme with the keyboard." You get one key or shortcut at a time, all in words: which control has the focus, what to press, and where you landed. It goes on only when the window says that the focus moved or the step is done, and it presses nothing itself. While a guide is open, ask for the same with the keyboard and it starts over that way.
+
+A shortcut comes from the window if the window names one for that control. One that only the AI model knows is called a guess. Otherwise it is Tab and the arrows, and always so for a control that deletes, sends or buys. If the step itself is a shortcut that can do that, it warns you first. A window that does not name its controls cannot be done this way, and it says so.
+
+Tried with a stand-in for the window and the model, not yet in real programs, and with no screen reader. A screen reader has keys of its own, which may change what a key does.
+
 ## Follow a video
 
 "Follow this video with me." It stops a YouTube video after each step. If you do it in a program, it points at the place there and goes on when you did it. With cooking or a guitar, say "next". "Again", "go back a step", "skip this one" and "which step is this?" work too, and "let it play" ends the stops. It needs a video with captions.

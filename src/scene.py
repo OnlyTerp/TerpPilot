@@ -474,10 +474,10 @@ def ringed(shapes):
 class Scene:
     """One drawing in the making: knows what is where, so that arrows find their boxes and words stay off each other."""
 
-    def __init__(self, frames, scale=1.0, units=None, board=False):
+    def __init__(self, frames, scale=1.0, units=None, board=False, large=1.0):
         self.frames, self.scale, self.units, self.board = frames, scale, units or {}, board      # board: there is a dark plate behind it
         w, h = frames["screen"][2] / scale, frames["screen"][3] / scale
-        self.e = scale * (max(1, min(1.7, h / 760, w / 1140)) if board else max(1, min(1.25, h / 1080)))      # one unit of pen and type
+        self.e = scale * (max(1, min(1.7, h / 760, w / 1140)) if board else max(1, min(1.25, h / 1080)) * large)      # one unit of pen and type. large: he wants our words on his screen bigger; a board is as big as it can be already
         self.thick, self.notes, self.noting = 1, set(), False           # thick: how much more pen than usual; notes: labels that name something, which get more air
         self.at, self.words, self.dots, self.own, self.views, self.round, self.n = {}, [], [], {}, {}, {}, 0      # dots: points along every line drawn, which words keep off; own: the same for each shape
 

@@ -7,23 +7,28 @@ What it asks before it does it, what goes where, and what it does with your acco
 Code decides, not the AI model, and there is no switch to turn it off. It asks before it
 
 - sends, posts, replies, buys, deletes, installs or allows something, or signs you out
+- goes on with another brain when your plan is used up
+- sends a [note to your phone](PHONE.md#a-note-to-your-phone), with the add-on for it
+- presses a button on a web page that books, rents, starts a trial, cancels an order or a booking, applies for something, signs, or goes on with an account such as Google
 - types into a terminal, because there every line can run
+- types several lines into an app where a new line may send them, such as WhatsApp
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
 - restarts or shuts down the PC, starts a program file, or ends an app by force
 - turns off Wi-Fi or Bluetooth, or changes which programs start with Windows
-- repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, and only you can answer that
+- repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, or for the password of one, and only you can answer that
 - replaces a file, puts one in the Recycle Bin, or copies, moves or renames many
+- closes several browser tabs at once, or unlocks, opens or closes a door through [your Home Assistant](HOME.md#what-it-does-and-does-not)
 - drops a file on a page, or uploads one you did not name
 - empties cells, deletes rows or columns, or replaces more than ten filled cells of a spreadsheet, or puts in a formula that reaches outside the file
 - uses a tool of a [server you connected](PRIVACY.md#only-when-you-ask-for-it): every time if the tool may change or send something or would be given something private you did not say, and now and then if it only looks something up. It has to believe what a server says about its own tools, so connect only servers you trust
 
-It knows the words on such buttons in the six languages it can listen in.
+It knows the words on such buttons in English and in the 31 other languages of its settings, whichever you chose. No native speaker has checked them. Of a plain OK or Yes it goes by the question above it: [more about that](LANGUAGES.md#risky-buttons).
 
 **A whole list, one yes.** For "unsubscribe from all of these", the question shows every item. Your yes counts for those and no others. If it presses a button for each of them, it shows up to 30 at a time and asks for each part. What a single press would do without asking, a list does without asking too, up to 200 times, if the button says something harmless such as "Like" or "Save". Before it presses many buttons whose words it does not know, it asks.
 
-**One thing goes out without asking:** a message to your own Claude, Codex or Antigravity app, when you named the app or the chat and the words are yours. A link, an address, a long number or more than a few words that you did not say, and you see it first. If that chat is closed, the message waits up to 12 hours. It goes out by itself only if the chat opens within ten minutes. Later it asks again.
+**One thing goes out without asking:** a message to your own Claude, Codex, Antigravity or T3 Code app, when you named the app or the chat and the words are yours. A link, an address, a long number or more than a few words that you did not say, and you see it first. In T3 Code only the name of the thread counts, or that it is this one, right where you say whom it is for. If that chat is closed, the message waits up to 12 hours. It goes out by itself only if the chat opens within ten minutes. Later it asks again.
 
-Two more things to know. A file you name yourself is attached without another question, and some pages upload it at once. And a routine or something you showed it still asks at each step that needs a yes.
+Three more things to know. A file you name yourself is attached without another question, and some pages upload it at once. An ordinary link that only leads to another page, such as a help page on how to delete an account, is mostly opened without a question. And a routine or something you showed it still asks at each step that needs a yes.
 
 **How it asks.** The bar turns amber and shows exactly what would be sent or done. Say yes or no, or click. Half a sentence is no yes, and neither is one that does not fit the question: words about deleting do not count when it asks whether to send, and a yes to only one does not count for a whole list. It asks again then, or leaves the question open. While somebody can be heard from the PC, a yes takes a click or a key, and so does a yes to something that cannot be taken back while OBS is live (that one has a switch in Settings). Where Windows does not let it listen to what the PC plays, it cannot tell, and a yes out of the loudspeakers can count: use headphones there, or click. A yes that comes before you can have read something that cannot be taken back is asked once more: with a click, and in quiet mode, where the question is not read to you, a spoken one too. No answer is a no: after about a minute in a call, five minutes without one, and 30 if the screen is locked as well. Beside a screen reader, or with one key or a resting mouse for the answer, it waits at least ten. If a spoken yes is clearly softer than you usually are, it asks you to say it again, louder. If it sounds like another voice in the room, it takes a click. That finds a reason to doubt, but it cannot prove who spoke. Your yes counts only for what was on the screen then: if another row got selected or the text changed meanwhile, that yes no longer counts.
 
@@ -58,7 +63,9 @@ To keep TerpPilot out of the picture, switch off "Show in recordings and streams
 
 ### What this does not protect from
 
-It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and a "Next" that sends something without a word about it is not recognised. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
+It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and it asks about a "Next" when the part of the page that shows has card boxes, a total with a chosen way to pay, or words such as "by clicking you agree to pay". Any other "Next" that sends or orders something without a word about it is not recognised. A button with an unusual name can be missed as well. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
+
+**Add-ons** run inside TerpPilot with your rights. The questions above guard what TerpPilot does, and what an add-on has it do. They do not guard what an add-on does by itself with your files, programs or the internet. Read [what its permissions hold back and what not](ADDONS.md#what-the-permissions-hold-back-and-what-not) before you switch on one that somebody else wrote.
 
 ## Privacy: what goes where
 
@@ -75,6 +82,6 @@ It never asks for the password of an account, and never copies or sends a sign-i
 - **Claude:** Anthropic asks products built on Claude to use an API key: choose `use = "api"` in the settings file. If you signed in to Claude Code with your own plan, it uses that, under your agreement with Anthropic. A key in the Windows variable `ANTHROPIC_API_KEY` comes first, though: Claude Code then bills every call to it. TerpPilot tells you so when it starts, and in Settings.
 - **ChatGPT:** OpenAI allows this kind of sign-in for local and open-source apps, and not for commercial or hosted services. If you build a product on TerpPilot, use an API key or [Sign in with ChatGPT](https://developers.openai.com/siwc).
 - **Voice:** the live voice uses a part of Codex that OpenAI marks as experimental. It can change or stop working at any time. The local voice does not depend on it.
-- **API keys:** the settings file holds the name of an environment variable, never the key itself. A key written there by mistake is refused, and not shown again.
+- **API keys:** the settings file holds the name of an environment variable, never the key itself. Setup does not take what looks like a key itself, and does not keep it. One that was written there by mistake is refused, and not shown again. The key stands in Windows' own variables, where every program that runs as you can read it.
 
 Found a hole in any of this? [SECURITY.md](../SECURITY.md) says how to report it privately.
