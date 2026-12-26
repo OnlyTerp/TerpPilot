@@ -107,6 +107,37 @@ public enum Gate {
         let says = box.label + " " + box.hint + " " + plain(box.label + " " + box.hint)
         return shellBox.has(says) || editor.has(s.bundle) && (launcher.has(says) || box.label.isEmpty && !(box.kind.holdsText && searchy.has(box.hint)))
     }
+    /// Only the user's held dictation can use an editor's placeholder as evidence.
+    /// A terminal can also report an empty text area. Never use the field's value.
+    static func isEditor(_ s: Screen) -> Bool { editor.has(s.bundle) }
+    private static let editorText = Rule(#"(?:chat input|chat message|message input|code editor|source (?:code )?editor|editor content)"#, .caseInsensitive)
+    private static let editorSearch = Rule(#"(?:find|search)(?: field| text| in (?:files?|editor|workspace))?"#, .caseInsensitive)
+    private static let otherInput = Rule(#"\b(?:passwords?|passphrase|passcode|secrets?|tokens?|credentials?|api[ -]?key|repl|debugger|palette|powershell|fish|cmd|ssh)\b"#, .caseInsensitive)
+    private static let editorPlaceholders: Set<String> = ["com.microsoft.vscode", "com.google.antigravity", "com.apple.dt.xcode", "com.exafunction.windsurf"]
+    static func editorInput(_ box: Row, bundle: String, description: String = "") -> Bool {
+        guard box.enabled, box.kind.holdsText, box.label != AXScreen.hidden else { return false }
+        let names = box.label + " " + box.hint + " " + description
+        let says = names + " " + plain(names)
+        guard !shellBox.has(says), !launcher.has(says), !otherInput.has(says) else { return false }
+        if box.kind == .field, editorSearch.full(box.label.flat.isEmpty ? box.hint.flat : box.label.flat) != nil { return true }
+        if !box.label.flat.isEmpty { return editorText.full(box.label.flat) != nil }
+        return editorPlaceholders.contains(bundle.lowercased()) && editorText.full(box.hint.flat) != nil
+    }
+
+    static func dictationField(_ s: Screen) -> Row? {
+        guard !s.isClosed, !isOwn(s.bundle), !shellApp.has(s.bundle) else { return nil }
+        if isEditor(s) {
+            if let ax = s as? AXScreen { return ax.editorField() }
+            guard let box = s.focused(), editorInput(box, bundle: s.bundle) else { return nil }
+            return box
+        }
+        guard let box = s.focused(), box.enabled, box.kind.holdsText, box.label != AXScreen.hidden,
+              !Pilot.needsYes(Step(["do": "type", "text": ""]), s) else { return nil }
+        return box
+    }
+    static func dictationRisk(_ s: Screen) -> String? {
+        dictationField(s) == nil ? "Choose an editable text box or a labeled code editor or chat input" : nil
+    }
     /// In an editor a shortcut can build, run or open the terminal, wherever the cursor is.
     private static func drives(_ keys: String, _ s: Screen) -> Bool { editor.has(s.bundle) && Chord(keys).map { !$0.mods.isDisjoint(with: [.cmd, .ctrl]) } ?? false }
 

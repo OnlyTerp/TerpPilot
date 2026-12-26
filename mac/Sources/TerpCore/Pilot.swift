@@ -2526,6 +2526,7 @@ public final class Pilot: @unchecked Sendable {
     private func rewrite(_ goal: String, _ old: String, _ target: Dictation.Target?) async -> Outcome {
         dropNumbers(); endGuide(); stopRolling()
         do {
+            guard target?.allowsRewrite != false else { throw Trouble("this field only accepts direct dictation") }
             guard let s = screen, target?.matches(s) != false, s.selection == old else { throw Trouble("that text is not selected any more") }
             emit(.thinking)
             let (new, gone) = try await Rewrite.ask(goal, old) { [self] q in
@@ -2539,6 +2540,7 @@ public final class Pilot: @unchecked Sendable {
             try check()
             guard let now = desktop.current(), now.key == s.key else { throw Trouble("you went to another window, so I left the text as it was") }
             guard target?.matches(now) != false else { throw Trouble("the selected text is in a different field") }
+            try target?.validateInsertion(new)          // replace can fall back to typing the result
             marking = old
             try await act(Step(["do": "replace", "text": new]), stillValid: { target?.matches(s) != false })
             return finish(.done, gone.isEmpty ? "Changed. Say undo that for the old text" : "Changed. Gone from it: \(Rewrite.some(gone))", aloud: !gone.isEmpty)
@@ -2582,4 +2584,6 @@ public final class Pilot: @unchecked Sendable {
 public extension Pilot {
     /// Would this step be held for a yes?
     static func needsYes(_ step: Step, _ s: Screen) -> Bool { Gate.risk(step, s, typed: nil) != nil }
+    /// Should direct hold-to-dictate stay out of this window or control?
+    static func dictationBlocked(_ s: Screen) -> Bool { Gate.dictationRisk(s) != nil }
 }

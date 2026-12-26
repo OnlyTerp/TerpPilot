@@ -541,6 +541,97 @@ import TerpCore
             t.prefs.language = .en
             t.typing = true; await wait(0.4); check("typing makes the bar take the keyboard", bar.isKeyWindow); shot("try-typing", bar); t.typing = false; await wait(0.3); check("and gives it back", !bar.isKeyWindow)
             t.start(); check("the shortcut is ours", !t.shortcutTaken)
+            check("the dictation shortcut is ours", !t.penTaken && t.penName == "⌃⌥D")
+            let malformed = try? JSONDecoder().decode(Preferences.self, from: Data(#"{"penShortcut":"invalid","buttonApprovals":true}"#.utf8))
+            check("a malformed shortcut never silently claims a key or resets manual approval", malformed?.penShortcut == -1 && malformed?.buttonApprovals == true)
+            t.prefs.penShortcut = 1
+            check("switching the dictation shortcut rebinds it", !t.penTaken && t.penName == "⌃⌥E")
+            t.prefs.penShortcut = 0
+            check("switching the dictation shortcut back works", !t.penTaken && t.penName == "⌃⌥D")
+            // No receipt at End. The reader can publish its first result and
+            // correction before the main actor receives either callback.
+            var finalWords: [String] = []
+            await t.demoListening()
+            var clearedDrafts = 0
+            t.request("dictation")
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            t.sendDraft("Stop", fromLink: true) { clearedDrafts += 1 }
+            check("typed and linked drafts stay put during call dictation",
+                  t.dictating && t.open && t.draftHint != nil && clearedDrafts == 0)
+            t.demoEndCall { finalWords.append($0) }
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            t.demoBuffer("Open male")
+            t.demoBuffer("Open Mail")
+            t.end()
+            await wait(2) { !t.open }
+            check("ending call dictation takes the delayed final words exactly once",
+                  !t.open && !t.dictating && finalWords == ["Open Mail"])
+            for cancel in ["stop", "mute", "lock"] {
+                await t.demoListening()
+                t.request("dictation")
+                t.demoEndCall { finalWords.append($0) }
+                switch cancel {
+                case "stop": t.stop()
+                case "mute": t.mute(); t.mute()
+                default: t.awayFromKeyboard()
+                }
+                t.demoBuffer("Discard this")
+                await wait(2) { !t.open }
+                check("\(cancel) revokes a draining call dictation", !t.open && finalWords == ["Open Mail"])
+            }
+            await t.demoListening()
+            t.demoBuffer("Open Calculator")
+            t.demoEndCall { finalWords.append($0) }
+            check("an ordinary call closes without submitting a command", !t.open && finalWords == ["Open Mail"])
+            // Model audio that was admitted before release, with no words yet.
+            // An empty call with no reader has nothing left to drain.
+            let (pendingRead, deliverRead) = AsyncStream<Void>.makeStream()
+            let heldReader = Task { for await _ in pendingRead {} }
+            await t.demoListening(reading: heldReader)
+            t.demoPenDown(at: 6)
+            check("no editable target leaves the call open without entering dictation",
+                  t.open && !t.dictating && t.line == t.ui("Click in a text box and try dictating again."))
+            t.demoRewritten {}
+            let stalePen = t.demoPenDown(at: 7, pending: true)
+            t.demoPenUp(at: 7.6)
+            check("release during the target check cancels only this press", t.open && !t.dictating && !t.canStopForTest)
+            let currentPen = t.demoPenDown(at: 8, pending: true)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            check("checking a dictation target keeps the draft", clearedDrafts == 0 && t.draftHint != nil)
+            t.demoResolvePen(stalePen)
+            check("an old target check cannot open the microphone for a new press",
+                  stalePen != nil && currentPen != nil && !t.dictating)
+            t.demoResolvePen(currentPen)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            t.demoPenUp(at: 8.8)
+            t.sendDraft("Meeting notes") { clearedDrafts += 1 }
+            check("neither holding nor releasing a key spends a draft", t.dictating && clearedDrafts == 0)
+            await wait(0.12)
+            check("an empty first poll is not the last transcript", t.open && t.dictating)
+            t.demoHear("Stop by the store")
+            deliverRead.finish()
+            await wait(3) { !t.dictating }
+            check("a transcript posted after release belongs to the held press",
+                  t.open && !t.dictating && t.line == t.ui("Click in a text box and try dictating again."))
+            t.demoPenDown(at: 10)
+            check("dictation key works while already listening", t.dictating && t.open)
+            t.demoTalkDown(at: 10.02); t.demoTalkUp(at: 10.05)
+            check("Talk cannot force dictation to finish early", t.open && t.dictating)
+            t.demoPenUp(at: 10.1)
+            check("short dictation tap keeps an open call alive", t.open && !t.dictating && t.line.contains("⌃⌥D"))
+            t.demoSpeechEnded()
+            t.demoPenDown(at: 11); t.demoPenUp(at: 10.1)
+            t.demoBuffer("First words")
+            await wait(0.45)
+            check("a delayed cut after narration keeps the first words of a newer hold", t.demoBuffered == "First words")
+            check("a stale key-up cannot end the next press", t.dictating && t.open)
+            t.sendDraft("Stop") { clearedDrafts += 1 }
+            t.demoPenUp(at: 12)
+            check("a cancelled live press cannot write on release", !t.open && !t.dictating && !t.canStopForTest)
+            check("manual Stop is still available in a draft", clearedDrafts == 1 && t.draftHint == nil)
+            t.sendDraft("Stop", fromLink: true) { clearedDrafts += 1 }
+            check("a manual retry clears a link once after dictation", clearedDrafts == 2)
+            t.hangUp()
             let old = Set(NSApp.windows.map(\.windowNumber))
             t.overlay.touch(CGRect(x: 300, y: 300, width: 120, height: 34), amber: false); t.overlay.mark(CGRect(x: 520, y: 290, width: 180, height: 50), "Search"); await wait(0.9)
             let glass = NSApp.windows.filter { !old.contains($0.windowNumber) && $0.isVisible }

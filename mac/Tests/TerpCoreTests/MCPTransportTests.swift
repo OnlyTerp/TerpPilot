@@ -109,10 +109,22 @@ private final class MemoryMCPStream: MCPStream, @unchecked Sendable {
         #expect(text == "found" && stream.sent.count == 4)
     }
 
+    @Test func theEmptyStringIsAnOpaqueCursor() async throws {
+        let stream = MemoryMCPStream([hello, page(2, ["save"], next: "".json), page(3, ["find"])])
+        let conn = connection(stream)
+        defer { conn.killNow() }
+        let result = await conn.refresh()
+        #expect(result.tools.map(\.name) == ["find"])
+        try #require(stream.sent.count == 3)
+        let next = try object(stream.sent[2])
+        #expect((next["params"] as? [String: String]) == ["cursor": ""])
+    }
+
     @Test func discoveryNeverPublishesAPartialOrAmbiguousCatalog() async {
         let first = page(2, ["find"], next: "PRIVATE".json)
-        let bad = ["null", "false", "7", "[]", "{}", "".json, String(repeating: "x", count: 32_769).json]
+        let bad = ["null", "false", "7", "[]", "{}", String(repeating: "x", count: 32_769).json]
         var cases = bad.map { [first, page(3, [], next: $0)] }
+        cases.append([first, page(3, [], next: "".json), page(4, [], next: "".json)])
         cases.append([first, page(3, ["find"])])
         cases.append([first, page(3, [], next: "B".json), page(4, [], next: "PRIVATE".json)])
         cases.append([first, #"{"jsonrpc":"2.0","id":3,"result":{"tools":{}}}"# + "\n"])
