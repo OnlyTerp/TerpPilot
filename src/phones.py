@@ -586,6 +586,10 @@ class Phones:
             elif not job.mine:
                 return
             elif kind == "step":
+                doing = getattr(job, "doing", None)
+                if doing and (action := m.get("do") or m.get("doing")) and doing in ("save", action):
+                    job.steps.pop()             # as in the bar: the end of a step replaces its beginning
+                job.doing = m.get("doing")
                 job.steps = [*job.steps[-199:], dict(text=str(m.get("text") or "")[:300], ok=bool(m.get("ok")))]
             elif kind == "hold":
                 says, who = f"{m.get('what')} {m.get('item')}", str(m.get("who") or "")

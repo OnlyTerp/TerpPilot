@@ -101,7 +101,7 @@ class Desk:
             r = s.errand(text.strip(), still=lambda: not self.locked() and self.begins(s), waits=True, back=back)
             if r.get("say") and r["status"] != "done" and (s.mode or s.state != "live"):         # as for what he types: "the second one" has to mean something
                 s.recent = (s.recent + [("assistant", r["say"])])[-8:]
-            return dict(status=str(r["status"]), say=privacy.scrub(str(r.get("say") or "")))
+            return dict(status=str(r["status"]), say=tongue.say(privacy.scrub(str(r.get("say") or ""))))
         finally:
             with self.lock:
                 self.text, self.back, self.shown = "", None, ""
@@ -151,7 +151,7 @@ class Desk:
         if kind == "working":
             line.saw(dict(t="working", text=self.text))
         elif kind == "step":
-            line.saw(dict(t="step", text=privacy.scrub(str(m.get("text") or "")), ok=bool(m.get("ok"))))
+            line.saw(dict(t="step", text=privacy.scrub(str(m.get("text") or "")), ok=bool(m.get("ok")), doing=m.get("doing"), do=m.get("do")))
         elif kind == "turn":                    # a password or a code that he has to type himself
             was, self.turned = self.turned, m.get("text") or ""          # the bar is told again each time it comes back
             self.turned and self.turned != was and line.saw(dict(t="step", text=f"{privacy.scrub(self.turned)} (at the PC)", ok=True))
