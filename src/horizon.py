@@ -74,6 +74,19 @@ CONDITION = re.compile(
     r"|(?:don['’]t|do not|never|not to|without) (?:finish(?:ing)?|complet(?:e|ing)|keep (?:on )?playing"
     r"|(?:play|continue|go)(?: all the way)? (?:through|until|till|to|past|beyond)))\b", re.I)
 EARLY_END = re.compile(r"\b(?:until|till) (?!(?:" + OWNER_STOP + "|" + GAME_END + "))", re.I)
+# A deadline is separate from the choice of ending. Scope bare "by" and
+# "before" to the game or a new clause so tactical advice stays intact.
+DEADLINE = re.compile(
+    r"\b(?:(?:no|not|never) (?:any )?(?:later than|longer than|past|beyond|after)|at (?:the )?(?:very )?latest"
+    r"|(?:is|as) (?:my |our |the )?(?:deadline|cut[- ]?off)|(?:deadline|cut[- ]?off) (?:is|of|at)"
+    r"|(?:at|past) (?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|noon|midnight|sunset|sunrise|dusk|dawn|(?:my|our) (?:next )?\w+))\b"
+    r"|(?:^|[.,;:!?] |\b(?:but|or|and|then|chess|game|match|checkmate|stalemate|repetition|agreement|insufficient material"
+    r"|be done|be finished|wrap (?:it )?up|finish|stop|pause|halt|quit|end) )"
+    r"(?:please )?(?:by(?! (?:checkmate|stalemate|repetition|agreement|insufficient material"
+    r"|using|playing|opening|controlling|developing|attacking|defending|castling)\b)|within"
+    r"|before(?! (?:moving|making|choosing|playing|castling|attacking|you move)\b)"
+    r"|(?:earlier|sooner) (?:if|when|once|than))\b", re.I)
+AWAY = re.compile(r"\bwhile (?:(?:i(?:'m| am)|we(?:'re| are)|you(?:'re| are)) )?(?:away|gone|out|busy|offline|asleep)\b", re.I)
 PHASE_LIMIT = re.compile(r"\b(?:(?:through|as far as|(?:stop|halt|pause|quit|end) (?:at|before|after)) (?:(?:(?:you|we|i|it) )?(?:reach|get to|come to|are at|arrive at) )?|to )(?:the |this )?(?:very )?(?:(?:start|beginning|middle) of\b|end of\b(?! (?:the |this |my |our )?(?:chess )?(?:game|match)(?=$|[.!?,;:]| (?:and|but|then|please|for me|as|against|with|on|in)\b)))", re.I)
 HAND_BACK = re.compile(r"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b", re.I)
 TACTIC = re.compile(r"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) " + ENDPOINT, re.I)
@@ -462,6 +475,8 @@ def chess(goal, window, talk):
     command = order(goal)
     if recurring := RECURRING_TURN.fullmatch(command):
         command = recurring["game"] + (recurring["end"] or "")
+    if DEADLINE.search(command) or AWAY.search(command):
+        return False
     # "Say" in the owner's stop condition is not a request to dictate.
     command = UNTIL.sub(" ", command)
     request = MATCH.search(command)
@@ -840,16 +855,18 @@ END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
 END_PREFIX = rf"(?:{END_OPTION}|preferably|ideally|try to|aim to),? (?:please )?"
 END_TAIL = r"(?:[,.!?;:]|$| (?:and|then|but|please|for me)\b)"
 # A comma before an unrecognized "or" still leaves a possible early stop.
-END_BOUNDARY = re.compile(rf"(?![.,;:!?] or\b){END_TAIL}", re.I)
+END_BOUNDARY = re.compile(END_TAIL, re.I)
+UNKNOWN_ALTERNATIVE = re.compile(r"[.,;:!?]? or\b", re.I)
 AFTER_END = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?(?={END_TAIL}| {END_LINK}\b)", re.I)
 END_CHOICE = r"(?:a )?(?:checkmate|(?:draw by )?(?:stalemate|repetition|agreement|insufficient material))"
 # A bare comma may introduce an exclusion. Accept through the last "or",
 # or the entire list when it closes with "whichever comes first".
 END_FIRST = r"whichever (?:comes |happens |is )?(?:first|earlier|sooner)"
-END_AFTER = rf"(?={END_TAIL}| (?:only|will do|{END_OPTION}|{END_FIRST}|{END_LINK})\b)"
-END_ITEM = re.compile(rf"(?:(?P<either>,? or )|, )(?:(?P<verb>{END_ACTION}) )?{END_CHOICE}{END_AFTER}", re.I)
+END_MARKER = r" (?:only|will do)"
+END_AFTER = rf"(?={END_TAIL}|{END_MARKER}\b| (?:{END_OPTION}|{END_FIRST}|{END_LINK})\b)"
+END_ITEM = re.compile(rf"(?:{END_MARKER})?(?:(?P<either>,? or )|, )(?:(?P<verb>{END_ACTION}) )?{END_CHOICE}{END_AFTER}", re.I)
 END_ORDER = re.compile(rf",? {END_FIRST}(?={END_TAIL})", re.I)
-END_CLOSE = re.compile(rf" (?:only|will do)(?={END_TAIL})", re.I)
+END_CLOSE = re.compile(rf"{END_MARKER}(?={END_TAIL}| (?:{END_OPTION}|{END_LINK})\b)", re.I)
 END_CONDITION = re.compile(rf"\b({END_PREFIX})?{END_ACTION} (?=(?:a )?(?:checkmate|stalemate|draw by )){END_CHOICE}\b", re.I)
 END_FALLBACK = re.compile(
     rf"[,.;:]? {END_LINK},? (?:please )?({END_PREFIX})?(?:{END_ACTION} )?{END_CHOICE}{END_AFTER}", re.I)
@@ -881,22 +898,20 @@ def _end_list(text, part):
 
 def _early_end(text):
     """An unknown 'until' still limits play, including a partial list."""
-    for limit in EARLY_END.finditer(text):
-        part = END_CONDITION.match(text, limit.start())
-        if not part:
+    cursor = 0
+    for start, end, _ in _ending_clauses(text):
+        if EARLY_END.search(text, cursor, start) or UNKNOWN_ALTERNATIVE.match(text, end):
             return True
-        end, _ = _end_list(text, part)
-        option = AFTER_END.match(text, end)
-        if end == part.end() or not END_BOUNDARY.match(text, option.end() if option else end):
-            return True
-    return False
+        cursor = end if END_BOUNDARY.match(text, end) else start
+    return bool(EARLY_END.search(text, cursor))
 
 
-def required_endings(text):
+def _ending_clauses(text):
     """Follow connected alternatives through the last required finish.
     A later independent instruction starts with an empty set of choices."""
     cursor = 0
     while part := END_CONDITION.search(text, cursor):
+        start = part.start()
         mention = END_MENTION.search(text, cursor, part.start())
         choices, required = [], 0
         while part:
@@ -907,8 +922,13 @@ def required_endings(text):
                 required = len(choices)
             cursor = option.end() if option else end
             part = END_FALLBACK.match(text, cursor)
-        if required and not mention:
-            yield list(dict.fromkeys(choices[:required]))
+        yield start, cursor, [] if mention else list(dict.fromkeys(choices[:required]))
+
+
+def required_endings(text):
+    for _, _, choices in _ending_clauses(text):
+        if choices:
+            yield choices
 
 
 def ending_mismatch(goal, lines):
