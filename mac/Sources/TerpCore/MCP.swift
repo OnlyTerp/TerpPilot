@@ -40,6 +40,7 @@ public struct MCPServerConfig: Decodable, Equatable, Identifiable, Sendable {
         guard valid else { throw Trouble("Check the command and allowed tools in mcp.json.") }
     }
 
+    /// Server and tool names use the same short ASCII identifiers from discovery to approval.
     static func validName(_ name: String) -> Bool {
         !name.hasPrefix("-") && !name.hasPrefix(".") && (1...64).contains(name.utf8.count) && name.utf8.allSatisfy {
             switch $0 {
@@ -61,6 +62,9 @@ public struct MCPServerConfig: Decodable, Equatable, Identifiable, Sendable {
               command.utf8.count <= 1024, Self.visible(command),
               args.count <= 32, args.allSatisfy(Self.visible), args.reduce(0, { $0 + $1.utf8.count }) <= 4096,
               (1...20).contains(tools.count), tools.allSatisfy(Self.validName),
+              // Swift Set compares canonically equivalent strings as equal (e.g. K and K).
+              // Validate both lists before checking that grants belong to the allowlist.
+              readOnly.allSatisfy(Self.validName),
               Set(tools).count == tools.count, Set(readOnly).count == readOnly.count,
               Set(readOnly).isSubset(of: Set(tools)) else { return false }
         return allowWrite || !readOnly.isEmpty
@@ -107,8 +111,16 @@ public struct MCPToolInfo: Equatable, Sendable {
         self.readOnly = readOnly
     }
 
+    /// Quote dotted components so work.notes/add and work/notes.add never look alike.
+    static func label(server: String, tool: String) -> String? {
+        guard MCPServerConfig.validName(server), MCPServerConfig.validName(tool) else { return nil }
+        func part(_ name: String) -> String { name.contains(".") ? name.json : name }
+        return "\(part(server)).\(part(tool))"
+    }
+
     public var promptLine: String {
-        "- \(server).\(name) (server \(server.json), tool \(name.json), inputs \(signature.json)) [asks]"
+        guard let label = Self.label(server: server, tool: name) else { return "" }
+        return "- \(label) (server \(server.json), tool \(name.json), inputs \(signature.json)) [asks]"
     }
 }
 

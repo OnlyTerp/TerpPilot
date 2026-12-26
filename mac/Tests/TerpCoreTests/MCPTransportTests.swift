@@ -73,6 +73,30 @@ private final class MemoryMCPStream: MCPStream, @unchecked Sendable {
         #expect(stream.sent[1].contains("notifications/initialized"))
     }
 
+    @Test func discoveryAndApprovalUseTheSameIdentifiers() async throws {
+        let suffix = "." + String(repeating: "a", count: 60) + "-9"
+        let name = "K" + suffix
+        var config = MCPServerConfig(name: "_work.notes", enabled: true, command: "/usr/bin/true",
+                                     tools: [name], readOnly: ["\u{212A}" + suffix])
+        let list = #"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"\#(name)"}]}}"# + "\n"
+        let stream = MemoryMCPStream([hello, list, answer])
+        let denied = MCPConnection(config: config) { _, _ in stream.launch() }
+        let rejected = await denied.refresh()
+        #expect(rejected.tools.isEmpty && stream.launches == 0)
+
+        config.readOnly = [name]
+        let conn = MCPConnection(config: config) { _, _ in stream.launch() }
+        defer { conn.killNow() }
+        let tools = await conn.refresh().tools
+        let tool = try #require(tools.first)
+        let label = "\"_work.notes\".\"\(name)\""
+        #expect(tool.promptLine.hasPrefix("- \(label) "))
+        let question = try #require(Gate.mcpQuestion(server: tool.server, tool: tool.name, args: [:]))
+        #expect(question.hasPrefix("Use MCP tool \(label): "))
+        let result = try await conn.call(tool: tool.name, argsData: args)
+        #expect(result == "found" && stream.launches == 1)
+    }
+
     @Test func invalidCatalogOrRetirementNeverLaunchesAgain() async {
         let stream = MemoryMCPStream([hello, catalog])
         let disabled = connection(stream)

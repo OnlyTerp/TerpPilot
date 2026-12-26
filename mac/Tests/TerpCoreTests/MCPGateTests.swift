@@ -17,8 +17,11 @@ import Testing
     }
 
     @Test func noHiddenArgumentsOrAmbiguousToolNames() throws {
-        for name in [".notes", "-find", "two names", "name\n"] {
+        for name in [".notes", "-find", "two names", "name\n", "\u{212A}", "work\u{200B}"] {
             #expect(!MCPServerConfig.validName(name))
+            let item = MCPToolInfo(server: "work", name: name, description: "", signature: "", readOnly: true)
+            #expect(item.promptLine.isEmpty)
+            #expect(Gate.mcpQuestion(server: name, tool: "add", args: [:]) == nil)
             #expect(Gate.mcpQuestion(server: "work", tool: name, args: [:]) == nil)
         }
         let body = String(repeating: "a", count: 320)
