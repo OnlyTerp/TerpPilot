@@ -104,7 +104,15 @@ if not WINDOWS:
     for name in ("WinDLL", "OleDLL", "windll", "oledll", "WinError", "get_last_error", "set_last_error", "GetLastError"):
         if not hasattr(ctypes, name):
             setattr(ctypes, name, Nothing(name))
-    ctypes.PyDLL = Nothing("PyDLL")             # it is there everywhere, but not the libraries of Windows that src asks it for
+    # Follow lab/elsewhere/windows.py. Only the Windows library that page
+    # asks for is absent. Keep the real class for Python and its extensions.
+    class PyDLL(ctypes.PyDLL):
+        def __new__(cls, name=None, *a, **k):
+            if str(name).lower().removesuffix(".dll") == "user32":
+                return Nothing(str(name))
+            return super().__new__(cls)
+
+    ctypes.PyDLL = PyDLL
     if not hasattr(ctypes, "WINFUNCTYPE"):
         ctypes.WINFUNCTYPE = shape
     if not hasattr(ctypes, "HRESULT"):

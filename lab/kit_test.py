@@ -255,6 +255,10 @@ run(kit.new, "greedy"); edit("greedy", "addon.toml", lambda t: t.replace("may = 
 r, w = run(kit.check, "greedy", False, 1); check("quick that takes everything as soon as a window is there", not r and "FAIL quick leaves other people's sentences alone | open youtube" in w, w)
 edit("greedy", "addon.py", lambda t: t.replace('"Total" in window.text', "window.click(1)")); r, w = run(kit.check, "greedy", False, 1); check("  and the pretend window cannot be pressed either", not r and "window.click" in w, w)
 if not nowindows.WINDOWS:
+    import ctypes
+    own = ctypes.PyDLL(None)
+    check("the kit leaves Python's own libraries alone", isinstance(own, ctypes.PyDLL) and isinstance(own._handle, int) and own._handle != 0)
+    check("page still gets a stand-in for user32", all(ctypes.PyDLL(name)._handle == 0 for name in ("user32", "USER32.DLL")))
     run(kit.new, "port"); edit("port", "addon.toml", lambda t: t.replace("may = []", 'may = ["programs"]')); edit("port", "addon.py", lambda t: t.replace("import re\n", "import re\nimport subprocess\n"))
     r, w = run(kit.check, "port", False, 1); check("a test that may need Windows is left, and the card says later", r and "LEFT its own test" in w and "| its own test | later |" in w, w)
     if importlib.util.find_spec("pyflakes"): check("an import that nothing uses is named and not counted", r and "NOTE imports that nothing uses | addon.py:" in w and "subprocess" in w, w)
