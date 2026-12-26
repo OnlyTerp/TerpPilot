@@ -153,6 +153,44 @@ def timers():
     got = habits.Habits.listed(h)["timers"][0]; check("and one that comes back says so", got["at"] == at and got["about"].startswith("Every day at "), got)
 
 
+def change_keys():
+    """Another program owns both typing keys. Only our own threads get a message."""
+    import ctypes
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    take, give, used, came, back = u.RegisterHotKey, u.UnregisterHotKey, {}, [], []
+    def register(w, i, how, code):
+        if chr(code) in "KH" or chr(code) in used: return False
+        used[chr(code)] = k.GetCurrentThreadId(), i
+        return True
+    def release(w, i):
+        back.append(set(used))
+        del used[next(x for x in used if used[x] == (k.GetCurrentThreadId(), i))]
+        return True
+    u.RegisterHotKey, u.UnregisterHotKey = register, release
+    try:
+        server = app.Server(logs=OUT / "keys/calls"); server.settings["press"] = "Alt + Ctrl + P"
+        server.shortcuts(came.append)
+        check("both typing keys taken", server.keys == dict(name="Ctrl + Alt + L", write=""))
+        server.set(typekey="U"); server.set(callkey="U"); server.set(callkey="P"); server.set(callkey="!")
+        check("another key works, neither it nor the answer key can be taken", set(used) == {"L", "U"} and app.access.beside.write == "Ctrl + Alt + U", used)
+        server.session = types.SimpleNamespace(state="live"); server.set(callkey="B")
+        check("the call keeps its own key", set(used) == {"L", "U"})
+        tid, i = used["L"]
+        server.session = None; server.change_keys()
+        check("the new key was taken before the old one was given back", back == [{"B", "L", "U"}], back)
+        u.PostThreadMessageW(tid, 0x312, i, ord("L") << 16)       # still on its way from the old one
+        check("when it ends the old key is free and the bar knows both", set(used) == {"B", "U"} and any(m == dict(t="key", name="Ctrl + Alt + B", write="Ctrl + Alt + U") for _, m in server.seen.queue))
+        for letter in "BU":
+            tid, i = used[letter]; u.PostThreadMessageW(tid, 0x312, i, ord(letter) << 16)
+        check("one action each", until(lambda: "write" in came and "toggle" in came) and sorted(came) == ["toggle", "write"], came)
+        for tid, i in used.values(): u.PostThreadMessageW(tid, 0x12, 0, 0)
+        used.clear(); again = app.Server(logs=server.logs); again.shortcuts(came.append)
+        check("the choices survive a restart", again.keys == server.keys, again.keys)
+    finally:
+        for tid, i in used.values(): u.PostThreadMessageW(tid, 0x12, 0, 0)
+        u.RegisterHotKey, u.UnregisterHotKey = take, give
+
+
 def pages():
     """Every button of the list on the left has its page, and every page its button. A merge lost one once, and nobody saw it."""
     text = (Path(app.__file__).parent / "ui/panel.html").read_text("utf-8"); buttons = re.findall(r'<button data-page="(\w+)"', text); drawn = re.findall(r"(?m)^(\w+)\(\)\{", text[text.index("const V={"):]); known = re.findall(r"'(\w+)'", re.search(r"page=\[(.+?)\]\.includes", text)[1])
@@ -197,4 +235,4 @@ def opening():
 
 
 if __name__ == "__main__":
-    pages(); opening(); rows(); cut_lines(); order(); answers(); again(); jobs(); coming_up(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    pages(); opening(); rows(); cut_lines(); order(); answers(); again(); jobs(); coming_up(); timers(); change_keys(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
