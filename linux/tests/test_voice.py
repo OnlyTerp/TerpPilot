@@ -59,6 +59,34 @@ def test_names(heard, meant):
     assert ears.mend(heard, NAMES) == meant
 
 
+@pytest.mark.parametrize("heard, names, meant", [
+    ("open git hub", ["GitHub", "GITHUB"], "open GitHub"),
+    ("open git hub", ["GITHUB", "GitHub"], "open GITHUB"),
+    ("open git, hub", ["GitHub"], "open git, hub"),
+    ("save", ["Save"], "save"),
+    ("Open coobek.", ["Kubek"], "Open Kubek."),
+    ("open git hub desktop", ["GitHub", "GitHub Desktop"], "open GitHub Desktop"),
+    ("Open git hub", ["Githib", "GitHub"], "Open GitHub"),
+])
+def test_name_boundaries_and_ties(heard, names, meant):
+    assert ears.mend(heard, names) == meant
+
+
+def test_pronounce_each_span_once(monkeypatch):
+    calls = []
+    original = ears.sounds
+
+    def count(word):
+        calls.append(word)
+        return original(word)
+
+    monkeypatch.setattr(ears, "sounds", count)
+    names = [f"ProjectModule{i}" for i in range(100)]
+    heard = "switch to obsidean notes"
+    assert ears.mend(heard, names) == heard
+    assert len(calls) <= len(names) + 3 * len(heard.split())
+
+
 # ---- the own voice in the microphone ----
 
 SAID = "I looked through your mail. There are three new messages from Priya, and one of them is about the invoice."
