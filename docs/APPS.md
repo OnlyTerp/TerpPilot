@@ -74,6 +74,7 @@ On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday
 
 - **Marks and lists.** "All caps urgent", "quote no way unquote" and "bullet point eggs" are written the way you mean them.
 - **It fits the program.** In a chat the last full stop is left out, and in a mail the greeting gets a line of its own. Say "use the casual style here" when you are not dictating, and it writes small letters in that app; "use the plain style here" writes as you say it. The same is in Settings, "Dictation fits the program".
+- **Try a spelling.** In Settings, **Your words**, enter `cloud code = Claude Code` and type `I use cloud code` in **Try a sentence**. Only the spelling is checked, on this PC, without a speech model. Leaving both boxes saves the words and never the sentence.
 - **A new name.** Say "add Katrin to my words" on its own while you dictate, or spell it: "add Y-A-V-U-Z to my words".
 - **Mend it afterwards.** "Tidy that up", said on its own while you dictate, mends grammar and slips. To have it every time, switch on "Tidy up after dictating" in Settings; it is off at first. Either way that text goes to your brain.
 

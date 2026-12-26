@@ -3941,6 +3941,11 @@ class Server:
             if m.type != WSMsgType.TEXT:
                 break
             d = json.loads(m.data)
+            if d["t"] == "try words":            # only the panel that asked, and keep no copy
+                if role == "panel":
+                    result = await asyncio.to_thread(dictate.try_words, str(d.get("text", ""))[:300], d.get("words"), self.data / "words.txt")
+                    await ws.send_json(dict(t="try words", n=d.get("n"), **result))
+                continue
             if d["t"] != "meter":               # an open panel asks that all the time
                 self.saw(dict(d, role=role))
             if d["t"] == "quit":

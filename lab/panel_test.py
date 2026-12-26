@@ -173,6 +173,20 @@ def opening():
             if self.asks: return types.SimpleNamespace(type=app.WSMsgType.TEXT, data=json.dumps(self.asks.pop()))
             await self.shut.wait(); raise StopAsyncIteration
 
+    async def spelling():
+        from unittest.mock import patch
+        s, w, asked = object.__new__(app.Server), Page(), []
+        s.others, s.latest, s.settings, s.data, s.saw, s.asks, s.other_ears = {}, {}, dict(words="Old"), OUT, asked.append, asked.append, lambda: False
+        w.asks = [dict(t="try words", n=1, words="acme = Acme Inc.\nclowd = Cloud\nCLOWD = Klaud", text="acme and Acme Inc. and marlo will go.")]
+        w.shut.set()
+        with patch.object(app.dictate, "words_file", return_value=app.dictate.word_list("Acme = Old\nmarlo = Marlow\nWill")):
+            await s.other(w, "panel")
+        got = next((m for m in w.got if m["t"] == "try words"), {})
+        check("the draft wins over the file and never doubles a name", got.get("text") == "Acme Inc. and Acme Inc. and Marlow will go." and got.get("n") == 1, got)
+        check("both the conflicting spelling and the hidden file entry are flagged", "clowd" in got.get("note", "").lower() and "words.txt" in got["note"], got)
+        check("trying a sentence sends no request and saves nothing", not asked and s.settings == dict(words="Old") and not s.latest, asked)
+    asyncio.run(spelling())
+
     async def go(hears, early=False):
         s, known, asked = object.__new__(app.Server), threading.Event(), []; s.others, s.session, s.settings = {}, None, dict(language="en", talk=True); s.latest = {("settings", None): dict(t="settings", language="de")}
         s.saw, s.asks = lambda d: None, asked.append
