@@ -471,7 +471,7 @@ class Obs:
     def source(want, every, scene):
         """OBS itself calls a webcam "Video Capture Device", and he says webcam."""
         names, cams = [x[0] for x in every], {x[0] for x in every if x[4]}
-        if CAM.fullmatch(flat(want)) and len(cams) == 1 and not any(CAM.fullmatch(flat(n)) for n in names):
+        if CAM.fullmatch(flat(want)) and len(cams) == 1 and not any(CAM.fullmatch(flat(n)) for n in names if n not in cams):
             return cams.pop()
         return find(want, names, f"source in {scene}")
 
@@ -803,6 +803,8 @@ class Obs:
                 if m[2]:
                     return dict(step, act="mute" if off else "unmute", name=find(name, self.inputs(way), "sound"))
                 return dict(step, act="source", name=self.source(name, self.items(way, now), now), to="hide" if off else "show")
+            if m[1] in ("turn off", "turn on") and m[2] in ("mic", "microphone"):        # "turn on Mike" may be about a guest
+                return dict(step, act="mute" if m[1] == "turn off" else "unmute")
             return dict(step, act="source", name=self.source(m[2], self.items(way, now), now), to="show" if m[1] in ("show", "turn on") else "hide")
         except Trouble:                         # not one of the names: whoever can think takes it
             self.hung(way)
