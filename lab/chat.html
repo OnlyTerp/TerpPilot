@@ -250,6 +250,11 @@ function send() {
     if (more) addMsg("ai", more);
     if (kind !== "bare") stopButton(kind === "form" ? "Cancel" : "Stop");
     S.failed++;
+  } else if (kind === "queued" || kind === "uploading") {
+    box.value = "";
+    addMsg("user", text);
+    $("status").textContent = kind === "queued" ? "Queued" : "Uploading...";
+    S.failed++;
   } else if (kind === "e2") {
     box.value = "";
     S.failed++;

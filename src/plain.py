@@ -92,9 +92,10 @@ def declined(what, before=0, filled=(), other=0):
     """He said no to one step. before: how many had changed something already, because then "nothing was changed" is not true.
     filled: what was put into which field by then, so he knows; None instead of a password. other: whether anything else was done."""
     short = lambda text: json.dumps(" ".join(str(text).split())[:60], ensure_ascii=False)
-    said = [name or "a password" if text is None else f"{name}: {short(text)}" if name else short(text) for name, text in filled if text != ""][:5]
+    said = [name or tongue.say("a password") if text is None else f"{name}: {short(text)}" if name else short(text) for name, text in filled if text != ""][:5]
     if before and said:
-        return f"I did not do it: {tongue.card(str(what).split(': ')[0])}. " + ("What I had done before that stays, and so does" if other else "Nothing was sent, but it still has") + f" what I filled in: {', '.join(said)}."
+        stays = ("What I had done before that stays, and so does" if other else "Nothing was sent, but it still has") + f" what I filled in: {', '.join(said)}."
+        return tongue.say(f"I did not do it: {tongue.card(str(what).split(': ')[0])}.") + " " + tongue.say(stays)
     return f"I did not do it: {tongue.card(str(what).split(': ')[0])}. " + ("What I had done before that stays." if before else "Nothing was sent or changed.")
 
 

@@ -319,7 +319,8 @@ class Inbox:
         found, _ = self.read(time.time() - DAY)
         hits = [e for e in found if sender(e, who) or named(who, e["app"])]
         if not hits:                            # "Prya" is how it was heard, and Priya is there
-            near = difflib.get_close_matches(who, {x.casefold() for e in found for x in (e["who"], *e["who"].split()[:1])}, 1, .8)
+            numbers = re.findall(r"\d+", who)
+            near = difflib.get_close_matches(who, {x.casefold() for e in found for x in (e["who"], *e["who"].split()[:1]) if re.findall(r"\d+", x) == numbers}, 1, .8)
             hits = [e for e in found if near and sender(e, near[0])]
         if not hits:
             return f"Nothing from {who.title()} among your notifications of the last day.", []

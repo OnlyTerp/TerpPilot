@@ -313,7 +313,7 @@ class Played(guide.Lesson):
         """The one control this step means, by its name. A little word more or less is fine, more words after it only where nothing can be lost, another number never."""
         if d["open"] or not d["role"]:
             return None
-        rows = [r for r in rows if r["role"] != "Text" and (not numbers(d["name"]) or numbers(r["label"]) == numbers(d["name"]))]      # "Page 2" is not "Page 3"
+        rows = [r for r in rows if not numbers(d["name"]) or numbers(r["label"]) == numbers(d["name"])]      # "Page 2" is not "Page 3"
         try:
             row = teach.find(dict(d, auto="", near=[teach.flat(b) for b in d["beside"]], side=[], nth=0, of=1, asks=True), rows)
         except Trouble:
@@ -335,7 +335,7 @@ class Played(guide.Lesson):
             self.known = (self.looked, self.sight), {}
         rows, known = self.sight.rows, self.known[1]
         if id(d) not in known:
-            known[id(d)] = self.match(d, [r for r in teach.rows_in(self.sight) if r["id"] in rows])
+            known[id(d)] = self.match(d, [r for r in teach.rows_in(self.sight) if r["id"] in rows or d["beside"] and r["role"] == "Text"])       # the words next to a box need no button of their own
         return known[id(d)]
 
     def further(self, d):

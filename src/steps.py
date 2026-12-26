@@ -15,7 +15,7 @@ HOLD = r"(?i)\b(ctrl|control|alt|shift|win|cmd)\s*[+-]\s*(?=\S)"
 KEY = re.compile(r"(?i)(?:(?:ctrl|control|alt|shift|win|cmd)\+)*(?:enter|return|tab|esc|escape|space(?: ?bar)?|backspace|delete|del|home|end|insert|(?:page|pg)[_ ]?(?:up|down|dn)|(?:arrow[_ ]?)?(?:up|down|left|right)(?:[_ ]?arrow)?|f\d{1,2}|plus|minus|\S)")
 LINE = re.compile(rf"^[ \t`>*-]*({FORMS})(?:\b(?!\s*[:,.'’]?\s*$|['’-])(?=\s)|:(?=[ \t]*[\"“\[\d]))|^[ \t`>*-]*(look|done)[ \t`.]*$", re.M)
 OBJECT = re.compile(r"""[ \t`>*-]*\{\s*(["']?)(?:do|action)\1\s*:""")          # a step as JSON begins here
-UNQUOTED = re.compile(r'(?:[^"\n]++|"(?:[^"\\]|\\.)*+")*+', re.S)              # up to the end of the line, not counting line breaks inside quotes
+UNQUOTED = re.compile(r'(?:[^"\n]++|"(?:[^"\\]|\\.)*+")*', re.S)              # up to the end of the line, not counting line breaks inside quotes
 TOKEN = re.compile(r""""(?:[^"\\]|\\.)*+"?|'(?:[^'\\\n]|\\.)*+'(?=\s*[\]},:])|[\[\]{}]|\n\s*""", re.S)
 DRIVE = re.compile(r'[c-hC-H]:\\(?![nrt](?:[^a-z\d]|$))[^\\"]')               # a path whose backslashes were not doubled. A capital behind \n makes it a line break after all
 RUNG = re.compile(r"(?<!\\)((?:\\\\)*)\\(?=[bf])")         # \bword\b, \frac: nobody wants a backspace or a new page in a text, and typed, the first one takes letters away
@@ -577,7 +577,7 @@ class Steps:
                 return out
             body = done[m.start():]
             try:
-                step, size = whole_object(body)
+                step, size = whole_object(self.text[m.start():])       # also over several lines, the last bracket is enough
             except (ValueError, RecursionError):            # the second: a model that writes nothing but brackets
                 size = self.reach(body)
                 if not last and size is None:

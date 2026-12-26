@@ -496,7 +496,7 @@ def length(name):
     for i in range(len(said)):
         m = re.match(reflex.SPANS + "(?= |$)", rest := " ".join(said[i:]))
         if m and (seconds := reflex.seconds(m[1])):
-            return round(seconds), {*said[:i], *rest[m.end():].split()}
+            return round(seconds), [*said[:i], *rest[m.end():].split()]
     return None
 
 
@@ -505,7 +505,10 @@ def called(t, name):
     said = [str(reflex.number(x) or x) for x in re.sub(r"\b([ap]) m\b", r"\1m", name).split() if x not in ("the", "my", "o'clock", "clock", "o", "at", "for", "00")]
     hour, minute, half = dt.datetime.fromtimestamp(t["at"]).strftime("%I %M %p").lstrip("0").casefold().split()         # not clock(): that has no AM and PM in other languages
     numbers = [x.lstrip("0") for x in said if x.isdigit()]
-    has = set(words.clean(t["what"])) | {half, str(t.get("kind")), "daily" if t.get("days") == SPANS["daily"] else ""} | set(words.clean(often(t)))
+    label = set(words.clean(t["what"]))
+    if numbers and re.search(r"\d", t["what"]) and any(x in label and not x.isdigit() for x in said) and not words.same_numbers(" ".join(words.numbers(name)), t["what"]):
+        return False                            # "room 12" is not "room 120" even if the timer rings at twelve
+    has = label | {half, str(t.get("kind")), "daily" if t.get("days") == SPANS["daily"] else ""} | set(words.clean(often(t)))
     return bool(said) and numbers in ([], [hour] + [minute.lstrip("0")] * (minute != "00")) and {x for x in said if not x.isdigit()} <= has
 
 
@@ -548,6 +551,11 @@ def change(said):
     return None
 
 
+def matches_name(t, name):
+    """The words can come in any order, but the numbers in a label have to stay together."""
+    return set(words.clean(name)) <= set(words.clean(t["what"])) and words.same_numbers(name, t["what"])
+
+
 def which(rows, name, still=None):
     """The timers he can mean by this name, all of them without one. Not the alarms and reminders at a time on the clock: those have no time that runs.
     still: he wants one that stands, or one that runs, and gets another only if there is none like that."""
@@ -555,7 +563,7 @@ def which(rows, name, still=None):
 
     def fit(name):
         said = words.clean(name)
-        hit = [t for t in rows if set(said) <= set(words.clean(t["what"]))] if said else [t for t in rows if not t["what"].startswith("to ")] or rows
+        hit = [t for t in rows if matches_name(t, name)] if said else [t for t in rows if not t["what"].startswith("to ")] or rows
         hit = said and [t for t in hit if words.clean(t["what"]) == said] or hit         # "pasta", beside "pasta sauce"
         return [t for t in hit if still is None or ("left" in t) == still] or hit
     order, _, rest = name.partition(" ")

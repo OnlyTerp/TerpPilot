@@ -251,7 +251,7 @@ def writing():
 def answers():
     """Another program has the port, or a model server answers something unexpected."""
     was, odd = configure.get, []
-    asks = dict(models=(lambda: configure.models("x"), None), ollama=(lambda: configure.ollama("x"), None), can=(lambda: configure.can("x", "m"), []), sizes=(lambda: configure.sizes("x"), {}), quick=(lambda: configure.quick("x", "qwen3-27b"), False))
+    asks = dict(models=(lambda: configure.models("x"), None), ollama=(lambda: configure.ollama("x"), None), can=(lambda: configure.can("x", "m"), []), sizes=(lambda: configure.sizes("x"), {}), quick=(lambda: configure.quick("x", "qwen3-27b"), ""), little=(lambda: configure.quick("x", "glimmer-1.5"), ""))
     try:
         for text in ("5", "null", "[]", '"x"', "[" * 100000, '{"data": 5, "capabilities": 5, "models": 5, "choices": 5}', '{"data": [1], "models": [1], "choices": [{"message": []}]}', '{"data": [{"id": 1}], "choices": [{"message": {"content": 5}}]}'):
             configure.get = lambda *a, **k: json.loads(text)

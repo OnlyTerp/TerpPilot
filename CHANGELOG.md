@@ -38,10 +38,12 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Fixed
 
+- **ElevenLabs is told only names that stand on the screen now.** After you went to another tab, took a name out of Your words, or opened a private window while the line was still opening, the names from before could still go along with your next sentence.
 - **A message to an AI chat counts as sent when it stands there.** The chat says "Working..." while it answers, and TerpPilot waited until that was over, or for ten seconds. In the practice chat it says "Sent" after a little over one second now. "Sending..." and "Queued" are still waited for.
 - **"Go back" and "go forward" at once in apps that are no browser,** when the window has exactly one such button. The model had to look for it before. Explorer and the Windows settings can now use the buttons' internal names in other languages. In older Explorer, TerpPilot looks for the three Alt shortcuts together on the toolbar.
 - **"Saved" is only said when it is true.** It looks at the file on the disk or at what the window itself says. If it cannot tell, or the program refused, it says that and why.
 - **What it did is compared with what you said before "done".** Half of it done, Friday chosen when you said Monday, or a field changed that you never mentioned: it looks once more and puts it right, or tells you what is missing.
+- **It looks again before it says done.** "Turn on both spelling and grammar" is not over with one of the two boxes. "Set the seats to four, set the note to lunch and save it" is not over without a press on Save, and not while the last box you named is still empty.
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
 - **While you are live in OBS or share your screen, notes, lists, your day and your notifications are hidden,** and it asks before it reads any of them out. While you are live in OBS, anything that cannot be taken back also needs a click or a key, not a spoken yes. You can switch both off in Settings.
 - **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
@@ -73,6 +75,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Notifications follow you at once.** Leave an app out, or say "stop" or "forget the last ten minutes" while Windows is still looking: what it finds after that is neither read out nor sent to a model.
 - **Less waiting between your last word and the action.** Without a graphics card a short phrase is recognised in about half the time, with nearly as many words right (it was measured with 531 sentences, see [the pull request](https://github.com/OnlyTerp/TerpPilot/pull/59)). Programs that open are noticed sooner, a question for the stronger model is passed on at once, and "turn it down, I can't hear myself think" no longer waits for a model.
 - **With a model on your own PC the first answer after a start comes in about half the time.**
+- **Muse-Glimmer 1.5, Qwen4 35B and Inkling 2 Mini answer sooner,** without you setting anything: the installer and the settings page now let them think only a little first, which was measured to be quicker and as good. What you set yourself stays.
+- **Local models that do not quite do what they are told.** One that thinks aloud although it should not is held to the form of a step from the first request on. One that mixes up "Save" and "Save as", or Invoice 42 and Invoice 142, has to look again. The first click comes sooner when a model spreads a step over several lines.
 - **One broken part no longer takes anything else down.** It costs its own answer only. You are told once which part it is, and `doctor.py` names it with what is wrong.
 - **You can talk sooner after a start, and what is over gives its memory back.** Talk no longer waits for the model for hard questions. A speech model you swapped for another one, the settings window you closed and old steps of undo are let go, and the installer leaves out about 70 MB that nothing uses.
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
@@ -84,11 +88,14 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.
 - "Undo that" says what cannot be taken back, such as forms that went out, and no longer undoes something older instead.
 - After a crash in the middle of a long list, the question before the next try says how many of its rows went into that form already.
+- **A number in a name is that number.** Invoice 142 is not opened or read out when you said invoice 42, the timer for room 120 goes on when you cancel the one for room 12, and a tab, an app, a watch or an entry on a list called 2.3 is not taken for 2.2. A message from rider142 is not read out when you ask for rider42.
 - "Copy for a report" says where in the program it went wrong, with the version. It never holds a name, a path or a text of yours.
 - It only plays 2048 on a page that is a 2048.
 - It understands more of how people talk, in six languages: words taken back, several requests in one breath, half sentences, stutters, an accent, spoken addresses, "one point five hours". A television in the room holds it up for less long. No real voices were used to check this, only written sentences.
 - With ElevenLabs as the ears, the names you put under "Your words" in the settings are sent there as hints. Before, only names from the window in front were. What is in `words.txt` and your notes stays on your PC.
+- **Speech servers that want a key.** Write the name of a Windows variable beside the address, never the key itself: [how to](docs/LOCAL.md#4-give-it-a-better-voice-or-other-ears). A server on this PC also gets the names from the window in front, as the ears on this PC do, so "click Kubek" is spelled right. A server elsewhere gets them only if you say so.
 - More programs that let others onto your PC are only opened after your yes, among them Parsec, NoMachine and LogMeIn.
+- "Put this there" also takes a drawing to your other screen, a lesson finds a box by the plain words beside it, and a broken line in the log of the last call no longer keeps the next one from opening.
 - The e-mail address of your Claude account is only typed or passed on after your yes.
 - Jobs that need several looks at a web page go on sooner. It notices when a page has stopped changing instead of waiting a fixed time, and when the page changes while it is thinking, it looks again instead of pressing on the old one.
 - On a busy PC the second half of a sentence could be put aside and never come back.
@@ -98,6 +105,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Mute" right after "unmute" is a new request. It was taken for the same one heard twice.
 - "Doom scroll for me" and "scroll through my feed" begin at once, without asking a model.
 - **Lists arrive whole in editors that make them by themselves.** Many show a dot for a dash and begin the next line with its sign on their own. Before, the signs stood there twice, or it said that the text had not arrived although it had.
+- **"Sent" is not said too early.** A message that is still queued or uploading after ten seconds, or that a chat puts back into the box a moment later, does not count as sent. If the page gives no sign at all, a second try does not put the same words into the same box again.
+- **Chrome, more careful.** A key that is held stops when you go to another box. "Stop" in the middle of a long text ends it at that letter. A window behind another one is woken before a press, so "Next" is not pressed when it says "Send" by now. "Scroll until you see the lighthouse" also finds rows that load at once, and "reply that Thursday works" stops when two open drafts look the same.
 - **The bar says how it ended and what helps.** A check, a question mark when it could not see whether it worked, a cross, or a square when you stopped it. Every failure has the button for just that: Windows' microphone page, Try again, Sign in, Type or the voices. A thin line shows how far a list, a routine or a lesson is, and with the mouse on the bar you see what you asked and the last steps.
 - **A small Undo beside the bar** for a few seconds after something that can be taken back. It does what "undo that" does, says what it takes back, and says so when it did nothing.
 - **A question can be judged in a second.** What it does, to whom and for how much stand out, and it says how many lines there are still to read.
