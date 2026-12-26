@@ -181,6 +181,15 @@ class Turns(unittest.TestCase):
                 stopped = f'Render 500 layers in Draft and render 200 layers in "Draft {verb}".\nDon’t render 500 layers in {short}\n{verb}.'
                 self.assertFalse(earns(stopped, "Rendered layer 150", "Rendered layer 151", "Draft"))
                 self.assertTrue(earns(stopped, "Rendered layer 150", "Rendered layer 151", f"Draft {verb}"))
+        # A new job may extend an earlier title by any number of lines.
+        for length in range(1, 5):
+            words = "North Wing Annex Level Three".split()[:length + 1]
+            short, long = " ".join(words[:-1]), " ".join(words)
+            small = f"Render 100 layers in {short}"
+            large = "Render 500 layers in " + "\n".join(words)
+            for goal in (small + ". " + large, large + ". " + small):
+                self.assertTrue(earns(goal, "Rendered layer 150", "Rendered layer 151", long))
+                self.assertFalse(earns(goal, "Rendered layer 150", "Rendered layer 151", short))
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))
