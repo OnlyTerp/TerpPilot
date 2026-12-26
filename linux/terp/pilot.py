@@ -330,6 +330,7 @@ class Pilot:
         self.desktop, self.services, self.planner, self.thinker = desktop, services, planner, thinker
         self.reflex = _part("reflex") if reflex is OWN else reflex  # None: every goal goes to a brain
         self.gate = _part("gate") if gate is OWN else gate          # without a gate nothing runs
+        self._uses_sight = sight is not None
         self.sight = sight if sight is not None else lambda s: None                      # a look at the window as it is drawn: its words, and the picture if the user allowed that
         self.approve = approve if approve is not None else lambda question: False          # asks the user. A yes counts only if it came after the question
         self.emit = emit if emit is not None else lambda what, **more: None
@@ -592,7 +593,7 @@ class Pilot:
             return old.now(s)
         if len(self._paintings) > 40:
             self._paintings.clear()
-        self._paintings[s.key] = p = Painted(s, SimpleNamespace(sight=self._see), getattr(self.desktop, "own_frames", list))
+        self._paintings[s.key] = p = Painted(s, SimpleNamespace(sight=self._see), getattr(self.desktop, "own_frames", list), expect_picture=self._uses_sight)
         return p
 
     def _front(self) -> Any:
