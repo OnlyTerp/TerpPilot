@@ -629,6 +629,10 @@ blank = "titik-titik"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Suara langsung paketmu habis untuk sementara, jadi panggilan ini memakai suara PC ini sendiri."
 
 [id.cards]
+"Send excerpts from {} to your model for a summary" = "Kirim cuplikan dari {} ke modelmu untuk diringkas"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Kirim cuplikan dari {} sejak pesan terakhir yang kamu kirim di tiap chat ke modelmu untuk diringkas"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Kirim cuplikan dari semua chat agenmu {} ke modelmu untuk diringkas"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Kirim cuplikan dari semua chat agenmu sejak pesan terakhir yang kamu kirim di tiap chat ke modelmu untuk diringkas"
 "Go on with the routine" = "Lanjutkan rutinitas"
 "Pause the routine" = "Jeda rutinitas"
 "Forget the last run" = "Lupakan proses terakhir"

@@ -770,6 +770,10 @@ blank = "חסר"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "הקול החי בתוכנית שלך נגמר בינתיים, ולכן השיחה הזאת משתמשת בקול של המחשב עצמו."
 
 [he.cards]
+"Send excerpts from {} to your model for a summary" = "לשלוח למודל שלכם קטעים מתוך {} כדי שיסכם אותם"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "לשלוח למודל שלכם קטעים מתוך {} מאז ההודעה האחרונה שכתבתם בכל שיחה כדי שיסכם אותם"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "לשלוח למודל שלכם קטעים מכל השיחות של הסוכנים שלכם {} כדי שיסכם אותם"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "לשלוח למודל שלכם קטעים מכל השיחות של הסוכנים שלכם מאז ההודעה האחרונה שכתבתם בכל שיחה כדי שיסכם אותם"
 "Go on with the routine" = "להמשיך את השגרה"
 "Pause the routine" = "להשהות את השגרה"
 "Forget the last run" = "לשכוח את ההרצה האחרונה"

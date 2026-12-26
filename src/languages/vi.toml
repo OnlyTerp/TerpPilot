@@ -626,6 +626,10 @@ blank = "chỗ trống"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Giọng trực tiếp trong gói của bạn tạm thời đã hết, nên cuộc gọi này dùng giọng của chính máy tính này."
 
 [vi.cards]
+"Send excerpts from {} to your model for a summary" = "Gửi các đoạn trích từ {} cho mô hình của bạn để tóm tắt"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Gửi các đoạn trích từ {} kể từ tin nhắn cuối cùng bạn gửi trong từng cuộc trò chuyện cho mô hình của bạn để tóm tắt"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Gửi các đoạn trích từ tất cả cuộc trò chuyện của các agent của bạn {} cho mô hình của bạn để tóm tắt"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Gửi các đoạn trích từ tất cả cuộc trò chuyện của các agent của bạn, kể từ tin nhắn cuối cùng bạn gửi trong từng cuộc trò chuyện, cho mô hình của bạn để tóm tắt"
 "Go on with the routine" = "Tiếp tục quy trình"
 "Pause the routine" = "Tạm dừng quy trình"
 "Forget the last run" = "Quên lần chạy gần nhất"

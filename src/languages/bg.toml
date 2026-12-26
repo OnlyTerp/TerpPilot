@@ -820,6 +820,10 @@ blank = "празно място"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живият глас от твоя план засега е изчерпан, затова този разговор използва собствения глас на компютъра."
 
 [bg.cards]
+"Send excerpts from {} to your model for a summary" = "Изпращане до твоя модел на откъси от {}, за да ги обобщи"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Изпращане до твоя модел на откъси от {} след последното ти съобщение във всеки чат, за да ги обобщи"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Изпращане до твоя модел на откъси от всички чатове на твоите агенти {}, за да ги обобщи"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Изпращане до твоя модел на откъси от всички чатове на твоите агенти след последното ти съобщение във всеки чат, за да ги обобщи"
 "Go on with the routine" = "Продължаване на рутината"
 "Pause the routine" = "Пауза на рутината"
 "Forget the last run" = "Забравяне на последното изпълнение"

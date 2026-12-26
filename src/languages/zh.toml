@@ -645,6 +645,10 @@ blank = "空格"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "你套餐的实时语音暂时用完了，所以这次通话用这台电脑自己的声音。"
 
 [zh.cards]
+"Send excerpts from {} to your model for a summary" = "从 {} 中摘录部分内容，发送给你的模型总结"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "从 {} 中摘录你在每个聊天里最后一次发消息以来的内容，发送给你的模型总结"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "从你的智能体的所有聊天中摘录 {} 的内容，发送给你的模型总结"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "从你的智能体的所有聊天中摘录你在每个聊天里最后一次发消息以来的内容，发送给你的模型总结"
 "Go on with the routine" = "继续例行程序"
 "Pause the routine" = "暂停例行程序"
 "Forget the last run" = "忘掉上一次运行"

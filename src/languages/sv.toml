@@ -609,6 +609,10 @@ blank = "lucka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Din plans liveröst är slut för tillfället, så det här samtalet använder datorns egen röst."
 
 [sv.cards]
+"Send excerpts from {} to your model for a summary" = "Skicka utdrag från {} till din modell för en sammanfattning"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Skicka utdrag från {} sedan ditt senaste meddelande i varje chatt till din modell för en sammanfattning"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Skicka utdrag från alla dina agenters chattar {} till din modell för en sammanfattning"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Skicka utdrag från alla dina agenters chattar sedan ditt senaste meddelande i varje chatt till din modell för en sammanfattning"
 "Go on with the routine" = "Fortsätta rutinen"
 "Pause the routine" = "Pausa rutinen"
 "Forget the last run" = "Glömma den senaste körningen"

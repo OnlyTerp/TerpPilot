@@ -632,6 +632,10 @@ blank = "mezera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvého tarifu je zatím vyčerpaný, takže tento hovor používá vlastní hlas tohoto počítače."
 
 [cs.cards]
+"Send excerpts from {} to your model for a summary" = "Poslat tvému modelu úryvky z {} ke shrnutí"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Poslat tvému modelu úryvky z {} od tvé poslední zprávy v každém chatu ke shrnutí"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Poslat tvému modelu úryvky ze všech chatů tvých agentů {} ke shrnutí"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Poslat tvému modelu úryvky ze všech chatů tvých agentů od tvé poslední zprávy v každém chatu ke shrnutí"
 "Go on with the routine" = "Pokračovat v rutině"
 "Pause the routine" = "Pozastavit rutinu"
 "Forget the last run" = "Zapomenout poslední spuštění"

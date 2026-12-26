@@ -618,6 +618,10 @@ blank = "buit"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "La veu en directe del teu pla s'ha esgotat de moment, així que aquesta trucada fa servir la veu pròpia d'aquest ordinador."
 
 [ca.cards]
+"Send excerpts from {} to your model for a summary" = "Enviar al teu model fragments de {} perquè en faci un resum"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Enviar al teu model fragments de {} des del teu últim missatge a cada xat perquè en faci un resum"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Enviar al teu model fragments de tots els xats dels teus agents {} perquè en faci un resum"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Enviar al teu model fragments de tots els xats dels teus agents des del teu últim missatge a cada xat perquè en faci un resum"
 "Go on with the routine" = "Continuar la rutina"
 "Pause the routine" = "Posar la rutina en pausa"
 "Forget the last run" = "Oblidar l'última execució"
