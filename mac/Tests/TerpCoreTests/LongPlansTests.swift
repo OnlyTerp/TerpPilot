@@ -21,6 +21,105 @@ import Testing
         #expect(b.asked.last?.contains(goal) == true && b.asked.last?.contains("Row 16") == true)
     }
 
+    @Test(arguments: ["complete", "guest", "stop", "changed window"])
+    func freshSetAndScroll(_ mode: String) async {
+        let s = form(4)
+        let look = #"{"do":"look"}"#
+        let scroll = #"{"do":"scroll","way":"down"}"# + "\n" + look
+        let requests = edits.enumerated().map { index, edit in
+            index < 12 ? edit.replacingOccurrences(of: look, with: scroll) : edit
+        }
+        let (p, b) = pilot(Desk(s), requests + [done])
+        s.onScroll = { page in
+            let next = page.rows.last!.id + 1
+            page.rows.removeFirst()
+            page.rows.append(Row(id: next, kind: .field, label: "Row \(next)"))
+            if mode == "changed window" { page.title = "Other \(next)" }
+            if mode == "stop" && next == 12 { p.halt() }
+        }
+        let result = await p.run(goal, guest: mode == "guest")
+        let writes = s.did.filter { $0.hasPrefix("set ") }
+        switch mode {
+        case "complete":
+            #expect(result?.status == .done && b.asked.count == 17)
+            #expect(writes == (1...16).map { "set Row \($0)=Ada" })
+            #expect(s.did.count == 28 && b.asked.dropFirst(7).first?.contains("7 edits were checked") == true)
+        case "stop":
+            #expect(result?.status == .stopped && b.asked.count == 8 && writes.count == 8)
+        default:
+            #expect(result?.status == .unproven && b.asked.count == 7 && writes.count == 7)
+        }
+    }
+
+    @Test(arguments: ["focus", "partial", "page", "unrelated", "other edit", "reused id", "different pane"])
+    func scrollMustStillShowTheSameForm(_ reason: String) throws {
+        let s = form(4), set = Step(["do": "set", "id": 1, "value": "Ada"])
+        let edit = try #require(PlanProgress.Edit(set, on: s))
+        try s.set(s.rows[0], "Ada", add: false)
+        let scroll = try #require(PlanProgress.Scroll(edit, on: s))
+        s.rows.removeFirst()
+        switch reason {
+        case "focus": s.at = 2
+        case "partial": s.partial = true
+        case "page": s.url = "other"
+        case "unrelated": s.rows = [Row(id: 5, kind: .field, label: "New")]
+        case "other edit": s.rows[0].value = "Changed"
+        case "reused id": s.rows.append(Row(id: 1, kind: .field, label: "Other"))
+        default: s.scrollAnchor = 17
+        }
+        var progress = PlanProgress()
+        progress.observe([edit], on: s, turn: 2, resumable: true, scroll: scroll)
+        #expect(progress.verified == 0 && progress.last == 0)
+    }
+
+    @Test func scrollCarriesOnlyOneVerifiedEditAndRemembersTheHiddenRow() throws {
+        let s = form(4), set = Step(["do": "set", "id": 1, "value": "Ada"])
+        let edit = try #require(PlanProgress.Edit(set, on: s))
+        #expect(PlanProgress.Scroll(edit, on: s) == nil)
+        try s.set(s.rows[0], "Ada", add: false)
+        let scroll = try #require(PlanProgress.Scroll(edit, on: s))
+        s.rows.removeFirst()
+        var progress = PlanProgress()
+        progress.observe([edit], on: s, turn: 1, resumable: true, scroll: scroll)
+        progress.observe([edit], on: s, turn: 2, resumable: true, scroll: scroll)
+        #expect(progress.verified == 1 && progress.last == 1)
+        let ran = [set, Step(["do": "scroll", "way": "down"])]
+        let pause = try #require(progress.pause(goal, ran, on: s, prior: nil))
+        var live = PlanProgress.LiveForm(pause)
+        s.at = nil
+        s.rows.append(Row(id: 1, kind: .field, label: "Row 1", value: "Different"))
+        let accepted = live.scrolled(s)
+        #expect(!accepted)
+    }
+
+    private let wrongID = #"{"do":"set","id":999,"value":"Ada"}"#
+
+    @Test func verifiedFieldsSeparateRecoverableMistakes() async {
+        var requests = edits
+        for index in [12, 7, 2] { requests.insert(wrongID, at: index) }
+        let s = form(), (p, b) = pilot(Desk(s), requests + [done])
+        let result = await p.run(goal)
+        #expect(result?.status == .done && b.asked.count == 20)
+        #expect(s.did.count == 16 && s.rows.allSatisfy { $0.value == "Ada" })
+    }
+
+    @Test(arguments: ["no change", "missing proof", "no proof", "guest"])
+    func repairsStayBounded(_ reason: String) async {
+        let first = reason == "missing proof" ? done : reason == "no proof" ? #"{"do":"done"}"# : wrongID
+        let next = reason == "no change" ? edits[0] : edits[2]
+        let s = form(), (p, b) = pilot(Desk(s), [edits[0], edits[1], first, wrongID, next, wrongID, edits[3]])
+        let result = await p.run(goal, guest: reason == "guest")
+        #expect(result?.status == .unproven && b.asked.count == 6)
+        #expect(s.rows[3].value.isEmpty)
+    }
+
+    @Test func aRepairedPlanStillCannotPause() async {
+        let s = form(), (p, b) = pilot(Desk(s), [wrongID] + stalled)
+        let result = await p.run(goal, direct: true)
+        #expect(result?.status == .unproven && b.asked.count == 10)
+        #expect(!p.continuesPlan("continue") && result?.say.contains("keep going") == false)
+    }
+
     @Test(arguments: ["complete", "guest", "stop"])
     func distinctPopupChoices(_ mode: String) async {
         let s = Fake((1...16).map { Row(id: $0, kind: .popup, label: "Size \($0)", value: "Small") })

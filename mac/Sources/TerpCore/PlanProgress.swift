@@ -19,6 +19,7 @@ struct PlanProgress {
         private let key: Int, bundle: String, page: String, id: Int, kind: Kind, label: String
         private let expected: String, selected: Bool?, focus: Bool
         private let change: Int
+        fileprivate let scrollOrigin: (title: Int, area: Int?)?
 
         init?(_ step: Step, on screen: Screen?) {
             guard let s = screen, !s.isClosed else { return nil }
@@ -27,6 +28,8 @@ struct PlanProgress {
                   let r = typing ? s.focused() : s.row(step.id), r.enabled else { return nil }
             key = s.key; bundle = s.bundle; page = s.url; id = r.id; kind = r.kind
             label = r.label; focus = typing
+            scrollOrigin = step.act == "set" && r.kind.holdsText && !s.partial && s.dialog == nil
+                ? (s.title.hashValue, s.scrollAnchor) : nil
             if step.act == "click" {
                 guard r.kind == .checkbox, let old = r.selected else { return nil }
                 selected = !old; expected = ""; change = 0    // switching it back does not buy more turns
@@ -137,6 +140,12 @@ struct PlanProgress {
             key == next.key && bundle == next.bundle && page == next.page && title == next.title && area == next.area
         }
 
+        func sameArea(afterScroll next: Form, known: [Int: Field]) -> Bool {
+            sameWindow(next) && selection == next.selection && range == next.range &&
+                (area != nil || next.fields.keys.contains(where: { fields[$0] != nil })) &&
+                next.fields.allSatisfy { known[$0.key] == nil || known[$0.key] == $0.value }
+        }
+
         func agrees(with next: Form, except id: Int) -> Bool {
             sameWindow(next) && fields.count == next.fields.count && fields[id] != nil &&
             fields.allSatisfy { key, field in
@@ -146,6 +155,26 @@ struct PlanProgress {
                 return (key == id || field.value == after.value) &&
                     field.sameName(as: after, except: id)
             }
+        }
+    }
+
+    /// The next viewport may no longer contain the field. Keep its exact
+    /// readback only for this turn, until we can check where the scroll went.
+    struct Scroll {
+        fileprivate let form: Form, mark: Mark
+
+        init?(_ edit: Edit, on screen: Screen) {
+            guard let origin = edit.scrollOrigin, edit.matches(screen),
+                  let form = Form(screen), form.title == origin.title, form.area == origin.area,
+                  screen.row(edit.mark.control)?.enabled == true else { return nil }
+            self.form = form; mark = edit.mark
+        }
+
+        fileprivate func confirms(_ edit: Edit, on screen: Screen) -> Bool {
+            guard mark == edit.mark, screen.row(mark.control) == nil, let next = Form(screen),
+                  form.sameArea(afterScroll: next, known: form.fields) else { return false }
+            // A visible-only scan can lose the edited field, never shift focus to another one.
+            return form.focus == next.focus || (form.focus == mark.control && next.focus == nil)
         }
     }
 
@@ -188,10 +217,8 @@ struct PlanProgress {
         /// Only our own scroll can reveal a new group of controls. Match the
         /// same scroll area or an overlapping control. Check returning rows too.
         mutating func scrolled(_ s: Screen) -> Bool {
-            guard let next = Form(s), form.sameWindow(next), form.focus == next.focus,
-                  form.selection == next.selection, form.range == next.range,
-                  form.area != nil || next.fields.keys.contains(where: { form.fields[$0] != nil }),
-                  next.fields.allSatisfy({ known[$0.key] == nil || known[$0.key] == $0.value }) else { return false }
+            guard let next = Form(s), form.focus == next.focus,
+                  form.sameArea(afterScroll: next, known: known) else { return false }
             form = next
             known.merge(next.fields, uniquingKeysWith: { current, _ in current })
             return true
@@ -214,12 +241,14 @@ struct PlanProgress {
         recent = Set(order.map(\.credit))
     }
 
+    // No unchecked edit, tool call, send, navigation or ambiguous click.
+    func onlyCheckedEdits(_ ran: [Step]) -> Bool {
+        ran.allSatisfy { ["set", "type", "click", "focus", "scroll"].contains($0.act) } &&
+            ran.filter { ["set", "type", "click"].contains($0.act) }.count == checked
+    }
+
     func pause(_ goal: String, _ ran: [Step], on screen: Screen?, prior: Pause?, now: Date = Date()) -> Pause? {
-        // Any unchecked edit, tool call, send, navigation or ambiguous click
-        // makes it unsafe to suggest an automatic continuation of this plan.
-        guard verified > 0, let lastForm, let screen, Form(screen) == lastForm,
-              ran.allSatisfy({ ["set", "type", "click", "focus", "scroll"].contains($0.act) }),
-              ran.filter({ ["set", "type", "click"].contains($0.act) }).count == checked else { return nil }
+        guard verified > 0, let lastForm, let screen, Form(screen) == lastForm, onlyCheckedEdits(ran) else { return nil }
         return Pause(goal: goal, checked: (prior?.checked ?? 0) + checked,
                      expires: now.addingTimeInterval(300), form: lastForm, marks: order, known: earlier.merging(lastForm.fields, uniquingKeysWith: { _, latest in latest }))
     }
@@ -258,10 +287,16 @@ struct PlanProgress {
         return text
     }
 
-    mutating func observe(_ edits: [Edit], on screen: Screen?, turn: Int, resumable: Bool = false) {
+    mutating func observe(_ edits: [Edit], on screen: Screen?, turn: Int, resumable: Bool = false, scroll: Scroll? = nil) {
         guard let screen else { return }
         let before = checked
-        for edit in edits where edit.matches(screen) { credit(edit, turn: turn) }
+        for edit in edits {
+            if edit.matches(screen) { credit(edit, turn: turn) }
+            else if let scroll, scroll.confirms(edit, on: screen) {
+                credit(edit, turn: turn)
+                if resumable { earlier.merge(scroll.form.fields, uniquingKeysWith: { _, latest in latest }) }
+            }
+        }
         if resumable && checked > before { lastForm = Form(screen) }
     }
 

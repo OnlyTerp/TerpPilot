@@ -1751,7 +1751,7 @@ public final class Pilot: @unchecked Sendable {
             brain.start(had?.0 ?? window)
             prompt = (had.map { $0.0 == window ? "" : "The window now: \($0.1)\n" } ?? "") + "\(places())\n\nGoal: \(goal.json)\(note)\(recent)"
         }
-        var repairs = 0, failed = false, unproven = false
+        var repairs = 0, hadRepair = false, failed = false, unproven = false
         // "Type it and save it" is not over once it is typed. It is asked once, because one step can be all of it.
         var halves = tongue.goesOn(goal) && !tongue.isLater(goal)
         var one: Bool { already.count + ran.count == 1 }
@@ -1777,7 +1777,9 @@ public final class Pilot: @unchecked Sendable {
             try check()
             if turn > 0 { emit(.thinking) }
             var trouble: String?, asked: String?, ending: Step?
+            let start = ran.count, verified = progress.verified
             var edits: [PlanProgress.Edit] = []
+            var scroll: PlanProgress.Scroll?
             guard matchesForm() else { return changedForm() }
             let (stream, over) = listen(brain, prompt, shot)
             defer { over() }
@@ -1785,6 +1787,7 @@ public final class Pilot: @unchecked Sendable {
                 if case .failed(let e) = piece { if halted { throw Halt() }; brain.stop(); throw e }
                 guard case .step(let step) = piece, trouble == nil, asked == nil, ending == nil else { continue }     // nothing runs after a problem or an ending
                 guard matchesForm(read: true) else { return changedForm() }
+                if step.act != "look" { scroll = nil }
                 do {
                     if guest, let no = Guests.barred(step) { throw Trouble(no) }
                     if waits, Self.actions.subtracting(["scroll", "mark"]).union(Self.reaching).union(["run", "play", "shortcut", "each"]).contains(step.act) || step.act == "pc" { throw Trouble("the user only wants to be told, so nothing may be pressed or written. Use watch, a timer, or ask") }
@@ -1797,6 +1800,13 @@ public final class Pilot: @unchecked Sendable {
                         if let edit, live?.repeats(edit) == true {
                             brain.stop()
                             return finish(.ask, "I already checked that edit. What still needs doing?")
+                        }
+                        // A fresh set followed by scroll can hide its own proof.
+                        // Only carry it over this one scroll, with no intervening actions.
+                        if step.act == "scroll", ran.count == start + 1, ran.last?.act == "set",
+                           let pending = edits.first, let s = screen, (try? s.read()) != nil,
+                           desktop.current()?.key == s.key {
+                            scroll = PlanProgress.Scroll(pending, on: s)
                         }
                         try await act(step, stillValid: { matchesForm() })
                         if step.act == "scroll", live != nil {
@@ -1914,10 +1924,15 @@ public final class Pilot: @unchecked Sendable {
                 }
             }
             if let asked { emit(.repair(asked)) } else if let trouble {
+                hadRepair = true
                 repairs += 1
                 emit(.repair(trouble))
                 if repairs > 2 { return finish(.unproven, still().isEmpty ? "I could not confirm that it worked. Please check the window." : "It does not seem to have worked." + still()) }
-            } else if ending == nil && ran.isEmpty { repairs += 1; if repairs > 2 { return finish(.error, "I did not get a usable answer. Try saying it another way.") } }
+            } else if ending == nil && ran.isEmpty {
+                hadRepair = true
+                repairs += 1
+                if repairs > 2 { return finish(.error, "I did not get a usable answer. Try saying it another way.") }
+            }
             if !Self.going.contains(kind) { await settle() }
             // An alert is a window of its own. The one behind it does not answer until that is dealt with.
             if last != nil, let s = screen, let f = inFront(of: s) { screen = f; typed = nil; draft = nil }
@@ -1925,8 +1940,16 @@ public final class Pilot: @unchecked Sendable {
             let old = window
             (window, shot) = await view(goal, brain)
             try check()
-            if !edits.isEmpty, trouble == nil, asked == nil, let s = screen, desktop.current()?.key == s.key {
-                progress.observe(edits, on: s, turn: turn + 1, resumable: resumable)
+            if !edits.isEmpty, trouble == nil, asked == nil, let s = screen,
+               scroll == nil || (try? s.read()) != nil, desktop.current()?.key == s.key {
+                try check()
+                progress.observe(edits, on: s, turn: turn + 1, resumable: resumable, scroll: scroll)
+            }
+            // A new verified field breaks a run of recoverable mistakes.
+            // Failed proof and prior approvals never qualify, even after a good edit.
+            if repairs > 0, progress.verified > verified, trouble == nil, asked == nil,
+               !failed, !unproven, !held, granted.isEmpty, progress.onlyCheckedEdits(ran) {
+                repairs = 0
             }
             if !guest && !waits { progress.remember(ran, replies: came) }
             let restart = progress.shouldRefresh(turn + 1)
@@ -1939,7 +1962,7 @@ public final class Pilot: @unchecked Sendable {
             prompt = continuation + aftermath() + statusLine + backLine
                 + "Steps that already ran (do not repeat them blindly): [\(history.joined(separator: ","))]\nThe goal is still: \(goal.json)\nThe window now:\n\(shown)\(places())\nContinue with the same goal."
         }
-        if resumable, repairs == 0, !failed, !held, granted.isEmpty, let version,
+        if resumable, !hadRepair, !failed, !held, granted.isEmpty, let version,
            let pause = progress.pause(goal, ran, on: screen, prior: previous),
            desktop.current()?.key == screen?.key {
             let kept = lock.withLock {
