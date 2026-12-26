@@ -103,7 +103,10 @@ private func trouble(_ job: () throws -> Void) -> String { do { try job(); retur
     func fromAnotherApp(_ text: String) async {
         let other = Fake([]), target = chrome(), desk = Desk(other), (p, b) = pilot(desk, [])
         desk.others["chrome"] = target
+        // Allow one retry even when a loaded test runner suspends this task.
+        let pressed = ContinuousClock.now
         var reads = 0
+        p.chromeNow = { pressed.advanced(by: .seconds(reads)) }
         target.onRead = { s in
             if !s.did.isEmpty {
                 reads += 1
@@ -113,6 +116,21 @@ private func trouble(_ job: () throws -> Void) -> String { do { try job(); retur
         let result = await p.run(text)
         #expect(result?.status == .done && b.asked.isEmpty && reads == 2)
         #expect(desk.did == ["open Chrome"] && target.did == ["Chrome New Tab"] && other.did.isEmpty)
+    }
+
+    @Test func noSecondPressOrLateProofWhenChromeTimesOut() async {
+        let s = chrome(), d = Desk(s), (p, b) = pilot(d, [])
+        let pressed = ContinuousClock.now
+        var reads = 0
+        p.chromeNow = { pressed.advanced(by: .milliseconds(1600 * reads)) }
+        s.onRead = { s in
+            guard !s.did.isEmpty else { return }
+            reads += 1
+            if reads == 2 { s.rows[0].selected = false; s.rows.append(Row(id: 2, kind: .tab, label: "New", selected: true)) }
+        }
+        let result = await p.run("Open a new tab in Chrome")
+        #expect(result?.status == .unproven && b.asked.isEmpty && reads == 1)
+        #expect(s.did == ["Chrome New Tab"] && d.did.isEmpty)
     }
 
     @Test func waitForTheWholeRequestInChrome() async {
