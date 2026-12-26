@@ -336,6 +336,9 @@ def cut():
 def trouble():
     root = staged("Büro trouble")
     def go(to): subprocess.run([sys.executable, "-I", str(to / ".update/swap.py")], creationflags=HIDE, timeout=120); return swap.read(to / ".update")
+    for name in ("README.md", "src/only_0_3_0.py", "src/only_0_3_1.py"):
+        to = another(root, "late " + Path(name).stem); lay(to, {name: "# my last edit\n"}); p = go(to); until(lambda: ran(to))
+        check(f"he saves {name} while it waits to close: his file stays and the old one runs", p["state"] == "back" and (to / name).read_text() == "# my last edit\n" and ran(to) == ["0.3.0"], (p["state"], ran(to)))
     to = another(root, "held"); f = open(to / "src/two.py", "rb"); p = go(to); f.close(); until(lambda: ran(to)); check("another program holds a file by then: nothing is changed, and the old one starts again", p["state"] == "back" and p["why"] == "two.py is open in another program" and ran(to) == ["0.3.0"] and is_(to, "0.3.0"), (p["why"], ran(to)))
     to = midway(root, "held midway"); f = open(to / "README.md", "rb"); threading.Timer(3, f.close).start(); start(to)
     check("the power went, and then something holds a file for a moment: it waits for that and goes back", ran(to) == ["0.3.0"] and is_(to, "0.3.0"), (ran(to), whole(to, "0.3.0")))
@@ -357,6 +360,10 @@ swap.open = full; swap.run(home)'''
     to = another(root, "copy only"); code = "import pathlib, sys, os; sys.path.insert(0, sys.argv[1]); import swap\ndef no(*a): raise OSError(1, 'no links here')\nos.link = no; swap.run(pathlib.Path(sys.argv[1]))"
     subprocess.run([sys.executable, "-c", code, str(to / ".update")], creationflags=HIDE); until(lambda: ran(to)); check("a disk without hard links: it copies", ran(to) == ["0.3.1"] and is_(to, "0.3.1"), ran(to))
     (to / ".update/plan.json").write_text("{"); start(to); check("a plan that nobody can read stops nothing", ran(to)[-1:] == ["0.3.1"], ran(to))
+    home = OUT / "no switch/.update"; home.mkdir(parents=True); (home / "plan.json").write_text("[1]")
+    check("a damaged plan before anything moved stops nothing", swap.settle(home) and not swap.read(home))
+    to = midway(root, "damaged plan"); home = to / ".update"; (home / "plan.json").write_text("[1]")
+    check("a damaged plan in the middle: the old version goes back first", swap.settle(home) and is_(to, "0.3.0") and his(to))
 def midway(root, name):
     """A copy whose switch was cut off when some files were the new ones and some were not."""
     (OUT / "kill.py").write_text(KILL)

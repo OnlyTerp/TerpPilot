@@ -33,6 +33,7 @@ import tongue
 import undo
 import words
 from pc import Trouble
+from swap import same
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent if HERE.name == "src" and (HERE.parent / "VERSION").is_file() else None         # the folder of an installed copy. The workshop, where all files lie in one folder, is none
@@ -134,20 +135,16 @@ def fetch(version, sha, going=lambda: None):
 
 
 # ---- which files change ----------------------------------------------------
-def same(data):
-    """What two copies of a file have to agree in. Git may have changed how lines end."""
-    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
-
-
 def compare(root, new, old):
     """What has to happen to the files: (for swap.py, those that he changed and the new version too, those that only he changed).
     new: the files of the new version. old: how each was released, for the version that is here now."""
-    p, his, kept = dict(files=[], gone=[], fresh=[]), [], []
+    p, his, kept = dict(files=[], gone=[], fresh=[], before={}), [], []
     for f in sorted(new):
         at = root / f
-        if not at.exists():
+        now = same(at.read_bytes()) if at.exists() else None
+        if now is None:
             p["fresh"].append(f)
-        elif (now := same(at.read_bytes())) == (to := same(new[f])):
+        elif now == (to := same(new[f])):
             continue
         elif now != old.get(f):                 # he changed it, or has something of his own under that name
             if old.get(f) == to:                # and the new version did not: his stays
@@ -155,8 +152,10 @@ def compare(root, new, old):
                 continue
             his.append(f)
         p["files"].append(f)
+        p["before"][f] = now
     low = {f.casefold() for f in new}
     p["gone"] = [f for f in sorted(old) if f.casefold() not in low and (root / f).is_file() and same((root / f).read_bytes()) == old[f]]
+    p["before"].update({f: old[f] for f in p["gone"]})
     return p, his, kept
 
 

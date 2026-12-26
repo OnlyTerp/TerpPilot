@@ -64,7 +64,7 @@ def part(plan):
     return f"unfinished {zlib.crc32(json.dumps([platform.node(), plan['id'], plan['from']]).encode()):08x}.terppilot"
 
 
-def walk(top, not_in, left, links):
+def walk(top, not_in, left, links, check=lambda: None):
     """Every file below, as (path from the top, what Windows says about it). Links are not followed: some lead in circles."""
     todo = [""]
     while todo:
@@ -72,6 +72,7 @@ def walk(top, not_in, left, links):
         try:
             with os.scandir(long(os.path.join(top, rel))) as here:
                 for e in here:
+                    check()
                     s, name = e.stat(follow_symlinks=False), os.path.join(rel, e.name)
                     if s.st_reparse_tag in LINKS:
                         if not s.st_file_attributes & 6:        # hidden ones are Windows' own, such as "My Music" in the documents
@@ -109,6 +110,32 @@ def look(path):
         return os.stat(long(path), follow_symlinks=False)
     except (FileNotFoundError, NotADirectoryError):
         return None
+
+
+def compare(src, dst, check):
+    """Read both files, even when their dates and sizes agree. Neither may change under us."""
+    a, b = look(src), look(dst)
+    if not a:
+        return "changed during the check"
+    if a.st_file_attributes & 0x401000 or b and b.st_file_attributes & 0x401000:
+        return "only in the cloud"
+    if not b:
+        return "missing"
+    if a.st_reparse_tag in LINKS or b.st_reparse_tag in LINKS or a.st_ino and os.path.samestat(a, b):
+        return "linked instead of copied"
+    same = a.st_size == b.st_size
+    if same:
+        with open(long(src), "rb") as original, open(long(dst), "rb") as copy:
+            while same:
+                check()
+                block = original.read(1 << 20)
+                same = block == copy.read(1 << 20)
+                if not block:
+                    break
+    stamp = lambda s: s and (s.st_ino, s.st_size, s.st_mtime_ns)
+    if stamp(a) != stamp(look(src)) or stamp(b) != stamp(look(dst)):
+        return "changed during the check"
+    return "match" if same else "newer on the backup and different" if b.st_mtime_ns > a.st_mtime_ns else "different"
 
 
 def swap(old, new):

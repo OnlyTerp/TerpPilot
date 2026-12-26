@@ -11,6 +11,7 @@ The next version reads the plan that this one wrote, so its words stay as they a
 """
 import contextlib
 import ctypes
+import hashlib
 import json
 import msvcrt
 import os
@@ -54,15 +55,23 @@ def write(path, text):
 
 
 def read(home):
-    try:
-        return json.loads((home / "plan.json").read_text("utf-8"))
-    except (OSError, ValueError):
-        return None
+    for name in ("plan.json", "spare.json"):
+        try:
+            plan = json.loads((home / name).read_text("utf-8"))
+            if isinstance(plan, dict) and plan.get("state") in ("ready", "switching", "trying", "done", "back"):
+                return plan
+        except FileNotFoundError:
+            return None                          # after the report, plan.json goes first
+        except (OSError, ValueError):
+            pass
+    return None
 
 
 def mark(home, plan, **new):
     plan.update(new)
-    write(home / "plan.json", json.dumps(plan, indent=1))
+    text = json.dumps(plan, indent=1)
+    write(home / "plan.json", text)
+    write(home / "spare.json", text)             # before the first file moves, two copies say how to put it back
 
 
 @contextlib.contextmanager
@@ -91,6 +100,11 @@ def busy(home):
 
 
 # ---- files -----------------------------------------------------------------
+def same(data):
+    """What two copies of a file have to agree in. Git may have changed how lines end."""
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def held(path):
     """Would Windows refuse to replace this file right now?"""
     h = k.CreateFileW(str(path), 0x00010000, 7, None, 3, 0x02000000, None)          # asks for the right to delete it, and shares everything
@@ -140,6 +154,10 @@ def forth(home, plan):
             twin(root / f, home / "old" / f)
     if h := next((f for f in plan["files"] + plan["gone"] if f not in plan["fresh"] and held(root / f)), None):
         raise Held(f"{Path(h).name} is open in another program")
+    for f, before in plan.get("before", {}).items():         # he could still save a file while it was waiting to close
+        at = root / f
+        if (same(at.read_bytes()) if at.exists() else None) != before:
+            raise Held(f"{Path(f).name} changed while I was waiting")
     mark(home, plan, state="switching")
     for f in plan["files"]:
         put(home / "new" / f, root / f)
@@ -191,12 +209,16 @@ def came(home, plan):
 def settle(home):
     """Before anything of the program is loaded. True: start it. False: a switch is going on this minute, and that one starts it."""
     plan = read(home)
-    if not plan or plan["state"] in ("done", "back"):
+    if not home.is_dir() or plan and plan["state"] in ("done", "back"):
         return True
     with lock(home) as mine:
         plan = read(home)
         if not mine:
             return bool(plan) and plan["state"] not in ("ready", "switching")         # trying: it is being started to see whether it comes up
+        if not plan:
+            if (home / "old").exists() and not (home / "up").exists() and (home / "plan.json").exists():
+                raise OSError("The update was interrupted and its plan is damaged.")
+            return True
         if plan["state"] == "trying" and came(home, plan):
             finish(home, plan)
         elif plan["state"] not in ("done", "back"):
