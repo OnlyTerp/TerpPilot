@@ -829,6 +829,7 @@ class Assistant:
             self.phase, self.since, self.line, self.sub, self.yours, self.took = "working", time.time(), n.shown or n.goal, "", True, ""
             if n.source != "you":
                 self.line, self.yours = f"{cut(n.source, 30)}: {self.line}", False
+                self._snap()                  # name the guest before its worker can act, even with more events queued
         talk = tuple(self.talk_) if n.source == "you" else ()                  # what the user said is not told to another program
         threading.Thread(target=self._work, args=(n, quick, more, talk, self.writer), name="job", daemon=True).start()
 
