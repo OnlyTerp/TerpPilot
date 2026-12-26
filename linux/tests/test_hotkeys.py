@@ -114,6 +114,45 @@ def test_gnome_and_cinnamon(tmp_path, monkeypatch):
         assert got["ctrl+alt+l"] == "locks the screen" and "super+space" in got and len(got) < 6
 
 
+def test_omarchy_descriptions(tmp_path, monkeypatch):
+    fake(tmp_path, monkeypatch, "hyprctl", json.dumps([
+        {"modmask": 64, "key": "SPACE", "dispatcher": "__lua", "arg": "17", "description": "Omarchy   menu"},
+        {"modmask": 8, "key": "SPACE", "dispatcher": "exec", "arg": "omarchy-dictation toggle", "description": "Toggle dictation"},
+        {"modmask": 12, "key": "L", "dispatcher": "exec", "arg": "hyprlock", "description": "Good night"},
+        {"modmask": 64, "key": "Q", "dispatcher": "exec", "arg": "app --private-data"},
+    ]))
+    got = h.used("hyprland")
+    assert got["super+space"].endswith("(Omarchy menu)")
+    assert got["alt+space"].endswith("(Toggle dictation)")
+    assert got["ctrl+alt+l"] == "locks the screen"
+    assert "private" not in got["super+q"]
+
+
+def test_hyprland_manual_shortcut(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    hypr = tmp_path / "hypr"
+    hypr.mkdir()
+    for file in ("hyprland.lua", "bindings.lua"):
+        (hypr / file).touch()
+    fake(tmp_path, monkeypatch, "hyprctl", json.dumps([{"modmask": 12, "key": "L", "dispatcher": "exec", "arg": "hyprlock"}]))
+    monkeypatch.setattr(h, "program", lambda: "terppilot")
+    hint = h.advice("hyprland")
+    assert "bindings.lua" in hint and "CTRL + ALT + space" in hint and "TerpPilot Talk" in hint
+    monkeypatch.setattr(h, "used", lambda where: dict.fromkeys(h.CHOICES, "busy"))
+    assert "hl.bind" not in h.advice("hyprland")
+
+
+def test_hyprland_launcher_path(tmp_path, monkeypatch):
+    import shlex
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    (tmp_path / "hypr").mkdir()
+    (tmp_path / "hypr/hyprland.lua").touch()
+    exe = "/opt/Terp's café/$user/terppilot"
+    monkeypatch.setattr(h.shutil, "which", lambda name: exe)
+    line, = h.lines("hyprland")
+    assert json.dumps(shlex.quote(exe) + " talk", ensure_ascii=False) in line
+
+
 def test_hyprland(tmp_path, monkeypatch):
     fake(tmp_path, monkeypatch, "hyprctl", json.dumps([
         dict(modmask=12, key="L", dispatcher="exec", arg="hyprlock"),
@@ -475,6 +514,7 @@ def test_hyprkeys_discard_only_the_owned_hold(monkeypatch, ending):
 
 
 def test_lines_for_a_config_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(h, "_out", lambda args: "[]")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     assert h.lines("sway", "ctrl+alt+l", "terppilot") == ["bindsym Ctrl+Mod1+l exec terppilot talk"]
     assert h.lines("i3", "ctrl+alt+space", "terppilot") == ["bindsym Ctrl+Mod1+space exec --no-startup-id terppilot talk"]
@@ -484,7 +524,7 @@ def test_lines_for_a_config_file(tmp_path, monkeypatch):
     hypr = tmp_path / "hypr"
     hypr.mkdir()
     (hypr / "hyprland.lua").write_text("")
-    assert h.lines("hyprland", "super+alt+space", "terppilot") == ['hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("terppilot talk"))']
+    assert h.lines("hyprland", "super+alt+space", "terppilot") == ['hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("terppilot talk"), { description = "TerpPilot Talk" })']
     assert str(hypr / "hyprland.lua") in h.advice("hyprland")
     (hypr / "bindings.lua").write_text("")
     (hypr / "hyprland.conf").write_text("")             # left over after migration
