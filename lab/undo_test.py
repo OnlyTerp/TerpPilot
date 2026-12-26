@@ -247,7 +247,9 @@ def table(change, step=dict(do="set", id=99, value="14"), items=("Honey", "Tea",
     finally: undo.there, undo.native = was
 one, typed = ("In stock Row 1", "17"), dict(do="type", text="14")
 def sorts(lines, draw): lines.sort(key=lambda x: x[0], reverse=True); draw()
+def corrected(lines, draw): lines[0][2] = "13"; draw()
 for name, change, want, how in (
+        ("he corrected 14 to 13 by hand", corrected, None, {}),
         ("the box is closed since", lambda lines, draw: draw(), one, {}), ("the box is open in another row by now, which says 14 as well", lambda lines, draw: draw(1), one, {}), ("the table has been sorted: the row is found by its name", sorts, ("In stock Row 3", "17"), {}),
         ("sorted, and the program says behind each cell whether it is", sorts, ("In stock Row 3, Not sorted.", "17"), dict(end=", Not sorted.")), ("two rows of that name: the one with the same shelf", sorts, ("In stock Row 2", "17"), dict(items=("Honey", "Tea", "Honey"))), ("the row is gone", lambda lines, draw: (lines.pop(0), draw()), None, {}),
         ("typed into the box, which is still open", lambda lines, draw: draw(0), one, dict(step=typed)), ("typed, and the box is open in another row that says the same", lambda lines, draw: draw(1), None, dict(step=typed))):
@@ -347,6 +349,12 @@ try:
             [(on_text(text[i:i + 6]), time.sleep(.01)) for i in range(0, 700, 6)]; S.terppilot.halted = True; return text
         js("$('note').value=''"); time.sleep(.2); S.go("write something long", [slow]); time.sleep(.3); some = js("$('note').value"); r = go("undo that"); return 20 < len(some) and "word3" in some and js("$('note').value") == "" or print("   ", len(some), some[:60], "|", js("$('note').value")[:60])
     fresh(); check("page: stop in the middle of writing, undo that", cut_off)
+    def on_their_way():             # a busy page shows the last letters a moment later
+        real, seen = undo.full, []
+        undo.full = lambda w, row: (seen.append(1), real(w, row))[1][:-8 if len(seen) == 2 else None]
+        try: return cut_off() and len(seen) > 2
+        finally: undo.full = real
+    fresh(); check("page: the last letters come after the stop: they go, too", on_their_way)
     def cut_early():                # stopped after a few letters, and his own text begins with the same ones
         text = json.dumps(dict(do="set", id=slot("Note"), value="Dear Samuel, " + "word " * 90, add=True)); at_ = text.index("Dear") + 6
         def slow(on_text): on_text(text[:at_]); time.sleep(.6); S.terppilot.halted = True; return text

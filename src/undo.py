@@ -654,11 +654,13 @@ def about(me, step, window, row, held=False):
     elif do == "type":
         deed = wrote(me, window, row, row and row["id"], full(window, row) if row else boxes(window), step["text"], "type")
 
+    meant = step.get("value", step.get("text"))
+
     def done(step):
         if deed and not step:           # it failed, but a box may have made something else of the text, or got a part of it
             now = full(window, row) if row and deed.kind == "text" and deed.back else None
             if now is not None and flat(now) != flat(deed.was):
-                deed.ours, deed.whole = now, True
+                deed.ours, deed.whole, deed.meant = now, True, meant
             else:
                 me.past.drop(deed)
         elif deed and not painted:
@@ -707,7 +709,11 @@ def wrote(me, window, row, id, was, ours, way="set"):
             if len(same) != len(had):
                 raise Left("There are several boxes like that one, and I cannot tell what stood in it, so I left it.")
             was = had[same.index(at)]
-        cut = ours is not deed.ours     # he said stop while it was being written: as much of it as is there
+        if deed.whole and (meant := getattr(deed, "meant", None)) is not None:         # the last letters came after it was looked at
+            start = "" if way == "set" else flat(was)
+            tail = flat(have)[len(start):].strip() if flat(have).startswith(start) else ""
+            ours = have if tail and flat(getattr(meant, "text", meant)).startswith(tail) else ours
+        cut = ours is not deed.ours and not deed.whole     # he said stop while it was being written: as much of it as is there
         if cut:
             start = "" if how == "set" else flat(was)
             tail = flat(have)[len(start):].strip() if flat(have).startswith(start) else ""
@@ -740,7 +746,7 @@ def wrote(me, window, row, id, was, ours, way="set"):
     def value(at, now):                 # a drop-down, a slider, a number: it may have rounded what it was given
         have, new, old = (flat(x).casefold() for x in (full(window, now), getattr(deed.ours, "text", deed.ours), before))
         try:
-            mine = abs(float(have) - float(new)) <= abs(float(have) - float(old)) / 4
+            mine = have == new if now["role"] == "DataItem" else abs(float(have) - float(new)) <= abs(float(have) - float(old)) / 4
         except ValueError:
             mine = have == new
         if have == old:
@@ -1017,6 +1023,9 @@ def made(host, path, what):
         system.bin_takes(mine)
         if not host.approve(f"Move {base(mine[0]) if len(mine) == 1 else f'{len(mine)} files'} to the Recycle Bin", f"{what}, in {base(os.path.dirname(mine[0]))}" + (": " + ", ".join(map(base, mine)) if len(mine) > 1 else "")):
             raise PermissionError(name)
+        mine = [p for p in mine if os.path.exists(p) and state(p) == was[p]]       # he may have saved one while the question was up
+        if not mine:
+            raise Left(f"You changed {name} since, so I left {it}.")
         system.recycle(*mine)
         known(host, {}, {os.path.dirname(p) for p in mine})
         return [f"You changed {base(p)} since, so I left it." for p in here if p not in mine]

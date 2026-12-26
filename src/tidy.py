@@ -13,6 +13,7 @@ import re
 import shutil
 import time
 import zipfile
+import zlib
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -298,16 +299,26 @@ def taken(path):
     return None
 
 
-def unpacked(path):
+def unpacked(path, end=float("inf")):
     """Is everything in this zip already in the folder beside it?"""
-    beside = os.path.splitext(path)[0]
+    beside = os.path.abspath(os.path.splitext(path)[0])
     if not path.casefold().endswith(".zip") or not os.path.isdir(beside):
         return False
     try:
         with zipfile.ZipFile(path) as z:
             every = [x for x in z.infolist() if not x.is_dir()]
         top = os.path.basename(beside) + "/"
-        return bool(every) and all(any(os.path.isfile(p) and os.path.getsize(p) == x.file_size for p in (os.path.join(beside, x.filename), os.path.join(beside, x.filename.removeprefix(top)))) for x in every)
+        def same(p, x):
+            if time.perf_counter() >= end or not Path(os.path.realpath(p)).is_relative_to(beside) or not os.path.isfile(p) or os.path.getsize(p) != x.file_size or away(p):
+                return False
+            crc = 0                             # the zip has this already. The same length alone says nothing after an edit
+            with open(p, "rb") as f:
+                while piece := f.read(1 << 20):
+                    if time.perf_counter() >= end:
+                        return False
+                    crc = zlib.crc32(piece, crc)
+            return crc == x.CRC
+        return bool(every) and all(not Path(x.filename).anchor and ".." not in Path(x.filename).parts and any(same(os.path.join(beside, n), x) for n in {x.filename, x.filename.removeprefix(top)}) for x in every)
     except (OSError, zipfile.BadZipFile, ValueError):
         return False
 
@@ -354,7 +365,7 @@ def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, 
         if bin and kind == "app" and (ext != "exe" or SETUP.search(stem)) and now - max(s.st_mtime, s.st_ctime) > MONTH:
             out.append((e.path, "an old installer"))
             continue
-        if bin and kind == "archive" and not away(e.path) and unpacked(e.path):
+        if bin and kind == "archive" and not away(e.path) and time.perf_counter() < end and unpacked(e.path, end):
             out.append((e.path, "already unpacked"))
             continue
         day = s.st_mtime

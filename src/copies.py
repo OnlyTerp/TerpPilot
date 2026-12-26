@@ -99,9 +99,15 @@ def why(e):
 
 
 def like(a, b):
-    """Is b the copy of a? An older kind of drive keeps the time in steps of two seconds, and is an hour off when the clocks change."""
+    """Is b the copy of a? An older kind of drive keeps the time in steps of two seconds, and is an hour off when the clocks change. Others keep whole seconds."""
     apart = abs(a.st_mtime - b.st_mtime)
-    return a.st_size == b.st_size and (apart <= 2 or abs(apart - 3600) <= 2 and b.st_mtime % 2 == 0)
+    rounded = b.st_mtime % 2 == 0 and (apart <= 2 or abs(apart - 3600) <= 2) or b.st_mtime_ns % 10_000_000 == 0 and apart < .01 or b.st_mtime_ns % 1_000_000_000 == 0 and 0 <= a.st_mtime - b.st_mtime < 1        # FAT, exFAT, and some drives in the network
+    return a.st_size == b.st_size and (a.st_mtime_ns == b.st_mtime_ns or rounded)
+
+
+def newer(a, b):
+    """A quick edit of the copy must stay there too. Allow for rounding when its size alone says it changed."""
+    return b.st_mtime_ns > a.st_mtime_ns if a.st_size == b.st_size else b.st_mtime > a.st_mtime + 2
 
 
 def look(path):
@@ -182,7 +188,7 @@ def copy(src, dst, base, name, part):
         else:
             raise OSError(0, "it was being written to")
         with alone(base):                           # two backups with a folder in common can run at the same hour: the second must not put the first one's new copy over the version before
-            if (there := look(dst)) and (like(after, there) or there.st_mtime > after.st_mtime + 2):
+            if (there := look(dst)) and (like(after, there) or newer(after, there)):
                 os.chmod(part, stat.S_IWRITE)
                 os.remove(part)
                 return False
@@ -214,7 +220,7 @@ def run(plan, tell=lambda **more: None):
                 continue
             if there and like(s, there):
                 r["same"] += 1
-            elif there and there.st_mtime > s.st_mtime + 2:         # he worked on the copy: that one stays. Or an older file has taken the name here, and only he can tell
+            elif there and newer(s, there):         # he worked on the copy: that one stays. Or an older file has taken the name here, and only he can tell
                 r["newer"] += 1
                 stayed.append(os.path.join(top, rel))
             elif s.st_file_attributes & 0x401000:                   # only in the cloud: copying would download it
