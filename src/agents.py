@@ -1415,19 +1415,30 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         # A helper of T3 on its own doesn't tell us the name of its project.
         return self.veiled(r) or r.get("kind") in self.T3S or r.get("by") in APPS and self.private(r["by"])
 
+    @staticmethod
+    def digest_identity(row):
+        # A title can move to another app. An ID can outlive its project or process.
+        return tuple(row.get(k) for k in ("app", "id", "title", "place", "extra", "by", "_project", "_pid", "_uri"))
+
     def same_chats(self, rows):
-        """Recheck the live identities and full titles together, including after a wait for the model."""
+        """Recheck live identities and titles, including after a wait for the model."""
         if self.off.is_set() or any(map(self.digest_private, rows)):
             return False
         if not rows:
             return True
-        got = self.look(only=list(dict.fromkeys(r["app"] for r in rows)))
-        fresh = {(r["app"], r["id"]): r for a in got if a["ok"] for r in a["rows"] if not self.digest_private(r)}
-        for row in rows:
-            now = fresh.get((row["app"], row["id"]))
-            if not now or any(now.get(k) != row.get(k) for k in ("title", "place", "extra", "by", "_project", "_pid")):
-                return False
-        return True
+        wanted = {(r["app"], r["id"]): self.digest_identity(r) for r in rows}
+        for a in self.look(only=list(dict.fromkeys(r["app"] for r in rows))):
+            if not a["ok"]:
+                continue
+            for r in a["rows"]:
+                key = (r["app"], r["id"])
+                if key in wanted:
+                    # Mark it seen. A second row under this key is ambiguous,
+                    # even if the last one in the list happens to match.
+                    if self.digest_private(r) or wanted[key] != self.digest_identity(r):
+                        return False
+                    wanted[key] = None
+        return not any(wanted.values())
 
     def catch_up(self, step, window=None):
         """What was said in his chats in the time that he names, in a few sentences. Without a time: in one chat since his own last words there, in all of them for the last hour."""
@@ -1455,7 +1466,10 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             raise pc.Trouble("how far back? Say the last hour, or since lunch")
         # A step from the planner can omit the chat or broaden the time. A
         # generic "catch me up" is not permission to send every app's history.
-        said = reflex.plain(reflex.smooth(getattr(self.host, "order", "") or self.host.said or "")).replace("'", "")
+        raw = getattr(self.host, "order", "") or self.host.said or ""
+        if catchup.ambiguous_duration(raw):
+            raise pc.Trouble("how far back? Say the last half hour, or the last two days")
+        said = reflex.plain(reflex.smooth(raw)).replace("'", "")
         asked = self.went_on(said, window)
         explicit = asked and (asked["to"] or re.search(r"\b(?:my|our) (?:ai )?agents\b", said))
         if asked and (asked["to"] != names or asked["since"] != his):
@@ -1465,23 +1479,62 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         # out to identify one chat. That never authorizes an older transcript.
         if not his and not (len(targets) == 1 and not targets[0][1]):
             his, span = "the last hour", catchup.span("the last hour")
-        if not explicit or getattr(self.host, "by_phone", False):
-            what = privacy.scrub(", ".join(names)) if names else "all your agents' chats"
-            if not what.strip() or len(what) > 120 or any(not n.isprintable() for n in names):
-                raise pc.Trouble("Give me a shorter list of chats so I can confirm each one")
+        ask = not explicit or getattr(self.host, "by_phone", False)
+        if ask and names and (len(", ".join(names)) > 120 or any(not n.isprintable() for n in names)):
+            raise pc.Trouble("Give me a shorter list of chats so I can confirm each one")
+
+        # A single chat is never a provider-wide grant. In particular, None
+        # is also what ordinary chats without a T3 provider return from get("by").
+        apps = {app for _, app in targets if app}
+        def sources():
+            # Resolve descriptions such as "this thread" before asking, using
+            # metadata only. Copy rows because adapters may update them in place.
+            named = {}
+            for n, app in targets:
+                if not app:
+                    r = dict(self.find(n, window=window, digest=True))
+                    if self.digest_private(r):
+                        raise pc.Trouble("I cannot read that chat")
+                    key = (r["app"], r["id"])
+                    if key in named and self.digest_identity(named[key]) != self.digest_identity(r):
+                        raise pc.Trouble("That chat changed. Please ask again")
+                    named[key] = r
+            rows = dict(named)
+            got = [] if names and not apps else self.look()
+            seen = set()
+            for a in got:
+                if not a["ok"]:
+                    continue
+                for r in a["rows"]:
+                    if names and a["app"] not in apps and r.get("by") not in apps:
+                        continue
+                    key = (r["app"], r["id"])
+                    if key in seen or key in named and self.digest_identity(named[key]) != self.digest_identity(r):
+                        raise pc.Trouble("I cannot confirm which chat that is")
+                    seen.add(key)
+                    if not self.digest_private(r) and (when(r.get("updated")) >= span[0] or r["state"] in (WORKING, NEEDS_YOU)):
+                        rows[key] = dict(r)
+            return named, rows, got
+
+        named, selected, got = sources()
+        if ask:
+            labels = [f"all {APPS[app]} chats" for app in sorted(apps)]
+            labels.extend(f"“{privacy.scrub(r['title'])}” in {APPS[r['app']]}" for r in named.values())
+            what = ", ".join(labels) if names else "all your agents' chats"
+            if len(what) > 120 or not what.isprintable() or len(set(labels)) != len(labels):
+                raise pc.Trouble("I cannot safely confirm those chat names. Try one shorter name")
             period = catchup.within(his) if his else "since you last wrote there"
             if not self.host.approve(f"Send excerpts from {what} {privacy.scrub(period)} to your model for a summary"):
                 raise pc.Declined("Nothing was sent for a summary")
-        # A single named chat has no provider-wide grant. None is also what
-        # ordinary chats without a T3 provider return from r.get("by").
-        apps = {app for _, app in targets if app}
-        rows = list({self.key(r): r for n, app in targets if not app for r in [self.find(n, window=window, digest=True)]}.values())
-        if any(map(self.digest_private, rows)):
-            raise pc.Trouble("I cannot read that chat")
-        one = len(rows) == 1 and not apps
-        got = [] if names and not apps else self.look()
-        rows += [r for a in got if a["ok"] for r in a["rows"] if not self.digest_private(r) and (not names or a["app"] in apps or r.get("by") in apps) and (when(r.get("updated")) >= span[0] or r["state"] in (WORKING, NEEDS_YOU))]
-        rows = list({self.key(r): dict(r) for r in rows}.values())
+            now, current, got = sources()
+            # Compare the named choices as well as the complete set. They
+            # might both be members of a provider requested alongside them.
+            def identities(group):
+                return {k: self.digest_identity(r) for k, r in group.items()}
+            if identities(named) != identities(now) or identities(selected) != identities(current):
+                raise pc.Trouble("The chats changed while I was asking. Please ask again")
+        rows = list(selected.values())
+        one = len(named) == 1 and not apps
         rows.sort(key=lambda r: -when(r.get("updated")))
         lost = [f"{APPS[a['app']]}: I could not check its chats" for a in got if self.missing_source(a) and (not names or a["app"] in apps or a["app"] == "t3")]
         return rows, his, span, one, lost, not names

@@ -40,6 +40,22 @@ def times():
         check(f"{text!r} is {want}", show(catchup.span(text, now)) == want, show(catchup.span(text, now)))
     check("since Wednesday on Wednesday starts today, never a week ago",
           catchup.span("since Wednesday", now) == catchup.span("today", now))
+    for text, seconds in (("the last half day", 43200), ("the past half a week", 302400),
+                          ("since half an hour ago", 1800), ("the last half minute", 30),
+                          ("the last a couple of days", 172800), ("the last few seconds", 3),
+                          ("the last twenty five minutes", 1500), ("the last 90 minutes", 5400),
+                          ("the last two and a half hours", 9000), ("the last a quarter of an hour", 900)):
+        parsed = catchup.asked(said(f"Catch me up on Codex {text}"))
+        check(f"only the requested {seconds} seconds for {text!r}",
+              parsed and parsed[:2] == ("codex", text) and catchup.span(parsed[1], now) == (now - seconds, now), parsed)
+    for text in ("full day", "halfway week", "maximum days", "max week", "weeks", "zero days",
+                 "1 5 hours", "one hundred and half minutes", "25 hours", "101 weeks", "9" * 5000 + " days"):
+        check(f"no guessed or oversized duration for {text[:40]!r}", catchup.span("the last " + text, now) is None)
+    for text in (".5 days", "½ hour", "1/2 week", "-2 days", "1.5 hours", "10% of an hour"):
+        check(f"reject lossy punctuation before cleaning {text!r}",
+              catchup.ambiguous_duration(f"Catch me up on Codex in the last {text}") and catchup.span("the last " + text, now) is None)
+    for text in ("the Server 1.1 chat since 9:30", "Codex in the last twenty-five minutes", "Claude since half an hour ago"):
+        check(f"unambiguous time for {text!r}", not catchup.ambiguous_duration(f"Catch me up on {text}"))
     check("inside a sentence", [catchup.within(x) for x in ("the last hour", "last two hours", "since lunch", "today", "last night")] == ["in the last hour", "in the last two hours", "since lunch", "today", "last night"])
 
 
@@ -187,7 +203,7 @@ def summaries():
         for text, secret in (("I signed in with Zebra-Kite-88 as you said.", "Zebra-Kite-88"), (long, "Qq7!longsecret"), ("a" * 1000 + " my password is hunter2secret " + "b" * 900, "hunter2secret")):
             for says in ("Fine.", lambda text: 1 / 0): a, h, apps, mind = made(says=says); apps["codex"].read = lambda *x, **k: [dict(role="agent", text=text, at=time.time() - 60)]; hears(a, h, step); check(f"a secret stays here ({secret[:5]}, {'the model is away' if callable(says) else 'a summary'})", secret not in json.dumps([mind.asked, h.spoken, h.pushed], default=str), (mind.asked, h.spoken[-1:]))
     finally: privacy.typed.discard("Zebra-Kite-88")
-    for says in ("Fine.", lambda text: 1 / 0): a, h, apps, mind = made(says=says); apps["codex"].rows[0] = ("x1", "The password is hunter2secret and it does not work", DONE, 600, ""); hears(a, h, step); first, _ = hears(a, h, dict(act="catchup", to=["the password one"], since="the last hour")); check("nor in the name of a chat", "Reading The password" not in first or "hunter2" not in first, first); check("not on the screen, not said and not sent", "hunter2" not in json.dumps([first, mind.asked, h.spoken, h.pushed], default=str), (first, h.spoken[-1:]))
+    for says in ("Fine.", lambda text: 1 / 0): a, h, apps, mind = made(says=says); apps["codex"].rows[0] = ("x1", "The password is hunter2secret and it does not work", DONE, 600, ""); hears(a, h, step); first, _ = hears(a, h, dict(act="catchup", to=["the password one"], since="the last hour")); check("nor in the name of a chat", "Reading The password" not in first or "hunter2" not in first, first); check("not on the screen, not said and not sent", "hunter2" not in json.dumps([first, h.asked, mind.asked, h.spoken, h.pushed], default=str), (first, h.spoken[-1:]))
     a, h, apps, mind = made(); apps["codex"].rows[:2] = [("x1", "Login fails, my password is hunter2secret", DONE, 600, ""), ("x2", "Login page, the password for it is hunter2secret", DONE, 500, "")]; got = [trouble(lambda: a.serve(dict(act="catchup", to=["the login one"]))), a.around(), trouble(lambda: a.serve(dict(act="status"))), trouble(lambda: a.serve(dict(act="which", state=DONE)))]
     check("nor when he is asked which one, or in what the planner is told", "hunter2" not in str(got) and "Login" in got[0] and "Login" in got[1], got)
     # but a chat is found, and known as private, by all that stands in its title
@@ -295,6 +311,51 @@ def boundaries():
 
 def targets():
     """The app and the full chat name both matter before a transcript goes out."""
+    # Show the actual destination, not a moving description like "this".
+    a, h, apps, mind = made("Summarize that", front="T3 Code.exe")
+    front = h.terppilot.window
+    which = ["t1"]
+    front.read = lambda: SimpleNamespace(url="t3code://app/#/project/" + which[0])
+    apps["t3"] = agents_test.App("t3", [("t1", "Login", DONE, 300, ""), ("t2", "Login", DONE, 20, "")])
+    a.look()
+    def switch(what):
+        h.asked.append(what)
+        which[0] = "t2"
+        return True
+    h.approve = switch
+    reads = []
+    apps["t3"].read = lambda conv, **kw: reads.append(conv["id"]) or [dict(role="agent", text="Wrong thread", at=time.time() - 10)]
+    question = dict(act="catchup", to="this thread", since="the last hour")
+    # A visible name alone cannot distinguish two different threads.
+    refused = trouble(lambda: hears(a, h, question))
+    check("no new target while approval waits", str(refused).startswith("Trouble:") and not reads and not mind.asked, refused)
+    check("the approval names the live target", len(h.asked) == 1 and "Login" in h.asked[0] and "T3 Code" in h.asked[0], h.asked)
+    a.close()
+
+    a, h, apps, mind = made("Summarize that")
+    def move(what):
+        h.asked.append(what)
+        apps["claude"].rows[:] = [("c1", "Login page", DONE, 300, "")]
+        apps["codex"].rows.clear()
+        return True
+    h.approve = move
+    refused = trouble(lambda: hears(a, h, dict(act="catchup", to="the login page chat")))
+    check("the same title in another app is not the approved chat",
+          str(refused).startswith("Trouble:") and not mind.asked and "Codex" in h.asked[0], (refused, h.asked))
+    a.close()
+
+    a, h, apps, mind = made("Summarize that")
+    approved = a.find("the login page chat", digest=True)
+    for index in (0, 1):
+        apps["codex"].rows.insert(index, ("x1", "Other", DONE, 30, ""))
+        check("a duplicate ID is never resolved by list order", not a.same_chats([approved]))
+        apps["codex"].rows.pop(index)
+    check("one consistent ID is still accepted", a.same_chats([approved]))
+    h.said = "Catch me up on Codex in the last .5 days"
+    check("do not let transcription turn half a day into five",
+          "how far back" in trouble(lambda: a.went_there(dict(act="catchup", to="codex", since="the last 5 days"), None)))
+    a.close()
+
     a, h, apps, mind = made("Summarize those two chats")
     aliases = dict(act="catchup", to=["the old thing chat in codex", "the old thing chat"])
     _, heard = hears(a, h, aliases)

@@ -9,6 +9,7 @@ import re
 import time
 
 import privacy
+import reflex
 import when
 from agent_connect.core import when as at
 
@@ -19,7 +20,9 @@ Say only what is there. What an agent says it will do is not done yet. If a test
 
 """
 READ_LIMIT = 300
-SPAN = re.compile(r"\b(?:in |over |during |within |from |for |of )?(?:(?:the |my )?(?:last|past) (?:\w+ ){0,3}?(?:minutes?|hours?|days?|weeks?|night)|today|yesterday|tonight|this (?:morning|afternoon|evening))(?= |$)")
+SECONDS = dict(second=1, minute=60, hour=3600, day=86400, week=604800)
+UNIT = "|".join(SECONDS)
+SPAN = re.compile(rf"\b(?:in |over |during |within |from |for |of )?(?:(?:the |my )?(?:last|past) (?:\w+ ){{0,4}}?(?:(?:{UNIT})s?|night)|today|yesterday|tonight|this (?:morning|afternoon|evening))(?= |$)")
 SO = r"(?:(?:hey|so|ok|okay|and|now|please|can you|could you|would you|just|quickly) )*"
 A_SUMMARY = r"(?:a|an|the|me a|me an|me the) (?:(?:quick|short|brief|little|rough|small) )*(?:summary|recap|rundown|overview|update|digest)"
 BEGINS = re.compile(SO + rf"(?:(?P<reads>read|go through|go over|look through|look over|look at|check)|(?:summari[sz]e|sum up|recap|(?:give|get|tell|read) {A_SUMMARY}|{A_SUMMARY}|catch me up|fill me in|(?:get|bring) me up to (?:speed|date))|"
@@ -57,8 +60,48 @@ def asked(text):
     return who, re.sub(r"^(?:in|over|during|within|from|for|of) ", "", then), not (m["asks"] or m["did"] or AWAY.search(text))
 
 
+def ambiguous_duration(raw):
+    """Check before stripping punctuation: '.5 days' becomes '5 days', and '½ hour' becomes 'hour'."""
+    return bool(re.search(rf"(?:[¼½¾\u2150-\u215f\u2189%]|[.,]\d+|[/⁄−+-]\s*\d+)(?:\s+of)?(?:\s+an?)?[\s-]*(?:{UNIT})s?\b", str(raw), re.I))
+
+
+def duration(amount):
+    """One bounded duration. Volume percentages and timer corrections have no place in a history request."""
+    m = re.fullmatch(rf"(?:(.+) )?({UNIT})(s?)", amount)
+    if not m:
+        return None
+    count, unit, plural = m.groups()
+    if count in (None, "a", "an") and not plural:
+        n = 1
+    elif count in ("half", "a half", "half a", "half an") and not plural:
+        n = .5
+    elif count in ("quarter of an", "a quarter of an", "three quarters of an") and amount.endswith(" hour"):
+        n = .75 if count.startswith("three") else .25
+    elif count in ("couple", "a couple", "couple of", "a couple of") and plural:
+        n = 2
+    elif count in ("few", "a few") and plural:
+        n = 10 if unit == "minute" else 3
+    elif count:
+        whole = count.removesuffix(" and a half")
+        if re.fullmatch(r"[1-9][0-9]{0,4}", whole):
+            n = int(whole)
+        elif all(w in reflex.NUMBERS or w in reflex.TENS or w == "hundred" for w in whole.split()):
+            n = reflex.number(whole)
+        else:
+            return None
+        if not n:
+            return None
+        n += .5 if whole != count else 0
+    else:
+        return None
+    seconds = n * SECONDS[unit]
+    return seconds if 1 <= seconds <= (100 * SECONDS[unit] if unit in ("day", "week") else 86400) else None
+
+
 def span(words, now=None):
     """(from when, to when) as seconds, or nothing: "the last two hours", "since lunch", "since half past nine", "this morning", "yesterday"."""
+    if ambiguous_duration(words):
+        return None
     now = time.time() if now is None else now
     text = " ".join(re.sub(r"[^\w ]", " ", re.sub(r"(?<=\d)(?=[ap]m\b)", " ", str(words).lower())).split())
     text = re.sub(r"^(?:in|over|during|within|from|for|of) ", "", text)
@@ -69,10 +112,8 @@ def span(words, now=None):
     if m := re.fullmatch(r"(?:(?:the |my )?(?:last|past) (?P<n>.+)|(?P<ago>.+) ago)", text):
         if m["n"] == "night":
             return clock(18, 0, -1), now if since else min(now, clock(6))
-        amount = re.sub(r"^(?:a|an) (?=couple|few|half)", "", m["n"] or m["ago"])
-        # Unlike a privacy timeout, a longer lookback sends *more* history.
-        n = privacy.Privacy.seconds(re.sub(r"^couple(?: of)? ", "2 ", amount))
-        return (now - (max(n, 600) if "few" in text else n), now) if n else None
+        n = duration(m["n"] or m["ago"])
+        return (now - n, now) if n else None
     if text in ("today", "yesterday"):
         return (clock(0), now) if text == "today" else (clock(0, 0, -1), now if since else clock(0))
     if m := re.fullmatch(r"(?:this )?(morning|afternoon|evening)|tonight", text):
