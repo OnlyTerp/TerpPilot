@@ -529,14 +529,14 @@ def only_into_paint_itself():
 def stopping_a_drawing_lets_the_model_go():
     """Stopped while the model was thinking, it went on under the lock, so the next picture waited, and it was free to write again as soon as that one had begun."""
     import host
-    made = []
+    made, thinking = [], threading.Event()
     class Slow:                                 # thinks for a while before the first word, like a model on his own PC
         long = 10 ** 9
-        def __init__(b, *_, **__): b.dead, b.asked, b.fed = threading.Event(), threading.Event(), []; made.append(b)
+        def __init__(b, *_, **__): b.dead, b.fed = threading.Event(), []; made.append(b)
         def warm(b): return b
         def gone(b): return False
         def ask(b, text, feed, picture=None):
-            b.asked.set()
+            thinking.set()
             if "slow" in text and b.dead.wait(3): raise RuntimeError("it was ended")
             b.fed.append(text); feed(CAT); return {}
         def kill(b): b.dead.set()
@@ -544,9 +544,12 @@ def stopping_a_drawing_lets_the_model_go():
     real, host.make = host.make, Slow
     try:
         with Paint() as p:
-            p.mind = host.Mind("thinker"); said = []; one = threading.Thread(target=lambda: said.append(p.tries("paint", p.window, "a slow cat"))); one.start(); time.sleep(.3); made[0].asked.wait(2)
+            p.mind = host.Mind("thinker"); said = []; one = threading.Thread(target=lambda: said.append(p.tries("paint", p.window, "a slow cat"))); one.start()
+            started = thinking.wait(2)
             now = time.perf_counter(); p.pen.stop(); one.join(2); nothing = not p.past; again = p.tries("paint", p.window, "a dog"); took = time.perf_counter() - now
-            return "stop" in str(said) and nothing and again is None and took < 2 and len(p.past) == 2 and not made[0].fed and p.mind.lock.acquire(timeout=1)
+            ok = started and "stop" in str(said) and nothing and again is None and took < 2 and len(p.past) == 2 and not made[0].fed and p.mind.lock.acquire(timeout=1)
+            if not ok: print("FAIL drawing restart", dict(started=started, stopped="stop" in str(said), clean=nothing, layers=len(p.past), late=bool(made and made[0].fed), seconds=round(took, 3)))
+            return ok
     finally: host.make = real
 def an_old_drawing_never_reaches_a_new_one():
     """A model that cannot be ended writes on after the stop. Not for the next drawing."""
