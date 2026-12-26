@@ -96,13 +96,20 @@ public enum Doctor {
         guard !f.brain.isEmpty else { return [] }
         if let t = f.trouble { return [Check("Brain, \(f.brain)", false, seen: t, fix: "Settings, Brain: put it right there, or choose another one. Short commands work without it")] }
         let test = f.brain == "Claude Code" ? "Try steps model" : "Try this brain"
-        var all = [Check("Brain, \(f.brain)", true, seen: f.untried ? "model not asked. Press \(test) in Settings to test it" : "")]
+        let blocked = f.brain == "Claude Code" && f.untried && f.signed != .yes
+        let detail = blocked ? "model not asked. Verify sign-in before using \(test)" : "model not asked. Press \(test) in Settings to test it"
+        var all = [Check("Brain, \(f.brain)", !blocked, seen: f.untried ? detail : "", fix: "Check Claude Code sign-in below", needed: !blocked)]
         switch f.signed {
         case .notNeeded: break
         case .yes: all.append(Check(signin, true))
         case .no: all.append(Check(signin, false, fix: f.brain == "ChatGPT" ? "Run codex login in Terminal and choose ChatGPT" : "Press Sign in in TerpPilot's Settings, under Brain"))
         case .key: all.append(Check(signin, false, seen: "API access can cost per use", fix: f.brain == "Claude Code" ? "Press Sign in under Settings, Brain and choose your Claude plan" : "Run codex login in Terminal and choose your ChatGPT plan"))
-        case .unknown: all.append(Check(signin, false, seen: "it did not say", fix: "Press \(test) in TerpPilot's Settings", needed: false))
+        case .unknown:
+            if f.brain == "Claude Code" {
+                all.append(Check(signin, false, seen: "could not verify Claude Code sign-in", fix: "Check your plan in Claude Code, then run Check everything again"))
+            } else {
+                all.append(Check(signin, false, seen: "it did not say", fix: "Press \(test) in TerpPilot's Settings", needed: false))
+            }
         }
         return all
     }

@@ -19,4 +19,16 @@ public enum DoctorMac {
         if all.contains("api key") { return .key }
         return Rule(#"^\s*logged in (?:using|with|via) chatgpt\b"#, .anchorsMatchLines).has(all) ? .yes : .unknown
     }
+
+    /// The planner requires its own model even if the hard-question model is set.
+    public static func claude(_ facts: inout Doctor.Facts, steps: String, questions: String,
+                              status: () async -> Doctor.Sign = { await ClaudeBrain.login.status() }) async {
+        let model = ClaudeBrain.Role.steps.model(steps: steps, questions: questions)
+        guard !ClaudeBrain.modelName(model).isEmpty else {
+            facts.trouble = "Model for steps is empty. Enter a Claude Code model in Settings under Brain."
+            return
+        }
+        facts.untried = true
+        facts.signed = await status()
+    }
 }

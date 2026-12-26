@@ -62,6 +62,35 @@ private func row(_ name: String, _ all: [Doctor.Check]) -> Doctor.Check? { all.f
         let chat = looked { $0.brain = "ChatGPT"; $0.signed = .key }
         #expect(row("Signed in", chat)?.fix.contains("codex login") == true)
     }
+    @Test(arguments: ["", " \t \n", "\u{00A0}"])
+    func missingStepsIsALocalFailure(_ steps: String) async throws {
+        var f = Doctor.Facts(); f.brain = "Claude Code"
+        await DoctorMac.claude(&f, steps: steps, questions: "available") {
+            Issue.record("A blank steps model should not launch an account check")
+            return .yes
+        }
+        let all = Doctor.checks(f), brain = try #require(row("Brain, Claude Code", all))
+        #expect(!brain.ok && brain.needed && brain.seen.contains("Model for steps"))
+        #expect(!f.untried && row("Signed in", all) == nil)
+        #expect(Doctor.code(all) == 1)
+        #expect(!Doctor.text(all).contains("Try steps model"))
+    }
+    @Test func validStepsAndUnknownLoginStaySeparate() async throws {
+        for status in [Doctor.Sign.yes, .unknown, .no, .key] {
+            var f = Doctor.Facts(); f.brain = "Claude Code"
+            await DoctorMac.claude(&f, steps: "  available\n", questions: "") { status }
+            let all = Doctor.checks(f), brain = try #require(row("Brain, Claude Code", all)), login = try #require(row("Signed in", all))
+            #expect(f.trouble == nil && f.untried)
+            #expect(brain.ok == (status == .yes))
+            #expect(login.ok == (status == .yes))
+            #expect(brain.seen.contains("model not asked"))
+            if status == .unknown {
+                #expect(login.seen.contains("could not verify"))
+                #expect(!login.fix.contains("Press Sign in"))
+            }
+            #expect(Doctor.code(all) == (status == .yes ? 0 : 2))
+        }
+    }
     @Test func picturesOnlyIfWanted() { #expect(row("Pictures of windows", looked { $0.picture = .no }) == nil) }
     @Test func told() throws {
         let all = looked { $0.hands = .no; $0.model = false }

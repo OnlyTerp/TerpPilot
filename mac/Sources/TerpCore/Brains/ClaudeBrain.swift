@@ -12,11 +12,12 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
 
     /// `once`: there will be no second conversation, so none is kept ready.
     public init(model: String, rules: String, web: Bool = false, once: Bool = false, checking: Bool = false) {
-        name = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        name = Self.modelName(model)
         self.rules = checking ? "Reply with the word ready only." : rules
         tools = web ? "WebSearch" : ""
         self.once = once || checking; self.checking = checking
     }
+    static func modelName(_ model: String) -> String { model.trimmingCharacters(in: .whitespacesAndNewlines) }
     public enum Role {
         case steps, questions, check
         public func model(steps: String, questions: String) -> String {
