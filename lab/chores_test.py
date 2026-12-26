@@ -170,6 +170,9 @@ try:
     # ---- other kinds, as phones make them -----------------------------------------------------------------------------------
     clear(); picture("Pictures/a.webp", when=summer, turn=6); r = do("turn this into a jpg", mark("a.webp")); im = seen(P / "a.jpg"); check("a JPG with the day it was taken, upright", im.size == (300, 400) and red(im, 290, 9) and im.getexif().get_ifd(0x8769).get(0x9003) == summer and 0x112 not in im.getexif() and "a.jpg" in r, (r, im.size)); check("one that is a JPG already", "already" in do("convert this to jpg", mark("a.jpg")))
     Image.new("I;16", (300, 200), 65535).save(P / "deep.png"); do("convert this to jpg", mark("deep.png")); Image.new("CMYK", (90, 90), (0, 255, 255, 0)).save(P / "print.tif"); do("convert this to jpg", mark("print.tif")); check("16 bits a dot, and the colors of a printer", seen(P / "deep.jpg").convert("L").getpixel((9, 9)) > 240 and red(seen(P / "print.jpg"), 9, 9))
+    from unittest.mock import patch
+    with patch.object(os, "utime", side_effect=PermissionError(13, "no")): r = do("convert this to png", mark("print.tif"))
+    check("when the date cannot be set the new picture still counts", "1 picture as PNG" in r and Path(F.found[0]) == P / "print.png" and seen(F.found[0]).size == (90, 90), r)
     from PIL import TiffImagePlugin as tiff; more = tiff.ImageFileDirectory_v2(); more[0x10f] = "Leica"; more[37724] = b"layers" * 50_000; more.tagtype[37724] = 7; Image.new("RGB", (300, 200), "red").save(P / "layers.tif", tiffinfo=more); r = do("convert this to jpg", mark("layers.tif")); got = seen(P / "layers.jpg").getexif(); check("a Photoshop TIFF: its layers and addresses do not go into the JPG, the camera does", got.get(0x10f) == "Leica" and set(got) <= chores.NOTES, (r, dict(got)))
     [Image.effect_noise((900, 700), 90).save(P / "moves.gif", save_all=True, append_images=[Image.effect_noise((900, 700), 90)])]; n = tree(); check("one that moves does not quietly become a still picture", refuses(lambda: do("make this picture smaller", mark("moves.gif")), "it moves") and tree() == n)
     raw = heic()
@@ -190,12 +193,21 @@ try:
     else: p = pypdf.PdfReader(out, strict=True); one = p.pages[2].images[0].image; check("another program reads it: ten pages, the turned one upright", len(p.pages) == 10 and one.size == (400, 320) and red(one, 390, 9) and float(p.pages[0].mediabox.height) == 842)
     check("the pictures are as they were", {k: v for k, v in tree().items() if k in was} == was); back(); check("undo", tree() == was)
     Image.new("1", (500, 700), 1).save(P / "two pages.tiff", save_all=True, append_images=[Image.new("L", (700, 500), 90)]); (P / "fake.png").write_bytes(b"x" * 99); r = do("turn these into one pdf", mark("two pages.tiff", "fake.png", "scan 1.jpg")); check("a scan with two pages gives both, and what cannot be read is named", "with 3 pages" in r and "fake.png" in r and Path(F.found[0]).name == "fake and 2 more.pdf", r)
+    n = tree(); check("a scan stays whole: no copy with just its first page", all(refuses(lambda: do(words, mark("two pages.tiff")), "pages") for words in ("convert this to jpg", "convert this to png", "compress this to 20 kb")) and tree() == n)
+    # Force the Windows decoder on synthetic files. It returns just frame
+    # zero unless the decoder is asked how many pages there are first.
+    with patch.object(Image, "open", side_effect=Image.UnidentifiedImageError):
+        scan = P / "two pages.tiff"
+        check("Windows fallback cannot flatten a scan", all(refuses(f, "pages") for f in (
+            lambda: chores.another(scan, "jpg"), lambda: chores.smaller(scan), lambda: list(chores.opened(scan)))) and tree() == n)
+        check("Windows fallback can still read one page", next(chores.opened(P / "scan 1.jpg", single=True)).size == (300, 400))
     n = tree(); check("only a broken one: no file is left", refuses(lambda: do("turn this into a pdf", mark("fake.png")), "I could not read") and tree() == n); (P / "x.pdf").write_bytes(b"%PDF"); n = tree(); check("PDFs are not joined, and he hears that", refuses(lambda: do("combine these into one pdf", mark("x.pdf")), "not join PDF"))
     (P / "letter.docx").write_bytes(b"PK")
     try: do("turn this into a pdf", mark("letter.docx")); got = None
     except pilot.Unsure as e: got = str(e)
     check("a letter that is marked is left to the brain", got and "letter.docx is no picture" in got, got); n = tree()
     look = chores.opened; chores.opened = lambda *a: (C.stop(), look(*a))[1]; check("stopped halfway: no half PDF", refuses(lambda: do("turn these into one pdf", mark(*scans)), "stopped") and tree() == n); chores.opened = look
+    n = tree(); look = chores.opened; chores.opened = lambda *a: (C.stop(), look(*a))[1]; check("stop in the last scan: no PDF", refuses(lambda: do("turn this into a pdf", mark("two pages.tiff")), "stopped") and tree() == n); chores.opened = look
 
     # ---- the bin ------------------------------------------------------------------------------------------------------------
     B.n, B.bytes, H.yes = 214, 3_400_000_000, False; check("the bin: how many and how much, and a no leaves it", refuses(lambda: do("Empty the recycle bin."), "said no") and "214 things" in H.cards[0][0] and system.size(B.bytes) in H.cards[0][0] and "for good" in H.cards[0][1] and not B.emptied, H.cards); H.yes = True

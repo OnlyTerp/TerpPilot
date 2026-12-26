@@ -77,6 +77,11 @@ def letters():
     check("it shrinks in half steps until it fits", L("m" * 10, 8.33 * 8.6, 20, 12)[1] == 8.5, L("m" * 10, 8.33 * 8.6, 20, 12)); check("smaller than anybody can read is refused", "fit" in str(tight(L, "m" * 10, 8.33 * 5, 20, 12)))
     check("exactly 5.5 is still allowed", L("m" * 10, 8.33 * 5.5, 20, 12)[1] == 5.5); check("letters we cannot write are refused with their own reason", "letters" in str(tight(L, "\u05d0", 100, 20, 10)))
     check("one letter per box: the width of the line does not matter", L("123456789", 10, 20, 10, comb=True) == (["123456789"], 10) and tight(L, "123456789", 10, 20, 10))
+    code = lambda wide: pdfpage.Form(made.pdf([("", [made.box(100, 500, 100 + wide, 516, "Code", "/Ff 16777216/MaxLen 4")])]))
+    data = pypdf.PdfReader(io.BytesIO(code(32).write({1: "W12W"}))).pages[0]["/Annots"][0].get_object()["/AP"]["/N"].get_object().get_data()
+    size = float(re.search(rb"([\d.]+) Tf", data)[1])
+    check("a wide letter in a narrow box gets smaller to stay inside it", 5.5 <= size and pdfink.width("W", size) <= 8, data)
+    check("if even one letter cannot fit, he hears which blank", getattr(tight(code(16).write, {1: "W12W"}), "blank", 0) == 1)
     check("an empty line stays where he put it", L("One\n\nTwo", 200, 80, 10, True)[0] == ["One", "", "Two"])
     check("too many lines get smaller, and then are refused", L("a\nb\nc", 100, 27.7, 10, True)[1] == 8 and tight(L, "\n".join("abcdefgh"), 100, 30, 10, True), L("a\nb\nc", 100, 27.7, 10, True))
     wrong, fits = [], 0
