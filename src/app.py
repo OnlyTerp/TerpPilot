@@ -1661,7 +1661,7 @@ class Session:
                 self.head.idle, self.head.early = False, True       # it is reading already
                 return
         if (self.state == "live" and self.mode != "hold" and not (self.playing or self.active or self.pending or self.head or self.piece[0]) and self.jobs.empty()
-                and getattr(self.terppilot.brain, "slow", False)):
+                and getattr(self.terppilot.brain, "reads_ahead", False)):
             self.head = Head("")
             self.jobs.put((self.epoch, "", self.recent[-8:], self.head))
 
@@ -1669,7 +1669,7 @@ class Session:
         """Nothing to do for a moment. A model on his own PC reads the window now, so that his next words are all it still has to read."""
         with self.lane:
             if (self.alone and self.state == "live" and self.mode != "hold" and not (self.active or self.pending or self.head or self.his_part()) and self.jobs.empty()
-                    and getattr(self.terppilot.brain, "slow", False)):
+                    and getattr(self.terppilot.brain, "reads_ahead", False)):
                 self.head = Head("")
                 self.head.idle = not self.ears.talking
                 self.jobs.put((self.epoch, "", self.recent[-8:], self.head))

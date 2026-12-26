@@ -355,6 +355,8 @@ def main():
     if a.servers:
         return print("\n".join(f"{n}  {at}  {', '.join(have) or 'no models yet'}" for n, at, have in servers()) or "No model server answers on this PC.")
     had = before()
+    if a.yes and not had and not (a.brain and a.voice):
+        parts.read()                           # a broken file cannot tell us what he wanted to keep
     was = had.get("brain") or {}
     source, spoke = was.get("use", "claude"), had.get("voice", {}).get("use", "chatgpt")
     more = a.model or a.address or a.key or a.maker         # something else about the brain

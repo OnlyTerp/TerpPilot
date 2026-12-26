@@ -231,6 +231,11 @@ def rules():
     write(f'[brain]\nuse = "local"\naddress = "{a}"\nmodel = "small-one"\n[voice]\nuse = "none"\n'); parts.now(); page.asked(dict(do="look")); FILE.write_text("[brain\n# his note\n", "utf-8"); page.asked(dict(do="look")); check("a mistake made while it runs is said as well", "cannot be read" in w.last["wrong"], w.last["wrong"])
     page.asked(dict(do="use", what="addons", id="media", on=False)); page.asked(dict(do="use", what="addons", id="draw", on=False)); check("and the next click does not turn the rest back to the cloud", (parts.now()["brain"]["use"], parts.read()["brain"]["model"], parts.now()["voice"]["use"]) == ("local", "small-one", "none"), FILE.read_text("utf-8"))
     check("two clicks later his own file is still there", "# his note" in FILE.with_name("setup.before.toml").read_text("utf-8"), FILE.with_name("setup.before.toml").read_text("utf-8"))
+    for lost in ("empty", "missing"):
+        write(f'[brain]\nuse = "local"\naddress = "{a}"\nmodel = "small-one"\n[voice]\nuse = "none"\n'); parts.now(); page.show()
+        FILE.unlink() if lost == "missing" else FILE.write_bytes(b"")
+        page.asked(dict(do="use", what="addons", id="media", on=False))
+        check(f"setup.toml {lost} while it runs: the model and voice stay on this PC", parts.stays() and parts.read()["brain"]["model"] == "small-one" and parts.read()["addons"].get("leave_out") == ["media"], FILE.read_text("utf-8"))
     FILE.write_bytes('# für mich\n[voice]\nuse = "none"\n'.encode("cp1252")); parts.NOW = None; page.asked(dict(do="look")); page.asked(dict(do="use", what="ears", id="off"))
     check("a file saved in another writing than UTF-8: a click repairs that as well, and what he wrote is beside it", w.last["wrong"] == "" and parts.read()["ears"]["use"] == "off" and "für mich".encode("cp1252") in FILE.with_name("setup.before.toml").read_bytes(), (w.last["wrong"], w.last.get("last"))); page.asked(dict(do="use", what="ears", id="auto"))
     live = type("S", (), dict(state="live", host=type("H", (), dict(failed={}))))(); w.session = live; two = [threading.Thread(target=page.asked, args=(d,)) for d in (dict(do="use", what="ears", id="small"), dict(do="use", what="voice", id="none", name="Zira"))]

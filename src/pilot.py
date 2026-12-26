@@ -2295,7 +2295,7 @@ class TerpPilot:
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
             glance, had = None, len(self.steps)
-            lines.telling, self.lines = self.telling, lines
+            lines.telling, lines.reading, self.lines = self.telling, not goal, lines
             self.lap("places")
             put = time.perf_counter()
             threading.Thread(target=self.think, args=(prompt, lines), daemon=True).start()
@@ -3467,8 +3467,10 @@ class TerpPilot:
             more, sheet = {}, self.sheet
             if sheet and sheet != self.pictured:        # never the same picture twice
                 more = dict(picture=sheet[2].drawn(self.window.painted))
-            self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow
             with self.busy:             # one answer after the other: the old one ends first, and with some brains it runs on to its end
+                if getattr(lines, "reading", False) and not getattr(self.brain, "reads_ahead", False):        # the planner may have changed since it was asked to read ahead
+                    return lines.put(("end", 0))
+                self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow
                 told, extra = getattr(lines, "telling", None), "" if prompt.startswith("Problem") else getattr(self.brain, "hurry", "")
                 if told and self.shown and told[:5] == self.shown[:5]:
                     told = self.shown           # "as described before"

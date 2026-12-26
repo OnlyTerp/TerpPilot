@@ -99,6 +99,9 @@ def plain():
     put("Documents/russian.csv", "Имя;Сумма\r\nАнна;Аренда\r\n".encode("cp1251")); was, pc.OLD = pc.OLD, "cp1251"; check("a table that Excel saved on a Russian PC", lambda: "Анна | Аренда" in papers.bits(papers.plain(str(D / "Documents/russian.csv"), "csv"))[0][1]); pc.OLD = was; [(D / "Documents" / x).unlink() for x in ("cost.csv", "mac.csv", "russian.csv")]          # later it is counted how many documents were looked through
     quote = ROOT / "quote.csv"; quote.write_text('Thing;Note\nTape;"24 inch\n' + "".join(f"Shop {i};row {i}\n" for i in range(20000)) + "Rossi;the last one\n", "utf-8"); check("a quote that nobody closed, with a long table behind it: it is read to its end, and not called damaged", lambda: "the last one" in papers.bits(papers.plain(str(quote), "csv"))[-1][1])
     check("keys, card and social security numbers are not kept", lambda: (lambda t: "4111" not in t and "sk-ant" not in t and "keep me" in t)(papers.bits([("", "keep me 4111 1111 1111 1111 and " + "sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz0123456789", "")])[0][1]))
+    card = "4111 1111 1111 1111"
+    check("also when a card number crosses the cut", lambda: all("4111" not in t and "1111" not in t for _, t in papers.bits([("", "word " * (papers.BIT // 5 - 2) + card + " paid", "")])))
+    check("nor does the heading give it away", lambda: "4111" not in papers.bits([(papers.under(card), "paid", "")])[0][0])
     check("a long line is cut between words and nothing gets lost", lambda: (lambda b: max(len(x) for _, x in b) <= papers.BIT and " ".join(x for _, x in b).split() == [f"w{i}" for i in range(3000)])(papers.bits([("", " ".join(f"w{i}" for i in range(3000)), "")])))
     long, few = ROOT / "bank.csv", ROOT / "milk.csv"; few.write_text("Thing;Price\nMilk;2\n", "utf-8"); long.write_text("Date;What;Amount\n" + "".join(f"2026-01-05;Shop {i};{i},00\n" for i in range(25000)) + "2026-12-01;Rossi Garage;412,50\n", "utf-8"); made.xlsx(ROOT / "bank.xlsx", [("What", "Amount"), *((f"Shop {i}", i) for i in range(25000)), ("Rossi Garage", 412)], "Year")
     check("a table of 25,000 rows is read to its end", lambda: all("Rossi Garage" in papers.read(str(ROOT / x))[-1][1] for x in ("bank.csv", "bank.xlsx")))
@@ -106,6 +109,12 @@ def plain():
     check("one that is longer than I read is not told as read", lambda: (told(800_000, 1_100_000), told(9_000_000, 1_500_000), told(2_000_000, 3_000_000)) == ("I read all of bank.", *["I read only the first part of bank, because it is very long."] * 2) or print(told(800_000, 1_100_000), told(9_000_000, 1_500_000), told(2_000_000, 3_000_000)))
     s, was = papers.Shelf(ROOT / "before.db"), lambda x: (os.stat(x).st_size, os.stat(x).st_mtime); s.open(); [s.take(str(x), *was(x)) for x in (few, D / "Documents/old.txt")]; s.db.execute("pragma user_version=1"); s.close(); sizes = lambda: [s.files()[str(x)].size == was(x)[0] for x in (few, D / "Documents/old.txt")]
     check("a copy from the version before: only the tables are read once more, and only once", lambda: sizes() == [False, True] and s.search(["milk"]) and s.take(str(few), *was(few)) and (s.close(), sizes())[1] == [True, True] or print(sizes())); s.close()
+
+    old, headed = ROOT / "bill.txt", ROOT / "bill.md"; old.write_text("word " * papers.BIT, "utf-8"); headed.write_text("# Receipt\nPaid", "utf-8")
+    s.take(str(headed), *was(headed))
+    s.take(str(old), *was(old)); s.db.execute("pragma user_version=3"); s.close()
+    check("an old heading is read afresh, a short plain file stays", lambda: not s.of(str(headed)) and s.of(str(few)))
+    check("an old copy that could have kept part of a card is read afresh", lambda: not s.of(str(old)) and s.take(str(old), *was(old)) and (s.close(), s.of(str(old)))[1]); s.close()
 
     # ---- an answer, with its proof
     H.close = lambda: (H.papers.close(), H.system.close()); H.system.files.dirty.add(str(D / "Documents")); number = lambda text, words_: re.search(r"\[(\d+)\] [^\[]*?" + re.escape(words_), text)[1]

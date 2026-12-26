@@ -14,6 +14,7 @@ from functools import lru_cache
 import re
 
 import native
+import privacy
 import proof
 import tongue
 import words
@@ -185,12 +186,13 @@ def unsaved(goal, press, window):
 # ---- what was done, in words -----------------------------------------------
 def done(step, row, opened=False):
     """One step for did(). Nothing for one that only selects or looks."""
-    name, do = " ".join(str((row or {}).get("label") or step.get("target") or "").split())[:60], step["do"]
+    label = str((row or {}).get("label") or step.get("target") or "")
+    name, do = " ".join(label.split())[:60], step["do"]
     if do == "menu":
         return ("opened " if opened else "chose ") + " > ".join(map(str, step["path"]))[:80]
     if do == "set":
         value = str(step["value"]) if type(step["value"]) in (str, int, float) else "\n"
-        return f"set {name} to {value}" if name and 0 < len(value) < 31 and "\n" not in value and not (row or {}).get("is_password") else f"filled in {name}" if value else f"emptied {name}"
+        return f"set {name} to {value}" if name and 0 < len(value) < 31 and "\n" not in value and not (row or {}).get("is_password") and not privacy.BOX.search(label) else f"filled in {name}" if value else f"emptied {name}"
     if do == "click" and row:
         on = row.get("selected")
         return None if row["role"] in ("ListItem", "DataItem", "TreeItem", "TabItem", "Edit", "Text") else f"chose {name}" if row["role"] == "RadioButton" else f"turned {name} {'off' if on else 'on'}" if on is not None else f"pressed {name}"

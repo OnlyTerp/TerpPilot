@@ -119,6 +119,9 @@ def pretend():
                         "'Timeout' is disabled": "That did not work: 'Timeout' cannot be pressed right now.", "Click into the box first": "That did not work: Click into the box first.", "that is the user's yes": "That did not work: that is your yes.",
                         "": "That did not work: the program did not take it."}.items(): check(f"for him: {e}", plain.failed(e) == said, plain.failed(e))
         check("a password is not read out", "secret" not in plain.lacks(dict(id=1, value="secret"), dict(label="Password", value="***", is_password=True)))
+        for key in ("value", "shows"):
+            lack = plain.lacks(dict(id=1, **{key: "1234"}), dict(label="Account number", value="5678"))
+            check(f"a private box gives away neither number ({key})", "1234" not in lack and "5678" not in lack, lack)
         long = plain.why("the page says " + "word " * 60); check("cut between two words", long.endswith("word ...") and len(long) < 170, long)
         for code in tongue.ALL:
             tongue.code = code; texts = [plain.failed("he said no"), plain.stuck(dict(do="click", id=1), "Save", "'Save' is disabled", 2), plain.stuck(dict(do="menu", path=["File", "Save"]), "", "UIA failed", 0), plain.stuck(dict(do="click", id=1), "Save", "UIA timeout", 1), plain.stuck(dict(do="click", id=1), "Save", "I did not get that step right", 0), plain.why("the window did not react"), "I found no way to do the rest. Say it in other words, or tell me what to press.", plain.broke(0), plain.broke(1), plain.broke(3),

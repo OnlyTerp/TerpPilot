@@ -112,6 +112,9 @@ def stuck(step, name, e, ran):
 def lacks(check, row=None):
     """What should be there by now and is not, said with what was looked for, so that he sees at one glance whether it matters. row: the control it is about."""
     x, q = dict(shows=check) if isinstance(check, str) else check if isinstance(check, dict) else {}, lambda t: json.dumps(short(t, 60), ensure_ascii=False)
+    import privacy
+    if row and (row.get("is_password") or privacy.BOX.search(str(row.get("label") or ""))):
+        return "I cannot see that it changed anything"
     name = short((row or {}).get("label") or "", 60)
     if x.get("shows"):
         return f"I do not see {q(x['shows'])} anywhere"
@@ -121,7 +124,7 @@ def lacks(check, row=None):
         return "it is not the page I expected"
     if name and "selected" in x:
         return f"{name} is still {'off' if x['selected'] else 'on'}"
-    if name and "value" in x and row.get("value") and not row.get("is_password"):
+    if name and "value" in x and row.get("value"):
         return f"{name} says {q(row['value'])} and not {q(x['value'])}"
     return "I cannot see that it changed anything"
 
