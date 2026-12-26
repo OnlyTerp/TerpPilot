@@ -71,6 +71,53 @@ def test_not_own(heard, left):
     assert talk.not_own(heard, SAID) == left
 
 
+def _while_working(language, own, *phrases, barge=False):
+    """Drive the microphone and active-job callbacks without audio devices or a planner."""
+    from terp.app import Assistant
+    events = []
+    job = SimpleNamespace(open=True, muted=False, began=0, busy=True, parts=SimpleNamespace(pilot=None),
+                          phase="working", watches=[], _voice=lambda *_: None, _stop=lambda: events.append("stop"),
+                          _commit=events.append)
+
+    def send(kind, *args):
+        if kind == "heard":
+            Assistant._heard(job, *args, 1)
+
+    t = SimpleNamespace(tongue=SimpleNamespace(waiting=bool(own)), held=False, stop_at=0, paused=False,
+                        settings=dict(language=language, barge=barge), _own=lambda: own, _send=send,
+                        _go_on=lambda: None, _over=lambda: None, _cut_in=lambda: events.append("cut"))
+    for text, final in phrases:
+        talk.Talk._heard(t, ears.tidy(text), final)
+    return events
+
+
+@pytest.mark.parametrize("language,text", [("zh", "停止。"), ("zh", "請取消！"), ("", "请停止"),
+                                            ("es", "Detente."), ("de", "Hör auf!"), ("fr", "Arrête!"),
+                                            ("it", "Fermati"), ("pt", "Pare!"), ("es", "Para")])
+def test_spoken_stop_reaches_the_job_even_over_playback(language, text):
+    assert _while_working(language, "", (text, True)) == ["stop"]
+    assert _while_working(language, SAID, (text, True)) == ["cut", "stop"]
+
+
+def test_partial_cancel_and_conversation_do_not_stop_the_job():
+    assert _while_working("zh", "", ("取消", False), ("取消订阅", True)) == ["取消订阅"]
+    assert _while_working("zh", SAID, ("取消", False), ("取消订阅", True)) == []
+    assert _while_working("es", SAID, ("Cancela", False), ("Cancela la suscripción", True)) == []
+    assert _while_working("zh", SAID, ("停止", False), ("停止。", True)) == ["cut", "stop"]
+    assert _while_working("en", SAID, ("Stop", False)) == ["cut", "stop"]
+    assert _while_working("en", SAID, ("Open Firefox.", True), barge=True) == ["cut", "Open Firefox."]
+
+
+@pytest.mark.parametrize("language,own,text", [
+    ("zh", "按停止按钮继续。", "停止。"), ("zh", "请取消下载", "請 取 消！"), ("es", "Di detente ahora.", "Detente"),
+    ("zh", SAID, "不要停止"), ("zh", SAID, "“停止”"), ("zh", SAID, "取消？"),
+    ("es", SAID, "no para"), ("es", SAID, "¿detente?"), ("en", SAID, "Alt"), ("en", SAID, "Para"),
+    ("pt", "Pare agora!", "Pare"), ("fr", "Arrête tout", "Arrête"), ("de", "Hör auf!", "Hör auf"),
+    ("en", SAID, "Okay"), ("en", SAID, "Yes")])
+def test_overheard_words_do_not_interrupt(language, own, text):
+    assert _while_working(language, own, (text, True), barge=True) == []
+
+
 def test_echo_or_somebody():
     e, now, rng = talk.Echo(), time.monotonic(), np.random.default_rng(2)
     loud = np.abs(np.convolve(rng.normal(0, .15, 100), np.ones(4) / 2, "same"))

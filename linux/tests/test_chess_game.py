@@ -186,6 +186,58 @@ def test_chess_ending_report_time_and_location_do_not_limit_play(goal):
     assert game.requested(goal)
 
 
+@pytest.mark.parametrize("speed", ["5+3", "10 | 0", "5+3 time control", "a rapid time control", "a ten-minute time control"])
+def test_new_game_clock_keeps_the_request_and_its_limits(speed):
+    goal = "Play a new game of chess at " + speed
+    assert game.requested(goal)
+    assert game.Match(goal).launch(FakeScreen(browser=True), row(1, "button", "New game"))
+    for tail in ("but finish at closing time", "but stop by noon", "but ask before moving",
+                 "then play a rematch", "but only for three moves"):
+        assert not game.requested(goal + ", " + tail)
+
+
+@pytest.mark.parametrize("tail", [
+    "at 5", "at 5:03", "at 5+", "at 5+3 or the bell rings", "and finish at 5+3",
+    "until checkmate or stalemate, but finish at closing time",
+    "then report the result at noon within an hour", "then analyze the board at noon by sunset",
+    "then report the score at noon not later than sunset", "then review the game at noon till my next meeting",
+    "and finish at bedtime", "then finish at my usual cutoff", "then finish at quitting time",
+    "then report the result at noon, but finish at closing time",
+    "but don't analyze the position at noon, and finish at 5",
+])
+def test_game_clock_and_followups_never_swallow_a_deadline(tail):
+    assert not game.requested("Play a new game of chess " + tail)
+
+
+@pytest.mark.parametrize("negative", [
+    "Do not report the result at noon", "Please don't review the board at closing time",
+    "Never tell me whether we won by checkmate or on time at noon", "Don’t analyze the position at noon",
+    "Do not report who won when I get back",
+])
+def test_declined_followup_does_not_leave_an_outstanding_task(negative):
+    goal = "Play chess. " + negative
+    assert game.requested(goal)
+    match = game.Match(goal)
+    assert not (match.request.now or match.request.later or match.request.unscheduled)
+    s = FakeScreen([row(1, "text", "Your turn")], app="Chess")
+    assert match.read(game.Board(s, None))[0] == "play"
+    match.moved = True
+    s.swap(1, label="White won")
+    assert match.read(game.Board(s, None))[0] == "wait"
+    status, report = match.read(game.Board(s, None))
+    assert status == "done" and "schedule" not in report and not match.on_return
+
+
+def test_negation_applies_only_to_its_own_followup():
+    goal = ("Play a new game of chess at 5+3. Don't analyze the game at noon. "
+            "Report the score at closing time. Tell me who won when I get back.")
+    assert game.requested(goal)
+    request = game.analyze(goal)
+    assert request.unscheduled == {"report"} and request.now == {"score"} and request.later == {"winner"}
+    request = game.analyze("Play chess, then review the game at noon but don't report the score at noon.")
+    assert request.unscheduled == {"analysis"} and not request.wants("score")
+
+
 def test_chess_ending_report_time_keeps_the_score_and_game_objective():
     goal = "Play chess until checkmate or stalemate, then report the score at my next break"
     assert game.requested(goal)

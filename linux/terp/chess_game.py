@@ -146,22 +146,31 @@ EARLIER = re.compile(r"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)
 # complete objects only. A separate command or unknown 'or' stays intact.
 TIME_REFERENCE = (
     r"(?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|"
-    r"(?:(?!(?:and|then|but|or|stop|pause|quit|play|finish|until)\b)[\w'’-]+ ){0,4}"
-    r"(?:(?:allotted|remaining|available|agreed|appointed|specified) time|time (?:limit|remaining)|"
-    r"seconds?|minutes?|hours?|days?|weeks?|months?|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
+    r"(?:(?!(?:and|then|but|or|stop|pause|quit|halt|play|finish|moves?|turns?|until|till|through|unless|while|if|"
+    r"at|by|past|within|before|after|no|not|never)\b)[\w'’-]+ ){0,4}"
+    r"(?:(?:allotted|remaining|available|agreed|appointed|specified|closing|opening|quitting) time|time (?:limit|remaining)|"
+    r"seconds?|minutes?|hours?|days?|weeks?|months?|deadline|cut[- ]?off|bedtime|curfew|noon|midnight|sunset|sunrise|dusk|dawn|"
     r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
 REPORT_VERB = r"(?:report|tell me|show me|let me know)"
 DETAIL_END = r"(?![.,;!?]? or\b)(?=$|[.,;!?]| (?:and|but|then)\b)"
 DETAIL_TIME = rf" (?:at|by|within|before|after|no later than) {TIME_REFERENCE}"
+# Only a clock attached to the play order is a setting. Never discard a
+# separate "finish at ...", an incomplete increment or a second condition.
+PLAY_CLOCK = re.compile(
+    rf"(?P<game>{PLAY.pattern}(?: game| match)?(?: for me| as white| as black)?) at "
+    r"(?:\d{1,3}\s*[+|]\s*\d{1,3}(?: time controls?)?|"
+    rf"(?:a |the )?{MATE_COUNT}[ -]minutes? time controls?)"
+    rf"(?={DETAIL_END}| (?:until|till|as|against|on|with|for)\b)")
 RESULT_REASON = r"(?:(?:by|on|in|with) )?(?:checkmate|stalemate|time|timeout|resignation|repetition|agreement|insufficient material)"
 RESULT_QUESTION = re.compile(
     rf"\b{REPORT_VERB} (?:whether|if|how) (?:(?:you|i|we|they|it|the game) )?"
     rf"(?:win|won|lose|lost|draw|drew|end|ended)(?: {RESULT_REASON})?"
     rf"(?: or (?:win|lose|draw|{RESULT_REASON}))*(?P<when>{DETAIL_TIME})?{DETAIL_END}", re.I)
-TIMED_DETAIL = re.compile(
-    rf"\b(?:(?P<report>{REPORT_VERB} (?:who won|(?:the )?(?:final )?(?:score|result|winner)))"
+FOLLOWUP = re.compile(
+    rf"(?P<join>^|{JOIN})(?:please )?(?P<declined>(?:do not|don't|never) )?"
+    rf"(?:(?P<report>{REPORT})"
     r"|(?P<analysis>(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match)))"
-    rf"{DETAIL_TIME}{DETAIL_END}", re.I)
+    rf"(?:(?P<when>{DETAIL_TIME})| now|,? {ON_RETURN})?{DETAIL_END}", re.I)
 
 
 def _play_terms(text: str) -> tuple[str, frozenset[str]]:
@@ -170,11 +179,16 @@ def _play_terms(text: str) -> tuple[str, frozenset[str]]:
     unscheduled = set()
 
     def keep_detail(m: re.Match) -> str:
+        if m["declined"]:
+            return ""
+        if not m["when"]:
+            return m[0]
         unscheduled.add("report" if m["report"] else "analysis")
-        return m["report"] or m["analysis"]
+        return m["join"] + (m["report"] or m["analysis"])
 
+    text = PLAY_CLOCK.sub(r"\g<game>", text)
     text = RESULT_QUESTION.sub(r"report the result\g<when>", text)
-    return TIMED_DETAIL.sub(keep_detail, text), frozenset(unscheduled)
+    return FOLLOWUP.sub(keep_detail, text), frozenset(unscheduled)
 
 
 # Scope bare "by" and "before" to play or a new clause. "Within" must
