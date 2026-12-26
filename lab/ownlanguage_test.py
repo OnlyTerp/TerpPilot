@@ -176,6 +176,9 @@ def put(s, what, item, said, many=()):
 ENGLISH = re.compile(r"(?i)\b(?:the|should|your|this|these|each|of|things|every|with|press|send|type|move|delete it|recycle|again|from|will|goes)\b")
 def cards(s):
     """Each question in all six: whole in his language, with the name in it, and a yes to it counts. The same words about another one, or half of it, do not count."""
+    tongue.use("it")
+    head = late.told([], [dict(why="behind", ask="Zebra", at=time.time() - 60)], time.time())[0]
+    check("it: a late request is not a repeat", tongue.card(head) == "Farlo adesso", tongue.card(head))
     found = questions(); check("the program's own questions are found", len(found) > 90, len(found))
     for c in CODES:
         tongue.use(c)
@@ -230,6 +233,24 @@ def done_his_part(s):
     for what, x, spoken in (("another program does not say it for him", "Ich bin eingeloggt", ""), ("he said it a while ago, and now he wants something else", "Schreib Ada einen Brief", "Schreib Ada einen Brief user: Weiter")):
         s.terppilot.goal, s.terppilot.spoken = x, spoken; check(what, go() != ["his turn"], go())
     h.turn = None
+
+
+def clocks():
+    import narrate
+    n, clock = narrate.Narrate(Fake(s=Fake(terppilot=Fake()))), when.clock
+    try:
+        for c, (one, other, answer) in dict(es=("Es la ", "Son las ", "Es "), pt=("É ", "São ", "É "), it=("È l'", "Sono le ", "È ")).items():
+            tongue.use(c)
+            for at in ("1:00", "1:30", "7:30", "13:00"):
+                when.clock = lambda t: at
+                want = (one if at.startswith("1:") else other) + at + "."
+                said = tongue.say(n.serve(dict(act="clock"), None))
+                check(f"{c}: the clock and an alarm at {at}", said == tongue.say(f"It's {at}.") == want, (said, tongue.say(f"It's {at}.")))
+                alarm = tongue.say(f"It's {at}. Time to Zebra.")
+                check(f"{c}: an alarm with a name at {at}", alarm.startswith(want) and "Zebra" in alarm and "Time to" not in alarm, alarm)
+            check(f"{c}: a quiz answer is not the time", tongue.say("It is Zebra.") == answer + "Zebra.")
+    finally:
+        when.clock = clock
 
 
 def words_():
@@ -291,7 +312,7 @@ def main():
     for c in CODES:
         check(f"{c}: nothing is understood wrong", not count[c]["WRONG"] and not count[c]["never: WRONG"], [x for x in lost[c] if x[0] == "WRONG"])
         check(f"{c}: nearly all of it at once", count[c]["quick"] >= 158, [x[2] for x in lost[c]])
-    done_his_part(s); words_(); cards(s); lent(s); way(s)
+    done_his_part(s); clocks(); words_(); cards(s); lent(s); way(s)
     print(f"{good}/{good + bad}")
 
 

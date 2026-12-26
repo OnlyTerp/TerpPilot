@@ -104,7 +104,7 @@ TITLE = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|vs|e\.g|i\.e)\.$")
 def cut_last(text):
     """Without its last sentence."""
     text, english = text.rstrip(), tongue.code == "en"
-    found = [m for m in re.finditer(r"(?<=[.!?])(?!(?<=\.\.) [a-z])\s+|\n" if english else r"(?<=[.!?])\s+|\n", text) if not english or not TITLE.search(text[:m.start()]) and not outline.marker(text, m)]
+    found = [m for m in re.finditer(r"""(?<=[.!?])(?!(?<=\.\.) [a-z])(?:\s+|["'\u2019\u201d]\s+(?![a-z\s]))|\n""" if english else r"""(?<=[.!?])(?:\s+|["'\u2019\u201d]\s+(?![a-z\s]))|\n""", text) if not english or not TITLE.search(text[:m.start()]) and not outline.marker(text, m)]        # "Are we there?" she asked. That is one sentence
     return text[:found[-1].end()].rstrip(" ") if found else ""
 
 

@@ -73,12 +73,17 @@ def col(c): return {r[0]: r[-1] for r in c.list.rows if r[-1]}
 def rules():
     R = count.Rows([(i, r[0], []) for i, r in enumerate(stock())]); get = lambda t: [(" ".join(x.name), x.value) for x in count.heard_as(t, R)]
     for text, want in (("Blue mugs, fourteen.", [("blue mugs", 14)]), ("Tea towels, 6, no, 16.", [("tea towels", 16)]), ("Fourteen blue mugs, six tea towels", [("blue mugs", 14), ("tea towels", 6)]), ("Screws 5 mm, 40", [("screws 5 mm", 40)]),
-                       ("a hundred and five", [("", 105)]), ("two dozen", [("", 24)]), ("1,200", [("", 1200)]), ("one four", [("", 14)]), ("napkins, for.", [("napkins", 4)]), ("napkins 14, 6", [("napkins", [14, 6])]), ("Napkins none", [("napkins", 0)])):
+                       ("I counted six large bowls", [("large bowls", 6)]), ("a hundred and five", [("", 105)]), ("two dozen", [("", 24)]), ("1,200", [("", 1200)]), ("one four", [("", 14)]), ("napkins, for.", [("napkins", 4)]), ("napkins 14, 6", [("napkins", [14, 6])]), ("Napkins none", [("napkins", 0)])):
         check(f"{text!r}", get(text) == want, get(text))
     for text, want in (("Napkins five, six", [("napkins", [5, 6])]), ("Napkins five. And two more.", [("napkins", 5), ("", 2)]), ("Napkins five and two more", [("napkins", 5), ("", 2)]), ("Napkins, one, four.", [("napkins", 14)]), ("Napkins two fifty.", [("napkins", 250)])):
         check(f"two counts in one breath are not one number: {text!r}", get(text) == want, get(text))
     shelf = lambda *names: counting([[x, "", ""] for x in names])[0]; c = shelf("Glue sticks", "Three-ring binders", "Two-door cabinet", "Door handles", "Rulers"); said = tell(c, "Three-ring binders, twelve", "Glue sticks, twenty", "2-door cabinet, 4", "two door handles", "five three-ring binders")
     check("a name that begins with a number in letters: that is no count", col(c) == {"Three-ring binders": "12", "Glue sticks": "20", "Two-door cabinet": "4", "Door handles": "2"} and said[0] == "Three-ring binders, twelve." and "Three-ring binders, five, later" in said[-1], (said, col(c))); c.stop()
+    c = shelf("Counted", "Large bowls", "Small bowls"); said = tell(c, "I counted six large bowls"); check("counted is not the row, and it may still be talk", col(c) == {} and said == ["Large bowls, six, later."], (said, col(c))); c.stop()
+    c = shelf("Counted", "Large bowls", "Small bowls"); said = tell(c, "I counted six large bowls, four small bowls")
+    check("each count waits when he may be talking to somebody else", not col(c) and said[0].count("later") == 2, (said, col(c)))
+    said = tell(c, "done", "yes", "yes"); check("each number belongs to the bowls behind it", col(c) == {"Large bowls": "6", "Small bowls": "4"}, (said, col(c))); c.stop()
+    c = shelf("Counted", "Large bowls", "Small bowls"); tell(c, "six large bowls, four small bowls"); check("the counts on their own go straight in", col(c) == {"Large bowls": "6", "Small bowls": "4"}, col(c)); c.stop()
     c = shelf("Glue sticks", "Three-ring binders", "Rulers"); tell(c, "Glue sticks. Three-ring binders, twelve"); check("nor is it the count of the name before it", "Glue sticks" not in col(c), col(c)); c.stop()
     c = shelf("Ring binders", "Three-ring binders", "Tea towels", "Rulers"); said = tell(c, "Three ring binders, twelve", "done", "the first one"); check("ring binders are in the list as well: he is asked which ones he meant", said[0] == "three ring binders, twelve, later." and "Three-ring binders or Ring binders?" in said[1] and col(c) == {"Three-ring binders": "12"}, (said, col(c)))
     c = shelf("Ring binders", "Three-ring binders", "Tea towels", "Rulers"); said = tell(c, "Three ring binders, six tea towels"); check("and nothing is written where each number can be for two names", col(c) == {} and said[0].count("later") == 2, (said, col(c))); c.stop()
@@ -99,11 +104,20 @@ def rules():
     said = tell(c, "Done."); check("done says what is still empty", said == ["6 are in. Screws 8 mm is still empty."] and s.mode == "" and not c.on, said)
     s.terppilot.past.jobs()[0][0].back(); check("undo that: all of it", col(c) == {}, col(c))
 
+    for words in (("No, sixteen",), ("No", "sixteen")):
+        rows = stock(); rows[1][2] = "8"; c, s = counting(rows); said = tell(c, "Blue mugs six", "Red mugs eight", *words, "done")
+        check("a correction of what was there already asks about that cell and leaves the one before alone", col(c) == {"Blue mugs": "6", "Red mugs": "8"} and "Red mugs says eight already" in said[-1], (col(c), said))
+        if c.on: tell(c, "yes")
+        check("and only that one is put right", col(c) == {"Blue mugs": "6", "Red mugs": "16"}, col(c)); c.stop()
+    rows = stock(); rows[1][2] = "8"; c, s = counting(rows); tell(c, "Blue mugs six", "Red mugs eight", "No, napkins")
+    check("a change of name after a number that was there already", col(c) == {"Blue mugs": "6", "Red mugs": "8", "Napkins": "8"}, col(c)); c.stop()
+
     boxes = count.Rows([(i, x, []) for i, x in enumerate(("Box 1", "Packing Tape", "Flour"))]); got = {t: [(" ".join(x.name).lower(), x.value) for x in count.heard_as(t, boxes)] for t in ("Box 1 0.75", "Flour 1 3/4")}
     check("the number of a box is no part of its count", got == {"Box 1 0.75": [("box 1", .75)], "Flour 1 3/4": [("flour", 1.75)]}, got)
     rows = stock(); rows[1][2] = "8"; c, s = counting(rows); before = [list(r) for r in rows]
     said = tell(c, "Garden hoses, twelve", "Screws, seven", "Red mugs, fifteen", "Blue mugs, nine hundred", "Napkins 14, 6"); check("nothing that is in doubt is written, and nothing is asked in between", rows == before and all(x.endswith("later.") for x in said) and not c.asking, (rows, said))
     said = tell(c, "Okay, done"); check("the first question", "5 questions. Garden hoses, twelve: that is not in the list. Which row is it?" in said[0], said)
+    said = tell(c, "the last one"); check("no rows to choose from: he is asked again", rows == before and said == ["Garden hoses, twelve: that is not in the list. Which row is it?"], said)
     said = tell(c, "skip it"); check("two rows fit", said == ["Screws, seven: Screws 5 mm or Screws 8 mm?"], said); said = tell(c, "the second one")
     check("a filled cell: what is in it, and what would be", "Screws 8 mm, seven. Red mugs says eight already. Put one five there instead?" in said and rows[1][2] == "8" and rows[4][2] == "7", said)
     said = tell(c, "yes"); check("a yes counts for that one only", rows[1][2] == "15" and rows[0][2] == "" and "Blue mugs, 900? It was ten before." in said[0], (rows, said))

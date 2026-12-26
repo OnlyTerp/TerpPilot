@@ -642,9 +642,20 @@ TITLES = re.compile(r"\b(?:show and tell|kiss and tell|plug and play|come and pl
 
 HELD = "thewordsinquotes"
 QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d')
-LITERAL = re.compile(QUOTED.pattern + r"|(?<!\w)(?:'(?=\w)(?:[^'\n]|(?<=\w)'(?=\w)){1,300}'(?!\w)|\u2018(?:[^\u2019\n]|(?<=\w)\u2019(?=\w)){1,300}\u2019(?!\w))")      # single ones as well, but not "don't"
+NESTED = r"[“„][^“”„]*“[^“”„]*”[^“”„]*[“”]"          # a quote inside the words of a message
+LITERAL = re.compile(NESTED + "|" + QUOTED.pattern + r"|\u201e[^\u201c\u201d]*[\u201c\u201d]|\u00ab[^\u00bb]*\u00bb|\u00bb[^\u00ab]*\u00ab"
+                     r"|\u300c[^\u300d]*\u300d|\u300e[^\u300f]*\u300f|\uff02[^\uff02]*\uff02"
+                     r"|(?<!\w)(?:'(?=\w)(?:[^'\n]|(?<=\w)'(?=\w)){1,300}'(?!\w)|\u2018(?:[^\u2019\n]|(?<=\w)\u2019(?=\w)){1,300}\u2019(?!\w))")      # single ones as well, but not "don't"
 # Said without a pause it would be chatter to has_order(), and what comes behind it would be all that is done
 ALSO_ASKS = re.compile(r"(?:email|e mail|call(?! (?:it|me|that|this)\b)|phone|print|download|buy|order|book|subscribe|install|cancel|share|invite|schedule|block|forward|attach|upload|bookmark|unfollow|like (?:this|that|the)|follow (?:him|her|them|this|that|the)|save (?!us\b|yourself\b)) ?(?!(?:is|was|are|were|has|had|came|went|from|says|said|will|just|didn't|isn't|got)\b)\w")
+
+
+def ambiguous(text):
+    """An unmatched quote, or an apostrophe that might have ended the quote too soon: 'the clients' meeting, then open Steam'."""
+    if not tongue.QUOTATION.search(text):
+        return False
+    rest = LITERAL.sub(" ", text)
+    return bool(tongue.QUOTATION.search(rest) or rest != text and re.search(r"['\u2019](?!\w)", rest))
 
 
 def sentences(text):
@@ -663,10 +674,10 @@ FIRST = re.compile(r"(?i)(?<!\bthe )\b(?:first|beforehand|before (?:that|you do(
 
 def parts(text):
     """"Open Hacker News and tell me the top story" is two requests, "search for salt and pepper" is one."""
-    if WHOLE.match(text):
+    if WHOLE.match(text) or ambiguous(text):
         return [text]
     said = sentences(text)
-    if len(said) > 1 and any(LITERAL.match(p) for p in said):
+    if any(LITERAL.match(p) for p in said):
         return [text]                                      # 'Open Discord. "Close this tab."' is not two orders
     if len(said) > 1 and all(words.has_order(p) or shaped(p) or ALSO_ASKS.match(plain(p)) for p in said) and not any(FIRST.search(p) for p in said[1:]) and not any(CORRECTS.match(" ".join(words.clean(p))) for p in said[1:]):
         return [p for s in said for p in parts(s)]          # "Open Discord. Click general." is two as well
@@ -687,8 +698,8 @@ def parts(text):
         at = pos
         hunting = bool(HUNT.match(plain(text[at:])))
     if out:                                     # he takes something back behind it, or it is all for later: none of it is done before somebody has understood the whole
-        rest = QUOTED.sub(" ", text if HUNT.match(plain(out[0])) else text[len(out[0]):])
-        if TAKEN.search(rest) or ALL_LATER.search(QUOTED.sub(" ", text[at:])):
+        rest = LITERAL.sub(" ", text if HUNT.match(plain(out[0])) else text[len(out[0]):])
+        if TAKEN.search(rest) or ALL_LATER.search(LITERAL.sub(" ", text[at:])):
             return [text]
     out = [p for p in out + [text[at:]] if plain(p)]
     if any(LENS.search(p) for p in out) and any(re.fullmatch(r"(?:un)?mute", plain(p)) for p in out):
@@ -709,6 +720,8 @@ def gist(text):
     """The request itself, for the commands here: "Gotcha. We're going to fix that. Can you open Hacker News?" asks for one thing.
     What is left out is chatter in front, a request he broke off and began again, and one he then said again with more in it.
     The brain still gets every word, because for it "My mom turns 60 tomorrow" may matter."""
+    if ambiguous(text):
+        return text
     text = words.steadied(text)
     if WHOLE.match(text):
         return text
@@ -1311,7 +1324,7 @@ def find(text, page, look=None, desktop=None):
     installed apps and the tabs of other browser windows."""
     if tongue.code == "en" and TAKES_BACK.search(text):
         return None
-    if LITERAL.search(text) and any(LITERAL.match(p) for p in sentences(text)):
+    if ambiguous(text) or LITERAL.search(text) and any(LITERAL.match(p) for p in sentences(text)):
         # plain() would turn 'Open Disc. "Open Discord."' into "open discord".
         return None
     said = plain(text)

@@ -108,6 +108,8 @@ SAME = {"\u0131": "i", "\u0130": "i", "\u0219": "\u015f", "\u021b": "\u0163", "\
 TONES = re.compile("[\u0111\u01a1\u01b0\u1ea0-\u1ef9]")         # Vietnamese: there another accent is another word, and nothing else tells "stop" from "don't"
 MARKED = str.maketrans({"\u2019": "'", "\u02bc": "'", "\u05f3": "'", "\u200c": " ", "\u037e": "?", "\u061f": "?", "\uff1f": "?", "\uff01": "!", "\u060c": ",", "\u3001": ",", "\uff0c": ",", "\u061b": ";", "\uff1b": ";", "\uff1a": ":", "\u3002": ".", "\u0964": ".", "\u06d4": ".",
                          "\u3000": " ", **dict.fromkeys("\u0640\u0670\u200d\u200e\u200f" + "".join(map(chr, [*range(0x64B, 0x653), *range(0x591, 0x5BE), 0x5BF, 0x5C1, 0x5C2, 0x5C4, 0x5C5, 0x5C7])))})         # the last ones: vowels that are hardly ever written
+HALTS = re.compile(r"(?:(?<=[%s])|(?<=[\u0370-\u03ff\u1f00-\u1fff];))(?:\s+|(?=[%s]))" % (".!?\u2026" + "".join(chr(c) for c, x in MARKED.items() if x and x in ".!?"), PACKED))         # ENDS, in what is not tidy yet
+QUOTATION = re.compile(r'["\u2018\u201c-\u201e\u00ab\u00bb\u300c-\u300f\uff02]|(?<!\w)[\'\u2019]')         # not the apostrophe of "don't" or "l’onglet"
 
 
 @functools.lru_cache(20000)
@@ -419,21 +421,56 @@ class Words:
 
     def pieces(self, text):
         """One request after the other, each in English if it is a command here, and whether it is."""
-        out = []
-        for part in ENDS.split(tidy(text).strip()):
-            said, where = flat(part)
+        import reflex
+        out, spoken, start, parts = [], unicodedata.normalize("NFC", text).strip(), 0, []
+        if reflex.ambiguous(spoken):
+            return [(text, False)]
+        within = [m.span() for m in reflex.LITERAL.finditer(spoken)]
+
+        def command(p):
+            # Match with ordinary quotes, but keep the original spelling and punctuation of a message.
+            if within:
+                p = tidy(reflex.LITERAL.sub(lambda m: '"' + m[0][1:-1] + '"', p))
+            return self.command(p)
+
+        for m in HALTS.finditer(spoken):
+            if not any(a < m.start() < b for a, b in within):
+                parts.append(spoken[start:m.start()])
+                start = m.end()
+        for part in [*parts, spoken[start:]]:
+            quoted = [m.span() for m in reflex.LITERAL.finditer(part)]          # before tidy turns a closing quote into an apostrophe
+            clean = tidy(part)
+            said, where = flat(clean)
+            if not quoted:
+                part = clean
+            elif len(clean) != len(part):          # tidy drops Arabic and Hebrew vowels. Keep every boundary in the original text.
+                source = [i for i, c in enumerate(part) if MARKED.get(ord(c), c) is not None]
+                where = [source[i] for i in where]
             if not said or self.hail.fullmatch(said) or not self.front.sub("", said + " ").strip() or self.closes.fullmatch(" " + said) and said not in self.fixed:
                 continue
             at = 0
-            for m in () if said in self.fixed or self.peel(said)[0] in self.fixed else self.then.finditer(said):         # "मुझे और क्या भरना है" has an "and" in it, and is one question
-                out.append(part[where[at]:where[m.start()]])
+            outside = lambda m: not any(a < where[m.start()] < b for a, b in quoted)
+
+            def clause(i, j=None):
+                # flat() starts at the first letter. Keep its opening quote too.
+                first = next((a for a, b in quoted if a < where[i] < b), where[i])
+                return part[first:where[j] if j is not None else None]
+
+            for m in () if said in self.fixed or self.peel(said)[0] in self.fixed else filter(outside, self.then.finditer(said)):         # "मुझे और क्या भरना है" has an "and" in it, and is one question
+                out.append(clause(at, m.start()))
                 at = m.end()
-            left = part[where[at]:]
+            left = clause(at)
             # "YouTube öffnen und nach unten scrollen": where the verb comes last, both halves have to be commands.
-            halves = next(((x, y) for m in self.join.finditer(said, at) if at < m.start() and m.end() < len(said)
-                           for x, y in [(part[where[at]:where[m.start()]], part[where[m.end()]:])] if self.command(x) and self.command(y)), None) if len(left) <= 1000 and not self.command(left) else None
+            halves = next(((x, y) for m in self.join.finditer(said, at) if at < m.start() and m.end() < len(said) and outside(m)
+                           for x, y in [(clause(at, m.start()), clause(m.end()))] if command(x) and command(y)), None) if len(left) <= 1000 and not command(left) else None
             out += halves or [left]
-        done = [self.command(p) for p in out]
+        done = [command(p) for p in out]
+        if within:
+            # The command itself must still stand without the quoted words, in either word order.
+            # "„Spotify“ öffnen" names an app, "„Öffne Spotify“" and "Spotify „öffnen“" quote the order.
+            for p, d in zip(out, done):
+                if reflex.LITERAL.search(p) and (d or reflex.LITERAL.match(p)) and not self.command(tidy(reflex.LITERAL.sub(reflex.HELD, p))):
+                    return [(text, False)]
         return [(d or p.strip(" ,;"), bool(d)) for d, p in zip(done, out)]
 
 
@@ -555,6 +592,14 @@ WENT_WRONG = re.compile(rf"\b(?:{either(p for d in ALL.values() for x in d.get('
 
 
 # ---- stop, yes and no ------------------------------------------------------
+def outside_quotes(text):
+    """Only an answer outside the quotes can be a refusal. An unfinished quote may run to the end."""
+    import reflex
+    rest = reflex.LITERAL.sub(" ", text)
+    mark = QUOTATION.search(rest)
+    return rest[:mark.start()] if mark else rest
+
+
 STOPS = {plain(x) for d in ALL.values() for x in d["stop"]}
 CALLS = {plain(x) for d in ALL.values() for x in d.get("calls", [])}
 
@@ -572,6 +617,8 @@ def halts(of):
 
 def stops(text):
     """The stop of every language works in every language, with its name in front or behind as well."""
+    if QUOTATION.search(text):
+        return False
     cut = re.sub(rf"(?i){OUTER}(?:{NAME}){INNER}", " , ", text)           # as good as a mark: "Hey TerpPilot stopp", "Não TerpPilot, para"
     said = plain(cut)
     if said in halts(code) or code == "en" and cut == text:
@@ -629,6 +676,8 @@ def fine(text):
 
 def verdict(text):
     """True and False for a yes and a no of the language in force, None for everything else."""
+    if QUOTATION.search(text):
+        return False if verdict(outside_quotes(text)) is False else None
     whole = plain(text) if code != "en" else ""
     if not whole or len(whole.split()) > (40 if known(code).packed else 20):
         return None
