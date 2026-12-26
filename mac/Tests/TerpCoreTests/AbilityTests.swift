@@ -492,6 +492,55 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
         #expect(e.accept(correction))
         #expect(!e.accept(correction))
     }
+    @Test func aWakeJobEndingDoesNotFinishTheSpeakersSentence() async throws {
+        let e = Ears()
+        e.got("open", at(0.3, 0.7), false)
+        #expect(e.closeWakeIfIdle() == nil)
+        e.got("open male", at(0.3, 1), false)
+        let heard = try #require(e.latest)
+        e.got("open Mail", at(0.3, 1), true)
+        let queued = try #require(e.latest)
+        #expect(heard.age == queued.age && heard.place == queued.place)
+        #expect(e.finish(heard) == nil)
+        #expect(e.closeWakeIfIdle() == nil)
+        #expect(e.latest === queued && e.pendingSpeech && !e.needsAnswerHold)
+        #expect(queued.text == "open Mail")
+        #expect(e.accept(queued))
+        #expect(!e.accept(queued))
+        let closing = try #require(e.closeWakeIfIdle())
+        await closing.value
+        #expect(!e.pendingSpeech && e.needsAnswerHold)
+    }
+    @Test func withdrawnWordsAndResolvedAnswersCannotHoldAWakeCallOpen() async throws {
+        let e = Ears()
+        e.got("open", at(0.3, 1), false)
+        e.got(".", at(0.3, 1), false)
+        #expect(!e.pendingSpeech)
+        e.cut(question: true)
+        e.got("yes", at(1.3, 2), false)
+        let queued = try #require(e.latest)
+        e.answered() // A button won while the spoken answer was queued.
+        e.got("yes", at(1.3, 2.2), true)
+        #expect(!e.accept(queued) && !e.pendingSpeech)
+        let closing = try #require(e.closeWakeIfIdle())
+        await closing.value
+    }
+    @Test func continuousSoundNeverTurnsAnOldYesIntoApproval() {
+        let start = Date()
+        var pause = Levels.Pause()
+        for frame in 0...125 {
+            let elapsed = Double(frame) / 25, now = start.addingTimeInterval(elapsed)
+            pause.take(0.1, at: now)
+            let quiet = pause.quiet(at: now)
+            #expect(!Levels.settledAnswer(true, unchanged: elapsed, quiet: quiet))
+        }
+        let noisy = pause.quiet(at: start.addingTimeInterval(5))
+        #expect(Levels.answerTiming(true, unchanged: 5, quiet: noisy) == .useButtons)
+        #expect(Levels.answerTiming(false, unchanged: 0.4, quiet: noisy) == .submit)
+        let quiet = pause.quiet(at: start.addingTimeInterval(6))
+        #expect(Levels.answerTiming(true, unchanged: 6, quiet: quiet) == .useButtons)
+        #expect(Levels.answerTiming(true, unchanged: 1, quiet: quiet) == .submit)
+    }
     @Test func anAffirmativePrefixCannotPassWhileThereIsMoreSpeech() {
         #expect(!Levels.settledAnswer(true, unchanged: 1.4, quiet: 0.1))
         #expect(!Levels.settledAnswer(true, unchanged: 0.6, quiet: 1.1))

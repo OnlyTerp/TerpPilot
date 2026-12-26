@@ -423,12 +423,13 @@ import TerpCore
     }
 
     /// `keep`: the numbers on the screen, for the next time the key is held down.
-    func hangUp(keep: Bool = false) {
+    func hangUp(keep: Bool = false, closing: Task<Void, Never>? = nil) {
         beginning.clear()
         // Automatic end of a push-to-talk or wake-word turn keeps the offer.
         // An explicit hang-up still clears it.
         pilot.forgetOpenedApp(keepPlan: keep)
-        if open || opening { waker.before = ears.close() }
+        if open || opening { waker.before = closing ?? ears.close() }
+        woken = false
         if !keep, job != nil { sheet += 1 }                 // what should be written after this job is not any more: nobody knows where the cursor is then
         discardTalkPress()
         round += 1; pen = false; penDone = false; marked = nil; open = false; opening = false; dictating = false; muted = false; ears.muted = false; endAfter = false; settling = false; receipt = nil; aiming = nil
@@ -547,15 +548,22 @@ import TerpCore
             if phase == .holding, isDown {}                 // a tap or the tail of the original press cannot answer
             else if phase == .holding {
                 let v = Slips.hangs(heard) ? nil : tongue.verdict(heard, to: wants)
-                if Levels.settledAnswer(v, unchanged: still, quiet: ears.levels.quietFor) { commit() }
+                switch Levels.answerTiming(v, unchanged: still, quiet: ears.levels.quietFor) {
+                case .wait: break
+                case .submit: commit()
+                case .useButtons:
+                    if takeHeard(finishing: false) != nil { sub = ui("I couldn't hear that. Use the buttons to answer.") }
+                }
             }
             else if pen {}                                  // it is written when the key is let go
             else if trying {}                               // the short command decides first, or it would be done twice
             else if !dictating, !pilot.onGrid(heard), tongue.speechContinues(quietFor: ears.levels.quietFor, unchangedFor: still, text: heard, beginning: beginning) {}
-            else if !busy, !dictating, tried != heard, still > 0.32, pilot.chooses(heard) || !pilot.mayChoose(heard) && (Reflexes.shaped(tongue.command(heard)) || services.routine(for: heard) != nil) {
+            else if !(woken && endAfter), !busy, !dictating, tried != heard, still > 0.32, pilot.chooses(heard) || !pilot.mayChoose(heard) && (Reflexes.shaped(tongue.command(heard)) || services.routine(for: heard) != nil) {
                 tried = heard; early(heard)
             } else if still > (dictating ? 0.9 : pilot.onGrid(heard) ? 0.75 : tongue.settles(heard)) { commit() }
         }
+        // A wake follow-up may have settled, been withdrawn, or timed out.
+        if woken, endAfter, open { finishPush() }
         // What was said or done stays for a moment, then only the mark is left.
         if phase == .listening, heard.isEmpty, !line.isEmpty, !speaking, Date().timeIntervalSince(shownAt) > max(2.6, 1.2 + Double(line.count) * 0.055), line != "Muted" { put("") }
         if phase == .asleep, !line.isEmpty, !speaking, Date().timeIntervalSince(shownAt) > max(4, 1.4 + Double(line.count) * 0.06) { put(""); failed = false }
@@ -633,7 +641,7 @@ import TerpCore
         t = Slips.settled(t)                                // "open Notes, no, Mail"
         if corrected(t) { return }
         if !pilot.onGrid(t) {
-            guard let whole = beginning.take(t, listening: spoken && open && !endAfter, tongue: tongue) else {
+            guard let whole = beginning.take(t, listening: spoken && open && (!endAfter || woken), tongue: tongue) else {
                 if !busy { put(t, ui("Listening…")) }
                 return
             }
@@ -873,7 +881,10 @@ import TerpCore
         if history.count > 500 { history.removeLast(history.count - 500) }
         store.save("history", history)
         overlay.rest()
-        if o.aloud || o.voice != nil { speak(o.voice ?? o.say, by: o.usedModel ? tongue : .en) }
+        // Speaking over a wake follow-up would discard it with our own echo.
+        if o.aloud || o.voice != nil, !woken || (!ears.pendingSpeech && !beginning.waiting()) {
+            speak(o.voice ?? o.say, by: o.usedModel ? tongue : .en)
+        }
         let left = Turns.left(waiting, o.status, chain: chain, corrected: instead); waiting = left.waits; late += left.lost
         past = (goal, o, mending, Date())
         if let m = fixing, instead, let i = waiting.firstIndex(where: { $0.goal == m.goal }) { waiting[i].fix = Slips.fix(goal, steps: o.steps, granted: o.granted, over: isOver(o), exact: m.exact, before: mending) }
@@ -882,11 +893,22 @@ import TerpCore
         if woken { endAfter = o.status != .ask }            // it asked something back, and nobody holds a key. With the answer done, the microphone closes after all
         if waiting.isEmpty { if !speaking { finishPush() }; if open { names() } } else { next() }
     }
-    /// The key was let go, and everything said has been dealt with: the microphone closes.
+    /// A released key ends capture. A wake job ending does not end the
+    /// speaker's sentence. Leave live receipts to hear() and the normal tick.
     private func finishPush() {
         func free() -> Bool { endAfter && !settling && job == nil && !busy && !speaking && turn == nil }
-        if free(), !heard.isEmpty { commit(finishing: true) }
-        if free() { let l = !yours && line == ui("Listening") ? "" : line, t = took, u = undoable; hangUp(keep: true); undoable = u; line = l; took = t; shownAt = Date() }
+        guard free() else { return }
+        var closing: Task<Void, Never>?
+        if woken {
+            guard Date() >= deaf, !beginning.waiting(), let task = ears.closeWakeIfIdle() else { return }
+            closing = task
+        } else if !heard.isEmpty {
+            commit(finishing: true)
+            guard free() else { return }
+        }
+        let l = !yours && line == ui("Listening") ? "" : line, t = took, u = undoable
+        hangUp(keep: true, closing: closing)
+        undoable = u; line = l; took = t; shownAt = Date()
     }
     /// An answer is spoken to its end before the next thing begins.
     private func next() {

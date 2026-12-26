@@ -19,10 +19,18 @@ public final class Levels: @unchecked Sendable {
     }
     private var pause = Pause()
     public var quietFor: TimeInterval { lock.withLock { pause.quiet(at: Date()) } }
+    public enum AnswerTiming { case wait, submit, useButtons }
     /// The recognizer can still be behind the speaker after it reports “yes”.
+    /// Never let a much later gap in background sound approve an old yes.
+    public static func answerTiming(_ verdict: Bool?, unchanged: TimeInterval, quiet: TimeInterval) -> AnswerTiming {
+        if verdict == true {
+            if unchanged > 4 { return .useButtons }
+            return unchanged > 0.85 && quiet >= 0.65 ? .submit : .wait
+        }
+        return unchanged > (verdict == false ? 0.35 : 1.2) ? .submit : .wait
+    }
     public static func settledAnswer(_ verdict: Bool?, unchanged: TimeInterval, quiet: TimeInterval) -> Bool {
-        if verdict == true { return unchanged > 0.85 && quiet >= 0.65 }
-        return unchanged > (verdict == false ? 0.35 : 1.2)
+        answerTiming(verdict, unchanged: unchanged, quiet: quiet) == .submit
     }
     public init() {}
     public var now: [Float] { lock.withLock { bands } }
@@ -156,7 +164,14 @@ public final class Ears: @unchecked Sendable {
             if newValue { levels.rest() }
         }
     }
-    public var transcribing: Bool { lock.withLock { serverTask != nil || serverBuffer.hasSpeech } }
+    private var transcribingLocked: Bool { serverTask != nil || serverBuffer.hasSpeech }
+    public var transcribing: Bool { lock.withLock { transcribingLocked } }
+
+    /// A live wake call may already have a correction on its way to the main actor.
+    private var pendingSpeechLocked: Bool {
+        !_muted && (pending?.text.isEmpty == false || transcribingLocked)
+    }
+    public var pendingSpeech: Bool { lock.withLock { pendingSpeechLocked } }
 
     /// With a sieve these ears only wait for the phrase: the model gets sound while somebody speaks, and nothing in between.
     private let sieve: WakeSieve?
@@ -276,7 +291,7 @@ public final class Ears: @unchecked Sendable {
     @discardableResult public func cut(_ place: CMTime? = nil, question: Bool = false, tell: Bool = true) -> String {
         cut(place, question: question, tell: tell, expecting: nil)?.rest ?? ""
     }
-    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false) -> (rest: String, taken: String?)? {
+    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false, answered: Bool = false) -> (rest: String, taken: String?)? {
         var taken: String?
         guard let (a, at, more, age) = lock.withLock({ () -> (SpeechAnalyzer?, CMTime, String, Int)? in
             var place = boundary
@@ -300,7 +315,7 @@ public final class Ears: @unchecked Sendable {
             let now = max(clock, told); from = max(from, min(place ?? now, now)); invalidateBatch()
             kept = place == nil ? [] : kept.compactMap { p in left(p.raw, p.start, p.end, true).map { Piece(raw: p.raw, text: $0, start: p.start, end: p.end) } }
             if let i = seen.lastIndex(where: { $0.end <= from }), i > 0 { seen.removeFirst(i) }
-            if question { hard = from; answering = true; answerKey = false }
+            if question || answered { hard = from; answering = question; answerKey = false }
             let rest = telling.cut(kept.map(\.text).joined().flat)
             pending = rest.isEmpty ? nil : Receipt(rest, cuts, told)
             return (analyzer, min(from, clock), rest, cuts)
@@ -313,10 +328,9 @@ public final class Ears: @unchecked Sendable {
     /// Only the owner of the question can resume remote recognition. Ordinary
     /// cuts (for example after speaking the prompt) must keep the answer local.
     public func answered() {
-        lock.withLock {
-            answering = false; answerKey = false
-            if batching { invalidateBatch() }
-        }
+        // A button can win while an Apple result is still waiting for the
+        // main actor. Don't carry that answer into the next command.
+        _ = cut(nil, question: false, tell: false, expecting: nil, answered: true)
     }
 
     /// Stop accepting samples synchronously, including when the input is still
@@ -616,8 +630,22 @@ public final class Ears: @unchecked Sendable {
         lock.withLock { accepting = true; answerKey = false }
         return inTurn { await before?.value; do { try await self.start(); return .success(()) } catch { await self.end(); return .failure(error) } }
     }
+    private func closeLocked() {
+        accepting = false; answerKey = false; batching = false; invalidateBatch()
+    }
+    /// Only the automatic end of a wake call waits for speech. Check and
+    /// invalidate under one lock so a new receipt cannot slip between them.
+    public func closeWakeIfIdle() -> Task<Void, Never>? {
+        let closing = lock.withLock {
+            guard !pendingSpeechLocked else { return false }
+            closeLocked()
+            return true
+        }
+        guard closing else { return nil }
+        return inTurn { await self.end() }
+    }
     @discardableResult public func close() -> Task<Void, Never> {
-        lock.withLock { accepting = false; answerKey = false; batching = false; invalidateBatch() }
+        lock.withLock { closeLocked() }
         return inTurn { await self.end() }
     }
     public func stop() async { await close().value }
