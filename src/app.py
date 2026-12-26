@@ -3179,17 +3179,30 @@ class Session:
         news, call = dict(text=text, at=time.perf_counter(), of=of), self.call
         self.news.append(news)
 
+        digest = "digest" in of.get("conv", {})
+        epoch = self.epoch if digest else None
+
+        def stale():
+            return (of["heard"] or self.call != call or self.state != "live" or self.mode
+                    or digest and self.epoch != epoch or time.perf_counter() - news["at"] > 60)
+
+        def busy():
+            return self.active or self.pending or self.speaking or self.ears.talking or not self.jobs.empty()
+
         def check(last=False):
-            if of["heard"] or self.call != call or self.state != "live" or self.mode or time.perf_counter() - news["at"] > 60:
-                self.news = [n for n in self.news if n is not news]
-            elif self.active or self.pending or self.speaking or self.ears.talking or not self.jobs.empty():
-                later(2, last)                  # not into the middle of something else
-            elif not last:
-                news["at"] = time.perf_counter()
-                self.speak(text)
-                later(8, True)
-            else:
-                self.news = [n for n in self.news if n is not news]
+            if not stale() and not last:
+                if busy():
+                    return later(2, last)
+                # A private source can disappear or change hands after
+                # the first attempt. Recheck before repeating any summary.
+                current = not digest or door.ask(self.host, "agents", "may_repeat_summary", of, wait=6)
+                if current and not stale():
+                    if busy():
+                        return later(2, last)
+                    news["at"] = time.perf_counter()
+                    self.speak(text)
+                    return later(8, True)
+            self.news = [n for n in self.news if n is not news]
 
         def later(wait, last):
             t = threading.Timer(wait, check, (last,))

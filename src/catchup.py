@@ -2,7 +2,7 @@
 
     asked(text)              what he wants to know about, in his words, from when, in his words, and whether he put it as reading. Nothing if it is about something else
     span(words, now)         from when to when that is
-    part(msgs, start, end)   what was said there in that time, short enough for a model
+    window(msgs, span)       what was said in that time and whether the excerpt is incomplete
 """
 import datetime as dt
 import re
@@ -18,6 +18,7 @@ Then an empty line, and for his screen at most {lines} lines "- {each}".
 Say only what is there. What an agent says it will do is not done yet. If a test, a build or a command failed, say that. If nothing came of it, say so in one sentence.
 
 """
+READ_LIMIT = 300
 SPAN = re.compile(r"\b(?:in |over |during |within |from |for |of )?(?:(?:the |my )?(?:last|past) (?:\w+ ){0,3}?(?:minutes?|hours?|days?|weeks?|night)|today|yesterday|tonight|this (?:morning|afternoon|evening))(?= |$)")
 SO = r"(?:(?:hey|so|ok|okay|and|now|please|can you|could you|would you|just|quickly) )*"
 A_SUMMARY = r"(?:a|an|the|me a|me an|me the) (?:(?:quick|short|brief|little|rough|small) )*(?:summary|recap|rundown|overview|update|digest)"
@@ -68,7 +69,9 @@ def span(words, now=None):
     if m := re.fullmatch(r"(?:(?:the |my )?(?:last|past) (?P<n>.+)|(?P<ago>.+) ago)", text):
         if m["n"] == "night":
             return clock(18, 0, -1), now if since else min(now, clock(6))
-        n = privacy.Privacy.seconds(re.sub(r"^(?:a|an) (?=couple|few|half)", "", m["n"] or m["ago"]))
+        amount = re.sub(r"^(?:a|an) (?=couple|few|half)", "", m["n"] or m["ago"])
+        # Unlike a privacy timeout, a longer lookback sends *more* history.
+        n = privacy.Privacy.seconds(re.sub(r"^couple(?: of)? ", "2 ", amount))
         return (now - (max(n, 600) if "few" in text else n), now) if n else None
     if text in ("today", "yesterday"):
         return (clock(0), now) if text == "today" else (clock(0, 0, -1), now if since else clock(0))
@@ -80,7 +83,7 @@ def span(words, now=None):
     if text in HOURS:
         return past(HOURS[text]), now
     if text in when.DAYS:
-        return clock(0, 0, -((day.weekday() - when.DAYS.index(text)) % 7 or 7)), now
+        return clock(0, 0, -((day.weekday() - when.DAYS.index(text)) % 7)), now
     got = when.TIME.fullmatch(text)
     got = got and when.of_time(got)
     if not got:
@@ -97,15 +100,57 @@ def within(words):
 
 
 def part(msgs, start, end, most=16000):
-    """What he and the agent said in that time. The last word of each turn of the agent counts most: that is where it says what came of it. An app that gives no times: its last few lines."""
-    msgs = [m for m in msgs if m["role"] in ("user", "agent", "inbox") and str(m.get("text") or "").strip()]
-    msgs = [m for m in msgs if start <= at(m.get("at")) <= end] if any(at(m.get("at")) for m in msgs) else msgs[-4:]
+    """The text alone from an explicit time range."""
+    return window(msgs, (start, end), most)[0]
+
+
+def window(msgs, span, most=16000):
+    """Give the requested excerpt and whether any of it could be missing.
+
+    An explicit clock range is half open, so yesterday cannot include
+    midnight today. Without a clock the limit is a place in this chat.
+    """
+    partial = False
+    if span is None:
+        pos = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i].get("role") == "user"), None)
+        if pos is None:
+            return "", True
+        msgs = msgs[pos:]
+    else:
+        partial = getattr(msgs, "clipped", len(msgs) >= READ_LIMIT)
+    selected = []
+    for m in msgs:
+        if m.get("role") not in ("user", "agent", "inbox") or not str(m.get("text") or "").strip():
+            continue
+        try:
+            stamp = at(m.get("at"))
+            clock = time.strftime("%H:%M ", time.localtime(stamp)) if 0 < stamp < float("inf") else ""
+        except (ValueError, OverflowError, OSError, TypeError):
+            clock = ""
+        if span is not None:
+            if not clock:
+                partial = True
+                continue
+            if not span[0] <= stamp < span[1]:
+                continue
+        selected.append((m, clock))
+
     lines = []
-    for i, m in enumerate(msgs):
-        last = m["role"] == "agent" and (i + 1 == len(msgs) or msgs[i + 1]["role"] != "agent")
-        who = "The user" if m["role"] == "user" else "The agent" if m["role"] == "agent" else m.get("sender") or "Another agent"
-        text, room = " ".join(re.sub(r"```.*?(?:```|\Z)", " (code) ", privacy.scrub(str(m["text"])), flags=re.S).split()), 1500 if last else 250 if m["role"] == "agent" else 700
-        clock = time.strftime("%H:%M ", time.localtime(at(m["at"]))) if at(m.get("at")) else ""
-        lines.append(f"{clock}{who}: {text if len(text) <= room else text[:room * 2 // 3] + ' ... ' + text[-room // 3:]}")
+    for i, (m, clock) in enumerate(selected):
+        last = m["role"] == "agent" and (i + 1 == len(selected) or selected[i + 1][0]["role"] != "agent")
+        who = "The user" if m["role"] == "user" else "The agent" if m["role"] == "agent" else "Another agent"
+        text = " ".join(re.sub(r"```.*?(?:```|\Z)", " (code) ", privacy.scrub(str(m["text"])), flags=re.S).split())
+        room = 1500 if last else 250 if m["role"] == "agent" else 700
+        if len(text) > room:
+            partial = True
+            text = text[:room * 2 // 3] + " ... " + text[-room // 3:]
+        lines.append(f"{clock}{who}: {text}")
     text = "\n".join(lines)
-    return text if len(text) <= most else f"{text[:most // 5]}\n(...)\n{text[-most * 4 // 5:]}"         # how it began, and how it ended
+    if len(text) > most:
+        # Keep how it began and how it ended within the shared prompt budget.
+        marker = "\n(...)\n"
+        if most <= len(marker):
+            return "", True
+        left = (most - len(marker)) // 5
+        return text[:left] + marker + text[-(most - len(marker) - left):], True
+    return text, partial

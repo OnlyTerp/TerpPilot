@@ -500,20 +500,26 @@ def whole_titles():
 
 def last_hour():
     """"Read the last hour and give me a summary": of the thread that is open, and what he missed is everywhere."""
-    a, h, g, *_ = made(at="c3"); mind = []; h.brain = lambda kind: SimpleNamespace(ask=lambda text, before=None: mind.append(text) or dict(final="All is well.")); h.live = True; hides = privacy.names.hides
+    a, h, g, *_ = made(at="c3"); mind = []; h.live = True; hides = privacy.names.hides
+    h.brain = lambda kind, whose: SimpleNamespace(ask=lambda text, before: before() or mind.append(text) or dict(final="All is well."))
+    approvals = []
+    h.forget = lambda owner: None
+    h.approve = lambda what: approvals.append(what) or True
     W.talk["c3"], W.talk["a1"] = [("user_message", "Look at the lamp price"), ("assistant_message", "The lamp costs ten now.")], [("user_message", "Fix the login"), ("assistant_message", "The login works.")]
     def hears(text):
-        mind.clear(); n, step = len(h.pushed), quick(a, text, g); first = step and says(lambda: a.serve(step, g)); end = time.time() + 5
-        while step and len(h.pushed) == n and time.time() < end: time.sleep(.02)
+        mind.clear(); approvals.clear(); h.said = text; step = quick(a, text, g); first = step and says(lambda: a.serve(step, g)); end = time.time() + 5
+        while a.summing() and time.time() < end: time.sleep(.02)
         return step and step["to"], first, "".join(mind)
     for text in ("Read the last hour and give me a summary", "Sum up the last two hours", "Catch me up on this thread"):
         to, first, asked = hears(text); check(f'"{text}": the one that is open', to == ["this thread"] and "Reading Price list in T3 Code" in first and "ten now" in asked and "login works" not in asked, (to, first, asked[-300:]))
     for text in ("What did I miss?", "What happened in the last hour?", "What did my agents do in the last hour?", "Catch me up"):
-        to, first, asked = hears(text); check(f'"{text}": all of them', to == [] and "ten now" in asked and "login works" in asked, (to, first, asked[-300:]))
+        to, first, asked = hears(text); check(f'"{text}": all of them only by name or with approval', to == [] and bool(approvals) == ("my agents" not in text) and "ten now" in asked and "login works" in asked, (to, first, asked[-300:]))
     to, first, asked = hears("What did Codex do in the last hour?"); check("Codex works in T3 Code as well", to == ["codex"] and "ten now" in asked and "The user: Send the report" in asked and "Fix the Firefox menu" not in asked, (to, first, asked[-600:]))
     apps = a.hub.apps; a.hub.apps = {"t3": apps["t3"]}; to, first, asked = hears("What did Claude do in the last hour?"); check("Claude is there in T3 Code only", to == ["claude"] and "Reading one chat" in first, (to, first)); a.hub.apps = apps
     check("and then \"go there\" is the one that was summed up", hears("Catch me up on the login page thread")[0] == ["the login page thread"] and (a.lately() or {}).get("id") == "a1", a.lately())
-    g.at = g.url = ""; g.read(); check("no thread is open: all of them", hears("Read the last hour and give me a summary")[0] == []); g.at = "c3"; g.read()
+    g.at = g.url = ""; g.read(); to, first, asked = hears("Read the last hour and give me a summary")
+    check("no open thread never widens to all apps", to == ["this thread"] and "cannot see" in first and not asked, (to, first))
+    g.at = "c3"; g.read()
     try: privacy.names.hides = lambda app, title="": "it" if "lamp-shop" in str(title).lower() else ""; a.look(); to, first, asked = hears("What did I miss?"); check("the threads of a private project are left out", "ten now" not in asked and "login works" not in asked, (first, asked[-300:]))
     finally: privacy.names.hides = hides; a.look()
 

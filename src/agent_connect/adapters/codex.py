@@ -22,7 +22,7 @@ import uuid
 from typing import List, Optional
 
 from .. import __version__, procs
-from ..core import (IDLE, WORKING, Adapter, ConnectError, frame_text, parse_frame, receipt_for, rest_state,
+from ..core import (IDLE, WORKING, Adapter, ConnectError, History, frame_text, parse_frame, receipt_for, rest_state,
                     strip_frame, when)
 
 _ids = threading.Lock()
@@ -264,7 +264,9 @@ class CodexAdapter(Adapter):
                     name = it.get("tool") or it.get("server") or t
                     out.append({"role": "tools", "text": f"({name})", "at": at, "sender": None})
                 # reasoning / plan / fileChange etc. are skipped as noise
-        return out[-last:]
+        # Some versions omit the cursor. A full page then leaves coverage unknown.
+        older = r.get("nextCursor") or ("nextCursor" not in r and len(turns) >= need_turns)
+        return History(out[-last:], clipped=older or 0 < last < len(out))
 
     def marker(self, conv: dict):
         srv = self._server()
