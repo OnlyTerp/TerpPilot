@@ -121,9 +121,10 @@ def rules():
     write = lambda text: open(log, "a", encoding="utf-8").write(text)
     write("OBS 31\nmentions Streaming Start in passing\n"); notes.clear(); O = gaming.Obs(logs); G = begin(quiet=Bell, obs=O); G.off.set(); G.wake.set(); G.thread.join(3); tick = lambda: (setattr(G, "next", 0), G.turn())
     tick(); check("OBS is open but not live: nothing", Bell.puts == [] and not notes, notes)
-    went = []; G.host.onair = Fake(began=lambda: went.append(1))
+    went, care = [], []; G.host.onair, G.host.obs = Fake(began=lambda: went.append(1)), Fake(look_after=care.append)
     write(START[:22]); tick(); write(START[22:]); tick(); check("live: pop-ups off, said once, and what is open is named by kind", Bell.now == Bell.ON and len(notes) == 1 and "mail" in notes[0], notes)
-    tick(); tick(); check("only once", len(notes) == 1 and len(Bell.puts) == 1); check("and the add-on for his stream is told, once", went == [1], went)
+    tick(); tick(); check("only once", len(notes) == 1 and len(Bell.puts) == 1); check("and the add-on for his stream is told, once", went == [1], went); check("and who looks after it, each time", care == [False] + [True] * 3, care)
+    gaming.wants["health"] = False; tick(); check("switched off: nobody looks", care[-1] is False); gaming.wants["health"] = True
     write("more\n" + STOP); tick(); check("the stream ends: back on", Bell.now == Bell.OFF and "back on" in notes[-1] and not G.old, (Bell.now, notes))
     Bell.now = Bell.ON; Bell.puts.clear(); write(START); tick(); write(STOP); tick(); check("quiet before already: that is his, and it stays", Bell.now == Bell.ON and not Bell.puts); Bell.now = Bell.OFF
     write(START); tick(); Bell.now = Bell.OFF; tick(); tick(); check("he turns it off himself while live: not turned on again", Bell.now == Bell.OFF); write(STOP); tick()
@@ -173,7 +174,7 @@ def rules():
     # ---- the switches
     import app
     s = app.Server(port=47799, logs=HOME / "data/calls"); check("all four are on at first", all(s.settings[k] is True for k in gaming.wants)); s.set(duck=False, games=False)
-    check("a switch holds at once and after a restart", gaming.wants == dict(games=False, brief=True, duck=False, quiet=True) and app.Server(port=47799, logs=HOME / "data/calls").settings["duck"] is False)
+    check("a switch holds at once and after a restart", gaming.wants == dict(games=False, brief=True, duck=False, quiet=True, health=True) and app.Server(port=47799, logs=HOME / "data/calls").settings["duck"] is False)
     files[11] = r"C:\q\quest.exe"; gaming.games.say(1, True); check("guard off: the window is one like any other", gaming.closed(1) is None and gaming.games.at(1)); s.set(duck=True, games=True)
     import host as hosts
     check("no word of this in the planner's standing instructions", gaming.Gaming.PROMPT == "" and hosts.ADDONS["gaming"] == "Gaming")

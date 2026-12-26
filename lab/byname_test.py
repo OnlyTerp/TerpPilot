@@ -6,7 +6,7 @@
 import http.server, os, sys, threading, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
-import byname, pilot, plain
+import byname, knobs, pilot, plain
 from steps import Steps, brief, short
 good = bad = 0
 
@@ -42,6 +42,30 @@ def written():
         s = Steps(); got = s.add(line + "\n") + s.end(); check(f"{line} is no step", all(str(x["do"]).startswith("unreadable") for x in got), got)
     check("names are compared without the marks of a dialog", byname.flat("File &name:") == byname.flat("File name") and byname.flat("Don\u2019t save") == byname.flat("don't save") and byname.flat("Save as\u2026") == byname.flat("Save as..."))
     check("but with every letter", byname.flat("Löschen") != byname.flat("Loschen") and byname.flat("Save") != byname.flat("Save as") and byname.flat("保存") != byname.flat("删除"))
+
+
+# What the brain writes, and what real programs write for it. "=" is equal to the letter; "~" only counts when nothing is, and both have to stay apart from everything under "!".
+PAIRS = {
+    "=": [("Save as...", "Save As\u2026"), ("Save as", "Save As ... "), ("Save as", "Save &As...\tCtrl+Shift+S"), ("Save", "S&ave"), ("Save", "&Save\tCtrl+S"), ("Find & Replace", "Find && Replace"), ("Don't save", "Don\u2018t save"), ("Don't save", "Do&n\u00b4t save"), ('Delete "a"', "Delete \u201ca\u201d"),
+          ("Zoom in", "Zoom\u00a0in"), ("Zoom in", "Zoom\u200b in"), ("Save", "\u200eSave\u200f"), ("Email", "E\u00admail"), ("Re-send", "Re\u2011send"), ("Export - PDF", "Export \u2013 PDF"), ("Caf\u00e9", "Cafe\u0301"), ("OK", "Ok"), ("Schließen", "SCHLIESSEN"), ("Sil", "S\u0130L"), ("\u0130ptal", "iptal"),
+          ("Save", "\ue105 Save"), ("Save", "Save \U000f0193"), ("Name", "Name *"), ("Name", "* Name"), ("Name", "Name*:"), ("Nom", "Nom\u00a0:"), ("名前", "名前："), ("Save", "Ｓave")],
+    "~": [("保存", "保存(S)"), ("保存", "保存(&S)"), ("保存", "保存（S）"), ("名前を付けて保存", "名前を付けて保存(&A)..."), ("浏览", "浏览...(B)"), ("저장", "저장(S)"), ("导出 PDF", "导出 PDF(P)"), ("保存(S)", "保存"), ("OK", "OK(&O)"), ("Save", "Save Ctrl+S"), ("Save", "Save (Ctrl+S)"), ("Save", "Save... (Ctrl+S)"), ("Speichern", "Speichern (Strg+S)"), ("Save (Ctrl+S)", "Save"),
+          ("Email", "Email (required)"), ("Notes", "Notes (optional):"), ("邮箱", "邮箱（必填）"), ("Kay\u0131t", "KAYIT")],
+    "!": [("Save", "Save as"), ("Save", "Save all"), ("Delete", "Delete all"), ("Create", "Create and share"), ("保存", "另存为(A)"), ("保存", "保存全部(S)"), ("删除", "全部删除(D)"), ("方案(A)", "方案(B)"), ("Drive (C)", "Drive (D)"), ("Drive", "Drive (D)"), ("Drive (C:)", "Drive (D:)"), ("Löschen", "Loschen"), ("Resume", "Résumé"), ("S\u0131k", "Sik"),
+          ("Delete", "Delete (3)"), ("Report", "Report (2)"), ("Page 1", "Page 2"), ("Paste (Ctrl+V)", "Paste special (Ctrl+V)"), ("Undo (Ctrl+Z)", "Redo (Ctrl+Z)"), ("Send", "Send Ctrl+Alt+Del"), ("C", "C++"), ("A-", "A+"), ("Next", "Next >"), ("Save", "\ue74e"), ("\ue74e", "\ue74d"), ("Yes", "Yes to all"), ("Allow", "Don't allow"), ("Email (required)", "Phone (required)")]}
+
+
+def table():
+    for kind, want in (("=", (True, True)), ("~", (False, True)), ("!", (False, False))):
+        for a, b in PAIRS[kind]:
+            got = [(byname.same(x, y), byname.same(x, y, True)) for x, y in ((a, b), (b, a))]; check(f"{a!a} {kind} {b!a}", got == [want] * 2, got)
+    check("nothing is no name", not byname.same("Save", "") and not byname.same("Save", "", True) and not byname.same("(&S)", None, True) and byname.flat("*") == "")
+    check("a yes or no with its letter still answers a question", all(map(byname.bare, ("是(Y)", "确定(&O)", "はい(Y)", "예(Y)", "否(N)", "OK(O)", "Yes (Y)"))) and not any(map(byname.bare, ("删除(D)", "Create", "浏览(B)"))))
+    check("a shortcut does not hide a generic way to go on in Chinese or Japanese", all(map(byname.bare, ("保存", "保存(S)", "儲存(&S)", "続行(C)"))))
+    menu = ["新建(&N)\tCtrl+N", "保存(&S)\tCtrl+S", "另存为(&A)..."]; check("an entry of a menu is found without its letter", [knobs.one(x, menu) for x in ("保存", "另存为", "保存(S)")] == [1, 2, 1])
+    try: hit = knobs.one("方案", ["方案(A)", "方案(B)"])
+    except ValueError as e: hit = str(e)
+    check("but two that only differ in it are not guessed at", "2 entries" in str(hit), hit)
 
 
 # ---- stand-in windows ------------------------------------------------------------
@@ -112,6 +136,20 @@ def in_dialogs():
     w = Desk(NEW); b = Brain('{"do":"click","name":"Open","id":0}\n{"do":"set","name":"Name","value":"Bern"}\n{"do":"click","name":"Create"}\n{"do":"look"}', '{"do":"fail","say":"stop"}'); b.short = False; L = pilot.TerpPilot(w, b, None); L.run("make a board", w, 5)
     check("the same written as JSON", done(w) == [("set", "Name", "Bern"), ("click", "Create")] and '"name": "Create"' in b.asked[1] and '"called"' not in b.asked[1], (w.did, b.asked[1:]))
     w = Desk(NEW, nested=False); r, _, _, said = job(w, w, 'click 0\nset "Name" "x"\nclick "Create"\ndone gone "Name"'); check("a form that opens inside the window itself", done(w) == [("set", "Name", "x"), ("click", "Create")], (w.did, said))
+    for name, opens, answer, want in (("letter and shortcut on the button", [("Edit", "文件名(N):"), ("Button", "保存(S)"), ("Button", "取消")], 'set "文件名" "a"\nclick "保存"', [("set", "文件名(N):", "a"), ("click", "保存(S)")]), ("the one that has it to the letter is taken first", [("Button", "Save (Ctrl+S)"), ("Button", "Save")], 'click "Save"', [("click", "Save")]),
+                                      ("two that only have it with something behind", [("Button", "Save (Ctrl+S)"), ("Button", "Save (F2)")], 'click "Save"', []), ("a Yes with its letter, under something nobody has read", [("Text", "要删除吗?"), ("Button", "是(Y)"), ("Button", "否(N)")], 'click "是(Y)"', []), ("the same without the letter", [("Button", "是(Y)"), ("Button", "否(N)")], 'click "是"', [])):
+        w = Desk(opens); r, asked, b, said = job(w, w, f'click 0\n{answer}\nlook'); check(f"{name}: {want or 'nothing is pressed'}", done(w) == want and not asked, (w.did, said))
+    w = Desk([("Button", "保存(S)"), ("Button", "取消")], main=[("Button", "保存")]); r, asked, b, said = job(w, w, 'click 0\nclick "保存"\nlook')
+    check("neither Save is pressed before the dialog is read", not asked and w.did == [("click", "Open", False)] and said and "not read yet" in said[0], (w.did, said))
+    w = Desk([("Edit", "文件名(N):"), ("Button", "保存(S)"), ("Button", "取消")], main=[("Button", "保存")]); r, asked, b, said = job(w, w, 'click 0\nset "文件名" "a"\nclick "保存"\nlook')
+    check("after filling in the name, Save in that dialog wins over an exact match behind it", not asked and w.did == [("click", "Open", False), ("set", "文件名(N):", True, "a"), ("click", "保存(S)", True)], (w.did, said))
+    w = Desk([("Button", "浏览(B)"), ("Button", "取消")], main=[("Button", "浏览")]); r, _, b, said = job(w, w, 'click 0\nclick "浏览"\nlook'); check("Browse in the dialog, though the one behind it has the very name", done(w) == [("click", "浏览(B)")], (w.did, said))
+    w = Desk([], main=[("Button", "保存(S)")]); r, _, b, said = job(w, w, 'click 0\nclick "保存"\nlook'); check("one that was there before is not new for having a letter", len(w.did) == 1 and "was there before" in said[0], (w.did, said))
+    w = Desk([("Button", "Delete (Del)"), ("Button", "Cancel")]); r, asked, *_ = job(w, w, 'click 0\nclick "Delete"\nlook', yes=False); check("a Delete with its shortcut asks like any other", len(asked) == 1 and not done(w), (asked, w.did))
+    # What the brain is told if there is none.
+    for name, opens, main, answer, want in (("what comes closest is named", [("Button", "Create and share"), ("Button", "Cancel")], [], 'click "Create"', "nothing called 'Create' came up, but there is 'Create and share'"), ("a slip in the word", [("Edit", "Board name"), ("Edit", "Notes")], [], 'set "Bord name" "x"', "nothing called 'Bord name' came up, but there is 'Board name'"),
+                                            ("only what is in the dialog", [("Button", "Make"), ("Button", "Cancel")], [("Button", "Create account")], 'click "Create"', "nothing called 'Create' came up"), ("only what the step can be for", [("Text", "Create a board"), ("Edit", "Create for"), ("Button", "Cancel")], [], 'click "Create"', "nothing called 'Create' came up")):
+        w = Desk(opens, main=main); r, _, b, said = job(w, w, f'click 0\n{answer}\nlook'); check(name, said[:1] == [want] and f"Problem: {want}." in b.asked[1] and not done(w), said)
     # The yes comes from what the control says.
     ask = [("Text", "Delete all 3 boards for good?"), ("Button", "Delete"), ("Button", "Cancel")]
     w = Desk(ask); r, asked, *_ = job(w, w, 'click 0\nclick "Delete"\ndone gone "Cancel"', yes=False); check("a Delete by its name asks, and a no does nothing", asked == ["Delete"] and not done(w) and r["status"] == "declined", (asked, w.did, r))
@@ -122,6 +160,46 @@ def in_dialogs():
     w.read = secret; r, *_, said = job(w, w, 'click 0\nset "Password" "hunter2"\nlook'); check("a password is never filled in by name either", not done(w) and "type your password" in r["say"], (w.did, r, said))
     w = Desk(NEW); L = pilot.TerpPilot(w, None, None); t = threading.Timer(.4, lambda: setattr(L, "halted", True)); w.after = 9; L.brain = Brain('click 0\nset "Name" "x"\nlook'); t.start(); at = time.perf_counter(); r = L.run("do it", w, 5); check("stop is heard while it waits", r["status"] == "stopped" and time.perf_counter() - at < 1.2 and not done(w), r)
     many = Desk(NEW, main=[("ListItem", f"Board {n}") for n in range(1500)]).read(); n = byname.Names(many, 0); many.at_ = 0; many.read(); t = time.perf_counter(); hit = n.in_window(dict(do="set", name="Name"), many, True); t = 1000 * (time.perf_counter() - t); check(f"1,500 rows behind the dialog: found in {t:.0f} ms", hit[1] and t < 250, (hit[1], t))
+    t = time.perf_counter(); no = n.in_window(dict(do="click", name="Make"), many, True, True)[1], n.near(dict(do="click", name="Make"), many, ("New board", 1)); t = 1000 * (time.perf_counter() - t); check(f"  and that nothing is called that, in {t:.0f} ms", no == ([], "") and t < 500, (no, t))
+
+
+class Shelf(pilot.Window):
+    """A normal window whose rows are [role, name, enabled, the number of what it is a part of]. then: what a step turns them into, after how many seconds."""
+    def __init__(self, rows, then=None, after=0): super().__init__(self, 1, 1); self.now, self.then, self.after, self.at_, self.did = rows, then, after, None, []; self.title = "Shelf"
+    def call(self, tool, **a):
+        if "element_token" in a: self.did.append((self.rows[int(a["element_token"].partition(":")[2])]["mark"])); self.at_ = self.at_ or time.perf_counter()
+        return dict(ok=True, ms=1, text="", data={})
+    def read(self):
+        rows = self.then if self.then and self.at_ and time.perf_counter() - self.at_ >= self.after else self.now
+        self.rows = {i: dict(role=r[0], label=r[1], value="", enabled=r[2], parent_index=r[3], mark=(r[1], rows[r[3]][1] if r[3] is not None else None)) for i, r in enumerate(rows)}
+        self.snapshot, self.old, self.blind, self.options, self.labels, self.tree = "s", False, False, {}, [], ""; self.text = "\n".join(r["label"] for r in self.rows.values()); return self
+
+
+def in_numbers():
+    """Steps with the numbers that the brain saw, in a normal window: there a number is only a place in the list, and what stands there can be another control by then."""
+    B, E, L = "Button", "Edit", "ListItem"
+    form = lambda on: [[E, "Name", True, None], [B, "Create", on, None]]
+    for after in (0, .4):
+        w = Shelf(form(False), form(True), after); r, _, _, said = job(w, w, 'set 0 "Lisbon"\nclick 1\nlook'); check(f"a button that lights up {after} s after the text before it was written is pressed", [x[0] for x in w.did] == ["Name", "Create"], (w.did, said))
+    w = Shelf([["RadioButton", "Other", True, None], [E, "Width", False, None]], [["RadioButton", "Other", True, None], [E, "Width", True, None]], .2); r, _, _, said = job(w, w, 'click 0\nset 1 "20"\nlook'); check("so is a box that a choice makes ready", [x[0] for x in w.did] == ["Other", "Width"], (w.did, said))
+    w = Shelf(form(False)); t = time.perf_counter(); r, _, _, said = job(w, w, 'set 0 "Lisbon"\nclick 1\nlook'); check("one that stays off is not, and that is said", [x[0] for x in w.did] == ["Name"] and said == ["'Create' is disabled"] and time.perf_counter() - t < 2.5, (w.did, said))
+    w = Shelf([[E, "Name", True, None], [B, "Next", False, None]], [[E, "Name", True, None], [B, "Delete all", True, None]], .2); r, asked, _, said = job(w, w, 'set 0 "Lisbon"\nclick 1\nlook'); check("nor one that says something else once it is on", [x[0] for x in w.did] == ["Name"] and not asked, (w.did, asked, said))
+    bills = lambda *n: [[B, "Refresh", True, None]] + [[L, f"Invoice {x}", True, None] for x in n]
+    for name, then, want in (("one more on top: the one that was meant", bills(1003, 1002, 1001), ["Invoice 1002"]), ("it is gone, and the next one stands there: none", bills(1001, 1000), []), ("only another one is left: none", bills(1001), [])):
+        w = Shelf(bills(1002, 1001), then); r, _, _, said = job(w, w, "click 0\nclick 1\nlook"); check(f"lines that only differ in a number, {name}", [x[0] for x in w.did[1:]] == want, (w.did, said))
+    w = Shelf([[B, "Refresh", True, None], [B, "Unread 3", True, None]], [[B, "Refresh", True, None], [B, "Unread 4", True, None]]); job(w, w, "click 0\nclick 1\nlook"); check("a count that goes on is still the same button", [x[0] for x in w.did[1:]] == ["Unread 4"], w.did)
+    def lines(*names): return [[B, "Refresh", True, None]] + [x for n, name in enumerate(names) for x in ([L, name, True, None], [B, "Open", True, 1 + 2 * n])]
+    for name, then, want in (("a line came on top", lines("New", "Ada", "Ben"), [("Open", "Ada")]), ("the line before it is gone", lines("Ben"), []), ("the lines changed places", lines("Ben", "Ada"), [("Open", "Ada")]), ("a line came below", lines("Ada", "Ben", "Cleo"), [("Open", "Ada")]), ("nothing moved", lines("Ada", "Ben"), [("Open", "Ada")])):
+        w = Shelf(lines("Ada", "Ben"), then); r, _, _, said = job(w, w, "click 0\nclick 2\nlook"); check(f"the same button on every line, {name}: {'the one of that line' if want else 'none'}", w.did[1:] == want, (w.did, said))
+
+    flat = lambda *names: [[B, "Refresh", True, None]] + [x for name in names for x in ([L, name, True, None], [B, "Open", True, None])]
+    for name, then, want in (("a line came on top: none", flat("New", "Ada", "Ben"), []), ("a line came below", flat("Ada", "Ben", "Cleo"), [("Open", None)])):
+        w = Shelf(flat("Ada", "Ben"), then); r, _, _, said = job(w, w, "click 0\nclick 2\nlook"); check(f"where nothing says which line a button is on, {name}", w.did[1:] == want, (w.did, said))
+    for name, stay in (("names beside them", lambda *on: [x for i, n in enumerate(("Ada", "Ben", "Cleo")) for x in (["Text", n, True, None], [B, "Following" if i in on else "Follow", True, None])]), ("nothing beside them", lambda *on: [[B, "Following" if i // 2 in on and i % 2 else "Follow" if i % 2 else "", True, None] for i in range(6)])):
+        w = Shelf(stay(), stay(0)); r, _, _, said = job(w, w, "click 1\nclick 3\nlook"); check(f"a button that says something else once it was pressed moved nothing, {name}: the next one is pressed", len(w.did) == 2 and not said, (w.did, said))
+    turned = lambda *names: [x for i, n in enumerate(names) for x in (["Text", n, True, None], [B, "Following" if n == "Ada" else "Follow", True, None])]
+    w = Shelf([["Text", n, True, None] if j == 0 else [B, "Follow", True, None] for n in ("Ada", "Ben", "Cleo") for j in (0, 1)], turned("Ada", "New", "Ben")); r, _, _, said = job(w, w, "click 1\nclick 3\nlook"); check("  but not where the names moved as well", len(w.did) == 1 and "the lines moved" in said[0], (w.did, said))
+    many = {i: dict(role=B if i % 2 else L, label="Open" if i % 2 else f"Line {i}", parent_index=None) for i in range(5000)}; t = time.perf_counter(); pilot.line_mate(many, many, 4001); t = 1000 * (time.perf_counter() - t); check(f"5,000 of them cost {t:.0f} ms", t < 400, t)
 
 
 class Site(pilot.Window):
@@ -168,9 +246,14 @@ def on_pages():
     for name, page, answer, want in (("the new one in a dialog, not the one behind it", Site(base, base + box), "Save", [1, 7]), ("a page whose background is taken away behind the dialog", Site(base, box), "Save", [1, 7]),
             ("the old button, drawn anew", Site(base, [(1, "Button", "Open", False, (10, 10)), (12, "Button", "Save", False, (10, 50))]), "Save", [1]), ("the same in a dialog", Site(base, [(1, "Button", "Open", False, (10, 10)), (12, "Button", "Save", True, (10, 50))]), "Save", [1]),
             ("two new ones", Site(base, base + [(7, "Button", "Create", True, (400, 300)), (8, "Button", "Create", True, (500, 300))]), "Create", [1]), ("a part that opens in the page", Site(base, base + [(7, "Button", "Create", False, (10, 90))]), "Create", [1, 7]),
+            ("with its shortcut in the name", Site(base, base + [(7, "Button", "Create (Ctrl+Enter)", True, (400, 300))]), "Create", [1, 7]), ("only one that was there, with its shortcut", Site([*base, (5, "Button", "Reply (Ctrl+R)", False, (10, 90))], [*base, (5, "Button", "Reply (Ctrl+R)", False, (10, 90))]), "Reply", [1]),
             ("a tab of the browser with that name", Site(base, base), "Create", [1]), ("another page", Site(base, [(7, "Button", "Create", False, (10, 90))], to="https://practice.test/b"), "Create", [1]), ("a dialog with an address of its own", Site(base, base + [(7, "Button", "Create", True, (400, 300))], to="https://practice.test/a/new"), "Create", [1, 7]),
             ("a page that only moved", Site(base, [(1, "Button", "Open", False, (10, -200)), (7, "Button", "Reply", False, (10, 90))]), "Reply", [1]), ("a page that does not stop loading", Site(base, base + box, slow=99), "Save", [1])):
         r, _, b, said = job(page, None, f'click 1\nclick "{answer}"\nlook'); check(f"on a page, {name}: {'pressed' if len(want) > 1 else 'nothing is pressed'}", page.did == want, (page.did, said))
+
+    pager = lambda *n: [(1, "Button", "Open", False, (10, 10))] + [(20 + i, "Button", str(x), False, (10 + 90 * i, 50)) for i, x in enumerate(n)]
+    for name, then, want in (("the page numbers moved on, and the button of 5 is the one of 6 now: nothing is pressed", pager(4, 5, 6), [1]), ("a count that went up is still the same button", pager(3, 4, 6), [1, 22]), ("nothing moved", pager(3, 4, 5), [1, 22])):
+        page = Site(pager(3, 4, 5), then); r, _, b, said = job(page, None, "click 1\nclick 22\nlook"); check(f"on a page, {name}", page.did == want, (page.did, said))
 
 
 # ---- the real thing -----------------------------------------------------------------
@@ -229,5 +312,5 @@ if __name__ == "__main__":
     if "real" in sys.argv:
         if not os.environ.get("TERPPILOT_LAB"): sys.exit("run this through lab/aside.py")
         real()
-    else: written(); in_dialogs(); earlier_request(); on_pages()
+    else: written(); table(); in_dialogs(); in_numbers(); earlier_request(); on_pages()
     print(f"{good} of {good + bad} right"); sys.exit(bool(bad))

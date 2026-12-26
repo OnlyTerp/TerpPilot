@@ -224,6 +224,9 @@ def elsewhere():
         time.sleep(.8); open_ = bool(page.unfolded(mine)); why = said(go); time.sleep(.6)
         check(f"the list under the address field is open, and it is to {what}: none of its pages is opened, and what he typed stays", open_ and not why and (has(T)[1] == "milk" if x == "Message" else T.js("n") == 1) and (field.GetCurrentPropertyValue(page.VALUE) or "").startswith("127.0.0.1:") and sum(x["url"].endswith("/mine") for x in lc.pages()) == 1, (open_, why, has(T), T.js("n"), field.GetCurrentPropertyValue(page.VALUE), [x["url"] for x in lc.pages()]))
         P.tap((bar.left + bar.right) // 2, (bar.top + bar.bottom) // 2); time.sleep(.2); P.key("escape"); time.sleep(.1); P.key("escape"); P.tap(*P.reach(row("Message"))); time.sleep(.2)
+    # A click in the middle of a cell only one letter wide can land on either
+    # side of that letter. Leave room to its right for the click.
+    T.js("c.style.width='140px'")
     T.js("b.style.cssText=go.style.cssText=''"); clear(); T.js("c.innerText='x'"); T.js("c.focus()"); time.sleep(.3); cell = dict(box=False, el=P.writes_in()); T.js("b.focus()"); time.sleep(.2); A = Across(None); fill = lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", .05, False, False, lambda going=True: None)
     why = said(fill); time.sleep(.2); check("a cell of a table", not why and "Blackcurrant tea" in T.js("c.innerText") and has(T) == ("",) * 4, (why, T.js("c.innerText"), has(T)))
     clear(); T.js("c.innerText='x'"); time.sleep(.2); T.js("b.focus()"); chars, P.chars = P.chars, lambda *a: (chars(*a), n.append(1), len(n) == 1 and (T.js("b.focus()"), time.sleep(.3))); n.clear(); why = said(fill); del P.chars

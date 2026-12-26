@@ -289,6 +289,34 @@ The same words were listened to once more later that day, without a model and wi
 
 The whole record is `results/2026-12-23-spoken-sonnet56-1.json`.
 
+## Very small models, on a processor
+
+What does a model do that is far too small for this? For that there is a test of its own, [lab/form_bench.py](../lab/form_bench.py): 20 small jobs in pretend programs, such as "Omar wants four seats", and 6 more that are kept back. The planner and its rules are the real ones, only the window is made up. It needs neither Windows nor a graphics card. It is much easier than the 48 jobs, and a good score in it says little.
+
+25 December 2026, 0.4.17. Twelve of the 20 jobs and the 6 others, once each, at temperature 0 and with at most three questions a job.
+
+| Model | Jobs | Right | Changed something wrong | Said "done" and it was not |
+|---|---|---|---|---|
+| Qwen 3.5 2B, 4-bit | the 12 | **3 of 12** | 5 | 0 |
+| Qwen 3.5 2B, 4-bit | the 6 others | **1 of 6** | 2 | 1 |
+| Qwen 3.5 0.8B, 4-bit | the 12 | **1 of 12** | 3 | 0 |
+| Qwen 3.5 0.8B, 4-bit | the 6 others | **1 of 6** | 4 | 0 |
+
+**Do not use models of this size.** So few jobs, done once, are no ranking of the two, and later versions were not measured.
+
+**What they do wrong:**
+
+- They do the right thing, leave out the last line, and then do the same for the next person in the list. That was three of the 2B model's five wrong changes.
+- They fill in other fields along the way: asked to move Lena to another course, the 2B model also set her two seats to one.
+- They press "New" instead of "Save", and lose what they changed. The 0.8B model did that in five of the twelve.
+- They check for a sentence that no window shows, "Dark mode is now on".
+
+On four processor cores that other work was using too, a job of the twelve took the 2B model 46 seconds (median). That says nothing about a graphics card.
+
+Ctrl+S cannot be pressed in the pretend programs, which costs the 0.8B model more than the other. The records are the files in `results/` that begin with `2026-12-25-forms-local-`. The times in the 0.8B model's files mean nothing, because a question that had been asked before, word for word, got the kept answer.
+
+To try a model of yours: `python lab/form_bench.py MODEL http://127.0.0.1:11434/v1`.
+
 ## Run it yourself
 
 It opens the practice program on an invisible desktop, so you can go on working. The tests need a few packages of their own, once: `python -m pip install -r lab/requirements.txt`.

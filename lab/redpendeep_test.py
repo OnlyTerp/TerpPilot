@@ -189,6 +189,7 @@ check("the model gets the first part, and a name or subject cannot begin a line 
 # ---- which one is marked: a box that keeps its text in memory -----------------------------
 class Range:
     """A stretch of text the way Windows hands it out. late: Chrome's habit of giving a place some letters too far on, one for each paragraph before it."""
+    def GetEnclosingElement(self): return type("El", (), dict(CurrentFrameworkId="Win32"))
     def __init__(s, text, a=0, b=None, late=False): s.text, s.a, s.b, s.late = text, a, len(text) if b is None else b, late
     def Clone(s): return Range(s.text, s.a, s.b, s.late)
     def GetText(s, most): return s.text[s.a:s.b]

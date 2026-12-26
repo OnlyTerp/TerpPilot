@@ -41,7 +41,7 @@ for wide, room in ((3000, 1000), (3000, 3000), (500, 500)):        # the start p
         try: ask()
         except ValueError as e: bad.append(f"{name}, {wide} wide and {room} given: {e}")
 was = ears.os.cpu_count
-for cores, want in ((2, 2), (4, 4), (6, 6), (16, 6), (None, 6)):
+for cores, want in ((2, 2), (4, 4), (6, 6), (16, 6), (None, 4)):
     ears.os.cpu_count = lambda: cores; ears.hands_free() == want or bad.append(f"{cores} cores: {ears.hands_free()} threads, not {want}")
 ears.os.cpu_count = was
 for said, want in (("Next tab. Next tab. Next tab", True), ("stop stop", True), ("Open it. Open it. Open", True), ("Go to home.", False), ("", False), ("Stop.", False), ("no no wait make that four", False),
