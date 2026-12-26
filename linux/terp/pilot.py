@@ -28,7 +28,7 @@ from . import chess_game
 from .closed import Heard
 from .core import Brain, Desktop, Down, Failed, Halt, Outcome, Rect, Row, Screen, Services, Step, Trouble, Unsure, cut, flat, quote, visible
 from .steps import Broken, Flow, Steps
-from .watch import Press, Watch, bad, looks_of, row_of, text_of
+from .watch import Press, Watch, bad, looks_of, ongoing, row_of, text_of
 
 PRIVATE = "(private)"
 NO = "that is private, so I stay out of it"
@@ -491,6 +491,19 @@ class Pilot:
 
     def _run(self, goal: str, talk: list[str], quick: bool, picture: bytes | None, draft: Any) -> Told | None:
         self.screen = self._front()
+        phrase = ongoing(goal)
+        if phrase is not None:
+            if quick:
+                return None  # a partial sentence must never arm a standing watch
+            if self.guest:
+                return self._finish("fail", "Only you can ask for ongoing alerts.")
+            if not phrase:
+                return self._finish("ask", "I can watch one window for text, but I can't manage sessions here. "
+                                           "Which words should I watch for? Try “Tell me every time this window says Build failed”.")
+            step = Step(do="watch", shows=phrase)
+            self._cleared(step, self.screen)
+            self._watch(step, repeat=True)
+            return self._finish("done", "I'll tell you each time those words appear in this window. Say Stop to end the watch.")
         if not self.guest and (chosen := self._chosen(goal, quick)):
             return self._pick(*chosen)
         already: list[str] = []
@@ -1690,19 +1703,26 @@ class Pilot:
         if grave and step.act in ("run", "pc", "private"):
             self._seal(grave)
 
-    def _watch(self, step: Step) -> None:
+    def _watch(self, step: Step, *, repeat: bool = False) -> None:
+        self._check()
         s = self.screen
         if s is None:
             raise Trouble("there is no window in front")
         if why := self._off(s):
             raise Private(why)
-        w = Watch(s, *(str(step[k]) if step.get(k) is not None else None for k in ("shows", "gone")))
-        if not self.room(w):
-            raise Trouble(FULL)
-        self.emit("watch", watch=w)
-        self.ran.append(step)
-        self.served += 1
-        self.steps.append(f"Waiting for {w.what}")
+        w = Watch(s, *(str(step[k]) if step.get(k) is not None else None for k in ("shows", "gone")), repeat=repeat)
+        if why := self._off(w.screen):
+            raise Private(why)
+        room = self.room(w)
+        with self.lock:
+            self._check()
+            if not room:
+                raise Trouble(FULL)
+            self.emit("watch", watch=w)
+            self._check()
+            self.ran.append(step)
+            self.served += 1
+            self.steps.append(w.what if repeat else f"Waiting for {w.what}")
 
     def _serve(self, step: Step) -> None:
         self._check()
