@@ -110,6 +110,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - Asked for something that was so already, like a window that is on that monitor, it now tells you. Before, nothing moved and nothing was said.
 - "Pause the music", "next song" and "louder" work at once while something else is being done, instead of after it.
 - "Mute" right after "unmute" is a new request. It was taken for the same one heard twice.
+- Lists, counts and notes keep what you said: half a dozen eggs off two dozen leaves eighteen, "No, sixteen" asks which row you mean, and "take a note: two more chapters" keeps its "more".
 - "Doom scroll for me" and "scroll through my feed" begin at once, without asking a model.
 - **Lists arrive whole in editors that make them by themselves.** Many show a dot for a dash and begin the next line with its sign on their own. Before, the signs stood there twice, or it said that the text had not arrived although it had.
 - **"Sent" is not said too early.** A message that is still queued or uploading after ten seconds, or that a chat puts back into the box a moment later, does not count as sent. If the page gives no sign at all, a second try does not put the same words into the same box again.

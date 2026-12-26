@@ -71,6 +71,8 @@ WRITTEN = {        # as the listener writes it down -> as it should stand in the
     # taken back
     "I love this idea. I hate this idea. Scratch that. Let's build it.": "I love this idea. Let's build it.",
     "I love this, scratch that, I like this.": "I like this.",
+    'The sign said "Closed today." We went in anyway. Scratch that.': 'The sign said "Closed today."',
+    'All quiet. "Are we there?" she asked. Scratch that.': "All quiet.",
     "I need to scratch that itch.": "I need to scratch that itch.",
     # lines, marks
     "Dear Anna, new line, the package is here. New paragraph. Best regards": "Dear Anna,\nthe package is here.\n\nBest regards",
@@ -594,6 +596,7 @@ def onward():
         check("a new paragraph as the first thing he says stays", said("New paragraph.", "See you."), "\n\nSee you.")
         points = [f"Next bullet point {w} is a fairly long point about the lamp and the table in the kitchen." for w in "Anna Ben Carl Dora Emil Fay Gus Hal".split()]
         check("a long list keeps its dashes, however far back they are", [x[:2] for x in said("To do:", *points).split("\n")[1:]], ["- "] * 8)
+        check("scratch that keeps the sentence in quotes", said("The driver asked, \u201cAre we there?\u201d", "I said yes.", "Scratch that."), "The driver asked, \u201cAre we there?\u201d")
         check("what is said for a scratched point takes its place", said("Bullet point milk.", "Scratch that.", "Bread."), "- Bread")
         check("and with the list ended nothing of it is left", said("Bullet point milk.", "Scratch that.", "End list.", "Hello Sam."), "Hello Sam.")
         check("marks at the start of what was only heard still go", said(". And then", "- we go."), "And then we go.")

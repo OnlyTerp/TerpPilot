@@ -983,7 +983,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         now = [self.text_in(r) for r, _ in where]
         typed = [n for n, (r, _) in enumerate(where) if r["role"] == "Edit"]
         begun = any(re.search(r"[^\W\d_]", now[n]) for n in typed)
-        stood = next((x for x in items if any(x["cells"][n] for n in typed) and all(flat(x["cells"][n]) in ("", flat(now[n])) for n in typed)), None) if begun else None
+        fits = (x for x in items if any(x["cells"][n] for n in typed) and all(flat(x["cells"][n]) in ("", flat(now[n])) for n in typed))
+        stood = max(fits, key=lambda x: sum(bool(x["cells"][n]) for n in typed), default=None) if begun else None      # the same name twice: the one with his email fits better than one without
         chose = {}
         for n, (r, _) in enumerate(where):
             if r["role"] == "ComboBox":

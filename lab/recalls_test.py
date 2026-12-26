@@ -62,6 +62,10 @@ def asking():
     check("it may go on, so it waits for a longer pause", not r.host.shaped("What do you know about my dog?") and not r.host.shaped("Forget everything about my dog"))
     r = Room("nothing"); check("with no note there is nothing to say", r.quick("What do you know about my dog?") is None and r.quick("Forget everything about my dog") is None)
     r = Room("two names", "My dog is called Rex", "My dog's name is Max, short for Maximilian"); check("two names for one dog: the brain sorts it out", r.quick("do you remember my dog's name") is None)
+    r = Room("plural", "My allergies are peanuts and soy", "My allergy to milk is mild", "My hobbies are reading and fishing")
+    for said in ("What do you know about my allergies?", "Forget everything about my allergy"):
+        s = r.quick(said) or {}; check(f"allergy and allergies are one topic: {said}", s.get("notes") == r.m.notes.all()[:2], s)
+    s = r.quick("What do you know about my hobbies?") or {}; check("the very word he used", s.get("notes") == r.m.notes.all()[2:], s)
     r = Room("lots", *[f"My garden has a corner number {i}" for i in range(9)]); said = r.says("what do you know about my garden"); check("many: the newest six, and where the rest is", said.count("corner") == 6 and "3 more things" in said and "panel" in said, said)
     r = Room("fast", *[f"My thing{i} is in the cellar beside shelf {i}" for i in range(200)], "My dog is called Rex")
     for said in ("open the billing page", "what do you know about my dog", "forget everything about my dog"):

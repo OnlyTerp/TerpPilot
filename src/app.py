@@ -3483,6 +3483,7 @@ class Session:
         if failed <= 3:
             text = f"{e} I go on when it is back."
             self.log("away", why=text)
+            text = tongue.say(text)
             self.push(t="step", text=text, ok=False)
             threading.Thread(target=self.speak, args=(text,), daemon=True).start()      # with the live voice that may take as long as the internet does
         self.away = True
@@ -3495,7 +3496,7 @@ class Session:
             self.away = False
         if back:
             if failed < 3:
-                self.push(t="step", text="It is back. Going on", ok=True)
+                self.push(t="step", text=tongue.say("It is back. Going on"), ok=True)
             return True
         if not self.terppilot.halted and other():
             raise brains.Down(f"{e} You asked for something else, so I let the question before it go. Ask me again later.")

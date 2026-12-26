@@ -56,6 +56,8 @@ def notes():
     videos = "My videos are on YouTube"; check("where his videos are and what plays them are two things", memory.topic(videos) != memory.topic("My video player is VLC") == ("kind", "video"), memory.topic(videos))
     check("taken back", not get("I use Spotify for music.", "I don't use Spotify anymore.") and not get("When I say tunes I mean Spotify", "Don't call Spotify tunes anymore"))
     check("another one at work: which one, nobody knows", not get("My browser is Firefox.", "At work I use Edge.") and get("My browser is Firefox.", "Theo prefers Chrome."))
+    for when in ("I use Edge at work", "I use Edge for work", "At work I use Edge"):
+        check(f"a browser just for work leaves both the name and the choice open: {when}", not get("My browser is Brave", when) and not get("When I say my browser I mean Brave", when) and not get(when, "My browser is Brave"))
     mail = get("When I say mail I mean Outlook"); check("a kind he gave a meaning is his app for it as well", mail == {("name", "mail"): "Outlook", ("kind", "mail"): "Outlook"}, mail)
     check("and the next word about it is about both", get("When I say mail I mean Outlook", "My mail app is Thunderbird") == {("kind", "mail"): "Thunderbird"})
     random.seed(4); W = "my the browser is music when i say mean call den studio in on for use always Discord Brave a of and - # * “ ’ \x00 \ufeff é 電 🎧 ? . , 's %s \\1 (".split(" ")
@@ -154,6 +156,8 @@ def quick():
     pressed = []; r.l.act = lambda step, w: (pressed.append(step["id"]), r.l.steps.append(dict(step)))
     got = r.does("open the den", page=window(1, "Den", "Save")); check("a button of that name is pressed, and nothing opened", pressed == [1] and not got[1], (got, pressed))
     pressed.clear(); got = r.does("open the den", page=window(1, "Den", "Den")); check("with two of them the brain decides", got == (None, [], []) and not pressed, (got, pressed)); del r.l.act
+    for rows in (["Studio"], ["Studio", "Studio"]):
+        got = r.does("open the studio", page=window(1, *rows)); check("a button called Studio and an app called OBS Studio: do not guess", got == (None, [], []), got)
     got = r.does("open the den", Desk([*APPS, "den"])); check("an app of just that name is that app", got[1] == ["den"], got); got = r.does("close the den", Desk([*APPS, "den"], [("Discord.exe", "general - Discord")])); check("and Discord is not closed for it", got == (None, [], []), got)
     got = r.does("open the studio", Desk(["android studio", "obs studio", "discord"])); check("one that only ends like it is not", got[1] == ["obs studio"], got); got = r.does("open the studio", Desk(["android studio", "discord"])); check("nor when the right one is not here", got == (None, [], []), got)
     got = r.does("switch to my music app", Desk(["youtube music", "spotify"])); check("his music app is the one he said", got[1] == ["spotify"], got)

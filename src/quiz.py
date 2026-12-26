@@ -102,8 +102,12 @@ def rule(word):
 def figures(text):
     """The words of it, with "two hundred thousand" as 200000 like "200,000", and "nineteen fourteen" as 1914."""
     out, total, now, grows = [], 0, None, False
-    for w in [*words.numbers(re.sub(r"(?<=\d)[,.' \u00a0\u202f](?=\d{3}(?!\d))", "", text)), ""]:
-        if w in SCALES:
+    text = re.sub(r"\b[1-9]\d{0,2}(?:\.\d{3}){2,}(?!\d)", lambda m: m[0].replace(".", ""), text)   # 1.200.000, but 3.005 has a point
+    text = re.sub(r"(?<=\d)[,' \u00a0\u202f](?=\d{3}(?!\d))", "", text)
+    for w in [*words.numbers(re.sub(r"(?<=\d)[.,](?=\d)", " point ", text)), ""]:
+        if w.isdecimal() and out[-1:] == ["point"] and now is None:
+            out.append(w)                       # keep the zero in 3.05
+        elif w in SCALES:
             now = (1 if now is None else now) * SCALES[w]
             if w != "hundred":
                 total, now = total + now, 0
@@ -116,7 +120,8 @@ def figures(text):
             total, now, grows = 0, int(w) if w.isdecimal() else None, False
             if w and now is None:
                 out.append(w)
-    return re.sub(r"\b(1\d|20) (\d\d)\b", r"\1\2", re.sub(r"(?<=\d) point (?=\d)", " ", " ".join(out)))
+    said = re.sub(r"(?<=\d) point (\d+(?: \d+)*)", lambda m: " point " + m[1].replace(" ", ""), " ".join(out))
+    return re.sub(r"\b(1\d|20) (\d\d)\b", r"\1\2", said)
 
 
 def bare(said):
@@ -129,6 +134,8 @@ def same(item, said, others=()):
     """Is that the covered word? None: only somebody who knows the subject can say."""
     said, key = bare(said), lambda t: "".join(likely.root(w) for w in t.split())
     rights = [bare(x) for x in (item.word, *item.also)]
+    if any(re.search(r"\d (?:point )?\d", x) for x in (said, rights[0])):       # neither "35" nor "3" will do for "three point five"
+        return True if said in rights else None
     if any(key(said) == key(r) for r in rights):
         return True
     if any(key(said) == key(bare(o.word)) for o in others if o is not item):
@@ -235,12 +242,14 @@ class Quiz:
 
     def inside(self, t, text, window, asked=""):
         """What he says while a test is on: the word, or something about the test. His other orders go where they always go. asked: his words as he wrote them."""
-        here, right = self.his_turn(t), t.now and same(t.now, text)
+        raw = asked or self.host.asked or text
+        answer = raw if re.search(r"\d[.,]\d", raw) and words.clean(raw) == text.split() else text   # plain has lost the point in "12.34"
+        here, right = self.his_turn(t), t.now and same(t.now, answer)
         known = any(r.fullmatch(text) for r, *_ in reflex.FIXED)
         for act, r in IN:
             if r.fullmatch(text) and not (act == "wait" and right) and (t.asks or act == "over") and (here or not known):       # "skip" is the song again once he has turned to something else
                 return dict(do="quiz", act=act)
-        act = tongue.named("quiz", asked or self.host.asked or text)
+        act = tongue.named("quiz", raw)
         if act and not right and (here and t.asks or act == "over"):
             return dict(do="quiz", act=act)
         if words.mode(text) == "hold" and not right and not re.search(r"\bi (?:think|guess|believe) it(?:'s| is| was) \w", text):       # "hold on, somebody is at the door"
@@ -253,13 +262,13 @@ class Quiz:
         said = LEAD.sub("", text)
         if words.QUESTION.match(said) or words.has_order(text):          # "search for starch"
             return None
-        if any(same(i, text) for i in ([t.now] if t.now else [] if t.asks else [i for i in t.items if not i.state])):
-            return dict(do="quiz", act="say", said=text)
+        if any(same(i, answer) for i in ([t.now] if t.now else [] if t.asks else [i for i in t.items if not i.state])):
+            return dict(do="quiz", act="say", said=answer)
         if (not here or known or self.host.terppilot.open or len(said.split()) > 6 or words.is_nod(text) or words.only_answer(text) or reflex.LEVEL.fullmatch(text) or reflex.PACE.fullmatch(text) or reflex.AIM.fullmatch(text) or reflex.clock(text) or when.asked(text)):
             return None
         if any(yes for _, yes in door.each(self.host, "quick", own=lambda a: (self.host.asked if getattr(a, "WHOLE", False) else text, window), enough=bool, wait=.5, also=lambda _, a: a is not self)):       # "circle that", "will it rain": somebody else's
             return None
-        return dict(do="quiz", act="say", said=text, more=any(bare(x).startswith(bare(text) + " ") for x in (t.now.word, *t.now.also)))      # "carbon": he may be about to say dioxide
+        return dict(do="quiz", act="say", said=answer, more=any(bare(x).startswith(bare(answer) + " ") for x in (t.now.word, *t.now.also)))      # "carbon": he may be about to say dioxide
 
     def told(self, step):
         return dict(cover="Covered the key words", missed="A test on what was missed").get(step.get("act"), "A test on this page")
@@ -310,7 +319,7 @@ class Quiz:
         self.outcome, act, t = "", str(step.get("act") or ""), self.open()
         self.host.private()                     # what he reads and what he does not know is nobody else's business
         if act in ("", "cover", "missed"):
-            if t and not t.asks and not act:    # covered already
+            if t and not t.asks and not act and (window is None or window.at["window_id"] == t.hwnd):    # covered already, in this window
                 t.asks = True
                 return self.ask(t)
             self.stop()

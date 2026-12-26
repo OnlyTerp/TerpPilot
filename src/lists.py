@@ -102,8 +102,8 @@ _ONES = "|".join([*reflex.NUMBERS][1:10])
 _NUM = rf"(?:\d{{1,3}}(?:,\d{{3}})+(?![.,]?\d)|\d+(?:[.,]\d+)?|(?:{'|'.join(reflex.TENS)})[ -](?:{_ONES})\b|(?:{'|'.join(reflex.TENS)})(?![ -](?:{_ONES})\b)|{'|'.join(reflex.NUMBERS)})"
 HALF = rule(rf"\b(?:{_NUM}|an? {UNIT}) and a half\b")          # "two and a half pounds" and "a pound and a half", but "eggs and a half gallon of milk" are two things
 UNIT_HALF = rule(rf"an? (?P<unit>{UNIT}) and a half(?= of\b)")
-AMOUNT = rule(rf"(?P<n>half a dozen|a dozen|a couple(?: of)?|(?:half )?an?(?= {UNIT}\b)|{_NUM}(?: and a half)?(?! and a half\b){SIZE})(?:(?P<more> more)?(?: (?P<unit>{UNIT})(?: of)?(?= ))?|(?P<short>kg|g|l|ml|oz|lbs?)(?: of)?) (?P<thing>.+)")
-WORTH = {"half a dozen": 6, "a dozen": 12, "a couple": 2, "a couple of": 2, "a": 1, "an": 1, "half a": .5, "half an": .5, **reflex.NUMBERS, **reflex.TENS}
+AMOUNT = rule(rf"(?P<n>half a dozen|a dozen|a couple(?: of)?|(?:(?:half )?an?|a half)(?= {UNIT}\b)|{_NUM}(?: and a half)?(?! and a half\b){SIZE})(?:(?P<more> more)?(?: (?P<unit>{UNIT})(?: of)?(?= ))?|(?P<short>kg|g|l|ml|oz|lbs?)(?: of)?) (?P<thing>.+)")
+WORTH = {"half a dozen": 6, "a dozen": 12, "a couple": 2, "a couple of": 2, "a": 1, "an": 1, "half a": .5, "half an": .5, "a half": .5, **reflex.NUMBERS, **reflex.TENS}
 ODD = {"loaves": "loaf", "knives": "knife", "leaves": "leaf", "halves": "half", "shelves": "shelf", "scarves": "scarf", "shoes": "shoe"}
 OTHERS = rule(r"(?:peanut|almond|cashew|cocoa|body) butter|(?:ice|shaving|hand|face) cream|cream cheese")      # "butter" is none of these
 SECRET = "that looks like a password, a key or a card number, and I never keep those"
@@ -155,7 +155,11 @@ def many(word):
 def even(item):
     """"A pound and a half of flour" is 1.5 pounds of flour, so that it can be counted."""
     m = UNIT_HALF.match(item)
-    return f"1.5 {many(single(m['unit'].casefold()))}{item[m.end():]}" if m else item
+    if m:
+        item = f"1.5 {many(single(m['unit'].casefold()))}{item[m.end():]}"
+    if "dozen" in item.casefold() and (m := AMOUNT.fullmatch(item)) and (m["unit"] or "").casefold() == "dozen" and re.match(SIZE, m["thing"], re.I):
+        return f"{12 * worth(m['n']):g}{m['more'] or ''} {m['thing']}"         # two dozen eggs minus half a dozen are 18 eggs
+    return item
 
 
 def amount(item):
@@ -395,13 +399,15 @@ class Lists:
 
     def dictated(self, text):
         m = NOTE.fullmatch(text)
-        what = m and re.sub(r"[\s,.]+$", "", m["items"])
+        what = m and re.sub(r"[\s,.]+$", "", text[m.end("gap"):] if ":" in m["gap"] else m["items"])        # "take a note that ..." but "take a note: that is a pronoun"
         if not what or words.trails(m["items"]) or not words.clean(what):
             return None
         if EMPTY.fullmatch(what) or ":" not in m["gap"] and ONWARD.match(what) or TURNS.search(m["items"]):
             return None
         if ":" not in m["gap"] and re.match(r"(?i)(?:in|on|into|of|about|for|at|under|here|this|that|it|these|those|what|with|from|next|when|whenever|if)\b", what):
             return None                         # "take a note of this number", "... in Notion", "... when Ada calls"
+        if re.search(r"(?i)\b(?:and|then) (?:please )?remind me\b", what):
+            return None                         # "bring a coat and remind me at ten" may need a reminder as well
         if m["to"] and ":" not in m["gap"] and not DOER.match(what):
             return None                         # "write a note to Ada": that is for her
         if (m["verb"] or "").casefold() == "make" and re.match(r"(?i)(?:my|our|i|i'm|i've|we)\b", what):
@@ -456,7 +462,7 @@ class Lists:
             return dict(act="add", list=name, items=got + rest) if got and rest is not None else None
         if self.recent(AGAIN) == SHOPPING and (m := MORE.fullmatch(text)):
             got = pieces(m["items"], near) or []        # "add bread", right after it. Not "add a row": that is about the window
-            other = re.search(r"(?i)\b(?:row|column|cell|caption|subtitle|chart|table|graph|music|sound|voice|effect|filter|layer|border|bold|italic|mode|colou?r|button|section|paragraph|heading|header|footer|formula|bookmark|extension|window|person|people|member|comment|tab|page|photo|picture|image|friend|note|event|file|folder|filter|link|contact|account|user|song|video|title|text|line|slide|reminder|timer|to|in|on|at|cart|basket|bag|contrast|brightness|shadow|blur|emoji|password|meeting|appointment|me|us|him|her)s?\b", m["items"])
+            other = re.search(r"(?i)\b(?:row|column|cell|caption|subtitle|chart|table|graph|music|sound|voice|effect|filter|layer|border|bold|italic|mode|colou?r|button|section|paragraph|heading|header|footer|footnote|endnote|citation|bibliography|formula|bookmark|extension|window|person|people|member|comment|tab|page|photo|picture|image|friend|note|event|file|folder|filter|link|contact|account|user|song|video|title|text|line|slide|reminder|timer|to|in|on|at|cart|basket|bag|contrast|brightness|shadow|blur|emoji|password|meeting|appointment|me|us|him|her)s?\b", m["items"])
             if got and not other and not any(len(x.split()) > 4 or words.has_order(x) or DOER.match(x) for x in got):
                 return dict(act="add", list=near, items=got)
         return None
@@ -531,7 +537,10 @@ class Lists:
 
         def put(lines, end):
             for item in items:
-                at = next((n for n, x in enumerate(lines) if self.item(x) and (self.item(x) == item if name == NOTES else key(self.item(x)) == key(item))), None)
+                matches = (n for n, x in enumerate(lines) if self.item(x) and (self.item(x) == item if name == NOTES else key(self.item(x)) == key(item)))
+                at = next(matches, None)
+                if at is not None and name != NOTES and (want := amount(item))[0] is not None and amount(self.item(lines[at]))[1] != want[1]:
+                    at = next((n for n in matches if amount(self.item(lines[n]))[1] == want[1]), at)       # packs of tea go with packs, even with boxes first
                 old = "" if at is None else self.item(lines[at])
                 now = old and (old if name == NOTES else merged(old, item))
                 if now and now == old:
@@ -544,8 +553,9 @@ class Lists:
                         lines[-1] += end
                     # like the last line he has: with a dash, a box, or bare
                     mark = next((re.match(r"\s*(?:[-*•]\s+)?(?:\[ ?\]\s*)?", x)[0] for x in reversed(lines) if self.item(x)), "")
-                    lines.append(mark + without(item) + end)
-                    came.append(without(item))
+                    entry = item if name == NOTES else without(item)
+                    lines.append(mark + entry + end)
+                    came.append(entry)
             return lines
         self.save(name, put, sure if sure == "click" else True)
         if name == NOTES:
@@ -559,13 +569,22 @@ class Lists:
         gone, missing, fewer = [], [], []
         for want in items:
             hit = self.hits(name, want)
-            if len(hit) == 1 and (rest := less(hit[0], want)):
-                fewer.append((hit[0], rest))
-                continue
+            m, kind, _, _ = amount(want)
+            if kind and len(hit) > 1:
+                hit = [x for x in hit if amount(x)[1] == kind] or hit
             if len({x.casefold() for x in hit}) > 1:      # "milk" and "Milk" are one thing, and no answer tells them apart
                 return f"There is {listed(hit[:5])} on {self.his(name)}. Say which one."
-            if hit and sure and not self.meets(name, want, hit[0]):
-                return f"There is no {clean(want, True)} on {self.his(name)}, only {hit[0]}. Say that if you mean it."
+            if hit:
+                n, unit, _, _ = amount(hit[0])
+                if m == 0:
+                    return f"Zero to take off. I left {self.his(name)} alone."
+                if m is not None and n is None:
+                    return f"There's no amount for {hit[0]} on {self.his(name)}. Say {hit[0]} if you mean all of it."
+                if sure and not self.meets(name, want, hit[0]) or m is not None and unit != kind:
+                    return f"There is no {clean(want, True)} on {self.his(name)}, only {hit[0]}. Say that if you mean it."
+                if rest := less(hit[0], want):
+                    fewer.append((hit[0], rest))
+                    continue
             (gone if hit else missing).extend(hit or [want])
         gone = list(dict.fromkeys(gone))
         if not gone and not fewer:
