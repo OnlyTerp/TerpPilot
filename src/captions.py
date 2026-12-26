@@ -162,7 +162,9 @@ class Board:
 
     def tick(self, now):
         """Brings the lines up to date. Gives whether anything changed."""
-        changed = False
+        changed = len(self.lines) > self.rows
+        if changed:                          # "show both languages" leaves one line for each
+            del self.lines[:-self.rows]
         while self.queue:
             word, said = self.queue[0]
             line = join(self.lines[-1], word) if self.lines else ""

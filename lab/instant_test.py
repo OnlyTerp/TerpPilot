@@ -69,15 +69,26 @@ check("a place that begins with Google is no search", at_once("Google Maps") == 
 for text, what in {"search for lofi hip hop": "lofi hip hop", "search YouTube for lofi": "lofi", "search up lofi": "lofi", "search lofi on YouTube": "lofi", "google best pizza in miami": "best pizza in miami", "look for youtube": "youtube", "search for up the hill": "up the hill", "search for this is america": "this is america"}.items():
     got = at_once(text); check("a real search is still one: " + text, got[0] and got[0][0] in ("search", "site") and got[0][1].endswith("results for " + what), got)
 for text in ("search my files for the lease", "Search my computer for the lease.", "search all my files for lease", "search through my downloads for the invoice", "search the code for todo", "search our chat for the address", "search downloads for the invoice",
+             "search my bank statements for rent", "search my medical records for allergies", "search for my saved passwords", "search for my passport number", "search for my credit card number", "search for my account number", "search for our routing number", "look for rent in my statements",
              "look for my tax return", "look for my lease in my documents", "search for the photo from Rome in my pictures", "search for a file called lease", "search for emails from Ana", "search for my favorite band", "search my name"):
     check("his own things are not put into the search box of a website: " + text, at_once(text) == [None], at_once(text))
 import tongue
 for code, text, want in (("de", "Such nach meinem Mietvertrag", None), ("de", "Suche nach einer Datei namens Mietvertrag", None), ("de", "Suche nach Flügen nach Oslo", "results for flügen nach oslo"), ("es", "Busca en mis archivos el contrato", None),
+                         ("es", "Busca al médico en los contactos", None),
                          ("es", "Busca en internet un fontanero", "google results for un fontanero"), ("fr", "Cherche des vols pour Oslo", "results for des vols pour oslo"), ("it", "Cerca voli per Oslo", "results for voli per oslo")):
     tongue.use(code); got = reflex.find(tongue.en(text), Page(), desktop=Desktop()); check("and in the other languages: " + text, (got and got.name) == want, got)
 tongue.use("en")
+for code, text in (("es", "Busca vuelos baratos en internet"), ("fr", "Cherche des vols pas chers sur internet"), ("pt", "Pesquisa voos baratos na internet"), ("it", "Cerca voli economici su internet"),
+                    ("es", 'Busca "vuelos baratos en internet"'), ("es", "Busca mi número de cuenta en internet")):
+    tongue.use(code); got = reflex.find(tongue.en(text), Page(), desktop=Desktop()); check("the web is not this site: " + text, got is None, got)
+tongue.use("en")
 class Has(Desktop):
-    def has(s, name): return name == "discord"
+    def has(s, name): return name in ("discord", "outlook", "in touch")
+for text in ("search in Outlook for the address", "search on Outlook for the meeting", "search through Outlook for the invite", "search In Touch for the invoice", "search through In Touch for the invoice"):
+    check("he said where to search: " + text, reflex.find(text, Page(), desktop=Has()) is None)
+for text, what in (("search for Outlook for Mac", "outlook for mac"), ("look for Discord for Mac", "discord for mac"), ('search for "In Touch for iOS"', "In Touch for iOS")):
+    got = reflex.find(text, Page(), desktop=Has())
+    check("the app is part of his search: " + text, got and got.kind == "search" and got.name == "results for " + what, got)
 check("nor is what he wants looked up in a program he has", reflex.find("search discord for the address", Page(), desktop=Has()) is None and reflex.find("search gifts for dad", Page(), desktop=Has()).name == "results for gifts for dad")
 for text, what in {"search the web for lease": "lease", "search the internet for lease law": "lease law"}.items():
     got = at_once(text); check("the web is the web, and not this site: " + text, got == [("site", "google results for " + what)], got)

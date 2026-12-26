@@ -6,6 +6,7 @@ from here import LAB, ROOT, SCRATCH
 import contextlib, errno, os, shutil, stat, sys, tempfile, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import page, pc, system, tidy, undo
 page.client = lambda: None              # COM is not needed for what is a stand-in here
@@ -92,43 +93,41 @@ check("Windows does not tell what it can: tried all the same", lambda: sleeps(te
 def other_drive(a, b): raise OSError(errno.EXDEV, "The system cannot move the file to a different disk drive")
 def carried(a, b, **more):
     did = []; s = mine(**more); a.write_bytes(b"x" * 500)
-    with instead((system.os, "rename", other_drive), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): s.carry(str(a), str(b), True, did)
+    with instead((system.os, "rename", other_drive)): s.carry(str(a), str(b), True, did)
     return did
 check("Documents is a link to another drive: a file is moved there all the same", lambda: carried(A / "lease.pdf", B / "lease.pdf") == [["move", str(A / "lease.pdf"), str(B / "lease.pdf")]] and (B / "lease.pdf").stat().st_size == 500 and not (A / "lease.pdf").exists())
 def held():
     """It could be copied and not taken away: another program has it open."""
-    a, b, real = A / "held.pdf", B / "held.pdf", os.remove
-    def remove(p, *k):
-        if str(p) == str(a): raise PermissionError(13, "in use")
-        return real(p, *k)
-    with instead((system.os, "remove", remove)): return said(lambda: carried(a, b)), a.exists(), b.exists()
+    a, b = A / "held.pdf", B / "held.pdf"
+    a.write_bytes(b"x" * 500)
+    with system.copy_handle(str(a)) as h:
+        assert h
+        return said(lambda: carried(a, b)), a.exists(), b.exists()
 check("the old one is open in another program: he hears that there are two now", lambda: (lambda t, a, b: "still there" in t and "copied" in t and a and b)(*held()))
 def shielded():
     """Write-protected, as files from a CD or a camera are: Windows refuses to delete them, and renames them without a word."""
-    a, b, real = A / "shield.jpg", B / "shield.jpg", os.remove
-    def remove(p, *k):
-        if not os.stat(p).st_mode & stat.S_IWRITE: raise PermissionError(13, "access denied")
-        return real(p, *k)
+    a, b = A / "shield.jpg", B / "shield.jpg"
     a.write_bytes(b"x" * 500)
-    def copy(x, y, stopped): os.chmod(x, stat.S_IREAD); shutil.copy(x, y)
-    with instead((system.os, "remove", remove), (system.os, "rename", other_drive), (system, "poured", copy)): mine().carry(str(a), str(b), True, [])
+    os.chmod(a, stat.S_IREAD)
+    with instead((system.os, "rename", other_drive)): mine().carry(str(a), str(b), True, [])
     return b.exists() and not a.exists() and not os.stat(b).st_mode & stat.S_IWRITE
 check("a write-protected file moves to another drive too, and stays write-protected", shielded)
 
 def gone_home(why="held", readonly=False, by="book"):
     """A file that went to another drive goes back, and it can be copied but not taken away there. Gives (is the first one there, is the one at home, was it a refusal, may it still be written to)."""
-    d = Path(tempfile.mkdtemp(dir=HOME)); (d / "far").mkdir(); a, b, real = d / "a.pdf", d / "far" / "a.pdf", os.remove; b.write_bytes(b"x" * 50); readonly and os.chmod(b, stat.S_IREAD); seen = [2]
-    def remove(p, *k):
-        if str(p) == str(b):
-            if why == "gone": real(p); raise FileNotFoundError(2, "somebody took it")
-            raise PermissionError(13, "in use")
-        if not os.stat(p).st_mode & stat.S_IWRITE: raise PermissionError(13, "access denied")
-        if seen[0]: seen[0] -= 1; raise PermissionError(13, "a scanner looks at the new one")
-        return real(p, *k)
+    d = Path(tempfile.mkdtemp(dir=HOME)); (d / "far").mkdir(); a, b = d / "a.pdf", d / "far" / "a.pdf"; b.write_bytes(b"x" * 50); readonly and os.chmod(b, stat.S_IREAD)
+    retire = system.left_behind
+    def in_use(path, *args):
+        if why == "gone":
+            b.unlink()
+            return retire(path, *args)
+        with system.copy_handle(str(b)) as h:
+            assert h
+            return retire(path, *args)
     def rename(x, y):
         if str(x) != str(y): other_drive(x, y)
     s = mine(host=Fake(said="undo that", hands=None, approve=lambda *a: True, terppilot=Fake(past=undo.Past())), save=lambda: None); s.host.addons = {}
-    with instead((system.os, "remove", remove), (system.os, "rename", rename), (system, "poured", lambda x, y, stopped: shutil.copy(x, y))):
+    with instead((system, "left_behind", in_use), (system.os, "rename", rename)):
         if by == "book": lost = s.returned(dict(id=1, at=0, what="moved", made=[], did=[["move", str(a), str(b)]]))[0]
         else:
             undo.files(s.host, [(a, b)], "a.pdf")
@@ -143,14 +142,266 @@ check("  somebody took the first one away meanwhile: the copy is all there is, a
 def grows(far):
     """A log that a program goes on writing to while it is moved."""
     a, b, real = A / "app.log", B / "app.log", os.rename; b.exists() and b.unlink(); a.write_bytes(b"x" * 50); did = []
-    def more(x, y, *k): b.write_bytes(a.read_bytes() + b"more"); return b
+    pour = system.poured
+    def more(x, y, stopped):
+        a.write_bytes(a.read_bytes() + b"more")
+        return pour(x, y, stopped)
     def rename(x, y): other_drive(x, y) if far else real(x, y); b.write_bytes(b.read_bytes() + b"more")
     with instead((system.os, "rename", rename), (system, "poured", more)): return said(lambda: mine().carry(str(a), str(b), True, did)), a.exists(), b.exists(), len(did)
 check("a log that grew while it moved has moved, and can be put back", lambda: grows(False) == ("it did not refuse", False, True, 1))
 check("  to another drive: a copy that is not the same goes away again", lambda: (lambda t, *x: "did not arrive" in t and x == (True, False, 0))(*grows(True)))
+def contested_move(change):
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b = root / "old.txt", root / "new.txt"
+    a.write_bytes(b"mine")
+    pour, s, did = system.poured, mine(), []
+    def interrupt(x, y, stopped):
+        stamp = pour(x, y, stopped)
+        if change == "missing": return None
+        if change == "stop": s.halt = True
+        if change == "source": a.write_bytes(b"edit")
+        return stamp
+    with instead((system.os, "rename", other_drive), (system, "poured", interrupt)):
+        report = said(lambda: s.carry(str(a), str(b), True, did))
+    if did or report == "it did not refuse": return False
+    if change == "missing": return a.read_bytes() == b"mine" and b.read_bytes() == b"mine"
+    if change == "source": return a.read_bytes() == b"edit"
+    return a.read_bytes() == b"mine" and not b.exists()
+check("another drive without a copy receipt keeps the original", lambda: contested_move("missing"))
+check("an edit to the original before the move finishes stays", lambda: contested_move("source"))
+check("Stop before removing the original cancels a move across drives", lambda: contested_move("stop"))
+
+def source_test(change, tag=0):
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b = root / "old.txt", root / "new.txt"
+    a.write_bytes(b"mine")
+    real, retire = system.k.GetFileInformationByHandleEx, system.left_behind
+    s, did, original, on_source = mine(), [], None, False
+    def tagged(h, kind, out, length):
+        nonlocal original, on_source
+        good = real(h, kind, out, length)
+        if kind == 18:
+            original = original or bytes(out._obj)
+            on_source = bytes(out._obj) == original
+        if kind == 0 and on_source:
+            out._obj[4] |= 0x400
+            if change == "online": out._obj[4] |= 0x400000
+        if kind == 9:
+            out._obj[1] = tag
+            return True
+        return good
+    def replace(path, *args):
+        newer = root / "replacement"
+        newer.write_bytes(b"edit")
+        os.replace(newer, path)
+        return retire(path, *args)
+    extra = (system, "left_behind", replace) if change == "swap" else (system.k, "GetFileInformationByHandleEx", tagged)
+    with instead((system.os, "rename", other_drive), extra):
+        why = said(lambda: s.carry(str(a), str(b), True, did))
+    if change == "swap": return not did and a.read_bytes() == b"edit" and b.read_bytes() == b"mine"
+    if change == "local": return len(did) == 1 and not a.exists() and b.read_bytes() == b"mine" and original is not None
+    return not did and a.read_bytes() == b"mine" and not b.exists() and "original" in why
+check("the original is replaced just before removal: the edit stays", lambda: source_test("swap"))
+check("a downloaded cloud document can move between drives", lambda: source_test("local", 0x9000001A))
+check("an online-only cloud document creates no duplicate", lambda: source_test("online", 0x9000301A))
+check("no move through a symlink or an unknown reparse tag", lambda: all(source_test("other", tag) for tag in (0xA000000C, 0x8000001A)))
+
+def stopped_after_copy(change):
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b = root / "old.txt", root / "new.txt"
+    s, did, pour = mine(), [], system.poured
+    a.write_bytes(b"mine")
+    def interrupt(x, y, stop):
+        receipt = pour(x, y, stop)
+        if change == "gone": a.unlink()
+        if change == "replaced":
+            new = root / "replacement"
+            new.write_bytes(b"edit")
+            os.replace(new, a)
+        s.halt = True
+        return receipt
+    lock = system.copy_handle(str(a)) if change == "held" else contextlib.nullcontext(True)
+    with lock as h, instead((system.os, "rename", other_drive), (system, "poured", interrupt)):
+        assert h
+        why = said(lambda: s.carry(str(a), str(b), True, did))
+    if did or "stopped" not in why: return False
+    if change == "held": return a.read_bytes() == b"mine" and not b.exists()
+    return b.read_bytes() == b"mine" and (not a.exists() if change == "gone" else a.read_bytes() == b"edit")
+check("Stop after copying a file open in a viewer leaves only the original", lambda: stopped_after_copy("held"))
+check("Stop with a missing original never deletes the last copy", lambda: stopped_after_copy("gone"))
+check("Stop after a different file takes the name preserves both", lambda: stopped_after_copy("replaced"))
+
+def replaced_file(change, same_clock=False):
+    """Only the two scratch files can move here. No contact with the real Recycle Bin."""
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b, saved = root / "source.txt", root / "destination.txt", root / "in the bin"
+    a.write_bytes(b"mine"); b.write_bytes(b"kept")
+    s, did, bin_calls, real = mine(), [], [], system.move_identity
+    info, digest, agreed = system.k.GetFileInformationByHandleEx, undo.file_digest, []
+    def contents(path, stopped):
+        if path == str(b) and agreed:
+            if change == "unreadable": raise OSError("the file is busy")
+            if change == "reading": s.halt = True
+        return digest(path, stopped)
+    def fixed_clock(h, kind, out, length):
+        ok = info(h, kind, out, length)
+        if same_clock and ok and kind == 0:
+            out._obj[2] = out._obj[3] = 133750000000000000
+        return ok
+    def identity(path):
+        if change == "offline" and path == str(a): raise pc.Trouble("cannot verify the original")
+        return real(path)
+    def approve(*args):
+        agreed.append(True)
+        if change == "stop": s.halt = True
+        if change in ("edit", "source"):
+            target = b if change == "edit" else a
+            was = target.stat()
+            target.write_bytes(b"edit")
+            if same_clock:
+                os.utime(target, ns=(was.st_atime_ns, was.st_mtime_ns))
+        return True
+    def recycle(path, notes):
+        assert path == str(b)
+        bin_calls.append(path); notes[path] = "this receipt"
+        os.replace(b, saved)
+        if change == "binned": s.halt = True
+    def fail(x, y, stop):
+        assert change != "binned"
+        if change == "arrival": b.write_bytes(b"new!")
+        raise pc.Trouble("copy failed")
+    def unbin(path, note):
+        assert path == str(b) and note == "this receipt" and not b.exists()
+        os.replace(saved, b)
+        return True
+    s.host.approve = approve
+    with instead((system.k, "GetFileInformationByHandleEx", fixed_clock), (undo, "file_digest", contents),
+                 (system, "move_identity", identity), (system, "bin_takes", lambda paths: None),
+                 (system, "recycle", recycle), (system, "binned", lambda path, name: name),
+                 (system, "unbin", unbin), (system.os, "rename", other_drive), (system, "poured", fail)):
+        why = said(lambda: s.carry(str(a), str(b), True, did))
+    if why == "it did not refuse" or a.read_bytes() != (b"edit" if change == "source" else b"mine"): return False
+    if change in ("reading", "unreadable") and not agreed: return False
+    if change == "reading" and ("stopped" not in why or not s.halt): return False
+    if change == "arrival":
+        return saved.read_bytes() == b"kept" and b.read_bytes() == b"new!" and did == [["bin", str(b), "this receipt"]]
+    return not did and not saved.exists() and len(bin_calls) == int(change in ("failure", "binned")) and b.read_bytes() == (b"edit" if change == "edit" else b"kept")
+check("an offline source never sends an approved destination to the bin", lambda: replaced_file("offline"))
+check("Stop during approval leaves both files alone", lambda: replaced_file("stop"))
+check("edits to either file during approval cancel replacement", lambda: all(replaced_file(x) for x in ("edit", "source")))
+check("same size and dates cannot hide a change to the file to replace", lambda: replaced_file("edit", same_clock=True))
+check("same size and dates cannot hide a change to the incoming file", lambda: replaced_file("source", same_clock=True))
+check("Stop or a read failure during revalidation leaves both files alone", lambda: all(replaced_file(x) for x in ("reading", "unreadable")))
+check("a failed move restores only the receipt for this replacement", lambda: replaced_file("failure"))
+check("Stop during recycling restores the destination without creating a copy", lambda: replaced_file("binned"))
+check("nothing is restored over a new arrival", lambda: replaced_file("arrival"))
+
+def cloud_destination(change, move):
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b, saved = root / "incoming", root / "old", root / "saved"
+    a.write_bytes(b"new"); b.write_bytes(b"old")
+    real, existing = system.k.GetFileInformationByHandleEx, system.copy_identity(str(b))[0]
+    dest, s, did, copies = False, mine(), [], {}
+    def tagged(h, kind, out, length):
+        nonlocal dest
+        ok = real(h, kind, out, length)
+        if kind == 18: dest = bytes(out._obj) == existing
+        if dest and kind == 0:
+            out._obj[4] |= 0x400
+            if change == "remote" or change == "evicted" and s.host.asked:
+                out._obj[4] |= 0x400000
+        if dest and kind == 9:
+            out._obj[1] = 0xA000000C if change == "link" else 0x9000401A
+            return True
+        return ok
+    def recycle(path, notes):
+        assert path == str(b)
+        os.replace(b, saved)
+        notes[path] = "old file"
+    with instead((system.k, "GetFileInformationByHandleEx", tagged), (system, "bin_takes", lambda paths: None),
+                 (system, "recycle", recycle), (undo, "recycled", lambda *args, **kwargs: None)):
+        assert system.copy_identity(str(b)) is None   # cleanup must never follow a reparse point
+        why = said(lambda: s.carry(str(a), str(b), move, did, copies))
+    if change == "local":
+        return len(s.host.asked) == 1 and b.read_bytes() == b"new" and saved.read_bytes() == b"old" and a.exists() != move and (len(did) == 2 if move else str(b) in copies)
+    return (why != "it did not refuse" and len(s.host.asked) == int(change == "evicted") and not did and not copies
+            and b.read_bytes() == b"old" and a.read_bytes() == b"new" and not saved.exists())
+check("a downloaded cloud file can be replaced after approval", lambda: all(cloud_destination("local", move) for move in (False, True)))
+check("an online-only file or a symlink is never replaced", lambda: all(cloud_destination(mode, True) for mode in ("remote", "link")))
+check("the file went online-only during approval: leave it alone", lambda: cloud_destination("evicted", False))
+
+def contested_folder():
+    a, b = A / "Album", B / "Album"
+    a.mkdir()
+    (a / "photo.jpg").write_bytes(b"original")
+    s, scan, attempts = mine(), os.scandir, []
+    def sync(path):
+        if path == str(a):
+            b.mkdir()
+            (b / "cover.jpg").write_bytes(b"new")
+            s.halt = True
+        return scan(path)
+    with instead((system.os, "scandir", sync), (system, "cleared", lambda p: attempts.append(p) or False)):
+        reason = said(lambda: s.carry(str(a), str(b), False, new={}))
+    return "stopped" in reason and not attempts and (b / "cover.jpg").read_bytes() == b"new" and not (b / "photo.jpg").exists()
+check("Stop during the first scan cannot claim a folder the sync client just created", contested_folder)
+
+def partial_folder(how):
+    a, b = A / how, B / how
+    a.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (a / name).write_bytes(b"mine")
+        if how == "readonly":
+            os.chmod(a / name, stat.S_IREAD)
+    pour, first, s = system.poured, [], mine()
+    def interrupt(x, y, stopped):
+        if not first:
+            first.append(Path(y))
+            done = pour(x, y, stopped)
+            if how == "unverified":
+                s.halt = True
+                return None
+            if how == "early":
+                arrival = B / "immediate"
+                arrival.write_bytes(b"kept")
+                os.replace(arrival, y)
+                s.halt = True
+            return done
+        if how == "incoming":
+            (b / "cover.jpg").write_bytes(b"new")
+        if how == "replaced":
+            old = first[0].stat()
+            arrival = B / "arrival"
+            arrival.write_bytes(b"kept")
+            os.utime(arrival, ns=(old.st_atime_ns, old.st_mtime_ns))
+            os.replace(arrival, first[0])
+        if how == "edited":
+            old = first[0].stat()
+            first[0].write_bytes(b"kept")
+            os.utime(first[0], ns=(old.st_atime_ns, old.st_mtime_ns))
+        s.halt = True
+        return pour(x, y, stopped)
+    with instead((system, "poured", interrupt)):
+        reason = said(lambda: s.carry(str(a), str(b), False, new={}))
+    if "stopped" not in reason or not first or len(list(a.iterdir())) != 2:
+        return False
+    if how == "incoming":
+        return (b / "cover.jpg").read_bytes() == b"new" and not first[0].exists()
+    if how == "unverified":
+        return first[0].read_bytes() == b"mine"
+    if how in ("replaced", "edited", "early"):
+        return first[0].read_bytes() == b"kept"
+    return not b.exists()
+check("a half copy loses only its own files, not a new arrival", lambda: partial_folder("incoming"))
+check("no receipt from the Windows copy handle means no deletion", lambda: partial_folder("unverified"))
+check("a sync replacement before the copy helper returns stays", lambda: partial_folder("early"))
+check("an identically dated replacement in a half copy stays", lambda: partial_folder("replaced"))
+check("an edit in place with a restored date in a half copy stays", lambda: partial_folder("edited"))
+check("a half copy with a read-only file can still be removed", lambda: partial_folder("readonly"))
+
 def folder_far():
     a, b = HOME / "Tax", HOME / "far Tax"; a.mkdir(); (a / "x.pdf").write_text("x"); s = mine()
-    with instead((system.os, "rename", other_drive), (system, "round_and_round", lambda *a: None), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): t = said(lambda: s.carry(str(a), str(b), True, []))
+    with instead((system.os, "rename", other_drive), (system, "round_and_round", lambda *a: None)): t = said(lambda: s.carry(str(a), str(b), True, []))
     return "copied the folder" in t and [d.said for d in s.host.terppilot.past.done]
 check("a folder is copied to another drive and stays here as well: undo that is about this copy, and not about something older", lambda: folder_far() == ["Put the copy in the Recycle Bin."])
 
@@ -186,13 +437,24 @@ def twice():
     """The same file two times in Downloads, and a program holds the first."""
     d = HOME / "dl"; d.mkdir(); old = time.time() - 9000
     for n in ("a.pdf", "a (1).pdf", "b.png"): (d / n).write_bytes(b"x" * 90); os.utime(d / n, (old, old))
-    def cmp(*a): raise PermissionError(13, "in use")
+    held = []
+    def reading(path, *args, **kwargs):
+        if Path(path) == d / "a.pdf":
+            held.append(path)
+            raise PermissionError(13, "in use")
+        return open(path, *args, **kwargs)
     class Entry:                    # what Windows says of a file, on any PC
         def __init__(s, e): s.e, s.name, s.path = e, e.name, e.path
         def stat(s, follow_symlinks=True): return Fake(st_file_attributes=0, st_size=90, st_mtime=old, st_ctime=old)
         def __getattr__(s, n): return getattr(s.e, n)
     scan = os.scandir
-    with instead((tidy.filecmp, "cmp", cmp), (tidy, "away", lambda p: False), (tidy.os, "scandir", lambda p: [Entry(e) for e in scan(p)])): return tidy.plan(str(d), system.KINDS)
+    with instead((tidy, "away", lambda p: False), (tidy.os, "scandir", lambda p: [Entry(e) for e in scan(p)])):
+        with patch.object(tidy, "open", reading, create=True):
+            result = tidy.plan(str(d), system.KINDS)
+        assert held, "the comparison did not try to read the locked file"
+        moves, out = tidy.plan(str(d), system.KINDS)
+        assert len(moves) == 2 and out == [(str(d / "a (1).pdf"), "the same file twice")], (moves, out)
+        return result
 check("one file in Downloads is held by a program: the folder is tidied, and nothing it could not compare is thrown away", lambda: (lambda moves, out: len(moves) == 3 and not out)(*twice()))
 
 # ---- sound -------------------------------------------------------------------------
