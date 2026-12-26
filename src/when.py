@@ -220,6 +220,8 @@ def asked(said, now=None):
     """said: reflex.plain() of his words. Two things at once, or anything that is not clear, is for the brain."""
     if not SPEAKS.search(said) or len(said) > 200:
         return None
+    if re.search(rf"\b(?:first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th) (?:{'|'.join(DAYS)})\b", said):
+        return None                             # "the last Friday of January at nine" is not just "at nine"
     if re.match(r"(?:the|my) ", said):
         return None                             # "my 7 am alarm": which one he means, and no order to set it
     if not re.search(r"\b(?:move|change|shift|push|switch|reschedule|from)\b", said):
@@ -305,21 +307,22 @@ def row(step, now):
         return dict(out, at=now + 60 * float(step["every"]), every=float(step["every"]))
     if not (clock := on_clock(step.get("at"))):
         raise ValueError("it needs a time, such as 18:30")
+    days = []
     if step.get("days"):
         days = week(step["days"])
         if not days:
             raise ValueError("it needs days, such as daily, weekdays or mon")
         out.update(days=days, clock=clock)
-        return dict(out, at=following(out, now))
     try:
-        date = dt.date.fromisoformat(str(step["on"])) if step.get("on") else None
+        date = dt.date.fromisoformat(str(step["on"])) if not days and step.get("on") else None
     except ValueError:
         raise ValueError("that is not a date")
-    out["at"] = at(date, clock) if date else following(dict(clock=clock, days=SPANS["daily"]), now)
+    out["at"] = at(date, clock) if date else following(out if days else dict(clock=clock, days=SPANS["daily"]), now)
     today = date or dt.datetime.fromtimestamp(now).date()
-    if at(today, clock) <= now < (again := at(today, clock, 1)):       # the night the clocks go back has this time twice, and only the first one is over
+    if (not days or today.weekday() in days) and at(today, clock) <= now < (again := at(today, clock, 1)):       # the night the clocks go back has this time twice, and only the first one is over
         out["at"] = again
-    out.update(on=dt.datetime.fromtimestamp(out["at"]).date().isoformat() if not date else date.isoformat(), clock=clock)        # so that seven is seven o'clock in another time zone as well, see pc.Timers.moved
+    if not days:                                # only a one-off has a fixed date, see pc.Timers.moved
+        out.update(on=(date or dt.datetime.fromtimestamp(out["at"]).date()).isoformat(), clock=clock)
     if out["at"] <= now:
         raise ValueError("that time is already over")
     if out["at"] > now + FAR:
@@ -332,12 +335,17 @@ def at(date, clock, fold=0):
     return dt.datetime.combine(date, dt.time(*map(int, clock.split(":")), fold=fold)).timestamp()
 
 
+def on_date(t, day):
+    """Keep a second occurrence chosen when setting the alarm. Subsequent days still have just one ring."""
+    first = at(day, t["clock"]) + t["at"] % 1
+    if first < t["at"] and abs(at(day, t["clock"], 1) + t["at"] % 1 - t["at"]) < 1:
+        return t["at"]
+    return first
+
+
 def there(t):
     """When a line that rings once is due by the clock of the time zone the PC is in now. One that was set as "in an hour" has no such clock."""
-    if not t.get("on"):
-        return t["at"]
-    first, second = (at(dt.date.fromisoformat(t["on"]), t["clock"], n) + t["at"] % 1 for n in (0, 1))
-    return t["at"] if abs(t["at"] - second) < 1 else first           # the night the clocks go back has this time twice, and it can be set for the second one
+    return on_date(t, dt.date.fromisoformat(t["on"])) if t.get("on") else t["at"]
 
 
 def here(t, now, listed=()):
@@ -345,8 +353,8 @@ def here(t, now, listed=()):
     if not t.get("days"):
         return there(t)
     day = next((day for moment, day in listed if abs(moment - t["at"]) < 1), None)
-    new = at(dt.date.fromisoformat(day), t["clock"]) + t["at"] % 1 if day else t["at"]
-    if abs(new - t["at"]) < 1 and abs(following(t, t["at"] - 1) - t["at"]) < 1:
+    new = on_date(t, dt.date.fromisoformat(day)) if day else t["at"]
+    if abs(new - t["at"]) < 1 and settled(t):
         return t["at"]
     return new if day and (new > now or t["at"] <= now) else following(t, now)          # over here, and not yet where he came from: that one he has skipped by travelling
 
@@ -356,9 +364,23 @@ def days_of(t):
     return [[x, dt.datetime.fromtimestamp(x).date().isoformat()] for x in ahead(t)] if t.get("days") else []
 
 
+def listing(saved):
+    """The old moments and their dates from the timer file, checked independently of the timer itself."""
+    out = []
+    for moment, day in saved:
+        moment, date = float(moment), dt.date.fromisoformat(day)
+        dt.datetime.fromtimestamp(moment)
+        at(date, "00:00")
+        out.append([moment, date.isoformat()])
+    return out
+
+
 def settled(t):
     """Whether it is due by the clock of the time zone the PC is in now."""
-    return not t.get("days") or abs(following(t, t["at"] - 1) - t["at"]) < 1
+    if not t.get("days"):
+        return True
+    day = dt.datetime.fromtimestamp(t["at"]).date()
+    return day.weekday() in t["days"] and abs(on_date(t, day) - t["at"]) < 1
 
 
 def following(t, after):
@@ -394,14 +416,22 @@ def ahead(t, most=14):
 def sound(t):
     """A line from the file, if it makes sense. Raises whatever it likes otherwise."""
     out = dict(at=float(t["at"]), what=str(t["what"]), **{k: t[k] for k in KEYS if t.get(k)})
+    dt.datetime.fromtimestamp(out["at"])       # a number can still be no date, and stop the other timers
+    if "days" in out and "every" in out or "left" in out and "rang" in out:
+        raise ValueError("conflicting timer settings")
+    if out.get("days") and not (isinstance(out["days"], list) and all(type(d) is int and 0 <= d < 7 for d in out["days"])):
+        raise ValueError("not days of the week")
+    if "clock" in out and on_clock(out["clock"]) != out["clock"]:
+        raise ValueError("not a time on the clock")
+    if not 1 <= out.get("every", 1) <= 60 * 24 * 60:
+        raise ValueError("that is not an interval I can set")
     if out.get("days") or out.get("every"):
-        following(out, time.time())
+        dt.datetime.fromtimestamp(ahead(out)[-1])
     elif out.get("on"):
         there(out)
-    if out.get("every", 1) < 1:
-        raise ValueError("again and again without a pause")
     if "rang" in out:
         out["rang"] = float(out["rang"])
+        dt.datetime.fromtimestamp(out["rang"])
     if "left" in out:
         out["left"] = float(out["left"])
         if not 0 < out["left"] <= FAR:
@@ -425,14 +455,22 @@ def at_times(t):
     """"every weekday at 9:00 AM", for one that comes back, and "at 9:00 AM" for one that does not."""
     if t.get("left"):
         return "paused"
-    return (often(t) + ("" if t.get("every") else " at " + clock(t["at"], False))).strip()
+    if t.get("every"):
+        return often(t)
+    # When the clocks go forward the next ring may be at 3:30, but every day is still 2:30.
+    moment = dt.time(*map(int, t["clock"].split(":"))) if t.get("clock") else dt.datetime.fromtimestamp(t["at"])
+    return (often(t) + " at " + time_of_day(moment)).strip()
+
+
+def time_of_day(t):
+    return t.strftime("%I:%M %p").lstrip("0") if tongue.code == "en" else f"{t.hour:02}:{t.minute:02}"
 
 
 def clock(at, day=True, now=None):
     """"6:10 PM", with the day if that is not today."""
     t, today = dt.datetime.fromtimestamp(at), dt.datetime.fromtimestamp(time.time() if now is None else now).date()
     days = (t.date() - today).days * day
-    return (t.strftime("%I:%M %p").lstrip("0") if tongue.code == "en" else f"{t.hour}:{t.minute:02}") + ("" if days == 0 else " tomorrow" if days == 1 else t.strftime(" on %A" if -7 < days < 7 else f" on %B {t.day}" + ("" if t.year == today.year else ", %Y")))
+    return time_of_day(t) + ("" if days == 0 else " tomorrow" if days == 1 else t.strftime(" on %A" if -7 < days < 7 else f" on %B {t.day}" + ("" if t.year == today.year else ", %Y")))
 
 
 def told(t, now=None):
