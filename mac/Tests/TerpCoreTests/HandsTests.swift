@@ -224,10 +224,12 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
 
     @Test func fullMatchOnly() {
         let d = blank()
-        for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
+        for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
+                     "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
-        for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
+        for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
+                     "Play chess for just one move in advance", "Play just one move in advance on Lichess", "Play chess and think two moves ahead but stop after five moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
             #expect(!ChessMatch.requested(goal, in: d))
         }
         d.isBrowser = true; d.url = "https://lichess.org/example"
