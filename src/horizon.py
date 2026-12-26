@@ -13,7 +13,7 @@ PATIENCE = 8                   # calls without an advance, not calls in a job
 RECENT = 96
 MOST = 150                     # beyond this, a changing screen alone no longer earns more calls
 CLOCK = re.compile(r"(?<!\d)(?:\d{1,2}:){1,2}\d{2}(?:[.,]\d+)?(?:\s*[ap]m)?\b|\b\d+ (?:seconds?|minutes?|hours?) (?:ago|left|remaining)\b", re.I)
-MATCH = re.compile(r"\b(?:finish|win|play(?: out)?)\s+(?:(?:me|this|the|my|a|our|current|full|whole|entire|online|new)\s+)*(?:chess\b|game\b)", re.I)
+MATCH = re.compile(r"\b(?:finish|win|continue(?: playing)?|keep playing|play(?: out)?)\s+(?:(?:me|this|the|my|a|our|current|full|whole|entire|online|new)\s+)*(?:chess\b|game\b)", re.I)
 NUMBER = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|hundredth|\d+(?:st|nd|rd|th)?)"
 MOVE_COUNT = (r"(?:(?:(?:" + NUMBER + r"[- ](?:and )?){1,5}"
               r"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!moves?\b)[\w-]+ ){0,2}moves?\b"
@@ -22,13 +22,16 @@ MOVE_COUNT = (r"(?:(?:(?:" + NUMBER + r"[- ](?:and )?){1,5}"
 STRATEGY = re.compile(r"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?" + MOVE_COUNT, re.I)
 ENDPOINT = r"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?" + NUMBER + r"\b|" + MOVE_COUNT + r")"
 NUMBERED_END = re.compile(r"\b(?:until|through|up to|(?:or|but) (?:at|on|before|after)|or(?= (?:move|turn) )|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +" + ENDPOINT, re.I)
-PART = re.compile(r"\b(?:(?:until|till|through|(?<!plan )(?<!strategy )for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))\b(?: of| only|(?=[.!?,]|$)| is over)|(?:take over|finish the rest|play the rest)\b)|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b", re.I)
+# A named opening choice doesn't set a duration. Leave other limits intact.
+OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b", re.I)
+PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b", re.I)
 # A handoff when the match is over still requires a verified result.
 AFTER_GAME = re.compile(r"\b(?:stop|pause|halt|quit|hand (?:it|control) back) (?:when|once|after|at|on) "
                         r"(?:(?:the |this |our )?(?:chess )?(?:match|game)(?: ends| finishes|['’]s over| is over)?|it(?: ends| finishes|['’]s over| is over)|checkmate|stalemate|(?:you|we|i) (?:win|lose|draw)(?: or (?:win|lose|draw))?)"
                         r"(?=$|[,.!?]| (?:and|but)\b)", re.I)
-WHOLE_GAME = re.compile(r"\b(?:play(?: out)?|finish|win|continue|keep playing|start) (?:(?:a|the|this|my|our|current|new|whole|full|entire|online|game|match|of|on) )*(?:(?:chess|lichess)(?: (?:game|match))?|game|match)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$", re.I)
+WHOLE_GAME = re.compile(r"\b(?:play(?: out)?|finish|win|continue(?: playing)?|keep playing|start) (?:(?:a|the|this|my|our|current|new|whole|full|entire|online|game|match|of|on) )*(?:(?:chess|lichess)(?: (?:game|match))?|game|match)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$", re.I)
 # "On your fifth move develop a knight" gives advice within the game.
+ADVICE_AT = re.compile(r"(?:\b(?:and|but|then)|[,;]) +on " + ENDPOINT + r",? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check|play|push|use|try)\b)", re.I)
 ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
 HAND_BACK = re.compile(r"\b(?:and|then) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:take over|play (?:the )?rest)|hand (?:it|control) back)\b", re.I)
 TACTIC = re.compile(r"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) " + ENDPOINT, re.I)
@@ -319,10 +322,10 @@ def chess(goal, window, talk):
     # Only after that can "on your fifth move" be tactical advice.
     # Never erase a shared verb from "stop at checkmate or after move ten".
     handoff = AFTER_GAME.sub(" ", WHOLE_GAME.sub(" ", command))
-    if HAND_BACK.search(handoff) or PART.search(handoff):
+    if HAND_BACK.search(handoff) or PART.search(OPENING_ADVICE.sub(r"\1", handoff)):
         return False
     execute = CARRY_OUT.search(command)
-    scope = command if execute else TACTIC.sub(" ", STRATEGY.sub(" ", command))
+    scope = command if execute else ADVICE_AT.sub(" ", TACTIC.sub(" ", STRATEGY.sub(" ", command)))
     if NUMBERED_END.search(scope) or ONE.search(scope if execute else ON_MOVE.sub(" ", scope)):
         return False
     where = " ".join((goal, getattr(window, "title", "") or "", getattr(window, "url", "") or "",
@@ -412,13 +415,13 @@ def decisions(lines):
 def conflicting(lines):
     # A header, an explanation and a score can agree. Two different winners
     # or a decisive result alongside a draw cannot confirm each other.
-    side, personal, drawn, decided = set(), set(), False, False
+    winners, personal, drawn, decided = set(), set(), False, False
     for line in lines:
         score = outcome(line).lower()
         if score.startswith("white ") or score == "1-0":
-            side.add("white")
+            winners.add("white")
         elif score.startswith("black ") or score == "0-1":
-            side.add("black")
+            winners.add("black")
         if score.startswith(("you won", "you win", "you have won", "opponent", "your opponent", "victory")):
             personal.add("won")
         if score in ("you lost", "you lose", "defeat"):
@@ -428,7 +431,7 @@ def conflicting(lines):
                 drawn = True
             else:
                 decided = True
-    return len(side) > 1 or len(personal) > 1 or drawn and decided
+    return len(winners) > 1 or len(personal) > 1 or drawn and decided
 
 
 def result(ending, window=None, earlier=frozenset()):
