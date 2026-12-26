@@ -443,12 +443,13 @@ private enum Mandarin {
     private static let gaps = Rule(#"(?<=\p{Han})[ \t　]+(?=[\p{Han}0-9])|(?<=[0-9])[ \t　]+(?=\p{Han})"#)
     private static let prefix = Rule("^(?:(?:" + TongueTable.zh.please.sorted { $0.count > $1.count }.joined(separator: "|") + ")[，, ]*)+")
     private static let called = Rule(#"^(?:(?:你好|嘿|嗨|hey)[，, ]*)?Terp(?: ?Pilot)?[，, ]*"#, .caseInsensitive)
-    private static let join = Rule(#"[，,、 ]*(?:然后|接着|再(?=打开|启动|显示|隐藏|向|往|刷新)) *"#)
+    private static let join = Rule(#"[，,、；;。.!！ ]*(?:然后|接着|再(?=打开|启动|显示|隐藏|向|往|刷新)) *"#)
     private static let simple = Rule(#"[\p{Han}0-9]+"#)
     private static let app = Rule(#"(?:打开|启动) *([A-Za-z][A-Za-z0-9+.-]*(?: [A-Za-z0-9+.-]+){0,3})"#)
     private static let search = Rule(#"(?:在 *(Google|YouTube|GitHub|Reddit|Wikipedia) *)?(?:搜索一下|搜索|搜一下|搜一搜) *(.+)"#, .caseInsensitive)
     private static let afterSearch = Rule(#"[，,；;。.!！] *(?:然后|接着|再) *"#)
-    private static let uncertain = Rule(#"^(?:先别|不要|别|请勿|不许|不准|不可以|不用|如果|假如|要是|除非|等到|取消|停止)|[？?]"#)
+    private static let conditional = Rule(#"一旦|如果|假如|要是|除非|直到|等到|只要|若是|等[^，,。；;]{0,20}(?:后|完|好|了)|(?:成功|失败|完成|出现|返回)(?:时|后)|之后|的时候|再说|[？?]"#)
+    private static let uncertain = Rule(#"^(?:先别|不要|别|请勿|不许|不准|不可以|不用|取消|停止|等|先|请等)"#)
     private static let quotation = Rule(#"["“”‘’「」『』《》]"#)
     private static let symbols = Rule(#"[+#@$%&/\\*=<>]"#)
     static let pick = Rule(#"(?:点击|选择)?(?:编号|数字|第)?([零一二三四五六七八九十百两0-9]+)(?:号|个)?"#)
@@ -471,13 +472,22 @@ private enum Mandarin {
             // a complete, separate command can end an unquoted query.
             var next: [Lingo.Piece] = []
             if !quotation.has(query) {
-                for boundary in afterSearch.all(query) {
+                let boundaries = afterSearch.all(query)
+                // A conditional instruction cannot be reduced to two immediate
+                // actions or appended to an outbound search query.
+                if !boundaries.isEmpty && conditional.has(query) { return original }
+                for boundary in boundaries {
                     let words = String(query[..<boundary.range.lowerBound]).trimmed
                     let tail = String(query[boundary.range.upperBound...])
+                    if !words.isEmpty, let commands = actions(tail, command: command) {
+                        query = words; next = commands
+                        break
+                    }
+                    // A known command followed by an unknown step must not be
+                    // swallowed by a later split. 取消静音 itself means unmute.
+                    let first = join.split(tail).first ?? ""
                     if uncertain.has(prefix.replace(tail, "")) { break }
-                    guard !words.isEmpty, let commands = actions(tail, command: command) else { continue }
-                    query = words; next = commands
-                    break
+                    if actions(first, command: command) != nil { return original }
                 }
             }
             // Reflexes.hunting takes quoted text exactly. Otherwise punctuation
@@ -516,7 +526,7 @@ private enum Mandarin {
         TongueTable.zh.line.map { ($0, "\n") } + TongueTable.zh.paragraph.map { ($0, "\n\n") })
     private static let signs = ["逗号": "，", "句号": "。", "感叹号": "！", "叹号": "！", "问号": "？",
                                 "顿号": "、", "冒号": "：", "分号": "；"]
-    private static let pause = " ，,、\t　", sentence = "。.!！？?；;：:"
+    private static let pause = " ，,\t　", sentence = "。.!！？?；;"
     private static let formatting: Rule = {
         // Look at both boundaries without consuming either. Two commands can
         // share a single comma. Quoted words, even unfinished ones, stay literal.

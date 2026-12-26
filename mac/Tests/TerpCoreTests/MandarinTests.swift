@@ -81,6 +81,15 @@ import Testing
         #expect(t.dictated(spoken) == spoken)
     }
 
+    @Test func followUpsRespectConditionsAndSentenceBoundaries() {
+        #expect(t.parts("搜索猫咪，然后打开计算器。然后显示编号") == ["search for 猫咪", "open calculator", "show numbers"])
+        #expect(t.parts("在 YouTube 搜索猫咪，然后取消静音") == ["search youtube for 猫咪", "unmute"])
+        for text in ["搜索猫咪，然后一旦有结果，再打开计算器", "搜索猫咪，等图片加载完，再打开计算器",
+                     "搜索猫咪，如果我同意，然后取消静音", "搜索猫咪，然后打开计算器，然后等我同意，再显示编号"] {
+            #expect(t.parts(text) == [text], "\(text)")
+        }
+    }
+
     @Test func keepSearchTermsAndNonCommandsIntact() {
         #expect(t.parts("搜索先停止然后打开计算器") == ["search for 先停止然后打开计算器"])
         for words in ["不要打开计算器", "打开计算器吗？", "“打开计算器”", "如果打开计算器然后删除文件", "打开计算器然后不要继续", "提醒我明天打开计算器"] {
@@ -166,7 +175,7 @@ import Testing
         ] {
             #expect(t.dictated(text) == expected, "\(text)")
         }
-        for literal in ["示例是“你好，换行，换行，明天见”。", "请不要 换行，保留原文。", "请勿，另起一段。",
+        for literal in ["选项有两种：换行、不换行。", "选项：换行，或者不换行。", "换行、缩进和段落", "示例是“你好，换行，换行，明天见”。", "请不要 换行，保留原文。", "请勿，另起一段。",
                         "关闭自动 换行 功能。", "他说「第一行换行第二行」", "请念出“逗号，句号，换行”"] {
             #expect(t.dictated(literal) == literal, "\(literal)")
         }
