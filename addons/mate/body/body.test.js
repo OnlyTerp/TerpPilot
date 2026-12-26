@@ -137,6 +137,11 @@ test('a goal with n = -5 is one, with 9999 it is 64', () => {
 test('what it cannot do, or does not know, it says at once', () => {
   for (const [goal, why] of [[{ do: 'smelt' }, /cannot smelt yet/], [{ what: 'diamonds' }, /does not know/], [{ do: 'give', what: 'iron' }, /none of it/], [{ do: 'go' }, /where that is/]]) { const { last } = play(3, { goal }); assert.equal(last.is, 'failed'); assert.match(last.why, why) }
 })
+test('going to coordinates: the right place on the wrong floor is not there yet', () => {
+  const goal = { do: 'go' }
+  const { last, w } = play(4, { goal, world: { mobs: false, hang: 0, sloppy: 0 }, before: w => Object.assign(goal, { x: w.me.x, y: w.me.y - 4, z: w.me.z }) })
+  assert.equal(last.is, 'done'); assert.ok(Math.abs(w.me.y - goal.y) <= 1.5, `at ${w.me.y} instead of ${goal.y}`)
+})
 test('come, follow, give, shelter, light, craft', () => {
   const near = (w, d) => Math.hypot(w.me.x - w.him.x, w.me.y - w.him.y, w.me.z - w.him.z) <= d
   const walk = w => { const x = w.him.x < 20 ? 34 : 5; Object.assign(w.him, { x, y: w.top(x, w.him.z) + 1 }) }

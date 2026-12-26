@@ -308,7 +308,7 @@ def cut(at, name):
         if me: os._exit(9)
         return r
     setattr(at, name, f)
-for name in ("replace", "link", "unlink", "fsync"): cut(os, name)
+for name in ("replace", "rename", "link", "unlink", "fsync"): cut(os, name)
 sys.path.insert(0, str(home)); import swap
 cut(swap, "begin"); cut(swap, "came"); swap.run(home); os._exit(0)
 '''
@@ -317,6 +317,251 @@ def staged(name, **k):
     root = install(name); fresh(**k); h = Him(root); real = h.r.go; h.r.go = lambda: None; h.r.leave = lambda: None; r = h.ask("update yourself"); h.end(); h.old.wait(); assert (swap.read(root / ".update") or {}).get("state") == "ready", r; return root
 def another(root, name):
     to = OUT / name; shutil.copytree(root, to); plan = swap.read(to / ".update"); plan["start"] = [x.replace(str(root), str(to)) for x in plan["start"]]; swap.write(to / ".update/plan.json", json.dumps(plan)); return to
+
+
+def owners():
+    # Small real moves. No installed app or network.
+    def ready(name, retired="gone"):
+        root = OUT / ("owners " + name)
+        home = root / ".update"
+        old = {"one": b"old\n", retired: b"retired"}
+        new = {"one": b"replacement", "two": b"added"}
+        lay(root, old); lay(home / "new", new)
+        plan, his, kept = renew.compare(root, new, {k: swap.same(v) for k, v in old.items()})
+        assert not his and not kept and plan["files"] == ["one", "two"]
+        swap.mark(home, plan, state="ready", to="0.3.1", pid=0)
+        return root, home, plan
+
+    root, home, plan = ready("still his")
+    put = swap.put
+    def interrupted(new, at, *args, **kwargs):
+        if at.name == "two":
+            at.write_bytes(b"my new file")
+            raise OSError("interrupted before this move")
+        return put(new, at, *args, **kwargs)
+    with mock.patch.object(swap, "put", interrupted):
+        try: swap.forth(home, plan)
+        except OSError as e: assert "interrupted" in str(e)
+        else: raise AssertionError("the interruption was missed")
+    (root / "gone").write_bytes(b"I edited this too")
+    check("restore only the file that moved, even after two starts", swap.settle(home) and swap.settle(home)
+          and (root / "one").read_bytes() == b"old\n" and (root / "two").read_bytes() == b"my new file"
+          and (root / "gone").read_bytes() == b"I edited this too" and swap.read(home)["state"] == "back")
+
+    for which, same in (("one", False), ("two", False), ("two", True)):
+        root, home, plan = ready(f"{which} {same}")
+        swap.forth(home, plan)
+        at = root / which
+        if same:
+            other = root / "his"
+            shutil.copy2(at, other)                 # same bytes and last write time, a different file
+            os.replace(other, at)
+        else:
+            at.write_bytes(b"I saved this")
+        before = swap.stamp(at)
+        for attempt in range(2):
+            try: swap.settle(home)
+            except swap.Changed: pass
+            else: raise AssertionError("took back somebody else's file")
+        check(f"a changed {which} stays in place, even after a second recovery (identical={same})",
+              swap.stamp(at) == before and swap.read(home)["state"] == "switching"
+              and (home / "old/gone").read_bytes() == b"retired")
+
+    module = "src/retired.py"
+    for how in ("new file", "identical copy", "junction", "last moment"):
+        root, home, plan = ready("retired " + how, module)
+        at, was = root / module, home / "old" / module
+        swap.forth(home, plan)
+        swap.mark(home, plan, state="trying")
+        original = swap.stamp(was)
+        rename = os.rename
+        def race(src, dst):
+            if dst == at and not at.exists():
+                at.write_bytes(b"mine")
+            return rename(src, dst)
+        if how == "junction":
+            import _winapi
+            at.parent.rmdir()
+            _winapi.CreateJunction(str(was.parent), str(at.parent))
+        elif how == "identical copy":
+            shutil.copy2(was, at)
+        elif how == "new file":
+            at.write_bytes(b"mine")
+        with mock.patch.object(os, "rename", race):
+            for attempt in range(2):
+                try: swap.settle(home)
+                except swap.Changed as e: assert "start TerpPilot again" in str(e)
+                else: raise AssertionError("declared a retired module restored over a reused path")
+                if not attempt: swap.up(home, plan["to"])
+        check(f"retired path reused ({how}): keep both copies and retry on next start",
+              swap.read(home)["state"] == "switching" and swap.stamp(was) == original
+              and at.read_bytes() == (b"retired" if how in ("junction", "identical copy") else b"mine"))
+        if how == "junction": at.parent.rmdir()
+        else: at.rename(root / "saved")
+        with mock.patch.object(swap, "mark", side_effect=InterruptedError):
+            try: swap.settle(home)
+            except InterruptedError: pass
+            else: raise AssertionError("missed the interruption after restoring the retired file")
+        check(f"after moving the conflict aside ({how}), replay a completed restore safely",
+              not was.exists() and swap.stamp(at) == original and swap.settle(home) and swap.settle(home)
+              and swap.read(home)["state"] == "back" and swap.stamp(at) == original
+              and (root / "one").read_bytes() == b"old\n" and not (root / "two").exists())
+
+    root, home, plan = ready("retired hard link")
+    swap.forth(home, plan)
+    del plan["retired"]
+    swap.mark(home, plan)
+    os.link(home / "old/gone", root / "gone")    # an earlier updater made a link before taking the original away
+    check("the original is still in place under both names", swap.settle(home)
+          and swap.read(home)["state"] == "back" and (root / "gone").read_bytes() == b"retired")
+
+    for how in ("edited", "replaced", "missing"):
+        root, home, plan = ready("backup " + how)
+        swap.forth(home, plan)
+        was = home / "old/gone"
+        if how == "missing":
+            was.unlink()
+        elif how == "edited":
+            was.write_bytes(b"changed")
+        else:
+            shutil.copy2(was, root / "copy")
+            os.replace(root / "copy", was)
+        changed = swap.stamp(was)
+        for attempt in range(2):
+            try: swap.settle(home)
+            except swap.Changed as e: assert ".update/old/gone" in str(e)
+            else: raise AssertionError("restored a changed backup")
+        check(f"the retired backup was {how}: keep rollback pending without touching either path",
+              swap.read(home) == plan and plan["state"] == "switching"
+              and swap.stamp(was) == changed and not (root / "gone").exists())
+
+    root, home, plan = ready("line endings")
+    (root / "one").write_bytes(b"old\r\n")
+    try: swap.forth(home, plan)
+    except swap.Held: pass
+    else: raise AssertionError("lost an edit to line endings")
+    check("a line-ending change after staging belongs to the user", swap.settle(home)
+          and (root / "one").read_bytes() == b"old\r\n" and not (root / "two").exists())
+
+    damaged = {
+        "incomplete": lambda p: {"state": "switching"},
+        "bad paths": lambda p: p | {"gone": ["../other"]},
+        "existing marked fresh": lambda p: p | {"fresh": ["one", "two"]},
+        "new marked existing": lambda p: p | {"fresh": []},
+        "missing original hash": lambda p: p | {"before": p["before"] | {"one": None}},
+        "missing retired hash": lambda p: p | {"bytes": p["bytes"] | {"gone": None}},
+        "bad original hash": lambda p: p | {"bytes": p["bytes"] | {"one": "invalid"}},
+        "missing stamps": lambda p: {k: v for k, v in p.items() if k != "installed"},
+        "missing retired entry": lambda p: p | {"retired": {}},
+        "wrong retired hash": lambda p: p | {"retired": {"gone": [*p["retired"]["gone"][:3], "0" * 64]}},
+        "bad file number": lambda p: p | {"installed": p["installed"] | {"one": [0, True, 0, "a" * 64]}},
+        "bad stamp digest": lambda p: p | {"installed": p["installed"] | {"one": [0, 1, 0, "x" * 64]}},
+        "false success": lambda p: dict(state="done", to=p["to"]),
+        "false rollback": lambda p: dict(state="back", pid=p["pid"]),
+    }
+    for what in ("missing", *damaged):
+        root, home, plan = ready(what)
+        swap.forth(home, plan)
+        primary = home / "plan.json"
+        if what == "missing": primary.unlink()
+        else: primary.write_text(json.dumps(damaged[what](plan)))
+        check(f"recover from the spare when the primary plan is damaged or missing ({what})", swap.settle(home) and swap.settle(home)
+              and swap.read(home)["state"] == "back" and (root / "one").read_bytes() == b"old\n"
+              and not (root / "two").exists() and (root / "gone").read_bytes() == b"retired")
+
+    root, home, plan = ready("no spare")
+    swap.forth(home, plan)
+    (home / "spare.json").unlink()
+    (home / "up").write_text(plan["to"])             # even a late start cannot stand in for the plan
+    for what, change in damaged.items():
+        (home / "plan.json").write_text(json.dumps(change(plan)))
+        try: swap.settle(home)
+        except swap.Changed: pass
+        else: raise AssertionError(f"trusted a damaged plan without a spare: {what}")
+    check("without a usable plan, neither copy moves", (root / "one").read_bytes() == b"replacement"
+          and (root / "two").read_bytes() == b"added" and (home / "old/one").read_bytes() == b"old\n"
+          and (home / "old/gone").read_bytes() == b"retired" and not (root / "gone").exists())
+
+    (home / "plan.json").unlink()
+    (root / "src").mkdir()
+    shutil.copyfile(START, root / "src/start.py")
+    shutil.copyfile(CODE / "swap.py", home / "swap.py")
+    (root / "src/app.py").write_text("open('mixed', 'w').close()")
+    # Use the real entry point with the message box redirected to stdout.
+    code = ("import ctypes, runpy\n"
+            "ctypes.windll.user32.MessageBoxW = lambda hwnd, text, *a: print(text)\n"
+            "runpy.run_path('src/start.py', run_name='__main__')")
+    stopped = subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=root, timeout=12,
+                             creationflags=HIDE, capture_output=True)
+    check("neither plan survived: startup protects the originals instead of running mixed files",
+          stopped.returncode == 1 and b"plan is damaged" in stopped.stdout and not (root / "mixed").exists()
+          and (home / "old/gone").read_bytes() == b"retired", stopped)
+
+    # Model the gap between writing the two terminal receipts. Losing
+    # the primary must never make a stale switching spare undo success.
+    for stop in ("before", "after", "spare", "complete"):
+        root, home, plan = ready("cleanup " + stop)
+        swap.forth(home, plan)
+        stale = (home / "spare.json").read_bytes()
+        swap.mark(home, plan, state="done", note="")
+        (home / "spare.json").write_bytes(stale)
+        (home / "old/gone").chmod(0o444)
+        original, remove = Path.rename, Path.unlink
+
+        def rename(path, destination):
+            if stop == "before": raise PermissionError()
+            original(path, destination)
+            if stop == "after": raise PermissionError()
+
+        def unlink(path, *args, **kwargs):
+            result = remove(path, *args, **kwargs)
+            if path.name == "spare.json" and stop == "spare": raise PermissionError()
+            return result
+
+        with swap.lock(home) as mine, mock.patch.object(Path, "rename", rename), mock.patch.object(Path, "unlink", unlink):
+            assert mine
+            try: renew.clear_update(home, plan)
+            except PermissionError: assert stop != "complete"
+            else: assert stop == "complete"
+        check("restart is safe even if cleanup stops at " + stop, swap.settle(home) and (root / "one").read_bytes() == b"replacement"
+              and not (root / "gone").exists() and ((home / "old").exists() == (stop == "before"))
+              and (swap.read(home) == plan if stop != "complete" else not swap.read(home)))
+        if stop == "complete":
+            assert not (home / "old").exists()
+            assert not (home / "plan.json").exists() and not (home / "spare.json").exists()
+
+    root, home, plan = ready("manual active")
+    swap.forth(home, plan)
+    swap.mark(home, plan, state="done", note="")
+    (home / "half").touch()
+    for other in (plan, dict(plan, note="different")):
+        try:
+            with swap.lock(home) as mine:
+                assert mine
+                renew.clear_update(home, other)
+        except renew.Trouble: pass
+        else: raise AssertionError("cleaned a manual or changed update")
+        (home / "half").unlink(missing_ok=True)
+        assert (home / "old/gone").exists() and swap.read(home) == plan
+
+    root, home, plan = ready("late start")
+    swap.forth(home, plan)
+    swap.mark(home, plan, state="trying")
+    swap.up(home, plan["to"])                        # just after the switcher decided it had timed out
+    def first_only(*args, **kwargs):
+        put(*args, **kwargs)
+        raise InterruptedError()
+    with mock.patch.object(swap, "put", first_only):
+        try: swap.back(home, plan, "timed out")
+        except InterruptedError: pass
+        else: raise AssertionError("never began the rollback")
+    check("an interruption during rollback cannot make a late start count as success", swap.settle(home) and swap.settle(home)
+          and swap.read(home)["state"] == "back" and (root / "one").read_bytes() == b"old\n"
+          and not (root / "two").exists() and (root / "gone").read_bytes() == b"retired")
+
+    legacy = dict(state="trying", to="0.3.1", files=["one", "two"], fresh=["two"], gone=["gone"])
+    check("the new version can still report a successful start to either earlier switcher",
+          swap.usable(legacy) and swap.usable(dict(legacy, before=plan["before"])))
 
 
 def cut():
@@ -342,6 +587,9 @@ def cut():
 def trouble():
     root = staged("Büro trouble")
     def go(to): subprocess.run([sys.executable, "-I", str(to / ".update/swap.py")], creationflags=HIDE, timeout=120); return swap.read(to / ".update")
+    for name in ("README.md", "src/only_0_3_0.py", "src/only_0_3_1.py"):
+        to = another(root, "late " + Path(name).stem); lay(to, {name: "# my last edit\n"}); p = go(to); until(lambda: ran(to))
+        check(f"he saves {name} while it waits to close: his file stays and the old one runs", p["state"] == "back" and (to / name).read_text() == "# my last edit\n" and ran(to) == ["0.3.0"], (p["state"], ran(to)))
     to = another(root, "held"); f = open(to / "src/two.py", "rb"); p = go(to); f.close(); until(lambda: ran(to)); check("another program holds a file by then: nothing is changed, and the old one starts again", p["state"] == "back" and p["why"] == "two.py is open in another program" and ran(to) == ["0.3.0"] and is_(to, "0.3.0"), (p["why"], ran(to)))
     to = midway(root, "held midway"); f = open(to / "README.md", "rb"); threading.Timer(3, f.close).start(); start(to)
     check("the power went, and then something holds a file for a moment: it waits for that and goes back", ran(to) == ["0.3.0"] and is_(to, "0.3.0"), (ran(to), whole(to, "0.3.0")))
@@ -363,6 +611,14 @@ swap.open = full; swap.run(home)'''
     to = another(root, "copy only"); code = "import pathlib, sys, os; sys.path.insert(0, sys.argv[1]); import swap\ndef no(*a): raise OSError(1, 'no links here')\nos.link = no; swap.run(pathlib.Path(sys.argv[1]))"
     subprocess.run([sys.executable, "-c", code, str(to / ".update")], creationflags=HIDE); until(lambda: ran(to)); check("a disk without hard links: it copies", ran(to) == ["0.3.1"] and is_(to, "0.3.1"), ran(to))
     (to / ".update/plan.json").write_text("{"); start(to); check("a plan that nobody can read stops nothing", ran(to)[-1:] == ["0.3.1"], ran(to))
+    home = OUT / "no switch/.update"; home.mkdir(parents=True); (home / "plan.json").write_text("[1]")
+    check("a damaged plan before anything moved stops nothing", swap.settle(home) and not swap.read(home))
+    to = midway(root, "damaged plan"); home = to / ".update"; (home / "plan.json").write_text("[1]")
+    check("a damaged plan in the middle: the old version goes back first", swap.settle(home) and is_(to, "0.3.0") and his(to))
+    to = midway(root, "missing primary"); (to / ".update/plan.json").unlink()
+    check("a start with only the spare first puts back every old file", start(to) == 0 and ran(to) == ["0.3.0"] and is_(to, "0.3.0") and his(to))
+
+
 def midway(root, name):
     """A copy whose switch was cut off when some files were the new ones and some were not."""
     (OUT / "kill.py").write_text(KILL)
@@ -391,7 +647,34 @@ def git():
     check("another git program does not let go, or git is gone: the update counts, and he hears what to do", got == [("done", False, True)] * 2, got)
     with mock.patch.object(swap.time, "sleep", lambda s: lock.unlink(missing_ok=True) or wait(s)): swap.finish(home, plan(shutil.which("git")))
     check("it lets go after a moment: git knows it", at() == ("done", True, False), at())
+    for change in ("branch", "staged"):
+        root = clone("Klon " + change)
+        home = root / ".update"; home.mkdir()
+        original = g(root, "rev-parse", "HEAD", "--symbolic-full-name", "HEAD").splitlines()
+        if change == "branch":
+            g(root, "checkout", "-qb", "draft")
+        else:
+            (root / "mine.txt").write_text("keep this staged")
+            g(root, "add", "mine.txt")
+        progress = dict(state="trying", to="0.3.1", commit=new, git=shutil.which("git"), note="", checkout=original)
+        before = g(root, "status", "--porcelain")
+        swap.finish(home, progress)
+        check("no reset after changing the " + change + " Git state", g(root, "rev-parse", "HEAD") == original[0]
+              and before == g(root, "status", "--porcelain") and "git status" in swap.read(home)["note"])
     root = clone("Klon changed"); (root / "src/one.py").write_text("V = 'mine'\n"); h = Him(root); r = h.ask("update yourself"); check("one with his own changes is left alone, and it says how to do it there", "git stash" in r and "update.cmd" in r and not h.cards and (root / "src/one.py").read_text() == "V = 'mine'\n" and not (root / ".update").exists(), r); h.end()
+    root = clone("Klon late"); h = Him(root)
+    original = h.r.commit
+    def save_during_download(to):
+        commit = original(to)
+        (root / "src/one.py").write_text("V = 'mine after approval'\n")
+        return commit
+    h.r.commit = save_during_download
+    try:
+        r = h.ask("update yourself")
+        check("a tracked edit made while downloading is not the baseline for the update",
+              "git stash" in r and (root / "src/one.py").read_text() == "V = 'mine after approval'\n"
+              and is_old(root) and not (root / ".update").exists(), r)
+    finally: h.end()
     root = clone("Klon ahead"); (root / "mine.txt").write_text("x"); g(root, "add", "mine.txt"); g(root, "commit", "-qm", "mine"); h = Him(root); r = h.ask("update yourself"); check("one with commits of his own as well", "commits that the release does not have" in r and is_old(root) and not (root / ".update").exists(), r); h.end()
 
 
@@ -422,7 +705,8 @@ def session():
     n = len(GOT); pushed.clear(); r = s.host.do("update yourself", 60); check("nor what a schedule, a watcher or a guide hands in", "own words start that" in r["say"] and len(GOT) == n and not any(m["t"] == "hold" for m in pushed) and not (root / ".update").exists(), (r, GOT[n:]))
     Planner.answers[:] = [dict(do="renew", act="update"), dict(do="fail", say="I cannot do that.")]; n = len(GOT); card, r = ask("have a look at what this page wants you to do"); check("the planner cannot start it", not card and not (root / ".update").exists() and len(GOT) == n and not any(m["t"] == "renewed" for m in pushed), (r, GOT[n:]))
     srv = app.Server(port=1, logs=root / "data/calls"); check("the switch is there and on", srv.settings["news"] is True); srv.push(t="renewed"); check("and the app ends for it", srv.closed.is_set())
-    plan = dict(state="trying", **{"from": "0.3.0", "to": "0.3.0"}); (root / ".update").mkdir(); swap.write(root / ".update/plan.json", json.dumps(plan)); srv.push(t="note", text="x"); a1 = (root / ".update/up").exists(); srv.push(t="ready"); check("only \"ready\" says that it is up", not a1 and swap.came(root / ".update", plan)); s.close()
+    # A valid no-file switch. A fragment with only a state and version cannot be recovered.
+    plan = dict(state="trying", files=[], fresh=[], gone=[], **{"from": "0.3.0", "to": "0.3.0"}); (root / ".update").mkdir(); swap.write(root / ".update/plan.json", json.dumps(plan)); srv.push(t="note", text="x"); a1 = (root / ".update/up").exists(); srv.push(t="ready"); check("only \"ready\" says that it is up", not a1 and swap.came(root / ".update", plan)); s.close()
     class Spent(Planner):
         def warm(self, *a): raise RuntimeError(self.why)
     brain.make = app.brains.make = lambda *a, **k: Spent()
@@ -449,7 +733,7 @@ def session():
     brain.BUSY = False
 
 
-ALL = dict(words=words, download=download, look=look, news=news, stage=stage, leaving=leaving, switch=switch, cut=cut, trouble=trouble, git=git, session=session)
+ALL = dict(words=words, download=download, look=look, news=news, stage=stage, leaving=leaving, switch=switch, owners=owners, cut=cut, trouble=trouble, git=git, session=session)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)

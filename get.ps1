@@ -82,9 +82,20 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     function Get-Names($folder, $before = '') {             # every file in there, by its way from there
         foreach ($x in Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop) { if ($x.PSIsContainer) { Get-Names $x.FullName "$before$($x.Name)\" } else { "$before$($x.Name)" } }
     }
+    function Test-Recovery($folder) {
+        # Only the installed app can decide which copy of its plan is usable and whose edits must stay.
+        try { $attributes = [IO.File]::GetAttributes($folder) }
+        catch [IO.DirectoryNotFoundException], [IO.FileNotFoundException] { return $false }
+        catch { return $true }
+        if (-not ($attributes -band [IO.FileAttributes]::Directory) -or ($attributes -band [IO.FileAttributes]::ReparsePoint)) { return $true }
+        try { return [bool](@(Get-ChildItem -LiteralPath $folder -Force -Name -ErrorAction Stop) -match '^(plan\.json|spare\.json|old)$') }
+        catch { return $true }
+    }
+    $recover = 'An earlier update may need recovery. Start the installed TerpPilot and let it finish, then quit and run this again. If it cannot recover, keep the .update folder and back up your edits before repairing the installation.'
     function Copy-Over($from, $to, $old) {  # all files or none: half of a new version on top of half of an old one may not start. What stood there waits in $old until the last one is in
         $done, $was, $fresh, $whole = $false, @(), @(), (-not $torn)
         $half, $hold = (Join-Path $to '.update\half'), $null         # stays behind if the power goes: src\start.py then offers to run this again
+        if (Test-Recovery (Split-Path $half)) { throw [ApplicationException]$recover }
         Remove-Item -LiteralPath $mark -ErrorAction SilentlyContinue
         try {
             $null = New-Item -ItemType Directory -Force (Split-Path $half) -ErrorAction Stop
@@ -112,8 +123,12 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
                 foreach ($f in $was) { try { Copy-Item -LiteralPath (Join-Path $old $f) -Destination (Join-Path $to $f) -Force -ErrorAction Stop } catch { $whole = $false; Write-Host "    $f could not be put back" -ForegroundColor DarkGray } }
             }
             if ($hold) { $hold.Dispose() }
-            if ($done -or $whole) { Remove-Item -LiteralPath (Split-Path $half) -Recurse -Force -ErrorAction SilentlyContinue }
+            if ($done -or $whole) {
+                Remove-Item -LiteralPath $half -Force -ErrorAction SilentlyContinue
+                try { [IO.Directory]::Delete((Split-Path $half)) } catch {}    # only if empty. Never delete another update's files
+            }
         }
+        if (Test-Recovery (Split-Path $half)) { throw [ApplicationException]$recover }
     }
     function Ask-Start {                    # after an update he wants it back, not a hint where to click
         if ($alone -or (Read-Host '  Start TerpPilot now? [Y/n]') -match '^\s*n') { return }
@@ -157,9 +172,12 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     $want = "$env:TERPPILOT_VERSION".Trim().TrimStart('v')
     if ($want -notmatch '^(main|\d+(\.\d+)+)?$') { return Stop-Here "TERPPILOT_VERSION is '$want'. It has to be a release such as 0.2.0, or main." }
     $new = -not ($Here -and (Test-Path -LiteralPath (Join-Path $Here 'src\app.py')))
+    if ($Here -and $new -and (Test-Recovery (Join-Path $Here '.update'))) { return Stop-Here $recover }
     # not $HOME: on some company PCs that is a network drive
     $to = if (-not $new) { $Here } elseif ($env:TERPPILOT_HOME) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:TERPPILOT_HOME).TrimEnd('\') } else { Join-Path $env:USERPROFILE 'TerpPilot' }
     if ($new -and (Test-Path -LiteralPath (Join-Path $to 'src\app.py'))) { $new = $false }
+    $update = Join-Path $to '.update'
+    if (Test-Recovery $update) { return Stop-Here $recover }
     if ($new -and (Test-Path -LiteralPath $to) -and (Get-ChildItem -LiteralPath $to -Force | Select-Object -First 1)) {
         return Stop-Here "$to is there already and is not a whole TerpPilot. Rename or delete that folder, or choose another place, for example: `$env:TERPPILOT_HOME = '$to-2'. Then run this again."
     }
@@ -173,6 +191,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
         try {                               # first whether there is anything to do: nobody has to close it for nothing, or sit through a setup that changes nothing
             $null = New-Item -ItemType Directory $look
             $it, $now = (Get-Release $look), (Get-Version $to)
+            if (Test-Recovery $update) { return Stop-Here $recover }
             if ($it.version -ne 'main' -and [version]$now -ge [version]$it.version) {
                 Say "This is TerpPilot $now, the newest there is, and it is set up. Nothing had to be done."
                 Write-Host "    Something does not work? install.cmd -Keep in $to puts back what is missing." -ForegroundColor DarkGray; Write-Host ''
@@ -186,16 +205,8 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     }
     if (-not $new -and -not (Wait-Closed)) { return Stop-Here 'It is still open, so nothing was changed. Close it, then run this again.' }
 
-    $update = Join-Path $to '.update'               # it was updating itself, and that was cut off: first all files go back to where they were
-    if (Test-Path -LiteralPath (Join-Path $update 'plan.json')) {
-        $python = Join-Path $to '.venv\Scripts\python.exe'
-        if ((Test-Path -LiteralPath $python) -and (Test-Path -LiteralPath (Join-Path $update 'swap.py'))) {
-            $ErrorActionPreference = 'Continue'; $null = & $python -I (Join-Path $update 'swap.py') settle 2>&1; $ErrorActionPreference = 'Stop'
-        } else { $global:LASTEXITCODE = 0 }
-        if ($LASTEXITCODE -ne 0) { return Stop-Here 'TerpPilot is updating itself this minute, or another program holds one of its files. Wait a minute, or restart the PC, then run this again.' }
-    }
+    if (Test-Recovery $update) { return Stop-Here $recover }         # it may have begun while we waited for the app to close
     $torn = Test-Path -LiteralPath (Join-Path $update 'half')          # this was putting the files in place, and that was cut off: some are of one version, some of another, until all of them are here
-    if (-not $torn -and (Test-Path -LiteralPath $update)) { Remove-Item -LiteralPath $update -Recurse -Force -ErrorAction SilentlyContinue }
 
     $had = if (-not $new) { Get-Version $to }
     $temp = Join-Path ([IO.Path]::GetTempPath()) ('terppilot-' + [Guid]::NewGuid().ToString('N'))
@@ -213,6 +224,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
             if ($LASTEXITCODE -ne 0) { return Stop-Here $offline }
             $null = git -C $to merge-base HEAD FETCH_HEAD
             if ($LASTEXITCODE -ne 0 -and (Test-Path -LiteralPath (Join-Path $to '.git\shallow'))) { git -C $to fetch --quiet --unshallow "$repo.git" $ref }         # it came without its history, so git cannot tell which of the two is newer
+            if (Test-Recovery $update) { return Stop-Here $recover }
             git -C $to merge --ff-only FETCH_HEAD
             if ($LASTEXITCODE -ne 0) {
                 if (git -C $to status --porcelain --untracked-files=no) { return Stop-Here 'You changed files that the new version changes too. Commit them, or put them aside with: git stash. Then run this again.' }

@@ -91,6 +91,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Hanging up and "stop" also end what you had only begun to say.** The last words of a call no longer start something in the next one. A request behind "Hey Terp" that you broke off by hanging up is over. And after "stop" your next sentence is not joined to the half one before it. An add-on that is slow to answer stays stopped as well.
 - Click on another cell while it fills a sheet, and that cell keeps what it has. Before, the rest of the word could go into it.
 - Undo brings back deleted files also when you have deleted a lot since, and while another program is using the Recycle Bin.
+- **Undo leaves alone what you changed yourself since.** What you typed in the box and a file you added to stay as they are. The newest request in the History says what Undo can try to put back, and the small Undo beside the bar stays its full eight seconds.
 - **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.
 - "Undo that" says what cannot be taken back, such as forms that went out, and no longer undoes something older instead.
 - After a crash in the middle of a long list, the question before the next try says how many of its rows went into that form already.
@@ -130,6 +131,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Tomorrow from six to ten am" is the morning, "1:20 h" of a recording is an hour and twenty minutes, and a "stop" at the very end of a job no longer slows down the next one.
 - "Am I free tonight from one to seven" is about the coming night, and a total that lacks a zero is not "corrected" to nonsense.
 - Calendars: "this one and all that follow", moved in Outlook, stands on its new days, and rules for the last week of December, every hour or a time zone of their own are read right.
+- **"Back up my documents" starts the plan for just that,** not one that holds more. "Check my documents backup" compares every copy with its original, and an update stops when you have changed one of its files meanwhile.
 - "You do the rest" writes a birthday of 85 as 1985, and a price of .75 stays .75.
 - "Start recording" tells you when the recording is paused, and "unmute my mic" opens every microphone it had muted in OBS.
 - A backup keeps the copy it had when a virus scanner holds the new one, and undo says so when a backup's time is over.

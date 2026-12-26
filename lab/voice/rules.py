@@ -173,6 +173,14 @@ def no_and_then_something_else():       # the local voice: what follows the no u
         now = time.perf_counter(); s.turn_here(text, now - 1, now); t.join(2); time.sleep(2.2); return out == [False] and [s.jobs.get()[1] for _ in range(s.jobs.qsize())]
     return (after("No, just open the folder, it's on my desktop.") == ["No, just open the folder, it's on my desktop."]
             and all(after(x) == [] for x in ("No.", "No, leave it.", "No, don't open it.", "No, never open that.")))
+def the_corners_are_no_yes_to_a_building():
+    import extras
+    asked_, replies = [], []
+    mate = extras.Extra(Fake(data=Path(SCRATCH), approve=lambda what, *a: asked_.append(what)), extras.find("mate")).real
+    mate.link.tell = lambda goal, **m: replies.append((goal, m))
+    for rev, h in ((1, 2), (2, 1)):
+        mate.ask(dict(kind="parts", w=17, d=6, h=h, n=102 * h, rev=rev), 7)
+    return len(asked_) == 2 and "204 blocks" in asked_[0] and "102 blocks" in asked_[1] and replies == [(7, dict(yes=False, rev=rev)) for rev in (1, 2)]
 def a_no_ends_the_request():            # an add-on asked, he said no: the brain used to try the same again, up to three times
     import pc, json as j, pilot as L
     asked_, thought = [], []
@@ -1364,6 +1372,14 @@ def the_last_buttons_of_the_web_ask():        # what shops, offices and job site
     free = "Cancel search|Apply filters|Reservations|Bewerbungstipps|Kaufberatung|Cancelar|Historique des commandes|Assinaturas|Prenotazioni"
     link = lambda x: asks(x, "Hyperlink", "https://practice.test/x")
     return all(map(asks, ask.split("|"))) and not any(map(asks, free.split("|"))) and link("Cancel booking") and not any(map(link, ("Reserve", "How to delete your account", "Purchase history"))) and not asks("I accept the terms", "CheckBox")
+
+def list_edits_ask_while_sharing():
+    import veil
+    air = veil.Veil(Fake(s=Fake(real=False)))
+    def asks(act): return bool(air.asks(dict(do="list", act=act)))
+    alone = asks("remove") or asks("change")
+    air.why = "you are live"
+    return not alone and asks("remove") and asks("change") and not asks("add")
 def only_the_timer_he_named_goes():     # "cancel the pasta timer", and only the call to his mother is left
     import pc, tempfile
     t, put = pc.Timers(Path(tempfile.mkdtemp()) / "timers.json", lambda *a: None), []
@@ -1636,6 +1652,7 @@ TESTS += (a_page_in_a_usual_window_sends_with_enter,)
 TESTS += (a_first_part_never_needs_a_yes, a_project_of_t3_code_that_he_did_not_name_is_shown_first)
 TESTS += (dictation_opens_once, dictation_passed_on_in_pieces, dictation_cannot_answer)
 TESTS += (speech_noticed_while_checking_a_yes, a_long_warning_in_a_coloured_target_is_heeded, a_file_goes_only_where_he_agreed,)
+TESTS += (the_corners_are_no_yes_to_a_building, list_edits_ask_while_sharing,)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 TESTS = TESTS[int(HALF[-1]) - 1::2] if HALF[-1:].isdigit() else TESTS         # talk1 and talk2: every other one of them, because all of them together take longer than one test may
 side = [threading.Thread(target=lambda f=f: came.update({f: f()}), daemon=True) for f in CALLS if f in TESTS]; [t.start() for t in side]; [t.join(90) for t in side]        # mostly waiting, so side by side

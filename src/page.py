@@ -3131,14 +3131,15 @@ class Page(Window):
         except comtypes.COMError:
             return False
 
-    def chars(self, text, sure=False, stay=None, between=None):
+    def chars(self, text, sure=False, stay=None, between=None, *, delivered=None):
         """sure: whoever calls has just seen the cursor in the right box. stay: check before each letter. With between, use that check after the first letter of the piece.
+        delivered runs once per complete character, even if waiting for a modifier made the check run twice.
         Every letter is taken before the next one goes. Left in the window's queue, they would come after the enter that is handed over behind them.
         With ctrl, alt or the Windows key down a letter is none: one that he holds, one that hangs in the browser, or the one of a shortcut that another part of the app presses there at this moment."""
         sure or self.aimed()
         self.stir()
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
-        some = 1 if his or stay or between else 20
+        some = 1 if his or stay or between or delivered else 20
         for n in range(0, len(text), some):
             if self.quit() and not over:
                 raise Stop("he said stop in the middle of the text")
@@ -3164,6 +3165,8 @@ class Page(Window):
                 raise
             if not taken:
                 raise Deaf("the window stopped taking letters, so perhaps not all of the text has arrived")
+            if delivered:
+                delivered()
         if taken:
             native.FED[self.at["window_id"]] = time.perf_counter()
 

@@ -997,7 +997,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
 
     # ---- words he says --------------------------------------------------------
     CLEAR = re.compile(r"(?:(?:clear|erase|remove|wipe|delete|hide|get rid of|take (?:away|off|down)|close) (?:off )?(?:all )?(?:of )?(?:the|that|this|your|those|these|all|every|all the|all those)? ?"
-                       r"(?:drawings?|board|white ?board|diagram|annotations?|marks?|markings?|lines|circles?|scribbles?|sketch|doodles?)(?: (?:off|from) (?:the|my) screen)?|clean (?:the|my) screen|(?:clear|wipe) (?:the|my) screen|stop drawing)")
+                       r"(?:drawings?|board|white ?board|diagram|annotations?|marks?|markings?|scribbles?|sketch|doodles?)(?: (?:off|from) (?:the|my) screen)?|clean (?:the|my) screen|(?:clear|wipe) (?:the|my) screen|stop drawing)")
     LAST = re.compile(r"(?:undo|undo (?:that|it)|erase (?:that|it|the last one)|(?:take|wipe) (?:that|it) (?:off|away)|remove (?:that|it)|clear (?:that|it|this)|get rid of (?:that|it))")
     # Looser: "just take that off my screen", "get rid of the arrow", "you can hide it now". Only while something of ours is up, and only if all of it is understood.
     OFF = r"(?: (?:(?:off|from|on)(?: of)? (?:the|my|this) screen|(?:that |which )?you(?:'ve)? (?:just )?(?:drew|drawn|made|wrote|put)(?: (?:there|up|here|on (?:the|my) screen))?|again|already))*(?: any ?more)?"
@@ -1005,7 +1005,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             re.compile(r"(take|get|wipe|clear) (.+?) (?:off|away|down)(?: (?:of |from )?(?:the|my|this) screen)?" + OFF), re.compile(r"(make) (.+?) (?:go away|disappear|vanish)" + OFF)]
     PRONOUN = re.compile(r"it|that|this|that thing|this thing|(?:all (?:of )?)?(?:that|this|it|them|those|these)(?: stuff| things)?|everything")
     # What he calls the shapes that we draw. The page can have these as well, so they only count while we have one up.
-    CALLED = {"ring": "circles?|rings?", "ellipse": "circles?|ovals?", "mark": "highlights?|highlighting|highlighter", "underline": "underlines?|underlining|lines?", "point": "arrows?|pointer", "arrow": "arrows?|lines?", "text": "writing|text|words|title",
+    CALLED = {"ring": "circles?|rings?", "ellipse": "circles?|ovals?", "mark": "highlights?|highlighting|highlighter", "underline": "underlines?|underlining|lines?", "point": "arrows?|pointer", "arrow": "arrows?|lines?", "line": "lines?", "text": "writing|text|words|title",
               "note": "notes?|writing", "chart": "chart|graph", "math": "formula|equation|math", "cross": "cross", "tick": "ticks?|checkmarks?", "badge": "numbers?", "box": "box|boxes", "spot": "spotlight", "flow": "boxes|arrows?|writing"}
     OURS = re.compile(rf"(?:all (?:of )?)?(?:the |that |this |those |these |your )?(?:(?:little|big|whole|entire|red|green|blue|white|yellow|purple) )?(?:(drawings?|sketch(?:es)?|doodles?|scribbles?|annotations?|markings?|overlay|diagram|flow ?chart|white ?board)|({'|'.join(CALLED.values())}))(?: thing| stuff)?")
     # "show me on the left one", "move the diagram to my other screen". "Put it on the left screen" is about his window.
@@ -1057,6 +1057,11 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             return dict(do="draw", clear=True)
         fits = {k for k, names in self.CALLED.items() if re.fullmatch(names, name[2])}
         if not fits & up or weighty and not (ours or fresh):
+            return None
+        # A line can be an arrow or an underline as well. "The line" is only one of them.
+        if name[2] in ("line", "circle") and sum(x["k"] != "board" for x in self.made) > 1:
+            return None
+        if name[2] in ("lines", "circles") and len(up) > 1:
             return None
         # "the arrow" in a drawing that has more in it than arrows is a part of it, and which part is for the brain to say
         whole = up <= fits or re.fullmatch("writing|text|words|chart|graph|formula|equation|math", name[2]) and len({x["batch"] for x in self.made}) == 1
