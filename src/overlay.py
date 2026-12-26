@@ -438,7 +438,8 @@ def notice(rows, url=""):
     A notice is words about cookies with a yes or a no right beside them; a recipe is not."""
     found = _known(rows, url) or {}
     if "no" not in found:
-        more = consent.notice(rows) or {}       # with the words of other languages, but only where he can plainly say yes and plainly say no: a recipe that uses cookies can be saved
+        # The multilingual reader can supply a no only beside a yes from either reader.
+        more = consent.notice(rows, require=("no",) if "yes" in found else ("no", "yes")) or {}
         no = more.get("no")
         # the English ones are all known here: "Reject marketing cookies" and "Do not sell my data" leave the rest on
         if no and ("yes" in more or "yes" in found) and not SOFT.fullmatch(plain(no["label"])) and not leaves(no, url) and not re.match(r"(?:i )?(?:reject|decline|refuse|deny|do not|don t|opt|disable|turn)\b", plain(no["label"])):

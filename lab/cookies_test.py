@@ -434,6 +434,11 @@ def two_questions():
 
 
 def quickly():
+    # Only the multilingual reader sees this no. The yes can come from either reader.
+    for answer, want in (("B 全て同意", True), ("B Fine", True), ("B! 全て同意", False), ("B Details", False)):
+        rows = rows_in("T We use cookies to improve our website. | B すべて拒否 | " + answer)[0]
+        found = overlay.notice(rows, URL) or {}
+        check(f"a Japanese no with {answer}", (found.get("no") is rows[1] and found.get("yes") is rows[2]) if want else "no" not in found, found)
     page = rows_in(BEFORE)[0] * 60
     for r in page:
         overlay.kind(r["label"])

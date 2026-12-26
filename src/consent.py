@@ -95,10 +95,14 @@ def tells(words):
     return any(x in low for x in HINTS) and bool(NOTICE.search(words))
 
 
-def notice(rows):
+def notice(rows, *, require=()):
     """The buttons of a cookie notice, by what they do: no, more, save, yes, close. Nothing if there is no notice.
     A notice is words about cookies with a yes or a no right beside them; a recipe is not."""
     does = {n: k for n, r in enumerate(rows) if r["role"] in PRESS and r.get("web", True) and r.get("enabled") is not False for k in [kind(r["label"])] if k}
+    # Check the caller's required buttons before scanning the surrounding text
+    # for each candidate. A long list may have thousands of identical buttons.
+    if require and not set(require).issubset(does.values()):
+        return None
     words, best = [r["label"] if r["role"] not in ("Hyperlink", "Edit") else "" for r in rows], None
     says = {}                                   # looked at once each, and only near a yes or a no
     for n, k in does.items():
