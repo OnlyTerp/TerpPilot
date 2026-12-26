@@ -185,7 +185,11 @@ More: [Drawing and teaching](DRAW.md).
 
 ## It gets others to work
 
-Try “Watch my sessions until I tell you to stop” or “Handle my sessions while I’m gone.” TerpPilot checks the connected apps locally between changes. If they stop answering, it waits up to a minute between checks until they come back. It can take another request meanwhile. For a single app, try “Watch this window until I say stop.” If the page changes to another address, it stops watching.
+Try “Watch my sessions until I tell you to stop.” On Windows, this simple watch counts new requests for your attention and reports when a session you saw working finishes. It uses the status lists from your connected apps. It can keep reporting changes if the planner goes offline. It doesn’t ask the planner to read or answer a conversation.
+
+For active work, try “Handle my sessions while I’m gone.” This uses the planner when something changes. A request to watch for a specific event also uses the planner. Your normal approvals still apply.
+
+Between changes, TerpPilot checks locally. If an app stops answering, it waits up to a minute between checks until it comes back. You can give another command meanwhile. To watch a single window, try “Watch this window until I say stop.” If the page changes to another address, TerpPilot stops watching.
 
 You can have one watch at a time. The bar shows when it’s watching. Say or type **Stop**, press **Stop** on the bar, or hang up to end it. If the call goes quiet and ends by itself, the watch stays with the running app. Quitting TerpPilot clears it. An approval still needs your answer.
 

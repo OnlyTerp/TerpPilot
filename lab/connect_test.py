@@ -56,6 +56,87 @@ def helper():
     ad.close(); check("the first try fails, the next one starts it anew", "update" in said[0] and said[1:] == [[], []], said)
 
 
+def codex_status():
+    """Codex's index and last-turn summaries, with the ordinary hub and watch. No helper or real threads."""
+    import horizon
+    from agent_connect.hub import Hub
+    from types import SimpleNamespace as Fake
+    from unittest.mock import patch
+    now, calls, turns = int(time.time()), [], {}
+    rows = [dict(id=f"thread-{i}", updatedAt=now - i, status=dict(type="active")) for i in range(1, 101)]
+    def call(method, params, timeout):
+        if method == "thread/list":
+            assert params["useStateDbOnly"]
+            return dict(data=rows[:params["limit"]])
+        calls.append((method, params["threadId"], timeout))
+        if method == "thread/read":
+            assert not params["includeTurns"]
+            return dict(thread=dict(status=dict(type="notLoaded")))
+        assert method == "thread/turns/list" and params["itemsView"] == "summary" and params["limit"] == 1
+        return turns.get(params["threadId"], dict(data=[dict(status="inProgress")]))
+    ad = codex.CodexAdapter()
+    ad._server = lambda: Fake(call=call)
+    hub = Hub({"codex": ad})
+    try:
+        part = Fake(fresh=0, known=[], look=lambda wait: hub.list(limit=80, wait=wait))
+        session = Fake(host=Fake(addons={"agents": part}), terppilot=Fake(steps=[], written=[]))
+        watch = horizon.Watch(1, "Watch my sessions until I tell you to stop", "sessions", session)
+        check("80 explicitly active threads need no individual reads", len(watch.last["codex"]) == 80
+              and all(r[1] == "working" for r in watch.last["codex"]) and not calls)
+        rows[12]["status"]["type"] = rows[79]["status"]["type"] = "notLoaded"
+        check("the desktop's 13th and 80th turns are still working", watch.seen(session) == watch.last and len(calls) == 2)
+        for partial in ({}, dict(data=[]), dict(data=[{}])):
+            turns["thread-13"] = partial
+            try:
+                watch.seen(session)
+            except ConnectionError:
+                continue
+            check("a partial reply cannot replace the busy observation", False, partial)
+        turns["thread-13"] = dict(data=[dict(status="completed")])
+        got = watch.seen(session)
+        check("the 13th thread finishing after partial reads produces one watch alert", watch.notice(got) == "One session finished.")
+        watch.last = got
+        check("the same finish is not announced twice", not watch.notice(watch.seen(session)))
+    finally:
+        hub.close()
+
+    calls.clear()
+    for row in rows:
+        row["status"]["type"] = "notLoaded"
+    check("one summary per desktop thread, through the resolve limit", len(ad.list(100)) == 100 and len(calls) == 100)
+    calls.clear()
+    clock = Fake(time=time.time, monotonic=lambda: len(calls) * .6)
+    with patch.object(codex, "time", clock):
+        try:
+            ad.list(80)
+        except ConnectError:
+            check("slow summary reads share a single budget", len(calls) == 3 and
+                  all(0 < call[2] <= 1.5 - i * .6 for i, call in enumerate(calls)), calls)
+        else:
+            check("a timed-out scan is not a successful list", False)
+
+    # Only unchanged, verified completions may be skipped when a scan resumes.
+    turns.update({r["id"]: dict(data=[dict(status="completed")]) for r in rows[:5]})
+    marks = {r["id"]: 1 for r in rows[:5]}
+    calls.clear()
+    with patch.object(ad, "_stamp", lambda r: marks[r["id"]]), patch.object(codex, "time", clock):
+        try:
+            ad.list(5)
+        except ConnectError:
+            pass
+        else:
+            check("partial completions are not published", False)
+        calls.clear()
+        got = ad.list(5)
+        check("a slow check can resume without rereading unchanged finished turns",
+              len(got) == 5 and [c[1] for c in calls] == ["thread-4", "thread-5"], calls)
+        calls.clear()
+        marks["thread-2"] += 1
+        del turns["thread-2"]
+        check("a changed rollout invalidates a completion even in the same second",
+              ad.list(5)[1]["state"] == "working" and len(calls) == 1, calls)
+
+
 if __name__ == "__main__":
-    chat(); helper()
+    chat(); helper(); codex_status()
     print("\nWRONG: " + "; ".join(bad) if bad else "\nall right"); sys.exit(bool(bad))

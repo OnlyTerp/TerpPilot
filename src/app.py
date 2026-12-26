@@ -3600,6 +3600,24 @@ class Session:
                 turns = 8 if early or errand and (errand.waits or getattr(errand, "phone", False)) else LOCAL_TURNS
 
                 def go():
+                    nonlocal goal
+                    ahead = head
+                    if head and turns is LOCAL_TURNS and not ours:
+                        # This request may need neither the window nor a planner. The first
+                        # words in the queue can already have been replaced, even from "".
+                        with head.lock:
+                            heard = head.text
+                        if heard is None:
+                            return None
+                        if horizon.status_only(heard, starting=True):
+                            self.terppilot.halted = self.terppilot.gone()
+                            while True:
+                                heard, sure = self.all_said(head, heard, slow)
+                                if not heard or self.terppilot.halted or self.terppilot.gone():
+                                    return None
+                                if sure:
+                                    break
+                            goal, ahead = heard, None
                     ready = getattr(about, "ready", None)       # a watch knows more than the window: which tab, and whether it is still so
                     mode = horizon.watching(goal) if turns is LOCAL_TURNS else ""
                     if returning and returning.error:
@@ -3621,7 +3639,7 @@ class Session:
                         return dict(status="error", say="The window this was for is gone, so I did nothing.")
                     return self.terppilot.run(goal, page, turns, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
                                            **(dict(returning=returning) if returning else {}),
-                                           **(dict(head=lambda known: self.all_said(head, known, slow)) if head else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
+                                           **(dict(head=lambda known: self.all_said(head, known, slow)) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
                                            **(dict(second=lambda: self.right_words(more)) if more and not self.alone and (head or upto == "whole") else {}))
                 if not ours:
                     deck.left.clear()           # what a watch, another agent or he himself has left behind is not this request's
