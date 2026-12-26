@@ -27,7 +27,7 @@ enum ChessMatch {
     // "On your fifth move develop a knight" gives advice within the game.
     private static let adviceAt = Rule(#"(?:\b(?:and|but|then)|[,;]) +on \#(endpoint),? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check|play|push|use|try)\b)"#, .caseInsensitive)
     private static let onMove = Rule(#"\bon (?:the |my |your )?(?:\#(number)[- ]){1,5}move\b"#, .caseInsensitive)
-    private static let handBack = Rule(#"\b(?:and|then) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:take over|play (?:the )?rest)|hand (?:it|control) back)\b"#, .caseInsensitive)
+    private static let handBack = Rule(#"\b(?:and|then|but) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:then )?(?:take over|play|finish|continue)(?! (?:the )?next (?:chess )?(?:game|match)\b)|hand (?:it|control) back)\b|\b(?:end|start|beginning|middle) of (?:the |this |my )?(?:opening|middle ?game|end ?game|first (?:part|half|phase))\b"#, .caseInsensitive)
     private static let tactic = Rule(#"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) \#(endpoint)"#, .caseInsensitive)
     private static let carryOut = Rule(#"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b"#, .caseInsensitive)
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
