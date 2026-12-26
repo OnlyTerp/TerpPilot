@@ -77,7 +77,7 @@ struct Preferences: Codable, Equatable {
     var skillDestination: String? {
         let provider: String, model: String
         switch brain {
-        case .apple: return "Apple Intelligence"
+        case .apple: return brain.supportsLocalTools ? "Apple Intelligence" : nil
         case .chatgpt: provider = "ChatGPT"; model = chatgptModel.isEmpty ? "auto" : chatgptModel
         case .claude: provider = "Claude Code"; model = claudeModel
         case .anthropic: provider = "Anthropic"; model = claudeModel

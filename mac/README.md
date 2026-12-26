@@ -209,6 +209,8 @@ The rules are in the app's code. No model can change them, and no text on a page
 
 ### Optional local MCP tools
 
+The built-in **On this Mac** planner uses Apple Intelligence and cannot call MCP tools. Switching to it stops any servers TerpPilot started and cancels pending approvals. Your configuration stays in place. If you choose another planner later, review and start each server again. **Other agents** is a separate setting for incoming requests.
+
 If you already use an MCP server that talks over standard input and output, you can let TerpPilot call specific tools. In **Settings → MCP tools**, find the path for `mcp.json`. Create a JSON array there. This example shows the format. Replace the command and tool names with those of a program you trust.
 
 ```json
@@ -229,6 +231,8 @@ Choose **Reload** to read the file. Review the program, arguments and tools befo
 By default only names in both `tools` and `readOnly` are available. Set `allowWrite` to true to permit other names in `tools`. Your model sees the available names and parameter names. Every call needs a separate click to send the displayed arguments to the server. Its text response goes to your model. Guests and passive watches cannot call tools. Reloading the file, locking the Mac or quitting ends access. A stopped or interrupted call may already have changed something. Check the result before trying again.
 
 ### Optional local skills
+
+The **On this Mac** planner uses Apple Intelligence and cannot search or read local skills. Switching to it cancels pending guide requests and unloads the index. Your files stay in place. Choose a supported planner and load the guides again to use them.
 
 To give the planner a reference guide, open **Settings → Local skills**. Create the folder shown there and put one `SKILL.md` file in each subfolder. For example, save a short review checklist in `calendar/SKILL.md`. Use plain UTF-8 text. Keep the instructions under 5,000 bytes and leave secrets out.
 

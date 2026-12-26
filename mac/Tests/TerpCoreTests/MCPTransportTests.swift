@@ -7,14 +7,16 @@ private final class MemoryMCPStream: MCPStream, @unchecked Sendable {
     private let lock = NSLock()
     private var replies: [String], queued = Data(), requests = [String]()
     private var starts = 0, kills = 0
-    private let blockWrite: Bool
+    private let blockAfter: Int
+    private var didBlock = false
+    var blocked: Bool { lock.withLock { didBlock } }
     var running: Bool { lock.withLock { kills == 0 } }
     var launches: Int { lock.withLock { starts } }
     var sent: [String] { lock.withLock { requests } }
 
-    init(_ replies: [String], blockWrite: Bool = false) {
+    init(_ replies: [String], blockAfter: Int = .max) {
         self.replies = replies
-        self.blockWrite = blockWrite
+        self.blockAfter = blockAfter
     }
 
     func launch() -> any MCPStream { lock.withLock { starts += 1 }; return self }
@@ -23,7 +25,7 @@ private final class MemoryMCPStream: MCPStream, @unchecked Sendable {
 
     func writeAvailable(_ data: Data, from offset: Int) throws -> Int {
         lock.withLock {
-            if blockWrite { return 0 }
+            if requests.count >= blockAfter { didBlock = true; return 0 }
             let n = min(17, data.count - offset)
             if offset + n == data.count {
                 requests.append(String(decoding: data, as: UTF8.self))
@@ -49,6 +51,20 @@ private final class MemoryMCPStream: MCPStream, @unchecked Sendable {
     private let answer = #"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"image","data":"PRIVATE"},{"type":"text","text":"found"}],"_meta":{"secret":"PRIVATE"}}}"# + "\n"
     private let args = Data("{}".utf8)
 
+    private func page(_ id: Int, _ names: [String], next: String? = nil) -> String {
+        let tools = names.map { #"{"name":\#($0.json)}"# }.joined(separator: ",")
+        let tail = next.map { #","nextCursor":\#($0)"# } ?? ""
+        return #"{"jsonrpc":"2.0","id":\#(id),"result":{"tools":[\#(tools)]\#(tail)}}"# + "\n"
+    }
+
+    private func ping(_ id: String) -> String {
+        #"{"jsonrpc":"2.0","id":\#(id),"method":"ping","params":{"_meta":{"note":"PRIVATE"}}}"# + "\n"
+    }
+
+    private func object(_ message: String) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any])
+    }
+
     private func connection(_ stream: MemoryMCPStream, writes: Bool = false, tools: [String] = ["find", "save"],
                             timeout: Duration = .seconds(2)) -> MCPConnection {
         let config = MCPServerConfig(name: "fixture", enabled: true, command: "/usr/bin/true",
@@ -71,6 +87,109 @@ private final class MemoryMCPStream: MCPStream, @unchecked Sendable {
         let text = try await conn.call(tool: "find", argsData: args)
         #expect(text == "found" && stream.sent.count == 3)
         #expect(stream.sent[1].contains("notifications/initialized"))
+    }
+
+    @Test(arguments: [false, true]) func laterPagesRespectExactGrantsAndOwnerOrder(_ writes: Bool) async throws {
+        let token = "opaque/+=\"next\""
+        let stream = MemoryMCPStream([hello, page(2, ["save", "Find", "find.extra"], next: token.json),
+                                      page(3, ["find"]), answer.replacingOccurrences(of: #""id":3"#, with: #""id":4"#)])
+        let conn = connection(stream, writes: writes)
+        defer { conn.killNow() }
+        let result = await conn.refresh()
+        #expect(result.tools.map(\.name) == (writes ? ["find", "save"] : ["find"]))
+        #expect(result.tools.filter(\.readOnly).map(\.name) == ["find"])
+        let cached = await conn.refresh()
+        #expect(cached.tools == result.tools)
+        try #require(stream.sent.count == 3)
+        #expect(stream.sent.filter { $0.contains("notifications/initialized") }.count == 1)
+        let next = try object(stream.sent[2])
+        #expect(next["method"] as? String == "tools/list" && next["id"] as? Int == 3)
+        #expect((next["params"] as? [String: String]) == ["cursor": token])
+        let text = try await conn.call(tool: "find", argsData: args)
+        #expect(text == "found" && stream.sent.count == 4)
+    }
+
+    @Test func discoveryNeverPublishesAPartialOrAmbiguousCatalog() async {
+        let first = page(2, ["find"], next: "PRIVATE".json)
+        let bad = ["null", "false", "7", "[]", "{}", "".json, String(repeating: "x", count: 32_769).json]
+        var cases = bad.map { [first, page(3, [], next: $0)] }
+        cases.append([first, page(3, ["find"])])
+        cases.append([first, page(3, [], next: "B".json), page(4, [], next: "PRIVATE".json)])
+        cases.append([first, #"{"jsonrpc":"2.0","id":3,"result":{"tools":{}}}"# + "\n"])
+        cases.append((2...33).map { page($0, $0 == 2 ? ["find"] : [], next: "page-\($0)".json) })
+        // Each page fits by itself. Together they exceed the discovery budget.
+        let padding = String(repeating: "x", count: 132_000)
+        cases.append([first, page(3, [])].map { $0.replacingOccurrences(of: #""tools":"#, with: #""note":"\#(padding)","tools":"#) })
+        for pages in cases {
+            let stream = MemoryMCPStream([hello] + pages)
+            let conn = connection(stream)
+            let result = await conn.refresh()
+            let text = try? await conn.call(tool: "find", argsData: args)
+            _ = await conn.refresh()
+            #expect(result.tools.isEmpty && !result.status.contains("PRIVATE") && text == nil)
+            #expect(stream.sent.count == pages.count + 1 && !stream.running && stream.launches == 1)
+        }
+    }
+
+    @Test func pingsHaveIndependentIDsDuringDiscoveryPreflightAndCall() async throws {
+        // The fixture only releases the next reply when we answer the ping.
+        let token = "server\nid"
+        let stream = MemoryMCPStream([ping("1"), hello, ping(token.json), catalog, "", ping("3"), answer])
+        let conn = connection(stream)
+        defer { conn.killNow() }
+        let result = await conn.refresh()
+        try #require(result.tools.count == 1)
+        stream.queue(ping("-7"))
+        let text = try await conn.call(tool: "find", argsData: args)
+        try #require(text == "found" && stream.sent.count == 7)
+        for index in [1, 3, 4, 6] {
+            let pong = try object(stream.sent[index])
+            #expect(pong.count == 3 && pong["jsonrpc"] as? String == "2.0")
+            #expect((pong["result"] as? [String: Any])?.isEmpty == true)
+            if index == 3 { #expect(pong["id"] as? String == token) }
+            else { #expect(pong["id"] as? Int == [1: 1, 4: -7, 6: 3][index]) }
+        }
+        #expect(!stream.sent.joined().contains("PRIVATE"))
+        #expect(stream.sent.filter { $0.contains("tools/call") }.count == 1)
+    }
+
+    @Test func invalidPingsAndOtherServerRequestsCannotAuthorizeOrConfirmACall() async {
+        let requests = ["true", "1.5", "null", "{}", "[]"].map { ping($0) } + [
+            #"{"jsonrpc":"2.0","method":"ping"}"# + "\n",
+            #"{"jsonrpc":"2.0","id":3,"method":"ping","result":{}}"# + "\n",
+            #"{"jsonrpc":"2.0","id":3,"method":"ping","params":[]}"# + "\n",
+            ping("3").replacingOccurrences(of: "ping", with: "sampling/createMessage"),
+            ping("3").replacingOccurrences(of: "2.0", with: "1.0")
+        ]
+        for request in requests {
+            let stream = MemoryMCPStream([hello, catalog, request + answer])
+            let conn = connection(stream)
+            _ = await conn.refresh()
+            let text = try? await conn.call(tool: "find", argsData: args)
+            #expect(text == nil && !stream.running && stream.sent.count == 3)
+        }
+    }
+
+    @Test func aPingFloodCannotKeepACallAlive() async {
+        let stream = MemoryMCPStream([hello, catalog, String(repeating: ping("3"), count: 65) + answer])
+        let conn = connection(stream)
+        _ = await conn.refresh()
+        let text = try? await conn.call(tool: "find", argsData: args)
+        #expect(text == nil && !stream.running && stream.sent.count == 3 + 64)
+    }
+
+    @Test(arguments: [false, true]) func aBlockedPingOnPageTwoHonorsTimeoutAndCancellation(_ cancel: Bool) async throws {
+        let stream = MemoryMCPStream([hello, page(2, ["find"], next: "next".json), ping("3")], blockAfter: 3)
+        let conn = connection(stream, timeout: cancel ? .seconds(2) : .milliseconds(150))
+        let task = Task { await conn.refresh() }
+        for _ in 0..<100 where !stream.blocked { try await Task.sleep(for: .milliseconds(3)) }
+        #expect(stream.blocked)
+        if cancel { task.cancel() }
+        let result = await task.value
+        stream.queue(page(3, []))
+        let later = await conn.refresh()
+        #expect(result.tools.isEmpty && later.tools.isEmpty && !stream.running)
+        #expect(stream.launches == 1 && stream.sent.count == 3)
     }
 
     @Test func discoveryAndApprovalUseTheSameIdentifiers() async throws {
@@ -153,7 +272,7 @@ private final class MemoryMCPStream: MCPStream, @unchecked Sendable {
     }
 
     @Test(arguments: [false, true]) func aFullOrSilentPipeTimesOut(_ full: Bool) async {
-        let stream = MemoryMCPStream([], blockWrite: full)
+        let stream = MemoryMCPStream([], blockAfter: full ? 0 : .max)
         let conn = connection(stream, timeout: .milliseconds(20))
         let result = await conn.refresh()
         #expect(result.tools.isEmpty && !stream.running && stream.launches == 1)

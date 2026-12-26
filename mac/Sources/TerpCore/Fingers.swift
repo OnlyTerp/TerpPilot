@@ -38,6 +38,25 @@ public enum Fingers {
     static let held: [String: (code: CGKeyCode, flag: CGEventFlags)] = ["shift": (56, .maskShift), "ctrl": (59, .maskControl), "control": (59, .maskControl), "alt": (58, .maskAlternate), "option": (58, .maskAlternate), "cmd": (55, .maskCommand), "command": (55, .maskCommand)]
     private static let far: Set<String> = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown", "forwarddelete"]
     private static let same = ["enter": "return", "backspace": "delete", "esc": "escape", "spacebar": "space", "arrowleft": "left", "arrowright": "right", "arrowup": "up", "arrowdown": "down"]
+    /// The AX fallback must restore the pointer, and release a press even
+    /// if Stop arrived during the down event. Hover can open another window.
+    static func fallbackClick(at p: CGPoint, from origin: CGPoint, check: () throws -> Void) throws {
+        func event(_ type: CGEventType, _ point: CGPoint) -> CGEvent? {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+        }
+        guard let up = event(.leftMouseUp, p), let back = event(.mouseMoved, origin) else {
+            throw Trouble("I couldn't prepare the mouse release")
+        }
+        try check()
+        try send(event(.mouseMoved, p))
+        defer { try? send(back) }
+        Thread.sleep(forTimeInterval: 0.012)
+        try check()
+        try send(event(.leftMouseDown, p))
+        defer { try? send(up) }
+        Thread.sleep(forTimeInterval: 0.012)
+    }
+
     /// "W + Shift" as the names of keys, or nothing if one of them does not exist.
     public static func keys(_ text: String) -> [String]? {
         let all = text.lowercased().split(whereSeparator: { $0 == "+" || $0 == "," || $0.isWhitespace }).map { same[String($0)] ?? String($0) }
@@ -63,14 +82,17 @@ public enum Fingers {
             try rest(0.03)
         case .drag(let all, let seconds, let right):
             guard let from = all.first, all.count > 1 else { throw Trouble("a drag needs two places") }
-            try mouse(.mouseMoved, from); try rest(0.04); try mouse(right ? .rightMouseDown : .leftMouseDown, from, right)
+            try check()
+            try mouse(.mouseMoved, from); try rest(0.04)
+            try check()
+            try mouse(right ? .rightMouseDown : .leftMouseDown, from, right)
             var at = from
             defer { try? mouse(right ? .rightMouseUp : .leftMouseUp, at, right) }
             try rest(0.06)
             let long = max(0.15, min(10, seconds)) / Double(all.count - 1)
             for (a, b) in zip(all, all.dropFirst()) {
                 let n = max(6, Int(long / 0.012))
-                for i in 1...n { let f = Double(i) / Double(n); at = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f); try mouse(right ? .rightMouseDragged : .leftMouseDragged, at, right); try rest(long / Double(n)) }
+                for i in 1...n { try check(); let f = Double(i) / Double(n); at = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f); try mouse(right ? .rightMouseDragged : .leftMouseDragged, at, right); try rest(long / Double(n)) }
             }
             try rest(0.08)                                   // some let go only of what lies still
         case .turn(let dx, let dy):

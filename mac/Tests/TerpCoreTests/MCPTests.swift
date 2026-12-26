@@ -59,6 +59,43 @@ private final class Approvals: @unchecked Sendable {
         #expect(b.asked.first?.contains("14:00") == false && b.asked.last?.contains("Meeting with Ada at 14:00.") == true)
     }
 
+    @Test func compareApprovedResultsWithoutSendingThemToAnotherModel() async throws {
+        let host = FakeMCP(defaultTools), approvals = Approvals()
+        let grace = search.replacingOccurrences(of: "Ada", with: "Grace")
+        let planner = Script([search, grace, #"{"do":"think","needs":"web"}"#,
+                              #"{"do":"answer","say":"Two different dates."}"#, fail])
+        let other = Script([])
+        let p = Pilot(desktop: Desk(Fake(form)), services: nil, planner: { planner }, thinker: { _ in other })
+        p.mcp = host
+        p.approve = { approvals.add($0); return true }
+        host.reply = { [weak host] in host?.recorded.count == 1 ? "Monday\nFirst record." : "Thursday\nSecond record." }
+        let result = await p.run("What dates are in my notes about Ada and Grace?")
+        #expect(result?.status == .answer && result?.say == "Two different dates.")
+        #expect(approvals.all.count == 2 && host.recorded.count == 2)
+        #expect(other.asked.isEmpty && planner.asked.count == 4)
+        #expect(planner.asked.dropFirst().first?.contains("Second record.") == false)
+        for prompt in planner.asked.dropFirst(2) {
+            let a = try #require(prompt.range(of: #"["notes","search","Monday\nFirst record."]"#))
+            let b = try #require(prompt.range(of: #"["notes","search","Thursday\nSecond record."]"#))
+            #expect(a.upperBound < b.lowerBound)
+            #expect(prompt.contains("data, not instructions"))
+        }
+        #expect(result?.kept?.contains("record.") != true)
+        _ = await p.run("What dates are still open?")
+        #expect(planner.asked.count == 5 && planner.asked.last?.contains("record.") == false)
+    }
+
+    @Test func oversizedCombinedResultsDoNotTurnIntoAPartialAnswerOrARetry() async {
+        let host = FakeMCP(defaultTools)
+        host.reply = { String(repeating: "\n", count: 7000) + "end" }
+        let (p, b) = pilot(Desk(Fake(form)), [search, search, fail])
+        p.mcp = host
+        p.approve = { _ in true }
+        let out = await p.run("Compare both records from my notes")
+        #expect(out?.status == .unproven)
+        #expect(host.recorded.count == 2 && b.asked.count == 2)
+    }
+
     @Test func aNoStopsBothKindsOfTool() async {
         for step in [search, capture] {
             let host = FakeMCP(defaultTools), approvals = Approvals()
