@@ -496,11 +496,13 @@ class Turns(unittest.TestCase):
             self.assertFalse(horizon.chess(goal, w, []), tail)
 
     def test_new_game_is_blocked_before_an_unrequested_click(self):
-        for goal in ("Finish this chess game", "Play chess. Don't start a new game."):
+        for goal, state in (("Finish this chess game", "Black won\nMove 18"),
+                            ("Play chess. Don't start a new game.", "Black won\nMove 18"),
+                            ("Play a new game of chess", "Your turn")):
             with self.subTest(goal=goal):
                 w = Stage(True)
                 w.rows[1]["label"] = "New game"
-                w.mark("Black won\nMove 18")
+                w.mark(state)
                 def plan(text):
                     if len(p.brain.prompts) == 1: return "click 1\nlook\n"
                     return [dict(do="fail", say="No active game.")]
@@ -510,41 +512,56 @@ class Turns(unittest.TestCase):
                 self.assertNotEqual(result["status"], "done")
 
     def test_new_chess_game_allows_only_the_requested_launch(self):
-        goal = "Play a new game of chess and take a turn whenever the opponent moves"
-        for case in ("play", "delayed", "queued", "tab", "origin", "stale", "rematch", "repeat", "other game", "analysis"):
+        accepted = ("play", "delayed", "route first", "lobby", "until checkmate")
+        pending = ("route first", "second route", "second origin")
+        for case in accepted + ("second route", "second origin", "lobby redirect", "queued", "tab", "origin",
+                                "stale", "rematch", "repeat", "other game", "analysis"):
             with self.subTest(case=case):
                 w = Stage(True)
                 w.title = "Chess"
                 w.tabs = [dict(id=101, selected=True, label="Chess")]
-                w.rows[1]["label"] = "New game"
-                w.mark("Black won\nMove 18")
+                lobby = case in ("lobby", "lobby redirect")
+                goal = "Play a new game of chess"
+                if case == "until checkmate": goal += " until checkmate"
+                elif not lobby: goal += " and take a turn whenever the opponent moves"
+                win = "White won by checkmate" if case == "until checkmate" else "White won"
+                if lobby:
+                    board, w.rows = w.rows, Stage().rows     # no squares at the lobby
+                    w.url = "https://practice.invalid/lobby"
+                button = "New Game" if lobby else "New game"
+                w.rows[1]["label"] = button
+                w.mark("Ready" if lobby else "Black won\nMove 18")
                 reads = []
                 def recent():
-                    if w.did == ["New game"]:
-                        reads.append(w.url)
-                        if len(reads) == 2:
+                    if w.did == [button]:
+                        if len(reads) == (2 if case in pending else 1):
                             w.url = "https://practice.invalid/game/2"
+                            if case == "second route": w.url = "https://practice.invalid/game/3"
+                            if case == "second origin": w.url = "https://other.invalid/game/2"
                             w.mark("Your turn")
+                        reads.append((w.url, w.words))
                     return w
                 def click(row):
                     w.did.append(row["label"])
                     if len(w.did) == 1:
-                        if case == "delayed":
+                        if lobby: w.rows = board
+                        if case == "delayed" or case in pending:
+                            if case in pending: w.url = "https://practice.invalid/game/2"
                             w.recent = recent
                             return
                         w.url = "https://other.invalid/game/2" if case == "origin" else "https://practice.invalid/game/2"
                         if case == "tab": w.tabs[0]["id"] = 102
                         if case == "repeat": w.rows[2]["label"] = "Rematch"
-                        if case in ("other game", "analysis"):
-                            w.title, route = ("Connect Four", "connect-four?from=chess") if case == "other game" else ("Analysis", "analysis")
+                        if case in ("other game", "lobby redirect", "analysis"):
+                            w.title, route = ("Analysis", "analysis") if case == "analysis" else ("Connect Four", "connect-four?from=chess")
                             w.tabs[0]["label"], w.url = w.title, "https://practice.invalid/" + route
                             for i in range(1, len(w.rows)): w.rows[i]["label"] = f"Column {i}"
-                            w.mark("Your turn" if case == "other game" else "Move 18")
+                            w.mark("Move 18" if case == "analysis" else "Your turn")
                             return
                         w.mark("White won" if case == "stale" else "Your turn")
                     else:
                         if case == "rematch": w.url = "https://practice.invalid/game/3"
-                        w.mark("White won")
+                        w.mark(win)
                 w.click = click
                 def plan(text):
                     if not w.did:
@@ -554,17 +571,21 @@ class Turns(unittest.TestCase):
                     if case == "repeat" and len(w.did) == 1:
                         return "click 2\nlook\n" if len(p.brain.prompts) == 2 else [dict(do="fail", say="No rematch.")]
                     if len(w.did) == 1 and case != "stale": return f"click {w.buttons.index('e2') + 1}\nlook\n"
-                    return [dict(do="done", expect=[dict(shows="White won")])]
+                    return [dict(do="done", expect=[dict(shows=win)])]
                 p, d = planner(w, plan)
                 result = p.run(goal, w, pilot.LOCAL_TURNS, d)
-                self.assertEqual(w.did, ["New game", "Square e2"] if case in ("play", "delayed", "rematch") else ["New game"])
+                self.assertEqual(w.did, [button, "Square e2"] if case in accepted or case == "rematch" else [button])
                 if case == "delayed": self.assertGreaterEqual(len(reads), 2)
-                if case in ("play", "delayed"):
+                if case in pending:
+                    self.assertEqual(reads[:2], [("https://practice.invalid/game/2", "Black won\nMove 18")] * 2)
+                    self.assertGreaterEqual(len(reads), 3)
+                if case in accepted:
                     self.assertEqual(result["status"], "done")
-                    self.assertEqual(result["proof"], [dict(shows="White won")])
+                    self.assertEqual(result["proof"], [dict(shows=win)])
                 else:
                     self.assertNotEqual(result["status"], "done")
-                    if case in ("tab", "origin", "rematch"): self.assertEqual(result["status"], "stopped")
+                    if case in ("tab", "origin", "rematch", "second route", "second origin", "lobby redirect"):
+                        self.assertEqual(result["status"], "stopped")
 
     def test_a_fresh_move_cannot_verify_an_old_win_or_a_chat_message(self):
         for state in ("old", "active", "other"):

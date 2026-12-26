@@ -703,7 +703,8 @@ def table_ply(window):
 
 NEW_GAME = re.compile(
     r"(?:(?:can|could|would) you )?(?:please )?play (?:a |one )?new (?:game(?: of chess)?|(?:chess|lichess) (?:game|match))"
-    r"(?: for me)?(?: as (?:white|black))?(?: please)?[.!?]?", re.I)
+    r"(?: for me)?(?: as (?:white|black))?"
+    rf"(?: (?:until|till) (?:{OWNER_STOP}|{GAME_END}))?(?: please)?[.!?]?", re.I)
 START_GAME = re.compile(r"(?:(?:start|play) (?:a )?)?new (?:chess )?(?:game|match)|play again|rematch", re.I)
 BOARD_SQUARE = re.compile(r"(?:square )?(?:[a-h][1-8])", re.I)
 
@@ -738,7 +739,11 @@ class Match:
         request = order(goal)
         if recurring := RECURRING_TURN.fullmatch(request):
             request = recurring["game"]
-        self.start = bool(self.earlier and not (self.ours or self.theirs) and NEW_GAME.fullmatch(request))
+        # A lobby has no final score. Explicit permission works there too,
+        # but never on an in-progress board or an incomplete observation.
+        available = self.earlier or not (self.high or self.ply or self.cues)
+        self.start = bool(available and not (self.ours or self.theirs) and not getattr(window, "partial", False)
+                          and NEW_GAME.fullmatch(request))
         self.launching = self.lost = False
         self.bound |= self.start
 
@@ -750,16 +755,32 @@ class Match:
     def wait_for_board(self, window, view, stopped, read):
         # A browser can keep the previous final score for a few frames.
         # Never click twice, ask the model or follow a second navigation.
-        for _ in range(18):
-            if target(window) != self.where or decisions(board_text(window)) != self.earlier:
-                break
-            if stopped():
+        arrived = None
+        for attempt in range(19):
+            here = target(window)
+            if not same_site(self.where, here) or (arrived is not None and arrived != here) or stopped():
                 return None
+            if here != self.where:
+                arrived = here
+            lines = board_text(window)
+            outcome = decisions(lines)
+            if (outcome and outcome != self.earlier) or attempt == 18:
+                break
+            if not outcome and not getattr(window, "partial", False):
+                _, _, ours, theirs, _ = self.status(lines)
+                if ours != theirs and self.has_squares(window):
+                    break
             time.sleep(.08)
             if stopped():
                 return None
             view = read()
         return view
+
+    @staticmethod
+    def has_squares(window):
+        return len({row["label"].lower().strip()[-2:] for row in getattr(window, "rows", {}).values()
+                    if row.get("role") in ("Button", "Hyperlink") and not row.get("is_password")
+                    and BOARD_SQUARE.fullmatch((row.get("label") or "").strip())}) >= 2
 
     @staticmethod
     def status(lines):
@@ -790,10 +811,7 @@ class Match:
             self.__init__(window)
             # A banner saying "Your turn" or "Move 18" also appears on
             # other games and replay pages. Require chess controls as well.
-            squares = {row["label"].lower().strip()[-2:] for row in getattr(window, "rows", {}).values()
-                       if row.get("role") in ("Button", "Hyperlink") and not row.get("is_password")
-                       and BOARD_SQUARE.fullmatch((row.get("label") or "").strip())}
-            self.lost = bool(self.earlier) or self.ours == self.theirs or len(squares) < 2
+            self.lost = bool(self.earlier) or self.ours == self.theirs or not self.has_squares(window)
             return False
         if self.where != target(window):
             if not self.bound:        # the owner can ask to open the game first
