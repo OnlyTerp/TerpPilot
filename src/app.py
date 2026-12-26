@@ -350,7 +350,8 @@ class Session:
         self.pictures, self.terppilot = 0, None
         self.host = Host(self).load()
         handless and self.host.note(f"{handless} Everything that needs no window works.")
-        self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()])      # a yes or a no is heard without any help
+        self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()],
+                                               sharing=lambda: self.state == "live" and self.mode not in ("hold", "dictate"))      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()
         self.voice, up, broke, self.spare = speech.make(self.on_voice, push), {}, {}, spare.Spare(self)
