@@ -54,7 +54,7 @@ class Silent:
 
 class LocalVoice(Silent):
     """Talks sentence by sentence, so it starts at once however long the answer is."""
-    kind, want, engine = "local", None, None
+    kind, want, engine, halt = "local", None, None, None
     pace = 0.0                                  # the seconds this voice needs to make a letter, as last measured. 0: not known yet
     quick = 0.0                                 # and how many of them it says in a second
     english = True                              # was that a voice that is given everything in English words? See Reader.wav
@@ -128,6 +128,7 @@ class LocalVoice(Silent):
                 return
             with self.lock:
                 before = next((self.saying[i - 1][1] if i else "" for i, s in enumerate(self.saying) if s[0] == n), None)
+                halt = self.halt = threading.Event() if before is not None and isinstance(engine, Server) else None
             if before is None:                  # hushed meanwhile
                 continue
             try:
@@ -143,8 +144,10 @@ class LocalVoice(Silent):
                     self.spoke(n, True)
                     continue
                 try:
-                    wav = mine.wav(line, whole)
+                    wav = mine.wav(line, whole, halt=halt) if isinstance(mine, Server) else mine.wav(line, whole)
                 except Exception as e:
+                    if halt and halt.is_set():
+                        continue
                     if mine is not engine or isinstance(engine, Engine):
                         raise
                     self.on_event("note", f"{engine.title} failed, so Windows' own voice talks now: {e!r}"[:300])
@@ -189,6 +192,8 @@ class LocalVoice(Silent):
         with self.lock:
             was, self.saying, self.ahead["cut"] = self.saying, [], True
             if was:
+                if self.halt:
+                    self.halt.set()             # just this sentence, never the health check or the next one
                 self.push(t="speak", stop=True)
         if was:                                 # what it had begun to say counts as said
             text, at = " ".join(s[1] for s in was if s[2]), next((i for i, s in enumerate(was) if not heard(s[1], s[3])), len(was))
@@ -259,9 +264,9 @@ class Reader:
     def speaks(self, code):
         return self.language == code
 
-    def wav(self, line, whole=False):
+    def wav(self, line, whole=False, **how):
         """One piece, ready to play, without the silence round it: Windows' voices add a tenth of a second in front and .7 behind."""
-        sound, rate = self.sound(aloud.spoken(line, whole) if self.english else aloud.tidy(line))
+        sound, rate = self.sound(aloud.spoken(line, whole) if self.english else aloud.tidy(line), **how)
         loud = np.flatnonzero(np.abs(sound.astype(np.int32)) > 150)
         if len(loud):
             sound = sound[max(0, loud[0] - rate // 80):loud[-1] + rate // 16]
@@ -414,8 +419,8 @@ class Server(Reader):
     """A voice that a speech server has, see nearby.py. While the server fails, Windows' own voice talks. It belongs to the thread that made it, as that one does."""
     least = 12
 
-    def __init__(self, want, tell=None):
-        self.says, self.name = nearby.Says(want), want.get("name", "")
+    def __init__(self, want, tell=None, *, halt=None):
+        self.says, self.name = nearby.Says(want, halt=halt), want.get("name", "")
         self.title, self.spare = f"{want.get('speaker') or want.get('model') or 'a voice'} on the speech server {self.says.host}", None
         self.watch = nearby.Watch(self.says.host, lambda: self.says.ask("Ready.", nearby.FIRST), tell)
     english = property(lambda self: tongue.code == "en")       # which languages it has nobody knows. He chose it, so it has his
@@ -432,14 +437,16 @@ class Server(Reader):
     def speaks(self, code):
         return not self.watch.why or self.windows().speaks(code)
 
-    def sound(self, text):
-        return self.says.ask(text)
+    def sound(self, text, *, halt=None):
+        return self.says.ask(text, halt=halt)
 
-    def wav(self, line, whole=False):
+    def wav(self, line, whole=False, *, halt=None):
         if not self.watch.why:
             try:
-                return super().wav(line, whole)
+                return super().wav(line, whole, halt=halt)
             except Exception as e:
+                if halt and halt.is_set():      # the line is still good. Do not say the cancelled sentence with Windows either
+                    raise
                 self.watch.fell(e)
         self.windows().speaks(tongue.code)
         return self.windows().wav(line, whole)
