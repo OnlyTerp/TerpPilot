@@ -760,7 +760,7 @@ class Files:
     def inside(name, ext):
         return ext == "folder" and name.casefold() not in SKIP and not name.startswith(".")
 
-    def walk(self, start, root, until=None):
+    def walk(self, start, root, until=None, within=None):
         """The folders nearest the top first: what he asks for is hardly ever nine folders deep."""
         todo, count = collections.deque(self.rest.pop(root, ()) if until else [start]), 0
         while todo and not self.halt:
@@ -768,6 +768,9 @@ class Files:
                 self.rest.setdefault(root, collections.deque()).extend(todo)
                 break
             d = todo.popleft()
+            if within and not within(d):
+                self.rest.setdefault(root, collections.deque()).append(d)
+                continue
             rows = self.known(d)
             count += len(rows)
             if d[len(root):].count("\\") < 7:
@@ -819,6 +822,15 @@ class Files:
         with self.lock:
             for x in [x for x in self.dirs if x == d or x.startswith(d + "\\")]:
                 del self.dirs[x]
+            # A folder that disappeared from the visible listing may still be waiting
+            # for its first scan. Do not follow it later if it became hidden or a link.
+            for root, todo in list(self.rest.items()):
+                if under(d, root) or under(root, d):
+                    kept = collections.deque(p for p in todo if not under(p, d))
+                    if kept:
+                        self.rest[root] = kept
+                    else:
+                        self.rest.pop(root, None)
 
     def fresh(self):
         """Look again at the folders Windows said have changed."""
@@ -870,6 +882,20 @@ class Files:
         behind = [r for r in self.roots if any(under(x, r) for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
         self.fresh()
         more = self.waited(0)             # asked first: what it finds after the next lines is not in them
+
+        def overlaps(d):
+            return any(under(x, d) or under(d, x) for x in roots)
+
+        if names_only and self.rest and not more and not behind:
+            # A picker needs all namesakes, even after an early hit. Resume before taking
+            # the snapshot: a deferred folder can already have an old listing in memory.
+            end = time.perf_counter() + 3
+            for r in list(self.rest):
+                if not overlaps(r):
+                    continue
+                self.walk(r, r, end, overlaps if where else None)
+                if self.stopped:
+                    return [], 0, roots
         with self.lock:
             there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
         for r in [r for r in roots if r not in self.dirs]:                      # a folder outside the usual ones is looked through now, as far as a moment goes
@@ -936,7 +962,7 @@ class Files:
         for p, n, t in known:
             if not named or all(x in p.casefold().translate(GLUE) for x in want):
                 found.setdefault(p, (50, t, n))
-        slow = [r for r in self.rest if any(under(x, r) or under(r, x) for x in roots)]
+        slow = [r for r in list(self.rest) if overlaps(r)]
         if want and not names_only and not known and (deep or not found):
             rows = [(os.path.join(d, name), size_, t) for t, size_, d, name in heapq.nlargest(3000, may)]
             inside, n = self.reader.look(rows, want, stopped=lambda: self.stopped)
@@ -945,7 +971,7 @@ class Files:
                 self.how = "by what is in it"
             if n < len(may):
                 self.how += f"{'; ' if self.how else ''}I looked into the newest {n} of {len(may)} files that can be read"
-        if not found and slow and not self.stopped:         # more than the first look round got to: a little further now, and further still next time
+        if not names_only and not found and slow and not self.stopped:         # more than the first look round got to: a little further now, and further still next time
             end, had = time.perf_counter() + 3, set(self.dirs)
             for r in slow:
                 self.walk(r, r, end)
@@ -960,7 +986,7 @@ class Files:
             self.how = "there is more in there than I got to; ask again and I go on"
         best = sorted(found.items(), key=lambda x: x[1][:2], reverse=True)
         if names_only:
-            behind.extend(r for r in slow if r in self.rest and r not in behind)
+            behind.extend(r for r in slow if r not in behind and (not where or any(map(overlaps, self.rest.get(r, ())))))
             if more and not behind:
                 behind = roots
         return [(p, n, t) for p, (_, t, n) in best[:2000]], len(best), behind

@@ -439,6 +439,19 @@ class Turns(unittest.TestCase):
                       "Play chess and say the moves", "Explain how to play chess", "Read ‘play chess’ aloud"):
             self.assertFalse(horizon.chess(other, None, []), other)
 
+    def test_counted_turns_are_not_an_unbounded_game(self):
+        for request in ("Continue playing chess for three turns", "Play a game of chess for one more turn",
+                        "Keep playing chess for another turn", "Continue playing chess for 3 additional turns",
+                        "Play chess through my fifth turn", "Finish this chess game but stop after two more turns",
+                        "Play chess for the next three turns or until I say stop", "Play chess for twenty-five turns",
+                        "Think three turns ahead, but only play chess for two turns"):
+            with self.subTest(request=request):
+                self.assertFalse(horizon.chess(request, None, []))
+        for request in ("Play chess. Don't stop after three turns", "Play chess and think three turns ahead",
+                        "Play chess and look for two candidate moves every turn", "Play chess, on your fifth turn castle"):
+            with self.subTest(request=request):
+                self.assertTrue(horizon.chess(request, None, []))
+
     def test_a_fresh_move_cannot_verify_an_old_win_or_a_chat_message(self):
         for state in ("old", "active", "other"):
             w = Stage(True)
@@ -1413,6 +1426,73 @@ class SlowSessions(unittest.TestCase):
         self.assertIn("Reconnecting", watch.line)
         self.release()
         self.assertEqual(watch.seen(self.s), {"codex": {("shared", "needs_you", 2)}})
+
+    def busy_start(self):
+        self.part.private = lambda name, title="": name == "claude"
+        self.wait = .03
+        started, reply = threading.Event(), self.agent.list
+        def panel(limit):
+            started.set()
+            return reply(limit)
+        with patch.object(self.agent, "list", panel):
+            # The interactive read owns the adapter throughout watch startup.
+            refresh = self.part.pool.submit(type(self.part).look, self.part, wait=3)
+            self.assertTrue(started.wait(1))
+            s = self.s
+            s.epoch, s.pending, s.dictation = 2, None, Fake(on=False)
+            s.push = lambda **kw: None
+            watch = s.standing = horizon.Watch(2, SESSIONS, "sessions", s)
+        self.assertIn("Reconnecting", watch.line)
+        self.assertFalse(watch.last or watch.live)
+        self.assertEqual(self.calls, 2)  # setup and panel, no abandoned watch read
+        return watch, refresh
+
+    def test_busy_start_waits_for_its_own_fresh_poll(self):
+        from unittest.mock import Mock
+        watch, refresh = self.busy_start()
+        for delay in (40, 60, 60):
+            self.s.jobs = Fake(get=Mock(side_effect=[queue.Empty, None]), empty=lambda: True)
+            self.assertIsNone(watch.next_job(self.s))
+            self.assertEqual(watch.delay, delay)
+            self.assertEqual(self.calls, 2)
+        self.release()
+        self.assertEqual(refresh.result(1)[0]["rows"][0]["updated"], 2)
+        self.version = 3
+        self.s.jobs = Fake(get=Mock(side_effect=[queue.Empty, None]), empty=lambda: True)
+        self.assertEqual(watch.next_job(self.s), (2, SESSIONS, [], watch))
+        self.assertEqual(watch.last, {"codex": {("shared", "needs_you", 3)}})
+        self.assertEqual(watch.delay, 10)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(watch.pending_reads or self.agent.sent)
+
+    def test_busy_start_respects_stop_before_the_retry(self):
+        watch, refresh = self.busy_start()
+        self.release()
+        refresh.result(1)
+        self.s.epoch, self.s.standing = 3, None
+        self.s.jobs = Fake(get=lambda: "next order")
+        self.assertEqual(watch.next_job(self.s), "next order")
+        self.assertEqual(self.calls, 2)
+        self.assertFalse(self.agent.sent)
+
+    def test_busy_start_drops_a_newly_private_app(self):
+        watch, refresh = self.busy_start()
+        self.release()
+        refresh.result(1)
+        self.part.private = lambda *args: True
+        with self.assertRaises(LookupError):
+            watch.seen(self.s)
+        self.assertEqual(self.calls, 2)
+        self.assertFalse(watch.pending_reads or self.agent.sent)
+
+    def test_closed_or_denied_is_not_a_busy_start(self):
+        from agent_connect.core import ConnectError, NotOpen
+        self.part.private = lambda name, title="": name == "claude"
+        for error in (NotOpen("codex: it is not open"), ConnectError("codex: permission denied")):
+            with self.subTest(error=error), patch.object(self.agent, "list", side_effect=error):
+                with self.assertRaises(LookupError):
+                    horizon.Watch(2, SESSIONS, "sessions", self.s)
+        self.assertFalse(self.agent.sent)
 
 
 class Calls(unittest.TestCase):
