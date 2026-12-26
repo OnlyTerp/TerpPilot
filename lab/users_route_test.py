@@ -56,6 +56,8 @@ MODEL = [
     "Only if I say go. Close this tab.", "If you see the warning. Close the calculator.", "If you can see the button. Click Share.", "Hey TerpPilot, in five minutes. Close this tab.", "Well, unless I say otherwise. Close the calculator.", "A bit later. Close this tab.",
     "If my mom calls. Close the calculator.", "In ten minutes. Turn the volume to fifty.", "When I'm done eating. Close the calculator.", "At six o'clock. Turn the volume to fifty.", "Until I come back. Mute it.",
     'Here is an example. "Close this tab."', 'The exact words were. "Open Discord."', 'Not a command. "Close the calculator."',
+    '"Close this tab."', 'Open Discord. "Close this tab."', "Open Discord. “Close this tab.”", "Open Discord. 'Close this tab.'",
+    'Open Disc. "Open Discord."', 'Close this tab. "Close this tab."', 'Search for cats. "Close this tab."',
     "And then my boss goes. Close the calculator.", "He was like. Open Discord.", "For example. Close the calculator.", "I didn't say. Close the calculator.",
     "no full screen", "no full screen please", "okay no full screen", "no scrolling", "no mute", "no alarm tomorrow at 7", "no timer for ten minutes",
     # names of his own things, even with a change of language halfway through
@@ -67,6 +69,7 @@ MODEL = [
     "search for lunch spots on Maps", "search Maps for a pharmacy",
     "Search for bread recipes later", "Google train times later please", "Close the calculator and open Spotify later.",
     "Search for cats. Please don't.", "Google the concert, please do not do that.", "Search YouTube for cats only if I say go", "Search for cats unless I say stop", "Google train times when I say go",
+    "Search for cats only if you see the warning.", "Google train times only when the tab opens.",
     "search for cats, I mean dogs", "Search for Bitcoin, no, Ethereum.", "Search for Bitcoin. No wait, Ethereum.", "search for cats, scratch that, dogs", "search for cats, never mind", "google best pizza in Miami no wait Tampa", "Search YouTube for dinosaurs. No, sharks.",
     "Search for a used thinkpad on eBay.", "search eBay for a used thinkpad", "search Wikipedia for Alan Turing", "Search my downloads for the invoice.", "search the logs for timeout", "search online for tailwind templates",
     "Google the error on my screen.", "google this error message", "google the error I just got", "google the selected text", "google my clipboard", "Search for Bitcoin in a new tab.", "google sol price in another tab", "search in a new tab for figma plugins",
@@ -97,6 +100,8 @@ AT_ONCE = {
     "By the way. Open Discord.": ["app discord"], "While we're at it. Open Discord.": ["app discord"], "Okay he's asleep. Turn the volume to ten.": ["pc volume 10"], "My kid keeps yelling at it. Open Discord.": ["app discord"],
     "launch Discord": ["app discord"], "Open You Tube": ["tab A song - YouTube"], "Open Discord please dear": ["app discord"], "Set a timer for ten minutes for the tea please dear": ["timer 10 minutes, for tea"], "No, full screen.": ["full full screen"], "no, pause it": ["pc pause"], "no louder": ["pc louder"], "no, the home button": ["click Home"], "exit full screen": ["unfull normal size"],
     "Close this tab. Close this tab.": ["pc close tab"], "Next song. Next song.": ["pc next"] * 2, "Louder. Louder.": ["pc louder"] * 2,
+    "Open Discord. Close this tab.": ["app discord", "pc close tab"],
+    'Search for "Close this tab."': ["search results for Close this tab."], 'Search for "Cats Only If You See the Warning"': ["search results for Cats Only If You See the Warning"],
     "Search for lofi hip hop. Thank you for watching.": ["search results for lofi hip hop"], "Search for lofi hip hop. Bye.": ["search results for lofi hip hop"], "Pause. Thank you for watching.": ["pc pause"], "Search for thank you for watching.": ["search results for thank you for watching"],
     "Search for the um the dinosaur song": ["search results for the dinosaur song"], "Direct massages.": ["click Direct Messages"], "Stationary": ["click Stationery"], "Christian": ["click Christian"]}
 AT_ONCE |= {

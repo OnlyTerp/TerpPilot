@@ -731,8 +731,7 @@ class Choices:
 
     def said(self):
         """What the file says, to change it. With a mistake in it, what it said before: one click must not turn everything else back to the defaults, which are not at home."""
-        now = raw()
-        self.good = self.good if now is None else now
+        self.good = raw() or self.good         # an editor can leave it empty or missing as well
         return {t: dict(v) for t, v in self.good.items()}
 
     def asked(self, d):

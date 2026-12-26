@@ -666,6 +666,8 @@ def parts(text):
     if WHOLE.match(text):
         return [text]
     said = sentences(text)
+    if len(said) > 1 and any(LITERAL.match(p) for p in said):
+        return [text]                                      # 'Open Discord. "Close this tab."' is not two orders
     if len(said) > 1 and all(words.has_order(p) or shaped(p) or ALSO_ASKS.match(plain(p)) for p in said) and not any(FIRST.search(p) for p in said[1:]) and not any(CORRECTS.match(" ".join(words.clean(p))) for p in said[1:]):
         return [p for s in said for p in parts(s)]          # "Open Discord. Click general." is two as well
     if len(said) > 1 and any(FIRST.search(p) for p in said[1:]):
@@ -716,13 +718,15 @@ def gist(text):
     text = re.sub(r"\s++([.,!?])\s*(?=\w)", r"\1 ", text)          # the voice service writes "right, cool .Um, go back"
     text = re.sub(r"^.*\b[\w']+(?:-|\u2014|\u2013)(?=[\s,.]+(?:(?:uh|um|no|just|can you|like)[\s,]+)*(?:open|go|click|play|search|scroll|pause|close|show)\b)[\s,.]*", "", text, flags=re.I)      # "go to the general chan- uh, just click Robin"
     said = sentences(text)
+    if any(LITERAL.match(p) for p in said):
+        return text                                 # keep the context of a quote, even if it repeats the words in front
     said = [p for i, p in enumerate(said) if not i or words.clean(p) != words.clean(said[i - 1]) or not re.match(r"close\b", plain(p))]          # heard twice, or said twice because nothing seemed to happen: that closes one tab, not two
     while len(said) > 1:
         first, rest = said[0], " ".join(said[1:])
         core = plain(first).split()
         if not any(words.has_order(p) or shaped(p) for p in said[1:]) or CORRECTS.match(" ".join(words.clean(said[1]))) and words.has_order(first):
             break
-        if LITERAL.match(said[1]) or NOT_NOW.fullmatch(" ".join(words.clean(first))) and not words.has_order(first):
+        if NOT_NOW.fullmatch(" ".join(words.clean(first))) and not words.has_order(first):
             break
         broken = bool(core) and core[-1] in UNFINISHED and bool(VERBS.match(" ".join(core))) and not HUNT.match(" ".join(core))
         chatter = (not words.has_order(first) and not shaped(first) and not ALSO_ASKS.match(" ".join(core)) and "?" not in first and not (core and core[-1] in DANGLING | UNFINISHED - {"this", "that", "new", "like"})
@@ -1209,12 +1213,18 @@ def placed(what, said, site, desktop):
     if site:
         return said.startswith("google ") and (what in GOOGLES or any(name.startswith("google ") and f"google {what}".startswith(name + " ") for name in HOMES))
     m, known = re.fullmatch(r".+ (?:on|in) ([\w ]+?)", what), lambda name: name in HOMES or name == "wikipedia" or name.startswith("google ") and name[7:] in GOOGLES or bool(desktop and desktop.has(name))
-    return bool(ON_A_SITE.fullmatch(what) or m and known(m[1]) or " for " in what and not re.match(r"(?:search|look) for ", said) and known(what.partition(" for ")[0]))       # "search Spotify for drake", and not "search for Spotify for kids"
+    if ON_A_SITE.fullmatch(what) or m and known(m[1]):
+        return True
+    target, sep, _ = what.partition(" for ")
+    if not sep or re.match(r"(?:search|look) for ", said):
+        return False                               # "search for Spotify for kids"
+    return known(target) or bool((at := re.fullmatch(r"(?:in|on|through) (.+)", target)) and known(at[1]))   # "search In Touch for ...", "search in Outlook for ..."
 
 
 _MINE = r"(?:my|our|the|this|that|these|those|his|her|their|your)"
 _KEPT = (r"(?:files?|folders?|documents?|docs?|pdfs?|spreadsheets?|sheets?|downloads|desktop|computer|pc|laptop|(?:hard |usb |external )?(?:drives?|disks?)|e ?mails?|mails?|inbox|messages?|texts|dms?|chats?|conversations?|"
-         r"notes?|photos?|pictures?|screenshots?|recordings?|calendar|contacts|history|bookmarks|tabs?|code|repo|repository|project|page|clipboard)")
+         r"notes?|photos?|pictures?|screenshots?|recordings?|calendar|contacts|history|bookmarks|tabs?|code|repo|repository|project|page|clipboard|"
+         r"statements?|tax returns?|medical records?|blood tests?|diary|passports?|passwords?|(?:credit|debit) cards?|insurance details|account numbers?|routing numbers?|social security numbers?)")
 # More places to look in, but "the man in the window" and "food on the table" are none
 _SPOT = rf"(?:(?!the (?:windows?|table|net)\b){_MINE} (?:\w+ )?(?:{_KEPT}|web|internet|net|site|website|phone|channel|server|notepad|windows?|app|list|table|settings))"
 # What is his, or here on this PC, and any other place that is not the box in front. In the search box of the site he happens to be on, his words would only be shown to strangers
@@ -1257,7 +1267,7 @@ def hunt(text, page, look, tabs, recent, desktop):
     what = re.sub(r"\b(the|a|an|that|this|some|my) (?:(?:um|uh|uhm) )*(?:\1 |(?<=m |h ))(?=\w)", r"\1 ", what) if tongue.code == "en" else what         # "the, um, the dinosaur song"
     if what.endswith(" later") and not re.fullmatch(r"\d+ (?:days|weeks|months|years) later", what):
         return None                                 # "search for bread recipes later" can wait. "28 Days Later" is a title
-    if TAKEN.search(text) or MEANT.search(text) or POINTED.fullmatch(what) or what in POINTED_TOO or MORE.search(what) or ELSEWHERE.fullmatch(what) or re.search(r"\b(?:search for|(?:can|could|would) you|(?<= )(?:please (?:don'?t|do not)|(?:if|when|unless) i (?:say|ask|tell|nod)))\b", what):
+    if TAKEN.search(text) or MEANT.search(text) or POINTED.fullmatch(what) or what in POINTED_TOO or MORE.search(what) or ELSEWHERE.fullmatch(what) or re.search(r"\b(?:search for|(?:can|could|would) you|(?<= )(?:please (?:don'?t|do not)|only (?:if|when)|(?:if|when|unless) i (?:say|ask|tell|nod)))\b", what):
         return None                                 # he changed his mind on the way, or it has to be read first, or it is two things
     if not site and ((at := re.fullmatch(r".+ (?:on|in) (?:the )?([\w ]+)", what)) and at[1] in HOMES and at[1] not in {*ENGINES, "wikipedia"} or m[4] and re.match(r"(?:(?:in|on|through) )?(?:(?:the|my|our|this|these|those) (?:\w+ )?(?:logs?|code|code ?base|docs?|documentation|manual|wiki|registry|settings|terminal|output|library|playlists?|channel|server|store|app|transcript|chat|thread|results?|list|table|sheet)|online) for \w", what)
                      or m[4] and (at := re.match(r"(?:(?:in|on) )?(\w+(?: \w+)?) for \w", what)) and at[1] in HOMES):
@@ -1279,8 +1289,7 @@ def hunt(text, page, look, tabs, recent, desktop):
         return None                                 # "busca vuelos en internet": the web, or part of the title. The page in front is no safe guess
     if not site and tongue.code != "en" and (web := re.fullmatch(r"(?:en|por|em|na|no|sur|dans|su|in) (?:la |le |l'|el )?(?:internet|web|red|rede|rete) (.+)", what)):
         site, what = "google", web[1]               # "busca en internet un fontanero"
-    if not site and (PRIVATE.fullmatch(what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ")
-                     or desktop is not None and (at := re.match(r"(?:in|on|through) (\w+(?: \w+)?) for \w", what)) and desktop.has(at[1])):
+    if not site and (PRIVATE.fullmatch(what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ")):
         return None                                 # that is for who can look there: "search my files for the lease", "search Discord for the address"
     if not exact and (not site and ELSE_SITE.fullmatch(what) and not re.match(rf"(?:search|look) for (?:{NAMES}) for ", said) or (not site or m[8]) and ADDRESSED.search(text)):
         return None
@@ -1307,6 +1316,9 @@ def find(text, page, look=None, desktop=None):
     when the words are about something in it, because the tabs alone are ten times faster to read. desktop knows the
     installed apps and the tabs of other browser windows."""
     if tongue.code == "en" and TAKES_BACK.search(text):
+        return None
+    if LITERAL.search(text) and any(LITERAL.match(p) for p in sentences(text)):
+        # plain() would turn 'Open Disc. "Open Discord."' into "open discord".
         return None
     said = plain(text)
     look, tabs, web = look or (lambda: getattr(page, "body", [])), getattr(page, "tabs", ()), hasattr(page, "tap")

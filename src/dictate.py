@@ -397,8 +397,11 @@ def mended(text, own, ordinary):
             seen, heads, spots = text, {}, [m.span() for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
             for i in range(len(spots)):
                 for n in range(1, min(longest, len(spots) - i) + 1):
-                    if got := flat(re.sub(r"['’]s$", "", text[spots[i][0]:spots[i + n - 1][1]])):
+                    phrase = text[spots[i][0]:spots[i + n - 1][1]]
+                    if got := flat(phrase):
                         heads.setdefault(got[0], {}).setdefault(got, n)
+                        if phrase.endswith(("'s", "’s", "'S", "’S")) and len(got) > 1:
+                            heads[got[0]].setdefault(got[:-1], n)       # "Joe's" can mean Joe or the name Joe's
         if not any(n <= size + 1 and (got == key or len(key) > 4 and abs(len(got) - len(key)) < 3 and difflib.SequenceMatcher(None, got, key).quick_ratio() >= .77) for got, n in heads.get(key[0], {}).items()):
             continue
         parts = [m for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
@@ -411,7 +414,7 @@ def mended(text, own, ordinary):
                 return 0, 0
             was = text[parts[i].start():parts[i + n - 1].end()]
             if not right.casefold().endswith(("'s", "’s")):        # the 's may be part of the name itself
-                was = re.sub(r"['’]s$", "", was)
+                was = re.sub(r"['’]s$", "", was, flags=re.I)
             got = flat(was)
             if set(re.findall(r"[^\w\s'’-]", was)) - set(right) or not got:                  # not across a comma
                 return 0, 0
@@ -475,7 +478,7 @@ def same_meaning(before, after):
             t = re.sub(rf"(\bnot\b[^.,;!?\n]*)\b{wrong}\b", rf"\1{right}", t, flags=re.I)
         t = re.sub(r"\bwell\b", "good", t)
         # Count a sign with the numbers, before words.numbers takes out punctuation: -5 is not 5, nor is 2.5 the same as 2/5.
-        t = re.sub(r"[$€£%]|[-+−](?=\s*[$€£]?\d)|(?<=\d)(?:[.:/]|,(?!\d{3}(?!\d)))(?=\d)", lambda m: f" sign{ord(m[0])} ", t)
+        t = re.sub(r"[$€£%]|[-+−](?=\s*[$€£]?[.,]?\d)|(?<!\w)[.,](?=\d)|(?<=\d)(?:[.:/]|,(?!\d{3}(?!\d)))(?=\d)", lambda m: f" sign{ord(m[0])} ", t)
         return [w for w in words.numbers(re.sub(r"['’](?:m|re|ll|ve|d)\b", "", t)) if w not in LOOSE]
     a, b, at = parts(before), parts(after), 0
     hard = lambda ws: [w for w in ws if w in NOTS or any(ch.isdigit() for ch in w)]

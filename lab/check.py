@@ -31,7 +31,7 @@ TESTS.append("wake_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS.append("scrub_test.py")
-LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he ar hi ja zh ko th")
+LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
 TESTS.append("harms_test.py")
 STRICT.add("browsers")          # which windows are private
@@ -583,6 +583,11 @@ TESTS += [p.name for p in LAB.glob("publicgate_*.py")]          # only in the wo
 ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes lab/guardrun.py needs it"
 
 
+for practice in "across asks_real attacker_real bulk call controls day drops follow guide guide_words long longday ordinary proof reader real right sight teach undo yourown".split():
+    which = {"reader": " for pages and claude", "real": " for level", "yourown": " for popups"}.get(practice, "")
+    ELSEWHERE[practice] += ", PowerShell 7 (pwsh on PATH)" + which
+
+
 # How long the long ones take on GitHub's machines, in seconds. It only decides what starts first and which machine gets it: a test that is not here runs just the same.
 SECONDS = {"soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over": 148, "voice/rules.py talk1": 90, "voice/rules.py talk2": 90, "agents_test.py": 140,
            "tongue_test.py ko": 132, "gecko_test.py": 113, "hearsay_test.py": 112, "tongue_test.py id vi": 96, "renew_test.py": 95, "mate_test.py": 92,
@@ -602,7 +607,7 @@ SECONDS = {"soak_test.py forgets net brain limit without handless barred disk fi
            "settingsdeep_test.py": 20, "undodeep_test.py": 30, "addon_together_test.py": 60}
 
 
-for test, times in [("wordsdeep_test.py", (40, 70, 70)), ("quiz_test.py", (9, 65, 80))]:
+for test, times in [("wordsdeep_test.py", (40, 70, 45, 50)), ("quiz_test.py", (9, 65, 45, 40))]:
     SECONDS.update({test + codes: seconds for codes, seconds in zip(LANGUAGE_GROUPS, times)})
 
 
