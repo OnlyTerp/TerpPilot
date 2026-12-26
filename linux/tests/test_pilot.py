@@ -718,6 +718,52 @@ def test_chess_setup_between_lobby_and_new_game(change, monkeypatch):
         assert s.pressed == ([1] if change in ("same", "other-form") else [1, 9] if choose else [1, 7])
 
 
+@pytest.mark.parametrize("result,side,want", [
+    ("You lost", "", "unproven"), ("Draw by repetition", "", "unproven"),
+    ("Black won", "", "unproven"), ("Your opponent resigned", "", "done"),
+    ("White won by checkmate", " as white", "done"), ("White lost", " as white", "unproven"),
+    ("Black timed out", " as white", "done"), ("1-0", " as black", "unproven"),
+])
+def test_chess_one_game_must_verify_an_explicit_win_request(result, side, want):
+    s = chessboard()
+    s.on_press = lambda s, r: s.swap(2, label=result)
+    p, b = make(s, [CLICK(1), DONE(CHANGED)])
+    p._settle = lambda: None
+    p._rest = lambda seconds: p._check()
+    o = p.run(f"Play chess{side} until you win, even if it takes a few games")
+    assert (o.status, s.pressed, len(b.asked)) == (want, [1], 1)
+    assert result.casefold() in o.say.casefold()
+
+
+@pytest.mark.parametrize("table", ["new", "frozen", "other game", "distant", "squares", "private"])
+def test_chess_separate_move_cells_without_a_turn_change(table):
+    s = chessboard()
+    s.swap(2, frame=Rect(310, 235, 70, 23))
+    def moved(s, r):
+        n = len(s.pressed)
+        cells = [f"{n if table != 'frozen' else 1}.", "e4", "e5"]
+        if table == "other game":
+            cells = ["1.", "e4", "e5", "Other game"] + cells
+        if table == "squares":
+            cells.append("f6")
+        x, y = (820, 730) if table == "distant" else (310, 270)
+        s.rows[:] = [q for q in s.rows if q.id < 5]
+        for i, label in enumerate(cells):
+            s.rows.append(row(5 + i, "text" if label.endswith(".") else "button", label,
+                              secret=table == "private", frame=Rect(x + i * 45, y, 40, 21)))
+        if n == 14:
+            s.swap(2, label="Black resigned")
+    s.on_press = moved
+    p, b = make(s, *([[CLICK(1), DONE(CHANGED)]] * 14))
+    p._settle = lambda: None
+    p._rest = lambda seconds: p._check()
+    o = p.run("Play chess")
+    if table == "new":
+        assert o.status == "done" and len(s.pressed) == len(b.asked) == 14
+    else:
+        assert o.status == "unproven" and len(s.pressed) <= 10
+
+
 def test_chess_follows_the_board_past_a_premature_ending():
     s = chessboard()
     def moved(s, r):
@@ -927,6 +973,13 @@ def test_chess_moving_the_window_preserves_the_board():
 @pytest.mark.parametrize("goal", ["Play chess and finish just the first half", "Play the chess opening only",
                                   "Play chess until you reach the end of the opening and think one move ahead",
                                   "Play chess and look for mate in two but get mate in three",
+                                  "Play chess until you can castle",
+                                  "Play chess only if White opens with d4",
+                                  "Play chess unless White opens with d4",
+                                  "Play chess and keep your king safe until you can castle, then stop",
+                                  "Play chess and castle only if it is safe, but play only while winning",
+                                  "Play chess and use the Sicilian unless White opens with d4, but stop after move ten",
+                                  "Play chess and look for a mate in two, then play it immediately",
                                   "Play chess until you spot mate in two",
                                   "Play chess and look for a mate in two, then play it",
                                   "Play chess but don't keep playing until you reach the end of the game. Leave me a winning position.",
@@ -959,6 +1012,12 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play a full game of chess and think about your last move before choosing the next one",
                                   "Play chess until checkmate in this game", "Play chess until the end of the game as Black",
                                   "Play a full game of chess and look for mate in two",
+                                  "Play chess until the match is complete",
+                                  "Play chess until the game has finished",
+                                  "Play a full game of chess and castle only if it is safe",
+                                  "Play a full game of chess and keep your king safe until you can castle",
+                                  "Play a full game of chess and use the Sicilian unless White opens with d4",
+                                  "Play a full game of chess, watch out for mate in two, and play it safe",
                                   "Play a full game of chess and try to reach the end of the opening without losing a pawn",
                                   "Play a full game of chess and look for mate in two every turn",
                                   "Play chess until I say ‘stop’",
