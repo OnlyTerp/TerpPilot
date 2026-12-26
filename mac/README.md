@@ -83,7 +83,7 @@ You rarely need the window. A small bubble floats over whatever you are doing. D
 
 ## Install
 
-You need a Mac with Apple silicon and **macOS 26** or later.
+You need a Mac with Apple silicon and **macOS 26** or later. Use the disk image below for a normal installation. Xcode is only needed to [build it yourself](#build-it-yourself).
 
 1. Download the DMG from [TerpPilot for Mac 0.1.1](https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.1.1), open it and drag TerpPilot to Applications.
 2. Open TerpPilot. macOS blocks it the first time, because the app is not notarized by Apple.
@@ -95,7 +95,9 @@ The first start walks you through three things:
 2. **Microphone**, open only while you talk to it, unless you switch on "Hey Terp".
 3. **A brain.** Apple's model needs no account. You can change this at any time in Settings.
 
-Then press **⌃⌥L** and say "open Calculator".
+Then press **⌃⌥L** and say “open Calculator”. This checks listening and a built-in command. It can work before a model is ready.
+
+To try the selected [brain](#choose-the-brain), open a short sample document with no private details and ask for a one-sentence summary. If only the first command works, check the selected model and sign-in. If neither works, check microphone and Accessibility access for the copy in Applications. For a local model, the server you configure runs the model. A server on another computer receives the request.
 
 ### Build it yourself
 

@@ -36,6 +36,10 @@ def anchors(text):
 
 
 PAGES = pages()
+# Check links into the Mac guide without applying Windows command checks to it.
+HEADINGS = {name: anchors(text) for name, text in PAGES.items()}
+if mac := find("mac/README.md"):
+    HEADINGS["mac/README.md"] = anchors(mac.read_text("utf-8"))
 links = 0
 for name, text in PAGES.items():
     plain = re.sub(r"```.*?```", "", text, flags=re.S)
@@ -50,7 +54,7 @@ for name, text in PAGES.items():
         there = "/".join(parts) if path else name
         if there not in MADE and not find(there):
             bad.append((name, "links to", to, "which is not there"))
-        elif spot and spot not in anchors(PAGES.get(there, "")):
+        elif spot and spot not in HEADINGS.get(there, ()):
             bad.append((name, "links to", to, "but there is no such heading"))
     for used in set(re.findall(r"^\[[^]]+\]\[(\w+)\]|\]\[(\w+)\]", plain, re.M)):
         if not re.search(rf"^\[{used[0] or used[1]}\]: ", plain, re.M):

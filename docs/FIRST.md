@@ -1,6 +1,10 @@
 # Ten things to say first
 
-Start TerpPilot, press **Ctrl+Alt+L** and talk. No special words, and no need to wait for a beep. Each of these shows you something different, from easy to wow. Say it your own way.
+Start TerpPilot on Windows. **Ctrl+Alt+L** starts a call. To type instead, press **Ctrl+Alt+K** or use the keyboard on the bar. **Enter** submits the request and **Escape** closes the box.
+
+Try “Open Calculator”, then “Show numbers”. Find a harmless button such as **7**. Say “click” and the small number **next to** that button. For example, if the label beside **7** reads **14**, say “click 14”. Use the number you see on your own screen.
+
+Say “Stop” or press **Escape twice** to end the current job.
 
 1. **"Open YouTube."**
    It opens, or comes to the front if it is open already.
