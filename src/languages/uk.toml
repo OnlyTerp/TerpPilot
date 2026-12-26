@@ -616,6 +616,7 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 "Dates, sums and names look right, but I could not check the spelling." = "Дати, суми й імена начебто правильні, але перевірити правопис не вдалося."
 "I found no mistakes." = "Помилок не знайдено."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Помилок не знайдено, але правопис перевірено лише в першій частині. Решта тексту задовга."
+"I only checked part of the text. The rest was too long." = "Перевірено лише частину тексту. Решта була задовгою."
 "Saving..." = "Зберігаю..."
 "It is saved now." = "Тепер це збережено."
 "It was not saved." = "Це не збережено."

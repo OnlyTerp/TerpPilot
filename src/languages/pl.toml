@@ -654,6 +654,7 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "Dates, sums and names look right, but I could not check the spelling." = "Daty, sumy i nazwiska wyglądają dobrze, ale nie udało się sprawdzić pisowni."
 "I found no mistakes." = "Nie widzę żadnych błędów."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Nie widzę żadnych błędów, ale pisownia jest sprawdzona tylko w pierwszej części. Reszta była za długa."
+"I only checked part of the text. The rest was too long." = "Sprawdzona została tylko część tekstu. Reszta była za długa."
 "Saving..." = "Zapisuję..."
 "It is saved now." = "Teraz jest zapisane."
 "It was not saved." = "Nie zostało zapisane."

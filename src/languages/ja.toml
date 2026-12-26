@@ -463,6 +463,7 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "Dates, sums and names look right, but I could not check the spelling." = "日付、合計、名前は正しいようですが、スペルは確認できませんでした。"
 "I found no mistakes." = "間違いは見つかりませんでした。"
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "間違いは見つかりませんでしたが、スペルを確認したのは最初の部分だけです。残りは長すぎました。"
+"I only checked part of the text. The rest was too long." = "確認したのは文章の一部だけです。残りは長すぎました。"
 "Saving..." = "保存しています..."
 "It is saved now." = "保存できました。"
 "It was not saved." = "保存されませんでした。"

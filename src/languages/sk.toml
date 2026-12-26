@@ -458,6 +458,7 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "Dates, sums and names look right, but I could not check the spelling." = "Dátumy, súčty a mená vyzerajú v poriadku, ale pravopis sa skontrolovať nepodarilo."
 "I found no mistakes." = "Žiadne chyby tam nevidím."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Žiadne chyby tam nevidím, ale pravopis je skontrolovaný iba v prvej časti. Zvyšok bol príliš dlhý."
+"I only checked part of the text. The rest was too long." = "Skontrolovaná je len časť textu. Zvyšok bol príliš dlhý."
 "Saving..." = "Ukladám..."
 "It is saved now." = "Teraz je to uložené."
 "It was not saved." = "Neuložilo sa to."

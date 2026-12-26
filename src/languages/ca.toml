@@ -427,6 +427,7 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "Dates, sums and names look right, but I could not check the spelling." = "Les dates, els números i els noms semblen bé, però no he pogut revisar l'ortografia."
 "I found no mistakes." = "No he trobat cap error."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "No he trobat cap error, però només he revisat l'ortografia de la primera part. La resta era massa llarga."
+"I only checked part of the text. The rest was too long." = "Només he revisat una part del text. La resta era massa llarga."
 "Saving..." = "S'està desant..."
 "It is saved now." = "Ara ja està desat."
 "It was not saved." = "No s'ha desat."

@@ -454,6 +454,7 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "Dates, sums and names look right, but I could not check the spelling." = "A dátumok, összegek és nevek jónak tűnnek, de a helyesírást nem tudtam ellenőrizni."
 "I found no mistakes." = "Nem találtam hibát."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Nem találtam hibát, de a helyesírást csak az első részben ellenőriztem. A többi túl hosszú volt."
+"I only checked part of the text. The rest was too long." = "A szövegnek csak egy részét ellenőriztem. A többi túl hosszú volt."
 "Saving..." = "Mentem..."
 "It is saved now." = "Most már el van mentve."
 "It was not saved." = "Nem lett elmentve."

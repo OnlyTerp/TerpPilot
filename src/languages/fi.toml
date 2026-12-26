@@ -401,6 +401,7 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "Dates, sums and names look right, but I could not check the spelling." = "Päivämäärät, summat ja nimet näyttävät olevan oikein, mutta oikeinkirjoitusta en voinut tarkistaa."
 "I found no mistakes." = "En löytänyt virheitä."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "En löytänyt virheitä, mutta tarkistin oikeinkirjoituksen vain alkuosasta. Loppu oli liian pitkä."
+"I only checked part of the text. The rest was too long." = "Tarkistin vain osan tekstistä. Loppu oli liian pitkä."
 "Saving..." = "Tallennan..."
 "It is saved now." = "Nyt se on tallennettu."
 "It was not saved." = "Sitä ei tallennettu."

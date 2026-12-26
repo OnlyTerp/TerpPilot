@@ -483,6 +483,7 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "Dates, sums and names look right, but I could not check the spelling." = "Tarihler, toplamlar ve isimler doğru görünüyor ama yazımı kontrol edemedim."
 "I found no mistakes." = "Hiç hata bulmadım."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Hiç hata bulmadım ama yalnızca ilk bölümün yazımını kontrol ettim. Gerisi çok uzundu."
+"I only checked part of the text. The rest was too long." = "Metnin yalnızca bir kısmını kontrol ettim. Kalanı çok uzundu."
 "Saving..." = "Kaydediyorum..."
 "It is saved now." = "Şimdi kaydedildi."
 "It was not saved." = "Kaydedilmedi."

@@ -475,6 +475,7 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "Dates, sums and names look right, but I could not check the spelling." = "Οι ημερομηνίες, τα ποσά και τα ονόματα φαίνονται σωστά, αλλά δεν μπόρεσα να ελέγξω την ορθογραφία."
 "I found no mistakes." = "Δεν βρήκα λάθη."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Δεν βρήκα λάθη, αλλά έλεγξα την ορθογραφία μόνο στο πρώτο μέρος. Το υπόλοιπο ήταν πολύ μεγάλο."
+"I only checked part of the text. The rest was too long." = "Έλεγξα μόνο ένα μέρος του κειμένου. Το υπόλοιπο ήταν πολύ μεγάλο."
 "Saving..." = "Αποθηκεύω..."
 "It is saved now." = "Τώρα αποθηκεύτηκε."
 "It was not saved." = "Δεν αποθηκεύτηκε."

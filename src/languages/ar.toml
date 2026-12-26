@@ -545,6 +545,7 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "Dates, sums and names look right, but I could not check the spelling." = "التواريخ والحسابات والأسماء تبدو صحيحة، لكنني لم أتمكن من التدقيق الإملائي."
 "I found no mistakes." = "لم أجد أي أخطاء."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "لم أجد أي أخطاء، لكنني دققت إملاء الجزء الأول فقط. الباقي كان طويلًا جدًا."
+"I only checked part of the text. The rest was too long." = "راجعتُ جزءًا من النص فقط. الباقي كان طويلًا جدًا."
 "Saving..." = "جارٍ الحفظ..."
 "It is saved now." = "تم الحفظ الآن."
 "It was not saved." = "لم يتم الحفظ."

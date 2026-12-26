@@ -380,6 +380,7 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "Dates, sums and names look right, but I could not check the spelling." = "Datoer, summer og navn ser riktige ut, men jeg fikk ikke sjekket rettskrivingen."
 "I found no mistakes." = "Jeg fant ingen feil."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Jeg fant ingen feil, men jeg sjekket bare rettskrivingen i den første delen. Resten var for langt."
+"I only checked part of the text. The rest was too long." = "Jeg sjekket bare en del av teksten. Resten var for lang."
 
 # ---- words by which he asks for a routine, a watcher or a schedule himself. "Når starter møtet?" is a question, "når møtet starter" is not: so "når" only with who or what does it behind it ----
 "Saving..." = "Lagrer..."
