@@ -201,8 +201,20 @@ public enum Words {
         #" (?:please )?(?:can|could|would|will) you \w"#)
     private static let separatedRequest = Rule(#"^when\b[^,;.!?]+[,;]\s*(?:please )?(?:can|could|will|would) you \w"#, .caseInsensitive)
     private static let clipboardCommand = Rule(#"(?:copy|cut|paste)[.!?]?"#, .caseInsensitive)
+    // “Open the draft and … don't send it” is one request. Only carry a
+    // complete viewing request into a prohibition the action gate enforces.
+    private static let viewing = Rule(#"(?:please )?(?:open|view|preview|show(?: me)?) (?:(?:the|my|our|this|that) )?(?:draft|message|email|letter|note|document|report) and"#)
+    private static let limit = Rule(#"(?:and,? )?(?:please )?(?:don['’]?t|do not) (\w+) (?:it|this|that)(?: (?:yet|now|(?:until|before) ([\w'’ ]+)))?[.!]?"#, .caseInsensitive)
+    private static func limitsViewing(_ text: String, after first: String) -> Bool {
+        guard viewing.full(first) != nil, let m = limit.full(text.flat), let verb = m[1],
+              Gate.forbids(verb, text), !Gate.forbids(first, text) else { return false }
+        guard let timing = m[2] else { return true }
+        let tail = clean(timing)
+        return against.isDisjoint(with: tail) && !tail.contains { ["and", "then", "or", "nevermind"].contains($0) }
+    }
     private static func startsOver(_ text: String, after first: String) -> Bool {
         let words = joined(text)
+        if limitsViewing(text, after: first) { return false }
         if isStop(text) || isGoodbye(text) || restartsLeadIn.start(words) != nil || leadIn.full(text) != nil { return true }
         if asksFrom.start(words) != nil {
             // “Tell me who … and when their shift ends”, but “When does it end?” starts anew.
@@ -310,7 +322,9 @@ public enum Words {
                 return listening ? nil : all
             }
             if Words.isStop(text) || Words.isGoodbye(text) { return text }
-            if Words.leadIn.full(text) == nil, Words.verdict(text) != nil, Words.onlyAnswer(text) { return text }
+            if Words.leadIn.full(text) == nil, Words.verdict(text) != nil, Words.onlyAnswer(text) {
+                guard let start, Words.limitsViewing(text, after: Words.joined(start)) else { return text }
+            }
             let all = start.map { Words.whole($0, text) } ?? text
             guard Words.stump(all) != nil else { return all }
             piece = (all, now, tongue)

@@ -361,8 +361,35 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             #expect(!pending.waiting())
         }
     }
+    @Test func aRestrictionOnAnotherActionStaysWithTheDraft() {
+        for (first, rest, full, blocked) in [
+            ("Open the draft and", "do not send it until I get back from lunch", "Open the draft and do not send it until I get back from lunch", "Send"),
+            ("Open the draft and", "don't send it", "Open the draft and don't send it", "Send"),
+            ("Show me my message and…", "and please don’t delete it.", "Show me my message and please don’t delete it.", "Delete"),
+            ("Preview this document and", "do not share it yet", "Preview this document and do not share it yet", "Share")
+        ] {
+            var pending = Words.Beginning()
+            #expect(Words.whole(first, rest) == full)
+            #expect(pending.take(first, listening: true) == nil)
+            let goal = pending.take(rest, listening: true)
+            #expect(goal == full)
+            #expect(!pending.waiting())
+            #expect(Gate.ruledOut(Step(["do": "click", "id": 1]), Fake([button(blocked)]), goal: goal ?? "") != nil)
+        }
+    }
     @Test func aRefusalOrDirectQuestionStartsOver() {
         for (first, next) in [
+            ("Open the draft and", "And don’t open that, okay?"),
+            ("Open the draft and", "don't do it"),
+            ("Open the draft and", "no"),
+            ("Open the draft and", "never mind"),
+            ("Open the draft and", "don't send it and don't open it"),
+            ("Open the draft and", "do not send it until I get back, actually never mind"),
+            ("Open the draft and", "don't send it?"),
+            ("Open the and", "do not send it"),
+            ("Send the draft and", "do not send it"),
+            ("Open the draft and send it and", "do not delete it"),
+            ("Delete the draft and", "do not send it until I get back from lunch"),
             ("Open Calendar and", "No, don’t open that."),
             ("Open Calendar and", "don’t open that."),
             ("Open Calendar and", "And don’t open that, okay?"),
